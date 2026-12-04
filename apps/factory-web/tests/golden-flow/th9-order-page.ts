@@ -615,14 +615,18 @@ export default defineStage({
       await seen(box.getByText(OD('elsewhere.lines')).first())
       // One garment of the black 52 (released, on no shipment), the paper DDT as printed. owr-b-76 (END RUN 11 preflight): picked by its
       // cell on purpose — the dialog also lists garments not released yet for the warehouse (shipping.unreleased.override, owr-b-68 D45),
-      // and a "+" on one of those makes Record ask why (409 override/SHIP_UNRELEASED). The ready read (no `unreleased`) gives released ones.
-      const ready = await flow.read(page, `/shipping/ready?salesOrderId=${world.so2.id}`)
-      const free = ((ready.orders ?? []) as Json[]).flatMap((row) => (row.cells ?? []) as Json[]).find((cell) => Number(cell.shippable) > 0 && cell.serialTracked !== true)
-      const anyMore = box.getByRole('button', { name: startsWith(lead(OD('elsewhere.plus'))) }).first()
+      // and a "+" on one of those makes Record ask why (409 override/SHIP_UNRELEASED): the press is a released cell's own row (below).
+      // owr-b-79 (END RUN 11): one cell's words ("SEED-JKT-02 · Black · 52") may name several cells (work orders, batches): the press is
+      // the dialog's own row — its read (the same one: `unreleased`, the cells it may record, in their order), the first released one.
+      const ready = await flow.read(page, `/shipping/ready?salesOrderId=${world.so2.id}&unreleased=1`)
+      const listed = ((ready.orders ?? []) as Json[]).filter((row) => row.salesOrderId === world.so2.id).flatMap((row) => (row.cells ?? []) as Json[]).filter((cell) => Number(cell.shippable) + Math.max(0, Number(cell.beforeRelease ?? 0)) > 0)
+      const at = listed.findIndex((cell) => Number(cell.shippable) > 0 && cell.serialTracked !== true)
+      const steppers = box.getByRole('button', { name: startsWith(lead(OD('elsewhere.plus'))) })
       // op-fx4: the garments come with the dialog's own read — wait for them, or for the words that none is free.
-      await seen(anyMore.or(box.getByText(OD('elsewhere.noneReleased'))), 60_000)
-      const more = box.getByRole('button', { name: OD('elsewhere.plus', { cell: free ? `${free.styleCode} · ${free.colourwayName} · ${free.size}` : '—' }), exact: true })
-      if (!free || !(await more.isVisible())) {
+      await seen(steppers.first().or(box.getByText(OD('elsewhere.noneReleased'))), 60_000)
+      const more = steppers.nth(Math.max(at, 0))
+      if (at >= 0) await expect(steppers, 'the dialog lists the cells of its own read, in its order').toHaveCount(listed.length)
+      if (at < 0 || !(await more.isVisible())) {
         notHere('the record: nothing of SEED-SO-0002 is released and on no shipment in this world')
         await page.keyboard.press('Escape')
         return
