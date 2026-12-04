@@ -443,6 +443,12 @@ const trackingLinkSchema = z.object({ link: z.object({ id: z.string(), expiresAt
 export const makeTrackingLink = (api: ApiClient, orderId: string, shipmentId: string, idempotencyKey: string): Promise<z.infer<typeof trackingLinkSchema>> =>
   api.post(`/portal/sales-orders/${encodeURIComponent(orderId)}/shipments/${encodeURIComponent(shipmentId)}/tracking-link`, { body: {}, schema: trackingLinkSchema, idempotencyKey })
 
+// owr-s1-p2 (FINISH PORTAL H9; P core.js designHelp): "Ask the factory designer" — the customer's designer follows the order (or the Draft /
+// Sent order) and the person's words go to its chat. 409 in the person's words when the factory has no designer for it.
+const designerHelpSchema = z.object({ added: z.boolean(), messageId: z.string() })
+export const askDesignerHelp = (api: ApiClient, record: { readonly kind: 'order' | 'request'; readonly id: string }, idempotencyKey: string = newIdempotencyKey()): Promise<z.infer<typeof designerHelpSchema>> =>
+  api.post(`/portal/${record.kind === 'order' ? 'sales-orders' : 'order-requests'}/${encodeURIComponent(record.id)}/designer-help`, { body: {}, schema: designerHelpSchema, idempotencyKey })
+
 // ── change and cancel requests (B-W2b-183; portal.salesOrders.ask to ask, .view to read) ─────────────────────────────
 export const VERDICT_CODES = ['FREE', 'NOT_ASKABLE', 'OPEN_REQUEST', 'STATUS', 'DAYS', 'MADE_TO_MEASURE', 'CLOSED_SHORT', 'CUT', 'LEATHER_CUT', 'WHOLE_ORDER_ONLY'] as const
 export type VerdictCode = (typeof VERDICT_CODES)[number]

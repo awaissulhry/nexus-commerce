@@ -101,12 +101,14 @@ export function requestStepsOf(status: DraftRecord['request']['status'], pieces:
  * P/rec.js waitingOf `ptext`): ON YOU — the factory sent your file: check it (your ask that arrived) · ON THE FACTORY — the factory reads
  * your order and confirms it (sent) · you asked the factory for a file (your open ask). Each file row opens Files. No other kind here.
  */
-export function requestWaitRowsOf(input: { readonly status: DraftRecord['request']['status']; readonly asks: readonly PortalFileAsk[]; readonly filesHref: string }, words: { readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string; readonly locale: Locale }): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
+export function requestWaitRowsOf(input: { readonly status: DraftRecord['request']['status']; readonly asks: readonly PortalFileAsk[]; readonly filesHref: string; /** owr-s1-p2 (H9): the customer's designer helps. */ readonly designerHelps?: boolean }, words: { readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string; readonly locale: Locale }): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
   const { t, locale } = words
   const door = { kind: 'link' as const, words: t('look.asks.openFiles'), href: input.filesHref }
   const you: WaitRow[] = input.asks.filter((ask) => ask.from === 'YOU' && ask.state === 'ARRIVED').map((ask): WaitRow => ({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileSent', { what: ask.words[locale] }), door }))
   const factory: WaitRow[] = []
   if (input.status === 'SENT') factory.push({ id: 'sent', mark: 'sent', text: t('look.asks.reads'), door: null })
+  // owr-s1-p2 (FINISH PORTAL H9; P/rec.js waitingOf 'help' ptext): the confirmed order's row, the same words.
+  if (input.designerHelps) factory.push({ id: 'designHelp', mark: 'approval', text: t('look.asks.designHelp'), door: null })
   for (const ask of input.asks) if (ask.from === 'YOU' && ask.state === 'OPEN') factory.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileAskedFactory', { what: ask.words[locale] }), door })
   return { you, factory }
 }

@@ -134,7 +134,8 @@ describe('P4 — design HELP: "The factory designer helps you with the graphics.
     expect(help).toContain('Chat')
     expect(help).not.toContain('Need help with the graphics?')
     expect(textOf(drawOverview(orderRecord({ status: 'CONFIRMED', design: 'HELP' }), { onAsk: () => undefined }, {}, 'it'))).toContain('Il designer della fabbrica vi aiuta con la grafica.')
-    const none = textOf(drawOverview(orderRecord({ status: 'CONFIRMED', design: null }), { onAsk: () => undefined }))
+    // owr-s1-p2 (FINISH PORTAL H9): the card's button is the one-press "Ask the factory designer" (onDesignerHelp), not the chat alone.
+    const none = textOf(drawOverview(orderRecord({ status: 'CONFIRMED', design: null }), { onAsk: () => undefined, onDesignerHelp: () => undefined }))
     expect(none).not.toContain('The factory designer helps you')
     expect(none).toContain('Need help with the graphics?')
     expect(chats).toBe(0) // drawing presses nothing

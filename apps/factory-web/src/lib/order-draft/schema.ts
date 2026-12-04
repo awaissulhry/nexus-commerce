@@ -270,6 +270,8 @@ export const requestSchema = z.object({
   /** owr-s2-2 P4 (the server's contract, portal-ordering contract.ts `remakeOf`): the customer's own past order this draft remakes, by its
    * own number ("Your order 13"); null: none; absent: an older answer. */
   remakeOf: z.object({ id: z.string(), yourNumber: z.object({ seq: z.number(), words: pair }) }).nullable().optional().catch(undefined),
+  /** owr-s1-p2 (FINISH PORTAL H9; S2's yes 12-04): the customer's Factory designer helps with the graphics (follows it); absent: older. */
+  designerHelps: z.boolean().optional().catch(undefined),
   // ---- end F-CP-154
 })
 export type DraftRequest = z.infer<typeof requestSchema>

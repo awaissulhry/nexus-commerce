@@ -13,6 +13,7 @@ import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive, usePortalUn
 // ---- end B-TH-275
 import {
   answerApproval,
+  askDesignerHelp, // owr-s1-p2
   askRequest,
   confirmFake,
   fetchApproval,
@@ -871,6 +872,22 @@ function OrderContainer({ id }: { id: string }) {
       })
   }
 
+  // ---- owr-s1-p2 (FINISH PORTAL H9): "Ask the factory designer" — one press, never twice at once; the server's refusal in its words.
+  const designerAsking = useRef(false)
+  const helpDesigner = (orderId: string) => {
+    if (designerAsking.current) return
+    designerAsking.current = true
+    askDesignerHelp(api, { kind: 'order', id: orderId })
+      .then(() => {
+        setNotice({ tone: 'success', key: 'designHelp.done' })
+        void load()
+      })
+      .catch((error: unknown) => setNotice(isApiError(error) && error.kind === 'conflict' && error.message ? { tone: 'warning', key: 'held.verdict', params: { words: error.message } } : { tone: 'danger', key: askRefusal(error).key }))
+      .finally(() => {
+        designerAsking.current = false
+      })
+  }
+  // ---- end owr-s1-p2
   // The deposit: start at the provider, the FAKE provider's fields, then the page asks until the provider decided.
   const polling = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => (polling.current ? clearTimeout(polling.current) : undefined), [])
@@ -1576,6 +1593,9 @@ function OrderContainer({ id }: { id: string }) {
         },
         // The hold banner's "Ask a question": the order's own conversation, its box focused.
         onAsk: () => (record ? frame.ask({ type: 'SalesOrder', id: record.order.id, label: orderNameOf(record.order, locale, t) }) : undefined),
+        // owr-s1-p2 (FINISH PORTAL H9; P core.js designHelp + app.js:224): one press — the customer's designer follows the order, the
+        // words go to its chat, the page says so and reads again ("The factory designer helps you…"). Who may write in the chat only.
+        ...(record && can('portal.comment') && !preview ? { onDesignerHelp: () => void helpDesigner(record.order.id) } : {}),
         // ---- end F-PR-12a
         // ---- F-PR-12c
         onRetryQuality: () => {
