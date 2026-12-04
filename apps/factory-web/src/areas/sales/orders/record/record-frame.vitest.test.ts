@@ -597,7 +597,7 @@ describe('F-OP-134 — one acts hook per tab, mounted by the container, never by
     for (const call of ['applyAmendment(', 'closeLines(', 'reopenLines(', 'cancelOrder(', 'getCancelCheck(']) expect(lines, call).toContain(call)
     // F-OL-03: the Lines tab's draft — its preview, its save, the ask and the words to the customer — is use-lines-draft's.
     const draft = source('./use-lines-draft.ts')
-    for (const call of ['previewAmendment(', 'applyAmendment(', 'applyPricedChange(', 'askRevisedOrder(', 'findStylesForOrder(']) expect(draft, call).toContain(call)
+    for (const call of ['previewAmendment(', 'applyAmendment(', 'applyPricedChange(', 'askRevisedOrder(', 'listStylesForOrder(' /* owr-s2-f2b: the Add a line window's model list */]) expect(draft, call).toContain(call)
     // owr-s2-42 (pin moved; the S2 lead's review, prototype rec.js leSave): the words for the customer go with the ask only — the draft's
     // save posts no second message in the order's conversation any more.
     expect(draft).not.toContain('postPortalReplyKeyed(')
@@ -882,7 +882,7 @@ describe('F-OL-02: Lines for the production manager (no orders.manage) — plain
     for (const locale of ['en', 'it'] as const) {
       const html = draw('manager-lines', locale)
       expect(textOf(html)).not.toContain(locale === 'en' ? 'Amend order' : 'Modifica ordine')
-      expect(textOf(html)).not.toContain(locale === 'en' ? 'Add a style' : 'Aggiungi un modello')
+      expect(textOf(html)).not.toContain(locale === 'en' ? 'Add a line' : 'Aggiungi una riga') // owr-s2-f2b: the door's words
       expect(html).not.toMatch(/<input[^>]*aria-label="[^"]*, (?:size|taglia) /)
       expect(html).toContain(locale === 'en' ? 'aria-label="More for the lines"' : 'aria-label="Altro per le righe"')
     }

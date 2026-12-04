@@ -67,6 +67,7 @@ import { TERMS } from '../../../finance/settings/terms/demo/fixtures' // F-OM-fx
 // ---- F-OL-05 (Order LINES lane): the new Lines tab's cases — the draft of my changes, Review and save, two people, Add a style ----
 import { addLines, EMPTY_HISTORY, newLineKey, removeLine, setCell, setNewLine, type DraftHistory, type NewLine } from './lines-draft'
 import type { LinesTabModel, ReviewState } from './lines-tab-model'
+import { ADD_LINE_EMPTY, type AddLineState } from './add-line' // owr-s2-f2b (finish row 6)
 import { serverFiguresOf } from './lines-table' // F-OL-09
 // ---- end F-OL-05
 import { OrderRecordView } from './view/OrderRecordView'
@@ -345,9 +346,21 @@ export const amended = (value: Order): Order => ({ ...value, amendments: AMENDED
 // ---- F-OL-05 (Order LINES lane): the Lines tab's state for a case — the draft of MY changes, Review and save, Add a style ----
 /** The tab's model with nothing typed yet (the style read), changed by `over`. */
 export function tabOf(over: Partial<LinesTabModel> = {}): LinesTabModel {
-  return { draft: EMPTY_HISTORY.draft, canUndo: false, clashes: [], moved: null, styles: { [STYLE_ID]: STYLE }, unlisted: new Set<string>(), review: null, addStyle: null, addColour: null, askFailed: false, options: null, saving: false, leaving: false, figures: null, ...over }
+  return { draft: EMPTY_HISTORY.draft, canUndo: false, clashes: [], moved: null, styles: { [STYLE_ID]: STYLE }, unlisted: new Set<string>(), review: null, addLine: null, addColour: null, askFailed: false, options: null, saving: false, leaving: false, figures: null, ...over }
 }
-/** Brown of the demo style as a new row (Add a style / + Add a colour), its pieces typed in the table. */
+/** owr-s2-f2b (finish row 6): the "Add a line" window filled — the demo jacket (the customer's own design) in brown, a leather, 4 pieces as 2 × 50, 2 × 52. */
+function addLineCase(order: Order): AddLineState {
+  const styles = [
+    { ...STYLE_ROWS[0]!, brand: { id: order.partyId }, colourways: STYLE.colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, name: colourway.name, listPriced: colourway.id !== BRN.id })) },
+    { ...STYLE_ROWS[1]!, brand: null },
+  ]
+  const leathers = [
+    { valueId: '0190f0e2-7a7a-7000-8000-000000000001', name: 'Kangaroo (made up)' },
+    { valueId: '0190f0e2-7a7a-7000-8000-000000000002', name: 'Vacchetta (made up)' },
+  ]
+  return { ...ADD_LINE_EMPTY, styles, styleId: STYLE_ID, style: STYLE, leathers, leatherId: leathers[0]!.valueId, colourwayId: BRN.id, pieces: '4', sizes: '2 × 50, 2 × 52' }
+}
+/** Brown of the demo style as a new row (Add a line / + Add a colour), its pieces typed in the table. */
 const BROWN_ROW: NewLine = { key: newLineKey(STYLE_ID, BRN.id), styleId: STYLE_ID, colourwayId: BRN.id, colour: `${BRN.code} · ${BRN.name}`, style: { code: STYLE.code, name: STYLE.name }, sizes: {}, price: '', description: '', note: '' }
 /** Three changes: black 50 and 52 one more, red removed, brown new with 50: 2 · 52: 2. */
 const threeChanges = (value: Order): DraftHistory => removeLine(blackAndBrown(value), value, LINE_RED)
@@ -1358,8 +1371,8 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'lines-review-moved', label: 'Lines · Owner · Review and save: someone saved meanwhile — said at the top, the preview asked again', model: base('owner', confirmed, { linesTab: tabWith(threeChanges(confirmed), { review: reviewOf({ ...AMEND_PREVIEW, totalUp: true, amountChanges: true }, { changedMeanwhile: true }) }) }) },
     { id: 'lines-moved', label: 'Lines · Owner · Someone saved meanwhile: "Bea Esempio saved a change at 10:42: line 10 (BLK · Nero) moved. Your changes are kept." · a cell both changed: Keep mine / Take theirs', model: base('owner', confirmed, { linesTab: tabWith(oneMore50(confirmed), { moved: { by: 'Bea Esempio', at: at(29, 10, 42), lineIds: [LINE_BLK], gone: [] }, clashes: [{ lineId: LINE_BLK, field: { kind: 'size', size: '50' }, mine: '3', theirs: '4' }] }) }) },
     { id: 'lines-ask-failed', label: 'Lines · Owner · Saved, but the ask could not be sent: "Ask again" (the save stands)', model: base('owner', confirmed, { linesTab: tabOf({ askFailed: true }), notice: { tone: 'success', words: { key: 'save.done.plain' } } }) }, // F-OC-304: the ask did not go — the save alone
-    { id: 'lines-add-style', label: 'Lines · Owner · Add a style: our collection and this customer\'s own styles; black and red on the order already', model: base('owner', confirmed, { linesTab: tabOf({ addStyle: { query: 'DEMO', results: [{ ...STYLE_ROWS[0]!, colourways: STYLE.colourways.map((colourway) => ({ id: colourway.id, listPriced: colourway.id !== BRN.id })) }], searching: false, problem: null, row: { ...STYLE_ROWS[0]!, colourways: STYLE.colourways.map((colourway) => ({ id: colourway.id, listPriced: colourway.id !== BRN.id })) }, chosen: STYLE, picked: [BRN.id] } }) }) },
-    { id: 'lines-add-style-sales', label: 'Lines · Sales · Add a style: brown has no list price for this customer — held in the dialog (someone who sees prices adds it)', model: base('sales', asSales(confirmed), { linesTab: tabOf({ addStyle: { query: 'DEMO', results: null, searching: false, problem: null, row: { ...STYLE_ROWS[0]!, colourways: STYLE.colourways.map((colourway) => ({ id: colourway.id, listPriced: colourway.id !== BRN.id })) }, chosen: STYLE, picked: [BRN.id] } }) }) }, // B-CP-011
+    { id: 'lines-add-line', label: 'Lines · Owner · Add a line (owr-s2-f2b, P oplus.js:112): the model (Your designs · The factory\'s range), Material, Colour (this model has three), Pieces, "Sizes — they can come later" as pieces × size', model: base('owner', confirmed, { linesTab: tabOf({ addLine: addLineCase(confirmed) }) }) },
+    { id: 'lines-add-line-sales', label: 'Lines · Sales · Add a line: brown has no list price for this customer — "Add the line" held (someone who sees prices adds it)', model: base('sales', asSales(confirmed), { linesTab: tabOf({ addLine: addLineCase(asSales(confirmed)) }) }) }, // B-CP-011
     { id: 'lines-add-colour', label: 'Lines · Owner · + Add a colour: brown (not on the order yet), "Copy the sizes of: BLK · Nero"', model: base('owner', confirmed, { linesTab: tabOf({ addColour: { styleId: STYLE_ID } }) }) },
     { id: 'lines-figures', label: 'Lines · Owner · Changing, the preview back: each line total and the totals are the SERVER\'s figures ("was" beside them); before it answers the table shows its own estimate', model: base('owner', confirmed, { linesTab: tabWith(blackAndBrown(confirmed), { figures: serverFiguresOf(AMEND_PREVIEW, confirmed) }) }) }, // F-OL-09
     { id: 'lines-leave', label: 'Lines · Owner · An in-app link away from the order with 3 changes not saved: "Leave with 3 changes not saved?" — Stay / Leave and discard (asked on any tab; another tab of the order asks nothing)', model: base('owner', confirmed, { tab: 'overview', linesTab: tabWith(threeChanges(confirmed), { leaving: true }) }) }, // F-OL-07

@@ -533,13 +533,6 @@
       "reopen": "Riaperta dalla pagina dell'ordine",
       "promise": "Data cambiata dalla pagina dell'ordine"
     },
-    "addStyle": {
-      "title": "Aggiungi un modello a {number}",
-      "scope": "La nostra collezione e i modelli di {customer}.",
-      "already": "Già su questo ordine",
-      "noList": "Nessun prezzo di listino per {customer}: lo aggiunge chi vede i prezzi",
-      "after": "Le nuove righe compaiono in fondo alla scheda del modello, con Nuova; i capi li scrivi nella tabella."
-    },
     "addColourTitle": "Aggiungi un colore a {style}",
     "addColourPick": "Scegli un colore",
     "addColourGo": "Aggiungi il colore",

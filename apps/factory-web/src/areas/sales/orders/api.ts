@@ -1563,13 +1563,19 @@ export async function doneStillToDoTask(api: ApiClient, orderId: string, taskId:
 // (another customer's style answers as an unknown one: the brand wall), each active colourway saying whether the customer's price
 // list prices it (`listPriced`; absent in an older answer: not known — never claimed either way). Add a style reads only this.
 export const orderStyleRowSchema = styleRowSchema.extend({
-  colourways: z.array(z.object({ id: z.string(), listPriced: z.boolean().optional() })).optional(),
+  colourways: z.array(z.object({ id: z.string(), code: z.string().optional(), name: z.string().optional(), listPriced: z.boolean().optional() })).optional(),
+  // owr-s2-f2b (finish row 6; prototype oplus.js:45 modelOptions): the brand the style is made for — set: "Your designs" (only the
+  // order's customer or its team can appear, style-search.ts); null: "The factory's range". Absent in an older answer.
+  brand: z.object({ id: z.string() }).nullable().optional(),
 })
 export type OrderStyleRow = z.infer<typeof orderStyleRowSchema>
 
-/** GET /product/styles?forOrder=<orderId>&q= (the order's company and customer are the API's; ≤ 20 rows). */
-export async function findStylesForOrder(api: ApiClient, orderId: string, query: string, signal?: AbortSignal): Promise<OrderStyleRow[]> {
-  const answer = await api.get('/product/styles', { query: { forOrder: orderId, q: query.trim() || undefined, limit: 20 }, schema: z.object({ styles: z.array(orderStyleRowSchema) }), signal })
+/**
+ * owr-s2-f2b (finish row 6; prototype oplus.js:44 `p.status === 'active'`): every ACTIVE style the order may take — the "Add a line"
+ * window's model list, read once when it opens (the same forOrder search: our range and THIS customer's own styles; ≤ 200).
+ */
+export async function listStylesForOrder(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<OrderStyleRow[]> {
+  const answer = await api.get('/product/styles', { query: { forOrder: orderId, status: 'ACTIVE', limit: 200 }, schema: z.object({ styles: z.array(orderStyleRowSchema) }), signal })
   return answer.styles
 }
 // ---- end F-OL-01

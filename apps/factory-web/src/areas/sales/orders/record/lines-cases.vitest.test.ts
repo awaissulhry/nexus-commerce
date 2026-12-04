@@ -48,7 +48,7 @@ describe('F-OL-10: the Lines cases of SCR-039', () => {
   it('Read-only: plain numbers — no box, no Add a style, no ⋯, no save bar', () => {
     const html = drawTab('lines-read-only')
     expect(html).not.toContain('<input')
-    expect(textOf(html)).not.toContain('Add a style')
+    expect(textOf(html)).not.toContain('Add a line') // owr-s2-f2b: the door's words
     expect(html).not.toMatch(/aria-label="Actions for line/)
     expect(html).not.toContain('role="region" aria-label="Edit mode"')
   })

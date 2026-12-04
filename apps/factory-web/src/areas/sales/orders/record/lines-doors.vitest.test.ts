@@ -3,19 +3,18 @@ import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
-import { BRN, order, STYLE, STYLE_ROWS } from '../_demo/fixtures'
-import type { OrderStyleRow } from '../api'
+import { order } from '../_demo/fixtures'
+import type { DesignScreen } from '../../../../lib/design/design-screen'
 import { EMPTY_HISTORY } from './lines-draft'
-import type { AddStyleState } from './lines-tab-model'
-import { base } from './fixtures'
+import { base, designScreen } from './fixtures'
 import { requestedBodyOf, requestedProblem, type OrderRecordModel } from './record-model'
-import { AddStyleDialog } from './view/lines/AddStyleDialog'
+import { AddLineDialog } from './view/lines/AddLineDialog' // owr-s2-f2b
 import { CustomerRefDialog, ShipToDialog } from './view/OrderFactsDialogs'
 
 // The DS Modal draws into a portal once hydrated, never on the server: here it draws in place.
 vi.mock('@nexus/ui/components', async (original) => {
   const actual = await original<typeof import('@nexus/ui/components')>()
-  const Modal = ({ open, title, children, footer }: { open: boolean; title?: unknown; children?: unknown; footer?: unknown }) => (open ? createElement('section', { role: 'dialog', 'data-modal': '' }, createElement('h2', null, title as never), children as never, footer as never) : null)
+  const Modal = ({ open, title, subtitle, children, footer }: { open: boolean; title?: unknown; subtitle?: unknown; children?: unknown; footer?: unknown }) => (open ? createElement('section', { role: 'dialog', 'data-modal': '' }, createElement('h2', null, title as never), createElement('p', { 'data-sub': '' }, subtitle as never), children as never, footer as never) : null)
   return { ...actual, Modal }
 })
 
@@ -29,34 +28,45 @@ vi.mock('@nexus/ui/components', async (original) => {
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const value = order('CONFIRMED')
+const caseOf = (id: string): OrderRecordModel => {
+  const item = (designScreen as DesignScreen<unknown>).cases.find((entry) => entry.id === id)
+  expect(item, id).toBeDefined()
+  return (item!.model as { record: OrderRecordModel }).record
+}
 
-describe('F-OL-04: Add a style — the order\'s own search; a colour on the order already, or one no list prices for Sales, held in words', () => {
-  const row: OrderStyleRow = { ...STYLE_ROWS[0]!, colourways: STYLE.colourways.map((colourway) => ({ id: colourway.id, listPriced: colourway.id !== BRN.id })) }
-  const state: AddStyleState = { query: 'DEMO', results: [row], searching: false, problem: null, row, chosen: STYLE, picked: [BRN.id] }
-  const draw = (seesPrices: boolean, locale: (typeof LOCALES)[number] = 'en') => render(createElement(AddStyleDialog, { order: value, draft: EMPTY_HISTORY.draft, state, seesPrices }), locale)
+describe('owr-s2-f2b (finish row 6): Add a line — the prototype\'s window (P oplus.js:112-118); Sales held on a colour no list prices', () => {
+  const owner = caseOf('lines-add-line')
+  const sales = caseOf('lines-add-line-sales')
+  const draw = (record: OrderRecordModel, seesPrices: boolean, locale: (typeof LOCALES)[number] = 'en') => {
+    const order = (record.order as { value: typeof value }).value
+    return render(createElement(AddLineDialog, { order, draft: EMPTY_HISTORY.draft, state: record.linesTab!.addLine!, seesPrices }), locale)
+  }
 
-  it('Sales: brown has no list price for the customer — held in the dialog, "Add 0 colours" held "Pick at least one colour"', () => {
-    const text = textOf(draw(false))
-    expect(text).toContain('Add a style to SO-2026-0088')
-    expect(text).toContain("Our collection and Moto Demo S.r.l.'s own styles.")
-    expect(text).toContain('No list price for Moto Demo S.r.l.: someone who sees prices adds it')
-    expect(text).toContain('Already on this order')
-    expect(draw(false)).toContain('aria-description="Pick at least one colour"')
+  it('the window: Add a line · the model with Your designs and The factory\'s range · Colour · Material | Pieces · Sizes — they can come later', () => {
+    const html = draw(owner, true)
+    const text = textOf(html)
+    expect(text).toContain('Add a line')
+    expect(text).toContain('SO-2026-0088')
+    for (const words of ['The model', 'Colour', 'Material', 'Pieces', 'Sizes — they can come later', 'Not decided yet', 'Kangaroo (made up)', 'Add the line']) expect(text, words).toContain(words)
+    expect(html).toContain('label="Your designs"')
+    expect(html).toContain('label="The factory&#x27;s range"')
+    // Left out, named (no write makes a style-less confirmed line): no "A new design", no "As in my message".
+    expect(text).not.toMatch(/A new design|As in my message/)
+    // The Owner: 4 pieces as 2 × 50, 2 × 52 in brown — nothing holds "Add the line".
+    expect(html).not.toMatch(/aria-description="(Choose|Type|Write|Size|The sizes|The model|This|No list)/)
+    expect(textOf(draw(owner, true, 'it'))).toContain('Taglie — possono arrivare dopo')
   })
 
-  it('the Owner: brown may be added (the price is typed in the table); black and red are on the order already', () => {
-    const html = draw(true)
-    expect(textOf(html)).not.toContain('No list price')
-    expect(textOf(html)).toContain('Add 1 colour')
-    expect(textOf(draw(true, 'it'))).toContain('Già su questo ordine')
+  it('Sales: brown has no list price for the customer — "Add the line" held in words (someone who sees prices adds it)', () => {
+    expect(draw(sales, false)).toMatch(/aria-description="No list price for [^"]+: someone who sees prices adds it\."/)
   })
 
-  it('the container searches with ?forOrder (never the company-wide list) and Sales never adds an unpriced colour', () => {
+  it('the container reads the order\'s ACTIVE styles once (forOrder) and the model\'s leathers; ONE draft row, written by Review and save', () => {
     const hook = read('./use-lines-draft.ts')
-    expect(hook).toContain('findStylesForOrder(api, orderId, query)')
-    expect(hook).not.toContain('findStyles(api')
-    expect(hook).toContain("can.price || open.row?.colourways?.find((entry) => entry.id === id)?.listPriced !== false")
-    expect(read('../api.ts')).toContain("query: { forOrder: orderId, q: query.trim() || undefined, limit: 20 }")
+    expect(hook).toContain('listStylesForOrder(api, orderId)')
+    expect(hook).toContain('Promise.all([getStyle(api, styleId), getLeathers(api, styleId)])')
+    expect(hook).toContain('addRows(open.style, [row])')
+    expect(read('../api.ts')).toContain("query: { forOrder: orderId, status: 'ACTIVE', limit: 200 }")
   })
 })
 

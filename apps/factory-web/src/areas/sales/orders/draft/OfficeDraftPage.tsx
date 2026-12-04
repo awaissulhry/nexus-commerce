@@ -132,7 +132,7 @@ function OfficeDraftContainer() {
   const [uploads, setUploads] = useState<UploadRow[]>([])
   const [pending, setPending] = useState(false)
   const [saving, setSaving] = useState<string[]>([])
-  const [styles, setStyles] = useState<{ id: string; code: string; name: string }[] | null>(null)
+  const [styles, setStyles] = useState<{ id: string; code: string; name: string; ownLabel: boolean }[] | null>(null)
   const [piecesWin, setPiecesWin] = useState<PiecesState | null>(null)
   const [optionsWin, setOptionsWin] = useState<OptionsState | null>(null)
   const [rowFilesId, setRowFilesId] = useState<string | null>(null)
@@ -251,7 +251,8 @@ function OfficeDraftContainer() {
         .catch(() => setDrafts({ state: 'error', rows: [] }))
     }
     findStyles(api, '')
-      .then((all) => setStyles(mapStylesOf(all, partyId).map((style) => ({ id: style.id, code: style.code, name: style.name }))))
+      // owr-s2-f2b (the lead's fold 2026-12-03): a style with the customer's brand is "Your designs", one without is "The factory's range"
+      .then((all) => setStyles(mapStylesOf(all, partyId).map((style) => ({ id: style.id, code: style.code, name: style.name, ownLabel: !!style.brand }))))
       .catch(() => setStyles([]))
   }, [api, partyId, draftId])
 
