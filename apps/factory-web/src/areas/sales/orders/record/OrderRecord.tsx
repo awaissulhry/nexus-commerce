@@ -470,7 +470,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // change and this person may add lines (else the tab only, no window, no error) — then drops `add=1` (replace: no history entry).
   const addAsked = params?.get(ADD_TERM) ?? null
   const addDone = useRef(false)
-  const openAddLine = linesDraft.actions.onAddStyleOpen
+  const openAddLine = linesDraft.actions.onAddLineOpen
   useEffect(() => {
     if (addDone.current) return
     const door = addDoorOf({ tab, add: addAsked }, ready, can)

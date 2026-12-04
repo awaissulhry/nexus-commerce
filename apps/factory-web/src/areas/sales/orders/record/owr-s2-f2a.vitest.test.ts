@@ -89,7 +89,7 @@ describe('owr-s2-f2a: the Lines tab draws them', () => {
 
   it('the answer line\'s door: "Add a column…" with none on, "Columns · n…" with some; none without the right', () => {
     const html = (columns: { count: number; onOpen: () => void } | null) =>
-      renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders']) }, createElement(LinesAnswer, { order: order('CONFIRMED'), head: { pieces: 12, piecesWas: null, lines: 2, charges: 0 } as never, writes: true, held: null, busy: null, columns })))
+      renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders']) }, createElement(LinesAnswer, { order: order('CONFIRMED'), head: { pieces: 12, piecesWas: null, lines: 2, charges: 0 } as never, adds: true, held: null, busy: null, columns })))
     expect(html({ count: 0, onOpen: () => undefined })).toContain('Add a column…')
     expect(html({ count: 2, onOpen: () => undefined })).toContain('Columns · 2…')
     expect(html(null)).not.toMatch(/Add a column…|Columns · /)

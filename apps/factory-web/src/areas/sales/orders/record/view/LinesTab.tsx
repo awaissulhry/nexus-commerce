@@ -22,7 +22,10 @@ import { ChargesBlock, DesignTotals, TotalsBlock } from './lines/LinesMoney' // 
 import { LinesFoot } from './lines/LinesLook' // owb-of-lm4: Charges | Totals, the design's cards
 import { SaveBar } from './lines/SaveBar' // F-OL-03
 import { ReviewSave } from './lines/ReviewSave' // F-OL-03
-import { AddColourDialog, AddStyleDialog } from './lines/AddStyleDialog' // F-OL-04
+import { AddColourDialog } from './lines/AddColourDialog' // F-OL-04
+import { AddLineDialog } from './lines/AddLineDialog' // owr-s2-f2b (finish row 6): the prototype's Add a line window
+import { addLineShown } from '../add-line' // owr-s2-f2b W7
+import { useFlowWords } from '../flow-words' // owr-s2-f2b: "Add a line"
 import './lines/lines.css'
 import { OrderLinesTable, ownColumnsOfRecord, useLinesWords } from '../../../../../lib/order-lines' // owb-of6 step 0: S1's ONE lines table (its read face here); owr-s2-f2a: + the own columns
 import { oneTableModeOf, orderLineRowsOf } from '../lines-one/adapter'
@@ -41,6 +44,7 @@ export function LinesTab({ order, model, actions }: { order: Order; model: Order
 
 function LinesView({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
+  const f = useFlowWords() // owr-s2-f2b
   const tab = model.linesTab ?? null
   const draft = tab?.draft ?? EMPTY_DRAFT
   const reader = linesReaderOf(model.can)
@@ -131,9 +135,9 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
             title={t('lines.empty')}
             description={t('lines.emptyHint')}
             action={
-              boxes ? (
-                <Button size="sm" variant="primary" onClick={() => actions?.linesTab?.onAddStyleOpen?.()}>
-                  {t('editor.add.title')}
+              boxes && addLineShown(order, model.can) /* owr-s2-f2b W7 */ ? (
+                <Button size="sm" variant="primary" onClick={() => actions?.linesTab?.onAddLineOpen?.()}>
+                  {f('lm.lines.add')}
                 </Button>
               ) : undefined
             }
@@ -154,7 +158,7 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
       {/* ---- F-OL-03: the save bar (only while the draft holds a change), the ONE Review window ---- */}
       {tab && reader.writes && <SaveBar order={order} draft={draft} canUndo={tab.canUndo} held={busy ? t('held.busy') : holds[0] ? say(holdPhrase(holds[0], (key) => lineNameOf(order, draft, key))) : null} saving={tab.saving} actions={actions?.linesTab} />}
       {/* ---- F-OL-04: Add a style (the order's own search), + Add a colour ---- */}
-      {tab?.addStyle && <AddStyleDialog order={order} draft={draft} state={tab.addStyle} seesPrices={reader.prices} actions={actions?.linesTab} />}
+      {tab?.addLine && <AddLineDialog order={order} draft={draft} state={tab.addLine} seesPrices={reader.prices} actions={actions?.linesTab} />}
       {addColourCard && <AddColourDialog card={addColourCard} style={styles[addColourCard.styleId]} actions={actions?.linesTab} />}
       {/* owr-s2-42 item 4: the design's ONE window (the orders sheet hosts it too); its head names the order's subject (the band's). */}
       {tab?.review && <ReviewSave order={order} subject={model.flow?.subject ?? null} draft={draft} review={tab.review} seesPrices={reader.prices} freeze={ctx.freeze} floors={ctx.floors} saving={busy} actions={actions?.linesTab} />}

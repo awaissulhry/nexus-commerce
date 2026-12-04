@@ -533,13 +533,6 @@
       "reopen": "Reopened on the order page",
       "promise": "Date changed on the order page"
     },
-    "addStyle": {
-      "title": "Add a style to {number}",
-      "scope": "Our collection and {customer}'s own styles.",
-      "already": "Already on this order",
-      "noList": "No list price for {customer}: someone who sees prices adds it",
-      "after": "The new rows appear at the end of the style's card, tagged New; you type the pieces in the table."
-    },
     "addColourTitle": "Add a colour to {style}",
     "addColourPick": "Pick a colour",
     "addColourGo": "Add the colour",

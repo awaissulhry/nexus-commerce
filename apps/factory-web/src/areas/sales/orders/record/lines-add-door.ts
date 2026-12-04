@@ -2,6 +2,7 @@ import type { Order } from '../api'
 import { amendHeld } from '../daily-model'
 import type { OrderAbilities, RecordTab } from '../model'
 import { oneTableModeOf } from './lines-one/adapter'
+import { addLineShown } from './add-line' // owr-s2-f2b W7
 import type { AddDoor } from '../../../../lib/order-draft/add-door'
 
 /**
@@ -23,6 +24,7 @@ export function addDoorOf(asked: { readonly tab: RecordTab; readonly add: string
   if (asked.add === null) return null
   if (asked.add !== '1' || asked.tab !== 'lines') return 'drop'
   if (!order) return null
-  if (amendHeld(order, can) !== null || oneTableModeOf(order, can.manage) !== null) return 'drop'
+  // owr-s2-f2b W7 (P rec.js:323): only while the order is CONFIRMED and not printed yet (the same rule as the tab's own door).
+  if (amendHeld(order, can) !== null || oneTableModeOf(order, can.manage) !== null || !addLineShown(order, can)) return 'drop'
   return 'open'
 }

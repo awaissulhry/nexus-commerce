@@ -1277,8 +1277,9 @@ describe('F-OP-106 → F-OL-05: Review and save\'s production part — the work 
   it('the page: the preview of THIS draft while Review is open (a stale answer read again), ONE save — the amendment, or the priced change when locked', () => {
     const hook = readFileSync(new URL('./record/use-lines-draft.ts', import.meta.url), 'utf8')
     expect(hook).toContain('previewAmendment(api, orderId, { version: order.version, lines: bodyLinesOf(historyRef.current.draft, order) })')
-    expect(hook).toContain("const priced = frozen.length > 0 && frozenOffer(frozen, freeze) === 'priced'")
-    expect(hook).toContain('await applyAmendment(api, orderId, { version: value.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask }, idempotency)')
+    // owr-ov-b2 (BLOCKS B45; pin moved by owr-s2-f2b — main changed the line): a lock for good the preview says is passable is the plain change.
+    expect(hook).toContain("const priced = frozen.length > 0 && open.preview.frozenPassable !== true && frozenOffer(frozen, freeze) === 'priced'")
+    expect(hook).toContain('await applyAmendment(api, orderId, { version: value.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask, ...(override ? { override } : {}) }, idempotency)')
     expect(hook).toContain("await applyPricedChange(api, orderId, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? open.fee : '' }, { lines }, can.price), version: value.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true }, idempotency)")
     // The old strip and its acts left: no Apply, no review dialog, no amend draft.
     const acts = readFileSync(new URL('./record/use-lines-acts.ts', import.meta.url), 'utf8')

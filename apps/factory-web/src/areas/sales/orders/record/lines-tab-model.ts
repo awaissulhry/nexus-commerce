@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 import type { StyleDetail } from '../../quotes/api'
-import type { AmendPreview, OrderStyleRow } from '../api'
+import type { AmendPreview } from '../api'
+import type { AddLineState } from './add-line' // owr-s2-f2b (finish row 6): "Add a line"
 import type { Phrase } from '../model'
 import type { Clash, LinesDraft, NoteField } from './lines-draft'
 import type { ServerFigures } from './lines-table' // F-OL-09
@@ -41,17 +42,6 @@ export interface ReviewState {
   readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly reason?: string | undefined; readonly question: string } | null
 }
 
-/** "Add a style": the order's own search (our collection + this customer's styles), the style picked, its colours ticked. */
-export interface AddStyleState {
-  readonly query: string
-  readonly results: readonly OrderStyleRow[] | null
-  readonly searching: boolean
-  readonly problem: Phrase | null
-  readonly row: OrderStyleRow | null
-  readonly chosen: StyleDetail | null
-  readonly picked: readonly string[]
-}
-
 /** "+ Add a colour" of one card: the colour picked and the colour row whose sizes it copies. */
 export interface AddColourState {
   readonly styleId: string
@@ -77,7 +67,8 @@ export interface LinesTabModel {
   /** New rows' colourways no price list prices for this customer (a writer without prices cannot add them; Review says it). */
   readonly unlisted: ReadonlySet<string>
   readonly review: ReviewState | null
-  readonly addStyle: AddStyleState | null
+  /** owr-s2-f2b (finish row 6; prototype oplus.js:112-118): the "Add a line" window; null: closed. */
+  readonly addLine: AddLineState | null
   readonly addColour: AddColourState | null
   /** The ask "accept the new order" failed after a save (the save stands): "Ask again". */
   readonly askFailed: boolean
@@ -123,13 +114,12 @@ export interface LinesTabActions {
   readonly onKeepMine?: (clash: Clash) => void
   readonly onTakeTheirs?: (clash: Clash) => void
   readonly onMovedDismiss?: () => void
-  // ---- Add a style, + Add a colour ----
-  readonly onAddStyleOpen?: () => void
-  readonly onAddStyleClose?: () => void
-  readonly onAddStyleQuery?: (query: string) => void
-  readonly onAddStylePick?: (row: OrderStyleRow | null) => void
-  readonly onAddStyleToggle?: (colourwayId: string) => void
-  readonly onAddStyleAdd?: () => void
+  // ---- Add a line (owr-s2-f2b: the prototype's window), + Add a colour ----
+  readonly onAddLineOpen?: () => void
+  readonly onAddLineClose?: () => void
+  readonly onAddLinePick?: (styleId: string | null) => void
+  readonly onAddLineField?: (field: 'leatherId' | 'colourwayId' | 'pieces' | 'sizes', value: string) => void
+  readonly onAddLineAdd?: () => void
   readonly onAddColourOpen?: (styleId: string | null) => void
   readonly onAddColour?: (styleId: string, colourwayId: string, copyFrom: string | null) => void
   // ---- the row ⋯ acts that live in the table's draft or the line's own windows ----
