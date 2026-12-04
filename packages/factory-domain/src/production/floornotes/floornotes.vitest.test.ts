@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FLOOR_NOTE_TILE_CODES, FLOOR_NOTE_TILES, isClip, NO_FACES_REMINDER, noteProblem, noteText, PHOTO_NOTE_TILE } from './rules'
+import { FLOOR_NOTE_TILE_CODES, FLOOR_NOTE_TILES, isClip, NO_FACES_REMINDER, noteProblem, noteText, PHOTO_NOTE_TILE, threadClosedCheck } from './rules'
 
 describe('a comment or a photo from the floor (MES-101, COL-017)', () => {
   it('says what differs, where, and the worker’s words', () => {
@@ -46,5 +46,14 @@ describe('a comment or a photo from the floor (MES-101, COL-017)', () => {
     expect(isClip('video/mp4')).toBe(true)
     expect(isClip(' Video/WebM; codecs=vp9')).toBe(true)
     expect(isClip('image/jpeg')).toBe(false)
+  })
+})
+
+// owr-ov-c5 (BLOCKS.md C64): a note on a thread closed in the office is posted anyway with a reason (floor.work), opening it again.
+describe('owr-ov-c5: a note on a closed thread (C64)', () => {
+  it('may be passed by a person who works on the floor; without floor.work it stays a stop', () => {
+    expect(threadClosedCheck(true)).toMatchObject({ code: 'THREAD_CLOSED', overridable: true })
+    expect(threadClosedCheck(true).words).toMatch(/closed in the office\. Post anyway/)
+    expect(threadClosedCheck(false).overridable).toBe(false)
   })
 })
