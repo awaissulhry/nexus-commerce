@@ -1,12 +1,13 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { KIND_RULES, type ApprovalKind, type ApprovalStatus, type Words } from '@nexus/factory-domain/approvals-out/kinds'
-import { decideForPartyProblems, decideForRefusal, reversedWords, reverseProblems, reverseRefusal } from '@nexus/factory-domain/approvals-out/rules'
+import { decideForChecks, decideForPartyProblems, decideForRefusal, reversedWords, reverseProblems, reverseRefusal } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { REVERSE_EFFECT_WORDS, reverseVerdict, type OverrideOrder, type ReverseEffect } from '@nexus/factory-domain/production-brand/override'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import type { CommandTools, CommandTx } from '../../core/command'
 import { counterReverseFacts } from '../../modules/sales/change-requests/counter-reverse'
+import { passChecks } from '../overrides/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import { closeTasksInCommand } from '../portal/tasks/store'
 import { ensureThread, writeMessage } from '../threads/threads'
 import type { RecordAdapter, RecordReverseFacts, ReverseInput } from './adapter'
@@ -22,9 +23,11 @@ import { localeOf, lockRequest, RECORD, refOf, revokeLinksInCommand, sourceKeyOf
  * the customer's overrideFourEyes is on). Both re-read and re-check the request under its lock; nothing here reads or names
  * another customer (every write is about the request's own party).
  *
- *   decide for   an OPEN request of a kind the office may decide (never a concession, a revised order, a signature or a
- *                proof), by an office person who did not ask it: the answer written as theirs (decidedForPartyById, the typed
- *                name, why the customer reads — no portal person, no link), its APPROVAL links revoked, the customer's task
+ *   decide for   an OPEN request of a kind the office may decide (never a concession or a signature; owr-ov-a39a48, BLOCKS
+ *                A48: a revised order or a proof past the OWN_WORD warning — ONE passChecks here, the order's override, so the
+ *                database's guard reads it in this command), by an office person who did not ask it: the answer written as
+ *                theirs (decidedForPartyById, the typed name, why the customer reads — no portal person, no link), its APPROVAL
+ *                links revoked, the customer's task
  *                cancelled (it is no longer theirs to do), then the settle in the same command (./settle.ts settleInCommand:
  *                the record's consequence — a sample round or swatch decided as OFFICE by that person, so its gate passes by
  *                the round's event —, OUR message on the record's thread "Decided by us for you: …", the settle's marker);
@@ -86,6 +89,9 @@ export async function decideForPartyInCommand(
   // The record moved on (a newer revision, decided meanwhile): nothing is decided for the party.
   const held = adapter.answerHeld ? await adapter.answerHeld(tx, refOf(current), 'en') : null
   if (held) refuse({ code: 'HELD', message: held })
+  // owr-ov-a39a48 (BLOCKS A48): the customer's own word (a revised order, a design proof) — passed with the reason the order carries
+  // (the route's, or the second person's task's preview); the audit rows of this command keep it (`overridden`).
+  await passChecks(tools, decideForChecks(kind), order.override ?? null)
 
   const answer = order.answer?.trim() ? order.answer.trim() : null
   const typedName = order.typedName.trim()

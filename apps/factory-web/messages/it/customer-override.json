@@ -12,6 +12,7 @@
   "held": {
     "noRight": "Serve il permesso di decidere per i clienti (di un responsabile di produzione o di un amministratore).",
     "ownWord": "{kind}: è parola del cliente, nessuno decide al suo posto né revoca la sua risposta.",
+    "ownWordReverse": "{kind}: è parola del cliente, nessuno revoca la sua risposta.",
     "pending": "È già chiesta una seconda persona: la trovi in Home › Approvazioni.",
     "answered": "Ha già risposto: revoca la risposta, invece.",
     "notOpen": "Ritirata o scaduta: non c’è nulla da decidere. Prima chiediglielo di nuovo.",
@@ -82,6 +83,9 @@
       "typedName": "Scrivi il tuo nome e cognome per firmare.",
       "typedNameLong": "Al massimo {max} caratteri."
     }
+  },
+  "anyway": {
+    "ownWord": "{kind}: è parola del cliente. Registra solo la risposta che {customer} ti ha dato (per e-mail, su un PDF) e scrivi perché."
   },
   "decision": {
     "APPROVED": "Approvato",

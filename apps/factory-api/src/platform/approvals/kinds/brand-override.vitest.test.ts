@@ -18,7 +18,7 @@ describe('the BRAND_OVERRIDE kind (B-PR-38)', () => {
     expect(registeredKinds().filter((entry) => entry.recordType === 'ApprovalRequest')).toHaveLength(1)
   })
 
-  it('its facts name no money and no person, and never offer a concession, a revised order, a signature or a proof', () => {
+  it('its facts name no money and no person, and never offer a concession or a signature (owr-ov-a39a48: a revised order or a proof past OWN_WORD)', () => {
     const kind = kindOf(OVERRIDE_TASK_KIND)!
     expect(kind.fields.map((field) => field.id)).toEqual(['approvalKind', 'answered', 'recordType', 'customerCode'])
     for (const field of kind.fields) {
@@ -26,8 +26,9 @@ describe('the BRAND_OVERRIDE kind (B-PR-38)', () => {
       expect(field.grain ?? null, field.id).toBeNull()
     }
     const offered = kind.fields.find((field) => field.id === 'approvalKind')!.options!.map((option) => option.value)
-    for (const own of ['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'PROOF']) expect(offered).not.toContain(own)
-    expect(offered).toEqual(expect.arrayContaining(['SAMPLE', 'COLOUR', 'LEATHER', 'FABRIC', 'TRIM', 'REPROMISE', 'COUNTER_OFFER']))
+    for (const never of ['CONCESSION', 'SIGNATURE']) expect(offered).not.toContain(never)
+    // owr-ov-a39a48 (BLOCKS A48): a revised order or a design proof is decided for the customer past OWN_WORD, also by a second person.
+    expect(offered).toEqual(expect.arrayContaining(['SAMPLE', 'COLOUR', 'LEATHER', 'FABRIC', 'TRIM', 'REPROMISE', 'COUNTER_OFFER', 'REVISED_ORDER', 'PROOF']))
   })
 
   // B-PR-30a/30b: the yes carries out the act named on the preview; a no, a withdrawal or a stale request write nothing.
