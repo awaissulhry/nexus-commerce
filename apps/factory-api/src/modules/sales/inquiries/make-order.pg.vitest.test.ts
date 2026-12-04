@@ -15,7 +15,8 @@ import { seed as seedSalesIntake } from '../../../../../../packages/factory-db/s
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
-import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../env'
+import { createOfficeAuth } from '../../../platform/auth/sessions/office-auth'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 
 /**
@@ -122,8 +123,9 @@ beforeAll(async () => {
   black = (await one('SELECT id FROM "Colourway" WHERE "styleId" = $1 AND code = $2', [jacket, 'BLK'])).id
   app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
-    // The draft's Confirm runs on the app's clock (appClock): the app carries the harness's office sign-in (as blind-price-acts.pg).
-    { database: h.database, officeAuth: h.auth, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
+    // The draft's Confirm runs on the app's clock (appClock): the app carries an office sign-in on the REAL clock (as confirm.pg) — the
+    // harness's stands still, and a Send stamped before the draft was made is refused (the request guard: sentAt ≥ createdAt).
+    { database: h.database, officeAuth: createOfficeAuth({ database: h.database, environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, pinPepper: LOCAL_PIN_PEPPER, webOrigin: 'http://localhost:3200' }), routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
   )
   // Our own collection's vest (no brand: any customer orders it), made by the owner through the style library's route.
   const scale = (await one('SELECT "sizeScaleId" FROM "Style" WHERE id = $1', [jacket])).sizeScaleId
