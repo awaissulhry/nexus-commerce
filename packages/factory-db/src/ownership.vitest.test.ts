@@ -205,6 +205,7 @@ describe('model ownership', () => {
       'Hide',
       'HideMark',
       'HideMeasure',
+      'HoldPass', // owr-s5-c15 (#2671): a basket let work on under one standing hold, with a reason (baskets.json)
       'IdempotencyReceipt',
       'ImportJob',
       'ImportRow',
@@ -929,6 +930,8 @@ describe('model ownership', () => {
           ...['BasketFlag', 'FloorSuggestion'],
           // owb-fl-lm4 (S5 LM round): the team leader who set a team's "People missing today", purpose PRODUCTION.
           'TeamDayMissing',
+          // owr-s5-c15 (#2671): the floor person who let a basket work on under a hold (HoldPass), purpose PRODUCTION (as BasketFlag).
+          'HoldPass',
         ].sort(),
       )
       const employee = map.find((entry) => entry.model === 'Employee')!
