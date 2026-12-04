@@ -105,3 +105,58 @@ export function linesDoorOf(verdict: FreezeVerdict, can: { readonly manage: bool
   if (!can.manage || isFinalVerdict(verdict)) return null
   return { held: verdict.kind === 'blocked' ? { revision: verdict.revision } : null }
 }
+
+// ── owr-b-77 (F17 W4; the lead's pick A, 2026-12-04; P rec.js:534-546 canChangeRows) ──────────────────────────────────────────────
+/**
+ * The design's parts, in its order: Lines: pieces, sizes, material · Design · Promised date · Price (a price reader only) · Delivery
+ * address and way — each with the design's three words, but each word the server's TRUE verdict (the freeze read), so the screen never
+ * says "Can change" where Save would refuse or ask the customer's yes:
+ *   lines     sizes and quantities + colourway: the word of what still changes most freely; a stricter one named under it ("Colourway:
+ *             can't change any more")
+ *   design    no freeze rule: P's own rule — a new design needs the customer's approval; once every work order is printed (the design is
+ *             on the pieces) it can't change any more
+ *   promise   the delivery date's verdict · price: the price's · delivery: the address's
+ * Next: the part's next verdict and the stage it comes from (B-OC-017), else the same word (it stays); the design's "when the design is on
+ * the pieces". A frozen part that "Change anyway…" may pass (orders.freeze.override) stays "Can't change any more": the window at Save
+ * asks the reason (the lead, 12-04: no fourth word).
+ */
+export type DesignPartKey = 'lines' | 'design' | 'promise' | 'price' | 'delivery'
+export interface DesignRow {
+  readonly key: DesignPartKey
+  readonly now: FreezeWord
+  /** A stricter field folded into the row, named under its word (lines only); null: none. */
+  readonly also: { readonly field: FreezeField; readonly word: FreezeWord } | null
+  readonly next: { readonly word: FreezeWord; readonly stage: FreezeStage | null; readonly onPieces: boolean }
+}
+
+const WORD_RANK: Readonly<Record<FreezeWord, number>> = Object.freeze({ canChange: 0, needsYes: 1, cantChange: 2 })
+
+export function designRowsOf(input: { readonly parts: readonly FreezePart[]; readonly price: boolean; readonly printed: boolean }): DesignRow[] {
+  const part = (field: FreezeField): FreezePart | null => input.parts.find((entry) => entry.field === field) ?? null
+  const nextOf = (entry: FreezePart | null): DesignRow['next'] => (entry?.next ? { word: entry.next.word, stage: entry.next.stage, onPieces: false } : { word: entry?.word ?? 'canChange', stage: null, onPieces: false })
+  const row = (key: DesignPartKey, entry: FreezePart | null): DesignRow => ({ key, now: entry?.word ?? 'canChange', also: null, next: nextOf(entry) })
+  const sizes = part('SIZE_QUANTITY')
+  const colour = part('COLOURWAY')
+  const [free, strict] = WORD_RANK[sizes?.word ?? 'canChange'] <= WORD_RANK[colour?.word ?? 'canChange'] ? [sizes, colour] : [colour, sizes]
+  const lines: DesignRow = {
+    key: 'lines',
+    now: free?.word ?? 'canChange',
+    also: strict && free && strict.word !== free.word ? { field: strict.field, word: strict.word } : null,
+    next: nextOf(free),
+  }
+  const design: DesignRow = input.printed
+    ? { key: 'design', now: 'cantChange', also: null, next: { word: 'cantChange', stage: null, onPieces: false } }
+    : { key: 'design', now: 'needsYes', also: null, next: { word: 'cantChange', stage: null, onPieces: true } }
+  return [lines, design, row('promise', part('DELIVERY_DATE')), ...(input.price ? [row('price', part('PRICE'))] : []), row('delivery', part('SHIP_TO'))]
+}
+
+/**
+ * The design's "printed" (P `printed`: every basket's design fixed): every live work order of the order was printed and started (Print and
+ * start the work → IN_PROGRESS, or past it); a cancelled one does not count, a held one counts as not yet (its status before the hold is
+ * not read here).
+ */
+const PRINTED: ReadonlySet<string> = new Set(['IN_PROGRESS', 'COMPLETED', 'CLOSED'])
+export function designOnPieces(workOrders: readonly { readonly status: string }[]): boolean {
+  const live = workOrders.filter((workOrder) => workOrder.status !== 'CANCELLED')
+  return live.length > 0 && live.every((workOrder) => PRINTED.has(workOrder.status))
+}

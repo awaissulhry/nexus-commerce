@@ -14,7 +14,7 @@ import { LineMenuButton } from '../../view/LineMenu'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OM-101 (L6): the Production kit, in place
 import { PAYMENTS_ALIASES } from '../layout'
 import { planHistoryHref, planOf, type EarlierRow, type PlanModel } from '../plan'
-import { designPlanOf } from '../pay-rows' // owr-s2-37a step 4: the design face's rows and the head's ask
+import { designPlanOf, wordsRowsOf } from '../pay-rows' // owr-s2-37a step 4: the design face's rows and the head's ask; owr-b-77 (F17 W14): + a row in words
 import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a step 4: "Ask <customer> for the payment" (the ONE rule)
 import { stillToPayOf } from '../totals'
 import { Fold } from './parts' // F-CM-k1: the shared fold
@@ -61,6 +61,9 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
   const design = model.flow ? designPlanOf(plan) : null
   const rows = design ? design.rows : plan.rows
   const ask = design?.ask ?? null
+  // owr-b-77 (F17 W14; P rec.js:622, rec.js:664): a reader without the price grain reads the rest step's name and each row's due line in P's
+  // words (pay-rows.ts wordsRowsOf); the head counts the steps for every reader (P rec.js:672 `n:P.steps.length`).
+  const plain = design && !model.can.price ? wordsRowsOf(rows, { order, schedule: part.value }) : null
   const busy = model.busy || model.scheduleSteps?.busy ? t('schedule.verbs.held.busy') : null
   const askButton =
     ask && ask.row.request ? (
@@ -69,12 +72,12 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
       </Button>
     ) : null
   return (
-    <Section id="payments" {...sectionMarkOf(model.flow, 'payments')} title={title} answer={model.flow ? <PlanLineWords line={planLineOf(part.value)} /> : lineOf(plan.answer.map(say))} info={info} buttons={askButton ? [askButton] : undefined} more={!model.flow && head.length > 0 ? <LineMenuButton label={t('moneyTab.payments.more')} items={head} /> : undefined}>
+    <Section id="payments" {...sectionMarkOf(model.flow, 'payments')} title={title} count={model.flow ? rows.length : undefined /* P rec.js:672 `n:P.steps.length`: every reader */} answer={model.flow ? <PlanLineWords line={planLineOf(part.value)} /> : lineOf(plan.answer.map(say))} info={info} buttons={askButton ? [askButton] : undefined} more={!model.flow && head.length > 0 ? <LineMenuButton label={t('moneyTab.payments.more')} items={head} /> : undefined}>
       {aliases}
       {rows.length > 0 ? (
         <div className={design ? 'fw-om-pl is-design' : 'fw-om-pl'}>
           {rows.map((row) => (
-            <PlanRowView key={row.anchor} row={row} order={order} model={model} actions={actions} say={say} final={plan.final} />
+            <PlanRowView key={row.anchor} row={row} order={order} model={model} actions={actions} say={say} final={plan.final} plain={plain?.get(row.anchor) ?? null} />
           ))}
         </div>
       ) : null}

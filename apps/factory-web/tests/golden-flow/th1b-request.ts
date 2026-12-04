@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../src/lib/testing/two-brands'
 import { expectNothingOf, pageWords } from './_harness/brand-scan'
-import { seen, type Flow } from './_harness/flow'
+import { reloadSettled, seen, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
 import { words } from './_harness/words'
@@ -162,7 +162,7 @@ export default defineStage({
       await seen(page.getByText(ANSWER).first())
       await flow.settle()
       expect((await flow.read(sales.page, `/sales/inquiries/${run.id}`)).inquiry.status).toBe('ASSIGNED')
-      await page.reload()
+      await reloadSettled(page)
       await seen(page.getByText('Being reviewed').first(), 60_000)
       await flow.shot(page, 'alpha-answered')
     })

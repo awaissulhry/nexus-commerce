@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
-import type { Flow } from './flow'
+import { gotoSettled, type Flow } from './flow'
 import { answerOf, dialog, press } from './ui'
 import { startsWith, words } from './words'
 
@@ -98,7 +98,7 @@ async function enrol(flow: Flow, tablet: Tablet, spec: TabletSpec): Promise<void
   const answer = await answerOf(page, 'POST', /^\/auth\/floor\/devices$/, () => press(form.getByRole('button', { name: 'Create enrolment code' })))
   const url = new URL(answer.enrolment.url as string)
   floorState(flow).tablets[tablet.key] = { deviceId: answer.device.id as string }
-  await tablet.page.goto(`/floor/enrol${url.hash}`)
+  await gotoSettled(tablet.page, `/floor/enrol${url.hash}`)
   const f = words('floor')
   // The binding (step 2 of 5), the install (3 of 5), the kiosk lock (4 of 5: a tablet, never a person's phone), done.
   for (const n of [2, 3, 4]) {
@@ -171,10 +171,10 @@ const anyHome = (page: Page): Locator => tileHome(page).or(basketHome(page))
  * Gives the group that holds the tiles.
  */
 export async function home(page: Page): Promise<Locator> {
-  await page.goto('/floor')
+  await gotoSettled(page, '/floor')
   await expect(anyHome(page).first()).toBeVisible({ timeout: 60_000 })
   if (await tileHome(page).isVisible()) return tileHome(page)
-  await page.goto('/floor/me')
+  await gotoSettled(page, '/floor/me')
   const jobs = page.getByRole('group', { name: words('floor-help2')('me.title'), exact: true })
   await expect(jobs).toBeVisible({ timeout: 60_000 })
   return jobs
@@ -265,7 +265,7 @@ export async function typePin(page: Page, pin: string): Promise<void> {
 export async function signIn(flow: Flow, tablet: Tablet, who: FloorWorker): Promise<void> {
   const { page } = tablet
   const state = floorState(flow)
-  await page.goto('/floor')
+  await gotoSettled(page, '/floor')
   const home = anyHome(page)
   const badgeStep = page.getByText('Scan your badge').first()
   await expect(home.or(badgeStep).first()).toBeVisible({ timeout: 60_000 })
@@ -275,19 +275,19 @@ export async function signIn(flow: Flow, tablet: Tablet, who: FloorWorker): Prom
     const name = await page.locator('.fw-fhead-name').first().innerText().catch(() => '')
     if (name.includes(who.name)) {
       if ((await page.getByText(words('floor')('tile.held.notice')).count()) > 0) {
-        await page.goto('/floor/notice')
+        await gotoSettled(page, '/floor/notice')
         await arriveHome(page)
       }
       return
     }
-    await page.goto('/floor/me')
+    await gotoSettled(page, '/floor/me')
     await press(page.getByRole('button', { name: words('floor-help2')('me.person'), exact: true }))
     await expect(badgeStep).toBeVisible()
   } else if (await home.first().isVisible()) {
     const chip = page.getByRole('button', { name: /: sign out, switch person or language$/ })
     if ((await chip.getAttribute('aria-label').catch(() => null))?.startsWith(who.name) || (await chip.innerText().catch(() => '')).includes(who.name)) {
       if ((await page.locator('[aria-description="Read the notice first"]').count()) > 0) {
-        await page.goto('/floor/notice')
+        await gotoSettled(page, '/floor/notice')
         await arriveHome(page)
       }
       return

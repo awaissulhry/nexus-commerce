@@ -16,7 +16,7 @@ import { moneyMoreEntries } from './money/view/MoneyMore'
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const HELPER = '../../../../lib/order-cells/customer-name.ts'
 /** The order page's parts that write the customer's short name (owr-s2-37a step 1, step 4). */
-const PARTS = ['./view/overview/FactsCard.tsx', './view/overview/LinkedCard.tsx', './view/overview/RequestsCard.tsx', './changes/view/WaitingSection.tsx', './changes/view/AgreementSection.tsx', './changes/view/HistorySection.tsx', './changes/view/FreezeSection.tsx', './view/FilesTab.tsx', './money/view/InvoicesSection.tsx', './money/view/PaymentsSection.tsx', './money/view/MoneyMore.tsx']
+const PARTS = ['./view/overview/FactsCard.tsx', './view/overview/LinkedCard.tsx', './view/overview/RequestsCard.tsx', './changes/view/WaitingSection.tsx', './changes/view/AgreementSection.tsx', './changes/view/HistorySection.tsx', /* owr-b-77 (F17 W4): the design's freeze face names no customer (P rec.js:534-546) */ './view/FilesTab.tsx', './money/view/InvoicesSection.tsx', './money/view/PaymentsSection.tsx', './money/view/MoneyMore.tsx']
 
 // ---- step 1: C-name — the customer's SHORT name wherever the design writes `custOf(o).name` ("Seed Racing") -----------------------
 // owr-s2-37a (S2's yes): ONE rule for the sheet (owr-s2-37b) and the order page — lib/order-cells/customer-name.ts.
@@ -60,7 +60,7 @@ describe('owr-s2-37a step 1: the customer\'s short name (the trade name, else th
   })
 
   it('the Changes tab: Waiting, the agreement, the history and the freeze name the short name (prototype rec.js:528, :590, :592)', () => {
-    for (const file of ['WaitingSection', 'AgreementSection', 'HistorySection', 'FreezeSection']) {
+    for (const file of ['WaitingSection', 'AgreementSection', 'HistorySection' /* owr-b-77 (F17 W4): FreezeSection names no customer now */]) {
       const source = read(`./changes/view/${file}.tsx`)
       expect(source, file).toContain("(order.party ? customerNameOf(order.party) : '')")
       expect(source, file).not.toContain("order.party?.legalName ?? ''")
