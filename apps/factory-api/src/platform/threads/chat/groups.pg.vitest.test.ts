@@ -222,6 +222,30 @@ describe('chat groups (owr-s1-2 step 1)', { timeout: SLOW_TEST_TIMEOUT_MS }, () 
     expect(await auditsOf(gone, 'threads.chatGroup.delete')).toBe(1)
   })
 
+  // owr-s1-l48b (P chat.js:227 "go away for everyone"): what the portal inbox was told about a group leaves it once the group is deleted.
+  it('the portal inbox: an item of a deleted group leaves the list and the unread count (the row stays)', async () => {
+    const made = await buyer.send('POST', '/portal/chat/groups', { name: 'Made-up Told then gone', people: [world.people.viewer.id] })
+    expect(made.status, JSON.stringify(made.body)).toBe(201)
+    const gone = made.body.group.key.recordId as string
+    const told = newId()
+    await admin(
+      `INSERT INTO "Notification" (id, "tenantId", "userId", "partyId", category, "eventType", "eventId", "recordType", "recordId", "recordLabel", "messageKey", params, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, 'FOLLOWING', 'thread.message.posted', $5, 'ChatGroup', $6, 'Made-up Told then gone', 'notifications.following.note', '{}', now(), now())`,
+      [told, world.tenantId, world.people.viewer.id, world.p1, newId(), gone],
+    )
+    const before = await viewer.get('/portal/notifications?limit=50')
+    expect(before.status, JSON.stringify(before.body)).toBe(200)
+    expect((before.body.items as Json[]).map((item) => item.id)).toContain(told)
+    const unreadBefore = (await viewer.get('/portal/notifications/counts')).body.unread as number
+    expect((await buyer.send('DELETE', `/portal/chat/groups/${gone}?version=1`, undefined)).status).toBe(204)
+    const after = await viewer.get('/portal/notifications?limit=50')
+    expect(after.status).toBe(200)
+    expect((after.body.items as Json[]).map((item) => item.id)).not.toContain(told)
+    expect(JSON.stringify(after.body)).not.toContain(gone)
+    expect((await viewer.get('/portal/notifications/counts')).body.unread).toBe(unreadBefore - 1)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Notification" WHERE id = $1`, [told]))[0]!.n).toBe(1)
+  })
+
   it('each act writes one audit row', async () => {
     expect(await auditsOf(made.office, 'threads.chatGroup.create')).toBe(1)
     expect(await auditsOf(made.office, 'threads.chatGroup.change')).toBe(2)

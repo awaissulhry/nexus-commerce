@@ -43,6 +43,7 @@ import { deliverOutbound } from '../outbound'
 import { processEmail, type EmailRuntime } from '../service'
 // B-TH-080 (threads plan TH-6, thread-G11): each line quotes the message it is about, cut for this reader.
 import { officeQuotes } from './message-text'
+import { goneGroupIds, notOnGoneGroups } from '../../threads/chat/gone-groups' // owr-s1-l48b
 
 /**
  * The daily digest (B-W2a-20; PLT-142 "nothing is e-mailed unless the person turned it on"): the ONE way a notification
@@ -187,7 +188,8 @@ export async function sendDigest(caller: CommandCaller, subscription: Subscripti
     // "daily digest" for its kind (their choice, their roles' defaults, else the kinds of this digest's own choice); news the
     // matrix does not list (SYSTEM) by this digest's own choice, as before.
     const rows = await client.notification.findMany({
-      where: { userId: subscription.userId, createdAt: { gt: since, lte: now }, OR: [{ readAt: null, doneAt: null }, { doneAt: { equals: client.notification.fields.createdAt } }] },
+      // owr-s1-l48b: + an item of a deleted chat group is not listed (its door opens nothing; the row stays).
+      where: { userId: subscription.userId, createdAt: { gt: since, lte: now }, OR: [{ readAt: null, doneAt: null }, { doneAt: { equals: client.notification.fields.createdAt } }], AND: [notOnGoneGroups(await goneGroupIds(client))] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 500,
       select: NOTIFICATION_COLUMNS,
