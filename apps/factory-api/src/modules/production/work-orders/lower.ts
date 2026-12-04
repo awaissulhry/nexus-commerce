@@ -113,12 +113,14 @@ const refuse = (code: LowerRefusal, words: Words): never => {
 const DEFAULT_REASON = 'Lowered to the order'
 
 /** Why this work order is not lowered at all (its state or kind); null when it may be. */
-export function lowerStateRefusal(workOrder: Pick<Header, 'number' | 'status' | 'kind'>): { code: LowerRefusal; words: Words } | null {
+export function lowerStateRefusal(workOrder: Pick<Header, 'number' | 'status' | 'kind'> & { readonly heldFromStatus?: string | null }): { code: LowerRefusal; words: Words } | null {
   if (workOrder.kind === 'REPAIR') return { code: 'REPAIR', words: LOWER_WORDS.repair(workOrder.number) }
   if (workOrder.kind === 'MADE_TO_MEASURE') return { code: 'UNIT', words: LOWER_WORDS.unit(workOrder.number) }
-  if (workOrder.status === 'DRAFT') return { code: 'DRAFT', words: LOWER_WORDS.draft(workOrder.number) }
-  if (workOrder.status === 'ON_HOLD') return { code: 'ON_HOLD', words: LOWER_WORDS.onHold(workOrder.number) }
-  if (workOrder.status !== 'RELEASED' && workOrder.status !== 'IN_PROGRESS') return { code: 'NOT_RELEASED', words: LOWER_WORDS.notReleased(workOrder.number, workOrder.status) }
+  // owr-ov-bmig (BLOCKS B41, a bug): a held one goes down as the status it was held from (the hold stays); a hold of unknown status refuses.
+  const status = workOrder.status === 'ON_HOLD' ? (workOrder.heldFromStatus ?? null) : workOrder.status
+  if (status === null) return { code: 'ON_HOLD', words: LOWER_WORDS.onHold(workOrder.number) }
+  if (status === 'DRAFT') return { code: 'DRAFT', words: LOWER_WORDS.draft(workOrder.number) }
+  if (status !== 'RELEASED' && status !== 'IN_PROGRESS') return { code: 'NOT_RELEASED', words: LOWER_WORDS.notReleased(workOrder.number, status) }
   return null
 }
 

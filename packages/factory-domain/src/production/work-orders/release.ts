@@ -91,7 +91,11 @@ export function labelCheck(revision: Pick<RevisionFacts, 'revision'> | null, lab
     const message = `Revision ${revision.revision} names no garment label template: set one on the revision before it is released (Product › Labels).`
     return blocked('LABEL_TEMPLATE', message, [{ path: 'checks/LABEL_TEMPLATE/none', message }])
   }
-  if (label.status !== 'ACTIVE') return blocked('LABEL_TEMPLATE', `Garment label template ${label.code} v${label.revision} is ${label.status}; the release needs it ACTIVE.`)
+  if (label.status !== 'ACTIVE') {
+    const message = `Garment label template ${label.code} v${label.revision} is ${label.status}; the release needs it ACTIVE.`
+    // owr-ov-bmig (BLOCKS B10): a RETIRED one has its own path — passed with a reason (LABEL_RETIRED; the database lets it then).
+    return label.status === 'RETIRED' ? blocked('LABEL_TEMPLATE', message, [{ path: 'checks/LABEL_TEMPLATE/retired', message }]) : blocked('LABEL_TEMPLATE', message)
+  }
   return ok('LABEL_TEMPLATE', `Garment label template ${label.code} v${label.revision} is active.`)
 }
 
@@ -131,7 +135,11 @@ export function certificateCheck(cells: readonly CellGate[]): ReleaseCheck {
 // ---- site, BOM, cells -----------------------------------------------------------------------------------------------
 
 export function workCentreCheck(siteCode: string, steps: number, missing: readonly MissingWorkCentre[]): ReleaseCheck {
-  if (steps === 0) return blocked('WORK_CENTRES', "The revision's routing has no step: the floor would have nothing to scan.")
+  if (steps === 0) {
+    const message = "The revision's routing has no step: the floor would have nothing to scan."
+    // owr-ov-bmig (BLOCKS B12): its own path — passed with a reason (NO_WORK_CENTRE: the work order goes with no operation).
+    return blocked('WORK_CENTRES', message, [{ path: 'checks/WORK_CENTRES/none', message }])
+  }
   if (missing.length > 0) {
     return blocked(
       'WORK_CENTRES',
