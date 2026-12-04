@@ -212,7 +212,8 @@ describe('the lay report at the table (MES-038)', () => {
     const confirmed = await ok('floor', 'POST', url, { code: R.one!.code, plies: 4, splices: 1, endLoss: '30', uom: 'CM' }, 201)
     expect(confirmed.rolls.map((roll: Json) => [roll.code, roll.plies, roll.splices, roll.endLoss, roll.used])).toEqual([[R.one!.code, 4, 1, '0.3000', '8.5000']])
     expect(confirmed.spread).toMatchObject({ plies: 4, needed: 2 })
-    expect(refusal(await refused('floor', 'POST', url, { code: R.three!.code }, 409))).toBe('refusal/MIXED_SHADE')
+    // owr-ov-c6b (pin moved; C62): a shade mix is passable now, by the lead's PIN ("Cut anyway?"); the cutter alone may not: `check/`.
+    expect(refusal(await refused('floor', 'POST', url, { code: R.three!.code }, 409))).toBe('check/MIXED_SHADE')
     // A roll scanned as it is printed or in lower case; its plies default to what the lay still needs.
     const two = await ok('floor', 'POST', url, { code: R.two!.code.toLowerCase() }, 201)
     expect(two.rolls.map((roll: Json) => [roll.code, roll.plies])).toEqual([

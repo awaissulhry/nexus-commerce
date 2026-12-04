@@ -230,8 +230,8 @@ describe('cut orders over several work orders (MES-034)', () => {
 
     // Every garment of these cells is on it now: another cut order of the lining gets none of them.
     const full = await refused('planner', 'POST', '/production/cut-orders', { ...body, plies: 1, lays: undefined, lines: [{ workOrderSizeId: cellOf(WO.a, '50'), ratio: 1 }] }, 409)
-    expect(refusal(full)).toBe('refusal/CELL_FULL')
-    expect(full.message).toContain('so 0 are left, not 1')
+    expect(refusal(full)).toBe('check/CELL_FULL') // owr-ov-c6b (pin moved; C58): "Cut extra" is production.cut.override's, not the planner's
+    expect(full.issues[0].message).toContain('so 0 are left, not 1')
     // The lining is not leather; the lays add up to the plies; a cell once; a draft work order is not cut.
     expect(refusal(await refused('planner', 'POST', '/production/cut-orders', { siteId: A.siteA1, kind: 'LEATHER', itemId: A.lining, lines: [{ workOrderSizeId: cellOf(WO.a, '50'), quantity: 1 }] }, 409))).toBe('refusal/NOT_A_CUT_MATERIAL')
     expect(refusal(await refused('planner', 'POST', '/production/cut-orders', { ...body, lays: [6, 5] }, 400))).toBe('body/lays')
@@ -335,12 +335,26 @@ describe('rolls by shade, width and shrinkage (MES-037)', () => {
     expect(one.allocation).toMatchObject({ layId: lay1!.id, allocated: 6 })
     expect(one.lays[0]).toMatchObject({ allocated: 6, shade: 'A', shrinkageGroup: 'S1' })
     expect(one.lays[0].rolls.map((roll: Json) => [roll.code, roll.plies])).toEqual([[R.one!.code, 6]])
+    // owr-ov-c6b (BLOCKS C62): the database's lay-roll guard (MES-037) refuses a second shade on lay 1 — unless the transaction carries
+    // MIXED_SHADE with a reason (the kit's factory_override_allow). Written and rolled back by hand: nothing stays, no event.
+    const secondShade = (allow: boolean) =>
+      admin(
+        `DO $$ BEGIN ${allow ? `PERFORM "factory_override_allow"(ARRAY['MIXED_SHADE'], 'Two shades for the lining (made up)');` : ''}
+           INSERT INTO "LayRoll" (id, "tenantId", "siteId", "layId", seq, "rollId", plies, "createdAt", "updatedAt")
+           VALUES ('${newId()}', '${A.tenant}', '${A.siteA1}', '${lay1!.id}', 99, '${R.three!.id}', 1, now(), now());
+           RAISE EXCEPTION 'rolled back on purpose' USING ERRCODE = 'P0001'; END $$`,
+      ).then(() => 'kept', (error: Error) => error.message)
+    expect(await secondShade(false)).toMatch(/is of another shade than roll .* one lay is spread from one shade group \(MES-037\)/)
+    expect(await secondShade(true)).toBe('rolled back on purpose')
     const lay2Version = one.lays[1].version
-    expect(refusal(await refused('planner', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 2 }, { rollId: R.three!.id, plies: 2 }] }, 409))).toBe('refusal/MIXED_SHADE')
+    expect(refusal(await refused('planner', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 2 }, { rollId: R.three!.id, plies: 2 }] }, 409))).toBe('check/MIXED_SHADE') // owr-ov-c6b (pin moved; C62)
     expect(refusal(await refused('planner', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 2 }, { rollId: R.shrinks!.id, plies: 2 }] }, 409))).toBe('check/MIXED_SHRINKAGE') // owr-ov-c6 (pin moved; C62): not the planner's to pass
     // owr-ov-c6 (BLOCKS C62): production.cut.override is asked why; a lay of two shades stays refused (the database holds it, ov-c6b).
     expect(refusal(await refused('concede', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 2 }, { rollId: R.shrinks!.id, plies: 2 }] }, 409))).toBe('override/MIXED_SHRINKAGE')
-    expect(refusal(await refused('concede', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 2 }, { rollId: R.three!.id, plies: 2 }], override: { reason: 'A test of the shade rule (made up)', codes: ['MIXED_SHADE'] } }, 409))).toBe('refusal/MIXED_SHADE')
+    // owr-ov-c6b (C62): a lay of two shades is asked why too (the lay-roll guard reads MIXED_SHADE); with the reason the allocation goes on to
+    // its next stop (5 plies on a lay of 4: LAY_FULL), so nothing is written here.
+    expect(refusal(await refused('concede', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 2 }, { rollId: R.three!.id, plies: 2 }] }, 409))).toBe('override/MIXED_SHADE')
+    expect(refusal(await refused('concede', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 2 }, { rollId: R.three!.id, plies: 3 }], override: { reason: 'Two shades for the lining, the customer agreed (made up)', codes: ['MIXED_SHADE'] } }, 409))).toBe('refusal/LAY_FULL')
     // owr-ov-c6 (BLOCKS C61): a roll of a BLOCKED lot — the planner may not pass it (check/); quality.holds.release is asked why, and with
     // the reason the allocation goes on to its next stop (5 plies on a lay of 4: LAY_FULL), so nothing is written.
     const [blocked] = await admin<{ lotId: string; status: string }>(`SELECT r."lotId", l."qualityStatus"::text AS status FROM "FabricRoll" r JOIN "Lot" l ON l.id = r."lotId" WHERE r.id = $1`, [R.two!.id])
@@ -543,3 +557,19 @@ describe('search and export of cut orders', () => {
     expect(cutOrdersExport.columns.lays!.value(page.rows[0], words)).toBe('2 of 2 cut')
   })
 })
+
+// ── owr-ov-c6b (design/finish-audit-2026-12-03 BLOCKS C58; the override kit + its database half) ──
+describe('owr-ov-c6b (C58): a cut order beyond its cell — "Cut extra" with a reason', () => {
+  it('production.cut.override is asked why (409 override/CELL_FULL); with the reason the line is planned beyond the cell, audited', async () => {
+    const cell = cellOf(WO.a, '50')
+    const [row] = await admin<{ quantity: number }>(`SELECT quantity FROM "WorkOrderSize" WHERE id = $1`, [cell])
+    const body = { siteId: A.siteA1, kind: 'LEATHER', itemId: A.leather, itemColourId: A.leatherBlack, lines: [{ workOrderSizeId: cell, quantity: row!.quantity + 2 }] }
+    expect(refusal(await refused('concede', 'POST', '/production/cut-orders', body, 409))).toBe('override/CELL_FULL')
+    const override = { reason: 'Two spares of size 50 for the sample room (made up)', codes: ['CELL_FULL'] }
+    const made = await ok('concede', 'POST', '/production/cut-orders', { ...body, override }, 201)
+    expect(await admin(`SELECT quantity FROM "CutOrderLine" WHERE "cutOrderId" = $1`, [made.cutOrder.id])).toEqual([{ quantity: row!.quantity + 2 }])
+    const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'production.planCutOrder' AND "recordId" = $1`, [made.cutOrder.id])
+    expect(audit!.after.overridden).toEqual(override)
+  })
+})
+// ── end owr-ov-c6b ──
