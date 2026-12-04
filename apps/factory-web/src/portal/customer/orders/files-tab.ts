@@ -35,10 +35,11 @@ export interface FilesAnswer {
   readonly total: number
 }
 
-export function filesAnswerOf(total: number, asks: readonly PortalFileAsk[]): FilesAnswer {
+export function filesAnswerOf(total: number, asks: readonly PortalFileAsk[], waitingLines = 0): FilesAnswer {
   const check = asks.filter((ask) => ask.state === 'ARRIVED' && ask.from === 'YOU').length
   const late = asks.filter((ask) => ask.state === 'OPEN' && ask.lateDays > 0).length
-  const open = asks.length
+  // owr-s1-p3 (FINISH PORTAL H6; P/files.js:41 `open = asks.length + waits.length`): a line that waits for its mockup waits too.
+  const open = asks.length + waitingLines
   return { tone: late > 0 ? 'red' : check > 0 ? 'blue' : open > 0 ? 'yellow' : 'emerald', check, late, open, total }
 }
 
@@ -68,6 +69,8 @@ export interface AddWindow {
   readonly busy: boolean
   readonly problem: 'needFile' | 'needLine' | null
   readonly failed: boolean
+  /** owr-s1-p3 (FINISH PORTAL H6; P/files.js:31 "Attach a mockup"): the file is the line's mockup (ARTWORK on the server). */
+  readonly mockup?: boolean
 }
 
 /** What the add window still needs (a key of `filesTab.add.*`), or null: a file, and the line when it goes on a line. */
@@ -131,6 +134,8 @@ export interface FilesActs {
   readonly onAddFile: () => void
   readonly onDownloadAll: () => void
   readonly onAddPick: (file: File | null) => void
+  /** owr-s1-p3 (FINISH PORTAL H6): "Attach a mockup" on a line that waits — the add window, set to that line, the file its mockup. */
+  readonly onAttachMockup?: (lineId: string) => void
   readonly onAddPlace: (place: { group: 'ORDER' | 'LINES'; lineId: string | null }) => void
   /** owr-s2-13: "Its name" typed. */
   readonly onAddName?: (name: string) => void
@@ -230,7 +235,7 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
       else {
         const bytes = await file.arrayBuffer()
         const contentType = file.type || 'application/octet-stream'
-        const { file: announced, upload } = await announcePortalOrderFile(api, orderId, { originalName: addNameOf(win.name, file) /* owr-s2-13: "Its name" */, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes), group: win.group, ...(win.group === 'LINES' && win.lineId ? { lineId: win.lineId } : {}) })
+        const { file: announced, upload } = await announcePortalOrderFile(api, orderId, { originalName: addNameOf(win.name, file) /* owr-s2-13: "Its name" */, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes), group: win.group, ...(win.group === 'LINES' && win.lineId ? { lineId: win.lineId } : {}), ...(win.mockup && win.group === 'LINES' ? { mockup: true } : {}) /* owr-s1-p3 */ })
         await putToStore(upload, new Blob([bytes], { type: contentType }))
         await completePortalOrderFile(api, orderId, announced.id)
       }
@@ -250,6 +255,13 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
       setSaid(null)
       setWin({ fileName: null, name: '', group: 'ORDER', lineId: null, busy: false, problem: null, failed: false })
     },
+    // owr-s1-p3 (FINISH PORTAL H6): the same window, set to the line; the file goes as its mockup (moving it to another place drops that).
+    onAttachMockup: (lineId) => {
+      if (held || !may.add || port) return
+      picked.current = null
+      setSaid(null)
+      setWin({ fileName: null, name: '', group: 'LINES', lineId, busy: false, problem: null, failed: false, mockup: true })
+    },
     onDownloadAll: () => {
       const zip = port ? port.zip : () => downloadOrderFilesZip(api, orderId)
       if (held || !may.zip || zipping || !zip) return
@@ -265,7 +277,7 @@ export function useFilesTabActs(input: { api: ApiClient; orderId: string; side: 
       setWin((current) => (current ? { ...current, fileName: file?.name ?? null, name: file?.name ?? '', problem: null } : current))
     },
     onAddName: (name) => setWin((current) => (current && !current.busy ? { ...current, name } : current)),
-    onAddPlace: (place) => setWin((current) => (current ? { ...current, group: place.group, lineId: place.group === 'LINES' ? place.lineId : null, problem: null } : current)),
+    onAddPlace: (place) => setWin((current) => (current ? { ...current, group: place.group, lineId: place.group === 'LINES' ? place.lineId : null, problem: null, mockup: current.mockup === true && place.group === 'LINES' && place.lineId === current.lineId } : current)),
     onWindowSend: () => void send(),
     onWindowClose: () => setWin((current) => (current?.busy ? current : null)),
     onAskFile: () => {
