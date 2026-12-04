@@ -60,13 +60,17 @@ describe('the group wall (D2 a)', () => {
     expect(groupMayOn(portal(BRUNO, BRAND_A), 'threads.read', at, group)).toBe(false)
   })
 
-  it('a deleted group: read yes, write no', () => {
-    expect(groupMayOn(office(ANNA), 'threads.read', at, deleted)).toBe(true)
-    expect(groupMayOn(office(BRUNO, 'threads.groups.manage'), 'threads.read', at, deleted)).toBe(true)
-    for (const write of ['threads.post', 'threads.manage', 'portal.comment', 'portal.upload', 'files.upload', 'files.manage']) {
-      expect(groupMayOn(office(ANNA), write as Permission, at, deleted), write).toBe(false)
-      expect(groupMayOn(office(BRUNO, 'threads.groups.manage'), write as Permission, at, deleted), write).toBe(false)
+  // owr-s1-l48 (P chat.js:227 "go away for everyone"): no read, no write, no file — only the group's own history (audit.read).
+  it('a deleted group: nothing for anyone but its own history (audit.read); the system stays', () => {
+    for (const right of ['threads.read', 'threads.post', 'threads.manage', 'portal.comment', 'portal.upload', 'files.read', 'files.upload', 'files.manage', 'files.delete']) {
+      expect(groupMayOn(office(ANNA), right as Permission, at, deleted), right).toBe(false)
+      expect(groupMayOn(office(BRUNO, 'threads.groups.manage'), right as Permission, at, deleted), right).toBe(false)
+      expect(groupMayOn(portal(ANNA, BRAND_A), right as Permission, at, deleted), right).toBe(false)
     }
+    expect(groupMayOn(office(ANNA), 'audit.read' as Permission, at, deleted)).toBe(true)
+    expect(groupMayOn(office(BRUNO, 'threads.groups.manage'), 'audit.read' as Permission, at, deleted)).toBe(true)
+    expect(groupMayOn(office(BRUNO), 'audit.read' as Permission, at, deleted)).toBe(false) // the wall still asks who: neither member nor role
+    expect(groupMayOn({ audience: 'system', tenantId: TENANT, grants: [] }, 'threads.read', at, deleted)).toBe(true)
   })
 
   it('no group facts → the roles only (fails closed)', () => {

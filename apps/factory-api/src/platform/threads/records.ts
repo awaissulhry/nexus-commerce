@@ -332,7 +332,7 @@ export const THREAD_RECORDS: Readonly<Record<string, RecordResolver>> = Object.f
   // ---- owr-s1-1 (S1 THE CHAT; LF2 plan.md § 1 group 2, D2 a; BASE-LANDED chat.prisma): a chat group's conversation — the group's
   // company (its customer's, or none: the Thread_chat_record trigger pins it to the group's own) and its customer, no site, and the
   // group's facts for the group wall (its open members and whether it was deleted: groupFactsOf, one read each). A deleted group
-  // still resolves (its readers read it by its id; every write is refused by the wall).
+  // still resolves (its own history: audit.read), but the wall answers no to everything else (owr-s1-l48: gone for everyone).
   ChatGroup: async (client, id) => (await groupFactsOf(client, [id])).get(id) ?? null,
   // ---- end owr-s1-1
   // ---- owr-s5-1 (lane owr-, S5; the floor chat, D13; chat.prisma FloorRoom): "Floor · everybody" of one site — the room's company and
@@ -377,7 +377,7 @@ export function mayOnThread(actor: Actor, permission: Permission, recordType: st
   const gate = recordType && Object.hasOwn(THREAD_GATES, recordType) ? THREAD_GATES[recordType] : undefined
   if (gate !== undefined && !can(actor, gate, at)) return false
   // ---- owr-s1-1 (D2 a): a chat group's thread also asks the group wall — its people, the customer's buyer, sales and the owner; a
-  // deleted group takes no write. Without the group's facts in the scope (a thread row read as it is): the roles only.
+  // deleted group answers no but to its own history (owr-s1-l48). Without the group's facts in the scope (a thread row read as it is): the roles only.
   return recordType !== CHAT_GROUP_RECORD || groupMayOn(actor, permission, at, scope.group)
   // ---- end owr-s1-1
 }
