@@ -21,7 +21,8 @@ export interface CheckFinding {
 
 export interface OverrideTile {
   readonly code: string
-  readonly label: { readonly it: string; readonly en: string }
+  /** owr-b-65: `ur` — the tile's Urdu words (absent from an older API: English shows). */
+  readonly label: { readonly it: string; readonly en: string; readonly ur?: string }
   readonly needsNote: boolean
 }
 
