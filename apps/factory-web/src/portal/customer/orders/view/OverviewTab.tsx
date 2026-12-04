@@ -149,7 +149,12 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
           icon={<ImageIcon size={16} aria-hidden />}
           tone="yellow"
           doors={
-            model.waitingHref ? (
+            order.designApproval && actions?.onDesign ? (
+              // owr-s1-p1 (FINISH PORTAL H4; P/rec.js:90): "Look at the design" opens the design window, no longer a link to Waiting.
+              <Button size="sm" variant="secondary" onClick={() => actions.onDesign?.()}>
+                <ImageIcon size={14} aria-hidden /> {t('look.notice.lookDesign')}
+              </Button>
+            ) : model.waitingHref ? (
               <Button asChild size="sm" variant="secondary">
                 <a href={model.waitingHref}>
                   <ImageIcon size={14} aria-hidden /> {t('look.notice.lookDesign')}
@@ -286,7 +291,8 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
   const filesDoor = order ? { kind: 'link' as const, words: t('look.asks.openFiles'), href: recordHref(model.prefix, order.id, 'files') } : null
   const moneyDoor = order && record?.seesPrices ? { kind: 'link' as const, words: t('look.asks.openMoney'), href: recordHref(model.prefix, order.id, 'money') } : null
   const you: WaitRow[] = []
-  if (order?.design === 'WAITING_YOU') you.push({ id: 'design', mark: 'approval', text: t('look.asks.design'), door: model.waitingHref ? { kind: 'link', words: t('look.notice.lookDesign'), href: model.waitingHref } : null })
+  // owr-s1-p1 (FINISH PORTAL H4; P/rec.js:519): the row's door opens the design window (the read names its approval), else Waiting as before.
+  if (order?.design === 'WAITING_YOU') you.push({ id: 'design', mark: 'approval', text: t('look.asks.design'), door: order.designApproval ? { kind: 'design' } : model.waitingHref ? { kind: 'link', words: t('look.notice.lookDesign'), href: model.waitingHref } : null })
   const reconfirm = strips.find((strip) => strip.id === 'reconfirm' && strip.door?.kind === 'reconfirm')
   if (reconfirm) you.push({ id: 'reconfirm', mark: 'reconfirm', text: t('look.asks.accept'), door: reconfirm.door })
   for (const ask of asks) {

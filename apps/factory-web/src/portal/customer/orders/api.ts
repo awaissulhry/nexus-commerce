@@ -347,6 +347,9 @@ export const orderRecordSchema = z.object({
     // owb-po-lm3 (LOOK MATCH; asked of the S1 lead, drawn the day they come): the design's approval ("The designer waits for your approval
     // of the design"), the order this one remakes (Linked records), and how it ships (Order facts › Delivery). Absent: not drawn.
     design: z.enum(['WAITING_YOU', 'HELP']).nullable().optional().catch(undefined),
+    // owr-s1-p1 (FINISH PORTAL H4; the server's owr-s2-2 field): the design approval that waits for this person — the design window
+    // answers it. Absent or null: none (the notice keeps its link to Waiting).
+    designApproval: z.object({ requestId: z.string() }).nullable().optional().catch(undefined),
     remakeOf: z.object({ id: z.string(), yourNumber: z.object({ seq: z.number(), words: z.object({ it: z.string(), en: z.string() }) }).nullable() }).nullable().optional().catch(undefined),
     delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional().catch(undefined),
     // owr-s2-28 step 5 (look C-P3; the server's owr-s2-2 field): the customer's own Draft/Sent order this order was confirmed from (the
