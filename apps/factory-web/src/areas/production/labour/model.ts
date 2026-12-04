@@ -2,6 +2,7 @@ import { OPEN_REASONS, type OpenReason } from '@nexus/factory-domain/people/priv
 import { EDIT_KINDS, INBOX_KINDS, LABOUR_LIMITS, LINE_DAY_STATES, type DisputeOutcome, type EditKind, type InboxKind, type LineDayState } from '@nexus/factory-domain/production/labour/rules'
 import { OFF_STANDARD_LIMITS, UNUSUAL_REASONS } from '@nexus/factory-domain/production/offstandard/rules'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 // F-PR-02: the refusal of a view that adds up every customer.
 import { isEveryCustomerRefusal } from '../_shared/customer/model'
 import type { BlockRecord, Change, CorrectionRequest, DayRecord, Dispute, FigureAccess, InboxItem, LabourCounts, LabourRecord, LineDay, OffStandardCode } from './api'
@@ -550,6 +551,16 @@ const KNOWN_REFUSALS = new Set([
   // One person's figures (B-W2b-27).
   'GATE', 'FIGURES',
 ])
+
+/**
+ * owr-s5-pr2b (BLOCKS.md C38): the warnings a correction's approval may be passed with (the override kit's 409 `override/<CODE>`: the
+ * site's STRICT checks, PREVIOUS_NOT_REPORTED, MORE_THAN_PASSED, LESS_THAN_TAKEN), each in this page's words (else the API's), or null:
+ * no "Do it anyway…" window (a `refusal/` stop such as MORE_THAN_BUNDLE or SELF_APPROVAL stays the notice it was).
+ */
+export function correctionWarningsOf(error: unknown, say: (key: string) => string): OverrideWarning[] | null {
+  const warnings = overrideWarningsOf(error)
+  return warnings ? warnings.map((warning) => ({ code: warning.code, words: KNOWN_REFUSALS.has(warning.code) ? say(`refusal.${warning.code}`) : warning.words })) : null
+}
 
 /** A refused write in this page's words: the rule's refusal, a version moved, no right, offline. */
 export function writeProblem(error: unknown): Phrase {
