@@ -115,13 +115,20 @@ export async function orderInquiry(caller: CommandCaller, inquiryId: string, bod
  * A request no longer open (declined, lost, quoted or withdrawn meanwhile) stays as it is and the Confirm goes on: the order is the
  * customer's, and the request's end was decided on its own.
  */
-export async function requestOrderedInCommand(tools: CommandTools, draftId: string, order: { readonly id: string; readonly number: string }, actorId: string): Promise<void> {
+export async function requestMadeInCommand(tools: CommandTools, draftId: string, made: { readonly as: 'ORDER' | 'QUOTE'; readonly id: string; readonly number: string }, actorId: string): Promise<void> {
   const link = await tools.tx.portalOrderRequest.findUnique({ where: { id: draftId }, select: { inquiryId: true } })
   if (!link?.inquiryId) return
   await tools.tx.$queryRaw`SELECT id FROM "Inquiry" WHERE id = ${link.inquiryId}::uuid FOR UPDATE`
   const row = await readInquiryRow(tools.tx, link.inquiryId)
   if (!row || row.partyId === null || !isOpen(row.status as InquiryStatus)) return // no longer open: the Confirm goes on (above)
-  await writeInquiry(tools, row, { status: 'ORDERED', salesOrderId: order.id, closedAt: tools.now, closedById: actorId })
-  tools.audit({ action: 'sales.inquiries.order', recordType: 'Inquiry', recordId: row.id, companyId: row.companyId, before: { status: row.status }, after: { status: 'ORDERED', salesOrderId: order.id, orderNumber: order.number, draftId } })
-  emitClosed(tools, row, 'ORDERED', null, null, order.id)
+  if (made.as === 'ORDER') {
+    await writeInquiry(tools, row, { status: 'ORDERED', salesOrderId: made.id, closedAt: tools.now, closedById: actorId })
+    tools.audit({ action: 'sales.inquiries.order', recordType: 'Inquiry', recordId: row.id, companyId: row.companyId, before: { status: row.status }, after: { status: 'ORDERED', salesOrderId: made.id, orderNumber: made.number, draftId } })
+    emitClosed(tools, row, 'ORDERED', null, null, made.id)
+    return
+  }
+  // owr-s2-ov1c (the lead 12-04): the draft confirmed as a QUOTE (a made-to-measure row) — the request is QUOTED, naming that quote.
+  await writeInquiry(tools, row, { status: 'QUOTED', quoteId: made.id, closedAt: tools.now, closedById: actorId })
+  tools.audit({ action: 'sales.inquiries.quote', recordType: 'Inquiry', recordId: row.id, companyId: row.companyId, before: { status: row.status }, after: { status: 'QUOTED', quoteId: made.id, quoteNumber: made.number, draftId } })
+  emitClosed(tools, row, 'QUOTED', made.id, null)
 }

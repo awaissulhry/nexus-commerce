@@ -220,6 +220,17 @@ describe('B-TH-025 / owr-s2-ov1c Make order from a request: the draft order', ()
     expect(refusal(closed.json().error)).toBe('refusal/CLOSED')
   })
 
+  it('owr-s2-ov1c (the lead 12-04): the draft confirmed as a QUOTE makes the request QUOTED, naming that quote', async () => {
+    const asked = await request(P1, [{ styleId: jacket, colourwayId: black, sizes: { '54': 2 } }], { customerRef: 'MADE-UP-PO-79' })
+    const made = await ok('ada', 'POST', `/sales/inquiries/${asked.id}/order`, { version: asked.version }, 201)
+    const draft = await draftOf(made.draft.id)
+    const confirmed = await ok('olivia', 'POST', `/sales/order-requests/${made.draft.id}/confirm`, { version: draft.version, as: 'QUOTE' })
+    const quoteId = confirmed.made.quoteId as string
+    expect(quoteId).toEqual(expect.any(String))
+    expect(await one('SELECT status, "quoteId", "salesOrderId", "closedById" FROM "Inquiry" WHERE id = $1', [asked.id])).toEqual({ status: 'QUOTED', quoteId, salesOrderId: null, closedById: PEOPLE.olivia })
+    expect((await events('inquiry.closed', asked.id))[0]!.payload).toMatchObject({ status: 'QUOTED', quoteId, salesOrderId: null })
+  })
+
   it('a request declined after its draft was made stays declined; the draft’s Confirm goes on and makes the order', async () => {
     const asked = await request(P1, [{ styleId: jacket, colourwayId: black, sizes: { '52': 3 } }], { customerRef: 'MADE-UP-PO-78' })
     const made = await ok('ada', 'POST', `/sales/inquiries/${asked.id}/order`, { version: asked.version }, 201)
