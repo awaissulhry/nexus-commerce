@@ -1,20 +1,23 @@
-import { CREW_LOOK, crewMemberState, crewPlanFor } from '@nexus/factory-domain/auth/floor/crew'
+import { CREW_LOOK, crewFullCheck, crewFullWords, crewMemberState, crewPlanFor } from '@nexus/factory-domain/auth/floor/crew'
 import { MODE_RULES } from '@nexus/factory-domain/auth/floor/modes'
 import { idleEndAt, sessionEndsAt, sessionState } from '@nexus/factory-domain/auth/floor/session'
 import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import type { AuditEntry, CommandTx } from '../../../core/command'
+import type { AuditEntry, CommandTools, CommandTx } from '../../../core/command'
+import { passChecks } from '../../overrides/overrides'
 import { memberFacts, membersIn, readOpenCrew, settleCrew, type CrewMemberRow, type OpenCrew } from './crew-store'
 import { floorStepUpUntil } from './step-up'
-import { siteTiming, type FloorDevice } from './store'
+import { siteCrewSize, siteTiming, type FloorDevice } from './store'
 import { floorHash } from './tokens'
 
 /**
  * A proved worker arriving on a station tablet with a crew (B-W2b-52; PLT-059; design floor.signin "Crew on this
  * station"), inside the sign-in's (or the crew route's) command, with the device row locked: a member still in becomes
  * the active one (their own floor session gets the new token: the one in the tablet's cookie now), anyone else joins
- * with a new floor session and becomes the active one, up to four; the one active before waits signed in. Every action
+ * with a new floor session and becomes the active one, up to the site's crew size (owr-s5-ov-c3b, BLOCKS.md C23: 4 by default; a
+ * team leader adds one more with a reason on the crew strip's join); the one active before waits signed in. Every action
  * then books to the active member (the device's current session is theirs).
  */
 
@@ -45,6 +48,12 @@ export interface Arrival {
    * switch: only a member becomes active).
    */
   readonly join: 'always' | 'when-nobody-active' | 'never'
+  /**
+   * owr-s5-ov-c3b (BLOCKS.md C23): the crew strip's join (POST /floor/crew/join) — a full crew is the override kit's warning
+   * CREW_FULL, passed with a reason by a team leader (`lead`: floor.lead at the site) and refused in words to anyone else. Left out
+   * (the sign-in screen, "switch operator"): a full crew is a 409 that names the way (the crew strip).
+   */
+  readonly passFull?: { readonly tools: Pick<CommandTools, 'tx' | 'overridden'>; readonly lead: boolean; readonly override: OverrideInput | undefined } | undefined
 }
 
 const employeeOf = async (tx: CommandTx, workerId: string): Promise<string | null> =>
@@ -91,7 +100,8 @@ async function refuseIfInAnotherCrew(tx: CommandTx, workerId: string, crewId: st
 export async function arriveOnCrew(arrival: Arrival): Promise<Started> {
   const { tx, now, device, crew, worker, badgeId, token } = arrival
   const inCrew = membersIn(crew).filter((member) => crewMemberState(memberFacts(member), now) === 'in')
-  const plan = crewPlanFor(inCrew, worker.id)
+  const size = await siteCrewSize(tx, device.siteId)
+  const plan = crewPlanFor(inCrew, worker.id, size)
   if (plan.kind === 'activate') return activate(arrival, inCrew.find((member) => member.id === plan.memberId)!)
   if (arrival.join === 'never') throw new ConflictError('This person is not signed in on this crew: add them with their badge first.')
   if (arrival.join === 'when-nobody-active') {
@@ -100,8 +110,11 @@ export async function arriveOnCrew(arrival: Arrival): Promise<Started> {
       throw new ConflictError('Another operator is signed in on this device: use "switch operator", or ask them to sign out.')
     }
   }
-  if (plan.kind === 'full') throw new ConflictError('Four people are signed in on this tablet: one of them signs out first.')
+  const passFull = plan.kind === 'full' ? arrival.passFull : undefined
+  if (plan.kind === 'full' && !passFull) throw new ConflictError(crewFullWords(size))
   await refuseIfInAnotherCrew(tx, worker.id, crew.id, now)
+  // owr-s5-ov-c3b (C23): the crew strip's join passes a full crew with a team leader's reason (the CrewMember guard asks the same code).
+  if (passFull) await passChecks(passFull.tools, [crewFullCheck(size, passFull.lead)], passFull.override)
 
   const timing = await siteTiming(tx, device.siteId)
   const endsAt = sessionEndsAt(now, timing)

@@ -78,6 +78,8 @@ const SESSIONS: Record<string, SessionContext> = {
   cutter: floor(A.cutter, CUTTER),
   sew1: floor(A.sew1, SEWING),
   sewL2: floor(A.sewL2, SEWING),
+  /** owr-s5-ov-c3b (C63): a team leader on the line L2 tablet ("Receive here"). */
+  sewL2Lead: floor(A.sewL2, [...SEWING, 'floor.lead']),
   /** A sewing tablet without production.recuts. */
   noRecut: floor(A.sew1, ['floor.work', 'production.scan', 'production.trolleys']),
 }
@@ -490,5 +492,52 @@ describe('cut issue to sewing (MES-048): bundles onto a trolley, to a line, conf
     await refused('otherTenant', 'GET', `/production/trolleys/${record.trolley.id}`, undefined, 404)
     expect((await ok('companyB', 'GET', '/production/trolleys?view=all')).rows).toEqual([])
     expect(keysOf(record).filter((key) => MONEY.test(key))).toEqual([])
+  })
+})
+
+// owr-s5-ov-c3b (BLOCKS.md C63, main's pick (ii)): "Receive here" — a team leader at another line receives a trolley there with a reason,
+// and the trolley is re-routed to that line (the CutIssue guard lets its line change at the receipt only with OTHER_LINE declared).
+describe('owr-s5-ov-c3b (C63): a team leader receives a trolley at another line with a reason; it is re-routed there', { timeout: 60_000 }, () => {
+  const REASON = 'Line 1 is down: line 2 sews this order today.'
+  const OVERRIDE = { reason: REASON, codes: ['OTHER_LINE'] }
+  const issueRow = async (id: string) => (await admin<{ lineId: string; status: string }>('SELECT "lineId", status::text AS status FROM "CutIssue" WHERE id = $1', [id]))[0]!
+  const asFloor = <T,>(work: (tx: Prisma.TransactionClient) => Promise<T>) =>
+    database.withScope({ audience: 'floor', tenantId: A.tenant, actorId: A.operatorA1, siteId: A.siteA1 }, (client) => client.$transaction(work, { timeout: 30_000 }))
+
+  it('a worker at line L2 is refused as before; the team leader is asked why, then receives it at L2: the trolley\'s line is L2, the audit carries overridden', async () => {
+    const loaded = await ok('cutter', 'POST', '/production/trolleys/load', { trolley: 'T-6', bundle: BN[3]!.code, lineId: A.lineL1 })
+    await ok('cutter', 'POST', '/production/trolleys/send', { trolley: 'T-6' })
+    const worker = await refused('sewL2', 'POST', '/production/trolleys/receive', { trolley: 'T-6', override: OVERRIDE })
+    expect(refusalOf(worker)).toBe('refusal/OTHER_LINE')
+    expect(worker.message).toBe('Trolley T-6 goes to line L1; this tablet is at line L2.')
+    const warned = await refused('sewL2Lead', 'POST', '/production/trolleys/receive', { trolley: 'T-6' })
+    expect(warned.issues).toEqual([{ path: 'override/OTHER_LINE', message: 'Trolley T-6 goes to line L1; this tablet is at line L2. Receive it here? It moves to line L2.' }])
+    expect(await issueRow(loaded.trolley.id)).toEqual({ lineId: A.lineL1, status: 'SENT' })
+    const received = await ok('sewL2Lead', 'POST', '/production/trolleys/receive', { trolley: 'T-6', override: OVERRIDE })
+    expect(received.trolley).toMatchObject({ status: 'RECEIVED', line: { id: A.lineL2, code: 'L2' }, counts: { bundles: 1, received: 1, missing: 0 } })
+    expect(await issueRow(loaded.trolley.id)).toEqual({ lineId: A.lineL2, status: 'RECEIVED' })
+    const [audit] = await admin<{ before: Json; after: Json }>(`SELECT before, after FROM "AuditLog" WHERE action = 'production.receiveTrolley' AND "recordId"::text = $1`, [loaded.trolley.id])
+    expect(audit!.before).toMatchObject({ status: 'SENT', lineId: A.lineL1 })
+    expect(audit!.after).toMatchObject({ status: 'RECEIVED', lineId: A.lineL2, rerouted: { from: { id: A.lineL1, code: 'L1' }, to: { id: A.lineL2, code: 'L2' } }, overridden: { codes: ['OTHER_LINE'], reason: REASON } })
+    expect((await events('cut_issue.changed')).at(-1)).toMatchObject({ trolleyCode: 'T-6', issueStatus: 'RECEIVED' })
+  })
+
+  it('KEEP: a trolley still loading is refused with an override too; the database refuses a line change after LOADING without the code', async () => {
+    const loaded = await ok('cutter', 'POST', '/production/trolleys/load', { trolley: 'T-7', bundle: BN[2]!.code, lineId: A.lineL1 })
+    expect(refusalOf(await refused('sewL2Lead', 'POST', '/production/trolleys/receive', { trolley: 'T-7', override: OVERRIDE }))).toBe('refusal/TROLLEY_NOT_SENT')
+    await ok('cutter', 'POST', '/production/trolleys/send', { trolley: 'T-7' })
+    const id = loaded.trolley.id
+    // A receipt at another line without the code, and a re-route while it is still on its way (even with the code): refused.
+    await expect(admin(`UPDATE "CutIssue" SET "lineId" = $2, status = 'RECEIVED', "receivedAt" = now() WHERE id = $1`, [id, A.lineL2])).rejects.toThrow(/its line changes only while LOADING/)
+    await expect(
+      asFloor(async (tx) => {
+        await tx.$queryRaw`SELECT "factory_override_allow"(ARRAY['OTHER_LINE']::text[], ${REASON}) AS ok`
+        await tx.cutIssue.update({ where: { id }, data: { lineId: A.lineL2 }, select: { id: true } })
+      }),
+    ).rejects.toThrow(/its line changes only while LOADING/)
+    expect(await issueRow(id)).toEqual({ lineId: A.lineL1, status: 'SENT' })
+    // Received at its own line: no reason asked, the line unchanged.
+    const own = await ok('sew1', 'POST', '/production/trolleys/receive', { trolley: 'T-7' })
+    expect(own.trolley).toMatchObject({ status: 'RECEIVED', line: { id: A.lineL1 } })
   })
 })
