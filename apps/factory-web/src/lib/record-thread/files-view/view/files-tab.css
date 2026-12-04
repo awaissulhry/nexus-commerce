@@ -46,7 +46,9 @@
 .fw-rtv-card.fw-of-card { container: fc / inline-size; padding: 0; gap: 0; }
 /* owr-s2-27 (look round 3 M-59; prototype dl.js `fileRow`, css `.filerow`): ONE low row — the 40 px tile, the name over ONE quiet line,
    then the row's end (the chip that says who can see it, Download, the ⋯); a narrow card puts the end under the words. */
-.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-10); min-width: 0; height: 100%; padding: var(--nds-space-8) var(--nds-space-10); }
+/* owr-b-77 (F17 W5; P dl.js fileRow): the name column keeps 10rem — a long tag (body data, "also on …") wraps or shortens in the end,
+   never squeezes the name away. */
+.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(10rem, 1fr) auto; align-items: center; gap: var(--nds-space-10); min-width: 0; height: 100%; padding: var(--nds-space-8) var(--nds-space-10); }
 .fw-of-card .fw-rtv-card-preview { width: 40px; height: 40px; cursor: pointer; border-radius: var(--nds-radius-md); border: 1px solid var(--nds-border-subtle); }
 .fw-of-card .fw-rtv-card-name { -webkit-line-clamp: 1; line-clamp: 1; }
 .fw-of-card .fw-of-card-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; font-size: var(--nds-font-size-xs); }

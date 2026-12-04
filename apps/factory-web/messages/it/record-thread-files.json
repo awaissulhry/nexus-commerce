@@ -83,6 +83,7 @@
   },
   "sheet": {
     "open": "Scheda misure",
-    "recorded": "Scheda misure: dati del corpo — ogni apertura viene registrata."
+    "recorded": "Scheda misure: dati del corpo — ogni apertura viene registrata.",
+    "recordedShort": "Dati del corpo"
   }
 }

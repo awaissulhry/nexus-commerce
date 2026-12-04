@@ -85,7 +85,8 @@ describe('F-OC-202: "Change the lines ›" — orders.manage on an order that ca
   it('the view: the kit\'s section, the parts table, the old freeze panel gone (one path per job)', () => {
     const view = readFileSync(new URL('./view/FreezeSection.tsx', import.meta.url), 'utf8')
     expect(view).toContain('<Section id="freeze"')
-    expect(view).toContain("{part.field === 'SHIP_TO' && <span className=\"fw-pt-sub\">{t('changesTab.freeze.shipToChecked')}</span>}")
+    // owr-b-77 (F17 W4, pin moved): the design's parts table (freeze.ts designRowsOf), no "Checked when the customer asks" line.
+    expect(view).toContain("<td className=\"fw-pt-first\">{t(`changesTab.freeze.p.part.${row.key}`)}</td>")
     expect(view).not.toContain('ChangesDepth')
   })
 })

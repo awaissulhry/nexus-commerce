@@ -1,6 +1,5 @@
 'use client'
 
-import { useState } from 'react'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { useSearchParams } from 'next/navigation'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -10,12 +9,11 @@ import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { tabHref } from '../../../../../_shared/record-frame/address'
 import type { Order } from '../../../api'
-import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a: the customer's short name (the design's custOf(o).name; the ONE rule)
 import type { FreezeField } from '../../../depth/api'
 import { NAMESPACE as DEPTH } from '../../../depth/model'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OC-101 (L6): the Production kit, in place
-import { FREEZE_WORD_TONE, freezePartsOf, freezeVerdictOf, isFinalVerdict, linesDoorOf, type FreezeVerdict } from '../freeze'
+import { designOnPieces, designRowsOf, FREEZE_WORD_TONE, freezePartsOf, freezeVerdictOf, isFinalVerdict, linesDoorOf, type FreezeVerdict, type FreezeWord } from '../freeze'
 import './changes.css'
 
 /**
@@ -39,14 +37,11 @@ function Freeze({ order, model, actions }: { order: Order; model: OrderRecordMod
   const d = useT(DEPTH)
   const locale = useLocale()
   const search = useSearchParams()?.toString() ?? ''
-  // fx6 (walk 8, PICK 4): at S the parts fold unless something is locked; this opens them.
-  const [partsOpen, setPartsOpen] = useState(false)
   const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase(locale) + text.slice(1) // walk 13: "From Cutting: needs…"
   const depth = model.depth
   const changes = depth?.changes ?? null
   const freezePart = depth?.freeze ?? null
   const title = t('changesTab.freeze.title')
-  const customer = (order.party ? customerNameOf(order.party) : '')
   const verdict = freezeVerdictOf({ status: order.status, changes: changes?.value ?? null, freeze: freezePart })
   const field = (name: FreezeField) => d(`field.${name}`)
   const sentence = (v: FreezeVerdict): string => {
@@ -116,64 +111,53 @@ function Freeze({ order, model, actions }: { order: Order; model: OrderRecordMod
       </Section>
     )
   }
+  // owr-b-77 (F17 W4; the lead's pick A; P rec.js:534-546, :591): the design's face — ONE sentence ("Yes. You change it at once; a new
+  // design needs the customer's approval.", with the freeze rules' true part after it), then ONE table "Each part · Now · Next": the
+  // design's parts and three words, each word the server's verdict (freeze.ts designRowsOf). No floor line, no rule words, no fold.
   const freeze = freezePart?.value ?? null
   const parts = freeze ? freezePartsOf(freeze) : []
-  const withNext = parts.some((part) => part.next !== null)
-  // "On the floor: Sewing started · since 19/11/2026" (the stage the order reached and its day only; no worker, no station).
-  const reached = freeze?.order.stage ?? null
-  const floor = !freeze ? null : !reached ? t('changesTab.freeze.floorNothing') : freeze.order.on ? t('changesTab.freeze.floor', { stage: d(`stage.${reached}`), date: formatDate(`${freeze.order.on}T12:00:00Z`, { locale }) }) : t('changesTab.freeze.floorStage', { stage: d(`stage.${reached}`) })
-  const locked = verdict.kind === 'locked'
-  const allOpen = parts.length > 0 && parts.every((part) => part.word === 'canChange')
+  const printed = designOnPieces(order.chain.workOrders)
+  const rows = freeze ? designRowsOf({ parts, price: model.can.price === true, printed }) : []
+  const open = verdict.kind === 'nothingOnFloor' || verdict.kind === 'allOpen' || verdict.kind === 'locked'
+  const said = open ? (
+    <>
+      <strong>{t('changesTab.freeze.p.yes')}</strong> {t('changesTab.freeze.p.atOnce', { tail: t(printed ? 'changesTab.freeze.p.designFixed' : 'changesTab.freeze.p.designNeedsYes') })}
+      {verdict.kind === 'locked' ? ` ${sentence(verdict)}` : null}
+    </>
+  ) : (
+    answer
+  )
+  const chip = (word: FreezeWord) => <Tag tone={FREEZE_WORD_TONE[word]}>{t(`changesTab.freeze.word.${word}`)}</Tag>
   return (
-    <Section id="freeze" {...sectionMarkOf(model.flow, 'freeze')} title={title} answer={answer} info={info} buttons={buttons}>
-      {/* fx6 (walk 11): where the floor is and the customer's own ask | each part — side by side from 1000 (changes.css). */}
-      <div className="fw-oc-fz">
-        <div className="fw-oc-fz-a">
-          <p className="fw-pt-quiet fw-oc-foot">{[floor, t('changesTab.freeze.portal')].filter(Boolean).join(' · ')}</p>
-          {/* A failed changes read never claims "not blocked": it says it could not read whether our approval waits. */}
-          {changes?.problem ? <p className="fw-pt-quiet">{t('changesTab.freeze.changesUnread')}</p> : null}
-          {freeze && freeze.rules === 0 ? <p className="fw-pt-quiet">{t('changesTab.freeze.noRules')}</p> : null}
-        </div>
-      {parts.length > 0 && (
-        <div className="fw-pt-blk fw-oc-fz-b" data-open={partsOpen || locked ? 'true' : 'false'}>
-          <div className="fw-oc-fz-h">
-            <h3 className="fw-pt-h3">{allOpen ? t('changesTab.freeze.partsAll', { count: parts.length }) : t('changesTab.freeze.parts')}</h3>
-            {!locked && (
-              <span className="fw-oc-fz-toggle">
-                <Button size="sm" variant="link" inline aria-expanded={partsOpen} onClick={() => setPartsOpen((open) => !open)}>
-                  {t(partsOpen ? 'changesTab.freeze.partsHide' : 'changesTab.freeze.partsShow')}
-                </Button>
-              </span>
-            )}
-          </div>
-          <table className="fw-pt-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('changesTab.freeze.col.part')}</th>
-                <th scope="col">{t('changesTab.freeze.col.now')}</th>
-                {withNext && <th scope="col">{t('changesTab.freeze.col.next')}</th>}
+    <Section id="freeze" {...sectionMarkOf(model.flow, 'freeze')} title={title} answer={said} info={info} buttons={buttons}>
+      {/* A failed changes read never claims "not blocked": it says it could not read whether our approval waits. */}
+      {changes?.problem ? <p className="fw-pt-quiet">{t('changesTab.freeze.changesUnread')}</p> : null}
+      {rows.length > 0 && (
+        <table className="fw-pt-table">
+          <thead>
+            <tr>
+              <th scope="col">{t('changesTab.freeze.col.part')}</th>
+              <th scope="col">{t('changesTab.freeze.col.now')}</th>
+              <th scope="col">{t('changesTab.freeze.col.next')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.key}>
+                <td className="fw-pt-first">{t(`changesTab.freeze.p.part.${row.key}`)}</td>
+                <td data-label={t('changesTab.freeze.col.now')}>
+                  {chip(row.now)}
+                  {row.also && <span className="fw-pt-sub">{t('changesTab.freeze.p.also', { field: field(row.also.field), word: lowerFirst(t(`changesTab.freeze.word.${row.also.word}`)) })}</span>}
+                </td>
+                <td data-label={t('changesTab.freeze.col.next')}>
+                  {chip(row.next.word)}
+                  {row.next.onPieces ? <span className="fw-pt-sub">{t('changesTab.freeze.p.onPieces')}</span> : row.next.stage ? <span className="fw-pt-sub">{t('changesTab.freeze.p.from', { stage: d(`stage.${row.next.stage}`) })}</span> : null}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {parts.map((part) => (
-                <tr key={part.field}>
-                  <td className="fw-pt-first">{field(part.field)}</td>
-                  <td data-label={t('changesTab.freeze.col.now')}>
-                    <Tag tone={FREEZE_WORD_TONE[part.word]}>{t(`changesTab.freeze.word.${part.word}`)}</Tag>
-                    {part.of && <span className="fw-pt-sub">{t(`changesTab.freeze.of.${part.of.unit}`, { count: part.of.count, total: part.of.total })}</span>}
-                    {part.words && <span className="fw-pt-sub">{locale === 'en' ? part.words.en : part.words.it}</span>}
-                    {part.customerRule && <span className="fw-pt-sub">{t('changesTab.freeze.customerRule', { customer })}</span>}
-                    {/* L3: the office's own address change is not checked against the rules yet — the customer's ask is. */}
-                    {part.field === 'SHIP_TO' && <span className="fw-pt-sub">{t('changesTab.freeze.shipToChecked')}</span>}
-                  </td>
-                  {withNext && <td data-label={t('changesTab.freeze.col.next')}>{part.next ? t('changesTab.freeze.next', { stage: d(`stage.${part.next.stage}`), word: lowerFirst(t(`changesTab.freeze.word.${part.next.word}`)) }) : null}</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       )}
-      </div>
     </Section>
   )
 }
