@@ -20,6 +20,7 @@ import { LinesEditor } from '../../record/view/LinesEditor'
 import { confirmHeld, dateProblems, previewByKey, sentLines, type NewOrderActions, type NewOrderModel } from '../new-model'
 // B-TH-231: the customer's files, held until Confirm.
 import { CustomerFiles, FilesOutcome } from './CustomerFiles'
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s2-ov2a: the override kit's ONE window
 import '../../orders.css'
 
 /**
@@ -192,6 +193,16 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
       <p>{t('newOrder.discardAsk.body', { lines: model.draft.lines.length })}</p>
     </Modal>
   ) : null
+  // owr-s2-ov2a (S4's BLOCKS A20 / A21; the override kit): "Confirm order" refused with warnings only — why, kept in the history; its act
+  // is "Confirm order" itself.
+  const anyway = (
+    <DoItAnywayWindow
+      open={Boolean(model.anyway)}
+      onClose={() => actions?.onAnywayClose?.()}
+      warnings={model.anyway ?? []}
+      act={{ words: t('newOrder.confirm'), run: (override) => actions?.onConfirmAnyway?.(override), busy: model.busy }}
+    />
+  )
   const body = (
     <>
       {model.problem && <Banner tone="danger" title={t(model.problem.key, model.problem.params)} />}
@@ -320,6 +331,7 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
           </div>
         </DetailModal>
         {ask}
+        {anyway}
       </>
     )
   }
@@ -331,6 +343,7 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
       </div>
       {body}
       {ask}
+      {anyway}
     </div>
   )
 }
