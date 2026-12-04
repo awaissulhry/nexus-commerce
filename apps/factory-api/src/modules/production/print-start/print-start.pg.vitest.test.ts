@@ -665,3 +665,58 @@ describe('owr-print-override — a made-to-measure piece with no measurement tem
   })
 })
 // ---- end owr-print-override
+
+// ── owr-ov-b3 (design/finish-audit-2026-12-03 BLOCKS B9; the override kit): Print and start of a style whose spec is still a draft ──
+/**
+ * SEED-JKT-01 (the product seed: revision 1 DRAFT, nothing released) on a made-up copy of SEED-SO-0002: the print makes its work order to
+ * that draft. For a holder of product.bom.release it is "Release revision 1 and start" — a warning (REVISION_DRAFT) and the product's own
+ * stops the preview's rolled-back try found; for Sales (no such right) a stop, as before. The press, when nothing else stops it, releases
+ * the revision first and then the work order. A made-up certificate covers the jacket (Category II PPE).
+ */
+describe('owr-ov-b3: Print and start of a style whose revision is a draft — "Release revision 1 and start" (B9)', () => {
+  const jacket = idOf('product:style:JKT-01')
+  const blk = idOf('product:colourway:JKT-01:BLK')
+  const draftRevision = idOf('product:revision:JKT-01:1')
+
+  it('the preview warns for the keeper (REVISION_DRAFT) and stops Sales; the press releases the draft first, then the work order', async () => {
+    SESSIONS['keeper'] = office([grant([...fromTemplate('sales'), 'workorders.view', 'product.bom.view', 'product.bom.release', 'product.release.override'])])
+    await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => {
+      const certificateId = newId()
+      await client.certificate.create({
+        data: { id: certificateId, holderPartyId: A.customer, standard: 'EN 17092-3:2020', number: 'TEST-CERT-PRINT-B9', notifiedBodyName: 'Made-up Notified Body', notifiedBodyNumber: '9999', modelReference: 'SEED-JKT-01', validFrom: new Date('2026-01-01T00:00:00.000Z'), validTo: new Date('2030-12-31T00:00:00.000Z'), status: 'VALID', statusChangedAt: new Date() },
+        select: { id: true },
+      })
+      await client.certificateCoverage.create({ data: { id: newId(), certificateId, styleId: jacket, sizes: ['50', '52', '54'] }, select: { id: true } })
+    })
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-PRINT-B9'))
+    const order = await orderId('SO-PRINT-B9')
+    // One line of the draft jacket in black, its own sizes kept (the jacket's range is 50, 52, 54; made-up facts, triggers off).
+    const [first] = await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 1`, [order])
+    await force(`DELETE FROM "SalesOrderLineSize" WHERE "lineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND id <> $2)`, [order, first!.id])
+    await force(`DELETE FROM "SalesOrderLine" WHERE "orderId" = $1 AND id <> $2`, [order, first!.id])
+    await force(`UPDATE "SalesOrderLine" SET "styleId" = $2, "colourwayId" = $3, "styleRevisionId" = NULL WHERE id = $1`, [first!.id, jacket, blk])
+    await force(`DELETE FROM "SalesOrderLineSize" WHERE "lineId" = $1 AND size NOT IN ('50', '52', '54')`, [first!.id])
+
+    type Problem = { code: string; class: string; words: string }
+    const sales = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+    expect((sales.problems as Problem[]).find((problem) => problem.code === 'REVISION')).toMatchObject({ class: 'STRUCTURE', words: expect.stringContaining('Revision 1 is DRAFT') })
+    expect(sales.overrideCodes).not.toContain('REVISION_DRAFT')
+    const keeper = await ok('keeper', 'GET', `/production/orders/${order}/print-start`)
+    expect((keeper.problems as Problem[]).find((problem) => problem.code === 'REVISION_DRAFT')).toMatchObject({ class: 'WARN' })
+    expect(keeper.overrideCodes).toContain('REVISION_DRAFT')
+    // The dry run kept nothing: the revision is still a draft.
+    expect((await admin(`SELECT status::text AS status FROM "StyleRevision" WHERE id = $1`, [draftRevision]))[0]).toEqual({ status: 'DRAFT' })
+    if (keeper.refused) {
+      // Something else stops it here (said in the preview): the press refuses with it, the revision stays a draft.
+      await refused('keeper', 'POST', start(order), { version: await versionOf(order) }, 409)
+      expect((await admin(`SELECT status::text AS status FROM "StyleRevision" WHERE id = $1`, [draftRevision]))[0]).toEqual({ status: 'DRAFT' })
+      return
+    }
+    const reason = 'The spec is the customer’s PDF; the draft goes as it is (made up)'
+    const printed = await ok('keeper', 'POST', start(order), { version: await versionOf(order), ...(keeper.needsMaterialReason ? { materialReason: 'Test: leather on its way' } : {}), override: { reason, codes: keeper.overrideCodes } })
+    expect(printed.workOrders).toHaveLength(1)
+    expect((await admin(`SELECT status::text AS status FROM "StyleRevision" WHERE id = $1`, [draftRevision]))[0]).toEqual({ status: 'RELEASED' })
+    expect((await admin(`SELECT status::text AS status, "styleRevisionId" FROM "WorkOrder" WHERE id = $1`, [printed.workOrders[0].id]))[0]).toEqual({ status: 'RELEASED', styleRevisionId: draftRevision })
+  })
+})
+// ── end owr-ov-b3 ──

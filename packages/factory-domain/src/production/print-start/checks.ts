@@ -17,6 +17,9 @@ import { passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type 
  *   WARN       MATERIAL, a credit WARN, the release's passable stops              go on (MATERIAL with its reason; the passable stops
  *              (BOM_GAP, SIZE_RANGE, RELEASE_SCOPE, MEASUREMENTS)                 with the override kit's reason)
  *   STRUCTURE  BASKETS (owr-ov-b1, BLOCKS B27): more baskets than one print makes, said before the press
+ *   WARN or    PRODUCT_RELEASE (owr-ov-b3, BLOCKS B9): a stop of the product's own release of a DRAFT revision the print releases
+ *   STRUCTURE  first ("Release revision N and start") — WARN under its own code when the person may pass it ("Release as is",
+ *              product.release.override), else STRUCTURE
  *
  * owr-print-override and owr-ov-b1 (the Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden"): a problem
  * of a BLOCKED release check that this person may pass with a reason (work-orders/release-overrides: a cell line the BOM does not cover,
@@ -33,7 +36,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
  * work orders the print makes cannot be made (no site where the company has several plants, no number series …), in the press's words —
  * and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it, the preview never said it).
  */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS'] as const
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE'] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
 export type PrintCheckCode = ReleaseCheckCode | PrintExtraCheck | ReleaseOverrideCode
@@ -53,12 +56,14 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   CREDIT_WARN: 'WARN',
   WORK_ORDERS: 'STRUCTURE',
   BASKETS: 'STRUCTURE',
+  PRODUCT_RELEASE: 'STRUCTURE', // owr-ov-b3 (B9): WARN when the extra names the product's own code it may pass (`override`)
   // owr-ov-b1: the release's stops passed with a reason (work-orders/release-overrides).
   BOM_GAP: 'WARN',
   SIZE_RANGE: 'WARN',
   RELEASE_SCOPE: 'WARN',
   MEASUREMENTS: 'WARN',
   NO_LABEL: 'WARN', // owr-ov-b2 (BLOCKS B10)
+  REVISION_DRAFT: 'WARN', // owr-ov-b3 (BLOCKS B9)
 })
 
 /** One problem as the preview lists it and the refusal answers it (the Shape of build/briefs/owb-ss2.md). */
@@ -82,6 +87,11 @@ export interface ExtraProblem {
   readonly code: PrintExtraCheck
   readonly workOrderNumber: string | null
   readonly words: string
+  /**
+   * owr-ov-b3 (BLOCKS B9): a PRODUCT_RELEASE stop the person may pass — the product's own code ("Release as is", e.g. NO_STEPS): listed
+   * under it as a WARN, and named in the press's override. Absent: as CHECK_CLASS says.
+   */
+  readonly override?: string | undefined
 }
 
 export interface PrintCheckAnswer {
@@ -94,7 +104,7 @@ export interface PrintCheckAnswer {
    * owr-ov-b1: the release's passable stops listed (BOM_GAP, SIZE_RANGE, RELEASE_SCOPE, MEASUREMENTS): the press names them all in
    * `override: { reason, codes }` (the override kit), and each release passes them with it.
    */
-  readonly overrideCodes: readonly ReleaseOverrideCode[]
+  readonly overrideCodes: readonly string[]
 }
 
 const wordsOf = (issue: Issue): string => issue.message
@@ -115,13 +125,15 @@ export function printProblems(checks: readonly WorkOrderChecks[], extras: readon
       }
     }
   }
-  for (const extra of extras) problems.push({ code: extra.code, class: CHECK_CLASS[extra.code], workOrderNumber: extra.workOrderNumber, words: extra.words })
+  for (const extra of extras) problems.push({ code: extra.override ?? extra.code, class: extra.override ? 'WARN' : CHECK_CLASS[extra.code], workOrderNumber: extra.workOrderNumber, words: extra.words })
   const listed = new Set(problems.map((problem) => problem.code))
+  // owr-ov-b3 (B9): the product's own codes a person may pass come after the work order's, each once.
+  const productCodes = [...new Set(extras.flatMap((extra) => (extra.override ? [extra.override] : [])))]
   return {
     problems,
     refused: problems.some((problem) => problem.class !== 'WARN'),
     needsMaterialReason: listed.has('MATERIAL'),
-    overrideCodes: RELEASE_OVERRIDE_CODES.filter((code) => listed.has(code)),
+    overrideCodes: [...RELEASE_OVERRIDE_CODES.filter((code) => listed.has(code)), ...productCodes],
   }
 }
 
