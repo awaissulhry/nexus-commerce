@@ -419,10 +419,10 @@ describe('orders waiting for a yes (SAL-205)', () => {
 
 let fromQuote: Json
 
-describe("the office's order of an accepted quote: the season goes with it, a cell outside the released scope is refused (SO1:02)", () => {
+describe("the office's order of an accepted quote: the season goes with it; a cell outside the released scope is a WARNING (SO1:02 → owr-s4-ov4a, BLOCKS A23)", () => {
   let versionId: string
 
-  it('refuses a size the released revision does not cover, in the rule\'s words; makes it once the scope covers it, with the season', async () => {
+  it('a size the released revision does not cover no longer refuses the order (A23: its work order waits for the release); made with the season', async () => {
     let quote = (await ok('sales', 'POST', '/sales/quotes', { companyId: A.companyA, partyId: p1, customerRef: 'PO-303-Q' }, 201)).quote
     // B-CP-011: the lines typed with a price are the Owner's.
     quote = (await ok('owner', 'POST', `/sales/quotes/${quote.id}/lines`, { version: quote.version, styleId: jkt02.styleId, colourwayId: jkt02.colourwayId, unitPrice: '100', sizes: jkt02.sizes.slice(0, 2).map((size) => ({ size, quantity: 2 })) }, 201)).quote
@@ -436,21 +436,18 @@ describe("the office's order of an accepted quote: the season goes with it, a ce
     expect(line.revisionId).not.toBeNull()
     // The released revision covers only the first size now (made-up narrowing; put back below).
     await force(`UPDATE "StyleRevision" SET "releasedSizes" = $2 WHERE id = $1`, [line.revisionId, [jkt02.sizes[0]]])
-    const refused = await no('sales', 'POST', '/sales/orders', { quoteVersionId: versionId }, 409)
-    expect(paths(refused)).toContain('line-rule/OUTSIDE_RELEASED_SCOPE')
-    expect(await admin(`SELECT id FROM "SalesOrder" WHERE "quoteVersionId" = $1`, [versionId])).toEqual([])
-    await force(`UPDATE "StyleRevision" SET "releasedSizes" = $2 WHERE id = $1`, [line.revisionId, line.scope])
     fromQuote = (await ok('sales', 'POST', '/sales/orders', { quoteVersionId: versionId }, 201)).order
+    await force(`UPDATE "StyleRevision" SET "releasedSizes" = $2 WHERE id = $1`, [line.revisionId, line.scope])
     expect(await orderRow(fromQuote.id)).toMatchObject({ status: 'CONFIRMED', quoteVersionId: versionId, seasonId: S.fw27, customerRef: 'PO-303-Q' })
   })
 
-  it('an amendment that adds a size outside the released scope is refused too', async () => {
+  it('an amendment that adds a size outside the released scope is no problem either (A23: a WARNING)', async () => {
     const line = await one<{ revisionId: string; scope: string[] }>(`SELECT l."styleRevisionId" AS "revisionId", r."releasedSizes" AS scope FROM "SalesOrderLine" l JOIN "StyleRevision" r ON r.id = l."styleRevisionId" WHERE l."orderId" = $1 ORDER BY l.seq LIMIT 1`, [fromQuote.id])
     const lines = await admin<Json>(`SELECT id, seq FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [fromQuote.id])
     await force(`UPDATE "StyleRevision" SET "releasedSizes" = $2 WHERE id = $1`, [line.revisionId, [jkt02.sizes[0]]])
     const row = await orderRow(fromQuote.id)
-    const refused = await no('sales', 'POST', `/sales/orders/${fromQuote.id}/amendments`, { version: row.version, reason: 'Made-up: one more in the second size.', lines: [{ id: lines[0]!.id, sizes: jkt02.sizes.slice(0, 2).map((size) => ({ size, quantity: 3 })) }, { id: lines[1]!.id }] }, 400)
-    expect(refused.issues.map((issue: Json) => issue.message).join(' ')).toMatch(/released/i)
+    const preview = await ok('sales', 'POST', `/sales/orders/${fromQuote.id}/amendments/preview`, { version: row.version, reason: 'Made-up: one more in the second size.', lines: [{ id: lines[0]!.id, sizes: jkt02.sizes.slice(0, 2).map((size) => ({ size, quantity: 3 })) }, { id: lines[1]!.id }] })
+    expect(JSON.stringify(preview.problems ?? [])).not.toMatch(/released/i)
     await force(`UPDATE "StyleRevision" SET "releasedSizes" = $2 WHERE id = $1`, [line.revisionId, line.scope])
   })
 })

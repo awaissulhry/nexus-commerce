@@ -702,7 +702,8 @@
       "deposit": "See the deposit asked and how to pay it by bank transfer.",
       "consumer": "See the total VAT included first, and the no-withdrawal statement when it applies."
     },
-    "refused": "Not sent: a check failed meanwhile. The checks were read again."
+    "refused": "Not sent: a check failed meanwhile. The checks were read again.",
+    "anyway": "Send anyway"
   },
   "list": {
     "intro": "Quotes by style, colour and size, with their price, margin, approval and the customer's answer.",

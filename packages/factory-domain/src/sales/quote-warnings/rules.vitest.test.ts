@@ -23,8 +23,9 @@ describe('customer and product warnings (SAL-147; QT1:01, QT1:02)', () => {
     const at = (colourwayId: string, sizes: string[], scope: { colourwayIds: string[]; sizes: string[] } | null) => scopeFinding({ ...line, colourwayId, sizes }, style, { revision: 3 }, scope, 'RED')
     expect(at('blk', ['50', '52'], { colourwayIds: [], sizes: [] })).toBeNull()
     expect(at('blk', ['50', '52'], null)).toBeNull()
-    expect(at('red', ['50'], { colourwayIds: ['blk'], sizes: [] })?.message).toBe('Line 20 (SEED-JKT-01 BLK): SEED-JKT-01 revision 3 is not released for colourway RED yet. Release it for them first (the style\'s release), or quote what is released.')
-    expect(at('blk', ['50', '54', '56'], { colourwayIds: [], sizes: ['48', '50', '52'] })).toMatchObject({ code: 'OUTSIDE_RELEASED_SCOPE', severity: 'BLOCKS', message: expect.stringContaining('not released for sizes 54, 56 yet') })
+    // owr-s4-ov4a (BLOCKS A23): a WARNING — the work order waits for the release
+    expect(at('red', ['50'], { colourwayIds: ['blk'], sizes: [] })?.message).toBe('Line 20 (SEED-JKT-01 BLK): SEED-JKT-01 revision 3 is not released for colourway RED yet. Its work order waits until the style is released for them (the style\'s release).')
+    expect(at('blk', ['50', '54', '56'], { colourwayIds: [], sizes: ['48', '50', '52'] })).toMatchObject({ code: 'OUTSIDE_RELEASED_SCOPE', severity: 'WARNING', message: expect.stringContaining('not released for sizes 54, 56 yet') })
   })
 
   it('warns of a style being phased out or discontinued, with what replaces it', () => {

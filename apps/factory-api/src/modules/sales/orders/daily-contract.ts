@@ -81,6 +81,8 @@ const manualBody = input({
   priorityLevel: z.enum(SALES_ORDER_PRIORITY_LEVELS).optional(),
   urgentReason: z.string().max(ORDERS_DEPTH_LIMITS.urgentReason + 10).nullish(),
   lines: z.array(newLineInput).min(1).max(MAX_QUOTE_LINES),
+  // owr-s4-ov4a (BLOCKS A21; the override kit): "Accept small run" — a BLOCK minimum passed with a reason.
+  override: overrideField().optional(),
 })
 
 export const nextOrderNumberContract = defineContract({
