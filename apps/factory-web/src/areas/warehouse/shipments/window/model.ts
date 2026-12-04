@@ -219,16 +219,37 @@ export function noCarrierOf(phase: Phase, carrier: { readonly chip: CarrierChip 
 
 export type FootAct = { readonly kind: 'ship'; readonly words: 'shipNow' | 'ship' | 'anyway' } | { readonly kind: 'arrived' } | { readonly kind: 'delivered' } | null
 
+/** The door beside the foot's act (owr-b-69: + Undo delivered… / Undo returned… on a delivered or returned shipment). */
+export type FootMore = 'pack' | 'unpack' | 'undoDelivered' | 'undoReturned' | null
+
+/** owr-b-69 (BLOCKS D47): the undo the window may offer — the status it undoes; null: none. */
+export type UndoMay = 'DELIVERED' | 'RETURNED' | null
+
+/** owr-b-69 (BLOCKS D47): the right of Undo delivered / returned (factory-domain shipping/overrides/permissions SHIPPING_DELIVERY_UNDO). */
+export const DELIVERY_UNDO_RIGHT = 'shipping.delivery.undo'
+
+/**
+ * owr-b-69 (BLOCKS D47): Undo delivered / returned… in the window — a delivered or returned shipment, for who holds its right (the person's
+ * rights, as the window's other acts: no read before, so nothing that may fail is hidden). Its stops (a carrier return received) are the
+ * API's: said in the window after the press, as any refusal.
+ */
+export const undoMayOf = (status: ShipmentStatus, permissions: readonly string[]): UndoMay => (permissions.includes(DELIVERY_UNDO_RIGHT) && (status === 'DELIVERED' || status === 'RETURNED') ? status : null)
+
 /**
  * The foot (ship.js shipModal): a draft → Mark as packed + **Ship it now** · packed → Unpack + **Ship it** · shipped → Close + **It
  * arrived at the warehouse** (our warehouse first) or **Mark delivered** · else Close. A hold, or no pack-and-send right: Close only (a
  * planner reads "The shipping person packs and sends it."). After a 409 of warnings, the ship act says "Ship it anyway".
  * owr-s3-17 (honest UI): `legUnknown` — the read of the leg to our warehouse failed. A shipment that left then offers NEITHER act: which
  * one is right depends on that leg (to our warehouse first, or to the customer), no server check stands between "Mark delivered" and a
- * leg that is on its way, and delivered has no take-back. The foot says Close; "Where it goes" says the failed read with Try again.
+ * leg that is on its way, and delivered is taken back only with a reason (owr-b-69). The foot says Close; "Where it goes" says the failed
+ * read with Try again.
+ * owr-b-69 (BLOCKS D47): delivered or returned → Close + **Undo delivered…** / **Undo returned…** beside it, for who may (`undo`).
  */
-export function footOf(phase: Phase, input: { readonly held: boolean; readonly rights: Rights; readonly toOurWarehouse: boolean; readonly arrivedMay: boolean; readonly deliveredMay: boolean; readonly warnings: readonly OrderWarningKind[] | null; readonly legUnknown?: boolean }): { readonly act: FootAct; readonly more: 'pack' | 'unpack' | null; readonly planner: boolean } {
+export function footOf(phase: Phase, input: { readonly held: boolean; readonly rights: Rights; readonly toOurWarehouse: boolean; readonly arrivedMay: boolean; readonly deliveredMay: boolean; readonly warnings: readonly OrderWarningKind[] | null; readonly legUnknown?: boolean; /* owr-b-69 */ readonly undo?: UndoMay }): { readonly act: FootAct; readonly more: FootMore; readonly planner: boolean } {
   const planner = input.rights.plan && !input.rights.send && phase !== 'done'
+  // owr-b-69 (BLOCKS D47): delivered or returned — Close · Undo delivered… / Undo returned… beside it, for who holds its OWN right (not pack
+  // and send); its stops are the API's, said after the press.
+  if (phase === 'done') return { act: null, more: input.undo === 'DELIVERED' ? 'undoDelivered' : input.undo === 'RETURNED' ? 'undoReturned' : null, planner }
   if (!input.rights.send) return { act: null, more: null, planner }
   const anyway = (input.warnings ?? []).length > 0
   if (!input.held && phase === 'draft') return { act: { kind: 'ship', words: anyway ? 'anyway' : 'shipNow' }, more: 'pack', planner }

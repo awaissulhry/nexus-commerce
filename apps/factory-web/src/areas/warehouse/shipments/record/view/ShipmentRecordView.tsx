@@ -21,6 +21,7 @@ import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import type { ShipmentRecordActions, ShipmentRecordModel } from '../record-model'
+import { undoDoorsOf } from '../doors' // owr-b-69 (BLOCKS D44, D47)
 // B-W2b-410: the record's parts in depth (holds, split, cartons, how it travels, label prints, papers, delivery, notice).
 import type { ShipmentDepthSlots } from '../../queue/record-depth'
 import { CarrierTab } from './CarrierTab'
@@ -207,6 +208,8 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
     ...(liveDdt ? [{ id: 'annul', label: t('action.annul', { number: liveDdt.number }), disabled: !!annulHeld, description: annulHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'annulDdt', ddtId: liveDdt.id }) }] : []),
     ...(shipment.status === 'PACKED' && model.can.pack ? [{ id: 'unpack', label: t('action.unpack'), disabled: !!liveDdt || shipment.parcels.some((parcel) => parcel.trackingNumber), description: liveDdt ? t('held.unpackDdt') : shipment.parcels.some((parcel) => parcel.trackingNumber) ? t('held.unpackLabels') : undefined, onSelect: () => actions?.onDialog?.({ kind: 'unpack' }) }] : []),
     ...(shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? [{ id: 'cancel', label: t('action.cancel'), disabled: !!cancelHeld, description: cancelHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancel' }) }] : []),
+    // owr-b-69 (BLOCKS D44, D47): Undo shipped… / Undo delivered… / Undo returned… — only when offered; held with the API's own first stop.
+    ...undoDoorsOf(shipment.status, model.undo).map((door) => ({ id: door.kind === 'shipped' ? 'undoShipped' : 'undoDelivered', label: t(door.label), disabled: !!door.held, description: door.held ?? undefined, onSelect: () => actions?.onUndo?.(door.kind) })),
     // B-W2a-71: the driver's pack (design tab:sh-tab-pack "All documents"), in a new tab.
     ...(shipment.status !== 'CANCELLED' ? [{ id: 'pack', label: t('action.pack'), href: `${recordHref}/pack`, target: '_blank' as const }] : []),
     // F-OP-130 (N6): Open order … for every order it carries.

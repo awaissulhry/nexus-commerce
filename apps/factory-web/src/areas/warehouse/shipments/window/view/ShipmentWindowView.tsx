@@ -13,7 +13,7 @@ import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPict
 import { PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { MoveTargets } from '../../queue/move/api'
-import { cancelReasonOf, CARRIER_CHIPS, splitOk, type CarrierChip, type FootAct, type MoreOrder, type ParcelBox, type ShipmentLife } from '../model'
+import { cancelReasonOf, CARRIER_CHIPS, splitOk, type CarrierChip, type FootAct, type FootMore, type MoreOrder, type ParcelBox, type ShipmentLife } from '../model'
 import '../window.css'
 
 /**
@@ -73,7 +73,7 @@ export interface ShipmentWindowModel {
   /** The read of the leg to our warehouse failed: its reason. The window then does not know where it goes; null: read. */
   readonly legFailed: string | null
   readonly may: { readonly edit: boolean; readonly open: boolean; readonly track: boolean }
-  readonly foot: { readonly act: FootAct; readonly more: 'pack' | 'unpack' | null; readonly planner: boolean }
+  readonly foot: { readonly act: FootAct; readonly more: FootMore; readonly planner: boolean }
   /** The shipment's page in Warehouse (the DDT, the labels, the papers: one path) and its Documents tab. */
   readonly href: string | null
   readonly docsHref: string | null
@@ -97,6 +97,8 @@ export interface ShipmentWindowActions {
   readonly onCancel?: (why: string) => void
   readonly onPack?: () => void
   readonly onUnpack?: () => void
+  /** owr-b-69 (BLOCKS D47): Undo delivered… / Undo returned… — the API asks why ("Do it anyway…"). */
+  readonly onUndo?: () => void
   readonly onAct?: () => void
 }
 
@@ -128,10 +130,11 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
   // packed · Ship it now; packed: Unpack · Ship it — the door RIGHT beside the act, no Cancel. Shipped: Close · It arrived at the warehouse /
   // Mark delivered. Anything else (delivered, cancelled, held, a planner, reading): Close alone, the window's primary; a planner's line
   // "The shipping person packs and sends it." stands right beside it. Escape, the head's × and the backdrop still close the window.
+  // owr-b-69 (BLOCKS D47): delivered or returned — Close · Undo delivered… / Undo returned… beside it (for who may).
   const beside = ready && model.foot.more ? (
-    <Button size="sm" onClick={model.foot.more === 'pack' ? actions.onPack : actions.onUnpack} disabled={model.busy}>
+    <Button size="sm" onClick={model.foot.more === 'pack' ? actions.onPack : model.foot.more === 'unpack' ? actions.onUnpack : actions.onUndo} disabled={model.busy}>
       {model.foot.more === 'pack' ? <Package size={14} aria-hidden /> : <Undo2 size={14} aria-hidden />}
-      {t(model.foot.more === 'pack' ? 'foot.pack' : 'foot.unpack')}
+      {t(`foot.${model.foot.more}`)}
     </Button>
   ) : ready && model.foot.planner ? (
     <span className="fw-sw-muted">{t('foot.planner')}</span>
