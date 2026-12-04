@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../../lib/window-shell/override'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../../../lib/record-picture/api'
 import { officeOrderPictureUpload } from '../../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
@@ -13,13 +15,24 @@ import { departmentOfAnswer } from '../../../../../lib/department/model' // owr-
 import { orderLogPath, orderLogReader } from '../../../../../lib/change-log/api'
 import { askApproval, readRecordRequests } from '../../../../../record-panels/approvals/api' // owb-of7: the design's approval
 import type { Locale } from '../../../../../lib/i18n/locales'
-import { flowWordsFor } from '../flow-words'
+import { flowWordsFor, useFlowWords } from '../flow-words'
 import { romeToday } from '../../model'
 import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
 import { designDueOf, designStateOf, designWithHelpOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
+
+/**
+ * owr-ov-a7 (BLOCKS A47): "Send the design for approval" while a design request waits. `warnings` (null: none) are the ONE
+ * "Do it anyway…" window's (lib/window-shell DoItAnywayWindow), in the office's words; `onSend` sends the design again with the
+ * person's reason (the waiting request is withdrawn in the same step); `onClose` closes it without sending.
+ */
+export interface DesignOverride {
+  readonly warnings: readonly OverrideWarning[] | null
+  readonly onSend: (override: OverrideInput) => void
+  readonly onClose: () => void
+}
 
 /** The statuses whose orders may have a leg at our warehouse (S3's warehouse way): the legs are read only then. */
 const LEG_STATUSES = new Set<string>(['SHIPPED', 'PARTLY_SHIPPED', 'CLOSED'])
@@ -40,7 +53,7 @@ export function pictureChoicesOf(read: OrderFilesRead | null | undefined): Pictu
  * the request the order came from (its subject; "The order as it was written"), S5's baskets per department (the strip), and
  * Restrict on the floor (of1 step 4; the order is read again after it).
  */
-export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions } {
+export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride } {
   const { api, order, permissions, files, onReload } = input
   const locale = useLocale()
   const orderId = order?.id ?? null
@@ -172,17 +185,34 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const mayDesign = maySendDesign(permissions)
   const pictureFileId = order?.pictureFileId ?? null
   const language = order?.language === 'en' ? 'en' : 'it'
-  const onSendDesign = useCallback(() => {
+  // owr-ov-a7 (BLOCKS A47, the override kit): a design request still waits — the API answers 409 override/REPLACES_WAITING; the
+  // ONE "Do it anyway…" window (S2 mounts it from `designOverride`) sends it again with the reason, and the waiting one is
+  // withdrawn in the same step. No picture stays a stop (held 'design.noPicture').
+  const office = useFlowWords()
+  const [designWarnings, setDesignWarnings] = useState<readonly OverrideWarning[] | null>(null)
+  const onSendDesign = useCallback((override?: OverrideInput) => {
     if (!orderId || !pictureFileId || design.busy || !mayDesign) return
     setDesign((now) => ({ ...now, busy: true, problem: null }))
     const say = flowWordsFor(language as Locale, 'outside')
-    askApproval(api, { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId, question: say('design.question', { number: number ?? '' }), dueAt: designDueOf(romeToday()), fileIds: [pictureFileId], send: true, language })
+    askApproval(api, { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId, question: say('design.question', { number: number ?? '' }), dueAt: designDueOf(romeToday()), fileIds: [pictureFileId], send: true, language, ...(override ? { override } : {}) })
       .then(() => {
+        setDesignWarnings(null)
         setDesign((now) => ({ ...now, busy: false, state: 'WAITS' }))
         void readDesign(orderId)
       })
-      .catch((error: unknown) => setDesign((now) => ({ ...now, busy: false, problem: isApiError(error) && error.message ? error.message : 'design.failed' })))
-  }, [api, orderId, pictureFileId, design.busy, mayDesign, language, number, readDesign])
+      .catch((error: unknown) => {
+        const warnings = overrideWarningsOf(error)
+        if (warnings && !override) {
+          setDesignWarnings(warnings.map((warning) => (warning.code === 'REPLACES_WAITING' ? { ...warning, words: office('design.replaces') } : warning)))
+          return setDesign((now) => ({ ...now, busy: false }))
+        }
+        setDesign((now) => ({ ...now, busy: false, problem: isApiError(error) && error.message ? error.message : 'design.failed' }))
+      })
+  }, [api, orderId, pictureFileId, design.busy, mayDesign, language, number, readDesign, office])
+  const designOverride = useMemo<DesignOverride>(
+    () => ({ warnings: designWarnings, onSend: (override: OverrideInput) => onSendDesign(override), onClose: () => setDesignWarnings(null) }),
+    [designWarnings, onSendDesign],
+  )
   // ---- end owb-of7
 
   // owr-s2-41 step 3 (lead 04's decision (a)): the Overview's People card reads the order chat's members — the band's faces' own read.
@@ -227,7 +257,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       .catch((error: unknown) => setGive({ busy: false, problem: isApiError(error) && error.message ? error.message : 'give.failed' }))
   }, [api, orderId, give.busy, onReload])
 
-  if (!order) return { model: null, actions: {} }
+  if (!order) return { model: null, actions: {}, designOverride }
   return {
     model: {
       legs,
@@ -242,10 +272,11 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       notices: { rows: notices, busy: noticeAct.busy, problem: noticeAct.problem, may: permissions.includes('payments.record') },
       zip,
       // owr-s2-f1 (finish row 2): no approval yet and the customer's designer on it = HELP, "The designer helps".
-      design: { state: designWithHelpOf(design.state, order?.withDesigner), may: mayDesign, held: !pictureFileId ? 'design.noPicture' : design.state === 'WAITS' ? 'design.waits' : null, busy: design.busy, problem: design.problem },
+      design: { state: designWithHelpOf(design.state, order?.withDesigner), may: mayDesign, held: !pictureFileId ? 'design.noPicture' : null /* owr-ov-a7 (A47): a waiting request is no hold — the API warns (REPLACES_WAITING) */, busy: design.busy, problem: design.problem },
       members, // owr-s2-41 step 3
       give, // owr-s2-f1
     },
     actions: { onPictureSaved: onReload, onRestrict, onNotice, onZip, onSendDesign, onGiveDesigner, onBaskets /* owr-ord-fin1 */ },
+    designOverride, // owr-ov-a7 (A47)
   }
 }

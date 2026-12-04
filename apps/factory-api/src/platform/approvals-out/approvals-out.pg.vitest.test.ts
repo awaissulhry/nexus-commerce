@@ -399,20 +399,61 @@ describe('withdrawn and expired requests open nothing', () => {
     await viaLink(token, 'GET', '/link/approval', undefined, 404)
   })
 
-  it('the sweep expires a request past its due time: EXPIRED, link revoked, task cancelled; an answer comes too late', async () => {
+  it('owr-ov-a7 (BLOCKS A47): another request while one waits — 409 override/REPLACES_WAITING; with the reason the waiting one is withdrawn in the same step', async () => {
+    const photo = await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up colour card, second draft.png')
+    expect(await one(`SELECT count(*)::int AS open FROM "ApprovalRequest" WHERE kind = 'COLOUR' AND "recordId" = $1 AND status = 'OPEN'`, [pricing.money.sales.orderId])).toEqual({ open: 0 })
+    const first = await as(owner, 'POST', '/approvals-out', { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the blue.', fileIds: [photo], send: false }, 201)
+    const firstToken = tokenOf(first.url)
+    const body = { kind: 'COLOUR', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the darker blue.', fileIds: [photo], send: false }
+    // Without the code: the warning, nothing written (the first one still waits, its link still opens).
+    const warned = await as(owner, 'POST', '/approvals-out', body, 409)
+    expect(pathsOf(warned)).toEqual(['override/REPLACES_WAITING'])
+    expect(warned.error.message).toMatch(/waits on this record already: sending this one withdraws it\./)
+    expect(await one('SELECT status FROM "ApprovalRequest" WHERE id = $1', [first.request.id])).toEqual({ status: 'OPEN' })
+    await viaLink(firstToken, 'GET', '/link/approval?language=en')
+    // A reason too short is the kit's own refusal (400).
+    await as(owner, 'POST', '/approvals-out', { ...body, override: { reason: 'x', codes: ['REPLACES_WAITING'] } }, 400)
+    // With the reason: the first WITHDRAWN with it (its link stops, its task is cancelled, the event), the new one OPEN.
+    const reason = 'A new draft came from the designer.'
+    const second = await as(owner, 'POST', '/approvals-out', { ...body, override: { reason, codes: ['REPLACES_WAITING'] } }, 201)
+    expect(second.request).toMatchObject({ status: 'OPEN', kind: 'COLOUR' })
+    expect(await one('SELECT status, "withdrawReason", "withdrawnById" IS NOT NULL AS "by" FROM "ApprovalRequest" WHERE id = $1', [first.request.id])).toEqual({ status: 'WITHDRAWN', withdrawReason: reason, by: true })
+    expect((await taskOf(first.request.id)).status).toBe('CANCELLED')
+    await viaLink(firstToken, 'GET', '/link/approval', undefined, 404)
+    expect((await eventsOf(first.request.id)).map((event) => event.type)).toContain('approval_request.withdrawn')
+    const audit = await admin<{ overridden: Json | null; reason: string | null }>(`SELECT after->'overridden' AS overridden, reason FROM "AuditLog" WHERE "recordType" = 'ApprovalRequest' AND "recordId" = $1 AND after->>'status' = 'WITHDRAWN'`, [first.request.id])
+    expect(audit).toEqual([{ overridden: { codes: ['REPLACES_WAITING'], reason }, reason }])
+    // Clean: the second one is withdrawn as before (the office's own Withdraw).
+    await as(owner, 'POST', `/approvals-out/${second.request.id}/withdraw`, { version: second.request.version })
+  })
+
+  it('owr-ov-a7 (BLOCKS A50): the due day is a reminder — the sweep expires nothing; past it the link still opens and the answer is taken, marked late; an expired one stays closed', async () => {
     const photo = await photoOf('SalesOrder', pricing.money.sales.orderId, 'Made-up leather swatch.png')
     const made = await as(owner, 'POST', '/approvals-out', { kind: 'LEATHER', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the grain.', fileIds: [photo], send: false }, 201)
-    // Asked two hours ago, due an hour ago (the database's own clock decides EXPIRED; the guard keeps when it was asked, so it is
-    // set aside for this one update).
+    const token = tokenOf(made.url)
+    // The link outlives the due day (the APPROVAL link's longest life).
+    expect(await one('SELECT l."expiresAt" > r."dueAt" AS outlives FROM "OneOffLink" l JOIN "ApprovalRequest" r ON r.id = l."recordId" WHERE r.id = $1', [made.request.id])).toEqual({ outlives: true })
+    // Asked two hours ago, due an hour ago (the guard keeps when it was asked, so it is set aside for this one update).
     await admin(`ALTER TABLE "ApprovalRequest" DISABLE TRIGGER USER`)
     await admin(`UPDATE "ApprovalRequest" SET "createdAt" = now() - interval '2 hours', "dueAt" = now() - interval '1 hour' WHERE id = $1`, [made.request.id])
     await admin(`ALTER TABLE "ApprovalRequest" ENABLE TRIGGER USER`)
-    const swept = await sweepApprovals({ database: h.database, log, clock: h.clock })
-    expect(swept.expired).toBeGreaterThanOrEqual(1)
-    expect(await one('SELECT status FROM "ApprovalRequest" WHERE id = $1', [made.request.id])).toEqual({ status: 'EXPIRED' })
-    expect((await taskOf(made.request.id)).status).toBe('CANCELLED')
-    expect((await one('SELECT "revokedAt" IS NOT NULL AS revoked FROM "OneOffLink" WHERE "recordId" = $1', [made.request.id])).revoked).toBe(true)
-    expect((await eventsOf(made.request.id)).map((event) => event.type)).toContain('approval_request.expired')
+    await sweepApprovals({ database: h.database, log, clock: h.clock })
+    expect(await one('SELECT status FROM "ApprovalRequest" WHERE id = $1', [made.request.id])).toEqual({ status: 'OPEN' })
+    expect((await taskOf(made.request.id)).status).not.toBe('CANCELLED')
+    expect((await eventsOf(made.request.id)).map((event) => event.type)).not.toContain('approval_request.expired')
+    const page = await viaLink(token, 'GET', '/link/approval?language=en')
+    expect(page.may.answer).toBe(true)
+    await viaLink(token, 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED', typedName: 'Anna Demo' })
+    expect(await one('SELECT status FROM "ApprovalRequest" WHERE id = $1', [made.request.id])).toEqual({ status: 'APPROVED' })
+    expect(await one(`SELECT after->>'late' AS late FROM "AuditLog" WHERE "recordType" = 'ApprovalRequest' AND "recordId" = $1 AND after->>'status' = 'APPROVED'`, [made.request.id])).toEqual({ late: 'true' })
+    expect((await as(owner, 'GET', `/approvals-out/${made.request.id}`)).request.answer).toMatchObject({ late: true })
+    // A request expired before (EXPIRED never changes again) stays closed: its answer is refused in words.
+    const old = await as(owner, 'POST', '/approvals-out', { kind: 'LEATHER', recordType: 'SalesOrder', recordId: pricing.money.sales.orderId, email: BRAND_QA, question: 'Approve the other grain.', fileIds: [photo], send: false }, 201)
+    await admin(`ALTER TABLE "ApprovalRequest" DISABLE TRIGGER USER`)
+    await admin(`UPDATE "ApprovalRequest" SET status = 'EXPIRED', "createdAt" = now() - interval '2 hours', "dueAt" = now() - interval '1 hour' WHERE id = $1`, [old.request.id])
+    await admin(`ALTER TABLE "ApprovalRequest" ENABLE TRIGGER USER`)
+    const late = await viaLink(tokenOf(old.url), 'POST', '/link/approval/approve?language=en', { decision: 'APPROVED', typedName: 'Anna Demo' }, 409)
+    expect(late.error.message).toMatch(/The time to answer has passed/)
   })
 })
 
