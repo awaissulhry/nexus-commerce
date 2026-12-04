@@ -1415,7 +1415,8 @@ describe('B-OC-002 / B-OC-004: the revised order asked of the customer, a revisi
 
   it('an OPEN revised-order ask on the order’s amendment waits on the customer: one APPROVAL row naming the request, its kind in words, by when it is due', async () => {
     const blockers = await blockersOf('office.all', orderA)
-    expect(ofRef(blockers, ask.open)).toEqual({ kind: 'APPROVAL', on: 'BRAND', words: { en: "Waiting for the customer's yes: Revised order", it: 'In attesa del sì del cliente: Ordine modificato' }, since: expect.any(String), ref: { type: 'ApprovalRequest', id: ask.open }, sub: null, due: due.ask.toISOString(), task: null })
+    // owr-s2-f3b (pin moved): the prototype's row 10 words (rec.js:510; the customer-waits read's ACCEPT), no longer "…: Revised order".
+    expect(ofRef(blockers, ask.open)).toEqual({ kind: 'APPROVAL', on: 'BRAND', words: { en: 'The changed order waits for the customer to accept it', it: "L'ordine modificato attende l'accettazione del cliente" }, since: expect.any(String), ref: { type: 'ApprovalRequest', id: ask.open }, sub: null, due: due.ask.toISOString(), task: null })
     // A request (Overview's card, the Changes badge, Waiting on {customer}: one list).
     expect(placeOf({ kind: 'APPROVAL' })).toBe('REQUEST')
     // Never the question, never an amount.

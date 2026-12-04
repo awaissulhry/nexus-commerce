@@ -64,6 +64,9 @@ import type { RevisionStatus } from '@nexus/factory-domain/product/styles/revisi
 import { decisionFor } from '../../product/versions/drift'
 // B-PT-008 (R8): the garments with a defect per class, the customer's own reader's rule.
 import { defectTotalsOf } from '@nexus/factory-domain/production-brand/quality-read'
+// owr-s2-f3b: a design or a revised order we asked says the customer-waits read's words (ONE source), the design's kinds the portal sheet's.
+import { DESIGN_APPROVAL_KINDS } from '@nexus/factory-domain/sales/portal-orders/sheet-rows'
+import { CUSTOMER_WAIT_WORDS } from './customer-waits'
 
 /**
  * B-SA-031 / B-SA-032 (Sales page plan P2, P3, P4, P15, P16; 13-backend B1, B12; 10-order-page OR1, OR2; review WP-3): the office's
@@ -341,17 +344,34 @@ export const revisionRefusedWords = (revision: number): Words => ({
 })
 // ── end B-OC-002 ──
 
+// ── owr-s2-f3b (finish plan-S2-f3 rows 9, 10; prototype rec.js:509-510 waitingOf, side 'them'; the lead's word 2026-12-04 Q3 + Q4) ──
+/**
+ * owr-s2-f3b: the words of an approval we asked that the prototype names itself — a design (ARTWORK, PROOF: the portal sheet's own
+ * DESIGN_APPROVAL_KINDS) "The design waits for the customer's approval", a revised order (REVISED_ORDER) "The changed order waits for
+ * the customer to accept it". ONE source: the customer-waits read's words for the same facts (./customer-waits.ts CUSTOMER_WAIT_WORDS
+ * DESIGN · ACCEPT, the office's "grafica"). null: every other kind keeps walk #3's "Waiting for the customer's yes: {kind}".
+ */
+export function askWaitWordsOf(kind: ApprovalKind): Words | null {
+  if ((DESIGN_APPROVAL_KINDS as readonly string[]).includes(kind)) return CUSTOMER_WAIT_WORDS.DESIGN
+  return kind === 'REVISED_ORDER' ? CUSTOMER_WAIT_WORDS.ACCEPT : null
+}
+// ── end owr-s2-f3b ──
+
 // ── walk #3 (order overview walk fix round): an approval we asked of the customer says what it asks ──────────────────────────────
 /**
  * A blocker's words for the office. An approval we asked of the customer (an ApprovalRequest) names what it asks — its kind's own name
- * ("Waiting for the customer's yes: Artwork"), so it never reads like the order's own yes. Never its question: that is free text the
+ * ("Waiting for the customer's yes: Sample"; owr-s2-f3b: a design or a revised order the prototype's own sentence), so it never reads
+ * like the order's own yes. Never its question: that is free text the
  * approvals list shows only with partners.approvals.view (and a revised order's names money). A kind not read: the plain words.
  */
 // B-OC-002 (L11): + `revisions` — a revision the customer said no to names its number (by the amendment's id; none read: the plain words).
+// owr-s2-f3b: a design (ARTWORK, PROOF) or a revised order (REVISED_ORDER) we asked says the prototype's own words (askWaitWordsOf).
 export function blockerWordsOf(blocker: Pick<Blocker, 'kind' | 'ref'>, askedKinds: ReadonlyMap<string, ApprovalKind>, revisions: ReadonlyMap<string, number> = new Map()): Words {
   const revision = blocker.kind === 'REVISION_REFUSED' && blocker.ref?.type === 'SalesOrderAmendment' ? revisions.get(blocker.ref.id) : undefined
   if (revision !== undefined) return revisionRefusedWords(revision)
   const kind = blocker.kind === 'APPROVAL' && blocker.ref?.type === 'ApprovalRequest' ? askedKinds.get(blocker.ref.id) : undefined
+  const own = kind ? askWaitWordsOf(kind) : null // owr-s2-f3b
+  if (own) return own
   const name = kind ? KIND_RULES[kind].name : null
   return name ? { it: `${BLOCKER_WORDS.APPROVAL.it}: ${name.it}`, en: `${BLOCKER_WORDS.APPROVAL.en}: ${name.en}` } : BLOCKER_WORDS[blocker.kind]
 }

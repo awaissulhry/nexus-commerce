@@ -209,7 +209,8 @@ describe('B-OC-001: the customer’s new yes for a revised order, asked as the w
 
     // The office: the changes read says WAITING with its request; the ONE waiting list names it, its kind in words.
     expect((await changeOf(owner, amended.amendment.id)).customer).toMatchObject({ decision: 'WAITING', requestId: made.request.id })
-    expect((await blockersOf(owner)).find((blocker) => blocker.ref?.id === made.request.id)).toMatchObject({ kind: 'APPROVAL', on: 'BRAND', ref: { type: 'ApprovalRequest', id: made.request.id }, words: { en: "Waiting for the customer's yes: Revised order" } })
+    // owr-s2-f3b (pin moved): the prototype's row 10 words (rec.js:510; customer-waits ACCEPT), no longer "…: Revised order".
+    expect((await blockersOf(owner)).find((blocker) => blocker.ref?.id === made.request.id)).toMatchObject({ kind: 'APPROVAL', on: 'BRAND', ref: { type: 'ApprovalRequest', id: made.request.id }, words: { en: 'The changed order waits for the customer to accept it' } })
   })
 
   it('5 · the customer says yes in the portal: the order no longer waits, the change reads ACCEPTED, the waiting row is gone', async () => {
@@ -260,7 +261,7 @@ describe('B-OC-001: the customer’s new yes for a revised order, asked as the w
     expect(change.customer).toMatchObject({ decision: 'WAITING', requestId: made.request.id })
     for (const field of ['changeAmount', 'feeAmount', 'parts']) expect(change, field).not.toHaveProperty(field)
     const row = (await blockersOf(sales)).find((blocker) => blocker.ref?.id === made.request.id)
-    expect(row).toMatchObject({ kind: 'APPROVAL', on: 'BRAND', words: { en: "Waiting for the customer's yes: Revised order" } })
+    expect(row).toMatchObject({ kind: 'APPROVAL', on: 'BRAND', words: { en: 'The changed order waits for the customer to accept it' } }) // owr-s2-f3b (pin moved)
     // The row's own fields only: never the question, never an amount.
     expect(Object.keys(row!).sort()).toEqual(['due', 'kind', 'on', 'ref', 'since', 'sub', 'task', 'words'])
   })

@@ -141,6 +141,12 @@ const lineView = output({
   artwork: z.array(output({ fileId: id(), name: z.string(), contentType: z.string(), sizeBytes: z.number().int() })),
   rider: output({ profileId: id(), name: z.string(), garmentType: z.string(), revision: z.number().int() }).nullable(),
   // ── end B-SA-035b ──
+  /**
+   * owr-s2-f3b (finish plan-S2-f3 rows 12 + 34; prototype rec.js:511 "… still waits for a mockup", files.js:25-31): whether the line has
+   * a mockup — any AVAILABLE ARTWORK file of the line or of the quote line it was made from (the files `artwork` lists), read WITHOUT the
+   * reader's files.read: a yes / no only, never a file. The OFFICE order read only (the lead's word 2026-12-04 Q3): no portal read names it.
+   */
+  hasMockup: z.boolean(),
 })
 
 const depositView = output({
