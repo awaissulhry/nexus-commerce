@@ -1063,7 +1063,8 @@ function OrderContainer({ id }: { id: string }) {
   }, [api, id])
   const seesMoney = record?.seesPrices === true
   useEffect(() => {
-    if (tab === 'money' && seesMoney) void loadMoney()
+    // owr-s1-p3 (FINISH PORTAL H5): the Overview's "Asks & changes" reads it too (the rest of the payment, the payment you told us about).
+    if ((tab === 'money' || tab === 'overview') && seesMoney) void loadMoney()
   }, [tab, seesMoney, loadMoney])
   const [noticeWindow, setNoticeWindow] = useState<NoticeWindowModel | null>(null)
   const openNotice = (stepId: string) => {

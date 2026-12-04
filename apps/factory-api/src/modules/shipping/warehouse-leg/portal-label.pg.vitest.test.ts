@@ -159,6 +159,22 @@ describe('1.5 the customer’s label from the portal: the walls', { timeout: SLO
   })
 })
 
+// owr-s1-p3 (FINISH PORTAL H5; P/rec.js:520 "Send us the shipping label"): the portal order read counts its shipments that wait for the
+// label — arrived at our warehouse, not sent on, no label yet (the sheet's ONE rule, portal-orders/sheet-rows.ts waitsForLabel).
+describe('owr-s1-p3: the portal order read says a shipment waits for your label', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('on its way to the warehouse: 0; arrived, not sent on, no label: 1 (its "Send us the shipping label" row)', async () => {
+    const before = await browsers.buyer.get(`/portal/sales-orders/${so2()}`)
+    expect(before.status, JSON.stringify(before.body)).toBe(200)
+    expect(before.body.order.labelWaits).toBe(0)
+    await admin(`UPDATE "ShipmentWarehouseLeg" SET "arrivedAt" = now() WHERE "shipmentId" = $1`, [sh1()])
+    try {
+      expect((await browsers.buyer.get(`/portal/sales-orders/${so2()}`)).body.order.labelWaits).toBe(1)
+    } finally {
+      await admin(`UPDATE "ShipmentWarehouseLeg" SET "arrivedAt" = NULL WHERE "shipmentId" = $1`, [sh1()])
+    }
+  })
+})
+
 describe('1.5 the customer’s label from the portal: sent', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('its own upload: filed as CUSTOMER_LABEL, the leg names it and the person; ONE audit row; the answer has no person and no hold', async () => {
     const file = await fileOn(sh1(), 'customer')
