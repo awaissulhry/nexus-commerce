@@ -249,7 +249,8 @@ describe('assigning (MES-023: the qualification check, Owner rule W1)', () => {
   it('refuses a day that is over, another work centre, a station not of the site, a work order not released', async () => {
     await clearDay()
     expect(paths(await no('supervisor', 'POST', '/production/dispatch/assignments', { date: '2026-11-16', workerId: operator, stationId: sew1 }, 409))).toContain('refusal/PAST_DAY')
-    expect(paths(await no('supervisor', 'POST', '/production/dispatch/assignments', { date: DAY, workerId: operator, stationId: qc1, workOrderOperationId: sewing }, 409))).toContain('refusal/WRONG_WORK_CENTRE')
+    // owr-s5-ov-c4 (pin moved; C49): another work centre is the override kit's warning now — passed with a reason (the C49 case below).
+    expect(paths(await no('supervisor', 'POST', '/production/dispatch/assignments', { date: DAY, workerId: operator, stationId: qc1, workOrderOperationId: sewing }, 409))).toContain('override/WRONG_WORK_CENTRE')
     expect((await call('supervisor', 'POST', '/production/dispatch/assignments', { date: DAY, workerId: operator, stationId: newId() })).statusCode).toBe(404)
     expect((await call('supervisor', 'POST', '/production/dispatch/assignments', { date: DAY, workerId: operator })).statusCode).toBe(400)
     const draft = (await admin<{ id: string }>(`SELECT o.id FROM "WorkOrderOperation" o JOIN "WorkOrder" w ON w.id = o."workOrderId" WHERE o."tenantId" = $1 AND w.status = 'DRAFT' LIMIT 1`, [T]))[0]
@@ -343,7 +344,8 @@ describe('moving work (MES-027: every move has Undo; design floor.mywork "shows 
   it('refuses a card that changed since it was read, another work centre, a reassign at an old version', async () => {
     await clearDay()
     expect(paths(await no('supervisor', 'POST', '/production/dispatch/moves', { date: DAY, workOrderOperationId: sewing, from: wholeCardKey(`station:${sew1}`), to: { stationId: sew2 } }, 409))).toContain('refusal/MOVED_ALREADY')
-    expect(paths(await no('supervisor', 'POST', '/production/dispatch/moves', { date: DAY, workOrderOperationId: sewing, from: REST_CARD, to: { stationId: qc1 } }, 409))).toContain('refusal/WRONG_WORK_CENTRE')
+    // owr-s5-ov-c4 (pin moved; C49): another work centre is the override kit's warning now — passed with a reason (the C49 case below).
+    expect(paths(await no('supervisor', 'POST', '/production/dispatch/moves', { date: DAY, workOrderOperationId: sewing, from: REST_CARD, to: { stationId: qc1 } }, 409))).toContain('override/WRONG_WORK_CENTRE')
     expect((await call('supervisor', 'POST', '/production/dispatch/moves', { date: DAY, workOrderOperationId: sewing, from: REST_CARD, to: {} })).statusCode).toBe(400)
     expect((await call('leadTablet', 'POST', '/production/dispatch/moves', { date: DAY, workOrderOperationId: sewing, from: REST_CARD, to: { stationId: sew1 } })).statusCode).toBe(403)
     const { assignment } = await assign({ workerId: operator, stationId: sew1 })
@@ -695,5 +697,90 @@ describe('owr-s5-ov-c1 (C48) — Give to… a basket someone else holds today is
     const refused = await no('leadTablet', 'POST', '/production/dispatch/assignments', { date: DAY, workerId: lead, workOrderOperationId: sewing, stationId: sew3, bundleIds: [basket], overrideReason: 'Covering for the morning' }, 409)
     expect(paths(refused)).toContain('refusal/NOT_AUTHORISED')
     expect((await rowsOfDay()).find((row) => row.id === held.id)).toMatchObject({ workerId: operator, bundleIds: [basket], version: 1 })
+  })
+})
+
+// ---- owr-s5-ov-c4 (design/finish-audit-2026-12-03/BLOCKS.md § 2 rows C45, C49; the Owner's override rule of 12-03/04) ----------------
+// A person HELD by a missing skill alone (a STRICT site) and a station of another work centre are warnings the person who dispatches
+// (production.dispatch.manage) passes with a reason — the override kit's `override/NOT_QUALIFIED`, `override/WRONG_WORK_CENTRE`; the
+// row keeps the reason with who decided, every audit row of the act `overridden`. KEEP: an authorisation (refusal/NOT_AUTHORISED).
+// Each case starts from a clear day and puts the site back to WARN.
+describe('owr-s5-ov-c4 — a skill hold (C45) and a station of another work centre (C49), passed with a reason', () => {
+  const REASON = 'Made-up: covering another line this morning'
+  const pass = (...codes: string[]) => ({ reason: REASON, codes })
+  const supervisorId = (SESSIONS.supervisor as { actorId: string }).actorId
+  async function strict<Result>(work: () => Promise<Result>): Promise<Result> {
+    await admin(`UPDATE "ProductionSettings" SET "qualificationRule" = 'STRICT'::"FloorRuleMode" WHERE id = $1`, [siteA1])
+    try {
+      return await work()
+    } finally {
+      await admin(`UPDATE "ProductionSettings" SET "qualificationRule" = 'WARN'::"FloorRuleMode" WHERE id = $1`, [siteA1])
+    }
+  }
+
+  it('C45: the give of a person held by a missing skill — 409 override/NOT_QUALIFIED (the WARN reason passes no hold), nothing written; with a reason, given and kept on the row', async () => {
+    await clearDay()
+    await strict(async () => {
+      expect(paths(await no('supervisor', 'POST', '/production/dispatch/assignments', { date: DAY, workerId: lead, workOrderOperationId: cutting }, 409))).toEqual(['override/NOT_QUALIFIED'])
+      expect(paths(await no('supervisor', 'POST', '/production/dispatch/assignments', { date: DAY, workerId: lead, workOrderOperationId: cutting, overrideReason: REASON }, 409))).toEqual(['override/NOT_QUALIFIED'])
+      expect(await rowsOfDay()).toHaveLength(0)
+      const { assignment, overridden } = await assign({ workerId: lead, workOrderOperationId: cutting, override: pass('NOT_QUALIFIED') })
+      expect(overridden).toBe(true)
+      expect(assignment).toMatchObject({ workerId: lead, overridden: true })
+      expect((await rowsOfDay()).find((row) => row.id === assignment.id)).toMatchObject({ overrideReason: REASON, overrideById: supervisorId })
+      const logged = (await audits('production.assignOperator')).at(-1)!
+      expect(logged).toMatchObject({ recordId: assignment.id, reason: REASON, after: { overridden: { codes: ['NOT_QUALIFIED'], reason: REASON } } })
+      expect(logged.after.override.codes.length).toBeGreaterThan(0)
+    })
+  })
+
+  it('C45: the team leader on the tablet (the floor\'s give) and a reassign pass the same hold with a reason', async () => {
+    // The team lead keeps the sewing skill but no cutting skill (seed/skills.ts): the give is of the cutting work.
+    await clearDay()
+    await strict(async () => {
+      expect(paths(await no('leadTablet', 'POST', '/production/dispatch/assignments', { date: DAY, workerId: lead, workOrderOperationId: cutting }, 409))).toEqual(['override/NOT_QUALIFIED'])
+      const given = await assign({ workerId: lead, workOrderOperationId: cutting, override: pass('NOT_QUALIFIED') }, 'leadTablet')
+      expect((await rowsOfDay()).find((row) => row.id === given.assignment.id)).toMatchObject({ workerId: lead, overrideReason: REASON })
+      // Back to the operator (qualified: nothing to pass), then a reassign to the team leader: the same warning.
+      const back = await ok('supervisor', 'POST', `/production/dispatch/assignments/${given.assignment.id}/reassign`, { version: given.assignment.version, workerId: operator })
+      expect((await rowsOfDay()).find((row) => row.id === given.assignment.id)).toMatchObject({ workerId: operator, overrideReason: null })
+      expect(paths(await no('supervisor', 'POST', `/production/dispatch/assignments/${given.assignment.id}/reassign`, { version: back.assignment.version, workerId: lead }, 409))).toEqual(['override/NOT_QUALIFIED'])
+      const again = await ok('supervisor', 'POST', `/production/dispatch/assignments/${given.assignment.id}/reassign`, { version: back.assignment.version, workerId: lead, override: pass('NOT_QUALIFIED') })
+      expect(again).toMatchObject({ overridden: true, assignment: { workerId: lead, overridden: true } })
+      expect((await audits('production.reassignOperator')).at(-1)).toMatchObject({ recordId: given.assignment.id, reason: REASON, after: { overridden: { codes: ['NOT_QUALIFIED'], reason: REASON } } })
+    })
+  })
+
+  it('KEEP (C45): an authorisation is never passed — the post-bed station refuses refusal/NOT_AUTHORISED, whatever the override', async () => {
+    await clearDay()
+    await strict(async () => {
+      const refused = await no('supervisor', 'POST', '/production/dispatch/assignments', { date: DAY, workerId: lead, stationId: sew3, override: pass('NOT_QUALIFIED', 'NOT_AUTHORISED') }, 409)
+      expect(paths(refused)).toContain('refusal/NOT_AUTHORISED')
+      expect(await rowsOfDay()).toHaveLength(0)
+    })
+  })
+
+  it('C49: a move and a give to a station of another work centre — 409 override/WRONG_WORK_CENTRE, nothing written; with a reason, placed there, kept on the rows', async () => {
+    // The board's move of the operation's work there (a clear day: all of it is Not assigned).
+    await clearDay()
+    const moveBody = { date: DAY, workOrderOperationId: sewing, from: REST_CARD, to: { stationId: qc1 } }
+    expect(paths(await no('supervisor', 'POST', '/production/dispatch/moves', moveBody, 409))).toEqual(['override/WRONG_WORK_CENTRE'])
+    expect(await rowsOfDay()).toHaveLength(0)
+    const moved = await move({ ...moveBody, override: pass('WRONG_WORK_CENTRE') })
+    expect(moved.moved).toMatchObject({ stationId: qc1 })
+    const placedRows = await rowsOfDay()
+    expect(placedRows.length).toBeGreaterThan(0)
+    expect(placedRows.every((row) => row.stationId === qc1 && row.overrideReason === REASON && row.overrideById === supervisorId)).toBe(true)
+    expect((await audits('production.moveDispatchWork')).at(-1)).toMatchObject({ reason: REASON, after: { override: { codes: ['WRONG_WORK_CENTRE'] }, overridden: { codes: ['WRONG_WORK_CENTRE'], reason: REASON } } })
+    // A give of an operator to the operation there.
+    await clearDay()
+    const body = { date: DAY, workerId: operator, stationId: qc1, workOrderOperationId: sewing }
+    expect(paths(await no('supervisor', 'POST', '/production/dispatch/assignments', body, 409))).toEqual(['override/WRONG_WORK_CENTRE'])
+    expect(await rowsOfDay()).toHaveLength(0)
+    const { assignment } = await assign({ ...body, override: pass('WRONG_WORK_CENTRE') })
+    expect(assignment).toMatchObject({ stationId: qc1, workerId: operator, overridden: true })
+    expect((await audits('production.assignOperator')).at(-1)).toMatchObject({ recordId: assignment.id, reason: REASON, after: { override: { codes: ['WRONG_WORK_CENTRE'] }, overridden: { codes: ['WRONG_WORK_CENTRE'], reason: REASON } } })
+    // KEEP: a station of no site is not found, whatever the override.
+    expect((await call('supervisor', 'POST', '/production/dispatch/assignments', { ...body, stationId: newId(), override: pass('WRONG_WORK_CENTRE') })).statusCode).toBe(404)
   })
 })

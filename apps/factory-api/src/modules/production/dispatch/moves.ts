@@ -1,5 +1,6 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
 import { assignmentKindOf, byLane, DISPATCH_REFUSALS, isPastDay, laneNumbers, laneOrderIssue, movePlan, placementsOf, REST_CARD, type MovePlan, type MoveTarget } from '@nexus/factory-domain/production/dispatch/rules'
@@ -8,7 +9,7 @@ import { assertPersonDecides } from '../../people/privacy/decide'
 import { floorChecksFor } from '../settings/floor-rules'
 import { scanSubjectFor } from '../settings/subject'
 import { knownSite, officeOf, refuse } from './access'
-import { assertNameable, assertStationDoes, checkPerson, emitChange, type Override } from './assignments'
+import { assertNameable, emitChange, mergedChecks, passDispatchChecks, personCheck, rowOverride, skillHoldCheck, stationDoes, type Override, type PersonCheck } from './assignments'
 import { ASSIGNMENT_SELECT, assignmentsOf, dayColumn, lineRowOf, lockDay, operationOf, stationOf, workerOf, type AssignmentRow, type OperationRow, type Reader, type StationRow } from './store'
 import { bundleFlows } from './world'
 
@@ -27,6 +28,10 @@ import { bundleFlows } from './world'
  * runs for whoever the work now falls to, the lane is numbered, and the site's sequence rule reads the lane: an operation
  * before the one it follows is refused at a STRICT site and answered as a warning at a WARN one. The answer carries `undo`:
  * the body that puts it back. Load is per line and station; nothing here counts a person's work.
+ *
+ * owr-s5-ov-c4 (BLOCKS.md C45, C49; the override kit, ./assignments.ts): a station of another work centre (`override/WRONG_WORK_CENTRE`)
+ * and a person held by a missing skill alone (`override/NOT_QUALIFIED`) are passed with a reason in ONE go before the plan is written;
+ * the rows keep it with who decided. An inactive station, a line with no station for the work and an authorisation stay refused.
  */
 
 export interface MoveBody {
@@ -37,20 +42,23 @@ export interface MoveBody {
   readonly to: { readonly stationId?: string | null | undefined; readonly lineId?: string | null | undefined; readonly workerId?: string | null | undefined; readonly unplaced?: boolean | undefined; readonly clearWorker?: boolean | undefined }
   readonly position?: number | undefined
   readonly overrideReason?: string | undefined
+  /** owr-s5-ov-c4 (C45, C49): a skill hold, a station of another work centre, passed with a reason (the override kit). */
+  readonly override?: OverrideInput | undefined
 }
 
 const DISPATCHED: readonly string[] = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD']
 
 /** Where the work goes: a line alone means its first active station for the operation (unless someone is named). */
-async function targetOf(tx: CommandTx, siteId: string, operation: OperationRow, body: MoveBody, keep: { readonly stationId: string | null; readonly lineId: string | null } | null): Promise<{ target: MoveTarget; station: StationRow | null }> {
+async function targetOf(tx: CommandTx, siteId: string, operation: OperationRow, body: MoveBody, keep: { readonly stationId: string | null; readonly lineId: string | null } | null): Promise<{ target: MoveTarget; station: StationRow | null; wrongCentre?: CheckResult | null }> {
   const { to } = body
   if (to.unplaced) return { target: { stationId: null, lineId: null, workerId: null, unplaced: true }, station: null }
   const workerId = to.workerId ?? null
   if (to.stationId) {
     const station = await stationOf(tx, to.stationId)
     if (!station || station.siteId !== siteId) throw new NotFoundError('Station not found.')
-    assertStationDoes(station, operation)
-    return { target: { stationId: station.id, lineId: station.lineId, workerId, unplaced: false, clearWorker: to.clearWorker }, station }
+    // owr-s5-ov-c4 (C49): another work centre waits for the reason with the move's other warnings (moveWork).
+    const wrongCentre = stationDoes(station, operation)
+    return { target: { stationId: station.id, lineId: station.lineId, workerId, unplaced: false, clearWorker: to.clearWorker }, station, wrongCentre }
   }
   if (to.lineId) {
     const line = await lineRowOf(tx, to.lineId)
@@ -133,7 +141,7 @@ export async function moveWork(caller: CommandCaller, body: MoveBody, idempotenc
     const flows = await bundleFlows(tx, [operation.workOrderId])
     const open = flows.bundlesOf(operation.workOrderId).filter((bundle) => !flows.reported(bundle.id, operation.id)).map((bundle) => bundle.id)
     const source = body.from === REST_CARD ? null : (placementsOf(opRows, open).placements.find((placement) => placement.key === body.from) ?? null)
-    const { target } = await targetOf(tx, site.id, operation, body, source)
+    const { target, wrongCentre } = await targetOf(tx, site.id, operation, body, source)
     if (body.to.workerId) assertNameable(await workerOf(tx, body.to.workerId), site.id)
     const outcome = movePlan({ rows: opRows, openBundleIds: open, from: body.from, bundleIds: body.bundleIds?.length ? body.bundleIds : null, to: target })
     const reorder = !outcome.ok && outcome.refusal.code === 'NOTHING_TO_MOVE' && body.position !== undefined && source !== null && target.stationId !== null
@@ -143,18 +151,18 @@ export async function moveWork(caller: CommandCaller, body: MoveBody, idempotenc
     const oldPosition = source ? positionIn(sourceLane, source.rows.map((row) => row.id)) : null
 
     // Whoever the work now falls to: the operator named, the people on the card, the station's operators there.
-    const checked: { reason: string; codes: readonly string[] }[] = []
+    const checked: PersonCheck[] = []
     if (!target.unplaced) {
       const people = new Set<string>()
       if (target.workerId) people.add(target.workerId)
       else if (!target.clearWorker) for (const row of source?.rows ?? []) if (row.workerId) people.add(row.workerId)
       if (target.stationId) for (const row of rows) if (row.stationId === target.stationId && assignmentKindOf(row) === 'STATION_OPERATOR') people.add(row.workerId!)
-      for (const workerId of plan ? people : []) {
-        const check = await checkPerson(tx, workerId, { workOrderOperationId: operation.id, stationId: target.stationId }, body.overrideReason, now)
-        if (check) checked.push(check)
-      }
+      for (const workerId of plan ? people : []) checked.push(await personCheck(tx, workerId, { workOrderOperationId: operation.id, stationId: target.stationId }, body.overrideReason, now))
     }
-    const override: Override = checked[0] ? { reason: checked[0].reason, codes: [...new Set(checked.flatMap((check) => check.codes))] } : null
+    // owr-s5-ov-c4 (C45, C49): the move's warnings in ONE go, before the plan is written (a reorder in its own lane moves nothing).
+    const person = mergedChecks(checked)
+    const kit = await passDispatchChecks(tools, [...(plan && wrongCentre ? [wrongCentre] : []), ...skillHoldCheck(person)], body.override)
+    const override: Override = rowOverride(person, kit)
     const applied = plan ? await applyPlan(tx, plan, { siteId: site.id, day, now, actorId: context.actorId, decidedBy, override, operation, rows }) : { touched: [...source!.rows], movedIds: source!.rows.map((row) => row.id) }
 
     // The lane: numbered, then read by the site's sequence rule.

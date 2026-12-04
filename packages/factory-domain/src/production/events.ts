@@ -108,6 +108,9 @@ import { HOLD_PASS_KINDS } from './baskets/pass'
  *   production.basket_hold_passed           owr-s5-c15-fold (BLOCKS.md C12, C13, C19): a hold of a work order was passed for one
  *                                           basket, or its first piece's run let go on, with a reason (the office is told: its
  *                                           record re-reads); ids and kinds only, no reason, no person, no device
+ *   production.basket_sent_back             owr-s5-ov-c4 (BLOCKS.md C41): the quality inspector sent baskets of a work order back to an
+ *                                           earlier step, Work again (the team leader is told: the site's phones and the office's
+ *                                           live lists receive it); ids only, no reason, no person, no device
  */
 export const MONITORING_CHANGES = ['WIDENED', 'NARROWED', 'BASIS_RECORDED', 'BASIS_REPLACED'] as const
 
@@ -1041,6 +1044,24 @@ export const events = [
       kinds: z.array(z.enum(HOLD_PASS_KINDS)).min(1),
     }),
     live: { permission: 'workorders.view', floor: 'floor.work', fields: ['workOrderId', 'bundleId'] },
+  }),
+  // owr-s5-ov-c4 (BLOCKS.md C41; P floor.js:69, fplus.js:126, core.js:586 "Sent back by quality"): the floor's quality inspector sends a
+  // basket back ("Not good: send back to ‹step›", a move BACK with REDO from a quality step); the team leader is told — the phones of the
+  // site and the office's live lists receive it at once (the floor home re-reads on it once apps/factory-web floor/basket/home/live.ts
+  // lists it: the floor PR). One event per work order of the act (apps/factory-api production/baskets/moves.ts).
+  defineEvent({
+    type: 'production.basket_sent_back',
+    context: 'production',
+    description: 'The quality inspector on the floor sent baskets of a work order back to an earlier step to be worked again.',
+    payload: z.strictObject({
+      workOrderId: z.uuid(),
+      partyId: livePartyId(),
+      /** The act (BasketMove.groupId): its moves, one per basket. */
+      groupId: z.uuid(),
+      /** The baskets of the work order sent back in the act. */
+      bundleIds: z.array(z.uuid()).min(1),
+    }),
+    live: { permission: 'workorders.view', floor: 'floor.work', fields: ['workOrderId', 'groupId', 'bundleIds'] },
   }),
   // owr-ov-c5 (BLOCKS.md C64; the Owner's override rule of 12-03/04): a note from the floor, posted anyway with a reason, opened the work
   // order's thread the office had closed (apps/factory-api floornotes/notes.ts): the office is told, its screens read the thread again.

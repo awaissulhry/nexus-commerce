@@ -407,7 +407,9 @@ const REFUSALS: ReadonlySet<string> = new Set([...Object.keys(DISPATCH_REFUSALS)
 
 export function refusalCode(error: unknown): string | null {
   if (!isApiError(error)) return null
-  return error.issues.map(issuePath).find((path) => path.startsWith('refusal/'))?.split('/')[1] ?? null
+  // owr-s5-ov-c4 (BLOCKS.md C45, C49): a skill hold and a station of another work centre come as the override kit's `override/<CODE>`;
+  // read like `refusal/<CODE>`, so the board keeps today's words until its "Do it anyway" window (a later PR).
+  return error.issues.map(issuePath).find((path) => path.startsWith('refusal/') || path.startsWith('override/'))?.split('/')[1] ?? null
 }
 
 /** The site's rule lets this go on with a reason: the page asks and sends it again. */

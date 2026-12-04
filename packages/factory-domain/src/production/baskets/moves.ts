@@ -1,3 +1,4 @@
+import type { CheckResult } from '../../core/overrides'
 import type { WorkCentreKind } from '../../product/routing/operations'
 import { standingKey, type ScanFact } from '../scans/rules'
 import { effectiveMoves, type BasketPlace, type MoveFact } from './place'
@@ -50,6 +51,32 @@ export const STAY_WORDS: Readonly<Record<StayCode, string>> = Object.freeze({
 })
 
 export const stayWords = (code: StayCode, basketCode: string): string => STAY_WORDS[code].replace('{code}', basketCode)
+
+// ---- owr-s5-ov-c4 (design/finish-audit-2026-12-03/BLOCKS.md § 2 rows C41, C42) --------------------------------------------------
+
+/**
+ * C42 — "Ready to ship anyway": the override kit's code of a basket moved to Ready to ship before its last step has a report. Who holds
+ * production.baskets.route (the team leader; the office's production manager and floor supervisor) passes it with a reason (the whole
+ * act waits for it); anyone else keeps today's stay ("pack it first").
+ */
+export const PACK_FIRST_CODE = 'PACK_FIRST'
+
+/** C42: the kit's check of the baskets that are not packed yet (their codes), in the stay's own words. */
+export function packFirstCheck(basketCodes: readonly string[]): CheckResult {
+  return { code: PACK_FIRST_CODE, words: basketCodes.map((code) => stayWords('PACK_FIRST', code)).join(' '), overridable: true }
+}
+
+/**
+ * C41 — the quality inspector's "Not good: send back to ‹step›" (P floor.js:69 the quality card at the quality department, P fplus.js:126,
+ * P core.js:586 "Sent back by quality"): a move BACK whose reason is REDO (Work again), of a basket that stands at a quality step (an
+ * INSPECTION step, the basket read's `atQuality`). The inspector's own act, no window; every other move back stays the team leader's.
+ */
+export const QUALITY_SEND_BACK_REASON: MoveReason = 'REDO'
+
+/** C41: whether this move back is the quality inspector's send back (the reason REDO, the basket at a quality step). */
+export function isQualitySendBack(move: { readonly kind: MoveKind; readonly reason?: MoveReason | null | undefined }, atStep: { readonly workCentreKind?: WorkCentreKind | undefined } | null): boolean {
+  return move.kind === 'BACK' && move.reason === QUALITY_SEND_BACK_REASON && atStep?.workCentreKind === 'INSPECTION'
+}
 
 /** One basket as the move rule reads it. */
 export interface MoveBasketFacts {
