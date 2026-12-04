@@ -358,6 +358,24 @@ describe('owr-s4-4 — the cells and the phone cards', () => {
     expect(cell(ctx('portal'), rowOf(lineKey(order14, openLine!)), 'where')).toContain('fw-prs-life')
   })
 
+  it('owr-s4-f2 (PRODUCTS row 15; P sheet.js:85, :105): "Where it is" is a door — the P row to the order page, a piece to the office’s Production tab / the portal’s order page; "—" opens nothing; Enter opens it', () => {
+    const p = cell(ctx('office'), rowOf(orderKey(order14)), 'where')
+    expect(p).toContain('class="fw-prs-door"')
+    expect(p).toContain(`href="/x/${order14.id}"`)
+    expect(p).toContain('title="Open the order"')
+    expect(cell(ctx('office'), rowOf(lineKey(order14, equalLine!)), 'where')).toContain(`href="/x/${order14.id}?where"`)
+    // the portal line with no department reads the order's life: a door to the order page too
+    expect(cell(ctx('portal'), rowOf(lineKey(order14, openLine!)), 'where')).toContain(`href="/x/${order14.id}?where"`)
+    expect(cell(ctx('office'), rowOf(lineKey(order14, openLine!)), 'where')).not.toContain('href=')
+    // each door's own address for `where`
+    expect(officeOrderHref('/w/seed', order14, 'where')).toBe(`/w/seed/sales/orders/${order14.id}?tab=production`)
+    expect(portalOrderHref('/p/beta', order14, 'where')).toBe(`/p/beta/orders/${order14.id}`)
+    // Enter on the cell clicks its door (the grid focuses the cell, not the link)
+    const sheet = readFileSync(new URL('./view/PricesSheet.tsx', import.meta.url), 'utf8')
+    expect(sheet).toContain("if (key === 'Enter' && event.column?.getColId() === 'where') {")
+    expect(sheet).toContain("querySelector<HTMLAnchorElement>('a.fw-prs-door'))?.click()")
+  })
+
   it('the act cell: portal "Send…" on a draft, Open + Ask to cancel on an order; office "Confirm" on a draft (links to today’s pages)', () => {
     const portalDraft = cell(ctx('portal'), rowOf(orderKey(draft)), 'act')
     expect(textOf(portalDraft)).toBe('Send…')
@@ -852,8 +870,8 @@ describe('owr-s4-20a — look round 4 (K13 edge + heads + shadow, K18 state chip
     expect(partly).toContain('<span class="fw-prs-life" data-door="portal"><span class="nds-pill ')
     expect(partly).toContain(' md fw-sheet-st')
     expect(textOf(partly)).toBe('Shipped')
-    // a code the domain does not know stays plain words, with no chip
-    expect(where('office', { ...order14, life: 'SOMETHING_ELSE' })).toBe('<span class="fw-prs-muted">SOMETHING_ELSE</span>')
+    // a code the domain does not know stays plain words, with no chip (pin moved, owr-s4-f2 row 15: inside the cell's door)
+    expect(where('office', { ...order14, life: 'SOMETHING_ELSE' })).toMatch(/^<a class="fw-prs-door"[^>]*><span class="fw-prs-muted">SOMETHING_ELSE<\/span><\/a>$/)
     expect(cells).toContain('<LifeChip life={order.life} door={ctx.door} />')
     expect(cells).not.toContain('<StateChip life={life as OrderLife} />')
     const chip = ruleOf('.fw-prs-life > .nds-pill.md')
@@ -1248,8 +1266,9 @@ describe('owr-s4-21 — the office’s "+", the C-row department chip, the ≠ w
   it('P8: a line’s department chip in "Where it is" — the office 12 px / 24 px, the portal keeps 13 px / 26 px (v2.css:70, :77)', () => {
     const cRow = sheetRowsOf([office14], new Set()).find((row) => row.kind === 'C')! as GridRow // piece 1: Sewing → department 4
     const where = (door: PricesDoor) => render(createElement(ValueCell, { data: cRow, context: ctx(door), sheetColumn: 'where' } as unknown as Parameters<typeof ValueCell>[0]))
-    expect(where('office')).toMatch(/^<span class="fw-prs-dept" data-door="office"><span class="fw-dept-chip [^"]*"[^>]*data-dept="4">/)
-    expect(where('portal')).toMatch(/^<span class="fw-prs-dept" data-door="portal"><span class="fw-dept-chip [^"]*"[^>]*data-dept="4">/)
+    // pins moved (owr-s4-f2 row 15): the chip inside the cell's door
+    expect(where('office')).toMatch(/^<a class="fw-prs-door"[^>]*><span class="fw-prs-dept" data-door="office"><span class="fw-dept-chip [^"]*"[^>]*data-dept="4">/)
+    expect(where('portal')).toMatch(/^<a class="fw-prs-door"[^>]*><span class="fw-prs-dept" data-door="portal"><span class="fw-dept-chip [^"]*"[^>]*data-dept="4">/)
     expect(textOf(where('office'))).toContain('Stitching')
     // the office's 12 px; the chip sizes by its em (2 em high: 24 px at 12 px, 26 px at the cell's 13 px)
     expect(ruleOf(css, ".fw-prs-dept[data-door='office'] > .fw-dept-chip")).toContain('font-size: var(--nds-font-size-sm); /* 12px */')
