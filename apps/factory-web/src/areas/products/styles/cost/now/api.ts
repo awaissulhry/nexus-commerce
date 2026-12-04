@@ -26,6 +26,8 @@ export const priceAgainstCost = z.object({
       material: z.string().nullable(),
       minQty: z.number().int(),
       price: z.string(),
+      /** owr-s4-f2 (row 10): an offered price, not yet agreed — the "offer" tag; absent (an older answer): agreed. */
+      offer: z.boolean().default(false),
       cost: z.string().nullable(),
       earned: z.string().nullable(),
       marginPct: z.string().nullable(),
