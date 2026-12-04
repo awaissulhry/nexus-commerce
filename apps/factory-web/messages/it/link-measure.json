@@ -27,7 +27,9 @@
     "fix": "Alcune risposte vanno ricontrollate",
     "fixBody": "Vi abbiamo portato alla prima. Ogni campo dice cosa cambiare.",
     "photosBusy": "Una foto è ancora in invio",
-    "photosBusyBody": "Aspettate che risulti inviata, poi inviate il modulo."
+    "photosBusyBody": "Aspettate che risulti inviata, poi inviate il modulo.",
+    "unusual": "Alcune misure sembrano insolite",
+    "unusualBody": "Controllale: una misura può essere scritta male. Se sono giuste, salvale comunque: {sender} controlla ogni misura prima di fare il capo."
   },
   "draft": {
     "restored": "Abbiamo conservato le vostre risposte del {day}, {time}",
@@ -48,7 +50,8 @@
   },
   "send": {
     "busy": "Invio…",
-    "button": "Invia le misure"
+    "button": "Invia le misure",
+    "anyway": "Salva comunque"
   },
   "step": {
     "count": "Passo {at} di {of}",

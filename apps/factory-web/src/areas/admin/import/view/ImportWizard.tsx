@@ -1,14 +1,18 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { Banner, Field, KeyValue, MetricStrip, Stepper, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Pill, RadioCard, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { FileDropzone, JobProgress, Modal } from '../../../../lib/i18n/ds-parts'
 import { formatNumber } from '../../../../lib/i18n/format'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { IMPORT_MAX_BYTES, NUMBER_FORMATS, type ImportJob, type Importer, type ImportRow } from '../api'
 import {
+  anywayOffered,
   applicable,
+  applyCount,
   applyHeld,
   hasOwnWords,
   importerStem,
@@ -24,6 +28,7 @@ import {
   stepOf,
   templateHref,
   uploadProblems,
+  warnedCount,
   WIZARD_STEPS,
   type ImportRights,
   type UploadDraft,
@@ -46,6 +51,10 @@ export interface WizardActions {
   onCancelAsk?: (open: boolean) => void
   onCancelConfirm?: () => void
   onRestart?: () => void
+  /** owr-b-67 (BLOCKS.md A7): open / close "Import anyway…" (the override kit's window). */
+  onAnywayAsk?: (open: boolean) => void
+  /** owr-b-67: apply with the override — the warned rows are written too, the reason in the history. */
+  onApplyAnyway?: (override: OverrideInput) => void
 }
 
 export function useImporterWords() {
@@ -77,6 +86,8 @@ export interface WizardProps {
 }
 
 interface WizardParts {
+  /** owr-b-67: the act's own words in "Import anyway…" ("Import all 12 rows"). */
+  anywayWords: string
   title: string
   subtitle: string
   footer: ReactNode
@@ -97,6 +108,15 @@ export function ImportWizard(props: WizardProps) {
       <Modal open={!!parts.confirm} onClose={() => actions?.onCancelAsk?.(false)} title={parts.confirm?.title ?? ''} size="sm" busy={model.busy} footer={parts.confirm?.footer}>
         {parts.confirm?.body}
       </Modal>
+      {/* owr-b-67 (BLOCKS.md A7): "Import anyway…" — the kit's ONE window: the warnings, a reason, the act's own button */}
+      {model.job && (
+        <DoItAnywayWindow
+          open={!!model.anyway}
+          onClose={() => actions?.onAnywayAsk?.(false)}
+          warnings={model.anyway ?? []}
+          act={{ words: parts.anywayWords, run: (override) => actions?.onApplyAnyway?.(override), busy: model.busy }}
+        />
+      )}
     </>
   )
 }
@@ -177,7 +197,8 @@ function useWizardParts({ model, importers, companies, can, actions, duplicates,
       </>
     )
   } else if (phase === 'planned' || phase === 'applyFailed') {
-    const count = phase === 'applyFailed' ? leftToApply(job) : applicable(job)
+    // owr-b-67 (A7): the plain Apply writes the rows without a warning (the warned ones only under a kept override)
+    const count = phase === 'applyFailed' ? leftToApply(job) : applyCount(job)
     footer = (
       <>
         {cancelButton}
@@ -212,6 +233,7 @@ function useWizardParts({ model, importers, companies, can, actions, duplicates,
   }
 
   return {
+    anywayWords: t('imp.anyway.act', { count: job ? applicable(job) : 0 }),
     title,
     subtitle: job ? job.fileName : t('imp.wizard.subtitle'),
     footer,
@@ -226,7 +248,7 @@ function useWizardParts({ model, importers, companies, can, actions, duplicates,
         ) : phase === 'planFailed' ? (
           <PlanFailed job={job} />
         ) : phase === 'planned' ? (
-          <Checked job={job} model={model} duplicates={duplicates} memory={memory /* B-TH-293 */} />
+          <Checked job={job} model={model} duplicates={duplicates} memory={memory /* B-TH-293 */} can={can} actions={actions} />
         ) : phase === 'applying' ? (
           <>
             <JobProgress
@@ -418,10 +440,26 @@ function RowsState({ rows, children }: { rows: WizardModel['refused']; children:
 }
 
 /** The dry run: counts, the columns read, the refused rows with their reasons, the changes. Nothing written yet. */
-function Checked({ job, model, duplicates, memory }: { job: ImportJob; model: WizardModel; duplicates?: ReactNode; memory?: ReactNode /* B-TH-293 */ }) {
+function Checked({
+  job,
+  model,
+  duplicates,
+  memory,
+  can,
+  actions,
+}: {
+  job: ImportJob
+  model: WizardModel
+  duplicates?: ReactNode
+  memory?: ReactNode /* B-TH-293 */
+  can?: Pick<ImportRights, 'apply'>
+  actions?: WizardActions
+}) {
   const t = useT('admin-import')
   const layout = layoutOf(job)
   const refused = model.refused.items ?? []
+  const warned = model.warned?.items ?? []
+  const columnOf = (column: string | undefined) => (column ? (layout?.columns.find((item) => item.column === column)?.header ?? column) : '—')
   const changes = model.changes.items ?? []
   return (
     <div className="fw-adm-modal-body">
@@ -486,6 +524,42 @@ function Checked({ job, model, duplicates, memory }: { job: ImportJob; model: Wi
             </div>
             {job.errorCount > refused.length && <p className="fw-adm-hint">{t('imp.checked.moreRefused', { count: job.errorCount - refused.length })}</p>}
           </RowsState>
+        </section>
+      )}
+      {warnedCount(job) > 0 && (
+        // owr-b-67 (BLOCKS.md A7; the Owner 12-04: everything may be overridden): rows the check only WARNS about — Apply skips
+        // them; "Import anyway…" (the kit's window, a reason) writes them too. P has no import: this door is the app's.
+        <section className="fw-adm-imp-section" aria-label={t('imp.checked.warned')}>
+          <h3 className="fw-adm-imp-h3">{t('imp.checked.warnedCount', { count: warnedCount(job) })}</h3>
+          <p className="fw-adm-hint">{t('imp.checked.warnedHint')}</p>
+          {model.warned && (
+            <RowsState rows={model.warned}>
+              <div className="fw-adm-table">
+                <SummaryTable
+                  label={t('imp.checked.warned')}
+                  columns={[t('imp.col.row'), t('imp.col.key'), t('imp.col.column'), t('imp.col.reason')]}
+                  widths={['8%', '18%', '20%', '54%']}
+                  align={['left', 'left', 'left', 'left']}
+                  density="roomy"
+                  stackOnPhone
+                  rows={warned.flatMap((row) =>
+                    (row.warnings ?? []).map((warning, index) => ({
+                      id: `${row.rowNumber}-${index}`,
+                      cells: [String(row.rowNumber), keyText(row.key), columnOf(warning.column), <Said key="said">{warning.message}</Said>],
+                    })),
+                  )}
+                />
+              </div>
+              {warnedCount(job) > warned.length && <p className="fw-adm-hint">{t('imp.checked.moreWarned', { count: warnedCount(job) - warned.length })}</p>}
+            </RowsState>
+          )}
+          {anywayOffered(job) && (
+            <span>
+              <Button onClick={() => actions?.onAnywayAsk?.(true)} heldReason={!can?.apply ? t('imp.held.noApplyRight') : model.busy ? t('imp.held.busy') : warned.length === 0 ? t('imp.held.busy') : null}>
+                {t('imp.anyway.open')}
+              </Button>
+            </span>
+          )}
         </section>
       )}
       {applicable(job) > 0 && (
@@ -599,7 +673,7 @@ function Result({ job, model, duplicates }: { job: ImportJob; model: WizardModel
             <ul className="fw-adm-list">
               {skipped.map((row: ImportRow) => (
                 <li key={row.rowNumber} className="fw-adm-imp-p">
-                  <Tag>{t('imp.result.rowN', { row: row.rowNumber })}</Tag> <span className="fw-adm-code">{keyText(row.key)}</span> {row.note ? <Said>{row.note}</Said> : t('imp.result.changedSince')}
+                  <Tag>{t('imp.result.rowN', { row: row.rowNumber })}</Tag> <span className="fw-adm-code">{keyText(row.key)}</span> {row.note === 'needs_override' ? t('imp.result.needsOverride') : row.note ? <Said>{row.note}</Said> : t('imp.result.changedSince')}
                 </li>
               ))}
             </ul>

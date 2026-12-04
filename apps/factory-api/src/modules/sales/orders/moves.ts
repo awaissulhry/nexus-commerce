@@ -139,8 +139,10 @@ export async function changePromise(caller: CommandCaller, orderId: string, body
   await command(caller, { name: 'orders.changePromise', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const done = await changePromiseInCommand(tools, order, change)
     const followUpsClosed = await closeRefusedFollowUpsInCommand(tools, context, order, done.lineIds, reason)
-    // owb-of-f1a (S1 po2.3, design § 5zi F): one quiet line on the order's thread — the date only, never the reason's words.
-    await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: 'quiet.promiseSet', eventArgs: { promiseDate: done.promiseDate } })
+    // owb-of-f1a (S1 po2.3, design § 5zi F): one quiet line on the order's thread — the dates only, never the reason's words.
+    // owr-s2-c6 (CHAT row 3, S1's args; P rec.js:429 "changed the promised date: 12 Dec → 19 Dec"): { from?, to } — `from` only when
+    // a different day was promised before.
+    await writeQuietLine(tools, { record: { type: 'SalesOrder', id: order.id }, actorId: context.actorId, eventKey: 'quiet.promiseSet', eventArgs: { to: done.promiseDate, ...(done.previous !== null && done.previous !== done.promiseDate ? { from: done.previous } : {}) } })
     return { ...done, followUpsClosed }
   })
   return { order: await recordAfter(caller, order.id) }
@@ -151,8 +153,10 @@ export async function changePromise(caller: CommandCaller, orderId: string, body
  * command writes the rows per size itself). B-W2b-317 (PLN-173): the change also writes the lines' promise history
  * (PromiseRecord: the first promise kept, the new date a re-promise; planning/promise-keep/typed.ts).
  */
-export async function changePromiseInCommand(tools: CommandTools, order: Pick<OrderRow, 'id' | 'number' | 'companyId'>, body: PromiseInput, options: { readonly history?: boolean } = {}): Promise<{ orderId: string; promiseDate: BusinessDate; lineIds: string[] }> {
+export async function changePromiseInCommand(tools: CommandTools, order: Pick<OrderRow, 'id' | 'number' | 'companyId'>, body: PromiseInput, options: { readonly history?: boolean } = {}): Promise<{ orderId: string; promiseDate: BusinessDate; lineIds: string[]; previous: BusinessDate | null }> {
   const lineIds = [...(body.lineIds ?? [])]
+  // owr-s2-c6: the day promised before (the order's, or the chosen lines' when they all had one day), for the chat's quiet line.
+  let promisedBefore: BusinessDate | null = null
   {
     const { tx, now } = tools
     const locked = await lockOrder(tx, order.id, body.version)
@@ -166,6 +170,7 @@ export async function changePromiseInCommand(tools: CommandTools, order: Pick<Or
     const original = dayOrNull(current.originalPromiseDate)
     if (lineIds.length === 0) {
       const previous = dayOrNull(current.promiseDate)
+      promisedBefore = previous
       const originalPromiseDate = original ?? body.promiseDate
       await tx.salesOrder.update({ where: { id: order.id }, data: { promiseDate: asDay(body.promiseDate), ...(original === null ? { originalPromiseDate: asDay(originalPromiseDate) } : {}), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
       tools.audit({ action: 'orders.changePromise', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { promiseDate: previous, originalPromiseDate: original }, after: { promiseDate: body.promiseDate, previous, originalPromiseDate, lineIds: [] }, reason })
@@ -176,12 +181,13 @@ export async function changePromiseInCommand(tools: CommandTools, order: Pick<Or
       await tx.salesOrderLine.updateMany({ where: { id: { in: lineIds }, orderId: order.id }, data: { promiseDate: asDay(body.promiseDate), updatedAt: now, version: { increment: 1 } } })
       await tx.salesOrder.update({ where: { id: order.id }, data: { updatedAt: now, version: { increment: 1 } }, select: { id: true } })
       const previous = new Set(Object.values(before)).size === 1 ? (Object.values(before)[0] ?? null) : null
+      promisedBefore = previous
       tools.audit({ action: 'orders.changePromise', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { lines: before, originalPromiseDate: original }, after: { promiseDate: body.promiseDate, previous, originalPromiseDate: original, lineIds }, reason })
       tools.emit({ type: 'sales_order.promise_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, promiseDate: body.promiseDate, previous, lineIds, partyId: current.partyId /* B-SA-001 */ } })
     }
     // B-W2b-317 (PLN-173): the lines' promise history.
     if (options.history !== false) await typedPromiseRowsInCommand(tools, { order: { ...current, status: locked.status }, lines, lineIds, promiseDate: body.promiseDate, reason })
-    return { orderId: order.id, promiseDate: body.promiseDate, lineIds }
+    return { orderId: order.id, promiseDate: body.promiseDate, lineIds, previous: promisedBefore }
   }
 }
 

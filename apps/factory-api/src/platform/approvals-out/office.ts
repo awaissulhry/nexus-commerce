@@ -2,11 +2,12 @@ import type { FastifyRequest } from 'fastify'
 import { APPROVAL_MAIL_TEMPLATES, requestMail } from '@nexus/factory-domain/approvals-out/mail'
 import { KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { PARTNERS_APPROVALS_ASK, PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
-import { askProblems, decideForRefusal, dueAtFor, reasonProblems, reverseRefusal, withdrawProblem } from '@nexus/factory-domain/approvals-out/rules'
+import { answeredLate, approvalLinkExpiresAt, askProblems, decideForRefusal, dueAtFor, reasonProblems, replacesWaitingCheck, reverseRefusal, withdrawProblem } from '@nexus/factory-domain/approvals-out/rules'
 import { parsePreview } from '@nexus/factory-domain/approvals/rules'
 import { OVERRIDE_TASK_KIND, overrideOrderOf } from '@nexus/factory-domain/production-brand/override'
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -15,7 +16,7 @@ import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' /
 import { isMeasurementSheet } from '@nexus/factory-domain/files/measurements' // owb-b8
 import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions' // owb-b8
 import type { FactoryClient } from '@nexus/factory-db'
-import { command, type CommandTx } from '../../core/command'
+import { command, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../core/context'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
@@ -24,13 +25,14 @@ import { opensMeasurementSheets, prepareFileCopy, recordGeneratedFile, systemCal
 import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
 import { openTaskInCommand, closeTasksInCommand } from '../portal/tasks/store'
+import { passChecks } from '../overrides/overrides'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
 import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
 import type { RecordAdapter } from './adapter'
 import { deliverMail, queueMail } from './mail'
 import { sameWords } from './adapter'
 import { adapterFor, adapterOf } from './records'
-import { filesOf, localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow } from './store'
+import { filesOf, localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
 
 /**
  * The office's side of approval requests (B-W2b-184; COL-064; design links.approve conn "Office: sales.orders › Changes,
@@ -162,6 +164,8 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
             via: row.decidedForPartyById ? ('OFFICE' as const) : row.answeredViaLinkId ? ('LINK' as const) : ('PORTAL' as const),
             personName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : row.answeredByUserId ? (names.get(row.answeredByUserId) ?? null) : null,
             markup: row.markupFileId ? { fileId: row.markupFileId, page: markup?.page ?? null, shapes: (markup?.shapes ?? []) as unknown[], note: markup?.note ?? null } : null,
+            // owr-ov-a7 (BLOCKS A50): answered after the due day (the due day is a reminder; the answer is taken).
+            late: answeredLate({ dueAt: row.dueAt, answeredAt: row.answeredAt }),
           },
     withdrawn: row.withdrawnAt ? { at: toUtcIso(row.withdrawnAt), byName: row.withdrawnById ? (names.get(row.withdrawnById) ?? null) : null, reason: row.withdrawReason } : null,
     decidedForParty: row.decidedForPartyReason !== null ? { byName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : null, reason: row.decidedForPartyReason } : null,
@@ -253,6 +257,8 @@ export interface AskBody {
   readonly language?: ApprovalLocale | undefined
   /** B-TH-004: "Send outside this customer" ticked: the address may be another party's contact (recorded). */
   readonly sendOutside?: boolean | undefined
+  /** owr-ov-a7 (BLOCKS A47): sent while one of the same kind waits (REPLACES_WAITING), with the reason: the waiting one is withdrawn. */
+  readonly override?: OverrideInput | undefined
 }
 
 const fail = (issues: Issue[], what: string): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : what, issues)
@@ -275,6 +281,10 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   if (record.held) throw new InvalidStateError(record.held)
   const partyId = record.partyId!
   if (body.partyId && body.partyId !== partyId) throw fail([{ path: 'body/partyId', message: 'Not the partner of this record.' }], 'Not the partner of this record.')
+  // owr-ov-a7 (BLOCKS A47): one of the same kind waits — the warning comes before anything is prepared (the files' copies, the link).
+  const waitingNow = await request.withClient((client) => client.approvalRequest.count({ where: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, status: 'OPEN' } }))
+  const warned = overrideOutcome(waitingNow > 0 ? [replacesWaitingCheck(body.kind, waitingNow)] : [], body.override)
+  if (warned.refused.length > 0) throw new OverrideNeededError(warned.refused)
 
   const dueAt = body.dueAt === undefined ? dueAtFor(body.kind, null, now) : parseInstant(body.dueAt)
   const picked = [...new Set(body.fileIds ?? [])]
@@ -332,8 +342,11 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
       const again = await adapter.read(tx, body.recordId, body.kind, { partyId, now: at })
       if (!again || again.partyId !== partyId) throw new NotFoundError('Record not found.')
       if (again.held) throw new InvalidStateError(again.held)
-      const open = await tx.approvalRequest.count({ where: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, status: 'OPEN' } })
-      if (open > 0) throw new ConflictError(`An open ${KIND_RULES[body.kind].name.en.toLowerCase()} request waits on this record already: withdraw it first.`)
+      // owr-ov-a7 (BLOCKS A47, the override kit): one of the same kind waits — passed with the reason (ONE passChecks), it is
+      // withdrawn in this same step (its link revoked, its task cancelled, approval_request.withdrawn), then the new one is asked.
+      const waiting = await tx.approvalRequest.findMany({ where: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, status: 'OPEN' }, select: { id: true } })
+      await passChecks(tools, waiting.length > 0 ? [replacesWaitingCheck(body.kind, waiting.length)] : [], body.override)
+      for (const { id } of waiting) await withdrawInCommand(tools, await lockRequest(tx, id), context.actorId, body.override!.reason.trim())
       await assertNoPayByLink(tx, { recordType: body.recordType, recordId: body.recordId })
       if (body.send && to && (await suppressedAmong(tx, [to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.')
       // B-TH-004 (WALL-G05, the brand wall): the address the request goes to follows the one recipient rule on the party's record.
@@ -346,9 +359,10 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
       const ref = { id: requestId, companyId: record.companyId, kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, status: 'OPEN', answer: null, typedName: null, answeredAt: null }
       if (adapter.onAsked) await adapter.onAsked(tools, ref)
       await tx.oneOffLink.createMany({
-        data: [{ id: linkId, companyId: record.companyId, partyId, purpose: 'APPROVAL', recordType: RECORD, recordId: requestId, tokenHash: linkTokenHash(token.value), email: to, expiresAt: dueAt!, maxUses: 1, contactId: body.contactId ?? null, createdAt: at, updatedAt: at, createdById: context.actorId }],
+        // owr-ov-a7 (BLOCKS A50): the link outlives the due day (a late answer is taken); answered or withdrawn, it is revoked.
+        data: [{ id: linkId, companyId: record.companyId, partyId, purpose: 'APPROVAL', recordType: RECORD, recordId: requestId, tokenHash: linkTokenHash(token.value), email: to, expiresAt: approvalLinkExpiresAt(at), maxUses: 1, contactId: body.contactId ?? null, createdAt: at, updatedAt: at, createdById: context.actorId }],
       })
-      tools.audit({ action: 'links.create', recordType: 'OneOffLink', recordId: linkId, companyId: record.companyId, after: { purpose: 'APPROVAL', recordType: RECORD, recordId: requestId, partyId, email: to, expiresAt: toUtcIso(dueAt!), maxUses: 1 } })
+      tools.audit({ action: 'links.create', recordType: 'OneOffLink', recordId: linkId, companyId: record.companyId, after: { purpose: 'APPROVAL', recordType: RECORD, recordId: requestId, partyId, email: to, expiresAt: toUtcIso(approvalLinkExpiresAt(at)), maxUses: 1 } })
       const { task } = await openTaskInCommand(tools, {
         companyId: record.companyId,
         partyId,
@@ -405,15 +419,22 @@ export async function withdrawApproval(request: FastifyRequest, requestId: strin
   if (problems.length > 0) throw fail(problems, 'The reason is too long.')
   const reason = body.reason?.trim() || null
   await command(request, { name: 'partners.approvals.withdraw', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
-    const current = await lockRequest(tools.tx, requestId, body.version)
-    const problem = withdrawProblem(current.status as ApprovalStatus)
-    if (problem) throw new InvalidStateError(problem)
-    await tools.tx.approvalRequest.update({ where: { id: requestId }, data: { status: 'WITHDRAWN', withdrawnAt: tools.now, withdrawnById: context.actorId, withdrawReason: reason, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
-    const revoked = await revokeLinksInCommand(tools, current, context.actorId)
-    await closeTasksInCommand(tools, { recordType: RECORD, recordId: requestId, sourceKey: sourceKeyOf(requestId), status: 'CANCELLED', doneById: null })
-    tools.audit({ recordType: RECORD, recordId: requestId, companyId: current.companyId, ...(reason ? { reason } : {}), before: { status: 'OPEN' }, after: { status: 'WITHDRAWN', linksRevoked: revoked.length } })
-    tools.emit({ type: 'approval_request.withdrawn', subject: requestId, companyId: current.companyId, payload: { requestId, kind: current.kind as ApprovalKind, recordType: current.recordType, recordId: current.recordId, partyId: current.partyId } })
+    await withdrawInCommand(tools, await lockRequest(tools.tx, requestId, body.version), context.actorId, reason)
     return null
   })
   return officeRequest(request, requestId)
+}
+
+/**
+ * An OPEN request withdrawn inside the calling command (the office's Withdraw; owr-ov-a7 BLOCKS A47: the request a new one
+ * replaces): WITHDRAWN with when, by whom and why, its live links revoked, its partner task cancelled, audit and event.
+ */
+async function withdrawInCommand(tools: CommandTools, current: PartnerRow, byId: string, reason: string | null): Promise<void> {
+  const problem = withdrawProblem(current.status as ApprovalStatus)
+  if (problem) throw new InvalidStateError(problem)
+  await tools.tx.approvalRequest.update({ where: { id: current.id }, data: { status: 'WITHDRAWN', withdrawnAt: tools.now, withdrawnById: byId, withdrawReason: reason, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
+  const revoked = await revokeLinksInCommand(tools, current, byId)
+  await closeTasksInCommand(tools, { recordType: RECORD, recordId: current.id, sourceKey: sourceKeyOf(current.id), status: 'CANCELLED', doneById: null })
+  tools.audit({ recordType: RECORD, recordId: current.id, companyId: current.companyId, ...(reason ? { reason } : {}), before: { status: 'OPEN' }, after: { status: 'WITHDRAWN', linksRevoked: revoked.length } })
+  tools.emit({ type: 'approval_request.withdrawn', subject: current.id, companyId: current.companyId, payload: { requestId: current.id, kind: current.kind as ApprovalKind, recordType: current.recordType, recordId: current.recordId, partyId: current.partyId } })
 }

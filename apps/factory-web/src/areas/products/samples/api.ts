@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov7a
 import {
   roundList,
   roundView,
@@ -128,7 +129,7 @@ export function decideRound(api: ApiClient, roundId: string, body: { version: nu
   return api.post(`${roundPath(roundId)}/decision`, { body, schema: approvalView, ...key(idempotencyKey) })
 }
 
-export function nextRound(api: ApiClient, roundId: string, body: { version?: number; dueDate?: string; instructions?: string }, idempotencyKey?: string): Promise<RoundView> {
+export function nextRound(api: ApiClient, roundId: string, body: { version?: number; dueDate?: string; instructions?: string; override?: OverrideInput }, idempotencyKey?: string): Promise<RoundView> {
   return api.post(`${roundPath(roundId)}/next-round`, { body, schema: oneRound, ...key(idempotencyKey) }).then((answer) => answer.round)
 }
 
@@ -147,7 +148,7 @@ export function createSwatch(api: ApiClient, body: { styleId: string; roundId: s
   return api.post(`${base}/swatches`, { body, schema: oneSwatch, ...key(idempotencyKey) }).then((answer) => answer.swatch)
 }
 
-export function decideSwatch(api: ApiClient, swatch: Pick<SwatchView, 'id' | 'version'>, body: { decision: SampleDecision; comments?: string }, idempotencyKey?: string): Promise<SwatchView> {
+export function decideSwatch(api: ApiClient, swatch: Pick<SwatchView, 'id' | 'version'>, body: { decision: SampleDecision; comments?: string; override?: OverrideInput }, idempotencyKey?: string): Promise<SwatchView> {
   return api.post(`${base}/swatches/${enc(swatch.id)}/decision`, { body: { version: swatch.version, ...body }, schema: oneSwatch, ...key(idempotencyKey) }).then((answer) => answer.swatch)
 }
 

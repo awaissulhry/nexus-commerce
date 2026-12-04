@@ -8,6 +8,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { KIND_WORDS } from '@nexus/factory-domain/sales/incoming/rules'
 import { ACCEPT_WORDS, decisionProblem } from '@nexus/factory-domain/sales/portal-ordering/office'
+import { CONFIRM_WORDS, dateClearedWords } from '@nexus/factory-domain/sales/portal-ordering/office' // owr-s2-ov2a
 import { RECORD_TYPE_WORDS } from '@nexus/factory-domain/threads/summary'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { callerFor } from '../../../core/command'
@@ -436,7 +437,7 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     expect(orderLines).toEqual([{ colourway: 'RED', pieces: 3 }])
   })
 
-  it('R3: a custom-size row makes it a quote — held as an order in today’s words; as a quote its internal note keeps the customer’s note and the wanted date (S4-B2)', async () => {
+  it('R3: a custom-size row makes it a quote — as an order the Confirm asks why (owr-s2-ov2a A12); as a quote its internal note keeps the customer’s note and the wanted date (S4-B2)', async () => {
     const note = 'Made-up: fitted suits for our two riders.'
     const wanted = daysOn(60)
     const made = await ok('aBuyer', 'POST', '/portal/order-requests', { note, requestedDate: wanted }, 201)
@@ -445,9 +446,10 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     const lineId = tailored.request.customLines[0].id as string
     expect(tailored.request.customLines[0]).toMatchObject({ kind: 'MADE_TO_MEASURE', sizing: 'MADE_TO_MEASURE', byPerson: true, garmentType: null })
     const map = [{ lineId, into: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 1], ['52', 1]]) }] }]
-    // As an order: a made-to-measure row is a quote first (GATE-MTM), mapped or not; nothing is written.
+    // As an order: pin moved (owr-s2-ov2a, BLOCKS A12) — a made-to-measure row as an order is a warning: the kit's 409 asks why
+    // (MTM_AS_ORDER, orders.manage); without a reason nothing is written.
     const asOrder = await thrown(confirmRequest(office(), id, { version: tailored.request.version, as: 'ORDER', map }))
-    expect(asOrder).toEqual({ code: 'invalid_state', message: ACCEPT_WORDS.madeToMeasureOrder([1]), paths: ['request/lines/1'] })
+    expect(asOrder).toEqual({ code: 'conflict', message: CONFIRM_WORDS.MTM_AS_ORDER([1]), paths: ['override/MTM_AS_ORDER'] })
     expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version: tailored.request.version })
     const confirmed = await confirmRequest(office(), id, { version: tailored.request.version, as: 'QUOTE', map })
     const number = confirmed.request.number!
@@ -472,6 +474,80 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     const again = await thrown(confirmRequest(office(), G.confirmed.id, { version: G.confirmed.version, as: 'ORDER' }))
     expect(again).toMatchObject({ code: 'invalid_state', message: decisionProblem('ACCEPTED') })
     expect((await stored(G.confirmed.id)).status).toBe('ACCEPTED')
+  })
+})
+
+// owr-s2-ov2a (design/finish-audit-2026-12-03 BLOCKS A8, A9, A12; the override kit; THE S2 LEAD'S WORD: ONE 409 for ONE press): the
+// office Confirm of a draft asks every check it may pass in ONE 409 before anything is written; with the reason it confirms, every audit
+// row of it carrying `overridden`; a wanted day that has passed is cleared and said; a hard stop (TOO_MANY_LINES) is never passed.
+describe('owr-s2-ov2a: the Confirm passes the Send checks and a made-to-measure row as an order with a reason — ONE 409', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('no reason: ONE 409 naming every code, nothing written; a reason: confirmed, the past wanted day cleared and said, every audit row carries it', async () => {
+    const made = await ok('aBuyer', 'POST', '/portal/order-requests', { customerRef: 'PO-OV2A-1' }, 201)
+    const id = made.request.id as string
+    // Line 1: a described row of ours whose sizes (4) do not add up to its total (6) — the Send holds it (SIZES_NOT_TOTAL).
+    const described = await ok('aBuyer', 'POST', `${base(id)}/custom-lines`, { version: made.request.version, line: { kind: 'DESCRIBED', description: 'Made-up team jackets', quantity: 6, styleId: G.style, colourwayId: G.black, sizes: grid([['50', 2], ['52', 2]]) } })
+    // Line 2: a made-to-measure row of three people with their base sizes.
+    const tailored = await ok('aBuyer', 'POST', `${base(id)}/custom-lines`, { version: described.request.version, line: { kind: 'MADE_TO_MEASURE', garmentType: 'JACKET', description: 'Made-up race suits' } })
+    const mtm = tailored.request.customLines.find((line: Json) => line.kind === 'MADE_TO_MEASURE').id as string
+    const roster = await ok('aBuyer', 'POST', `${base(id)}/lines/${mtm}/people`, {
+      version: tailored.request.version,
+      people: [
+        { name: 'Made-up Rider Quattro', measureBy: 'SIZE', size: '50' },
+        { name: 'Made-up Rider Cinque', measureBy: 'SIZE', size: '52' },
+        { name: 'Made-up Rider Sei', measureBy: 'SIZE', size: '52' },
+      ],
+    })
+    const version = roster.request.version as number
+    // A wanted day that has passed since it was typed (A9: the Send refused it before; the Confirm clears it now).
+    const past = daysOn(-3)
+    await admin('UPDATE "PortalOrderRequest" SET "requestedDate" = $2::date WHERE id = $1', [id, past])
+    const body = { version, as: 'ORDER' as const, map: [{ lineId: mtm, into: [{ styleId: G.style, colourwayId: G.black }] }] }
+    const asked = await thrown(confirmRequest(office(), id, body))
+    expect(asked).toEqual({ code: 'conflict', message: CONFIRM_WORDS.SIZES_NOT_TOTAL([1]), paths: ['override/SIZES_NOT_TOTAL', 'override/MTM_AS_ORDER'] })
+    expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version })
+    // A reason shorter than 3 characters passes nothing (the kit's own rule).
+    expect((await thrown(confirmRequest(office(), id, { ...body, override: { reason: 'ok', codes: ['SIZES_NOT_TOTAL', 'MTM_AS_ORDER'] } }))).paths).toEqual(['override/SIZES_NOT_TOTAL', 'override/MTM_AS_ORDER'])
+    const reason = 'Made-up: the riders race next week, sizes as typed'
+    const confirmed = await confirmRequest(office(), id, { ...body, override: { reason, codes: ['SIZES_NOT_TOTAL', 'MTM_AS_ORDER'] } })
+    expect(confirmed.request.status).toBe('ACCEPTED')
+    expect(confirmed.made).toMatchObject({ as: 'ORDER', quoteId: null, salesOrderId: expect.any(String) })
+    expect(confirmed.made.warnings).toContain(dateClearedWords(past))
+    // The made-to-measure row is a style line by its people's base sizes (50 × 1, 52 × 2); the people stay on the request.
+    const lines = await admin<{ id: string; kind: string; pieces: number }>('SELECT id, kind::text AS kind, quantity::int AS pieces FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq', [confirmed.made.salesOrderId])
+    expect(lines.map((line) => [line.kind, line.pieces])).toEqual([['SIZE_GRID', 4], ['SIZE_GRID', 3]])
+    expect(await admin('SELECT size, quantity FROM "SalesOrderLineSize" WHERE "lineId" = $1 ORDER BY size', [lines[1]!.id])).toEqual([{ size: '50', quantity: 1 }, { size: '52', quantity: 2 }])
+    expect(await admin('SELECT count(*)::int AS n FROM "PortalOrderRequestPerson" WHERE "lineId" = $1', [mtm])).toEqual([{ n: 3 }])
+    // The wanted day: cleared on the request (DRAFT → DRAFT, its own audit row), never on the order.
+    expect((await admin<{ day: string | null }>('SELECT "requestedDate"::text AS day FROM "PortalOrderRequest" WHERE id = $1', [id]))[0]!.day).toBeNull()
+    expect((await admin<{ day: string | null }>('SELECT "requestedDate"::text AS day FROM "SalesOrder" WHERE id = $1', [confirmed.made.salesOrderId]))[0]!.day).toBeNull()
+    const overridden = { codes: ['SIZES_NOT_TOTAL', 'MTM_AS_ORDER'], reason }
+    const audits = await admin<{ before: Json | null; after: Json; reason: string | null }>(`SELECT before, after, reason FROM "AuditLog" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND action = 'portalOrdering.confirm'`, [id])
+    expect(audits.find((row) => row.after.pastDayCleared === true)).toMatchObject({ before: { requestedDate: past }, after: { requestedDate: null, overridden }, reason })
+    expect(audits.find((row) => row.after.status === 'SENT')?.after).toMatchObject({ overridden })
+    expect(audits.find((row) => row.after.status === 'ACCEPTED')?.after).toMatchObject({ overridden })
+    const [order] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.makeManual' AND "recordId" = $1`, [confirmed.made.salesOrderId])
+    expect(order!.after).toMatchObject({ overridden })
+  })
+
+  it('a hard stop is never passed: TOO_MANY_LINES refuses with `check/…`, a reason naming it too; nothing written', async () => {
+    const made = await ok('aBuyer', 'POST', '/portal/order-requests', { customerRef: 'PO-OV2A-MANY' }, 201)
+    const id = made.request.id as string
+    const first = await ok('aBuyer', 'POST', `${base(id)}/lines`, { version: made.request.version, lines: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 1]]) }] })
+    // 200 more of the same line, written straight (no person sends a request this long; the Send's own limit would): 201 in all.
+    await admin(
+      `WITH made AS (
+         INSERT INTO "PortalOrderRequestLine" (id, "tenantId", "partyId", "requestId", seq, "styleId", "colourwayId")
+         SELECT gen_random_uuid(), $1::uuid, $2::uuid, $3::uuid, g, $4::uuid, $5::uuid FROM generate_series(2, 201) AS g
+         RETURNING id
+       )
+       INSERT INTO "PortalOrderRequestSize" (id, "tenantId", "partyId", "lineId", size, quantity) SELECT gen_random_uuid(), $1::uuid, $2::uuid, made.id, '50', 1 FROM made`,
+      [T, partyA, id, G.style, G.black],
+    )
+    const version = first.request.version as number
+    const tooMany = { code: 'conflict', message: CONFIRM_WORDS.TOO_MANY_LINES([]), paths: ['check/TOO_MANY_LINES'] }
+    expect(await thrown(confirmRequest(office(), id, { version, as: 'ORDER' }))).toEqual(tooMany)
+    expect(await thrown(confirmRequest(office(), id, { version, as: 'ORDER', override: { reason: 'Made-up: one long order', codes: ['TOO_MANY_LINES'] } }))).toEqual(tooMany)
+    expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version })
   })
 })
 

@@ -31,6 +31,7 @@ import {
   listDdts,
   makePackingList,
   markPacked,
+  voidLabel,
   placeLine,
   previewDdt,
   previewDdtPdf,
@@ -57,6 +58,7 @@ import {
   type Evidence,
   type PackingListVersion,
   type Voided,
+  type VoidedOne,
   type Bought,
   type Ddt,
   type DdtPreview,
@@ -79,6 +81,7 @@ import { shipmentOrders } from '../model' // F-OP-130 (order page N6)
 // F-OS-203 (order SHIPMENTS tab): an order off a shared DRAFT in ONE command; hand over at a time.
 import { takeOffOrder } from '../queue/move/api'
 import { handOverBody } from './hand-over'
+import { voidPlan } from '../daily-model' // owr-b-68 (D42): the labels voided after leaving
 import { PART_LOADING, type Loaded, type Part, type PdfPart, type RecordDialog, type ShipmentRecordModel } from './record-model'
 import { ShipmentRecordView } from './view/ShipmentRecordView'
 // B-W2b-170
@@ -544,6 +547,53 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     )
   }
 
+  /**
+   * Void labels (B-W2a-71): before the goods leave, every labelled parcel at once. owr-b-68 (BLOCKS D42): after they left, parcel by
+   * parcel (only a label the carrier never scanned), with the reason; the API asks why ("Do it anyway…"), the refund is the carrier's.
+   */
+  const voidThem = (reason: string, override?: OverrideInput) => {
+    const shipment = current.current
+    if (shipment?.status !== 'SHIPPED') {
+      const key = keyOf('voidLabels')
+      void write(
+        async () => {
+          setVoided(await voidLabels(api, shipmentId, version(), reason, key))
+        },
+        null,
+        { keepDialog: true, key: 'voidLabels' },
+      )
+      return
+    }
+    const plan = voidPlan(shipment, tracking?.value ?? null)
+    void write(
+      async () => {
+        let at = version()
+        let last: VoidedOne | null = null
+        const outcomes: Voided['outcomes'] = []
+        for (const parcel of plan.toVoid) {
+          last = await voidLabel(api, shipmentId, parcel.id, at, reason, override, newIdempotencyKey())
+          at = last.shipment.version
+          outcomes.push({ parcelId: last.voided.parcelId, seq: last.voided.seq, ok: true, carrier: last.voided.carrier, problem: null })
+        }
+        setOverrideAsk(null)
+        if (last) setVoided({ labelPrinterId: last.labelPrinterId, testMode: last.testMode, cutOff: last.cutOff, toLabel: last.toLabel, parcels: last.parcels, outcomes, problem: null })
+      },
+      null,
+      { keepDialog: true, onRefused: askOverride(t('void.go', { count: plan.toVoid.length }), (next) => voidThem(reason, next)) },
+    )
+  }
+
+  /** owr-b-68 (BLOCKS D26, D27): Pack; parcels not weighed (our van, the customer collecting) or carton marks not current ask why, then go. */
+  const pack = (override?: OverrideInput) =>
+    void write(
+      async () => {
+        await markPacked(api, shipmentId, version(), override)
+        setOverrideAsk(null)
+      },
+      'notice.packed',
+      { onRefused: askOverride(t('step.pack'), (next) => pack(next)) },
+    )
+
   /** owr-ov-d2 (BLOCKS D23): garments added; overs ask why, then go. */
   const addTheLines = (lines: { workOrderSizeId: string; quantity: number }[], override?: OverrideInput) =>
     void write(
@@ -659,7 +709,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
           }
         },
         // Lines & cartons
-        onPack: () => void write(async () => void (await markPacked(api, shipmentId, version())), 'notice.packed'),
+        onPack: () => pack(),
         onUnpack: () => void write(async () => void (await unpack(api, shipmentId, version())), 'notice.unpacked'),
         onLineQuantity: (lineId, quantity) => lineQuantity(lineId, quantity),
         onRemoveLine: (lineId) => void write(() => removeLine(api, shipmentId, lineId, version()), 'notice.lineRemoved'),
@@ -735,16 +785,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         onHandOver: (at) => handOver(at), // F-OS-203 + owb-ss3 + owr-ov-d1: see handOver above
         onCancel: (reason) => void write(() => cancelShipment(api, shipmentId, version(), reason), 'notice.cancelled'),
         // B-W2a-71 (every day)
-        onVoidLabels: (reason) => {
-          const key = keyOf('voidLabels')
-          void write(
-            async () => {
-              setVoided(await voidLabels(api, shipmentId, version(), reason, key))
-            },
-            null,
-            { keepDialog: true, key: 'voidLabels' },
-          )
-        },
+        onVoidLabels: (reason) => voidThem(reason),
         onFreight: (charge) => {
           const key = keyOf('freight')
           void write(async () => void (await setFreight(api, shipmentId, version(), charge, key)), charge === null ? 'notice.freightRule' : 'notice.freightTyped', { key: 'freight' })

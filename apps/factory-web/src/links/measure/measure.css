@@ -348,3 +348,8 @@ g.fw-ms-figure-tape circle {
     border: 0;
   }
 }
+/* owr-s4-ov6b (A34): the unusual measures' own words under the banner */
+.fw-ms-unusual {
+  margin: var(--nds-space-6) 0 0;
+  padding-left: var(--nds-space-16);
+}

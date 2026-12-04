@@ -6,6 +6,9 @@ import type { CutOffCard, Phrase, RowView, ShippingAbilities, TileKey } from '..
 import type { QueueDepthActions, QueueDepthModel } from '../queue/model'
 // B-W2b-412
 import type { DispatchListActions, DispatchListModel } from '../end-of-day/list-model'
+// owr-b-68 (BLOCKS D22): a create refused with warnings that may be passed ("Do it anyway…")
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 
 /** SCR-066 — the shipments list's view model (ShipmentsListView draws it and fetches nothing). */
 export interface ShipmentsListModel {
@@ -73,6 +76,11 @@ export interface NewShipmentModel {
    * may join it. Absent on Warehouse's and the order page's own mounts (nothing changes there).
    */
   asked?: string[]
+  /**
+   * owr-b-68 (BLOCKS D22): Create (or Add) refused with warnings the person may pass — garments shipped before quality released them
+   * (SHIP_UNRELEASED), overs: "Do it anyway…" opens over the dialog with them; its press sends the act again with the reason.
+   */
+  anyway?: readonly OverrideWarning[] | null
 }
 
 /** B-W2a-71 (design sh-grid selection row "Print 4 DDTs"): the selected shipments' live DDTs on their site's document printer. */
@@ -104,6 +112,9 @@ export interface ShipmentsListActions {
   onNewCreate?: () => void
   /** F-OP-121: ship together — add (or take off) another order of the customer (only one its verdict allows). */
   onNewOther?: (salesOrderId: string, on: boolean) => void
+  /** owr-b-68 (BLOCKS D22): "Do it anyway…" — the create (or add) sent again with the reason; or the window closed (nothing sent). */
+  onNewAnyway?: (override: OverrideInput) => void
+  onNewAnywayClose?: () => void
   // B-W2a-71
   onPrintDdts?: (ids: string[]) => void
   onPrintDdtsGo?: () => void

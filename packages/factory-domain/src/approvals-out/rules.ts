@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { Issue } from '../core/errors'
+import type { CheckResult } from '../core/overrides'
+import { PURPOSE_RULES } from '../links/purposes'
 import { isMarkupShape, MARKUP_MAX_BYTES, MARKUP_MAX_SHAPES, MARKUP_NOTE_MAX, type MarkupShape } from '../files/markup/rules'
 import { isAnswered, KIND_RULES, type ApprovalDecision, type ApprovalKind, type ApprovalLocale, type ApprovalStatus, type Words } from './kinds'
 
@@ -107,15 +109,43 @@ export interface RequestFacts {
   readonly withdrawnAt: Date | null
 }
 
-/** Why a request takes no answer now (null: it does), in the partner's words. */
-export function answerHeld(request: RequestFacts, now: Date, locale: ApprovalLocale = 'en'): string | null {
+/**
+ * Why a request takes no answer now (null: it does), in the partner's words. owr-ov-a7 (BLOCKS A50): the due day is a reminder —
+ * an OPEN request takes its answer after it too (marked late: answeredLate); only a request expired before (EXPIRED, which never
+ * changes again) is closed.
+ */
+export function answerHeld(request: RequestFacts, locale: ApprovalLocale = 'en'): string | null {
   const it = locale === 'it'
   if (isAnswered(request.status)) return it ? 'Questa richiesta ha già una risposta.' : 'This request is answered already.'
   if (request.status === 'WITHDRAWN') return it ? 'Questa richiesta è stata ritirata: non serve più una risposta.' : 'This request was withdrawn: no answer is needed any more.'
-  if (request.status === 'EXPIRED' || request.dueAt.getTime() <= now.getTime()) {
+  if (request.status === 'EXPIRED') {
     return it ? 'Il tempo per rispondere è scaduto: chiedete una nuova richiesta al mittente.' : 'The time to answer has passed: ask the sender for a new request.'
   }
   return null
+}
+
+/** owr-ov-a7 (BLOCKS A50): an answer given after the due day (the request's evidence says so: audit `late`, the office's `late`). */
+export const answeredLate = (request: Pick<RequestFacts, 'dueAt' | 'answeredAt'>): boolean => request.answeredAt !== null && request.answeredAt.getTime() > request.dueAt.getTime()
+
+/**
+ * owr-ov-a7 (BLOCKS A50): an approval link lives the APPROVAL link's longest life (links/purposes), past the due day (at most
+ * KIND_RULES' 60 days ahead), so a late answer by link is taken too; the answer or a withdrawal revokes it as before.
+ */
+export const approvalLinkExpiresAt = (now: Date): Date => new Date(now.getTime() + PURPOSE_RULES.APPROVAL.expiryDays.max * DAY_MS)
+
+/**
+ * owr-ov-a7 (BLOCKS A47, the override kit): another request of the same kind while one waits on the record — sent with a reason
+ * (partners.approvals.ask, the act's own right), the waiting one is withdrawn in the same step (its link revoked, its task
+ * cancelled). New drafts of a design arrive often.
+ */
+export const REPLACES_WAITING = 'REPLACES_WAITING'
+export function replacesWaitingCheck(kind: ApprovalKind, waiting: number): CheckResult {
+  const name = KIND_RULES[kind].name.en.toLowerCase()
+  return {
+    code: REPLACES_WAITING,
+    words: waiting === 1 ? `An open ${name} request waits on this record already: sending this one withdraws it.` : `${waiting} open ${name} requests wait on this record already: sending this one withdraws them.`,
+    overridable: true,
+  }
 }
 
 /** Why the office may not withdraw it (null: it may). */
@@ -126,8 +156,6 @@ export function withdrawProblem(status: ApprovalStatus): string | null {
 
 export const reasonProblems = (reason: string | null | undefined): Issue[] => (clean(reason).length > APPROVAL_LIMITS.reason ? [{ path: 'body/reason', message: `At most ${APPROVAL_LIMITS.reason} characters.` }] : [])
 
-/** An OPEN request past its due time: the expiry job marks it EXPIRED. */
-export const expiryDue = (request: Pick<RequestFacts, 'status' | 'dueAt'>, now: Date): boolean => request.status === 'OPEN' && request.dueAt.getTime() <= now.getTime()
 
 const STATE_WORDS: Readonly<Record<ApprovalStatus, Words>> = Object.freeze({
   OPEN: { it: 'In attesa di risposta', en: 'Waiting for the answer' },

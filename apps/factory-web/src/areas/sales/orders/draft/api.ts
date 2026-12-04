@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import type { MarkablePart, OrderDraftPort } from '../../../../lib/order-draft/api-port'
 import { draftFileSchema, presignedSchema, recordSchema, type CustomLineFields, type CustomLineKind, type DraftFile, type DraftFileAnnounce, type DraftRecord, type HeaderBody, type PersonFields } from '../../../../lib/order-draft/schema'
@@ -63,6 +64,8 @@ export interface ConfirmBody {
   promiseDate?: string | null
   lines?: { lineId: string; unitPrice: string }[]
   map?: { lineId: string; into: ConfirmInto[] }[]
+  /** owr-s2-ov2a (BLOCKS A8, A12; the override kit): "Do it anyway…" — the reason and every code the Confirm's ONE 409 named. */
+  override?: OverrideInput
 }
 
 const confirmAnswer = z.object({ made: z.object({ as: z.enum(['ORDER', 'QUOTE']), salesOrderId: z.string().nullable(), quoteId: z.string().nullable(), number: z.string() }) })

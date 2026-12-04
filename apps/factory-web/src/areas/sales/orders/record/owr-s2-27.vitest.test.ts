@@ -192,7 +192,8 @@ describe('owr-s2-27 step 5: the Confirm window as the design — the promise not
   })
   it('an open detail is one semibold line (the name and what is open)', () => {
     const view = read('../draft/view/ConfirmOrderWindowView.tsx')
-    expect(view).toContain("<strong>\n                    {entry.label}\n                    {entry.what ? `: ${entry.what}` : ''}\n                  </strong>")
+    // owr-s2-ov2a (pin moved): the same line, whatever its indentation (the window's body is wrapped once more).
+    expect(view).toMatch(/<strong>\s*\{entry\.label\}\s*\{entry\.what \? `: \$\{entry\.what\}` : ''\}\s*<\/strong>/)
   })
 })
 

@@ -1,3 +1,4 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { z } from 'zod'
 import { TRACKING_STATUSES } from '@nexus/factory-domain/shipping/labels/tracking'
 import { MANUAL_EVENT_STATUSES, OWN_TRANSPORT_MODES, OWN_TRANSPORT_REFUSALS, TRANSPORT_ARRANGEMENTS } from '@nexus/factory-domain/shipping/own-transport/rules'
@@ -96,7 +97,8 @@ export function typeTrackingNumber(api: ApiClient, shipmentId: string, body: Tra
 }
 
 // F-OS-203 (B-OS-015): + `reason` — required when DELIVERED or RETURNED is typed over a carrier's labels (kept as the event's words).
-export function typeStatus(api: ApiClient, shipmentId: string, body: { version: number; status: ManualStatus; occurredAt?: string; description?: string | null; location?: string | null; reason?: string | null }, idempotencyKey: string): Promise<Transport> {
+// owr-b-68 (BLOCKS D48): + `override` — "Delivered at our warehouse" before Send on, with the kit's reason.
+export function typeStatus(api: ApiClient, shipmentId: string, body: { version: number; status: ManualStatus; occurredAt?: string; description?: string | null; location?: string | null; reason?: string | null; override?: OverrideInput }, idempotencyKey: string): Promise<Transport> {
   return api.post(`${base(shipmentId)}/own-transport/events`, { body, schema: transportSchema.extend({ recorded: z.object({ eventId: z.string(), moved: z.enum(['DELIVERED', 'RETURNED']).nullable() }) }), idempotencyKey })
 }
 

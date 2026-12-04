@@ -20,7 +20,10 @@
       "forbidden": "I tuoi ruoli non permettono di leggere i capi di questo ordine.",
       "unavailable": "Il servizio non è raggiungibile ora: riprova tra poco.",
       "internal": "Qualcosa non ha funzionato: riprova."
-    }
+    },
+    "later": "Procedi, verifica dopo…",
+    "laterWarn": "Le misure su misura non sono ancora verificate: l'ordine procede ora, la verifica segue (Stampa e avvia la mostra ancora).",
+    "laterGo": "Procedi ora"
   },
   "fix": {
     "open": "Apri il profilo del pilota",

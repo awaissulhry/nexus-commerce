@@ -401,7 +401,7 @@
     "openQuote": "Apri il preventivo",
     "pickColour": "Scegli un colore",
     "pickStyle": "Scegli un modello",
-    "quote": "La riga {seq} è su misura: la conferma fa prima un preventivo (il su misura parte come preventivo).",
+    "quote": "La riga {seq} è su misura: confermala come preventivo, o come ordine con un motivo.",
     "quoteNext": "Quando accettate il preventivo, diventa l’ordine.",
     "sizesAfterStyle": "Scegli prima il modello: qui compaiono le sue taglie.",
     "title": "Conferma ordine",

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { ANSWER_CHANNELS, APPROVAL_DECISIONS, APPROVAL_KINDS, APPROVAL_STATUSES } from '@nexus/factory-domain/approvals-out/kinds'
 import { APPROVAL_LIMITS, OVERRIDE_LIMITS } from '@nexus/factory-domain/approvals-out/rules'
 import { REVERSE_EFFECTS } from '@nexus/factory-domain/production-brand/override'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { LINE_CHANGES } from '@nexus/factory-domain/sales/amendments/amendments'
 
@@ -50,6 +50,8 @@ const officeRequestView = output({
     via: z.enum([...ANSWER_CHANNELS, 'OFFICE']),
     personName: z.string().nullable(),
     markup: output({ fileId: id(), page: z.number().int().nullable(), shapes: z.array(z.unknown()), note: z.string().nullable() }).nullable(),
+    /** owr-ov-a7 (BLOCKS A50): answered after the due day (taken: the due day is a reminder). */
+    late: z.boolean(),
   }).nullable(),
   withdrawn: output({ at: instant(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   // B-PR-30a/30b: decided by us for the party (who, why the party reads), its answer put back (when, who, why), an override
@@ -81,6 +83,8 @@ export const askContract = defineContract({
     language: locale.optional(),
     /** B-TH-004: "Send outside this customer" ticked: the address may be another party's contact (recorded). */
     sendOutside: z.boolean().optional(),
+    /** owr-ov-a7 (BLOCKS A47): REPLACES_WAITING passed with the reason — the waiting request of the same kind is withdrawn. */
+    override: overrideField().optional(),
   }),
   response: { 201: output({ request: officeRequestView, url: z.string().nullable(), delivery: z.enum(['SENT', 'FAILED', 'QUEUED']).nullable() }) },
 })

@@ -69,7 +69,7 @@ function VoidDialog({ shipment, model, actions }: DialogProps) {
           </li>
         ))}
       </ul>
-      <p className="fw-sh-hint">{t('void.next')}</p>
+      {shipment.status !== 'SHIPPED' && <p className="fw-sh-hint">{t('void.next')}</p>}
     </div>
   ) : undefined
   const held = model.busy ? t('held.busy') : count === 0 ? t('held.voidCollected', { count: plan.kept.length }) : reason.trim().length < 3 ? t('void.held.reason') : null
@@ -82,11 +82,18 @@ function VoidDialog({ shipment, model, actions }: DialogProps) {
           { label: t('void.parcels'), value: plan.toVoid.map((parcel) => t('cartons.name', { seq: parcel.seq, count: shipment.parcels.length })).join(' · ') || '—' },
         ]}
       />
-      <ul className="fw-sh-list">
-        <li>{t('void.all', { count: shipment.parcels.filter((parcel) => parcel.trackingNumber).length })}</li>
-        <li>{t('void.fee')}</li>
-        <li>{t('void.after')}</li>
-      </ul>
+      {shipment.status === 'SHIPPED' ? (
+        // owr-b-68 (BLOCKS D42): after the goods left — only a label never scanned, with a reason; the refund is the carrier's
+        <ul className="fw-sh-list">
+          <li>{t('void.afterLeaving')}</li>
+        </ul>
+      ) : (
+        <ul className="fw-sh-list">
+          <li>{t('void.all', { count: shipment.parcels.filter((parcel) => parcel.trackingNumber).length })}</li>
+          <li>{t('void.fee')}</li>
+          <li>{t('void.after')}</li>
+        </ul>
+      )}
       {plan.kept.length > 0 && <Banner tone="warning" title={t('void.kept', { count: plan.kept.length, parcels: plan.kept.map((entry) => entry.seq).join(', ') })} />}
       <Field label={t('void.reason')} hint={t('void.reasonHint')} required>
         <Textarea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} />

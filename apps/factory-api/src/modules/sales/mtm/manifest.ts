@@ -19,6 +19,7 @@ export const manifest = defineManifest({
   'POST /sales/mtm/profiles': record,
   'POST /sales/mtm/profiles/:profileId/revisions': record,
   'POST /sales/mtm/profiles/:profileId/review': review,
+  'POST /sales/mtm/orders/:orderId/measures-later': review, // owr-s4-ov6c (A30)
   'GET /sales/mtm/profiles/:profileId/repeat': view,
   'POST /sales/mtm/profiles/:profileId/repeat': { audiences: ['office'], permission: 'quotes.manage', scope: 'record' },
   'GET /sales/mtm/profiles/:profileId/worksheets': view,

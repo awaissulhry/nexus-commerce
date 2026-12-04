@@ -8,7 +8,8 @@ import { officeWorld, type Json, type OfficeWorld } from './testing/office-world
  * the FACTORY — through S1's writer (platform/threads/quiet-lines.ts). On the office world (./testing/office-world.ts: SEED-SO-0001 of
  * customer P1). Every name is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/orders/quiet-lines`.
  *
- *   QL-1  the promise date (PUT /sales/orders/:orderId/promise): quiet.promiseSet { promiseDate }
+ *   QL-1  the promise date (PUT /sales/orders/:orderId/promise): quiet.promiseSet { from?, to } (owr-s2-c6: S1's args; `from` only when
+ *         a different day was promised before; P rec.js:429 "changed the promised date: 12 Dec → 19 Dec")
  *   QL-2  the office Lines save (POST /sales/orders/:orderId/amendments): a line changed → quiet.lineChanged { lineId }
  *
  * owb-of-f2 (F2, pin moved): since owb-po-f1b (#2113) the writer also keeps the person who caused it in `eventArgs.actorId` (the
@@ -39,14 +40,26 @@ const send = (method: 'PUT' | 'POST', url: string, payload: unknown) =>
   w.app.inject({ method, url, payload: payload as object, headers: { 'x-test-session': 'sales', 'idempotency-key': `owb-ql-${newId()}` } })
 
 describe('QL-1 the promise date', () => {
-  it('one quiet line quiet.promiseSet with the date only, shared with the customer, by the factory', async () => {
+  it('one quiet line quiet.promiseSet with the dates only (to; from = the day before), shared with the customer, by the factory', async () => {
+    const promised = (await w.admin<{ day: string | null }>(`SELECT to_char("promiseDate", 'YYYY-MM-DD') AS day FROM "SalesOrder" WHERE id = $1`, [w.ids.so1]))[0]!.day
     const day = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10)
     const answer = await send('PUT', `/sales/orders/${w.ids.so1}/promise`, { version: await versionOf(w.ids.so1), promiseDate: day, reason: 'Made-up: the leather comes later.' })
     expect(answer.statusCode, answer.body.slice(0, 400)).toBe(200)
     const lines = await quietLines(w.ids.so1)
-    expect(lines).toEqual([{ eventKey: 'quiet.promiseSet', eventArgs: expect.objectContaining({ promiseDate: day, by: 'FACTORY' }), audience: 'PARTNER', direction: 'OUTBOUND', authorKind: 'SYSTEM', bodyText: 'The promised date was set.' }])
+    expect(lines).toEqual([{ eventKey: 'quiet.promiseSet', eventArgs: expect.objectContaining({ to: day, by: 'FACTORY' }), audience: 'PARTNER', direction: 'OUTBOUND', authorKind: 'SYSTEM', bodyText: 'The promised date was set.' }])
+    const first = (lines[0] as { eventArgs: Record<string, unknown> }).eventArgs
+    if (promised !== null && promised !== day) expect(first.from).toBe(promised)
+    else expect(first).not.toHaveProperty('from')
+    expect(first).not.toHaveProperty('promiseDate')
     // Never the reason's words.
     expect(JSON.stringify(lines)).not.toContain('leather')
+    // owr-s2-c6: moved again — the line says the day before and the new day (exactly these args, the person kept for the office feed).
+    const later = new Date(Date.now() + 47 * 86_400_000).toISOString().slice(0, 10)
+    const again = await send('PUT', `/sales/orders/${w.ids.so1}/promise`, { version: await versionOf(w.ids.so1), promiseDate: later, reason: 'Made-up: one more week.' })
+    expect(again.statusCode, again.body.slice(0, 400)).toBe(200)
+    const after = await quietLines(w.ids.so1)
+    expect(after).toHaveLength(2)
+    expect((after[1] as { eventArgs: Record<string, unknown> }).eventArgs).toEqual({ from: day, to: later, by: 'FACTORY', actorId: expect.any(String) })
   })
 })
 

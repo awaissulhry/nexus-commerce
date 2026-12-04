@@ -401,7 +401,7 @@
     "openQuote": "Open the quote",
     "pickColour": "Choose a colour",
     "pickStyle": "Choose a style",
-    "quote": "Row {seq} is a custom size: Confirm makes a quote first (made to measure starts as a quote).",
+    "quote": "Row {seq} is a custom size: confirm it as a quote, or as an order with a reason.",
     "quoteNext": "When you accept the quote, it becomes the order.",
     "sizesAfterStyle": "Choose the style first: its sizes show here.",
     "title": "Confirm order",
