@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { QUOTES_APPROVE, QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { approvalDetails, brokenReasons, piecesOf, STATUS_WORDS, submitBlockers, type ApprovalStatus, type QuoteVersionStatus } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -50,6 +50,12 @@ export async function askApproval(caller: CommandCaller, quoteId: string, body: 
     )
     const approvalId = newId()
     const reasons = brokenReasons(priced.rules)
+    // owr-s4-ec (BLOCKS E28): a line priced 0 (a free piece or a replacement) goes through the approval WITH a reason: the request's note.
+    const special = priced.rules.find((rule) => rule.reason === 'SPECIAL_ITEM' && rule.broken)
+    if (special && (blankToNull(body.note)?.length ?? 0) < 3) {
+      const words = `Say why ${special.lines.length === 1 ? `line ${special.lines[0]} is` : `lines ${special.lines.join(', ')} are`} priced 0 (a free piece or a replacement): the approver reads it.`
+      throw new ValidationError(words, [{ path: 'body/note', message: words }])
+    }
     await tools.tx.quoteApproval.create({
       data: { id: approvalId, versionId: version.id, partyId: current.partyId, reasons, details, requestNote: blankToNull(body.note), createdById: actorIdOf(tools) },
       select: { id: true },

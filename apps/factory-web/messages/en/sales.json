@@ -37,9 +37,9 @@
   "issue": {
     "PARTY_NOT_QUOTABLE": "The customer is blocked or archived: no quote can go to them.",
     "NO_LINES": "Add at least one style with pieces.",
-    "NOT_PRICED": "A line has no price yet.",
-    "COST_INCOMPLETE": "A line's cost is incomplete: the cost sheet misses an input.",
-    "NO_COST_REVISION": "A style has no cost sheet yet: its cost is unknown.",
+    "NOT_PRICED": "A line is priced 0: a free piece or a replacement goes through the approval, with a reason.",
+    "COST_INCOMPLETE": "A line's cost is incomplete: the cost sheet misses an input. The margin is not known: an approver decides.",
+    "NO_COST_REVISION": "A style has no cost sheet yet: its cost is unknown. The margin is not known: an approver decides.",
     "COST_ESTIMATE": "A style's cost comes from a draft revision: it is an estimate.",
     "CERTIFICATE": "Size {size}: no valid certificate covers it on the delivery date.",
     "VIES_NOT_PROVEN": "VAT is charged at 22 % until VIES confirms the customer's EU VAT number.",
@@ -56,9 +56,9 @@
     "fix": "Fix",
     "PARTY_NOT_QUOTABLE": "The customer is blocked or archived: no quote can go to them.",
     "NO_LINES": "Add at least one style with pieces.",
-    "NOT_PRICED": "A line has no price yet.",
-    "COST_INCOMPLETE": "A line's cost is incomplete: the cost sheet misses an input.",
-    "NO_COST_REVISION": "A style has no cost sheet yet: its cost is unknown.",
+    "NOT_PRICED": "A line is priced 0: a free piece or a replacement goes through the approval, with a reason.",
+    "COST_INCOMPLETE": "A line's cost is incomplete: the cost sheet misses an input. The margin is not known: an approver decides.",
+    "NO_COST_REVISION": "A style has no cost sheet yet: its cost is unknown. The margin is not known: an approver decides.",
     "COST_ESTIMATE": "A style's cost comes from a draft revision: it is an estimate.",
     "CERTIFICATE": "Size {size}: no valid certificate covers it on the delivery date.",
     "VIES_NOT_PROVEN": "VAT is charged at 22 % until VIES confirms the customer's EU VAT number.",
@@ -641,6 +641,7 @@
       "body": "The quote breaks: {reasons}. An approver (Finance or the Owner) decides; the lines are frozen until then.",
       "note": "Note to the approver",
       "noteHint": "Why this price makes sense (optional).",
+      "noteSpecial": "Why a line is priced 0 — a free piece or a replacement (needed: the approver reads it).",
       "go": "Send request"
     },
     "withdraw": {

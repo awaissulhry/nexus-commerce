@@ -213,7 +213,6 @@
     "NAME_EMPTY": "Un reparto ha bisogno di un nome.",
     "NAME_TAKEN": "Questo nome è già usato da un altro reparto.",
     "FLOOR_FIXED": "Questo reparto ha schermate in produzione: il nome resta e non si può chiudere.",
-    "FROZEN": "Le schede dei cesti di questo ordine sono stampate: il percorso di una riga ora è fisso.",
     "PRINTED": "Le schede dei cesti di questo ordine sono stampate: il percorso di una riga ora è fisso.",
     "NOT_DRAFT": "Questa revisione non è più una bozza: i suoi percorsi sono congelati.",
     "CLOSED": "Questo reparto è chiuso: riaprilo prima di cambiarne il nome.",
@@ -257,7 +256,8 @@
     "info": "Quali reparti attraversa ogni riga e da dove viene il percorso: il prodotto, un modello, il cliente o solo questo ordine.",
     "answer": {
       "open": "Le vendite scelgono il modello di una riga. Il percorso viene con lui. Un altro percorso è un'eccezione del responsabile di produzione.",
-      "frozen": "Le pagine e le schede sono stampate. Da ora un capo squadra può cambiare il percorso di un cesto in produzione, con un motivo. Si vede qui."
+      "frozen": "Le pagine e le schede sono stampate. Da ora un capo squadra può cambiare il percorso di un cesto in produzione, con un motivo. Si vede qui.",
+      "frozenAnyway": "Le pagine e le schede sono stampate. Un capo squadra può cambiare il percorso di un cesto in produzione, con un motivo. Puoi ancora cambiare il percorso di una riga con un motivo: poi stampa di nuovo i fogli cambiati (Stampa di nuovo)."
     },
     "source": {
       "REVISION": "Dal prodotto",
@@ -285,6 +285,10 @@
       "REDO": "da rifare",
       "CUSTOMER": "lo ha chiesto il cliente",
       "OTHER": "altro"
+    },
+    "anyway": {
+      "ask": "Già stampato: di’ perché lo cambi comunque.",
+      "go": "Cambia comunque il percorso"
     }
   }
 }

@@ -301,8 +301,9 @@ export interface VatBreakdown {
 }
 
 export interface RuleCheck {
-  readonly reason: Extract<ApprovalReason, 'MARGIN_FLOOR' | 'DISCOUNT_LIMIT'>
-  /** The rule could be checked (MARGIN_FLOOR: every line has its cost). */
+  /** owr-s4-ec (BLOCKS E28): SPECIAL_ITEM — a line priced 0 (a free piece or a replacement); listed only when it breaks. */
+  readonly reason: Extract<ApprovalReason, 'MARGIN_FLOOR' | 'DISCOUNT_LIMIT' | 'SPECIAL_ITEM'>
+  /** The rule could be checked (MARGIN_FLOOR: every line has its cost; owr-s4-ec E27: not known breaks it — an approver decides). */
   readonly known: boolean
   readonly broken: boolean
   /** In words, without a cost or margin figure: people without the margin grain read it too. */
@@ -414,8 +415,11 @@ export function priceVersion(input: VersionMoneyInput): PricedVersion {
   const marginFloorBreached = costComplete && (versionUnder || linesUnder.length > 0)
   const overLimit = lines.filter((line) => line.discountPct !== null && new Dec(line.discountPct).gt(limit)).map((line) => line.seq)
 
+  // owr-s4-ec (BLOCKS E27): a line with no cost at all no longer stops the quote (a WARNING): the margin is not known, an approver decides.
   const marginRule: RuleCheck = !costComplete
-    ? { reason: 'MARGIN_FLOOR', known: false, broken: false, lines: [], message: lines.length === 0 ? 'The margin is known once the quote has lines.' : 'The margin is not known until every line has its cost.' }
+    ? lines.length === 0
+      ? { reason: 'MARGIN_FLOOR', known: false, broken: false, lines: [], message: 'The margin is known once the quote has lines.' }
+      : { reason: 'MARGIN_FLOOR', known: false, broken: true, lines: [], message: 'The margin is not known until every line has its cost: an approver decides.' }
     : marginFloorBreached
       ? {
           reason: 'MARGIN_FLOOR',
@@ -435,7 +439,11 @@ export function priceVersion(input: VersionMoneyInput): PricedVersion {
           message: `${seqList(overLimit)} ${overLimit.length === 1 ? 'has a discount' : 'have discounts'} off the list price over the ${decimalText(limit)} % limit: an approver decides.`,
         }
       : { reason: 'DISCOUNT_LIMIT', known: true, broken: false, lines: [], message: `No discount is over the ${decimalText(limit)} % limit.` }
-  const rules = [marginRule, discountRule]
+  // owr-s4-ec (BLOCKS E28): a line priced 0 — a free piece or a replacement — goes through the approval, with a reason (the request's note).
+  const free = input.lines.filter((line) => !isPriced(line)).map((line) => line.seq)
+  const specialRule: RuleCheck | null =
+    free.length === 0 ? null : { reason: 'SPECIAL_ITEM', known: true, broken: true, lines: free, message: `${seqList(free)} ${free.length === 1 ? 'is' : 'are'} priced 0 (a free piece or a replacement): an approver decides.` }
+  const rules = specialRule === null ? [marginRule, discountRule] : [marginRule, discountRule, specialRule]
 
   return {
     basis,
@@ -492,7 +500,9 @@ export function approvalDetails(priced: PricedVersion, lines: readonly ApprovalL
       .map((rule) =>
         rule.reason === 'MARGIN_FLOOR'
           ? { reason: rule.reason, marginPct: priced.marginPct, marginFloorPct: priced.marginFloorPct, ...(priced.marginFloorRole ? { marginFloorRole: priced.marginFloorRole } : {}), lines: rule.lines.map((seq) => ({ seq, marginPct: bySeq.get(seq)?.marginPct ?? null })) }
-          : { reason: rule.reason, discountLimitPct: priced.discountLimitPct, lines: rule.lines.map((seq) => ({ seq, discountPct: bySeq.get(seq)?.discountPct ?? null })) },
+          : rule.reason === 'SPECIAL_ITEM'
+            ? { reason: rule.reason, lines: rule.lines.map((seq) => ({ seq })) }
+            : { reason: rule.reason, discountLimitPct: priced.discountLimitPct, lines: rule.lines.map((seq) => ({ seq, discountPct: bySeq.get(seq)?.discountPct ?? null })) },
       ),
     asked: {
       basis: priced.basis,
@@ -579,6 +589,8 @@ export interface IssueFacts {
     readonly certificates: readonly { readonly size: string; readonly reasons: readonly string[] }[]
     /** B-W2b-330 (SAL-181): a fee line has no cost sheet (its cost is 0): no cost issue. */
     readonly fee?: boolean
+    /** owr-s4-ec (BLOCKS E27): the product's standard cost stood in for the sheet (owr-s4-5): the line HAS its cost. */
+    readonly costStandard?: boolean
   }[]
   readonly rules: readonly RuleCheck[]
 }
@@ -592,10 +604,13 @@ export function quoteIssues(facts: IssueFacts): QuoteIssue[] {
   if (facts.lines.length === 0) add('NO_LINES', 'BLOCKS', 'lines', 'The quote has no lines yet: add a style and its size grid.')
   facts.lines.forEach((line, index) => {
     const at = `lines/${index}`
-    if (!line.priced) add('NOT_PRICED', 'BLOCKS', `${at}/unitPrice`, `Line ${line.seq} (${line.label}) has no price: every piece sells above 0.`, line.id)
+    // owr-s4-ec (BLOCKS E28): a WARNING — a free piece or a replacement goes through the approval (SPECIAL_ITEM), with a reason.
+    if (!line.priced) add('NOT_PRICED', 'WARNING', `${at}/unitPrice`, `Line ${line.seq} (${line.label}) is priced 0: a free piece or a replacement goes through the approval, with a reason.`, line.id)
     if (line.fee) return
-    if (line.costRevision === null) add('NO_COST_REVISION', 'BLOCKS', `${at}/styleRevisionId`, `Line ${line.seq} (${line.label}): the style has no revision to cost it from.`, line.id)
-    else if (line.costMissing.length > 0) add('COST_INCOMPLETE', 'BLOCKS', `${at}/cost`, `Line ${line.seq} (${line.label}): the cost is incomplete — ${line.costMissing.join('; ')}`, line.id)
+    // owr-s4-ec (BLOCKS E27): a standing-in standard is the line's cost; with no cost at all, a WARNING (the margin rule asks an approver).
+    if (line.costStandard === true) add('COST_ESTIMATE', 'INFO', `${at}/cost`, `Line ${line.seq} (${line.label}) is costed from the product's standard cost: an estimate until its cost sheet is complete.`, line.id)
+    else if (line.costRevision === null) add('NO_COST_REVISION', 'WARNING', `${at}/styleRevisionId`, `Line ${line.seq} (${line.label}): the style has no revision to cost it from. The margin is not known: an approver decides.`, line.id)
+    else if (line.costMissing.length > 0) add('COST_INCOMPLETE', 'WARNING', `${at}/cost`, `Line ${line.seq} (${line.label}): the cost is incomplete — ${line.costMissing.join('; ')} The margin is not known: an approver decides.`, line.id)
     else if (line.costRevision === 'DRAFT') add('COST_ESTIMATE', 'INFO', `${at}/styleRevisionId`, `Line ${line.seq} (${line.label}) is costed from a draft revision: an estimate until the style is released.`, line.id)
     for (const certificate of line.certificates) {
       if (certificate.reasons.length > 0) add('CERTIFICATE', 'WARNING', `${at}/sizes/${certificate.size}`, `Line ${line.seq} (${line.label}), size ${certificate.size}: not covered by a valid certificate — ${certificate.reasons.join('; ')}`, line.id, certificate.size)

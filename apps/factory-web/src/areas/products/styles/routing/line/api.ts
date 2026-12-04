@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../../../lib/api/client'
 import { routeStep, writeKey } from '../route/api'
 import type { StepOut } from '../builder/api'
@@ -37,7 +38,8 @@ export type LineRoute = z.infer<typeof lineRoute>
 export const lineRoutesAnswer = z.object({
   /** An OrderPrint FIRST exists: "Fixed at the print of the basket cards". */
   frozen: z.boolean(),
-  may: z.object({ pick: z.boolean(), exception: z.boolean() }),
+  // owr-s4-ec (BLOCKS E23): `anyway` — printed, and the reader prints and starts the work: a change passes with a reason; absent: an older answer.
+  may: z.object({ pick: z.boolean(), exception: z.boolean(), anyway: z.boolean().optional() }),
   lines: z.array(lineRoute),
 })
 export type LineRoutes = z.infer<typeof lineRoutesAnswer>
@@ -51,16 +53,16 @@ export function readLineRoutes(api: ApiClient, orderId: string, signal?: AbortSi
 }
 
 /** `PUT …/lines/:lineId/route { version?, routeId }` — sales picks a model route (null: back to the normal route). orders.manage. */
-export function pickLineRoute(api: ApiClient, orderId: string, line: Pick<LineRoute, 'lineId' | 'version'>, routeId: string | null): Promise<unknown> {
-  return api.request('PUT', `${linePath(orderId, line.lineId)}/route`, { body: { ...(line.version != null ? { version: line.version } : {}), routeId }, ...writeKey() })
+export function pickLineRoute(api: ApiClient, orderId: string, line: Pick<LineRoute, 'lineId' | 'version'>, routeId: string | null, override?: OverrideInput): Promise<unknown> {
+  return api.request('PUT', `${linePath(orderId, line.lineId)}/route`, { body: { ...(line.version != null ? { version: line.version } : {}), routeId, ...(override ? { override } : {}) }, ...writeKey() })
 }
 
 /** `PUT …/lines/:lineId/route-exception { version?, steps, reason }` — only the production manager (product.routing.manage). */
-export function putLineException(api: ApiClient, orderId: string, lineId: string, body: { version?: number; steps: readonly StepOut[]; reason: string }): Promise<unknown> {
+export function putLineException(api: ApiClient, orderId: string, lineId: string, body: { version?: number; steps: readonly StepOut[]; reason: string; override?: OverrideInput }): Promise<unknown> {
   return api.request('PUT', `${linePath(orderId, lineId)}/route-exception`, { body, ...writeKey() })
 }
 
-/** `DELETE …/lines/:lineId/route-exception?version=` — "Back to the normal route". */
-export function dropLineException(api: ApiClient, orderId: string, line: Pick<LineRoute, 'lineId' | 'version'>): Promise<unknown> {
-  return api.request('DELETE', `${linePath(orderId, line.lineId)}/route-exception`, { query: { version: line.version ?? undefined }, ...writeKey() })
+/** `DELETE …/lines/:lineId/route-exception?version=&overrideReason=` — "Back to the normal route" (after the print: with a reason). */
+export function dropLineException(api: ApiClient, orderId: string, line: Pick<LineRoute, 'lineId' | 'version'>, overrideReason?: string): Promise<unknown> {
+  return api.request('DELETE', `${linePath(orderId, line.lineId)}/route-exception`, { query: { version: line.version ?? undefined, ...(overrideReason ? { overrideReason } : {}) }, ...writeKey() })
 }

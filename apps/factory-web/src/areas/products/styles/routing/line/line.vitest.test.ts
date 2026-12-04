@@ -99,6 +99,14 @@ describe('who may do what on a line', () => {
     expect(answerOfLines(answer()).key).toBe('line.answer.open')
   })
 
+  it('owr-s4-ec (BLOCKS E23): frozen, and the person prints and starts the work (may.anyway): the changes they hold stay, each asks "Do it anyway…"', () => {
+    const anyway = answer({ frozen: true, may: { pick: true, exception: true, anyway: true } })
+    expect(anyway.lines.map((line) => lineMayOf(anyway, line))).toEqual(answer().lines.map((line) => lineMayOf(answer(), line)))
+    expect(answerOfLines(anyway).key).toBe('line.answer.frozenAnyway')
+    expect(say(answerOfLines(anyway).key)).toContain('print the changed papers again (Print again)')
+    for (const locale of LOCALES) for (const key of ['line.answer.frozenAnyway', 'line.anyway.ask', 'line.anyway.go']) expect(has(locale, key), `${locale} ${key}`).toBe(true)
+  })
+
   it('the pick shows the picked model, or the normal route; an exception starts from the route the line has now', () => {
     expect(answer().lines.map(pickValueOf)).toEqual(['', MODEL_ROUTE.id, '', ''])
     expect(pickValueOf({ pickedRouteId: 'gone', choices: [] })).toBe('')

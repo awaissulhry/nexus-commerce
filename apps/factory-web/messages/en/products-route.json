@@ -213,7 +213,6 @@
     "NAME_EMPTY": "A department needs a name.",
     "NAME_TAKEN": "This name is used by another department.",
     "FLOOR_FIXED": "This department has screens on the floor: its name stays and it cannot be closed.",
-    "FROZEN": "The basket cards of this order are printed: the route of a line is fixed now.",
     "PRINTED": "The basket cards of this order are printed: the route of a line is fixed now.",
     "NOT_DRAFT": "This revision is not a draft any more: its routes are frozen.",
     "CLOSED": "This department is closed: open it again before you change its name.",
@@ -257,7 +256,8 @@
     "info": "Which departments each line goes through, and where that route comes from: the product, a model, the customer, or only this order.",
     "answer": {
       "open": "Sales picks the model of a line. The route comes with it. Another route is an exception of the production manager.",
-      "frozen": "The pages and the cards are printed. From now on a team leader can change the route of a basket on the floor, with a reason. It shows here."
+      "frozen": "The pages and the cards are printed. From now on a team leader can change the route of a basket on the floor, with a reason. It shows here.",
+      "frozenAnyway": "The pages and the cards are printed. A team leader can change the route of a basket on the floor, with a reason. You can still change a line's route with a reason: then print the changed papers again (Print again)."
     },
     "source": {
       "REVISION": "From the product",
@@ -285,6 +285,10 @@
       "REDO": "work again",
       "CUSTOMER": "the customer asked",
       "OTHER": "other"
+    },
+    "anyway": {
+      "ask": "Printed already: say why you change it anyway.",
+      "go": "Change the route anyway"
     }
   }
 }

@@ -1,13 +1,16 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { LINE_ROUTE_REFUSALS, type LineRouteExceptionBody, type LineRoutesView, type LineRouteRefusal, type PickLineRouteBody } from '@nexus/factory-domain/product/routing/line-route-contracts'
+import { LINE_ROUTE_REFUSALS, ROUTE_AFTER_PRINT, ROUTE_AFTER_PRINT_WORDS, type LineRouteExceptionBody, type LineRoutesView, type LineRouteRefusal, type PickLineRouteBody } from '@nexus/factory-domain/product/routing/line-route-contracts'
 import { PRODUCT_ROUTING_MANAGE } from '@nexus/factory-domain/product/routing/permissions'
+import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { assertOrdersReader, assertSees, mayOn, officeContextOf, type OrderScope } from '../../sales/orders/access'
 import { routeStepViews, planRouteSteps } from '../routes/plan'
 import { smallAddresses } from '../images/small-pictures'
@@ -25,6 +28,10 @@ import { exceptionStepsOf, LINE_ROUTE_COLUMNS, lineRouteFacts, type LineRouteRow
  *                                                                          line's revision for any customer or the order's (NOT_A_MODEL)
  *   PUT    …/lines/:lineId/route-exception { version?, steps, reason }      product.routing.manage over the order's company
  *   DELETE …/lines/:lineId/route-exception?version=                          (sales: 403 ONLY_PRODUCTION_MANAGER in words)
+ *
+ * owr-s4-ec (BLOCKS E23): after the print each write passes with a reason (`override` { reason, codes: [ROUTE_AFTER_PRINT] }; the DELETE's
+ * `overrideReason`) for a person who prints and starts the work (production.print.start, else 403); then "Print again". Without one: 409
+ * `override/ROUTE_AFTER_PRINT` in words (the guard reads the same override: factory_override_allows).
  *
  * `version` is the line route row's (SalesOrderLineRoute); a line without a row sends none, a line with one sends it (a stale or a
  * missing one is a 409). Audit actions `order.line.routePicked` and `order.line.routeException` (camelCase: a command name and an
@@ -57,6 +64,7 @@ export async function readLineRoutes(caller: CommandCaller, orderId: string): Pr
   const { context, order } = await seenOrder(caller, orderId)
   const { view, pictures } = await caller.withClient(async (client) => {
     const frozen = await printedFirst(client, orderId)
+    const anyway = frozen && mayOn(context, PRODUCTION_PRINT_START, order)
     const facts = await lineRouteFacts(client, orderId)
     const styles = await client.style.findMany({ where: { id: { in: [...new Set(facts.map((entry) => entry.styleId))] } }, select: { id: true, code: true, name: true } })
     const byId = new Map(styles.map((style) => [style.id, style]))
@@ -65,7 +73,8 @@ export async function readLineRoutes(caller: CommandCaller, orderId: string): Pr
     const extras = await lineExtras(client, actorOf(context), order, facts)
     const view = {
       frozen,
-      may: { pick: !frozen && mayOn(context, ORDERS_MANAGE, order), exception: !frozen && mayOn(context, PRODUCT_ROUTING_MANAGE, order) },
+      // owr-s4-ec (BLOCKS E23): once printed, only who prints and starts the work (`anyway`) changes them, with a reason.
+      may: { pick: (!frozen || anyway) && mayOn(context, ORDERS_MANAGE, order), exception: (!frozen || anyway) && mayOn(context, PRODUCT_ROUTING_MANAGE, order), anyway },
       lines: facts.map((entry) => ({
         lineId: entry.lineId,
         seq: entry.seq,
@@ -99,13 +108,17 @@ export async function readLineRoutes(caller: CommandCaller, orderId: string): Pr
   }
 }
 
-/** The line of the order, its row (locked for the rest of the command) at the version sent; refused once the cards are printed. */
-async function lineFor(tx: CommandTx, order: OrderScope & { id: string }, lineId: string, version: number | undefined): Promise<{ line: { id: string; styleId: string; styleRevisionId: string | null }; row: LineRouteRow | null }> {
+/**
+ * The line of the order, its row (locked for the rest of the command) at the version sent; once the cards are printed refused, unless
+ * passed with a reason (owr-s4-ec E23: ROUTE_AFTER_PRINT).
+ */
+async function lineFor(tools: CommandTools, order: OrderScope & { id: string }, lineId: string, version: number | undefined, override: OverrideInput | null | undefined): Promise<{ line: { id: string; styleId: string; styleRevisionId: string | null }; row: LineRouteRow | null }> {
+  const { tx } = tools
   const line = isUuid(lineId) ? await tx.salesOrderLine.findUnique({ where: { id: lineId }, select: { id: true, orderId: true, kind: true, styleId: true, styleRevisionId: true } }) : null
   if (!line || line.orderId !== order.id || line.kind === 'FEE') throw new NotFoundError('Order line not found.')
   // The order's prints, then the row: a print and a route change wait for each other on the order.
   await tx.$queryRaw`SELECT "id" FROM "SalesOrder" WHERE "id" = ${order.id}::uuid FOR UPDATE`
-  if (await printedFirst(tx, order.id)) throw refused('FROZEN', 'conflict')
+  if (await printedFirst(tx, order.id)) await passChecks(tools, [{ code: ROUTE_AFTER_PRINT, words: ROUTE_AFTER_PRINT_WORDS.en, overridable: true }], override)
   // One row per line in the tenant (@@unique([tenantId, salesOrderLineId])); row-level security holds the tenant.
   const row = await tx.salesOrderLineRoute.findFirst({ where: { salesOrderLineId: lineId }, select: LINE_ROUTE_COLUMNS })
   if (row) {
@@ -131,12 +144,18 @@ async function writeRow(tools: CommandTools, order: OrderScope & { id: string },
 
 const officeActor = (tools: CommandTools): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 
+/** owr-s4-ec (BLOCKS E23): a change after the print is passed by a person who prints and starts the work (production.print.start). */
+function assertMayChangeAfterPrint(context: OfficeContext, order: OrderScope, override: OverrideInput | null | undefined): void {
+  if (override?.codes.includes(ROUTE_AFTER_PRINT) && !mayOn(context, PRODUCTION_PRINT_START, order)) throw new ForbiddenError('Changing a route after the print needs the right to print and start the work.')
+}
+
 /** order.line.routePicked: sales picks a model route for the line (null: back to the normal route). */
 export async function pickLineRoute(caller: CommandCaller, orderId: string, lineId: string, body: PickLineRouteBody, idempotencyKey?: string): Promise<LineRoutesView> {
-  const { order } = await seenOrder(caller, orderId, ORDERS_MANAGE)
+  const { context, order } = await seenOrder(caller, orderId, ORDERS_MANAGE)
+  assertMayChangeAfterPrint(context, order, body.override)
   await command(caller, { name: 'orders.pickLineRoute', idempotencyKey, input: { orderId, lineId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const { line, row } = await lineFor(tx, order, lineId, body.version)
+    const { line, row } = await lineFor(tools, order, lineId, body.version, body.override)
     if (body.routeId !== null) {
       const revisionId = line.styleRevisionId ?? (await tx.styleRevision.findFirst({ where: { styleId: line.styleId, status: 'RELEASED' }, select: { id: true } }))?.id ?? null
       const route = isUuid(body.routeId) ? await tx.styleRoute.findUnique({ where: { id: body.routeId }, select: { id: true, styleId: true, revisionId: true, kind: true, partyId: true } }) : null
@@ -159,9 +178,10 @@ function assertProductionManager(context: OfficeContext, order: OrderScope): voi
 export async function putLineException(caller: CommandCaller, orderId: string, lineId: string, body: LineRouteExceptionBody, idempotencyKey?: string): Promise<LineRoutesView> {
   const { context, order } = await seenOrder(caller, orderId)
   assertProductionManager(context, order)
+  assertMayChangeAfterPrint(context, order, body.override)
   await command(caller, { name: 'orders.setLineRouteException', idempotencyKey, input: { orderId, lineId, ...body } }, async (tools) => {
     const { tx, now } = tools
-    const { row } = await lineFor(tx, order, lineId, body.version)
+    const { row } = await lineFor(tools, order, lineId, body.version, body.override)
     const before = row ? exceptionStepsOf(row.exceptionSteps).map((step) => step.departmentId) : []
     const plan = await planRouteSteps(tx, { steps: body.steps, companyId: order.companyId, before, withOperation: false })
     const steps = plan.steps.map((step) => ({ departmentId: step.departmentId, minutes: step.minutes }))
@@ -173,12 +193,14 @@ export async function putLineException(caller: CommandCaller, orderId: string, l
 }
 
 /** order.line.routeException (taken back): "Back to the normal route". */
-export async function dropLineException(caller: CommandCaller, orderId: string, lineId: string, version: number | undefined, idempotencyKey?: string): Promise<LineRoutesView> {
+export async function dropLineException(caller: CommandCaller, orderId: string, lineId: string, version: number | undefined, idempotencyKey?: string, overrideReason?: string): Promise<LineRoutesView> {
   const { context, order } = await seenOrder(caller, orderId)
   assertProductionManager(context, order)
-  await command(caller, { name: 'orders.dropLineRouteException', idempotencyKey, input: { orderId, lineId, version, dropped: true } }, async (tools) => {
+  const override = overrideReason === undefined ? undefined : { reason: overrideReason, codes: [ROUTE_AFTER_PRINT] }
+  assertMayChangeAfterPrint(context, order, override)
+  await command(caller, { name: 'orders.dropLineRouteException', idempotencyKey, input: { orderId, lineId, version, dropped: true, ...(override ? { override } : {}) } }, async (tools) => {
     const { tx } = tools
-    const { row } = await lineFor(tx, order, lineId, version)
+    const { row } = await lineFor(tools, order, lineId, version, override)
     if (!row || !row.exceptionReason) {
       tools.audit({ action: 'order.line.routeException', recordType: 'SalesOrder', recordId: orderId, companyId: order.companyId, after: { lineId, steps: null, unchanged: true } })
       return { lineId }

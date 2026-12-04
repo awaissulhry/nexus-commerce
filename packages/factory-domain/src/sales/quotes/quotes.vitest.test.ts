@@ -191,15 +191,25 @@ describe("a version's money: net, VAT, gross, deposit, cost and margin (GAP-001,
     expect(priced.lines[0]).toMatchObject({ netAmount: 45000, vatAmount: 9900 })
   })
 
-  it('an incomplete cost: no margin, the floor rule unknown, never 0', () => {
+  it('an incomplete cost: no margin, the floor rule unknown, never 0 — owr-s4-ec (BLOCKS E27): not known, an approver decides', () => {
     const priced = net([line(10, '450', BLK, BLK_COST.amount), line(20, '440', RED, null)])
-    expect(priced).toMatchObject({ costComplete: false, costAmount: null, marginAmount: null, marginPct: null, marginFloorBreached: false })
-    expect(priced.rules[0]).toEqual({ reason: 'MARGIN_FLOOR', known: false, broken: false, lines: [], message: 'The margin is not known until every line has its cost.' })
+    expect(priced).toMatchObject({ costComplete: false, costAmount: null, marginAmount: null, marginPct: null, marginFloorBreached: false, approvalNeeded: true })
+    expect(priced.rules[0]).toEqual({ reason: 'MARGIN_FLOOR', known: false, broken: true, lines: [], message: 'The margin is not known until every line has its cost: an approver decides.' })
     expect(priced.lines[1]).toMatchObject({ costAmount: null, marginAmount: null, marginPct: null, belowFloor: false })
   })
 
   it('no lines: zeros, no deposit amount above 0, the margin not known', () => {
     expect(net([])).toMatchObject({ netAmount: 0, vatAmount: 0, grossAmount: 0, depositAmount: 0, costComplete: false, approvalNeeded: false, vat: [] })
+  })
+
+  it('owr-s4-ec (BLOCKS E28): a line priced 0 — a free piece or a replacement — breaks SPECIAL_ITEM (an approver decides); a priced quote has no such rule', () => {
+    const free = net([line(10, '450', BLK, BLK_COST.amount), line(20, '0', RED, RED_COST.amount)])
+    expect(free.approvalNeeded).toBe(true)
+    expect(free.rules.find((rule) => rule.reason === 'SPECIAL_ITEM')).toEqual({ reason: 'SPECIAL_ITEM', known: true, broken: true, lines: [20], message: 'Line 20 is priced 0 (a free piece or a replacement): an approver decides.' })
+    expect(brokenReasons(free.rules)).toContain('SPECIAL_ITEM')
+    const details = approvalDetails(free, [], 'f'.repeat(64))
+    expect(details.rules.find((rule) => rule.reason === 'SPECIAL_ITEM')).toEqual({ reason: 'SPECIAL_ITEM', lines: [{ seq: 20 }] })
+    expect(net([line(10, '450', BLK, BLK_COST.amount)]).rules.map((rule) => rule.reason)).toEqual(['MARGIN_FLOOR', 'DISCOUNT_LIMIT'])
   })
 })
 
@@ -229,20 +239,28 @@ describe('what stops a quote, in words', () => {
   it('nothing stops a complete quote', () => {
     expect(quoteIssues(facts())).toEqual([])
   })
-  it('an incomplete cost, an unpriced line, a blocked party and no lines stop the approval request', () => {
+  it('a blocked party and no lines stop the approval request; owr-s4-ec (BLOCKS E27, E28): an incomplete cost, no revision and a line priced 0 are WARNINGS', () => {
     const issues = quoteIssues(
       facts({
         party: { status: 'BLOCKED', legalName: 'Cliente Fittizio', taxMode: 'IT_B2B', viesValid: false, viesMessage: null },
         lines: [{ id: 'l1', seq: 10, label: 'SEED-JKT-01 Black', priced: false, costMissing: ['No standard price for SEED-LEA-100.'], costRevision: 'DRAFT', certificates: [] }],
       }),
     )
-    expect(submitBlockers(issues).map((issue) => [issue.code, issue.message])).toEqual([
-      ['PARTY_NOT_QUOTABLE', 'Cliente Fittizio is blocked: no quote goes to it until it is active again.'],
-      ['NOT_PRICED', 'Line 10 (SEED-JKT-01 Black) has no price: every piece sells above 0.'],
-      ['COST_INCOMPLETE', 'Line 10 (SEED-JKT-01 Black): the cost is incomplete — No standard price for SEED-LEA-100.'],
+    expect(submitBlockers(issues).map((issue) => [issue.code, issue.message])).toEqual([['PARTY_NOT_QUOTABLE', 'Cliente Fittizio is blocked: no quote goes to it until it is active again.']])
+    expect(issues.filter((issue) => issue.severity === 'WARNING').map((issue) => [issue.code, issue.message])).toEqual([
+      ['NOT_PRICED', 'Line 10 (SEED-JKT-01 Black) is priced 0: a free piece or a replacement goes through the approval, with a reason.'],
+      ['COST_INCOMPLETE', 'Line 10 (SEED-JKT-01 Black): the cost is incomplete — No standard price for SEED-LEA-100. The margin is not known: an approver decides.'],
     ])
     expect(quoteIssues(facts({ lines: [] })).map((issue) => issue.code)).toEqual(['NO_LINES'])
-    expect(quoteIssues(facts({ lines: [{ id: 'l1', seq: 10, label: 'X', priced: true, costMissing: [], costRevision: null, certificates: [] }] })).map((issue) => issue.code)).toEqual(['NO_COST_REVISION'])
+    const noRevision = quoteIssues(facts({ lines: [{ id: 'l1', seq: 10, label: 'X', priced: true, costMissing: [], costRevision: null, certificates: [] }] }))
+    expect(noRevision.map((issue) => [issue.code, issue.severity])).toEqual([['NO_COST_REVISION', 'WARNING']])
+    expect(submitBlockers(noRevision)).toEqual([])
+  })
+  it('owr-s4-ec (BLOCKS E27): a standing-in standard is the cost — no NO_COST_REVISION, no COST_INCOMPLETE, an estimate said', () => {
+    for (const costRevision of [null, 'RELEASED'] as const) {
+      const issues = quoteIssues(facts({ lines: [{ id: 'l1', seq: 10, label: 'X', priced: true, costMissing: ['No standard price for SEED-LEA-100.'], costRevision, costStandard: true, certificates: [] }] }))
+      expect(issues.map((issue) => [issue.code, issue.severity, issue.message])).toEqual([['COST_ESTIMATE', 'INFO', "Line 10 (X) is costed from the product's standard cost: an estimate until its cost sheet is complete."]])
+    }
   })
   it('certificate gaps, an unproven EU VAT number and an estimate are said, not blocking', () => {
     const issues = quoteIssues(

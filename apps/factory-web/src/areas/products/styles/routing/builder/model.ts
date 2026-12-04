@@ -325,7 +325,7 @@ export function stepRowsOf(state: BuilderState, looks: readonly DeptLook[]): Ste
 /**
  * The departments' (pd1, `refusal/<code>`: D/production/departments/rules.ts) and the routes' refusals. owb-pd8 (pd2, landed): the route
  * rules come as 400 with each code at `refusal/<code>` (TOO_FEW, LAST_NOT_PACKING, DEPARTMENT_CLOSED → the rule's words); a line's
- * FROZEN 409, ONLY_PRODUCTION_MANAGER 403, NOT_A_MODEL 400; NAME_TAKEN 409 means another thing by what was saved (a department, a route
+ * ONLY_PRODUCTION_MANAGER 403, NOT_A_MODEL 400 (owr-s4-ec E23: after the print a change asks "Do it anyway…", no FROZEN refusal); NAME_TAKEN 409 means another thing by what was saved (a department, a route
  * of the revision, an open ready-made route).
  */
 export const REFUSAL_CODES = [
@@ -334,7 +334,6 @@ export const REFUSAL_CODES = [
   'FLOOR_FIXED',
   'CLOSED',
   'CODE_TAKEN',
-  'FROZEN',
   'PRINTED',
   'NOT_DRAFT',
   'ONLY_PRODUCTION_MANAGER',

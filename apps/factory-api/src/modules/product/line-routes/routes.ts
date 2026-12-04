@@ -21,6 +21,6 @@ export default defineRoutes('product.line-routes', manifest, async (app) => {
   )
 
   app.delete('/sales/orders/:orderId/lines/:lineId/route-exception', { schema: dropLineExceptionContract }, async (request) =>
-    dropLineException(request, request.params.orderId, request.params.lineId, request.query.version, idempotencyKeyFrom(request)),
+    dropLineException(request, request.params.orderId, request.params.lineId, request.query.version, idempotencyKeyFrom(request), request.query.overrideReason),
   )
 })

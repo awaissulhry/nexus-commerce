@@ -1,11 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../../lib/api/client'
 import { fixedDepartments, type DepartmentAnswer } from '../../../../lib/department/model'
 import { keptDepartments, resetDepartments, wantDepartments } from '../../../../lib/department/use-departments'
 import { useDepartmentWords } from '../../../../lib/department/words'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { mayManage } from '../../styles/routing/builder/manage'
 import { lineBody, refusalOf, type BuilderState } from '../../styles/routing/builder/model'
@@ -15,6 +18,9 @@ import { answerOfLines, exceptionStartOf, lineMayOf, lineRowsOf, readProblemKeyO
 import { LineRoutesView, type LineRoutesViewModel } from '../../styles/routing/line/view/LineRoutesView'
 import { deptLooksOf, type Words } from '../../styles/routing/route/model'
 import { useOfficeReach } from '../../styles/routing/route/office'
+
+/** A write on a line, sent again with the override after "Do it anyway…" (owr-s4-ec E23). */
+type Write = (override?: OverrideInput) => Promise<unknown>
 
 /**
  * SLOT — owner: S4 (owb-pd6); filled by pd6 step 6.4 (the part "Route of each line": each line's steps as a DeptBar, where it comes from, the pick and the exception route).
@@ -61,6 +67,8 @@ function LineRoutesPart({ api, manage, companyId, orderId }: { api: ApiClient; m
   const [busyLine, setBusyLine] = useState<string | null>(null)
   const [actProblem, setActProblem] = useState<Words | null>(null)
   const [builder, setBuilder] = useState<{ readonly open: BuilderOpen; readonly line: LineRoute } | null>(null)
+  // owr-s4-ec (BLOCKS E23): a change after the print the server let pass with a reason — "Do it anyway…", then the act again.
+  const [anyway, setAnyway] = useState<{ readonly lineId: string; readonly warnings: readonly OverrideWarning[]; readonly run: Write; readonly done?: () => void } | null>(null)
 
   useEffect(() => {
     const control = new AbortController()
@@ -94,15 +102,22 @@ function LineRoutesPart({ api, manage, companyId, orderId }: { api: ApiClient; m
   const answer = read.status === 'ready' ? read.answer : null
   const lineOf = (lineId: string) => answer?.lines.find((line) => line.lineId === lineId) ?? null
 
-  /** One write on a line: its controls wait, the routes are read again after it, a refusal is said in words. */
-  const act = async (lineId: string, write: () => Promise<unknown>) => {
+  /**
+   * One write on a line: its controls wait, the routes are read again after it, a refusal is said in words; a refusal the person may
+   * pass with a reason (owr-s4-ec E23, after the print) opens "Do it anyway…", which sends the write again with the override.
+   */
+  const act = async (lineId: string, write: Write, override?: OverrideInput, done?: () => void) => {
     if (busyLine) return
     setBusyLine(lineId)
     setActProblem(null)
     try {
-      await write()
+      await write(override)
+      setAnyway(null)
+      done?.()
     } catch (error) {
-      setActProblem(refusalOf(error, 'line'))
+      const warnings = override ? null : overrideWarningsOf(error)
+      setAnyway(warnings ? { lineId, warnings, run: write, ...(done ? { done } : {}) } : null)
+      if (!warnings) setActProblem(refusalOf(error, 'line'))
     } finally {
       setBusyLine(null)
       again()
@@ -112,12 +127,12 @@ function LineRoutesPart({ api, manage, companyId, orderId }: { api: ApiClient; m
   const pick = (lineId: string, routeId: string | null) => {
     const line = lineOf(lineId)
     if (!line || !answer || !lineMayOf(answer, line).pick) return
-    void act(lineId, () => pickLineRoute(api, orderId, line, routeId))
+    void act(lineId, (override) => pickLineRoute(api, orderId, line, routeId, override))
   }
   const back = (lineId: string) => {
     const line = lineOf(lineId)
     if (!line || !answer || !lineMayOf(answer, line).back) return
-    void act(lineId, () => dropLineException(api, orderId, line))
+    void act(lineId, (override) => dropLineException(api, orderId, line, override?.reason))
   }
   const exception = (lineId: string) => {
     const line = lineOf(lineId)
@@ -127,12 +142,20 @@ function LineRoutesPart({ api, manage, companyId, orderId }: { api: ApiClient; m
   }
   const saveLine = async (state: BuilderState): Promise<Words | null> => {
     if (!builder) return { key: 'problem.unavailable' }
+    const lineId = builder.line.lineId
+    const body = lineBody(state, builder.line.version ?? null)
     try {
-      await putLineException(api, orderId, builder.line.lineId, lineBody(state, builder.line.version ?? null))
+      await putLineException(api, orderId, lineId, body)
       setBuilder(null)
       again()
       return null
     } catch (error) {
+      // owr-s4-ec (BLOCKS E23): printed already — "Do it anyway…" over the builder; it closes once the change is made.
+      const warnings = overrideWarningsOf(error)
+      if (warnings) {
+        setAnyway({ lineId, warnings, run: (override) => putLineException(api, orderId, lineId, { ...body, ...(override ? { override } : {}) }), done: () => setBuilder(null) })
+        return { key: 'line.anyway.ask' }
+      }
       // The line moved meanwhile (another person, the print): read again; the window says why.
       if ((error as { kind?: string } | null)?.kind === 'conflict') again()
       return refusalOf(error, 'line')
@@ -152,6 +175,12 @@ function LineRoutesPart({ api, manage, companyId, orderId }: { api: ApiClient; m
   return (
     <>
       <LineRoutesView model={model} actions={{ onPick: pick, onException: exception, onBack: back, onRetry: again }} />
+      <DoItAnywayWindow
+        open={anyway !== null}
+        onClose={() => setAnyway(null)}
+        warnings={anyway?.warnings ?? []}
+        act={{ words: t('line.anyway.go'), run: (override) => (anyway ? void act(anyway.lineId, anyway.run, override, anyway.done) : undefined), busy: busyLine !== null }}
+      />
       {builder && rows && (
         <RouteBuilderWindow
           api={api}

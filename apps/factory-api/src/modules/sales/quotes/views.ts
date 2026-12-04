@@ -16,7 +16,7 @@ import {
 } from '@nexus/factory-domain/sales/quotes/quotes'
 import { taxable, type VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
 import { gateRequestFor } from '../../compliance/certificates/gate'
-import { snapshotMissing } from './pricing'
+import { snapshotMissing, snapshotStandard } from './pricing'
 import { quoteRulesFor } from './rules'
 // B-W2b-330 (SAL-189): the floor of the version's maker.
 import { withPersonFloor } from '../price-waterfall/floors'
@@ -226,6 +226,8 @@ export async function readFacts(db: Reader, quote: QuoteRow, now: Date, options:
       label: labelOf(line),
       priced: isPriced(moneyLineOf(line)),
       costMissing: snapshotMissing(line.costSnapshot).map((entry) => entry.message),
+      // owr-s4-ec (BLOCKS E27): a standing-in standard is the line's cost (the snapshot keeps the sheet's missing inputs for the record).
+      costStandard: snapshotStandard(line.costSnapshot),
       costRevision: line.styleRevisionId ? ((revisions.get(line.styleRevisionId)?.status ?? null) as 'RELEASED' | 'DRAFT' | 'OBSOLETE' | null) : null,
       certificates: [...(certificates.get(line.id)?.entries() ?? [])].map(([size, answer]) => ({ size, reasons: answer.reasons })),
       // B-W2b-330 (SAL-181): a fee has no cost sheet.
@@ -385,7 +387,8 @@ export function forCaller<Answer extends { quote: QuoteDetail }>(answer: Answer,
   // B-CP-012 (the money wall, Owner O1: Sales never sees a margin % or "under the floor"): an approval rule is itself a money
   // flag — the margin floor one is the margin grain's, the discount and amount limits the price grain's: a caller without the
   // grain does not read that the rule breaks (it still reads that an approval is needed, and the requests' own words).
-  const hidden = new Set<string>([...(grains.has('margin') ? [] : ['MARGIN_FLOOR']), ...(grains.has('price') ? [] : ['DISCOUNT_LIMIT', 'AMOUNT_LIMIT'])])
+  // owr-s4-ec (BLOCKS E28): SPECIAL_ITEM names the lines priced 0 — a price — the price grain's too.
+  const hidden = new Set<string>([...(grains.has('margin') ? [] : ['MARGIN_FLOOR']), ...(grains.has('price') ? [] : ['DISCOUNT_LIMIT', 'AMOUNT_LIMIT', 'SPECIAL_ITEM'])])
   const shown = hidden.size === 0 ? answer : { ...answer, quote: { ...answer.quote, approval: { ...answer.quote.approval, rules: answer.quote.approval.rules.filter((rule) => !hidden.has(rule.reason)) } } as QuoteDetail }
   if (grains.has('cost')) return shown
   const { marginAmount: _version, ...current } = shown.quote.current
