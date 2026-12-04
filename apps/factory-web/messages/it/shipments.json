@@ -330,7 +330,17 @@
     "cancel": "Annulla spedizione",
     "openOrder": "Apri ordine {number}",
     "copyNumber": "Copia il numero",
-    "pack": "Documenti per l'autista (nuova scheda)"
+    "pack": "Documenti per l'autista (nuova scheda)",
+    "undoShipped": "Annulla la partenza…",
+    "undoDelivered": "Annulla la consegna…",
+    "undoReturned": "Annulla il reso…"
+  },
+  "undo": {
+    "go": {
+      "SHIPPED": "Annulla la partenza",
+      "DELIVERED": "Annulla la consegna",
+      "RETURNED": "Annulla il reso"
+    }
   },
   "tab": {
     "lines": "Righe e colli",
@@ -827,7 +837,9 @@
     "evidenceComplete": "Prove del trasporto segnate come complete.",
     "evidenceReopened": "Prove del trasporto riaperte.",
     "evidenceNeeded": "La spedizione ora richiede le prove del trasporto.",
-    "evidenceNotNeeded": "La spedizione non richiede prove del trasporto."
+    "evidenceNotNeeded": "La spedizione non richiede prove del trasporto.",
+    "shipUndone": "{number} è di nuovo imballata.",
+    "deliveryUndone": "{number} è di nuovo in viaggio."
   },
   "problem": {
     "read": {

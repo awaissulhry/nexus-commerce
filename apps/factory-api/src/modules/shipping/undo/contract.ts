@@ -16,6 +16,10 @@ export const undoShippedContract = defineContract({
   response: { 200: answer },
 })
 
+/** owr-b-69 (BLOCKS D44, D47): the undo doors before the press — offered to who holds the right, held with the act's own first stop. */
+const door = output({ offered: z.boolean(), held: z.string().nullable() })
+export const undoReadContract = defineContract({ params, response: { 200: output({ shipped: door, delivered: door }) } })
+
 export const undoDeliveredContract = defineContract({
   params,
   body: input({ version: z.number().int().min(1).optional(), override: overrideField().optional() }),

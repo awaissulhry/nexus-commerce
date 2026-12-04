@@ -107,7 +107,9 @@
     "arrived": "È arrivata al magazzino",
     "delivered": "Segna come consegnata",
     "planner": "Chi spedisce la imballa e la invia.",
-    "close": "Chiudi"
+    "close": "Chiudi",
+    "undoDelivered": "Annulla la consegna…",
+    "undoReturned": "Annulla il reso…"
   },
   "done": {
     "shipped": "{number} è partita.",

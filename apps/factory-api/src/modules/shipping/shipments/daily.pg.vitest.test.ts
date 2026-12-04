@@ -860,6 +860,19 @@ describe('owr-ov-dundo (BLOCKS D44, D47): undo shipped, undo delivered — with 
     }
   })
 
+  it('owr-b-69: the doors before the press say what the act says — offered only with the right, held with the act\'s own first stop', async () => {
+    const doors = (session: string) => ok(session, 'GET', `/shipping/shipments/${S.sb}/undo`)
+    expect((await row()).status).toBe('SHIPPED')
+    expect(await doors('warehouse')).toEqual({ shipped: { offered: false, held: null }, delivered: { offered: false, held: null } })
+    expect(await doors('undoer')).toEqual({ shipped: { offered: true, held: null }, delivered: { offered: false, held: null } })
+    await force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" - interval '2 days' WHERE id = $1`, [S.sb])
+    try {
+      expect((await doors('undoer')).shipped).toEqual({ offered: true, held: expect.stringMatching(/ left on \d{4}-\d{2}-\d{2}: it is taken back only on the day it left\.$/) })
+    } finally {
+      await force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" + interval '2 days' WHERE id = $1`, [S.sb])
+    }
+  })
+
   it('D44 in the database: SHIPPED back to PACKED only with SHIP_UNDO, never for a shipment made elsewhere', async () => {
     const sql = (codes: string) => `WITH pass AS (SELECT "factory_override_allow"(ARRAY[${codes}]::text[], 'made-up database case') AS ok) UPDATE "Shipment" SET status = 'PACKED', "shippedAt" = NULL, version = version + 1 FROM pass WHERE id = $1`
     await expect(admin(sql(`'POD_REPLACE'`), [S.sb])).rejects.toThrow(/cannot move from SHIPPED to PACKED/)
@@ -868,6 +881,8 @@ describe('owr-ov-dundo (BLOCKS D44, D47): undo shipped, undo delivered — with 
 
   it('D47: delivered by hand with its proof, undone with the reason — back to shipped, the proof cleared, a manual line "undone"', async () => {
     await ok('warehouse', 'POST', `/shipping/shipments/${S.sb}/own-transport/events`, { status: 'DELIVERED', reason: 'Made-up: signed by hand.' }, 201)
+    // owr-b-69: the door before the press — offered to who holds shipping.delivery.undo, nothing holds it
+    expect((await ok('undoer', 'GET', `/shipping/shipments/${S.sb}/undo`)).delivered).toEqual({ offered: true, held: null })
     expect((await row()).status).toBe('DELIVERED')
     await force(`UPDATE "Shipment" SET "podSignedBy" = 'M. Rossi', "podAt" = "deliveredAt" WHERE id = $1`, [S.sb])
     expect((await refused('warehouse', 'POST', undoDelivered(), {}, 403)).code).toBe('forbidden')
