@@ -603,7 +603,8 @@ describe('owr-s2-ov3: the Confirm asks "Address later" and the order’s own sto
       expect(asked.paths).toEqual(['check/ACCOUNT_ON_HOLD'])
       expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version })
     } finally {
-      await admin('DELETE FROM "PartyHold" WHERE id = $1', [hold])
+      // A hold is kept for ever (never deleted): released, so the tests after this one meet the customer without it.
+      await admin(`UPDATE "PartyHold" SET "releasedAt" = now(), "releasedById" = $2, "releaseWords" = 'Made-up: the test is over.' WHERE id = $1`, [hold, ADA])
     }
   })
 })
