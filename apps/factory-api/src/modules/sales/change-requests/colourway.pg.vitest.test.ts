@@ -19,8 +19,9 @@ import { urgencyWorld, type UrgencyWorld } from '../../production/testing/urgenc
  *            line closed short (a line a request names is never removed), the request ACCEPTED with the amendment; the same pieces
  *            at the same price ask no re-acceptance
  *   in work  B-SA-042 (P6', R1): while nothing of the line is cut, accepted as above and the old line's cells are proposed lowered
- *            in the same command (a WorkOrderChange); once something of it is cut, held in words ("Already cut in …"), nothing
- *            written — a cut piece never changes colour
+ *            in the same command (a WorkOrderChange); once something of it is cut — a cut piece never changes colour — owr-ov-b4
+ *            (BLOCKS B49; the override kit): Accept asks why ("Already cut in …", 409 `override/COLOUR_CUT`, nothing written), and
+ *            with a reason it is accepted: the cut pieces are extra pieces of the work order, with the outcome named
  *   wall     a Sales person limited to B does not reach A's request (404); B's order lines do not move
  *
  * Every name, address and number is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/change-requests`.
@@ -168,7 +169,7 @@ describe('B-PR-27a: a line in another colourway, asked from the portal and accep
     expect(await admin('SELECT status::text AS status FROM "WorkOrder" WHERE id = $1', [made.inWork.id])).toEqual([{ status: 'CANCELLED' }])
   })
 
-  it('B-SA-042: once something of the line is cut, a colour change is held in words (a cut piece never changes colour), nothing written', async () => {
+  it('B-SA-042, owr-ov-b4 (B49): once something of the line is cut, Accept asks why (nothing written); with a reason and the outcome of the cut pieces it is accepted', async () => {
     // Asked while nothing of the line is cut (the portal refuses a change of a line whose cutting started: B-W2b-183's rule) …
     const asked = await send(buyerA, 'POST', `/portal/sales-orders/${orders.cut.orderId}/change-requests`, { kind: 'CHANGE', colourways: [{ lineId: orders.cut.lineId, colourwayId: RED }] })
     expect(asked.status, JSON.stringify(asked.body)).toBe(201)
@@ -180,13 +181,24 @@ describe('B-PR-27a: a line in another colourway, asked from the portal and accep
       { sql: `UPDATE "WorkOrder" SET status = 'IN_PROGRESS', "releasedAt" = now(), "startedAt" = now() WHERE id = $1::uuid`, values: [made.cut.id] },
       { sql: `INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, 1)`, values: [newId(), world.ids.tenantId, world.w.siteId, made.cut.id, cutCell.id, `T-SA042-BN-${newId().slice(-6)}`] },
     ])
+    // owr-ov-b4 (B49): the cut no longer holds Accept in the preview; the cut garment is an extra piece whose outcome Accept asks.
     const record = await ok(sales, `/sales/change-requests/${requestId}`)
-    expect(record.preview.problems).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'request/COLOUR_CUT', message: expect.stringMatching(/^Already cut in .+: 1 pieces\. Suggest something else or refuse\.$/) })]))
-    const refused = await send(sales, 'POST', `/sales/change-requests/${requestId}/accept`, { version: 1 })
+    expect(record.preview.problems).toEqual([])
+    expect(record.preview.workOrders).toMatchObject({ needsOutcome: true })
+    const refused = await send(sales, 'POST', `/sales/change-requests/${requestId}/accept`, { version: 1, extraOutcome: 'LEFTOVER' })
     expect(refused.status).toBe(409)
-    expect(refused.body.error.issues[0].path).toBe('request/COLOUR_CUT')
+    expect(refused.body.error.issues).toEqual([{ path: 'override/COLOUR_CUT', message: expect.stringMatching(/^Already cut in .+: 1 pieces\. Suggest something else or refuse\.$/) }])
     expect(await linesOf(orders.cut.orderId)).toHaveLength(1)
     expect(await requestRow(requestId)).toMatchObject({ status: 'OPEN', version: 1, amendmentId: null })
     expect(await admin('SELECT id FROM "WorkOrderChange" WHERE "salesOrderId" = $1', [orders.cut.orderId])).toEqual([])
+    // "Accept anyway": the reason on the audit rows; the old line closed short, the new one in red; the cut garment kept as leftover.
+    const override = { reason: 'The customer takes the black one already cut as stock; the rest in red (made up).', codes: ['COLOUR_CUT'] }
+    const accepted = await send(sales, 'POST', `/sales/change-requests/${requestId}/accept`, { version: 1, extraOutcome: 'LEFTOVER', override })
+    expect(accepted.status, JSON.stringify(accepted.body)).toBe(200)
+    expect(await requestRow(requestId)).toMatchObject({ status: 'ACCEPTED' })
+    expect(await linesOf(orders.cut.orderId)).toHaveLength(2)
+    expect(accepted.body.workOrders).toMatchObject({ extraOutcome: 'LEFTOVER' })
+    const [audit] = await admin(`SELECT after FROM "AuditLog" WHERE action = 'orders.acceptChangeRequest' AND "recordId" = $1`, [requestId])
+    expect(audit!.after.overridden).toEqual(override)
   })
 })

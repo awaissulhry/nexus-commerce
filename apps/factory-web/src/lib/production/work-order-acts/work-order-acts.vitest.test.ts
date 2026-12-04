@@ -28,19 +28,20 @@ vi.mock('@nexus/ui/components', async (original) => {
 
 /**
  * F-OP-114 / F-OP-115 (10-order-page §5.2; review R-16) — the dialogs a work-order row's ⋯ opens on the order page, drawn from the
- * order record's design cases (made-up data). Cancel… with pieces cut says the API's own words and offers nothing to pick; Hold…
+ * order record's design cases (made-up data). Cancel… with pieces cut says the API's own words as a warning, asks the reason and
+ * offers nothing to pick (owr-ov-b4, B33: the press asks why — "Cancel anyway"); Hold…
  * and Release… are the lib's one copy.
  */
 const actsOf = (id: string): WorkOrderActsModel => (designScreen.cases.find((item) => item.id === id)!.model as { record: { workOrderActs: WorkOrderActsModel } }).record.workOrderActs
 const draw = (id: string, locale: 'en' | 'it' = 'en') => render(createElement(WorkOrderActsDialogs, { model: actsOf(id) }), locale)
 
 describe('F-OP-115: Cancel… from a work-order row (R-16)', () => {
-  it('pieces cut: the API’s words that name the way out, no outcome picker and no reason to type; Cancel held with the same words', () => {
+  it('pieces cut: the API’s words that name the way out as a warning, the reason to type, no outcome picker (owr-ov-b4, B33)', () => {
     const html = draw('wo-cancel-cut')
     const text = textOf(html)
     expect(text).toContain('8 pieces are cut: lower the work order to the cut instead')
     expect(html).not.toContain('<select')
-    expect(html).not.toContain('<textarea')
+    expect(html).toContain('<textarea')
     expect(text).toContain('Cancel work order')
     // What stays with it: the stock issued to it (until returned by hand).
     expect(text).toContain('Issued to it (it stays on it until returned by hand): DEMO-LEATHER-BLK 96.0 dm2')

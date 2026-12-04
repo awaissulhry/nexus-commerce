@@ -278,6 +278,13 @@ export interface BookedRefusal {
   readonly then: string
   /** A published version books one (it never changes): what to do instead. */
   readonly published: string
+  /**
+   * owr-ov-b4 (BLOCKS B26): the release KEEPS an operation that a slot of a published version books or a file ask names, as an extra
+   * operation of the work order (its row, its step's copy, the slot and the ask with it), instead of refusing until a cancel. A slot of
+   * the working plan still goes back to the tray first. The database lets it: the operation still copies a step of the work order's
+   * own revision, and the release's guard counts only the steps that are missing.
+   */
+  readonly keepHeld?: boolean
 }
 
 const OPERATION_COLUMNS = { id: true, seq: true, routingSeq: true, code: true, name: true, standardMinutes: true, scanRequired: true, workCentreId: true } as const
@@ -366,19 +373,28 @@ export async function syncDraftOperations(
   planned: readonly PlannedOperation[],
   actorId: string | null,
   refusal: BookedRefusal,
-): Promise<{ kept: number; removed: number; added: number }> {
+): Promise<{ kept: number; removed: number; added: number; held: number }> {
   const stored = await tx.workOrderOperation.findMany({ where: { workOrderId: workOrder.id }, select: OPERATION_COLUMNS, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
-  const left = [...stored]
+  const goes = [...stored]
   const pairs: { row: (typeof stored)[number]; op: PlannedOperation }[] = []
   const added: PlannedOperation[] = []
   for (const op of planned) {
-    const at = left.findIndex((row) => row.routingSeq === op.routingSeq)
+    const at = goes.findIndex((row) => row.routingSeq === op.routingSeq)
     if (at === -1) added.push(op)
-    else pairs.push({ row: left.splice(at, 1)[0]!, op })
+    else pairs.push({ row: goes.splice(at, 1)[0]!, op })
   }
+  // owr-ov-b4 (BLOCKS B26): the ones a published slot books or a file ask names stay, as extra operations.
+  const held = refusal.keepHeld ? await heldOperations(tx, goes) : new Set<string>()
+  const left = goes.filter((row) => !held.has(row.id))
   await refuseBooked(tx, workOrder, left, refusal)
   await refuseAsked(tx, workOrder, left, refusal) // B-OF-031
   if (left.length > 0) await tx.workOrderOperation.deleteMany({ where: { id: { in: left.map((row) => row.id) } } })
+  // A place is unique per work order: an extra one standing on a place the routing's steps take moves after them first.
+  const taken = new Set(planned.map((op) => op.seq))
+  let after = Math.max(0, ...stored.map((row) => row.seq), ...planned.map((op) => op.seq)) + 1
+  for (const row of goes.filter((entry) => held.has(entry.id) && taken.has(entry.seq))) {
+    await tx.workOrderOperation.update({ where: { id: row.id }, data: { seq: after++, version: { increment: 1 } }, select: { id: true } })
+  }
 
   const ownCentres = [...new Set(pairs.filter(({ row, op }) => row.workCentreId !== op.workCentreId).map(({ row }) => row.workCentreId))]
   const usable = new Map(
@@ -393,7 +409,7 @@ export async function syncDraftOperations(
     }))
     .filter(({ row, data }) => row.seq !== data.seq || row.code !== data.code || row.name !== data.name || !new Dec(row.standardMinutes.toString()).eq(data.standardMinutes) || row.scanRequired !== data.scanRequired || row.workCentreId !== data.workCentreId)
   // A place is unique per work order: an operation whose place changes goes through a free place first.
-  let free = Math.max(0, ...stored.map((row) => row.seq), ...planned.map((op) => op.seq)) + 1
+  let free = after
   for (const { row, data } of changed) {
     await tx.workOrderOperation.update({ where: { id: row.id }, data: { ...data, seq: row.seq === data.seq ? data.seq : free++, version: { increment: 1 } }, select: { id: true } })
   }
@@ -418,7 +434,16 @@ export async function syncDraftOperations(
       })),
     })
   }
-  return { kept: pairs.length, removed: left.length, added: added.length }
+  return { kept: pairs.length, removed: left.length, added: added.length, held: held.size }
+}
+
+/** owr-ov-b4 (BLOCKS B26): the operations a slot of a published version books or a file ask names (both keep them for good). */
+async function heldOperations(tx: CommandTx, operations: readonly { id: string }[]): Promise<Set<string>> {
+  if (operations.length === 0) return new Set()
+  const ids = operations.map((op) => op.id)
+  const slots = await tx.scheduleSlot.findMany({ where: { workOrderOperationId: { in: ids }, planKind: 'PUBLISHED' }, select: { workOrderOperationId: true } })
+  const asks = await tx.fileAsk.findMany({ where: { workOrderOperationId: { in: ids } }, select: { workOrderOperationId: true } })
+  return new Set([...slots, ...asks].flatMap((row) => (row.workOrderOperationId ? [row.workOrderOperationId] : [])))
 }
 
 /**

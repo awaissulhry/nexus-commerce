@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { MAX_ANSWER, ORDER_REQUEST_KINDS, REQUEST_STATUSES, VERDICT_CODES, CUTOFF_STATUSES, MAX_CUTOFF_DAYS } from '@nexus/factory-domain/sales/change-requests/rules'
 import { MAX_REASON, SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { MAX_SIZE_QUANTITY, SALES_LINE_KINDS } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -379,6 +379,8 @@ export const acceptContract = defineContract({
     reason: z.string().trim().min(1).max(MAX_REASON).optional(),
     /** B-SA-042 (R1): what happens to the pieces already cut beyond the new figures; required when Accept leaves some. */
     extraOutcome: z.enum(EXTRA_OUTCOMES).nullish(),
+    /** owr-ov-b4 (BLOCKS B49; the override kit): a colour already cut, accepted anyway — the reason (COLOUR_CUT). */
+    override: overrideField().optional(),
   }),
   response: {
     200: output({

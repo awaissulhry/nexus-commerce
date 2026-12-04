@@ -2,7 +2,13 @@ import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/e
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { WORKORDERS_MANAGE } from '@nexus/factory-domain/production/work-orders/permissions'
-import { splitParty, splitPlan, splitProblems, splitRefusal, type SplitAsk, type SplitCell, type SplitPlan } from '@nexus/factory-domain/production/work-orders/split'
+import { SPLIT_RELEASED, splitOpenWords, splitParty, splitPlan, splitProblems, splitRefusal, type SplitAsk, type SplitCell, type SplitPlan } from '@nexus/factory-domain/production/work-orders/split'
+// owr-ov-b4 (BLOCKS B35; the override kit): a RELEASED or IN_PROGRESS work order split with a reason, its cells lowered as "Lower to the order" does.
+import type { Issue } from '@nexus/factory-domain/core/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { passChecks } from '../../../platform/overrides/overrides'
+import { lowerToOrderInCommand, type LowerDone } from './lower'
+import { cutCellsOf } from './moves'
 import type { PlannedMaterial } from '@nexus/factory-domain/production/work-orders/spec'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
@@ -30,8 +36,10 @@ import { actorIdOf, blankToNull, changedEvent, numberPreview, officeWorkOrder, t
  *                                                    priority, rush flag and note; audited on both; workorder.created
  *                                                    (with splitFromId) and workorder.changed (cells, split).
  *
- * Only a DRAFT size grid is split (the WorkOrderSize guard freezes a work order's cells at its release); the order
- * lines' pieces stay the same, on two work orders. Stock reserved for the parent, its kit and its operations on the
+ * A DRAFT size grid is split; owr-ov-b4 (BLOCKS B35; the override kit) a RELEASED or IN_PROGRESS one too, with a reason
+ * (SPLIT_RELEASED): its cells go down through "Lower to the order" (./lower lowerToOrderInCommand: its cut-order lines, planned
+ * materials and reservations follow), never below what is already cut (400 in words, per cell), and the new one is a DRAFT. The
+ * order lines' pieces stay the same, on two work orders. Stock reserved for the parent, its kit and its operations on the
  * planning board stay with the parent; the new one is on no line until the planner allocates it.
  *
  * B-PR-01 (one customer per work order): the new one is its parent's customer's; a mixed draft made before the rule (no
@@ -46,6 +54,24 @@ export interface SplitInput {
   readonly priority?: number | undefined
   readonly rush?: boolean | undefined
   readonly note?: string | null | undefined
+  /** owr-ov-b4 (B35): the reason for a RELEASED or IN_PROGRESS parent. */
+  readonly override?: OverrideInput | undefined
+}
+
+/**
+ * owr-ov-b4 (BLOCKS B35): a RELEASED or IN_PROGRESS parent keeps at least what is already cut of each cell it gives pieces from (the
+ * database's floor, the same read as the cancel check); one problem per asked cell that would go below it (`body/cells/<i>/quantity`).
+ */
+async function belowCut(db: Parameters<typeof cutCellsOf>[0], tenantId: string, parent: Pick<Header, 'id' | 'status'>, cells: readonly CellRow[], asked: readonly SplitAsk[]): Promise<Issue[]> {
+  if (!splitOpenWords({ number: '', status: parent.status })) return []
+  const cut = new Map((await cutCellsOf(db, tenantId, parent.id)).map((cell) => [cell.cellId, cell.cut]))
+  const byId = new Map(cells.map((cell) => [cell.id, cell]))
+  return asked.flatMap((ask, index) => {
+    const cell = byId.get(ask.cellId)
+    const floor = cell ? (cut.get(cell.id) ?? 0) : 0
+    if (!cell || floor === 0 || cell.quantity - ask.quantity >= floor) return []
+    return [{ path: `body/cells/${index}/quantity`, message: `${cellLabel(cell)}: ${floor} piece(s) are already cut and stay on this work order; move at most ${cell.quantity - floor}.` }]
+  })
 }
 
 const splitCellOf = (cell: CellRow): SplitCell => ({ id: cell.id, label: cellLabel(cell), quantity: cell.quantity })
@@ -107,11 +133,13 @@ function sideView(parts: SpecParts, cells: readonly CellRow[], own: boolean) {
 
 /** POST …/split/preview: what the split would do now, or why not (refusal, problems); nothing is written. */
 export async function previewSplit(caller: CommandCaller, workOrderId: string, body: { readonly cells: readonly SplitAsk[] }) {
+  const context = officeContextOf(caller)
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_MANAGE)
   return caller.withClient(async (client) => {
     const basics = await readBasics(client, workOrder)
     const refusal = splitRefusal(workOrder)
     const problems = refusal ? [] : [...splitProblems(basics.cells.map(splitCellOf), body.cells), ...splitParty(workOrder, basics.cells, body.cells).problems] // B-PR-01
+    if (!refusal && problems.length === 0) problems.push(...(await belowCut(client, context.tenantId, workOrder, basics.cells, body.cells))) // owr-ov-b4 (B35)
     const answer = {
       workOrderId: workOrder.id,
       number: workOrder.number,
@@ -143,11 +171,15 @@ export async function splitWorkOrder(caller: CommandCaller, workOrderId: string,
       const parent: Header = (await readWorkOrder(tx, workOrder.id))!
       const again = splitRefusal(parent)
       if (again) throw new InvalidStateError(again)
+      // owr-ov-b4 (BLOCKS B35; the override kit): a RELEASED or IN_PROGRESS one asks why (409 `override/SPLIT_RELEASED`).
+      const openWords = splitOpenWords(parent)
+      if (openWords) await passChecks(tools, [{ code: SPLIT_RELEASED, words: openWords, overridable: true }], body.override)
       const style = await tx.style.findUniqueOrThrow({ where: { id: parent.styleId }, select: STYLE_COLUMNS })
       const cells = await readCells(tx, parent.id, style.sizes)
       // B-PR-01: the new work order's customer (its parent's, or the one customer a mixed draft gives away).
       const party = splitParty(parent, cells, body.cells)
       const problems = [...splitProblems(cells.map(splitCellOf), body.cells), ...party.problems]
+      if (problems.length === 0) problems.push(...(await belowCut(tx, context.tenantId, parent, cells, body.cells))) // owr-ov-b4 (B35)
       if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These sizes cannot be split off.', problems)
       const plan = splitPlan(cells.map(splitCellOf), body.cells)
       const byId = new Map(cells.map((cell) => [cell.id, cell]))
@@ -157,10 +189,18 @@ export async function splitWorkOrder(caller: CommandCaller, workOrderId: string,
         throw new InvalidStateError('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')
       }
 
-      // The parent: cells lowered or removed; its drafted materials go (planned per cell: the release writes them again).
-      for (const entry of plan.keep) await tx.workOrderSize.update({ where: { id: entry.cellId }, data: { quantity: entry.quantity, version: { increment: 1 } }, select: { id: true } })
-      if (plan.remove.length > 0) await tx.workOrderSize.deleteMany({ where: { id: { in: [...plan.remove] } } })
-      const materials = await clearDraftMaterials(tx, parent.id)
+      // The parent: cells lowered or removed; a draft's materials go (planned per cell: the release writes them again). owr-ov-b4 (B35):
+      // a RELEASED or IN_PROGRESS one goes down through "Lower to the order" (its cut-order lines, materials and reservations follow).
+      let materials = 0
+      let lowered: LowerDone | null = null
+      if (openWords) {
+        const asks = [...plan.keep.map((entry) => ({ workOrderSizeId: entry.cellId, quantity: entry.quantity })), ...plan.remove.map((cellId) => ({ workOrderSizeId: cellId, quantity: 0 }))]
+        lowered = await lowerToOrderInCommand(tools, context, parent.id, asks, body.override!.reason.trim())
+      } else {
+        for (const entry of plan.keep) await tx.workOrderSize.update({ where: { id: entry.cellId }, data: { quantity: entry.quantity, version: { increment: 1 } }, select: { id: true } })
+        if (plan.remove.length > 0) await tx.workOrderSize.deleteMany({ where: { id: { in: [...plan.remove] } } })
+        materials = await clearDraftMaterials(tx, parent.id)
+      }
 
       // The new work order: the parent's style, revision, site and kind, its own dates and urgency, split from it.
       const id = newId()
@@ -204,7 +244,7 @@ export async function splitWorkOrder(caller: CommandCaller, workOrderId: string,
         companyId: parent.companyId,
         siteId: parent.siteId,
         before: { cells: moved.map((entry) => ({ id: entry.fromCellId, quantity: entry.before })) },
-        after: { splitTo, cells: moved.map((entry) => ({ id: entry.fromCellId, quantity: entry.before - entry.moved })), pieces: { moved: plan.moved, kept: plan.kept }, draftSpecCleared: { materials } },
+        after: { splitTo, cells: moved.map((entry) => ({ id: entry.fromCellId, quantity: entry.before - entry.moved })), pieces: { moved: plan.moved, kept: plan.kept }, ...(lowered ? { lowered: { materials: lowered.materials, reservations: lowered.reservations, cutOrderLines: lowered.cutOrders.length } } : { draftSpecCleared: { materials } }) },
       })
       tools.audit({
         recordType: 'WorkOrder',

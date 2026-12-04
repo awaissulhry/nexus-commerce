@@ -235,8 +235,10 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
 
     // The frozen spec: the draft's planned materials (if any) replaced by the ones built now, and its stored operations
     // brought to the spec (B-W2a-F3): an operation whose routing step stays keeps its row, so the planning board's bars
-    // that book it stay; one whose step goes away is refused while a bar books it (./store syncDraftOperations). A
-    // repair (B-W2a-12, MES-019) keeps the steps stored on its draft as they are, and plans no material.
+    // that book it stay; one whose step goes away is refused while a bar of the working plan books it (./store
+    // syncDraftOperations). owr-ov-b4 (BLOCKS B26): one a published plan books or a file ask names stays, as an extra
+    // operation (no cancel forced). A repair (B-W2a-12, MES-019) keeps the steps stored on its draft as they are, and plans
+    // no material.
     const repair = current.kind === 'REPAIR'
     const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
     const materials = repair ? 0 : await clearDraftMaterials(tx, current.id)
@@ -246,8 +248,9 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
           doing: 'The release',
           then: 'release it',
           published: 'cancel this work order and make a new one',
+          keepHeld: true, // owr-ov-b4 (BLOCKS B26)
         })
-    const cleared = { operations: synced?.removed ?? 0, materials, ...(synced && synced.kept > 0 ? { kept: synced.kept } : {}) }
+    const cleared = { operations: synced?.removed ?? 0, materials, ...(synced && synced.kept > 0 ? { kept: synced.kept } : {}), ...(synced && synced.held > 0 ? { extra: synced.held } : {}) }
     if (!repair) await tx.workOrderMaterial.createMany({
       data: facts.spec.materials.map((material) => ({
         id: newId(),

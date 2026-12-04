@@ -39,13 +39,17 @@ export interface RowSave {
 }
 
 /** The dialog open from a row's ⋯: the work order it acts on, read afresh before anything is written. */
-/** owr-ov-b1: a release refused only by stops this person may pass (the override kit's 409): the dialog opens "Do it anyway…". */
+/**
+ * owr-ov-b1: a release refused only by stops this person may pass (the override kit's 409): the dialog opens "Do it anyway…".
+ * owr-ov-b4 (BLOCKS B33): a cancel too (its own reason kept for the second press).
+ */
 class AnywayAsked extends Error {
   constructor(
     readonly warnings: readonly OverrideWarning[],
     readonly materialReason: string | null,
+    readonly cancelReason: string | null = null,
   ) {
-    super('The release asks why it goes on anyway.')
+    super('The act asks why it goes on anyway.')
   }
 }
 
@@ -65,8 +69,11 @@ export interface ActsDialog {
   readonly holds?: Part<ProductionHolds>
   /** Release…: the release check (each condition in words), read again after a refusal. */
   readonly check?: Part<ReleaseCheck>
-  /** owr-ov-b1: Release… refused only by stops this person may pass — "Do it anyway…" over it (the material reason already given). */
-  readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly materialReason: string | null } | null
+  /**
+   * owr-ov-b1: Release… refused only by stops this person may pass — "Do it anyway…" over it (the material reason already given).
+   * owr-ov-b4 (B33): Cancel… with pieces cut — "Cancel anyway" over it (the cancel's reason already given).
+   */
+  readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly materialReason: string | null; readonly cancelReason?: string | null } | null
   // ---- end F-OP-114
   /** F-OP-115: Cancel…: what cancelling it would meet (its cut pieces refuse it in words; issued stock; at a workshop). */
   readonly cancelCheck?: Part<WorkOrderCancelCheck>
@@ -149,6 +156,8 @@ export interface WorkOrderActsActions {
   // ---- end F-OP-114
   // ---- F-OP-115 ----
   onCancelWorkOrder?: (reason: string) => void
+  /** owr-ov-b4 (BLOCKS B33): "Cancel anyway" with the kit's reason (the cancel's own reason kept). */
+  onCancelAnyway?: (override: OverrideInput) => void
   split?: SplitActions
   close?: CloseActions
   // ---- end F-OP-115
@@ -310,7 +319,7 @@ export function useWorkOrderActs(api: ApiClient, permissions: readonly string[],
         .catch((error: unknown) => {
           // owr-ov-b1: Release… refused only by stops this person may pass: "Do it anyway…" opens over it (nothing to read again).
           if (error instanceof AnywayAsked) {
-            setDialog((now) => (now && now.workOrderId === current.workOrderId ? { ...now, busy: false, problem: null, anyway: { warnings: error.warnings, materialReason: error.materialReason } } : now))
+            setDialog((now) => (now && now.workOrderId === current.workOrderId ? { ...now, busy: false, problem: null, anyway: { warnings: error.warnings, materialReason: error.materialReason, cancelReason: error.cancelReason } } : now))
             return
           }
           setDialog((now) => (now && now.workOrderId === current.workOrderId ? { ...now, busy: false, problem: problemOf(error) } : now))
@@ -339,6 +348,24 @@ export function useWorkOrderActs(api: ApiClient, permissions: readonly string[],
       { notice: { key: 'wo.notice.released', params: { number: dialog?.number ?? '' } }, floor: true },
       releaseProblemOf,
     )
+
+  /** F-OP-115 Cancel… — and, owr-ov-b4 (B33), "Cancel anyway" (the override kit's window) with the reason for the cut pieces. */
+  const cancelWrite = (reason: string, override: OverrideInput | null) => {
+    // A released or started one: the floor stops it (its tablets follow); a draft never reached the floor.
+    const floor = (dialog?.workOrder.value?.status ?? 'DRAFT') !== 'DRAFT'
+    dialogWrite(
+      async (workOrder) => {
+        try {
+          return await cancelWorkOrder(api, workOrder.id, workOrder.version, reason.trim(), override ?? undefined)
+        } catch (error) {
+          const warnings = overrideWarningsOf(error)
+          if (warnings) throw new AnywayAsked(warnings, null, reason)
+          throw error
+        }
+      },
+      { notice: { key: 'wo.notice.cancelled', params: { number: dialog?.number ?? '' } }, floor },
+    )
+  }
 
   // ---- F-OP-115: Split… and Close… · Reopen… — the production lane's own hooks, on the work order read afresh ----
   const current = useRef(dialog)
@@ -451,11 +478,9 @@ export function useWorkOrderActs(api: ApiClient, permissions: readonly string[],
     onCloseAnyway: () => setDialog((now) => (now && !now.busy ? { ...now, anyway: null } : now)),
     // ---- end F-OP-114
     // ---- F-OP-115 ----
-    onCancelWorkOrder: (reason) => {
-      // A released or started one: the floor stops it (its tablets follow); a draft never reached the floor.
-      const floor = (dialog?.workOrder.value?.status ?? 'DRAFT') !== 'DRAFT'
-      dialogWrite((workOrder) => cancelWorkOrder(api, workOrder.id, workOrder.version, reason.trim()), { notice: { key: 'wo.notice.cancelled', params: { number: dialog?.number ?? '' } }, floor })
-    },
+    onCancelWorkOrder: (reason) => cancelWrite(reason, null),
+    // owr-ov-b4 (BLOCKS B33; the override kit): "Cancel anyway" — the same cancel, with the reason for the cut pieces.
+    onCancelAnyway: (override) => cancelWrite(dialog?.anyway?.cancelReason ?? '', override),
     split: {
       ...split.actions,
       onClose: () => {
