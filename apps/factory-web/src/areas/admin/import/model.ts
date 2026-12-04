@@ -1,4 +1,5 @@
 import type { Loaded } from '../shared/model'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { FirstLoadModel } from './guided/model'
 import { reachOf, type BulkNotice, type Reach } from '../kit/bulk-model'
 import { IMPORT_MAX_BYTES, layoutSchema, type ImportJob, type Importer, type ImportRow, type Layout, type NumberFormat } from './api'
@@ -80,6 +81,26 @@ export const POLL_MS = 2000
 /** The rows an apply would write: new and changed. */
 export const applicable = (job: Pick<ImportJob, 'createCount' | 'updateCount'>) => job.createCount + job.updateCount
 
+/** owr-b-67 (BLOCKS.md A7): the planned rows with a warning — written only with "Import anyway…" (a reason). */
+export const warnedCount = (job: Pick<ImportJob, 'warningCount'>) => job.warningCount ?? 0
+
+/** The job carries an override already (a stopped apply asked with "Import anyway…"): its warned rows are written too. */
+export const overridden = (job: Pick<ImportJob, 'overrideCodes'>) => (job.overrideCodes?.length ?? 0) > 0
+
+/** What the plain Apply writes: new and changed rows, the warned ones only under an override the job keeps. */
+export const applyCount = (job: Pick<ImportJob, 'createCount' | 'updateCount' | 'warningCount' | 'overrideCodes'>) =>
+  applicable(job) - (overridden(job) ? 0 : warnedCount(job))
+
+/** "Import anyway…" is offered: a checked plan with warned rows, no override kept yet. */
+export const anywayOffered = (job: Pick<ImportJob, 'status' | 'plannedAt' | 'warningCount' | 'overrideCodes'>) => phaseOf(job) === 'planned' && warnedCount(job) > 0 && !overridden(job)
+
+/** The warnings "Import anyway…" passes: one per code, in the words of its first row (the window lists them). */
+export function anywayWarnings(rows: readonly ImportRow[]): OverrideWarning[] {
+  const byCode = new Map<string, OverrideWarning>()
+  for (const row of rows) for (const warning of row.warnings ?? []) if (warning.code && !byCode.has(warning.code)) byCode.set(warning.code, { code: warning.code, words: warning.message })
+  return [...byCode.values()]
+}
+
 /** May be cancelled (the API's machine: UPLOADED, PLANNED, APPLYING, FAILED). */
 export const mayCancel = (job: Pick<ImportJob, 'status'>) => job.status !== 'APPLIED' && job.status !== 'CANCELLED'
 
@@ -105,11 +126,12 @@ export interface ImportRights {
 }
 
 /** Why Apply is held (a message key of `admin-import`), or null when it may run. */
-export function applyHeld(job: Pick<ImportJob, 'status' | 'plannedAt' | 'createCount' | 'updateCount'>, can: Pick<ImportRights, 'apply'>, busy = false): string | null {
+export function applyHeld(job: Pick<ImportJob, 'status' | 'plannedAt' | 'createCount' | 'updateCount' | 'warningCount' | 'overrideCodes'>, can: Pick<ImportRights, 'apply'>, busy = false): string | null {
   const phase = phaseOf(job)
   if (phase !== 'planned' && phase !== 'applyFailed') return 'imp.held.notPlanned'
   if (!can.apply) return 'imp.held.noApplyRight'
   if (applicable(job) === 0) return 'imp.held.nothing'
+  if (phase === 'planned' && applyCount(job) === 0) return 'imp.held.needsReason'
   if (busy) return 'imp.held.busy'
   return null
 }
@@ -217,6 +239,10 @@ export interface WizardModel {
   changes: Loaded<ImportRow>
   /** The result's rows skipped as changed since the dry run. */
   skipped: Loaded<ImportRow>
+  /** owr-b-67 (A7): the check's rows with a warning (first page); absent: none read. */
+  warned?: Loaded<ImportRow>
+  /** owr-b-67: "Import anyway…" is open with these warnings; absent or null: closed. */
+  anyway?: readonly OverrideWarning[] | null
   busy: boolean
   problem: string | null
   /** The cancel confirm is open. */

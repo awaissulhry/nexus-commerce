@@ -43,7 +43,7 @@ export const collectionRefusalPath = (code: CollectionRefusalCode): string => `r
 export const COLLECTION_WORDS: Readonly<Record<CollectionRefusalCode, string>> = Object.freeze({
   NOT_COLLECTED: "The customer's own carrier does not collect these goods (they travel with a carrier or our van): set the transport to the customer collecting first.",
   NOT_PACKED: 'Who collected is recorded once the goods are packed and wait at the dock.',
-  LEFT: 'The goods left: who collected, the plate and the signed DDT no longer change.',
+  LEFT: 'The goods left: who collected, the plate and the signed DDT no longer change once recorded; only a part still missing is added.',
   CANCELLED: 'The shipment is cancelled.',
   INCOMPLETE: "The customer's carrier collects these goods: record who collected, the vehicle's plate and the DDT signed by the driver before they leave.",
 })
@@ -89,10 +89,40 @@ export function missingParts(facts: Pick<CollectionFacts, 'collectedByName' | 'v
   return COLLECTION_PARTS.filter((part) => (part === 'NAME' ? facts.collectedByName === null : part === 'PLATE' ? facts.vehiclePlate === null : facts.signatureFileId === null))
 }
 
-/** Why the collection cannot be recorded now (null: it can). */
-export function recordRefusal(facts: Pick<CollectionFacts, 'status' | 'transportBy'>): { code: CollectionRefusalCode; message: string } | null {
+/** The parts a record asks (undefined: left as it is; null: cleared), as they would be kept (collectorOf, plateOf). */
+export interface CollectionAsk {
+  readonly collectedByName?: string | null | undefined
+  readonly vehiclePlate?: string | null | undefined
+  readonly signatureFileId?: string | null | undefined
+}
+
+/**
+ * owr-ov-d (BLOCKS D43, second half): "the signature follows" — after the goods left, a record that only fills a part still missing
+ * (each part asked is either the one kept already or fills an empty one, and at least one is filled). No override: it completes
+ * the record (the …_owr_ov_d_overrides_guards shipment guard lets a missing part be set once after leaving, never changed).
+ */
+export function fillsOnly(facts: Pick<CollectionFacts, 'collectedByName' | 'vehiclePlate' | 'signatureFileId'>, asked: CollectionAsk): boolean {
+  const parts: [string | null | undefined, string | null][] = [
+    [asked.collectedByName, facts.collectedByName],
+    [asked.vehiclePlate, facts.vehiclePlate],
+    [asked.signatureFileId, facts.signatureFileId],
+  ]
+  const touched = parts.filter(([value]) => value !== undefined)
+  return touched.some(([value, kept]) => value !== null && kept === null) && touched.every(([value, kept]) => value === kept || (value !== null && kept === null))
+}
+
+/**
+ * Why the collection cannot be recorded now (null: it can). After the goods left (owr-ov-d, BLOCKS D43 second half): a customer's
+ * collection with a part still missing may have it filled — `asked`: the record asked (only fills, fillsOnly); none: the record
+ * as a door (a part is missing).
+ */
+export function recordRefusal(facts: Pick<CollectionFacts, 'status' | 'transportBy'> & Partial<Pick<CollectionFacts, 'collectedByName' | 'vehiclePlate' | 'signatureFileId'>>, asked?: CollectionAsk): { code: CollectionRefusalCode; message: string } | null {
   if (facts.status === 'CANCELLED') return { code: 'CANCELLED', message: COLLECTION_WORDS.CANCELLED }
-  if (facts.status === 'SHIPPED' || facts.status === 'DELIVERED' || facts.status === 'RETURNED') return { code: 'LEFT', message: COLLECTION_WORDS.LEFT }
+  if (facts.status === 'SHIPPED' || facts.status === 'DELIVERED' || facts.status === 'RETURNED') {
+    const kept = { collectedByName: facts.collectedByName ?? null, vehiclePlate: facts.vehiclePlate ?? null, signatureFileId: facts.signatureFileId ?? null }
+    const fills = facts.transportBy === 'RECIPIENT' && (asked === undefined ? missingParts(kept).length > 0 : fillsOnly(kept, asked))
+    return fills ? null : { code: 'LEFT', message: COLLECTION_WORDS.LEFT }
+  }
   if (facts.transportBy !== 'RECIPIENT') return { code: 'NOT_COLLECTED', message: COLLECTION_WORDS.NOT_COLLECTED }
   if (facts.status !== 'PACKED') return { code: 'NOT_PACKED', message: COLLECTION_WORDS.NOT_PACKED }
   return null

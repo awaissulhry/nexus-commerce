@@ -85,9 +85,11 @@ export function changedCellsOf(change: Pick<WorkOrderChange, 'cells'>, workOrder
 }
 
 /** How Apply carries the change out on the work order as it is now (the command's own route), or why it cannot now. */
-export function routeOf(change: Pick<WorkOrderChange, 'kind' | 'workOrder' | 'cells'>, workOrder: Pick<WorkOrder, 'status' | 'kind' | 'cells'> | null): ReturnType<typeof applyRouteOf> {
+export function routeOf(change: Pick<WorkOrderChange, 'kind' | 'workOrder' | 'cells'>, workOrder: Pick<WorkOrder, 'status' | 'kind' | 'cells' | 'hold'> | null): ReturnType<typeof applyRouteOf> {
   const everyCell = change.kind === 'LOWER_TO_ORDER' && workOrder !== null && takesEveryCell(change.cells, workOrder.cells.map((cell) => cell.id))
-  return applyRouteOf({ kind: change.kind, workOrderId: change.workOrder?.id ?? null }, workOrder ?? (change.workOrder ? { status: change.workOrder.status, kind: '' } : null), everyCell)
+  // owr-ov-bmig (BLOCKS B41, a bug): a held work order takes the change as the status it was held from (the hold stays).
+  const read = workOrder ? { status: workOrder.status, kind: workOrder.kind, heldFromStatus: workOrder.hold?.fromStatus ?? null } : null
+  return applyRouteOf({ kind: change.kind, workOrderId: change.workOrder?.id ?? null }, read ?? (change.workOrder ? { status: change.workOrder.status, kind: '' } : null), everyCell)
 }
 
 /** The Apply button's words for a route (a `workOrderChange.apply.` key). */

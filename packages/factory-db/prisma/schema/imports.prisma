@@ -42,6 +42,14 @@ model ImportJob {
   updateCount        Int          @default(0)
   unchangedCount     Int          @default(0)
   errorCount         Int          @default(0)
+  /// owr-b-67 (BLOCKS.md A7): planned rows (CREATE, UPDATE) that carry a warning (ImportRow.warnings): written only with the
+  /// job's override ("Import anyway…"), else skipped (needs_override).
+  warningCount       Int          @default(0)
+  /// owr-b-67: the override the person gave when asking to apply ("Import anyway…"): the warning codes it passes and the reason
+  /// (3–500 characters, checked by the API with the override kit). Kept on the job, so a retry or "Apply again" keeps it. Empty:
+  /// none given (the warned rows are skipped).
+  overrideCodes      String[]     @default([])
+  overrideReason     String?
   /// What the apply did: rows written, and planned rows it skipped (changed since the dry run, or already done).
   appliedCount       Int          @default(0)
   skippedCount       Int          @default(0)
@@ -77,29 +85,34 @@ model ImportJob {
 /// One data row of an import's sheet as the dry run planned it, and what the apply did with it. Written once by the
 /// dry run; the apply only fills outcome, note, recordId (of a created record) and appliedAt.
 model ImportRow {
-  id        String            @id @db.Uuid
-  tenantId  String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
-  jobId     String            @db.Uuid
+  id           String            @id @db.Uuid
+  tenantId     String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  jobId        String            @db.Uuid
   /// The row number as the spreadsheet shows it (the header is row 1).
-  rowNumber Int
-  action    ImportRowAction
+  rowNumber    Int
+  action       ImportRowAction
   /// The key columns' values as a JSON array (`["A-12"]`): how the row found its record. Never money.
-  key       String?
+  key          String?
   /// The record it updates (UPDATE, UNCHANGED), or the one it created (after the apply).
-  recordId  String?           @db.Uuid
-  /// ERROR: every problem of the row, [{ column?, message }] (never a cell value).
-  errors    Json?
+  recordId     String?           @db.Uuid
+  /// ERROR: every problem of the row, [{ column?, message, code?, overridable? }] (never a cell value).
+  errors       Json?
+  /// owr-b-67 (BLOCKS.md A7): a planned row's warnings, [{ column?, message, code, overridable: true }]: the apply writes the row
+  /// only when the job's override names every code; null: none.
+  warnings     Json?
+  /// owr-b-67: the codes of `warnings` (the review's "need a reason" list and the apply's override check read these); empty: none.
+  warningCodes String[]          @default([])
   /// UPDATE: the record's current values of the columns that change. Money values marked with their grain.
-  before    Json?
+  before       Json?
   /// CREATE: every given value; UPDATE: the new values of the columns that change. Money values marked with their grain.
-  after     Json?
+  after        Json?
   /// Set by the apply: APPLIED, or SKIPPED (see note).
-  outcome   ImportRowOutcome?
-  /// Why a planned row was skipped: changed_since_dry_run, already_done.
-  note      String?
-  appliedAt DateTime?         @db.Timestamptz(3)
-  createdAt DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+  outcome      ImportRowOutcome?
+  /// Why a planned row was skipped: changed_since_dry_run, already_done, needs_override (owr-b-67: a warning not overridden).
+  note         String?
+  appliedAt    DateTime?         @db.Timestamptz(3)
+  createdAt    DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
 
   job ImportJob @relation(fields: [tenantId, jobId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 

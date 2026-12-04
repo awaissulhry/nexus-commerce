@@ -16,6 +16,13 @@ import { useRecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { CustomerOverrideSlot } from '../../../../_shared/customer-override/slot'
 
 /** Why a swatch's step is held, in our words (the right first, then the API's code). */
+/** owr-s4-ov7a (BLOCKS A53): the next round of a round not rejected, for a person who asks rounds and decides them (not a cancelled one). */
+export const nextAnyway = (view: ApprovalView, can: { readonly manage: boolean; readonly decide: boolean }): boolean =>
+  can.manage && can.decide && view.round.stage !== 'CANCELLED' && view.actions.nextRound.needs === null && view.actions.nextRound.refusal?.code === 'NOT_REJECTED'
+
+/** owr-s4-ov7a (BLOCKS A53): a swatch not sent whose only stop is that — decided with it sent in one step. */
+export const sentAnyway = (swatch: SwatchView): boolean => swatch.actions.decide.needs === null && swatch.actions.decide.refusal?.code === 'SWATCH_NOT_SENT'
+
 export function swatchHeld(swatch: SwatchView, step: 'send' | 'decide', offline: boolean): Phrase | null {
   const state = swatch.actions[step]
   if (!state.allowed) return state.needs ? needsPhrase(state.needs) : refusalPhrase(state.refusal?.code)
@@ -151,6 +158,12 @@ function Ready({
                   <Repeat size={14} aria-hidden /> {t('approval.nextRound')}
                 </Button>
               )}
+              {/* owr-s4-ov7a (BLOCKS A53): a round not rejected — "Make the next round anyway…"; the kit's window asks why on sending. */}
+              {nextAnyway(view, model.can) && (
+                <Button size="sm" variant="quiet" heldReason={offline ? t('held.offline') : null} onClick={() => actions?.onDialog?.({ kind: 'nextRound', dueDate: '', instructions: '', busy: false, notice: null })}>
+                  <Repeat size={14} aria-hidden /> {t('approval.nextRoundAnyway')}
+                </Button>
+              )}
               {decision && decision.decision !== 'APPROVED' && (
                 <Button size="sm" heldReason={changeHeld} onClick={() => actions?.onDialog?.({ kind: 'change', title: '', reason: decision.comments ?? '', busy: false, notice: null })}>
                   <FilePlus2 size={14} aria-hidden /> {t('approval.raiseChange')}
@@ -246,6 +259,12 @@ function Ready({
                     {!swatch.sentAt && (
                       <Button size="sm" variant="quiet" heldReason={sendHeld} onClick={() => actions?.onSwatchSend?.(swatch)}>
                         {t('approval.markSent')}
+                      </Button>
+                    )}
+                    {/* owr-s4-ov7a (BLOCKS A53): shown in person — "Sent and decided…" (the decision, then the kit's window asks why). */}
+                    {sentAnyway(swatch) && (
+                      <Button size="sm" variant="quiet" heldReason={offline ? t('held.offline') : null} onClick={() => actions?.onSwatchDecide?.(swatch)}>
+                        {t('approval.sentDecided')}
                       </Button>
                     )}
                     {swatch.sentAt && !swatch.decision && (

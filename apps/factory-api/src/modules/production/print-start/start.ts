@@ -5,6 +5,7 @@ import { MAX_BLOCK_SIZE } from '@nexus/factory-domain/numbering/blocks'
 import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
 // owr-ov-b1 (BLOCKS B13, B14, B16; the override kit): the release's passable stops, named with one reason.
 import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { passChecks } from '../../../platform/overrides/overrides' // owr-ov-bmig (B4)
 import { RELEASE_OVERRIDE_WORDS } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { shareBasketsAtPrint } from '@nexus/factory-domain/production/order-teams/at-print'
 import { MATERIAL_REASON_WORDS, PRINT_REFUSED_WORDS, printProblems, type WorkOrderChecks } from '@nexus/factory-domain/production/print-start/checks'
@@ -93,7 +94,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
 
         // 3. + 4. The missing DRAFTs, as "Make work orders…" makes them, and today's release checks of every DRAFT — the ONE rule the
         // preview reads too (owr-s3-27: printChecksInCommand).
-        const { drafts, checks } = await printChecksInCommand(tools, context, current, lines)
+        const { drafts, checks } = await printChecksInCommand(tools, context, current, lines, body.override ?? null)
         const answer = printProblems(checks, [], releaseRightsOf(context, current.companyId))
         const issuesOf = (problems: typeof answer.problems): Issue[] => problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.workOrderNumber ? `${problem.workOrderNumber}: ${problem.words}` : problem.words }))
         if (answer.refused) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, issuesOf(answer.problems))
@@ -176,12 +177,23 @@ export async function printChecksInCommand(
   context: Parameters<typeof createWorkOrderInCommand>[1],
   current: Parameters<typeof draftGroupsOf>[1],
   lines: Awaited<ReturnType<typeof goodsLinesOf>>,
+  /** owr-ov-bmig (B4): the press's override (null: none); undefined — the preview's rolled-back dry run. */
+  override?: OverrideInput | null,
 ): Promise<{ drafts: PrintDraft[]; checks: WorkOrderChecks[] }> {
   const { tx } = tools
   const before = new Set((await workOrdersOf(tx, lines.map((line) => line.id))).map((workOrder) => workOrder.id))
   const groups = await draftGroupsOf(tx, current, lines)
   const unsited = groups.find((group) => group.siteId === null)
   if (unsited) refusedPrint('SITE', `Choose the site in Make work orders… first: the lines of ${unsited.styleCode} name no site and the company has several plants.`)
+  // owr-ov-bmig (BLOCKS B4): a made-to-measure unit with no measurement profile is made all the same with a reason (MEASUREMENTS: its
+  // measures in the order's files); the cell guard reads the code, so the press passes it before the draft is written. The preview's
+  // dry run (rolled back) sets it too, so its release checks list the warning the press then asks a reason for.
+  const bare = await tx.salesOrderLine.findMany({ where: { id: { in: groups.flatMap((group) => group.lines.map((line) => line.salesOrderLineId)) }, kind: 'MADE_TO_MEASURE', measurementProfileId: null }, select: { seq: true }, orderBy: { seq: 'asc' } })
+  if (bare.length > 0) {
+    const words = `Line ${bare.map((line) => line.seq).join(', ')}: a made-to-measure unit with no measurement profile is made with its measures in the order's files.`
+    if (override === undefined) await tx.$queryRaw`SELECT "factory_override_allow"(ARRAY['MEASUREMENTS']::text[], 'the print preview (rolled back)') AS ok`
+    else await passChecks(tools, [{ code: 'MEASUREMENTS', words, overridable: true }], override)
+  }
   for (const group of groups) {
     await createWorkOrderInCommand(
       tools,

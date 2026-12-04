@@ -14,5 +14,12 @@ export function waitsForMockup(line: Pick<OrderLine, 'mockup' | 'pictures' | 'pi
 
 export const waitingLinesOf = <L extends Pick<OrderLine, 'kind' | 'mockup' | 'pictures' | 'picture'>>(lines: readonly L[]): L[] => lines.filter((line) => line.kind !== 'FEE' && waitsForMockup(line))
 
+/** owr-s1-p4: a line of Files › Waiting for files — what it waits for (a Draft / Sent order knows "sizes come later" too). */
+export interface WaitingLine {
+  readonly line: OrderLine
+  readonly noMockup: boolean
+  readonly sizesLater: boolean
+}
+
 /** P/rec.js waitingOf: the row "N lines still wait for a mockup or the sizes" — not once the order left the factory or ended. */
 export const linesWaitRowShown = (life: OrderLife): boolean => life !== 'shipped' && life !== 'delivered' && life !== 'gone'

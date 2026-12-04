@@ -27,7 +27,9 @@
     "fix": "Some answers need a look",
     "fixBody": "We took you to the first one. Each field says what to change.",
     "photosBusy": "A photo is still on its way",
-    "photosBusyBody": "Wait until it shows as sent, then send the form."
+    "photosBusyBody": "Wait until it shows as sent, then send the form.",
+    "unusual": "Some measures look unusual",
+    "unusualBody": "Check them: a measure may be typed wrong. If they are right, save them anyway — {sender} checks every measure before making the garment."
   },
   "draft": {
     "restored": "We kept your answers from {day}, {time}",
@@ -48,7 +50,8 @@
   },
   "send": {
     "busy": "Sending…",
-    "button": "Send measurements"
+    "button": "Send measurements",
+    "anyway": "Save anyway"
   },
   "step": {
     "count": "Step {at} of {of}",

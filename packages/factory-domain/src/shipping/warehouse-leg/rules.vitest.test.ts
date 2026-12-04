@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEG_REFUSALS, LEG_WORDS, labelFileFits, leavingWarnings, legMayOf, legProblems, legStateOf, warehouseShipTo, type LabelFileFacts, type LegFacts } from './rules'
+import { deliveredAtWarehouseCheck, LEG_REFUSALS, LEG_WORDS, labelFileFits, leavingWarnings, legMayOf, legProblems, legStateOf, warehouseShipTo, type LabelFileFacts, type LegFacts } from './rules'
 
 // Made-up facts: ids, names and addresses are invented for the test.
 const SHIPMENT = 'shipment-1'
@@ -103,5 +103,11 @@ describe('every refusal has words in English and Italian', () => {
       expect(LEG_WORDS[code].en.trim(), code).not.toBe('')
       expect(LEG_WORDS[code].it.trim(), code).not.toBe('')
     }
+  })
+})
+
+describe('owr-ov-d (BLOCKS D48): delivered at our warehouse before Send on', () => {
+  it('is a warning with its code (the customer collects there)', () => {
+    expect(deliveredAtWarehouseCheck()).toMatchObject({ code: 'DELIVERED_AT_OUR_WAREHOUSE', overridable: true })
   })
 })

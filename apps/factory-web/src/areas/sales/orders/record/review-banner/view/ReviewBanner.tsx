@@ -1,6 +1,8 @@
 'use client'
 
 import Link from 'next/link'
+import { useState } from 'react'
+import { DoItAnywayWindow } from '../../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s4-ov6c
 import { Ruler } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
@@ -69,8 +71,46 @@ function Body({ model, onRetry }: { model: ReviewBannerModel; onRetry?: () => vo
             ))}
           </span>
           <span className="fw-mtf-hint">{t('banner.after')}</span>
+          {model.goOn && <GoOnLater goOn={model.goOn} />}
         </span>
       </Banner>
     </div>
+  )
+}
+
+/**
+ * owr-s4-ov6c (design/finish-audit-2026-12-03 BLOCKS A30; lead d3: ONE act on the waiting order): "Go on, review later…" — the kit's
+ * window asks why; the order goes on, the measures stay WAITING (Print and start still shows the open review). Another wait answers
+ * in its own words under the button.
+ */
+function GoOnLater({ goOn }: { goOn: (reason: string) => Promise<string | null> }) {
+  const t = useT(NAMESPACE)
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  return (
+    <span className="fw-mtf-later">
+      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+        {t('banner.later')}
+      </Button>
+      {problem && <span className="fw-mtf-hint">{problem}</span>}
+      <DoItAnywayWindow
+        open={open}
+        onClose={() => setOpen(false)}
+        warnings={[{ code: 'MEASURES_NOT_REVIEWED', words: t('banner.laterWarn') }]}
+        act={{
+          words: t('banner.laterGo'),
+          busy,
+          run: (override) => {
+            setBusy(true)
+            void goOn(override.reason).then((said) => {
+              setBusy(false)
+              setProblem(said)
+              if (!said) setOpen(false)
+            })
+          },
+        }}
+      />
+    </span>
   )
 }

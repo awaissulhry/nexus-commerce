@@ -570,7 +570,7 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     expect(error.issues).toEqual([
       { path: 'checks/REVISION/draft', message: "Revision 2 is DRAFT; a work order is released only with a RELEASED revision. The style's released revision now is 1: choose it on the work order." }, // owr-ov-b3 (B9): its own path
       { path: 'checks/LABEL_TEMPLATE/none', message: 'Revision 2 names no garment label template: set one on the revision before it is released (Product › Labels).' }, // owr-ov-b2 (B10): its own path
-      { path: 'checks/WORK_CENTRES', message: "The revision's routing has no step: the floor would have nothing to scan." },
+      { path: 'checks/WORK_CENTRES/none', message: "The revision's routing has no step: the floor would have nothing to scan." } /* owr-ov-bmig (B12): its own path */,
     ])
     // The frozen spec against today's master: the draft's revision 2 against the released revision 1.
     const compare = await ok('viewer', 'GET', `/production/work-orders/${workOrder.id}/spec/compare`)
@@ -583,12 +583,13 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     expect((await releaseCheck(workOrder.id)).releasable).toBe(true)
   })
 
-  it('names a kind of work the site has no active work centre for', async () => {
+  it('names a kind of work the site has no active work centre for (owr-ov-bmig, B12: a warning asked with a reason)', async () => {
     const { workOrder } = await draft([{ colour: 'BLK', sizes: { '50': 1 } }])
     await admin(`UPDATE "WorkCentre" SET status = 'ARCHIVED' WHERE id = $1`, [A.packA1])
     try {
       const error = (await release(workOrder.id)).json().error
-      expect(error.issues).toEqual([{ path: 'checks/WORK_CENTRES/PACKING', message: 'No active PACKING work centre on site A1 for step 40 SEED-PACK (Pack).' }])
+      expect(error.issues).toEqual([{ path: 'override/NO_WORK_CENTRE', message: 'No active PACKING work centre on site A1 for step 40 SEED-PACK (Pack).' }])
+      expect(checkOf(await releaseCheck(workOrder.id), 'WORK_CENTRES')).toMatchObject({ overridable: true, problems: [{ path: 'checks/WORK_CENTRES/PACKING' }] })
       expect(checkOf(await releaseCheck(workOrder.id), 'WORK_CENTRES').message).toBe('Site A1 has no active work centre for PACKING: add one, or release a routing the site can make.')
     } finally {
       await admin(`UPDATE "WorkCentre" SET status = 'ACTIVE' WHERE id = $1`, [A.packA1])
@@ -1129,3 +1130,73 @@ describe('owr-ov-b3: "Release revision N and start" — the DRAFT revision relea
   })
 })
 // ── end owr-ov-b3 ──
+
+// ── owr-ov-bmig (design/finish-audit-2026-12-03 BLOCKS B10, B12, B41; the override kit + its database half) ──
+/**
+ * The database's release guard reads the same codes the release passes with a reason: a RETIRED label template (B10,
+ * LABEL_RETIRED), a kind of work with no active work centre on the site — its steps left out of the work order (B12, NO_WORK_CENTRE).
+ * B41 (a bug): a held work order's cells follow the status it was held from — a held released one is lowered to the order, a held
+ * DRAFT's cells are set; the hold stays. Made-up holds, a retired label and an archived work centre are written with the triggers off.
+ */
+describe('owr-ov-bmig: a retired label (B10), a missing work centre (B12), a held work order changed (B41)', () => {
+  beforeAll(async () => {
+    await stockLot({ companyId: A.companyA, siteId: A.siteA1, locationId: A.binA1, itemId: A.leather, colourId: A.leatherBLK, quantity: '5000', uom: 'FT2', leather: 'PASS', code: `OWR-BMIG-${run}` })
+  })
+  const rowOf = async (id: string) => (await admin<{ status: string; labelTemplateId: string | null; heldFromStatus: string | null }>(`SELECT status::text AS status, "labelTemplateId", "heldFromStatus"::text AS "heldFromStatus" FROM "WorkOrder" WHERE id = $1`, [id]))[0]!
+  const releaseAudit = async (id: string) => (await admin(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'workorders.release'`, [id]))[0]!
+
+  it('B10: a RETIRED label template asks why (409 override/LABEL_RETIRED); with a reason the work order keeps it', async () => {
+    await replica(`UPDATE "LabelTemplate" SET status = 'RETIRED' WHERE id = $1`, [A.label])
+    try {
+      const { workOrder } = await draft([{ colour: 'BLK', sizes: { '50': 1 } }])
+      expect(checkOf(await releaseCheck(workOrder.id), 'LABEL_TEMPLATE')).toMatchObject({ state: 'BLOCKED', overridable: true, problems: [{ path: 'checks/LABEL_TEMPLATE/retired' }] })
+      const asked = await release(workOrder.id)
+      expect(asked.statusCode, asked.body).toBe(409)
+      expect(asked.json().error.issues).toEqual([{ path: 'override/LABEL_RETIRED', message: expect.stringContaining('is RETIRED; the release needs it ACTIVE') }])
+      const reason = 'The retired label is the one the customer approved for this run (made up)'
+      const done = await release(workOrder.id, { override: { reason, codes: ['LABEL_RETIRED'] } })
+      expect(done.statusCode, done.body).toBe(200)
+      expect(await rowOf(workOrder.id)).toMatchObject({ status: 'RELEASED', labelTemplateId: A.label })
+      expect((await releaseAudit(workOrder.id)).after.overridden).toEqual({ codes: ['LABEL_RETIRED'], reason })
+    } finally {
+      await replica(`UPDATE "LabelTemplate" SET status = 'ACTIVE' WHERE id = $1`, [A.label])
+    }
+  })
+
+  it('B12: no active PACKING work centre — with a reason the work order is released without that step', async () => {
+    const { workOrder } = await draft([{ colour: 'BLK', sizes: { '50': 1 } }])
+    await admin(`UPDATE "WorkCentre" SET status = 'ARCHIVED' WHERE id = $1`, [A.packA1])
+    try {
+      const reason = 'Packing is done by the customer this time (made up)'
+      const done = await release(workOrder.id, { override: { reason, codes: ['NO_WORK_CENTRE'] } })
+      expect(done.statusCode, done.body).toBe(200)
+      expect((await rowOf(workOrder.id)).status).toBe('RELEASED')
+      expect((await admin<{ routingSeq: number }>(`SELECT "routingSeq" FROM "WorkOrderOperation" WHERE "workOrderId" = $1 ORDER BY seq`, [workOrder.id])).map((op) => op.routingSeq)).toEqual([10, 20, 30])
+      expect((await releaseAudit(workOrder.id)).after).toMatchObject({ operations: 3, overridden: { codes: ['NO_WORK_CENTRE'], reason } })
+    } finally {
+      await admin(`UPDATE "WorkCentre" SET status = 'ACTIVE' WHERE id = $1`, [A.packA1])
+    }
+  })
+
+  it('B41: a held released work order is lowered to the order and a held DRAFT\'s cells are set; the hold stays', async () => {
+    const hold = (id: string, from: string) => replica(`UPDATE "WorkOrder" SET status = 'ON_HOLD', "heldFromStatus" = $2::"WorkOrderStatus", "heldAt" = now(), "holdReason" = 'Customer pause (made up)' WHERE id = $1`, [id, from])
+    // A released one, held: Lower to the order takes BLK 52 from 3 to 1.
+    const { workOrder } = await draft([{ colour: 'BLK', sizes: { '52': 3 } }])
+    expect((await release(workOrder.id)).statusCode).toBe(200)
+    await hold(workOrder.id, 'RELEASED')
+    const cell = (await admin<{ id: string }>(`SELECT id FROM "WorkOrderSize" WHERE "workOrderId" = $1`, [workOrder.id]))[0]!
+    const lowered = await call('planner', 'POST', `/production/work-orders/${workOrder.id}/lower-to-order`, { cells: [{ workOrderSizeId: cell.id, quantity: 1 }] })
+    expect(lowered.statusCode, lowered.body).toBe(200)
+    expect(await admin(`SELECT quantity FROM "WorkOrderSize" WHERE id = $1`, [cell.id])).toEqual([{ quantity: 1 }])
+    expect(await rowOf(workOrder.id)).toMatchObject({ status: 'ON_HOLD', heldFromStatus: 'RELEASED' })
+    // A DRAFT, held: its cells are set (BLK 52 from 2 to 1).
+    const { workOrder: held } = await draft([{ colour: 'BLK', sizes: { '52': 2 } }])
+    await hold(held.id, 'DRAFT')
+    const [line] = await admin<{ salesOrderLineId: string; version: number }>(`SELECT c."salesOrderLineId", w.version FROM "WorkOrderSize" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c."workOrderId" = $1`, [held.id])
+    const set = await call('planner', 'PUT', `/production/work-orders/${held.id}/cells`, { version: line!.version, cells: [{ salesOrderLineId: line!.salesOrderLineId, size: '52', quantity: 1 }] })
+    expect(set.statusCode, set.body).toBe(200)
+    expect(await admin(`SELECT quantity FROM "WorkOrderSize" WHERE "workOrderId" = $1`, [held.id])).toEqual([{ quantity: 1 }])
+    expect(await rowOf(held.id)).toMatchObject({ status: 'ON_HOLD', heldFromStatus: 'DRAFT' })
+  })
+})
+// ── end owr-ov-bmig ──

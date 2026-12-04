@@ -1,6 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+// owr-ov-d (BLOCKS D45): the override kit — goods on a quality hold, a batch style's garments beyond their releases.
+import { OverrideNeededError, overrideOutcome, type CheckResult } from '@nexus/factory-domain/core/overrides'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3 (BLOCKS A18)
 import {
@@ -8,9 +10,11 @@ import {
   coveringReleaseAt,
   documentsLineOf,
   earliestLeaving,
+  ELSEWHERE_HELD_GOODS,
   ELSEWHERE_WORDS,
   elsewhereProblems,
   elsewhereRefusalPath,
+  heldGoodsLineOf,
   holdRefusal,
   isHeld,
   overrideLineOf,
@@ -21,17 +25,18 @@ import {
 } from '@nexus/factory-domain/shipping/elsewhere'
 import { SHIPPING_HOLDS_RELEASE } from '@nexus/factory-domain/shipping/holds/permissions'
 import { SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
-import { shippable } from '@nexus/factory-domain/shipping/shipments'
+import { shippable, unreleasedCheck } from '@nexus/factory-domain/shipping/shipments'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
-import { holdOnPacking } from '../../quality/holds/checks'
+import { activeHoldsOf, holdOnPacking } from '../../quality/holds/checks'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { planCredit } from '../../sales/credit/check'
 import { mayOn, officeContextOf, assertMay } from '../access'
-import { cellCounts } from '../cells'
+import { cellCounts, mayShipUnreleased } from '../cells'
 import { shipGoods } from '../ddt/ddt'
 import { shipmentDocumentBlockers } from '../documents/read'
 import { joinShipmentFacts, ordersChanged, ordersOfShipment } from '../shipments/orders-of'
@@ -48,7 +53,9 @@ import type { ElsewhereBody } from './contract'
  *      instead), how it travelled (a carrier booked by hand with its tracking number, our van, the customer), numbered from
  *      the company's SHIPMENT series
  *   2. its lines (released garments only), each serial-tracked garment's serial (Q31); goods on a quality hold refuse it, as
- *      packing them would (modules/quality/holds/checks)
+ *      packing them would (modules/quality/holds/checks). owr-ov-d (BLOCKS D45): a past fact — a batch style's garments beyond
+ *      their releases (SHIP_UNRELEASED) and a work order's goods on a quality hold (ELSEWHERE_HELD_GOODS) are recorded with one
+ *      reason (the override kit); the hold stays open, quality is told; a serial on a hold or not RELEASED still refuses it
  *   3. SHIPPED at the time it left (ddt/ddt.ts shipGoods: packedAt = shippedAt, the event from DRAFT; R-2): its serials, the
  *      garments out of finished goods and the cost of sales posted NOW, on the recording day (D5: the audit names both days),
  *      the freight by the site's rule, the intra-EU evidence awaited.
@@ -77,6 +84,18 @@ interface Plan {
   readonly holds: ElsewhereHolds & { readonly mayRelease: boolean }
   readonly ddtUsed: boolean
   readonly noticeOn: boolean
+  /** owr-ov-d (BLOCKS D45): what passes only with a reason (SHIP_UNRELEASED, ELSEWHERE_HELD_GOODS), one check per code. */
+  readonly warnings: readonly CheckResult[]
+}
+
+/** One check per code (its parts' words together); it passes only when every part may. */
+function perCode(checks: readonly CheckResult[]): CheckResult[] {
+  const byCode = new Map<string, CheckResult>()
+  for (const check of checks) {
+    const seen = byCode.get(check.code)
+    byCode.set(check.code, seen ? { ...seen, words: `${seen.words} ${check.words}`, overridable: seen.overridable && check.overridable } : check)
+  }
+  return [...byCode.values()]
 }
 
 const refused = (code: ElsewhereRefusalCode, message: string): never => {
@@ -151,6 +170,18 @@ async function planOf(caller: CommandCaller, body: ElsewhereBody, permission: Pe
       ? await client.shipment.findFirst({ where: { companyId: order.companyId, partyId: order.partyId, externalDdtNumber: externalDdt.number, externalDdtDate: day(externalDdt.date) }, select: { id: true } })
       : null
     const settings = await client.shippingSettings.findUnique({ where: { id: siteId }, select: { customerNoticeOn: true } })
+    // owr-ov-d (BLOCKS D45; made elsewhere is a past fact): a batch style's garments beyond their releases (SHIP_UNRELEASED, for who
+    // holds shipping.unreleased.override) and goods of a work order on a quality hold (ELSEWHERE_HELD_GOODS, for who records it)
+    // pass with one reason; the hold stays open. A serial-tracked cell stays a field problem (NOT_RELEASED).
+    const may = mayShipUnreleased(context, { companyId: order.companyId, siteId, partyId: order.partyId })
+    const unreleased = lines.flatMap((line) => {
+      if (line.serialTracked) return []
+      const check = unreleasedCheck({ ...(counts.get(line.workOrderSizeId) ?? { released: 0, reversed: 0, onShipments: 0 }), label: line.label, tracking: 'BATCH' }, line.quantity, may)
+      return check ? [check] : []
+    })
+    const orderNumbers = new Map([...cells.values()].map((cell) => [cell.workOrder.id, cell.workOrder.number]))
+    const held = (await activeHoldsOf(client, 'WorkOrder', [...orderNumbers.keys()])).flatMap((hold) => hold.subjectIds.filter((id) => orderNumbers.has(id)))
+    const heldWords = held.length > 0 ? [{ code: ELSEWHERE_HELD_GOODS, words: `Work order ${[...new Set(held.map((id) => orderNumbers.get(id)!))].sort().join(', ')} is on a quality hold: the goods left already, so they are recorded over the hold, which stays open for quality.`, overridable: true }] : []
     return {
       order: { id: order.id, number: order.number, companyId: order.companyId, partyId: order.partyId },
       siteId,
@@ -164,6 +195,7 @@ async function planOf(caller: CommandCaller, body: ElsewhereBody, permission: Pe
       holds: { ...holds, mayRelease: mayOn(context, SHIPPING_HOLDS_RELEASE, { companyId: order.companyId, siteId, partyId: order.partyId }) },
       ddtUsed: used !== null,
       noticeOn: settings?.customerNoticeOn === true,
+      warnings: perCode([...unreleased, ...heldWords]),
     }
   })
 }
@@ -183,6 +215,7 @@ export async function previewElsewhere(caller: CommandCaller, body: ElsewhereBod
     ddtUsed: plan.ddtUsed,
     noticeOn: plan.noticeOn,
     ddtCitable: body.externalDdt ? citableOnInvoice(paperDdtNumber(body.externalDdt.number)) : true,
+    warnings: plan.warnings.map((check) => ({ code: check.code, words: check.words, overridable: check.overridable })),
   }
 }
 
@@ -237,6 +270,9 @@ export async function recordElsewhere(caller: CommandCaller, body: ElsewhereBody
   const hold = holdRefusal(plan.holds, { mayRelease: plan.holds.mayRelease, reason: body.holdReason })
   if (hold) refused(hold.code, hold.message)
   if (plan.problems.length > 0) throw new ValidationError(plan.problems.length === 1 ? plan.problems[0]!.message : 'This shipment cannot be recorded as it is.', plan.problems.map((problem) => ({ path: problem.path, message: problem.message })))
+  // owr-ov-d (BLOCKS D45): one window — every warning of the recording passed with one reason, else 409 override/<CODE> (check/…).
+  const unpassed = overrideOutcome(plan.warnings, body.override).refused
+  if (unpassed.length > 0) throw new OverrideNeededError(unpassed)
   const paper = body.externalDdt ? { number: paperDdtNumber(body.externalDdt.number), date: body.externalDdt.date } : null
   const carrier = body.transportBy === 'CARRIER' ? { carrierName: blankToNull(body.carrierName), manualTrackingNumber: blankToNull(body.trackingNumber) } : { carrierName: null, manualTrackingNumber: null }
   const shippedAt = new Date(body.shippedAt)
@@ -279,10 +315,15 @@ export async function recordElsewhere(caller: CommandCaller, body: ElsewhereBody
       throw error
     }
     const made = { id, number: number.formatted, companyId: plan.order.companyId, siteId: plan.siteId, partyId: plan.order.partyId }
-    const added = await addGarments(tools, made, plan.byCell, plan.cells)
+    // owr-ov-d (BLOCKS D45): goods of a work order on a quality hold left already: recorded over the hold with the reason (the
+    // database's hold checks read the same override, for a shipment made ELSEWHERE only); the hold stays open.
+    const heldGoods = await holdOnPacking(tools.tx, tools.context, { shipmentId: id, workOrderIds: [...new Set([...plan.cells.values()].map((cell) => cell.workOrder.id))] })
+    if (heldGoods) await passChecks(tools, [{ code: ELSEWHERE_HELD_GOODS, words: heldGoods, overridable: true }], body.override)
+    // owr-ov-d (BLOCKS D45): a batch style's garments beyond their releases pass with the same reason (the release cap, D22).
+    const added = await addGarments(tools, made, plan.byCell, plan.cells, body.override)
     const serialIds = await placeSerials(tools, made, added, plan.serials, plan)
-    // Goods on a quality hold never leave (as packing them would be refused).
-    const onHold = await holdOnPacking(tools.tx, tools.context, { shipmentId: id, workOrderIds: [...new Set([...plan.cells.values()].map((cell) => cell.workOrder.id))], serialIds })
+    // A serial on a quality hold never leaves (as packing it would be refused).
+    const onHold = serialIds.length > 0 ? await holdOnPacking(tools.tx, tools.context, { shipmentId: id, serialIds }) : null
     if (onHold) throw new ConflictError(onHold)
     // PPE documents not on file: recorded with a warning line, never refused (the goods left already).
     const missing = (await shipmentDocumentBlockers(tools.tx, id)).map((check) => check.message)
@@ -325,6 +366,11 @@ export async function recordElsewhere(caller: CommandCaller, body: ElsewhereBody
     })
     const warnings: string[] = []
     if (reason) await noteOnOrders(tools, orders, made.companyId, (locale) => overrideLineOf({ shipment: made.number, reason, ddt: paper?.number ?? null }, locale))
+    // owr-ov-d (BLOCKS D45): quality reads it on the order's thread (and the hold, still open, on the Holds page).
+    if (heldGoods) {
+      await noteOnOrders(tools, orders, made.companyId, (locale) => heldGoodsLineOf({ shipment: made.number, hold: heldGoods, reason: body.override?.reason.trim() ?? '' }, locale))
+      warnings.push(heldGoods)
+    }
     if (missing.length > 0) {
       await noteOnOrders(tools, orders, made.companyId, (locale) => documentsLineOf({ shipment: made.number, missing }, locale))
       warnings.push(...missing)

@@ -283,12 +283,13 @@ describe('owb-ss3: the two rights — plan (shipping.plan OR shipping.manage) ·
     expect(legActsOf({ state: 'AT_OUR_WAREHOUSE', may: { arrived: false, sendOn: false, label: false } }, shipRightsOf(WAREHOUSE))).toEqual([])
   })
 
-  it('G9: Mark delivered… on a shipment to our warehouse first is held until it is sent on', () => {
+  // owr-b-68 (BLOCKS D48): before Send on it is no longer held — "Delivered at our warehouse" (the customer collects there): the API asks why
+  it('G9 + D48: Mark delivered… on a shipment to our warehouse first is offered before Send on too (the API asks why)', () => {
     const ALL = { manage: true, pack: true, ddt: true, holdsManage: true, holdsRelease: true }
     const shipped: ShipmentRow = { id: 'sh-9', number: 'SEED-SH-0019', status: 'SHIPPED', shippedAt: null, deliveredAt: null, transportBy: 'CARRIER', origin: 'NEXUS', ddt: null, ddtRequired: true, may: ALL }
     const held = (state: 'ON_THE_WAY' | 'AT_OUR_WAREHOUSE' | 'SENT_ON' | null) => rowActsOf(shipped, 'so-9', null, {}, state ? { state } : null).find((entry) => entry.id === 'delivered')?.held ?? null
-    expect(held('ON_THE_WAY')).toEqual({ ns: 'ways', key: 'leg.held.deliveredFirst' })
-    expect(held('AT_OUR_WAREHOUSE')).toEqual({ ns: 'ways', key: 'leg.held.deliveredFirst' })
+    expect(held('ON_THE_WAY')).toBeNull()
+    expect(held('AT_OUR_WAREHOUSE')).toBeNull()
     expect(held('SENT_ON')).toBeNull()
     expect(held(null)).toBeNull()
   })

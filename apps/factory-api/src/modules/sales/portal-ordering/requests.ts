@@ -8,6 +8,7 @@ import { linePairsFor } from '../portal-orders/line-pictures' // owr-s2-1 P11 c:
 import { materialsOf } from './materials' // owr-s2-9 (web C's ask, walk 106): the leathers a New line may pick
 import { remakesOf } from '../portal-orders/remakes' // owr-s2-2 P4: the past order a draft remakes (the ONE rule)
 import { designerHelpsOf } from '../orders/designer-helps' // owr-s1-p2 (FINISH PORTAL H9): "The designer helps" on a Draft / Sent order
+import { shareLevelOf } from '../portal-orders/store' // owr-s1-p4 (owr-portal-fb's ask): the customer's share level, the order read's own rule
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -403,6 +404,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const remakeOf = (await writer.inTenant((db) => remakesOf(db, row.partyId, { orderIds: [], requestIds: [row.id] }))).get(row.id) ?? null
   // owr-s1-p2 (FINISH PORTAL H9; P rec.js:121 + waitingOf 'help'): the customer's Factory designer follows it (the sheet's ONE rule).
   const designerHelps = (await writer.inTenant((db) => designerHelpsOf(db, [{ id: row.id, partyId: row.partyId, orderId: null, requestIds: [row.id] }]))).has(row.id)
+  // owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level (Status · Progress · Gates · Quality), as on its order.
+  const productionLevel = await writer.inTenant((db) => shareLevelOf(db, row.partyId))
   // owb- po1.4: the customer's own columns on it and their values on its live lines (the writer's scope: its party's rows).
   const ownColumns = (await writer.scoped((client) => ownColumnsOf(client, { requestIds: [row.id] }))).get(row.id) ?? NO_OWN_COLUMNS
   // owb- po1.5: its chosen picture (the base added the columns, not the read): the file, when, and its type when the reader opens it.
@@ -462,6 +465,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       materials, // owr-s2-9
       remakeOf, // owr-s2-2 P4
       designerHelps, // owr-s1-p2 (FINISH PORTAL H9)
+      productionLevel, // owr-s1-p4
       ownColumns, // owb- po1.4
       picture, // owb- po1.5
       // ---- B-CP-075

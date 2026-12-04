@@ -198,6 +198,11 @@ export const readyCellSchema = z.object({
   reversed: z.number(),
   onShipments: z.number(),
   shippable: z.number(),
+  /**
+   * owr-b-68 (BLOCKS D22, D45): asked with `unreleased` by a person with shipping.unreleased.override, a BATCH style's garments not
+   * released yet and on no shipment — they may ship before their release with a reason (SHIP_UNRELEASED). 0 or absent otherwise.
+   */
+  beforeRelease: z.number().optional(),
   serialTracked: z.boolean(),
 })
 export type ReadyCell = z.infer<typeof readyCellSchema>
@@ -226,11 +231,12 @@ export type ReadyOrder = z.infer<typeof readyOrderSchema>
 
 /**
  * What is released and not on a shipment yet. F-OP-132 (B-OP-070): with `together` and an order, beside it the SAME customer's
- * other open orders with released garments, each with `shipsWith` (never another customer's order).
+ * other open orders with released garments, each with `shipsWith` (never another customer's order). owr-b-68 (BLOCKS D22, D45):
+ * `unreleased` (only for a person with shipping.unreleased.override) — a batch style's garments not released yet too (`beforeRelease`).
  */
-export function readyToShip(api: ApiClient, query: { salesOrderId?: string | null; together?: boolean } = {}, signal?: AbortSignal): Promise<ReadyOrder[]> {
+export function readyToShip(api: ApiClient, query: { salesOrderId?: string | null; together?: boolean; unreleased?: boolean } = {}, signal?: AbortSignal): Promise<ReadyOrder[]> {
   return api
-    .get('/shipping/ready', { query: { salesOrderId: query.salesOrderId ?? undefined, together: query.together && query.salesOrderId ? '1' : undefined }, schema: z.object({ orders: z.array(readyOrderSchema) }), signal })
+    .get('/shipping/ready', { query: { salesOrderId: query.salesOrderId ?? undefined, together: query.together && query.salesOrderId ? '1' : undefined, unreleased: query.unreleased ? '1' : undefined }, schema: z.object({ orders: z.array(readyOrderSchema) }), signal })
     .then((answer) => answer.orders)
 }
 
@@ -366,6 +372,8 @@ export interface NewShipmentBody {
   serviceCode?: string | null
   internalNote?: string | null
   lines: { workOrderSizeId: string; quantity: number }[]
+  /** owr-b-68 (BLOCKS D22): the warnings passed with the reason — a batch style's garments before their release (SHIP_UNRELEASED), overs. */
+  override?: OverrideInput
 }
 
 export function createShipment(api: ApiClient, body: NewShipmentBody, idempotencyKey: string): Promise<Shipment> {
@@ -471,8 +479,9 @@ export function placeLine(api: ApiClient, id: string, lineId: string, version: n
   return api.request('PUT', `/shipping/packing/${enc(id)}/lines/${enc(lineId)}/parcel`, { body: { version, parcelId, ...(quantity ? { quantity } : {}) }, schema: packingAnswer })
 }
 
-export function markPacked(api: ApiClient, id: string, version: number): Promise<unknown> {
-  return api.post(`/shipping/packing/${enc(id)}/pack`, { body: { version }, schema: packingAnswer })
+/** Mark packed; owr-b-68 (BLOCKS D26, D27): with `override`, "Pack without weights" / "Pack anyway, the customer needs no marks". */
+export function markPacked(api: ApiClient, id: string, version: number, override?: OverrideInput): Promise<unknown> {
+  return api.post(`/shipping/packing/${enc(id)}/pack`, { body: { version, ...(override ? { override } : {}) }, schema: packingAnswer })
 }
 
 export function unpack(api: ApiClient, id: string, version: number): Promise<unknown> {
@@ -842,6 +851,17 @@ export type Voided = z.infer<typeof voidedSchema>
 /** Void every labelled parcel of the shipment (the carrier voids parcel by parcel; a parcel it already has keeps its label). */
 export function voidLabels(api: ApiClient, shipmentId: string, version: number, reason: string, idempotencyKey: string): Promise<Voided> {
   return api.post(`/shipping/shipments/${enc(shipmentId)}/labels/void`, { body: { version, reason }, schema: voidedSchema, idempotencyKey })
+}
+
+const voidOneSchema = labelsSchema.extend({
+  shipment: z.object({ version: z.number() }),
+  voided: z.object({ parcelId: z.string(), seq: z.number(), carrier: z.enum(['CANCELLED', 'QUEUED', 'NOT_SENT']) }),
+})
+export type VoidedOne = z.infer<typeof voidOneSchema>
+
+/** owr-b-68 (BLOCKS D42): ONE parcel's label voided — after the goods left (a label never scanned) with the override's reason. */
+export function voidLabel(api: ApiClient, shipmentId: string, parcelId: string, version: number, reason: string, override: OverrideInput | undefined, idempotencyKey: string): Promise<VoidedOne> {
+  return api.post(`/shipping/shipments/${enc(shipmentId)}/parcels/${enc(parcelId)}/label/void`, { body: { version, reason, ...(override ? { override } : {}) }, schema: voidOneSchema, idempotencyKey })
 }
 
 /** The live DDT's PDF on the site's document printer (shipping.pack; the printer is the site's shipping settings'). */

@@ -1,6 +1,6 @@
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import type { RowIssue, RowValues } from '@nexus/factory-domain/imports/importer'
+import { isRowWarning, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
 import { groupOrders, orderImporter, type ImportOrder } from '@nexus/factory-domain/sales/order-import/importer'
 import { isPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -17,15 +17,17 @@ import { seasonByCode } from '../seasons/store'
  *   load       none: every row is a new order line (an order imported before is the check's: its PO number).
  *   check      the rows grouped into orders (one per `order` reference: its header cells agree); per order the customer (by
  *              code, a customer of the company, orders.manage over it), the season (an OPEN season of the company by code),
- *              the priority, an order of the customer with the same PO number already there, and the whole order judged as
+ *              the priority, an order of the customer with the same PO number already there (owr-b-67, BLOCKS.md A7: a WARNING,
+ *              code ORDER_PO_USED — "Import anyway…" with a reason passes it; the order's other checks still run), and the whole order judged as
  *              the office's "Confirm order" judges it (orders/manual.ts planManualOrder: the customer's hold and PO rule, its
  *              addresses, each style, colour and size offered, list prices, the line rules) — every problem lands on the rows
  *              of that order. The dry run runs it for the person who started the job, each apply batch again for the person
  *              who applies.
- *   write      the apply is ONE batch (one command): the batch's check keeps the orders it passed, and the first row's write
- *              makes them ALL with the office's own work (makeManualOrderInCommand, credit step ORDER: its credit check and a
- *              SALES_ORDER rule may make an order wait, asked by the person who applied); each row answers the order line it
- *              went to. Every order or none.
+ *   write      the apply is ONE batch (one command): the batch's check keeps the orders it passed (a warned one too), and an
+ *              order's FIRST row's write makes that order with the office's own work (makeManualOrderInCommand, credit step
+ *              ORDER: its credit check and a SALES_ORDER rule may make an order wait, asked by the person who applied) — so an
+ *              order whose rows the platform skips (owr-b-67: a warning not overridden) is never made; each row answers the
+ *              order line it went to. Every written order or none.
  *
  * Running and applying it needs orders.manage (with imports.run / imports.apply); seeing its plans orders.view. The registry
  * lists this adapter, so it imports only the registry's types (no load-order cycle).
@@ -40,8 +42,18 @@ interface PassedOrder {
 /** owr-s2-ov3: the plan's stops that are the customer's (said on its column). */
 const CUSTOMER_STOPS: ReadonlySet<string> = new Set(['PARTY_BLOCKED', 'PARTY_ARCHIVED', 'ACCOUNT_ON_HOLD'])
 
+/** owr-b-67 (A7): the warning's code — an order of the customer with this PO number is there already. */
+export const ORDER_PO_USED = 'ORDER_PO_USED'
 const PASSED = new WeakMap<object, PassedOrder[]>()
-const MADE = new WeakMap<object, Map<string, string>>()
+/** The batch's writes so far: who asked (read once), the orders made (by reference) and their lines (by lineKey). */
+interface Made {
+  readonly requesterId: string | null
+  readonly orders: Set<string>
+  readonly lines: Map<string, string>
+}
+const MADE = new WeakMap<object, Made>()
+/** Any issue of these rows refuses the order (a warning does not: the platform decides on it). */
+const refusedAt = (answers: readonly RowIssue[][], at: readonly number[]): boolean => at.some((index) => answers[index]!.some((issue) => !isRowWarning(issue)))
 
 /** The row key the write finds its line by: order reference, style, colour (folded). */
 const lineKey = (reference: string, style: string, colour: string): string => `${reference}\u0000${style.toUpperCase()}\u0000${colour.trim().toLowerCase()}`
@@ -56,7 +68,7 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
   for (const order of grouped.orders) {
     const at = order.rowNumbers.map((number) => indexOf.get(number)!)
     const all = (issue: RowIssue) => at.forEach((index) => answers[index]!.push(issue))
-    if (at.some((index) => answers[index]!.length > 0)) continue
+    if (refusedAt(answers, at)) continue
     const code = text(order.header.customer) ?? ''
     const party = await client.party.findFirst({ where: { code: { equals: code, mode: 'insensitive' }, OR: [{ companyId: null }, { companyId }] }, select: { id: true, code: true, roles: true } })
     if (!party) {
@@ -80,9 +92,10 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
     const customerRef = text(order.header.customerPo)
     if (customerRef !== null) {
       const twin = await client.salesOrder.findFirst({ where: { companyId, partyId: party.id, customerRef: { equals: customerRef, mode: 'insensitive' }, status: { not: 'CANCELLED' } }, select: { number: true } })
-      if (twin) all({ column: 'customerPo', message: `${party.code}'s order ${customerRef} is ${twin.number} already: the sheet was imported before, or the PO number is another order's.` })
+      // owr-b-67 (A7): a WARNING ("Import anyway…" with a reason passes it), the same words as the refusal it was
+      if (twin) all({ column: 'customerPo', code: ORDER_PO_USED, overridable: true, message: `${party.code}'s order ${customerRef} is ${twin.number} already: the sheet was imported before, or the PO number is another order's.` })
     }
-    if (at.some((index) => answers[index]!.length > 0)) continue
+    if (refusedAt(answers, at)) continue
     // Each line: the style by code, the colourway by code or name (as the office picks them).
     const lines: ManualOrderBody['lines'][number][] = []
     for (const line of order.lines) {
@@ -100,7 +113,7 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
       }
       lines.push({ styleId: style.id, colourwayId: colourway.id, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), ...(line.unitPrice !== null ? { unitPrice: line.unitPrice } : {}), ...(line.note !== null ? { note: line.note } : {}) })
     }
-    if (at.some((index) => answers[index]!.length > 0)) continue
+    if (refusedAt(answers, at)) continue
     const body: ManualOrderBody = {
       companyId,
       partyId: party.id,
@@ -161,25 +174,28 @@ export const orderImportAdapter: ImportAdapter = Object.freeze({
 
   async write(tools: CommandTools, row) {
     if (row.action !== 'CREATE') throw new Error('The order import only makes new orders.')
+    const passed = PASSED.get(tools.tx)
+    if (!passed || passed.length === 0) throw new Error('The order sheet was not checked in this batch: apply it again.')
     let made = MADE.get(tools.tx)
     if (!made) {
-      const passed = PASSED.get(tools.tx)
-      if (!passed || passed.length === 0) throw new Error('The order sheet was not checked in this batch: apply it again.')
       const job = tools.record?.id ? await tools.tx.importJob.findUnique({ where: { id: tools.record.id }, select: { applyRequestedById: true, createdById: true } }) : null
-      const requesterId = job?.applyRequestedById ?? job?.createdById ?? null
-      made = new Map<string, string>()
-      for (const entry of passed) {
-        const outcome = await makeManualOrderInCommand(tools, entry.body, null, 'ORDER', { requesterId })
-        const lines = await tools.tx.salesOrderLine.findMany({ where: { orderId: outcome.orderId }, select: { id: true, seq: true }, orderBy: { seq: 'asc' } })
-        entry.order.lines.forEach((line, index) => {
-          const written = lines.find((candidate) => candidate.seq === (index + 1) * 10)
-          if (written) made!.set(lineKey(entry.order.reference, line.style, line.colour), written.id)
-        })
-        tools.audit({ action: 'orders.imported', recordType: 'SalesOrder', recordId: outcome.orderId, companyId: entry.body.companyId, after: { importJobId: tools.record?.id ?? null, reference: entry.order.reference, number: outcome.number, rows: entry.order.rowNumbers.length } })
-      }
+      made = { requesterId: job?.applyRequestedById ?? job?.createdById ?? null, orders: new Set(), lines: new Map() }
       MADE.set(tools.tx, made)
     }
-    const lineId = made.get(lineKey(String(row.key.order), String(row.key.style), String(row.key.colour)))
+    // owr-b-67 (A7): this row's order, made on its first written row (an order whose rows are skipped is never made)
+    const reference = String(row.key.order)
+    const entry = passed.find((candidate) => candidate.order.reference === reference)
+    if (entry && !made.orders.has(reference)) {
+      made.orders.add(reference)
+      const outcome = await makeManualOrderInCommand(tools, entry.body, null, 'ORDER', { requesterId: made.requesterId })
+      const lines = await tools.tx.salesOrderLine.findMany({ where: { orderId: outcome.orderId }, select: { id: true, seq: true }, orderBy: { seq: 'asc' } })
+      entry.order.lines.forEach((line, index) => {
+        const written = lines.find((candidate) => candidate.seq === (index + 1) * 10)
+        if (written) made!.lines.set(lineKey(entry.order.reference, line.style, line.colour), written.id)
+      })
+      tools.audit({ action: 'orders.imported', recordType: 'SalesOrder', recordId: outcome.orderId, companyId: entry.body.companyId, after: { importJobId: tools.record?.id ?? null, reference: entry.order.reference, number: outcome.number, rows: entry.order.rowNumbers.length } })
+    }
+    const lineId = made.lines.get(lineKey(reference, String(row.key.style), String(row.key.colour)))
     if (!lineId) throw new Error(`Row of order ${String(row.key.order)} was not in an order the check passed: apply it again.`)
     return { recordId: lineId }
   },

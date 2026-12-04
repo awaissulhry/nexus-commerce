@@ -1,6 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override' // owr-s4-ov7a
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { SamplesAnywayWindow } from './view/AnywayWindow'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../lib/api/client'
@@ -267,6 +270,9 @@ export function SampleRecord({ roundId }: { roundId: string }) {
         .catch((error: unknown) => setDecide((model) => (model ? { ...model, reading: false, problem: readProblem(error) } : model)))
   }, [api, approval, offline])
   const swatchVersion = useRef<number | null>(null)
+  // owr-s4-ov7a (BLOCKS A53): the kit's window over the act that stopped; its reason rides on the act's next send (once).
+  const [anyway, setAnyway] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly act: 'nextRound' | 'swatch' } | null>(null)
+  const passed = useRef<OverrideInput | null>(null)
   const submitDecide = useCallback(async () => {
     if (!decide || decide.busy || !decide.draft.decision) return
     setDecide({ ...decide, busy: true, notice: null })
@@ -280,14 +286,23 @@ export function SampleRecord({ roundId }: { roundId: string }) {
         say({ key: 'decide.done', params: { number: value.round.number, decision: `decision.${decide.draft.decision}` } }, 'success')
         void load()
       } else {
-        await decideSwatch(api, { id: decide.id, version: swatchVersion.current ?? 1 }, { decision: decide.draft.decision, ...(comments ? { comments } : {}) }, decideKey.current)
+        await decideSwatch(api, { id: decide.id, version: swatchVersion.current ?? 1 }, { decision: decide.draft.decision, ...(comments ? { comments } : {}), ...(passed.current ? { override: passed.current } : {}) }, decideKey.current)
         say({ key: 'approval.swatchDecided', params: { decision: `decision.${decide.draft.decision}` } }, 'success')
         void readApprovalNow()
       }
       decideKey.current = null
+      passed.current = null
       setDecide(null)
     } catch (error) {
       decideKey.current = null
+      // owr-s4-ov7a (BLOCKS A53): the swatch not sent — the kit's window asks why, then the decision goes again.
+      const warnings = decide.subject === 'swatch' && !passed.current ? overrideWarningsOf(error) : null
+      passed.current = null
+      if (warnings) {
+        setDecide((now) => (now ? { ...now, busy: false } : now))
+        setAnyway({ warnings, act: 'swatch' })
+        return
+      }
       const problem = writeProblem(error)
       setDecide((now) => (now ? { ...now, busy: false, notice: { ...problem, tone: 'danger' } } : now))
       if (problem.stale) void readApprovalNow()
@@ -395,7 +410,7 @@ export function SampleRecord({ roundId }: { roundId: string }) {
           break
         }
         case 'nextRound': {
-          const value = await nextRound(api, now.id, { version: approval.value?.round.version ?? now.version, ...(dialog.dueDate ? { dueDate: dialog.dueDate } : {}), ...(dialog.instructions.trim() ? { instructions: dialog.instructions.trim() } : {}) }, dialogKey.current)
+          const value = await nextRound(api, now.id, { version: approval.value?.round.version ?? now.version, ...(dialog.dueDate ? { dueDate: dialog.dueDate } : {}), ...(dialog.instructions.trim() ? { instructions: dialog.instructions.trim() } : {}), ...(passed.current ? { override: passed.current } : {}) }, dialogKey.current)
           setDialog(null)
           router.push(recordHref(prefix, value.id))
           break
@@ -439,7 +454,17 @@ export function SampleRecord({ roundId }: { roundId: string }) {
         }
       }
       dialogKey.current = null
+      passed.current = null
     } catch (error) {
+      // owr-s4-ov7a (BLOCKS A53): a round not rejected — the kit's window asks why, then the next round goes again.
+      const warnings = dialog.kind === 'nextRound' && !passed.current ? overrideWarningsOf(error) : null
+      passed.current = null
+      if (warnings) {
+        dialogKey.current = null
+        setDialog((open) => (open ? ({ ...open, busy: false } as RecordDialog) : open))
+        setAnyway({ warnings, act: 'nextRound' })
+        return
+      }
       fail(error)
     }
   }, [dialog, api, approval.value, say, load, readApprovalNow, router, prefix])
@@ -649,6 +674,16 @@ export function SampleRecord({ roundId }: { roundId: string }) {
       }}
     >
       {page}
+      <SamplesAnywayWindow
+        anyway={anyway}
+        onClose={() => setAnyway(null)}
+        run={(override) => {
+          const act = anyway?.act
+          passed.current = override
+          setAnyway(null)
+          void (act === 'swatch' ? submitDecide() : submitDialog())
+        }}
+      />
     </CustomerOverrideProvider>
   )
 }

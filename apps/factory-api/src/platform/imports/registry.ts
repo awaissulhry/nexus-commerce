@@ -70,7 +70,8 @@ import { CUSTOM_VALUE_IMPORT_ADAPTERS } from '../fields/importer'
  * cells parsed, with the person who started the job: a row with issues is an ERROR with them, so the review shows each
  * row's problems before anything is written. Each apply batch calls it again inside its command, with the person who
  * applies: a row that has issues then is SKIPPED as changed since the dry run, never written. Like `load`, it never
- * writes.
+ * writes. owr-b-67 (BLOCKS.md A7): an issue with `overridable: true` and a `code` is a WARNING, not a refusal: the row is planned
+ * and carries it, and the apply writes it only under the job's override ("Import anyway…", worker.ts); else SKIPPED needs_override.
  *
  * A module adds its importer to IMPORTERS below (one line, like the worker's HANDLERS); tests set their own with
  * useImporters(). W0 brings the engine only: no business importer.

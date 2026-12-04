@@ -54,6 +54,7 @@ import {
   planDraftOf,
   RECORD_TABS,
   releaseDraftOf,
+  releaseFromThis,
   signDraftOf,
   type AssignState,
   type ChecklistRow,
@@ -266,7 +267,9 @@ function Container({ inspectionId }: { inspectionId: string }) {
       signKey.current = null
     }
     if (next?.kind === 'release' && final.value) {
-      const cell = final.value.cells.find((entry) => entry.workOrderSizeId === next.workOrderSizeId)
+      // owr-ov-d (BLOCKS D9): an OPEN or FAILED inspection's cell starts at its room worked out here (who may release before it passes).
+      const cells = (inspection ? releaseFromThis(final.value, inspection, can)?.cells : null) ?? final.value.cells
+      const cell = cells.find((entry) => entry.workOrderSizeId === next.workOrderSizeId)
       if (cell) setReleaseDraft(releaseDraftOf(cell))
       releaseKey.current = null
     }

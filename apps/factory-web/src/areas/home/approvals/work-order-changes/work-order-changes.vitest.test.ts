@@ -251,7 +251,10 @@ describe('the model: the cells, the route, the lay, held with the reason before 
   it('the route and the button: lowered (released), set (draft), cancelled (every size to 0), a new draft, more on a draft', () => {
     expect(routeOf(change(), WORK_ORDER)).toEqual({ route: 'LOWER_RELEASED' })
     expect(routeOf(change(), { ...WORK_ORDER, status: 'DRAFT' })).toEqual({ route: 'SET_DRAFT_CELLS' })
-    expect(routeOf(change(), { ...WORK_ORDER, status: 'ON_HOLD' })).toEqual({ refusal: 'ON_HOLD' })
+    // owr-ov-bmig (B41): a held one routes as the status it was held from; a hold of unknown status refuses, as before.
+    expect(routeOf(change(), { ...WORK_ORDER, status: 'ON_HOLD', hold: { reason: 'Customer pause', at: null, fromStatus: 'RELEASED', recordType: null, recordId: null } })).toEqual({ route: 'LOWER_RELEASED' })
+    expect(routeOf(change(), { ...WORK_ORDER, status: 'ON_HOLD', hold: { reason: 'Customer pause', at: null, fromStatus: 'DRAFT', recordType: null, recordId: null } })).toEqual({ route: 'SET_DRAFT_CELLS' })
+    expect(routeOf(change(), { ...WORK_ORDER, status: 'ON_HOLD', hold: null })).toEqual({ refusal: 'ON_HOLD' })
     expect(routeOf(change(), { ...WORK_ORDER, status: 'COMPLETED' })).toEqual({ refusal: 'WORK_ORDER_DONE' })
     const everyCell = change({ cells: WORK_ORDER.cells.map((cell) => ({ salesOrderLineId: cell.salesOrderLineId!, lineSeq: cell.lineSeq, size: cell.size, from: cell.quantity, to: 0, workOrderSizeId: cell.id })) })
     expect(routeOf(everyCell, WORK_ORDER)).toEqual({ route: 'CANCEL_WORK_ORDER' })

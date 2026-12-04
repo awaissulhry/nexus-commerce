@@ -14,6 +14,13 @@ import type { Phrase } from '../../../../model'
 import type { ElsewherePreview, ElsewhereRecorded } from '../api'
 import { elsewhereBody, garmentsOf, problemPlaces, recordHeld, type ElsewhereForm, type ElsewhereTransport } from '../model'
 import { clampGarments, NOTHING_SEEN, problemShown, recordHeldWords, stepperEnds, type ElsewhereField, type ElsewhereSeen } from '../model' // F-OP-307
+// owr-b-68 (BLOCKS D45; the override kit): garments before their release (each size up to its cap, marked), the preview's warnings, and
+// "Do it anyway…" at Record. A view may draw the kit's window; it fetches nothing.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../../../../lib/window-shell/view/DoItAnywayWindow'
+import { notReleasedYet } from '../../../../../../warehouse/shipments/new/before-release'
+import { previewWarnings, recordableCap } from '../model'
 
 /** F-OP-123 — the dialog's view model (RecordElsewhere fills it; this view fetches nothing). */
 export interface ElsewhereDialogModel {
@@ -33,6 +40,8 @@ export interface ElsewhereDialogModel {
   readonly now: string
   /** F-OP-307: whether the person tried to record, and the fields they left (a problem shows only then). Absent: nothing yet. */
   readonly seen?: ElsewhereSeen
+  /** owr-b-68 (BLOCKS D45): Record refused with warnings the person may pass — "Do it anyway…" is open with them. Absent: closed. */
+  readonly anyway?: readonly OverrideWarning[] | null
 }
 
 export interface ElsewhereDialogActions {
@@ -43,6 +52,9 @@ export interface ElsewhereDialogActions {
   /** F-OP-307: the person pressed Record (or ⌘↵), held or not (every problem may show now). */
   onTry?: () => void
   onRecord?: () => void
+  /** owr-b-68 (BLOCKS D45): "Do it anyway…" — record again with the reason; or close the window (nothing sent). */
+  onAnyway?: (override: OverrideInput) => void
+  onAnywayClose?: () => void
   onClose?: () => void
 }
 
@@ -83,8 +95,11 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
   const earliest = preview?.earliest ?? null
   const min = new Date(Date.parse(model.now) - ELSEWHERE_LIMITS.daysBack * DAY_MS).toISOString()
   const count = garmentsOf(form)
+  const warnings = previewWarnings(preview) // owr-b-68 (BLOCKS D45)
+  const before = cells.some((cell) => notReleasedYet(cell) > 0) // owr-b-68: sizes listed before their release (for who may)
 
   return (
+    <>
     <Modal
       open
       onClose={close}
@@ -148,6 +163,16 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
               {[preview.holds.creditHeld ? t('elsewhere.creditHeld', { customer: model.order.customer }) : null, preview.holds.mayRelease ? null : t('elsewhere.held.customer', { customer: model.order.customer })].filter(Boolean).join(' ')}
             </Banner>
           )}
+          {/* owr-b-68 (BLOCKS D45): what Record passes only with a reason — warnings in the API's words, never a refusal. */}
+          {warnings.length > 0 && (
+            <Banner tone="warning" title={t('elsewhere.ahead')}>
+              <ul>
+                {warnings.map((warning) => (
+                  <li key={warning.code}>{warning.words}</li>
+                ))}
+              </ul>
+            </Banner>
+          )}
           {preview?.holds.held && preview.holds.mayRelease && (
             <Field label={t('elsewhere.reason')} hint={t('elsewhere.reasonHint')} error={problemShown(seen, 'reason') && form.holdReason.trim() === '' ? t('elsewhere.held.reason') : undefined}>
               <Textarea rows={2} maxLength={ELSEWHERE_LIMITS.reason} value={form.holdReason} onChange={(event) => change({ holdReason: event.target.value })} onBlur={() => actions?.onLeave?.('reason')} />
@@ -156,7 +181,8 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
 
           <section className="fw-so-stack" aria-label={t('elsewhere.lines')}>
             <h3 className="fw-so-h3">{t('elsewhere.lines')}</h3>
-            {model.order.waiting > 0 && <p className="fw-so-hint">{t('elsewhere.waitQuality', { count: model.order.waiting })}</p>}
+            {/* owr-b-68: "Only released garments" is not said where sizes are listed before their release (their marks say it). */}
+            {model.order.waiting > 0 && !before && <p className="fw-so-hint">{t('elsewhere.waitQuality', { count: model.order.waiting })}</p>}
             {model.cells === 'loading' ? (
               <p className="fw-so-hint" role="status">
                 <Spinner size={14} /> {t('elsewhere.reading')}
@@ -179,12 +205,14 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
                 const quantity = form.quantities[cell.workOrderSizeId] ?? 0
                 const problems = places.byCell[cell.workOrderSizeId] ?? []
                 const label = `${cell.styleCode} · ${cell.colourwayName} · ${cell.size}`
-                const ends = stepperEnds(quantity, cell.shippable) // F-OP-307 (walk #18)
+                const cap = recordableCap(cell) // owr-b-68 (BLOCKS D45): released + not released yet (for who may)
+                const unreleased = notReleasedYet(cell)
+                const ends = stepperEnds(quantity, cap) // F-OP-307 (walk #18)
                 return (
                   <div key={cell.workOrderSizeId} className="fw-so-stack">
                     <Field
                       label={label}
-                      hint={[t('elsewhere.cap', { count: cell.shippable }), read?.releasedAt ? t('elsewhere.releasedOn', { date: formatDate(read.releasedAt, { locale }) }) : null].filter(Boolean).join(' · ')}
+                      hint={[t('elsewhere.cap', { count: cap }), unreleased > 0 ? t('elsewhere.notReleasedYet', { count: unreleased }) : null, read?.releasedAt ? t('elsewhere.releasedOn', { date: formatDate(read.releasedAt, { locale }) }) : null].filter(Boolean).join(' · ')}
                       error={problems.length > 0 ? problems.map(words).join(' ') : undefined}
                     >
                       {/* F-OP-307 (walk #18): no native min / max — a disabled − says nothing; the ends are held with words in their
@@ -193,9 +221,9 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
                         size="sm"
                         className={`fw-so-nstep${ends.floor ? ' is-floor' : ''}${ends.ceiling ? ' is-ceiling' : ''}`}
                         value={quantity}
-                        onChange={(next) => change({ quantities: { ...form.quantities, [cell.workOrderSizeId]: clampGarments(next, cell.shippable) } })}
+                        onChange={(next) => change({ quantities: { ...form.quantities, [cell.workOrderSizeId]: clampGarments(next, cap) } })}
                         decrementLabel={ends.floor ? t('elsewhere.minusHeld', { cell: label }) : t('elsewhere.minus', { cell: label })}
-                        incrementLabel={ends.ceiling ? t('elsewhere.plusHeld', { cell: label, count: cell.shippable }) : t('elsewhere.plus', { cell: label })}
+                        incrementLabel={ends.ceiling ? t('elsewhere.plusHeld', { cell: label, count: cap }) : t('elsewhere.plus', { cell: label })}
                       />
                     </Field>
                     {cell.serialTracked && quantity > 0 && (
@@ -256,5 +284,8 @@ export function ElsewhereDialog({ model, actions }: { model: ElsewhereDialogMode
         </form>
       )}
     </Modal>
+    {/* owr-b-68 (BLOCKS D45): Record refused with warnings that may be passed (before the release, goods on a hold): why, and Record. */}
+    <DoItAnywayWindow open={Boolean(model.anyway) && !model.done} onClose={() => actions?.onAnywayClose?.()} warnings={model.anyway ?? []} act={{ words: t('elsewhere.record', { count }), run: (override) => actions?.onAnyway?.(override), busy: model.busy }} />
+    </>
   )
 }

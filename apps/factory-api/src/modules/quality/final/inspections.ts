@@ -6,9 +6,12 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
+// owr-ov-d (BLOCKS D8): a PASS over failed soft checklist items, with the sign's own written reason.
+import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import {
   aqlText,
   checklistOf,
+  checklistOverride,
   checklistProblems,
   computedResult,
   decisionProblems,
@@ -216,7 +219,7 @@ export function inspectionView(row: InspectionRow, defects: readonly DefectRow[]
   const plan = planOf(row)
   // B-W2b-97: on a plan, the checks' answers are the results (written into `checklist` at the decision).
   const checklist = context.planned && row.status === 'OPEN' ? checklistAnswers(context.planned.checklist) : checklistAnswers(row.checklist)
-  const computed = computedResult({ counts: defectCounts(defects), plan, checklist: context.planned && row.status === 'OPEN' ? context.planned.checklist : checklist })
+  const computed = computedResult({ counts: defectCounts(defects), plan, checklist: context.planned && row.status === 'OPEN' ? context.planned.checklist : checklist, onPlan: row.planVersionId !== null })
   return {
     id: row.id,
     /** Its own number (INS-2026-0412); null for one opened before the company's INSPECTION series existed. */
@@ -703,8 +706,10 @@ export async function decideInspection(caller: CommandCaller, inspectionId: stri
   }
   const planned = binding ? await caller.withClient((db) => planDecision(db, inspection, header, binding, body.result, photoCounts, context.tenantId)) : null
   const defects = await caller.withClient((db) => readDefects(db, [inspection.id]))
-  const computed = computedResult({ counts: defectCounts(defects), plan: planOf(inspection), checklist: planned ? planned.checklist : asked })
-  const decisionIssues = [...decisionProblems(body.result, computed, body.overrideReason), ...(planned?.problems ?? [])]
+  const computed = computedResult({ counts: defectCounts(defects), plan: planOf(inspection), checklist: planned ? planned.checklist : asked, onPlan: binding !== null })
+  // owr-ov-d (BLOCKS D8): failed soft checklist items pass for who holds quality.inspections.override (the office, the bench).
+  const may = { softChecks: mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header) }
+  const decisionIssues = [...decisionProblems(body.result, computed, body.overrideReason, may), ...(planned?.problems ?? [])]
   if (decisionIssues.length > 0) throw invalid(decisionIssues.length === 1 ? decisionIssues[0]!.message : 'The decision is not valid.', decisionIssues)
   const identity = await callerIdentity(caller)
   await options.sign()
@@ -713,9 +718,12 @@ export async function decideInspection(caller: CommandCaller, inspectionId: stri
     const current = await lockInspection(tx, inspection.id, body.version)
     const counts = defectCounts(await readDefects(tx, [current.id]))
     const plannedNow = binding ? await planDecision(tx, current, header, binding, body.result, photoCounts, context.tenantId) : null
-    const again = computedResult({ counts, plan: planOf(current), checklist: plannedNow ? plannedNow.checklist : asked })
-    const problems = [...decisionProblems(body.result, again, body.overrideReason), ...(plannedNow?.problems ?? [])]
+    const again = computedResult({ counts, plan: planOf(current), checklist: plannedNow ? plannedNow.checklist : asked, onPlan: binding !== null })
+    const problems = [...decisionProblems(body.result, again, body.overrideReason, may), ...(plannedNow?.problems ?? [])]
     if (problems.length > 0) throw new ConflictError(`The inspection changed while you signed: ${problems.map((problem) => problem.message).join(' ')}`)
+    // owr-ov-d (BLOCKS D8): the sign's own reason box is the kit's reason; the database's Inspection guard reads the same code.
+    const softChecks = checklistOverride(body.result, again)
+    if (softChecks) await passChecks(tools, [softChecks], { reason: body.overrideReason ?? '', codes: [softChecks.code] })
     const makers = await makersOf(tx, current.workOrderId)
     const maker = makerCheck(identity, makers, header.number)
     if (maker.made) throw new MakerRefusedError(maker.words)

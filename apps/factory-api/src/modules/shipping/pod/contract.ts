@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { DELIVERED_VIAS, POD_LIMITS } from '@nexus/factory-domain/shipping/pod/rules'
 
 /**
@@ -18,6 +18,8 @@ const podSchema = output({
   }).nullable(),
   carrierAsked: z.boolean(),
   recordHeld: z.enum(['NOT_DELIVERED', 'KEPT', 'NO_RIGHT']).nullable(),
+  /** owr-ov-d (BLOCKS D49): a part kept may be replaced with a reason (POD_REPLACE). */
+  mayReplace: z.boolean(),
   signerMax: z.number().int(),
 })
 
@@ -28,12 +30,14 @@ export const getPodContract = defineContract({
 
 export const recordPodContract = defineContract({
   params: input({ shipmentId: id() }),
-  /** Each part is set once; a part already kept may be sent again unchanged. The image: a file of the shipment, uploaded first. */
+  /** Each part is set once (a part kept sent again unchanged is no change; sent different, replaced with a reason). The image: a file of the shipment, uploaded first. */
   body: input({
     version: z.number().int().min(1).optional(),
     signedBy: z.string().max(POD_LIMITS.signer + 50).nullable().optional(),
     signedAt: instant().nullable().optional(),
     fileId: id().nullable().optional(),
+    /** owr-ov-d (BLOCKS D49): a part kept already, sent different, replaced with the override kit's reason (POD_REPLACE). */
+    override: overrideField().optional(),
   }),
   response: { 200: podSchema },
 })

@@ -3,7 +3,8 @@ import { createShipmentHref, isFinal, mayCreateShipment, shipToFollows, type Ord
 import type { DeliveryRow } from './delivered/api'
 import type { ShipmentRow, WhereModel } from './where'
 import { word, wordOf, type ShipWord } from './word'
-// owb-ss3 (settle L3): the plan right beside pack and send; a leg holds Mark delivered until it is sent on (G9).
+// owb-ss3 (settle L3): the plan right beside pack and send. owr-b-68 (BLOCKS D48): a leg no longer holds Mark delivered before Send on
+// (G9's hold): "Delivered at our warehouse" goes with a reason, the API asks it.
 import type { Leg } from './legs/api'
 import type { ShipRights } from './legs/model'
 
@@ -29,12 +30,23 @@ export type CreateDoor =
   | { readonly kind: 'open'; readonly inPlace: boolean; readonly href: string }
   | { readonly kind: 'held'; readonly words: ShipWord }
 
-export function createDoorOf(order: Pick<Order, 'id' | 'status' | 'progress' | 'shipTo'>, can: Pick<OrderAbilities, 'createShipment'>, where: Pick<WhereModel, 'mode' | 'allOut' | 'totals' | 'stillToShip'>, prefix: string, inPlace: boolean): CreateDoor {
+export function createDoorOf(order: Pick<Order, 'id' | 'status' | 'progress' | 'shipTo'>, can: Pick<OrderAbilities, 'createShipment' | 'shipUnreleased'>, where: Pick<WhereModel, 'mode' | 'allOut' | 'totals' | 'stillToShip'>, prefix: string, inPlace: boolean): CreateDoor {
   if (!can.createShipment) return { kind: 'hidden' }
-  // owr-s2-ov3 (BLOCKS A18): garments wait to ship, the delivery address is still to follow — held in words until Ship to gives it.
-  if (mayCreateShipment(order, can) && shipToFollows(order)) return { kind: 'held', words: wordOf('orders', 'ship.create.held.shipToFollows') }
-  if (mayCreateShipment(order, can)) return { kind: 'open', inPlace, href: createShipmentHref(prefix, order.id) }
+  const opens = mayCreateShipment(order, can) || beforeReleaseOpens(order, can, where)
+  // owr-s2-ov3 (BLOCKS A18): garments may ship, the delivery address is still to follow — held in words until Ship to gives it.
+  if (opens && shipToFollows(order)) return { kind: 'held', words: wordOf('orders', 'ship.create.held.shipToFollows') }
+  if (opens) return { kind: 'open', inPlace, href: createShipmentHref(prefix, order.id) }
   return { kind: 'held', words: createHeldWords(order, where) }
+}
+
+/**
+ * owr-b-68 (BLOCKS D22; the override kit): nothing released waits to ship ONLY because garments are still being made — not a final
+ * order, not one waiting for its yes, not everything out — and the person may ship a batch style's garments before quality released
+ * them (shipping.unreleased.override): Create shipment… opens (the same words); the window lists those garments and the API asks why
+ * ("Do it anyway…"). Anyone else: held with today's true words.
+ */
+export function beforeReleaseOpens(order: Pick<Order, 'status'>, can: Pick<OrderAbilities, 'createShipment' | 'shipUnreleased'>, where: Pick<WhereModel, 'allOut' | 'totals'>): boolean {
+  return can.createShipment === true && can.shipUnreleased === true && !isFinal(order) && order.status !== 'PENDING_APPROVAL' && !where.allOut && where.totals.making > 0
 }
 
 /** Why Create shipment… waits, in true words (P0-B1, H2-B2: never "quality releases the garments first" on a shipped order). */
@@ -85,7 +97,7 @@ const SPLIT = wordOf('depth', 'split.menu')
 const act = (id: RowActId, group: RowActGroup, label: ShipWord, held: ShipWord | null = null, more: { readonly holdId?: string } = {}): RowAct => ({ id, group, label, held, ...more })
 const labelled = (row: ShipmentRow): boolean => (row.parcels ?? []).some((parcel) => parcel.source === 'LABEL')
 
-export function rowActsOf(row: ShipmentRow, orderId: string, delivery: Pick<DeliveryRow, 'openProblems' | 'pod' | 'returned'> | null, can: Pick<OrderAbilities, 'returnsManage' | 'complaintsLog'> = {}, /* owb-ss3 */ leg: Pick<Leg, 'state'> | null = null): RowAct[] {
+export function rowActsOf(row: ShipmentRow, orderId: string, delivery: Pick<DeliveryRow, 'openProblems' | 'pod' | 'returned'> | null, can: Pick<OrderAbilities, 'returnsManage' | 'complaintsLog'> = {}, /* owb-ss3; owr-b-68 (D48): Mark delivered no longer waits for Send on — kept for the callers */ _leg: Pick<Leg, 'state'> | null = null): RowAct[] {
   const may = row.may
   // F-OS-303: a shipped row's after-sales doors are the order's rights (Returns', Quality's), whatever the row's own `may` says.
   if (!may) return afterSalesRowActs(row, can)
@@ -117,9 +129,9 @@ export function rowActsOf(row: ShipmentRow, orderId: string, delivery: Pick<Deli
     if (may.manage) acts.push(act('cancel', 'danger', word('ships.act.cancel'), labelled(row) ? word('ships.act.held.labelled') : live ? word('ships.act.held.ddtLive') : null))
   }
   if (row.status === 'SHIPPED' && may.manage) {
-    // owb-ss3 (G9): a shipment to our warehouse first is delivered only after Send on to the customer — held with why until then.
-    const viaWarehouse = leg !== null && leg.state !== 'SENT_ON' ? wordOf('ways', 'leg.held.deliveredFirst') : null
-    acts.push(act('delivered', 'arrive', word('ships.act.delivered'), viaWarehouse), act('returned', 'arrive', word('ships.act.returned')))
+    // owb-ss3 (G9): a shipment to our warehouse first is delivered after Send on to the customer. owr-b-68 (BLOCKS D48): before it,
+    // "Delivered at our warehouse" (the customer collects there) is no longer held — the API asks why ("Do it anyway…").
+    acts.push(act('delivered', 'arrive', word('ships.act.delivered')), act('returned', 'arrive', word('ships.act.returned')))
     acts.push(act('eta', 'arrive', word('ships.act.eta'), labelled(row) ? word('ships.act.held.carrierFed') : null))
     if (delivery && delivery.openProblems > 0) acts.push(act('resolve', 'arrive', word('ships.act.resolve')))
   }

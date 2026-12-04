@@ -77,6 +77,11 @@ export interface OrderAbilities {
   manageQuotes: boolean
   /** Plan a shipment from the order's released garments (Warehouse › Shipments: shipping.manage). */
   createShipment: boolean
+  /**
+   * owr-b-68 (BLOCKS D22): ship a batch style's garments before quality released them, with a reason (shipping.unreleased.override):
+   * Create shipment… opens while garments are still being made. Absent: today's rule.
+   */
+  shipUnreleased?: boolean
   price: boolean
   cost: boolean
   margin: boolean
@@ -145,6 +150,7 @@ export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
     viewQuotes: held.has('quotes.view'),
     manageQuotes: held.has('quotes.manage'),
     createShipment: held.has('shipping.manage'),
+    shipUnreleased: held.has('shipping.unreleased.override'), // owr-b-68 (BLOCKS D22): ship before the release, with a reason
     price: held.has('money.price'),
     pricelists: held.has('pricelists.view'), // owr-s2-7 step 2
     cost: held.has('money.cost'),

@@ -677,7 +677,8 @@ describe('the W2b-6 golden flow: a cost sheet approved, an order packed by scan 
     const recorded = await ok(P.warehouse, 'PUT', `/shipping/shipments/${G.shipA.id}/pod`, { signedBy: 'Made-up Receiver', signedAt })
     expect(recorded.pod ?? recorded).toMatchObject({ signedBy: 'Made-up Receiver' })
     const kept = await ok(P.warehouse, 'PUT', `/shipping/shipments/${G.shipA.id}/pod`, { signedBy: 'Someone else' }, 409)
-    expect(refusalOf(kept)).toBe('refusal/KEPT')
+    // owr-ov-d (BLOCKS D49): a part kept is replaced only with a reason (the override kit's warning).
+    expect(pathsOf(kept)).toContain('override/POD_REPLACE')
     await settle()
   })
 
