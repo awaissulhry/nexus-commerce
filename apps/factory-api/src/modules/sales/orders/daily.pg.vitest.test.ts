@@ -956,7 +956,8 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     END $$`)
 
     // 2. A route picked on the line (a MODEL route of its product and revision), test data written past the route guards.
-    const revisionId = row.styleRevisionId ?? (await one<{ id: string }>(`SELECT id FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'RELEASED' LIMIT 1`, [JKT01])).id
+    // The line's revision, else one of its style's (the seeds release none of SEED-JKT-01's: the line names none).
+    const revisionId = row.styleRevisionId ?? (await one<{ id: string }>(`SELECT id FROM "StyleRevision" WHERE "styleId" = $1 ORDER BY revision LIMIT 1`, [JKT01])).id
     const routeId = newId()
     await admin(`DO $$ BEGIN
       SET LOCAL session_replication_role = replica;
