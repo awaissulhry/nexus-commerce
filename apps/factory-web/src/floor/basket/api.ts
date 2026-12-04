@@ -328,6 +328,26 @@ export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean,
   })
 }
 
+const photoNoteAnswer = z.object({ messageId: z.string().nullable().optional() }).passthrough()
+
+/**
+ * owr-ov-c5c6-web (design/finish-audit-2026-12-03 BLOCKS C64) — the Photo button's note (`production.floorNote.post`, photo/model.ts
+ * photoNotePayload) as ONE try at the office under its client id (the note's key). `override`: a work order's thread closed in the office
+ * (409 `override/THREAD_CLOSED`) passed with the reason — the same note, the same id; never queued (the queue carries no override).
+ */
+export function photoNoteTry(api: ApiClient, payload: Readonly<Record<string, unknown>>, clientEventId: string, override?: OverrideInput): Promise<TaskOutcome<z.infer<typeof photoNoteAnswer>>> {
+  const { workOrderId, ...note } = payload
+  return floorWrite(api, 'POST', `/production/floor-notes/work-orders/${seg(String(workOrderId))}`, { body: { ...note, clientEventId, ...(override ? { override } : {}) }, schema: photoNoteAnswer, idempotencyKey: clientEventId })
+}
+
+/**
+ * owr-ov-c5c6-web (C64): the Photo button's note online first — the photo went up already, so the office answers at once (a closed
+ * thread asks "Do it anyway…"); a network failure keeps the note on the phone under the SAME id, as before (floor-sync).
+ */
+export function sendPhotoNote(api: ApiClient, queue: KeepsActions, online: boolean, payload: Readonly<Record<string, unknown>>, clientEventId: string) {
+  return onlineFirst(queue, { online, kind: 'production.floorNote.post', payload, clientEventId, attempt: (id) => photoNoteTry(api, payload, id) })
+}
+
 /** A move by hand as the phone sends it (the client id is the try's, online-first.ts). */
 export type MoveBody = {
   readonly bundleIds: readonly string[]

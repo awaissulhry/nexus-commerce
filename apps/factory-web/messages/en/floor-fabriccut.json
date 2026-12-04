@@ -682,5 +682,9 @@
       "message": "This trolley goes to another line.",
       "fix": "Send it on to its line."
     }
+  },
+  "anyway": {
+    "pinTitle": "Sign the concession",
+    "pinMeaning": "Roll {code} goes on the lay under a quality concession, with your reason. Your PIN signs it."
   }
 }
