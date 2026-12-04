@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { moveChange, workOrderMachine, type ManualMove } from '@nexus/factory-domain/production/work-orders/machine'
 import { WORKORDERS_MANAGE } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -11,7 +11,7 @@ import { wipFor } from '../scans/progress'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { officeContextOf } from './access'
 import { lockedStatus, readWorkOrder, type Reader } from './store'
-// B-OP-024 (order page plan N1; review R-16): what a cancel would meet, and a cancel with cut pieces refused in words.
+// B-OP-024 (order page plan N1; review R-16): what a cancel would meet; owr-ov-b4 (B33): a cancel with cut pieces asks a reason.
 import type { Words } from '@nexus/factory-domain/order-apply/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { readIssued } from './facts'
@@ -61,7 +61,7 @@ export async function moveWorkOrder(
   caller: CommandCaller,
   workOrderId: string,
   to: ManualMove,
-  body: { readonly version?: number | undefined; readonly reason?: string | undefined; /* owr-ov-b2 (B32) */ readonly override?: OverrideInput | undefined },
+  body: { readonly version?: number | undefined; readonly reason?: string | undefined; /* owr-ov-b2 (B32), owr-ov-b4 (B33) */ readonly override?: OverrideInput | undefined },
   idempotencyKey?: string,
 ): Promise<{ workOrder: WorkOrderView }> {
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_MANAGE)
@@ -72,8 +72,12 @@ export async function moveWorkOrder(
   const { result } = await command(caller, { name: spec.name, idempotencyKey, input: spec.input }, async (tools) => {
     await lockWorkOrderIssues(tools.tx, tenantId, workOrder.id)
     await bumpVersion(tools.tx, workOrder.id, body.version)
-    // B-OP-024 (R-16): pieces already cut are never cancelled away — the way out is Lower to the order (never below what is cut).
-    if (to === 'CANCELLED') refuseCutPieces((await cutCellsOf(tools.tx, tenantId, workOrder.id)).reduce((sum, cell) => sum + cell.cut, 0))
+    // B-OP-024 (R-16): pieces already cut — the way out named is Lower to the order (never below what is cut). owr-ov-b4 (BLOCKS B33;
+    // the override kit): a warning now — "Cancel anyway" with a reason (CUT_PIECES on the audit rows); the database does not refuse it.
+    if (to === 'CANCELLED') {
+      const cut = (await cutCellsOf(tools.tx, tenantId, workOrder.id)).reduce((sum, cell) => sum + cell.cut, 0)
+      if (cut > 0) await passChecks(tools, [{ code: CUT_PIECES, words: CUT_PIECES_WORDS(cut).en, overridable: true }], body.override)
+    }
     // owr-ov-b2 (BLOCKS B32): completed with pieces not finished and a reason ("Complete short"): the override kit's note on its audit
     // rows. The server completes a short work order without one too, as before (the office's close reads the gap and its tolerance).
     if (to === 'COMPLETED' && body.override) {
@@ -97,17 +101,14 @@ export async function piecesNotFinished(db: Reader, workOrder: { readonly id: st
 }
 
 // ── B-OP-024 (order page plan N1; review R-16): a work order's cancel check, and no cancel of cut pieces ──
-/** The words of a cancel refused for pieces already cut (409 `refusal/CUT_PIECES`); the way out named. */
+/** owr-ov-b4 (BLOCKS B33): the kit's code of a work order cancelled with pieces already cut. */
+export const CUT_PIECES = 'CUT_PIECES'
+
+/** The words of a cancel with pieces already cut (409 `override/CUT_PIECES` without a reason); the way out named. */
 export const CUT_PIECES_WORDS = (count: number): Words => ({
   en: `${count} pieces are cut: lower the work order to the cut instead`,
   it: `${count} pezzi sono già tagliati: riduci l'ordine di lavoro al tagliato`,
 })
-
-const refuseCutPieces = (count: number): void => {
-  if (count <= 0) return
-  const words = CUT_PIECES_WORDS(count)
-  throw new DomainError('conflict', words.en, [{ path: 'refusal/CUT_PIECES', message: words.en }])
-}
 
 /** Each cell of the work order with what is already cut of it (the database's floor, factory_work_order_cell_floor). */
 export async function cutCellsOf(db: Reader, tenantId: string, workOrderId: string): Promise<{ cellId: string; size: string; colourwayId: string; quantity: number; cut: number }[]> {
@@ -123,8 +124,8 @@ const AT_WORKSHOP = ['ISSUED', 'AT_WORKSHOP', 'PARTLY_RECEIVED'] as const
 
 /**
  * workorders.view: GET /production/work-orders/:workOrderId/cancel-check — what cancelling the work order would meet, read only:
- * the pieces already cut per cell (a cancel with any is refused: lower it to the cut instead — R-16, no outcome to pick on the
- * row), the stock issued to it (it stays on it in the ledger until returned), and the subcontract orders at a workshop. Another
+ * the pieces already cut per cell (owr-ov-b4, BLOCKS B33: a warning that asks a reason — "Cancel anyway"; R-16's way out, lower it
+ * to the cut instead, still named; no outcome to pick for the cut pieces), the stock issued to it (it stays on it in the ledger until returned), and the subcontract orders at a workshop. Another
  * customer's work order (or a mixed one, for a person limited to some customers) is "Work order not found.", as an unknown id.
  */
 export async function workOrderCancelCheck(caller: CommandCaller, workOrderId: string) {
@@ -148,10 +149,10 @@ export async function workOrderCancelCheck(caller: CommandCaller, workOrderId: s
       number: workOrder.number,
       status: workOrder.status,
       version: workOrder.version,
-      /** The machine takes a cancel now and nothing is cut. */
-      cancellable: stateAllows && pieces === 0,
-      /** Why a cancel is refused for what is cut (null: nothing cut). */
-      refusal: pieces > 0 ? CUT_PIECES_WORDS(pieces) : null,
+      /** The machine takes a cancel now (owr-ov-b4, B33: cut pieces too, with a reason). */
+      cancellable: stateAllows,
+      /** owr-ov-b4 (B33): what is cut, said before the cancel; it asks a reason ("Cancel anyway"). Null: nothing cut. */
+      warning: pieces > 0 ? CUT_PIECES_WORDS(pieces) : null,
       cut: { pieces, cells: cells.filter((cell) => cell.cut > 0) },
       issued: issued.map((row) => {
         const item = items.get(row.itemId)

@@ -48,6 +48,7 @@ import {
   behalfHeld,
   behalfPayload,
   CALL_ANSWER,
+  correctionAnyway,
   draftOfNote,
   EMPTY_BEHALF,
   EMPTY_HANDOVER,
@@ -295,7 +296,7 @@ export function FloorLineView() {
     const signs = what.type === 'approve' || (what.type === 'reject' && rejectSigns(item)) || (what.type === 'keep' && (data?.value.decisions.find((entry) => entry.decision === 'KEEP_RECORDED')?.signs ?? true))
     // A correction asks the API first: its refusals come before the PIN, so nobody types one for a decision that cannot go.
     if (signs && item.kind !== 'correction' && !pinJustProved && !steppedUp(stepUntil) && !steppedUp(me?.session.stepUpUntil)) return setStep({ ...shown, stage: 'pin', act: what, pinProblem: null, problem: null })
-    setStep({ ...shown, busy: true, problem: null })
+    setStep({ ...shown, busy: true, problem: null, anyway: null })
     const key = keyFor(`${what.type}:${waitingKey(item)}`)
     const done =
       item.kind === 'scrap'
@@ -308,14 +309,18 @@ export function FloorLineView() {
             : await rejectBlock(api, item.row, what.type === 'reject' ? (what.words ?? '') : '', key)
           : item.kind === 'correction'
             ? what.type === 'approve'
-              ? await approveCorrection(api, item.row, key)
+              ? await approveCorrection(api, item.row, key, what.override)
               : await refuseCorrection(api, item.row, what.type === 'reject' ? what.tile : '', what.type === 'reject' ? what.words : null, key)
             : await decideConflict(api, item.row, what.type === 'keep' ? 'KEEP_RECORDED' : 'SEND_TO_OFFICE', what.type === 'keep' || what.type === 'send' ? what.reason : '', key)
     if (done.ok) return afterDecision(item)
     if (ended(done.problem)) return
-    if (done.problem.kind === 'stepUp') return setStep({ ...shown, busy: false, stage: 'pin', act: what, pinProblem: null })
-    feedback('error')
-    setStep({ ...shown, busy: false, stage: 'look', problem: done.problem })
+    // owr-s5-pr2b (C38): the act — with the lead's reason, when it has one — waits for the PIN and goes again after it, unchanged.
+    if (done.problem.kind === 'stepUp') return setStep({ ...shown, busy: false, stage: 'pin', act: what, pinProblem: null, anyway: null })
+    // owr-s5-pr2b (BLOCKS.md C38): a correction's Approve held by the site's STRICT checks opens the floor's "Do it anyway…" sheet:
+    // the reason comes first (the API checks it before the PIN); Cancel leaves today's line.
+    const anyway = correctionAnyway(item, what, done.problem)
+    feedback(anyway ? 'warning' : 'error')
+    setStep({ ...shown, busy: false, stage: 'look', problem: done.problem, anyway })
   }
 
   const pin = async (value: string) => {
@@ -514,6 +519,8 @@ export function FloorLineView() {
     const shown = current.current
     switch (shown.kind) {
       case 'decide':
+        // owr-s5-pr2b (C38): the sheet open — Back closes it and sends nothing.
+        if (shown.anyway) return setStep({ ...shown, anyway: null })
         if (shown.stage === 'look') return toNow()
         return setStep({ ...shown, stage: shown.stage === 'pin' && shown.act?.type === 'reject' ? 'reject' : 'look', act: null, problem: null })
       case 'behalf': {
@@ -567,6 +574,14 @@ export function FloorLineView() {
         return
       case 'approve':
         if (shown.kind === 'decide') void act(shown.item, { type: 'approve' })
+        return
+      // owr-s5-pr2b (C38): the sheet closes FIRST, then the same Approve goes again with the reason (then the PIN, as before).
+      case 'approveAnyway':
+        if (shown.kind !== 'decide' || !shown.anyway) return
+        setStep({ ...shown, anyway: null })
+        return void act(shown.item, { type: 'approve', override: action.override })
+      case 'anywayClose':
+        if (shown.kind === 'decide') setStep({ ...shown, anyway: null })
         return
       case 'reject': {
         if (shown.kind !== 'decide') return

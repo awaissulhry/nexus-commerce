@@ -4,7 +4,7 @@ import { enteredByOf } from '@nexus/factory-domain/production/onbehalf/rules'
 import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
 import {
   clientIdReusedRefusal,
-  isOpen,
+  isMendable,
   nextStep,
   operationLabel,
   standingKey,
@@ -21,7 +21,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { lockBundleForScan } from '../bundles/store'
 import { officeOf, refuse as refuseScan, systemView } from '../scans/access'
-import { refuseIfHeld, scanEvent } from '../scans/scans'
+import { scanEvent } from '../scans/scans'
 import { lockBundleScans, readBundleScans, readHeader, readOperations, readScan, readScanByClient, scanWorkOrderLock } from '../scans/store'
 import { reachesWorkOrder } from '../work-orders/scope'
 
@@ -70,7 +70,8 @@ export function officeTakeBackRefusal(facts: OfficeTakeBackFacts): ScanRefusal |
   if (enteredByOf(target) !== 'OFFICE' || facts.enteredById === null || facts.enteredById !== facts.actorId) {
     return refused('NOT_YOURS', 'This count was not entered by you in the office: only the person who counted it takes it back.', 'Ask the team leader for a correction.')
   }
-  if (!isOpen(facts.workOrder.status)) return refused('WORK_ORDER_NOT_OPEN', `Work order ${facts.workOrder.number} is not open: its counts stay as they are.`, 'Ask a correction instead.')
+  // owr-s5-ov-c1 (C15): the take-back is an UNDO — it passes a work order ON_HOLD (isMendable), as the floor's undo does.
+  if (!isMendable(facts.workOrder.status)) return refused('WORK_ORDER_NOT_OPEN', `Work order ${facts.workOrder.number} is not open: its counts stay as they are.`, 'Ask a correction instead.')
   if (voidedIds(facts.scans).has(target.id)) return refused('VOIDED_ALREADY', 'This count was taken back or corrected already.', 'Read the chain again.')
   if (facts.now.getTime() - target.serverTime.getTime() > UNDO_WINDOW_MS) {
     return refused('UNDO_TOO_LATE', `More than ${UNDO_WINDOW_MS / 60_000} minutes passed since the count: it is taken back only right after it.`, 'Ask a correction instead.')
@@ -117,7 +118,7 @@ export async function takeBackOnChainFor(caller: CommandCaller, body: ChainTakeB
     const locked = await lockBundleForScan(tx, target.bundleId)
     if (!locked) throw new NotFoundError('Count not found on this line.')
     await lockBundleScans(tx, context.tenantId, target.siteId, target.bundleId)
-    await refuseIfHeld(tools, target.bundleId, target.workOrderId)
+    // owr-s5-ov-c1 (BLOCKS.md C15): an UNDO passes a hold (quality or the work order's ON_HOLD) — refuseIfHeld no longer runs here.
     const current = (await readHeader(tx, target.workOrderId))!
     const operations = await readOperations(tx, current.id)
     const scans = await readBundleScans(tx, target.bundleId)

@@ -1,6 +1,7 @@
 'use client'
 
 import { useId } from 'react'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s4-ov6a
 import { FilePlus2 } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Kbd, Select, Spinner } from '@nexus/ui/primitives'
@@ -93,6 +94,9 @@ function Dialog({ model, can, companyId, actions }: { model: QuoteDialogModel; c
         {model.check && model.check.rulesOn && model.check.insideCertifiedRange === false && <Banner tone="danger" title={t('range.outsideQuote')} />}
         <p className="fw-mtm-hint">{t('quote.after')}</p>
       </div>
+      {model.anyway && (
+        <DoItAnywayWindow open onClose={() => actions?.onAnywayClose?.()} warnings={model.anyway} act={{ words: t('quote.anyway'), run: (override) => actions?.onAnyway?.(override), busy: model.busy }} />
+      )}
     </Modal>
   )
 }

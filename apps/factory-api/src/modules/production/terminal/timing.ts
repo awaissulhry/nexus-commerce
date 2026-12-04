@@ -1,4 +1,5 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -13,22 +14,24 @@ import {
   doneWords,
   openOperationFor,
   openStretchOf,
-  otherRunningRefusal,
+  otherRunningCheck,
   pauseReasonRefusal,
+  pausedWords,
   piecesRefusal,
   piecesSoFarOf,
   qualificationRefusal,
   sameSubject,
   stretchesOf,
   TAKE_OVER_REASON,
+  takeOverAnywayOf,
   takeOverClientId,
   takeOverNoticeRefusal,
-  takeOverOf,
   takeOverWords,
   teamMembers,
   teamRefusal,
   timingRefusal,
   timingViewOf,
+  switchPauseNote,
   type TakeOverFacts,
   type TimingKind,
   type TimingSubject,
@@ -38,6 +41,7 @@ import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandToo
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { membersIn, readOpenCrew } from '../../../platform/auth/floor/crew-store'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { floorReadinessFor } from '../../../platform/privacy/read'
 import { reasonFor } from '../../../platform/reasons/service'
 import { stationBlock } from '../../plant/checks'
@@ -50,7 +54,9 @@ import type { VerifiedOverride } from '../guards/override'
 import { endRunningBlock } from '../offstandard/writes'
 import { floorOf, mayScan, refuse as refuseScan, systemView } from '../scans/access'
 import { refuseIfHeld } from '../scans/scans'
-import { firstPieceRefusalAt } from './first-piece'
+import { firstPieceAt } from './first-piece'
+// owr-s5-c15-fold (BLOCKS.md C19): a passed run declares its passes.
+import { declarePasses } from '../baskets/pass-declare'
 import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, readStations, scanWorkOrderLock, siteTimeZone, type OperationRow, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor, hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 import { startOnFirstWork } from '../work-orders/moves'
@@ -58,6 +64,8 @@ import { refuseTiming } from './access'
 import { timedEvent } from './timed-event'
 // owr-s5-41: the team leader's take over of a basket another worker paused (the START's leader branch).
 import { closeForTakeOver, TAKE_OVER_ACTION, takeOverAudit, takeOverFactsOf } from './take-over'
+// owr-s5-ov-c3 (C22): "B-1 runs: pause it and start this?" — the running one paused first, in the act's command.
+import { pauseForSwitch } from './switch'
 import { employeesOf, openCandidates, readByClient, readMembers, readOperationRows, readRow, readBundlesRows, type TimingScanRow } from './store'
 
 /**
@@ -111,6 +119,8 @@ export interface TimingInput extends BundleRef {
   readonly note?: string | undefined
   /** PARTIAL: the pieces done so far. */
   readonly pieces?: number | undefined
+  /** owr-s5-ov-c3 (C20, C22): START / RESUME — the warnings passed with a reason (the override kit: OTHER_RUNNING, TAKE_OVER_…). */
+  readonly override?: OverrideInput | undefined
 }
 
 const COMMAND: Readonly<Record<TimingKind, `production.${string}`>> = Object.freeze({
@@ -264,11 +274,12 @@ async function sentBefore(caller: CommandCaller, context: FloorContext, action: 
   if (found.row.kind !== action || !sameBundle || !found.operation || (input.workOrderOperationId !== undefined && input.workOrderOperationId !== found.row.workOrderOperationId)) refuseScan(clientIdReusedRefusal(input.clientScanId))
   const facts = await factsOf(caller)
   const place: WorkPlace = { bundleCode: found.bundle?.code ?? '', operation: found.operation! }
+  const closing = found.row.kind === 'START' ? found.rows.findIndex((entry) => entry.clientScanId === takeOverClientId(found.row.id)) : -1
   return {
     scan: timingScanView(found.row, found.operation!, found.bundle?.code ?? '', found.members.get(found.row.id)?.length ?? 0),
     timing: stateView(found.rows, subjectOf(facts), found.members),
-    // owr-s5-41: a START that took over says so again (its closing row names it: takeOverClientId).
-    words: found.row.kind === 'START' && found.rows.some((entry) => entry.clientScanId === takeOverClientId(found.row.id)) ? takeOverWords(place) : doneWords(action, place, found.row.kind === 'PARTIAL' ? found.row.goodQuantity : 0),
+    // owr-s5-41: a START that took over says so again (its closing row names it: takeOverClientId); owr-s5-ov-c3: running work too.
+    words: closing >= 0 ? takeOverWords(place, found.rows[closing - 1]?.kind !== 'PAUSE') : doneWords(action, place, found.row.kind === 'PARTIAL' ? found.row.goodQuantity : 0),
     qualification: null,
     override: null,
   }
@@ -358,7 +369,8 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   }
   await lockBundleScans(tx, context.tenantId, locked.bundle.siteId, locked.bundle.id)
   // A hold, or a station whose machines may not be used, stops work going on — never a pause or a hand back.
-  if (action === 'START' || action === 'RESUME' || action === 'PARTIAL') await refuseIfHeld(tools, locked.bundle.id, locked.bundle.workOrderId)
+  // owr-s5-c15-fold (C12, C13): a basket every hold of which is passed goes on (refuseIfHeld declares the passes).
+  const { holdPassed } = action === 'START' || action === 'RESUME' || action === 'PARTIAL' ? await refuseIfHeld(tools, locked.bundle.id, locked.bundle.workOrderId) : { holdPassed: false }
   if (action === 'START' || action === 'RESUME') {
     const unsafe = await stationBlock(tx, stationId)
     if (unsafe) refusalOf({ code: 'MACHINE_UNSAFE', message: unsafe.message, fix: unsafe.fix, final: false })
@@ -404,6 +416,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
       stationCodes: new Map([...stations.values()].map((row) => [row.id, row.code])),
       timeZone,
       guarded: true,
+      holdPassed, // owr-s5-c15-fold (C13)
     })
     if (!decision.ok) refusalOf(decision.refusal)
     operation = operations.find((entry) => entry.id === (decision as { operation: { id: string } }).operation.id)!
@@ -423,8 +436,9 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   }
   // B-W2b-99 hook (./first-piece.ts; QHS-039): a run waiting for its first piece starts no other bundle (pause, hand back pass).
   if (working) {
-    const firstPiece = await firstPieceRefusalAt(tx, { workOrderId: workOrder.id, bundleId: locked.bundle.id, workOrderOperationId: operation.id })
-    if (firstPiece) refuseScan(firstPiece)
+    const firstPiece = await firstPieceAt(tx, { workOrderId: workOrder.id, bundleId: locked.bundle.id, workOrderOperationId: operation.id })
+    if (firstPiece.refusal) refuseScan(firstPiece.refusal)
+    await declarePasses(tools, firstPiece.covering) // owr-s5-c15-fold (C19)
   }
   const place: WorkPlace = { bundleCode: locked.bundle.code, operation }
   const rows = await readOperationRows(tx, locked.bundle.id, operation.id)
@@ -440,17 +454,26 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   // owr-s5-41 (./take-over.ts): the START of the basket team's leader on another worker's PAUSED work takes it over — that stretch is
   // closed first (below, before the START row). Its worker is named on the closing row, so they must have acknowledged the notice in
   // force (the database's rule; redo-close.ts leaves such a stretch open): else refused in words, nothing written.
-  const taken = action === 'START' ? takeOverOf({ rows, subject, scanSubject, takeOver: work.takeOver }) : null
+  // owr-s5-ov-c3 (C20): ANY team leader of the site, on paused or RUNNING work — another team's basket and running work are warnings
+  // passed with a reason (`warnings`, below); a restricted basket outside their need to know stays refused (factory-domain rules).
+  const takeOver = action === 'START' ? takeOverAnywayOf({ rows, subject, place, scanSubject, takeOver: work.takeOver }) : null
+  const taken = takeOver?.stretch ?? null
+  const warnings: CheckResult[] = [...(takeOver?.checks ?? [])]
   if (taken && (taken.workerId === null || !(await hasAcknowledgedNotice(tx, workOrder.siteId, taken.workerId)))) refuseTiming(takeOverNoticeRefusal(place))
   const runsMembers = await readMembers(tx, rows.filter((row) => row.kind === 'START' || row.kind === 'RESUME').map((row) => row.id))
 
   // One bundle at a time: starting or resuming while another of the subject's runs is refused.
+  // owr-s5-ov-c3 (C22): a warning — "B-1 runs: pause it and start this?" — passed with a reason (`warnings`); the running one is then
+  // paused first (./switch.ts), below.
+  let switchFrom: { readonly entry: Awaited<ReturnType<typeof openWorkOf>>[number]; readonly place: WorkPlace } | null = null
   if (action === 'START' || action === 'RESUME') {
     const running = (await openWorkOf(tx, workOrder.siteId, subject, now)).find((entry) => entry.stretch.open === 'RUNNING' && !(entry.bundleId === locked.bundle.id && entry.workOrderOperationId === operation.id))
     if (running) {
       const [code] = (await tx.bundle.findMany({ where: { id: running.bundleId }, select: { code: true } })).map((row) => row.code)
       const runningOp = (await readOperations(tx, running.workOrderId)).find((entry) => entry.id === running.workOrderOperationId)
-      refuseTiming(otherRunningRefusal({ bundleCode: code ?? '', operation: runningOp ?? { seq: 0, name: '' } }, scanSubject))
+      const from: WorkPlace = { bundleCode: code ?? '', operation: runningOp ?? { seq: 0, name: '' } }
+      warnings.push(otherRunningCheck(from, scanSubject))
+      switchFrom = { entry: running, place: from }
     }
   }
 
@@ -510,6 +533,9 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
     }
   }
 
+  // owr-s5-ov-c3 (C20, C22): the act's warnings, passed with a reason in ONE go (the override kit), after every hard stop above.
+  await passChecks(tools, warnings, input.override)
+
   // MES-156: scanning a bundle returns to standard work — the subject's running off-standard block ends first.
   if (action === 'START' || action === 'RESUME') await endRunningBlock(tools, { tenantId: context.tenantId, siteId: workOrder.siteId, subject, at: when, endedBy: 'SCAN' })
 
@@ -517,6 +543,10 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   // owr-s5-41: the closing row's id is made BEFORE the START's (UUIDv7: in order), so at the same server time it sorts first.
   const closeId = taken ? newId() : null
   const id = newId()
+  // owr-s5-ov-c3 (C22): the subject's other running work paused first ("pause it and start this").
+  const switched = switchFrom
+    ? await pauseForSwitch(tools, { tenantId: context.tenantId, subject, running: switchFrom.entry, note: switchPauseNote(place), switchedTo: { bundleId: locked.bundle.id, operationId: operation.id, scanId: id }, actId: id, actorId: context.actorId, deviceId: context.deviceId, deviceTime: work.deviceTime })
+    : null
   const closed =
     taken && closeId
       ? await closeForTakeOver(tools, { workOrder, bundleId: locked.bundle.id, operationId: operation.id, taken, stationId: rows.at(-1)?.stationId ?? taken.stationId, closeId, startId: id, leadId: context.actorId, deviceId: context.deviceId, deviceTime: work.deviceTime })
@@ -564,7 +594,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   return {
     scan: timingScanView(row, operation, locked.bundle.code, members.length),
     timing: stateView(allRows, subject, allMembers),
-    words: closed ? takeOverWords(place) : doneWords(action, place, pieces),
+    words: `${switched && switchFrom ? `${pausedWords(switchFrom.place)} ` : ''}${closed && taken ? takeOverWords(place, taken.open === 'RUNNING') : doneWords(action, place, pieces)}`,
     qualification: warning,
     override: overridden,
   }

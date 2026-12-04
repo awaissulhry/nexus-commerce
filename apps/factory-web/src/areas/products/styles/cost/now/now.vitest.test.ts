@@ -252,6 +252,25 @@ describe('price against cost', () => {
     expect(html.match(/class="fw-ct-mbar"/g)?.length).toBe(2)
   })
 
+  it('owr-s4-f2 (PRODUCTS row 10; P cost.js:71): an OFFERED price carries the "offer" tag before it; an agreed one (or an older answer) none', () => {
+    const answer = priceAgainstCost.parse({
+      currency: 'EUR',
+      targetPct: '35',
+      costNow: '185.60',
+      kept: null,
+      rows: [
+        { customer: { id: 'p1', code: 'ALPHA', name: 'Brand Alpha' }, material: 'Cowhide', minQty: 1, price: '320.00', offer: true, cost: '190.00', earned: '130.00', marginPct: '40.6', flag: 'OK' },
+        { customer: { id: 'p2', code: 'BETA', name: 'Brand Beta' }, material: 'Cowhide', minQty: 1, price: '330.00', cost: '190.00', earned: '140.00', marginPct: '42.4', flag: 'OK' },
+      ],
+      lowestPriceForTarget: '292.31',
+    })
+    expect(answer.rows.map((row) => row.offer)).toEqual([true, false])
+    const html = render(createElement(PriceCard, { model: { state: 'ready', problem: null, targetPct: answer.targetPct, rows: answer.rows, lowest: answer.lowestPriceForTarget, money: euro }, onRetry: () => undefined }))
+    const cells = [...html.matchAll(/data-label="Price">(.*?)<\/td>/g)].map((match) => textOf(match[1]!))
+    expect(cells).toEqual(['offer €320.00', '€330.00'])
+    for (const locale of ['en', 'it'] as const) expect(words(locale)['price.offer'], locale).toBeTruthy()
+  })
+
   it('owr-s4-10 (D3): each row reads its quantity step as the design — "1 – 50", "51 – 100", "101 and more" — per customer and material', () => {
     const row = (id: string, material: string | null, minQty: number) => ({ customer: { id, code: id.toUpperCase(), name: id }, material, minQty })
     const rows = [row('seed', 'Cowhide', 1), row('seed', 'Cowhide', 51), row('seed', 'Cowhide', 101), row('volta', 'Cowhide', 1), row('volta', 'Cowhide', 21), row('seed', 'Kangaroo', 1)]

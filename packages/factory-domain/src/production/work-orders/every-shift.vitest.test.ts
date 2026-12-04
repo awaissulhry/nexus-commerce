@@ -3,7 +3,7 @@ import { EVENT_CATALOGUE } from '../../events/catalogue'
 import { dispatchOrder } from '../../planning/schedule/dispatch'
 import { beforeRelease, blockingCodes, RELEASE_BULK_LIMIT, releaseFieldOf } from './bulk'
 import { PRIORITY_LIMITS, RUSH_CHOICES, rushChoiceOf, rushOfChoice, urgencyHeld, urgencyOrder } from './priority'
-import { splitPlan, splitProblems, splitRefusal, type SplitCell } from './split'
+import { SPLIT_RELEASED, splitOpenWords, splitPlan, splitProblems, splitRefusal, type SplitCell } from './split'
 import { travellerPaper, travellerQrText, type TravellerFacts } from './traveller'
 
 // B-W2b-51: work orders every shift. Every id, code, number and name is made up.
@@ -59,12 +59,20 @@ describe('split a work order (MES-010)', () => {
     { id: id(12), label: 'BLK 52', quantity: 6 },
   ]
 
-  it('splits only a DRAFT size grid, and says why not in words', () => {
+  it('splits a DRAFT size grid, a RELEASED or IN_PROGRESS one with a reason (owr-ov-b4, B35), and says why not in words', () => {
     expect(splitRefusal({ number: 'WO-1', status: 'DRAFT', kind: 'SIZE_GRID' })).toBeNull()
-    expect(splitRefusal({ number: 'WO-1', status: 'RELEASED', kind: 'SIZE_GRID' })).toBe(
-      'Work order WO-1 is RELEASED; its sizes were frozen at its release (MES-005), so only a DRAFT is split. Make a new work order for what is still open on the order lines instead.',
+    expect(splitRefusal({ number: 'WO-1', status: 'RELEASED', kind: 'SIZE_GRID' })).toBeNull()
+    expect(splitRefusal({ number: 'WO-1', status: 'IN_PROGRESS', kind: 'SIZE_GRID' })).toBeNull()
+    expect(splitOpenWords({ number: 'WO-1', status: 'DRAFT' })).toBeNull()
+    expect(splitOpenWords({ number: 'WO-1', status: 'RELEASED' })).toBe(
+      'Work order WO-1 is RELEASED: its sizes were frozen at its release (MES-005). The split lowers it (never below what is already cut) and makes a new DRAFT with the pieces moved.',
     )
-    expect(splitRefusal({ number: 'WO-1', status: 'ON_HOLD', kind: 'SIZE_GRID' })).toContain('only a DRAFT is split')
+    expect(splitOpenWords({ number: 'WO-1', status: 'IN_PROGRESS' })).toContain('is IN_PROGRESS')
+    expect(SPLIT_RELEASED).toBe('SPLIT_RELEASED')
+    expect(splitRefusal({ number: 'WO-1', status: 'ON_HOLD', kind: 'SIZE_GRID' })).toBe(
+      'Work order WO-1 is ON_HOLD; its sizes were frozen at its release (MES-005), so only a DRAFT, RELEASED or IN_PROGRESS one is split. Make a new work order for what is still open on the order lines instead.',
+    )
+    expect(splitRefusal({ number: 'WO-1', status: 'COMPLETED', kind: 'SIZE_GRID' })).toContain('only a DRAFT, RELEASED or IN_PROGRESS one is split')
     expect(splitRefusal({ number: 'WO-1', status: 'DRAFT', kind: 'REPAIR' })).toBe('Work order WO-1 repairs one garment of its repair order: there is nothing to split.')
     expect(splitRefusal({ number: 'WO-1', status: 'DRAFT', kind: 'MADE_TO_MEASURE' })).toBe('Work order WO-1 makes one made-to-measure unit: there is nothing to split.')
   })

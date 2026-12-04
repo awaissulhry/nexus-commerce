@@ -17,6 +17,7 @@ export const mayTakeOf = (permissions: readonly string[]): boolean => permission
 export function portalOrderHref(prefix: string, order: Pick<PriceOrder, 'kind' | 'id'>, act?: HrefAct): string {
   // owr-s4-35 (full list row 1): a DRAFT's "+" opens its own draft page with the product picker once (S2's `?draft=<id>&add=1`).
   if (act === 'add' && order.kind === 'DRAFT') return `${prefix}/orders/new?draft=${encodeURIComponent(order.id)}&${ADD_DRAFT_TERMS}`
+  // owr-s4-f2 (PRODUCTS row 15; P sheet.js:105): `where` — a piece's "Where it is" — opens the order page (its overview), as Open.
   return order.kind === 'ORDER' ? `${prefix}/orders/${encodeURIComponent(order.id)}` : `${prefix}/orders/requests/${encodeURIComponent(order.id)}`
 }
 

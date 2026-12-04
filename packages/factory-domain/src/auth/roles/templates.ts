@@ -62,7 +62,9 @@ import { PLANNING_SUBCONTRACT_ADDS } from '../../planning/subcontract-capacity/p
 // B-W2b-311: suppliers in depth (the buyer and quality set a supplier's status).
 import { SUPPLIERS_DEPTH_ADDS } from '../../purchasing/suppliers-depth/permissions'
 // owr-ov-f: flow F's overrides (the warehouse, the buyer, the production manager, the planner, the quality inspector).
-import { FLOW_F_OVERRIDE_ADDS } from '../../inventory/overrides/permissions'
+import { FLOW_F_FLOOR_OVERRIDE_ADDS, FLOW_F_OVERRIDE_ADDS } from '../../inventory/overrides/permissions'
+// owr-ov-d: flow D's overrides (the quality inspector, the warehouse; the floor inspector signs the bench's PASS).
+import { FLOW_D_OVERRIDE_ADDS, FLOW_D_OVERRIDE_FLOOR_ADDS } from '../../shipping/overrides/permissions'
 // B-W2b-292: the warehouse task inbox (the warehouse hands out the floor's tasks).
 import { INVENTORY_TASKS_ADDS } from '../../inventory/tasks/permissions'
 // B-W2b-331: subcontracting in depth (the buyer: terms, balance, cost; the warehouse: balance).
@@ -217,6 +219,8 @@ import { PRODUCTION_DEPARTMENTS_ADDS } from '../../production/departments/permis
 import { PRODUCTION_PRINT_START, PRODUCTION_PRINT_START_ADDS } from '../../production/print-start/permissions'
 import { PRODUCTION_ORDER_TEAMS_ADDS } from '../../production/order-teams/permissions'
 import { PRODUCTION_BASKETS_ADDS, PRODUCTION_BASKETS_FLOOR_ADDS } from '../../production/baskets/permissions'
+// owr-s5-c15-fold (the Owner's override rule of 12-03, not P): the hold passes and the first piece's run on.
+import { HOLD_PASS_ADDS, HOLD_PASS_FLOOR_ADDS } from '../../production/baskets/pass-permissions'
 import { PRODUCTION_STRUCTURES_ADDS } from '../../production/structures/permissions'
 import { PRODUCT_DRAFTS_ADDS } from '../../product/drafts/permissions'
 import { PEOPLE_STRUCTURE_ADDS } from '../../people/structure/permissions'
@@ -592,8 +596,9 @@ const HIDES_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freez
 
 /**
  * B-W2b-100 (one shade lot per order; SCM-206): the production manager and the quality inspector let a hide of another shade
- * lot into an order that asks one (with the reason). The warehouse picks and reserves, and is refused in words. Office only;
- * Owner from every(). One line per template.
+ * lot into an order that asks one (with the reason). The warehouse picks and reserves, and is refused in words. Office here;
+ * Owner from every(). One line per template. owr-ov-ffloor (BLOCKS F29): the floor team leader holds it too, on the floor's
+ * "Do it anyway…" sheet (inventory/overrides FLOW_F_FLOOR_OVERRIDE_ADDS).
  */
 const SHADE_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
   production_manager: ['inventory.shade.override'],
@@ -950,6 +955,8 @@ const addedFor = (key: string, audience: RoleAudience): Permission[] => [...(aud
   ...(audience === 'office' ? (SHADE_ADDS[key] ?? []) : []),
   // B-W2b-103
   ...(audience === 'floor' ? (CUT_OVERRIDE_FLOOR_ADDS[key] ?? []) : []),
+  // owr-ov-ffloor: flow F's narrow pass rights on the floor sheet.
+  ...(audience === 'floor' ? (FLOW_F_FLOOR_OVERRIDE_ADDS[key] ?? []) : []),
   // B-W2b-92
   ...(audience === 'office' ? (QUALITY_PLANS_ADDS[key] ?? []) : []),
   // B-W2b-49
@@ -1017,6 +1024,8 @@ const addedFor = (key: string, audience: RoleAudience): Permission[] => [...(aud
   ...(audience === 'office' ? (PRODUCTION_PRINT_START_ADDS[key] ?? []) : []),
   ...(audience === 'office' ? (PRODUCTION_ORDER_TEAMS_ADDS[key] ?? []) : []),
   ...((audience === 'office' ? PRODUCTION_BASKETS_ADDS : PRODUCTION_BASKETS_FLOOR_ADDS)[key] ?? []),
+  // owr-s5-c15-fold: quality.holds.pass, production.holds.pass, quality.firstpiece.override (team leader, floor inspector; office quality inspector).
+  ...((audience === 'office' ? HOLD_PASS_ADDS : HOLD_PASS_FLOOR_ADDS)[key] ?? []),
   ...(audience === 'office' ? (PRODUCTION_STRUCTURES_ADDS[key] ?? []) : []),
   ...(audience === 'office' ? (SHIPPING_PLAN_ADDS[key] ?? []) : []),
   ...(audience === 'office' ? (PRODUCT_DRAFTS_ADDS[key] ?? []) : []),
@@ -1109,6 +1118,8 @@ const addedFor = (key: string, audience: RoleAudience): Permission[] => [...(aud
   ...(audience === 'office' ? (SUPPLIERS_DEPTH_ADDS[key] ?? []) : []),
   // owr-ov-f
   ...(audience === 'office' ? (FLOW_F_OVERRIDE_ADDS[key] ?? []) : []),
+  // owr-ov-d
+  ...((audience === 'office' ? FLOW_D_OVERRIDE_ADDS : FLOW_D_OVERRIDE_FLOOR_ADDS)[key] ?? []),
   // B-W2b-292
   ...(audience === 'office' ? (INVENTORY_TASKS_ADDS[key] ?? []) : []),
   // B-W2b-331

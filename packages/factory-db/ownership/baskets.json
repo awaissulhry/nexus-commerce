@@ -60,6 +60,16 @@
         "factory_floor_runtime": { "privileges": ["select", "insert", "update"], "scopedBy": ["site"] }
       },
       "personal": { "subject": "employeeId", "columns": { "setByWorkerId": ["PRODUCTION"] } }
+    },
+    "HoldPass": {
+      "about": "owr-s5-c15-fold (BLOCKS.md C12, C13, C19; the Owner's override rule of 2026-12-03): a person with the pass right lets one basket work on under one standing hold (a quality hold: quality.holds.pass on the floor, quality.holds.release in the office; a production hold: production.holds.pass on the floor, workorders.hold in the office; never a customer's pause), or a whole run while its first piece waits (quality.firstpiece.override), with a reason. The floor writes and reads its own site's passes (the basket page, every act of work on a passed basket); the office writes and reads every pass of the tenant (the API scopes it by company, site and customer). Never changed or deleted (`@append-only`; the …_production_floor_overrides_guards trigger: the record standing, its kind, the reason, the override). Personal: the floor person who gave it (givenByWorkerId, only where the site names workers) and their employee (the subject), for production traceability, as BasketFlag; the office person (givenByUserId) is an actor id. The partner reads nothing here; no money column.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "site": "siteId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert"] },
+        "factory_floor_runtime": { "privileges": ["select", "insert"], "scopedBy": ["site"] }
+      },
+      "personal": { "subject": "employeeId", "columns": { "givenByWorkerId": ["PRODUCTION"] } }
     }
   }
 }

@@ -12,13 +12,17 @@ import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundle
 import { standingTicks, stepMet } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { standingKey, standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
-import { openStretchOf, stretchesOf, takeOverOf } from '@nexus/factory-domain/production/terminal/rules'
+import { openStretchOf, stretchesOf, takeOverAnywayOf } from '@nexus/factory-domain/production/terminal/rules'
 import { floorFaceOf, type LogActorRow } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
-import { holdOnScan } from '../../quality/holds/checks'
+import { basketHoldsOnScan } from '../../quality/holds/checks'
+// owr-s5-c15-fold (BLOCKS.md C12, C13, C19): the basket's passes and what this reader may pass.
+import { CODE_OF_KIND, passable } from '@nexus/factory-domain/production/baskets/pass'
+import { firstPieceAt } from '../terminal/first-piece'
+import { mayPassKind } from './pass-rights'
 import { smallAddresses } from '../../product/images/small-pictures'
 import { readBundle } from '../bundles/store'
 import { bundleFlowOf } from '../bundles/flow'
@@ -42,7 +46,7 @@ import { refOfCode } from './name'
 import { addableDepartments } from './route-edits'
 // owr-s5-41: the take over's two teams — the basket's (basketTeamOf, the one rule) and the one the reader leads (./team.ts leaderTeam).
 import { leaderTeam } from './team'
-import { asUnknownBasket, basketTeamOf, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, type OrderFacts, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
+import { asUnknownBasket, basketTeamOf, basketTeamsOf, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, type OrderFacts, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
 
 /**
  * GET /production/baskets/:bundleId (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; build/briefs/owb-fl1.md steps
@@ -260,7 +264,15 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const team = basketTeamId ? await caller.withClient((db: Reader) => teamLook(db, basketTeamId)) : null
 
   // Pick B: a hold still refuses the scan (the server's words, the database's triggers untouched).
-  const scanHold = await caller.withClient((db) => db.$transaction((tx) => holdOnScan(tx, context, { bundleId, workOrderId })))
+  // owr-s5-c15-fold (C12, C13, C19): the holds AND the basket's passes (a passed hold does not refuse; `passes` says why it works).
+  const placeOperationId = facts.place.operationId
+  const { basketHolds, firstPieceNow } = await caller.withClient((db) =>
+    db.$transaction(async (tx) => ({
+      basketHolds: await basketHoldsOnScan(tx, context, { bundleId, workOrderId }),
+      firstPieceNow: placeOperationId ? await firstPieceAt(tx, { workOrderId, bundleId, workOrderOperationId: placeOperationId }) : { refusal: null, covering: [] },
+    })),
+  )
+  const scanHold = basketHolds.refusal
   const firstPieceHeld = card.firstPiece && facts.place.operationId && card.firstPiece.heldOperationIds.includes(facts.place.operationId) ? card.firstPiece : null
   const hold: BasketView['hold'] = scanHold
     ? { kind: scanHold.holdId ? 'QUALITY_HOLD' : 'HOLD', words: scanHold.message, fix: scanHold.fix }
@@ -272,9 +284,15 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   // owr-s5-41 (look W-6 `otherpaused`; P/fplus.js:137 floorDock): another worker's PAUSED work at the step here — the team leader of
   // the basket's team may take it over with Start (the terminal's START, factory-domain takeOverOf: the same rule, the same facts). The
   // team the reader leads today is read only then (the tenant's system view: the floor role reads no team).
-  const pausedByOther = floor !== null && lead && facts.scanSubject === 'WORKER' && facts.timing?.state === 'PAUSED' && !facts.timing.mine
-  const leaderTeamId = pausedByOther && floor ? ((await systemView(caller).withClient((db: Reader) => leaderTeam(db, floor, now)))?.id ?? null) : null
-  const mayTakeOver = pausedByOther && takeOverOf({ rows: facts.timingRows, subject: facts.subject, scanSubject: facts.scanSubject, takeOver: { lead, leaderTeamId, basketTeamId } }) !== null
+  // owr-s5-pr2a (BLOCKS.md C20; owr-s5-ov-c3 (e)): ANY team leader of the site, on another worker's PAUSED or RUNNING work — as the START
+  // decides it (factory-domain takeOverAnywayOf: another team's basket and running work are its warnings, passed with a reason in the
+  // floor's window); another team's RESTRICTED basket outside their need to know never (`restrictedToThem`: terminal/take-over.ts's rule
+  // — they lead none of the basket's teams and were not given it — over this read's own facts).
+  const openByOther = floor !== null && lead && facts.scanSubject === 'WORKER' && (facts.timing?.state === 'PAUSED' || facts.timing?.state === 'RUNNING') && !facts.timing.mine
+  const leaderTeamId = openByOther && floor ? ((await systemView(caller).withClient((db: Reader) => leaderTeam(db, floor, now)))?.id ?? null) : null
+  const restrictedToThem = order.floorRestricted && !(leaderTeamId !== null && basketTeamsOf(order.teams, bundleId).includes(leaderTeamId)) && !facts.given
+  const takeOverPlace = facts.place.operationId ? facts.operations.find((operation) => operation.id === facts.place.operationId) : undefined
+  const mayTakeOver = openByOther && takeOverPlace !== undefined && takeOverAnywayOf({ rows: facts.timingRows, subject: facts.subject, place: { bundleCode: card.bundle.code, operation: takeOverPlace }, scanSubject: facts.scanSubject, takeOver: { lead, leaderTeamId, basketTeamId, restrictedToThem } }) !== null
   // owr-s5-6 (F2): another team's basket opens for the worker it was given to (by name, or taken with "Help: take it").
   const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : facts.workerTeam && basketTeamId && facts.workerTeam !== basketTeamId && !lead && !facts.given ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
@@ -325,8 +343,17 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
 
   const waiting = facts.timing === null || facts.timing.state === 'NOT_STARTED' || facts.timing.state === 'REPORTED'
   const work: BasketView['work'] = { state: waiting ? 'WAITING' : facts.timing!.state === 'PAUSED' ? 'PAUSED' : 'WORKING', mine: facts.timing?.mine ?? false }
-  // `open` reads the CARD's refusal, never the answer's below: a held work order still opens nothing (every command refuses as before).
-  const open = card.refusal === null && hold === null && facts.place.operationId !== null && restricted === null
+  // `open` reads the CARD's refusal, never the answer's below: a held work order still opens nothing (every command refuses as before)
+  // — owr-s5-c15-fold: but one whose every hold is passed for this basket opens it (the card's WORK_ORDER_NOT_OPEN is the ON_HOLD).
+  const cardOpen = card.refusal === null || (card.refusal.code === 'WORK_ORDER_NOT_OPEN' && card.workOrder.status === 'ON_HOLD' && basketHolds.workOrderPassed)
+  const open = cardOpen && hold === null && facts.place.operationId !== null && restricted === null
+  // owr-s5-c15-fold: the passes given for this basket here, and the codes this reader may pass now (the read's scope: the work order's).
+  const passScope = header ? { companyId: header.companyId, siteId: header.siteId } : null
+  const standingOpen = [...basketHolds.open, ...(firstPieceHeld ? [{ kind: 'FIRST_PIECE' as const, recordId: card.firstPiece?.check?.id ?? null, words: firstPieceHeld.message ?? '' }] : [])]
+  const passes: BasketView['passes'] = {
+    given: [...basketHolds.covering, ...firstPieceNow.covering].map((pass) => ({ code: CODE_OF_KIND[pass.kind], reason: pass.reason, at: toUtcIso(pass.givenAt) })),
+    may: restricted !== null || passScope === null ? [] : [...new Set(standingOpen.filter((stop) => passable(stop) && mayPassKind(context, stop.kind, passScope)).map((stop) => CODE_OF_KIND[stop.kind as keyof typeof CODE_OF_KIND]))],
+  }
   // owr-s5-43 step 1 (look F5; P/floor.js:14 fState → fHold, P/fsteps.js:128): a basket whose work order is ON HOLD answers as a basket —
   // its head, chips (`basket.onHold`: the "On hold" chip in the place of the state) and the hold's words (`hold`, holdOnScan's) — not as
   // the card's refusal WORK_ORDER_NOT_OPEN (the page drew one red card and nothing of the basket). Its acts stay held: `open` above is
@@ -334,7 +361,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   // false; the commands (the terminal's START, the scans' REPORT, the moves) refuse exactly as today. Any other card refusal (a closed or
   // cancelled work order, an old ticket) stays the answer's refusal.
   const heldOrder = card.workOrder.status === 'ON_HOLD'
-  const refusal = card.refusal?.code === 'WORK_ORDER_NOT_OPEN' && heldOrder && hold !== null ? null : card.refusal
+  // owr-s5-c15-fold (C12, C13): a work order ON HOLD whose every hold is passed for this basket opens it (its acts declare the passes).
+  const passedOrder = heldOrder && basketHolds.workOrderPassed && hold === null
+  const refusal = card.refusal?.code === 'WORK_ORDER_NOT_OPEN' && heldOrder && (hold !== null || passedOrder) ? null : card.refusal
   const canScan = floor !== null && holds(actor, PRODUCTION_SCAN)
   // owr-s5-24 step 9 (a) (look W-93; the lead's pick A): `can.start` says what the START will do. The START (terminal/timing.ts) judges
   // the step on factory-domain standingForStart over the same reads (the work order's operations, the bundle's standing reports, its hand
@@ -399,6 +428,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     restricted,
     access,
     quality,
+    passes, // owr-s5-c15-fold
     next: { operationId: nextId, department: look(nextId) },
     notes: notes.map((note) => ({ at: note.at, words: note.text, fileIds: [] })),
     history: historyOf({
@@ -413,6 +443,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     can: {
       start: canScan && open && work.state !== 'WORKING' && (here.departmentId === null || here.sameDepartment) && !reportedForStart,
       // owr-s5-41: Start on another worker's PAUSED basket takes it over — for the team leader of its team, where Start would stand.
+      // owr-s5-pr2a (C20): for any team leader of the site, on PAUSED or RUNNING work (its warnings: the floor's "Do it anyway" window).
       takeOver: canScan && open && (here.departmentId === null || here.sameDepartment) && !reportedForStart && mayTakeOver,
       done: canScan && open,
       // owr-s5-f4 (look18 N5; P floor.js:50-53 `felse`): another team's basket that stands in ANOTHER department is the card "This basket

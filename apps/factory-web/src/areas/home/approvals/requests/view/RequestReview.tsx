@@ -27,6 +27,7 @@ import { CustomerOverrideSlot } from '../../../../_shared/customer-override/slot
 import '../../approvals.css'
 import { DoneSteps, FloorNow, NextSteps } from './NextSteps'
 import { ConversationTick } from './ConversationTick'
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b4 (BLOCKS B49)
 import { ExtraPieces } from './ExtraPieces'
 import { designOptionsOffered, NO_CHOICES, outcomeHeld, planHeld, type TellTick } from '../model' // F-OP-107: outcomeHeld (the picker's props)
 import {
@@ -383,6 +384,8 @@ function OneReview({ review, grains, offline, busy = false, nav, actions }: Requ
         )}
       </DetailModal>
       {request && dialog?.kind === 'counter' && <CounterDialog request={request} today={review.today} price={grains.price} busy={dialog.busy} problem={dialog.problem} initialNote={words} actions={actions} />}
+      {/* owr-ov-b4 (the override kit, BLOCKS B49): a colour already cut — "Accept anyway" with a reason kept in the history. */}
+      <DoItAnywayWindow open={Boolean(review.anyway)} onClose={() => actions?.onCloseAnyway?.()} warnings={review.anyway ?? []} act={{ words: t(`${CR}.accept`), run: (override) => actions?.onAcceptAnyway?.(override), busy }} />
     </>
   )
 }

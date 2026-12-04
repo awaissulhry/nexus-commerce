@@ -515,3 +515,24 @@ describe('owr-: the rest\'s rights — D11\'s seven lines, the chat groups (R25,
   })
 })
 // ── end owr- ──
+
+// ── owr-s5-c15-fold (BLOCKS.md C12, C13, C19): the hold passes — the Owner's override rule of 12-03, not P; the lead d3 kept them narrow ──
+describe('owr-s5-c15-fold: the hold passes and the first piece run on', () => {
+  const holders = (name: string) => ROLE_TEMPLATES.filter((entry) => entry.permissions.includes(name as Permission)).map((entry) => entry.key)
+
+  it('declares the three rights (write), shares them with the floor, and gives them to the team leader and the floor inspector', () => {
+    expect(['quality.holds.pass', 'production.holds.pass', 'quality.firstpiece.override'].map((name) => FACTORY_PERMISSIONS.get(name)?.risk)).toEqual(['write', 'write', 'write'])
+    expect(FLOOR_SHARED_PERMISSIONS).toEqual(expect.arrayContaining(['quality.holds.pass', 'production.holds.pass', 'quality.firstpiece.override']))
+    expect(holders('quality.holds.pass')).toEqual(['owner', 'floor_inspector', 'team_leader'])
+    expect(holders('production.holds.pass')).toEqual(['owner', 'team_leader'])
+    expect(holders('quality.firstpiece.override')).toEqual(['owner', 'quality_inspector', 'floor_inspector', 'team_leader'])
+  })
+
+  it('a floor role never holds release, hold or lift: workorders.release, workorders.hold, quality.holds.release stay the office\'s', () => {
+    for (const name of ['workorders.release', 'workorders.hold', 'quality.holds.release']) {
+      expect(FLOOR_SHARED_PERMISSIONS, name).not.toContain(name)
+      expect(ROLE_TEMPLATES.filter((entry) => entry.audience === 'floor' && entry.permissions.includes(name as Permission)).map((entry) => entry.key), name).toEqual([])
+    }
+  })
+})
+// ── end owr-s5-c15-fold ──

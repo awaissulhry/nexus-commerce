@@ -37,9 +37,9 @@
   "issue": {
     "PARTY_NOT_QUOTABLE": "Il cliente è bloccato o archiviato: non gli si può fare un preventivo.",
     "NO_LINES": "Aggiungi almeno un modello con dei pezzi.",
-    "NOT_PRICED": "Una riga non ha ancora un prezzo.",
-    "COST_INCOMPLETE": "Il costo di una riga è incompleto: alla scheda costo manca un dato.",
-    "NO_COST_REVISION": "Un modello non ha ancora una scheda costo: il suo costo è ignoto.",
+    "NOT_PRICED": "Una riga ha prezzo 0: un pezzo gratuito o una sostituzione passa dall'approvazione, con un motivo.",
+    "COST_INCOMPLETE": "Il costo di una riga è incompleto: alla scheda costo manca un dato. Il margine non è noto: decide chi approva.",
+    "NO_COST_REVISION": "Un modello non ha ancora una scheda costo: il suo costo è ignoto. Il margine non è noto: decide chi approva.",
     "COST_ESTIMATE": "Il costo di un modello viene da una revisione in bozza: è una stima.",
     "CERTIFICATE": "Taglia {size}: nessun certificato valido la copre alla data di consegna.",
     "VIES_NOT_PROVEN": "L'IVA si applica al 22 % finché il VIES non conferma la partita IVA UE del cliente.",
@@ -56,9 +56,9 @@
     "fix": "Correggi",
     "PARTY_NOT_QUOTABLE": "Il cliente è bloccato o archiviato: non gli si può fare un preventivo.",
     "NO_LINES": "Aggiungi almeno un modello con dei pezzi.",
-    "NOT_PRICED": "Una riga non ha ancora un prezzo.",
-    "COST_INCOMPLETE": "Il costo di una riga è incompleto: alla scheda costo manca un dato.",
-    "NO_COST_REVISION": "Un modello non ha ancora una scheda costo: il suo costo è ignoto.",
+    "NOT_PRICED": "Una riga ha prezzo 0: un pezzo gratuito o una sostituzione passa dall'approvazione, con un motivo.",
+    "COST_INCOMPLETE": "Il costo di una riga è incompleto: alla scheda costo manca un dato. Il margine non è noto: decide chi approva.",
+    "NO_COST_REVISION": "Un modello non ha ancora una scheda costo: il suo costo è ignoto. Il margine non è noto: decide chi approva.",
     "COST_ESTIMATE": "Il costo di un modello viene da una revisione in bozza: è una stima.",
     "CERTIFICATE": "Taglia {size}: nessun certificato valido la copre alla data di consegna.",
     "VIES_NOT_PROVEN": "L'IVA si applica al 22 % finché il VIES non conferma la partita IVA UE del cliente.",
@@ -375,7 +375,8 @@
     "aboveList": "{pct} sopra il listino",
     "useList": "Usa il listino",
     "useListOf": "Usa il prezzo di listino per {colour}",
-    "backToList": "{colour} è tornato al prezzo di listino."
+    "backToList": "{colour} è tornato al prezzo di listino.",
+    "anyway": "Aggiungilo al modello e continua"
   },
   "summary": {
     "label": "L'affare in sintesi",
@@ -641,6 +642,7 @@
       "body": "Il preventivo non rispetta: {reasons}. Decide un approvatore (Amministrazione o Titolare); fino ad allora le righe sono bloccate.",
       "note": "Nota per l'approvatore",
       "noteHint": "Perché questo prezzo ha senso (facoltativa).",
+      "noteSpecial": "Perché una riga ha prezzo 0 — un pezzo gratuito o una sostituzione (necessaria: chi approva la legge).",
       "go": "Invia la richiesta"
     },
     "withdraw": {
@@ -701,7 +703,8 @@
       "deposit": "Vedere l'acconto richiesto e come pagarlo con bonifico.",
       "consumer": "Vedere prima il totale IVA inclusa e la dichiarazione di nessun recesso quando si applica."
     },
-    "refused": "Non inviato: una verifica non è più passata. Le verifiche sono state rilette."
+    "refused": "Non inviato: una verifica non è più passata. Le verifiche sono state rilette.",
+    "anyway": "Invia comunque"
   },
   "list": {
     "intro": "Preventivi per modello, colore e taglia, con prezzo, margine, approvazione e la risposta del cliente.",

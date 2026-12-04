@@ -11,8 +11,10 @@ import type { WorkOrderKind, WorkOrderStatus } from './machine'
  *             same style, site, revision and kind, which names it (WorkOrder.splitFromId: set when it is made, never
  *             changed — the genealogy). The order lines' pieces are the same afterwards, only on two work orders: nothing
  *             is made twice or lost.
- *   when      only a DRAFT: the database freezes a work order's cells at its release (MES-005; the WorkOrderSize guard
- *             refuses any change after DRAFT), so a released, started or held work order keeps them. A repair (one
+ *   when      a DRAFT. owr-ov-b4 (BLOCKS B35; the override kit): a RELEASED or IN_PROGRESS one too, with a reason
+ *             (SPLIT_RELEASED): its cells were frozen at its release (MES-005), so the split LOWERS them — never below what
+ *             is already cut, bundled or on a cut order (the database's cell floor, production's "Lower to the order") —
+ *             and the new work order is a DRAFT. A held, completed, closed or cancelled one keeps its cells. A repair (one
  *             garment of a repair order) and a made-to-measure unit (one piece) have nothing to split.
  *   cells     each asked cell of the work order once, from 1 piece to all its pieces; at least one piece moves and at
  *             least one stays.
@@ -24,8 +26,20 @@ import type { WorkOrderKind, WorkOrderStatus } from './machine'
  *             before the rule) gives its cells away one customer at a time.
  */
 
-/** The statuses a work order is split in. */
-export const SPLITTABLE: readonly WorkOrderStatus[] = Object.freeze(['DRAFT'])
+/** The statuses a work order is split in (owr-ov-b4, B35: an open one with a reason, SPLIT_OPEN). */
+export const SPLITTABLE: readonly WorkOrderStatus[] = Object.freeze(['DRAFT', 'RELEASED', 'IN_PROGRESS'])
+
+/** owr-ov-b4 (BLOCKS B35): the statuses whose split lowers the parent and asks a reason (the override kit's SPLIT_RELEASED). */
+export const SPLIT_OPEN: readonly WorkOrderStatus[] = Object.freeze(['RELEASED', 'IN_PROGRESS'])
+
+/** owr-ov-b4 (BLOCKS B35): the kit's code of a split of a released or started work order. */
+export const SPLIT_RELEASED = 'SPLIT_RELEASED'
+
+/** owr-ov-b4 (BLOCKS B35): the warning of a split of a released or started work order (null: a DRAFT, nothing to ask). */
+export function splitOpenWords(parent: Pick<SplitParent, 'number' | 'status'>): string | null {
+  if (!SPLIT_OPEN.includes(parent.status)) return null
+  return `Work order ${parent.number} is ${parent.status}: its sizes were frozen at its release (MES-005). The split lowers it (never below what is already cut) and makes a new DRAFT with the pieces moved.`
+}
 
 /** The work order to split, as the rules read it. */
 export interface SplitParent {
@@ -41,7 +55,7 @@ export function splitRefusal(parent: SplitParent): string | null {
   // B-W2b-246 (MES-018): a sample work order belongs to its sample round (WorkOrder.sampleRoundId; the split would lose it).
   if (parent.kind === 'SAMPLE') return `Work order ${parent.number} makes the samples of its sample round: it is not split (make a second sample work order of the round instead).`
   if (!SPLITTABLE.includes(parent.status)) {
-    return `Work order ${parent.number} is ${parent.status}; its sizes were frozen at its release (MES-005), so only a DRAFT is split. Make a new work order for what is still open on the order lines instead.`
+    return `Work order ${parent.number} is ${parent.status}; its sizes were frozen at its release (MES-005), so only a DRAFT, RELEASED or IN_PROGRESS one is split. Make a new work order for what is still open on the order lines instead.`
   }
   return null
 }

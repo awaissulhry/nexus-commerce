@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { addToStyleAnyway } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
 import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-CP-024: + ConflictError; B-OL-033: NotFoundError moved to ./pricing.ts
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -628,6 +629,7 @@ export async function amendInCommand(
   const facts = await readOrderFacts(tx, fresh)
   // B-OP-014: only lines still closed short are reopened (one reopened since by hand stays as it is).
   const reopening = new Set(facts.lines.filter((line) => line.closedShortQuantity !== null && (options.reopen ?? []).includes(line.id)).map((line) => line.id))
+  await addToStyleAnyway(tools, fresh.companyId, (body.lines ?? []).flatMap((line) => (line.id === undefined && line.styleId && line.colourwayId ? [{ styleId: line.styleId, colourwayId: line.colourwayId, sizes: (line.sizes ?? []).filter((row) => row.quantity > 0).map((row) => row.size) }] : [])), body.override) // owr-s4-ov4b (A20; S2's yes): new lines
   const plan = await planAmendment(tx, fresh, locked.status, facts, body, now, { closeLeftOut: options.closeLeftOut === true, reopen: reopening })
   if (isIssueList(plan)) {
     if (plan.length === 1 && plan[0]!.path === 'body') throw new InvalidStateError(plan[0]!.message)

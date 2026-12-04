@@ -834,7 +834,7 @@ describe('Lower to the order: a released work order goes down to its order, neve
 // ── end B-SA-040 ──
 
 // ── B-OP-024 (order page plan N1; review R-16): a work order's cancel check, and no cancel of cut pieces ──
-describe('B-OP-024: what a cancel would meet, and a work order with cut pieces is never cancelled (lower it to the cut instead)', () => {
+describe('B-OP-024: what a cancel would meet, and a work order with cut pieces asks why it is cancelled anyway (owr-ov-b4, B33)', () => {
   /** The trigger-free insert of a row the test plants (a bundle: its pieces are cut). */
   async function force(sql: string, values: unknown[] = []): Promise<void> {
     await admin('SET session_replication_role = replica')
@@ -849,32 +849,40 @@ describe('B-OP-024: what a cancel would meet, and a work order with cut pieces i
 
   it('a DRAFT: nothing cut, issued or at a workshop — it may be cancelled', async () => {
     const { workOrder } = await draft([{ colour: 'BLK', sizes: { '52': 2 } }])
-    expect(await cancelCheckOf(workOrder.id)).toEqual({ workOrderId: workOrder.id, number: workOrder.number, status: 'DRAFT', version: workOrder.version, cancellable: true, refusal: null, cut: { pieces: 0, cells: [] }, issued: [], atWorkshop: [] })
+    expect(await cancelCheckOf(workOrder.id)).toEqual({ workOrderId: workOrder.id, number: workOrder.number, status: 'DRAFT', version: workOrder.version, cancellable: true, warning: null, cut: { pieces: 0, cells: [] }, issued: [], atWorkshop: [] })
   })
 
-  it('the seeds\' WO-0001 (in progress): its cut pieces per cell and the leather issued to it; its cancel is refused in words, nothing moves', async () => {
+  it('the seeds\' WO-0001 (in progress): its cut pieces per cell and the leather issued to it; without a reason its cancel asks why, nothing moves', async () => {
     const check = await cancelCheckOf(A.seededWorkOrder)
     expect(check.cut.pieces).toBeGreaterThan(0)
     expect(check.cut.pieces).toBe((check.cut.cells as Json[]).reduce((sum, cell) => sum + cell.cut, 0))
     expect((check.cut.cells as Json[]).every((cell) => cell.cut > 0 && cell.cut <= cell.quantity)).toBe(true)
-    expect(check).toMatchObject({ status: 'IN_PROGRESS', cancellable: false, refusal: { en: words(check.cut.pieces), it: `${check.cut.pieces} pezzi sono già tagliati: riduci l'ordine di lavoro al tagliato` } })
+    expect(check).toMatchObject({ status: 'IN_PROGRESS', cancellable: true, warning: { en: words(check.cut.pieces), it: `${check.cut.pieces} pezzi sono già tagliati: riduci l'ordine di lavoro al tagliato` } })
     expect((check.issued as Json[]).find((row) => row.itemId === A.leather)).toMatchObject({ baseUom: expect.any(String), quantity: expect.stringMatching(/^[0-9.]+$/) })
     const refusal = await refused('planner', 'POST', `/production/work-orders/${A.seededWorkOrder}/cancel`, { version: check.version, reason: 'Made-up: not needed.' }, 409)
-    expect(refusal).toMatchObject({ code: 'conflict', message: words(check.cut.pieces), issues: [{ path: 'refusal/CUT_PIECES', message: words(check.cut.pieces) }] })
+    expect(refusal).toMatchObject({ code: 'conflict', issues: [{ path: 'override/CUT_PIECES', message: words(check.cut.pieces) }] })
     expect((await admin(`SELECT status::text AS status, version FROM "WorkOrder" WHERE id = $1`, [A.seededWorkOrder]))[0]).toEqual({ status: 'IN_PROGRESS', version: check.version })
   })
 
-  it('a released one with 3 pieces bundled is refused; with nothing cut it is cancelled as today', async () => {
+  it('a released one with 3 pieces bundled asks why; with the reason it is cancelled anyway (owr-ov-b4, B33); with nothing cut it is cancelled as today', async () => {
     const cutOne = (await release((await draft([{ colour: 'BLK', sizes: { '52': 4 } }])).workOrder.id)).json().workOrder as Json
     await force(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity) VALUES ($1, $2, $3, $4, $5, $6, 3)`, [newId(), A.tenant, A.siteA1, cutOne.id, cutOne.cells[0].id, `T-${run}-OP024-BN`])
     const check = await cancelCheckOf(cutOne.id, 'viewer')
-    expect(check).toMatchObject({ status: 'RELEASED', cancellable: false, cut: { pieces: 3, cells: [{ cellId: cutOne.cells[0].id, size: '52', quantity: 4, cut: 3 }] } })
-    expect((await refused('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.' }, 409)).issues).toEqual([{ path: 'refusal/CUT_PIECES', message: words(3) }])
+    expect(check).toMatchObject({ status: 'RELEASED', cancellable: true, warning: { en: words(3) }, cut: { pieces: 3, cells: [{ cellId: cutOne.cells[0].id, size: '52', quantity: 4, cut: 3 }] } })
+    expect((await refused('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.' }, 409)).issues).toEqual([{ path: 'override/CUT_PIECES', message: words(3) }])
+    // A reason too short, or the code not named: still asked.
+    await refused('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.', override: { reason: 'no', codes: ['CUT_PIECES'] } }, 400)
+    await refused('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.', override: { reason: 'The customer dropped the colour (made up).', codes: ['NOT_FINISHED'] } }, 409)
+    // owr-ov-b4 (B33): "Cancel anyway" — the reason on every audit row of the act; the cut pieces stay on the cancelled work order.
+    const anyway = { reason: 'The customer dropped the colour; the 3 cut pieces stay as they are (made up).', codes: ['CUT_PIECES'] }
+    expect((await ok('planner', 'POST', `/production/work-orders/${cutOne.id}/cancel`, { reason: 'Made-up: not needed.', override: anyway })).workOrder).toMatchObject({ status: 'CANCELLED' })
+    const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND after->>'status' = 'CANCELLED'`, [cutOne.id])
+    expect(audit!.after.overridden).toEqual(anyway)
     const free = (await release((await draft([{ colour: 'BLK', sizes: { '52': 1 } }])).workOrder.id)).json().workOrder as Json
-    expect(await cancelCheckOf(free.id)).toMatchObject({ status: 'RELEASED', cancellable: true, refusal: null, cut: { pieces: 0, cells: [] } })
+    expect(await cancelCheckOf(free.id)).toMatchObject({ status: 'RELEASED', cancellable: true, warning: null, cut: { pieces: 0, cells: [] } })
     expect((await ok('planner', 'POST', `/production/work-orders/${free.id}/cancel`, { reason: 'Made-up: not needed.' })).workOrder).toMatchObject({ status: 'CANCELLED' })
     // A cancelled one takes no cancel any more (the machine's own words stay).
-    expect(await cancelCheckOf(free.id)).toMatchObject({ status: 'CANCELLED', cancellable: false, refusal: null })
+    expect(await cancelCheckOf(free.id)).toMatchObject({ status: 'CANCELLED', cancellable: false, warning: null })
   })
 
   it('the wall: another customer\'s work order is not found, as an unknown id; the floor and the portal are refused', async () => {

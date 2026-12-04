@@ -53,14 +53,16 @@ export const hideGone = (hide: Pick<HideRow, 'state' | 'onHand'>): boolean => hi
 
 /**
  * The hides a reservation to a work order can take, each free or left out with why (the API refuses the same): on hold
- * (its own or its lot's quality hold), its lot not released, reserved already, or nothing of it in stock.
+ * (its own or its lot's quality hold), its lot rejected, reserved already, or nothing of it in stock. owr-ov-ffloor (BLOCKS
+ * F31): a hide of a lot in quarantine or blocked (no hold on it) is earmarked with a reason — the Reserve asks it ("Do it
+ * anyway…"); a reservation moves nothing, the hide is issued once its lot is released.
  */
 export function reserveHides(rows: readonly HideRow[], holds: HoldsBySubject, reasons: readonly PickerReason[], locale: string): ReserveHide[] {
   return rows.map((row) => {
     const hold = holdOfHide(holds, row)
     const why = hold
       ? phrase('reserve.why.onHold', { reason: holdReasonWords(hold, reasons, locale) })
-      : row.lot.qualityStatus !== 'RELEASED'
+      : row.lot.qualityStatus === 'REJECTED'
         ? phrase('reserve.why.lotHeld')
         : row.reservedFor
           ? phrase('reserve.why.reserved', { demand: demandLabel(row.reservedFor.demand) })

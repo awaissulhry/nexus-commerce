@@ -77,7 +77,7 @@
     "outcome": "{number} keeps {keeps} pieces, {child} gets {gets}.",
     "newNumber": "the new work order",
     "materials": "Planned materials of each side",
-    "heldFrozen": "Only a draft is split: the release freezes its sizes",
+    "heldFrozen": "Only a draft, released or started work order is split: a held, completed, closed or cancelled one keeps its sizes",
     "heldKind": "A repair or a made-to-measure unit has nothing to split",
     "heldNothing": "Move at least one piece",
     "heldOver": "A size moves more pieces than it has",

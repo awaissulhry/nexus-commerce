@@ -459,5 +459,16 @@
       "complete": "Kit completo",
       "back": "Torna alla lista"
     }
+  },
+  "override": {
+    "LOT_QUARANTINE": "Questo lotto è in quarantena: si usa in deroga, con il tuo motivo.",
+    "LOT_BLOCKED": "Questo lotto è bloccato: si usa in deroga, con il tuo motivo.",
+    "LATE_ISSUE": "Questo ordine di lavoro è completato: un prelievo in ritardo si aggiunge al suo costo.",
+    "NOT_IN_WORK_ORDER": "Questo ordine di lavoro non usa questo materiale: si preleva come sostituto.",
+    "OTHER_COLOUR": "Questo ordine di lavoro vuole questo materiale in un altro colore: si preleva come sostituto.",
+    "OVER_ISSUE": "È più di quanto serve ancora all'ordine di lavoro: un prelievo in eccesso.",
+    "SHADE_LOT": "Questa pelle è di un altro lotto di tonalità rispetto a quello da cui si taglia quest'ordine.",
+    "OUT_OF_SHADE": "Questa pelle è fuori tonalità.",
+    "RESERVED_FOR_OTHER": "Questa merce è riservata per un altro ordine: quella riserva la cede."
   }
 }

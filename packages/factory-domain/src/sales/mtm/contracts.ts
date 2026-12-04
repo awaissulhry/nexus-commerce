@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, id, input, instant, output, unitPrice } from '../../core/contracts'
+import { businessDate, id, input, instant, output, overrideField, unitPrice } from '../../core/contracts'
 import { money } from '../../money/marked'
 import { PRODUCT_TYPES } from '../../product/styles/rules'
 import { MTM_LINE_CODES } from './codes'
@@ -281,6 +281,8 @@ export const mtmLineBody = input({
   discountPct: money.price(z.string().trim().max(12).nullish()),
   description: text(500).nullish(),
   note: text(2000).nullish(),
+  /** owr-s4-ov6a (BLOCKS A32; A20 on the unit; the override kit): passed with a reason. */
+  override: overrideField().optional(),
 })
 export type MtmLineBody = z.output<typeof mtmLineBody>
 
@@ -298,6 +300,8 @@ export const mtmLineEditBody = input({
   discountPct: money.price(z.string().trim().max(12).nullish()),
   description: text(500).nullish(),
   note: text(2000).nullish(),
+  /** owr-s4-ov6a (BLOCKS A32; A20 on the unit; the override kit): passed with a reason. */
+  override: overrideField().optional(),
 })
 export type MtmLineEditBody = z.output<typeof mtmLineEditBody>
 

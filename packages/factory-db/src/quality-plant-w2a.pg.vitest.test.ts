@@ -269,6 +269,48 @@ describe('a quality hold blocks what it holds', () => {
     })
   })
 
+  // owr-s5-ov-c1 (BLOCKS.md § 2 row C15, …_production_floor_overrides_guards): an UNDO and a CORRECTION mend a count; they pass a hold of
+  // the bundle or of its work order, as the first piece's hold lets them. The REPORT above stays refused.
+  it('owr-s5-ov-c1 (C15): an UNDO and a CORRECTION of a standing report pass a hold of the bundle or of its work order', async () => {
+    const report = (
+      await admin(
+        `SELECT to_jsonb(s) AS row FROM "OperationScan" s WHERE s."tenantId" = $1 AND s."workOrderId" = $2 AND s.kind = 'REPORT' AND s."subcontractReceiptLineId" IS NULL
+           AND NOT EXISTS (SELECT 1 FROM "OperationScan" v WHERE v."correctsId" = s.id) ORDER BY s.id LIMIT 1`,
+        [a.tenantId, A.wo1],
+      )
+    )[0]!.row as Record<string, unknown>
+    const mend = (kind: 'UNDO' | 'CORRECTION') => ({
+      id: randomUUID(),
+      siteId: report.siteId,
+      workOrderId: report.workOrderId,
+      workOrderOperationId: report.workOrderOperationId,
+      bundleId: report.bundleId,
+      kind,
+      correctsId: report.id,
+      workerId: report.workerId,
+      stationId: report.stationId,
+      deviceId: report.deviceId,
+      goodQuantity: kind === 'UNDO' ? 0 : 1,
+      scrapQuantity: 0,
+      reworkQuantity: 0,
+      reason: kind === 'UNDO' ? 'Undone right after the report.' : 'Counted again.',
+      approvedById: kind === 'CORRECTION' ? a.actorId : null,
+      clientScanId: tag(),
+      serverTime: new Date().toISOString(),
+    })
+    for (const [subjectType, subject] of [
+      ['Bundle', String(report.bundleId)],
+      ['WorkOrder', A.wo1],
+    ] as const) {
+      for (const kind of ['UNDO', 'CORRECTION'] as const) {
+        await rolledBack(office(), async (_exec, ins) => {
+          await ins('QualityHold', full(hold(subjectType, [subject])))
+          expect(await ins('OperationScan', mend(kind))).toBe(1)
+        })
+      }
+    }
+  })
+
   it('a held parcel, shipment or work order keeps its shipment from being packed or sent; a line of a held work order is not packed', async () => {
     const packer = floorAs(A.operator)
     for (const [subjectType, subject] of [
@@ -338,6 +380,72 @@ describe('owr-ov-f — a quality hold is issued under with a reason; held garmen
       await exec(allow(EVERY))
       await expect(exec(`UPDATE "GarmentSerial" SET "shipmentLineId" = $1::uuid WHERE id = $2::uuid`, A.sh2Line, serial.id)).rejects.toThrow(/garment serial .* is on hold .*; it is neither released nor packed/)
     })
+  })
+})
+
+// owr-ov-d (BLOCKS D45, the override kit): goods made ELSEWHERE left already (a past fact): their lines and their move to SHIPPED
+// pass a quality hold with a reason (ELSEWHERE_HELD_GOODS), after the hold's wait; the hold stays open. A Nexus shipment never.
+describe('owr-ov-d — goods made elsewhere are recorded over a quality hold with the reason; a Nexus shipment waits for it', () => {
+  const allow = (codes: readonly string[]) => `SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The goods left with the paper DDT last week (made-up).')`
+  const HELD_LINE = /shipment line .* packs goods on hold/
+  const HELD_SHIPMENT = /shipment .* holds goods on hold .*; it is neither shipped nor sent/
+  /** The words `work` is refused with in a rolled-back transaction of the office (null: it went through). */
+  async function refusal(work: (exec: Exec, ins: (table: string, row: Record<string, unknown>) => Promise<number>) => Promise<unknown>): Promise<string | null> {
+    let words: string | null = null
+    await rolledBack(office(), async (exec, ins) => {
+      words = await work(exec, ins).then(
+        () => null,
+        (error: Error) => error.message,
+      )
+    })
+    return words
+  }
+  const rows = async () => ({
+    line: (await admin(`SELECT to_jsonb(l) AS row FROM "ShipmentLine" l WHERE id = $1`, [A.sh2Line]))[0]!.row as Record<string, unknown>,
+    shipment: (await admin(`SELECT to_jsonb(s) AS row FROM "Shipment" s WHERE id = $1`, [A.sh2]))[0]!.row as Record<string, unknown>,
+  })
+  /** A DRAFT made elsewhere (a copy of SH-0002, no paper DDT: an immediate invoice travelled). */
+  const elsewhere = (shipment: Record<string, unknown>) => ({ ...shipment, id: randomUUID(), number: `T-SH-${tag()}`, origin: 'ELSEWHERE', ddtRequired: false, externalDdtNumber: null, externalDdtDate: null, status: 'DRAFT', packedAt: null, splitFromId: null, version: 1 })
+
+  it('a line of a held work order on a Nexus shipment is refused whatever the codes', async () => {
+    const { line } = await rows()
+    const words = await refusal(async (exec, ins) => {
+      await ins('QualityHold', full(hold('WorkOrder', [String(line.workOrderId)])))
+      await exec(allow(['ELSEWHERE_HELD_GOODS', 'SHIP_UNRELEASED']))
+      await ins('ShipmentLine', { ...line, id: randomUUID() })
+    })
+    expect(words).toMatch(HELD_LINE)
+  })
+
+  it('a line of a held work order on a shipment made elsewhere passes the hold only with ELSEWHERE_HELD_GOODS', async () => {
+    const { line, shipment } = await rows()
+    const record = (codes: readonly string[]) =>
+      refusal(async (exec, ins) => {
+        await ins('QualityHold', full(hold('WorkOrder', [String(line.workOrderId)])))
+        const made = elsewhere(shipment)
+        expect(await ins('Shipment', made)).toBe(1)
+        if (codes.length > 0) await exec(allow(codes))
+        await ins('ShipmentLine', { ...line, id: randomUUID(), shipmentId: made.id, parcelId: null })
+      })
+    expect(await record([])).toMatch(HELD_LINE)
+    expect(await record(['SHIP_UNRELEASED'])).toMatch(HELD_LINE)
+    // With the code the hold check lets it by (another rule of the line may still speak: its release cap, its serials).
+    expect((await record(['ELSEWHERE_HELD_GOODS'])) ?? '').not.toMatch(HELD_LINE)
+  })
+
+  it('a held shipment made elsewhere moves to SHIPPED past the hold only with ELSEWHERE_HELD_GOODS; a held Nexus one never', async () => {
+    const { shipment } = await rows()
+    const leave = (codes: readonly string[], origin: 'ELSEWHERE' | 'NEXUS') =>
+      refusal(async (exec, ins) => {
+        const made = origin === 'ELSEWHERE' ? elsewhere(shipment) : { ...elsewhere(shipment), origin: 'NEXUS', ddtRequired: true }
+        expect(await ins('Shipment', made)).toBe(1)
+        await ins('QualityHold', full(hold('Shipment', [made.id])))
+        if (codes.length > 0) await exec(allow(codes))
+        await exec(`UPDATE "Shipment" SET status = 'SHIPPED', "packedAt" = now() - interval '1 day', "shippedAt" = now() - interval '1 day', version = version + 1 WHERE id = $1::uuid`, made.id)
+      })
+    expect(await leave([], 'ELSEWHERE')).toMatch(HELD_SHIPMENT)
+    expect((await leave(['ELSEWHERE_HELD_GOODS'], 'ELSEWHERE')) ?? '').not.toMatch(HELD_SHIPMENT)
+    expect(await leave(['ELSEWHERE_HELD_GOODS'], 'NEXUS')).toMatch(HELD_SHIPMENT)
   })
 })
 

@@ -77,7 +77,7 @@
     "outcome": "{number} tiene {keeps} pezzi, {child} ne riceve {gets}.",
     "newNumber": "il nuovo ordine di lavoro",
     "materials": "Materiali previsti di ciascuna parte",
-    "heldFrozen": "Si divide solo una bozza: il rilascio congela le taglie",
+    "heldFrozen": "Si divide solo un ordine in bozza, rilasciato o avviato: uno sospeso, completato, chiuso o annullato tiene le sue taglie",
     "heldKind": "Una riparazione o un su misura non hanno nulla da dividere",
     "heldNothing": "Sposta almeno un pezzo",
     "heldOver": "Una taglia sposta più pezzi di quanti ne ha",

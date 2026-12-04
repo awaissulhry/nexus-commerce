@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { CUT_WARNING_KINDS, type CutOverrideReasonCode, type CutWarningKind } from '@nexus/factory-domain/production/cutting/checks'
 import type { ApiClient } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome, type TaskProblem } from '../shared/task-api'
@@ -97,7 +99,7 @@ export const hideAnswer = z.object({
     thicknessMm: z.string().nullable(),
     defects: z.string().nullable(),
     state: z.string(),
-    lot: z.object({ id: z.string(), code: z.string(), dyeBatch: z.string().nullable(), shade: z.string().nullable(), qualityStatus: z.string(), crViStatus: z.string(), usable: z.boolean(), words: z.string().nullable() }),
+    lot: z.object({ id: z.string(), code: z.string(), dyeBatch: z.string().nullable(), shade: z.string().nullable(), qualityStatus: z.string(), crViStatus: z.string(), usable: z.boolean(), words: z.string().nullable(), passable: z.boolean().default(false) }),
   }),
   onHand: z.array(z.object({ locationId: z.string(), locationCode: z.string(), onHand: decimal })),
   lastCut: z.object({ at: z.string(), workOrderNumber: z.string(), station: z.object({ id: z.string(), code: z.string(), name: z.string() }).nullable() }).nullable(),
@@ -214,6 +216,33 @@ export async function cutAnyway(api: ApiClient, workOrderId: string, cut: CutBod
     return { ok: true, value }
   } catch (error) {
     return { ok: false, problem: taskProblemOf(error), warnings: isApiError(error) ? warningKindsOf(error.issues.map((issue) => issuePath(issue))) : [] }
+  }
+}
+
+const cutAnswer = z
+  .object({
+    cut: z.object({ id: z.string() }).passthrough().nullable(),
+    hide: z.object({ id: z.string(), code: z.string(), state: z.string(), left: decimal, closed: z.boolean() }).passthrough(),
+    replayed: z.boolean(),
+  })
+  .passthrough()
+
+/** A cut sent online refused: the problem, and the warnings a person may pass with a reason (null: none). */
+export type OnlineCutOutcome = { readonly ok: true; readonly value: z.infer<typeof cutAnswer> } | { readonly ok: false; readonly problem: TaskProblem; readonly warnings: OverrideWarning[] | null }
+
+/**
+ * owr-ov-ffloor (design/finish-audit-2026-12-03 BLOCKS F22): POST …/work-orders/:id/cuts online — a hide of a lot this person may cut
+ * under concession is never queued (the queue carries no override): it is sent at once, first without the override (the office
+ * answers 409 override/LOT_… with its warnings), then with the reason from the floor's "Do it anyway…". The Idempotency-Key is the
+ * cut's client event id (a refused try stores nothing).
+ */
+export async function cutOnline(api: ApiClient, workOrderId: string, cut: CutBody, override?: OverrideInput): Promise<OnlineCutOutcome> {
+  try {
+    await api.get('/auth/csrf')
+    const value = await api.request('POST', `/production/cutting/work-orders/${seg(workOrderId)}/cuts`, { body: { ...cut, ...(override ? { override } : {}) }, schema: cutAnswer, idempotencyKey: cut.clientEventId })
+    return { ok: true, value }
+  } catch (error) {
+    return { ok: false, problem: taskProblemOf(error), warnings: overrideWarningsOf(error) }
   }
 }
 

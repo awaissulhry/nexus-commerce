@@ -105,7 +105,13 @@ function ActsDialogs({ model, actions }: { model: WorkOrderActsModel; actions?: 
     case 'reopen':
       return dialog.workOrder.value && model.close.dialog ? <CloseParts workOrder={dialog.workOrder.value} model={model.close} actions={actions?.close} /> : <ReadingDialog dialog={dialog} actions={actions} />
     case 'cancel':
-      return <CancelDialog dialog={dialog} actions={actions} />
+      return (
+        <>
+          <CancelDialog dialog={dialog} actions={actions} />
+          {/* owr-ov-b4 (the override kit, BLOCKS B33): pieces already cut — "Cancel anyway" with a reason kept in the history. */}
+          <CancelAnyway dialog={dialog} actions={actions} />
+        </>
+      )
     // ---- end F-OP-115
     default:
       return null
@@ -113,16 +119,16 @@ function ActsDialogs({ model, actions }: { model: WorkOrderActsModel; actions?: 
 }
 
 /**
- * F-OP-115 (R-16) — Cancel… from a work-order row: the reason, and what the cancel check found. With pieces cut the API refuses it in
- * its own words, said here before anything is sent (and Cancel held with them): the way out is to lower the work order to the cut.
+ * F-OP-115 (R-16) — Cancel… from a work-order row: the reason, and what the cancel check found. With pieces cut the API's own words
+ * are said here before anything is sent (the way out: lower the work order to the cut); owr-ov-b4 (BLOCKS B33): a warning — the press
+ * asks why ("Cancel anyway", the override kit's window).
  */
 function CancelDialog({ dialog, actions }: { dialog: ActsDialog; actions?: WorkOrderActsActions }) {
   const t = useScopedT(NS)
   const locale = useLocale()
   const [reason, setReason] = useState('')
   const check = dialog.cancelCheck?.value ?? null
-  const waits = cancelHeld(check, reason, dialog.busy || !dialog.workOrder.value, locale)
-  const held = typeof waits === 'string' ? waits : say(t, waits)
+  const held = say(t, cancelHeld(check, reason, dialog.busy || !dialog.workOrder.value))
   const go = held ? null : () => actions?.onCancelWorkOrder?.(reason)
   const started = (check?.status ?? dialog.workOrder.value?.status ?? 'DRAFT') !== 'DRAFT'
   return (
@@ -162,13 +168,14 @@ function CancelDialog({ dialog, actions }: { dialog: ActsDialog; actions?: WorkO
               <Spinner size={12} /> {t('production:held.checking')}
             </p>
           )
-        ) : check.refusal ? (
-          // R-16: no outcome picker — the API's own words, which name the way out.
-          <Banner tone="warning" title={locale === 'it' ? check.refusal.it : check.refusal.en} />
         ) : (
-          <Field label={t('production:cancel.reason')} required>
-            <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} maxLength={500} />
-          </Field>
+          <>
+            {/* R-16: the API's own words, which name the way out; owr-ov-b4 (B33): a warning — the press asks why (no outcome picker). */}
+            {check.warning && <Banner tone="warning" title={locale === 'it' ? check.warning.it : check.warning.en} />}
+            <Field label={t('production:cancel.reason')} required>
+              <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} maxLength={500} />
+            </Field>
+          </>
         )}
         {check && (check.issued.length > 0 || check.atWorkshop.length > 0) && (
           <ul className="fw-woa-list">
@@ -297,6 +304,19 @@ function OrderHoldDialog({ model, open, actions }: { model: WorkOrderActsModel; 
   return <HoldDialog numbers={[...plan.numbers]} workOrderIds={[...plan.ids]} parts={parts} onCancel={() => actions?.onCloseOrderHold?.()} onPlace={actions?.onPlaceOrderHold} notes={notes} heldBy={plan.ids.length === 0 && plan.held ? words(plan.held.words) : null} />
 }
 // ---- end F-OO-108
+
+/** owr-ov-b4 (BLOCKS B33): "Do it anyway…" over Cancel… — the cut pieces, a reason, the cancel's own button. */
+function CancelAnyway({ dialog, actions }: { dialog: ActsDialog; actions?: WorkOrderActsActions }) {
+  const t = useScopedT('production')
+  return (
+    <DoItAnywayWindow
+      open={Boolean(dialog.anyway)}
+      onClose={() => actions?.onCloseAnyway?.()}
+      warnings={dialog.anyway?.warnings ?? []}
+      act={{ words: t('cancel.go'), run: (override) => actions?.onCancelAnyway?.(override), busy: dialog.busy }}
+    />
+  )
+}
 
 /** owr-ov-b1: "Do it anyway…" over Release… — the stops this person may pass, a reason, "Release anyway". */
 function ReleaseAnyway({ dialog, actions }: { dialog: ActsDialog; actions?: WorkOrderActsActions }) {

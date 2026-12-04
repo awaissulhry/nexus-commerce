@@ -1,5 +1,7 @@
 'use client'
 
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -127,6 +129,8 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
   const [dialog, setDialog] = useState<RequestDialog | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // owr-ov-b4 (BLOCKS B49): Accept asked why (the override kit's 409) — "Do it anyway…" over the window.
+  const [anyway, setAnyway] = useState<readonly OverrideWarning[] | null>(null)
   // ---- F-SA-241 / F-SA-242: the plan, the choices, the done view and its commands' keys, the conversation tick ----
   const [plan, setPlan] = useState<{ id: string; value: Loaded<ApplyPlan> } | null>(null)
   const [choices, setChoices] = useState<ApplyChoices>(NO_CHOICES)
@@ -165,6 +169,7 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
       setWords('')
       setDialog(null)
       setProblem(null)
+      setAnyway(null) // owr-ov-b4 (B49)
       // F-SA-241 / F-SA-242: another request opens with nothing chosen and no done view.
       setChoices(NO_CHOICES)
       setDone(null)
@@ -250,7 +255,7 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
   }
   // ---- end F-SA-241
 
-  const accept = async (rushFloor: boolean) => {
+  const accept = async (rushFloor: boolean, override?: OverrideInput) => {
     if (!request || busy) return
     setBusy(true)
     setProblem(null)
@@ -259,7 +264,8 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
     try {
       if (request.answeredIn === 'SALES') {
         // F-SA-241: the extra pieces' outcome chosen in the window goes with the Accept (B-SA-042); Stop now runs right after it.
-        const accepted = await acceptSales(api, request.id, { version: request.version, answer: words, extraOutcome: choices.extraOutcome })
+        const accepted = await acceptSales(api, request.id, { version: request.version, answer: words, extraOutcome: choices.extraOutcome, ...(override ? { override } : {}) })
+        setAnyway(null)
         const notice: RequestNotice = { key: 'notice.requestAccepted', tone: 'success', request: noticeFactsOf(request), lines: doneWordsOf(accepted) }
         const then = request.batch && request.batch.waiting > 1 && request.batchId ? request.batchId : null
         // The plan after Accept: what was done, what each next step is now (its record named).
@@ -286,7 +292,13 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
         answered({ key: hasTwoAccepts(request) && rushFloor ? 'notice.requestRushed' : 'notice.requestAccepted', tone: 'success', request: noticeFactsOf(request), lines: [...doneWordsOf(accepted), ...tellLines(sent)], ...(followUp ? { followUp } : {}) }, request)
       }
     } catch (error) {
-      failed(error)
+      // owr-ov-b4 (BLOCKS B49): a colour already cut — "Do it anyway…" asks why (the override kit); the window stays as it is.
+      const warnings = overrideWarningsOf(error)
+      if (warnings) setAnyway(warnings)
+      else {
+        setAnyway(null)
+        failed(error)
+      }
     } finally {
       setBusy(false)
     }
@@ -381,6 +393,9 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
   const actions: RequestActions = {
     onWords: setWords,
     onAccept: (rushFloor) => void accept(rushFloor),
+    // owr-ov-b4 (BLOCKS B49): the same Accept, with the reason for the colour already cut.
+    onAcceptAnyway: (override) => void accept(false, override),
+    onCloseAnyway: () => setAnyway(null),
     onRefuse: () => void refuse(),
     onCounter: () => setDialog({ kind: 'counter', busy: false, problem: null }),
     onCounterSend: (draft) => void counter(draft),
@@ -421,6 +436,7 @@ export function useRequestReview(host: RequestReviewHost): { readonly model: Req
     words,
     dialog,
     problem,
+    anyway, // owr-ov-b4 (B49)
     orderHrefs: orderHrefsOf(request ? [request] : batch?.value.status === 'ready' ? batch.value.value : [], host.orderHref),
     today: todayIn(new Date()),
     can: { lift: host.mayLift },

@@ -1,3 +1,4 @@
+import type { CheckResult } from '../../core/overrides'
 import type { WorkCentreKind } from '../../product/routing/operations'
 import { stepAfter, stepBefore } from '../../product/routing/parallel'
 import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE, type FloorReadiness } from '../../privacy/readiness'
@@ -416,6 +417,20 @@ const workOrderNotOpen = (workOrder: { readonly number: string; readonly status:
 
 export const isOpen = (status: WorkOrderStatus): boolean => CUTTABLE_STATUSES.includes(status)
 
+/**
+ * owr-s5-ov-c1 (BLOCKS.md C15, BUG): a count is MENDED — a report undone, a correction approved — while its work order is released, in
+ * progress or ON HOLD. A hold stops new work (a report, a start), never the mending of a count: as a PAUSE, a HAND_BACK and the first
+ * piece's hold (quality/inprocess HOLD_FREE_SCAN_KINDS) already do. The database says the same (…_production_floor_overrides_guards).
+ */
+export const isMendable = (status: WorkOrderStatus): boolean => isOpen(status) || status === 'ON_HOLD'
+
+/**
+ * owr-s5-c15-fold (BLOCKS.md C13): new work on a basket — a report, a start, pieces, a tick — is taken while its work order is released
+ * or in progress, or ON HOLD when every hold of the work order standing in the basket's way is passed for it (factory-db HoldPass; the
+ * database's …_production_floor_overrides_guards say the same).
+ */
+export const isOpenFor = (status: WorkOrderStatus, holdPassed: boolean): boolean => isOpen(status) || (holdPassed && status === 'ON_HOLD')
+
 // ---- the cap ---------------------------------------------------------------------------------------------------------------------------
 
 export interface BundleFacts {
@@ -508,6 +523,12 @@ export interface ReportFacts {
    * refusals (PREVIOUS_NOT_REPORTED, MORE_THAN_PASSED).
    */
   readonly guarded?: boolean | undefined
+  /**
+   * owr-s5-c15-fold (BLOCKS.md C13): the basket's every standing hold of its work order is passed (factory-db HoldPass; the API read
+   * them under the hold and gate locks): a work order ON_HOLD then takes the basket's work as if it were in progress. A work order
+   * of any other state is refused as before.
+   */
+  readonly holdPassed?: boolean | undefined
 }
 
 export type ReportDecision = { readonly ok: true; readonly operation: ScanOperation; readonly cap: number; readonly previous: ScanOperation | null } | { readonly ok: false; readonly refusal: ScanRefusal }
@@ -547,7 +568,7 @@ export function reportDecision(facts: ReportFacts): ReportDecision {
       ? { ok: false, refusal: refusal('REPLACED', ticket.message, `Discard it and scan the new ticket ${facts.bundle.code}.`) }
       : { ok: false, refusal: refusal('VOIDED', ticket.message, 'Discard it: the bundle was voided.') }
   }
-  if (!isOpen(facts.workOrder.status)) return { ok: false, refusal: workOrderNotOpen(facts.workOrder) }
+  if (!isOpenFor(facts.workOrder.status, facts.holdPassed === true)) return { ok: false, refusal: workOrderNotOpen(facts.workOrder) }
   const total = countsTotal(facts.counts)
   if (total < 1) return { ok: false, refusal: noCount() }
 
@@ -617,7 +638,8 @@ export function undoRefusal(facts: UndoFacts): ScanRefusal | null {
   const target = facts.target
   if (!target) return unknownScanRefusal()
   if (target.kind !== 'REPORT') return refusal('NOT_A_REPORT', 'Only a report is undone on the floor; this is an undo or an office correction.', 'Ask a correction instead.')
-  if (!isOpen(facts.workOrder.status)) return workOrderNotOpen(facts.workOrder)
+  // owr-s5-ov-c1 (C15): a work order ON_HOLD lets the undo pass (isMendable).
+  if (!isMendable(facts.workOrder.status)) return workOrderNotOpen(facts.workOrder)
   if (voidedIds(facts.scans).has(target.id)) return refusal('VOIDED_ALREADY', 'This report was undone or corrected already.', 'Discard it.')
   if (target.deviceId !== facts.deviceId || !isOwn(target, facts.viewer)) {
     return refusal('NOT_YOURS', facts.viewer.scanSubject === 'STATION' ? 'This report was taken at another station or on another tablet.' : 'This report is not yours on this tablet.', 'Ask your team leader.')
@@ -653,6 +675,13 @@ export interface CorrectionCountFacts {
    * still in it (the database caps at the bundle as cut). Left out: the bundle's own standing scans.
    */
   readonly standing?: ReadonlyMap<string, ScanFact> | undefined
+  /**
+   * owr-s5-ov-c3 (BLOCKS.md C38, a BUG): the correction is judged as the report itself is — by the site's checks before a scan counts
+   * (production/guards: FREE / WARN / STRICT over the BASKET's route, a hand move into the step, the override), not by W1's strict caps.
+   * Then this decides only what is never passed: no count, the same counts, defects at an unplanned operation and more than the
+   * bundle's own (live) garments (W1's words). Left out: W1's strict caps (PREVIOUS_NOT_REPORTED, MORE_THAN_PASSED, LESS_THAN_TAKEN).
+   */
+  readonly guarded?: boolean | undefined
 }
 
 /** The counts a correction asks, against the same caps as a report and what the next operation already took. */
@@ -666,6 +695,12 @@ function correctionCountsRefusal(facts: CorrectionCountFacts, target: ScanFact):
   const defects = unplannedDefects(operation, facts.counts)
   if (defects) return defects
   const standing = facts.standing ?? standingScans(facts.scans)
+  if (facts.guarded) {
+    // owr-s5-ov-c3 (C38): as reportDecision's guarded branch — beyond the bundle's own (live) garments is never taken, in W1's words.
+    if (total <= facts.bundle.quantity) return null
+    const reached = capAt(facts.operations, operation, facts.bundle, standing, target.bundleId)
+    return (reached.ok ? overCap(facts.bundle, reached.previous, reached.cap, total) : null) ?? overCap(facts.bundle, null, facts.bundle.quantity, total)
+  }
   const cap = capAt(facts.operations, operation, facts.bundle, standing, target.bundleId)
   if (!cap.ok) return cap.refusal
   const over = overCap(facts.bundle, cap.previous, cap.cap, total)
@@ -685,7 +720,20 @@ export interface CorrectionAskFacts extends CorrectionCountFacts {
   readonly viewer: Viewer
   /** A correction of the target waits for a decision already. */
   readonly pending: boolean
+  /**
+   * owr-s5-ov-c3 (BLOCKS.md C37): the asker may ask for ANOTHER person's (or station's) report — a team leader with the right to work
+   * for someone who could not (production.scan.behalf) at the work order's site. Then "not yours" is not refused here: the API asks it
+   * as a warning passed with a reason (notYoursCheck), after every other check. Left out: refused NOT_YOURS as before.
+   */
+  readonly forOther?: boolean | undefined
 }
+
+/** owr-s5-ov-c3 (C37): the team leader's ask for another person's report — a warning passed with a reason; four eyes stay (another decides). */
+export const notYoursCheck = (viewer: Pick<Viewer, 'scanSubject'>): CheckResult => ({
+  code: 'NOT_YOURS',
+  words: viewer.scanSubject === 'STATION' ? "This report is another station's: you ask its correction for it; another person decides it." : 'This report is not yours: you ask its correction for the person who took it; another person decides it.',
+  overridable: true,
+})
 
 /** Why the floor's ask of a correction of its own older report is refused, or null. */
 export function correctionAskRefusal(facts: CorrectionAskFacts): ScanRefusal | null {
@@ -694,7 +742,7 @@ export function correctionAskRefusal(facts: CorrectionAskFacts): ScanRefusal | n
   if (target.kind === 'UNDO') return refusal('NOT_A_REPORT', 'An undo is not corrected; the report it undid is gone from the counts.', 'Report the bundle again instead.')
   if (!isOpen(facts.workOrder.status)) return workOrderNotOpen(facts.workOrder)
   if (voidedIds(facts.scans).has(target.id)) return refusal('VOIDED_ALREADY', 'This report was undone or corrected already.', 'Ask a correction of the report that stands now.')
-  if (!isOwn(target, facts.viewer)) {
+  if (!isOwn(target, facts.viewer) && facts.forOther !== true) {
     return refusal('NOT_YOURS', facts.viewer.scanSubject === 'STATION' ? "This report is another station's." : 'This report is not yours.', 'Ask your team leader: the person who took it asks its correction.')
   }
   if (facts.pending) return refusal('ASKED_ALREADY', 'A correction of this report waits for a decision already.', "Wait for your team leader's answer.")
@@ -716,7 +764,8 @@ export function correctionApprovalRefusal(facts: CorrectionApprovalFacts): ScanR
   if (facts.approverInvolved) return selfApprovalRefusal()
   const target = facts.target
   if (!target) return unknownScanRefusal()
-  if (!isOpen(facts.workOrder.status)) return workOrderNotOpen(facts.workOrder)
+  // owr-s5-ov-c1 (C15): a work order ON_HOLD lets the approval pass (isMendable).
+  if (!isMendable(facts.workOrder.status)) return workOrderNotOpen(facts.workOrder)
   if (voidedIds(facts.scans).has(target.id)) return refusal('TARGET_VOIDED', 'The scan it corrects was undone or corrected since it was asked.', 'Refuse it; the floor asks again on the scan that stands now.')
   return correctionCountsRefusal(facts, target)
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, quantity } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import { ITEM_TRACKINGS } from '@nexus/factory-domain/inventory/ledger/moves'
 import { MAX_RESERVATION_LINES, RESERVATION_KINDS, RESERVATION_STATUSES } from '@nexus/factory-domain/inventory/reservations/rules'
 import { SHADE_RULES } from '@nexus/factory-domain/inventory/reservations/shade'
@@ -84,6 +84,8 @@ export const reserveContract = defineContract({
      * this reason (inventory.shade.override). Without it such a line is refused (`refusal/SHADE_LOT` | `OUT_OF_SHADE`).
      */
     shadeOverrideReason: z.string().max(500).optional(),
+    /** owr-ov-ffloor (BLOCKS F31): a lot that is not released earmarked anyway (LOT_HELD), with the reason. */
+    override: overrideField().optional(),
     lines: z
       .array(
         input({

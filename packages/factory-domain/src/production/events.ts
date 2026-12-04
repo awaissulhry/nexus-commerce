@@ -29,6 +29,8 @@ import { WORK_ORDER_HOLD_KINDS } from './holds/kinds'
 import { FLOOR_CHANGE_KINDS } from '../sales/orders/change-notes'
 // owr-s5-2: the team leader's basket signals (Do this first, Will be late).
 import { BASKET_FLAG_KINDS } from './baskets/signals'
+// owr-s5-c15-fold: a hold passed for one basket, a first piece run on.
+import { HOLD_PASS_KINDS } from './baskets/pass'
 
 /**
  * The production module's events (plan A1 §3.4, §3.5 "workorder.released"; MES-001, MES-005, MES-007, MES-278; design
@@ -103,6 +105,9 @@ import { BASKET_FLAG_KINDS } from './baskets/signals'
  *                                           it (the phones' basket home re-reads at once); ids only, no person, no device
  *   production.basket_late_told             owr-s5-2: a team leader told Will be late for baskets of a work order (one
  *                                           warning per work order); ids only, no reason, no days, no person, no device
+ *   production.basket_hold_passed           owr-s5-c15-fold (BLOCKS.md C12, C13, C19): a hold of a work order was passed for one
+ *                                           basket, or its first piece's run let go on, with a reason (the office is told: its
+ *                                           record re-reads); ids and kinds only, no reason, no person, no device
  */
 export const MONITORING_CHANGES = ['WIDENED', 'NARROWED', 'BASIS_RECORDED', 'BASIS_REPLACED'] as const
 
@@ -1021,4 +1026,20 @@ export const events = [
     live: { permission: 'workorders.view', floor: 'floor.work', fields: ['workOrderId', 'warningId', 'bundleId', 'bundleIds'] },
   }),
   // ---- end owr-s5-2
+  // owr-s5-c15-fold (BLOCKS.md C12, C13, C19; the Owner's override rule of 12-03): the office is told a hold was passed on the floor.
+  defineEvent({
+    type: 'production.basket_hold_passed',
+    context: 'production',
+    description: 'A hold of a work order was passed for one basket, or its run let go on while its first piece waits, with a reason.',
+    payload: z.strictObject({
+      workOrderId: z.uuid(),
+      partyId: livePartyId(),
+      /** The basket it lets work; null: a first piece's whole run. */
+      bundleId: z.uuid().nullable(),
+      /** The passes given in the act (HoldPass ids) and their kinds. */
+      passIds: z.array(z.uuid()).min(1),
+      kinds: z.array(z.enum(HOLD_PASS_KINDS)).min(1),
+    }),
+    live: { permission: 'workorders.view', floor: 'floor.work', fields: ['workOrderId', 'bundleId'] },
+  }),
 ] as const

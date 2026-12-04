@@ -300,13 +300,13 @@ describe('split a work order (MES-010)', () => {
     expect(list.workOrders.find((row: Json) => row.id === workOrder.id)).toMatchObject({ splitFrom: { id: parent.id, number: parent.number } })
   })
 
-  it('refuses a released work order, moving everything, a stale version and a person without workorders.manage', async () => {
+  it('asks why for a started work order (owr-ov-b4, B35), refuses moving everything, a stale version and a person without workorders.manage', async () => {
     const running = await wo('SEED-WO-0001')
     const record = (await ok('viewer', 'GET', `/production/work-orders/${running}`)).workOrder
     const cell = record.cells[0]
-    const refusal = 'Work order SEED-WO-0001 is IN_PROGRESS; its sizes were frozen at its release (MES-005), so only a DRAFT is split. Make a new work order for what is still open on the order lines instead.'
-    expect((await refused('manager', 'POST', `/production/work-orders/${running}/split`, { cells: [{ cellId: cell.id, quantity: 1 }] }, 409)).message).toBe(refusal)
-    expect(await ok('manager', 'POST', `/production/work-orders/${running}/split/preview`, { cells: [{ cellId: cell.id, quantity: 1 }] })).toMatchObject({ refusal, parent: null, child: null })
+    const words = 'Work order SEED-WO-0001 is IN_PROGRESS: its sizes were frozen at its release (MES-005). The split lowers it (never below what is already cut) and makes a new DRAFT with the pieces moved.'
+    expect((await refused('manager', 'POST', `/production/work-orders/${running}/split`, { cells: [{ cellId: cell.id, quantity: 1 }] }, 409)).issues).toEqual([{ path: 'override/SPLIT_RELEASED', message: words }])
+    expect(await ok('manager', 'POST', `/production/work-orders/${running}/split/preview`, { cells: [{ cellId: cell.id, quantity: 1 }] })).toMatchObject({ refusal: null })
     const parent = await draft({ '50': 1, '52': 1 })
     const [c50, c52] = parent.cells as Json[]
     const all = await refused('manager', 'POST', `/production/work-orders/${parent.id}/split`, { cells: [{ cellId: c50!.id, quantity: 1 }, { cellId: c52!.id, quantity: 1 }] }, 400)
@@ -316,6 +316,43 @@ describe('split a work order (MES-010)', () => {
     expect((await refused('sewing', 'POST', `/production/work-orders/${parent.id}/split`, { cells: [{ cellId: c50!.id, quantity: 1 }] }, 403)).code).toBe('forbidden')
     // Nothing moved.
     expect(await admin(`SELECT count(*)::int AS n FROM "WorkOrder" WHERE "splitFromId" = $1`, [parent.id])).toEqual([{ n: 0 }])
+  })
+
+  // ── owr-ov-b4 (design/finish-audit-2026-12-03 BLOCKS B35; the override kit): a RELEASED work order split with a reason ──
+  it('owr-ov-b4 (B35): a RELEASED one asks why; never below what is cut; with the reason the parent goes down and the new DRAFT takes the pieces', async () => {
+    const order = await salesOrder({ '50': 2, '52': 3 })
+    const made = (await ok('planner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: order.lineId }], siteId: A.site }, 201)).workOrder
+    const parent = (await ok('planner', 'POST', `/production/work-orders/${made.id}/release`, { version: made.version })).workOrder
+    expect(parent.status).toBe('RELEASED')
+    const [c50, c52] = parent.cells as Json[]
+    // 2 pieces of BLK 52 bundled (made-up facts, written with the triggers off): the cut floor of the cell.
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity) VALUES ($1, $2, $3, $4, $5, $6, 2)`, [newId(), A.tenant, A.site, parent.id, c52!.id, `T-B35-${newId().slice(0, 8)}`])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    const words = `Work order ${parent.number} is RELEASED: its sizes were frozen at its release (MES-005). The split lowers it (never below what is already cut) and makes a new DRAFT with the pieces moved.`
+    const asked = [{ cellId: c50!.id, quantity: 2 }, { cellId: c52!.id, quantity: 1 }]
+    // Without a reason: asked why, nothing written.
+    expect((await refused('manager', 'POST', `/production/work-orders/${parent.id}/split`, { cells: asked }, 409)).issues).toEqual([{ path: 'override/SPLIT_RELEASED', message: words }])
+    const reason = 'The customer wants the 50s a week earlier (made up).'
+    // Below what is cut: 2 of BLK 52 are bundled, so at most 1 moves — in the preview and the split (400 in words).
+    const below = 'BLK 52: 2 piece(s) are already cut and stay on this work order; move at most 1.'
+    expect(await ok('manager', 'POST', `/production/work-orders/${parent.id}/split/preview`, { cells: [{ cellId: c52!.id, quantity: 2 }] })).toMatchObject({ refusal: null, problems: [{ path: 'body/cells/0/quantity', message: below }], parent: null, child: null })
+    expect((await refused('manager', 'POST', `/production/work-orders/${parent.id}/split`, { cells: [{ cellId: c52!.id, quantity: 2 }], override: { reason, codes: ['SPLIT_RELEASED'] } }, 400)).message).toBe(below)
+    expect(await admin(`SELECT count(*)::int AS n FROM "WorkOrder" WHERE "splitFromId" = $1`, [parent.id])).toEqual([{ n: 0 }])
+    // With the reason: the parent goes down (BLK 50 leaves it, BLK 52 to 2), the new DRAFT takes 2 + 1, the order line makes the same.
+    const answer = await ok('manager', 'POST', `/production/work-orders/${parent.id}/split`, { cells: asked, override: { reason, codes: ['SPLIT_RELEASED'] } }, 201)
+    expect(answer.workOrder).toMatchObject({ status: 'DRAFT', splitFrom: { id: parent.id, status: 'RELEASED' }, pieces: 3 })
+    expect(answer.workOrder.cells.map((cell: Json) => [cell.size, cell.quantity])).toEqual([['50', 2], ['52', 1]])
+    expect(answer.parent).toMatchObject({ status: 'RELEASED', pieces: 2 })
+    expect(answer.parent.cells.map((cell: Json) => [cell.id, cell.size, cell.quantity])).toEqual([[c52!.id, '52', 2]])
+    expect(await admin(`SELECT sum(quantity)::int AS n FROM "WorkOrderSize" WHERE "salesOrderLineId" = $1`, [order.lineId])).toEqual([{ n: 5 }])
+    // The parent's planned materials followed it down (none left for BLK 50).
+    expect(await admin(`SELECT count(*)::int AS n FROM "WorkOrderMaterial" WHERE "workOrderSizeId" = $1`, [c50!.id])).toEqual([{ n: 0 }])
+    const [split] = await admin(`SELECT after FROM "AuditLog" WHERE action = 'workorders.split' AND "recordId" = $1`, [parent.id])
+    expect(split!.after).toMatchObject({ pieces: { moved: 3, kept: 2 }, lowered: { materials: expect.any(Object) }, overridden: { codes: ['SPLIT_RELEASED'], reason } })
   })
 })
 

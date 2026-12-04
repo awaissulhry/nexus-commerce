@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Send, Undo2 } from 'lucide-react' // owb-po-lm5: the primary's icon (design `orderBand('portal')`)
 import { useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { isApiError } from '../../../lib/api/errors' // owr-s1-p2
+import { askDesignerHelp } from './api' // owr-s1-p2 (FINISH PORTAL H9)
 import { orderLogPath, orderLogReader } from '../../../lib/change-log/api'
 import { reviewDraftOf } from '../../../lib/order-draft/review-send'
 import type { DraftRecord } from '../../../lib/order-draft/schema'
@@ -38,6 +40,7 @@ import { useFilesTabActs, type FilesTabPort, type PortalFilesSide } from './file
 import { useMockupBig } from './mockup-big'
 import { useMockupSheets } from './mockup-sheets'
 import { askOnRequest, downloadRequestFilesZip, fetchRequestAsks, mayAddRequestFile, requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from './request-look'
+import { requestPriceToSet, requestWaitingLinesOf } from './request-look' // owr-s1-p4 (FINISH PORTAL H5 + H6)
 import { AsksChangesWindow } from './view/AsksChangesWindow'
 import { useOrderWords } from './words'
 import { BOOK_NS } from '../book/model'
@@ -167,6 +170,23 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
     }
   }
 
+  // owr-s1-p2 (FINISH PORTAL H9; P core.js designHelp + app.js:224): one press — the customer's designer follows this Draft / Sent order,
+  // the words go to its chat; the page says so and reads again. The server's refusal (no designer yet) in its own words.
+  const designerAsking = useRef(false)
+  const helpDesigner = async () => {
+    if (designerAsking.current) return
+    designerAsking.current = true
+    try {
+      await askDesignerHelp(api, { kind: 'request', id })
+      setNotice({ tone: 'success', text: words.t('designHelp.done') })
+      void onRead()
+    } catch (error) {
+      setNotice(isApiError(error) && error.kind === 'conflict' && error.message ? { tone: 'warning', text: error.message } : { tone: 'danger', text: words.t('problem.internal') })
+    } finally {
+      designerAsking.current = false
+    }
+  }
+
   const held = preview ? t('held.preview') : offline ? t('held.offline') : null
   // owr-s2-11 (walks 108 / 113; P/oplus.js coverModal): a picture from the computer or phone goes up as a file of the request (a reference,
   // the New order window's own upload), then the window uses it at once.
@@ -236,7 +256,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       add: async (file, place, name) => {
         const contentType = file.type || 'application/octet-stream'
         const bytes = await file.arrayBuffer()
-        const { file: announced, upload } = await draftPort.announceFile(id, { part: 'REFERENCE', ...(place.lineId ? { lineId: place.lineId } : {}), originalName: name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, newIdempotencyKey())
+        // owr-s1-p4 (FINISH PORTAL H6): "Attach a mockup" files the line's LOGO (its mockup on the page: request-look mockupsOf).
+        const { file: announced, upload } = await draftPort.announceFile(id, { part: place.mockup && place.lineId ? 'LOGO' : 'REFERENCE', ...(place.lineId ? { lineId: place.lineId } : {}), originalName: name, contentType, sizeBytes: file.size, sha256: await sha256Hex(bytes) }, newIdempotencyKey())
         await putToStore(upload, new Blob([bytes], { type: contentType }))
         await draftPort.completeFile(id, announced.id, newIdempotencyKey())
       },
@@ -275,7 +296,11 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
       .catch(() => setSentRow(null))
     return () => controller.abort()
   }, [changesOpen, sentNow, log])
-  const waiting = useMemo(() => (shown ? requestWaitRowsOf({ status: shown.status, asks: side.asks, filesHref: `${href}?tab=files` }, words) : { you: [], factory: [] }), [shown, side, href, words])
+  const designerHelps = record?.request.designerHelps ?? false // owr-s1-p2 (FINISH PORTAL H9)
+  // owr-s1-p4 (FINISH PORTAL H5 + H6): the lines that wait for a mockup or the sizes; a Sent order's line with no price (a price holder).
+  const waitingLines = useMemo(() => (record ? requestWaitingLinesOf(record, orderLines) : []), [record, orderLines])
+  const priceToSet = (shown?.seesPrices ?? false) && record !== null && requestPriceToSet(record)
+  const waiting = useMemo(() => (shown ? requestWaitRowsOf({ status: shown.status, asks: side.asks, filesHref: `${href}?tab=files`, designerHelps, waitingLines: waitingLines.length, priceToSet }, words) : { you: [], factory: [] }), [shown, side, href, words, designerHelps, waitingLines, priceToSet])
   const moneyPages = (shown?.seesPrices ?? false) && can('portal.salesOrders.view') // the confirmed order's rule: Agreed prices, Prices
   const remake = record?.request.remakeOf ? { href: recordHref(frame.prefix, record.request.remakeOf.id, 'overview'), name: record.request.remakeOf.yourNumber.words[locale] } : null
   // ---- end owr-portal-fb
@@ -335,6 +360,9 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             delivery: requestDeliveryOf(record),
             currency: record.request.currency,
             remake,
+            designerHelps, // owr-s1-p2
+            waitingLines, // owr-s1-p4
+            ...(record.request.productionLevel ? { productionLevel: record.request.productionLevel } : {}), // owr-s1-p4
             agreedHref: moneyPages ? `${frame.prefix}/agreed-prices` : null,
             pricesHref: moneyPages ? `${frame.prefix}/prices` : null,
             sheets,
@@ -358,6 +386,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           ...(shown?.may.picture ? { onPicture: () => setPictureOpen(true) } : {}),
           onMockupBig: mockupBig.open,
           onAsk: () => (shown ? frame.ask({ type: 'PortalOrderRequest', id, label: shown.title }) : undefined),
+          // owr-s1-p2 (FINISH PORTAL H9): "Ask the factory designer" — one press on a Draft / Sent order (who may write in the chat).
+          ...(shown && (shown.status === 'DRAFT' || shown.status === 'SENT') && can('portal.comment') && !preview ? { onDesignerHelp: () => void helpDesigner() } : {}),
           onBookPick: book.onPick,
           ...filesActs.actions,
           files: {

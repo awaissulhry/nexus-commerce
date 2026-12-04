@@ -42,9 +42,12 @@ export interface LineMay {
   readonly back: boolean
 }
 
-/** What the person may do on a line; nothing once the basket cards are printed (`frozen`) or on a line with no product. */
+/**
+ * What the person may do on a line; nothing on a line with no product, nor once the basket cards are printed (`frozen`) — unless
+ * owr-s4-ec (BLOCKS E23) the person prints and starts the work (`may.anyway`): then a change asks "Do it anyway…" with a reason.
+ */
 export function lineMayOf(answer: Pick<LineRoutes, 'frozen' | 'may'>, line: Pick<LineRoute, 'source' | 'choices' | 'product'>): LineMay {
-  const open = !answer.frozen && line.product !== null
+  const open = (!answer.frozen || answer.may.anyway === true) && line.product !== null
   const excepted = line.source === 'EXCEPTION'
   return {
     pick: open && answer.may.pick && !excepted && line.choices.length > 0,
@@ -54,7 +57,9 @@ export function lineMayOf(answer: Pick<LineRoutes, 'frozen' | 'may'>, line: Pick
 }
 
 /** The section's answer line: before the print (who picks, who makes an exception) or after it ("Fixed at the print of the basket cards"). */
-export const answerOfLines = (answer: Pick<LineRoutes, 'frozen'>): Words => ({ key: answer.frozen ? 'line.answer.frozen' : 'line.answer.open' })
+export const answerOfLines = (answer: Pick<LineRoutes, 'frozen'> & { readonly may?: Pick<LineRoutes['may'], 'anyway'> }): Words => ({
+  key: !answer.frozen ? 'line.answer.open' : answer.may?.anyway === true ? 'line.answer.frozenAnyway' : 'line.answer.frozen',
+})
 
 /** A line's steps as departments, in its route's order; a department no list names is "Department n". */
 export function lineDepartments(line: Pick<LineRoute, 'steps'>, looks: readonly DeptLook[], fixed: readonly Department[], unknownWords: (no: number) => string): Department[] {

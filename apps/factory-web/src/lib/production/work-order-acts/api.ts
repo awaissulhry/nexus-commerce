@@ -14,10 +14,10 @@ export const cancelCheckSchema = z.object({
   number: z.string(),
   status: z.string(),
   version: z.number(),
-  /** The machine takes a cancel now and nothing is cut. */
+  /** The machine takes a cancel now (owr-ov-b4, B33: with cut pieces too, with a reason). */
   cancellable: z.boolean(),
-  /** Why a cancel is refused for what is cut (null: nothing cut). */
-  refusal: words.nullable(),
+  /** owr-ov-b4 (B33): what is cut, said before the cancel — "Cancel anyway" asks a reason (null: nothing cut). */
+  warning: words.nullable(),
   cut: z.object({ pieces: z.number(), cells: z.array(z.object({ cellId: z.string(), size: z.string(), colourwayId: z.string(), quantity: z.number(), cut: z.number() })) }),
   issued: z.array(z.object({ itemId: z.string(), itemColourId: z.string().nullable(), label: z.string(), baseUom: z.string(), quantity: z.string() })),
   atWorkshop: z.array(z.object({ subcontractOrderId: z.string(), number: z.string() })),

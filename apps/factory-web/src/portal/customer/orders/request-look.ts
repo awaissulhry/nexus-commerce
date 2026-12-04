@@ -9,6 +9,7 @@ import type { PortalFilesSide } from './files-tab'
 import { lifeSteps, type LifeStepModel } from './overview/look'
 import type { Where } from './shipments-where'
 import type { WaitRow } from './view/overview/LookCards'
+import { waitsForMockup, type WaitingLine } from './line-waits' // owr-s1-p4 (FINISH PORTAL H5 + H6 on a Draft / Sent order)
 
 /**
  * owr-portal-fb (PORTAL.md H7 · H8 · L31; prototype rec.js:83-138 `orderBody('portal', o)` for a Draft / Sent order, files.js:23-45
@@ -101,15 +102,40 @@ export function requestStepsOf(status: DraftRecord['request']['status'], pieces:
  * P/rec.js waitingOf `ptext`): ON YOU — the factory sent your file: check it (your ask that arrived) · ON THE FACTORY — the factory reads
  * your order and confirms it (sent) · you asked the factory for a file (your open ask). Each file row opens Files. No other kind here.
  */
-export function requestWaitRowsOf(input: { readonly status: DraftRecord['request']['status']; readonly asks: readonly PortalFileAsk[]; readonly filesHref: string }, words: { readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string; readonly locale: Locale }): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
+export function requestWaitRowsOf(input: { readonly status: DraftRecord['request']['status']; readonly asks: readonly PortalFileAsk[]; readonly filesHref: string; /** owr-s1-p2 (H9): the customer's designer helps. */ readonly designerHelps?: boolean; /** owr-s1-p4 (H5): the lines that wait for a mockup or the sizes. */ readonly waitingLines?: number; /** owr-s1-p4 (H5): a line has no price yet (a Sent order, a price holder). */ readonly priceToSet?: boolean }, words: { readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string; readonly locale: Locale }): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
   const { t, locale } = words
   const door = { kind: 'link' as const, words: t('look.asks.openFiles'), href: input.filesHref }
   const you: WaitRow[] = input.asks.filter((ask) => ask.from === 'YOU' && ask.state === 'ARRIVED').map((ask): WaitRow => ({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileSent', { what: ask.words[locale] }), door }))
+  // owr-s1-p4 (FINISH PORTAL H5; P/rec.js:521 `ptext`): "N lines still wait for a mockup or the sizes · Open Files" (draft and sent).
+  if ((input.waitingLines ?? 0) > 0) you.push({ id: 'lines', mark: 'file', text: t('look.asks.linesWait', { count: input.waitingLines ?? 0 }), door })
   const factory: WaitRow[] = []
   if (input.status === 'SENT') factory.push({ id: 'sent', mark: 'sent', text: t('look.asks.reads'), door: null })
+  // owr-s1-p2 (FINISH PORTAL H9; P/rec.js waitingOf 'help' ptext): the confirmed order's row, the same words.
+  if (input.designerHelps) factory.push({ id: 'designHelp', mark: 'approval', text: t('look.asks.designHelp'), door: null })
+  // owr-s1-p4 (FINISH PORTAL H5; P/rec.js:517 `ptext`): "The factory still sets a price" — a Sent order's line with no price yet.
+  if (input.priceToSet && input.status === 'SENT') factory.push({ id: 'price', mark: 'waiting', text: t('look.asks.priceToSet'), door: null })
   for (const ask of input.asks) if (ask.from === 'YOU' && ask.state === 'OPEN') factory.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileAskedFactory', { what: ask.words[locale] }), door })
   return { you, factory }
 }
+
+// ── owr-s1-p4 (FINISH PORTAL H5 + H6 on a Draft / Sent order; P/files.js:25 `waits`, P/rec.js waitingOf) ───────────────────────────────
+/**
+ * Each line that still waits: no mockup yet (no LOGO of its own and no picture: line-waits.ts) and / or its sizes come later (the read's
+ * still-open SIZING or PIECES of that line, or a person of it measured later). The lines as requestLinesOf draws them.
+ */
+export function requestWaitingLinesOf(record: DraftRecord, lines: readonly OrderLine[]): WaitingLine[] {
+  const later = new Set((record.request.stillOpen?.items ?? []).filter((item) => (item.kind === 'SIZING' || item.kind === 'PIECES') && item.lineId !== null).map((item) => item.lineId!))
+  for (const line of record.request.customLines ?? []) if (line.people.some((person) => person.measureBy === 'LATER')) later.add(line.id)
+  return lines.flatMap((line) => {
+    const noMockup = waitsForMockup(line)
+    const sizesLater = later.has(line.id)
+    return noMockup || sizesLater ? [{ line, noMockup, sizesLater }] : []
+  })
+}
+
+/** "The factory still sets a price" (P/rec.js:517): a line that names a product (not one in the customer's own words) with no price yet. */
+export const requestPriceToSet = (record: DraftRecord): boolean =>
+  record.request.lines.some((line) => line.priceNow === null) || (record.request.customLines ?? []).some((line) => line.kind !== 'DESCRIBED' && line.priceNow === null)
 
 // ── Shipments ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** Where every garment is, before the factory confirms: every piece "Not started" (P/rec.js pieceWhere for draft / sent). */

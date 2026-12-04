@@ -14,6 +14,12 @@ import { pricedDocument } from '@nexus/factory-domain/documents/model'
 import { pricedDocumentHeld, seesPrices } from '@nexus/factory-domain/files/priced'
 import { actorOf } from '../../../core/context'
 import { QUOTES_MANAGE, QUOTES_SEND } from '@nexus/factory-domain/sales/quotes/permissions'
+import { OVERRIDE_REASON, OverrideNeededError, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4a
+import { can } from '@nexus/factory-domain/core/permissions' // owr-s4-ov4a
+import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions' // owr-s4-ov4a (A41)
+import { PRODUCT_MTM_SWITCH } from '@nexus/factory-domain/product/mtm-rules/permissions' // owr-s4-ov6a (A32)
+import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions' // owr-s4-ov6a (A33)
+import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov4a
 import { versionTaxModeOf, type QuoteVersionStatus } from '@nexus/factory-domain/sales/quotes/quotes'
 import { billToSnapshot, reviseProblem, revisedValidUntil, sendChecks, shipToSnapshot, type AddressFacts, type BillToSnapshot, type SendCheck, type ShipToSnapshot } from '@nexus/factory-domain/sales/quotes/send'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -124,6 +130,8 @@ interface SendFacts {
   readonly contact: { readonly name: string; readonly email: string | null } | null
   readonly customer: CustomerQuote | null
   readonly today: string
+  /** owr-s4-ov4a (BLOCKS A21, A41): the line rules' stops the override passed (the command passes them: the audit's `overridden`). */
+  readonly passed: readonly SendCheck[]
 }
 
 /**
@@ -132,7 +140,7 @@ interface SendFacts {
  * customer's document is made whenever its addresses and validity are there (the checks may still fail), in the
  * language asked: the office reads the PDF before it sends (preview.ts); nothing is stored.
  */
-export async function readSendFacts(db: Reader, quote: QuoteRow, now: Date, companyLegal: readonly Issue[], preview?: { readonly language: 'it' | 'en' }): Promise<SendFacts> {
+export async function readSendFacts(db: Reader, quote: QuoteRow, now: Date, companyLegal: readonly Issue[], preview?: { readonly language: 'it' | 'en' }, anyway?: SendAnyway): Promise<SendFacts> {
   const facts = await readFacts(db, quote, now)
   const { version, party, today } = facts
   const addresses = await db.partyAddress.findMany({ where: { id: { in: [version.billToAddressId, version.shipToAddressId].filter((id): id is string => id !== null) }, status: 'ACTIVE' }, select: ADDRESS_COLUMNS })
@@ -170,7 +178,11 @@ export async function readSendFacts(db: Reader, quote: QuoteRow, now: Date, comp
   const proofChecks = await proofSendChecks(db, version.id)
   if (proofChecks.length > 0) checks = { ready: false, checks: [...checks.checks, ...proofChecks] }
   // B-W2b-325 (SAL-178): the line rules of sales/line-checks (minimum order quantities): a BLOCKS finding stops the send.
-  checks = withLineChecks(checks, await quoteLineChecks(db, quote, version, facts.lines, party, now))
+  // owr-s4-ov4a (BLOCKS A21, A41): a stop this sender may pass says so; one the override passes is said, not blocking (a WARNING).
+  const lineChecks = await quoteLineChecks(db, quote, version, facts.lines, party, now, anyway?.mayPass)
+  const named = new Set(anyway?.override && anyway.override.reason.trim().length >= OVERRIDE_REASON.min ? anyway.override.codes : [])
+  const passed = lineChecks.filter((check) => check.severity === 'BLOCKS' && check.overridable === true && named.has(check.code))
+  checks = withLineChecks(checks, lineChecks.map((check) => (passed.includes(check) ? { ...check, severity: 'WARNING' as const } : check)))
 
   let billTo: BillToSnapshot | null = null
   if (billRow && party?.identity) {
@@ -195,8 +207,23 @@ export async function readSendFacts(db: Reader, quote: QuoteRow, now: Date, comp
     const options = await quoteLinesPrinted(db, lines.map((line) => line.id), shown.language === 'en' ? 'en' : 'it')
     customer = customerQuoteOf({ quote, version: shown, lines, labels: await lineLabels(db, lines), billTo: billTo!, shipTo: shipTo!, contact, date: today, depositDueDays: await depositDueDaysFor(db, version.paymentTermsId), showDiscount: await discountShownFor(db, version.priceListVersionId), options })
   }
-  return { checks, versionId: version.id, versionStatus: version.status, billTo, shipTo, contact, customer, today }
+  return { checks, versionId: version.id, versionStatus: version.status, billTo, shipTo, contact, customer, today, passed }
 }
+
+/** owr-s4-ov4a: who may pass which line rule's stop (the minimum: the sender; the options' rules: product.styles.manage), and the override. */
+export interface SendAnyway {
+  readonly mayPass: (code: string) => boolean
+  readonly override?: OverrideInput | null | undefined
+}
+
+/** owr-s4-ov4a (BLOCKS A21, A41): the minimum is the sender's to pass; the options' rules need product.styles.manage over the company. */
+export const sendAnywayOf = (context: OfficeContext, companyId: string, override?: OverrideInput | null): SendAnyway => ({
+  // owr-s4-ov6a: a made-to-measure unit not started is product.mtm.switch's (A32); outside the certified range compliance.gates.override's (A33).
+  mayPass: (code) =>
+    code === 'BELOW_MINIMUM' ||
+    can(actorOf(context), code === 'MTM_NOT_STARTED' ? PRODUCT_MTM_SWITCH : code === 'MTM_OUTSIDE_RANGE' ? GATES_OVERRIDE : PRODUCT_STYLES_MANAGE, { companyId }),
+  override,
+})
 
 const refusal = (checks: readonly SendCheck[]): DomainError => {
   const blocking = checks.filter((check) => check.severity === 'BLOCKS')
@@ -212,7 +239,8 @@ export async function sendCheck(caller: CommandCaller, quoteId: string) {
   const quote = await officeQuote(caller, quoteId)
   const now = serverClock.now()
   const companyLegal = legalProblems(await companyLegalOf(caller, quote.companyId))
-  const facts = await caller.withClient((client) => readSendFacts(client, quote, now, companyLegal))
+  // owr-s4-ov4a (BLOCKS A21, A41): the dialog reads which stop this person may pass with a reason (`overridable`).
+  const facts = await caller.withClient((client) => readSendFacts(client, quote, now, companyLegal, undefined, sendAnywayOf(officeContextOf(caller), quote.companyId)))
   const version = await caller.withClient((client) => readCurrentVersion(client, quote))
   const validUntil = dayOf(version.validUntil)
   const number = quoteDocumentNumber(quote.number, version.revision)
@@ -241,6 +269,8 @@ export interface SendBody {
   readonly subject?: string | null | undefined
   /** The office's own words above the link paragraph; none: the standard text. */
   readonly message?: string | null | undefined
+  /** owr-s4-ov4a (BLOCKS A21, A41; the override kit): the line rules' stops passed with a reason. */
+  readonly override?: OverrideInput | undefined
 }
 
 interface SendPlan {
@@ -273,9 +303,12 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
   let refused: DomainError | null = null
   if (quote.version === body.version) {
     const companyLegal = legalProblems(await companyLegalOf(caller, quote.companyId))
-    const facts = await caller.withClient((client) => readSendFacts(client, quote, now, companyLegal))
+    const facts = await caller.withClient((client) => readSendFacts(client, quote, now, companyLegal, undefined, sendAnywayOf(context, quote.companyId, body.override)))
     if (!SENDABLE.includes(facts.versionStatus) || !facts.checks.ready || !facts.customer || !facts.contact?.email) {
-      refused = refusal(facts.checks.checks)
+      // owr-s4-ov4a (the override kit): only stops this sender may pass → the kit's 409 (the window asks why); else as before.
+      const blocking = facts.checks.checks.filter((check) => check.severity === 'BLOCKS')
+      const passable = SENDABLE.includes(facts.versionStatus) && Boolean(facts.contact?.email) && blocking.length > 0 && blocking.every((check) => check.overridable === true)
+      refused = passable ? new OverrideNeededError(blocking.map((check) => ({ code: check.code, words: check.message, overridable: true }))) : refusal(facts.checks.checks)
     } else {
       const customer = facts.customer
       const composed = composeDocument({ ...quoteDocument(customer), company: await companyLegalOf(caller, quote.companyId), sample: false })
@@ -312,6 +345,8 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
     { name: 'quotes.send', idempotencyKey, input: { quoteId, ...body }, record: { type: 'Quote', id: quote.id, expectedVersion: body.version } },
     async (tools) => {
       if (!plan) throw refused ?? new InvalidStateError('The quote cannot be sent as it is: reload it.')
+      // owr-s4-ov4a (BLOCKS A21, A41): the line rules' stops the override passed — the audit rows carry `overridden`.
+      if (plan.facts.passed.length > 0) await passChecks(tools, plan.facts.passed.map((check) => ({ code: check.code, words: check.message, overridable: true })), body.override)
       const { tx } = tools
       const current = (await readQuote(tx, quote.id))!
       const version = await readCurrentVersion(tx, current)

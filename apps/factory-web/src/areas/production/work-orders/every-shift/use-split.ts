@@ -5,6 +5,8 @@ import type { ApiClient } from '../../../../lib/api/client'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import type { WorkOrder } from '../../_shared/api'
 import type { Phrase } from '../../_shared/model'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { previewSplit, splitWorkOrder, type SplitPreview } from './api'
 import { overCells, splitAskOf, splitProblem, type SplitDraft } from './model'
 
@@ -14,12 +16,17 @@ export interface SplitModel {
   reading: boolean
   busy: boolean
   problem: Phrase | null
+  /** owr-ov-b4 (BLOCKS B35): a RELEASED or IN_PROGRESS one asked why — "Do it anyway…" over the dialog (the override kit). */
+  anyway?: readonly OverrideWarning[] | null
 }
 
 export interface SplitActions {
   onDraft?: (patch: Partial<SplitDraft>) => void
-  onSplit?: () => void
+  /** owr-ov-b4 (B35): with the kit's reason when "Do it anyway…" asked one. */
+  onSplit?: (override?: OverrideInput) => void
   onClose?: () => void
+  /** owr-ov-b4 (B35): closes "Do it anyway…" (the dialog stays open). */
+  onCloseAnyway?: () => void
 }
 
 const WAIT_MS = 300
@@ -59,17 +66,24 @@ export function useSplit(api: ApiClient, workOrder: WorkOrder | null, onDone: (c
   const actions: SplitActions = {
     onDraft: (patch) => setModel((current) => (current ? { ...current, draft: { ...current.draft, ...patch } } : current)),
     onClose: () => setModel(null),
-    onSplit: () => {
+    onSplit: (override) => {
       if (!workOrder || !model || model.busy) return
       setModel({ ...model, busy: true, problem: null })
       const { draft } = model
-      splitWorkOrder(api, workOrder.id, { version: workOrder.version, cells: splitAskOf(workOrder.cells, draft.moves), dueDate: draft.dueDate || null, priority: Number(draft.priority), rush: draft.rush, note: draft.note.trim() || null }, key.current)
+      // A press with a reason is its own command: the refused one wrote nothing (its key is not reused).
+      if (override) key.current = newIdempotencyKey()
+      splitWorkOrder(api, workOrder.id, { version: workOrder.version, cells: splitAskOf(workOrder.cells, draft.moves), dueDate: draft.dueDate || null, priority: Number(draft.priority), rush: draft.rush, note: draft.note.trim() || null, ...(override ? { override } : {}) }, key.current)
         .then((answer) => {
           setModel(null)
           onDone(answer.workOrder)
         })
-        .catch((error: unknown) => setModel((current) => (current ? { ...current, busy: false, problem: splitProblem(error) } : current)))
+        .catch((error: unknown) => {
+          // owr-ov-b4 (BLOCKS B35): a RELEASED or IN_PROGRESS one asks why — "Do it anyway…" opens over the dialog.
+          const warnings = overrideWarningsOf(error)
+          setModel((current) => (current ? (warnings ? { ...current, busy: false, anyway: warnings } : { ...current, busy: false, anyway: null, problem: splitProblem(error) }) : current))
+        })
     },
+    onCloseAnyway: () => setModel((current) => (current && !current.busy ? { ...current, anyway: null } : current)),
   }
   return { model, open, actions }
 }

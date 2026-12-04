@@ -36,6 +36,14 @@ export const ELSEWHERE_LIMITS = Object.freeze({
 
 const DAY_MS = 86_400_000
 
+/**
+ * owr-ov-d (BLOCKS D45; made elsewhere is a past fact): goods of a work order, shipment or parcel on a quality hold that left
+ * already are recorded over the hold with a reason (a WARNING for who records it: shipping.manage + shipping.ddt.issue); the hold
+ * stays open and quality is told. A batch style's garments beyond their releases are the release cap's SHIP_UNRELEASED
+ * (shipping/shipments.ts, shipping.unreleased.override); a serial-tracked style's stay a field problem (NOT_RELEASED).
+ */
+export const ELSEWHERE_HELD_GOODS = 'ELSEWHERE_HELD_GOODS'
+
 export const ELSEWHERE_PROBLEMS = ['NO_LINES', 'FUTURE', 'TOO_OLD', 'BEFORE_RELEASE', 'NOT_RELEASED', 'DDT_REQUIRED', 'DDT_NUMBER', 'DDT_AFTER_LEFT', 'SERIALS'] as const
 export type ElsewhereProblemCode = (typeof ELSEWHERE_PROBLEMS)[number]
 
@@ -140,9 +148,13 @@ export function elsewhereProblems(input: ElsewhereInput, now: Date, at = 'body')
   }
   input.cells.forEach((cell, index) => {
     const path = `${at}/lines/${index}`
-    if (cell.quantity > cell.shippable) push('NOT_RELEASED', `${path}/quantity`, `Only released garments ship: ${cell.label} has ${cell.shippable} released and on no shipment.`)
-    else if (cell.releasedAt === null) push('NOT_RELEASED', `${path}/quantity`, `Only released garments ship: ${cell.label} is not released.`)
-    else if (Number.isFinite(left) && left < Date.parse(cell.releasedAt)) push('BEFORE_RELEASE', `${at}/shippedAt`, `${cell.label} was released on ${cell.releasedAt.slice(0, 10)}: the goods cannot have left before.`)
+    // owr-ov-d (BLOCKS D45): a batch style's garments beyond their releases are a warning of the release cap (SHIP_UNRELEASED),
+    // not a field problem; with no release covering them there is no release day to compare (BEFORE_RELEASE only with one).
+    if (cell.quantity > cell.shippable) {
+      if (cell.serialTracked) push('NOT_RELEASED', `${path}/quantity`, `Only released garments ship: ${cell.label} has ${cell.shippable} released and on no shipment.`)
+    } else if (cell.releasedAt === null) {
+      if (cell.serialTracked) push('NOT_RELEASED', `${path}/quantity`, `Only released garments ship: ${cell.label} is not released.`)
+    } else if (Number.isFinite(left) && left < Date.parse(cell.releasedAt)) push('BEFORE_RELEASE', `${at}/shippedAt`, `${cell.label} was released on ${cell.releasedAt.slice(0, 10)}: the goods cannot have left before.`)
     if (cell.serialTracked && cell.serials !== cell.quantity) push('SERIALS', `${path}/serials`, `${cell.label} is serial-tracked: name the serial of each garment (${cell.serials} of ${cell.quantity}).`)
   })
   const ddt = input.externalDdt
@@ -180,6 +192,16 @@ export function overrideLineOf(input: { readonly shipment: string; readonly reas
   return locale === 'it'
     ? `${input.shipment}${paper} è registrata come fatta altrove mentre il cliente era bloccato. Motivo: ${input.reason}`
     : `${input.shipment}${paper} was recorded as made elsewhere while the customer was on hold. Reason: ${input.reason}`
+}
+
+/**
+ * owr-ov-d (BLOCKS D45): the office line on each order's thread when goods on a quality hold were recorded as made elsewhere (the
+ * hold stays open: quality decides it).
+ */
+export function heldGoodsLineOf(input: { readonly shipment: string; readonly hold: string; readonly reason: string }, locale: 'it' | 'en'): string {
+  return locale === 'it'
+    ? `${input.shipment} è registrata come fatta altrove con merce in blocco qualità (il blocco resta aperto): ${input.hold} Motivo: ${input.reason}`
+    : `${input.shipment} was recorded as made elsewhere with goods on a quality hold (the hold stays open): ${input.hold} Reason: ${input.reason}`
 }
 
 /** The office line on each order's thread when PPE documents were not on file (recorded, never refused). */

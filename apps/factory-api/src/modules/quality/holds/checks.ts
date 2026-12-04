@@ -1,5 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+// owr-s5-c15-fold (BLOCKS.md C12, C13): a hold passed for one basket (factory-db HoldPass).
+import { passedStops, type PassRow, type StandingStop } from '@nexus/factory-domain/production/baskets/pass'
+import { plainHoldWordsOf } from '@nexus/factory-domain/production-brand/accept'
 import { blockedWords, workOrderOnHoldWords, type BlockingHold, type HoldSubjectType } from '@nexus/factory-domain/quality/holds/rules'
 import { heldByQuality } from '@nexus/factory-domain/inventory/issue/overrides'
 import type { CommandTx } from '../../../core/command'
@@ -11,8 +14,9 @@ import { reasonWords } from '../../../platform/reasons/service'
  * refuse the same with a check_violation (B-W2a-26; QHS-074, MES-008: "floor devices refuse to start it and show the
  * reason"). One named hook per module, called inside that module's command, after its own locks:
  *
- *   holdOnScan      modules/production/scans: a report or undo of a bundle (and the office's approved correction):
- *                   the work order ON_HOLD (its hold reason), a hold of the bundle or of its work order.
+ *   holdOnScan      modules/production/scans: a report of a bundle (and the floor's start, a photo, a ticked step): the work
+ *                   order ON_HOLD (its hold reason), a hold of the bundle or of its work order. owr-s5-ov-c1 (C15): an undo and an
+ *                   approved correction pass a hold (they mend a count), so they no longer call it.
  *   holdOnIssue     modules/inventory/issue (and a disposition's ISSUE): a hold of the lot, the hide or the work order;
  *                   a work order ON_HOLD.
  *   holdOnPacking   modules/shipping/packing: garments put into a parcel, a serial packed, the shipment PACKED: a hold of
@@ -90,21 +94,74 @@ export interface HoldRefusal {
 
 const SCAN_FIX = 'Put the bundle aside and ask quality: the hold is released in the office.'
 
-/** A scan of a bundle (report, undo, an approved correction): its work order ON_HOLD, a hold of the bundle or the work order. */
-export async function holdOnScan(tx: Tx, context: RequestContext, subject: { readonly bundleId: string; readonly workOrderId: string }): Promise<HoldRefusal | null> {
+/** A scan of a bundle (a report; owr-s5-ov-c1: never an undo or an approved correction): its work order ON_HOLD, a hold of the bundle or the work order. */
+export async function holdOnScan(tx: Tx, context: RequestContext, subject: { readonly bundleId: string; readonly workOrderId: string }, options: { readonly passes?: boolean } = {}): Promise<HoldRefusal | null> {
+  return (await basketHoldsOnScan(tx, context, subject, options)).refusal
+}
+
+/**
+ * owr-s5-c15-fold (BLOCKS.md C12, C13; factory-domain production/baskets/pass): every hold standing in a basket's way, and the passes
+ * of the basket (factory-db HoldPass), read after the same locks as holdOnScan (the gate, then the hold locks SHARED):
+ *
+ *   stops     each ACTIVE quality hold of the bundle, then of its work order (QUALITY_HOLD), and — the work order ON_HOLD — each ACTIVE
+ *             WorkOrderHold (PRODUCTION_HOLD, or BRAND: the customer's pause, never passed), or, with no record behind the ON_HOLD at
+ *             all, one PRODUCTION_HOLD stop nothing can pass; each in the words the floor reads
+ *   refusal   the first stop no pass covers, in TODAY's words (holdOnScan's: the bundle's hold, the work order's hold, the work order
+ *             ON_HOLD with its holdReason); null when every stop is passed (or none stands)
+ *   covering  the passes that cover the stops: what the act of work declares (refuseIfHeld → the kit's passChecks)
+ *   workOrderPassed  the work order is ON_HOLD and each of its own stops is passed for this basket (the act's ON_HOLD rules let it
+ *             work: reportDecision `holdPassed`; the database's factory_work_order_hold_passed)
+ */
+export interface BasketHolds {
+  readonly stops: readonly StandingStop[]
+  /** The stops no pass covers (in the order met). */
+  readonly open: readonly StandingStop[]
+  readonly refusal: HoldRefusal | null
+  readonly covering: readonly (PassRow & { readonly givenAt: Date })[]
+  readonly workOrderPassed: boolean
+}
+
+export async function basketHoldsOnScan(tx: Tx, context: RequestContext, subject: { readonly bundleId: string; readonly workOrderId: string }, options: { readonly passes?: boolean } = {}): Promise<BasketHolds> {
   const tenantId = tenantOf(context)
   await waitForGates(tx, tenantId, [subject.workOrderId])
   await waitForHolds(tx, tenantId, [subject.bundleId, subject.workOrderId])
   const workOrder = await tx.workOrder.findUnique({ where: { id: subject.workOrderId }, select: { number: true, status: true, holdReason: true } })
-  const bundleHold = (await activeHoldsOf(tx, 'Bundle', [subject.bundleId]))[0]
-  if (bundleHold) {
-    const bundle = await tx.bundle.findUnique({ where: { id: subject.bundleId }, select: { code: true } })
-    return { holdId: bundleHold.id, message: blockedWords(await blocking(tx, bundleHold, 'Bundle', bundle?.code ?? ''), 'it is not scanned'), fix: SCAN_FIX }
+  const bundleHolds = await activeHoldsOf(tx, 'Bundle', [subject.bundleId])
+  const orderHolds = await activeHoldsOf(tx, 'WorkOrder', [subject.workOrderId])
+  const bundle = bundleHolds.length > 0 ? await tx.bundle.findUnique({ where: { id: subject.bundleId }, select: { code: true } }) : null
+  const number = workOrder?.number ?? ''
+  const onHold = workOrder?.status === 'ON_HOLD'
+  const heldWords = workOrderOnHoldWords(number, workOrder?.holdReason ?? null, 'its bundles are not scanned')
+  const plain = onHold ? await tx.workOrderHold.findMany({ where: { workOrderId: subject.workOrderId, status: 'ACTIVE' }, select: { id: true, kind: true, reasonCode: true }, orderBy: [{ placedAt: 'asc' }, { id: 'asc' }] }) : []
+  const plainWords = plain.length > 0 ? await reasonWords(tx, 'PRODUCTION_HOLD') : new Map()
+  // Each stop with the refusal it would give (today's words) and the words its pass act shows.
+  const standing: { readonly stop: StandingStop; readonly refusal: HoldRefusal; readonly level: 'BUNDLE' | 'WORK_ORDER' }[] = []
+  for (const hold of bundleHolds) {
+    const words = blockedWords(await blocking(tx, hold, 'Bundle', bundle?.code ?? ''), 'it is not scanned')
+    standing.push({ stop: { kind: 'QUALITY_HOLD', recordId: hold.id, words }, refusal: { holdId: hold.id, message: words, fix: SCAN_FIX }, level: 'BUNDLE' })
   }
-  const orderHold = (await activeHoldsOf(tx, 'WorkOrder', [subject.workOrderId]))[0]
-  if (orderHold) return { holdId: orderHold.id, message: blockedWords(await blocking(tx, orderHold, 'WorkOrder', workOrder?.number ?? ''), 'its bundles are not scanned'), fix: SCAN_FIX }
-  if (workOrder?.status === 'ON_HOLD') return { holdId: null, message: workOrderOnHoldWords(workOrder.number, workOrder.holdReason, 'its bundles are not scanned'), fix: SCAN_FIX }
-  return null
+  for (const hold of orderHolds) {
+    const words = blockedWords(await blocking(tx, hold, 'WorkOrder', number), 'its bundles are not scanned')
+    standing.push({ stop: { kind: 'QUALITY_HOLD', recordId: hold.id, words }, refusal: { holdId: hold.id, message: words, fix: SCAN_FIX }, level: 'WORK_ORDER' })
+  }
+  if (onHold) {
+    for (const hold of plain) {
+      const words = workOrderOnHoldWords(number, plainHoldWordsOf(hold, plainWords.get(hold.reasonCode)?.labelEn), 'its bundles are not scanned')
+      standing.push({ stop: { kind: hold.kind === 'BRAND' ? 'BRAND' : 'PRODUCTION_HOLD', recordId: hold.id, words }, refusal: { holdId: null, message: heldWords, fix: SCAN_FIX }, level: 'WORK_ORDER' })
+    }
+    // ON_HOLD with no record behind it (no quality hold of the work order, no WorkOrderHold): nothing names it, nothing passes it.
+    if (plain.length === 0 && orderHolds.length === 0) standing.push({ stop: { kind: 'PRODUCTION_HOLD', recordId: null, words: heldWords }, refusal: { holdId: null, message: heldWords, fix: SCAN_FIX }, level: 'WORK_ORDER' })
+  }
+  if (standing.length === 0) return { stops: [], open: [], refusal: null, covering: [], workOrderPassed: false }
+  // `passes: false` (an act no pass is for: the office's outside report): every stop refuses, as before the passes.
+  const passes = options.passes === false ? [] : await tx.holdPass.findMany({ where: { bundleId: subject.bundleId, kind: { in: ['QUALITY_HOLD', 'PRODUCTION_HOLD'] } }, select: { kind: true, recordId: true, bundleId: true, reason: true, givenAt: true } })
+  const stops = standing.map((entry) => entry.stop)
+  const { open, covering } = passedStops(stops, passes, subject.bundleId)
+  const first = standing.find((entry) => open.includes(entry.stop)) ?? null
+  // An ON_HOLD whose own stop is open answers in the work order's words (today's), whatever stop of it comes first.
+  const refusal = first === null ? null : first.stop.kind === 'QUALITY_HOLD' ? first.refusal : { holdId: null, message: heldWords, fix: SCAN_FIX }
+  const workOrderPassed = onHold && !standing.some((entry) => entry.level === 'WORK_ORDER' && open.includes(entry.stop))
+  return { stops, open, refusal, covering, workOrderPassed }
 }
 
 /** An issue of stock to a work order: a hold of the lot, the hide or the work order; the work order ON_HOLD. */

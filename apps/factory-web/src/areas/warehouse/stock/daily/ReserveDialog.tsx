@@ -5,6 +5,7 @@ import { Bookmark, Search } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Radio, Spinner } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { quantity, unitTotals } from '../../../_shared/stock/model'
@@ -18,7 +19,8 @@ import { DailyMessages, useSay } from './parts'
  * W2b "Find hides for a job": "Reserve 11 hides"): the hides chosen (each free to reserve, or left out with why — on
  * hold, its lot not released, reserved already, not in stock), the open work order of the site found by number, batch
  * or style (a radio list), a note, then "Reserve N hides" (whole hides, all or nothing). A refusal (the stock was taken
- * meanwhile) is said in our words.
+ * meanwhile) is said in our words. owr-ov-ffloor (BLOCKS F31, the override kit): hides of a lot that is not released (no hold on
+ * them) are earmarked with a reason — the API's warning opens "Do it anyway…" over the dialog, with the same Reserve.
  */
 export function ReserveDialog({ model, actions }: { model: ReserveDialogModel; actions?: ReserveActions }) {
   return (
@@ -65,6 +67,7 @@ function Dialog({ model, actions }: { model: ReserveDialogModel; actions?: Reser
   }
 
   return (
+    <>
     <Modal
       open
       onClose={close}
@@ -146,5 +149,13 @@ function Dialog({ model, actions }: { model: ReserveDialogModel; actions?: Reser
         </Field>
       </div>
     </Modal>
+    {/* owr-ov-ffloor (BLOCKS F31): held stock earmarked with a reason, kept on the reservation's history. */}
+    <DoItAnywayWindow
+      open={!!model.override}
+      onClose={() => actions?.onOverrideClose?.()}
+      warnings={(model.override?.warnings ?? []).map((warning) => (warning.code === 'LOT_HELD' ? { ...warning, words: t('reserve.override.LOT_HELD') } : warning))}
+      act={{ words: t('reserve.go', { count: free.length }), run: (passed) => actions?.onOverride?.(passed), busy: model.override?.busy ?? false }}
+    />
+    </>
   )
 }

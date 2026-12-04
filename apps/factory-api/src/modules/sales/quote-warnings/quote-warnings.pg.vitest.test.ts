@@ -126,10 +126,10 @@ describe('a colourway or size its revision is not released for (QT1:01)', () => 
     await admin(`UPDATE "StyleRevision" SET status = 'RELEASED', "releasedAt" = now(), "releasedById" = $2 WHERE "styleId" = $1 AND status = 'DRAFT'`, [JKT01, user])
     const answer = await warningsOf(quote.id)
     expect((answer.warnings as Json[]).find((entry) => entry.code === 'OUTSIDE_RELEASED_SCOPE')).toMatchObject({
-      severity: 'BLOCKS',
+      severity: 'WARNING', // owr-s4-ov4a (BLOCKS A23)
       check: 'released-scope',
       open: { recordType: 'Style', recordId: JKT01, tab: 'release' },
-      message: "Line 10 (SEED-JKT-01 BLK): SEED-JKT-01 revision 1 is not released for size 54 yet. Release it for them first (the style's release), or quote what is released.",
+      message: "Line 10 (SEED-JKT-01 BLK): SEED-JKT-01 revision 1 is not released for size 54 yet. Its work order waits until the style is released for them (the style's release).",
     })
     const inside = await ok('sales', 'POST', '/sales/quotes', { companyId: companyA, partyId: P1, customerRef: `PO-${run}-in` }, 201)
     // B-CP-011: the priced line is the Owner's.

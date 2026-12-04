@@ -252,6 +252,33 @@ describe('a quote’s made-to-measure unit (MM1:01, PRD-017; switched off per te
     expect((await no('sales', 'POST', `/sales/quotes/${quoteId}/lines/made-to-measure`, { ...body, measurementProfileId: rev1 }, 409)).message).toContain('is not the newest (revision 2 is)')
   })
 
+  it('owr-s4-ov6a (BLOCKS A32): a style not flagged made to measure is flagged in the same step with a reason, for product.mtm.switch', async () => {
+    const quote = await newQuote()
+    const url = `/sales/quotes/${quote.id}/lines/made-to-measure`
+    const body = { version: quote.version, styleId: S.jkt02, colourwayId: S.jkt02blk, measurementProfileId: rev2 }
+    const anyway = { reason: 'A one-off fitted jacket for this rider (made up).', codes: ['MTM_NOT_STARTED'] }
+    const [before] = await admin<{ mtm: boolean; template: string | null }>(`SELECT "mtmAllowed" AS mtm, "measurementTemplateId"::text AS template FROM "Style" WHERE id = $1`, [S.jkt02])
+    expect(before!.mtm).toBe(false)
+    if (before!.template === null) {
+      // Flagged, it would have no template to measure against: a stop nobody passes — refused as before (no window), nothing written.
+      const hard = await no('owner', 'POST', url, { ...body, override: anyway }, 409)
+      expect(hard.message).toBe('SEED-JKT-02 is not made to measure: a person flags the style first (PRD-017).')
+      expect(paths(hard)).toEqual(['body/styleId'])
+      await admin(`UPDATE "Style" SET "measurementTemplateId" = (SELECT "measurementTemplateId" FROM "Style" WHERE id = $2) WHERE id = $1`, [S.jkt02, S.jkt01])
+    }
+    const bare = await no('owner', 'POST', url, body, 409)
+    expect(bare.message).toBe('SEED-JKT-02 is not made to measure: a person flags the style first (PRD-017).')
+    expect(paths(bare)).toEqual(['override/MTM_NOT_STARTED'])
+    // The sales role may not switch made-to-measure on: 403 in words, nothing written.
+    await no('sales', 'POST', url, { ...body, override: anyway }, 403)
+    const added = await ok('owner', 'POST', url, { ...body, override: anyway }, 201)
+    expect(added.quote.lines.filter((line: Json) => line.kind === 'MADE_TO_MEASURE')).toHaveLength(1)
+    const [after] = await admin<{ mtm: boolean }>(`SELECT "mtmAllowed" AS mtm FROM "Style" WHERE id = $1`, [S.jkt02])
+    expect(after!.mtm).toBe(true)
+    const [flag] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Style' AND "recordId" = $1 AND action = 'product.styles.flagMadeToMeasure' ORDER BY at DESC LIMIT 1`, [S.jkt02])
+    expect(flag!.after).toMatchObject({ mtmAllowed: true, overridden: anyway })
+  })
+
   it('takes the unit once started: one piece, the base size the measures point to, priced and costed; the profile’s customer only', async () => {
     const version = await quoteVersion(quoteId)
     // B-CP-011: the sales role may not send a typed price (refused, nothing written); the owner types it and reads the money.

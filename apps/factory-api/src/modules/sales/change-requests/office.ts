@@ -8,6 +8,9 @@ import { cancelFeeFor, type CancelFee } from '@nexus/factory-domain/sales/change
 import { amendmentLinesOf, answerProblems, ORDER_REQUEST_KIND_WORDS, rulesOf, type AskedCell, type OrderRequestKind, type Words } from '@nexus/factory-domain/sales/change-requests/rules'
 // B-PR-27a: a line in another colourway (a new line, the old one closed short).
 import { colourCutWords, colourKeepsTotal, colourLinesOf } from '@nexus/factory-domain/sales/change-requests/rules'
+// owr-ov-b4 (BLOCKS B49; the override kit): a colour already cut, accepted anyway with a reason.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { passChecks } from '../../../platform/overrides/overrides'
 // B-SA-042 (P6', R1): Accept runs the commercial change at once; the gap to the work orders is proposed in the same command.
 import { CHANGE_WORDS, extraOf as extraOfPlanned, type ExtraOutcome, type PlannedChange } from '@nexus/factory-domain/order-apply/rules'
 import { gapOf, proposeGapsInCommand, storedGapLines, workCellsOf } from '../../production/work-order-changes/propose'
@@ -243,18 +246,22 @@ function amendmentOf(row: OfficeRequestRow, cells: readonly AskedCell[], order: 
   return body
 }
 
+/** owr-ov-b4 (BLOCKS B49): the kit's code of a colour change accepted with pieces of the line already cut. */
+export const COLOUR_CUT = 'COLOUR_CUT'
+
 /**
- * B-PR-27a, B-SA-042 (P6', R1): why a line asked in another colourway cannot change now — something of it is already CUT (a cut piece
- * never changes colour; the database's floor of its cells, work orders not cancelled): "Already cut in Black: 40 pieces. Suggest
- * something else or refuse." (409 `request/COLOUR_CUT`). While nothing is cut it is accepted: the old line is closed short and its
- * cells are proposed lowered in the same change. Null when every such line is free.
+ * B-PR-27a, B-SA-042 (P6', R1): why a line asked in another colourway does not simply change now — something of it is already CUT (a
+ * cut piece never changes colour; the database's floor of its cells, work orders not cancelled): "Already cut in Black: 40 pieces.
+ * Suggest something else or refuse." owr-ov-b4 (BLOCKS B49): a warning — 409 `override/COLOUR_CUT` until "Accept anyway" gives a
+ * reason. While nothing is cut it is accepted: the old line is closed short and its cells are proposed lowered in the same change.
+ * Null when every such line is free.
  */
 async function colourCutProblem(db: Reader, tenantId: string, cells: readonly AskedCell[]): Promise<Issue | null> {
   const words = await colourCutOf(db, tenantId, cells)
   return words ? { path: 'request/COLOUR_CUT', message: words.en } : null
 }
 
-/** B-SA-045: the same in both languages (the apply plan's "why"). */
+/** The words in both languages (B-SA-045). */
 async function colourCutOf(db: Reader, tenantId: string, cells: readonly AskedCell[]): Promise<Words | null> {
   const asked = colourLinesOf(cells).map((colour) => colour.fromLineId)
   if (asked.length === 0) return null
@@ -380,6 +387,8 @@ export interface AcceptBody {
   readonly reason?: string | undefined
   /** B-SA-042 (R1): what happens to pieces already cut beyond the new figures; required when the change leaves some. */
   readonly extraOutcome?: ExtraOutcome | null | undefined
+  /** owr-ov-b4 (BLOCKS B49): a colour already cut, accepted anyway — the reason (COLOUR_CUT; the override kit). */
+  readonly override?: OverrideInput | undefined
 }
 
 // ── B-SA-045 (sales page plan P5, P6', R1; 13-backend B4a): what accepting would do, read before Accept — the record's preview and
@@ -427,12 +436,9 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
     if (Array.isArray(plan)) problems.push(...plan)
     else closes = plan.close.map((line) => ({ lineId: line.id, seq: line.seq, closedShortQuantity: line.closedShortQuantity }))
   } else if (row.kind === 'CHANGE') {
-    // B-PR-27a, B-SA-042: a line asked in another colourway changes only while nothing of it is cut.
-    const cut = await colourCutOf(db, tenantId, cells)
-    if (cut) {
-      problems.push({ path: 'request/COLOUR_CUT', message: cut.en })
-      known.set('request/COLOUR_CUT', cut)
-    }
+    // B-PR-27a, B-SA-042: a line asked in another colourway changes while nothing of it is cut. owr-ov-b4 (BLOCKS B49): with pieces cut
+    // it no longer holds Accept — the press asks why ("Accept anyway", the override kit), and the cut pieces are the extra pieces whose
+    // outcome Accept asks for (`changes` below).
     const body = amendmentOf(row, cells, order, lines, reasonOf(row, undefined))
     if (body) {
       const facts = await readOrderFacts(db, order)
@@ -628,9 +634,11 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       // The order and its lines as they are, read in this transaction: the amendment locks the order at this version.
       const fresh = (await readOrder(tx, order.id))!
       const freshLines = await readLines(tx, order.id)
-      // B-PR-27a, B-SA-042: a line asked in another colourway: only while nothing of it is cut (else held in words, nothing written).
+      // B-PR-27a, B-SA-042: a line asked in another colourway: while nothing of it is cut. owr-ov-b4 (BLOCKS B49; the override kit): with
+      // pieces cut, "Accept anyway" with a reason (409 `override/COLOUR_CUT` without one); the cut pieces are extra pieces of its work
+      // orders, with the outcome the accepter names (extraOutcome, as any accept that leaves pieces cut beyond the new figures).
       const inWork = await colourCutProblem(tx, context.tenantId, cells)
-      if (inWork) throw new DomainError('invalid_state', inWork.message, [inWork])
+      if (inWork) await passChecks(tools, [{ code: COLOUR_CUT, words: inWork.message, overridable: true }], body.override)
       const asked = amendmentOf(row, cells, fresh, freshLines, reason)
       // B-SA-042 (R1): the extra pieces' outcome goes with the amendment (CHARGE makes it a priced change).
       const amend = asked ? { ...asked, extraOutcome: body.extraOutcome ?? null } : null

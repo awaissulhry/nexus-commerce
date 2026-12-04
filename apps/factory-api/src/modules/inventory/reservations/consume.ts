@@ -1,4 +1,6 @@
 import { consumption, giveBack, issueConflict, type HeldReservation, type ReservationChange } from '@nexus/factory-domain/inventory/reservations/rules'
+import { yieldToIssue, type YieldChange } from '@nexus/factory-domain/inventory/reservations/yield'
+import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import type { CommandTools } from '../../../core/command'
 import { stockContextOf } from '../ledger/access'
 import { decimalOf, demandWords, lockReservations, orderLinesOf, readKeyFacts, RESERVATION_COLUMNS, type KeyFacts, type ReservationRow } from './store'
@@ -72,7 +74,22 @@ async function apply(tools: CommandTools, facts: KeyFacts, changes: readonly Res
  */
 // owr-ov-f (BLOCKS F22, F23): `takesHeld` — the issue passes a lot in quarantine or blocked, or a quality hold, with a reason: it
 // takes its own lot's (hide's) held stock, which no other demand's reservation stands on (reservations/rules issueConflict).
-export async function reservedForIssue(tools: CommandTools, stock: IssueStock, baseQuantity: string, options: { readonly takesHeld?: boolean } = {}): Promise<{ consume(moveIds: readonly string[], issued: string): Promise<void> }> {
+// owr-ov-ffloor (BLOCKS F30): `yields` — the issue's person may take stock another demand holds, with a reason
+// (RESERVED_FOR_OTHER, inventory.reserve.override): instead of the refusal, `taken` says what it takes from whom, and its
+// `apply` lowers or releases those reservations once the override was passed (factory-domain reservations/yield.ts).
+export interface TakenFromOthers {
+  /** The refusal's words: the stock is held for another demand. */
+  readonly words: string
+  /** Lowers or releases the other demands' reservations with the reason (after passChecks: the database reads the code). */
+  apply(reason: string, moveIds: readonly string[]): Promise<void>
+}
+
+export async function reservedForIssue(
+  tools: CommandTools,
+  stock: IssueStock,
+  baseQuantity: string,
+  options: { readonly takesHeld?: boolean; readonly yields?: boolean } = {},
+): Promise<{ consume(moveIds: readonly string[], issued: string): Promise<void>; readonly taken: TakenFromOthers | null }> {
   const { facts, mine } = await factsFor(tools, stock)
   const words = {
     label: stock.label,
@@ -81,9 +98,16 @@ export async function reservedForIssue(tools: CommandTools, stock: IssueStock, b
     hideCode: stock.hide?.code ?? null,
     holderOf: (reservation: HeldReservation) => demandWords(facts.rows.find((row) => row.id === reservation.id)!, facts.demands),
   }
-  const conflict = issueConflict(facts.stock, facts.reservations, mine, { lotId: stock.lot?.id ?? null, hideId: stock.hide?.id ?? null, baseQuantity }, words, options)
-  if (conflict) throw new ReservedForOtherError(conflict)
+  const issued = { lotId: stock.lot?.id ?? null, hideId: stock.hide?.id ?? null, baseQuantity }
+  const conflict = issueConflict(facts.stock, facts.reservations, mine, issued, words, options)
+  let taken: TakenFromOthers | null = null
+  if (conflict) {
+    const plan = options.yields ? yieldToIssue(facts.stock, facts.reservations, mine, issued, options) : null
+    if (!plan || plan.length === 0) throw new ReservedForOtherError(conflict)
+    taken = { words: conflict, apply: (reason, moveIds) => yieldReservations(tools, facts, plan, reason, moveIds) }
+  }
   return {
+    taken,
     async consume(moveIds, issued) {
       const own = facts.reservations.filter(mine)
       if (own.length === 0 || !decimalOf(issued).greaterThan(0)) return
@@ -91,6 +115,53 @@ export async function reservedForIssue(tools: CommandTools, stock: IssueStock, b
       await apply(tools, facts, changes, { action: 'inventory.reservationIssued', moveIds })
     },
   }
+}
+
+/**
+ * owr-ov-ffloor (BLOCKS F30): the other demands' reservations an issue took stock from, lowered (never below what was issued) or
+ * released — by the issue's person, with the override's reason, each with its audit row — and `inventory.reservations_released`
+ * once, so the other work order's pick list follows (its PICK task stays while anything of it is ACTIVE).
+ */
+async function yieldReservations(tools: CommandTools, facts: KeyFacts, plan: readonly YieldChange[], reason: string, moveIds: readonly string[]): Promise<void> {
+  const context = contextOf(tools)
+  const byId = new Map<string, ReservationRow>(facts.rows.map((row) => [row.id, row]))
+  const rows: ReservationRow[] = []
+  for (const change of plan) {
+    const row = byId.get(change.id)!
+    const changed = await tools.tx.reservation.updateMany({
+      where: { id: row.id, status: 'ACTIVE', version: row.version },
+      data: change.release
+        ? { status: 'RELEASED', releasedAt: tools.now, releasedById: context.actorId, releaseReason: reason, version: { increment: 1 }, updatedAt: tools.now }
+        : { quantity: change.quantity, version: { increment: 1 }, updatedAt: tools.now },
+    })
+    if (changed.count !== 1) throw new ReservedForOtherError('A reservation of this stock changed meanwhile: scan it again.')
+    tools.audit({
+      action: change.release ? 'inventory.releaseReservation' : 'inventory.reservationLowered',
+      recordType: 'Reservation',
+      recordId: row.id,
+      companyId: row.companyId,
+      siteId: row.siteId,
+      before: { status: row.status, quantity: quantityText(row.quantity), issuedQuantity: row.issuedQuantity.toFixed(4) },
+      after: { status: change.release ? 'RELEASED' : 'ACTIVE', quantity: change.quantity, freed: change.freed, takenBy: moveIds },
+      reason,
+    })
+    rows.push(row)
+  }
+  const sites = [...new Set(rows.map((row) => row.siteId))]
+  const companies = [...new Set(rows.map((row) => row.companyId))]
+  tools.emit({
+    type: 'inventory.reservations_released',
+    subject: rows[0]!.id,
+    companyId: companies.length === 1 ? companies[0]! : null,
+    siteId: sites.length === 1 ? sites[0]! : null,
+    payload: {
+      reservationIds: rows.map((row) => row.id),
+      workOrderIds: [...new Set(rows.flatMap((row) => (row.workOrderId ? [row.workOrderId] : [])))],
+      salesOrderLineIds: [...new Set(rows.flatMap((row) => (row.salesOrderLineId ? [row.salesOrderLineId] : [])))],
+      itemIds: [...new Set(rows.map((row) => row.itemId))],
+      hideIds: [...new Set(rows.flatMap((row) => (row.hideId ? [row.hideId] : [])))],
+    },
+  })
 }
 
 /** The undo or reversal of an issue: what it took goes back to the work order's ACTIVE reservations (before its moves). */

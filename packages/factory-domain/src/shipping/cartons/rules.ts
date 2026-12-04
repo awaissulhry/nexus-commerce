@@ -355,3 +355,22 @@ export function benchProblems(lines: readonly CartonLine[], parcels: readonly (N
 export function openCarton(parcels: readonly CartonParcel[]): CartonParcel | null {
   return [...parcels].sort((a, b) => b.seq - a.seq).find((parcel) => !parcel.closed && !parcel.labelled) ?? null
 }
+
+/**
+ * owr-ov-d (BLOCKS D27): "Pack anyway, the customer needs no marks" — the cartons' "n of N" no longer each a different n of the
+ * shipment's N (a carton added or removed since they were numbered; the …_order_shipments_guards packing check counts the same):
+ * a WARNING passed with a reason. What the cartons hold (each line, each serial in its carton) stays a stop.
+ */
+export const PACK_MARKS_NOT_CURRENT = 'PACK_MARKS_NOT_CURRENT'
+
+export function marksCheck(parcels: readonly { readonly cartonNumber: number | null; readonly cartonCount: number | null }[]): { readonly code: string; readonly words: string; readonly overridable: true } | null {
+  const numbered = parcels.filter((parcel) => parcel.cartonNumber !== null)
+  const numbers = new Set(numbered.map((parcel) => parcel.cartonNumber)).size
+  const miscounted = parcels.filter((parcel) => parcel.cartonCount !== null && parcel.cartonCount !== parcels.length).length
+  if (numbers === numbered.length && miscounted === 0) return null
+  return {
+    code: PACK_MARKS_NOT_CURRENT,
+    words: `The carton marks are not current: their "n of N" no longer matches the shipment's ${parcels.length} carton(s). Reprint the marks, or pack anyway when the customer needs no marks.`,
+    overridable: true,
+  }
+}

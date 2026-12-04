@@ -302,6 +302,8 @@ model WorkOrder {
   floorLateWarnings   FloorLateWarning[]   @relation("FloorLateWarningWorkOrder")
   // owb-fl0 baskets.prisma (schema wave "floor baskets 2"): its baskets' "Do this first" marks.
   basketFlags         BasketFlag[]         @relation("BasketFlagWorkOrder")
+  // owr-s5-c15-fold: the holds passed on its floor.
+  holdPasses          HoldPass[]           @relation("HoldPassWorkOrder")
 
   @@unique([tenantId, companyId, number])
   @@unique([tenantId, batchNumber])
@@ -792,6 +794,8 @@ model Bundle {
   floorLateWarnings       FloorLateWarning[] @relation("FloorLateWarningBundle")
   // owb-fl0 baskets.prisma (schema wave "floor baskets 2"): its "Do this first" marks.
   basketFlags             BasketFlag[]       @relation("BasketFlagBundle")
+  // owr-s5-c15-fold: the holds passed for it.
+  holdPasses              HoldPass[]         @relation("HoldPassBundle")
 
   @@unique([tenantId, code])
   @@unique([tenantId, clientEventId])

@@ -210,14 +210,13 @@ export function releaseProblemOf(error: unknown): Phrase {
 
 // ---- F-OP-115 ----
 /**
- * Why Cancel… waits, from the cancel check: with cut pieces the API's own words (no outcome picker, R-16: "{n} pieces are cut: lower
- * the work order to the cut instead"); a state the machine does not cancel; else the reason it asks. A string is the API's words in
- * the reader's language; a phrase is a key.
+ * Why Cancel… waits, from the cancel check: a state the machine does not cancel; else the reason it asks. owr-ov-b4 (BLOCKS B33): cut
+ * pieces no longer hold it — their words are a warning in the dialog ("{n} pieces are cut: lower the work order to the cut instead"),
+ * and the press asks why (the override kit's "Cancel anyway"; no outcome picker). A phrase is a key.
  */
-export function cancelHeld(check: { readonly cancellable: boolean; readonly refusal: Words | null } | null, reason: string, busy: boolean, locale: string): string | Phrase | null {
+export function cancelHeld(check: { readonly cancellable: boolean } | null, reason: string, busy: boolean): Phrase | null {
   if (busy) return { key: 'production:held.busy' }
   if (!check) return { key: 'production:held.checking' }
-  if (check.refusal) return locale === 'it' ? check.refusal.it : check.refusal.en
   if (!check.cancellable) return { key: 'wo.cancel.notNow' }
   if (reason.trim().length === 0) return { key: 'production:cancel.reasonNeeded' }
   return null

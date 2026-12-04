@@ -14,6 +14,8 @@ import {
   labelRequestOf,
   parcelsToLabel,
   partialProblem,
+  voidAfterLeavingCheck,
+  voidableAfterLeaving,
   voidProblems,
   type LabelParcel,
   type ParcelOutcome,
@@ -302,18 +304,24 @@ async function forgetEtaWithoutLabels(tools: CommandTools, shipmentId: string): 
  * 409 with its words), then one command on the Shipment clears the parcel's tracking number, provider id and label
  * time. Its files stay (the record's history) but are no longer its label's.
  */
-export async function voidLabel(carrier: CarrierRuntime, caller: CommandCaller, shipmentId: string, parcelId: string, body: { version?: number | undefined; reason: string }, idempotencyKey?: string) {
+export async function voidLabel(carrier: CarrierRuntime, caller: CommandCaller, shipmentId: string, parcelId: string, body: { version?: number | undefined; reason: string; override?: OverrideInput | undefined }, idempotencyKey?: string) {
   const shipment = await officeLabelShipment(caller, shipmentId, SHIPPING_LABELS_VOID)
   const parcel = isUuid(parcelId)
     ? await caller.withClient((client) => client.parcel.findFirst({ where: { id: parcelId, shipmentId: shipment.id }, select: { id: true, seq: true, trackingNumber: true, carrierParcelId: true, labelledAt: true } }))
     : null
   if (!parcel) throw new NotFoundError('Parcel not found.')
-  const problems = voidProblems(shipment.status, { seq: parcel.seq, trackingNumber: parcel.trackingNumber, providerId: parcel.carrierParcelId })
-  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
   // B-W2a-48 (LOG-028): the carrier has the parcel already: said before the carrier is called.
   const latest = await caller.withClient(async (client) => statusMap(latestStatuses(await readTracking(client, shipment.id))))
+  // owr-ov-d (BLOCKS D42): after the goods left, a label the carrier never scanned is voided as a warning with a reason.
+  const afterLeaving = voidableAfterLeaving(shipment.status, latest.get(parcel.id) ?? null)
+  const problems = voidProblems(shipment.status, { seq: parcel.seq, trackingNumber: parcel.trackingNumber, providerId: parcel.carrierParcelId }, { afterLeaving })
+  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
   const collected = collectedProblems({ seq: parcel.seq, latest: latest.get(parcel.id) ?? null })
   if (collected.length > 0) throw new InvalidStateError(collected.join(' '))
+  const warnings = afterLeaving ? [voidAfterLeavingCheck(parcel.seq)] : []
+  // Asked before the carrier is called: a refused override changes nothing there.
+  const unpassed = overrideOutcome(warnings, body.override).refused
+  if (unpassed.length > 0) throw new OverrideNeededError(unpassed)
 
   let outcome: 'CANCELLED' | 'QUEUED' | 'NOT_SENT' = 'NOT_SENT'
   // B-W2b-390 (LOG-035): a TEST label was never sent to a carrier: cleared here (NOT_SENT).
@@ -331,7 +339,9 @@ export async function voidLabel(carrier: CarrierRuntime, caller: CommandCaller, 
     caller,
     { name: 'shipping.voidLabel', idempotencyKey, input: { shipmentId, parcelId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
     async (tools) => {
-      const current = await lockedStatus(tools, shipment.id, ['DRAFT', 'PACKED'], 'a label is voided')
+      const current = await lockedStatus(tools, shipment.id, afterLeaving ? ['SHIPPED'] : ['DRAFT', 'PACKED'], 'a label is voided')
+      // owr-ov-d (BLOCKS D42): every audit row of the void carries the warning passed and the reason (the parcel guard reads it).
+      await passChecks(tools, current.status === 'SHIPPED' ? warnings : [], body.override)
       const row = await tools.tx.parcel.findFirst({ where: { id: parcel.id, shipmentId: shipment.id }, select: { trackingNumber: true, carrierParcelId: true } })
       if (!row || row.carrierParcelId !== parcel.carrierParcelId || row.trackingNumber !== parcel.trackingNumber) throw new ConflictError(`The label of parcel ${parcel.seq} changed meanwhile: read the shipment again.`)
       await tools.tx.parcel.update({ where: { id: parcel.id }, data: { trackingNumber: null, carrierParcelId: null, labelledAt: null, trackingUrl: null, version: { increment: 1 } }, select: { id: true } })
@@ -347,7 +357,8 @@ export async function voidLabel(carrier: CarrierRuntime, caller: CommandCaller, 
         reason: body.reason,
       })
       tools.emit({ type: 'shipment.label_voided', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, parcelId: parcel.id, seq: parcel.seq, queued: outcome === 'QUEUED', partyId: current.partyId /* B-SA-004 */ } })
-      tools.emit({ type: 'shipment.packing_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, status: current.status, change: 'parcels', partyId: current.partyId /* B-SA-004 */ } })
+      // owr-ov-d (BLOCKS D42): the packing of goods that left does not change (no packing event after leaving).
+      if (current.status !== 'SHIPPED') tools.emit({ type: 'shipment.packing_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, status: current.status, change: 'parcels', partyId: current.partyId /* B-SA-004 */ } })
       return { voided: parcel.id, carrier: outcome }
     },
   )
