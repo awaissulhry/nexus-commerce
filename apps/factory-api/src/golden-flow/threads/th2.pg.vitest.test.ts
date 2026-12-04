@@ -25,11 +25,11 @@ import { DATABASE_FUTURE_MS, oneClock } from '../testing/world'
  *
  *   S   the sales office makes P1 into Brand Alpha (customer A) and P3 into Brand Beta (customer B), each with its portal; customer
  *       B gets a small credit limit and the company's rule "Orders over the credit limit" is switched on.
- *   G3  customer A's portal request (text only) gets its lines from the office and a file shared with A; Make order (by the Owner,
- *       who types its price; B-CP-011: Sales may not, 403) makes ONE order of A — CONFIRMED, the file carried to it (Use on…);
- *       A's portal reads "Order confirmed" with its own order number and the copied file on the order. Customer B's request
- *       becomes an order WAITING for approval (over its limit): said so to the office and to B ("waiting for our approval"),
- *       never "confirmed".
+ *   G3  customer A's portal request (text only) gets its lines from the office and a file shared with A; owr-s2-ov1c (BLOCKS A3):
+ *       Make order (Sales) starts ONE draft order of A from it, the file carried to it (Use on…); its Confirm (by the Owner, who
+ *       types its price, B-CP-011) makes ONE order of A — CONFIRMED — and the request ORDERED naming it; A's portal reads "Order
+ *       confirmed" with its own order number and the copied file on its order's draft. Customer B's request becomes an order WAITING
+ *       for approval (over its limit) at its draft's Confirm: said so to B ("waiting for our approval"), never "confirmed".
  *   L2-G18 the production manager makes a style draft from A's second request: a DRAFT style for A's own label, the request's
  *       file carried, the request still open and naming it.
  *   G10 unread per person: the office's counts of a page of records, the "New since your last visit" line, read marks; A's portal
@@ -80,6 +80,22 @@ async function sharedFile(recordId: string, name: string): Promise<string> {
   await putBytes(w, announced, body)
   expect((await ok(P.owner, 'POST', `/files/${announced.file.id}/complete`)).file.status).toBe('AVAILABLE')
   return announced.file.id
+}
+
+/**
+ * owr-s2-ov1c (BLOCKS A3): the Confirm body of a request's draft order, at its version (SQL reads only ids and the version): a line with
+ * its style, colour and sizes priced as typed (B-CP-011: the Owner's); a line in words made into `into` (the office's map, B-CP-077).
+ */
+async function confirmBody(draftId: string, unitPrice: string, into: Json | null = null): Promise<Json> {
+  const draft = (await admin<Json>(w, 'SELECT version FROM "PortalOrderRequest" WHERE id = $1', [draftId]))[0]!
+  const lines = await admin<Json>(
+    w,
+    `SELECT l.id, (l."styleId" IS NOT NULL AND l."colourwayId" IS NOT NULL AND EXISTS (SELECT 1 FROM "PortalOrderRequestSize" s WHERE s."lineId" = l.id)) AS complete
+       FROM "PortalOrderRequestLine" l WHERE l."requestId" = $1 AND l."removedAt" IS NULL ORDER BY l.seq`,
+    [draftId],
+  )
+  const words = lines.filter((line) => !line.complete)
+  return { version: draft.version, as: 'ORDER', lines: lines.filter((line) => line.complete).map((line) => ({ lineId: line.id, unitPrice })), ...(into && words.length > 0 ? { map: words.map((line) => ({ lineId: line.id, into: [{ ...into, unitPrice }] })) } : {}) }
 }
 
 /** The office gives a portal request its lines (the customer wrote words only). */
@@ -144,7 +160,7 @@ describe('B-TH-037 golden flow TH-2: a request becomes an order, a style draft, 
     clockWithinDatabase()
   }, 900_000)
 
-  it('G3 customer A’s portal request gets its lines and a shared file; Make order: ONE order of A, CONFIRMED, the file carried', async () => {
+  it('G3 customer A’s portal request gets its lines and a shared file; Make order: ONE draft order of A, the file carried; its Confirm: ONE order, CONFIRMED', async () => {
     const sent = await A('POST', '/portal/inquiries', { subject: 'Made-up: twelve team jackets', message: `${BRAND_ALPHA.message}\nTwelve jackets in black, as the sketch.`, customerRef: BRAND_ALPHA.customerRef, wantedDate: addDays(today(), 45) }, 201)
     G.request = sent.request
     await settle()
@@ -152,40 +168,44 @@ describe('B-TH-037 golden flow TH-2: a request becomes an order, a style draft, 
     const jacket = await styleOf('SEED-JKT-02', 'BLK')
     const lined = await withLines(G.request.id, [{ styleId: jacket.style, colourwayId: jacket.colourway, sizes: { '50': 4, '52': 4, '54': 4 } }])
     expect(lined.actions.order).toEqual({ allowed: true, refusal: null })
-    // B-CP-011 (the money wall): an order with a typed price is made by the Owner; Sales may not send a price (403).
-    await ok(P.sales, 'POST', `/sales/inquiries/${G.request.id}/order`, { version: lined.version, lines: [{ seq: 10, unitPrice: '165' }] }, 403)
-    const made = await ok(P.owner, 'POST', `/sales/inquiries/${G.request.id}/order`, { version: lined.version, lines: [{ seq: 10, unitPrice: '165' }] }, 201)
-    expect(made.order).toMatchObject({ status: 'CONFIRMED', waitsFor: null })
-    expect(made.said.en).toContain('is confirmed')
-    expect(made.inquiry).toMatchObject({ status: 'ORDERED', order: { id: made.order.id, status: 'CONFIRMED' } })
-    expect(made.files.carried).toEqual([{ sourceFileId: G.file, fileId: expect.any(String), name: BRAND_ALPHA.fileName }])
-    G.order = made.order
-    expect((await admin<Json>(w, 'SELECT "partyId", "customerRef" FROM "SalesOrder" WHERE id = $1', [G.order.id]))[0]).toEqual({ partyId: P1(), customerRef: BRAND_ALPHA.customerRef })
-    expect((await admin<Json>(w, 'SELECT "partyId", "sourceFileId" FROM "StoredFile" WHERE id = $1', [made.files.carried[0].fileId]))[0]).toEqual({ partyId: P1(), sourceFileId: G.file })
+    // owr-s2-ov1c (BLOCKS A3): Make order starts the request's DRAFT order (no price is typed there: Sales makes it); the file goes with it.
+    const started = await ok(P.sales, 'POST', `/sales/inquiries/${G.request.id}/order`, { version: lined.version }, 201)
+    expect(started.draft.made).toBe(true)
+    expect(started.inquiry.status).not.toBe('ORDERED')
+    expect(started.files.carried).toEqual([{ sourceFileId: G.file, fileId: expect.any(String), name: BRAND_ALPHA.fileName }])
+    expect((await admin<Json>(w, 'SELECT "partyId", "sourceFileId", "recordType", "recordId" FROM "StoredFile" WHERE id = $1', [started.files.carried[0].fileId]))[0]).toEqual({ partyId: P1(), sourceFileId: G.file, recordType: 'PortalOrderRequest', recordId: started.draft.id })
+    G.draft = started.draft.id
+    // B-CP-011 (the money wall): the Confirm with a typed price is the Owner's. The order made is CONFIRMED; the request ORDERED naming it.
+    const confirmed = await ok(P.owner, 'POST', `/sales/order-requests/${G.draft}/confirm`, await confirmBody(G.draft, '165'))
+    G.order = { id: confirmed.made.salesOrderId, number: confirmed.made.number }
+    expect((await admin<Json>(w, 'SELECT status::text AS status, "partyId", "customerRef" FROM "SalesOrder" WHERE id = $1', [G.order.id]))[0]).toEqual({ status: 'CONFIRMED', partyId: P1(), customerRef: BRAND_ALPHA.customerRef })
+    expect((await ok(P.sales, 'GET', `/sales/inquiries/${G.request.id}`)).inquiry).toMatchObject({ status: 'ORDERED', order: { id: G.order.id, status: 'CONFIRMED' } })
     await settle()
   })
 
-  it('G3 customer A reads “Order confirmed” with its own order number, and the carried file on its order', async () => {
+  it('G3 customer A reads “Order confirmed” with its own order number, and the carried file on its order’s draft', async () => {
     const read = (await A('GET', `/portal/inquiries/${G.request.id}`)).request
     expect(read.state).toMatchObject({ code: 'ORDER_CONFIRMED', words: { en: 'Order confirmed' } })
     expect(read.made.order).toMatchObject({ id: G.order.id, yourNumber: { words: { en: expect.stringMatching(/^Your order \d+$/) } } })
-    const files = (await A('GET', `/files?recordType=SalesOrder&recordId=${G.order.id}`)).files as Json[]
-    expect(files.map((file) => file.originalName)).toEqual([BRAND_ALPHA.fileName])
+    // owr-s2-ov1c: the file went to the draft order the office started from the request (the order's request).
+    const draft = (await A('GET', `/portal/order-requests/${G.draft}`)).request
+    expect((draft.files.references as Json[]).map((file) => file.originalName)).toEqual([BRAND_ALPHA.fileName])
     const news = (await A('GET', '/portal/notifications')).items as Json[]
     expect(news.some((item) => item.record.id === G.order.id && /is confirmed/.test(item.sentence.en))).toBe(true)
   })
 
-  it('G3 customer B’s request becomes an order WAITING for approval (over its limit): said so to the office and to B, never “confirmed”', async () => {
+  it('G3 customer B’s request becomes an order WAITING for approval (over its limit) at its draft’s Confirm: said so to B, never “confirmed”', async () => {
     const sent = await B('POST', '/portal/inquiries', { subject: 'Made-up: three team vests', message: BRAND_BETA.message, customerRef: BRAND_BETA.customerRef }, 201)
     G.betaRequest = sent.request
     await settle()
     const liner = await styleOf('TH2-OWN-01', 'GRY')
     const lined = await withLines(G.betaRequest.id, [{ styleId: liner.style, colourwayId: liner.colourway, sizes: { '52': 3 } }])
-    // B-CP-011: the typed price is the Owner's (see G3 above).
-    const made = await ok(P.owner, 'POST', `/sales/inquiries/${G.betaRequest.id}/order`, { version: lined.version, lines: [{ seq: 10, unitPrice: '60' }] }, 201)
-    expect(made.order).toMatchObject({ status: 'PENDING_APPROVAL', waitsFor: 'CREDIT' })
-    expect(made.said.en).toContain('waits for approval')
-    G.betaOrder = made.order
+    // owr-s2-ov1c: Make order starts the draft order; our vest is on no price list (not in B's catalogue), so its line went in words and
+    // the Confirm makes it into the vest (the office's map); B-CP-011: the typed price is the Owner's (see G3 above).
+    const started = await ok(P.sales, 'POST', `/sales/inquiries/${G.betaRequest.id}/order`, { version: lined.version }, 201)
+    const confirmed = await ok(P.owner, 'POST', `/sales/order-requests/${started.draft.id}/confirm`, await confirmBody(started.draft.id, '60', { styleId: liner.style, colourwayId: liner.colourway, sizes: [{ size: '52', quantity: 3 }] }))
+    G.betaOrder = { id: confirmed.made.salesOrderId, number: confirmed.made.number }
+    expect((await admin<Json>(w, 'SELECT status::text AS status FROM "SalesOrder" WHERE id = $1', [G.betaOrder.id]))[0]).toEqual({ status: 'PENDING_APPROVAL' })
     await settle()
     const read = (await B('GET', `/portal/inquiries/${G.betaRequest.id}`)).request
     expect(read.state).toMatchObject({ code: 'ORDER_WAITING', words: { en: 'Order waiting for approval' } })

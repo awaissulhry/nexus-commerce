@@ -149,6 +149,13 @@ model PortalOrderRequest {
   floorRestrictedAt   DateTime? @db.Timestamptz(3)
   floorRestrictedById String?   @db.Uuid
   // ── end owr-s2-fl4
+  // ── owr-s2-ov1c (BLOCKS A3; the lead's yes 2026-12-04): "Make order" on a request starts the office's draft order from it
+  /// The request (Inquiry) the office started this draft order from ("Make order"): one draft per request (unique), of the
+  /// request's own company and customer, named by the office at the draft's insert and never changed (the …_owr_s2_ov1_guards
+  /// trigger). Confirmed into an order, the request becomes ORDERED naming it, in the Confirm's command. Office only: hidden from the
+  /// partner role (its customer reads its request and its draft, never the link).
+  inquiryId           String?   @db.Uuid
+  // ── end owr-s2-ov1c
 
   company    Company                  @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   party      Party                    @relation(fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -164,6 +171,9 @@ model PortalOrderRequest {
   // discarded draft.
   picture        StoredFile?          @relation("PortalOrderRequestPicture", fields: [tenantId, pictureFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   lineColumnUses OrderLineColumnUse[] @relation("OrderLineColumnUseRequest")
+  // owr-s2-ov1c: the request it was started from (Restrict, not Prisma's SetNull default: that would also clear tenantId; a request
+  // is never deleted).
+  inquiry        Inquiry?             @relation("PortalOrderRequestInquiry", fields: [tenantId, inquiryId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, companyId, number])
   // owr-s2-22: the customer's own number, once per company and customer (as SalesOrder's).
@@ -175,6 +185,8 @@ model PortalOrderRequest {
   @@index([tenantId, partyId, status])
   // The request an order came from.
   @@index([tenantId, salesOrderId])
+  // owr-s2-ov1c: one draft order per request (Inquiry); none for a draft not started from one.
+  @@unique([tenantId, inquiryId])
 }
 
 /// How an order request was started (design portal.customer.neworder "How do you want to order?").

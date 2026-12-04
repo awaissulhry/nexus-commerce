@@ -181,6 +181,28 @@ describe('inquiries', () => {
     await expect(update(office(), 'Inquiry', s.inquiryIds.quoted, `"quoteId" = NULL, status = 'NEW', "closedAt" = NULL, "closedById" = NULL`)).rejects.toThrow(/final|named once/)
   })
 
+  it('owr-s2-ov1b (BLOCKS A1): a DECLINED / LOST inquiry opens again only with the override REOPEN_<status>, its close cleared and nothing else; QUOTED stays final', async () => {
+    const id = await newInquiry({ partyId: A.P1, prospectName: null, prospectCompany: null, prospectEmail: null, prospectPhone: null, prospectLawfulBasis: null })
+    expect(await update(office(), 'Inquiry', id, `status = 'DECLINED', "declineReason" = 'CAPACITY', "closedAt" = now(), "closedById" = $2::uuid, "closeNote" = 'Full until spring.'`, A.member)).toBe(1)
+    const reopen = (codes: readonly string[], set = `status = 'NEW', "declineReason" = NULL, "closedAt" = NULL, "closedById" = NULL, "closeNote" = NULL`, target = id) =>
+      as(office(), (client) =>
+        client.$transaction(async (tx) => {
+          if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The customer moved the day (made-up).') AS ok`)
+          return tx.$executeRawUnsafe(`UPDATE "Inquiry" SET ${set} WHERE id = $1::uuid`, target)
+        }),
+      )
+    await expect(reopen([])).rejects.toThrow(/final/)
+    await expect(reopen(['REOPEN_LOST'])).rejects.toThrow(/final/)
+    // The reopen clears its close only: anything else with it is refused.
+    await expect(reopen(['REOPEN_DECLINED'], `status = 'NEW', "declineReason" = NULL, "closedAt" = NULL, "closedById" = NULL, "closeNote" = NULL, request = 'Changed.'`)).rejects.toThrow(/changes only its status and clears its close/)
+    // The integrity rules hold under the override: an open inquiry has no closing time.
+    await expect(reopen(['REOPEN_DECLINED'], `status = 'NEW', "declineReason" = NULL, "closedById" = NULL, "closeNote" = NULL`)).rejects.toThrow()
+    expect(await reopen(['REOPEN_DECLINED'])).toBe(1)
+    expect((await one(`SELECT status::text AS status, "closedAt" FROM "Inquiry" WHERE id = $1::uuid`, [id]))).toEqual({ status: 'NEW', closedAt: null })
+    // QUOTED stays final whatever the override (it names its quote).
+    await expect(reopen(['REOPEN_DECLINED', 'REOPEN_LOST'], `"quoteId" = NULL, status = 'NEW', "closedAt" = NULL, "closedById" = NULL`, s.inquiryIds.quoted)).rejects.toThrow(/final|named once/)
+  })
+
   it("erase a prospect once, and keep it blank for good", async () => {
     const id = await newInquiry()
     await expect(update(office(), 'Inquiry', id, `"prospectErasedAt" = now(), "prospectErasedById" = $2::uuid`, A.member)).rejects.toThrow(/stay blank for good/)

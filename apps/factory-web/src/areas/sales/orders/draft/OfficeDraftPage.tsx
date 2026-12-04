@@ -24,6 +24,7 @@ import { STYLE_CODE } from '@nexus/factory-domain/product/styles/rules'
 import { findStyles, listRequestCustomers, listScales, type ScaleOption } from '../../inquiries/api'
 import { mapStylesOf } from '../../inquiries/catalogue-model'
 import type { StyleDraftDraft } from '../../inquiries/model'
+import { DRAFT_AGAIN_TERM, DRAFT_FROM_TERM } from '../../inquiries/model' // owr-s2-ov1c (BLOCKS A3): Make order's landing
 import { listCustomerDrafts, type DraftRow } from '../../customers/record/drafts/api'
 import { officeDraftHref } from '../../customers/record/drafts/model'
 import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
@@ -107,6 +108,7 @@ function OfficeDraftContainer() {
   const words = useDraftWords()
   const { t, locale } = words
   const tc = useT(COMPOSE_NS)
+  const ti = useT('sales-inquiries') // owr-s2-ov1c: the request's words (the page loads that namespace)
   const port = useMemo(() => officeDraftPort(api), [api])
   const prefix = companyPrefix(session.company?.code ?? '')
   const companyId = session.company?.id ?? null
@@ -613,6 +615,23 @@ function OfficeDraftContainer() {
     router.replace(`${window.location.pathname}${next.toString() ? `?${next.toString()}` : ''}`, { scroll: false })
   }, [confirmAsked, load, record, office, manages, confirmOrder.actions, router])
   // ---- end owb-of6
+
+  // ---- owr-s2-ov1c (BLOCKS A3): `/sales/orders/new?draft=<id>&from=<request number>[&again=1]` — a request's "Make order" lands here:
+  // ONE notice, once, when the draft is read ("Draft order started from INQ-…", or "INQ-… has its draft order already"); the terms
+  // then leave the address (a reload says it no more).
+  const fromRequest = search?.get(DRAFT_FROM_TERM) ?? null
+  const againAsked = search?.get(DRAFT_AGAIN_TERM) === '1'
+  const arrivedFrom = useRef(false)
+  useEffect(() => {
+    if (!fromRequest || arrivedFrom.current || load !== 'ready' || !record) return
+    arrivedFrom.current = true
+    setNotice(ti(againAsked ? 'order.again' : 'order.started', { number: fromRequest }))
+    const next = new URLSearchParams(window.location.search)
+    next.delete(DRAFT_FROM_TERM)
+    next.delete(DRAFT_AGAIN_TERM)
+    router.replace(`${window.location.pathname}${next.toString() ? `?${next.toString()}` : ''}`, { scroll: false })
+  }, [fromRequest, againAsked, load, record, ti, router])
+  // ---- end owr-s2-ov1c
 
   // ── Design work: Make style draft (today's Incoming window) ───────────────────────────────────────────────────────────
   const openStyle = () => {

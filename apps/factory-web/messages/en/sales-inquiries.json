@@ -293,8 +293,6 @@
     "QUOTE_TAKEN": "This quote was already made from another request",
     "MAIL_NOT_WAITING": "Only a mail that was read (in Mail to sort, or in a thread) becomes a request",
     "READ_ONLY": "Your role reads requests; sales answers them",
-    "NO_LINES": "{number} names nothing to make yet: add its lines (style, colourway, sizes) first",
-    "LINES_NOT_READY": "{number} has lines that are not ready to order: each needs a style, its colourway and pieces by size (make the style draft first)",
     "STYLE_DRAFTS_FULL": "{number} already names the most style drafts one request holds",
     "NOT_PROSPECT": "{number} is already from its customer",
     "PROSPECT_ERASED": "The prospect of {number} was erased: match it to a customer instead",
@@ -302,6 +300,7 @@
     "MATCH_FOUND": "The prospect of {number} may already be a customer: use it, or confirm a new customer",
     "CODE_TAKEN": "This code is already another party's: choose another",
     "SENDS_NOTHING": "“Not an order” closes {number} without a word to the customer (they read “Closed”): pick another reason to send a message",
+    "NOT_CLOSED": "{number} is open: there is nothing to reopen",
     "other": "The factory refused this change"
   },
   "problem": {
@@ -374,10 +373,8 @@
     "openQuote": "Open {quote}",
     "askInfoPortal": "Asked {customer} in the portal: {number} waits for their answer (Need info); it resumes when they answer",
     "askInfoMail": "Asked {customer} by e-mail: {number} waits for their answer (Need info); it resumes when they answer",
-    "orderConfirmed": "{order} made from {number} and confirmed",
-    "orderCredit": "{order} made from {number}: it waits for approval — the customer is over its credit limit or on a credit hold",
-    "orderApproval": "{order} made from {number}: it waits for approval — an approval rule for orders asks for a yes first",
-    "openOrder": "Open {order}",
+    "draftStarted": "Draft order started from {number}",
+    "openDraft": "Open the draft order",
     "filesCarried_one": "{count} file of the request went with it",
     "filesCarried_other": "{count} files of the request went with it",
     "fileNotCarried": "{name} did not go with it: {reason}",
@@ -390,7 +387,8 @@
     "mailJoined": "The mail it came by joined its conversation",
     "openCustomer": "Open {customer}",
     "task": "{customer} was asked for: {kind} (in its portal)",
-    "taskDue": "{customer} was asked for: {kind}, by {due} (in its portal)"
+    "taskDue": "{customer} was asked for: {kind}, by {due} (in its portal)",
+    "reopened": "{number} is open again"
   },
   "closed": {
     "quoted": "Quoted as {quote} on {when}",
@@ -825,7 +823,9 @@
       "task": "Ask {customer} for…",
       "taskHint": "A document, an answer or measurements, by a date: a task in their portal",
       "notAnOrder": "Not an order",
-      "notAnOrderHint": "Spam, a wrong address, a supplier’s mail: closed without counting as declined; nothing is sent"
+      "notAnOrderHint": "Spam, a wrong address, a supplier’s mail: closed without counting as declined; nothing is sent",
+      "reopen": "Reopen…",
+      "reopenGo": "Reopen"
     },
     "held": {
       "prospect": "Make the customer first: replies need a customer record"
@@ -869,17 +869,6 @@
     "ARCHIVED": "Archived"
   },
   "order": {
-    "title": "Make order",
-    "go": "Make order",
-    "customer": "Customer",
-    "contact": "Contact",
-    "promise": "Promise date",
-    "promiseHint": "The wanted date while it is ahead; change it if needed",
-    "customerRef": "Their PO",
-    "customerRefHint": "Required when the customer's terms ask for one",
-    "lines_one": "{count} line goes on the order",
-    "lines_other": "{count} lines go on the order",
-    "linesLabel": "The lines of the order",
     "col": {
       "n": "Line",
       "style": "Style · colourway",
@@ -889,14 +878,8 @@
     "pricePlaceholder": "List price",
     "priceHint": "Blank: the customer's list price. A price the customer was shown is filled in.",
     "priceHidden": "Prices: the customer's list price (your role does not see prices).",
-    "files_one": "{count} file of the request",
-    "files_other": "{count} files of the request",
-    "carry": "Copy the request's files to the order (shared as they are now)",
-    "noFiles": "The request has no files.",
-    "checks": "The order goes through the normal checks: a customer on hold, its PO where the terms ask for one, minimum quantities, the deposit, the credit limit and the approval rules. It comes out Confirmed, or Waiting for approval — the receipt says which.",
-    "closes": "The request closes as Ordered and names the order.",
-    "badPrice": "Line {n}: the price is not a number",
-    "poRequired": "This customer's terms ask for their PO number on every order: type it here."
+    "started": "Draft order started from {number}, with its lines, its message and its files. Confirm the order when it is ready.",
+    "again": "{number} has its draft order already: here it is."
   },
   "styleDraft": {
     "title": "Make style draft",
@@ -926,7 +909,7 @@
     "files_one": "{count} file to carry",
     "files_other": "{count} files to carry",
     "noFiles": "The request has no files.",
-    "released": "A style needs a released version and an active colourway before an order takes it: Make order stays held until the request's lines name it.",
+    "released": "A style needs a released version and an active colourway before an order takes it: until then Make order puts its line on the draft order in words, as in the message.",
     "stays": "The request stays open (In progress) and names the draft.",
     "held": {
       "code": "Type a style code: 1 to 24 capital letters or digits",
