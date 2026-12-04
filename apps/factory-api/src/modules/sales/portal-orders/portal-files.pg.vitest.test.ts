@@ -299,6 +299,8 @@ describe('owb-po-lms1: the Files tab — asks, may, Add a file, Download all (th
     expect(everyFile(await get('alpha', base)).map((file) => file.id)).toContain(added)
     expect(await admin('SELECT visibility::text[] AS visibility, "partyId" FROM "StoredFile" WHERE id = $1', [added])).toEqual([{ visibility: ['OFFICE', 'PARTNER'], partyId: ids.a }])
     expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" WHERE "eventKey" = 'quiet.fileShared' AND "eventArgs"->>'fileId' = $1`, [added]))[0]!.n).toBe(1)
+    // owr-s2-c6 (S1's args; P files.js:85 "added a file: X"): the line names the file.
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" WHERE "eventKey" = 'quiet.fileShared' AND "eventArgs"->>'fileId' = $1 AND "eventArgs"->>'fileName' = 'T-LMS1-A added.pdf'`, [added]))[0]!.n).toBe(1)
     // LINES needs its line; a line of Beta's order on Alpha's: not found; Beta on Alpha's order: not found (as an unknown order).
     expect((await post('alpha', base, meta('x.pdf', bytes, 'LINES'))).status).toBe(400)
     expect((await post('alpha', base, meta('x.pdf', bytes, 'LINES', w.b.salesOrderLineId))).status).toBe(404)
@@ -307,6 +309,37 @@ describe('owb-po-lms1: the Files tab — asks, may, Add a file, Download all (th
     seenByB.push({ url: base, body: beta.body })
     expect(beta.status).toBe(404)
     expect((await post('beta', `${base}/${added}/complete`)).status).toBe(404)
+  })
+
+  it('owr-s2-c6 (CHAT row 11): a file that came with a chat message the customer reads says which (inThread); an office note never', async () => {
+    const [thread] = await admin<{ id: string; tenantId: string; partyId: string }>(`SELECT id, "tenantId", "partyId" FROM "Thread" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1`, [w.a.salesOrderId])
+    expect(thread, 'the order has its chat (the quiet line above)').toBeDefined()
+    const shared = newId()
+    const note = newId()
+    await admin(`INSERT INTO "Message" (id, "tenantId", "threadId", "partyId", direction, audience, channel, "authorKind", "bodyText", "attachmentFileIds", at, "createdAt") VALUES ($1, $2, $3, $4, 'OUTBOUND', 'PARTNER', 'APP', 'SYSTEM', 'Made-up: the file', ARRAY[$5]::uuid[], now(), now())`, [shared, thread!.tenantId, thread!.id, thread!.partyId, added])
+    await admin(`INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "bodyText", "attachmentFileIds", at, "createdAt") VALUES ($1, $2, $3, 'INTERNAL_NOTE', 'OFFICE', 'APP', 'SYSTEM', 'Made-up office note', ARRAY[$4]::uuid[], now(), now())`, [note, thread!.tenantId, thread!.id, files.shared])
+    const answer = await get('alpha', filesOf(w.a.salesOrderId))
+    const byId = new Map(everyFile(answer).map((file) => [file.id as string, file]))
+    expect(byId.get(added)?.inThread).toEqual({ messageId: shared })
+    // A file only an office note carries: none (the customer never reads that note, nor its id).
+    expect(byId.get(files.shared)?.inThread).toBeNull()
+    expect(JSON.stringify(answer)).not.toContain(note)
+  })
+
+  // owr-s1-p3 (FINISH PORTAL H6; P/files.js:31 "Attach a mockup"): a line's mockup is ARTWORK — the line then shows it as its design.
+  it('owr-s1-p3: "Attach a mockup" files it as the line’s ARTWORK (the order read names it as the line’s mockup); on the order, or not a PDF / JPG / PNG: 400', async () => {
+    const bytes = pdf('the mockup')
+    const base = filesOf(w.a.salesOrderId)
+    const announced = await post('alpha', base, { ...meta('T-S1P3 mockup.pdf', bytes, 'LINES', w.a.salesOrderLineId), mockup: true })
+    expect(announced.status, JSON.stringify(announced.body)).toBe(201)
+    expect(await admin('SELECT category::text AS category FROM "StoredFile" WHERE id = $1', [announced.body.file.id])).toEqual([{ category: 'ARTWORK' }])
+    const put = await h.app.inject({ method: 'PUT', url: announced.body.upload.url, headers: announced.body.upload.headers, payload: bytes })
+    expect(put.statusCode, put.body).toBeLessThan(300)
+    expect((await post('alpha', `${base}/${announced.body.file.id}/complete`)).status).toBe(200)
+    const read = await get('alpha', `/portal/sales-orders/${w.a.salesOrderId}`)
+    expect((read.lines as Json[]).find((line) => line.id === w.a.salesOrderLineId)?.mockup).toMatchObject({ name: 'T-S1P3 mockup.pdf', fileId: announced.body.file.id })
+    expect((await post('alpha', base, { ...meta('m.pdf', bytes, 'ORDER'), mockup: true })).status).toBe(400)
+    expect((await post('alpha', base, { ...meta('m.txt', bytes, 'LINES', w.a.salesOrderLineId), contentType: 'text/plain', mockup: true })).status).toBe(400)
   })
 
   it('Download all: ONE zip of what the tab lists (x-files + x-missing = the listed files), its audit row; Beta: 404', async () => {

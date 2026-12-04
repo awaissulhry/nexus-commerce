@@ -11,6 +11,7 @@ import { readOfficeReached, withRecordParty } from '../../../platform/files/file
 import { fileLivePartyId, fileRecordScope, reachesFileRecord } from '../../../platform/files/record-scope'
 import { normaliseVisibility } from '../../../platform/files/rules' // owr-s2-9b
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owr-s2-9b: a file the customer can open now says so in the chat
+import { quietText } from '@nexus/factory-domain/threads/quiet-lines' // owr-s2-c6: S1's args, cut to 100 characters
 import type { FactoryClient } from '@nexus/factory-db'
 import { assertSees, officeContextOf, type OrderScope } from '../orders/access'
 import type { FileAskRecord, OfficeFileAskView } from './contract'
@@ -111,7 +112,7 @@ export async function answerCustomerAsk(caller: CommandCaller, askId: string, bo
       if (moved.count === 0) throw new ConflictError('The file changed since you chose it. Choose it again.')
       tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { visibility: file.visibility, floorSiteId: file.floorSiteId, partyId: file.partyId }, after: { visibility: [...sharing.visibility], floorSiteId: file.floorSiteId, partyId: sharing.partyId, forAskId: ask.id } })
       tools.emit({ type: 'file.visibility_changed', subject: file.id, companyId: file.companyId, payload: { fileId: file.id, recordType: file.recordType, recordId: file.recordId, audiences: [...sharing.visibility], partyId: await fileLivePartyId(tools.tx, context.tenantId, file) } })
-      await writeQuietLine(tools, { record: { type: ask.recordType as 'SalesOrder' | 'PortalOrderRequest', id: ask.recordId }, actorId: context.actorId, eventKey: 'quiet.fileShared', eventArgs: { fileId: file.id } })
+      await writeQuietLine(tools, { record: { type: ask.recordType as 'SalesOrder' | 'PortalOrderRequest', id: ask.recordId }, actorId: context.actorId, eventKey: 'quiet.fileShared', eventArgs: { fileId: file.id, fileName: quietText(file.originalName) } })
     }
     const done = await tools.tx.customerFileAsk.updateMany({
       where: { id: ask.id, version: body.version, answeredAt: null, withdrawnAt: null },

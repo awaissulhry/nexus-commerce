@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { CircleCheck, ClipboardCheck, MapPin, Route, TriangleAlert } from 'lucide-react'
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Pill, RadioCard } from '@nexus/ui/primitives'
@@ -10,6 +10,7 @@ import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { DepthDialog, PartRead } from '../../queue/shared/DepthDialog'
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
 // F-OS-203: Warehouse's words and the lane's (`order-shipments`: door.*) — the Mark delivered / returned reason, the expected arrival.
 import { DOOR_NAMESPACES as DEPTH_NAMESPACES, useDoorWords as useDepthWords } from '../../queue/shared/door-words'
 import type { LabelCheck, Transport } from '../api'
@@ -344,9 +345,20 @@ function StatusDialog({ transport, model, actions, markWords }: { transport: Tra
   const whenId = useId()
   if (model.dialog?.kind !== 'status') return null
   const dialog = model.dialog
+  // owr-b-68 (BLOCKS D48): delivered at our warehouse before Send on — the API asks why; the kit's ONE window, the act's own words
+  const anyway = (
+    <DoItAnywayWindow
+      open={Boolean(model.anyway)}
+      onClose={() => actions?.onAnywayClose?.()}
+      warnings={model.anyway ?? []}
+      act={{ words: dialog.mark && dialog.status ? t(`door.mark.go.${dialog.status}`) : dialog.status ? t('transport.statusGo', { status: t(`trackingStatus.${dialog.status}`) }) : t('transport.typeStatus'), run: (override) => actions?.onAnyway?.(override), busy: model.busy }}
+    />
+  )
   // os-fx7 (W-05, 10-design D6): Mark delivered… / Mark returned… — the ONE act in its own window (never the five typed statuses).
-  if (dialog.mark && (dialog.status === 'DELIVERED' || dialog.status === 'RETURNED')) return <MarkDialog transport={transport} model={model} actions={actions} markWords={markWords} />
+  if (dialog.mark && (dialog.status === 'DELIVERED' || dialog.status === 'RETURNED')) return <MarkDialog transport={transport} model={model} actions={actions} markWords={markWords} anyway={anyway} />
   return (
+    <>
+    {anyway}
     <DepthDialog
       title={t('transport.statusTitle', { number: transport.shipment.number })}
       held={model.busy ? t('transport.held.busy') : say(statusProblem(dialog, transport))}
@@ -388,6 +400,7 @@ function StatusDialog({ transport, model, actions, markWords }: { transport: Tra
         </>
       )}
     </DepthDialog>
+    </>
   )
 }
 
@@ -403,7 +416,7 @@ export interface MarkWords {
  * hand: words optional (the event's words). Delivered on / Came back on (empty: now; not before it left), Where; what the order does;
  * the payment steps that start on delivery; Delivered stays final; the customer is not e-mailed; the who line. ONE act.
  */
-function MarkDialog({ transport, model, actions, markWords }: { transport: Transport; model: TransportModel; actions?: TransportActions; markWords?: MarkWords }) {
+function MarkDialog({ transport, model, actions, markWords, anyway }: { transport: Transport; model: TransportModel; actions?: TransportActions; markWords?: MarkWords; /* owr-b-68 (D48) */ anyway?: ReactNode }) {
   const { t, say } = useDepthWords()
   const locale = useLocale()
   const whenId = useId()
@@ -412,6 +425,8 @@ function MarkDialog({ transport, model, actions, markWords }: { transport: Trans
   const status = model.dialog.status
   const overrides = overridesLabels(dialog, transport)
   return (
+    <>
+    {anyway}
     <DepthDialog
       title={t(`door.mark.title.${status}`, { number: transport.shipment.number })}
       held={model.busy ? t('transport.held.busy') : say(statusProblem(dialog, transport))}
@@ -443,6 +458,7 @@ function MarkDialog({ transport, model, actions, markWords }: { transport: Trans
       <p className="fw-sh-hint">{t('door.status.told')}</p>
       <p className="fw-sh-hint">{t('door.audit')}</p>
     </DepthDialog>
+    </>
   )
 }
 // ── end os-fx7 ──

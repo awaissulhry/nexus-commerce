@@ -105,6 +105,9 @@
     "reading": "Reading what is possible…",
     "verdict": "{words}"
   },
+  "designHelp": {
+    "done": "The factory designer is asked. Write in the chat."
+  },
   "record": {
     "missing": "Order not found",
     "missingBody": "It is not one of your orders, or it no longer exists.",
@@ -1054,7 +1057,17 @@
       "reads": "The factory reads your order and confirms it",
       "designHelp": "The factory designer works on your graphics",
       "openFiles": "Open Files",
-      "openMoney": "Open Money"
+      "openMoney": "Open Money",
+      "label": "Send us the shipping label",
+      "labelSend": "Send the shipping label",
+      "linesWait_one": "{count} line still waits for a mockup or the sizes",
+      "linesWait_other": "{count} lines still wait for a mockup or the sizes",
+      "rest": "The rest of the payment is open",
+      "restPart": "The rest of the payment is part paid",
+      "told": "The factory checks the payment you told us about",
+      "claimReturn": "The factory looks at your return",
+      "claimComplaint": "The factory looks at your complaint",
+      "priceToSet": "The factory still sets a price"
     },
     "dates": {
       "title": "Next dates",
@@ -1149,5 +1162,30 @@
   "book": {
     "linked": "This order is for {name} now.",
     "linkFailed": "The order was not linked. Try again in a moment."
+  },
+  "designWindow": {
+    "title": "The designer waits for your yes",
+    "line": "Look at the design. Say yes, or ask for a change. The work goes on in both cases.",
+    "change": "Ask for a change",
+    "send": "Send the change ask",
+    "yes": "Yes, the design is right",
+    "what": "What must be different?",
+    "name": "Your full name",
+    "sign": "Your name signs your answer. The factory gets it with the date and time.",
+    "failed": "The design could not be read.",
+    "retry": "Try again",
+    "held": {
+      "answered": "This design was already answered.",
+      "closed": "This request no longer takes an answer.",
+      "mayApprove": "Only colleagues allowed to approve can answer the design: ask your admin."
+    },
+    "problem": {
+      "what": "Say what must be different.",
+      "name": "Type your full name as you sign."
+    },
+    "done": {
+      "APPROVED": "Thank you. The designer is told.",
+      "REFUSED": "The designer has your change ask."
+    }
   }
 }

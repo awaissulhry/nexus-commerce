@@ -43,6 +43,11 @@ export const readyContract = defineContract({
      * with released garments, each with `shipsWith` (never another customer's order).
      */
     together: z.enum(['1', '0']).optional(),
+    /**
+     * owr-b-68 (BLOCKS D22, D45): '1' — also the garments of a BATCH style not released yet (each cell's `beforeRelease`), for a
+     * person with shipping.unreleased.override over the cell; without the right it is never answered (no such garment listed).
+     */
+    unreleased: z.enum(['1', '0']).optional(),
     partyId: id().optional(),
     /** B-W2a-48: a page of orders at a time (by number); the cursor is the last order of the page before. */
     cursor: id().optional(),
@@ -94,6 +99,12 @@ export const readyContract = defineContract({
               shippable: z.number().int(),
               /** B-W2a-48: of those, garments its work order has in finished goods (they leave from stock). */
               inStock: z.number().int(),
+              /**
+               * owr-b-68 (BLOCKS D22, D45): with unreleased=1 and the right, a BATCH cell's garments not released yet and on no shipment
+               * (its pieces less the larger of its releases and what shipments hold): they ship before their release with a reason
+               * (SHIP_UNRELEASED). 0 otherwise.
+               */
+              beforeRelease: z.number().int(),
               serialTracked: z.boolean(),
               /** B-W2b-386: the current promise of its line and size (null: none known). */
               shipBy: businessDateSchema().nullable(),

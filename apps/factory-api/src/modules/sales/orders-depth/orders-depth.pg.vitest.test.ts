@@ -419,10 +419,10 @@ describe('orders waiting for a yes (SAL-205)', () => {
 
 let fromQuote: Json
 
-describe("the office's order of an accepted quote: the season goes with it, a cell outside the released scope is refused (SO1:02)", () => {
+describe("the office's order of an accepted quote: the season goes with it; a cell outside the released scope is a WARNING (SO1:02 → owr-s4-ov4a, BLOCKS A23)", () => {
   let versionId: string
 
-  it('refuses a size the released revision does not cover, in the rule\'s words; makes it once the scope covers it, with the season', async () => {
+  it('a size the released revision does not cover no longer refuses the order (A23: its work order waits for the release); made with the season', async () => {
     let quote = (await ok('sales', 'POST', '/sales/quotes', { companyId: A.companyA, partyId: p1, customerRef: 'PO-303-Q' }, 201)).quote
     // B-CP-011: the lines typed with a price are the Owner's.
     quote = (await ok('owner', 'POST', `/sales/quotes/${quote.id}/lines`, { version: quote.version, styleId: jkt02.styleId, colourwayId: jkt02.colourwayId, unitPrice: '100', sizes: jkt02.sizes.slice(0, 2).map((size) => ({ size, quantity: 2 })) }, 201)).quote
@@ -436,21 +436,18 @@ describe("the office's order of an accepted quote: the season goes with it, a ce
     expect(line.revisionId).not.toBeNull()
     // The released revision covers only the first size now (made-up narrowing; put back below).
     await force(`UPDATE "StyleRevision" SET "releasedSizes" = $2 WHERE id = $1`, [line.revisionId, [jkt02.sizes[0]]])
-    const refused = await no('sales', 'POST', '/sales/orders', { quoteVersionId: versionId }, 409)
-    expect(paths(refused)).toContain('line-rule/OUTSIDE_RELEASED_SCOPE')
-    expect(await admin(`SELECT id FROM "SalesOrder" WHERE "quoteVersionId" = $1`, [versionId])).toEqual([])
-    await force(`UPDATE "StyleRevision" SET "releasedSizes" = $2 WHERE id = $1`, [line.revisionId, line.scope])
     fromQuote = (await ok('sales', 'POST', '/sales/orders', { quoteVersionId: versionId }, 201)).order
+    await force(`UPDATE "StyleRevision" SET "releasedSizes" = $2 WHERE id = $1`, [line.revisionId, line.scope])
     expect(await orderRow(fromQuote.id)).toMatchObject({ status: 'CONFIRMED', quoteVersionId: versionId, seasonId: S.fw27, customerRef: 'PO-303-Q' })
   })
 
-  it('an amendment that adds a size outside the released scope is refused too', async () => {
+  it('an amendment that adds a size outside the released scope is no problem either (A23: a WARNING)', async () => {
     const line = await one<{ revisionId: string; scope: string[] }>(`SELECT l."styleRevisionId" AS "revisionId", r."releasedSizes" AS scope FROM "SalesOrderLine" l JOIN "StyleRevision" r ON r.id = l."styleRevisionId" WHERE l."orderId" = $1 ORDER BY l.seq LIMIT 1`, [fromQuote.id])
     const lines = await admin<Json>(`SELECT id, seq FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [fromQuote.id])
     await force(`UPDATE "StyleRevision" SET "releasedSizes" = $2 WHERE id = $1`, [line.revisionId, [jkt02.sizes[0]]])
     const row = await orderRow(fromQuote.id)
-    const refused = await no('sales', 'POST', `/sales/orders/${fromQuote.id}/amendments`, { version: row.version, reason: 'Made-up: one more in the second size.', lines: [{ id: lines[0]!.id, sizes: jkt02.sizes.slice(0, 2).map((size) => ({ size, quantity: 3 })) }, { id: lines[1]!.id }] }, 400)
-    expect(refused.issues.map((issue: Json) => issue.message).join(' ')).toMatch(/released/i)
+    const preview = await ok('sales', 'POST', `/sales/orders/${fromQuote.id}/amendments/preview`, { version: row.version, reason: 'Made-up: one more in the second size.', lines: [{ id: lines[0]!.id, sizes: jkt02.sizes.slice(0, 2).map((size) => ({ size, quantity: 3 })) }, { id: lines[1]!.id }] })
+    expect(JSON.stringify(preview.problems ?? [])).not.toMatch(/released/i)
     await force(`UPDATE "StyleRevision" SET "releasedSizes" = $2 WHERE id = $1`, [line.revisionId, line.scope])
   })
 })
@@ -560,10 +557,62 @@ describe('import orders from a sheet (SAL-215)', () => {
     expect(await admin(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND "customerRef" = 'PO-303-IMP-2'`, [A.tenant])).toEqual([])
   })
 
-  it('the same sheet again: the order imported before is refused by its PO number', async () => {
-    const job = await upload('sales', body)
+  // owr-b-67 (BLOCKS.md A7; the Owner 12-04: "everything should be able to be overridden"): the PO number used before is a WARNING
+  // with "Import anyway…" (a reason, the audit), for orders.manage + imports.apply; the good orders go through without a reason.
+  const again = () => {
+    const style = body.toString('utf8').split('\r\n')[1]!.split(';')[2]!
+    return Buffer.from(`${body.toString('utf8')}\r\n3;SEED-C1;${style};BLK;${blk.sizes[0]};1;PO-303-IMP-3;FW27`, 'utf8')
+  }
+  const ordersWith = async (po: string): Promise<number> => (await admin(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND "customerRef" = $2`, [A.tenant, po])).length
+
+  it('owr-b-67 (A7): the same sheet again WARNS on the PO number; Apply writes the good order only and skips the warned rows', async () => {
+    const job = await upload('sales', again())
+    expect(job).toMatchObject({ status: 'PLANNED', rowCount: 4, createCount: 3, errorCount: 1, warningCount: 2, overrideCodes: [], overrideReason: null })
     const rows = await rowsOf('sales', job.id)
-    expect(rows[0]!.action).toBe('ERROR')
-    expect(rows[0]!.errors[0].message).toMatch(/PO-303-IMP is SO-|is .* already/)
+    expect(rows.map((row) => row.action)).toEqual(['CREATE', 'CREATE', 'ERROR', 'CREATE'])
+    expect(rows[0]!.errors).toBeNull()
+    expect(rows[0]!.warnings).toEqual([{ column: 'customerPo', code: 'ORDER_PO_USED', overridable: true, message: expect.stringMatching(/^SEED-C1's order PO-303-IMP is SO-\S+ already: the sheet was imported before, or the PO number is another order's\.$/) }])
+    // the KEEP neighbour: a closed season still refuses (ERROR), never a warning
+    expect(rows[2]!.errors[0].message).toBe('Season FW26 is closed: name an open season.')
+    expect(rows[2]!.warnings).toBeNull()
+    expect(rows[3]!.warnings).toBeNull()
+    expect((await call('sales', 'GET', `/imports/${job.id}/rows?warned=true`)).json().rows.map((row: Json) => row.rowNumber)).toEqual([rows[0]!.rowNumber, rows[1]!.rowNumber])
+    await ok('sales', 'POST', `/imports/${job.id}/apply`, { version: job.version })
+    await applyPlan(system(), job.id, { lastAttempt: true })
+    const after = await rowsOf('sales', job.id)
+    expect(after.map((row) => [row.outcome, row.note])).toEqual([['SKIPPED', 'needs_override'], ['SKIPPED', 'needs_override'], [null, null], ['APPLIED', null]])
+    expect(await ordersWith('PO-303-IMP')).toBe(1)
+    expect(await ordersWith('PO-303-IMP-3')).toBe(1)
+    expect((await call('sales', 'GET', `/imports/${job.id}`)).json().job).toMatchObject({ status: 'APPLIED', appliedCount: 1, skippedCount: 2 })
+  })
+
+  it('owr-b-67 (A7): "Import anyway…" — a reason naming ORDER_PO_USED makes the warned orders; the audit carries it', async () => {
+    const job = await upload('sales', again())
+    // PO-303-IMP-3 was made by the import before: now it warns too
+    expect(job).toMatchObject({ createCount: 3, errorCount: 1, warningCount: 3 })
+    const reason = 'The customer sends this PO in two deliveries (made-up)'
+    // a code the job does not pass → refused as today, the job's warning listed as may-be-passed
+    const unnamed = await no('sales', 'POST', `/imports/${job.id}/apply`, { version: job.version, override: { codes: ['OTHER_CODE'], reason } }, 409)
+    expect(unnamed.issues).toEqual([{ path: 'override/ORDER_PO_USED', message: expect.stringMatching(/PO-303-IMP is SO-/) }])
+    // a reason under 3 characters → 400 (the kit's field)
+    await no('sales', 'POST', `/imports/${job.id}/apply`, { version: job.version, override: { codes: ['ORDER_PO_USED'], reason: 'ok' } }, 400)
+    // the right is the act's (orders.manage + imports.apply): a reader may not apply, reason or not
+    expect([403, 404]).toContain((await call('reader', 'POST', `/imports/${job.id}/apply`, { version: job.version, override: { codes: ['ORDER_PO_USED'], reason } })).statusCode)
+    const asked = (await ok('sales', 'POST', `/imports/${job.id}/apply`, { version: job.version, override: { codes: ['ORDER_PO_USED'], reason } })).job
+    expect(asked).toMatchObject({ status: 'APPLYING', overrideCodes: ['ORDER_PO_USED'], overrideReason: reason })
+    const apply = await one<Json>(`SELECT after, reason FROM "AuditLog" WHERE action = 'imports.apply' AND "recordId" = $1`, [job.id])
+    expect(apply.after.overridden).toEqual({ codes: ['ORDER_PO_USED'], reason })
+    await applyPlan(system(), job.id, { lastAttempt: true })
+    const after = await rowsOf('sales', job.id)
+    expect(after.map((row) => row.outcome)).toEqual(['APPLIED', 'APPLIED', null, 'APPLIED'])
+    expect(await ordersWith('PO-303-IMP')).toBe(2)
+    expect(await ordersWith('PO-303-IMP-3')).toBe(2)
+    const made = await admin<Json>(`SELECT after, reason FROM "AuditLog" WHERE action = 'orders.imported' AND after->>'importJobId' = $1 ORDER BY after->>'reference'`, [job.id])
+    expect(made.map((row) => [row.after.reference, row.after.overridden, row.reason])).toEqual([
+      ['1', { codes: ['ORDER_PO_USED'], reason }, reason],
+      ['3', { codes: ['ORDER_PO_USED'], reason }, reason],
+    ])
+    const batch = await one<Json>(`SELECT after FROM "AuditLog" WHERE action = 'imports.applyBatch' AND "recordId" = $1`, [job.id])
+    expect(batch.after).toMatchObject({ applied: 3, skipped: 0, overriddenRows: [after[0]!.rowNumber, after[1]!.rowNumber, after[3]!.rowNumber] })
   })
 })

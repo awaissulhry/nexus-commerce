@@ -85,6 +85,8 @@ async function everyReader(pieces: number) {
       confirm: isIssueList(plan) ? null : Number(plan.priced.lines[0]!.unitPrice),
       inRange: range.map((price) => Number(price.toString())),
       priceAgainstCost: stepRow ? Number(stepRow.price) : null,
+      // owr-s4-f2 (PRODUCTS row 10): Price against cost says an offered price is an offer (its "offer" tag)
+      priceAgainstCostOffer: stepRow ? stepRow.offer : null,
     }
   })
 }
@@ -123,13 +125,13 @@ afterAll(async () => {
 describe('ONE price function (owr-s4-1 step 1.5)', () => {
   it('one customer + product + leather + pieces gives ONE price in the function, Confirm, the Products list range and Price against cost', async () => {
     const four = await everyReader(4)
-    expect(four).toMatchObject({ fn: 405, source: 'AGREED', hint: 405, confirm: 405, priceAgainstCost: 405 })
+    expect(four).toMatchObject({ fn: 405, source: 'AGREED', hint: 405, confirm: 405, priceAgainstCost: 405, priceAgainstCostOffer: false })
     expect(four.inRange).toContain(405)
     // owr-s4-12: the range is P1's two agreed cells and nothing else (no list entry of P1's price list).
     expect([...four.inRange].sort((a, b) => a - b)).toEqual([395, 405])
     expect(four.catalogueRange).toEqual([395, 405])
     const twelve = await everyReader(12)
-    expect(twelve).toMatchObject({ fn: 395, source: 'OFFER', hint: 395, confirm: 395, priceAgainstCost: 395 })
+    expect(twelve).toMatchObject({ fn: 395, source: 'OFFER', hint: 395, confirm: 395, priceAgainstCost: 395, priceAgainstCostOffer: true })
     expect(twelve.inRange).toContain(395)
   })
 

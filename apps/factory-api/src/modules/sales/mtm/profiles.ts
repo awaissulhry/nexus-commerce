@@ -1,5 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { OverrideNeededError, overrideOutcome, type CheckResult } from '@nexus/factory-domain/core/overrides' // owr-s4-ov6b
+import { PRODUCT_MTM_SWITCH } from '@nexus/factory-domain/product/mtm-rules/permissions' // owr-s4-ov6b (A35)
+import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov6b
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -234,7 +237,11 @@ interface RevisionPlan {
 async function checkRevision(db: Reader, plan: RevisionPlan, now: Date) {
   const template = await templateOfGarment(db, plan.garmentType)
   if (!template) throw invalid([{ path: 'body/garmentType', message: `${plan.garmentType} has no measurement template: a measurement template names the points to measure (Products › Sizes & measurements).` }])
-  if (template.status !== 'ACTIVE') throw new ConflictError(`Measurement template ${template.code} is archived: restore it before measuring for it.`)
+  // owr-s4-ov6b (design/finish-audit-2026-12-03 BLOCKS A35, A34; the override kit): an archived template and a broken BLOCK rule are
+  // stops the person passes with a reason ("Measure anyway" — product.mtm.switch; "Save anyway, checked" — sales.mtm.review); every
+  // other problem refuses first, as before (400).
+  const stops: CheckResult[] = []
+  if (template.status !== 'ACTIVE') stops.push({ code: 'TEMPLATE_ARCHIVED', words: `Measurement template ${template.code} is archived: restore it before measuring for it, or measure anyway.`, overridable: true })
   const values = measuredValuesOf(plan.body.measurements, measuredPointsOf(template), plan.body.confirmedOutside ?? [])
   const problems: Issue[] = [...values.problems]
   const takenAt = new Date(plan.body.takenAt)
@@ -255,16 +262,23 @@ async function checkRevision(db: Reader, plan: RevisionPlan, now: Date) {
   }
   // B-W2b-248: the template's made-to-measure rules, only while they are on (a broken BLOCK rule refuses the revision at its point).
   const checks = await linkRuleChecks(db, plan.garmentType, values.measurements as Measures, 'en')
-  problems.push(...checks.blocks.map((issue) => ({ path: issue.path.replace('body/values/', 'body/measurements/'), message: issue.message })))
+  if (checks.blocks.length > 0) stops.push({ code: 'MEASURE_RULE_BROKEN', words: checks.blocks.map((issue) => issue.message).join(' '), overridable: true })
   if (problems.length > 0) throw invalid(problems)
-  return { values, takenAt, noticeAt, takenBy: takenBy!, measurer, checks }
+  const { refused } = overrideOutcome(stops, plan.body.override)
+  if (refused.length > 0) throw new OverrideNeededError(refused)
+  return { values, takenAt, noticeAt, takenBy: takenBy!, measurer, checks, stops }
 }
 
 async function writeRevision(caller: CommandCaller, plan: RevisionPlan, name: 'mtm.recordProfile' | 'mtm.recordRevision', idempotencyKey?: string) {
   const context = officeOf(caller)
   const now = serverClock.now()
+  // owr-s4-ov6b (A34, A35): who passes which stop (403 in words); the stops passed are recorded in the command (audit `overridden`).
+  const codes = plan.body.override?.codes ?? []
+  if (codes.includes('TEMPLATE_ARCHIVED') && !can(actorOf(context), PRODUCT_MTM_SWITCH, { partyId: plan.partyId })) throw new ForbiddenError('Measuring for an archived template needs the right to switch made-to-measure on.')
+  if (codes.includes('MEASURE_RULE_BROKEN') && !can(actorOf(context), SALES_MTM_REVIEW, { partyId: plan.partyId })) throw new ForbiddenError('Saving measures a rule refuses needs the right to review measures.')
   const checked = await caller.withClient((db) => checkRevision(db, plan, now))
   const { result } = await command(caller, { name, idempotencyKey, input: plan.body }, async (tools) => {
+    if (checked.stops.length > 0) await passChecks(tools, checked.stops, plan.body.override)
     const latest = await latestOf(tools.tx, plan)
     if (plan.supersedes === null && latest) throw new ConflictError(`${plan.riderName} has ${plan.garmentType} measures already (revision ${latest.revision}): record a new revision of them.`)
     if (plan.supersedes !== null && latest?.id !== plan.supersedes.id) throw new ConflictError(`A newer revision of ${plan.riderName}'s ${plan.garmentType} measures was recorded meanwhile (revision ${latest?.revision ?? '?'}): read it, then record yours.`)

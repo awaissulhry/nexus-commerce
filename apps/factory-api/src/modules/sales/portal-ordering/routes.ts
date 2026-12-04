@@ -25,6 +25,7 @@ import {
   changeRequestContract,
   createRequestContract,
   discardContract,
+  officeDiscardContract, // owr-s2-ov1a
   getRequestContract,
   listRequestsContract,
   officeGetContract,
@@ -167,6 +168,8 @@ export default defineRoutes('portal-ordering', manifest, async (app) => {
   app.get('/sales/order-requests/:requestId/draft', { schema: officeDraftContract }, async (request) => officeDraftView(app, ordersReader(request), request.params.requestId)) // owb- po2.4
   app.patch('/sales/order-requests/:requestId', { schema: changeRequestContract }, async (request) => officeChangeHeader(app, request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
   app.delete('/sales/order-requests/:requestId', { schema: discardContract }, async (request) => officeDiscard(processFiles, app, request, request.params.requestId, request.query.version, idempotencyKeyFrom(request)))
+  // owr-s2-ov1a (BLOCKS A4): the same delete with a body — a draft the customer started passes with a reason (override/CUSTOMER_DRAFT).
+  app.post('/sales/order-requests/:requestId/discard', { schema: officeDiscardContract }, async (request) => officeDiscard(processFiles, app, request, request.params.requestId, request.body.version, idempotencyKeyFrom(request), request.body.override ?? null))
   app.post('/sales/order-requests/:requestId/custom-lines', { schema: addCustomLineContract }, async (request) => officeAddCustomLine(app, request, request.params.requestId, request.body, idempotencyKeyFrom(request)))
   app.put('/sales/order-requests/:requestId/custom-lines/:lineId', { schema: changeCustomLineContract }, async (request) => officeChangeCustomLine(app, request, request.params.requestId, request.params.lineId, request.body, idempotencyKeyFrom(request)))
   app.put('/sales/order-requests/:requestId/lines/:lineId', { schema: changeLineContract }, async (request) => officeChangeLine(app, request, request.params.requestId, request.params.lineId, request.body, idempotencyKeyFrom(request)))

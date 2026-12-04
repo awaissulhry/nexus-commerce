@@ -375,7 +375,8 @@
     "aboveList": "{pct} sopra il listino",
     "useList": "Usa il listino",
     "useListOf": "Usa il prezzo di listino per {colour}",
-    "backToList": "{colour} è tornato al prezzo di listino."
+    "backToList": "{colour} è tornato al prezzo di listino.",
+    "anyway": "Aggiungilo al modello e continua"
   },
   "summary": {
     "label": "L'affare in sintesi",
@@ -702,7 +703,8 @@
       "deposit": "Vedere l'acconto richiesto e come pagarlo con bonifico.",
       "consumer": "Vedere prima il totale IVA inclusa e la dichiarazione di nessun recesso quando si applica."
     },
-    "refused": "Non inviato: una verifica non è più passata. Le verifiche sono state rilette."
+    "refused": "Non inviato: una verifica non è più passata. Le verifiche sono state rilette.",
+    "anyway": "Invia comunque"
   },
   "list": {
     "intro": "Preventivi per modello, colore e taglia, con prezzo, margine, approvazione e la risposta del cliente.",

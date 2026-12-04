@@ -650,7 +650,7 @@ interface DraftPlan {
 async function draftPlanOf(db: Reader, context: ReturnType<typeof officeContextOf>, body: CreateInput, lines: ReadonlyMap<string, LineRow>, lineIds: readonly string[], sample?: SampleWorkOrder, right: DraftRight = 'WORK_ORDER'): Promise<DraftPlan> {
   const first = lines.get(lineIds[0]!)!
   // B-W2b-368 (XF1:01): a unit alone, its revision on its one cell; made-to-measure on for its template (GATE-MTM).
-  const unit = unitOfRequest(lines, lineIds, sample !== undefined)
+  const unit = unitOfRequest(lines, lineIds, sample !== undefined, right === 'PRINT') // owr-ov-bmig (B4): the print, a unit with no profile too
   // owr-print-override (the Owner, 2026-12-04: "I should be able to print anyway"): the print makes the unit's draft all the same —
   // its release check lists the same words as the MEASUREMENTS warning the print goes on past with a reason (./mtm-cells).
   if (unit && right !== 'PRINT') await assertUnitStarted(db, unit)
@@ -942,7 +942,8 @@ export interface CellsInput {
 export async function setCells(caller: CommandCaller, workOrderId: string, body: CellsInput, idempotencyKey?: string): Promise<{ workOrder: WorkOrderView }> {
   const context = officeContextOf(caller)
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_MANAGE)
-  if (workOrder.status !== 'DRAFT') throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; its cells are frozen (a change is a new work order).`)
+  // owr-ov-bmig (BLOCKS B41, a bug): a held DRAFT's cells change too (the hold stays).
+  if (workOrder.status !== 'DRAFT' && !(workOrder.status === 'ON_HOLD' && workOrder.heldFromStatus === 'DRAFT')) throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; its cells are frozen (a change is a new work order).`)
   // B-W2a-12: a repair's one garment comes from its repair order.
   if (workOrder.kind === 'REPAIR') throw new InvalidStateError(`Work order ${workOrder.number} repairs one garment of its repair order: its cell does not change (a different garment is a new repair work order).`)
   // B-W2b-284: a sample work order made without an order line makes its round's own cells; they are not set from order lines.
@@ -966,7 +967,8 @@ export async function setCells(caller: CommandCaller, workOrderId: string, body:
 export async function setCellsInCommand(tools: CommandTools, context: ReturnType<typeof officeContextOf>, workOrderId: string, requested: CellsInput['cells'], right: DraftRight = 'WORK_ORDER'): Promise<{ workOrder: WorkOrderView }> {
   const workOrder = await readWorkOrder(tools.tx, workOrderId)
   if (!workOrder) throw new NotFoundError('Work order not found.')
-  if (workOrder.status !== 'DRAFT') throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; its cells are frozen (a change is a new work order).`)
+  // owr-ov-bmig (BLOCKS B41, a bug): a held DRAFT's cells change too (the hold stays).
+  if (workOrder.status !== 'DRAFT' && !(workOrder.status === 'ON_HOLD' && workOrder.heldFromStatus === 'DRAFT')) throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; its cells are frozen (a change is a new work order).`)
   if (workOrder.kind === 'REPAIR') throw new InvalidStateError(`Work order ${workOrder.number} repairs one garment of its repair order: its cell does not change (a different garment is a new repair work order).`)
   if (workOrder.kind === 'SAMPLE' && (await tools.tx.workOrderSize.count({ where: { workOrderId: workOrder.id, salesOrderLineId: null } })) > 0) {
     throw new InvalidStateError(`Work order ${workOrder.number} makes the samples of its sample round for no order line: its cells are the round's. Change the round's cells, cancel this work order and make a new one from the round.`)
@@ -1037,7 +1039,8 @@ export async function setCellsInCommand(tools: CommandTools, context: ReturnType
 async function lockedDraft(tx: CommandTx, workOrderId: string, doing: string): Promise<Header> {
   const row = await readWorkOrder(tx, workOrderId)
   if (!row) throw new InvalidStateError('The work order is gone.')
-  if (row.status !== 'DRAFT') throw new InvalidStateError(`Work order ${row.number} is ${row.status}; ${doing} only while it is a DRAFT.`)
+  // owr-ov-bmig (BLOCKS B41, a bug): a DRAFT held (by a customer's pause, a quality hold…) keeps its cells changeable; the hold stays.
+  if (row.status !== 'DRAFT' && !(row.status === 'ON_HOLD' && row.heldFromStatus === 'DRAFT')) throw new InvalidStateError(`Work order ${row.number} is ${row.status}; ${doing} only while it is a DRAFT.`)
   return row
 }
 

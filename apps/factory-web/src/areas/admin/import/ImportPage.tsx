@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
+import { overrideWarningsOf } from '../../../lib/window-shell/override'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
@@ -12,7 +13,7 @@ import { failed, loaded, loading, problemKey, type Loaded } from '../shared/mode
 import { runBulk } from '../shared/bulk'
 import { bulkNotice, type BulkNotice } from '../kit/bulk-model'
 import { applyImport, cancelImport, getImport, listImporters, listImportRows, listImports, uploadSheet, type ImportJob, type Importer, type ImportRow, type NumberFormat } from './api'
-import { applicable, blankDraft, emptyWizard, isMoving, phaseOf, POLL_MS, RECENT_LIMIT, type ImportRights, type UploadDraft, type WizardModel } from './model'
+import { anywayWarnings, applicable, blankDraft, emptyWizard, isMoving, phaseOf, POLL_MS, RECENT_LIMIT, warnedCount, type ImportRights, type UploadDraft, type WizardModel } from './model'
 import { ImportView } from './view/ImportView'
 import { markFirstLoadDone, readFirstLoad, type FirstLoad } from './guided/api'
 import { firstLoadLoading, reasonProblem, stepNumber, type FirstLoadModel } from './guided/model'
@@ -22,11 +23,11 @@ import { ImportDuplicates, PossibleDuplicates } from './duplicates/use-duplicate
 const NONE: Loaded<ImportRow> = { items: [], problem: null }
 
 /** The rows a job's step shows: refused and planned changes for a review, skipped ones for a result. */
-async function rowsFor(api: ReturnType<typeof useOfficeApi>, job: ImportJob): Promise<Pick<WizardModel, 'refused' | 'changes' | 'skipped'>> {
+async function rowsFor(api: ReturnType<typeof useOfficeApi>, job: ImportJob): Promise<Pick<WizardModel, 'refused' | 'changes' | 'skipped' | 'warned'>> {
   const phase = phaseOf(job)
   const read = (work: () => Promise<ImportRow[]>): Promise<Loaded<ImportRow>> => work().then(loaded, (error: unknown) => failed<ImportRow>(problemKey(error)))
   if (phase === 'planned' || phase === 'applyFailed') {
-    const [refused, changes] = await Promise.all([
+    const [refused, changes, warned] = await Promise.all([
       job.errorCount > 0 ? read(() => listImportRows(api, job.id, { action: 'ERROR', limit: 50 }).then((answer) => answer.rows)) : Promise.resolve(NONE),
       applicable(job) > 0
         ? read(async () => {
@@ -37,8 +38,10 @@ async function rowsFor(api: ReturnType<typeof useOfficeApi>, job: ImportJob): Pr
             return [...created, ...updated].sort((a, b) => a.rowNumber - b.rowNumber).slice(0, 50)
           })
         : Promise.resolve(NONE),
+      // owr-b-67 (A7): the rows "Import anyway…" would add, with their warnings
+      warnedCount(job) > 0 ? read(() => listImportRows(api, job.id, { warned: 'true', limit: 100 }).then((answer) => answer.rows)) : Promise.resolve(NONE),
     ])
-    return { refused, changes, skipped: NONE }
+    return { refused, changes, skipped: NONE, warned }
   }
   if (phase === 'applied' && job.skippedCount > 0) return { refused: NONE, changes: NONE, skipped: await read(() => listImportRows(api, job.id, { outcome: 'SKIPPED', limit: 50 }).then((answer) => answer.rows)) }
   return { refused: NONE, changes: NONE, skipped: NONE }
@@ -283,6 +286,24 @@ export function ImportPage() {
             .catch(async (error: unknown) => {
               const fresh = await getImport(api, job.id).catch(() => null)
               setWizard((current) => (current ? { ...current, ...(fresh ? { job: fresh } : {}), busy: false, problem: problemKey(error) } : current))
+            })
+        },
+        // owr-b-67 (BLOCKS.md A7): "Import anyway…" — the warnings of the rows read; the apply sent with the override
+        onAnywayAsk: (show) => patch({ anyway: show ? anywayWarnings(wizard?.warned?.items ?? []) : null, problem: null }),
+        onApplyAnyway: (override) => {
+          const job = wizard?.job
+          if (!job) return
+          patch({ busy: true, problem: null })
+          applyImport(api, job.id, job.version, override)
+            .then((next) => {
+              setWizard((current) => (current ? { ...current, job: next, busy: false, anyway: null } : current))
+              void loadJobs()
+            })
+            .catch(async (error: unknown) => {
+              // a warning the window did not list (a row beyond those read): the window stays open with the API's list
+              const more = overrideWarningsOf(error)
+              const fresh = await getImport(api, job.id).catch(() => null)
+              setWizard((current) => (current ? { ...current, ...(fresh ? { job: fresh } : {}), busy: false, ...(more ? { anyway: more } : { anyway: null, problem: problemKey(error) }) } : current))
             })
         },
         onCancelAsk: (show) => patch({ confirmCancel: show }),

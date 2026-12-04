@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { PackageCheck } from 'lucide-react'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { formatNumber } from '../../../lib/i18n/format'
 import { useT } from '../../../lib/i18n/provider'
@@ -11,8 +13,11 @@ import { useFloorKeys } from '../../keys'
 import { readScan } from '../../scan/scan-model'
 import { AsOfMemory, codeKey } from '../shared/as-of'
 import type { TaskProblem } from '../shared/task-api'
+// owr-ov-ffloor (BLOCKS F22, F26–F30): the floor's "Do it anyway…" sheet (owr-b-64).
+import { FloorDoItAnyway } from '../shared/view/FloorDoItAnyway'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
 import { fetchLabelPrinters, fetchPickList, fetchPickWorkOrders, fetchReturnPlaces, issueStock, printRemnantTag, readTagJob, retryTagJob, returnUnused, undoLastIssue, type ReturnPlace, type TagJob } from './api'
-import { num, padBounds, quantityText, stockOfScan, undoStock, withLine, type PickList, type PickWorkOrderRow } from './model'
+import { issueWarningsInWords, num, padBounds, quantityText, stockOfScan, undoStock, withLine, type PickList, type PickWorkOrderRow } from './model'
 import { comesBackAs, remnantLabel, returnBody, returnBounds, returnOfScan, returnRows, tagPrinterOf, type ReturnRow } from './returns'
 import { PickView, unitWord, type PickAction, type PickLast, type PickPad } from './view/PickView'
 import type { PickReturnModel, ReturnTag } from './view/ReturnStep'
@@ -23,6 +28,10 @@ import { kitOf, type KitLast } from './kit/model'
 import { fetchWalk, keptWalk, pickOrKeep, substituteOrKeep } from './picklist/api'
 import { takeHandedWorkOrder } from './picklist/handoff'
 import { HELD_CODE, stopBody, stopBounds, stopHeld, stopKey, stopOfScan, takesWhole, type Walk, type WalkStop } from './picklist/model'
+
+/** owr-ov-ffloor on owr-s5-pr2's one shape: the override kit's warnings sit on a refused or a conflict problem alike. */
+const passableOf = (problem: TaskProblem): readonly OverrideWarning[] | undefined =>
+  problem.kind === 'refused' || problem.kind === 'conflict' ? problem.warnings : undefined
 
 /**
  * The live SCR-093 (`/floor/pick`): for which work order (its traveller scanned here or on Home, or a row of the site's
@@ -81,6 +90,9 @@ export function FloorPick() {
   const [last, setLast] = useState<PickLast | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<{ problem: TaskProblem; code: string | null } | null>(null)
+  // owr-ov-ffloor (BLOCKS F22, F26–F30): an issue that stopped on what its person may pass with a reason — the floor's sheet, the
+  // same issue sent again with the reason (a new key: a new try).
+  const [ask, setAsk] = useState<{ list: PickList; body: { code: string; quantity?: string; fromLocationId?: string }; warnings: readonly OverrideWarning[] } | null>(null)
   const [ret, setRet] = useState<ReturnState | null>(null)
   // B-W2b-310: the walk of the work order on screen, the stops this tablet took that it has not read back, Kit staging.
   const [walk, setWalk] = useState<Walk | null>(null)
@@ -228,6 +240,12 @@ export function FloorPick() {
           if (row) return openList(row.id, row.number)
           return fail({ kind: 'refused', code: 'NOT_STOCK', message: t('notStock.message'), fix: t('notStock.fix') }, code)
         }
+        // owr-ov-ffloor: what the person may pass with a reason opens the floor's sheet.
+        const passable = passableOf(answer.problem)
+        if (passable) {
+          feedback('warning')
+          return setAsk({ list: current, body: { code, ...(quantity ? { quantity: quantityText(quantity.value, quantity.decimals) } : {}) }, warnings: passable })
+        }
         return fail(answer.problem, code)
       }
       const { issue: done, line } = answer.value
@@ -239,6 +257,25 @@ export function FloorPick() {
       await refresh(current.workOrder.id)
     },
     [api, fail, feedback, openList, refresh, t],
+  )
+
+  /** owr-ov-ffloor: the issue the sheet passed, sent again with the reason and the warnings' codes (online only, a new key). */
+  const issueAnyway = useCallback(
+    async (asked: NonNullable<typeof ask>, override: OverrideInput) => {
+      setBusy(asked.body.code)
+      const answer = await issueStock(api, asked.list.workOrder.id, { ...asked.body, override }, newIdempotencyKey())
+      setBusy(null)
+      setAsk(null)
+      if (!answer.ok) return fail(answer.problem, asked.body.code)
+      const { issue: done, line } = answer.value
+      const target = asked.list.lines.find((entry) => entry.itemId === done.itemId && entry.itemColourId === done.itemColourId)
+      feedback('success')
+      setPad(null)
+      setLast({ kind: 'issued', code: asked.body.code, quantity: num(done.baseQuantity), uom: target?.baseUom ?? '', workOrder: asked.list.workOrder.number })
+      if (target) setList(withLine(asked.list, target.key, line))
+      await refresh(asked.list.workOrder.id)
+    },
+    [api, fail, feedback, refresh],
   )
 
   /** B-W2b-310: a stop of the walk taken by its scan: online first, else kept on this tablet (it may queue). */
@@ -256,7 +293,16 @@ export function FloorPick() {
         setTaken((before) => new Set([...before, stopKey(stop)]))
         return setLast({ ...base, quantity: body.quantity ?? null, ticks: 'saved', clientEventId: outcome.kept.clientEventId })
       }
-      if (!outcome.answer.ok) return fail(outcome.answer.problem, body.code)
+      if (!outcome.answer.ok) {
+        // owr-ov-ffloor: the work order's own stop that stopped on what the person may pass (an approved substitute's never asks).
+        const problem = outcome.answer.problem
+        const passable = substitute ? undefined : passableOf(problem)
+        if (passable) {
+          feedback('warning')
+          return setAsk({ list: current, body, warnings: passable })
+        }
+        return fail(problem, body.code)
+      }
       feedback('success')
       setPad(null)
       setLast({ ...base, quantity: outcome.answer.value.quantity, ticks: 'recorded', clientEventId: null })
@@ -609,7 +655,10 @@ export function FloorPick() {
   const tagReady = ret?.done?.tag?.kind === 'printer' && ret.done.tag.printer.kind !== 'none'
 
   useFloorKeys({
-    enter: problem
+    // owr-ov-ffloor: the sheet takes the keys while it is open (its own buttons; Escape closes it).
+    enter: ask
+      ? null
+      : problem
       ? () => onAction({ type: 'dismiss' })
       : /* B-W2b-310 */ stage === 'kit'
         ? () => void checkKit()
@@ -624,7 +673,9 @@ export function FloorPick() {
           : stage === 'list'
             ? done
             : null,
-    escape: problem
+    escape: ask
+      ? () => setAsk(null)
+      : problem
       ? () => onAction({ type: 'dismiss' })
       : /* B-W2b-310 */ stage === 'kit'
         ? () => onAction({ type: 'kitBack' })
@@ -642,28 +693,37 @@ export function FloorPick() {
   if (!me) return null
   const shownLast: PickLast | null = last?.kind === 'picked' && keptTicks && last.ticks !== 'recorded' ? { ...last, ticks: keptTicks } : last
   return (
-    <PickView
-      model={{
-        frame,
-        online,
-        held: me.notice.blocksScans,
-        stage: may ? stage : 'noPermission',
-        workOrders,
-        asOf,
-        notOnTablet,
-        list,
-        pad,
-        last: shownLast,
-        busy,
-        problem,
-        ret: returnModel,
-        // B-W2b-310
-        walk: walk && list && walk.workOrder.id === list.workOrder.id ? { walk, taken } : null,
-        kit: stage === 'kit' && walk && list ? { kit: kitOf(walk, list), busy: kitBusy, last: kitLast, asOf: walkAsOf } : null,
-      }}
-      onFrame={onFrame}
-      onAction={onAction}
-      camera={zxingCamera}
-    />
+    <>
+      <PickView
+        model={{
+          frame,
+          online,
+          held: me.notice.blocksScans,
+          stage: may ? stage : 'noPermission',
+          workOrders,
+          asOf,
+          notOnTablet,
+          list,
+          pad,
+          last: shownLast,
+          busy,
+          problem,
+          ret: returnModel,
+          // B-W2b-310
+          walk: walk && list && walk.workOrder.id === list.workOrder.id ? { walk, taken } : null,
+          kit: stage === 'kit' && walk && list ? { kit: kitOf(walk, list), busy: kitBusy, last: kitLast, asOf: walkAsOf } : null,
+        }}
+        onFrame={onFrame}
+        onAction={onAction}
+        camera={zxingCamera}
+      />
+      {/* owr-ov-ffloor (BLOCKS F22, F26–F30): the floor's "Do it anyway…" — a reason tile, then Issue. */}
+      <FloorDoItAnyway
+        open={ask !== null}
+        onClose={() => setAsk(null)}
+        warnings={ask ? issueWarningsInWords(ask.warnings, t) : []}
+        act={{ words: t('action.issueNothing'), icon: <PackageCheck />, busy: busy !== null, run: (override) => void (ask && issueAnyway(ask, override)) }}
+      />
+    </>
   )
 }

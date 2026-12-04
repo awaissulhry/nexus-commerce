@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 // TH-6 part B (B-TH-257 follow-up): the request's own state on "Made from" (the factory-domain list the API checks against).
 import { INQUIRY_STATUSES } from '@nexus/factory-domain/sales/inquiries/rules'
@@ -336,7 +337,8 @@ export type VersionsAnswer = z.infer<typeof versionsSchema>
 
 export const sendCheckSchema = z.object({
   ready: z.boolean(),
-  checks: z.array(z.object({ code: z.string(), severity: z.enum(['BLOCKS', 'WARNING']), path: z.string(), message: z.string(), lineId: z.string().nullable(), size: z.string().nullable() })),
+  // owr-s4-ov4a (BLOCKS A21, A41): `overridable` — a line rule's stop this person passes with a reason (the send asks why).
+  checks: z.array(z.object({ code: z.string(), severity: z.enum(['BLOCKS', 'WARNING']), path: z.string(), message: z.string(), lineId: z.string().nullable(), size: z.string().nullable(), overridable: z.boolean().optional() })),
   recipient: z.object({ contactId: z.string().nullable(), name: z.string(), email: z.string().nullable() }).nullable(),
   documentNumber: z.string(),
   language: z.enum(['it', 'en']),
@@ -536,11 +538,12 @@ export interface SizeEntry {
 }
 
 // F-CP-146 (money wall D1-c, review A8): a line write of a person without the price grain carries no price key (quoteLineBody).
-export function addLine(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, line: { styleId: string; colourwayId: string; sizes: SizeEntry[]; unitPrice?: string | null }, grains: Pick<Grains, 'price'>): Promise<QuoteDetail> {
+// owr-s4-ov4b (BLOCKS A20): `override` — "Add this size / colour to the style and go on" with a reason, after the API's 409.
+export function addLine(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, line: { styleId: string; colourwayId: string; sizes: SizeEntry[]; unitPrice?: string | null; override?: OverrideInput }, grains: Pick<Grains, 'price'>): Promise<QuoteDetail> {
   return write(api, `${quotePath(quote.id)}/lines`, { version: quote.version, kind: 'SIZE_GRID', ...quoteLineBody(line, grains) })
 }
 
-export async function editLine(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, lineId: string, patch: { sizes?: SizeEntry[]; unitPrice?: string | null; description?: string | null; note?: string | null }, grains: Pick<Grains, 'price'>): Promise<QuoteDetail> {
+export async function editLine(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, lineId: string, patch: { sizes?: SizeEntry[]; unitPrice?: string | null; description?: string | null; note?: string | null; override?: OverrideInput }, grains: Pick<Grains, 'price'>): Promise<QuoteDetail> {
   return (await api.request('PATCH', `${quotePath(quote.id)}/lines/${enc(lineId)}`, { body: { version: quote.version, ...quoteLineBody(patch, grains) }, schema: oneQuote, idempotencyKey: newIdempotencyKey() })).quote
 }
 
@@ -563,10 +566,10 @@ export async function rejectQuote(api: ApiClient, quote: { id: string; version: 
   return (await api.post(`${quotePath(quote.id)}/approval/reject`, { body: { version: quote.version, reason: reason.trim() }, schema: decisionSchema, idempotencyKey: newIdempotencyKey() })).quote
 }
 
-export function sendQuote(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, body: { cc: string[]; subject: string | null; message: string | null; sendOutside?: boolean }): Promise<SendAnswer> {
+export function sendQuote(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, body: { cc: string[]; subject: string | null; message: string | null; sendOutside?: boolean; override?: OverrideInput }): Promise<SendAnswer> {
   return api.post(`${quotePath(quote.id)}/send`, {
-    // B-TH-202: the recorded "Send outside this customer" tick, only when ticked.
-    body: { version: quote.version, ...(body.cc.length > 0 ? { cc: body.cc } : {}), subject: body.subject?.trim() || null, message: body.message?.trim() || null, ...(body.sendOutside ? { sendOutside: true } : {}) },
+    // B-TH-202: the recorded "Send outside this customer" tick, only when ticked. owr-s4-ov4a (A21, A41): the reason, after the 409.
+    body: { version: quote.version, ...(body.cc.length > 0 ? { cc: body.cc } : {}), subject: body.subject?.trim() || null, message: body.message?.trim() || null, ...(body.sendOutside ? { sendOutside: true } : {}), ...(body.override ? { override: body.override } : {}) },
     schema: sendSchema,
     idempotencyKey: newIdempotencyKey(),
   })

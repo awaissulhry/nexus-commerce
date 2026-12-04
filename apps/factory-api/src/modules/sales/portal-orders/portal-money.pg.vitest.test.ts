@@ -197,6 +197,24 @@ describe('at the factory’s warehouse (owb- po2.6) and the order’s subject', 
     expect((await call(browsers.other, 'GET', `/portal/sales-orders/${orders[0]}/shipments`)).status).toBe(404)
   })
 
+  // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:520 "Send us the shipping label"): the order read counts the shipments that wait for the label —
+  // arrived at our warehouse, not sent on, no label (the sheet's ONE rule). Made-up facts past the API: a warehouse site of the order's
+  // company and the leg of one shipment that left (its arrival with when and who, the leg's own rule).
+  it('owr-s1-p3: the order read says how many of its shipments at our warehouse wait for your label (labelWaits)', async () => {
+    const shipment = await admin<{ id: string; companyId: string; siteId: string; orderId: string }>(`SELECT s.id, s."companyId", s."siteId", s."salesOrderId" AS "orderId" FROM "Shipment" s WHERE s."tenantId" = $1 AND s."partyId" = $2 AND s.status = 'SHIPPED' AND NOT EXISTS (SELECT 1 FROM "ShipmentWarehouseLeg" l WHERE l."shipmentId" = s.id) ORDER BY s.number LIMIT 1`, [T, P1])
+    expect(shipment[0], 'a shipment of P1 that left').toBeDefined()
+    const one = shipment[0]!
+    expect((await ok(browsers.buyer, 'GET', `/portal/sales-orders/${one.orderId}`)).order.labelWaits).toBe(0)
+    const site = newId()
+    await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind, address) VALUES ($1, $2, $3, 'S1P3-WH', 'Made-up warehouse', 'WAREHOUSE', jsonb_build_object('line1', 'Via Finta 1', 'postalCode', '00000', 'city', 'Madeupton', 'country', 'IT'))`, [site, T, one.companyId])
+    const by = newId()
+    // The leg's own rules: a new leg has not arrived; its arrival comes once, with when and who.
+    await admin(`INSERT INTO "ShipmentWarehouseLeg" (id, "tenantId", "companyId", "siteId", "partyId", "shipmentId", "warehouseSiteId", "createdById") VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, [newId(), T, one.companyId, one.siteId, P1, one.id, site, by])
+    expect((await ok(browsers.buyer, 'GET', `/portal/sales-orders/${one.orderId}`)).order.labelWaits).toBe(0) // on its way: nothing to send yet
+    await admin(`UPDATE "ShipmentWarehouseLeg" SET "arrivedAt" = now(), "arrivedById" = $2 WHERE "shipmentId" = $1`, [one.id, by])
+    expect((await ok(browsers.buyer, 'GET', `/portal/sales-orders/${one.orderId}`)).order.labelWaits).toBe(1)
+  })
+
   it('the order record says the subject of the request it came from; none: null', async () => {
     const record = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${orders[0]}`)
     expect(record.order).toHaveProperty('subject')

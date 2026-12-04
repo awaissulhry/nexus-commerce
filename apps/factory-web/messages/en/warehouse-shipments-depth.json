@@ -864,7 +864,12 @@
     "refusal": {
       "KEPT": "That part is kept already: it never changes.",
       "NOT_DELIVERED": "The shipment is not delivered."
-    }
+    },
+    "replace": "Replace…",
+    "replaceTitle": "Replace the proof of {number}",
+    "replaceGo": "Replace the proof",
+    "replaceNote": "Type only what changes. The old part stays in the history, with your reason.",
+    "reasonNote": "Each part is kept; a part already set changes only with a reason."
   },
   "problems": {
     "title": "Tracking problems",

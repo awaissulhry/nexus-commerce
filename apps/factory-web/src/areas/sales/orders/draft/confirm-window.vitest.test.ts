@@ -33,8 +33,9 @@ describe('owb-of5 step 4: the promised day', () => {
   })
   it('the send carries the promised day and waits while it is refused (the hook), and the window shows the field', () => {
     const hook = read('./use-confirm-order.ts')
-    expect(hook).toContain('promiseDate: now.promise.trim()')
-    expect(hook).toContain('if (productHeldOf(rows, now.entries) || promiseProblemOf(now.promise, today) || confirmHeldOf(rows, now.entries)) return')
+    // Pins moved (owr-s2-ov2a, BLOCKS A14): "No date yet" sends no day, and lifts the empty day's stop (a past day still stops).
+    expect(hook).toContain('promiseDate: now.noDate ? null : now.promise.trim()')
+    expect(hook).toContain('if (productHeldOf(rows, now.entries) || promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(rows, now.entries)) return')
     expect(read('./view/ConfirmOrderWindowView.tsx')).toContain("<Field label={f('cf.promised')} error={promise ? f(promise) : undefined}")
   })
 })

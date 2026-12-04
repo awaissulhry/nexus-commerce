@@ -8,6 +8,9 @@ import { lineShapeProblems } from './rules'
 import { brandAmountOf } from '../brand-prices/match'
 // od-s s.4: a row's open choices travel to the order line as words.
 import { withChoicesWords, type DraftChoice } from './choices'
+// owr-s2-ov2a (BLOCKS A8, A9, A12): the office Confirm's checks a person passes with a reason (the override kit).
+import type { CheckResult } from '../../core/overrides'
+import type { ProblemCode } from './rules'
 
 /**
  * The office's side of a portal order request (B-W2b-190, SAL-074 "portal orders arrive as requests"; design
@@ -225,7 +228,19 @@ function sizesOfPeople(sizes: readonly (string | null)[]): SizeRowLike[] {
  * as an order) or the lines to make, in the request's order, each naming its request line (the map), with what to check (pieces
  * asked and made differ). `prices`: the office's typed unit prices of catalogue lines (`body.lines`).
  */
-export function acceptPlanOf(input: { readonly number: string | null; readonly as: AcceptAs; readonly lines: readonly AcceptLineFacts[]; readonly map: readonly AcceptMapEntry[]; readonly prices: readonly { readonly lineId: string; readonly unitPrice?: string | undefined }[] }): AcceptPlan {
+export function acceptPlanOf(input: {
+  readonly number: string | null
+  readonly as: AcceptAs
+  readonly lines: readonly AcceptLineFacts[]
+  readonly map: readonly AcceptMapEntry[]
+  readonly prices: readonly { readonly lineId: string; readonly unitPrice?: string | undefined }[]
+  /**
+   * owr-s2-ov2a (BLOCKS A12): true — a made-to-measure row becomes an order line anyway (its MTM_AS_ORDER passed with a reason, or
+   * asked in the office Confirm's ONE 409): by its people's base sizes as any row (or its map); the people and their measures stay on
+   * the request. Else it holds an ORDER as before.
+   */
+  readonly madeToMeasureOrder?: boolean | undefined
+}): AcceptPlan {
   const issues: Issue[] = []
   const byId = new Map(input.lines.map((line) => [line.id, line]))
   const isCustom = (line: AcceptLineFacts): boolean => line.kind !== 'CATALOGUE'
@@ -256,9 +271,10 @@ export function acceptPlanOf(input: { readonly number: string | null; readonly a
   if (issues.length > 0) return { kind: 'INVALID', words: issues[0]!.message, issues }
 
   const ordered = [...input.lines].sort((a, b) => a.seq - b.seq)
-  // A made-to-measure line is a quote first (mapping it does not change that); then every custom line needs its map.
+  // A made-to-measure line is a quote first (mapping it does not change that) — owr-s2-ov2a (A12): unless made an order anyway; then
+  // every custom line needs its map.
   const madeToMeasure = ordered.filter((line) => line.kind === 'MADE_TO_MEASURE').map((line) => line.seq)
-  if (input.as === 'ORDER' && madeToMeasure.length > 0) {
+  if (input.as === 'ORDER' && madeToMeasure.length > 0 && input.madeToMeasureOrder !== true) {
     const words = ACCEPT_WORDS.madeToMeasureOrder(madeToMeasure)
     return { kind: 'HELD', words, issues: madeToMeasure.map((seq) => ({ path: `request/lines/${seq}`, message: words })) }
   }
@@ -347,6 +363,77 @@ export function lineMapOf(plan: readonly Pick<PlannedLine, 'requestLineId' | 're
   return [...out.values()]
 }
 // ---- end B-CP-077
+
+// ---- owr-s2-ov2a (design/finish-audit-2026-12-03 BLOCKS A8, A9, A12; the override kit; lead d3 2026-12-04) ------------------------
+/**
+ * The office Confirm of a draft (send + accept in one command) passes the customer's Send checks and a made-to-measure row as an
+ * ORDER with a reason (orders.manage: the Confirm's own right). One check per code, its lines named; the Confirm asks each of them —
+ * with the order's own stops (S4's A20 / A21) — in ONE 409 before anything is written (apps/factory-api portal-ordering/office.ts):
+ *
+ *   SHIP_TO_ARCHIVED, STYLE_NOT_SOLD, SIZES_NOT_TOTAL,       warnings (A8)
+ *   MTM_CLOSED, GARMENT_TYPE_GONE
+ *   TOO_MANY_LINES                                           a hard stop (`check/…`): a request's own limit
+ *   DATE_PAST                                                no check: the Confirm clears the day that passed and says so (A9)
+ *   COLOUR_DISCONTINUED, SIZE_NOT_OFFERED, STYLE_NOT_SOLD    no code of ours: the order's own stops say them (S4's A20 —
+ *   of an archived style                                     COLOURWAY_NOT_ACTIVE, SIZE_NOT_IN_RANGE / SIZE_NOT_OFFERED, STYLE_ARCHIVED):
+ *                                                            never two codes for one problem
+ *   PRICE_CHANGED, what never holds a Send                   no check (the office prices again)
+ *   MTM_AS_ORDER                                             a made-to-measure row confirmed as an order (A12): a style line by its
+ *                                                            people's base sizes; the people and their measures stay on the request
+ */
+export const MTM_AS_ORDER = 'MTM_AS_ORDER'
+
+/** The Send checks the Confirm keeps, in the order it says them (TOO_MANY_LINES the only one never passed). */
+type ConfirmSendCode = Extract<ProblemCode, 'TOO_MANY_LINES' | 'SHIP_TO_ARCHIVED' | 'STYLE_NOT_SOLD' | 'SIZES_NOT_TOTAL' | 'MTM_CLOSED' | 'GARMENT_TYPE_GONE'>
+const CONFIRM_SEND_CODES: readonly ConfirmSendCode[] = ['TOO_MANY_LINES', 'SHIP_TO_ARCHIVED', 'STYLE_NOT_SOLD', 'SIZES_NOT_TOTAL', 'MTM_CLOSED', 'GARMENT_TYPE_GONE']
+const isConfirmSendCode = (code: ProblemCode): code is ConfirmSendCode => (CONFIRM_SEND_CODES as readonly ProblemCode[]).includes(code)
+
+const linesNamed = (seqs: readonly number[]): string => (seqs.length === 1 ? `Line ${seqs[0]}` : `Lines ${seqs.join(', ')}`)
+
+/** The Confirm's checks in the office's words (the customer's own say "you"), each naming its lines. */
+export const CONFIRM_WORDS: Readonly<Record<ConfirmSendCode | typeof MTM_AS_ORDER, (seqs: readonly number[]) => string>> = Object.freeze({
+  TOO_MANY_LINES: () => `A request holds at most ${ORDERING_LIMITS.lines} lines: take some out first.`,
+  SHIP_TO_ARCHIVED: () => 'The delivery address of the draft is no longer active.',
+  STYLE_NOT_SOLD: (seqs: readonly number[]) => `${linesNamed(seqs)}: the style is no longer in this customer's catalogue.`,
+  SIZES_NOT_TOTAL: (seqs: readonly number[]) => `${linesNamed(seqs)}: the sizes do not add up to the total asked.`,
+  MTM_CLOSED: (seqs: readonly number[]) => `${linesNamed(seqs)}: made to measure is not open for this customer yet.`,
+  GARMENT_TYPE_GONE: (seqs: readonly number[]) => `${linesNamed(seqs)}: the garment type is no longer offered made to measure.`,
+  MTM_AS_ORDER: (seqs: readonly number[]) =>
+    `${linesNamed(seqs)} ${seqs.length === 1 ? 'is' : 'are'} made to measure: as an order, ${seqs.length === 1 ? 'it becomes a line' : 'they become lines'} by the people's base sizes; the people and their measures stay on the request.`,
+})
+
+/** A9: the answer's words for a wanted day that had passed, cleared by the Confirm. */
+export const dateClearedWords = (day: string): string => `The wanted day ${day} had passed: it was cleared.`
+
+/** A Send problem of the draft as the Confirm reads it: its code, its line's place (null: the request's), its line's style archived. */
+export interface ConfirmProblem {
+  readonly code: ProblemCode
+  readonly seq: number | null
+  readonly styleArchived?: boolean | undefined
+}
+
+/** The draft's Send problems as the Confirm's checks: one per code, its lines named (see above); none when nothing is kept. */
+export function confirmSendChecks(problems: readonly ConfirmProblem[]): CheckResult[] {
+  const seqs = new Map<ConfirmSendCode, Set<number>>()
+  for (const problem of problems) {
+    const code = problem.code
+    if (!isConfirmSendCode(code) || (code === 'STYLE_NOT_SOLD' && problem.styleArchived === true)) continue
+    const lines = seqs.get(code) ?? new Set<number>()
+    if (problem.seq !== null) lines.add(problem.seq)
+    seqs.set(code, lines)
+  }
+  return CONFIRM_SEND_CODES.flatMap((code) => {
+    const lines = seqs.get(code)
+    return lines ? [{ code, words: CONFIRM_WORDS[code]([...lines].sort((a, b) => a - b)), overridable: code !== 'TOO_MANY_LINES' }] : []
+  })
+}
+
+/** A12: the made-to-measure rows of a request confirmed as an ORDER, as the Confirm's check (null: none). */
+export function mtmAsOrderCheck(lines: readonly Pick<AcceptLineFacts, 'seq' | 'kind'>[]): CheckResult | null {
+  const seqs = lines.filter((line) => line.kind === 'MADE_TO_MEASURE').map((line) => line.seq).sort((a, b) => a - b)
+  return seqs.length === 0 ? null : { code: MTM_AS_ORDER, words: CONFIRM_WORDS.MTM_AS_ORDER(seqs), overridable: true }
+}
+// ---- end owr-s2-ov2a
 
 // ---- B-CP-076 (customer page plan 11 §1.3 D3; review E3, B4): "Your price" in the draft and its carry on accept --------------
 /**

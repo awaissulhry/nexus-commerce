@@ -103,6 +103,10 @@ const SESSIONS: Record<string, SessionContext> = {
   /** Finance's standards (B-W2a-21): the shipped garment's frozen standard (B-W2a-F7). */
   costing: office(A.tenant, [grant(['costing.view', 'costing.standards.manage', 'money.cost'])]),
   plannerB: office(B.tenant, [grant(['workorders.view', 'workorders.manage'])]),
+  /** owr-ov-d (BLOCKS D22): who may ship a batch style's garments before their release (with a reason). */
+  unreleasedB: office(B.tenant, [grant([...SHIPPING, 'shipping.unreleased.override', 'files.read'])]),
+  /** owr-ov-dundo (BLOCKS D44, D47): who may undo a shipment's leaving and its delivery (the warehouse's template). */
+  undoer: office(A.tenant, [grant([...SHIPPING, 'shipping.ship.undo', 'shipping.delivery.undo', 'files.read'])]),
 }
 
 type Json = Record<string, any>
@@ -687,5 +691,196 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
     expect((await ok('warehouse', 'POST', `/shipping/shipments/${sh2()}/carrier-return`, {}, 201)).carrierReturn.state).toBe('RECEIVED')
     expect(await admin(`SELECT status::text AS status, "shipmentLineId" FROM "GarmentSerial" WHERE id = ANY($1::uuid[])`, [ids])).toEqual(ids.map(() => ({ status: 'RELEASED', shipmentLineId: null })))
     expect((await admin(`SELECT after FROM "AuditLog" WHERE action = 'shipping.carrierReturnReceived' AND "recordId" = $1`, [sh2()]))[0]!.after.serialIds).toEqual(ids)
+  })
+})
+
+describe('owr-ov-d (BLOCKS D22): a batch style ships before quality released it only with the reason (tenant B)', () => {
+  const qb = () => returnsB.money.shipping.quality
+  /** What a cell can still put on a shipment: released less reversed less on shipments (as the database's cap counts). */
+  const free = async (cellId: string): Promise<number> =>
+    (
+      await admin<{ n: number }>(
+        `SELECT ((SELECT coalesce(sum(quantity), 0) FROM "QualityRelease" WHERE "workOrderSizeId" = $1)
+               - (SELECT coalesce(sum(quantity), 0) FROM "QualityReleaseReversal" WHERE "workOrderSizeId" = $1)
+               - (SELECT coalesce(sum(l.quantity), 0) FROM "ShipmentLine" l JOIN "Shipment" s ON s.id = l."shipmentId"
+                   WHERE l."workOrderSizeId" = $1 AND s.status <> 'CANCELLED' AND NOT (s.status = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL)))::int AS n`,
+        [cellId],
+      )
+    )[0]!.n
+  const reason = 'The customer collects the batch with the rest on Friday; quality releases it before (made-up).'
+
+  it("409 in today's words; a person with shipping.unreleased.override passes it with a reason, audited, and quality is told", async () => {
+    const production = qb().production
+    const cell = production.cellIds['BLK-52']!
+    const [style] = await admin<{ tracking: string }>(`SELECT s."garmentTracking"::text AS tracking FROM "WorkOrder" w JOIN "Style" s ON s.id = w."styleId" WHERE w.id = $1`, [production.workOrderId])
+    expect(style!.tracking).toBe('BATCH')
+    const left = Math.max(0, await free(cell))
+    const body = { salesOrderId: production.salesOrderId, lines: [{ workOrderSizeId: cell, quantity: left + 2 }] }
+    const words = new RegExp(`^Only released garments ship: .* so ${left} can still ship; ${left + 2} asked\\.`)
+    // Without the right: a stop (check/), in today's words; with it and no reason: the warning (override/).
+    const stop = await refused('warehouseB', 'POST', '/shipping/shipments', body, 409)
+    expect(stop.message).toMatch(words)
+    expect(stop.issues).toEqual(expect.arrayContaining([{ path: 'check/SHIP_UNRELEASED', message: expect.stringMatching(words) }]))
+    expect((await refused('warehouseB', 'POST', '/shipping/shipments', { ...body, override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } }, 409)).issues).toEqual(
+      expect.arrayContaining([{ path: 'check/SHIP_UNRELEASED', message: expect.stringMatching(words) }]),
+    )
+    const warned = await refused('unreleasedB', 'POST', '/shipping/shipments', body, 409)
+    expect(warned.issues).toEqual(expect.arrayContaining([{ path: 'override/SHIP_UNRELEASED', message: expect.stringMatching(words) }]))
+
+    const { shipment } = await ok('unreleasedB', 'POST', '/shipping/shipments', { ...body, override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } }, 201)
+    const line = (shipment.lines as Json[]).find((entry) => entry.workOrderSizeId === cell)!
+    expect(line.quantity).toBe(left + 2)
+    const [audit] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'Shipment' AND "recordId" = $1 ORDER BY at LIMIT 1`, [shipment.id])
+    expect(audit!.reason).toBe(reason)
+    expect(audit!.after.overridden.codes).toContain('SHIP_UNRELEASED')
+    const told = await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'quality.unreleased_shipped' AND subject = $1`, [shipment.id])
+    expect(told.map((row) => row.payload)).toEqual([{ shipmentId: shipment.id, number: shipment.number, partyId: shipment.partyId, cells: [{ workOrderId: production.workOrderId, workOrderSizeId: cell, garments: 2 }] }])
+
+    // Growing the line asks the reason again.
+    const lineUrl = `/shipping/shipments/${shipment.id}/lines/${line.id}`
+    expect((await refused('unreleasedB', 'PATCH', lineUrl, { quantity: left + 3 }, 409)).issues).toEqual(expect.arrayContaining([{ path: 'override/SHIP_UNRELEASED', message: expect.stringMatching(/^Only released garments ship: /) }]))
+    const grown = (await ok('unreleasedB', 'PATCH', lineUrl, { quantity: left + 3, override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } })).shipment
+    expect((grown.lines as Json[]).find((entry) => entry.id === line.id)!.quantity).toBe(left + 3)
+    expect((await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'quality.unreleased_shipped' AND subject = $1 ORDER BY "occurredAt"`, [shipment.id])).at(-1)!.payload.cells).toEqual([{ workOrderId: production.workOrderId, workOrderSizeId: cell, garments: 1 }])
+    // Taken off, no reason asked (a write that puts no more of the cell on shipments is never capped).
+    await ok('unreleasedB', 'DELETE', lineUrl)
+    await ok('unreleasedB', 'POST', `/shipping/shipments/${shipment.id}/cancel`, { reason: 'Made-up: the test is done.' })
+  })
+
+  it("packing splits or moves a passed line with the shipment's own reason, never a second one; a shipment without one is refused", async () => {
+    const production = qb().production
+    const cell = production.cellIds['BLK-52']!
+    const left = await free(cell)
+    expect(left).toBeGreaterThanOrEqual(1)
+    // A shipment of one released garment (no reason needed) …
+    const plain = (await ok('warehouseB', 'POST', '/shipping/shipments', { salesOrderId: production.salesOrderId, lines: [{ workOrderSizeId: cell, quantity: 1 }] }, 201)).shipment
+    // … then one that takes the cell two past its releases with the reason.
+    const passed = (await ok('unreleasedB', 'POST', '/shipping/shipments', { salesOrderId: production.salesOrderId, lines: [{ workOrderSizeId: cell, quantity: left + 1 }], override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } }, 201)).shipment
+    const lineOf = (shipment: Json) => (shipment.lines as Json[]).find((entry) => entry.workOrderSizeId === cell)!
+    // Set-up only: the plain line grown to 2 in the database with the code and no audit row (a line past its releases on a
+    // shipment that carries no reason — a write of before the override kit, say).
+    await admin(`WITH pass AS (SELECT "factory_override_allow"(ARRAY['SHIP_UNRELEASED'], 'made-up set-up') AS ok) UPDATE "ShipmentLine" SET quantity = 2, version = version + 1 FROM pass WHERE id = $1`, [lineOf(plain).id])
+    expect(await free(cell)).toBe(-3)
+
+    // The packer (no override right) splits the passed line into a carton: the shipment's own reason passes it again.
+    const box = (await ok('warehouseB', 'POST', `/shipping/packing/${passed.id}/parcels`, {}, 201)).parcelId
+    await ok('warehouseB', 'PUT', `/shipping/packing/${passed.id}/lines/${lineOf(passed).id}/parcel`, { parcelId: box, quantity: 1 })
+    const [split] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE action = 'shipping.placeLine' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [lineOf(passed).id])
+    expect(split!.after.overridden).toEqual({ codes: ['SHIP_UNRELEASED'], reason })
+    expect(split!.reason).toBe(reason)
+    // The rest joins it (a merge grows the carton's line): the same reason.
+    await ok('warehouseB', 'PUT', `/shipping/packing/${passed.id}/lines/${lineOf(passed).id}/parcel`, { parcelId: box })
+
+    // The plain shipment's garments are past the cell's releases now, with no reason on it: moved whole into a carton (no more of
+    // the cell on shipments) it packs; split, it is refused in words.
+    const crate = (await ok('warehouseB', 'POST', `/shipping/packing/${plain.id}/parcels`, {}, 201)).parcelId
+    await ok('warehouseB', 'PUT', `/shipping/packing/${plain.id}/lines/${lineOf(plain).id}/parcel`, { parcelId: crate })
+    const refusal = await refused('warehouseB', 'PUT', `/shipping/packing/${plain.id}/lines/${lineOf(plain).id}/parcel`, { parcelId: null, quantity: 1 }, 409)
+    expect(refusal.message).toMatch(/^Only released garments ship: this line's garments are beyond their releases .* No reason on this shipment passed them/)
+
+    for (const shipment of [passed, plain]) await ok('warehouseB', 'POST', `/shipping/shipments/${shipment.id}/cancel`, { reason: 'Made-up: the test is done.' })
+    expect(await free(cell)).toBe(left)
+  })
+
+  it('owr-b-68 (D22): the ready list names a batch cell\'s garments before their release only for the right, and only when asked', async () => {
+    const production = qb().production
+    const cell = production.cellIds['BLK-52']!
+    const read = async (session: string, unreleased: boolean): Promise<Json | undefined> =>
+      ((await ok(session, 'GET', `/shipping/ready?salesOrderId=${production.salesOrderId}${unreleased ? '&unreleased=1' : ''}`)).orders as Json[]).flatMap((order) => order.cells as Json[]).find((entry) => entry.workOrderSizeId === cell)
+    const [facts] = await admin<{ pieces: number; net: number; shipped: number }>(
+      `SELECT c.quantity AS pieces,
+              ((SELECT coalesce(sum(quantity), 0) FROM "QualityRelease" WHERE "workOrderSizeId" = c.id)
+             - (SELECT coalesce(sum(quantity), 0) FROM "QualityReleaseReversal" WHERE "workOrderSizeId" = c.id))::int AS net,
+              (SELECT coalesce(sum(l.quantity), 0) FROM "ShipmentLine" l JOIN "Shipment" s ON s.id = l."shipmentId"
+                WHERE l."workOrderSizeId" = c.id AND s.status <> 'CANCELLED' AND NOT (s.status = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL))::int AS shipped
+         FROM "WorkOrderSize" c WHERE c.id = $1`,
+      [cell],
+    )
+    const expected = Math.max(0, facts!.pieces - Math.max(facts!.net, facts!.shipped))
+    expect(expected).toBeGreaterThan(0)
+    // the right and asked: the garments before release, beside what is released
+    const listed = await read('unreleasedB', true)
+    expect(listed).toMatchObject({ beforeRelease: expected, shippable: Math.max(0, facts!.net - facts!.shipped), serialTracked: false })
+    // asked without the right: never named (the cell only as far as released garments list it)
+    expect((await read('warehouseB', true))?.beforeRelease ?? 0).toBe(0)
+    // the right, not asked: as before
+    expect((await read('unreleasedB', false))?.beforeRelease ?? 0).toBe(0)
+    // a serial-tracked style: never, whatever the right (D12)
+    const serial = ((await ok('unreleasedB', 'GET', `/shipping/ready?salesOrderId=${qb().serialSalesOrderId}&unreleased=1`)).orders as Json[]).flatMap((order) => order.cells as Json[]).find((entry) => entry.workOrderSizeId === qb().serialCellId)
+    expect(serial?.beforeRelease ?? 0).toBe(0)
+  })
+
+  it('a serial-tracked style never: only RELEASED serials ship (D12), whatever the right and the reason', async () => {
+    const cell = qb().serialCellId
+    const left = Math.max(0, await free(cell))
+    const serial = await refused('unreleasedB', 'POST', '/shipping/shipments', { salesOrderId: qb().serialSalesOrderId, lines: [{ workOrderSizeId: cell, quantity: left + 1 }], override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } }, 409)
+    expect(serial.issues).toEqual(expect.arrayContaining([{ path: 'check/SHIP_UNRELEASED', message: expect.stringMatching(/^Only released garments ship: /) }]))
+  })
+})
+
+describe('owr-ov-dundo (BLOCKS D44, D47): undo shipped, undo delivered — with a reason (tenant A)', () => {
+  const reason = 'Marked shipped by mistake: the van left without it (made-up).'
+  const undoShipped = () => `/shipping/shipments/${S.sb}/undo-shipped`
+  const undoDelivered = () => `/shipping/shipments/${S.sb}/undo-delivered`
+  const row = async () => (await admin(`SELECT status::text, "shippedAt", "deliveredAt", "freightCharge", "freightBasis"::text AS basis, "podSignedBy", "podAt" FROM "Shipment" WHERE id = $1`, [S.sb]))[0]!
+
+  it('D44: 403 without the right, 409 override/SHIP_UNDO without the reason; then SB is packed again — its move out of finished goods reversed at its cost, the rule\'s freight cleared, audited', async () => {
+    expect((await row()).status).toBe('SHIPPED')
+    expect((await refused('warehouse', 'POST', undoShipped(), {}, 403)).code).toBe('forbidden')
+    expect((await refused('undoer', 'POST', undoShipped(), {}, 409)).issues).toEqual([{ path: 'override/SHIP_UNDO', message: expect.stringMatching(/^Take shipment .+ back to packed: .+ the DDT stays live\.$/) }])
+    expect((await refused('undoer', 'POST', undoShipped(), { override: { reason: 'no', codes: ['SHIP_UNDO'] } }, 400)).issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'body/override/reason' })]))
+    const moved = await fromStockMove(S.sb!)
+
+    const undone = await ok('undoer', 'POST', undoShipped(), { override: { reason, codes: ['SHIP_UNDO'] } })
+    expect(undone.shipment.status).toBe('PACKED')
+    expect(undone.words).toMatch(/is packed again: 1 stock move\(s\) reversed/)
+    expect(await row()).toMatchObject({ status: 'PACKED', shippedAt: null, freightCharge: null, basis: null })
+    const [reversal] = await admin(`SELECT id, reason::text, "fromLocationId", "toLocationId", "shipmentLineId", "workOrderId" FROM "StockMove" WHERE "reversalOfId" = $1`, [moved])
+    expect(reversal).toMatchObject({ reason: 'SHIPMENT', fromLocationId: null, toLocationId: scheduleA.finishedLocationId, shipmentLineId: S.sbLine, workOrderId: wo1() })
+    // The same standard cost: the cost of sales goes back with the garment.
+    expect((await valuationOf(reversal!.id))?.unitCost).toBe((await valuationOf(moved))?.unitCost)
+    const [audit] = await admin(`SELECT after, reason FROM "AuditLog" WHERE action = 'shipping.shipUndone' AND "recordId" = $1`, [S.sb])
+    expect(audit!.reason).toBe(reason)
+    expect(audit!.after).toMatchObject({ status: 'PACKED', stockMoveIds: [reversal!.id], freightCleared: true, overridden: { codes: ['SHIP_UNDO'], reason } })
+    expect((await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'shipment.status_changed' AND subject = $1 ORDER BY "occurredAt" DESC LIMIT 1`, [S.sb]))[0]!.payload).toMatchObject({ from: 'SHIPPED', to: 'PACKED' })
+    // A shipment's move is still never reversed on its own.
+    expect((await refused('reverser', 'POST', `/inventory/moves/${moved}/reverse`, { note: 'Mistake' }, 409)).message).toMatch(/^This move was reversed already|^A shipment's move out of finished goods is not reversed/)
+  })
+
+  it('D44: SB leaves again with its live DDT (moves of their own); a day later it is no longer taken back', async () => {
+    const left = await ok('warehouse', 'POST', `/shipping/shipments/${S.sb}/ship`, {})
+    expect(left.shipment.status).toBe('SHIPPED')
+    const moves = await admin<{ key: string }>(`SELECT "idempotencyKey" AS key FROM "StockMove" WHERE reason = 'SHIPMENT' AND "shipmentLineId" = $1 AND "reversalOfId" IS NULL ORDER BY "createdAt"`, [S.sbLine])
+    expect(moves.map((move) => move.key)).toEqual([`shipping.fromStock:${S.sb}:1`, expect.stringMatching(new RegExp(`^shipping\\.fromStock:${S.sb}:again1:`))])
+    await force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" - interval '2 days' WHERE id = $1`, [S.sb])
+    try {
+      expect((await refused('undoer', 'POST', undoShipped(), { override: { reason, codes: ['SHIP_UNDO'] } }, 409)).message).toMatch(/ left on \d{4}-\d{2}-\d{2}: it is taken back only on the day it left\.$/)
+    } finally {
+      await force(`UPDATE "Shipment" SET "shippedAt" = "shippedAt" + interval '2 days' WHERE id = $1`, [S.sb])
+    }
+  })
+
+  it('D44 in the database: SHIPPED back to PACKED only with SHIP_UNDO, never for a shipment made elsewhere', async () => {
+    const sql = (codes: string) => `WITH pass AS (SELECT "factory_override_allow"(ARRAY[${codes}]::text[], 'made-up database case') AS ok) UPDATE "Shipment" SET status = 'PACKED', "shippedAt" = NULL, version = version + 1 FROM pass WHERE id = $1`
+    await expect(admin(sql(`'POD_REPLACE'`), [S.sb])).rejects.toThrow(/cannot move from SHIPPED to PACKED/)
+    await expect(admin(`UPDATE "Shipment" SET status = 'PACKED', "shippedAt" = NULL WHERE id = $1`, [S.sb])).rejects.toThrow(/cannot move from SHIPPED to PACKED/)
+  })
+
+  it('D47: delivered by hand with its proof, undone with the reason — back to shipped, the proof cleared, a manual line "undone"', async () => {
+    await ok('warehouse', 'POST', `/shipping/shipments/${S.sb}/own-transport/events`, { status: 'DELIVERED', reason: 'Made-up: signed by hand.' }, 201)
+    expect((await row()).status).toBe('DELIVERED')
+    await force(`UPDATE "Shipment" SET "podSignedBy" = 'M. Rossi', "podAt" = "deliveredAt" WHERE id = $1`, [S.sb])
+    expect((await refused('warehouse', 'POST', undoDelivered(), {}, 403)).code).toBe('forbidden')
+    expect((await refused('undoer', 'POST', undoDelivered(), {}, 409)).issues).toEqual([{ path: 'override/DELIVERY_UNDO', message: expect.stringMatching(/back to shipped: it is no longer delivered, and its proof of delivery is cleared\.$/) }])
+    const undone = await ok('undoer', 'POST', undoDelivered(), { override: { reason: 'Not there yet: the driver pressed the wrong stop (made-up).', codes: ['DELIVERY_UNDO'] } })
+    expect(undone.shipment.status).toBe('SHIPPED')
+    expect(await row()).toMatchObject({ status: 'SHIPPED', deliveredAt: null, podSignedBy: null, podAt: null })
+    const lines = await admin(`SELECT status::text, source::text, description FROM "TrackingEvent" WHERE "shipmentId" = $1 AND description LIKE 'Delivery undone:%'`, [S.sb])
+    expect(lines.length).toBeGreaterThanOrEqual(1)
+    expect(lines.every((line) => line.status === 'IN_TRANSIT' && line.source === 'MANUAL')).toBe(true)
+    const [audit] = await admin(`SELECT before, after FROM "AuditLog" WHERE action = 'shipping.deliveryUndone' AND "recordId" = $1`, [S.sb])
+    expect(audit).toMatchObject({ before: { status: 'DELIVERED', pod: { signedBy: true } }, after: { status: 'SHIPPED', overridden: { codes: ['DELIVERY_UNDO'] } } })
+    // Not delivered or returned: nothing to undo.
+    expect((await refused('undoer', 'POST', undoDelivered(), { override: { reason, codes: ['DELIVERY_UNDO'] } }, 409)).message).toMatch(/is shipped: only a delivery or a return is undone\.$/)
   })
 })

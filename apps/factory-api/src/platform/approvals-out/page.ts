@@ -46,7 +46,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
     }
     // ---- end F-PR-16
   })
-  const held = answerHeld({ status, dueAt: row.dueAt, answeredAt: row.answeredAt, withdrawnAt: row.withdrawnAt }, now, locale) ?? facts.recordHeld
+  const held = answerHeld({ status, dueAt: row.dueAt, answeredAt: row.answeredAt, withdrawnAt: row.withdrawnAt }, locale) ?? facts.recordHeld
   const order = facts.content.revisedOrder
   // B-PR-30a/30b: our decision for the party, and a reversal, in the party's words (never who of us).
   const forParty = row.decidedForPartyReason
@@ -98,7 +98,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
         : null,
     },
     files: facts.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })),
-    /** What the person may answer now; `held` says why not (answered, withdrawn, past due, the record moved on). */
+    /** What the person may answer now; `held` says why not (answered, withdrawn, expired before, the record moved on; past the due day it still answers, late). */
     may: { answer: held === null, withChanges: held === null && KIND_RULES[kind].withChanges, held },
     locale,
   }

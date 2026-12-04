@@ -1,4 +1,10 @@
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError } from '@nexus/factory-domain/core/errors' // owr-s4-ov6a
+import { overrideNeededOf, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov6a
+import { PRODUCT_MTM_SWITCH } from '@nexus/factory-domain/product/mtm-rules/permissions' // owr-s4-ov6a (A32)
+import { NOT_STARTED_PASSABLE, notStartedCode } from '@nexus/factory-domain/sales/mtm/rules' // owr-s4-ov6a (A32)
+import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov6a
+import { addToStyleAnyway, targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov6a (A20 on the unit)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -58,6 +64,8 @@ export interface MtmLineInput {
   readonly listUnitPrice?: string | null | undefined
   readonly discountPct?: string | null | undefined
   readonly description?: string | null | undefined
+  /** owr-s4-ov6a (BLOCKS A32; A20 on the unit): passed with a reason — the kit's override. */
+  readonly override?: OverrideInput | undefined
   readonly note?: string | null | undefined
 }
 
@@ -72,6 +80,8 @@ export interface MtmLineChange {
   readonly listUnitPrice?: string | null | undefined
   readonly discountPct?: string | null | undefined
   readonly description?: string | null | undefined
+  /** owr-s4-ov6a (BLOCKS A32; A20 on the unit): passed with a reason — the kit's override. */
+  readonly override?: OverrideInput | undefined
   readonly note?: string | null | undefined
 }
 
@@ -89,12 +99,27 @@ async function profileFor(caller: CommandCaller, quote: QuoteRow, profileId: str
 }
 
 /** The unit's facts checked in the command: made-to-measure started, the newest revision, the base size (typed or suggested). */
-async function unitFacts(tx: CommandTx, input: { readonly styleId: string; readonly colourwayId: string; readonly profile: ProfileRow; readonly baseSize: string | null | undefined; readonly seq: number }, at: string) {
-  const style = await tx.style.findUnique({ where: { id: input.styleId }, select: { id: true, code: true, mtmAllowed: true, measurementTemplateId: true, sizes: true } })
+async function unitFacts(tx: CommandTx, input: { readonly styleId: string; readonly colourwayId: string; readonly profile: ProfileRow; readonly baseSize: string | null | undefined; readonly seq: number }, at: string, anyway?: UnitAnyway) {
+  const style = await tx.style.findUnique({ where: { id: input.styleId }, select: { id: true, code: true, companyId: true, mtmAllowed: true, measurementTemplateId: true, sizes: true } })
   if (!style) throw new NotFoundError('Style not found.')
   const template = style.measurementTemplateId ? await tx.measurementTemplate.findUnique({ where: { id: style.measurementTemplateId }, select: { code: true, rulesOn: true } }) : null
   const notStarted = notStartedProblem({ style, template, garmentType: input.profile.garmentType })
-  if (notStarted) throw new DomainError('conflict', notStarted, [{ path: `${at}/styleId`, message: notStarted }])
+  if (notStarted) {
+    // owr-s4-ov6a (BLOCKS A32; the override kit): the style's flag ("flag it in the same step") or GATE-MTM off (a warning) pass with a
+    // reason for product.mtm.switch; no template or another garment stay stops. Without the act's own override path: as before.
+    const code = notStartedCode({ style, template, garmentType: input.profile.garmentType })
+    // Flagged, the style may still meet a stop nobody passes (no template, another garment): then refused as before, nothing written.
+    const flagged = { style: { ...style, mtmAllowed: true }, template, garmentType: input.profile.garmentType }
+    const next = notStartedCode(flagged)
+    if (next && !NOT_STARTED_PASSABLE.has(next)) throw new DomainError('conflict', notStarted, [{ path: `${at}/styleId`, message: notStarted }])
+    if (!anyway || !code || !NOT_STARTED_PASSABLE.has(code)) throw new DomainError('conflict', notStarted, [{ path: `${at}/styleId`, message: notStarted }])
+    await passChecks(anyway.tools, [{ code: 'MTM_NOT_STARTED', words: notStarted, overridable: true }], anyway.override)
+    if (code === 'STYLE_NOT_MTM') {
+      // The database's QuoteLine_mtm_style asks the flag: the style is flagged made to measure in the same command, its own audit row.
+      await tx.style.update({ where: { id: style.id }, data: { mtmAllowed: true, version: { increment: 1 }, updatedAt: anyway.tools.now }, select: { id: true } })
+      anyway.tools.audit({ action: 'product.styles.flagMadeToMeasure', recordType: 'Style', recordId: style.id, companyId: style.companyId, before: { mtmAllowed: false }, after: { mtmAllowed: true } })
+    }
+  }
   const latest = (await latestOf(tx, input.profile))!
   if (latest.id !== input.profile.id) {
     const message = `Revision ${input.profile.revision} of ${input.profile.riderName}'s ${input.profile.garmentType} measures is not the newest (revision ${latest.revision} is): use the newest.`
@@ -107,6 +132,17 @@ async function unitFacts(tx: CommandTx, input: { readonly styleId: string; reado
     baseSize = answer?.check.baseSize.size ?? null
   }
   return { style, baseSize }
+}
+
+/** owr-s4-ov6a: the add / edit route's own override path (the command's tools and the person's override). */
+interface UnitAnyway {
+  readonly tools: CommandTools
+  readonly override: OverrideInput | null | undefined
+}
+
+/** owr-s4-ov6a (A32): who passes a unit's start rule — product.mtm.switch over the quote's company (403 in words). */
+function assertMayStartAnyway(caller: CommandCaller, companyId: string, override: OverrideInput | null | undefined): void {
+  if (override?.codes.includes('MTM_NOT_STARTED') && !can(actorOf(officeContextOf(caller)), PRODUCT_MTM_SWITCH, { companyId })) throw new ForbiddenError('Starting made-to-measure for this style needs the right to switch made-to-measure on.')
 }
 
 const unitAudit = (line: { seq: number; styleId: string; colourwayId: string; styleRevisionId: string | null; measurementProfileId: string; baseSize: string | null; description: string | null; note: string | null; unitPrice: string; listUnitPrice: string | null }) => ({
@@ -129,6 +165,8 @@ interface NewUnit {
   readonly note?: string | null | undefined
   /** Where it goes: after this seq (the size-grid line of an out-of-chart size); default: the end. */
   readonly after?: number | undefined
+  /** owr-s4-ov6a: the add route's override (null: none sent, the path open); undefined: another caller, refused as before. */
+  readonly override?: OverrideInput | null | undefined
   readonly at: string
   readonly audit?: Readonly<Record<string, unknown>> | undefined
 }
@@ -145,8 +183,15 @@ export async function addUnitInCommand(tools: CommandTools, current: QuoteRow, v
   const taken = new Set(lines.map((line) => line.seq))
   const free = unit.after === undefined ? undefined : [1, 2, 3, 4, 5, 6, 7, 8, 9].map((step) => unit.after! + step).find((seq) => !taken.has(seq))
   const seq = free ?? Math.max(0, ...lines.map((line) => line.seq)) + 10
+  // owr-s4-ov4b/ov6a (BLOCKS A20 on the unit): an archived style or a colourway not active — the product fixed first with a reason.
+  if (unit.override !== undefined) {
+    const wanted = { styleId: unit.styleId, colourwayId: unit.colourwayId, sizes: [] }
+    await addToStyleAnyway(tools, current.companyId, [wanted], unit.override)
+    const stops = await targetStopIssues(tx, current.companyId, wanted, null)
+    if (stops.length > 0) throw overrideNeededOf(stops)
+  }
   const target = await lineTarget(tx, current.companyId, { styleId: unit.styleId, colourwayId: unit.colourwayId, styleRevisionId: unit.styleRevisionId }, null, unit.at)
-  const facts = await unitFacts(tx, { styleId: target.style.id, colourwayId: target.colourway.id, profile: unit.profile, baseSize: unit.baseSize, seq }, unit.at)
+  const facts = await unitFacts(tx, { styleId: target.style.id, colourwayId: target.colourway.id, profile: unit.profile, baseSize: unit.baseSize, seq }, unit.at, unit.override === undefined ? undefined : { tools, override: unit.override })
   const chain = await chainForQuote(tx, current, version, party, now, [target.style.id])
   const listed = listPriceOf(chain, version.taxMode, party, target.style.id, target.colourway.id)
   const fromList = unit.listUnitPrice === undefined && listed !== null
@@ -200,8 +245,10 @@ export async function addUnitInCommand(tools: CommandTools, current: QuoteRow, v
 export async function addMadeToMeasureLine(caller: CommandCaller, quoteId: string, body: MtmLineInput, idempotencyKey?: string): Promise<{ quote: QuoteDetail }> {
   const quote = await officeQuote(caller, quoteId, QUOTES_MANAGE)
   const profile = await profileFor(caller, quote, body.measurementProfileId, 'body/measurementProfileId')
+  assertMayStartAnyway(caller, quote.companyId, body.override) // owr-s4-ov6a (A32)
   return onQuote(caller, quote, { name: 'quotes.addMtmLine', idempotencyKey, input: { quoteId, ...body }, version: body.version }, async (tools, current, version) => {
-    await addUnitInCommand(tools, current, version, { ...body, profile, at: 'body' })
+    // owr-s4-ov6a: the add route asks the kit (an override, even none, opens the path: a passable stop answers its 409).
+    await addUnitInCommand(tools, current, version, { ...body, override: body.override ?? null, profile, at: 'body' })
     return detailInCommand(tools, current.id)
   })
 }
@@ -216,6 +263,7 @@ async function lineOf(tx: CommandTx, versionId: string, lineId: string): Promise
 export async function editMadeToMeasureLine(caller: CommandCaller, quoteId: string, lineId: string, body: MtmLineChange, idempotencyKey?: string): Promise<{ quote: QuoteDetail }> {
   const quote = await officeQuote(caller, quoteId, QUOTES_MANAGE)
   const profile = body.measurementProfileId ? await profileFor(caller, quote, body.measurementProfileId, 'body/measurementProfileId') : null
+  assertMayStartAnyway(caller, quote.companyId, body.override) // owr-s4-ov6a (A32)
   return onQuote(caller, quote, { name: 'quotes.editMtmLine', idempotencyKey, input: { quoteId, lineId, ...body }, version: body.version }, async (tools, current, version) => {
     const { tx } = tools
     assertDraft(version)
@@ -224,9 +272,14 @@ export async function editMadeToMeasureLine(caller: CommandCaller, quoteId: stri
     const was = (await profileOf(tx, line.measurementProfileId))!
     const next = profile ?? was
     if (profile && (profile.riderName !== was.riderName || profile.garmentType !== was.garmentType)) throw invalid([{ path: 'body/measurementProfileId', message: `A revision of ${was.riderName}'s ${was.garmentType} measures: another rider or garment is another unit.` }])
+    // owr-s4-ov4b/ov6a (BLOCKS A20 on the unit): as the add.
+    const wanted = { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, sizes: [] }
+    await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
+    const stops = await targetStopIssues(tx, current.companyId, wanted, null)
+    if (stops.length > 0) throw overrideNeededOf(stops)
     const target = await lineTarget(tx, current.companyId, { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, styleRevisionId: body.styleRevisionId }, line.styleRevisionId, 'body')
     const baseWanted = body.baseSize === undefined ? (profile && profile.id !== was.id ? undefined : line.baseSize) : body.baseSize
-    const facts = await unitFacts(tx, { styleId: line.styleId, colourwayId: target.colourway.id, profile: next, baseSize: baseWanted, seq: line.seq }, 'body')
+    const facts = await unitFacts(tx, { styleId: line.styleId, colourwayId: target.colourway.id, profile: next, baseSize: baseWanted, seq: line.seq }, 'body', { tools, override: body.override })
     const before = { unitPrice: decimal(line.unitPrice)!, listUnitPrice: decimal(line.listUnitPrice) }
     const price = resolvePrice(body, before, 'body')
     if (isIssueList(price)) throw invalid(price)

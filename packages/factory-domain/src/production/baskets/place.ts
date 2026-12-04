@@ -72,6 +72,24 @@ export function basketPlace(route: readonly RouteOperation[], standing: Readonly
   return { operationId: open?.id ?? null, how: 'MOVE' }
 }
 
+/**
+ * owr-s5-ov-c3 (BLOCKS.md C38): whether a hand move had put the basket INTO `report`'s step when that report was taken — basketPlace as
+ * of just before it (only the moves and the standing reports older than it). The report was then judged as moved in (production/guards
+ * GuardFacts.movedInto: no step before it skipped, no earlier report capping it); a correction of that report is judged the same way.
+ */
+export function movedIntoAt(
+  route: readonly RouteOperation[],
+  standing: ReadonlyMap<string, Pick<ScanFact, 'id' | 'serverTime'>>,
+  bundleId: string,
+  moves: readonly MoveFact[],
+  report: Pick<ScanFact, 'id' | 'workOrderOperationId' | 'serverTime'>,
+): boolean {
+  const at = report.serverTime.getTime()
+  const before = new Map([...standing].filter(([, scan]) => scan.id !== report.id && scan.serverTime.getTime() < at))
+  const place = basketPlace(route, before, bundleId, moves.filter((move) => move.serverTime.getTime() < at))
+  return place.how === 'MOVE' && place.operationId === report.workOrderOperationId
+}
+
 // ---- owr-s5-13: "Work again" opens the steps it went back over ------------------------------------------------------------------
 
 /**

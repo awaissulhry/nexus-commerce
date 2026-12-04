@@ -588,7 +588,11 @@
       "serials": "Tick one serial per garment.",
       "gate": "The gate refused it: every open check is below.",
       "maker": "You made some of these garments: another inspector releases them."
-    }
+    },
+    "unpassed": "{label} has not passed ({status}): Release asks for your reason to release these garments all the same.",
+    "secondUnpassed": "Released before the inspection passed: a second person releases, not its inspector.",
+    "oversHint_one": "{count} garment above the planned pieces (overproduction): Release asks for your reason.",
+    "oversHint_other": "{count} garments above the planned pieces (overproduction): Release asks for your reason."
   },
   "releaseDetail": {
     "title": "Release",
@@ -910,7 +914,8 @@
       "ACCEPT": "As the rules give it: PASS.",
       "CONDITIONAL": "Accepted against the computed FAIL, with your written reason; its release needs a second person (four eyes).",
       "REJECT": "As the rules give it: FAIL. The goods stay on hold until a decision.",
-      "REJECT_override": "Against the computed PASS: say why."
+      "REJECT_override": "Against the computed PASS: say why.",
+      "CONDITIONAL_soft": "Accepted against the computed FAIL with your written reason, which passes the checks not OK: {checks}. Its release needs a second person (four eyes)."
     },
     "held": {
       "acceptFail": "The rules give FAIL: accept it only as Conditional, or reject it.",
@@ -958,7 +963,9 @@
     "noReleases": "Nothing released from this inspection yet.",
     "garments": "Garments",
     "at": "When",
-    "openRelease": "Open"
+    "openRelease": "Open",
+    "releaseUnpassed": "It has not passed: a cell may still be released, with your reason; a second person releases it.",
+    "releaseUnpassedCell": "Release before it passes…"
   },
   "cancel": {
     "title": "Cancel the inspection",

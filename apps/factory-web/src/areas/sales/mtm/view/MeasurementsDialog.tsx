@@ -1,6 +1,7 @@
 'use client'
 
 import { useId } from 'react'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s4-ov6b
 import { Save } from 'lucide-react'
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { Button, Input, Kbd, Select, Spinner } from '@nexus/ui/primitives'
@@ -225,6 +226,9 @@ function Dialog({ model, actions }: { model: MeasurementsDialogModel; actions?: 
           </Field>
         </div>
       </div>
+      {model.anyway && (
+        <DoItAnywayWindow open onClose={() => actions?.onAnywayClose?.()} warnings={model.anyway} act={{ words: t('meas.anyway'), run: (override) => actions?.onAnyway?.(override), busy: model.busy }} />
+      )}
     </Modal>
   )
 }

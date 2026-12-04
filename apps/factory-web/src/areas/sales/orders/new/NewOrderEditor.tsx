@@ -17,6 +17,9 @@ import { NewOrderView, NewOrderWindow } from './view/NewOrderView'
 import { completeUpload, requestUpload } from '../../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../../record-panels/store'
 import { holdFiles, toAttach, type HeldFile } from './new-files'
+// owr-s2-ov2a (S4's BLOCKS A20 / A21; the override kit): a 409 of warnings only asks why in the ONE "Do it anyway…" window.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 
 /**
  * F-CP-113 (customer page plan C2a; review A2, lead pick "one editor, a large centred window"): the typed New order's ONE editor —
@@ -87,6 +90,7 @@ function Editor({ prefix, header, frame, onDiscarded, onMade, onOpen, onClose }:
   const [preview, setPreview] = useState<NewOrderModel['preview']>({ phase: 'idle', value: null, problem: null })
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<NewOrderModel['problem']>(null)
+  const [anyway, setAnyway] = useState<OverrideWarning[] | null>(null) // owr-s2-ov2a
   const restored = useRef(false)
   const searchSeq = useRef(0)
   const previewSeq = useRef(0)
@@ -195,14 +199,17 @@ function Editor({ prefix, header, frame, onDiscarded, onMade, onOpen, onClose }:
     return () => clearTimeout(timer)
   }, [runPreview])
 
-  const confirm = async () => {
+  const confirm = async (override?: OverrideInput) => {
     if (!header || busy) return
     setBusy(true)
     setProblem(null)
-    // One key per confirm attempt of this draft: a repeat after a lost answer is answered from the receipt.
-    confirmKey.current ??= newIdempotencyKey()
+    // One key per confirm attempt of this draft: a repeat after a lost answer is answered from the receipt. owr-s2-ov2a: the order sent
+    // again with the reason is another body — a new key.
+    if (override) confirmKey.current = newIdempotencyKey()
+    else confirmKey.current ??= newIdempotencyKey()
     try {
-      const order = await createManualOrder(api, manualBody(header, draft, can /* F-CP-146 */), confirmKey.current)
+      const order = await createManualOrder(api, { ...manualBody(header, draft, can /* F-CP-146 */), ...(override ? { override } : {}) }, confirmKey.current)
+      setAnyway(null)
       store.write(draftKey(header), null)
       const href = `${prefix}/sales/orders/${order.id}`
       // B-TH-231: the held files go now; when some do not, the order stays made and the page says so (Retry, Open the order).
@@ -215,7 +222,10 @@ function Editor({ prefix, header, frame, onDiscarded, onMade, onOpen, onClose }:
       onMade({ id: order.id, number: order.number, href })
     } catch (error) {
       confirmKey.current = null
-      setProblem(writeProblem(error))
+      // owr-s2-ov2a: refused with warnings only (every issue `override/<CODE>`) — the window asks why for each, nothing is said as a problem.
+      const warnings = overrideWarningsOf(error)
+      setAnyway(warnings)
+      if (!warnings) setProblem(writeProblem(error))
       setBusy(false)
       runPreview()
     }
@@ -237,7 +247,7 @@ function Editor({ prefix, header, frame, onDiscarded, onMade, onOpen, onClose }:
     })
   // B-TH-231: the fold "Customer files".
   const files: NewOrderModel['files'] = { held, canUpload, leftOut, made: made ? { number: made.number, href: made.href } : null, busy: attachingNow }
-  const model: NewOrderModel = { prefix, can, today: romeToday(), header, party, number, draft, styles, composer, preview, busy, problem, newLineOptions, files, discardAsk /* F-CP-113 */ }
+  const model: NewOrderModel = { prefix, can, today: romeToday(), header, party, number, draft, styles, composer, preview, busy, problem, newLineOptions, files, discardAsk /* F-CP-113 */, anyway /* owr-s2-ov2a */ }
   // F-CP-113: Discard loses what was typed — asked first when something is (nothing typed: at once).
   const discard = () => {
     if (header) store.write(draftKey(header), null)
@@ -297,6 +307,8 @@ function Editor({ prefix, header, frame, onDiscarded, onMade, onOpen, onClose }:
           setComposer(COMPOSER_EMPTY)
         },
         onConfirm: () => void confirm(),
+        onConfirmAnyway: (override) => void confirm(override), // owr-s2-ov2a: the same order, with the reason
+        onAnywayClose: () => setAnyway((now) => (busy ? now : null)),
         onDiscard: () => (typedSomething(draft) ? setDiscardAsk(true) : discard()), // F-CP-113
         onDiscardConfirm: discard, // F-CP-113
         onDiscardCancel: () => setDiscardAsk(false), // F-CP-113

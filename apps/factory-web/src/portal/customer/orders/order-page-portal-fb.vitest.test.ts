@@ -103,11 +103,12 @@ describe('H7 — the Draft / Sent page draws the confirmed order’s Overview (P
     expect(rows.factory[1]!.door).toEqual({ kind: 'link', words: 'Open Files', href })
   })
 
-  it('"Need help with the graphics?" asks in the request’s own chat; "All changes" opens the window; the stage opens the mockup big', () => {
+  it('"Need help with the graphics?" asks the factory designer at once (owr-s1-p2; the chat stays onAsk); "All changes" opens the window; the stage opens the mockup big', () => {
     const record = draftOf({ lines: true })
     const onAsk = vi.fn()
     const onChanges = vi.fn()
-    const actions: RequestTabActions = { onAsk, onChanges, onMockupBig: vi.fn(), onPicture: vi.fn() }
+    // owr-s1-p2 (FINISH PORTAL H9): "Ask the factory designer" is the one-press act (onDesignerHelp); the chat stays onAsk.
+    const actions: RequestTabActions = { onAsk, onDesignerHelp: vi.fn(), onChanges, onMockupBig: vi.fn(), onPicture: vi.fn() }
     const text = textOf(render(createElement(RequestOverview, { frame: frameOf(record), look: lookOf(record), href: `${PREFIX}/orders/requests/r`, prefix: PREFIX, written: null, actions })))
     for (const words of ['Need help with the graphics?', 'Ask the factory designer', 'All changes', 'Open big']) expect(text, words).toContain(words)
     const page = readFileSync(new URL('./RequestOrderPage.tsx', import.meta.url), 'utf8')
@@ -181,7 +182,8 @@ describe('H8 — the Files tab of a Draft / Sent order: Waiting for files and th
     expect(page).toContain("onOrderOpen: (fileId, mode, opener) => (mode === 'preview' ? viewer.openAt(fileId, opener ?? null) : downloadFile(fileId)),")
     expect(page).toContain('const filesActs = useFilesTabActs({ api, orderId: id, side, held, reload: reloadFiles, port: filesPort })')
     expect(page).toContain("ask: (body, key) => askOnRequest(api, id, body, key),")
-    expect(page).toContain("draftPort.announceFile(id, { part: 'REFERENCE'")
+    // owr-s1-p4 (FINISH PORTAL H6): a file of the request is a REFERENCE; "Attach a mockup" on a line files its LOGO (the line's mockup).
+    expect(page).toContain("draftPort.announceFile(id, { part: place.mockup && place.lineId ? 'LOGO' : 'REFERENCE'")
     expect(page).toContain('zip: () => downloadRequestFilesZip(api, id),')
   })
 })

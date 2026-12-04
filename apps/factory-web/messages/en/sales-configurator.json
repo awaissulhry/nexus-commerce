@@ -92,6 +92,7 @@
     "save": "Save options",
     "discard": "Discard",
     "saving": "Saving…",
+    "anyway": "Use anyway",
     "done": "Options saved.",
     "doneRepriced": "Options saved; the line is priced again.",
     "held": {

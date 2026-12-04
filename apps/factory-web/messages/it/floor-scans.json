@@ -572,5 +572,9 @@
     "fix": "Lavora il primo fascio, o chiedi al controllore o al tuo capo squadra di approvarlo.",
     "firstBundle": "Questo fascio è il primo capo: lavoralo, poi il controllore lo verifica.",
     "lifted": "Primo capo approvato: la serie è libera in questa operazione."
+  },
+  "anyway": {
+    "OTHER_RUNNING": "Un altro fascio è in corso a tuo nome: prima viene messo in pausa.",
+    "BUNDLE_RUNNING": "Un fascio è in corso a tuo nome: prima viene messo in pausa."
   }
 }

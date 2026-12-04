@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { APPROVAL_KINDS, APPROVAL_STATUSES, type ApprovalKind } from '@nexus/factory-domain/approvals-out/kinds'
 import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
 import type { RecordKey } from '../api'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 
 /**
  * "Ask a partner to approve" from a record (apps/factory-api platform/approvals-out office.ts, B-W2b-184; COL-064): the
@@ -67,6 +68,8 @@ export interface AskBody {
   send: boolean
   email?: string
   language?: 'it' | 'en'
+  /** owr-ov-a7 (BLOCKS A47): REPLACES_WAITING passed with the reason — the waiting request of the same kind is withdrawn. */
+  override?: OverrideInput
 }
 
 export function readRecordRequests(api: ApiClient, record: RecordKey, signal?: AbortSignal): Promise<RecordRequests> {

@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import type { CheckResult } from '../../core/overrides'
 
 /**
  * The carrier's proof of delivery on the shipment (B-W2b-398; LOG-065 "Proof of delivery on the shipment"; design
@@ -101,9 +102,9 @@ export function signerOf(value: string | null | undefined): string | null {
 }
 
 /**
- * What stops recording the proof (400 at the field, 409 `refusal/<CODE>` for the state): a DELIVERED shipment only; each
- * part set once (a part already kept may be sent again unchanged); the signer one line of at most 200 characters; the
- * time not in the future and not before the goods left.
+ * What stops recording the proof (400 at the field, 409 `refusal/<CODE>` for the state): a DELIVERED shipment only; the signer
+ * one line of at most 200 characters; the time not in the future and not before the goods left. A part already kept and sent
+ * again unchanged is no change; sent different, it is replaced only as the warning podReplaceCheck (owr-ov-d, BLOCKS D49).
  */
 export function podProblems(input: PodInput, facts: PodFacts, now: Date): Issue[] {
   const problems: Issue[] = []
@@ -116,9 +117,33 @@ export function podProblems(input: PodInput, facts: PodFacts, now: Date): Issue[
     else if (facts.shippedAt && input.signedAt.getTime() < facts.shippedAt.getTime()) problems.push({ path: 'body/signedAt', message: 'The time of the delivery cannot be before the goods left.' })
   }
   if (signer === null && input.signedAt === null && input.fileId === null) problems.push({ path: 'body', message: 'Give who signed, when, or the image of the proof.' })
-  const changes = (kept: unknown, given: unknown) => kept !== null && given !== null && kept !== given
-  if (changes(facts.kept.signedBy, signer) || (facts.kept.signedAt && input.signedAt && facts.kept.signedAt.getTime() !== input.signedAt.getTime()) || changes(facts.kept.fileId, input.fileId)) {
-    problems.push({ path: 'refusal/KEPT', message: 'The proof of delivery is kept as it was first recorded: a part set once never changes.' })
-  }
   return problems
+}
+
+/**
+ * owr-ov-d (BLOCKS D49): a part of the proof already kept, sent different — who signed, when, or the image — is replaced with a
+ * reason (POD_REPLACE; shipping.manage, who records it). The audit's before keeps what it replaced; the old image stays a file of
+ * the shipment. The …_owr_ov_d_overrides_guards POD check reads the same code.
+ */
+export const POD_REPLACE = 'POD_REPLACE'
+
+export const POD_PARTS = ['SIGNER', 'TIME', 'IMAGE'] as const
+export type PodPart = (typeof POD_PARTS)[number]
+const POD_PART_WORDS: Readonly<Record<PodPart, string>> = Object.freeze({ SIGNER: 'who signed', TIME: 'when', IMAGE: 'the image' })
+
+/** The parts kept that the record would replace (a part sent again unchanged, or not sent, is not one). */
+export function podReplaced(input: PodInput, facts: Pick<PodFacts, 'kept'>): PodPart[] {
+  const signer = signerOf(input.signedBy)
+  const changes = (kept: unknown, given: unknown) => kept !== null && given !== null && kept !== given
+  const parts: PodPart[] = []
+  if (changes(facts.kept.signedBy, signer)) parts.push('SIGNER')
+  if (facts.kept.signedAt && input.signedAt && facts.kept.signedAt.getTime() !== input.signedAt.getTime()) parts.push('TIME')
+  if (changes(facts.kept.fileId, input.fileId)) parts.push('IMAGE')
+  return parts
+}
+
+export function podReplaceCheck(input: PodInput, facts: Pick<PodFacts, 'kept'>): CheckResult | null {
+  const parts = podReplaced(input, facts)
+  if (parts.length === 0) return null
+  return { code: POD_REPLACE, words: `The proof of delivery is kept as it was first recorded: replacing ${parts.map((part) => POD_PART_WORDS[part]).join(', ')}.`, overridable: true }
 }

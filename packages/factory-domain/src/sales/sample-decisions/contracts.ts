@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, id, input, instant, output } from '../../core/contracts'
+import { businessDate, id, input, instant, output, overrideField } from '../../core/contracts'
 import { SAMPLE_DECISION_VIAS, SAMPLE_DECISIONS, SAMPLE_KINDS, SAMPLE_LIMITS, SAMPLE_STAGES, SAMPLE_TEST_RESULTS } from '../samples/rules'
 import { DECISION_LIMITS, DECISION_REFUSALS, SWATCH_KINDS } from './rules'
 
@@ -31,6 +31,15 @@ export const decisionBody = input({
 })
 export type DecisionBody = z.output<typeof decisionBody>
 
+/** owr-s4-ov7a (BLOCKS A53): a swatch's decision — `override` SWATCH_NOT_SENT: shown in person, recorded sent and decided in one step. */
+export const swatchDecisionBody = input({
+  version: version(),
+  decision: z.enum(SAMPLE_DECISIONS),
+  comments: words(DECISION_LIMITS.comments).optional(),
+  override: overrideField().optional(),
+})
+export type SwatchDecisionBody = z.output<typeof swatchDecisionBody>
+
 /** "Make round N" after a rejection: the same style, kind, brand and cells; what differs. */
 export const nextRoundBody = input({
   /** The rejected round's version as read. */
@@ -40,6 +49,8 @@ export const nextRoundBody = input({
   dueDate: businessDate().optional(),
   /** Default: "Round N rejected: <the comments>". */
   instructions: words(SAMPLE_LIMITS.instructions).optional(),
+  /** owr-s4-ov7a (BLOCKS A53): NOT_REJECTED — "Make the next round anyway" (sales.samples.decide too), with a reason. */
+  override: overrideField().optional(),
 })
 export type NextRoundBody = z.output<typeof nextRoundBody>
 

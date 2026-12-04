@@ -11,7 +11,7 @@ import { productionOrderSchema, type ProductionGates, type ProductionOrder } fro
 import { holdsOf, stageNoteOf, waitingHrefOf } from '../production/model'
 import { gatesEmpty, gatesWaitOnYou, piecesOf, productionOwnsProgress } from '../production/model' // F-PR-12b
 import type { ChangeRequest, OrderRecord } from './api'
-import { at, dayAt, ORDER_ID, orderRecord, progressRead, requestsOf, shipmentsRead } from './design-data'
+import { at, dayAt, ORDER_ID, orderRecord, progressRead, requestsOf, shipmentsRead, withMockups } from './design-data'
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
 import { OverviewTab } from './view/OverviewTab' // pp-w2 (t.1): moved from status-production onto the Overview
 import { bandChipsOf, bandProductionOf } from './band'
@@ -84,7 +84,7 @@ function model(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}): O
 }
 
 const ACTIONS: OrderRecordActions = { onAsk: () => undefined, onRetryProduction: () => undefined }
-const draw = (over: Partial<OrderRecordViewModel> = {}, locale: Locale = 'en', record = betaRecord()) => render(createElement(OverviewTab, { model: model(record, over), record, actions: ACTIONS }), locale)
+const draw = (over: Partial<OrderRecordViewModel> = {}, locale: Locale = 'en', record = withMockups(betaRecord()) /* owr-s1-p3: about the production rows */) => render(createElement(OverviewTab, { model: model(record, over), record, actions: ACTIONS }), locale)
 
 describe('the order’s production on the Overview, part 1 (every level): the lead card’s strips and steps', () => {
   // owr-s2-31 (look round 5 M-40, moved on purpose; P/rec.js waitingOf: a row always names its thing): no generic "We are waiting for you on

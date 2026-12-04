@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, CircleAlert, CircleCheck, Image as ImageIcon, Package, Pause, Play, Route, ShieldCheck, Shirt, UserCheck, UserRoundCheck } from 'lucide-react'
+import { ArrowRight, CircleAlert, CircleCheck, FastForward, Image as ImageIcon, LockOpen, Package, Pause, Play, Route, ShieldCheck, Shirt, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
 import { useDepartmentWords } from '../../../lib/department/words'
@@ -30,9 +30,13 @@ import '../basket.css'
  * owr-s5-ov-c2a (BLOCKS.md C35): a refusal a team leader may override (a Done held by a check before it counts, a Start held by a skill)
  * says its words and, under them, ONE button "Override (team leader)" in the team leader's purple (as Ask your team leader): it opens the
  * tablet's override pop-up (PIN and a reason) over the page. Any other refusal draws its words alone, as before.
+ * owr-s5-pr2a (BLOCKS.md C12, C13, C19; P/fplus.js:94 fHold): a held basket and a reader who may pass its hold (the read's `passes.may`:
+ * a team leader, a floor inspector) — ONE button under the hold's note, in the team leader's purple: "Work on this basket anyway…" (in
+ * the place of Ask your team leader; above the held acts of a work order on hold), "Run on, first piece pending…" for a first piece. It
+ * opens the floor's "Do it anyway" window over the page (../anyway.ts).
  */
 
-export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation' | 'override'
+export type DockAction = 'start' | 'pause' | 'done' | 'sawDesign' | 'takeHere' | 'changeStep' | 'askLeader' | 'operation' | 'override' | 'pass'
 
 export interface BasketDockModel {
   readonly dock: Dock
@@ -53,6 +57,8 @@ export interface BasketDockModel {
   readonly operation?: boolean
   /** owr-s5-ov-c2a (C35): the refusal said (`problem`) may be overridden by a team leader: "Override (team leader)" under it. */
   readonly override?: boolean
+  /** owr-s5-pr2a (C12, C13, C19): this reader may pass the hold — "Work on this basket anyway…" or "Run on, first piece pending…". */
+  readonly pass?: 'pass' | 'runOn' | null
 }
 
 export function BasketDock({ model, onAction }: { readonly model: BasketDockModel; readonly onAction: (action: DockAction) => void }) {
@@ -82,6 +88,14 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       </div>
     ) : null
 
+  // owr-s5-pr2a (C12, C13, C19): the pass of a held basket — the purple of the team leader's acts, under the hold's note.
+  const pass =
+    model.pass && (dock.kind === 'hold' || dock.kind === 'onHold') ? (
+      <FloorButton size="lg" variant="primary" className={`fw-bk-ask ${departmentToneClass('purple')}`} icon={model.pass === 'runOn' ? <FastForward /> : <LockOpen />} heldReason={held} onClick={() => onAction('pass')}>
+        {fw(model.pass === 'runOn' ? 'dock.runOn' : 'dock.pass')}
+      </FloorButton>
+    ) : null
+
   // owr-s5-4: the station's Operation screen, a small square before the row's buttons (Start, or Pause and Done).
   const operation = model.operation ? (
     <FloorButton size="lg" variant="secondary" className="fw-bk-dock-side fw-bk-dock-op" icon={<Shirt />} heldReason={held} onClick={() => onAction('operation')}>
@@ -99,7 +113,8 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
     case 'hold':
       // The page says the hold's words; the dock says what it is, where Start would be.
       note = { words: tb(`needs.hold.${dock.hold}`), tone: 'warning' }
-      row = ask
+      // owr-s5-pr2a: who may pass the hold passes it (they are whom the ask would reach).
+      row = pass ?? ask
       break
     case 'onHold': {
       // owr-s5-43 step 1 (look F5; P/fplus.js floorDock on a held order): the acts P draws there, HELD in the floor's words
@@ -205,6 +220,8 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
       ) : null}
       {problem}
       {override}
+      {/* owr-s5-pr2a: a work order on hold — the pass above its held acts */}
+      {dock.kind === 'onHold' && pass ? <div className="fw-bk-dock-row">{pass}</div> : null}
       {row ? <div className={three ? 'fw-bk-dock-row is-three' : two ? 'fw-bk-dock-row is-two' : 'fw-bk-dock-row'}>{row}</div> : null}
       {/* owr-s5-43 step 5: the short message also where a step's own required check holds Done (not at Quality) */}
       {dock.kind === 'working' && (dock.main === 'passed' || dock.held) ? (

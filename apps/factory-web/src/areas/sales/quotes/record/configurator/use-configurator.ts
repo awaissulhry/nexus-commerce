@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../../lib/window-shell/override' // owr-s4-ov4a (A41)
 import type { ApiClient } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors'
 import { downloadLink } from '../../../../../record-panels/api'
@@ -42,6 +44,7 @@ export function useLineConfigurator(input: LineConfiguratorInput): { model: Conf
   const [draft, setDraft] = useState<DraftPick[]>([])
   const [preview, setPreview] = useState<ConfiguratorModel['preview']>({ status: 'idle', value: null })
   const [keepPrice, setKeepPrice] = useState(false)
+  const [anyway, setAnyway] = useState<OverrideWarning[] | null>(null) // owr-s4-ov4a (A41)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<{ tone: Tone; words: Say } | null>(null)
   const [uploading, setUploading] = useState<string[]>([])
@@ -112,23 +115,28 @@ export function useLineConfigurator(input: LineConfiguratorInput): { model: Conf
     // The draft's key names what is checked.
   }, [api, lineKey, key, view?.document.version])
 
-  const save = useCallback(async () => {
+  const save = useCallback(async (override?: OverrideInput) => {
     if (!view || saving) return
     setSaving(true)
     setNotice(null)
     try {
       if (target.kind === 'QUOTE') {
-        const answer = await saveQuoteOptions(api, target, view.document.version, picksBody(draft, groups))
+        const answer = await saveQuoteOptions(api, target, view.document.version, picksBody(draft, groups), override)
         onQuote?.(answer.quote)
         take(answer.line)
         setNotice({ tone: 'success', words: { key: answer.line.pricing.held ? 'save.done' : 'save.doneRepriced' } })
       } else {
-        const answer = await saveOrderOptions(api, target, view.document.version, picksBody(draft, groups), keepPrice)
+        const answer = await saveOrderOptions(api, target, view.document.version, picksBody(draft, groups), keepPrice, override)
         take(answer.line)
         onOrder?.()
         setNotice({ tone: 'success', words: { key: 'save.done' } })
       }
+      setAnyway(null)
     } catch (error) {
+      // owr-s4-ov4a (BLOCKS A41): the style's own rules refuse it — "Use anyway…" asks why, then the save goes again.
+      const warnings = override ? null : overrideWarningsOf(error)
+      setAnyway(warnings)
+      if (warnings) return
       // F-CP-160: a blind-price hold keeps the draft and holds Save for it in the API's words (a new choice tries again).
       const problem = saveProblemOf(error)
       setNotice({ tone: problem.blind ? 'warning' : 'danger', words: problem.words })
@@ -220,10 +228,11 @@ export function useLineConfigurator(input: LineConfiguratorInput): { model: Conf
       saving,
       keepPrice,
       notice,
+      anyway,
       artwork: { uploading, problem: artworkProblem },
       pictureUrl: view?.picture ? `/api/product/pictures/${encodeURIComponent(view.picture.fileId)}` : null,
     }),
-    [target.kind, read, view, draft, preview, grains, changed, held, saving, keepPrice, notice, uploading, artworkProblem],
+    [target.kind, read, view, draft, preview, grains, changed, held, saving, keepPrice, notice, anyway, uploading, artworkProblem],
   )
 
   const actions: ConfiguratorActions = {
@@ -232,6 +241,8 @@ export function useLineConfigurator(input: LineConfiguratorInput): { model: Conf
     onColour: (valueId, colourId) => setDraft((current) => setPick(current, valueId, { colourId })),
     onLeather: (valueId, itemId, itemColourId) => setDraft((current) => setPick(current, valueId, { itemId, itemColourId })),
     onSave: () => void save(),
+    onAnyway: (override) => void save(override),
+    onAnywayClose: () => setAnyway(null),
     onDiscard: () => view && take(view),
     onKeepPrice: setKeepPrice,
     onArtwork: (files) => void artwork(files),

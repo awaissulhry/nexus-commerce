@@ -40,6 +40,8 @@ export interface SendCheck {
   readonly message: string
   readonly lineId: string | null
   readonly size: string | null
+  /** owr-s4-ov4a (BLOCKS A21, A41): a line rule's stop this sender may pass with a reason ("Accept small run", "Use anyway"). */
+  readonly overridable?: boolean
 }
 
 /** An address as the party keeps it (PartyAddress). */

@@ -106,7 +106,7 @@ interface DraftFacts {
 }
 
 /** A shipment at the factory's warehouse that waits for the customer's label: arrived there, not sent on, no label yet. */
-const waitsForLabel = (leg: { readonly since: string | null; readonly sentOn: boolean; readonly labelSent: boolean } | undefined): boolean => leg !== undefined && leg.since !== null && !leg.sentOn && !leg.labelSent
+export const waitsForLabel = (leg: { readonly since: string | null; readonly sentOn: boolean; readonly labelSent: boolean } | undefined): boolean => leg !== undefined && leg.since !== null && !leg.sentOn && !leg.labelSent
 
 /** The search of a draft row: its subject, title or PO (a number alone: a PO holding it; a draft has no number of its own). */
 function draftFound(q: string | undefined, words: readonly (string | null)[]): boolean {

@@ -158,11 +158,11 @@ describe('owb- F1: a file of an order the customer can open now writes ONE quiet
     file = await share(file, { visibility: ['OFFICE', 'LINK'] })
     file = await share(file, { visibility: ['OFFICE', 'FLOOR'], floorSiteId: siteA1 })
     expect((await quietLines(SO1)).length).toBe(before)
-    // The customer gains it: ONE line — ids only, by the factory, shared with the order's own customer.
+    // The customer gains it: ONE line — the id and (owr-s2-c6, S1's args; P files.js:85 "added a file: X") the name of the file the
+    // customer can open now, by the factory, shared with the order's own customer.
     file = await share(file, { visibility: ['OFFICE', 'PARTNER'] })
     const added = (await quietLines(SO1)).slice(before)
-    expect(added).toEqual([{ eventKey: 'quiet.fileShared', eventArgs: { fileId: file.id, by: 'FACTORY', actorId: actor }, audience: 'PARTNER', authorKind: 'SYSTEM', bodyText: 'A file was shared.', partyId: P1 }])
-    expect(JSON.stringify(added)).not.toContain('trim card')
+    expect(added).toEqual([{ eventKey: 'quiet.fileShared', eventArgs: { fileId: file.id, fileName: 'Brand A trim card.pdf', by: 'FACTORY', actorId: actor }, audience: 'PARTNER', authorKind: 'SYSTEM', bodyText: 'A file was shared.', partyId: P1 }])
     // Already the customer's (a link added beside it), then taken back to the office: nothing more.
     file = await share(file, { visibility: ['OFFICE', 'PARTNER', 'LINK'] })
     file = await share(file, { visibility: ['OFFICE'] })

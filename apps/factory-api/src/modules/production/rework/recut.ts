@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -39,6 +39,14 @@ import { lockReplacement, readReplacement } from '../scrap/store'
 // B-W2b-219: a DONE recut ticket closes its request; a VOID one may be replaced.
 import { closeRecutRequest, liveRecutTicketId, takesTicket } from './recut-close'
 import { inWords } from '../settings/cutting-rules'
+// owr-ov-c6 (BLOCKS C56; the override kit): a recut from another shade lot, passed with a reason (a lead's PIN on the floor).
+import type { FastifyRequest } from 'fastify'
+import { can } from '@nexus/factory-domain/core/permissions'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { leadPinWrong } from '@nexus/factory-domain/production/cutting/checks'
+import { INVENTORY_SHADE_OVERRIDE } from '@nexus/factory-domain/inventory/reservations/permissions'
+import { passChecks } from '../../../platform/overrides/overrides'
+import { proveLead, type LeadInput } from '../guards/override'
 
 /**
  * Recut tickets (B-W2b-117; MES-044; design floor.fabriccut "Recut tickets", the scrap page's "Ask for recut"): replacement panels
@@ -297,13 +305,20 @@ export interface MakeBody {
   readonly lotId?: string | null | undefined
   readonly endBits?: boolean | undefined
   readonly reason: string
+  /** owr-ov-c6 (BLOCKS C56): a lot of another shade, passed with a reason (inventory.shade.override). */
+  readonly override?: OverrideInput | undefined
+  /** owr-ov-c6 (C56): on the floor, the lead who passes it (badge or name and their PIN; never stored, never logged). */
+  readonly lead?: LeadInput | undefined
 }
 
 /**
  * Inside the command (the office's, or the tenant's system caller for a tablet's ask): the facts read again under the
  * replacement's row lock, the rules, the CUT_TICKET number, the ticket, the replacement naming it, audit and the event.
  */
-async function makeInCommand(tools: CommandTools, body: MakeBody, asker: { readonly floor: FloorContext | null }) {
+/** owr-ov-c6 (C56): the body as the command keeps it — never the lead's PIN. */
+const withoutLead = ({ lead: _proved, ...rest }: MakeBody): Omit<MakeBody, 'lead'> => rest
+
+async function makeInCommand(tools: CommandTools, body: MakeBody, asker: { readonly floor: FloorContext | null; /* owr-ov-c6 (C56): the floor lead's right, proved */ readonly leadMay?: boolean }) {
   const { tx, now } = tools
   const replacement = body.replacementId ? await lockReplacement(tx, body.replacementId) : null
   if (body.replacementId && !replacement) throw new NotFoundError('Replacement not found.')
@@ -341,7 +356,12 @@ async function makeInCommand(tools: CommandTools, body: MakeBody, asker: { reado
     replacement: replacement ? { kind: replacement.kind, status: replacement.status, quantity: replacement.quantity, part: replacement.part, workOrderSizeId: replacement.workOrderSizeId, recutTicketId: await liveRecutTicketId(tx, replacement.id) } : null,
   }
   const refusal = recutMakeRefusal(ruleFacts)
-  if (refusal) refuse(refusal)
+  // owr-ov-c6 (BLOCKS C56; the override kit): a lot of another shade is a warning — passed with a reason by inventory.shade.override
+  // (the office person's own, or the floor lead proved by their PIN); anyone else meets it as `check/LOT_NOT_SAME_SHADE`.
+  if (refusal?.code === 'LOT_NOT_SAME_SHADE') {
+    const mayShade = asker.floor ? asker.leadMay === true : can(actorOf(tools.context as OfficeContext), INVENTORY_SHADE_OVERRIDE, { companyId: order.companyId, siteId: order.siteId, ...(order.partyId ? { partyId: order.partyId } : {}) })
+    await passChecks(tools, [{ code: refusal.code, words: refusal.message, overridable: mayShade }], body.override)
+  } else if (refusal) refuse(refusal)
   const id = newId()
   const issued = await allocateNumber(tools, { companyId: order.companyId, kind: 'CUT_TICKET' }, { type: 'CutTicket', id })
   const createdById = tools.context.audience === 'office' ? tools.context.actorId : null
@@ -393,8 +413,22 @@ export async function makeRecut(caller: CommandCaller, body: MakeBody, idempoten
     })
     seen(context, PRODUCTION_RECUTS, order, 'Bundle', ofWorkOrder)
     await assertFloorReady(caller, context, context.siteId)
+    // owr-ov-c6 (BLOCKS C56): a lead who passes a lot of another shade proves themselves first (their badge or name and PIN, never
+    // stored or logged; a wrong one counted on them), with their own inventory.shade.override; the reason travels in `override`.
+    let leadMay: boolean | undefined
+    if (body.lead) {
+      if ((body.lead.badgeCode === undefined) === (body.lead.workerId === undefined)) {
+        throw new ValidationError('The lead scans their badge or picks their name, then enters their PIN.', [{ path: 'body/lead', message: 'Send a badge code or a worker id, not both.' }])
+      }
+      const proved = await proveLead(caller as unknown as FastifyRequest, context, body.lead, INVENTORY_SHADE_OVERRIDE)
+      if (!proved) {
+        const words = leadPinWrong()
+        throw new DomainError('conflict', words.message, [{ path: `refusal/${words.code}`, message: words.message }])
+      }
+      leadMay = proved!.may
+    }
     const system = asTenantSystem(caller, context)
-    const { result, replayed } = await inWords(() => command(system, { name: 'production.makeRecutTicket', idempotencyKey: `${context.deviceId}.${idempotencyKey}`.slice(0, 128), input: { ...body, deviceId: context.deviceId } }, async (tools) => makeInCommand(tools, body, { floor: context })))
+    const { result, replayed } = await inWords(() => command(system, { name: 'production.makeRecutTicket', idempotencyKey: `${context.deviceId}.${idempotencyKey}`.slice(0, 128), input: { ...withoutLead(body), deviceId: context.deviceId } }, async (tools) => makeInCommand(tools, body, { floor: context, ...(leadMay === undefined ? {} : { leadMay }) })))
     // The answer is the tablet's view (no replacement: the floor reads none).
     return { ...result, ticket: { ...result.ticket, replacement: null }, replayed }
   }
@@ -413,7 +447,7 @@ export async function makeRecut(caller: CommandCaller, body: MakeBody, idempoten
     if (!body.code && !body.bundleId) throw new ValidationError('Scan or name the bundle the new panels join.', [{ path: 'body/code', message: 'Scan the bundle’s ticket.' }])
     seen(office, PRODUCTION_RECUTS, order, 'Bundle', ofWorkOrder)
   }
-  const { result, replayed } = await inWords(() => command(caller, { name: 'production.makeRecutTicket', idempotencyKey, input: body }, async (tools) => makeInCommand(tools, body, { floor: null })))
+  const { result, replayed } = await inWords(() => command(caller, { name: 'production.makeRecutTicket', idempotencyKey, input: withoutLead(body) }, async (tools) => makeInCommand(tools, body, { floor: null })))
   return { ...result, replayed }
 }
 

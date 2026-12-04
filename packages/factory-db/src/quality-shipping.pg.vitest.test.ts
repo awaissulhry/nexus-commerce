@@ -1115,3 +1115,77 @@ describe('the seeds', () => {
     ])
   })
 })
+
+describe('owr-ov-d: flow D overrides of the final inspection and release (BLOCKS D8, D9, D11)', () => {
+  const REASON = 'The customer accepts it in writing (made-up).'
+  /** One statement in one transaction of `scope`; with codes, after the kit's factory_override_allow(codes, a reason). */
+  const overridden = (scope: FactoryScope, codes: readonly string[], text: string, ...values: unknown[]) =>
+    as(scope, (client) =>
+      client.$transaction(async (tx) => {
+        if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], '${REASON}') AS ok`)
+        return tx.$executeRawUnsafe(text, ...values)
+      }),
+    )
+  /** A PASS over the inspection's computed result, with (or without) the inspector's override reason. */
+  const passOver = (scope: FactoryScope, codes: readonly string[], inspectionId: string, reason: string | null) =>
+    overridden(scope, codes, `UPDATE "Inspection" SET status = 'PASSED', "decidedAt" = now(), "signatureSha256" = '${SIGNED}', "overrideReason" = $2 WHERE id = $1::uuid`, inspectionId, reason)
+  const withChecklist = async (failed: readonly string[]): Promise<string> => {
+    const row = inspectionRow()
+    await insert(floor(), 'Inspection', { ...row, checklist: ['CE_MARK', 'CARE_LABEL', 'ZIPS', 'HANGTAGS'].map((code) => ({ code, ok: !failed.includes(code) })) })
+    return row.id as string
+  }
+  const insertRelease = (codes: readonly string[], row: Record<string, unknown>) => overridden(office(), codes, ...insertSql('QualityRelease', row))
+
+  it('D8: a PASS over failed soft checks (care label, zips, hangtags) only with the reason AND INSPECTION_CHECKLIST_NOT_OK; never over a check of the law', async () => {
+    const soft = await withChecklist(['ZIPS', 'HANGTAGS'])
+    await expect(passOver(floor(), [], soft, REASON)).rejects.toThrow(/checklist item that is not ok; it does not PASS/)
+    await expect(passOver(floor(), ['INSPECTION_CHECKLIST_NOT_OK'], soft, null)).rejects.toThrow(/checklist item that is not ok; it does not PASS/)
+    expect(await passOver(floor(), ['INSPECTION_CHECKLIST_NOT_OK'], soft, REASON)).toBe(1)
+    expect(await admin(`SELECT status::text, "computedResult"::text AS computed, "overrideReason" AS reason FROM "Inspection" WHERE id = $1`, [soft])).toEqual([{ status: 'PASSED', computed: 'FAIL', reason: REASON }])
+    // CE marking is the law: never, even beside a soft one and with the code.
+    const law = await withChecklist(['CE_MARK', 'ZIPS'])
+    await expect(passOver(floor(), ['INSPECTION_CHECKLIST_NOT_OK'], law, REASON)).rejects.toThrow(/checklist item that is not ok; it does not PASS/)
+    expect(await decide(floor(), law, 'FAILED')).toBe(1)
+  })
+
+  it('D9: garments released from an OPEN or FAILED inspection only with RELEASE_WITHOUT_PASSED_INSPECTION, always by a second person; never from a CANCELLED one', async () => {
+    const wo = await releasedWorkOrder('BLK', 3)
+    const release = (inspectionId: string, extra: Record<string, unknown> = {}) => releaseRow({ workOrderId: wo.workOrderId, workOrderSizeId: wo.cellId, inspectionId, ...extra })
+    const open = inspectionRow({ workOrderId: wo.workOrderId, lotSize: 3, sampleSize: 1 })
+    await insert(floor(), 'Inspection', open)
+    await expect(insertRelease([], release(open.id as string))).rejects.toThrow(/is OPEN; garments are released only from a PASSED inspection/)
+    const fromOpen = release(open.id as string)
+    expect(await insertRelease(['RELEASE_WITHOUT_PASSED_INSPECTION'], fromOpen)).toBe(1)
+    expect(await admin(`SELECT "secondPersonReasons"::text AS reasons FROM "QualityRelease" WHERE id = $1`, [fromOpen.id])).toEqual([{ reasons: '{OVERRIDE}' }])
+    // The inspector named on it never releases it alone (four eyes): a floor release by the same worker.
+    await expect(insertRelease(['RELEASE_WITHOUT_PASSED_INSPECTION'], release(open.id as string, { releasedById: null, releasedByWorkerId: A.lead }))).rejects.toThrow(/needs a second person \(OVERRIDE\)/)
+    // A FAILED one too; its lot cap holds (a lot of 1: 2 refused).
+    const failed = inspectionRow({ workOrderId: wo.workOrderId, lotSize: 1, sampleSize: 1 })
+    await insert(floor(), 'Inspection', { ...failed, checklist: [{ code: 'CE_MARK', ok: false }] })
+    expect(await decide(floor(), failed.id as string, 'FAILED')).toBe(1)
+    await expect(insertRelease([], release(failed.id as string))).rejects.toThrow(/is FAILED; garments are released only from a PASSED inspection/)
+    await expect(insertRelease(['RELEASE_WITHOUT_PASSED_INSPECTION'], release(failed.id as string, { quantity: 2 }))).rejects.toThrow(/judged a lot of 1 garment\(s\), 0 released already/)
+    expect(await insertRelease(['RELEASE_WITHOUT_PASSED_INSPECTION'], release(failed.id as string))).toBe(1)
+    // CANCELLED: never.
+    const cancelled = inspectionRow({ workOrderId: wo.workOrderId, lotSize: 1, sampleSize: 1 })
+    await insert(floor(), 'Inspection', cancelled)
+    expect(await run(floor(), `UPDATE "Inspection" SET status = 'CANCELLED' WHERE id = $1::uuid`, cancelled.id)).toBe(1)
+    await expect(insertRelease(['RELEASE_WITHOUT_PASSED_INSPECTION'], release(cancelled.id as string))).rejects.toThrow(/is CANCELLED; garments are released only from a PASSED inspection/)
+  })
+
+  it('D11: overproduction above the cell\'s pieces only with RELEASE_OVER_CELL; the inspection\'s lot cap stays', async () => {
+    const wo = await releasedWorkOrder('RED', 2)
+    // The lot may not pass the work order's pieces (2): overs come from a lot that judged them.
+    const passed = await passedInspection(wo.workOrderId, 2)
+    const release = (quantity: number) => releaseRow({ workOrderId: wo.workOrderId, workOrderSizeId: wo.cellId, inspectionId: passed, quantity })
+    expect(await insertRelease([], release(2))).toBe(1)
+    await expect(insertRelease([], release(1))).rejects.toThrow(/has 2 piece\(s\) and 2 released \(less reversals\)/)
+    // Over the cell AND over the lot: the code passes the cell, never the lot.
+    await expect(insertRelease(['RELEASE_OVER_CELL'], release(1))).rejects.toThrow(/judged a lot of 2 garment\(s\), 2 released already/)
+    // Another lot of the same work order judged the overs: they pass with the code.
+    const second = await passedInspection(wo.workOrderId, 2)
+    const over = releaseRow({ workOrderId: wo.workOrderId, workOrderSizeId: wo.cellId, inspectionId: second, quantity: 1 })
+    await expect(insertRelease([], over)).rejects.toThrow(/has 2 piece\(s\) and 2 released/)
+    expect(await insertRelease(['RELEASE_OVER_CELL'], over)).toBe(1)
+  })
+})

@@ -49,7 +49,7 @@ export interface WaitRow {
   readonly mark: 'waiting' | 'deposit' | 'hold' | 'problem' | 'approval' | 'reconfirm' | 'file' | 'sent'
   readonly text: string
   readonly lines?: readonly string[]
-  readonly door: WhereStrip['door'] | { readonly kind: 'link'; readonly words: string; readonly href: string }
+  readonly door: WhereStrip['door'] | { readonly kind: 'link'; readonly words: string; readonly href: string } | { readonly kind: 'design' } // owr-s1-p1: the design window
 }
 
 // owr-s2-28: the design's icons per thing (P/rec.js waitingOf: image · swap · file · bank · check · hourglass). owr-s2-36 (look round 6
@@ -98,6 +98,13 @@ function WaitDoor({ door, actions }: { door: WaitRow['door']; actions?: OrderRec
         {t('production.ask')}
       </Button>
     )
+  // owr-s1-p1 (FINISH PORTAL H4; P/rec.js:519 `['modal', 'design|…', 'Look at the design']`)
+  if (door.kind === 'design')
+    return actions?.onDesign ? (
+      <Button size="sm" variant="secondary" onClick={() => actions.onDesign?.()}>
+        {t('look.notice.lookDesign')}
+      </Button>
+    ) : null
   return null
 }
 

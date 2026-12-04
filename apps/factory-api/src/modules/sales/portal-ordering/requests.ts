@@ -7,7 +7,11 @@ import { systemCallerOf as linePictureCaller } from '../../../platform/files/fil
 import { linePairsFor } from '../portal-orders/line-pictures' // owr-s2-1 P11 c: the front + back pair (the portal's walled read)
 import { materialsOf } from './materials' // owr-s2-9 (web C's ask, walk 106): the leathers a New line may pick
 import { remakesOf } from '../portal-orders/remakes' // owr-s2-2 P4: the past order a draft remakes (the ONE rule)
+import { designerHelpsOf } from '../orders/designer-helps' // owr-s1-p2 (FINISH PORTAL H9): "The designer helps" on a Draft / Sent order
+import { shareLevelOf } from '../portal-orders/store' // owr-s1-p4 (owr-portal-fb's ask): the customer's share level, the order read's own rule
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
+import { passChecks } from '../../../platform/overrides/overrides' // owr-s2-ov1a
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -129,7 +133,7 @@ import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read'
  *
  * od-s s.2 (order start, Owner yes 1a): the office fills the SAME draft through the SAME commands (./writer.ts: the office writer
  * over the draft's company and customer, orders.manage). The office starts a customer's draft, changes its header, lines, people
- * and files, and discards only a draft an office person started; it never types the customer's own price (`brandUnitPrice`: 400,
+ * and files, and discards a draft (owr-s2-ov1a: one the customer started with a reason, BLOCKS A4); it never types the customer's own price (`brandUnitPrice`: 400,
  * the office routes refuse it). The portal says "the factory" for every office save, never a worker's name (W2).
  */
 
@@ -400,6 +404,10 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const materials = draft ? await writer.inTenant((db) => materialsOf(db, row.partyId, writer.locale)) : []
   // owr-s2-2 P4: the customer's own past order this draft remakes (its copied lines; portal-orders/remakes.ts), this party's only.
   const remakeOf = (await writer.inTenant((db) => remakesOf(db, row.partyId, { orderIds: [], requestIds: [row.id] }))).get(row.id) ?? null
+  // owr-s1-p2 (FINISH PORTAL H9; P rec.js:121 + waitingOf 'help'): the customer's Factory designer follows it (the sheet's ONE rule).
+  const designerHelps = (await writer.inTenant((db) => designerHelpsOf(db, [{ id: row.id, partyId: row.partyId, orderId: null, requestIds: [row.id] }]))).has(row.id)
+  // owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level (Status · Progress · Gates · Quality), as on its order.
+  const productionLevel = await writer.inTenant((db) => shareLevelOf(db, row.partyId))
   // owb- po1.4: the customer's own columns on it and their values on its live lines (the writer's scope: its party's rows).
   const ownColumns = (await writer.scoped((client) => ownColumnsOf(client, { requestIds: [row.id] }))).get(row.id) ?? NO_OWN_COLUMNS
   // owb- po1.5: its chosen picture (the base added the columns, not the read): the file, when, and its type when the reader opens it.
@@ -458,6 +466,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       removedLines, // owb- po1.3
       materials, // owr-s2-9
       remakeOf, // owr-s2-2 P4
+      designerHelps, // owr-s1-p2 (FINISH PORTAL H9)
+      productionLevel, // owr-s1-p4
       ownColumns, // owb- po1.4
       picture, // owb- po1.5
       // ---- B-CP-075
@@ -483,16 +493,26 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
 
 /**
  * What the reader may do with the request beside filling a draft: order (send, withdraw), discard the draft. od-s s.2 (Owner yes
- * 1a): the office sends a draft only through its Confirm (`order` false here) and discards only a draft an office person started,
- * with orders.manage over the customer.
+ * 1a): the office sends a draft only through its Confirm (`order` false here) and discards with orders.manage over the customer.
+ * owr-s2-ov1a (BLOCKS A4; the Owner 12-04 "everything overridable"; P core.js:630 binDraft deletes any draft never sent): a draft the
+ * customer started is no longer refused — it is a warning the office passes with a reason (discardChecks).
  */
 export async function mayOn(writer: DraftWriter, row: Pick<RequestRow, 'companyId' | 'partyId' | 'createdById' | 'number'>): Promise<{ readonly order: boolean; readonly discard: boolean }> {
   if (writer.preview) return { order: false, discard: false }
   const scope = { companyId: row.companyId, partyId: row.partyId }
   // owb- po2.1 (G1 (e)): a draft with a number (taken back) is withdrawn by the same "Delete", never discarded (discardDraftWithFiles).
-  if (writer.door === 'office') return { order: false, discard: can(writer.actor, ORDERS_MANAGE, scope) && (await startedByOffice(writer, row.createdById)) }
+  if (writer.door === 'office') return { order: false, discard: can(writer.actor, ORDERS_MANAGE, scope) }
   const order = can(writer.actor, PORTAL_ORDER_REQUESTS_MANAGE, scope)
   return { order, discard: order || row.createdById === writer.userId }
+}
+
+/** owr-s2-ov1a (BLOCKS A4): the code of the office's delete of a draft the customer started (a warning, passed with a reason). */
+export const CUSTOMER_DRAFT = 'CUSTOMER_DRAFT'
+
+/** owr-s2-ov1a: the office's delete of a draft the customer started — one warning (`override/CUSTOMER_DRAFT`); the portal: none. */
+async function discardChecks(writer: DraftWriter, row: Pick<RequestRow, 'createdById'>): Promise<CheckResult[]> {
+  if (writer.door !== 'office' || (await startedByOffice(writer, row.createdById))) return []
+  return [{ code: CUSTOMER_DRAFT, words: OFFICE_DRAFT_WORDS.CUSTOMER_DRAFT.en, overridable: true }]
 }
 
 /** The refusal of a discard by a colleague who neither orders nor started the draft (the page names who may). */
@@ -653,9 +673,12 @@ export async function createDraft(writer: DraftWriter, body: HeaderBody & { read
   const day = today(writer.app)
   const issues = await headerIssues(writer, body, day)
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
-  // od-s s.2 (W1): the cap counts this customer's drafts (the office scope would count every customer's).
-  const drafts = await writer.scoped((client) => client.portalOrderRequest.count({ where: { companyId: writer.companyId, partyId: writer.partyId, status: 'DRAFT' } }))
-  if (drafts >= MAX_DRAFTS) throw new ConflictError(writer.door === 'portal' ? `You keep ${drafts} drafts already: send or discard one first.` : `This customer keeps ${drafts} drafts already: one is sent, confirmed or discarded first.`)
+  // od-s s.2 (W1): the cap counts this customer's drafts (the office scope would count every customer's). owr-s2-ov1a (BLOCKS A5; P
+  // core.js:530 has no cap): the portal's door only — the office starts a busy customer's 21st order (it may delete a draft too, A4).
+  if (writer.door === 'portal') {
+    const drafts = await writer.scoped((client) => client.portalOrderRequest.count({ where: { companyId: writer.companyId, partyId: writer.partyId, status: 'DRAFT' } }))
+    if (drafts >= MAX_DRAFTS) throw new ConflictError(`You keep ${drafts} drafts already: send or discard one first.`)
+  }
   const currency = await writer.inTenant((db) => companyCurrencyOf(db, writer.companyId))
   const { result: id } = await commandOn(writer.app, writer.request, { name: 'portalOrdering.createDraft', idempotencyKey, input: { ...body } }, (tools) =>
     startDraftInCommand(tools, { companyId: writer.companyId, partyId: writer.partyId, userId: writer.userId, door: writer.door, header: body, source: body.source ?? 'PICKER', currency }),
@@ -1209,13 +1232,15 @@ export async function takeTodaysPrices(writer: DraftWriter, requestId: string, v
   return requestView(writer, (await ownRequest(writer, requestId))!)
 }
 
-export async function discardDraft(writer: DraftWriter, requestId: string, version: number, idempotencyKey?: string) {
+export async function discardDraft(writer: DraftWriter, requestId: string, version: number, idempotencyKey?: string, override: OverrideInput | null = null) {
   const row = await ownDraft(writer, requestId)
   // owb- po2.1 (G1 (e)): a draft taken back keeps its number: withdrawn, never discarded (the database refuses the delete too).
-  if (row.number !== null) return withdrawNumberedDraft(writer, row, version, idempotencyKey)
-  // B-CP-070; od-s s.2 (Owner yes 1a): the office discards only a draft an office person started (its own words).
+  if (row.number !== null) return withdrawNumberedDraft(writer, row, version, idempotencyKey, override)
+  // B-CP-070; od-s s.2: who may (the right). owr-s2-ov1a: the office's delete of the customer's own draft is a warning (below).
   if (!(await mayOn(writer, row)).discard) throw new ForbiddenError(writer.door === 'office' ? OFFICE_DRAFT_WORDS.DISCARD_HELD.en : DISCARD_HELD)
+  const checks = await discardChecks(writer, row)
   await commandOn(writer.app, writer.request, { name: 'portalOrdering.discardDraft', idempotencyKey, input: { requestId, version } }, async (tools) => {
+    await passChecks(tools, checks, override) // owr-s2-ov1a: without a reason 409 override/CUSTOMER_DRAFT; with one the audit carries it
     const current = await readRequest(tools.tx, row.id)
     if (!current || current.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.')
     if (current.version !== version) throw new StaleVersionError('PortalOrderRequest', row.id, current.version, version) // B-CP-075: named below
@@ -1238,9 +1263,11 @@ export async function discardDraft(writer: DraftWriter, requestId: string, versi
  * and files kept (the sheet shows it no more; the request page reads it withdrawn). The same rights as a discard (who may order, or
  * the one who started it; the office: a draft an office person started). Audited as the withdraw, `portal_order_request.withdrawn`.
  */
-async function withdrawNumberedDraft(writer: DraftWriter, row: RequestRow, version: number, idempotencyKey?: string): Promise<{ discarded: true; withdrawn: boolean }> {
+async function withdrawNumberedDraft(writer: DraftWriter, row: RequestRow, version: number, idempotencyKey?: string, override: OverrideInput | null = null): Promise<{ discarded: true; withdrawn: boolean }> {
   if (!(await mayOn(writer, row)).discard) throw new ForbiddenError(writer.door === 'office' ? OFFICE_DRAFT_WORDS.DISCARD_HELD.en : DISCARD_HELD)
+  const checks = await discardChecks(writer, row) // owr-s2-ov1a
   await commandOn(writer.app, writer.request, { name: 'portalOrdering.withdraw', idempotencyKey, input: { requestId: row.id, version, draft: true } }, async (tools) => {
+    await passChecks(tools, checks, override) // owr-s2-ov1a
     const current = await lockRequest(tools.tx, row.id, version)
     if (current.partyId !== writer.partyId || current.status !== 'DRAFT' || current.number === null) throw new InvalidStateError('This request is no longer a draft.')
     await tools.tx.portalOrderRequest.update({ where: { id: row.id }, data: { status: 'WITHDRAWN', withdrawnAt: tools.now, version: current.version + 1 }, select: { id: true } })

@@ -3,11 +3,12 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { DomainError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { OVERRIDE_REASON, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { events as fileEvents } from '@nexus/factory-domain/files/events'
 import { events as importEvents } from '@nexus/factory-domain/imports/events'
 import type { NumberFormat } from '@nexus/factory-domain/imports/cells'
 import { mapHeaders } from '@nexus/factory-domain/imports/headers'
-import { keyOf, keyValues, markValues, unmarkValues, type ExistingRecord, type Importer, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
+import { keyOf, keyValues, markValues, splitRowIssues, unmarkValues, type ExistingRecord, type Importer, type RowIssue, type RowValues } from '@nexus/factory-domain/imports/importer'
 import { IMPORT_LIMITS, importMachine, type CsvEncoding } from '@nexus/factory-domain/imports/job'
 import { applyCheck, parseRow, planner } from '@nexus/factory-domain/imports/plan'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
@@ -18,6 +19,7 @@ import { heldRoles } from '../auth/roles/access'
 import { TooLargeObjectError } from '../files/port'
 import { processFiles, type FilesRuntime } from '../files/service'
 import { defineHandler, type EventHandler } from '../outbox/dispatch'
+import { passChecks } from '../overrides/overrides'
 import { adapterRefusals, mappedColumns, unheldGrainIssues, type Layout } from './jobs'
 import { processImporters, type CheckRow, type ImportAdapter, type ImportScope } from './registry'
 import { readSheet, SheetError } from './sheet'
@@ -43,6 +45,13 @@ import { readSheet, SheetError } from './sheet'
  *             since the dry run or already done → SKIPPED with the reason; otherwise the adapter writes it (audited) →
  *             APPLIED. A write that throws rolls back the whole batch: nothing of it is written. Then
  *             imports.finishApply: APPLIED.
+ *
+ * Warnings (owr-b-67, BLOCKS.md A7; the Owner 12-04: "everything should be able to be overridden"): an issue of the adapter's check
+ * that is overridable with a code (factory-domain imports/importer.ts `splitRowIssues`) does not refuse the row: the dry run plans
+ * it as usual and keeps the warnings on it (ImportRow.warnings, warningCodes; the job's warningCount). The apply writes such a row
+ * only when the job's override (jobs.ts: "Import anyway…", a reason) names every code the check gives NOW — inside the override
+ * kit (passChecks: the batch's audit rows carry `after.overridden`; the batch's row lists them) — else SKIPPED `needs_override`,
+ * as a refused row was before. A hard issue still refuses (ERROR; at apply SKIPPED changed_since_dry_run).
  *
  * Errors: a row the plan marked ERROR is never applied (the others are). A batch that throws stops the apply: the
  * handler's job is retried (a passing failure), and after its last attempt the job is FAILED with the batch's rows
@@ -240,9 +249,17 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
               records: keys.length === 0 ? [] : await adapter.load(tx, keys.map((key) => keyValues(importer, key)), scope),
               refusals: await checkRows(adapter, tx, checkable.map((row) => ({ rowNumber: row.rowNumber, key: keyValues(importer, row.key!), values: row.values })), scope, starter),
             }))
-      const refused = new Map(checkable.map((row, index) => [row, read.refusals[index]!]))
-      const judged = parsed.map((row) => ((refused.get(row)?.length ?? 0) > 0 ? { ...row, errors: refused.get(row)! } : row))
+      // owr-b-67 (A7): a row the check only WARNS about is planned as usual and keeps its warnings; any other issue refuses it.
+      const refused = new Map<(typeof checkable)[number], RowIssue[]>()
+      const warned = new Map<number, RowIssue[]>()
+      checkable.forEach((row, index) => {
+        const issues = read.refusals[index]!
+        if (splitRowIssues(issues).hard.length > 0) refused.set(row, issues)
+        else if (issues.length > 0) warned.set(row.rowNumber, issues)
+      })
+      const judged = parsed.map((row) => (refused.has(row) ? { ...row, errors: refused.get(row)! } : row))
       const planned = run.plan(judged, existingByKey(importer, read.records))
+      const warningsOf = (row: (typeof planned)[number]) => (row.action === 'CREATE' || row.action === 'UPDATE' ? warned.get(row.rowNumber) : undefined)
       await command(caller, { name: 'imports.recordPlan', idempotencyKey: `plan.${jobId}.${batch}`, input: { jobId, batch }, causationId }, async ({ tx, audit, now }) => {
         const current = await tx.importJob.findUnique({ where: { id: jobId }, select: { status: true } })
         if (current?.status !== 'UPLOADED') throw new Settled()
@@ -255,6 +272,7 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
             key: row.key,
             recordId: row.recordId,
             ...(row.errors.length > 0 ? { errors: json(row.errors) } : {}),
+            ...(warningsOf(row) ? { warnings: json(warningsOf(row)), warningCodes: [...new Set(warningsOf(row)!.map((issue) => issue.code!))] } : {}),
             ...(row.before ? { before: json(markValues(importer, row.before)) } : {}),
             ...(row.after ? { after: json(markValues(importer, row.after)) } : {}),
             createdAt: now,
@@ -282,6 +300,8 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
           updateCount: count('UPDATE'),
           unchangedCount: count('UNCHANGED'),
           errorCount: count('ERROR'),
+          // owr-b-67 (A7): the planned rows "Import anyway…" would add
+          warningCount: await tx.importRow.count({ where: { jobId, action: { in: ['CREATE', 'UPDATE'] }, warningCodes: { isEmpty: false } } }),
           plannedAt: now,
           error: null,
           ...(applyNow ? { status: 'APPLYING' as const, applyRequestedAt: now } : {}),
@@ -318,7 +338,7 @@ async function saveLayout(caller: CommandCaller, jobId: string, layout: Layout, 
   })
 }
 
-const APPLY_JOB_SELECT = { id: true, companyId: true, importerKey: true, status: true, createdById: true, applyRequestedById: true } as const satisfies Prisma.ImportJobSelect
+const APPLY_JOB_SELECT = { id: true, companyId: true, importerKey: true, status: true, createdById: true, applyRequestedById: true, overrideCodes: true, overrideReason: true } as const satisfies Prisma.ImportJobSelect
 
 /** The apply of one job (the handler's work; also called by tests). */
 export async function applyPlan(caller: CommandCaller, jobId: string, work: ImportWork = {}): Promise<WorkOutcome> {
@@ -331,6 +351,8 @@ export async function applyPlan(caller: CommandCaller, jobId: string, work: Impo
   const scope: ImportScope = { companyId: job.companyId }
   // The person who applies (the starter, for a job started in mode APPLY): the adapter's row check judges for them.
   const applier = adapter.check ? await starterOf(caller, job.applyRequestedById ?? job.createdById) : null
+  // owr-b-67 (A7): the override kept on the job ("Import anyway…"); none: the warned rows are skipped.
+  const override: OverrideInput | null = job.overrideCodes.length > 0 && job.overrideReason ? { codes: job.overrideCodes, reason: job.overrideReason } : null
   let batch: { first: number; last: number } | null = null
 
   try {
@@ -345,7 +367,7 @@ export async function applyPlan(caller: CommandCaller, jobId: string, work: Impo
       )
       if (next.length === 0) break
       batch = { first: next[0]!.rowNumber, last: next[next.length - 1]!.rowNumber }
-      await applyBatch(caller, adapter, job.companyId, jobId, batch, scope, applier, causationId)
+      await applyBatch(caller, adapter, job.companyId, jobId, batch, scope, applier, override, causationId)
     }
     batch = null
     await command(
@@ -378,6 +400,7 @@ async function applyBatch(
   batch: { readonly first: number; readonly last: number },
   scope: ImportScope,
   applier: Actor | null,
+  override: OverrideInput | null,
   causationId: string | undefined,
 ): Promise<void> {
   const importer = adapter.importer
@@ -396,17 +419,41 @@ async function applyBatch(
     // The rows' facts as they are now, for the person who applies: a row the check refuses now is never written.
     const checked = rows.filter((row) => row.key !== null)
     const refusals = await checkRows(adapter, tx, checked.map((row) => ({ rowNumber: row.rowNumber, key: keyValues(importer, row.key!), values: unmarkValues(row.after) as RowValues })), scope, applier)
-    const refusedNow = new Set(checked.filter((_, index) => refusals[index]!.length > 0).map((row) => row.id))
-    let applied = 0
-    let skipped = 0
-    for (const row of rows) {
+    // owr-b-67 (A7): a hard issue refuses the row; warnings pass only when the job's override names every code (with its reason).
+    const refusedNow = new Set<string>()
+    const warnedNow = new Map<string, readonly RowIssue[]>()
+    checked.forEach((row, index) => {
+      const { hard, warnings } = splitRowIssues(refusals[index]!)
+      if (hard.length > 0) refusedNow.add(row.id)
+      else if (warnings.length > 0) warnedNow.set(row.id, warnings)
+    })
+    const passes = new Set(override && override.reason.trim().length >= OVERRIDE_REASON.min ? override.codes : [])
+    type Decision = { readonly apply: true } | { readonly apply: false; readonly note: 'changed_since_dry_run' | 'already_done' | 'needs_override' }
+    const decided = rows.map((row) => {
       const before = unmarkValues(row.before)
       const after = unmarkValues(row.after) as RowValues
-      const checkedDecision =
+      const checkedDecision: Decision =
         row.key === null
-          ? ({ apply: false, note: 'changed_since_dry_run' } as const)
+          ? { apply: false, note: 'changed_since_dry_run' }
           : applyCheck(importer, { action: row.action, recordId: row.recordId, before, after }, byKey.get(row.key) ?? null)
-      const decision = checkedDecision.apply && refusedNow.has(row.id) ? ({ apply: false, note: 'changed_since_dry_run' } as const) : checkedDecision
+      const warnings = warnedNow.get(row.id) ?? []
+      const decision: Decision = !checkedDecision.apply
+        ? checkedDecision
+        : refusedNow.has(row.id)
+          ? { apply: false, note: 'changed_since_dry_run' }
+          : warnings.some((issue) => !passes.has(issue.code!))
+            ? { apply: false, note: 'needs_override' }
+            : checkedDecision
+      return { row, before, after, decision, warnings: decision.apply ? warnings : [] }
+    })
+    // The rows written under the override: the kit once for the batch (its audit rows carry `after.overridden`).
+    const overriddenChecks = new Map<string, CheckResult>()
+    for (const entry of decided) for (const issue of entry.warnings) if (!overriddenChecks.has(issue.code!)) overriddenChecks.set(issue.code!, { code: issue.code!, words: issue.message, overridable: true })
+    if (overriddenChecks.size > 0) await passChecks(tools, [...overriddenChecks.values()], override)
+    const overriddenRows = decided.filter((entry) => entry.warnings.length > 0).map((entry) => entry.row.rowNumber)
+    let applied = 0
+    let skipped = 0
+    for (const { row, before, after, decision } of decided) {
       if (decision.apply) {
         const written = await adapter.write(
           tools,
@@ -421,7 +468,7 @@ async function applyBatch(
       }
     }
     await tx.importJob.update({ where: { id: jobId }, data: { appliedCount: { increment: applied }, skippedCount: { increment: skipped } }, select: { id: true } })
-    tools.audit({ recordType: 'ImportJob', recordId: jobId, companyId, after: { batch: { firstRow: batch.first, lastRow: batch.last }, applied, skipped } })
+    tools.audit({ recordType: 'ImportJob', recordId: jobId, companyId, after: { batch: { firstRow: batch.first, lastRow: batch.last }, applied, skipped, ...(overriddenRows.length > 0 ? { overriddenRows } : {}) } })
     return { applied, skipped }
   })
 }

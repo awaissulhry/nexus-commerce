@@ -96,3 +96,12 @@ a.fw-pord-choice, a.fw-pord-choice:hover, a.fw-pord-choice:focus-visible { text-
   .fw-pord-two.is-date { grid-template-columns: minmax(0, 1fr); }
   .fw-pord-pchips .nds-fchip { height: 44px; border-radius: 22px; }
 }
+
+/* owr-s1-p1 (FINISH PORTAL H4; P/sheet.js:280-284 + v2.css:473 `.sheet2 .view`): the design window — the order's head, its line, and
+   one card per line (its design page, its name under it); the name field and the change words under the cards. DS tokens only. */
+.fw-pdw { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
+.fw-pdw-head { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
+.fw-pdw-views { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--nds-space-10); }
+.fw-pdw-view { margin: 0; display: grid; gap: var(--nds-space-8); padding: var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); text-align: center; font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-2); min-width: 0; }
+.fw-pdw-page { display: block; max-height: 240px; min-width: 0; }
+.fw-pdw-problem { margin: 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); }

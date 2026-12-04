@@ -2,6 +2,7 @@ import type { ZodType } from 'zod'
 import type { ApiClient, HttpMethod } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError, issuePath, type ApiError } from '../../../lib/api/errors'
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 
 /**
  * The floor task screens' calls (SCR-090, 093, 094, 095, 097): one read and one write helper over the app's API client,
@@ -10,12 +11,14 @@ import { isApiError, issuePath, type ApiError } from '../../../lib/api/errors'
  * (the floor's writes need one; the screen keeps the key of a retried action so a resend is answered, never applied
  * twice). A rule's refusal is a 409 whose issue path is `refusal/<CODE>` (or `checks/<CODE>` for a release), with the
  * API's words and, for some modules, `fix` (or `checks/<CODE>/fix`): the screen shows its own words for a code it knows,
- * else the API's.
+ * else the API's. owr-s5-ov-c3: the override kit's warning, `override/<CODE>` (a business stop now passed with a reason: OTHER_RUNNING,
+ * BUNDLE_RUNNING, NOT_YOURS, a correction's checks …), is read the same way, so the floor keeps today's words for it until its screen
+ * offers "Do it anyway" (no new button here).
  */
 
 export type TaskProblem =
   /** A rule said no (409 with a code): the screen's words for the code, else the API's message and fix. */
-  | { readonly kind: 'refused'; readonly code: string; readonly message: string; readonly fix: string | null; readonly others?: readonly TaskRefusal[] }
+  | { readonly kind: 'refused'; readonly code: string; readonly message: string; readonly fix: string | null; readonly others?: readonly TaskRefusal[]; readonly warnings?: readonly OverrideWarning[] }
   /** 403 `stepUp`: the PIN opens it (POST /floor/step-up), then the same call again. */
   | { readonly kind: 'stepUp' }
   /** 403 for another reason (the issue path, `maker` …, when the API names one). */
@@ -23,7 +26,7 @@ export type TaskProblem =
   /** 404: not at this site, or nothing with this code. */
   | { readonly kind: 'notFound' }
   /** 409 without a rule's code: changed meanwhile (a version), or a state that does not allow it. */
-  | { readonly kind: 'conflict'; readonly message: string | null }
+  | { readonly kind: 'conflict'; readonly message: string | null; readonly warnings?: readonly OverrideWarning[] }
   /** 400 / 422: the request as sent is refused (the first issue's path). */
   | { readonly kind: 'invalid'; readonly path: string | null; readonly message: string | null }
   /** 401: the session ended (the app shows sign-in). */
@@ -43,9 +46,9 @@ export interface TaskRefusal {
 
 export type TaskOutcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problem: TaskProblem }
 
-const REFUSAL_PATH = /^(?:refusal|checks)\/([A-Z][A-Z0-9_]*)$/
+const REFUSAL_PATH = /^(?:refusal|checks|override)\/([A-Z][A-Z0-9_]*)$/
 
-/** A rule's refusals in an error's issues, in order: `refusal/<CODE>` or `checks/<CODE>`, each with its fix. */
+/** A rule's refusals in an error's issues, in order: `refusal/<CODE>`, `checks/<CODE>` or `override/<CODE>`, each with its fix. */
 export function refusalsOf(error: ApiError): TaskRefusal[] {
   const issues = error.issues
   const found: TaskRefusal[] = []
@@ -77,8 +80,11 @@ export function taskProblemOf(error: unknown): TaskProblem {
       return { kind: 'notFound' }
     case 'conflict': {
       const [refusal, ...others] = refusalsOf(error)
-      if (refusal) return { kind: 'refused', ...refusal, ...(others.length > 0 ? { others } : {}) }
-      return { kind: 'conflict', message: first?.message ?? null }
+      // owr-s5-pr2 (one shape for every floor PR): the override kit's warnings, on whichever problem the 409 became.
+      const warnings = overrideWarningsOf(error)
+      const passable = warnings ? { warnings } : {}
+      if (refusal) return { kind: 'refused', ...refusal, ...(others.length > 0 ? { others } : {}), ...passable }
+      return { kind: 'conflict', message: first?.message ?? null, ...passable }
     }
     case 'invalid':
       return { kind: 'invalid', path, message: first?.message ?? null }

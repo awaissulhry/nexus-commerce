@@ -21,7 +21,10 @@ import { GARMENT_ZONES } from '../defects/rules'
  *                        numbers, or a checklist item not ok; else PASS (QHS-013: the database writes it too)
  *   an override          a decision against the computed result, only with the inspector's written reason: a FAIL over a
  *                        PASS always; a PASS over a FAIL only when the acceptance numbers alone made it fail (never a
- *                        critical defect, never a checklist item not ok). Its releases need a second person (Q1 (a)).
+ *                        critical defect). owr-ov-d (BLOCKS D8): failed SOFT checklist items (size or care label, zips,
+ *                        hangtags, packaging; never on a plan) pass too, for who holds quality.inspections.override, with
+ *                        the same written reason (the kit's INSPECTION_CHECKLIST_NOT_OK); the law's labels, the armour, the
+ *                        reflectives and the user information never. Its releases need a second person (Q1 (a)).
  */
 
 export const INSPECTION_STATUSES = ['OPEN', 'PASSED', 'FAILED', 'CANCELLED'] as const
@@ -58,6 +61,15 @@ export const CHECKLIST_ITEMS = Object.freeze([
   { code: 'PACKAGING', group: 'PACKAGING', words: 'Packaging' },
 ] as const satisfies readonly { readonly code: string; readonly group: ChecklistGroup; readonly words: string }[])
 export const CHECKLIST_CODES = CHECKLIST_ITEMS.map((item) => item.code)
+
+/**
+ * owr-ov-d (BLOCKS D8; the lead 2026-12-04): the checklist items a PASS may be signed over with a written reason — none of the
+ * law (CE, the EN 17092 class, fibre composition, the animal-origin phrase: Reg. 2016/425, Reg. 1007/2011), the armour, the
+ * reflectives or the user information. The database's Inspection guard reads the same list.
+ */
+export const SOFT_CHECKLIST_CODES = Object.freeze(['SIZE_LABEL', 'CARE_LABEL', 'ZIPS', 'HANGTAGS', 'PACKAGING'] as const)
+/** The kit's code of a PASS signed over failed soft checklist items. */
+export const CHECKLIST_NOT_OK = 'INSPECTION_CHECKLIST_NOT_OK'
 export type ChecklistCode = (typeof CHECKLIST_ITEMS)[number]['code']
 
 /** One checklist answer: passed (true), failed (false: a note says what), not applicable (null). */
@@ -242,20 +254,36 @@ export interface ComputedResult {
   /** Why it fails (empty for a PASS), in words; `byCountsOnly`: only the acceptance numbers made it fail. */
   readonly reasons: readonly string[]
   readonly byCountsOnly: boolean
+  /** owr-ov-d (BLOCKS D8): the failed soft checklist items (codes); a PASS over them is an override (CHECKLIST_NOT_OK). */
+  readonly softChecks: readonly string[]
+  /** owr-ov-d (BLOCKS D8): a PASS may be signed over this FAIL with a reason (no critical defect, no hard checklist item). */
+  readonly passable: boolean
 }
 
-/** The result the rules give (QHS-013), as the database computes it. */
-export function computedResult(input: { readonly counts: DefectCounts; readonly plan: Pick<SamplingPlan, 'acceptMajor' | 'acceptMinor'>; readonly checklist: readonly Pick<ChecklistAnswer, 'code' | 'ok'>[] }): ComputedResult {
+/**
+ * The result the rules give (QHS-013), as the database computes it. `onPlan` (B-W2b-97): the checklist is written from a plan's
+ * checks, none of which is soft (owr-ov-d, BLOCKS D8).
+ */
+export function computedResult(input: { readonly counts: DefectCounts; readonly plan: Pick<SamplingPlan, 'acceptMajor' | 'acceptMinor'>; readonly checklist: readonly Pick<ChecklistAnswer, 'code' | 'ok'>[]; readonly onPlan?: boolean }): ComputedResult {
   const { counts, plan } = input
   const hard: string[] = []
   const soft: string[] = []
   if (counts.critical > 0) hard.push(`${counts.critical} garment(s) with a critical defect: a critical defect is never accepted.`)
-  const failed = input.checklist.filter((answer) => answer.ok === false).map((answer) => CHECKLIST_ITEMS.find((item) => item.code === answer.code)?.words ?? answer.code)
+  const failedAnswers = input.checklist.filter((answer) => answer.ok === false)
+  const failed = failedAnswers.map((answer) => CHECKLIST_ITEMS.find((item) => item.code === answer.code)?.words ?? answer.code)
   if (failed.length > 0) hard.push(`Checks not ok: ${failed.join(', ')}.`)
+  const softChecks = input.onPlan ? [] : failedAnswers.map((answer) => answer.code).filter((code) => (SOFT_CHECKLIST_CODES as readonly string[]).includes(code))
+  const hardChecks = failedAnswers.length - softChecks.length
   if (counts.major > plan.acceptMajor) soft.push(`${counts.major} garment(s) with a major defect; the plan accepts ${plan.acceptMajor}.`)
   if (counts.minor > plan.acceptMinor) soft.push(`${counts.minor} garment(s) with a minor defect; the plan accepts ${plan.acceptMinor}.`)
   const reasons = [...hard, ...soft]
-  return { result: reasons.length === 0 ? 'PASS' : 'FAIL', reasons, byCountsOnly: hard.length === 0 && soft.length > 0 }
+  return {
+    result: reasons.length === 0 ? 'PASS' : 'FAIL',
+    reasons,
+    byCountsOnly: hard.length === 0 && soft.length > 0,
+    softChecks,
+    passable: reasons.length > 0 && counts.critical === 0 && hardChecks === 0,
+  }
 }
 
 /** The computed result in one sentence. */
@@ -265,16 +293,27 @@ export function resultWords(computed: ComputedResult): string {
 
 /**
  * The decision against the computed result (QHS-013): the same, without a reason; another only with the inspector's
- * written reason, and a PASS over a FAIL only when the acceptance numbers alone made it fail.
+ * written reason, and a PASS over a FAIL only when the acceptance numbers alone made it fail — owr-ov-d (BLOCKS D8): or failed
+ * soft checklist items too, when `may.softChecks` (quality.inspections.override).
  */
-export function decisionProblems(decision: InspectionResult, computed: ComputedResult, overrideReason: string | null | undefined): Issue[] {
+export function decisionProblems(decision: InspectionResult, computed: ComputedResult, overrideReason: string | null | undefined, may: { readonly softChecks?: boolean } = {}): Issue[] {
   const reason = overrideReason?.trim() ?? ''
   if (decision === computed.result) return reason === '' ? [] : [issue('overrideReason', `The result is ${decision} as computed: no override reason.`)]
-  if (decision === 'PASS' && !computed.byCountsOnly) {
+  if (decision === 'PASS' && !computed.byCountsOnly && !(may.softChecks === true && computed.passable)) {
     return [issue('result', `A PASS over this FAIL is never signed: ${computed.reasons.join(' ')}`)]
   }
   const problem = reasonProblem(overrideReason, 'overrideReason')
   return problem ? [{ ...problem, message: `The rules say ${computed.result}: a ${decision} over it is an override with your written reason (QHS-013). ${problem.message}` }] : []
+}
+
+/**
+ * owr-ov-d (BLOCKS D8): a PASS signed over failed soft checklist items — the kit's warning, passed with the sign's own written
+ * reason (CHECKLIST_NOT_OK); null when the decision is no such PASS.
+ */
+export function checklistOverride(decision: InspectionResult, computed: ComputedResult): CheckResult | null {
+  if (decision !== 'PASS' || computed.result !== 'FAIL' || !computed.passable || computed.softChecks.length === 0) return null
+  const words = computed.softChecks.map((code) => CHECKLIST_ITEMS.find((item) => item.code === code)?.words ?? code).join(', ')
+  return { code: CHECKLIST_NOT_OK, words: `Checks not ok: ${words}. A PASS over them is signed with your written reason.`, overridable: true }
 }
 
 /** A decision is an override when it differs from the computed result. */

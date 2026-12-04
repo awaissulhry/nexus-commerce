@@ -8,7 +8,9 @@ import { CUT_OVERRIDE_REASON_CODES, CUT_WARNING_KINDS } from '@nexus/factory-dom
 import { createScopedTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FLOOR_NAMESPACES } from '../routes'
-import { hideAnswer, warningKindsOf } from './api'
+import { apiErrorFrom } from '../../../lib/api/errors'
+import type { ApiClient } from '../../../lib/api/client'
+import { cutOnline, hideAnswer, warningKindsOf } from './api'
 import { designScreen } from './fixtures'
 import { ANYWAY_REASONS, anywayHeld, anywayProblemOf, anywayReady, cardCheck, measureOf, remnantMinimum, remnantProblem, standingWarnings, waitingCuts, type CheckWarning, type HideChecks, type SizeState } from './model'
 import { CUT_WORDS } from './view/CutView'
@@ -227,5 +229,46 @@ describe('B-W2b-110 design cases', () => {
     expect(html('refused-cut-warning', 'en')).toContain('This hide has warnings no lead signed for.')
     expect(html('remnant-too-small', 'en')).toContain('Smaller than the smallest remnant kept (1.08 ft²): it is waste.')
     expect(html('remnant-tag-scanned', 'it')).toContain('RM-5P-00003P-K')
+  })
+})
+
+describe('owr-ov-ffloor (BLOCKS F22): a lot cut under concession on the floor sheet', () => {
+  const lot = { id: 'l', code: 'L-1', dyeBatch: null, shade: null, qualityStatus: 'QUARANTINE', crViStatus: 'NOT_REQUIRED', usable: false, words: 'Lot L-1: on quality hold.' }
+  const answer = (extra: Record<string, unknown>) => ({
+    hide: { id: 'h', code: 'HD-1', itemCode: 'L', itemName: 'Leather', colourCode: null, area: '10', areaUom: 'FT2', baseArea: '10', baseUom: 'FT2', grade: 'A', shade: null, thicknessMm: null, defects: null, state: 'FULL', lot: { ...lot, ...extra } },
+    onHand: [],
+    lastCut: null,
+    workOrders: [],
+  })
+
+  it('reads whether this person may cut the lot under concession (an older answer: not passable)', () => {
+    expect(hideAnswer.parse(answer({})).hide.lot.passable).toBe(false)
+    expect(hideAnswer.parse(answer({ passable: true })).hide.lot.passable).toBe(true)
+  })
+
+  it('sends the cut online: the office\'s warnings come back for "Do it anyway…", then the reason goes with the same cut', async () => {
+    const sent: unknown[] = []
+    const refusing = {
+      get: async () => ({}),
+      request: async (_method: string, _url: string, options: { body: unknown }) => {
+        sent.push(options.body)
+        if (sent.length === 1) throw apiErrorFrom(409, { error: { code: 'conflict', message: 'Lot L-1 is not released', issues: [{ path: 'override/LOT_QUARANTINE', message: 'Lot L-1 is not released (on quality hold): its hide is cut under concession, with a reason.' }] } })
+        return { cut: { id: 'c1' }, hide: { id: 'h', code: 'HD-1', state: 'IN_USE', left: '4', closed: false }, replayed: false }
+      },
+    } as unknown as ApiClient
+    const cut = { hideId: 'h', lines: [{ workOrderSizeId: 's', sets: 1 }], clientEventId: 'e1' }
+    const first = await cutOnline(refusing, 'wo', cut)
+    expect(first).toMatchObject({ ok: false, warnings: [{ code: 'LOT_QUARANTINE' }] })
+    const second = await cutOnline(refusing, 'wo', cut, { reason: 'Customer accepts the lot', codes: ['LOT_QUARANTINE'] })
+    expect(second).toMatchObject({ ok: true, value: { cut: { id: 'c1' } } })
+    expect(sent[1]).toMatchObject({ hideId: 'h', override: { reason: 'Customer accepts the lot', codes: ['LOT_QUARANTINE'] } })
+    expect(sent[0]).not.toHaveProperty('override')
+  })
+
+  it('has the floor words of both codes and of waiting for the network, in it and en', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const t = createScopedTranslator(locale, messagesFor(locale, ['floor-cutting']), 'floor-cutting')
+      for (const key of ['concession.LOT_QUARANTINE', 'concession.LOT_BLOCKED', 'concession.online']) expect(t(key, { lot: 'L-1' })).not.toBe(key)
+    }
   })
 })

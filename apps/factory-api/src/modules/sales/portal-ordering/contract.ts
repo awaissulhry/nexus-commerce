@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { NUMBER_FORMATS } from '@nexus/factory-domain/imports/cells'
 import { CSV_ENCODINGS } from '@nexus/factory-domain/imports/job'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
@@ -10,6 +10,7 @@ import { ORDERING_LIMITS, PROBLEM_CODES, RANGE_FILTERS, REQUEST_STATUSES, SOURCE
 import { DRAFT_FILE_PARTS, MOVABLE_DRAFT_FILE_PARTS } from '@nexus/factory-domain/sales/portal-ordering/draft-files' // B-CP-072; od-ts t.6
 // B-CP-075: the lines of the customer's own kinds, their people, the parts sent later.
 import { MEASURE_BY, PEOPLE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/people'
+import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/levels' // owr-s1-p4
 import { CUSTOM_LINE_KINDS, CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 // B-CP-077: the accept's line map.
 import { ACCEPT_MAP_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/office'
@@ -356,6 +357,10 @@ const requestBody = output({
    * The office door reads it too (the office names the order by its id; the number words are the customer's).
    */
   remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
+  /** owr-s1-p2 (FINISH PORTAL H9): the customer's Factory designer helps with the graphics (follows it); a yes / no, never a name. */
+  designerHelps: z.boolean().optional(),
+  /** owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level, as its order read says it (default STATUS). */
+  productionLevel: z.enum(PRODUCTION_SHARE_LEVELS).optional(),
   /** owb- po1.4: the customer's own columns ON this draft (in order) and their values on its live lines (lineId → columnId → value). */
   ownColumns: recordOwnColumns,
   /** owb- po1.5: the order's chosen picture (fileId null: none — the first line's design), when, and the file's type when the reader opens it. */
@@ -471,6 +476,11 @@ export const putBackLineContract = defineContract({ params: input({ requestId: i
 export const pricesContract = defineContract({ params: requestParams, body: input({ version }), response: { 200: record } })
 // owb- po2.1: `withdrawn` true — the draft was taken back once (it keeps its number): withdrawn, not discarded.
 export const discardContract = defineContract({ params: requestParams, querystring: input({ version: z.coerce.number().int().min(1) }), response: { 200: output({ discarded: z.literal(true), withdrawn: z.boolean() }) } })
+/**
+ * owr-s2-ov1a (BLOCKS A4): the office's "Delete the draft" with its override — a draft the customer started is a warning
+ * (`override/CUSTOMER_DRAFT`, 409) the office passes with a reason (the DELETE above takes no body).
+ */
+export const officeDiscardContract = defineContract({ params: requestParams, body: input({ version, override: overrideField().optional() }), response: { 200: output({ discarded: z.literal(true), withdrawn: z.boolean() }) } })
 export const sendContract = defineContract({
   params: requestParams,
   body: input({ version }),
@@ -887,7 +897,8 @@ export const acceptContract = defineContract({
      * B-CP-077: each described or made-to-measure line of the request and the style line(s) it is made into — a style and colourway
      * the company sells (never another customer's own label), its sizes (else the request line's own: its size rows, or its people's
      * sizes when each has one), for an ORDER maybe a typed unit price (else the list price), a description and a note (else where it
-     * came from: the request, the line, the customer's words, how many people). A made-to-measure line is accepted as a QUOTE only.
+     * came from: the request, the line, the customer's words, how many people). A made-to-measure line is accepted as a QUOTE, or as an
+     * ORDER with its MTM_AS_ORDER passed (owr-s2-ov2a, BLOCKS A12: `override`).
      */
     map: z
       .array(
@@ -910,6 +921,11 @@ export const acceptContract = defineContract({
       )
       .max(ORDERING_LIMITS.lines)
       .optional(),
+    /**
+     * owr-s2-ov2a (BLOCKS A8, A12; the override kit): "Confirm anyway" — the checks passed with a reason: the Confirm's (a draft's
+     * Send checks, a made-to-measure row as an order: MTM_AS_ORDER) and the order's own (S4's A20 / A21), which it hands on.
+     */
+    override: overrideField().optional(),
   }),
   response: {
     200: officeRecord.extend({
@@ -936,7 +952,8 @@ export const acceptContract = defineContract({
 /**
  * od-s s.4 (13-backend § 5; Owner yes 2a): POST /sales/order-requests/:requestId/confirm — the accept's body and answer: it sends a
  * draft for the customer (if still one) and accepts it in ONE command; 409 in words while the order still lacks a row's style,
- * colour or pieces by size after the body, or a delivery address.
+ * colour or pieces by size after the body, or a delivery address. owr-s2-ov2a: ONE 409 of the override kit naming every check it may
+ * pass with a reason (`override`); a wanted day that has passed is cleared and said in `made.warnings`.
  */
 export const confirmContract = acceptContract
 export const refuseContract = defineContract({ params: requestParams, body: input({ version, reason: z.string().trim().min(1).max(ORDERING_LIMITS.reason) }), response: { 200: officeRecord } })

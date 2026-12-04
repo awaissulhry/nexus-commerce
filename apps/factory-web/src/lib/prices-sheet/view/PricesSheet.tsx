@@ -326,9 +326,14 @@ function Sheet(props: PricesSheetProps) {
     },
     [commit],
   )
-  // Esc in a reopened editor lets the refused text go.
+  // Esc in a reopened editor lets the refused text go. owr-s4-f2 (PRODUCTS row 15; P sheet.js:85): Enter on "Where it is" opens its door.
   const onCellKeyDown = useCallback((event: { data?: GridRow; column?: { getColId(): string }; event?: Event | null }) => {
-    if ((event.event as KeyboardEvent | undefined)?.key !== 'Escape' || !event.data) return
+    const key = (event.event as KeyboardEvent | undefined)?.key
+    if (key === 'Enter' && event.column?.getColId() === 'where') {
+      ;((event.event?.target as HTMLElement | null)?.querySelector<HTMLAnchorElement>('a.fw-prs-door'))?.click()
+      return
+    }
+    if (key !== 'Escape' || !event.data) return
     typedRef.current.delete(`${event.data.key}|${event.column?.getColId() ?? ''}`)
   }, [])
 

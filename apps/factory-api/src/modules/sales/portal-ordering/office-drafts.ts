@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { isCustomer } from '@nexus/factory-domain/parties/rules'
@@ -82,8 +83,8 @@ export async function officeChangeHeader(app: FastifyInstance, request: FastifyR
   return changeHeader((await officeAddLineWriter(app, request, requestId)).writer, requestId, body, idempotencyKey)
 }
 
-export async function officeDiscard(files: () => FilesRuntime, app: FastifyInstance, request: FastifyRequest, requestId: string, version: number, idempotencyKey?: string) {
-  return discardDraftWithFiles(files, await writerOf(app, request, requestId), requestId, version, idempotencyKey)
+export async function officeDiscard(files: () => FilesRuntime, app: FastifyInstance, request: FastifyRequest, requestId: string, version: number, idempotencyKey?: string, override: OverrideInput | null = null) {
+  return discardDraftWithFiles(files, await writerOf(app, request, requestId), requestId, version, idempotencyKey, override) // owr-s2-ov1a: + override
 }
 
 /**

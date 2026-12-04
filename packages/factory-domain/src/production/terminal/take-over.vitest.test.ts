@@ -7,6 +7,9 @@ import {
   stretchesOf,
   TAKE_OVER_REASON,
   takeOverClientId,
+  TAKE_OVER_OTHER_TEAM,
+  TAKE_OVER_RUNNING,
+  takeOverAnywayOf,
   takeOverNoticeRefusal,
   takeOverOf,
   takeOverWords,
@@ -72,31 +75,55 @@ describe('the leader branch: who may take over', () => {
     expect(startBy(rows, leader)).toBeNull()
   })
 
-  it('a RUNNING basket stays refused (the worker is at it): OPEN_BY_OTHER in words a team leader reads, never a name', () => {
-    const refused = startBy([row('START', 0)], leader)!
-    expect(refused.code).toBe('OPEN_BY_OTHER')
-    expect(refused.message).toContain('is running')
-    expect(refused.message).toContain('only paused work')
-    expect(refused.fix).toBe('Wait until it is paused or handed back.')
-    expect(refused.final).toBe(false)
-    expect(JSON.stringify(refused)).not.toContain(OMAR)
+  // owr-s5-ov-c3 (pin moved; C20): a RUNNING basket is no longer refused for a team leader — a warning passed with a reason (below).
+  it('a RUNNING basket: no reason-free take over (takeOverOf), but the START is not refused — TAKE_OVER_RUNNING, passed with a reason', () => {
+    expect(startBy([row('START', 0)], leader)).toBeNull()
     expect(takeOverOf({ rows: [row('START', 0)], subject: tilde, scanSubject: 'WORKER', takeOver: leader })).toBeNull()
-    // Resumed again after a pause: running, refused the same.
-    expect(startBy([row('START', 0), row('PAUSE', 5), row('RESUME', 8)], leader)?.code).toBe('OPEN_BY_OTHER')
+    const anyway = takeOverAnywayOf({ rows: [row('START', 0)], subject: tilde, place, scanSubject: 'WORKER', takeOver: leader })!
+    expect(anyway.stretch).toMatchObject({ workerId: OMAR, open: 'RUNNING' })
+    expect(anyway.checks.map((check) => [check.code, check.overridable])).toEqual([[TAKE_OVER_RUNNING, true]])
+    expect(JSON.stringify(anyway.checks)).not.toContain(OMAR)
+    // Resumed again after a pause: running, the same warning.
+    expect(takeOverAnywayOf({ rows: [row('START', 0), row('PAUSE', 5), row('RESUME', 8)], subject: tilde, place, scanSubject: 'WORKER', takeOver: leader })?.checks.map((check) => check.code)).toEqual([TAKE_OVER_RUNNING])
   })
 
-  it('the leader of ANOTHER team: refused (only the team leader of its own team takes it over)', () => {
-    const refused = startBy(pausedByOmar(), { lead: true, leaderTeamId: OTHER_TEAM, basketTeamId: TEAM })!
-    expect(refused.code).toBe('OPEN_BY_OTHER')
-    expect(refused.message).toContain('Only the team leader of its own team takes it over.')
-    expect(refused.fix).toBe('Ask the team leader of its team.')
+  // owr-s5-ov-c3 (pin moved; C20): any team leader of the site — another team's leader passes TAKE_OVER_OTHER_TEAM with a reason.
+  it('the leader of ANOTHER team: not refused — TAKE_OVER_OTHER_TEAM (and TAKE_OVER_RUNNING on running work)', () => {
+    const other: TakeOverFacts = { lead: true, leaderTeamId: OTHER_TEAM, basketTeamId: TEAM }
+    expect(startBy(pausedByOmar(), other)).toBeNull()
+    expect(takeOverOf({ rows: pausedByOmar(), subject: tilde, scanSubject: 'WORKER', takeOver: other })).toBeNull()
+    expect(takeOverAnywayOf({ rows: pausedByOmar(), subject: tilde, place, scanSubject: 'WORKER', takeOver: other })?.checks.map((check) => check.code)).toEqual([TAKE_OVER_OTHER_TEAM])
+    expect(takeOverAnywayOf({ rows: [row('START', 0)], subject: tilde, place, scanSubject: 'WORKER', takeOver: other })?.checks.map((check) => check.code)).toEqual([TAKE_OVER_OTHER_TEAM, TAKE_OVER_RUNNING])
   })
 
-  it('a basket of no team, or a team leader who leads no team today: refused', () => {
-    expect(startBy(pausedByOmar(), { lead: true, leaderTeamId: TEAM, basketTeamId: null })?.code).toBe('OPEN_BY_OTHER')
-    expect(startBy(pausedByOmar(), { lead: true, leaderTeamId: null, basketTeamId: TEAM })?.code).toBe('OPEN_BY_OTHER')
-    expect(startBy(pausedByOmar(), { lead: true, leaderTeamId: null, basketTeamId: null })?.code).toBe('OPEN_BY_OTHER')
+  // owr-s5-ov-c3 (pin moved; C20): a basket of no team, a leader of no team today — TAKE_OVER_OTHER_TEAM with a reason.
+  it('a basket of no team, or a team leader who leads no team today: TAKE_OVER_OTHER_TEAM', () => {
+    for (const facts of [{ lead: true, leaderTeamId: TEAM, basketTeamId: null }, { lead: true, leaderTeamId: null, basketTeamId: TEAM }, { lead: true, leaderTeamId: null, basketTeamId: null }]) {
+      expect(startBy(pausedByOmar(), facts)).toBeNull()
+      expect(takeOverAnywayOf({ rows: pausedByOmar(), subject: tilde, place, scanSubject: 'WORKER', takeOver: facts })?.checks.map((check) => check.code)).toEqual([TAKE_OVER_OTHER_TEAM])
+    }
     expect(leadsBasketTeam({ lead: true, leaderTeamId: null, basketTeamId: null })).toBe(false)
+    // The leader of its own team on PAUSED work: no warning at all (as before).
+    expect(takeOverAnywayOf({ rows: pausedByOmar(), subject: tilde, place, scanSubject: 'WORKER', takeOver: leader })?.checks).toEqual([])
+  })
+
+  it('KEEP (main 12-04): a RESTRICTED order\'s basket outside the leader\'s need to know stays refused, paused or running, with or without a reason', () => {
+    const outside: TakeOverFacts = { lead: true, leaderTeamId: OTHER_TEAM, basketTeamId: TEAM, restrictedToThem: true }
+    for (const rows of [pausedByOmar(), [row('START', 0)]]) {
+      const refused = startBy(rows, outside)!
+      expect(refused.code).toBe('OPEN_BY_OTHER')
+      expect(refused.message).toContain('Only the team leader of its own team takes it over.')
+      expect(refused.fix).toBe('Ask the team leader of its team.')
+      expect(takeOverAnywayOf({ rows, subject: tilde, place, scanSubject: 'WORKER', takeOver: outside })).toBeNull()
+    }
+    // Its own team's leader is in the need to know: as before.
+    expect(startBy(pausedByOmar(), { ...leader, restrictedToThem: true })).toBeNull()
+    expect(takeOverOf({ rows: pausedByOmar(), subject: tilde, scanSubject: 'WORKER', takeOver: { ...leader, restrictedToThem: true } })).not.toBeNull()
+  })
+
+  it('the take over\'s receipt says whose time was closed', () => {
+    expect(takeOverWords(place)).toBe('B-0405 at Op 20 is yours now: the paused time is closed and kept.')
+    expect(takeOverWords(place, true)).toBe('B-0405 at Op 20 is yours now: their time is closed and kept.')
   })
 
   it('not a team leader (a worker of the same team): refused exactly as today', () => {

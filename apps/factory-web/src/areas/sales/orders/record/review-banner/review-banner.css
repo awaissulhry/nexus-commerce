@@ -50,3 +50,11 @@
   gap: var(--nds-space-6);
   margin: 0;
 }
+
+/* owr-s4-ov6c (A30): "Go on, review later…" under the units */
+.fw-mtf-later {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
