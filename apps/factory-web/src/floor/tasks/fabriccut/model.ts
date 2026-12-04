@@ -1,6 +1,8 @@
 import type { LabelLayout, LabelPrintStatus } from '@nexus/ui/components/LabelPreview/index'
 import type { LabelType, ScanRead } from '../../scan/scan-model'
 import type { FabricUsed, LayStatus, LayView, PrintJob, TicketCard, TicketStatus, Trolley } from './api'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
+import type { TaskProblem } from '../shared/task-api'
 
 /**
  * SCR-182's rules without a screen (B-W2b-121; design floor.fabriccut). Pure, so the tests hold them: where a ticket stands at the
@@ -352,3 +354,19 @@ export function fabricScan(read: Exclude<ScanRead, { kind: 'badge' }>, raw: stri
 
 /** The same ticket scanned again (any case, spaces dropped). */
 export const sameCode = (left: string, right: string): boolean => left.trim().toUpperCase().replace(/\s+/g, '') === right.trim().toUpperCase().replace(/\s+/g, '')
+
+// ---- owr-ov-c5c6-web (design/finish-audit-2026-12-03 BLOCKS C61): a roll spread under a quality concession ---------------------------
+
+/**
+ * The warnings of a roll the office stopped with the override kit (409, every issue `override/<CODE>`: a lot on hold, rejected or
+ * blocked, a roll that failed its 4-point check — for a signed-in quality inspector or production manager): the floor's "Do it
+ * anyway…" opens with them. Null: no window (a refusal as before: a `check/<CODE>` for whoever may not pass it, a physical stop).
+ */
+export function rollAnywayOf(problem: TaskProblem): readonly OverrideWarning[] | null {
+  const warnings = problem.kind === 'refused' || problem.kind === 'conflict' ? problem.warnings : undefined
+  return warnings && warnings.length > 0 ? warnings : null
+}
+
+/** The window's lines in the screen's words (`refusal.<CODE>.message`), never the office's English for a code it knows. */
+export const rollAnywayWords = (warnings: readonly OverrideWarning[], say: (key: string) => string): OverrideWarning[] =>
+  warnings.map((warning) => (isKnownRefusal(warning.code) ? { code: warning.code, words: say(`refusal.${warning.code}.message`) } : warning))

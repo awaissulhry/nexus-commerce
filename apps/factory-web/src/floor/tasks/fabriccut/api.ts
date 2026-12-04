@@ -1,7 +1,9 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-c5c6-web (C61)
 import type { ApiClient } from '../../../lib/api/client'
 import { onlineFirst, type KeepsActions } from '../../queue/online-first'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../shared/task-api'
+import { floorWriteStops } from '../shared/check-stop' // owr-ov-c5c6-web: `check/<CODE>` read as the rule's refusal
 
 /**
  * SCR-182's calls (B-W2b-121 on the merged API of B-W2b-112 cut orders and tickets, B-W2b-116 lays, B-W2b-117 recut tickets,
@@ -163,14 +165,28 @@ export interface RollBody {
   readonly uom?: 'M'
 }
 
-/** A roll on the lay, online first (kept as `production.lay.roll` {layId, …} when the network fails). */
-export const addRollOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, layId: string, body: RollBody) =>
+/**
+ * A roll on the lay, online first (kept as `production.lay.roll` {layId, …} when the network fails). owr-ov-c5c6-web (BLOCKS C61):
+ * `clientEventId` — the roll's id when the screen made it (a roll the office stops with the kit's warnings is sent again under it, with
+ * the reason: addRollAnyway); a stop this person may not pass (`check/<CODE>`) is the rule's refusal, in the same words.
+ */
+export const addRollOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, layId: string, body: RollBody, clientEventId?: string) =>
   onlineFirst(queue, {
     online,
     kind: 'production.lay.roll',
     payload: { layId, ...body },
-    attempt: (clientEventId) => floorWrite(api, 'POST', `/production/lays/${seg(layId)}/rolls`, { body, schema: layViewSchema, idempotencyKey: keyOf(deviceId, clientEventId) }),
+    attempt: (id) => floorWriteStops(api, 'POST', `/production/lays/${seg(layId)}/rolls`, { body, schema: layViewSchema, idempotencyKey: keyOf(deviceId, id) }),
+    ...(clientEventId ? { clientEventId } : {}),
   })
+
+/**
+ * owr-ov-c5c6-web (design/finish-audit-2026-12-03 BLOCKS C61; owr-ov-c6's server): the same roll again with the reason — a quality
+ * concession (a lot on hold, rejected or blocked; a roll that failed its 4-point check) passed by a signed-in quality inspector or
+ * production manager. ONLINE only, never queued (the queue carries no override), under the roll's own id. The office then asks the
+ * person's PIN (403 `stepUp`): after POST /floor/step-up the screen sends this again, unchanged.
+ */
+export const addRollAnyway = (api: ApiClient, deviceId: string | null, layId: string, body: RollBody, clientEventId: string, override: OverrideInput): Promise<TaskOutcome<LayView>> =>
+  floorWriteStops(api, 'POST', `/production/lays/${seg(layId)}/rolls`, { body: { ...body, override }, schema: layViewSchema, idempotencyKey: keyOf(deviceId, clientEventId) })
 
 /** Undo last roll, online first (`production.lay.undo` {layId}). */
 export const undoRollOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, layId: string) =>

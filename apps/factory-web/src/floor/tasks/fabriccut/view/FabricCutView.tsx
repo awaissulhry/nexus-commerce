@@ -11,10 +11,13 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { TaskProblem } from '../../shared/task-api'
-import { ProblemState, TaskLine } from '../../shared/view/TaskParts'
+import { FloorDoItAnyway } from '../../shared/view/FloorDoItAnyway'
+import { PinSign, ProblemState, TaskLine, type PinProblem } from '../../shared/view/TaskParts'
 import type { BundleProcesses, LayView, OpenTrolleys, PlyRun, PrintJob, RecutCard, RecutPrinted, RecutsWaiting, TicketCard, Trolley, WaitingTicket } from '../api'
-import { countProblem, fabricBody, fabricDifference, isKnownRefusal, isKnownWarning, recutLayout, rollHeld, sendHeld, stepOf, stickerLayout, type RollDraft } from '../model'
+import { countProblem, fabricBody, fabricDifference, isKnownRefusal, isKnownWarning, recutLayout, rollAnywayWords, rollHeld, sendHeld, stepOf, stickerLayout, type RollDraft } from '../model'
 import { DoneStrip, Label, LayHead, RecutRows, RollRows, SpreadSums, TicketFacts, TicketRows, TrolleyBundles, TrolleyRows, type DoneLine, type Num } from './parts'
 import '../fabriccut.css'
 
@@ -34,6 +37,9 @@ import '../fabriccut.css'
  *   Recut tickets   the site's recuts waiting → one: Start, Done (one tap each), Print its ticket (online only)
  *   Send to sewing  scan the trolley label → scan bundles onto it → Send N bundles to line X; at the line the same label → Received
  *                   (bundles named missing); a bundle that waits for a secondary process gets its one tap here. Online first
+ *   owr-ov-c5c6-web (design/finish-audit-2026-12-03 BLOCKS C61): a roll the office stops for a quality reason this person may pass (a
+ *                   quality inspector or production manager signed in) opens the floor's "Do it anyway…" over the roll; its Add roll
+ *                   sends the same roll with the reason, then the office asks the person's PIN (the floor's PIN step) and it goes
  * The view fetches nothing: the container (FabricCut.tsx) reads and maps.
  */
 
@@ -46,7 +52,21 @@ export type FabricStep =
   | { readonly kind: 'start'; readonly tickets: readonly WaitingTicket[] | null; readonly asOf: string | null; readonly recuts: number | null; readonly wrong?: Wrong | null }
   | { readonly kind: 'loading'; readonly code: string }
   | { readonly kind: 'ticket'; readonly card: TicketCard; readonly asOf: string | null; readonly busy?: boolean }
-  | { readonly kind: 'spread'; readonly card: TicketCard; readonly lay: LayView | null; readonly asOf: string | null; readonly draft: RollDraft | null; readonly field: RollField; readonly busy?: boolean; readonly warnings?: readonly string[]; readonly wrong?: Wrong | null }
+  | {
+      readonly kind: 'spread'
+      readonly card: TicketCard
+      readonly lay: LayView | null
+      readonly asOf: string | null
+      readonly draft: RollDraft | null
+      readonly field: RollField
+      readonly busy?: boolean
+      readonly warnings?: readonly string[]
+      readonly wrong?: Wrong | null
+      /** owr-ov-c5c6-web (C61): the roll the office stopped with the kit's warnings — the "Do it anyway…" window over it. */
+      readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly busy?: boolean } | null
+      /** owr-ov-c5c6-web (C61): the reason given, the office asks the person's PIN before the roll goes. */
+      readonly pin?: { readonly problem: PinProblem; readonly busy?: boolean } | null
+    }
   | { readonly kind: 'count'; readonly card: TicketCard; readonly lay: LayView; readonly left: number | null; readonly right: number | null; readonly differ: { readonly left: number; readonly right: number } | null; readonly busy?: boolean }
   | { readonly kind: 'cut'; readonly card: TicketCard; readonly busy?: boolean; readonly wrong?: Wrong | null }
   | { readonly kind: 'stickers'; readonly card: TicketCard; readonly run: PlyRun | null; readonly stickers: readonly (readonly [string, string, string])[] | null; readonly job: PrintJob | null; readonly notPrinted: boolean; readonly busy?: boolean }
@@ -120,6 +140,10 @@ export type FabricAction =
   | { type: 'send' }
   | { type: 'receive' }
   | { type: 'processMove' }
+  // owr-ov-c5c6-web (C61): the "Do it anyway…" window's Add roll (with the reason) and Cancel; the PIN after it.
+  | { type: 'rollAnyway'; override: OverrideInput }
+  | { type: 'rollAnywayClose' }
+  | { type: 'rollPin'; pin: string }
 
 export interface FabricCutViewProps {
   model: FabricCutViewModel
@@ -264,6 +288,17 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
         )
         break
       }
+      if (draft && step.pin) {
+        // owr-ov-c5c6-web (C61): the floor's PIN step (as every signing step on the floor); Back sends nothing.
+        actions = [{ label: t('roll.cancel'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }), variant: 'secondary' }]
+        body = (
+          <>
+            <PinSign title={t('anyway.pinTitle')} meaning={t('anyway.pinMeaning', { code: draft.code })} onPin={(pin) => send({ type: 'rollPin', pin })} busy={step.pin.busy ?? false} problem={step.pin.problem} />
+            {notice}
+          </>
+        )
+        break
+      }
       if (draft) {
         const held = rollHeld(draft, lay.spread.needed)
         const field = step.field
@@ -319,6 +354,13 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
                 {...padWords(t)}
               />
             </div>
+            {/* owr-ov-c5c6-web (C61): the kit's floor window — the lines in this screen's words, its act this roll's own Add roll. */}
+            <FloorDoItAnyway
+              open={Boolean(step.anyway)}
+              onClose={() => send({ type: 'rollAnywayClose' })}
+              warnings={rollAnywayWords(step.anyway?.warnings ?? [], t)}
+              act={{ words: t('roll.add'), icon: <Layers />, busy: step.anyway?.busy ?? false, run: (override) => send({ type: 'rollAnyway', override }) }}
+            />
           </>
         )
         break
