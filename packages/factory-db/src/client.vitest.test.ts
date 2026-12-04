@@ -40,11 +40,24 @@ afterAll(() => nowhere.end())
 
 const office = (tenantId: string, actorId: string): FactoryScope => ({ audience: 'office', tenantId, actorId })
 
+/** The override kit's settings: transaction-local, set only by factory_override_allow (owr-b-61), never a scope's. */
+const TRANSACTION_LOCAL = new Set(['factory.override_codes', 'factory.override_reason'])
+
 describe('the cache key', () => {
   it('holds every setting the migrations read, and nothing reads a setting by a computed name', () => {
     const keyed = new Set<string>(Object.values(SCOPE_DEFINITIONS).flatMap((definition) => Object.values<{ setting: string }>(definition.settings).map((entry) => entry.setting)))
     const read = new Map<string, number>()
     const problems: string[] = []
+    // owr-b-70 (END RUN 10 row 5): the override kit's two settings (owr-b-61, migration …_platform_overrides_guards) are no scope:
+    // factory_override_allow sets them TRANSACTION-LOCAL (set_config(…, true)), they end with the command's transaction, and no
+    // client or connection ever holds them — so they are not in the cache key. Proven here: they are set only that way, only there.
+    for (const { folder, sql } of readMigrations(MIGRATIONS_DIR)) {
+      for (const match of sql.matchAll(/set_config\s*\(\s*'(factory\.override_[a-z_]+)'[^;]*;/gi)) {
+        if (!TRANSACTION_LOCAL.has(match[1]!)) problems.push(`${folder}: sets ${match[1]}, which is no transaction-local override setting`)
+        else if (!/,\s*true\s*\)\s*;$/i.test(match[0])) problems.push(`${folder}: sets ${match[1]} not transaction-local (set_config(…, true))`)
+        else if (!/CREATE (?:OR REPLACE )?FUNCTION "factory_override_allow"\(/.test(sql)) problems.push(`${folder}: sets ${match[1]} outside factory_override_allow`)
+      }
+    }
     for (const { folder, sql } of readMigrations(MIGRATIONS_DIR)) {
       for (const match of sql.matchAll(/current_setting\s*\(\s*([^,)]*)/gi)) {
         const literal = /^'([a-z_]+\.[a-z_]+)'(?:::text)?$/.exec(match[1]!.trim())
@@ -57,13 +70,14 @@ describe('the cache key', () => {
       if (/\bpg_settings\b|\bshow\s+factory\./i.test(sql)) problems.push(`${folder}: reads a setting through pg_settings or SHOW`)
     }
     for (const setting of read.keys()) {
-      if (!keyed.has(setting)) {
+      if (!keyed.has(setting) && !TRANSACTION_LOCAL.has(setting)) {
         problems.push(`the SQL reads ${setting}, which no scope sets: add it to SCOPE_DEFINITIONS (roles.ts), and with it to the client key`)
       }
     }
     expect(problems).toEqual([])
-    // The walls are read; the actor is not (it is no setting any more).
-    expect([...read.keys()].sort()).toEqual(['factory.party_id', 'factory.site_id', 'factory.tenant_id'])
+    // The walls are read; the actor is not (it is no setting any more). The override kit reads its two transaction-local ones.
+    expect([...read.keys()].filter((setting) => !TRANSACTION_LOCAL.has(setting)).sort()).toEqual(['factory.party_id', 'factory.site_id', 'factory.tenant_id'])
+    expect([...read.keys()].filter((setting) => TRANSACTION_LOCAL.has(setting)).sort()).toEqual([...TRANSACTION_LOCAL].sort())
   })
 
   it('is the role and its settings, never the actor', () => {
