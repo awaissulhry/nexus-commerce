@@ -431,3 +431,33 @@ describe('B-W2b-219: the site\'s shade rule and the photo before cutting (Floor 
     await setRules({ hidePhotoRequired: false })
   })
 })
+
+// ── owr-ov-c6 (design/finish-audit-2026-12-03 BLOCKS C58; the override kit): "Cut extra" signed by the lead ──
+describe('owr-ov-c6 (C58): more sets than the cell — "Cut extra" with the lead\'s PIN and a reason', () => {
+  it('the cutter alone is asked (409 override/CELL_ALL_CUT, nothing cut); the lead\'s "Cut anyway" with extra cuts the spares, audited', async () => {
+    // A big hide of the order's leather (made up), so the spares fit on it.
+    const lotId = (await admin<{ lotId: string }>(`SELECT "lotId" FROM "Hide" WHERE id = $1`, [hides['FILL']!.id]))[0]!.lotId
+    await addHide('EXTRA', lotId, { grade: 'A', shade: 'Black 01', thicknessMm: '1.20', area: '900.0000' })
+    const [cell] = await admin<{ quantity: number }>(`SELECT quantity FROM "WorkOrderSize" WHERE id = $1`, [blkCell])
+    const body = { clientEventId: cid('cut-extra'), code: hides['EXTRA']!.code, lines: [{ workOrderSizeId: blkCell, sets: cell!.quantity + 1 }] }
+    const asked = await call('cutter', 'POST', cutUrl(), body, body.clientEventId)
+    expect(asked.statusCode, asked.body).toBe(409)
+    expect(asked.json().error.issues).toEqual([{ path: 'override/CELL_ALL_CUT', message: expect.stringMatching(/all cut|to cut; this logs/) }])
+    expect(await cutsOf('EXTRA')).toBe(0)
+    // Neither a warning nor extra: nothing for the lead to sign.
+    expect((await call('cutter', 'POST', anywayUrl(), anyway(body, { warnings: [] }), body.clientEventId)).statusCode).toBe(400)
+    const extra = { extra: true, reasonCode: 'OTHER', note: 'Two spares for the sample room (made up)' }
+    let done = await call('cutter', 'POST', anywayUrl(), anyway(body, { ...extra, warnings: [] }), body.clientEventId)
+    // The hide's own warnings (another hide than the one reserved, …) are signed by the same lead too.
+    if (done.statusCode === 409) {
+      const kinds = [...new Set((done.json().error.issues as Json[]).flatMap((issue) => (String(issue.path).startsWith('warnings/') ? [String(issue.path).split('/')[1]] : [])))]
+      expect(kinds.length, done.body).toBeGreaterThan(0)
+      done = await call('cutter', 'POST', anywayUrl(), anyway(body, { ...extra, warnings: kinds }), body.clientEventId)
+    }
+    expect(done.statusCode, done.body).toBe(201)
+    expect(await cutsOf('EXTRA')).toBe(1)
+    const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'production.cut' AND "recordType" = 'CutLog' AND "recordId" = $1`, [done.json().cut.id])
+    expect(audit!.after).toMatchObject({ cutExtraLead: lead, overridden: { codes: ['CELL_ALL_CUT'], reason: expect.stringContaining('Two spares for the sample room') } })
+  })
+})
+// ── end owr-ov-c6 ──

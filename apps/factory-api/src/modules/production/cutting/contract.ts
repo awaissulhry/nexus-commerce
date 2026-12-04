@@ -327,8 +327,10 @@ export const cutAnywayContract = defineContract({
     reasonCode: z.enum(CUT_OVERRIDE_REASON_CODES),
     /** A few words; required with OTHER. */
     note: z.string().trim().min(3).max(200).optional(),
-    /** The warnings the card showed and the lead signs for. */
-    warnings: z.array(warningKind).min(1).max(CUT_WARNING_KINDS.length),
+    /** The warnings the card showed and the lead signs for (owr-ov-c6: none when the lead signs "Cut extra" only). */
+    warnings: z.array(warningKind).max(CUT_WARNING_KINDS.length),
+    /** owr-ov-c6 (BLOCKS C58): "Cut extra" — more sets than the cell's garments (spares, samples), signed by the lead. */
+    extra: z.boolean().optional(),
   }),
   response: { 200: anywayAnswer, 201: anywayAnswer },
 })
