@@ -463,9 +463,19 @@ export function impactWords(item: ImpactItem, check: Pick<CancelCheck, 'leatherC
 export const IMPACT_LINKED = new Set(['WorkOrder', 'Shipment', 'Invoice', 'PurchaseOrder'])
 
 /** Why "Cancel order" waits inside its dialog, or null. */
+/**
+ * owr-s2-a40a44 (BLOCKS A44; the override kit): the order's own DRAFT work orders are the ONE thing that stops the cancel (the server's
+ * rule: moves.ts cancelOrderInCommand, `impact.blocks.length === 1`) — the office may cancel them with it: Cancel order is sent, the
+ * server answers the warning `override/CANCEL_DRAFT_WORK_ORDERS` and the ONE "Do it anyway…" window asks why. Any other stop: as before.
+ */
+export const cancelDraftsOnly = (check: Pick<CancelCheck, 'impact'> | null): boolean => !!check && !check.impact.cancellable && check.impact.blocks.length === 1 && check.impact.blocks[0]!.code === 'DRAFT_WORK_ORDERS'
+
+/** owr-s2-a40a44 (BLOCKS A44): the cancel may be sent — nothing stops it, or only its draft work orders (cancelled with it, with a reason). */
+export const cancelGoesOn = (check: Pick<CancelCheck, 'impact'> | null): boolean => !!check && (check.impact.cancellable || cancelDraftsOnly(check))
+
 export function cancelConfirmHeld(input: { check: CancelCheck | null; reason: string; typed: string; number: string }): Phrase | null {
   if (!input.check) return phrase('cancel.held.reading')
-  if (!input.check.impact.cancellable) return phrase('cancel.held.blocked')
+  if (!cancelGoesOn(input.check)) return phrase('cancel.held.blocked') // owr-s2-a40a44 (BLOCKS A44): only its drafts stop it → it goes on
   if (input.reason.trim() === '') return phrase('cancel.held.reason')
   if (input.typed.trim() !== input.number) return phrase('cancel.held.number', { number: input.number })
   return null
