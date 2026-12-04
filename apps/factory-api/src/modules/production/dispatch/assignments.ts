@@ -1,9 +1,12 @@
 import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { SKILL_HOLD_CODE, skillHoldOf } from '@nexus/factory-domain/people/skills/qualification'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
-import { assignmentKindOf, byLane, DISPATCH_LIMITS, DISPATCH_REFUSALS, isPastDay, placementsOf } from '@nexus/factory-domain/production/dispatch/rules'
+import { assignmentKindOf, byLane, DISPATCH_LIMITS, DISPATCH_REFUSALS, isPastDay, placementsOf, WRONG_WORK_CENTRE_CODE, wrongWorkCentreCheck } from '@nexus/factory-domain/production/dispatch/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { assertPersonDecides } from '../../people/privacy/decide'
 import { assertAssignable, qualificationCheck } from '../../people/skills/check'
 import { scanSubjectFor } from '../settings/subject'
@@ -28,6 +31,16 @@ import { basketPlacesOf } from '../baskets/board-store'
  * command: a hold refuses in words; a warning needs a reason, kept on the row with who decided. An authorisation is never
  * overridden. A site whose floor records name the station names no operator at all. owr-s5-ov-c1 (C48): a give of a basket someone
  * else holds today is a reassign of it (reassignEarlier), never BUNDLE_TAKEN.
+ *
+ * owr-s5-ov-c4 (design/finish-audit-2026-12-03/BLOCKS.md § 2 rows C45, C49; the Owner's override rule of 12-03/04), on the override kit
+ * (`override: { reason, codes }`; who may pass = who may give, production.dispatch.manage):
+ *   C45  a person HELD by a missing skill alone (as the team leader's Start override reads it) is the warning `override/NOT_QUALIFIED`
+ *        on a give, its reassigns and a reassign; an authorisation stays `refusal/NOT_AUTHORISED`; a WARN keeps its own
+ *        `overrideReason` (`refusal/OVERRIDE_REASON_NEEDED`), as before. The help-take (a worker for themself) passes no hold.
+ *   C49  a station of another work centre is the warning `override/WRONG_WORK_CENTRE` ("covering another line"); an inactive station
+ *        stays refused.
+ * Every warning of the act in ONE 409 (all checks gathered before any write); passed, the row keeps the reason with who decided
+ * (overrideReason / overrideById) and the codes, and every audit row of the act carries `overridden`.
  */
 
 export interface AssignBody {
@@ -38,12 +51,16 @@ export interface AssignBody {
   readonly bundleIds?: readonly string[] | undefined
   readonly overrideReason?: string | undefined
   readonly note?: string | undefined
+  /** owr-s5-ov-c4 (C45, C49): a skill hold, another work centre, passed with a reason (the override kit). */
+  readonly override?: OverrideInput | undefined
 }
 
 export interface ReassignBody {
   readonly version: number
   readonly workerId: string
   readonly overrideReason?: string | undefined
+  /** owr-s5-ov-c4 (C45): a skill hold passed with a reason (the override kit). */
+  readonly override?: OverrideInput | undefined
 }
 
 const DISPATCHED: readonly string[] = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD']
@@ -72,13 +89,67 @@ export async function checkPerson(tx: CommandTx, workerId: string, work: { reado
   return assertAssignable(check, overrideReason)
 }
 
+/**
+ * owr-s5-ov-c4 (C45): THE person check for an act that may pass a skill hold (a give, its reassigns, a reassign, the board's move): a
+ * hold of a missing skill alone comes back as `hold` (the kit's NOT_QUALIFIED, passed or refused with the act's other warnings); an
+ * authorisation refuses, a WARN needs its own reason, as checkPerson.
+ */
+export interface PersonCheck {
+  /** A WARN passed with the act's `overrideReason` (as before). */
+  readonly override: Override
+  /** A hold of a missing skill alone: its words and its findings' codes. */
+  readonly hold: { readonly words: string; readonly codes: readonly string[] } | null
+}
+
+export async function personCheck(tx: CommandTx, workerId: string, work: { readonly workOrderOperationId?: string | null | undefined; readonly stationId?: string | null | undefined }, overrideReason: string | null | undefined, now: Date): Promise<PersonCheck> {
+  const check = await qualificationCheck(tx, { workerId, workOrderOperationId: work.workOrderOperationId ?? null, stationId: work.stationId ?? null }, { names: 'DISPLAY', now })
+  const hold = skillHoldOf(check)
+  return hold ? { override: null, hold } : { override: assertAssignable(check, overrideReason), hold: null }
+}
+
+/** owr-s5-ov-c4: several person checks as one (the WARNs' first reason and every code; the holds' words and codes). */
+export function mergedChecks(checks: readonly PersonCheck[]): PersonCheck {
+  const warned = checks.flatMap((check) => (check.override ? [check.override] : []))
+  const held = checks.flatMap((check) => (check.hold ? [check.hold] : []))
+  return {
+    override: warned.length > 0 ? { reason: warned[0]!.reason, codes: [...new Set(warned.flatMap((override) => override.codes))] } : null,
+    hold: held.length > 0 ? { words: [...new Set(held.map((hold) => hold.words))].join(' '), codes: [...new Set(held.flatMap((hold) => hold.codes))] } : null,
+  }
+}
+
+/** owr-s5-ov-c4: the kit's check of a skill hold (NOT_QUALIFIED, today's refusal code), or none. */
+export const skillHoldCheck = (check: PersonCheck): CheckResult[] => (check.hold ? [{ code: SKILL_HOLD_CODE, words: check.hold.words, overridable: true }] : [])
+
+/** owr-s5-ov-c4: what the kit passed in the act: its reason, and whether a station of another work centre was passed. */
+export interface KitPass {
+  readonly reason: string
+  readonly wrongCentre: boolean
+}
+
+/** owr-s5-ov-c4: the act's warnings passed in ONE go (the override kit); null when none was due. */
+export async function passDispatchChecks(tools: Pick<CommandTools, 'tx' | 'overridden'>, checks: readonly CheckResult[], override: OverrideInput | null | undefined): Promise<KitPass | null> {
+  const unique = [...new Map(checks.map((check) => [check.code, check])).values()]
+  const passed = await passChecks(tools, unique, override)
+  return passed.length > 0 ? { reason: (override?.reason ?? '').trim(), wrongCentre: passed.some((check) => check.code === WRONG_WORK_CENTRE_CODE) } : null
+}
+
+/**
+ * owr-s5-ov-c4: what a row keeps — a WARN's own reason as before; else the kit's reason when it passed something of this row (its skill
+ * hold, its station of another work centre), with the codes (the findings', WRONG_WORK_CENTRE).
+ */
+export function rowOverride(person: PersonCheck, kit: KitPass | null): Override {
+  const centre = kit?.wrongCentre ? [WRONG_WORK_CENTRE_CODE] : []
+  if (person.override) return { reason: person.override.reason, codes: [...new Set([...person.override.codes, ...centre])] }
+  const codes = [...(kit && person.hold ? person.hold.codes : []), ...centre]
+  return kit && codes.length > 0 ? { reason: kit.reason, codes } : null
+}
+
 /** The person against a station and the operations queued at it that day (each checked: the worst decides). */
-async function checkStation(tx: CommandTx, workerId: string, stationId: string, rows: readonly AssignmentRow[], overrideReason: string | null | undefined, now: Date): Promise<Override> {
+async function checkStation(tx: CommandTx, workerId: string, stationId: string, rows: readonly AssignmentRow[], overrideReason: string | null | undefined, now: Date): Promise<PersonCheck> {
   const operations = [...new Set(rows.flatMap((row) => (row.stationId === stationId && row.workOrderOperationId ? [row.workOrderOperationId] : [])))].slice(0, DISPATCH_LIMITS.stationOperationsChecked)
-  const overrides: Override[] = [await checkPerson(tx, workerId, { stationId }, overrideReason, now)]
-  for (const workOrderOperationId of operations) overrides.push(await checkPerson(tx, workerId, { stationId, workOrderOperationId }, overrideReason, now))
-  const kept = overrides.filter((override): override is NonNullable<Override> => override !== null)
-  return kept.length > 0 ? { reason: kept[0]!.reason, codes: [...new Set(kept.flatMap((override) => override.codes))] } : null
+  const checks: PersonCheck[] = [await personCheck(tx, workerId, { stationId }, overrideReason, now)]
+  for (const workOrderOperationId of operations) checks.push(await personCheck(tx, workerId, { stationId, workOrderOperationId }, overrideReason, now))
+  return mergedChecks(checks)
 }
 
 export function emitChange(tools: Pick<CommandTools, 'emit'>, site: { readonly id: string; readonly companyId: string }, day: BusinessDate, change: 'ASSIGNED' | 'REASSIGNED' | 'MOVED' | 'REMOVED', rows: readonly { readonly id: string; readonly lineId: string | null; readonly stationId: string | null }[], work: { readonly workOrderId: string | null; readonly workOrderOperationId: string | null }): void {
@@ -97,9 +168,10 @@ export function assertNameable(worker: WorkerRow | null, siteId: string): assert
   if (!worker || worker.siteId !== siteId || worker.status !== 'ACTIVE') refuse(DISPATCH_REFUSALS.WORKER_INACTIVE)
 }
 
-export function assertStationDoes(station: StationRow, operation: Pick<OperationRow, 'workCentreId'> | null): void {
+/** An inactive station refuses; owr-s5-ov-c4 (C49): one of another work centre is the kit's warning WRONG_WORK_CENTRE (null: none). */
+export function stationDoes(station: StationRow, operation: Pick<OperationRow, 'workCentreId'> | null): CheckResult | null {
   if (station.status !== 'ACTIVE') refuse(DISPATCH_REFUSALS.STATION_INACTIVE)
-  if (operation && station.workCentreId !== operation.workCentreId) refuse(DISPATCH_REFUSALS.WRONG_WORK_CENTRE, station.code)
+  return operation && station.workCentreId !== operation.workCentreId ? wrongWorkCentreCheck(station.code) : null
 }
 
 function bodyIssues(body: AssignBody): Issue[] {
@@ -176,7 +248,8 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
   const station = body.stationId ? await stationOf(tx, body.stationId) : null
   const operation = body.workOrderOperationId ? await operationOf(tx, body.workOrderOperationId) : null
   if (operation && !DISPATCHED.includes(operation.workOrder.status)) refuse(DISPATCH_REFUSALS.NOT_RELEASED)
-  if (station) assertStationDoes(station, operation)
+  // owr-s5-ov-c4 (C49): a station of another work centre waits for the reason below, with the act's other warnings.
+  const wrongCentre = station ? stationDoes(station, operation) : null
   const rows = await assignmentsOf(tx, site.id, day)
   const bundleIds = [...(body.bundleIds ?? [])]
   // owr-s5-ov-c1 (C48): the rows of someone else that name a basket of this give today (it becomes a reassign of them), and the
@@ -202,11 +275,18 @@ export async function assignInCommand(tools: CommandTools, prepared: PreparedAss
   } else if (rows.some((row) => row.workOrderOperationId === null && row.stationId === station!.id && row.workerId === worker.id)) {
     refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
   }
-  const override = operation ? await checkPerson(tx, worker.id, { workOrderOperationId: operation.id, stationId: station?.id }, body.overrideReason, now) : await checkStation(tx, worker.id, station!.id, rows, body.overrideReason, now)
+  const person = operation ? await personCheck(tx, worker.id, { workOrderOperationId: operation.id, stationId: station?.id }, body.overrideReason, now) : await checkStation(tx, worker.id, station!.id, rows, body.overrideReason, now)
   // owr-s5-ov-c1 (C48): the earlier rows of these baskets end for them; the baskets no reassigned row took get the new row below.
   let made = bundleIds.filter((id) => !theirs.has(id))
+  // owr-s5-ov-c4 (C45): the person checked on each earlier row the give takes whole (reassigned in place), BEFORE any write.
+  const given = new Set(made)
+  const earlierChecks = new Map<string, PersonCheck>()
+  for (const row of earlier) if (row.bundleIds.every((id) => given.has(id))) earlierChecks.set(row.id, await personCheck(tx, worker.id, { workOrderOperationId: row.workOrderOperationId, stationId: station?.id ?? row.stationId }, body.overrideReason, now))
+  // owr-s5-ov-c4 (C45, C49): every warning of the give in ONE go — a skill hold, a station of another work centre.
+  const kit = await passDispatchChecks(tools, [...(wrongCentre ? [wrongCentre] : []), ...skillHoldCheck(mergedChecks([person, ...earlierChecks.values()]))], body.override)
+  const override = rowOverride(person, kit)
   if (earlier.length > 0) {
-    const reassigned = await reassignEarlier(tools, { site, day, worker, station, overrideReason: body.overrideReason, decidedBy, earlier, bundleIds: made })
+    const reassigned = await reassignEarlier(tools, { site, day, worker, station, checks: earlierChecks, kit, decidedBy, earlier, bundleIds: made })
     made = reassigned.left
     if (made.length === 0) return { assignment: assignmentView(reassigned.first!), overridden: override !== null || reassigned.overridden }
   }
@@ -270,7 +350,9 @@ async function reassignEarlier(
     readonly day: BusinessDate
     readonly worker: WorkerRow
     readonly station: StationRow | null
-    readonly overrideReason: string | undefined
+    /** owr-s5-ov-c4 (C45): the person checked on each row taken whole (the give gathered them before any write), and the kit's pass. */
+    readonly checks: ReadonlyMap<string, PersonCheck>
+    readonly kit: KitPass | null
     readonly decidedBy: string
     readonly earlier: readonly AssignmentRow[]
     readonly bundleIds: readonly string[]
@@ -291,7 +373,7 @@ async function reassignEarlier(
       continue
     }
     const stationId = input.station?.id ?? row.stationId
-    const override = await checkPerson(tx, input.worker.id, { workOrderOperationId: row.workOrderOperationId, stationId }, input.overrideReason, now)
+    const override = rowOverride(input.checks.get(row.id) ?? { override: null, hold: null }, input.kit)
     overridden ||= override !== null
     const place = input.station ? { stationId: input.station.id, lineId: input.station.lineId } : {}
     const { count } = await tx.dispatchAssignment.updateMany({
@@ -340,7 +422,9 @@ export async function reassign(caller: CommandCaller, assignmentId: string, body
     assertNameable(worker, site.id)
     if (row.workerId === worker.id) refuse(DISPATCH_REFUSALS.ALREADY_ASSIGNED)
     const rows = await assignmentsOf(tx, site.id, day)
-    const override = row.workOrderOperationId ? await checkPerson(tx, worker.id, { workOrderOperationId: row.workOrderOperationId, stationId: row.stationId }, body.overrideReason, now) : await checkStation(tx, worker.id, row.stationId!, rows, body.overrideReason, now)
+    const person = row.workOrderOperationId ? await personCheck(tx, worker.id, { workOrderOperationId: row.workOrderOperationId, stationId: row.stationId }, body.overrideReason, now) : await checkStation(tx, worker.id, row.stationId!, rows, body.overrideReason, now)
+    // owr-s5-ov-c4 (C45): a skill hold passed with a reason (the override kit); the row keeps it with who decided.
+    const override = rowOverride(person, await passDispatchChecks(tools, skillHoldCheck(person), body.override))
     const { count } = await tx.dispatchAssignment.updateMany({
       where: { id: row.id, version: row.version },
       data: { workerId: worker.id, employeeId: worker.employeeId, overrideReason: override?.reason ?? null, overrideById: override ? decidedBy : null, version: { increment: 1 }, updatedAt: now },

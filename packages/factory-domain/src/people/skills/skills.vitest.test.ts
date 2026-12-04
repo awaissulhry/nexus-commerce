@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignmentOutcome, lineSkillsOf, qualificationOf, type HeldLevel, type MachineNeed, type QualificationFacts } from './qualification'
+import { assignmentOutcome, lineSkillsOf, qualificationOf, SKILL_HOLD_CODE, skillHoldOf, type HeldLevel, type MachineNeed, type QualificationFacts } from './qualification'
 import { authorisationProblems, authorisationStateOf, endsWithin, levelPlan, signOffRefusal, skillProblems, traineeOn, traineeStateOf, trainerRefusal } from './rules'
 
 const today = '2026-10-31'
@@ -124,6 +124,16 @@ describe('the qualification check (MES-024, MES-246)', () => {
     expect(assignmentOutcome(warn, 'Covering for an absence')).toEqual({ assignable: true, override: { reason: 'Covering for an absence', codes: ['NO_SKILL'] } })
     expect(assignmentOutcome(qualificationOf(facts({ mode: 'STRICT', operation: sew(null) })), 'x')).toMatchObject({ assignable: false, refusal: 'NOT_QUALIFIED' })
     expect(assignmentOutcome(qualificationOf(facts({ machines: [press()] })), 'x')).toMatchObject({ assignable: false, refusal: 'NOT_AUTHORISED' })
+  })
+
+  it('owr-s5-ov-c4 (C45): a hold of a missing skill alone is the kit\'s NOT_QUALIFIED for a give; an authorisation, a person who left, a WARN and ALLOW are not', () => {
+    expect(SKILL_HOLD_CODE).toBe('NOT_QUALIFIED')
+    const strict = qualificationOf(facts({ mode: 'STRICT', operation: sew(null) }))
+    expect(skillHoldOf(strict)).toEqual({ words: strict.findings.filter((finding) => finding.mode === 'STRICT').map((finding) => finding.message).join(' '), codes: ['NO_SKILL'] })
+    expect(skillHoldOf(qualificationOf(facts({ machines: [press()] })))).toBeNull()
+    expect(skillHoldOf(qualificationOf(facts({ person: { name: 'X', active: false, hasRecord: true }, operation: sew(level('EXPERT')) })))).toBeNull()
+    expect(skillHoldOf(qualificationOf(facts({ operation: sew(null) })))).toBeNull()
+    expect(skillHoldOf(qualificationOf(facts({ operation: sew(level('CAN_DO')) })))).toBeNull()
   })
 
   it('the loan dialog: can do n of the kept operations on a line, trainees and operations with no skill said apart', () => {
