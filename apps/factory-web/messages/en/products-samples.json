@@ -677,7 +677,8 @@
     },
     "decideForNotAsked": "Decide for {customer} opens once they are asked to approve it (Ask the customer).",
     "nextRoundAnyway": "Make the next round anyway…",
-    "sentDecided": "Sent and decided…"
+    "sentDecided": "Sent and decided…",
+    "changeDecision": "Change decision…"
   },
   "ship": {
     "cellFailed": "Not saved: see the notice above.",
@@ -741,6 +742,10 @@
   },
   "anyway": {
     "nextGo": "Make the next round",
-    "swatchGo": "Record it sent and decided"
+    "swatchGo": "Record it sent and decided",
+    "changeGo": "Change the decision",
+    "changeRoundWarn": "The decision goes back: the round is under review again, then you record the new decision. A gate it passed waits again, unless work started on its order.",
+    "changeSwatchWarn": "The decision goes back: the swatch is undecided again, then you record the new decision.",
+    "changed": "The decision went back: record the new one."
   }
 }

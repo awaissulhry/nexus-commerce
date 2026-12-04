@@ -365,6 +365,8 @@ export const cancelContract = defineContract({
     confirmNumber: z.string().trim().max(50).optional(),
     /** B-SA-042 (R1): what happens to pieces already cut of it (none: left to production, named on the order). */
     extraOutcome: z.enum(EXTRA_OUTCOMES).nullish(),
+    /** owr-ov-a5 (BLOCKS A44; the override kit): "Cancel anyway" — its draft work orders cancelled with it (CANCEL_DRAFT_WORK_ORDERS). */
+    override: overrideField().optional(),
   }),
   response: {
     200: output({

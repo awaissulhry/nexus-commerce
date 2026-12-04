@@ -1,5 +1,6 @@
 import { DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
-import type { Permission } from '@nexus/factory-domain/core/permissions'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cancelBlocksOf, cancelImpact } from '@nexus/factory-domain/sales/orders/daily'
 import { followMoves, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
@@ -9,6 +10,10 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { serverClock } from '../../../core/time'
 import { actorOf } from '../../../core/context' // B-SA-034
 import { lockOrderLines } from '../../production/work-orders/store'
+// owr-ov-a5 (BLOCKS A44): the order's draft work orders cancelled with it, in the same command.
+import { lockWorkOrderIssues } from '../../inventory/issue/store'
+import { bumpVersion, moveInCommand as moveWorkOrderInCommand } from '../../production/work-orders/moves'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { assertSees, mayOn, officeContextOf } from './access' // owb-of1a: assertSees (R20)
 import { assertSeesPage } from './access' // owr-s2-1 O16: the order page's "not on this order"
 import { impactView, readCancelFacts } from './impact'
@@ -217,6 +222,39 @@ export async function markReady(caller: CommandCaller, orderId: string, body: { 
 
 // ---- cancel ----------------------------------------------------------------------------------------------------------------
 
+/** owr-ov-a5 (BLOCKS A44): the kit's code of an order cancelled with its draft work orders. */
+export const CANCEL_DRAFT_WORK_ORDERS = 'CANCEL_DRAFT_WORK_ORDERS'
+const draftsCheck = (message: string): CheckResult => ({ code: CANCEL_DRAFT_WORK_ORDERS, words: `${message} They are cancelled with the order.`, overridable: true })
+/** The office person who cancels the order (orders.manage over it) cancels its drafts with it: no other right (nothing released). */
+const mayCancelDrafts = (tools: Pick<CommandTools, 'context'>, order: Pick<OrderRow, 'companyId' | 'partyId'>): boolean =>
+  tools.context.audience === 'office' && can(actorOf(tools.context), ORDERS_MANAGE, { companyId: order.companyId, partyId: order.partyId })
+
+/**
+ * owr-ov-a5 (BLOCKS A44; the lead's decision 12-04): a hard stop, never passed — a draft that also makes another order's lines
+ * (lines of several orders of one customer may share a work order: factory-domain production/work-orders/cells.ts, B-PR-02).
+ * Another order's work never changes without a word, so the whole cancel stops and names every shared draft and its other orders.
+ */
+export const DRAFT_WORK_ORDER_SHARED = 'DRAFT_WORK_ORDER_SHARED'
+async function sharedDraftsCheck(tx: CommandTools['tx'], orderId: string, drafts: readonly { readonly id: string; readonly number?: string | null }[]): Promise<CheckResult | null> {
+  if (drafts.length === 0) return null
+  const cells = await tx.workOrderSize.findMany({
+    where: { workOrderId: { in: drafts.map((draft) => draft.id) }, salesOrderLine: { orderId: { not: orderId } } },
+    select: { workOrderId: true, salesOrderLine: { select: { order: { select: { number: true } } } } },
+  })
+  if (cells.length === 0) return null
+  const others = new Map<string, Set<string>>()
+  for (const cell of cells) {
+    const number = cell.salesOrderLine?.order.number
+    if (number) others.set(cell.workOrderId, (others.get(cell.workOrderId) ?? new Set<string>()).add(number))
+  }
+  if (others.size === 0) return null
+  const named = drafts
+    .filter((draft) => others.has(draft.id))
+    .map((draft) => `${draft.number ?? 'A draft work order'} also makes ${[...others.get(draft.id)!].sort().join(', ')}`)
+  const words = `${named.join('; ')}: take this order's lines off it, or cancel it on its own page; then cancel the order.`
+  return { code: DRAFT_WORK_ORDER_SHARED, words, overridable: false }
+}
+
 /**
  * orders.manage: CONFIRMED, IN_PRODUCTION or READY → CANCELLED with a reason (B-W2a-30, SAL-211; W1 allowed only CONFIRMED
  * without released work orders); B-OO-003 (order overview N3): PENDING_APPROVAL too (factory-domain CANCEL_STATUSES). The impact check (./impact, factory-domain `cancelImpact`) is read again under the
@@ -232,7 +270,7 @@ export async function markReady(caller: CommandCaller, orderId: string, body: { 
 export async function cancelOrder(
   caller: CommandCaller,
   orderId: string,
-  body: { readonly version?: number | undefined; readonly reason: string; readonly confirmNumber?: string | undefined; /* B-SA-042 */ readonly extraOutcome?: ExtraOutcome | null | undefined },
+  body: { readonly version?: number | undefined; readonly reason: string; readonly confirmNumber?: string | undefined; /* B-SA-042 */ readonly extraOutcome?: ExtraOutcome | null | undefined; /* owr-ov-a5 (A44) */ readonly override?: OverrideInput | undefined },
   idempotencyKey?: string,
 ): Promise<{ order: OrderView; paidDepositRequestIds: string[]; impact: ReturnType<typeof impactView>; /* B-OP-012 */ workOrders: FollowedWorkOrders }> {
   const context = officeContextOf(caller)
@@ -240,7 +278,7 @@ export async function cancelOrder(
   if (body.confirmNumber !== undefined && body.confirmNumber.trim() !== order.number) {
     throw new ValidationError(`Type the order number ${order.number} to cancel it.`, [{ path: 'body/confirmNumber', message: `Type ${order.number} to confirm.` }])
   }
-  const { result } = await withAutoApply((autoApply) => command(caller, { name: 'orders.cancel', idempotencyKey, input: { orderId, ...body } }, (tools) => cancelOrderInCommand(tools, context.tenantId, order, body, { autoApply })))
+  const { result } = await withAutoApply((autoApply) => command(caller, { name: 'orders.cancel', idempotencyKey, input: { orderId, ...body } }, (tools) => cancelOrderInCommand(tools, context.tenantId, order, body, { autoApply, /* owr-ov-a5 (A44) */ drafts: { override: body.override ?? null } })))
   return { order: await recordAfter(caller, order.id), paidDepositRequestIds: result.paidDepositRequestIds, impact: result.impact, workOrders: result.workOrders }
 }
 
@@ -256,7 +294,16 @@ export async function cancelOrderInCommand(
   order: OrderRow,
   body: { readonly version?: number | undefined; readonly reason: string; /* B-SA-042 */ readonly extraOutcome?: ExtraOutcome | null | undefined },
   /** B-SA-042: `later` — the caller proposes the gap to the work orders once at its end (Accept of a customer's cancel). B-OP-012: `autoApply`. */
-  options: { readonly workOrders?: 'now' | 'later'; readonly autoApply?: AutoApply } = {},
+  options: {
+    readonly workOrders?: 'now' | 'later'
+    readonly autoApply?: AutoApply
+    /**
+     * owr-ov-a5 (BLOCKS A44; the override kit): the office's own cancel (cancelOrder) — its draft work orders are cancelled with it
+     * when the person passes CANCEL_DRAFT_WORK_ORDERS with a reason. Left out (the approver's no, a customer's cancel accepted): a
+     * draft work order stops the cancel, as before.
+     */
+    readonly drafts?: { readonly override: OverrideInput | null }
+  } = {},
 ): Promise<{ orderId: string; status: 'CANCELLED'; paidDepositRequestIds: string[]; impact: ReturnType<typeof impactView>; /* B-OP-012 */ workOrders: FollowedWorkOrders }> {
   const { tx, now } = tools
   const reason = reasonOf(body.reason)
@@ -270,8 +317,28 @@ export async function cancelOrderInCommand(
   await lockOrderLines(tx, tenantId, lineIds)
   const locked = await lockOrder(tx, order.id, body.version)
   if (lineIds.length > 0) await tx.$queryRaw`SELECT w.id FROM "WorkOrder" w WHERE w.id IN (SELECT c."workOrderId" FROM "WorkOrderSize" c WHERE c."salesOrderLineId" = ANY(${lineIds}::uuid[])) ORDER BY w.id FOR SHARE`
-  const facts = await readOrderFacts(tx, order)
-  const impact = cancelImpact(await readCancelFacts(tx, { id: order.id, status: locked.status, quoteVersionId: order.quoteVersionId }, facts))
+  let facts = await readOrderFacts(tx, order)
+  let impact = cancelImpact(await readCancelFacts(tx, { id: order.id, status: locked.status, quoteVersionId: order.quoteVersionId }, facts))
+  // owr-ov-a5 (BLOCKS A44; the override kit): "Cancel anyway" — the order's DRAFT work orders (nothing released: none is cut or
+  // issued) cancelled with it in this command, with the person's reason; then the facts are read again, so the order still never
+  // leaves a draft behind (factory-domain orders.ts CANCELLED). Released work orders stay behind as before (the impact names
+  // them); every other block (shipments, invoices, the state) stays a stop.
+  // Offered only when the drafts are the one thing that stops it (anything else: the refusal in words, as before).
+  const draftBlock = impact.blocks.find((block) => block.code === 'DRAFT_WORK_ORDERS')
+  if (draftBlock && impact.blocks.length === 1 && options.drafts && mayCancelDrafts(tools, order)) {
+    // owr-ov-a5 (BLOCKS A44; the lead's decision 12-04): offered only when every draft is this order's alone; a shared one stops
+    // the whole cancel (check/DRAFT_WORK_ORDER_SHARED, never passed), nothing written.
+    const shared = await sharedDraftsCheck(tx, order.id, draftBlock.refs)
+    await passChecks(tools, shared ? [shared] : [draftsCheck(draftBlock.message)], options.drafts.override)
+    for (const ref of draftBlock.refs) {
+      // As the work order's own cancel: its issue lock, then its row (version), then the move.
+      await lockWorkOrderIssues(tx, tenantId, ref.id)
+      await bumpVersion(tx, ref.id, undefined)
+      await moveWorkOrderInCommand(tools, ref.id, 'CANCELLED', `Order ${order.number} cancelled: ${reason ?? ''}`.slice(0, 500))
+    }
+    facts = await readOrderFacts(tx, order)
+    impact = cancelImpact(await readCancelFacts(tx, { id: order.id, status: locked.status, quoteVersionId: order.quoteVersionId }, facts))
+  }
   // B-OP-040 (order page N6, lines-derived): garments of the order on a shipment of another of the customer's orders that has
   // not left (DRAFT or PACKED) come off it first, in words (a cancelled order ships nothing). The shipments made for the
   // order itself are the impact's SHIPMENT_IN_PREPARATION. Never a line of another customer (the line's FK carries partyId).

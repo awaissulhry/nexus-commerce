@@ -7,7 +7,7 @@ import { depositFiscalOf } from '@nexus/factory-domain/sales/deposits/deposits'
 import { amendmentDiff, type OrderSnapshot } from '@nexus/factory-domain/sales/amendments/amendments'
 import { FROZEN_OVERRIDE, frozenBlockedOnly, frozenProblems } from '@nexus/factory-domain/sales/order-changes/freeze'
 // owr-ov-b2 (BLOCKS B45; the override kit): "Change anyway" past a freeze rule's lock for good.
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_FREEZE_OVERRIDE } from '@nexus/factory-domain/sales/orders/permissions'
 import { actorOf as actorOfContext } from '../../../core/context'
@@ -79,15 +79,19 @@ export async function beforeAmendmentWrites(tools: CommandTools, order: OrderRow
   const frozen = await frozenChangesOf(tools.tx, order, plan.diff)
   const pricedOrBack = options.priced !== null || options.putBack
   const issues = frozenProblems(frozen.changes, pricedOrBack)
+  // owr-ov-a5 (BLOCKS A40): the amendment's own warnings (a line's colour or product changed in place, the plan's `checks`) are
+  // passed in the SAME pass as the freeze rules' — one window per press.
+  const warnings: CheckResult[] = [...(plan.checks ?? [])]
   if (issues.length > 0) {
     // owr-ov-b2 (BLOCKS B45): locked for good only, and the person holds orders.freeze.override: "Change anyway" with a reason
     // (409 override/FROZEN without one; with it the change goes on, every audit row of the act keeping `after.overridden`).
     if (frozenBlockedOnly(frozen.changes, pricedOrBack) && mayChangeFrozen(tools, order)) {
-      await passChecks(tools, [{ code: FROZEN_OVERRIDE, words: issues.map((issue) => issue.message).join(' '), overridable: true }], options.override)
+      warnings.push({ code: FROZEN_OVERRIDE, words: issues.map((issue) => issue.message).join(' '), overridable: true })
     } else {
       throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : `${issues.length} changes are frozen at the stage production reached: ${issues[0]!.message}`, issues)
     }
   }
+  if (warnings.length > 0) await passChecks(tools, warnings, options.override)
   const removed = plan.removed.map((lineId) => ({ id: lineId, seq: plan.before.lines.find((line) => line.id === lineId)?.seq ?? 0 }))
   await materialsOfRemovedLines(tools, removed)
 }
