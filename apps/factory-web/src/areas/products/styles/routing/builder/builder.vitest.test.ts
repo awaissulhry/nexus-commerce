@@ -274,8 +274,7 @@ describe('a refusal in words', () => {
     expect(refusalOf(taken, 'route')).toEqual({ key: 'refusal.NAME_TAKEN_ROUTE' })
     expect(refusalOf(taken, 'template')).toEqual({ key: 'refusal.NAME_TAKEN_TEMPLATE' })
   })
-  it('pd2: a line\'s refusals — FROZEN 409, ONLY_PRODUCTION_MANAGER 403, NOT_A_MODEL 400 — in words, in both languages', () => {
-    expect(refusalOf({ kind: 'conflict', code: 'conflict', issues: [{ path: 'refusal/FROZEN' }] }, 'line')).toEqual({ key: 'refusal.FROZEN' })
+  it('pd2: a line\'s refusals — ONLY_PRODUCTION_MANAGER 403, NOT_A_MODEL 400 — in words, in both languages (owr-s4-ec E23: no FROZEN)', () => {
     expect(refusalOf({ kind: 'forbidden', code: 'forbidden', issues: [{ path: 'refusal/ONLY_PRODUCTION_MANAGER' }] }, 'line')).toEqual({ key: 'refusal.ONLY_PRODUCTION_MANAGER' })
     expect(refusalOf({ kind: 'invalid', code: 'validation_failed', issues: [{ path: 'refusal/NOT_A_MODEL' }] }, 'line')).toEqual({ key: 'refusal.NOT_A_MODEL' })
     for (const locale of LOCALES)
@@ -478,7 +477,7 @@ describe('words and looks', () => {
     const built = [
       ...['product', 'route', 'new', 'line'].flatMap((mode) => [`builder.title.${mode}`, `builder.save.${mode}`, `builder.subtitle.${mode}`]),
       ...['NO_DEPARTMENT', 'MINUTES_BAD', 'NAME_NEEDED', 'CUSTOMER_NEEDED', 'REASON_NEEDED'].map((code) => `builder.error.${code}`),
-      ...['NAME_EMPTY', 'NAME_TAKEN', 'FLOOR_FIXED', 'CLOSED', 'CODE_TAKEN', 'FROZEN', 'PRINTED', 'NOT_DRAFT'].map((code) => `refusal.${code}`),
+      ...['NAME_EMPTY', 'NAME_TAKEN', 'FLOOR_FIXED', 'CLOSED', 'CODE_TAKEN', 'PRINTED', 'NOT_DRAFT'].map((code) => `refusal.${code}`),
     ]
     const named = [...new Set([...keys, ...built])]
     expect(named.length).toBeGreaterThan(40)

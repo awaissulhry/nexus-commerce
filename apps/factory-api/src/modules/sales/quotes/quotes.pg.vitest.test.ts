@@ -393,7 +393,7 @@ describe('a quote for the brand customer: 2 colours × 3 sizes (SAL-143, SAL-203
     }
   })
 
-  it('an incomplete cost stops the approval request, listed in words; never counted as 0', async () => {
+  it('an incomplete cost is listed in words, never counted as 0 — owr-s4-ec (BLOCKS E27): a WARNING; the margin is not known, an approver decides', async () => {
     useCostingInputs(NO_COSTING_INPUTS)
     try {
       await act('boss', '/recompute')
@@ -403,16 +403,71 @@ describe('a quote for the brand customer: 2 colours × 3 sizes (SAL-143, SAL-203
     expect(quote.current).toMatchObject({ costAmount: null, costComplete: false, marginAmount: null, marginPct: null, marginFloorBreached: false })
     expect(quote.lines[0]).toMatchObject({ unitCost: null, costAmount: null, costComplete: false, marginPct: null })
     expect(quote.lines[0].costMissing.map((entry: Json) => entry.code)).toEqual(['LABOUR_RATE', 'LABOUR_RATE', 'LABOUR_RATE', 'LABOUR_RATE'])
-    expect(quote.approval.rules[0]).toMatchObject({ reason: 'MARGIN_FLOOR', known: false, message: 'The margin is not known until every line has its cost.' })
-    const blocked = quote.issues.filter((issue: Json) => issue.severity === 'BLOCKS')
-    expect(blocked.map((issue: Json) => issue.code)).toEqual(['COST_INCOMPLETE', 'COST_INCOMPLETE'])
-    expect(blocked[0].message).toMatch(/^Line 10 \(SEED-JKT-01 Black\): the cost is incomplete — /)
-    const error = await refused('boss', 'POST', `${quoteUrl(quote.id)}/approval`, { version: quote.version }, 409)
-    expect(error.message).toContain('the cost is incomplete')
-    expect(error.issues.map((issue: Json) => issue.path)).toEqual(['lines/0/cost', 'lines/1/cost'])
+    expect(quote.approval.rules[0]).toMatchObject({ reason: 'MARGIN_FLOOR', known: false, broken: true, message: 'The margin is not known until every line has its cost: an approver decides.' })
+    expect(quote.approval.needed).toBe(true)
+    expect(quote.issues.filter((issue: Json) => issue.severity === 'BLOCKS')).toEqual([])
+    const warned = quote.issues.filter((issue: Json) => issue.code === 'COST_INCOMPLETE')
+    expect(warned.map((issue: Json) => [issue.severity, issue.path])).toEqual([
+      ['WARNING', 'lines/0/cost'],
+      ['WARNING', 'lines/1/cost'],
+    ])
+    expect(warned[0].message).toMatch(/^Line 10 \(SEED-JKT-01 Black\): the cost is incomplete — .+ The margin is not known: an approver decides\.$/)
     // Costed again with the rates back: complete.
     await act('boss', '/recompute')
     expect(quote.current).toMatchObject({ costAmount: 408497, costComplete: true })
+  })
+
+  it("owr-s4-ec (BLOCKS E27): the product's standard standing in is the line's cost — no COST_INCOMPLETE, an estimate said", async () => {
+    const [style] = await admin<{ productType: string; profileId: string | null }>('SELECT "productType"::text AS "productType", "productTypeProfileId"::text AS "profileId" FROM "Style" WHERE id = $1', [jacket])
+    const profile = newId()
+    await admin(`INSERT INTO "ProductTypeProfile" (id, "tenantId", code, name, "productType", "roughStandardCost") VALUES ($1, $2, 'EC-ROUGH', 'Made-up jackets', $3::"ProductType", 30000)`, [profile, tenant, style!.productType])
+    await admin('UPDATE "Style" SET "productTypeProfileId" = $1 WHERE id = $2', [profile, jacket])
+    try {
+      useCostingInputs(NO_COSTING_INPUTS)
+      try {
+        await act('boss', '/recompute')
+      } finally {
+        useCostingInputs(undefined)
+      }
+      expect(quote.lines.map((line: Json) => line.costComplete)).toEqual([true, true])
+      expect(quote.issues.filter((issue: Json) => ['COST_INCOMPLETE', 'NO_COST_REVISION'].includes(issue.code))).toEqual([])
+      expect(quote.issues.filter((issue: Json) => issue.code === 'COST_ESTIMATE').map((issue: Json) => [issue.severity, issue.message])).toEqual([
+        ['INFO', "Line 10 (SEED-JKT-01 Black) is costed from the product's standard cost: an estimate until its cost sheet is complete."],
+        ['INFO', "Line 20 (SEED-JKT-01 Red) is costed from the product's standard cost: an estimate until its cost sheet is complete."],
+      ])
+      expect(quote.approval.rules[0]).toMatchObject({ reason: 'MARGIN_FLOOR', known: true })
+    } finally {
+      await admin('UPDATE "Style" SET "productTypeProfileId" = $1 WHERE id = $2', [style!.profileId, jacket])
+      await act('boss', '/recompute')
+    }
+    expect(quote.current).toMatchObject({ costAmount: 408497, costComplete: true })
+  })
+
+  it('owr-s4-ec (BLOCKS E28): a line priced 0 — a free piece or a replacement — is a WARNING and goes through the approval WITH a reason', async () => {
+    const red = quote.lines[1]
+    const price = red.unitPrice
+    await editLine('boss', red.id, { unitPrice: '0' })
+    expect(quote.issues.filter((issue: Json) => issue.code === 'NOT_PRICED').map((issue: Json) => [issue.severity, issue.message])).toEqual([
+      ['WARNING', 'Line 20 (SEED-JKT-01 Red) is priced 0: a free piece or a replacement goes through the approval, with a reason.'],
+    ])
+    expect(quote.issues.filter((issue: Json) => issue.severity === 'BLOCKS')).toEqual([])
+    expect(quote.approval.rules.find((rule: Json) => rule.reason === 'SPECIAL_ITEM')).toEqual({ reason: 'SPECIAL_ITEM', known: true, broken: true, lines: [20], message: 'Line 20 is priced 0 (a free piece or a replacement): an approver decides.' })
+    expect(quote.sendBlockers.map((issue: Json) => issue.code)).toContain('APPROVAL_NEEDED')
+    // The money wall: without the price grain the rule is not read (it names a price).
+    expect((await get('sales', quote.id)).approval.rules.map((rule: Json) => rule.reason)).not.toContain('SPECIAL_ITEM')
+    // Without a reason: refused in words; with one: asked, SPECIAL_ITEM among the reasons, its note kept.
+    const bare = await call('boss', 'POST', `${quoteUrl(quote.id)}/approval`, { version: quote.version, note: '  ' })
+    expect(bare.statusCode, bare.body).toBe(400)
+    expect((bare.json().error.issues as Json[]).map(({ path, message }) => ({ path, message }))).toEqual([{ path: 'body/note', message: 'Say why line 20 is priced 0 (a free piece or a replacement): the approver reads it.' }])
+    await act('boss', '/approval', { note: 'A replacement jacket for a damaged one (made up).' })
+    expect(quote).toMatchObject({ status: 'PENDING_APPROVAL' })
+    expect(quote.approval.requests[0]).toMatchObject({ status: 'PENDING', requestNote: 'A replacement jacket for a damaged one (made up).' })
+    expect(quote.approval.requests[0].reasons).toContain('SPECIAL_ITEM')
+    expect(quote.approval.requests[0].details.rules).toContainEqual({ reason: 'SPECIAL_ITEM', lines: [{ seq: 20 }] })
+    // Back as it was: reopened, the price again.
+    await act('boss', '/reopen', { reason: 'Back to the priced jacket (made up).' })
+    await editLine('boss', red.id, { unitPrice: price })
+    expect(quote.approval.rules.map((rule: Json) => rule.reason)).not.toContain('SPECIAL_ITEM')
   })
 
   it('a size whose certificate does not reach the promise date is a warning per size; the grid follows its edits', async () => {

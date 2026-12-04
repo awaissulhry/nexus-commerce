@@ -137,6 +137,12 @@ async function sheetCostLine(tx: CommandTx | Reader, cache: SheetCache, target: 
   return { cost, snapshot: snapshot as unknown as Prisma.InputJsonValue }
 }
 
+/** owr-s4-ec (BLOCKS E27): the product's standard stood in for the sheet (standardLine's `standard`): the line has its cost. */
+export function snapshotStandard(snapshot: unknown): boolean {
+  const standard = (snapshot as { standard?: unknown } | null)?.standard
+  return typeof standard === 'object' && standard !== null && !Array.isArray(standard)
+}
+
 /** The cost sheet's missing inputs a line's snapshot names, in words (no figure). */
 export function snapshotMissing(snapshot: unknown): { code: string; message: string }[] {
   const missing = (snapshot as { missing?: unknown } | null)?.missing

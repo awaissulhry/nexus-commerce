@@ -45,11 +45,13 @@ export function QuoteDialogs({ quote, model, actions }: { quote: QuoteDetail; mo
   if (!model.dialog) return null
   const close = () => actions?.onDialog?.(null)
   const broken = quote.approval.rules.filter((rule) => rule.broken).map((rule) => t(`reason.${rule.reason}`)).join(' · ')
+  // owr-s4-ec (BLOCKS E28): a line priced 0 (a free piece or a replacement) goes for approval WITH a reason: the note is asked.
+  const special = quote.approval.rules.some((rule) => rule.reason === 'SPECIAL_ITEM' && rule.broken)
   const request = pendingRequest(quote)
   const decide = decideHeld(quote, model.me, model.can, model.grains)
   const next = quote.currentRevision + 1
   const specs: Record<QuoteDialog, DialogSpec> = {
-    ask: { title: t('dialog.ask.title'), body: t('dialog.ask.body', { reasons: broken }), field: { label: t('dialog.ask.note'), hint: t('dialog.ask.noteHint'), required: false }, go: t('dialog.ask.go'), tone: 'primary', run: (value) => actions?.onAsk?.(value) },
+    ask: { title: t('dialog.ask.title'), body: t('dialog.ask.body', { reasons: broken }), field: { label: t('dialog.ask.note'), hint: t(special ? 'dialog.ask.noteSpecial' : 'dialog.ask.noteHint'), required: special }, go: t('dialog.ask.go'), tone: 'primary', run: (value) => actions?.onAsk?.(value) },
     withdraw: { title: t('dialog.withdraw.title'), body: t('dialog.withdraw.body'), field: { label: t('dialog.reason'), required: false }, go: t('dialog.withdraw.go'), tone: 'primary', run: (value) => actions?.onWithdraw?.(value) },
     approve: {
       title: t('dialog.approve.title', { number: quote.number }),

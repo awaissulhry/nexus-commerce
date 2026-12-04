@@ -10,7 +10,7 @@ import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
-import { LINE_ROUTE_REFUSALS } from '@nexus/factory-domain/product/routing/line-route-contracts'
+import { LINE_ROUTE_REFUSALS, ROUTE_AFTER_PRINT_WORDS } from '@nexus/factory-domain/product/routing/line-route-contracts'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedProduct } from '../../../../../../packages/factory-db/seed/product'
@@ -59,6 +59,9 @@ const SESSIONS: Record<string, () => SessionContext> = {
   sales: () => ({ audience: 'office', tenantId: tenant, actorId: seedId('user:member'), grants: [grant(['orders.view', 'orders.manage'])] }),
   manager: () => ({ audience: 'office', tenantId: tenant, actorId: seedId('actor'), grants: [grant(['orders.view', 'product.routing.view', 'product.routing.manage'])] }),
   onlyP1: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['orders.view', 'orders.manage'], [seedId('party:P1')])] }),
+  // owr-s4-ec (BLOCKS E23): who prints and starts the work passes a change after the print with a reason.
+  printer: () => ({ audience: 'office', tenantId: tenant, actorId: seedId('user:member'), grants: [grant(['orders.view', 'orders.manage', 'production.print.start'])] }),
+  managerPrinter: () => ({ audience: 'office', tenantId: tenant, actorId: seedId('actor'), grants: [grant(['orders.view', 'product.routing.view', 'product.routing.manage', 'production.print.start'])] }),
   // owb-pd-lm11s: reads the order and its files (a picture needs files.read over the file's company).
   reader: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['orders.view', 'files.read'])] }),
 }
@@ -224,18 +227,44 @@ describe('the route of each order line (owb-pd2 2.4)', () => {
     expect(new Set(actions.map((row) => row.action))).toEqual(new Set(['order.line.routePicked', 'order.line.routeException']))
   })
 
-  it('refuses every change once the basket cards are printed (409 FROZEN, in words)', async () => {
+  it('refuses every change once the basket cards are printed (409, in words) — owr-s4-ec (BLOCKS E23): override/ROUTE_AFTER_PRINT', async () => {
     await admin(`DO $$ BEGIN
       SET LOCAL session_replication_role = replica;
       INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards, "createdAt")
         VALUES ('${newId()}', '${tenant}', '${seedId('company:A')}', '${brands.second.partyId}', '${brands.second.salesOrderId}', 'FIRST', '[]'::jsonb, '[]'::jsonb, now());
     END $$`)
     const answer = await ok('sales', 'GET', `${orderUrl()}/line-routes`)
-    expect(answer).toMatchObject({ frozen: true, may: { pick: false, exception: false } })
+    expect(answer).toMatchObject({ frozen: true, may: { pick: false, exception: false, anyway: false } })
     const frozen = await call('sales', 'PUT', `${lineUrl()}/route`, { version: 3, routeId: null })
     expect(frozen.statusCode).toBe(409)
-    expect(refusalOf(frozen.json())).toBe('FROZEN')
-    expect(frozen.json().error.message).toBe('Fixed at the print of the basket cards.')
+    expect(frozen.json().error.issues.map((issue: Json) => issue.path)).toEqual(['override/ROUTE_AFTER_PRINT'])
+    expect(frozen.json().error.issues[0].message).toBe(ROUTE_AFTER_PRINT_WORDS.en)
     expect((await call('manager', 'PUT', `${lineUrl()}/route-exception`, { version: 3, steps: [{ departmentId: department(2) }, { departmentId: department(6) }], reason: 'Late.' })).statusCode).toBe(409)
+  })
+
+  it('owr-s4-ec (BLOCKS E23): after the print, who prints and starts the work changes it with a reason (then Print again); others are refused', async () => {
+    const anyway = { reason: 'The customer asked for the normal route (made up).', codes: ['ROUTE_AFTER_PRINT'] }
+    expect((await ok('printer', 'GET', `${orderUrl()}/line-routes`)).may).toEqual({ pick: true, exception: false, anyway: true })
+    expect((await ok('managerPrinter', 'GET', `${orderUrl()}/line-routes`)).may).toEqual({ pick: false, exception: true, anyway: true })
+    // Without the print right: 403 in words; a short reason: 400.
+    const sales = await call('sales', 'PUT', `${lineUrl()}/route`, { version: 3, routeId: null, override: anyway })
+    expect(sales.statusCode).toBe(403)
+    expect(sales.json().error.message).toBe('Changing a route after the print needs the right to print and start the work.')
+    expect((await call('printer', 'PUT', `${lineUrl()}/route`, { version: 3, routeId: null, override: { reason: 'no', codes: ['ROUTE_AFTER_PRINT'] } })).statusCode).toBe(400)
+    // The pick: back to the normal route, the audit row says it was passed and why.
+    const picked = await ok('printer', 'PUT', `${lineUrl()}/route`, { version: 3, routeId: null, override: anyway })
+    expect(picked.lines.find((entry: Json) => entry.lineId === brands.salesOrderLineId)).toMatchObject({ pickedRouteId: null, version: 4 })
+    const [row] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'order.line.routePicked' ORDER BY at DESC LIMIT 1`, [brands.second.salesOrderId])
+    expect(row!.after).toMatchObject({ lineId: brands.salesOrderLineId, routeId: null, overridden: { codes: ['ROUTE_AFTER_PRINT'], reason: anyway.reason } })
+    // The production manager's exception and "Back to the normal route": each with a reason; the DELETE without one stays refused.
+    const steps = [{ departmentId: department(2) }, { departmentId: department(6) }]
+    expect((await call('manager', 'PUT', `${lineUrl()}/route-exception`, { version: 4, steps, reason: 'Late.', override: anyway })).statusCode).toBe(403)
+    const made = await ok('managerPrinter', 'PUT', `${lineUrl()}/route-exception`, { version: 4, steps, reason: 'The patches come sewn (made up).', override: anyway })
+    expect(made.lines.find((entry: Json) => entry.lineId === brands.salesOrderLineId)).toMatchObject({ source: 'EXCEPTION', version: 5 })
+    const bare = await call('managerPrinter', 'DELETE', `${lineUrl()}/route-exception?version=5`)
+    expect(bare.statusCode).toBe(409)
+    expect(bare.json().error.issues.map((issue: Json) => issue.path)).toEqual(['override/ROUTE_AFTER_PRINT'])
+    const back = await ok('managerPrinter', 'DELETE', `${lineUrl()}/route-exception?version=5&overrideReason=${encodeURIComponent('Back as printed (made up).')}`)
+    expect(back.lines.find((entry: Json) => entry.lineId === brands.salesOrderLineId)).toMatchObject({ source: 'REVISION', exception: null, version: 6 })
   })
 })
