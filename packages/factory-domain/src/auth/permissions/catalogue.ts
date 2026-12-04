@@ -213,7 +213,7 @@ import { PLANNING_SUBCONTRACT_DEFINITIONS, PLANNING_SUBCONTRACT_PERMISSIONS } fr
 // B-W2b-311: suppliers in depth (purchasing.suppliers.status).
 import { SUPPLIERS_DEPTH_DEFINITIONS, SUPPLIERS_DEPTH_PERMISSIONS } from '../../purchasing/suppliers-depth/permissions'
 // owr-ov-f: the rights flow F's overrides name (areas `inventory`, `quality`).
-import { FLOW_F_OVERRIDE_DEFINITIONS, FLOW_F_OVERRIDE_PERMISSIONS } from '../../inventory/overrides/permissions'
+import { FLOW_F_FLOOR_PERMISSIONS, FLOW_F_OVERRIDE_DEFINITIONS, FLOW_F_OVERRIDE_PERMISSIONS } from '../../inventory/overrides/permissions'
 // owr-ov-d: the rights flow D's overrides name (areas `quality`, `shipping`).
 import { FLOW_D_OVERRIDE_DEFINITIONS, FLOW_D_OVERRIDE_FLOOR_PERMISSIONS, FLOW_D_OVERRIDE_PERMISSIONS } from '../../shipping/overrides/permissions'
 // B-W2b-292: the warehouse task inbox (inventory.tasks.manage: tasks by hand, handed out, changed, cancelled).
@@ -1260,6 +1260,8 @@ export const FLOOR_SHARED_PERMISSIONS: readonly Permission[] = Object.freeze([PR
   ...PRODUCTION_BASKETS_FLOOR_PERMISSIONS,
   // owr-s5-c15-fold (the Owner's override rule of 12-03): a hold passed for one basket, a first piece run on (never release, hold or lift).
   ...HOLD_PASS_FLOOR_PERMISSIONS,
+  // owr-ov-ffloor: flow F's narrow pass rights on the floor sheet (the team leader; the floor inspector F22).
+  ...FLOW_F_FLOOR_PERMISSIONS,
   // owr-ov-d (BLOCKS D8): the bench's PASS over failed soft checklist items, with the sign's reason.
   ...FLOW_D_OVERRIDE_FLOOR_PERMISSIONS])
 

@@ -240,6 +240,10 @@ export const recordContract = defineContract({
         designApproval: output({ requestId: id() }).nullable().optional(),
         /** owb-po-lms1: the ship way of its shipments (design § 7): ALONE · TOGETHER (with another order of yours) · WAREHOUSE (our warehouse first); null: no shipment yet. */
         delivery: z.enum(['ALONE', 'TOGETHER', 'WAREHOUSE']).nullable().optional(),
+        /** owr-s1-p3 (FINISH PORTAL H5; P/rec.js waitingOf): how many of its shipments at our warehouse wait for the customer's label. */
+        labelWaits: z.number().int().min(0).optional(),
+        /** owr-s1-p3 (FINISH PORTAL H5): its open returns and complaints, by kind (only for who reads them; else none). */
+        openClaims: z.array(z.enum(['RETURN', 'COMPLAINT'])).optional(),
         // pp-s s.1 (O3-W1): the office's series (a count across every customer) is never in the customer's order: its own
         // number (`yourNumber`) and its PO name it. A key left out here is stripped from the answer.
         // B-TH-105

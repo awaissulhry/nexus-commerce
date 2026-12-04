@@ -120,6 +120,29 @@ describe('the shared helpers', () => {
     expect(taskProblemOf(new Error('x'))).toEqual({ kind: 'unavailable' })
   })
 
+  it('owr-ov-ffloor on owr-s5-pr2\'s one shape: a refused 409 with override/ issues carries its warnings (the floor\'s "Do it anyway…" sheet)', () => {
+    const warned = new ApiError('conflict', 409, 'conflict', 'x', null, [
+      { path: 'override/LOT_QUARANTINE', message: 'Lot L-1: in quarantine.' },
+      { path: 'override/RESERVED_FOR_OTHER', message: 'Reserved for WO-2.' },
+    ])
+    expect(taskProblemOf(warned)).toEqual({
+      kind: 'refused',
+      code: 'LOT_QUARANTINE',
+      message: 'Lot L-1: in quarantine.',
+      fix: null,
+      others: [{ code: 'RESERVED_FOR_OTHER', message: 'Reserved for WO-2.', fix: null }],
+      warnings: [
+        { code: 'LOT_QUARANTINE', words: 'Lot L-1: in quarantine.' },
+        { code: 'RESERVED_FOR_OTHER', words: 'Reserved for WO-2.' },
+      ],
+    })
+    // A hard stop beside it: no sheet (a refusal as before, no warnings); a plain conflict carries none.
+    const mixed = taskProblemOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'override/LOT_BLOCKED', message: 'a' }, { path: 'version', message: 'b' }]))
+    expect(mixed).toMatchObject({ kind: 'refused', code: 'LOT_BLOCKED' })
+    expect(mixed).not.toHaveProperty('warnings')
+    expect(taskProblemOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'version', message: 'Changed.' }]))).toEqual({ kind: 'conflict', message: 'Changed.' })
+  })
+
   it('shows an action\'s two ticks from the queue', () => {
     const item = { clientEventId: 'e1', state: 'waiting', refusal: null } as never
     expect(queuedView({ items: [item], online: false, sending: false }, 'e1')?.ticks).toBe('saved')

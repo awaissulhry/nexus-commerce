@@ -62,7 +62,7 @@ import { PLANNING_SUBCONTRACT_ADDS } from '../../planning/subcontract-capacity/p
 // B-W2b-311: suppliers in depth (the buyer and quality set a supplier's status).
 import { SUPPLIERS_DEPTH_ADDS } from '../../purchasing/suppliers-depth/permissions'
 // owr-ov-f: flow F's overrides (the warehouse, the buyer, the production manager, the planner, the quality inspector).
-import { FLOW_F_OVERRIDE_ADDS } from '../../inventory/overrides/permissions'
+import { FLOW_F_FLOOR_OVERRIDE_ADDS, FLOW_F_OVERRIDE_ADDS } from '../../inventory/overrides/permissions'
 // owr-ov-d: flow D's overrides (the quality inspector, the warehouse; the floor inspector signs the bench's PASS).
 import { FLOW_D_OVERRIDE_ADDS, FLOW_D_OVERRIDE_FLOOR_ADDS } from '../../shipping/overrides/permissions'
 // B-W2b-292: the warehouse task inbox (the warehouse hands out the floor's tasks).
@@ -596,8 +596,9 @@ const HIDES_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freez
 
 /**
  * B-W2b-100 (one shade lot per order; SCM-206): the production manager and the quality inspector let a hide of another shade
- * lot into an order that asks one (with the reason). The warehouse picks and reserves, and is refused in words. Office only;
- * Owner from every(). One line per template.
+ * lot into an order that asks one (with the reason). The warehouse picks and reserves, and is refused in words. Office here;
+ * Owner from every(). One line per template. owr-ov-ffloor (BLOCKS F29): the floor team leader holds it too, on the floor's
+ * "Do it anyway…" sheet (inventory/overrides FLOW_F_FLOOR_OVERRIDE_ADDS).
  */
 const SHADE_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
   production_manager: ['inventory.shade.override'],
@@ -954,6 +955,8 @@ const addedFor = (key: string, audience: RoleAudience): Permission[] => [...(aud
   ...(audience === 'office' ? (SHADE_ADDS[key] ?? []) : []),
   // B-W2b-103
   ...(audience === 'floor' ? (CUT_OVERRIDE_FLOOR_ADDS[key] ?? []) : []),
+  // owr-ov-ffloor: flow F's narrow pass rights on the floor sheet.
+  ...(audience === 'floor' ? (FLOW_F_FLOOR_OVERRIDE_ADDS[key] ?? []) : []),
   // B-W2b-92
   ...(audience === 'office' ? (QUALITY_PLANS_ADDS[key] ?? []) : []),
   // B-W2b-49

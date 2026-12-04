@@ -13,7 +13,7 @@ import { readScan, type ScanRead } from '../../scan/scan-model'
 import { AsOfMemory, codeKey } from '../shared/as-of'
 import { queuedView, type QueuedView } from '../shared/queued'
 import type { TaskOutcome, TaskProblem } from '../shared/task-api'
-import { cutAnyway, fetchCutView, fetchCutWorkOrders, fetchHide, fetchRemnantPlaces, lookupRemnant, undoCut, uploadHidePhoto, type CutBody, type CutViewAnswer, type CutWorkOrderRow, type HideAnswer, type RemnantPlace } from './api'
+import { cutAnyway, cutOnline, fetchCutView, fetchCutWorkOrders, fetchHide, fetchRemnantPlaces, lookupRemnant, undoCut, uploadHidePhoto, type CutBody, type CutViewAnswer, type CutWorkOrderRow, type HideAnswer, type RemnantPlace } from './api'
 import {
   ANYWAY_REASONS,
   addSet,
@@ -53,6 +53,9 @@ import { CutView, unitWord, wordsOf, type CutAction, type CutRefusalModel, type 
 // F-SA-247: an order change opens before the next cut on the work order at the table, once per tablet.
 import { useOrderChangeGate } from '../mywork/use-order-change-gate'
 import { OrderChangeGate } from '../mywork/view/OrderChangeGate'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
+import { FloorDoItAnyway } from '../shared/view/FloorDoItAnyway'
 
 /**
  * The live SCR-094 (`/floor/cut`): the cutting table's work order (scanned or picked; it stays for the visit), then one
@@ -127,6 +130,23 @@ function lastViewOf(last: LastAction | null, snapshot: Parameters<typeof queuedV
 /** Where a confirmed "Save them as cut first" goes next. */
 type Then = { readonly kind: 'workOrder' } | { readonly kind: 'scan' } | { readonly kind: 'hide'; readonly code: string; /** B-W2b-110: the remnant's RM tag it was scanned by. */ readonly remnant?: string | null }
 
+/**
+ * owr-ov-ffloor (BLOCKS F22): a cut of a hide whose lot this person may cut under concession, sent online (never queued): the cut,
+ * what the last line says of it, the act's own words, where the screen goes after it, and the warnings once the office named them.
+ */
+/** The codes the cutting table has its own words for (floor-cutting concession.*). */
+const CONCESSION_CODES: readonly string[] = Object.freeze(['LOT_QUARANTINE', 'LOT_BLOCKED'])
+
+interface Concession {
+  readonly cut: CutBody
+  readonly text: string
+  readonly place: string | null
+  readonly act: string
+  readonly then: Then | null
+  readonly warnings: readonly OverrideWarning[]
+  readonly busy: boolean
+}
+
 export function FloorCut() {
   const store = useFloor()
   const router = useFloorRouter()
@@ -161,6 +181,8 @@ export function FloorCut() {
   const [photoTaken, setPhotoTaken] = useState(false)
   const [photoStep, setPhotoStep] = useState<{ sending: boolean; failed: boolean }>({ sending: false, failed: false })
   const [anyway, setAnyway] = useState<AnywayState | null>(null)
+  // owr-ov-ffloor (F22): the floor's "Do it anyway…" for a lot cut under concession.
+  const [concession, setConcession] = useState<Concession | null>(null)
   const [remnantTag, setRemnantTag] = useState<string | null>(null)
   const retry = useRef<(() => void) | null>(null)
   const pendingHide = useRef<string | null>(null)
@@ -237,7 +259,8 @@ export function FloorCut() {
         return setRefusal({ kind: 'usedUp', code: found.code, state: found.state, lastCut: answer.lastCut })
       }
       let entry = workOrderId ? answer.workOrders.find((order) => order.id === workOrderId) : undefined
-      if (!found.lot.usable) {
+      // owr-ov-ffloor (F22): a lot this person may cut under concession goes on to the card; its cut asks the reason.
+      if (!found.lot.usable && !found.lot.passable) {
         feedback('error')
         return setRefusal({ kind: 'lot', code: found.code, reason: lotReasonOf(found.lot, entry?.refusal?.code ?? answer.workOrders[0]?.refusal?.code), lotCode: found.lot.code, words: found.lot.words, place: answer.onHand[0]?.locationCode ?? null })
       }
@@ -312,15 +335,26 @@ export function FloorCut() {
 
   /** Saves the hide's cut in the tablet's queue: the sets of the draft, and Hide done with or without a remnant. */
   const save = useCallback(
-    async (done: { remnant: { area: string; uom: AreaUom; toLocationId: string } | null } | null, placeCode: string | null) => {
+    async (done: { remnant: { area: string; uom: AreaUom; toLocationId: string } | null } | null, placeCode: string | null, next: { readonly act: string; readonly then: Then } | null = null) => {
       if (!hide || !workOrderId) return false
       const lines = cutLines(draft, cells)
       const payload: Record<string, unknown> = { workOrderId, hideId: hide.hide.id, lines, ...(done ? { done } : {}), ...extrasOf() }
+      const parts = draftLines(draft, cells).map((line) => `${line.label} × ${line.sets}`)
+      const remnantWords = done?.remnant ? t('last.remnant', { area: `${formatNumber(Number(done.remnant.area), locale, { maximumFractionDigits: 2 })} ${unitWord(done.remnant.uom)}` }) : done ? t('last.noRemnant') : t('last.notDone')
+      const text = [hide.hide.code, ...parts, remnantWords].join(' · ')
+      // owr-ov-ffloor (BLOCKS F22): a lot cut under concession goes online at once (the queue carries no override); offline it waits.
+      if (!hide.hide.lot.usable && hide.hide.lot.passable) {
+        if (!online) {
+          feedback('warning')
+          setNotice({ tone: 'warning', text: t('concession.online') })
+          return false
+        }
+        const cut: CutBody = { hideId: hide.hide.id, lines, ...(done ? { done } : {}), clientEventId: newIdempotencyKey(), ...extrasOf() }
+        return sendConcession({ cut, text, place: placeCode, act: next?.act ?? t('confirm.save'), then: next?.then ?? null, warnings: [], busy: false })
+      }
       try {
         const item = await queue.enqueue('production.cut.log', payload)
-        const parts = draftLines(draft, cells).map((line) => `${line.label} × ${line.sets}`)
-        const remnantWords = done?.remnant ? t('last.remnant', { area: `${formatNumber(Number(done.remnant.area), locale, { maximumFractionDigits: 2 })} ${unitWord(done.remnant.uom)}` }) : done ? t('last.noRemnant') : t('last.notDone')
-        setLast({ clientEventId: item.clientEventId, text: [hide.hide.code, ...parts, remnantWords].join(' · '), place: placeCode, workOrderId })
+        setLast({ clientEventId: item.clientEventId, text, place: placeCode, workOrderId })
         // The photo goes with the cut that follows it; the measure stays for the hide's next cuts.
         if (photoFileId) setPhotoFileId(null)
         feedback('success')
@@ -331,8 +365,45 @@ export function FloorCut() {
         return false
       }
     },
-    [hide, workOrderId, draft, cells, queue, feedback, t, locale, extrasOf, photoFileId],
+    [hide, workOrderId, draft, cells, queue, feedback, t, locale, extrasOf, photoFileId, online],
   )
+
+  /**
+   * owr-ov-ffloor (BLOCKS F22): the cut sent online — first without the override: the office names what it stops on (409
+   * override/LOT_…) and the floor's "Do it anyway…" opens; then with the reason. Recorded: the last line says so, true.
+   */
+  const sendConcession = async (pending: Concession, override?: OverrideInput): Promise<boolean> => {
+    if (!hide || !workOrderId) return false
+    if (override) setConcession({ ...pending, busy: true })
+    const answer = await cutOnline(api, workOrderId, pending.cut, override)
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') {
+        setConcession(null)
+        void sessionEnded()
+        return false
+      }
+      if (answer.warnings) {
+        feedback('warning')
+        const lot = hide.hide.lot.code
+        setConcession({ ...pending, busy: false, warnings: answer.warnings.map((warning) => (CONCESSION_CODES.includes(warning.code) ? { ...warning, words: t(`concession.${warning.code}`, { lot }) } : warning)) })
+        return false
+      }
+      feedback('error')
+      setConcession(null)
+      setRefusal(problemOf(answer.problem, hide.hide.code))
+      return false
+    }
+    setConcession(null)
+    feedback('success')
+    setLast({ clientEventId: pending.cut.clientEventId, recordedId: answer.value.cut?.id ?? null, text: pending.text, place: pending.place, workOrderId })
+    if (photoFileId) setPhotoFileId(null)
+    return true
+  }
+
+  const runConcession = async (override: OverrideInput) => {
+    if (!concession || concession.busy) return
+    if ((await sendConcession(concession, override)) && concession.then) await go(concession.then)
+  }
 
   const resetHide = () => {
     setHide(null)
@@ -559,7 +630,7 @@ export function FloorCut() {
       case 'confirmSave': {
         const then = confirm?.then ?? { kind: 'scan' }
         setConfirm(null)
-        if (await save(null, null)) await go(then)
+        if (await save(null, null, { act: t('confirm.save'), then })) await go(then)
         return
       }
       case 'pickSize':
@@ -581,7 +652,7 @@ export function FloorCut() {
         if (stops) return feedback('warning')
         return setStage('done')
       case 'noRemnant':
-        if (await save({ remnant: null }, null)) await go({ kind: 'scan' })
+        if (await save({ remnant: null }, null, { act: t('done.noRemnant'), then: { kind: 'scan' } })) await go({ kind: 'scan' })
         return
       case 'remnant':
         return void openRemnant()
@@ -593,7 +664,7 @@ export function FloorCut() {
         const problem = remnantProblem(left, remnant, draft.length > 0, baseUom, siteMinimum)
         if (problem || !placeId || remnant === null) return feedback('warning')
         const place = places?.find((entry) => entry.id === placeId) ?? null
-        if (await save({ remnant: { area: remnantText(remnant), uom: baseUom, toLocationId: placeId } }, place?.code ?? null)) await go({ kind: 'scan' })
+        if (await save({ remnant: { area: remnantText(remnant), uom: baseUom, toLocationId: placeId } }, place?.code ?? null, { act: t('remnant.save'), then: { kind: 'scan' } })) await go({ kind: 'scan' })
         return
       }
       case 'back':
@@ -702,7 +773,7 @@ export function FloorCut() {
 
   useFloorKeys({
     enter:
-      confirm || anyway || refusal
+      confirm || anyway || refusal || concession
         ? null
         : stage === 'check' && !stops
           ? () => void onAction({ type: 'addSet' })
@@ -711,7 +782,7 @@ export function FloorCut() {
             : stage === 'measure'
               ? () => void onAction({ type: 'measureSave' })
               : null,
-    escape: anyway ? () => setAnyway(null) : confirm ? () => setConfirm(null) : () => void onAction({ type: 'back' }),
+    escape: concession ? () => setConcession(null) : anyway ? () => setAnyway(null) : confirm ? () => setConfirm(null) : () => void onAction({ type: 'back' }),
   })
 
   if (!me) return null
@@ -827,6 +898,13 @@ export function FloorCut() {
       <CutView model={model} onFrame={onFrame} onAction={(action) => void onAction(action)} camera={zxingCamera} />
       {/* F-SA-247: the order change before the next cut on this work order. */}
       <OrderChangeGate open={orderGate.open} onGotIt={() => { feedback('success'); orderGate.gotItNow() }} onBack={orderGate.close} />
+      {/* owr-ov-ffloor (BLOCKS F22): a lot cut under concession — a reason tile, then the act's own button. */}
+      <FloorDoItAnyway
+        open={concession !== null && concession.warnings.length > 0}
+        onClose={() => setConcession(null)}
+        warnings={concession?.warnings ?? []}
+        act={{ words: concession?.act ?? '', run: (override) => void runConcession(override), busy: concession?.busy ?? false }}
+      />
     </>
   )
 }

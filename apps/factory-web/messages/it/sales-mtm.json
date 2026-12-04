@@ -771,7 +771,8 @@
       "unitRefused": "Il preventivo {number} è stato creato, ma il capo è stato rifiutato:",
       "notStarted": "Il su misura non è partito per il modello di misura del modello, o il modello non è su misura."
     },
-    "openQuote": "Apri {number}"
+    "openQuote": "Apri {number}",
+    "anyway": "Aggiungi comunque il capo"
   },
   "repeat": {
     "title": "Riordina dall’ultima scheda",

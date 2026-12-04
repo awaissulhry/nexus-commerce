@@ -771,7 +771,8 @@
       "unitRefused": "Quote {number} was made, but the unit was refused:",
       "notStarted": "Made-to-measure has not started for the style’s template, or the style is not made to measure."
     },
-    "openQuote": "Open {number}"
+    "openQuote": "Open {number}",
+    "anyway": "Add the unit anyway"
   },
   "repeat": {
     "title": "Repeat order from the latest profile",

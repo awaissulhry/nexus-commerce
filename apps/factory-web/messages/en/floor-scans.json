@@ -572,5 +572,9 @@
     "fix": "Work on the first bundle, or ask the inspector or your team leader to approve it.",
     "firstBundle": "This bundle is the first piece: work it, then the inspector checks it.",
     "lifted": "First piece approved: the run is free at this operation."
+  },
+  "anyway": {
+    "OTHER_RUNNING": "Another bundle runs on your name: it is paused first.",
+    "BUNDLE_RUNNING": "A bundle runs on your name: it is paused first."
   }
 }
