@@ -25,7 +25,7 @@ export const mtmLineCheck: LineCheck = {
       const answer = await checkUnit(db, { kind: document.kind, seq: row.seq, styleId: row.styleId, colourwayId: row.colourwayId, profileId: row.measurementProfileId, baseSize: row.baseSize, now: serverClock.now() })
       if (!answer) continue
       for (const finding of answer.findings) {
-        findings.push({ check: 'made-to-measure', code: finding.code, severity: finding.severity, lineIds: [row.id], seqs: [row.seq], message: finding.message, details: { profileId: answer.profile.id, revision: answer.profile.revision, review: answer.profile.reviewStatus, verdict: answer.check.verdict } })
+        findings.push({ check: 'made-to-measure', code: finding.code, severity: finding.severity, lineIds: [row.id], seqs: [row.seq], message: finding.message, details: { profileId: answer.profile.id, revision: answer.profile.revision, review: answer.profile.reviewStatus, verdict: answer.check.verdict, ...(finding.notStarted ? { notStarted: finding.notStarted } : {}) /* owr-s4-ov6a (A32) */ } })
       }
     }
     return findings

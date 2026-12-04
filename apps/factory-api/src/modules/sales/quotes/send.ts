@@ -17,6 +17,8 @@ import { QUOTES_MANAGE, QUOTES_SEND } from '@nexus/factory-domain/sales/quotes/p
 import { OVERRIDE_REASON, OverrideNeededError, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4a
 import { can } from '@nexus/factory-domain/core/permissions' // owr-s4-ov4a
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions' // owr-s4-ov4a (A41)
+import { PRODUCT_MTM_SWITCH } from '@nexus/factory-domain/product/mtm-rules/permissions' // owr-s4-ov6a (A32)
+import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions' // owr-s4-ov6a (A33)
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov4a
 import { versionTaxModeOf, type QuoteVersionStatus } from '@nexus/factory-domain/sales/quotes/quotes'
 import { billToSnapshot, reviseProblem, revisedValidUntil, sendChecks, shipToSnapshot, type AddressFacts, type BillToSnapshot, type SendCheck, type ShipToSnapshot } from '@nexus/factory-domain/sales/quotes/send'
@@ -216,7 +218,10 @@ export interface SendAnyway {
 
 /** owr-s4-ov4a (BLOCKS A21, A41): the minimum is the sender's to pass; the options' rules need product.styles.manage over the company. */
 export const sendAnywayOf = (context: OfficeContext, companyId: string, override?: OverrideInput | null): SendAnyway => ({
-  mayPass: (code) => code === 'BELOW_MINIMUM' || can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId }),
+  // owr-s4-ov6a: a made-to-measure unit not started is product.mtm.switch's (A32); outside the certified range compliance.gates.override's (A33).
+  mayPass: (code) =>
+    code === 'BELOW_MINIMUM' ||
+    can(actorOf(context), code === 'MTM_NOT_STARTED' ? PRODUCT_MTM_SWITCH : code === 'MTM_OUTSIDE_RANGE' ? GATES_OVERRIDE : PRODUCT_STYLES_MANAGE, { companyId }),
   override,
 })
 
