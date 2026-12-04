@@ -472,7 +472,7 @@ enum FloorSessionEndReason {
 }
 
 /// The floor session times of one site (PLT-060): idle minutes and the shift ends. A site without a row has the
-/// defaults (10 idle minutes, no shift ends: a session lasts at most 12 hours).
+/// defaults (10 idle minutes, no shift ends: a session lasts at most 12 hours; a crew of 4).
 model FloorSettings {
   /// The site's own id (`siteId`): a site has at most one row, and it is read by the site's id.
   id          String   @id @db.Uuid
@@ -485,6 +485,9 @@ model FloorSettings {
   /// A badge alone signs a worker in (Owner answer F1 a); the PIN is still asked to sign, to open My day, and with a
   /// sign-in by name. False: every sign-in needs the PIN.
   badgeOnlySignIn Boolean @default(false)
+  /// owr-s5-ov-c3b (BLOCKS.md C23): workers signed in on one station tablet's crew, 1–12 (the API checks the range; 4 without a
+  /// row, PLT-059). A team leader adds one more beyond it with a reason (the override kit, CREW_FULL; the CrewMember guard).
+  crewMaxMembers Int @default(4)
   version     Int      @default(1)
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(3)

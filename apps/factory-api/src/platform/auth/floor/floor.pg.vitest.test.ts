@@ -354,7 +354,8 @@ describe('idle sign-out (PLT-060)', () => {
 
   it('checks the site settings', async () => {
     expect((await send(office, 'PUT', `/auth/floor/sites/${p1.id}/settings`, { idleMinutes: 0, shiftEnds: ['25:00'] })).status).toBe(400)
-    expect((await office.get(`/auth/floor/sites/${p2.id}/settings`)).body).toEqual({ siteId: p2.id, idleMinutes: 10, shiftEnds: [], badgeOnlySignIn: false, timeZone: 'Europe/Rome', version: null })
+    // owr-s5-ov-c3b (pin moved; C23): the settings carry the site's crew size (4 by default).
+    expect((await office.get(`/auth/floor/sites/${p2.id}/settings`)).body).toEqual({ siteId: p2.id, idleMinutes: 10, shiftEnds: [], badgeOnlySignIn: false, crewMaxMembers: 4, timeZone: 'Europe/Rome', version: null })
   })
 })
 

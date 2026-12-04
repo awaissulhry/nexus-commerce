@@ -1,9 +1,11 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
-import { CREW } from '@nexus/factory-domain/auth/floor/crew'
 import { MODE_RULES } from '@nexus/factory-domain/auth/floor/modes'
 import { sessionState } from '@nexus/factory-domain/auth/floor/session'
 import { ConflictError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { can } from '@nexus/factory-domain/core/permissions'
 import type { CommandTx } from '../../../core/command'
+import { actorOf, requireContext } from '../../../core/context'
 import { floorSessionOf } from './authenticator'
 import { clearFloorCookie } from './cookies'
 import type { FloorCredentials } from './contract'
@@ -11,7 +13,7 @@ import { arriveOnCrew, crewViewOf, openCrew } from './crew-arrive'
 import { membersIn, readOpenCrew, settleCrew } from './crew-store'
 import { requireDevice, type DeviceRequest } from './device'
 import { answerStarted, claimProved, provedWorker, refuseByMode } from './sign-in'
-import { endSessions, floorCommand, floorContext, SESSION_SELECT, siteScope } from './store'
+import { endSessions, floorCommand, floorContext, SESSION_SELECT, siteCrewSize, siteScope } from './store'
 import { mintSessionToken } from './tokens'
 import type { OfficeAuth } from '../sessions/office-auth'
 
@@ -22,8 +24,10 @@ import type { OfficeAuth } from '../sessions/office-auth'
  *
  *   GET  /floor/crew          the open crew (null: one operator) and whether this tablet takes a crew (STATION mode)
  *   POST /floor/crew/join     the next person's badge (or name and PIN): the first join opens the crew with the person
- *                             signed in now; the new one joins and becomes the active one (up to four; 409 when full,
- *                             when they are in another tablet's crew, or on a tablet that is not a station's)
+ *                             signed in now; the new one joins and becomes the active one (up to the site's crew size, 4 by
+ *                             default; 409 when they are in another tablet's crew, or on a tablet that is not a station's).
+ *                             owr-s5-ov-c3b (BLOCKS.md C23): a full crew is the override kit's CREW_FULL — the person signed in
+ *                             holding floor.lead at the site adds one more with a reason (`override`); anyone else: check/CREW_FULL
  *   POST /floor/crew/switch   a member proves it is them (badge, or PIN; a badge alone where the site allows it): they
  *                             become the active one (409 for a person not on the crew)
  *   POST /floor/crew/leave    the active member signs out of the crew (their session ends SIGNED_OUT; the cookie goes);
@@ -48,25 +52,32 @@ async function signedInTablet(auth: OfficeAuth, request: FastifyRequest): Promis
   return { place, session }
 }
 
+/** The open crew and the site's crew size (owr-s5-ov-c3b, C23), read in the tablet's site. */
+const openCrewOf = (auth: OfficeAuth, place: DeviceRequest) =>
+  auth.database.withScope(siteScope(place.token), async (client) => ({ crew: await readOpenCrew(client, place.device.id), size: await siteCrewSize(client, place.device.siteId) }))
+
 export async function getCrew(auth: OfficeAuth, request: FastifyRequest) {
   const { place } = await signedInTablet(auth, request)
-  const crew = await auth.database.withScope(siteScope(place.token), (client) => readOpenCrew(client, place.device.id))
-  return { crew: crewViewOf(crew, auth.clock.now(), CREW.maxMembers), allowed: MODE_RULES[place.device.mode].crew }
+  const { crew, size } = await openCrewOf(auth, place)
+  return { crew: crewViewOf(crew, auth.clock.now(), size), allowed: MODE_RULES[place.device.mode].crew }
 }
 
 async function crewAnswer(auth: OfficeAuth, place: DeviceRequest) {
-  const crew = await auth.database.withScope(siteScope(place.token), (client) => readOpenCrew(client, place.device.id))
-  return crewViewOf(crew, auth.clock.now(), CREW.maxMembers)
+  const { crew, size } = await openCrewOf(auth, place)
+  return crewViewOf(crew, auth.clock.now(), size)
 }
 
-export async function joinCrew(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply, body: FloorCredentials) {
+export async function joinCrew(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply, body: FloorCredentials & { readonly override?: OverrideInput | undefined }) {
   const { place, session } = await signedInTablet(auth, request)
   if (!MODE_RULES[place.device.mode].crew) throw new ConflictError('Crews sign in on a station tablet only.')
   refuseByMode(place, null)
-  const proved = await provedWorker(auth, request, place, body, session.workerId)
+  // owr-s5-ov-c3b (BLOCKS.md C23): the person signed in now adds the next one; a team leader of this site (floor.lead) passes a full crew.
+  const lead = can(actorOf(requireContext(request)), 'floor.lead', { siteId: place.device.siteId })
+  const { override, ...credentials } = body
+  const proved = await provedWorker(auth, request, place, credentials, session.workerId)
   const token = mintSessionToken()
   const { worker, badgeId } = proved.candidate
-  const { result: started } = await floorCommand(auth, floorContext(request, place.device, session.workerId), { name: 'floor.crewJoin', input: { workerId: worker.id, badgeId } }, async ({ tx, now, audit }) => {
+  const { result: started } = await floorCommand(auth, floorContext(request, place.device, session.workerId), { name: 'floor.crewJoin', input: { workerId: worker.id, badgeId } }, async ({ tx, now, audit, overridden }) => {
     const locked = await lockDevice(tx, place.device.id)
     await claimProved(tx, place.device, proved, now)
     let crew = (await settleCrew(tx, place.device.id, now)).crew
@@ -76,7 +87,7 @@ export async function joinCrew(auth: OfficeAuth, request: FastifyRequest, reply:
       if (!current || current.id !== session.id || sessionState(current, now) !== 'live') throw new UnauthenticatedError('This sign-in ended meanwhile. Sign in again.')
       crew = await openCrew(tx, now, audit, place.device, { sessionId: session.id, workerId: session.workerId })
     }
-    return arriveOnCrew({ tx, now, audit, device: place.device, crew, worker, badgeId, pinVerified: proved.pinVerified, token, join: 'always' })
+    return arriveOnCrew({ tx, now, audit, device: place.device, crew, worker, badgeId, pinVerified: proved.pinVerified, token, join: 'always', passFull: { tools: { tx, overridden }, lead, override } })
   })
   const answer = await answerStarted(auth, reply, place, proved, token, started)
   return { ...answer, crew: (await crewAnswer(auth, place))! }
