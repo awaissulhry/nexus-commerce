@@ -75,6 +75,7 @@ export const manifest = defineManifest({
   'GET /sales/order-requests/:requestId/draft': { audiences: ['office'], permission: SIGNED_IN, scope: 'record' }, // owb- po2.4
   'PATCH /sales/order-requests/:requestId': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'DELETE /sales/order-requests/:requestId': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
+  'POST /sales/order-requests/:requestId/discard': { audiences: ['office'], permission: 'orders.manage', scope: 'record' }, // owr-s2-ov1a
   'POST /sales/order-requests/:requestId/custom-lines': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'PUT /sales/order-requests/:requestId/custom-lines/:lineId': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },
   'PUT /sales/order-requests/:requestId/lines/:lineId': { audiences: ['office'], permission: 'orders.manage', scope: 'record' },

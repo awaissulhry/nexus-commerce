@@ -41,7 +41,9 @@ describe('owr-s4-23 — officeStartedIds: the office-started rule for many draft
     expect(one).toContain('officeStartedIds(db, [createdById])')
     expect(one).not.toContain('user.count')
     expect(source).toContain("export async function officeStartedIds(db: Pick<FactoryClient, 'user'>, createdIds: readonly (string | null)[]): Promise<Set<string>>")
-    // the office's discard still asks it (orders.manage on the customer AND started in the office)
-    expect(source).toContain("discard: can(writer.actor, ORDERS_MANAGE, scope) && (await startedByOffice(writer, row.createdById))")
+    // owr-s2-ov1a (pin moved; BLOCKS A4): the office's discard asks it as a WARNING — a draft the customer started passes with a reason
+    // (override/CUSTOMER_DRAFT); the right stays orders.manage on the customer
+    expect(source).toContain("if (writer.door === 'office') return { order: false, discard: can(writer.actor, ORDERS_MANAGE, scope) }")
+    expect(source).toContain("if (writer.door !== 'office' || (await startedByOffice(writer, row.createdById))) return []")
   })
 })
