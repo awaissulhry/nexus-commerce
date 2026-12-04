@@ -49,7 +49,7 @@ describe('owr-s2-f2b (finish row 6): Add a line — the prototype\'s window (P o
     expect(text).toContain('SO-2026-0088')
     for (const words of ['The model', 'Colour', 'Material', 'Pieces', 'Sizes — they can come later', 'Not decided yet', 'Kangaroo (made up)', 'Add the line']) expect(text, words).toContain(words)
     expect(html).toContain('label="Your designs"')
-    expect(html).toContain('label="The factory&#x27;s range"')
+    expect(html).toContain('label="The factory’s range"')
     // Left out, named (no write makes a style-less confirmed line): no "A new design", no "As in my message".
     expect(text).not.toMatch(/A new design|As in my message/)
     // The Owner: 4 pieces as 2 × 50, 2 × 52 in brown — nothing holds "Add the line".
