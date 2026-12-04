@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openRecordChat } from './_harness/ui' // owb-of-lm22 → owr-s1-4: the record's chat opens in the ONE chat panel
 import { openBandChat, portalBox } from './_harness/portal-chat' // owb-po-f4b: the ONE helper for a portal record's band Chat
 import { BRAND_ALPHA } from '../../src/lib/testing/two-brands'
-import { seen, type Flow } from './_harness/flow'
+import { reloadSettled, seen, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal } from './_harness/two-brands'
 import { audienceChip, chooseFromMenu, customerChip, day, routerActivity } from './_harness/ui'
@@ -277,7 +277,7 @@ export default defineStage({
         await page.keyboard.press('Escape')
         test.info().annotations.push({ type: 'not here', description: 'Changing the lines is held on this order (its state): the scope across the door is held by the unit tests of F-OP-210' })
       }
-      await page.reload()
+      await reloadSettled(page)
       await openRecordChat(page) // owb-of-lm22 → owr-s1-4: a reload arrives with the panel closed too
       await seen(feedHead(page), 60_000)
       await expectPicked(page, OD('record.dock.all', { customer }))

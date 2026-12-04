@@ -75,6 +75,19 @@ export async function closedWindowSettled(page: Page): Promise<void> {
     .catch(() => undefined)
 }
 
+/**
+ * owr-b-80 (END RUN 12, th8-dock: `page.reload: net::ERR_ABORTED`): the flow's ONE way to load or reload a page — after a closed window's
+ * own Back has landed (closedWindowSettled, owr-b-74), so that Back never cancels it. Every stage and harness load goes through these two.
+ */
+export async function gotoSettled(page: Page, url: string): Promise<void> {
+  await closedWindowSettled(page)
+  await page.goto(url)
+}
+export async function reloadSettled(page: Page): Promise<void> {
+  await closedWindowSettled(page)
+  await page.reload()
+}
+
 export interface Person {
   readonly key: PersonKey
   readonly id: string
@@ -214,8 +227,7 @@ export class Flow {
       context,
       page,
       go: async (path) => {
-        await closedWindowSettled(page)
-        await page.goto(`/w/${COMPANY}${path}`)
+        await gotoSettled(page, `/w/${COMPANY}${path}`)
       },
     }
     await this.signIn(desk)
@@ -226,7 +238,7 @@ export class Flow {
   async signIn(desk: Desk): Promise<void> {
     const t = words('auth')
     const { page, person } = desk
-    await page.goto('/sign-in')
+    await gotoSettled(page, '/sign-in')
     await page.getByLabel(t('signIn.company'), { exact: true }).fill(TENANT)
     await page.getByLabel(t('signIn.email'), { exact: true }).fill(person.email)
     await page.getByLabel(t('signIn.password'), { exact: true }).fill(person.password)
@@ -261,7 +273,7 @@ export class Flow {
   async visitor(name: string, url: string): Promise<Visitor> {
     const context = await this.newContext(`link-${name}-${this.visitors.size + 1}`, 'link', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
     const page = await context.newPage()
-    await page.goto(url.replace(/^https?:\/\/[^/]+/, this.web))
+    await gotoSettled(page, url.replace(/^https?:\/\/[^/]+/, this.web))
     const visitor = { name, context, page }
     this.visitors.set(`${name}-${this.visitors.size + 1}`, visitor)
     return visitor
