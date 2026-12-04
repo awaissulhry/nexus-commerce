@@ -40,7 +40,7 @@ const lineWords = (line: Pick<LineRow, 'orderNumber' | 'seq'>): string => `${lin
  * The unit a create names, or null when it names only size-grid lines. 400 in words when a unit is named beside other lines or
  * on a sample work order (a unit is one garment: its own work order).
  */
-export function unitOfRequest(lines: ReadonlyMap<string, LineRow>, lineIds: readonly string[], sample: boolean): LineRow | null {
+export function unitOfRequest(lines: ReadonlyMap<string, LineRow>, lineIds: readonly string[], sample: boolean, /** owr-ov-bmig (B4): the print */ noProfile = false): LineRow | null {
   const units = lineIds.map((id, index) => ({ line: lines.get(id)!, index })).filter((entry) => entry.line.kind === 'MADE_TO_MEASURE')
   if (units.length === 0) return null
   const problems: Issue[] = []
@@ -50,7 +50,9 @@ export function unitOfRequest(lines: ReadonlyMap<string, LineRow>, lineIds: read
   }
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'A made-to-measure unit is made on its own work order.', problems)
   const unit = units[0]!.line
-  if (!unit.measurementProfileId) throw new ValidationError(`${lineWords(unit)} names no measurement profile revision.`, [{ path: 'body/lines/0/salesOrderLineId', message: `${lineWords(unit)} names no measurement profile revision.` }])
+  // owr-ov-bmig (BLOCKS B4): the print makes a unit with no profile all the same (its measures in the order's files): its release
+  // check names it, a MEASUREMENTS warning passed with a reason (the cell and release guards read the same code).
+  if (!unit.measurementProfileId && !noProfile) throw new ValidationError(`${lineWords(unit)} names no measurement profile revision.`, [{ path: 'body/lines/0/salesOrderLineId', message: `${lineWords(unit)} names no measurement profile revision.` }])
   if (unit.sizes.length === 0) {
     const message = `${lineWords(unit)} is a made-to-measure unit with no base size: the size its pattern is graded from is set on the unit before it is made.`
     throw new ValidationError(message, [{ path: 'body/lines/0/salesOrderLineId', message }])
@@ -99,6 +101,8 @@ export interface UnitCell {
   readonly review: string
   /** GATE-MTM's words while made-to-measure is off for its template (else null). */
   readonly refusal: string | null
+  /** owr-ov-bmig (BLOCKS B4): the unit names no measurement profile (made by the print with a reason). */
+  readonly noProfile?: boolean
 }
 
 /** The cells of a MADE_TO_MEASURE work order with their revisions; null for any other kind (nothing to check). */
@@ -110,7 +114,11 @@ export async function readUnitCells(db: Reader, workOrder: Pick<Header, 'kind' |
   const out: UnitCell[] = []
   for (const cell of cells) {
     const profile = profiles.get(rows.find((row) => row.id === cell.id)?.measurementProfileId ?? '')
-    if (!profile) continue
+    // owr-ov-bmig (BLOCKS B4): a unit with no profile is named (the release's MEASUREMENTS warning).
+    if (!profile) {
+      out.push({ cellId: cell.id, label: `${cell.colourwayCode} ${cell.size}`, riderName: '', garmentType: '', revision: 0, review: 'CONFIRMED', refusal: null, noProfile: true })
+      continue
+    }
     out.push({ cellId: cell.id, label: `${cell.colourwayCode} ${cell.size}`, riderName: profile.riderName, garmentType: profile.garmentType, revision: profile.revision, review: profile.reviewStatus, refusal: await styleRefusal(db, workOrder.styleId, profile.garmentType) })
   }
   return out
@@ -121,6 +129,10 @@ export function unitCellsCheck(base: ReleaseCheck, units: readonly UnitCell[] | 
   if (!units || units.length === 0) return base
   const problems: Issue[] = []
   for (const unit of units) {
+    if (unit.noProfile) {
+      problems.push({ path: `cells/${unit.cellId}/profile`, message: `${unit.label}: the made-to-measure unit names no measurement profile; its measures are not in Nexus (attach them to the order's files).` })
+      continue
+    }
     if (unit.refusal) problems.push({ path: `cells/${unit.cellId}/mtm`, message: `${unit.label} (made to measure for ${unit.riderName}): ${unit.refusal}` })
     if (unit.review !== 'CONFIRMED') {
       problems.push({ path: `cells/${unit.cellId}/measures`, message: `${unit.label}: ${unit.riderName}'s ${unit.garmentType} measures (revision ${unit.revision}) wait for the factory review; the unit is released once they are confirmed (Sales › Made-to-measure).` })

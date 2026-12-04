@@ -1066,7 +1066,8 @@
       "restPart": "Il resto del pagamento è pagato in parte",
       "told": "La fabbrica controlla il pagamento che ci avete segnalato",
       "claimReturn": "La fabbrica esamina il vostro reso",
-      "claimComplaint": "La fabbrica esamina il vostro reclamo"
+      "claimComplaint": "La fabbrica esamina il vostro reclamo",
+      "priceToSet": "La fabbrica deve ancora fissare un prezzo"
     },
     "dates": {
       "title": "Prossime date",

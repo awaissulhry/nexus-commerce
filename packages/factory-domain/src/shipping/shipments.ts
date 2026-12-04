@@ -1,5 +1,7 @@
 import type { Issue } from '../core/errors'
 import { fitsDecimal } from '../core/money'
+// owr-ov-d (BLOCKS D22, D45): the release cap of a batch style as a warning of the override kit.
+import type { CheckResult } from '../core/overrides'
 import { defineMachine } from '../state/machine'
 import { parseDecimal } from '../tax/decimal'
 
@@ -57,6 +59,23 @@ export function shippableProblems(cell: CellCount & { readonly label: string }, 
   return [
     `Only released garments ship: ${cell.label} has ${netReleased(cell)} released (less reversals) and ${cell.onShipments} on shipments, so ${shippable(cell)} can still ship; ${more} asked.`,
   ]
+}
+
+/**
+ * owr-ov-d (BLOCKS D22, D45; the lead's decision 3): a BATCH style's garments planned or shipped before quality released them — a
+ * WARNING ("Ship before the release", with a reason; quality is told) for who holds shipping.unreleased.override. A
+ * serial-tracked style's garments stay a stop: only RELEASED serials are packed (traceability, BLOCKS D12).
+ */
+export const SHIP_UNRELEASED = 'SHIP_UNRELEASED'
+
+/** The garments of `more` beyond what the cell can still ship (0: none). */
+export const beyondReleased = (cell: CellCount, more: number): number => Math.max(0, Math.min(more, more - shippable(cell)))
+
+/** The release cap of one cell as a check of the kit (null: within its releases). */
+export function unreleasedCheck(cell: CellCount & { readonly label: string; readonly tracking: 'BATCH' | 'SERIAL' }, more: number, may: boolean): CheckResult | null {
+  const problems = shippableProblems(cell, more)
+  if (problems.length === 0) return null
+  return { code: SHIP_UNRELEASED, words: problems.join(' '), overridable: may && cell.tracking === 'BATCH' }
 }
 
 // ---- lines ------------------------------------------------------------------------------------------------------
@@ -358,6 +377,8 @@ export interface ShipmentFacts {
   readonly liveDdts: number
   /** False only when an immediate invoice travels with the goods instead of a DDT (DPR 633/1972 art. 21 c. 4). */
   readonly ddtRequired?: boolean
+  /** owr-ov-d (BLOCKS D26): parcels not weighed were passed with a reason (pack-anyway.ts PACK_WITHOUT_WEIGHTS): not a stop. */
+  readonly weightsWaived?: boolean
 }
 
 /**
@@ -365,7 +386,7 @@ export interface ShipmentFacts {
  * parcel; parcels, each weighed and holding garments (an empty box is not a package); a serial for each garment of a
  * serial-tracked line (Q31).
  */
-export function packingProblems(facts: Pick<ShipmentFacts, 'lines' | 'parcels'>): string[] {
+export function packingProblems(facts: Pick<ShipmentFacts, 'lines' | 'parcels' | 'weightsWaived'>): string[] {
   const problems: string[] = []
   if (facts.lines.length === 0) problems.push('at least one line of released garments')
   const unpacked = facts.lines.filter((line) => line.parcelId === null).reduce((garments, line) => garments + line.quantity, 0)
@@ -373,7 +394,7 @@ export function packingProblems(facts: Pick<ShipmentFacts, 'lines' | 'parcels'>)
   if (facts.parcels.length === 0) problems.push('at least one parcel')
   const sorted = [...facts.parcels].sort((a, b) => a.seq - b.seq)
   const unweighed = sorted.filter((parcel) => parcel.grossWeightKg === null).map((parcel) => parcel.seq)
-  if (unweighed.length > 0) problems.push(`every parcel weighed (parcel ${unweighed.join(', ')} not weighed)`)
+  if (unweighed.length > 0 && facts.weightsWaived !== true) problems.push(`every parcel weighed (parcel ${unweighed.join(', ')} not weighed)`)
   const filled = new Set(facts.lines.map((line) => line.parcelId))
   const empty = sorted.filter((parcel) => !filled.has(parcel.id)).map((parcel) => parcel.seq)
   if (empty.length > 0) problems.push(`garments in every parcel (parcel ${empty.join(', ')} is empty: remove it)`)

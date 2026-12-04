@@ -459,5 +459,16 @@
       "complete": "Kit complete",
       "back": "Back to the pick list"
     }
+  },
+  "override": {
+    "LOT_QUARANTINE": "This lot is in quarantine: it is used under concession, with your reason.",
+    "LOT_BLOCKED": "This lot is blocked: it is used under concession, with your reason.",
+    "LATE_ISSUE": "This work order is completed: a late issue adds to its cost.",
+    "NOT_IN_WORK_ORDER": "This work order does not use this material: it is issued as a substitute.",
+    "OTHER_COLOUR": "This work order needs this material in another colour: it is issued as a substitute.",
+    "OVER_ISSUE": "This is more than the work order still needs: an over-issue.",
+    "SHADE_LOT": "This hide is of another shade lot than the one this order is cut from.",
+    "OUT_OF_SHADE": "This hide is out of shade.",
+    "RESERVED_FOR_OTHER": "This stock is reserved for another order: that reservation gives it up."
   }
 }

@@ -2,6 +2,7 @@ import { z } from 'zod'
 // F-CP-154 (B-CP-075, B-CP-076): the kinds of a draft line, how a person is measured, the parts of the checklist.
 import { PROBLEM_PARTS } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { MEASURE_BY } from '@nexus/factory-domain/sales/portal-ordering/people'
+import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/levels' // owr-s1-p4
 import { CUSTOM_LINE_KINDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { PROBLEM_CODES } from '@nexus/factory-domain/sales/portal-ordering/rules' // B-CP-075: the domain's codes, one source
 // owb-po3: the ONE lines table's shapes (own columns, a line taken out) — read as optional until the server's owb-po1 lands.
@@ -272,6 +273,8 @@ export const requestSchema = z.object({
   remakeOf: z.object({ id: z.string(), yourNumber: z.object({ seq: z.number(), words: pair }) }).nullable().optional().catch(undefined),
   /** owr-s1-p2 (FINISH PORTAL H9; S2's yes 12-04): the customer's Factory designer helps with the graphics (follows it); absent: older. */
   designerHelps: z.boolean().optional().catch(undefined),
+  /** owr-s1-p4 (S2's yes 12-04): the customer's production share level, as on its order; absent: older (then nothing is hidden). */
+  productionLevel: z.enum(PRODUCTION_SHARE_LEVELS).optional().catch(undefined),
   // ---- end F-CP-154
 })
 export type DraftRequest = z.infer<typeof requestSchema>

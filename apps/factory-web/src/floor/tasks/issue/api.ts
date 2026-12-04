@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../lib/api/client'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../shared/task-api'
 import type { PickList, PickWorkOrderRow } from './model'
@@ -141,10 +142,18 @@ export async function fetchPickList(api: ApiClient, workOrderId: string): Promis
 /**
  * Issues the scanned stock: a hide whole (no quantity), a lot or a material by `quantity` (a decimal string in the base
  * unit; absent: what the work order still needs, up to what is on hand). The key is the action's: kept for a retry.
+ * owr-ov-ffloor: `fromLocationId` (a walk's stop: its place) and `override` (the floor's "Do it anyway…": the reason and the
+ * codes of the warnings the issue stopped on, sent again with a new key).
  */
-export function issueStock(api: ApiClient, workOrderId: string, stock: { code: string; quantity?: string }, idempotencyKey: string): Promise<TaskOutcome<IssueAnswer>> {
+export function issueStock(api: ApiClient, workOrderId: string, stock: { code: string; quantity?: string; fromLocationId?: string; override?: OverrideInput }, idempotencyKey: string): Promise<TaskOutcome<IssueAnswer>> {
   return floorWrite(api, 'POST', `/inventory/picking/work-orders/${seg(workOrderId)}/issue`, {
-    body: { code: stock.code, ...(stock.quantity !== undefined ? { quantity: stock.quantity } : {}), occurredAt: new Date().toISOString() },
+    body: {
+      code: stock.code,
+      ...(stock.quantity !== undefined ? { quantity: stock.quantity } : {}),
+      ...(stock.fromLocationId !== undefined ? { fromLocationId: stock.fromLocationId } : {}),
+      ...(stock.override ? { override: stock.override } : {}),
+      occurredAt: new Date().toISOString(),
+    },
     schema: issueAnswer,
     idempotencyKey,
   })

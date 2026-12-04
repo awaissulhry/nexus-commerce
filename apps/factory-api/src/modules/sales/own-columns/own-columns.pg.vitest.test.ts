@@ -322,6 +322,8 @@ describe('quiet lines (owb- po2.3)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const lines = (await quietOf(order.id)).filter((line) => line.eventArgs.columnId === first.id || line.eventArgs.columnId === second.id)
     expect(lines).toHaveLength(2)
     for (const line of lines) expect(line).toMatchObject({ eventKey: 'quiet.ownColumnAdded', authorKind: 'SYSTEM', audience: 'PARTNER', direction: 'OUTBOUND', eventArgs: { by: 'CUSTOMER' } })
+    // owr-s2-c6 (S1's args; P oplus.js:127 "added the column “Rider” to the lines"): each line names its column.
+    expect(lines.map((line) => line.eventArgs.columnName).sort()).toEqual(['Quiet one (made up)', 'Quiet two (made up)'])
     // Never unread (the office's count did not move).
     expect((await unreadCounts(officeReader, [{ type: 'SalesOrder', id: order.id }])).counts[0]!.newCount).toBe(before)
     // The partner feed shows them as ONE line (one side, one key, inside 10 minutes), never an office note.

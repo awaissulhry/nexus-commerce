@@ -55,6 +55,8 @@ export interface MeasurementsDialogModel {
   readonly notice: Notice | null
   /** Esc with typed values asks to keep or discard them. */
   readonly leaving: boolean
+  /** owr-s4-ov6b (BLOCKS A34, A35): the API's warnings the save may pass with a reason ("Save anyway, checked" / "Measure anyway"). */
+  readonly anyway?: readonly OverrideWarning[] | null
 }
 
 export interface MeasurementsDialogActions {
@@ -71,6 +73,9 @@ export interface MeasurementsDialogActions {
   onClose?: () => void
   onKeep?: () => void
   onDiscard?: () => void
+  /** owr-s4-ov6b: the save sent again with the reason; the window closed. */
+  onAnyway?: (override: OverrideInput) => void
+  onAnywayClose?: () => void
 }
 
 /** Send a measurement link (design pop:mtm.link): the rider, the address, language, photos, expiry, what the rider will see. */

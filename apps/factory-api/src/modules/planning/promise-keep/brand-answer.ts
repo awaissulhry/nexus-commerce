@@ -23,7 +23,7 @@ import {
 import type { ProposalSize } from '@nexus/factory-domain/planning/promise-keep/repromise'
 import { currentPromiseOf } from '@nexus/factory-domain/planning/promise/rules'
 import { events as taskEvents } from '@nexus/factory-domain/tasks/events'
-import { dueAtFor } from '@nexus/factory-domain/approvals-out/rules'
+import { approvalLinkExpiresAt, dueAtFor } from '@nexus/factory-domain/approvals-out/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import type { CommandTools } from '../../../core/command'
@@ -145,10 +145,11 @@ export async function askCustomerInCommand(tools: CommandTools, input: CustomerA
     data: { id: input.requestId, companyId: line.companyId, recordType: 'SalesOrder', recordId: line.orderId, partyId: line.partyId, contactId: null, kind: 'REPROMISE', question, dueAt: input.dueAt, createdAt: now, updatedAt: now, createdById: context.actorId },
     select: { id: true },
   })
+  // owr-ov-a7 (BLOCKS A50): the link outlives the due day (a late answer is taken); answered or withdrawn, it is revoked.
   await tx.oneOffLink.createMany({
-    data: [{ id: input.linkId, companyId: line.companyId, partyId: line.partyId, purpose: 'APPROVAL', recordType: RECORD, recordId: input.requestId, tokenHash: input.tokenHash, email: null, expiresAt: input.dueAt, maxUses: 1, contactId: null, createdAt: now, updatedAt: now, createdById: context.actorId }],
+    data: [{ id: input.linkId, companyId: line.companyId, partyId: line.partyId, purpose: 'APPROVAL', recordType: RECORD, recordId: input.requestId, tokenHash: input.tokenHash, email: null, expiresAt: approvalLinkExpiresAt(now), maxUses: 1, contactId: null, createdAt: now, updatedAt: now, createdById: context.actorId }],
   })
-  tools.audit({ action: 'links.create', recordType: 'OneOffLink', recordId: input.linkId, companyId: line.companyId, after: { purpose: 'APPROVAL', recordType: RECORD, recordId: input.requestId, partyId: line.partyId, email: null, expiresAt: toUtcIso(input.dueAt), maxUses: 1 } })
+  tools.audit({ action: 'links.create', recordType: 'OneOffLink', recordId: input.linkId, companyId: line.companyId, after: { purpose: 'APPROVAL', recordType: RECORD, recordId: input.requestId, partyId: line.partyId, email: null, expiresAt: toUtcIso(approvalLinkExpiresAt(now)), maxUses: 1 } })
   const label = `${KIND_RULES.REPROMISE.name[input.locale]} · ${line.order.number}`
   const { task } = await openTaskInCommand(tools, { companyId: line.companyId, partyId: line.partyId, kind: KIND_RULES.REPROMISE.task, record: { type: RECORD, id: input.requestId, label }, sourceKey: sourceKeyOf(input.requestId), dueAt: input.dueAt, askedBy: input.askedBy })
   // The request ↔ the proposal (askedOf reads it): what was asked, on the request's own audit row.

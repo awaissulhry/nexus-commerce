@@ -6,7 +6,9 @@ import { putToStore, sha256Hex } from '../../record-panels/store'
 import { presignedSchema } from '../../record-panels/api'
 import type { SentNote } from '../me/sent-log'
 import { onlineFirst, type KeepsActions } from '../queue/online-first'
-import { floorRead, floorWrite, seg, type TaskOutcome } from '../tasks/shared/task-api'
+import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome } from '../tasks/shared/task-api'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { isApiError, issuePath } from '../../lib/api/errors'
 
 /**
  * owb-fl5 (order workflow build, S5 floor; design plan § 4.1–4.6, § 5zf B, § 5zg C) — the basket on a phone: the web's own shapes
@@ -150,6 +152,12 @@ export const basketReadSchema = z.object({
   work: z.object({ state: z.enum(WORK_STATES), mine: z.boolean() }).nullable().optional().default(null),
   here: z.object({ departmentId: z.string().nullable(), sameDepartment: z.boolean(), onRoute: z.boolean(), takeHereOperationId: z.string().nullable() }).nullable().optional().default(null),
   hold: z.object({ kind: z.enum(['HOLD', 'QUALITY_HOLD', 'FIRST_PIECE']), words: z.string() }).nullable().optional().default(null),
+  /**
+   * owr-s5-pr2a (BLOCKS.md C12, C13, C19; the API's owr-s5-c15-fold): the passes that let this basket work on here (`given`: its code and
+   * reason — the page's "Passed: ‹reason›") and `may`, the codes of what stands in its way that THIS reader may pass ("Work on this basket
+   * anyway…" / "Run on, first piece pending…"; never CUSTOMER_PAUSE). Optional (no default): an older server sends none — nothing new.
+   */
+  passes: z.object({ given: z.array(z.object({ code: z.string(), reason: z.string(), at: z.string() })), may: z.array(z.string()) }).optional(),
   changedDesign: z.object({ words: z.string(), seen: z.boolean() }).nullable().optional().default(null),
   flags: z
     .object({
@@ -282,6 +290,24 @@ export function fetchBasketHome(api: ApiClient): Promise<TaskOutcome<BasketHome>
 /** The phone's "where am I" (lead settle 2): the department, and with several stations the one chosen. Online only. */
 export function pickDepartment(api: ApiClient, departmentId: string, stationId?: string): Promise<TaskOutcome<DepartmentPicked>> {
   return floorWrite(api, 'POST', '/floor/session/department', { body: { departmentId, ...(stationId ? { stationId } : {}) }, schema: departmentPickedSchema })
+}
+
+const passAnswerSchema = z.object({ bundleId: z.string(), passes: z.array(z.object({ code: z.string(), reason: z.string() })) })
+
+/**
+ * owr-s5-pr2a (BLOCKS.md C12, C13, C19): the team leader's (or inspector's) pass of what holds this basket at the step it stands at —
+ * `POST /production/baskets/:bundleId/pass` with the reason (the floor's "Do it anyway" window), keyed by the act's client id (the same
+ * one on a try again). Online only: a pass is never queued. A customer's pause is the kit's hard stop (`check/CUSTOMER_PAUSE`): said as
+ * the refusal CUSTOMER_PAUSE in the floor's words, which a plain conflict could not.
+ */
+export async function passBasket(api: ApiClient, bundleId: string, body: { readonly clientEventId: string; readonly override: OverrideInput }): Promise<TaskOutcome<z.infer<typeof passAnswerSchema>>> {
+  try {
+    await api.get('/auth/csrf')
+    return { ok: true, value: await api.request('POST', `/production/baskets/${seg(bundleId)}/pass`, { body, schema: passAnswerSchema, idempotencyKey: body.clientEventId }) }
+  } catch (error) {
+    if (isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'check/CUSTOMER_PAUSE')) return { ok: false, problem: { kind: 'refused', code: 'CUSTOMER_PAUSE', message: '', fix: null } }
+    return { ok: false, problem: taskProblemOf(error) }
+  }
 }
 
 /**

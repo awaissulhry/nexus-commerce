@@ -1,5 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { QUALITY_LOTS_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { issueDecision } from '@nexus/factory-domain/inventory/issue/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -8,6 +10,8 @@ import { PRODUCTION_CUT } from '@nexus/factory-domain/production/cutting/permiss
 import {
   CUTTABLE_STATUSES,
   cellProgress,
+  concededLot,
+  cutConcessionCheck,
   cuttableRefusal,
   entryPattern,
   hideArea,
@@ -217,6 +221,11 @@ export async function scanHide(caller: CommandCaller, query: { readonly code: st
     if (!site || !maySite(context, PRODUCTION_CUT, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError("Not a hide of this site: scan the hide's tag.")
     const colour = lot.itemColourId ? await db.itemColour.findUnique({ where: { id: lot.itemColourId }, select: { code: true, name: true } }) : null
     const usability = usabilityOf(lot)
+    // owr-ov-ffloor (BLOCKS F22): a lot in plain quarantine or blocked that this person may cut under concession (quality.lots.override):
+    // the card goes on to the cut, whose "Do it anyway…" asks the reason; the work orders below read it as the cut will.
+    const ppe = usability.usable ? false : ((await db.item.findUnique({ where: { id: hide.itemId }, select: { isPpeComponent: true } }))?.isPpeComponent ?? false)
+    const passable = !usability.usable && cutConcessionCheck(lot, ppe) !== null && can(actorOf(context), QUALITY_LOTS_OVERRIDE, { companyId: site.companyId, siteId: site.id })
+    const usedLot = passable ? concededLot(lot) : lot
     const onHand = await readHideOnHand(db, hide.siteId, hide.id)
     const locations = await readLocations(db, onHand.map((row) => row.locationId))
     const atOrders = await readHideAtWorkOrders(db, hide.siteId, hide.id)
@@ -237,7 +246,7 @@ export async function scanHide(caller: CommandCaller, query: { readonly code: st
       const planned = await readPlannedParts(db, workOrder.id)
       const cells = await readCells(db, workOrder.id, workOrder.styleId)
       const pieces = await readPieces(db, liveOf(await readEntries(db, workOrder.id)).map((entry) => entry.id))
-      let refusal: CutRefusal | null = cuttableRefusal({ workOrder, hide, lot })
+      let refusal: CutRefusal | null = cuttableRefusal({ workOrder, hide, lot: usedLot })
       if (!refusal && !holds) {
         // Not at the work order yet: the cut would issue it first (B-W1-39's rules, the same words).
         const rows = await db.workOrderMaterial.findMany({ where: { workOrderId: workOrder.id, itemId: hide.itemId }, select: { itemColourId: true, baseQuantity: true } })
@@ -249,7 +258,7 @@ export async function scanHide(caller: CommandCaller, query: { readonly code: st
           baseUom: item.baseUom,
           line: rows.some((row) => row.itemColourId === lot.itemColourId) ? { planned: plannedQty.toFixed(4), issued: issued.toFixed(4) } : null,
           materialPlanned: rows.length > 0,
-          lot,
+          lot: usedLot,
           hide,
           onHand: total.toFixed(4),
           requested: null,
@@ -315,6 +324,8 @@ export async function scanHide(caller: CommandCaller, query: { readonly code: st
           crViStatus: lot.crViStatus,
           usable: usability.usable,
           words: usability.usable ? null : lotWords(lot.code, usability.reason),
+          // owr-ov-ffloor (F22): not usable, and this person may cut it under concession with a reason.
+          passable,
         },
       },
       onHand: onHand.map((row) => ({ locationId: row.locationId, locationCode: locations.get(row.locationId)?.code ?? '', onHand: text(row.onHand) })),

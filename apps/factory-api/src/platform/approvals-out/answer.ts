@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto' // B-PR-46b
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { KIND_RULES, type ApprovalDecision, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
-import { answerHeld, answerProblems, answerWords, markupDraftProblems, markupShapesOf, typedNameOf, type MarkupDraft } from '@nexus/factory-domain/approvals-out/rules'
+import { answeredLate, answerHeld, answerProblems, answerWords, markupDraftProblems, markupShapesOf, typedNameOf, type MarkupDraft } from '@nexus/factory-domain/approvals-out/rules'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
 import { ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -86,7 +86,7 @@ async function prepare(app: FastifyInstance, request: FastifyRequest, who: Answe
   const now = clockOf(app).now()
   const system = systemCallerOf(request)(who.tenantId)
   const adapter = adapterOf(kind, row.recordType)
-  const held = answerHeld({ status: row.status as ApprovalStatus, dueAt: row.dueAt, answeredAt: row.answeredAt, withdrawnAt: row.withdrawnAt }, now, who.locale) ?? (adapter?.answerHeld ? await system.withClient((client) => adapter.answerHeld!(client, refOf(row), who.locale)) : null)
+  const held = answerHeld({ status: row.status as ApprovalStatus, dueAt: row.dueAt, answeredAt: row.answeredAt, withdrawnAt: row.withdrawnAt }, who.locale) ?? (adapter?.answerHeld ? await system.withClient((client) => adapter.answerHeld!(client, refOf(row), who.locale)) : null)
   if (held) throw new InvalidStateError(held)
   // B-PR-29: a production approval of a customer with a named approver is that person's (the top of production also its
   // Quality people's); a link answers for nobody. Read as the system (the settings are office-only); the words name only the
@@ -116,7 +116,7 @@ async function prepare(app: FastifyInstance, request: FastifyRequest, who: Answe
 async function answerInCommand(tools: CommandTools, request: FastifyRequest, who: Answerer, prepared: Awaited<ReturnType<typeof prepare>>, body: AnswerBody) {
   const { row, kind } = prepared
   const current = await lockRequest(tools.tx, row.id, who.via === 'PORTAL' ? body.version : undefined)
-  const again = answerHeld({ status: current.status as ApprovalStatus, dueAt: current.dueAt, answeredAt: current.answeredAt, withdrawnAt: current.withdrawnAt }, tools.now, who.locale)
+  const again = answerHeld({ status: current.status as ApprovalStatus, dueAt: current.dueAt, answeredAt: current.answeredAt, withdrawnAt: current.withdrawnAt }, who.locale)
   if (again) throw new InvalidStateError(again)
   const link = who.via === 'LINK' ? linkSessionOf(request) : null
   if (link) await useLink(tools, request, { action: body.decision === 'REFUSED' ? 'refuse' : 'approve', typedName: body.typedName })
@@ -151,7 +151,8 @@ async function answerInCommand(tools: CommandTools, request: FastifyRequest, who
     recordId: row.id,
     companyId: row.companyId,
     before: { status: 'OPEN' },
-    after: { status: body.decision, via: who.via, typedName, answered: words !== null, markupFileId: prepared.markupFile?.id ?? null, personId: who.userId, linkId: link?.id ?? null },
+    // owr-ov-a7 (BLOCKS A50): an answer after the due day is taken, and said late here (the office reads it as `late`).
+    after: { status: body.decision, via: who.via, typedName, answered: words !== null, markupFileId: prepared.markupFile?.id ?? null, personId: who.userId, linkId: link?.id ?? null, ...(answeredLate({ dueAt: current.dueAt, answeredAt: tools.now }) ? { late: true } : {}) },
   })
   tools.emit({ type: 'approval_request.answered', subject: row.id, companyId: row.companyId, payload: { requestId: row.id, kind, recordType: row.recordType, recordId: row.recordId, partyId: row.partyId, status: body.decision, via: who.via, markedUp: prepared.markupFile !== null } })
   return null

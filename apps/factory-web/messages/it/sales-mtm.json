@@ -377,7 +377,8 @@
     "photosNone": "Nessuna",
     "fitNotes": "Note di vestibilità",
     "internal": "Nota d'ufficio",
-    "old": "Misurato più di 12 mesi fa: chiedi una nuova misura prima di un riordino."
+    "old": "Misurato più di 12 mesi fa: chiedi una nuova misura prima di un riordino.",
+    "anyway": "Salva comunque, controllato"
   },
   "reviewPanel": {
     "title": "Controllo della fabbrica",
@@ -389,7 +390,9 @@
     "outside_one": "{count} punto è fuori dal suo intervallo plausibile (verificato da chi ha misurato).",
     "outside_other": "{count} punti sono fuori dal loro intervallo plausibile (verificati da chi ha misurato).",
     "noAddress": "Nessun indirizzo noto a cui inviare «serve altro»: le parole restano nella scheda.",
-    "history": "Controlli"
+    "history": "Controlli",
+    "broken_one": "Una misura viola una regola del modello: controllala prima di confermare.",
+    "broken_other": "{count} misure violano una regola del modello: controllale prima di confermare."
   },
   "compare": {
     "title": "Confronta revisioni",

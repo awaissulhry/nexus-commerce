@@ -3,7 +3,10 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { carrierTracked, hasTestLabel } from '@nexus/factory-domain/shipping/exceptions/rules'
-import { podProblems, signerOf, POD_LIMITS, type DeliveredVia } from '@nexus/factory-domain/shipping/pod/rules'
+import { podProblems, podReplaceCheck, signerOf, POD_LIMITS, type DeliveredVia } from '@nexus/factory-domain/shipping/pod/rules'
+// owr-ov-d (BLOCKS D49): a part of the proof kept already is replaced with a reason (the override kit).
+import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { events as deliveryEvents } from '@nexus/factory-domain/shipping-delivery/events'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -71,6 +74,8 @@ export async function getPod(caller: CommandCaller, shipmentId: string) {
       carrierAsked: shipment.integrationAccountId !== null && !hasTestLabel(parcels) && parcels.some((parcel) => parcel.trackingNumber !== null),
       /** Why a person cannot record it now (null: they may). */
       recordHeld: shipment.status !== 'DELIVERED' ? ('NOT_DELIVERED' as const) : complete ? ('KEPT' as const) : !mayOn(context, SHIPPING_MANAGE, header) ? ('NO_RIGHT' as const) : null,
+      /** owr-ov-d (BLOCKS D49): a part kept may be replaced with a reason (POD_REPLACE) by who records the proof. */
+      mayReplace: shipment.status === 'DELIVERED' && (shipment.podSignedBy !== null || shipment.podAt !== null || shipment.podFileId !== null) && mayOn(context, SHIPPING_MANAGE, header),
       signerMax: POD_LIMITS.signer,
     }
   })
@@ -81,18 +86,28 @@ export interface PodBody {
   readonly signedBy?: string | null | undefined
   readonly signedAt?: string | null | undefined
   readonly fileId?: string | null | undefined
+  /** owr-ov-d (BLOCKS D49): a part kept already, sent different, replaced with the reason (POD_REPLACE). */
+  readonly override?: OverrideInput | undefined
 }
 
-/** Writes the parts still missing, inside a command (the row FOR UPDATE first); answers what it set. */
-async function setPodInCommand(tools: CommandTools, shipmentId: string, given: { signedBy: string | null; signedAt: Date | null; fileId: string | null }, via: 'CARRIER' | 'OFFICE', version?: number) {
+/**
+ * Writes the parts still missing, inside a command (the row FOR UPDATE first); answers what it set. owr-ov-d (BLOCKS D49): the
+ * office's record (`replace`: its override) also replaces a part kept already, as the warning POD_REPLACE passed with the reason;
+ * the carrier's proof only ever fills what is missing.
+ */
+async function setPodInCommand(tools: CommandTools, shipmentId: string, given: { signedBy: string | null; signedAt: Date | null; fileId: string | null }, via: 'CARRIER' | 'OFFICE', version?: number, replace?: { readonly override: OverrideInput | undefined }) {
   const { tx, now } = tools
   await tx.$queryRaw`SELECT 1 FROM "Shipment" WHERE "id" = ${shipmentId}::uuid FOR UPDATE`
   const current = await tx.shipment.findUniqueOrThrow({ where: { id: shipmentId }, select: POD_SELECT })
   if (version !== undefined && version !== current.version) throw new StaleVersionError('Shipment', current.id, current.version, version)
+  const kept = { signedBy: current.podSignedBy, signedAt: current.podAt, fileId: current.podFileId }
+  const replacing = replace ? podReplaceCheck(given, { kept }) : null
   const data: { podSignedBy?: string; podAt?: Date; podFileId?: string } = {}
-  if (current.podSignedBy === null && given.signedBy !== null) data.podSignedBy = given.signedBy
-  if (current.podAt === null && given.signedAt !== null) data.podAt = given.signedAt
-  if (current.podFileId === null && given.fileId !== null) data.podFileId = given.fileId
+  if ((current.podSignedBy === null || replacing) && given.signedBy !== null && given.signedBy !== current.podSignedBy) data.podSignedBy = given.signedBy
+  if ((current.podAt === null || replacing) && given.signedAt !== null && given.signedAt.getTime() !== current.podAt?.getTime()) data.podAt = given.signedAt
+  if ((current.podFileId === null || replacing) && given.fileId !== null && given.fileId !== current.podFileId) data.podFileId = given.fileId
+  // Every audit row of the record carries the warning passed and the reason (the database's POD check reads it).
+  if (replace) await passChecks(tools, replacing ? [replacing] : [], replace.override)
   if (Object.keys(data).length === 0) {
     tools.audit({ action: 'shipping.recordPod', recordType: 'Shipment', recordId: shipmentId, companyId: current.companyId, siteId: current.siteId, after: { via, set: [] } })
     return { current, set: [] as string[] }
@@ -105,6 +120,8 @@ async function setPodInCommand(tools: CommandTools, shipmentId: string, given: {
     recordId: shipmentId,
     companyId: current.companyId,
     siteId: current.siteId,
+    // owr-ov-d (BLOCKS D49): what a replacement replaced (the signer as present or not, as the after says it: no name in the audit).
+    ...(replacing ? { before: { signedBy: current.podSignedBy !== null, signedAt: current.podAt ? toUtcIso(current.podAt) : null, fileId: current.podFileId } } : {}),
     after: { via, signedBy: data.podSignedBy !== undefined, signedAt: data.podAt ? toUtcIso(data.podAt) : null, fileId: data.podFileId ?? null },
   })
   tools.emit(eventFor(podEvent, { subject: shipmentId, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId, number: current.number, via, image: (data.podFileId ?? current.podFileId) !== null, partyId: current.partyId /* B-SA-004 */ } }))
@@ -135,12 +152,16 @@ export async function recordPod(caller: CommandCaller, shipmentId: string, body:
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The proof of delivery is not valid.', problems)
   const kept = facts.shipment
   const signer = signerOf(given.signedBy)
-  const adds = (kept.podSignedBy === null && signer !== null) || (kept.podAt === null && given.signedAt !== null) || (kept.podFileId === null && given.fileId !== null)
+  // owr-ov-d (BLOCKS D49): a part kept already, sent different, is replaced only with the reason (asked before anything is written).
+  const replacing = podReplaceCheck({ signedBy: signer, signedAt: given.signedAt, fileId: given.fileId }, { kept: { signedBy: kept.podSignedBy, signedAt: kept.podAt, fileId: kept.podFileId } })
+  const unpassed = overrideOutcome(replacing ? [replacing] : [], body.override).refused
+  if (unpassed.length > 0) throw new OverrideNeededError(unpassed)
+  const adds = (kept.podSignedBy === null && signer !== null) || (kept.podAt === null && given.signedAt !== null) || (kept.podFileId === null && given.fileId !== null) || replacing !== null
   if (body.version !== undefined && body.version !== kept.version) throw new StaleVersionError('Shipment', kept.id, kept.version, body.version)
   // The same parts sent again: nothing changes, nothing is written.
   if (!adds) return getPod(caller, header.id)
   await command(caller, { name: 'shipping.recordPod', idempotencyKey, input: { shipmentId: header.id, ...body } }, async (tools) => {
-    const { set } = await setPodInCommand(tools, header.id, { signedBy: signer, signedAt: given.signedAt, fileId: given.fileId }, 'OFFICE', body.version)
+    const { set } = await setPodInCommand(tools, header.id, { signedBy: signer, signedAt: given.signedAt, fileId: given.fileId }, 'OFFICE', body.version, { override: body.override })
     return { set }
   })
   return getPod(caller, header.id)
