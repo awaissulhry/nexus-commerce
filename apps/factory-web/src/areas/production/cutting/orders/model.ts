@@ -1,6 +1,8 @@
 import type { LabelLayout } from '@nexus/ui/components/LabelPreview/index'
 import type { Tone } from '@nexus/ui/primitives'
-import { ALLOCATION_REFUSALS } from '@nexus/factory-domain/production/cutorders/allocation'
+import { ALLOCATION_PASSABLE, ALLOCATION_REFUSALS, pliesFrom, rollCheck, type AllocationRefusalCode, type AllocMarker, type AllocRoll } from '@nexus/factory-domain/production/cutorders/allocation'
+import { Dec } from '@nexus/factory-domain/tax/decimal' // owr-ov-c5c6-web (C61): a passed roll's plies, as the API counts them
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { CUT_ORDER_LIMITS, CUT_ORDER_REFUSALS, ratioText, splitPlies } from '@nexus/factory-domain/production/cutorders/rules'
 import { TICKET_REFUSALS } from '@nexus/factory-domain/production/cutorders/tickets'
 import { CUT_VARIANCE_REASONS, RECONCILE_REFUSALS } from '@nexus/factory-domain/production/lays/reconcile'
@@ -49,11 +51,26 @@ export interface OrdersCan {
   readonly print: boolean
   /** workorders.view: a work order's leather cut (its hides) opens. */
   readonly workOrders: boolean
+  /**
+   * owr-ov-c5c6-web (BLOCKS C61; the override kit, no new right): quality.holds.release — a roll of a lot on hold, rejected or blocked,
+   * or one that failed its 4-point check, is allocated under a quality concession ("Do it anyway…", a reason). Absent: false.
+   */
+  readonly passQuality?: boolean
+  /** owr-ov-c5c6-web (BLOCKS C62): production.cut.override — a lay of two shrinkage groups, with a reason. Absent: false. */
+  readonly passMix?: boolean
 }
 
 export function ordersCanOf(permissions: readonly string[]): OrdersCan {
   const held = new Set(permissions)
-  return { view: held.has('production.cutting.view'), manage: held.has('production.cutorders.manage'), print: held.has('print.view'), workOrders: held.has('workorders.view') }
+  return {
+    view: held.has('production.cutting.view'),
+    manage: held.has('production.cutorders.manage'),
+    print: held.has('print.view'),
+    workOrders: held.has('workorders.view'),
+    // owr-ov-c5c6-web (C61, C62): what this person may pass when allocating rolls (the API decides; this only offers the rolls).
+    passQuality: held.has('quality.holds.release'),
+    passMix: held.has('production.cut.override'),
+  }
 }
 
 // ---- words of a status ---------------------------------------------------------------------------------------------------------
@@ -159,12 +176,15 @@ const FIELD_WORDS: readonly (readonly [RegExp, string])[] = [
   [/^body\/rolls/, 'problem.field.rolls'],
 ]
 
-/** A refused write in this app's words: the rule the API named (`refusal/<CODE>`), a field of the body, else by its kind. */
+/**
+ * A refused write in this app's words: the rule the API named (`refusal/<CODE>`), a field of the body, else by its kind.
+ * owr-ov-c5c6-web (lane BUILD-C): a stop this person may not pass is the override kit's `check/<CODE>` (since owr-ov-c6): the same words.
+ */
 export function orderProblem(error: unknown): Phrase {
   if (!isApiError(error)) return phrase('problem.write')
   for (const issue of error.issues) {
     const path = issuePath(issue)
-    const code = /(?:^|\/)refusal\/([A-Z_]+)$/.exec(path)?.[1] ?? null
+    const code = /(?:^|\/)(?:refusal|check)\/([A-Z_]+)$/.exec(path)?.[1] ?? null
     if (code && KNOWN_REFUSALS.has(code)) return phrase(`refusal.${code}`)
     const field = FIELD_WORDS.find(([pattern]) => pattern.test(path))
     if (field) return phrase(field[1])
@@ -383,7 +403,7 @@ export function pickedPlies(lay: Pick<LayView, 'plies' | 'allocated'>, picked: r
  * held or unusable lot, too narrow, no whole ply), already on this lay, another shade group or another shrinkage group than the
  * lay's rolls (one lay is cut from one shade and one shrinkage group: mixing is refused with the reason), the lay full.
  */
-export function rollHeld(roll: RollCandidate, lay: LayView, picked: readonly RollCandidate[], number: string): Phrase | null {
+export function rollHeld(roll: RollCandidate, lay: LayView, picked: readonly RollCandidate[], number: string, /** owr-ov-c5c6-web (C62): may pass a shrinkage mix */ passMix = false): Phrase | null {
   if (roll.refusal) return phrase(`refusal.${roll.refusal.code}`)
   if (roll.plies <= 0) return phrase('refusal.ROLL_SHORT')
   if (lay.rolls.some((row) => row.rollId === roll.id) || roll.allocatedTo.some((row) => row.cutOrderNumber === number && row.laySeq === lay.seq)) return phrase('rolls.why.mine', { seq: lay.seq })
@@ -395,7 +415,8 @@ export function rollHeld(roll: RollCandidate, lay: LayView, picked: readonly Rol
     return phrase('rolls.why.shade', { seq: lay.seq, lay: layWords ?? '—', roll: rollShade(roll) ?? '—' })
   }
   const groups = [...lay.rolls.map((row) => row.shrinkageGroup), ...picked.filter((row) => row.id !== roll.id).map((row) => row.shrinkageGroup)].filter((group): group is string => group !== null)
-  if (roll.shrinkageGroup !== null && groups.length > 0 && groups[0] !== roll.shrinkageGroup) return phrase('rolls.why.shrinkage', { seq: lay.seq, lay: groups[0]!, roll: roll.shrinkageGroup })
+  // owr-ov-c5c6-web (C62): who may pass a lay of two shrinkage groups ticks the roll; Allocate then asks why ("Do it anyway…").
+  if (!passMix && roll.shrinkageGroup !== null && groups.length > 0 && groups[0] !== roll.shrinkageGroup) return phrase('rolls.why.shrinkage', { seq: lay.seq, lay: groups[0]!, roll: roll.shrinkageGroup })
   const taken = [...pickedPlies(lay, picked.filter((row) => row.id !== roll.id)).values()].reduce((sum, value) => sum + value, 0)
   if (!picked.some((row) => row.id === roll.id) && lay.allocated + taken >= lay.plies) return phrase('rolls.why.full', { seq: lay.seq })
   return null
@@ -405,14 +426,72 @@ export function rollHeld(roll: RollCandidate, lay: LayView, picked: readonly Rol
  * The rolls a selection may keep, in the order ticked: each checked against the lay and the rolls kept before it (a grid that drew
  * its boxes before a tick changed the lay's group cannot slip in a roll of another group).
  */
-export function allowedRolls(ids: readonly string[], rolls: readonly RollCandidate[], lay: LayView, number: string): string[] {
+export function allowedRolls(ids: readonly string[], rolls: readonly RollCandidate[], lay: LayView, number: string, passMix = false): string[] {
   const kept: RollCandidate[] = []
   for (const rollId of ids) {
     const roll = rolls.find((row) => row.id === rollId)
-    if (roll && rollHeld(roll, lay, kept, number) === null) kept.push(roll)
+    if (roll && rollHeld(roll, lay, kept, number, passMix) === null) kept.push(roll)
   }
   return kept.map((roll) => roll.id)
 }
+
+export interface OfferedRoll extends RollCandidate {
+  /**
+   * The quality stop the roll had before it was offered (LOT_HELD, LOT_NOT_USABLE, ROLL_REJECTED): only the tick opens for the conceder;
+   * the row keeps saying it (the lead's rule 2026-12-04: a held or rejected roll never looks like a free one before the press).
+   */
+  readonly conceded?: AllocationRefusalCode | null
+}
+
+/** The quality stop an offered roll still shows in its row (null: none). */
+export const concededOf = (roll: RollCandidate): AllocationRefusalCode | null => (roll as OfferedRoll).conceded ?? null
+
+/**
+ * owr-ov-c5c6-web (design/finish-audit-2026-12-03 BLOCKS C61; owr-ov-c6's server): a roll the API refuses for a quality reason this person
+ * may pass (a lot on hold, rejected or blocked; a roll that failed its 4-point check — ALLOCATION_PASSABLE QUALITY, quality.holds.release)
+ * is offered with the plies it gives: its checks run again without what passes (factory-domain rollCheck with skip, as the API does), so a
+ * stop that remains (too narrow, too short) keeps it held with that stop. Allocate then meets the kit's 409 and asks why. Else as read.
+ */
+export function offeredRoll(roll: RollCandidate, candidates: Pick<RollCandidates, 'marker' | 'allowanceCm'>, can: Pick<OrdersCan, 'passQuality'>): OfferedRoll {
+  const first = roll.refusal?.code ?? null
+  if (!first || ALLOCATION_PASSABLE[first] !== 'QUALITY' || can.passQuality !== true) return roll
+  const facts: AllocRoll = {
+    id: roll.id,
+    code: roll.code,
+    state: roll.state,
+    uom: roll.uom,
+    lengthLeft: new Dec(roll.lengthLeft),
+    widthCm: roll.widthCm === null ? null : new Dec(roll.widthCm),
+    shadeGroupId: roll.shadeGroup?.id ?? null,
+    shade: roll.shade,
+    shrinkageGroup: roll.shrinkageGroup,
+    lotCode: roll.lot.code,
+    lotQuality: roll.lot.qualityStatus,
+    // The read names the first stop only: a hold or a 4-point rejection behind it comes back in the API's answer (the window lists it).
+    lotHeld: first === 'LOT_HELD',
+    rejected: first === 'ROLL_REJECTED',
+    plannedElsewhere: new Dec(roll.planned),
+  }
+  const marker: AllocMarker = { length: candidates.marker.length, uom: candidates.marker.uom, widthCm: candidates.marker.widthCm === null ? null : new Dec(candidates.marker.widthCm) }
+  const skip: AllocationRefusalCode[] = []
+  for (;;) {
+    const check = rollCheck(facts, marker, candidates.allowanceCm, 'en', skip)
+    if (!check.refusal) return { ...roll, refusal: null, conceded: first, plies: pliesFrom(facts, marker, candidates.allowanceCm) }
+    if (ALLOCATION_PASSABLE[check.refusal.code] !== 'QUALITY' || skip.includes(check.refusal.code)) return { ...roll, refusal: check.refusal, plies: 0 }
+    skip.push(check.refusal.code)
+  }
+}
+
+/** The candidates as the rolls dialog offers them to this person (`offeredRoll` for each). */
+export const offeredCandidates = (candidates: RollCandidates, can: Pick<OrdersCan, 'passQuality'>): RollCandidates => (can.passQuality === true ? { ...candidates, rolls: candidates.rolls.map((roll) => offeredRoll(roll, candidates, can)) } : candidates)
+
+/**
+ * owr-ov-c5c6-web (C61, C62): the allocation's warnings in the "Do it anyway…" window, in our words (`refusal.<CODE>`: LOT_HELD,
+ * LOT_NOT_USABLE, ROLL_REJECTED, MIXED_SHRINKAGE — and MIXED_SHADE / CELL_FULL once owr-ov-c6b passes them); a code we have no words for
+ * keeps the API's.
+ */
+export const allocationWarningsOf = (warnings: readonly OverrideWarning[], say: (key: string) => string): OverrideWarning[] =>
+  warnings.map((warning) => (KNOWN_REFUSALS.has(warning.code) ? { code: warning.code, words: say(`refusal.${warning.code}`) } : warning))
 
 /** What decides which rolls may be ticked now: the lay's shade and shrinkage group (its rolls, else the first ticked) and whether it is full. */
 export function rollsGate(lay: LayView, picked: readonly RollCandidate[]): string {

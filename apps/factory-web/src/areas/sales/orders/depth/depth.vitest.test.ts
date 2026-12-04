@@ -81,6 +81,7 @@ import {
   urgentReasonProblem,
   waitPhrases,
   withdrawHeld,
+  withdrawWarningsInWords, // owr-ov-a5 (A29)
   writeProblemOf,
 } from './model'
 import { LINE_BLK, LINE_RED, TODAY } from '../_demo/fixtures'
@@ -142,6 +143,11 @@ describe('the yes an order waits for', () => {
     expect(askHeld(APPROVAL_PENDING, { manage: true })?.key).toBe('held.askStanding')
     expect(withdrawHeld(APPROVAL_PENDING, { manage: true })).toBeNull()
     expect(withdrawHeld(APPROVAL_CREDIT, { manage: true })?.key).toBe('held.withdrawNotYours')
+    // owr-ov-a5 (BLOCKS A29): another person's request, for one who decides requests — the server's may opens the door; its warning in
+    // this app's words (a code it does not know keeps the API's words).
+    expect(withdrawHeld({ may: { ...APPROVAL_CREDIT.may, withdraw: true } }, { manage: true })).toBeNull()
+    const said = withdrawWarningsInWords([{ code: 'WITHDRAW_OTHERS_REQUEST', words: 'Anna asked …' }, { code: 'OTHER', words: 'As sent.' }], (key) => `t:${key}`)
+    expect(said).toEqual([{ code: 'WITHDRAW_OTHERS_REQUEST', words: 't:override.WITHDRAW_OTHERS_REQUEST' }, { code: 'OTHER', words: 'As sent.' }])
     expect([...WAIT_REASONS].sort()).toEqual(['CREDIT_HOLD', 'MEASUREMENTS', 'NO_REQUEST', 'REQUEST_PENDING'])
     // B-W2b-368: the factory review comes last among the reasons; an order waiting only for it shows no yes banner.
     expect(waitPhrases({ reasons: [{ reason: 'MEASUREMENTS' }, { reason: 'CREDIT_HOLD' }] }).map((entry) => entry.key)).toEqual(['wait.CREDIT_HOLD', 'wait.MEASUREMENTS'])

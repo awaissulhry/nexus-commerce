@@ -17,6 +17,7 @@ import {
   MATERIAL_REASONS,
   median,
   nextTypeOrder,
+  otherStationCheck,
   requestRefusal,
   secondsOpen,
   sentAtOf,
@@ -196,5 +197,13 @@ describe('permissions, templates and events', () => {
       expect(event.live).toMatchObject({ permission: 'production.calls.view', floor: 'floor.work' })
       expect(Object.keys((event.payload as unknown as { shape: Record<string, unknown> }).shape).join(' ')).not.toMatch(/worker|employee|user|by[A-Z]|note|seconds|name/i)
     }
+  })
+})
+
+// owr-ov-c5 (BLOCKS.md C52): a call for another station is a warning anyone passes with a reason (no longer the team leader's only).
+describe('owr-ov-c5: a call for another station (C52)', () => {
+  it('is the kit\'s passable OTHER_STATION, no longer a refusal', () => {
+    expect(otherStationCheck()).toEqual({ code: 'OTHER_STATION', words: 'This call goes to another station than yours. Say why.', overridable: true })
+    expect(Object.keys(CALL_REFUSALS)).not.toContain('OTHER_STATION')
   })
 })

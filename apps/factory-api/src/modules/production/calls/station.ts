@@ -3,9 +3,11 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { CALL_REFUSALS, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
+import { CALL_REFUSALS, otherStationCheck, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
+import { OverrideNeededError, overrideOutcome } from '@nexus/factory-domain/core/overrides'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides' // owr-ov-c5 (C52)
 import { hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 import { bodyIssue, floorOf, refuse } from './access'
 import type { SendBody } from './contract'
@@ -28,7 +30,9 @@ import { isTeamAskCode, TEAM_DAY_REFUSALS } from '@nexus/factory-domain/producti
  *                                                  call: its timeline and who is coming
  *   POST /production/calls/station                 one tap sends the call: the tablet's station (a team leader may name
  *                                                  another station of the site: floor.lead, MES-137 "the lead requests
- *                                                  extra material"), its line, the caller where the site names workers;
+ *                                                  extra material"; owr-ov-c5, BLOCKS.md C52: anyone else with a reason,
+ *                                                  the kit's override/OTHER_STATION, the audit row saying where it was
+ *                                                  sent from), its line, the caller where the site names workers;
  *                                                  the same type open at the station answers that call (200, existing),
  *                                                  never a second one (MES-143); its client event id once per device.
  *                                                  owr-s5-2 step 5a (D5; BASE owr-b-8): "the same" is per station + type +
@@ -125,8 +129,13 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   if (!stationId) refuse(noStationRefusal(place, CALL_REFUSALS.NO_STATION))
   const station = await caller.withClient((db) => stationOf(db, stationId!))
   if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
-  // Another station NAMED by the sender: the team leader's only (MES-137); a routed call names none.
-  if (body.stationId !== undefined && body.stationId !== place.stationId && !can(actorOf(context), 'floor.lead', { companyId: station.companyId, siteId: station.siteId })) refuse(CALL_REFUSALS.OTHER_STATION)
+  // Another station NAMED by the sender: the team leader's at once (MES-137); a routed call names none. owr-ov-c5 (BLOCKS.md C52; the
+  // Owner's override rule): anyone else with a reason — asked before anything is read or sent (the kit's 409 override/OTHER_STATION);
+  // the call's audit row says where it was sent from.
+  const elsewhere = body.stationId !== undefined && body.stationId !== place.stationId
+  const otherStation = elsewhere && !can(actorOf(context), 'floor.lead', { companyId: station.companyId, siteId: station.siteId }) ? [otherStationCheck()] : []
+  const held = overrideOutcome(otherStation, body.override).refused
+  if (held.length > 0) throw new OverrideNeededError(held)
   const type = isUuid(body.typeId) ? await caller.withClient((db) => readType(db, body.typeId)) : null
   if (!type || type.siteId !== context.siteId) throw new NotFoundError('Help-call type not found at this site.')
   // owb-fl-lm4: a team ask goes from the Team card (POST /production/baskets/team/ask), which names the team.
@@ -162,8 +171,10 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
       caller,
       { name: 'production.sendCall', idempotencyKey: key ?? keyOf(context, body.clientEventId), input: body, ...(occurredAt ? { deviceTime: occurredAt } : {}) },
       async (tools: CommandTools) => {
+        // owr-ov-c5 (C52): the reason for another station, on every audit row of the act.
+        await passChecks(tools, otherStation, body.override)
         // owr-s5-1: the writing itself is raiseCallInCommand (the floor chat's @ sends its ask the same way, in its own command).
-        const id = await raiseCallInCommand(tools, { context, site: place.site, station, type, deviceStationId: place.deviceStationId, body, occurredAt })
+        const id = await raiseCallInCommand(tools, { context, site: place.site, station, type, deviceStationId: place.deviceStationId, body, occurredAt, ...(elsewhere ? { sentFromStationId: place.stationId } : {}) })
         return { call: await callRecord(tools.tx, (await readCall(tools.tx, id))!, context, tools.now), existing: false }
       },
     )
@@ -191,6 +202,8 @@ export interface RaiseInput {
   readonly deviceStationId: string | null
   readonly body: Pick<SendBody, 'clientEventId' | 'workOrderId' | 'bundleId' | 'note' | 'reasonCode' | 'requestedQuantity' | 'askTo'>
   readonly occurredAt: Date | null
+  /** owr-ov-c5 (C52): a call for another station than the sender's — where it was sent from (the sender's station; null: none). */
+  readonly sentFromStationId?: string | null | undefined
 }
 
 /**
@@ -243,7 +256,7 @@ export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput)
     recordType: 'HelpCall',
     recordId: id,
     ...scope,
-    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, workerId: named?.workerId ?? null, workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: body.note ?? null, reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, askTo, sentAt: toUtcIso(sentAt), deviceId: context.deviceId },
+    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, workerId: named?.workerId ?? null, workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: body.note ?? null, reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, askTo, sentAt: toUtcIso(sentAt), deviceId: context.deviceId, ...(input.sentFromStationId !== undefined ? { sentFromStationId: input.sentFromStationId } : {}) },
   })
   tools.emit({
     type: 'help_call.raised',

@@ -368,8 +368,13 @@ describe('a work order on hold', () => {
     const draft = seeded.production.draftWorkOrderId
     expect(await hold(draft, 'DRAFT')).toBe(1)
     await expect(run(office(), `UPDATE "WorkOrder" SET status = 'RELEASED' WHERE id = $1::uuid`, draft)).rejects.toThrow(/cannot move from ON_HOLD to RELEASED/)
-    // Its parts are frozen while it is held.
-    await expect(run(office(), 'UPDATE "WorkOrderSize" SET quantity = quantity + 1 WHERE "workOrderId" = $1::uuid', draft)).rejects.toThrow(/is ON_HOLD; its size quantities are frozen/)
+    // owr-buildc-red12 (pin moved; BLOCKS B41, owr-ov-bmig #2689): a held work order's cells follow the status it was held from — a held
+    // DRAFT's cells change as a DRAFT's (the hold is often placed so the change can be made); the work order stays ON_HOLD.
+    const cells = await admin(`SELECT id::text AS id, quantity FROM "WorkOrderSize" WHERE "workOrderId" = $1::uuid ORDER BY id`, [draft])
+    expect(await run(office(), 'UPDATE "WorkOrderSize" SET quantity = quantity + 1 WHERE "workOrderId" = $1::uuid', draft)).toBe(cells.length)
+    expect(await run(office(), 'UPDATE "WorkOrderSize" SET quantity = quantity - 1 WHERE "workOrderId" = $1::uuid', draft)).toBe(cells.length)
+    expect(await admin(`SELECT id::text AS id, quantity FROM "WorkOrderSize" WHERE "workOrderId" = $1::uuid ORDER BY id`, [draft])).toEqual(cells)
+    expect((await admin(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1::uuid`, [draft]))[0]!.status).toBe('ON_HOLD')
     expect(await lift(draft, 'DRAFT')).toBe(1)
     await expect(hold(wo(), 'COMPLETED')).rejects.toThrow(/held from the status it is in/)
   })

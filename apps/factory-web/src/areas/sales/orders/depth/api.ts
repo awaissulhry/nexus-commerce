@@ -1,3 +1,4 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { orderSchema, type Order } from '../api'
@@ -143,12 +144,17 @@ export function getApproval(api: ApiClient, orderId: string, signal?: AbortSigna
   return api.get(`${orderPath(orderId)}/approval`, { schema: approvalSchema, signal })
 }
 
-export function askApproval(api: ApiClient, orderId: string, note: string | null, idempotencyKey: string): Promise<{ taskId: string }> {
-  return api.post(`${orderPath(orderId)}/approval`, { body: { note }, schema: z.object({ taskId: z.string() }), idempotencyKey })
+/**
+ * Ask for a yes. owr-ov-a5 (BLOCKS A28): when no rule asks one any more there is no request (`taskId` null) — the order went on
+ * (`confirmed`), or still waits for its credit hold or the factory review (`waitsFor`).
+ */
+export function askApproval(api: ApiClient, orderId: string, note: string | null, idempotencyKey: string): Promise<{ taskId: string | null; confirmed: boolean; waitsFor: 'CREDIT' | 'MEASUREMENTS' | null }> {
+  return api.post(`${orderPath(orderId)}/approval`, { body: { note }, schema: z.object({ taskId: z.string().nullable(), confirmed: z.boolean(), waitsFor: z.enum(['CREDIT', 'MEASUREMENTS']).nullable() }), idempotencyKey })
 }
 
-export function withdrawApproval(api: ApiClient, orderId: string, idempotencyKey: string): Promise<{ withdrawn: number }> {
-  return api.post(`${orderPath(orderId)}/approval/withdraw`, { body: {}, schema: z.object({ withdrawn: z.number() }), idempotencyKey })
+/** Take the request back. owr-ov-a5 (BLOCKS A29): another person's, with the override kit's reason (WITHDRAW_OTHERS_REQUEST). */
+export function withdrawApproval(api: ApiClient, orderId: string, idempotencyKey: string, override?: OverrideInput): Promise<{ withdrawn: number }> {
+  return api.post(`${orderPath(orderId)}/approval/withdraw`, { body: override ? { override } : {}, schema: z.object({ withdrawn: z.number() }), idempotencyKey })
 }
 
 export const confirmationSchema = z.object({
