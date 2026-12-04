@@ -16,7 +16,7 @@ import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' /
 import { isMeasurementSheet } from '@nexus/factory-domain/files/measurements' // owb-b8
 import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions' // owb-b8
 import type { FactoryClient } from '@nexus/factory-db'
-import { command, requestHash, type CommandTools, type CommandTx } from '../../core/command'
+import { command, requestHash, type CommandSpec, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../core/context'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
@@ -286,7 +286,7 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   // it from its receipt (oc-fx3) — so the request it made, OPEN now, never warns it here. A repeat = the receipt of this key holds the
   // SAME request hash (core/command.ts requestHash: the command, the caller, the input); the key reused by another person or for
   // another ask still meets the warning (and then the command's own "key reused" refusal).
-  const askSpec = { name: 'partners.approvals.ask', idempotencyKey, input: { ...body } }
+  const askSpec: CommandSpec = { name: 'partners.approvals.ask', idempotencyKey, input: { ...body } }
   const receipt = idempotencyKey === undefined ? null : await request.withClient((client) => client.idempotencyReceipt.findFirst({ where: { scope: askSpec.name, key: idempotencyKey }, select: { requestHash: true } }))
   const repeat = receipt !== null && receipt.requestHash === requestHash(askSpec, context)
   const waitingNow = repeat ? 0 : await request.withClient((client) => client.approvalRequest.count({ where: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, status: 'OPEN' } }))
