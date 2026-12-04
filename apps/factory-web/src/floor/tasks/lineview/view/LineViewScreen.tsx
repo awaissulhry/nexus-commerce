@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { AlertOctagon, ArrowLeft, Bell, Check, CircleAlert, ClipboardList, CloudOff, History, House, Layers, MessageSquare, Package, PenLine, RefreshCw, RotateCcw, ScanLine, Send, ShieldCheck, Timer, Trash2, TriangleAlert, UserCheck, UserX, Users, WifiOff, Wrench, X } from 'lucide-react'
 import { Field, MetricStrip, type Metric } from '@nexus/ui/components'
 import { PinSignBlock } from '@nexus/ui/components/PinSignBlock/index'
@@ -18,17 +19,20 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { callAskWords, reasonWords } from '../../../../lib/line-board/model'
 import type { LineBoard } from '../../../../lib/line-board/schema'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
 import { DANGER_AFTER_MS, WARN_AFTER_MS } from '../../help/model'
 import type { TaskProblem } from '../../shared/task-api'
+import { FloorDoItAnyway } from '../../shared/view/FloorDoItAnyway'
 import { ListFooter, PinSign, ProblemState, TaskLine, Ticks, UndoStrip, type PinProblem, type TickState } from '../../shared/view/TaskParts'
 import type { BehalfOptions, Conflict, ConflictDecisions, CorrectionRecord, FloorLine, Handover, LineCall, Operator, Operators, RefusalTile, ReassignRow } from '../api'
 import {
   behalfHeld,
   CORRECTION_NOTE_MAX,
   correctionChanges,
+  correctionWarningWords,
   countsHeld,
   decisionHeld,
   decisionOf,
@@ -77,7 +81,8 @@ import type { HandoverTopic } from '@nexus/factory-domain/production/dispatch/ha
  */
 
 export type DecideStage = 'look' | 'reject' | 'keep' | 'send' | 'pin'
-export type DecideAct = { readonly type: 'approve' } | { readonly type: 'reject'; readonly tile: string; readonly words: string | null } | { readonly type: 'keep'; readonly reason: string } | { readonly type: 'send'; readonly reason: string }
+// owr-s5-pr2b (C38): an Approve may carry the lead's reason for the site's STRICT checks (sent again after the PIN, with it).
+export type DecideAct = { readonly type: 'approve'; readonly override?: OverrideInput } | { readonly type: 'reject'; readonly tile: string; readonly words: string | null } | { readonly type: 'keep'; readonly reason: string } | { readonly type: 'send'; readonly reason: string }
 export type BehalfStage = 'station' | 'person' | 'scan' | 'operation' | 'counts' | 'reason' | 'override' | 'done'
 
 export type LineStep =
@@ -95,6 +100,8 @@ export type LineStep =
       readonly words?: string
       /** What the PIN signs: sent again after it. */
       readonly act?: DecideAct | null
+      /** owr-s5-pr2b (C38): the warnings a correction's Approve stopped on — the floor's "Do it anyway…" sheet is open. */
+      readonly anyway?: readonly OverrideWarning[] | null
       /** A correction's one record, read when it opens. */
       readonly record?: CorrectionRecord | null
       /** That record could not be read now. */
@@ -163,6 +170,9 @@ export type LineAction =
   | { type: 'tile'; code: string }
   | { type: 'words'; text: string }
   | { type: 'approve' }
+  // owr-s5-pr2b (C38): the sheet's own Approve (with the reason), and its Cancel.
+  | { type: 'approveAnyway'; override: OverrideInput }
+  | { type: 'anywayClose' }
   | { type: 'reject' }
   | { type: 'conflict' }
   | { type: 'pin'; pin: string }
@@ -555,6 +565,13 @@ function Decide({ model, step, send, t, locale, time }: PartProps & { step: Extr
       {!model.online ? <TaskLine tone="warning" icon={<WifiOff />}>{t('held.offline')}</TaskLine> : null}
       {item.kind === 'correction' && !step.record && !step.problem ? <TaskLine tone={step.recordUnread ? 'warning' : 'info'} icon={step.recordUnread ? <CloudOff /> : <History />}>{t(step.recordUnread ? 'correction.unread' : 'correction.reading')}</TaskLine> : null}
       <ProblemLine problem={step.problem} t={t} words={problemWords} />
+      {/* owr-s5-pr2b (BLOCKS.md C38): the site's STRICT checks held the Approve — reason first, then the PIN as before. */}
+      <FloorDoItAnyway
+        open={Boolean(step.anyway && step.anyway.length > 0)}
+        onClose={() => send({ type: 'anywayClose' })}
+        warnings={correctionWarningWords(step.anyway ?? [], (code) => t(`correctionRefusal.${code}.message`))}
+        act={{ words: t('action.approve'), icon: <Check />, run: (override) => send({ type: 'approveAnyway', override }), busy: Boolean(step.busy) }}
+      />
     </div>
   )
 }

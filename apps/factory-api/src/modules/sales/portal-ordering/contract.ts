@@ -10,6 +10,7 @@ import { ORDERING_LIMITS, PROBLEM_CODES, RANGE_FILTERS, REQUEST_STATUSES, SOURCE
 import { DRAFT_FILE_PARTS, MOVABLE_DRAFT_FILE_PARTS } from '@nexus/factory-domain/sales/portal-ordering/draft-files' // B-CP-072; od-ts t.6
 // B-CP-075: the lines of the customer's own kinds, their people, the parts sent later.
 import { MEASURE_BY, PEOPLE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/people'
+import { PRODUCTION_SHARE_LEVELS } from '@nexus/factory-domain/production-brand/levels' // owr-s1-p4
 import { CUSTOM_LINE_KINDS, CUSTOM_LINE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 // B-CP-077: the accept's line map.
 import { ACCEPT_MAP_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/office'
@@ -356,6 +357,10 @@ const requestBody = output({
    * The office door reads it too (the office names the order by its id; the number words are the customer's).
    */
   remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
+  /** owr-s1-p2 (FINISH PORTAL H9): the customer's Factory designer helps with the graphics (follows it); a yes / no, never a name. */
+  designerHelps: z.boolean().optional(),
+  /** owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level, as its order read says it (default STATUS). */
+  productionLevel: z.enum(PRODUCTION_SHARE_LEVELS).optional(),
   /** owb- po1.4: the customer's own columns ON this draft (in order) and their values on its live lines (lineId → columnId → value). */
   ownColumns: recordOwnColumns,
   /** owb- po1.5: the order's chosen picture (fileId null: none — the first line's design), when, and the file's type when the reader opens it. */

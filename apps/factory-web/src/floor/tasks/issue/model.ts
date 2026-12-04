@@ -1,3 +1,4 @@
+import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { ScanRead } from '../../scan/scan-model'
 
 /**
@@ -340,6 +341,17 @@ export const ISSUE_REFUSAL_WORDS = [
   'REMNANT_TOO_SMALL',
   'REMNANT_GONE_ON',
 ] as const
+
+/**
+ * owr-ov-ffloor (design/finish-audit-2026-12-03 BLOCKS F22, F26–F30; the floor's "Do it anyway…" sheet): the issue's warnings the
+ * team leader may pass with a reason that the screen says in its own words (`override.<CODE>`); any other keeps the API's.
+ */
+export const ISSUE_OVERRIDE_WORDS = ['LOT_QUARANTINE', 'LOT_BLOCKED', 'LATE_ISSUE', 'NOT_IN_WORK_ORDER', 'OTHER_COLOUR', 'OVER_ISSUE', 'SHADE_LOT', 'OUT_OF_SHADE', 'RESERVED_FOR_OTHER'] as const
+
+/** The issue's warnings in the screen's words (a code it does not know keeps the API's words). */
+export function issueWarningsInWords(warnings: readonly OverrideWarning[], words: (key: string) => string): OverrideWarning[] {
+  return warnings.map((warning) => ((ISSUE_OVERRIDE_WORDS as readonly string[]).includes(warning.code) ? { ...warning, words: words(`override.${warning.code}`) } : warning))
+}
 
 /** B-W2a-75: the refusals the screen says on its own (no API code): a code Return unused does not find at the work order. */
 export const SCREEN_REFUSALS = ['NOT_AT_WORK_ORDER'] as const

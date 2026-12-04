@@ -243,9 +243,28 @@ describe('reserve to an order, leather by area, named hides (SCM-205, SCM-209)',
     expect(paths(error)).toEqual(['body/lines/1/refusal/NOT_AVAILABLE'])
     expect(error.message).toMatch(/11\.8000 FT2 available at this site .* 20\.0000 FT2 asked/)
     const held = await refused('warehouse', 'POST', '/inventory/reservations', { siteId: A.siteA1, workOrderId: WO.two.id, lines: [{ hideId: hides.Q1 }] }, 409)
-    expect(paths(held)).toEqual(['body/lines/0/refusal/LOT_HELD'])
+    // owr-ov-ffloor (BLOCKS F31): held stock is earmarked only with a reason — the office's "Do it anyway…" asks it.
+    expect(paths(held)).toEqual(['override/LOT_HELD'])
+    expect(held.message).toMatch(/is not released: it is earmarked now and issued once it is released/)
     // Nothing of the refused request was kept.
     expect((await availabilityOfLeather()).figures.reserved).toBe('60.0000')
+  })
+
+  it('earmarks held stock with a reason (BLOCKS F31): kept on the audit row; with another line refused, the held lot is refused as before', async () => {
+    const body = { siteId: A.siteA1, workOrderId: WO.two.id, lines: [{ hideId: hides.Q1 }] }
+    const reason = 'Earmarked for the urgent order'
+    // A reason under three characters passes nothing (the request's own rule).
+    expect(paths(await refused('warehouse', 'POST', '/inventory/reservations', { ...body, override: { reason: 'ok', codes: ['LOT_HELD'] } }, 400))).toEqual(['body/override/reason'])
+    // Another line refused: the held lot is said in the same answer, in today's words (nothing passes half a request).
+    const mixed = await refused('warehouse', 'POST', '/inventory/reservations', { ...body, lines: [{ hideId: hides.Q1 }, { itemId: A.leather, itemColourId: A.leatherBLK, quantity: '9999' }], override: { reason, codes: ['LOT_HELD'] } }, 409)
+    expect(paths(mixed)).toEqual(['body/lines/0/refusal/LOT_HELD', 'body/lines/1/refusal/NOT_AVAILABLE'])
+    const made = await ok('warehouse', 'POST', '/inventory/reservations', { ...body, override: { reason, codes: ['LOT_HELD'] } }, 201)
+    const reservation = made.reservations[0]
+    expect(reservation).toMatchObject({ kind: 'HIDE', hide: { id: hides.Q1 } })
+    const [audit] = await admin<Json>(`SELECT after, reason FROM "AuditLog" WHERE "recordId" = $1 AND action = 'inventory.reserve' ORDER BY at DESC, id DESC LIMIT 1`, [reservation.id])
+    expect(audit).toMatchObject({ after: { overridden: { codes: ['LOT_HELD'], reason } }, reason })
+    // Given back at once: the tests after this one read the hide unreserved.
+    await ok('warehouse', 'POST', '/inventory/reservations/release', { reservations: [{ id: reservation.id, version: reservation.version }], reason: 'Made-up earmark, given back' })
   })
 
   it('holds a named hide for one work order only; a material the work order does not use is refused', async () => {

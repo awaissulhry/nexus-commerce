@@ -720,3 +720,55 @@ describe('owr-ov-b3: Print and start of a style whose revision is a draft — "R
   })
 })
 // ── end owr-ov-b3 ──
+
+// ── owr-ov-bmig (design/finish-audit-2026-12-03 BLOCKS B4; the override kit + its database half) ──
+/**
+ * A made-to-measure line that names NO measurement profile (its measures in the order's files): the print could not make its work order
+ * (WORK_ORDERS). Now the preview warns (MEASUREMENTS, "names no measurement profile"), the press asks a reason, then makes the unit's
+ * work order — its one cell of 1 with no profile, which the cell and release guards let through with the same code — and releases it.
+ * A made-up copy of SEED-SO-0002, its first line one unit of a style flagged made to measure; written with the triggers off.
+ */
+describe('owr-ov-bmig (B4): a made-to-measure unit with no measurement profile prints with a reason', () => {
+  const REASON = 'Test: the rider sent the measures as a PDF, they are in the order files'
+
+  it('the preview warns (MEASUREMENTS); the press asks why, then makes and releases the unit with no profile', async () => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, 'SO-PRINT-B4'))
+    const order = await orderId('SO-PRINT-B4')
+    const lines = await admin<{ id: string; styleId: string; size: string }>(
+      `SELECT l.id, l."styleId", (SELECT s.size FROM "SalesOrderLineSize" s WHERE s."lineId" = l.id AND s.quantity > 0 ORDER BY s.size LIMIT 1) AS size FROM "SalesOrderLine" l WHERE l."orderId" = $1 ORDER BY l.seq`,
+      [order],
+    )
+    const unit = lines[0]!
+    await force(`DELETE FROM "SalesOrderLineSize" WHERE "lineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1)`, [order])
+    await force(`DELETE FROM "SalesOrderLine" WHERE "orderId" = $1 AND id <> $2`, [order, unit.id])
+    await force(`UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE', "measurementProfileId" = NULL, "baseSize" = $2, quantity = 1 WHERE id = $1`, [unit.id, unit.size])
+    const [style] = await admin<{ mtmAllowed: boolean }>(`SELECT "mtmAllowed" FROM "Style" WHERE id = $1`, [unit.styleId])
+    await force(`UPDATE "Style" SET "mtmAllowed" = true WHERE id = $1`, [unit.styleId])
+    try {
+      const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+      expect(preview).toMatchObject({ refused: false })
+      expect(preview.overrideCodes).toContain('MEASUREMENTS')
+      expect((preview.problems as { code: string; words: string }[]).filter((problem) => problem.code === 'MEASUREMENTS').map((problem) => problem.words)).toContainEqual(expect.stringContaining('names no measurement profile'))
+      expect(await workOrdersOf(order)).toEqual([])
+
+      const version = await versionOf(order)
+      const material = preview.needsMaterialReason ? { materialReason: 'Test: leather on its way' } : {}
+      await refused('sales', 'POST', start(order), { version, ...material }, 409)
+      expect(await workOrdersOf(order)).toEqual([])
+
+      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: preview.overrideCodes } })
+      const made = await workOrdersOf(order)
+      expect(made).toHaveLength(1)
+      expect(made[0]!.status).toBe('RELEASED')
+      expect(printed.workOrders.map((row: Json) => row.id)).toEqual([made[0]!.id])
+      expect(await admin(`SELECT w.kind::text AS kind, c."measurementProfileId", c.size, c.quantity FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id WHERE w.id = $1`, [made[0]!.id])).toEqual([
+        { kind: 'MADE_TO_MEASURE', measurementProfileId: null, size: unit.size, quantity: 1 },
+      ])
+      const [releaseAudit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'WorkOrder' AND "recordId" = $1 AND after->>'status' = 'RELEASED'`, [made[0]!.id])
+      expect(releaseAudit!.after.overridden).toMatchObject({ codes: expect.arrayContaining(['MEASUREMENTS']), reason: expect.any(String) })
+    } finally {
+      await force(`UPDATE "Style" SET "mtmAllowed" = $2 WHERE id = $1`, [unit.styleId, style!.mtmAllowed])
+    }
+  })
+})
+// ── end owr-ov-bmig ──

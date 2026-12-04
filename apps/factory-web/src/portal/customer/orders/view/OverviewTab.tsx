@@ -8,6 +8,8 @@ import type { OrderLine, OrderRecord } from '../api'
 import { bandHealthOf } from '../band'
 import { openDeposits, orderNameOf, recordHref, shownLinesOf } from '../model'
 import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderLife } from '../overview/look'
+import { linesWaitRowShown, waitingLinesOf } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H5)
+import { dueNowOf } from '../money' // owr-s1-p3 (FINISH PORTAL H5)
 import { overviewOf, type RequestsModel } from '../overview/model'
 import { useOrderWords, type OrderWords } from '../words'
 import type { OrderRecordActions, OrderRecordViewModel } from './OrderRecordView'
@@ -149,7 +151,12 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
           icon={<ImageIcon size={16} aria-hidden />}
           tone="yellow"
           doors={
-            model.waitingHref ? (
+            order.designApproval && actions?.onDesign ? (
+              // owr-s1-p1 (FINISH PORTAL H4; P/rec.js:90): "Look at the design" opens the design window, no longer a link to Waiting.
+              <Button size="sm" variant="secondary" onClick={() => actions.onDesign?.()}>
+                <ImageIcon size={14} aria-hidden /> {t('look.notice.lookDesign')}
+              </Button>
+            ) : model.waitingHref ? (
               <Button asChild size="sm" variant="secondary">
                 <a href={model.waitingHref}>
                   <ImageIcon size={14} aria-hidden /> {t('look.notice.lookDesign')}
@@ -200,7 +207,8 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
       </Flow>
       {/* owr-s2-28 step 5 (look C-P3; P/rec.js:120 `secFlow(…) + orderTextCard(o)`): "The order as it was written", after the two columns. */}
       {written ? <WrittenLook card={written} remake={remake} /> : null}
-      {actions?.onAsk && !order.design && (order.status === 'REQUESTED' || order.status === 'CONFIRMED') ? <GraphicsLook onAsk={actions.onAsk} held={model.offlineSince ? t('held.offline') : null} /> : null}
+      {/* owr-s1-p2 (FINISH PORTAL H9; P/rec.js:121 + core.js designHelp): "Ask the factory designer" asks at once (no longer only the chat). */}
+      {actions?.onDesignerHelp && !order.design && (order.status === 'REQUESTED' || order.status === 'CONFIRMED') ? <GraphicsLook onAsk={actions.onDesignerHelp} held={model.offlineSince ? t('held.offline') : null} /> : null}
       {/* owr-s2-6 (P4; P/rec.js:131): the factory designer helps with the graphics (owr-s2-1 sends `design: 'HELP'`; never a name). */}
       {order.design === 'HELP' ? <DesignHelpLook {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={model.offlineSince ? t('held.offline') : null} /> : null}
     </div>
@@ -266,8 +274,11 @@ function stepsOf(status: OrderRecord['order']['status'], words: OrderWords): rea
  *                   the production read's "We are waiting for you" only when none of these says what (never "nothing" while it waits)
  *   ON THE FACTORY  The factory reads your order and confirms it (not confirmed yet) — The factory designer works on your graphics —
  *                   You asked the factory for a file: what · Open Files — a hold, a problem you reported (the requests: their own rows)
- * The design's "Send us the shipping label" and "N lines still wait for a mockup or the sizes" have no fact on the order page's reads
- * (owr-s2-9c notes): not drawn. Never a worker, a basket, an office note or a series.
+ * owr-s1-p3 (FINISH PORTAL H5): + "Send us the shipping label" (the read's `labelWaits`), "N lines still wait for a mockup or the sizes"
+ * (line-waits.ts), "The rest of the payment is open / part paid" and "The factory checks the payment you told us about" (the money read,
+ * a price holder), "The factory looks at your return / complaint" (the read's `openClaims`). Not here: "The factory still sets a price"
+ * (an order line always has a price; after S4's "Price to follow" lands) and "sizes come later" (no such fact on an order line).
+ * Never a worker, a basket, an office note or a series.
  * owr-s2-31 (look round 5 M-7 / M-47 / M-40; P/rec.js waitingOf `ptext` + its door): the deposit's door is always "Open Money" (the
  * design's; the online "Pay the deposit" stays in the band's menu); the frame's open tasks of THIS order are rows too, each its own
  * words and verb (`model.waitingTasks`, order-tasks.ts) — a task one of the rows above says already is not said twice; and the generic
@@ -285,10 +296,17 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
   const asks = model.files?.portal?.asks ?? []
   const filesDoor = order ? { kind: 'link' as const, words: t('look.asks.openFiles'), href: recordHref(model.prefix, order.id, 'files') } : null
   const moneyDoor = order && record?.seesPrices ? { kind: 'link' as const, words: t('look.asks.openMoney'), href: recordHref(model.prefix, order.id, 'money') } : null
+  const money = record?.seesPrices && model.money?.state === 'ready' ? model.money.read : null // owr-s1-p3
   const you: WaitRow[] = []
-  if (order?.design === 'WAITING_YOU') you.push({ id: 'design', mark: 'approval', text: t('look.asks.design'), door: model.waitingHref ? { kind: 'link', words: t('look.notice.lookDesign'), href: model.waitingHref } : null })
+  // owr-s1-p1 (FINISH PORTAL H4; P/rec.js:519): the row's door opens the design window (the read names its approval), else Waiting as before.
+  if (order?.design === 'WAITING_YOU') you.push({ id: 'design', mark: 'approval', text: t('look.asks.design'), door: order.designApproval ? { kind: 'design' } : model.waitingHref ? { kind: 'link', words: t('look.notice.lookDesign'), href: model.waitingHref } : null })
   const reconfirm = strips.find((strip) => strip.id === 'reconfirm' && strip.door?.kind === 'reconfirm')
   if (reconfirm) you.push({ id: 'reconfirm', mark: 'reconfirm', text: t('look.asks.accept'), door: reconfirm.door })
+  // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:520-521 `ptext`): "Send us the shipping label" (a shipment at our warehouse waits for it) and
+  // "N lines still wait for a mockup or the sizes" (the lines with no picture yet; not once the order left the factory).
+  if (order && (order.labelWaits ?? 0) > 0) you.push({ id: 'label', mark: 'file', text: t('look.asks.label'), door: { kind: 'link', words: t('look.asks.labelSend'), href: recordHref(model.prefix, order.id, 'shipments') } })
+  const waitingLines = record && order && linesWaitRowShown(lifeOf(order.status)) ? waitingLinesOf(record.lines).length : 0
+  if (waitingLines > 0) you.push({ id: 'lines', mark: 'file', text: t('look.asks.linesWait', { count: waitingLines }), door: filesDoor })
   for (const ask of asks) {
     if (ask.from === 'FACTORY' && ask.state === 'OPEN') you.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileAsked'), door: filesDoor })
     else if (ask.from === 'YOU' && ask.state === 'ARRIVED') you.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileSent', { what: ask.words[locale] }), door: filesDoor })
@@ -298,6 +316,10 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
       const part = typeof deposit.paidAmount === 'number' && deposit.paidAmount > 0
       you.push({ id: `deposit-${deposit.id}`, mark: 'deposit', text: t(part ? 'look.asks.depositPart' : 'look.asks.deposit'), door: moneyDoor })
     }
+    // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:523 PL.due): "The rest of the payment is open / part paid" — a step after the deposit that is
+    // due now by the money read's ONE rule (DUE, LATE or PART_PAID; the Overview reads it for a price holder).
+    const rest = money ? dueNowOf(money.plan).filter((step) => step.kind !== 'DEPOSIT') : []
+    if (rest.length > 0) you.push({ id: 'rest', mark: 'deposit', text: t(rest.some((step) => step.state === 'PART_PAID') ? 'look.asks.restPart' : 'look.asks.rest'), door: moneyDoor })
   }
   you.push(...approvals.map((answer, index): WaitRow => ({ id: `approval-${answer.kind}-${index}`, mark: 'approval', text: t('look.asks.approval', { what: answer.words[locale] }), door: model.waitingHref ? { kind: 'waiting', href: model.waitingHref } : null })))
   // owr-s2-31: the frame's open tasks of this order, each its own row — not one a row above says already (the changed order to accept,
@@ -314,7 +336,11 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
   if (order?.status === 'REQUESTED') factory.push({ id: 'sent', mark: 'sent', text: t('look.asks.reads'), door: null })
   if (order?.design === 'HELP') factory.push({ id: 'designHelp', mark: 'approval', text: t('look.asks.designHelp'), door: null })
   for (const ask of asks) if (ask.from === 'YOU' && ask.state === 'OPEN') factory.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileAskedFactory', { what: ask.words[locale] }), door: filesDoor })
+  // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:522 PL.notices): your "I paid" that the factory still checks (a price holder only).
+  if (record?.seesPrices && money?.notices.some((notice) => notice.state === 'OPEN')) factory.push({ id: 'told', mark: 'deposit', text: t('look.asks.told'), door: null })
   factory.push(...strips.filter((strip) => strip.id === 'hold' || strip.id === 'problem').map((strip): WaitRow => ({ id: strip.id, mark: strip.id === 'hold' ? 'hold' : 'problem', text: strip.title, lines: strip.lines, door: strip.door })))
+  // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:527 `ptext`): each open return / complaint — "The factory looks at your return / complaint".
+  for (const [index, kind] of (order?.openClaims ?? []).entries()) factory.push({ id: `claim-${index}`, mark: 'problem', text: t(kind === 'RETURN' ? 'look.asks.claimReturn' : 'look.asks.claimComplaint'), door: null })
   return { you, factory }
 }
 

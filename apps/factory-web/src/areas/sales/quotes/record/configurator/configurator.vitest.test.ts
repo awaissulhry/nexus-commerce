@@ -73,6 +73,12 @@ describe('Save waits with its reason; the price is the API\'s', () => {
     expect(saveHeld({ ...base, kind: 'ORDER', preview: order }, draft, groups)).toEqual({ key: 'save.held.keepPrice' })
     expect(saveHeld({ ...base, kind: 'ORDER', preview: order, keepPrice: true }, draft, groups)).toBeNull()
   })
+  it('owr-s4-ov4a (BLOCKS A41): a clash of the style\'s own rules only does not hold Save (the API asks "Use anyway…"); any other block does', () => {
+    const block = (code: string) => ({ code, severity: 'BLOCK' as const, path: 'rules/r1', groupId: null, valueId: null, ruleId: null, message: { it: 'x', en: 'x' } })
+    expect(saveHeld({ ...base, preview: { ...ok, ok: false, blocks: [block('EXCLUDES')] } }, draft, groups)).toBeNull()
+    expect(saveHeld({ ...base, preview: { ...ok, ok: false, blocks: [block('REQUIRES'), block('TOO_MANY')] } }, draft, groups)).toBeNull()
+    expect(saveHeld({ ...base, preview: { ...ok, ok: false, blocks: [block('EXCLUDES'), block('ARCHIVED')] } }, draft, groups)).toEqual({ key: 'save.held.blocked' })
+  })
   it('the price shown is the saved line, then the API\'s plan of the draft', () => {
     expect(priceSummary(DEMO_LINE, null)).toMatchObject({ before: '470', after: '470', optionsTotal: '95', marginBefore: '34.04', manualKept: true, notHeld: false })
     expect(priceSummary(DEMO_LINE, ok)).toMatchObject({ before: '470', after: '413', optionsTotal: '35', marginAfter: '25' })

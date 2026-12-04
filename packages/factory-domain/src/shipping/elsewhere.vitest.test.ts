@@ -57,12 +57,18 @@ describe('when the goods left (R-2)', () => {
     expect(codes(input({ shippedAt: daysAgo(6), externalDdt: { number: '1', date: '2026-11-13' } }))).toEqual(['BEFORE_RELEASE'])
   })
 
-  it('only released garments: more than the cell can ship, or nothing released, is refused with the cell named', () => {
-    const over = elsewhereProblems(input({ cells: [cell({ quantity: 6, shippable: 5 })] }), NOW)
+  it('only released garments: a serial-tracked cell asked for more than it can ship, or nothing released, is refused with the cell named', () => {
+    const over = elsewhereProblems(input({ cells: [cell({ quantity: 6, shippable: 5, serialTracked: true, serials: 6 })] }), NOW)
     expect(over.map((problem) => [problem.code, problem.path])).toEqual([['NOT_RELEASED', 'body/lines/0/quantity']])
     expect(over[0]!.message).toContain('WO-DEMO-0042 BLK 52 has 5 released')
-    expect(codes(input({ cells: [cell({ releasedAt: null })] }))).toEqual(['NOT_RELEASED'])
+    expect(codes(input({ cells: [cell({ releasedAt: null, serialTracked: true, serials: 3 })] }))).toEqual(['NOT_RELEASED'])
     expect(codes(input({ cells: [] }))).toContain('NO_LINES')
+  })
+
+  it('owr-ov-d (BLOCKS D45): a batch cell beyond its releases is no field problem (the release cap warns, SHIP_UNRELEASED), and has no release day to compare', () => {
+    expect(codes(input({ cells: [cell({ quantity: 6, shippable: 5, releasedAt: null })] }))).toEqual([])
+    expect(codes(input({ shippedAt: daysAgo(6), externalDdt: { number: '1', date: '2026-11-13' }, cells: [cell({ quantity: 6, shippable: 0, releasedAt: null })] }))).toEqual([])
+    expect(codes(input({ cells: [cell({ releasedAt: null })] }))).toEqual([])
   })
 
   it('a serial-tracked style names the serial of each garment (Q31)', () => {

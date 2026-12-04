@@ -263,9 +263,12 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     const repair = current.kind === 'REPAIR'
     const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
     const materials = repair ? 0 : await clearDraftMaterials(tx, current.id)
+    // owr-ov-bmig (BLOCKS B12): NO_WORK_CENTRE passed with a reason — the steps of a kind with no active work centre on the site are
+    // left out of the work order (the release guard reads the same code); the others keep their places.
+    const operations = passed.has('NO_WORK_CENTRE') ? facts.spec.operations.filter((op) => op.workCentreId !== null) : facts.spec.operations
     const synced = repair
       ? null
-      : await syncDraftOperations(tx, current, revision.id, facts.spec.operations, actorId, {
+      : await syncDraftOperations(tx, current, revision.id, operations, actorId, {
           doing: 'The release',
           then: 'release it',
           published: 'cancel this work order and make a new one',
@@ -317,7 +320,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
         labelTemplateId: label?.id ?? null,
         cells: facts.cells.length,
         pieces,
-        operations: facts.spec.operations.length,
+        operations: operations.length,
         materials: facts.spec.materials.length,
         // owr-ov-b1: a check passed with the kit's reason reads OVERRIDDEN (its codes and reason: `after.overridden`).
         checks: checklist.checks.map((check) => ({ code: check.code, state: check.state === 'BLOCKED' && passed.size > 0 ? 'OVERRIDDEN' : check.state })),
@@ -342,7 +345,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
         salesOrderIds: facts.orders.map((order) => order.id),
         cells: facts.cells.length,
         pieces,
-        operations: facts.spec.operations.length,
+        operations: operations.length,
         materials: facts.spec.materials.length,
         materialOverride: materialOverride !== null,
       },

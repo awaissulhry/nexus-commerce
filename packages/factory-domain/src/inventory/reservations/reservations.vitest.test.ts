@@ -10,6 +10,7 @@ import {
   openOf,
   releaseReasonProblem,
   releaseRefusal,
+  heldLotWarning,
   reserveRefusals,
   systemReleaseReason,
   type HeldReservation,
@@ -206,5 +207,20 @@ describe('released by the system (B-W2b-15; SCM-211)', () => {
     expect(systemReleaseReason({ type: 'WorkOrder', number: 'WO-26-0031', status: 'CANCELLED' }, 'NIGHTLY_CLEANUP')).toBe('Released by the nightly clean-up: work order WO-26-0031 is cancelled, so nothing needs it any more.')
     expect(systemReleaseReason({ type: 'SalesOrderLine', number: 'ORD-7', seq: 20, orderStatus: 'CONFIRMED', closedShort: true }, 'NIGHTLY_CLEANUP')).toContain('line 20 of order ORD-7 was closed short')
     expect(systemReleaseReason({ type: 'SalesOrderLine', number: 'ORD-7', seq: 20, orderStatus: 'PARTLY_SHIPPED', closedShort: false }, 'NIGHTLY_CLEANUP')).toContain('order ORD-7 is partly shipped')
+  })
+})
+
+describe('owr-ov-ffloor (BLOCKS F31): held stock earmarked with a reason', () => {
+  it('a held lot passed with its reason is free for that request alone (its own held stock); not passed, it is refused as before', () => {
+    const held = request({ index: 0, kind: 'HIDE', lotId: 'L2', hideId: 'H3', hideCode: 'HD-3', lotCode: 'LOT-2', lotHeld: true, baseQuantity: '30' })
+    expect(reserveRefusals(STOCK, [], [held], holder).map((refusal) => refusal.code)).toEqual(['LOT_HELD'])
+    expect(reserveRefusals(STOCK, [], [{ ...held, heldPassed: true }], holder)).toEqual([])
+    // More than the lot holds stays refused, in what is free for it.
+    const more = request({ index: 0, lotId: 'L2', lotCode: 'LOT-2', lotHeld: true, heldPassed: true, baseQuantity: '31' })
+    expect(reserveRefusals(STOCK, [], [more], holder).map((refusal) => [refusal.code, refusal.message])).toEqual([['LOT_NOT_AVAILABLE', 'Lot LOT-2: 30.0000 FT2 available (on hand 30.0000 FT2, reserved 0.0000 FT2); 31.0000 FT2 asked.']])
+  })
+
+  it('the warning says it is issued once released', () => {
+    expect(heldLotWarning('LOT-2')).toEqual({ code: 'LOT_HELD', words: 'Lot LOT-2 is not released: it is earmarked now and issued once it is released.', overridable: true })
   })
 })

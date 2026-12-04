@@ -47,6 +47,8 @@ interface AgreedRow {
   readonly minQty: number
   readonly price: string
   readonly currency: string
+  /** owr-s4-f2 (PRODUCTS row 10; P cost.js:71): the price is offered, not yet agreed (the cell's state OFFER). */
+  readonly offer: boolean
 }
 
 /**
@@ -65,7 +67,7 @@ export async function agreedPricesOf(db: Reader, actor: Actor, styleId: string, 
   const rows: AgreedRow[] = []
   for (const cell of cells) {
     const customer = customerOf.get(cell.partyId)
-    if (customer) rows.push({ customer: { id: customer.id, code: customer.code, name: nameOf(customer) }, material: cell.material, minQty: cell.fromQty, price: text(cell.unitPrice), currency: cell.currency })
+    if (customer) rows.push({ customer: { id: customer.id, code: customer.code, name: nameOf(customer) }, material: cell.material, minQty: cell.fromQty, price: text(cell.unitPrice), currency: cell.currency, offer: cell.state === 'OFFER' })
   }
   return rows.sort((a, b) => (a.customer.code < b.customer.code ? -1 : a.customer.code > b.customer.code ? 1 : a.material < b.material ? -1 : a.material > b.material ? 1 : a.minQty - b.minQty))
 }
@@ -113,6 +115,7 @@ export async function priceAgainstCost(caller: CommandCaller, styleId: string, q
           material: row.material,
           minQty: row.minQty,
           price: asMoney('price', row.price),
+          offer: row.offer, // owr-s4-f2 (row 10): an offered price carries the "offer" tag
           cost: asMoney('cost', cost),
           earned: asMoney('margin', earnedOf(row.price, cost)),
           marginPct: asMoney('margin', marginPct),

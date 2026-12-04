@@ -42,4 +42,8 @@ export const manifest = defineManifest({
   'POST /portal/sales-orders/:orderId/payment-notices': { audiences: ['partner'], permission: 'portal.payments.notify', scope: 'party' },
   // owb- po2.4 (order workflow): factory people for your brand (Your people: every customer person who sees its colleagues).
   'GET /portal/factory-people': { audiences: ['partner'], permission: 'portal.colleagues.view', scope: 'party' },
+  // owr-s1-p2 (FINISH PORTAL H9; P core.js designHelp): "Ask the factory designer" — the customer's designer follows the order, and the
+  // person's words go to its chat (who may write in the chat; the party's own record: the handler).
+  'POST /portal/sales-orders/:orderId/designer-help': { audiences: ['partner'], permission: 'portal.comment', scope: 'party' },
+  'POST /portal/order-requests/:requestId/designer-help': { audiences: ['partner'], permission: 'portal.comment', scope: 'party' },
 })

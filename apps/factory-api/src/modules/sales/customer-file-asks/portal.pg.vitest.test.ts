@@ -253,6 +253,10 @@ describe('owr-s2-9b the customer accepts the file that came, or asks again with 
     // Nothing erased: round 1 keeps its file, when and who.
     const kept = (await h.db.admin.query(`SELECT "answeredFileId" IS NOT NULL AS kept, "askedAgainWhy", rounds FROM "CustomerFileAsk" WHERE id = $1`, [first.id])).rows[0]
     expect(kept).toEqual({ kept: true, askedAgainWhy: 'The logo is cut off on the left', rounds: 1 })
+    // owr-s2-c6 (CHAT row 4, S1's key; P files.js:89): ONE quiet line in the order's chat — by the customer, the ask's words and the why
+    // (each at most 100 characters), shared, never the refused tries.
+    const quiet = (await h.db.admin.query(`SELECT m."eventArgs", m.audience::text AS audience, m."authorKind"::text AS "authorKind" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SalesOrder' AND t."recordId" = $1 AND m."eventKey" = 'quiet.fileAskedAgain'`, [A.so])).rows
+    expect(quiet).toEqual([{ eventArgs: expect.objectContaining({ what: 'The mockup with the logo', why: 'The logo is cut off on the left', by: 'CUSTOMER' }), audience: 'PARTNER', authorKind: 'SYSTEM' }])
   })
 
   it('ACCEPT: an OPEN round 409 in words; after its file came, ACCEPTED and out of the list; twice 409', async () => {

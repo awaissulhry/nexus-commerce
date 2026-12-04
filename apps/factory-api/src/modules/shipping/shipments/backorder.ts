@@ -288,12 +288,16 @@ export async function lockOrderLinesForShipping(tx: CommandTx, tenantId: string,
  * Inside a shipment command, after its cells' shipping locks: the order lines' locks (sorted), then each requested
  * line and size checked against its order line (409 in words): never anything of a line closed short (a stop); owr-ov-d2
  * (BLOCKS D23): more than ordered over the shipments that are not CANCELLED or RETURNED is a warning (`override/SHIP_OVER_ORDERED`)
- * the person passes with a reason ("overs"; the act's audit rows carry it).
+ * the person passes with a reason ("overs"; the act's audit rows carry it). owr-ov-d (BLOCKS D22, D45): `extra` — the act's other
+ * checks (the release cap, SHIP_UNRELEASED) — pass in the same window with the same reason.
  */
-export async function assertOrderCaps(tools: Pick<CommandTools, 'tx' | 'overridden'>, tenantId: string, requests: readonly CapRequest[], override?: OverrideInput | null): Promise<void> {
+export async function assertOrderCaps(tools: Pick<CommandTools, 'tx' | 'overridden'>, tenantId: string, requests: readonly CapRequest[], override?: OverrideInput | null, extra: readonly CheckResult[] = []): Promise<void> {
   const { tx } = tools
   const wanted = requests.filter((request) => request.more > 0)
-  if (wanted.length === 0) return
+  if (wanted.length === 0) {
+    await passChecks(tools, oneCheckPerCode(extra), override)
+    return
+  }
   const lineIds = [...new Set(wanted.map((request) => request.salesOrderLineId))]
   await lockOrderLinesForShipping(tx, tenantId, lineIds)
   const lines = await tx.salesOrderLine.findMany({
@@ -318,13 +322,17 @@ export async function assertOrderCaps(tools: Pick<CommandTools, 'tx' | 'overridd
       ),
     )
   }
-  // One check per kind (its lines' words together): the window shows each kind once.
+  await passChecks(tools, oneCheckPerCode([...extra, ...checks]), override)
+}
+
+/** One check per kind (its lines' words together): the window shows each kind once; it passes only when every part may. */
+function oneCheckPerCode(checks: readonly CheckResult[]): CheckResult[] {
   const byCode = new Map<string, CheckResult>()
   for (const check of checks) {
     const seen = byCode.get(check.code)
-    byCode.set(check.code, seen ? { ...seen, words: `${seen.words} ${check.words}` } : check)
+    byCode.set(check.code, seen ? { ...seen, words: `${seen.words} ${check.words}`, overridable: seen.overridable && check.overridable } : check)
   }
-  await passChecks(tools, [...byCode.values()], override)
+  return [...byCode.values()]
 }
 
 /** For the leaving command: the shipment's lines whose order line was closed short (what `closedShortAtShipProblems` reads). */

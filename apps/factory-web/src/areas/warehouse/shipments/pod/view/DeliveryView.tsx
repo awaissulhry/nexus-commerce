@@ -5,6 +5,7 @@ import { AlertTriangle, Download, PackageCheck } from 'lucide-react'
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Pill, Tag } from '@nexus/ui/primitives'
 import { DateTimeField, FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -12,7 +13,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { DEPTH_NAMESPACES } from '../../queue/shared/depth'
 import { DepthDialog, PartRead, useDepthWords } from '../../queue/shared/DepthDialog'
 import type { Pod, ShipmentProblems } from '../api'
-import { downloadHeld, NOTE_MAX, openParts, POD_MAX_BYTES, POD_TYPES, podProblem, PROBLEM_TONE, recordHeld, resolveHeld, type DeliveryActions, type DeliveryModel } from '../model'
+import { downloadHeld, NOTE_MAX, partsOf, POD_MAX_BYTES, POD_TYPES, podProblem, PROBLEM_TONE, recordHeld, replaceHeld, replaceOffered, resolveHeld, type DeliveryActions, type DeliveryModel } from '../model'
 import '../../shipments.css'
 import '../../queue/shared/depth.css'
 
@@ -103,11 +104,21 @@ function PodCard({ model, actions }: { model: DeliveryModel; actions?: DeliveryA
             {t('pod.record')}
           </Button>
         )}
+        {replaceOffered(pod) && (
+          // owr-b-68 (BLOCKS D49): a part already set is replaced with a reason; the old part stays in the history
+          <Button
+            size="sm"
+            heldReason={say(replaceHeld(model.can, model.busy))}
+            onClick={() => actions?.onDialog?.({ kind: 'pod', signedBy: proof?.signedBy ?? '', signedAt: null, file: null, replace: true })}
+          >
+            {t('pod.replace')}
+          </Button>
+        )}
         <Button size="sm" variant="quiet" heldReason={say(downloadHeld(pod, model.can, model.busy))} onClick={() => actions?.onDownload?.()}>
           <Download size={14} aria-hidden /> {t('pod.download')}
         </Button>
       </span>
-      {pod.recordHeld === 'KEPT' && <p className="fw-sh-hint">{t('pod.keptNote')}</p>}
+      {pod.recordHeld === 'KEPT' && <p className="fw-sh-hint">{t(replaceOffered(pod) ? 'pod.reasonNote' : 'pod.keptNote')}</p>}
       {model.dialog?.kind === 'pod' && <PodDialog pod={pod} model={model} actions={actions} />}
     </Card>
   )
@@ -119,17 +130,19 @@ function PodDialog({ pod, model, actions }: { pod: Pod; model: DeliveryModel; ac
   const whenId = useId()
   if (model.dialog?.kind !== 'pod') return null
   const dialog = model.dialog
-  const parts = openParts(pod)
+  const replace = dialog.replace === true
+  const parts = partsOf(pod, replace)
   return (
+    <>
     <DepthDialog
-      title={t('pod.recordTitle', { number: pod.shipment.number })}
+      title={t(replace ? 'pod.replaceTitle' : 'pod.recordTitle', { number: pod.shipment.number })}
       held={model.busy ? t('pod.held.busy') : say(podProblem(dialog, pod, model.can))}
       onGo={() => actions?.onRecord?.()}
-      goLabel={t('pod.recordGo')}
+      goLabel={t(replace ? 'pod.replaceGo' : 'pod.recordGo')}
       onClose={() => actions?.onDialog?.(null)}
       problem={say(model.problem)}
     >
-      <p className="fw-sh-hint">{t('pod.onceNote')}</p>
+      <p className="fw-sh-hint">{t(replace ? 'pod.replaceNote' : pod.mayReplace ? 'pod.reasonNote' : 'pod.onceNote')}</p>
       <div className="fw-shd-fields">
         {parts.signer ? (
           <Field label={t('pod.signedBy')} hint={t('pod.signerHint')}>
@@ -156,6 +169,14 @@ function PodDialog({ pod, model, actions }: { pod: Pod; model: DeliveryModel; ac
         )}
       </div>
     </DepthDialog>
+    {/* owr-b-68 (BLOCKS D49): the API asks why a part already set is replaced — the kit's ONE window, the act's own words */}
+    <DoItAnywayWindow
+      open={Boolean(model.anyway)}
+      onClose={() => actions?.onAnywayClose?.()}
+      warnings={model.anyway ?? []}
+      act={{ words: t('pod.replaceGo'), run: (override) => actions?.onAnyway?.(override), busy: model.busy }}
+    />
+    </>
   )
 }
 

@@ -15,6 +15,7 @@ import { processFiles, type FilesRuntime } from '../../../platform/files/service
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { partnerUploader } from '../../../platform/threads/partner/service'
 import { writeQuietLineAfter } from '../../../platform/threads/quiet-lines'
+import { quietText } from '@nexus/factory-domain/threads/quiet-lines' // owr-s2-c6: S1's args, cut to 100 characters
 // S2's order zip: its limits and words (imported, never copied); the repository's own zip writer (accounting/guest/zip.ts).
 import { writeZip, type ZipEntry } from '../../accounting/guest/zip'
 import { ORDER_ZIP_LIMITS, ZIP_EMPTY_WORDS, ZIP_TOO_BIG_WORDS } from '../orders/files-zip'
@@ -120,6 +121,8 @@ export interface OrderFileBody {
   readonly sha256: string
   readonly group: 'ORDER' | 'LINES'
   readonly lineId?: string | null | undefined
+  /** owr-s1-p3 (FINISH PORTAL H6): "Attach a mockup" — the line's mockup (ARTWORK: the line then shows it as its design). */
+  readonly mockup?: boolean | undefined
 }
 
 const FILE_COLUMNS = { id: true, recordType: true, recordId: true, originalName: true, kind: true, contentType: true, sizeBytes: true, status: true, version: true, createdAt: true } as const
@@ -157,6 +160,11 @@ async function ownOrderToFile(app: FastifyInstance, request: FastifyRequest, ord
   return { reader, order, lineIds: lines.map((line) => line.id), uploader: partnerUploader(request, reader.session.tenantId, order.companyId, reader.session.partyId) }
 }
 
+/** owr-s1-p3 (FINISH PORTAL H6): a mockup's own rules, in words. */
+const MOCKUP_ON_A_LINE = 'A mockup is for one line of the order: choose the line.'
+const MOCKUP_TYPE = 'A mockup is a PDF, a JPG or a PNG.'
+const MOCKUP_TYPES: readonly string[] = ['application/pdf', 'image/jpeg', 'image/png']
+
 /** POST /portal/sales-orders/:orderId/files */
 export async function announceOrderFile(files: FilesRuntime, app: FastifyInstance, request: FastifyRequest, orderId: string, body: OrderFileBody, idempotencyKey?: string) {
   assertOutsideUploadsOpen()
@@ -166,6 +174,10 @@ export async function announceOrderFile(files: FilesRuntime, app: FastifyInstanc
   // A line of THIS order only (another order's, another customer's: not found, as a wrong id).
   if (lineId !== null && !lineIds.includes(lineId)) throw new NotFoundError('Line not found.')
   const contentType = normaliseContentType(body.contentType)
+  // owr-s1-p3 (FINISH PORTAL H6; P/files.js:31 "Attach a mockup", P/rec.js "An A4 PDF, a JPG or a PNG"): a line's mockup is ARTWORK.
+  const mockup = body.mockup === true && lineId !== null
+  if (body.mockup === true && lineId === null) throw new ValidationError(MOCKUP_ON_A_LINE, [{ path: 'body/lineId', message: MOCKUP_ON_A_LINE }])
+  if (mockup && !MOCKUP_TYPES.includes(contentType)) throw new ValidationError(MOCKUP_TYPE, [{ path: 'body/contentType', message: MOCKUP_TYPE }])
   const answer = await requestUpload(
     files,
     uploader,
@@ -180,6 +192,7 @@ export async function announceOrderFile(files: FilesRuntime, app: FastifyInstanc
       sha256: body.sha256,
       visibility: ['OFFICE', 'PARTNER'],
       partyId: reader.session.partyId,
+      ...(mockup ? { category: 'ARTWORK' as const } : {}), // owr-s1-p3
     },
     idempotencyKey,
   )
@@ -201,7 +214,7 @@ export async function completeOrderFile(files: FilesRuntime, app: FastifyInstanc
     return null
   })
   // A file both sides open speaks in the order's chat (a quiet line, as the tenant's system right after).
-  await writeQuietLineAfter(request, reader.session.tenantId, { record: { type: 'SalesOrder', id: order.id }, by: 'CUSTOMER', eventKey: 'quiet.fileShared', eventArgs: { fileId } })
+  await writeQuietLineAfter(request, reader.session.tenantId, { record: { type: 'SalesOrder', id: order.id }, by: 'CUSTOMER', eventKey: 'quiet.fileShared', eventArgs: { fileId, fileName: quietText(before.originalName) } })
   const done = await uploader.withClient((client) => client.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: FILE_COLUMNS }))
   return { file: fileView(done) }
 }
@@ -221,6 +234,8 @@ export const announceOrderFileContract = defineContract({
     /** ORDER: on the order itself; LINES: on one of its lines (lineId). */
     group: z.enum(['ORDER', 'LINES']),
     lineId: id().nullish(),
+    /** owr-s1-p3 (FINISH PORTAL H6): the line's mockup (a PDF, a JPG or a PNG); left out: a file of the line. */
+    mockup: z.boolean().optional(),
   }),
   response: { 201: output({ file: orderFile, upload: output({ method: z.string(), url: z.string(), headers: z.record(z.string(), z.string()), expiresAt: instant() }) }) },
 })

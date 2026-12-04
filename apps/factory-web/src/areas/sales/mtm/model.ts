@@ -854,9 +854,9 @@ export function quoteHeld(draft: QuoteDraft, check: MtmCheck | null, context: { 
   if (!context.companyId) return phrase('held.company')
   if (!draft.styleId) return phrase('quote.held.style')
   if (!draft.colourwayId) return phrase('quote.held.colourway')
-  if (check && !check.rulesOn) return phrase('off.template', { template: check.template.code })
+  // owr-s4-ov6a (BLOCKS A32): GATE-MTM off and a style not flagged no longer hold Create — the API asks "Do it anyway…" (product.mtm.switch).
   if (check) {
-    const findings = styleFindingsOf(check)
+    const findings = styleFindingsOf({ ...check, blocks: check.blocks.filter((finding) => finding.kind !== 'STYLE_NOT_MTM') })
     if (findings.length > 0) return findings[0]!
   }
   return null

@@ -189,6 +189,17 @@ function ReviewPanel({ model, record, actions }: { model: ProfileRecordModel; re
         )
       }
     >
+      {/* owr-s4-ov6b (BLOCKS A34; lead d3): measures saved although a rule of the template finds them unusual (the rider's "Save anyway",
+          or the office's "Save anyway, checked") — the broken rules FIRST, before the review is decided. */}
+      {latest.review.status !== 'CONFIRMED' && record.review.checks.blocks.length > 0 && (
+        <Banner tone="danger" title={t('reviewPanel.broken', { count: record.review.checks.blocks.length })}>
+          <ul className="fw-mtm-broken">
+            {record.review.checks.blocks.map((issue) => (
+              <li key={issue.path}>{issue.message}</li>
+            ))}
+          </ul>
+        </Banner>
+      )}
       <p className="fw-mtm-row">
         <ReviewPill status={latest.review.status} />
         <span className="fw-mtm-hint">

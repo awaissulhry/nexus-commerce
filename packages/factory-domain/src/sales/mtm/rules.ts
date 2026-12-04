@@ -202,6 +202,23 @@ export function notStartedProblem(facts: StartFacts): string | null {
   return null
 }
 
+/**
+ * owr-s4-ov6a (design/finish-audit-2026-12-03 BLOCKS A32; the override kit): which start rule stops the unit (null: none), in
+ * notStartedProblem's order. STYLE_NOT_MTM ("flag it in the same step") and RULES_OFF (GATE-MTM off: a warning) pass with a reason for
+ * product.mtm.switch; NO_TEMPLATE and OTHER_GARMENT stay stops (nothing to measure against / the rider measured for another garment).
+ */
+export const NOT_STARTED_CODES = ['STYLE_NOT_MTM', 'NO_TEMPLATE', 'RULES_OFF', 'OTHER_GARMENT'] as const
+export type NotStartedCode = (typeof NOT_STARTED_CODES)[number]
+export const NOT_STARTED_PASSABLE: ReadonlySet<NotStartedCode> = new Set<NotStartedCode>(['STYLE_NOT_MTM', 'RULES_OFF'])
+
+export function notStartedCode(facts: StartFacts): NotStartedCode | null {
+  if (!facts.style.mtmAllowed) return 'STYLE_NOT_MTM'
+  if (!facts.template) return 'NO_TEMPLATE'
+  if (!facts.template.rulesOn) return 'RULES_OFF'
+  if (facts.garmentType && facts.garmentType !== facts.template.code) return 'OTHER_GARMENT'
+  return null
+}
+
 // ---- a made-to-measure line's findings ------------------------------------------------------------------------------------------
 
 export interface UnitFacts extends StartFacts {
@@ -219,13 +236,15 @@ export interface UnitFinding {
   readonly code: MtmLineCode
   readonly severity: 'BLOCKS' | 'WARNING'
   readonly message: string
+  /** owr-s4-ov6a (A32): MTM_NOT_STARTED's own start rule. */
+  readonly notStarted?: NotStartedCode
 }
 
 /** The findings of one made-to-measure line, the BLOCKS first (see ./codes.ts). */
 export function unitFindings(unit: UnitFacts): UnitFinding[] {
   const out: UnitFinding[] = []
   const notStarted = notStartedProblem({ ...unit, garmentType: unit.profile.garmentType })
-  if (notStarted) out.push({ code: 'MTM_NOT_STARTED', severity: 'BLOCKS', message: `${unit.label}: ${notStarted}` })
+  if (notStarted) out.push({ code: 'MTM_NOT_STARTED', severity: 'BLOCKS', message: `${unit.label}: ${notStarted}`, notStarted: notStartedCode({ ...unit, garmentType: unit.profile.garmentType })! })
   if (unit.blocks.length > 0) out.push({ code: 'MTM_OUTSIDE_RANGE', severity: 'BLOCKS', message: `${unit.label}: outside the certified range of the basic model, a pattern maker reviews it (${unit.blocks.join(' ')})` })
   const { profile } = unit
   if (profile.reviewStatus !== 'CONFIRMED') {

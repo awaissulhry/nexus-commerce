@@ -22,10 +22,16 @@ describe('which release stops a person may pass with a reason', () => {
     expect(releaseOverrideCodeOf('CELLS', noCells)).toBeNull()
     expect(releaseOverrideCodeOf('BOM', { path: 'checks/BOM' })).toBeNull()
     expect(releaseOverrideCodeOf('CERTIFICATE', { path: 'cells/c-1/certificate' })).toBeNull()
-    expect(releaseOverrideCodeOf('WORK_CENTRES', { path: 'checks/WORK_CENTRES/SEWING' })).toBeNull()
+    // owr-ov-bmig (BLOCKS B12): a kind with no work centre, a routing with no step (or none for these cells) — NO_WORK_CENTRE.
+    expect(releaseOverrideCodeOf('WORK_CENTRES', { path: 'checks/WORK_CENTRES/SEWING' })).toBe('NO_WORK_CENTRE')
+    expect(releaseOverrideCodeOf('WORK_CENTRES', { path: 'checks/WORK_CENTRES/none' })).toBe('NO_WORK_CENTRE')
+    expect(releaseOverrideCodeOf('WORK_CENTRES', { path: 'checks/WORK_CENTRES/steps/30' })).toBe('NO_WORK_CENTRE')
+    // owr-ov-bmig (BLOCKS B4): a made-to-measure unit with no profile — MEASUREMENTS.
+    expect(releaseOverrideCodeOf('CELLS', { path: 'cells/c-4/profile' })).toBe('MEASUREMENTS')
     expect(releaseOverrideCodeOf('MATERIAL', { path: 'materials/i-1' })).toBeNull()
-    // owr-ov-b2 (BLOCKS B10): a revision that names no label may be passed; an archived label, or no revision at all, may not.
+    // owr-ov-b2 (BLOCKS B10): a revision that names no label may be passed; owr-ov-bmig: a RETIRED one too; no revision at all may not.
     expect(releaseOverrideCodeOf('LABEL_TEMPLATE', { path: 'checks/LABEL_TEMPLATE/none' })).toBe('NO_LABEL')
+    expect(releaseOverrideCodeOf('LABEL_TEMPLATE', { path: 'checks/LABEL_TEMPLATE/retired' })).toBe('LABEL_RETIRED')
     expect(releaseOverrideCodeOf('LABEL_TEMPLATE', { path: 'checks/LABEL_TEMPLATE' })).toBeNull()
     // owr-ov-b3 (BLOCKS B9): a DRAFT revision may be released first — with product.bom.release only; no revision, or an obsolete one, never.
     expect(releaseOverrideCodeOf('REVISION', { path: 'checks/REVISION/draft' })).toBe('REVISION_DRAFT')
@@ -35,13 +41,13 @@ describe('which release stops a person may pass with a reason', () => {
   })
 
   it('sorts a checklist: one warning per code (its words together), every other blocked problem hard', () => {
-    const answer = releaseOverrides({ checks: [ok('REVISION'), blocked('BOM', gap), blocked('CELLS', size, unit), blocked('WORK_CENTRES', { path: 'checks/WORK_CENTRES/SEWING', message: 'No SEWING work centre.' })] }, { scope: false })
+    const answer = releaseOverrides({ checks: [ok('REVISION'), blocked('BOM', gap), blocked('CELLS', size, unit), blocked('CERTIFICATE', { path: 'cells/c-1/certificate', message: 'No valid certificate covers BLK 50.' })] }, { scope: false })
     expect(answer.warnings).toEqual([
       { code: 'BOM_GAP', words: gap.message, overridable: true },
       { code: 'SIZE_RANGE', words: size.message, overridable: true },
       { code: 'MEASUREMENTS', words: unit.message, overridable: true },
     ])
-    expect(answer.hard.map((issue) => issue.path)).toEqual(['checks/WORK_CENTRES/SEWING'])
+    expect(answer.hard.map((issue) => issue.path)).toEqual(['cells/c-1/certificate']) // owr-ov-bmig: a missing work centre is NO_WORK_CENTRE now
   })
 
   it('a cell outside the released scope is passed only with product.bom.release', () => {

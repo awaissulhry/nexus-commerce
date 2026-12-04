@@ -1,3 +1,5 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { PerUnit, Uom } from '../../../_shared/stock/api'
 import type { Phrase } from '../../../_shared/stock/model'
 import type { PickerReason } from '../../../_shared/reasons/api'
@@ -111,6 +113,11 @@ export interface ReserveDialogModel {
   problem: Phrase | null
   done: { count: number; workOrder: string } | null
   timeZone: string
+  /**
+   * owr-ov-ffloor (BLOCKS F31, the override kit): the API's warnings when hides of a lot that is not released are earmarked —
+   * "Do it anyway…" asks the reason (absent or null: none).
+   */
+  override?: { warnings: OverrideWarning[]; busy: boolean } | null
 }
 
 export interface ReserveActions {
@@ -120,4 +127,8 @@ export interface ReserveActions {
   onReserve?: () => void
   onClose?: () => void
   onRetryWorkOrders?: () => void
+  /** owr-ov-ffloor (BLOCKS F31): "Do it anyway…" — the same hides reserved again with the reason. */
+  onOverride?: (passed: OverrideInput) => void
+  /** owr-ov-ffloor: the window closed: nothing was reserved. */
+  onOverrideClose?: () => void
 }

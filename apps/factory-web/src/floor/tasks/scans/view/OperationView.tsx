@@ -29,6 +29,10 @@ import { ExtraBody, type ExtraAction } from './ExtraView'
 import { IndirectTiles, RunningBlock } from './IndirectView'
 import { NoteBody, type NoteAction } from './NoteView'
 import { OverrideDialog, type OverrideAction, type OverrideModel } from './OverrideDialog'
+// owr-s5-pr2a (C22): BASE's floor "Do it anyway" window, never a copy.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
+import { FloorDoItAnyway } from '../../shared/view/FloorDoItAnyway'
 import { StackBody, type StackAction, type StackLine } from './StackView'
 import { StepsPanel } from './StepsPanel'
 import { TimingPanel } from './TimingPanel'
@@ -189,6 +193,11 @@ export interface OperationViewModel {
   /** A no-bundle block running here. */
   running?: { readonly block: OffStandardBlock; readonly skewMs: number } | null
   override?: OverrideModel | null
+  /**
+   * owr-s5-pr2a (C22): "pause it and start this?" — the window's lines (this screen's words), its button's words (Start, Resume, the
+   * tile's own words), busy while sent. Null or absent: closed.
+   */
+  anyway?: { readonly warnings: readonly OverrideWarning[]; readonly words: string; readonly busy: boolean } | null
   /** "Hand back?" (no undo: said once). */
   handBack?: { readonly bundleCode: string; readonly operationSeq: number } | null
   /** "Leave this stack?" (several scans would go). */
@@ -248,6 +257,9 @@ export type OperationAction =
   | { type: 'lotStep'; code: string; delta: 1 | -1 }
   | { type: 'lotDrop'; code: string }
   | { type: 'override' }
+  // owr-s5-pr2a (C22): the "Do it anyway" window's button (with the reason), and its Cancel.
+  | { type: 'anyway'; override: OverrideInput }
+  | { type: 'anywayClose' }
   | { type: 'changeCounts' }
   | { type: 'stackOpen' }
   | { type: 'stackFinish' }
@@ -956,6 +968,8 @@ export function OperationView({ model, onAction, onFrame, camera }: OperationVie
         ) : null}
       </Modal>
       <OverrideDialog model={model.override ?? null} send={send} words={guardWords} />
+      {/* owr-s5-pr2a (C22): BASE's floor window; Cancel sends nothing */}
+      <FloorDoItAnyway open={model.anyway != null} onClose={() => send({ type: 'anywayClose' })} warnings={model.anyway?.warnings ?? []} act={{ words: model.anyway?.words ?? '', icon: <Play />, busy: model.anyway?.busy ?? false, run: (override) => send({ type: 'anyway', override }) }} />
       {/* F-SA-247: the order change before a Start, once per tablet. */}
       <OrderChangeGate open={model.orderGate ?? null} timeZone={model.timeZone} onGotIt={() => send({ type: 'orderChangeGotIt' })} onBack={() => send({ type: 'orderChangeBack' })} />
     </FloorFrameView>

@@ -92,6 +92,9 @@
     "hides": "Hides",
     "ok": "free to reserve",
     "leftOut": "left out",
+    "override": {
+      "LOT_HELD": "This hide's lot is not released: it is earmarked now and issued once quality releases it."
+    },
     "why": {
       "onHold": "on hold: {reason}",
       "lotHeld": "its lot is not released",

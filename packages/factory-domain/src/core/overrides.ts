@@ -66,3 +66,19 @@ export class OverrideNeededError extends DomainError {
     super('conflict', refused[0]?.words ?? 'This needs a reason to go ahead.', overrideIssues(refused))
   }
 }
+
+// ---- a plan's stops (owr-s4-ov4a; shared with S2's ov3 / ov5) ------------------------------------------------------------------
+
+/**
+ * A command that plans first (no tools yet: a preview reads the same plan) keeps the kit's stops among its problems: a stop not
+ * passed is `override/<CODE>` (`check/<CODE>` when it may not be passed) in its words; a stop the override passes is dropped — the
+ * command passes it after the plan (apps/factory-api platform/overrides passPlanOverrides), so its audit row carries `overridden`.
+ */
+export const planStopIssues = (checks: readonly CheckResult[], override: OverrideInput | null | undefined): Issue[] => overrideIssues(overrideOutcome(checks, override).refused)
+
+/** Every problem of a plan may be passed with a reason (each `override/<CODE>`): the act answers the kit's 409, never a 400. */
+export const onlyOverridable = (issues: readonly Issue[]): boolean => issues.length > 0 && issues.every((issue) => issue.path.startsWith(OVERRIDE_ISSUE) && issue.path.length > OVERRIDE_ISSUE.length)
+
+/** Those problems as the kit's refusal (the page's window asks why for every code). */
+export const overrideNeededOf = (issues: readonly Issue[]): OverrideNeededError =>
+  new OverrideNeededError(issues.map((issue) => ({ code: issue.path.slice(OVERRIDE_ISSUE.length), words: issue.message, overridable: true })))

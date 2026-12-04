@@ -269,6 +269,19 @@ describe('the proof of delivery (LOG-065) and the delivered order (LOG-067)', ()
     await expect(update(office(), 'Shipment', shipment, `"podSignedBy" = 'B. Other'`)).rejects.toThrow(/each set once/)
     await expect(update(floor(), 'Shipment', shipment, `"podSignedBy" = NULL`)).rejects.toThrow(/the floor packs and unpacks shipment/)
     expect((await sql(partner(), `SELECT "podSignedBy" FROM "Shipment" WHERE id = $1::uuid`, shipment))[0]).toEqual({ podSignedBy: 'A. Receiver' })
+    // owr-ov-d (BLOCKS D49): a part kept is replaced only with POD_REPLACE (a reason); its other rules hold.
+    const replace = (codes: readonly string[], set: string, ...values: unknown[]) =>
+      as(office(), (client) =>
+        client.$transaction(async (tx) => {
+          if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The carrier sent the wrong proof first (made-up).') AS ok`)
+          return tx.$executeRawUnsafe(`UPDATE "Shipment" SET ${set} WHERE id = $1::uuid`, shipment, ...values)
+        }),
+      )
+    await expect(replace(['DELIVERED_AT_OUR_WAREHOUSE'], `"podSignedBy" = 'B. Other', version = version + 1`)).rejects.toThrow(/each set once/)
+    await expect(replace(['POD_REPLACE'], `"podSignedBy" = E'two\\nlines', version = version + 1`)).rejects.toThrow(/1 to 200 characters on one line/)
+    await expect(replace(['POD_REPLACE'], `"podAt" = now() + interval '1 day', version = version + 1`)).rejects.toThrow(/not in the future/)
+    expect(await replace(['POD_REPLACE'], `"podSignedBy" = 'B. Other', "podAt" = now() - interval '1 minute', version = version + 1`)).toBe(1)
+    expect((await sql(partner(), `SELECT "podSignedBy" FROM "Shipment" WHERE id = $1::uuid`, shipment))[0]).toEqual({ podSignedBy: 'B. Other' })
   })
 
   it('moves an order SHIPPED → DELIVERED with its time once a shipment was delivered and none travels, then only to CLOSED', async () => {

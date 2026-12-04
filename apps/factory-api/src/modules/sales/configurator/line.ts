@@ -1,5 +1,9 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4a (A41)
+import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions' // owr-s4-ov4a (A41)
+import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov4a (A41)
+import { OPTION_RULES_PASSABLE } from '../line-checks/overrides' // owr-s4-ov4a (A41)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import type { CheckLineView, LineConfiguratorView, SaveOrderOptionsBody, SaveQuoteOptionsBody } from '@nexus/factory-domain/sales/configurator/contracts'
@@ -157,6 +161,23 @@ async function assertExtras(db: Reader, companyId: string, picks: readonly LineP
 function refusedIn(check: Awaited<ReturnType<typeof checkStyleOptions>>): DomainError {
   const blocks = check.check.blocks
   return new DomainError('conflict', blocks[0]!.message.en, blocks.map((finding) => ({ path: `body/${finding.path}`, message: finding.message.en })))
+}
+
+/**
+ * owr-s4-ov4a (design/finish-audit-2026-12-03 BLOCKS A41; the override kit): "Use anyway" — a special request whose options break only
+ * the style's own rules (picks that do not go together, a group's count: OPTION_RULES_PASSABLE) passes with a reason, as OPTIONS_REFUSED,
+ * for a person who manages the styles (product.styles.manage, checked before the command). A value not offered, archived, chosen
+ * twice or a text that does not fit stays refused as before.
+ */
+async function passOptionRules(tools: CommandTools, check: Awaited<ReturnType<typeof checkStyleOptions>>, override: OverrideInput | null | undefined): Promise<void> {
+  const blocks = check.check.blocks
+  if (!blocks.every((finding) => OPTION_RULES_PASSABLE.has(finding.code))) throw refusedIn(check)
+  await passChecks(tools, [{ code: 'OPTIONS_REFUSED', words: blocks.map((finding) => finding.message.en).join(' '), overridable: true }], override)
+}
+
+/** owr-s4-ov4a (A41): who passes the options' rules — product.styles.manage over the document's company (403 in words). */
+function assertMayPassOptionRules(context: OfficeContext, companyId: string, override: OverrideInput | null | undefined): void {
+  if (override?.codes.includes('OPTIONS_REFUSED') && !can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId })) throw new ForbiddenError('Using options the style’s rules refuse needs the right to manage the styles.')
 }
 
 function invalidPicks(picks: readonly LinePick[]): void {
@@ -329,12 +350,17 @@ export async function applyQuoteLinePicks(
   at = 'body/picks',
   /** B-W2b-374: a copy's source surcharges, kept when the line is not priced again (its price kept as sold holds them). */
   kept?: readonly { readonly valueId: string; readonly amount: string | null; readonly pct: string | null }[],
+  /** owr-s4-ov4a (A41): the act may ask "Use anyway" (the save's own override); absent: refused as before (a copy leaves them out). */
+  anyway?: { readonly override: OverrideInput | null | undefined },
 ) {
   const { tx, now } = tools
   invalidPicks(picks)
   if (line.kind === 'FEE') throw new InvalidStateError('A fee takes no options.')
   const check = await checkStyleOptions(tx, line.styleId, picks, { useDefaults: true })
-  if (!check.check.ok) throw refusedIn(check)
+  if (!check.check.ok) {
+    if (!anyway) throw refusedIn(check)
+    await passOptionRules(tools, check, anyway.override)
+  }
   await assertExtras(tx, current.companyId, picks)
   // B-W2b-374 (XF3:05): a colour or material its group does not take is refused in words (409), before the database would.
   await assertPicksTake(tx, picks, at)
@@ -375,11 +401,12 @@ export async function saveQuoteOptions(caller: CommandCaller, quoteId: string, l
   invalidPicks(body.picks)
   const quote = await officeQuote(caller, quoteId, QUOTES_MANAGE)
   const context = officeContextOf(caller)
+  assertMayPassOptionRules(context, quote.companyId, body.override) // owr-s4-ov4a (A41)
   return onQuote(caller, quote, { name: 'quotes.configureLine', idempotencyKey, input: { quoteId, lineId, ...body }, version: body.version }, async (tools, current, version) => {
     const { tx, now } = tools
     assertDraft(version)
     const line = await quoteLineOf(tx, version, lineId)
-    const { before, rows, check, repriced } = await applyQuoteLinePicks(tools, current, version, line, body.picks)
+    const { before, rows, check, repriced } = await applyQuoteLinePicks(tools, current, version, line, body.picks, undefined, undefined, { override: body.override })
     // ── B-CP-026 (Owner answer A, strict — lead 11-19): any save whose options move money is a price the person cannot see — a
     // line priced again (from its list, or its stored waterfall with a typed change kept) or one not priced again (typed by hand, a
     // unit, a fee: the surcharge left out of the price). Held in words for a person without the price grain (the command's writes
@@ -534,6 +561,7 @@ export async function saveOrderOptions(caller: CommandCaller, orderId: string, l
   invalidPicks(body.picks)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   const context = officeContextOf(caller)
+  assertMayPassOptionRules(context, order.companyId, body.override) // owr-s4-ov4a (A41)
   const { result } = await command(caller, { name: 'orders.configureLine', idempotencyKey, input: { orderId, lineId, ...body } }, async (tools) => {
     const { tx } = tools
     const locked = await lockOrder(tx, order.id, body.version)
@@ -542,7 +570,7 @@ export async function saveOrderOptions(caller: CommandCaller, orderId: string, l
     const refusal = orderOptionsRefusal(locked.status, await workOrderCells(tx, line.id))
     if (refusal) throw new InvalidStateError(refusal.en)
     const check = await checkStyleOptions(tx, line.styleId, body.picks, { useDefaults: true })
-    if (!check.check.ok) throw refusedIn(check)
+    if (!check.check.ok) await passOptionRules(tools, check, body.override) // owr-s4-ov4a (A41): "Use anyway", else refused as before
     await assertExtras(tx, order.companyId, body.picks)
     // B-W2b-374 (XF3:05)
     await assertPicksTake(tx, body.picks)

@@ -29,6 +29,8 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { atWarehouseOf } from '../../shipping/warehouse-leg/portal' // S3's legs (imported)
+import { waitsForLabel } from './sheet-rows' // owr-s1-p3 (FINISH PORTAL H5): the sheet's ONE "waits for your label" rule
+import { claimsOf } from './shipments' // owr-s1-p3 (FINISH PORTAL H5): the Shipments read's claims (its own rights)
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of' // B-OP-044: the orders a shipment carries
 // owr-s2-1: P4 "Designer helps" (the ONE rule), the remake rule in ONE place, the lines' front + back pair (P11 c).
 import { designerHelpsOf } from '../orders/designer-helps'
@@ -451,6 +453,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
   // owr-s2-1 P11 c (D3 a): each goods line's front + back pair in its colour (the same walls, ./line-pictures.ts).
   const pairs = await linePairsFor(reader.inTenant, systemCallerOf(request)(reader.session.tenantId), reader.session.partyId, goods)
   const more = await recordMoreOf(reader, order, read.lines.map((line) => line.id), read.shipments)
+  // owr-s1-p3 (FINISH PORTAL H5; P/rec.js waitingOf): the open returns and complaints of this order, by kind (who may read them).
+  const openClaims = ((await claimsOf(reader, order)) ?? []).filter((claim) => claim.state === 'OPEN').map((claim) => claim.kind)
   const status = statusOfOrder(order, read.shipments)
   const left = read.shipments.filter((row) => hasLeft(row.status))
   const firstShipped = left.reduce<Date | null>((first, row) => (row.shippedAt && (first === null || row.shippedAt < first) ? row.shippedAt : first), null)
@@ -523,6 +527,8 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       design: more.design,
       remakeOf: more.remakeOf,
       delivery: more.delivery,
+      labelWaits: more.labelWaits, // owr-s1-p3 (FINISH PORTAL H5)
+      openClaims, // owr-s1-p3 (FINISH PORTAL H5)
       // pp-s s.1 (O3-W1, plan §0.5 "counts do not leak"): no office series — the customer reads its own number only.
       yourNumber: customerNumberOf('ORDER', order.customerSeq),
       status,
@@ -601,12 +607,15 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     const legs = shipments.length > 0 ? await atWarehouseOf(client, { partyId, shipmentIds: shipments.map((row) => row.id) }) : new Map()
     const carried = shipments.length > 0 ? await orderIdsOfShipments(client, shipments.map((row) => ({ id: row.id, salesOrderId: row.salesOrderId }))) : new Map<string, string[]>()
     const delivery: ShipWay | null = shipments.length === 0 ? null : legs.size > 0 ? 'WAREHOUSE' : [...carried.values()].some((ids) => ids.some((id) => id !== order.id)) ? 'TOGETHER' : 'ALONE'
+    // owr-s1-p3 (FINISH PORTAL H5; P/rec.js waitingOf 'Send us the shipping label'): its shipments at the warehouse that wait for the label.
+    const labelWaits = [...legs.values()].filter((leg) => waitsForLabel(leg)).length
     return {
       design: waiting > 0 ? ('WAITING_YOU' as const) : helps ? ('HELP' as const) : null,
       designApproval: waitingApproval ? { requestId: waitingApproval.id } : null, // owr-s2-2
       mockupOf,
       remakeOf: remake,
       delivery,
+      labelWaits, // owr-s1-p3
     }
   })
 }

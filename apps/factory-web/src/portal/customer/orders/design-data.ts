@@ -208,6 +208,12 @@ export function betaDraftsRead(chip: OrderChip = 'OPEN', rows: readonly OrderRow
 // ── one order ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const sizes = (run: Record<string, [number, number]>) => Object.entries(run).map(([size, [ordered, shipped]]) => ({ size, ordered, shipped, open: ordered - shipped, closedShort: 0, unitPrice: '185.000000' }))
 
+/**
+ * owr-s1-p3 (FINISH PORTAL H5 + H6): the made-up order's lines with a mockup each — for the tests about OTHER waiting rows (a line with no
+ * picture and no mockup waits for one: "N lines still wait for a mockup or the sizes", line-waits.ts).
+ */
+export const withMockups = (record: OrderRecord): OrderRecord => ({ ...record, lines: record.lines.map((line) => (line.kind === 'FEE' ? line : { ...line, mockup: { name: `Mockup-line-${line.seq}.pdf`, pages: 1 } })) })
+
 export function orderRecord(over: Partial<OrderRecord['order']> = {}, rest: Partial<OrderRecord> = {}): OrderRecord {
   return {
     asOf: at(0),

@@ -6,7 +6,7 @@ import { render } from '../../../lib/record-thread/parts/testing'
 import { designScreen as linesScreen } from '../../../lib/order-lines/fixtures'
 import { OrderLinesTable, type OrderLinesModel } from '../../../lib/order-lines/view/OrderLinesTable'
 import { CUSTOMER_STATUS_WORDS } from '@nexus/factory-domain/sales/portal-orders/status'
-import { orderRecord, orderWords, PREFIX, productionReadOf } from './design-data'
+import { orderRecord, orderWords, PREFIX, productionReadOf, withMockups } from './design-data'
 import { overviewOf } from './overview/model'
 import { orderTasksOf, type FrameTask, type OrderTask } from './order-tasks'
 import { waitRowsOf } from './view/OverviewTab'
@@ -175,7 +175,7 @@ const OPEN_DEPOSIT = { id: '0190f0e2-1910-7000-8000-000000000331', kind: 'ACCONT
 function modelOf(record = orderRecord({ status: 'IN_PRODUCTION', words: CUSTOMER_STATUS_WORDS.IN_PRODUCTION }), over: Partial<OrderRecordViewModel> = {}): OrderRecordViewModel {
   return {
     state: 'ready',
-    record,
+    record: withMockups(record), // owr-s1-p3: lines with their mockup — these tests are about the other rows (line-waits: its own test)
     tab: 'overview',
     prefix: PREFIX,
     offlineSince: null,

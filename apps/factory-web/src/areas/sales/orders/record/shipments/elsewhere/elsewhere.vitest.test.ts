@@ -114,9 +114,12 @@ describe('the live rules under their fields (the API’s own rule, on this clock
     expect(places(form({ shippedAt: '2026-11-17T09:00:00.000Z', ddtDate: '2026-11-18' })).ddt).toEqual([{ key: 'elsewhere.ddtAfter' }])
   })
 
-  it('a size names its own problems: more than it can still ship, a serial missing', () => {
-    const over = places(form({ quantities: { c1: 4 } }))
-    expect(over.byCell.c1).toEqual([{ key: 'elsewhere.notReleased' }])
+  it('a size names its own problems: more than it can still ship (a serial-tracked style), a serial missing', () => {
+    // owr-ov-d (BLOCKS D45): a batch style's garments beyond their releases are no field problem: the server's warning
+    // (SHIP_UNRELEASED, passed with a reason by who may); a serial-tracked style's stay one.
+    expect(places(form({ quantities: { c1: 4 } })).byCell.c1).toBeUndefined()
+    const over = places(form({ quantities: { c2: 4 } }), preview({ lines: [{ workOrderSizeId: 'c2', label: 'WO-DEMO-0051 BLK 54', quantity: 4, shippable: 3, releasedAt: '2026-11-12T09:00:00.000Z', serialTracked: true }] }))
+    expect(over.byCell.c2).toEqual(expect.arrayContaining([{ key: 'elsewhere.notReleased' }]))
     const serials = places(form({ quantities: { c2: 2 }, serials: { c2: 'SN-1' } }), preview({ lines: [{ workOrderSizeId: 'c2', label: 'WO-DEMO-0051 BLK 54', quantity: 2, shippable: 3, releasedAt: '2026-11-12T09:00:00.000Z', serialTracked: true }] }))
     expect(serials.byCell.c2).toEqual([{ key: 'elsewhere.serialsMissing', params: { count: 1, total: 2 } }])
   })
@@ -282,7 +285,7 @@ describe('F-OP-307 — no red on open; the stepper\'s − and + held with words,
     expect(dialog).not.toMatch(/<NumberStepper[^>]*\bmin=/)
     expect(dialog).toContain("className={`fw-so-nstep${ends.floor ? ' is-floor' : ''}${ends.ceiling ? ' is-ceiling' : ''}`}")
     expect(dialog).toContain("decrementLabel={ends.floor ? t('elsewhere.minusHeld', { cell: label }) : t('elsewhere.minus', { cell: label })}")
-    expect(dialog).toContain('clampGarments(next, cell.shippable)')
+    expect(dialog).toContain('clampGarments(next, cap)') // owr-b-68 (BLOCKS D45): the cap = shippable + beforeRelease (recordableCap)
     const container = readFileSync(new URL('./RecordElsewhere.tsx', import.meta.url), 'utf8')
     expect(container).toContain('const [seen, setSeen] = useState<ElsewhereSeen>(NOTHING_SEEN)')
     const css = readFileSync(new URL('../../../orders.css', import.meta.url), 'utf8')

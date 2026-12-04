@@ -332,8 +332,9 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
     return base.problem ? { move, problem: base.problem } : { move: { ...move, uom, baseQuantity: base.baseQuantity }, problem: null }
   })
   const moves = sizing.map((entry) => entry.move)
-  // owr-ov-f: what an office person may pass here with a reason, by the right each names, at the move's site.
-  const offers = options.override !== undefined && context.audience === 'office'
+  // owr-ov-f: what an office person may pass here with a reason, by the right each names, at the move's site. owr-ov-ffloor:
+  // a floor person too, on the floor's sheet (FloorDoItAnyway), by the same rights (the team leader's narrow pass rights).
+  const offers = options.override !== undefined && (context.audience === 'office' || context.audience === 'floor')
   const mayPassAt = (permission: Permission, siteId: string): boolean => {
     const site = facts.sites.get(siteId)
     return offers && site !== undefined && mayAt(context, permission, { companyId: site.companyId, siteId })

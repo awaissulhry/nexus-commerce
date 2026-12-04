@@ -8,7 +8,7 @@ import { CATALOGUE } from '../../../lib/i18n/messages'
 import { readScan } from '../../scan/scan-model'
 import { designScreen } from './fixtures'
 import { comesBackAs, remnantLabel, returnBody, returnBounds, returnOfScan, returnRows, tagPrinterOf } from './returns'
-import { coveredCount, decimalsOf, HELD_REASONS, hideChoices, hideProgress, ISSUE_REFUSAL_WORDS, otherShadeHides, padBounds, quantityText, SCREEN_REFUSALS, shadeOfLine, stockOfScan, undoStock, UNIT_KEYS, withLine, type PickLine, type PickList } from './model'
+import { coveredCount, decimalsOf, HELD_REASONS, hideChoices, hideProgress, ISSUE_OVERRIDE_WORDS, ISSUE_REFUSAL_WORDS, issueWarningsInWords, otherShadeHides, padBounds, quantityText, SCREEN_REFUSALS, shadeOfLine, stockOfScan, undoStock, UNIT_KEYS, withLine, type PickLine, type PickList } from './model'
 
 /**
  * Pick & issue's rules (SCR-093): what a scan is on the pick list (a hide is issued at once, a lot or material asks its
@@ -286,3 +286,18 @@ describe('choose hides: the running area against the need', () => {
     }
   })
 })
+
+describe('owr-ov-ffloor (BLOCKS F22, F26–F30): the issue\'s warnings on the floor\'s sheet', () => {
+  it('says each code the screen knows in its own words, in it and en; another keeps the API\'s', () => {
+    for (const locale of LOCALES) {
+      const words = CATALOGUE[locale]['floor-issue'] ?? {}
+      for (const code of ISSUE_OVERRIDE_WORDS) expect(words[`override.${code}`], `${locale} override.${code}`).toBeTruthy()
+    }
+    const t = (key: string) => `[${key}]`
+    expect(issueWarningsInWords([{ code: 'OVER_ISSUE', words: 'api' }, { code: 'SOMETHING_NEW', words: 'api words' }], t)).toEqual([
+      { code: 'OVER_ISSUE', words: '[override.OVER_ISSUE]' },
+      { code: 'SOMETHING_NEW', words: 'api words' },
+    ])
+  })
+})
+

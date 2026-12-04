@@ -298,6 +298,11 @@
       }
     }
   },
+  "concession": {
+    "LOT_QUARANTINE": "Il lotto {lot} è in quarantena: questa pelle si taglia in deroga, con un motivo.",
+    "LOT_BLOCKED": "Il lotto {lot} è bloccato: questa pelle si taglia in deroga, con un motivo.",
+    "online": "Tagliare questo lotto in deroga richiede la rete: taglialo di nuovo quando il tablet è online."
+  },
   "anyway": {
     "title": "Tagliare comunque?",
     "lead": "Un capo guarda la pelle e firma con il suo badge o nome, il suo PIN e un motivo. Il primo set si registra con la firma; poi tagli come sempre.",

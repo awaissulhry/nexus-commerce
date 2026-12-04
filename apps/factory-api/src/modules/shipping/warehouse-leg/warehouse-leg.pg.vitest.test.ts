@@ -116,7 +116,7 @@ async function refusedFor(session: string, method: Method, url: string, payload:
 }
 
 const so2 = () => seedA.quality.production.salesOrderId
-const cell = (key: 'BLK-52' | 'BLK-54' | 'RED-50' | 'RED-54') => seedA.quality.production.cellIds[key]
+const cell = (key: 'BLK-50' | 'BLK-52' | 'BLK-54' | 'RED-50' | 'RED-54') => seedA.quality.production.cellIds[key]
 const shipmentOf = async (id: string): Promise<Json> => (await ok('warehouse', 'GET', `/shipping/shipments/${id}`)).shipment
 const versionOf = async (id: string): Promise<number> => (await shipmentOf(id)).version as number
 const legsOf = async (session = 'warehouse'): Promise<Json[]> => (await ok(session, 'GET', `/shipping/warehouse-legs?salesOrderId=${so2()}`)).legs
@@ -292,6 +292,8 @@ describe('1.2 our warehouse first: planned, the transfer, arrived, the label, th
     await expect(asOffice((client) => client.shipment.update({ where: { id: ids.leg }, data: { status: 'DELIVERED', deliveredAt: new Date() }, select: { id: true } }))).rejects.toThrow(/only after the warehouse sent it on/)
     const typed = await call('warehouse', 'POST', `/shipping/shipments/${ids.leg}/own-transport/events`, { status: 'DELIVERED', reason: 'Test: signed by hand.' })
     expect(typed.statusCode, typed.body).toBe(409)
+    // owr-ov-d (BLOCKS D48): a warning now — "the customer collects there" with a reason (passed in the describe at the end).
+    expect(typed.json().error.issues[0].path).toBe('override/DELIVERED_AT_OUR_WAREHOUSE')
     expect((await shipmentOf(ids.leg)).status).toBe('SHIPPED')
     const page = await ok('warehouse', 'GET', '/shipping/our-warehouses')
     const north = (page.warehouses as Json[]).find((row) => row.siteId === WAREHOUSE)!
@@ -452,5 +454,34 @@ describe('1.4 a payment due before shipping is a warning when the goods leave to
     expect((await ok('warehouse', 'GET', `/shipping/shipments/${draft.id}/holds`)).holds.held).toBe(false)
     await ok('warehouse', 'POST', `/shipping/shipments/${draft.id}/cancel`, { version: draft.version, reason: 'Test: done' })
     await settle(balance)
+  })
+})
+
+// ---- owr-ov-d (BLOCKS D48; the Owner 2026-12-04: "in manufacturing, everything should be able to be overridden") ---------------
+describe('owr-ov-d (BLOCKS D48): delivered at our warehouse before Send on — "the customer collects there", with a reason', () => {
+  it('409 override/DELIVERED_AT_OUR_WAREHOUSE, 400 for a short reason; with one it is DELIVERED, the leg stays unforwarded, the audit keeps it', async () => {
+    await force(
+      `INSERT INTO "QualityRelease" SELECT * FROM jsonb_populate_record(NULL::"QualityRelease", (SELECT to_jsonb(r) || jsonb_build_object('id', $1::uuid, 'number', $2::text, 'workOrderSizeId', $3::uuid, 'quantity', 1) FROM "QualityRelease" r WHERE id = $4))`,
+      [newId(), 'SEED-REL-WL-OVD', cell('BLK-50'), seedA.quality.releaseIds['BLK-52']],
+    )
+    await force(`UPDATE "QualityRelease" SET quantity = 2 WHERE number = 'SEED-REL-WL-OVD'`)
+    // The order's own BLK 50 is on SEED-SH-0001: this one is a made-up over (owr-ov-d2, SHIP_OVER_ORDERED).
+    const over = { reason: 'A made-up over of the order for this test (made-up).', codes: ['SHIP_OVER_ORDERED'] }
+    const made = await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: so2(), siteId: A.siteA1, destination: { kind: 'OUR_WAREHOUSE', siteId: WAREHOUSE }, lines: [{ workOrderSizeId: cell('BLK-50'), quantity: 1 }], override: over }, 201)
+    const id = made.shipment.id as string
+    await ok('warehouse', 'PUT', `/shipping/shipments/${id}/ddt-required`, { version: made.shipment.version, required: false, reason: 'Test: an immediate invoice travels.' })
+    await packed(await shipmentOf(id))
+    expect((await ok('warehouse', 'POST', `/shipping/shipments/${id}/ship`, { version: await versionOf(id) })).shipment.status).toBe('SHIPPED')
+    const url = `/shipping/shipments/${id}/own-transport/events`
+    const warned = await refused('warehouse', 'POST', url, { status: 'DELIVERED' }, 409)
+    expect(warned).toMatchObject({ code: 'conflict', issues: [{ path: 'override/DELIVERED_AT_OUR_WAREHOUSE', message: expect.stringMatching(/the customer collects at our warehouse/) }] })
+    expect((await refused('warehouse', 'POST', url, { status: 'DELIVERED', override: { reason: 'no', codes: ['DELIVERED_AT_OUR_WAREHOUSE'] } }, 400)).issues[0].path).toBe('body/override/reason')
+    expect((await shipmentOf(id)).status).toBe('SHIPPED')
+    const reason = 'The customer came to our warehouse and took the goods (made-up).'
+    await ok('warehouse', 'POST', url, { status: 'DELIVERED', override: { reason, codes: ['DELIVERED_AT_OUR_WAREHOUSE'] } }, 201)
+    expect((await shipmentOf(id)).status).toBe('DELIVERED')
+    expect(await legRow(id)).toMatchObject({ forwardedAt: null })
+    const [moved] = await auditOf(id, 'shipping.trackingMove')
+    expect(moved).toMatchObject({ after: { status: 'DELIVERED', overridden: { codes: ['DELIVERED_AT_OUR_WAREHOUSE'], reason } } })
   })
 })

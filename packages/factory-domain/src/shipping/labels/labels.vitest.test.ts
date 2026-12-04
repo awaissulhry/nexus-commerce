@@ -16,6 +16,8 @@ import {
   labelRequestOf,
   parcelsToLabel,
   partialProblem,
+  voidAfterLeavingCheck,
+  voidableAfterLeaving,
   voidProblems,
   type LabelAccount,
   type LabelFacts,
@@ -125,6 +127,14 @@ describe('buying labels (LOG-025, LOG-032; Owner Q20)', () => {
     expect(voidProblems('PACKED', labelled)).toEqual([])
     expect(voidProblems('SHIPPED', labelled)).toEqual(['The shipment is SHIPPED; a label is voided only before the goods leave.'])
     expect(voidProblems('PACKED', { seq: 2, trackingNumber: null, providerId: null })).toEqual(['Parcel 2 has no carrier label.'])
+    // owr-ov-d (BLOCKS D42): after the goods left, a label the carrier never scanned is voided as a warning with a reason.
+    expect(voidableAfterLeaving('SHIPPED', null)).toBe(true)
+    expect(voidableAfterLeaving('SHIPPED', 'LABEL_CREATED')).toBe(true)
+    expect(voidableAfterLeaving('SHIPPED', 'IN_TRANSIT')).toBe(false)
+    expect(voidableAfterLeaving('DELIVERED', null)).toBe(false)
+    expect(voidProblems('SHIPPED', labelled, { afterLeaving: true })).toEqual([])
+    expect(voidProblems('DELIVERED', labelled, { afterLeaving: true })).toEqual(['The shipment is DELIVERED; a label is voided only before the goods leave.'])
+    expect(voidAfterLeavingCheck(1)).toEqual({ code: 'LABEL_VOID_AFTER_LEAVING', words: 'The goods left without the carrier: the label of parcel 1 was never scanned, so it is voided after leaving; whether the carrier refunds the unused label is up to the carrier.', overridable: true })
   })
 
   it('a labelled parcel keeps its weight, sizes and contents until its label is voided', () => {

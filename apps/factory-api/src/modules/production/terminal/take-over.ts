@@ -4,7 +4,7 @@ import { NO_TAKE_OVER, TAKE_OVER_REASON, takeOverClientId, type Stretch, type Ta
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { basketTeamOf, orderFactsOf } from '../baskets/store'
+import { basketTeamOf, basketTeamsOf, orderFactsOf } from '../baskets/store'
 import { leaderTeam } from '../baskets/team'
 import type { BundleRow } from '../bundles/store'
 import { systemView } from '../scans/access'
@@ -30,6 +30,9 @@ import { readRow, type TimingScanRow } from './store'
  * The facts the rule needs (the leader's team, the basket's team) are read here first, through the tenant's system view (the floor role
  * reads no team, no order), as the basket read and help-take read them; the rows, the state and every other START check are read again
  * and judged inside the command, under the scans' locks.
+ * owr-s5-ov-c3 (BLOCKS.md C20): ANY team leader of the site, on PAUSED or RUNNING work — another team's basket (TAKE_OVER_OTHER_TEAM) and
+ * running work (TAKE_OVER_RUNNING: the same one HAND_BACK closes it, "pause for them + take over") are the override kit's warnings,
+ * passed with a reason in the START (./timing.ts); another team's RESTRICTED basket stays refused (`restrictedToThem`).
  */
 
 /** The audit action of a take over (one row, on the leader's START). */
@@ -41,13 +44,19 @@ const FLOOR_LEAD = 'floor.lead'
  * What the rule asks (factory-domain TakeOverFacts): the caller's team leader right at the work order's site; then the team they lead
  * today at the device's site (./baskets/team.ts leaderTeam) and the basket's team (its order's open team rows: baskets/store
  * basketTeamOf, the basket read's rule). Not a team leader: no read at all.
+ * owr-s5-ov-c3 (C20 KEEP, main 12-04): `restrictedToThem` — the order is restricted on the floor (need to know) and the leader is outside
+ * it: they lead none of the basket's teams (basketTeamsOf) and were not given it (a dispatch assignment naming it, the basket read's
+ * `given`). Such a basket is never taken over by another team's leader, not even with a reason.
  */
 export async function takeOverFactsOf(caller: CommandCaller, context: FloorContext, input: { readonly bundle: Pick<BundleRow, 'id' | 'workOrderSizeId'>; readonly workOrder: Pick<ScanHeader, 'id' | 'companyId' | 'siteId'> }): Promise<TakeOverFacts> {
   if (!can(actorOf(context), FLOOR_LEAD, { companyId: input.workOrder.companyId, siteId: input.workOrder.siteId })) return NO_TAKE_OVER
   return systemView(caller).withClient(async (db: Reader) => {
     const team = await leaderTeam(db, context, serverClock.now())
     const order = await orderFactsOf(db, { workOrderId: input.workOrder.id, workOrderSizeId: input.bundle.workOrderSizeId, siteId: input.workOrder.siteId })
-    return { lead: true, leaderTeamId: team?.id ?? null, basketTeamId: basketTeamOf(order.teams, input.bundle.id) }
+    const inNeed = async () =>
+      (team !== null && basketTeamsOf(order.teams, input.bundle.id).includes(team.id)) ||
+      (await db.dispatchAssignment.findFirst({ where: { workerId: context.actorId, bundleIds: { has: input.bundle.id } }, select: { id: true } })) !== null
+    return { lead: true, leaderTeamId: team?.id ?? null, basketTeamId: basketTeamOf(order.teams, input.bundle.id), restrictedToThem: order.floorRestricted && !(await inNeed()) }
   })
 }
 
@@ -96,9 +105,13 @@ export async function closeForTakeOver(
   return (await readRow(tools.tx, input.closeId))!
 }
 
-/** The take over's ONE audit row's facts: both people, the basket, the step, the row it closed and when the paused work stopped. */
+/**
+ * The take over's ONE audit row's facts: both people, the basket, the step, the row it closed and when the paused work stopped.
+ * owr-s5-ov-c3 (C20): `wasRunning` — the work ran when it was taken over ("pause for them + take over"; no pause: pausedAt null).
+ */
 export function takeOverAudit(input: { readonly taken: Stretch; readonly closed: TimingScanRow; readonly leadId: string }) {
-  const pause = input.taken.pauses.at(-1) ?? null
+  const running = input.taken.open === 'RUNNING'
+  const pause = running ? null : (input.taken.pauses.at(-1) ?? null)
   return {
     pausedWorkerId: input.taken.workerId,
     leadWorkerId: input.leadId,
@@ -106,5 +119,6 @@ export function takeOverAudit(input: { readonly taken: Stretch; readonly closed:
     pausedAt: pause ? toUtcIso(pause.at) : null,
     pauseReasonCode: pause?.code ?? null,
     closedAt: toUtcIso(input.closed.serverTime),
+    wasRunning: running,
   }
 }

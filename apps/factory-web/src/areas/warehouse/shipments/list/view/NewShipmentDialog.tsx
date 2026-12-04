@@ -7,6 +7,10 @@ import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { TRANSPORT_BY, type ReadyCell, type ReadyOrder, type TransportBy } from '../../api'
 import { newShipmentLines, newShipmentProblems, orderWords, ordersOfNew, togetherRows, type ShippingAbilities } from '../../model'
+// owr-b-68 (BLOCKS D22): garments before their release (each size up to `newShipmentCap`, marked) and "Do it anyway…" over the dialog.
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
+import { newShipmentCap } from '../../model'
+import { notReleasedYet } from '../../new/before-release'
 import type { NewShipmentModel, ShipmentsListActions } from '../list-model'
 // F-OP-121: the customer's other orders, held with the join reason in the screen's words (the depth catalogue's shipOrders.*).
 import { DEPTH_NS } from '../../queue/shared/depth'
@@ -64,8 +68,11 @@ export function NewShipmentDialog({ model, can, actions, above, customer = null 
       go()
     }
   }
+  // The act's own words (Create shipment · N garments / Add N garments): its button, and the button of "Do it anyway…".
+  const createWords = model.join ? t('addLines.go', { count: garments }) /* F-OP-122 */ : t('new.create', { count: garments })
 
   return (
+    <>
     <Modal
       open
       onClose={() => actions?.onNewClose?.()}
@@ -84,7 +91,7 @@ export function NewShipmentDialog({ model, can, actions, above, customer = null 
             {t('common.cancel')}
           </Button>
           <Button size="sm" variant="primary" heldReason={held} onClick={go} aria-keyshortcuts="Meta+Enter Control+Enter">
-            {model.step === 1 ? t('new.next') : model.join ? t('addLines.go', { count: garments }) /* F-OP-122 */ : t('new.create', { count: garments })}
+            {model.step === 1 ? t('new.next') : createWords}
           </Button>
         </>
       }
@@ -137,6 +144,9 @@ export function NewShipmentDialog({ model, can, actions, above, customer = null 
         {!model.join && <p className="fw-sh-hint">{t('new.number')}</p>}
       </form>
     </Modal>
+    {/* owr-b-68 (BLOCKS D22): Create refused with warnings that may be passed (before the release, overs): why, and the same act. */}
+    <DoItAnywayWindow open={Boolean(model.anyway)} onClose={() => actions?.onNewAnywayClose?.()} warnings={model.anyway ?? []} act={{ words: createWords, run: (override) => actions?.onNewAnyway?.(override), busy: model.busy }} />
+    </>
   )
 }
 
@@ -249,10 +259,12 @@ function QuantitiesStep({ orders, model, actions }: { orders: readonly ReadyOrde
       groups.set(key, [...(groups.get(key) ?? []), cell])
     }
   }
+  // owr-b-68 (BLOCKS D22): a size may also take garments not released yet (for who may): the note says so.
+  const before = orders.some((order) => order.cells.some((cell) => notReleasedYet(cell) > 0))
   return (
     <div className="fw-sh-stack">
       <div className="fw-sh-card-head">
-        <span className="fw-sh-hint">{t('new.capNote')}</span>
+        <span className="fw-sh-hint">{before ? t('new.capNoteBefore') : t('new.capNote')}</span>
         <Button size="sm" onClick={() => actions?.onNewAll?.()}>
           {t('new.all')}
         </Button>
@@ -265,22 +277,24 @@ function QuantitiesStep({ orders, model, actions }: { orders: readonly ReadyOrde
           <div className="fw-sh-size-grid">
             {cells.map((cell) => {
               const problem = problems.find((entry) => entry.cellId === cell.workOrderSizeId)
+              const cap = newShipmentCap(cell) // owr-b-68: released + not released yet (for who may)
+              const unreleased = notReleasedYet(cell)
               return (
                 <Field
                   key={cell.workOrderSizeId}
                   label={t('new.size', { size: cell.size })}
-                  hint={t('new.cap', { count: cell.shippable, batch: cell.batchNumber ?? cell.workOrderNumber })}
+                  hint={[t('new.cap', { count: cap, batch: cell.batchNumber ?? cell.workOrderNumber }), unreleased > 0 ? t('new.beforeRelease', { count: unreleased }) : null].filter(Boolean).join(' · ')}
                   error={problem ? t(problem.key, problem.params) : undefined}
                 >
                   <NumberStepper
                       size="sm"
                       min={0}
-                      max={cell.shippable}
+                      max={cap}
                       value={model.quantities[cell.workOrderSizeId] ?? 0}
                       onChange={(next) => actions?.onNewQuantity?.(cell.workOrderSizeId, next)}
                       decrementLabel={t('new.minus', { size: cell.size })}
                       incrementLabel={t('new.plus', { size: cell.size })}
-                      disabled={cell.shippable === 0}
+                      disabled={cap === 0}
                     />
                 </Field>
               )

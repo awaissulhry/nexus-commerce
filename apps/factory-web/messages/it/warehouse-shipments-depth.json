@@ -864,7 +864,12 @@
     "refusal": {
       "KEPT": "Quella parte è già registrata: non cambia più.",
       "NOT_DELIVERED": "La spedizione non è consegnata."
-    }
+    },
+    "replace": "Sostituisci…",
+    "replaceTitle": "Sostituisci la prova di {number}",
+    "replaceGo": "Sostituisci la prova",
+    "replaceNote": "Scrivi solo ciò che cambia. La parte vecchia resta nello storico, con il tuo motivo.",
+    "reasonNote": "Ogni parte resta registrata; una parte già registrata cambia solo con un motivo."
   },
   "problems": {
     "title": "Problemi di tracciamento",

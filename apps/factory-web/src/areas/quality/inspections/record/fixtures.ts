@@ -236,7 +236,8 @@ export const designScreen = defineDesignScreen<DesignModel>({
     },
     { id: 'release-step-up', label: 'Release: the fresh code (step-up)', model: { ...passed({ dialog: { kind: 'release', workOrderSizeId: FINAL.cells[1]!.workOrderSizeId }, busy: true }), stepUp: { open: true, busy: false, sentence: 'stepUp.sentence.release', problem: null } } as DesignModel },
     { id: 'released', label: 'A receipt: released, packing allowed', model: passed({ notice: { key: 'release.done', tone: 'success', params: { count: 8, number: 'DEMO-REL-0006' } } }) },
-    { id: 'failed', label: 'Failed: nothing released, the garments on hold', model: record({ read: readOf(FAILED, { yours: false }), checklist: checklistRows(FAILED), tab: tab('decision') }) },
+    // owr-ov-d (BLOCKS D9): the work order's read lists every inspection, this failed one too (the room of "Release before it passes…").
+    { id: 'failed', label: 'Failed: nothing released, the garments on hold', model: record({ read: readOf(FAILED, { yours: false }), checklist: checklistRows(FAILED), tab: tab('decision'), final: ready({ ...FINAL, inspections: [...FINAL.inspections, { id: FAILED.id, inspectionNumber: FAILED.inspectionNumber, label: FAILED.label, status: FAILED.status, lotSize: FAILED.plan.lotSize, released: 0, overridden: FAILED.overridden, decidedAt: FAILED.decidedAt }] }) }) },
     { id: 'failed-checks', label: 'Failed: the checks as signed (read only)', model: record({ read: readOf(FAILED, { yours: false }), checklist: checklistRows(FAILED) }) },
     { id: 'cancelled', label: 'Cancelled', model: record({ read: readOf(CANCELLED), checklist: checklistRows(CANCELLED) }) },
     { id: 'plan', label: 'The sampling plan dialog', model: record({ dialog: { kind: 'plan' } }) },

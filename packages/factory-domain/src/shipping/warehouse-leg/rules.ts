@@ -1,6 +1,7 @@
 import type { DdtReason } from '../../documents/model'
 import type { OrderWarningKind } from '../../sales/warnings/kinds'
 import type { ShipmentStatus } from '../shipments'
+import type { CheckResult } from '../../core/overrides'
 
 /**
  * Our warehouse first (owb- order workflow, S3 ss1; plan.md § 5 A, design plan § 5n + § 7 "three ways"; settles L2, L4, L5). A
@@ -117,6 +118,20 @@ export const LEG_WORDS: Readonly<Record<LegRefusalCode, { readonly en: string; r
     en: 'This shipment goes through our warehouse: it is delivered only after the warehouse sent it on.',
     it: "Questa spedizione passa dal nostro magazzino: è consegnata solo dopo che il magazzino l'ha inoltrata.",
   },
+})
+
+/**
+ * owr-ov-d (BLOCKS D48): "the customer collects there" — a shipment through our warehouse marked DELIVERED before Send on: a
+ * WARNING passed with a reason (shipping.manage, who types the status). The leg stays unforwarded and reads as collected at our
+ * warehouse. Send on still needs the goods arrived and a live sale DDT (the law). The …_owr_ov_d_overrides_guards delivered check
+ * reads the same code.
+ */
+export const DELIVERED_AT_OUR_WAREHOUSE = 'DELIVERED_AT_OUR_WAREHOUSE'
+
+export const deliveredAtWarehouseCheck = (): CheckResult => ({
+  code: DELIVERED_AT_OUR_WAREHOUSE,
+  words: 'This shipment goes through our warehouse and was not sent on: it is delivered there (the customer collects at our warehouse), and the leg stays unforwarded.',
+  overridable: true,
 })
 
 /** The warning Send on logs when the customer's label has not come (allowed: the audit row says it; design `sendOn`). */

@@ -105,6 +105,9 @@
     "reading": "Verifica di cosa è possibile…",
     "verdict": "{words}"
   },
+  "designHelp": {
+    "done": "Abbiamo chiesto al designer della fabbrica. Scrivete nella chat."
+  },
   "record": {
     "missing": "Ordine non trovato",
     "missingBody": "Non è uno dei vostri ordini, o non esiste più.",
@@ -1054,7 +1057,17 @@
       "reads": "La fabbrica legge il vostro ordine e lo conferma",
       "designHelp": "Il designer della fabbrica lavora alle vostre grafiche",
       "openFiles": "Apri File",
-      "openMoney": "Apri Importi"
+      "openMoney": "Apri Importi",
+      "label": "Inviateci l'etichetta di spedizione",
+      "labelSend": "Inviate l'etichetta di spedizione",
+      "linesWait_one": "{count} riga aspetta ancora un mockup o le taglie",
+      "linesWait_other": "{count} righe aspettano ancora un mockup o le taglie",
+      "rest": "Il resto del pagamento è aperto",
+      "restPart": "Il resto del pagamento è pagato in parte",
+      "told": "La fabbrica controlla il pagamento che ci avete segnalato",
+      "claimReturn": "La fabbrica esamina il vostro reso",
+      "claimComplaint": "La fabbrica esamina il vostro reclamo",
+      "priceToSet": "La fabbrica deve ancora fissare un prezzo"
     },
     "dates": {
       "title": "Prossime date",
@@ -1149,5 +1162,30 @@
   "book": {
     "linked": "Ora questo ordine è per {name}.",
     "linkFailed": "L'ordine non è stato collegato. Riprovate tra poco."
+  },
+  "designWindow": {
+    "title": "Il designer aspetta il vostro sì",
+    "line": "Guardate il disegno. Dite sì, o chiedete una modifica. Il lavoro va avanti in entrambi i casi.",
+    "change": "Chiedete una modifica",
+    "send": "Inviate la richiesta di modifica",
+    "yes": "Sì, il disegno va bene",
+    "what": "Che cosa deve essere diverso?",
+    "name": "Il vostro nome e cognome",
+    "sign": "Il nome firma la vostra risposta. La fabbrica la riceve con data e ora.",
+    "failed": "Non è stato possibile leggere il disegno.",
+    "retry": "Riprovate",
+    "held": {
+      "answered": "Questo disegno ha già una risposta.",
+      "closed": "Questa richiesta non accetta più risposte.",
+      "mayApprove": "Solo i colleghi che possono approvare rispondono al disegno: chiedete al vostro amministratore."
+    },
+    "problem": {
+      "what": "Dite che cosa deve essere diverso.",
+      "name": "Scrivete nome e cognome per firmare."
+    },
+    "done": {
+      "APPROVED": "Grazie. Il designer è avvisato.",
+      "REFUSED": "Il designer ha la vostra richiesta di modifica."
+    }
   }
 }
