@@ -118,8 +118,11 @@ export function quoteInquiry(api: ApiClient, inquiryId: string, body: { version:
 
 // ---- B-TH-228: Make order (B-TH-025) and Make style draft (B-TH-026) ---------------------------------------------------------
 
-/** POST …/order: the order made from the request (CONFIRMED, or PENDING_APPROVAL and why), the request ORDERED, the files carried. */
-export function orderInquiry(api: ApiClient, inquiryId: string, body: { version: number; lines?: Array<{ seq: number; unitPrice: string }>; promiseDate?: string | null; customerRef?: string; carryFiles: boolean }, idempotencyKey?: string): Promise<OrderAnswer> {
+/**
+ * POST …/order. owr-s2-ov1c (BLOCKS A3): the office's DRAFT order made from the request with what it has (or the one it has already),
+ * the request still open (ORDERED at the draft's Confirm), the files carried. Prices, the promise and their PO are the draft's Confirm.
+ */
+export function orderInquiry(api: ApiClient, inquiryId: string, body: { version: number }, idempotencyKey?: string): Promise<OrderAnswer> {
   return api.post(`${one(inquiryId)}/order`, { body, schema: orderAnswer, ...key(idempotencyKey) })
 }
 

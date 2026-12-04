@@ -51,6 +51,9 @@ import { seedSecondBrand, type SecondBrand } from './testing/second-brand'
  *   - G11 the People-by-customer pool: an active office person, one open row per customer and person, ended once, never deleted.
  *   - G12 a quiet line (Message.eventKey / eventArgs) is a SYSTEM message: a portal post or a person's message never carries one;
  *         the arguments only beside the key, as one object.
+ *   - owr-s2-ov1c (BLOCKS A3; …_owr_s2_ov1_guards, the request guard REDEFINED again): a draft started from a request (inquiryId) —
+ *         by the office only (the partner role holds no grant on it), a request of the draft's own company and customer (never
+ *         another customer's, never a prospect's), one draft per request, named at the insert and never changed.
  * The refusals are check_violation (SQLSTATE 23514; a key a unique_violation or a foreign_key_violation, a grant "permission
  * denied", a wall "row-level security"); their messages are read through raw SQL. Rows only time reaches (a file of a record, a
  * second cut of a hide, a reversal) are planted by the owner with triggers off; append-only is shown on the owner's own write.
@@ -951,5 +954,61 @@ describe('G12 — a quiet line is a SYSTEM message (factory_message_event_check)
     const kept = line({ eventKey: 'order.promise_moved', eventArgs: { from: '2026-12-10', to: '2026-12-17' } })
     expect(await insert(office(), 'Message', kept)).toBe(1)
     await expect(admin(`UPDATE "Message" SET "eventKey" = 'order.confirmed' WHERE id = $1::uuid`, [kept.id])).rejects.toThrow(/append-only|refused/)
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------------
+describe('owr-s2-ov1c — a draft started from a request (PortalOrderRequest.inquiryId; REDEFINED factory_portal_order_request_guard)', () => {
+  const OWN_REQUEST = /is started from a request \(inquiry\) of its own company and customer/
+  const KEEPS_REQUEST = /keeps the request \(inquiry\) it was started from, for ever/
+  /** A request (Inquiry) in company A of `partyId` (null: a prospect's), planted by the owner (its own guard is not this test's). */
+  async function plantInquiry(partyId: string | null): Promise<string> {
+    const id = randomUUID()
+    await replica(
+      `INSERT INTO "Inquiry" (id, "tenantId", "companyId", number, source, "receivedAt", "partyId", "prospectName", "prospectLawfulBasis", request)
+       VALUES ($1::uuid, $2::uuid, $3::uuid, $4, 'PHONE', now(), $5::uuid, $6, $7::"ContactLawfulBasis", 'Made-up: team jackets for the season.')`,
+      [id, a.tenantId, companyA, tag('T-INQ'), partyId, partyId === null ? 'Made-up Moto Club' : null, partyId === null ? 'CONTRACT' : null],
+    )
+    return id
+  }
+  /** An office draft of P1 in company A naming `inquiryId`. */
+  const fromRequest = (inquiryId: string, scope: FactoryScope = office(), id: string = randomUUID()) =>
+    insert(scope, 'PortalOrderRequest', { id, companyId: companyA, partyId: P1, currency: 'EUR', createdById: scope.audience === 'partner' ? portal.userIds.p1Buyer : a.actorId, inquiryId })
+
+  it('the office starts a draft from P1’s request, once per request; another customer’s or a prospect’s request is refused', async () => {
+    const request = await plantInquiry(P1)
+    const draft = randomUUID()
+    expect(await fromRequest(request, office(), draft)).toBe(1)
+    expect(await admin(`SELECT "inquiryId"::text AS "inquiryId" FROM "PortalOrderRequest" WHERE id = $1::uuid`, [draft])).toEqual([{ inquiryId: request }])
+    // One draft per request (unique per tenant).
+    expect(await refusalOf(fromRequest(request))).toMatch(UNIQUE)
+    // The brand wall: a request of another customer, a prospect's request; a request that is not there (the foreign key).
+    expect(await refusalOf(fromRequest(await plantInquiry(second.partyId)))).toMatch(OWN_REQUEST)
+    expect(await refusalOf(fromRequest(await plantInquiry(null)))).toMatch(OWN_REQUEST)
+    expect(await refusalOf(fromRequest(randomUUID()))).toMatch(FOREIGN)
+    // A draft named by no request is as before.
+    expect(await newDraft(office())).toBeTruthy()
+  })
+
+  it('the request a draft was started from never changes: not set later, not moved, not cleared', async () => {
+    const request = await plantInquiry(P1)
+    const draft = randomUUID()
+    expect(await fromRequest(request, office(), draft)).toBe(1)
+    expect(await refusalOf(update(office(), 'PortalOrderRequest', draft, `"inquiryId" = NULL, version = version + 1`))).toMatch(KEEPS_REQUEST)
+    expect(await refusalOf(update(office(), 'PortalOrderRequest', draft, `"inquiryId" = $2::uuid, version = version + 1`, await plantInquiry(P1)))).toMatch(KEEPS_REQUEST)
+    const plain = await newDraft(office())
+    expect(await refusalOf(update(office(), 'PortalOrderRequest', plain, `"inquiryId" = $2::uuid, version = version + 1`, await plantInquiry(P1)))).toMatch(KEEPS_REQUEST)
+    // The draft itself is edited as before.
+    expect(await update(office(), 'PortalOrderRequest', draft, `subject = 'Made-up team jackets', version = version + 1`)).toBe(1)
+  })
+
+  it('the customer’s portal neither names nor reads the request a draft was started from (no grant on the column)', async () => {
+    const request = await plantInquiry(P1)
+    expect(await refusalOf(fromRequest(request, p1()))).toMatch(DENIED)
+    const draft = randomUUID()
+    expect(await fromRequest(request, office(), draft)).toBe(1)
+    expect(await refusalOf(as(p1(), (client) => client.$queryRawUnsafe(`SELECT "inquiryId" FROM "PortalOrderRequest" WHERE id = $1::uuid`, draft)))).toMatch(DENIED)
+    // Its own draft stays readable by its other columns.
+    expect(await as(p1(), (client) => client.$queryRawUnsafe(`SELECT id::text AS id FROM "PortalOrderRequest" WHERE id = $1::uuid`, draft))).toEqual([{ id: draft }])
   })
 })

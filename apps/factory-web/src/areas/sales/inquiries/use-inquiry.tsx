@@ -1,6 +1,7 @@
 'use client'
 
 import { createElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useRouter } from 'next/navigation' // owr-s2-ov1c (BLOCKS A3): Make order lands on the draft order
 import { isApiError } from '../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1b
@@ -49,9 +50,7 @@ import {
   emptyDecline,
   fieldLines,
   // B-TH-228
-  orderBodyOf,
-  orderDonePhrase,
-  orderDraftOf,
+  draftLandingHref, // owr-s2-ov1c (BLOCKS A3)
   styleDraftBodyOf,
   styleDraftOf,
   inquiriesCan,
@@ -125,6 +124,7 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
   const session = useOfficeSession()
   const locale = useLocale()
   const prefix = companyPrefix(session.company?.code ?? '')
+  const router = useRouter() // owr-s2-ov1c
   const me = session.user.id
   const can = useMemo(() => inquiriesCan(session.permissions), [session.permissions])
 
@@ -408,6 +408,45 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
   )
   // ---- end owr-s2-ov1b
 
+  // ---- owr-s2-ov1c (BLOCKS A3; od-: an order starts "with almost nothing"): "Make order" starts the office's DRAFT order from the
+  // request at once (no window: prices, the promise and their PO are the draft's Confirm) and lands on it, with a notice there. A file
+  // of the request that did not go with it keeps the person here: the notice names it, with the way to the draft.
+  const startDraft = useCallback(async () => {
+    const now = viewRef.current
+    if (!now || busy) return
+    setBusy(true)
+    ownWrite.current = Date.now()
+    verbKey.current ??= newIdempotencyKey()
+    try {
+      const made = await orderInquiry(api, now.id, { version: now.version }, verbKey.current)
+      verbKey.current = null
+      const href = draftLandingHref(prefix, made, now.number)
+      if (made.files.notCarried.length === 0) {
+        told.current.onChanged?.()
+        router.push(href)
+        return
+      }
+      after(
+        made.inquiry,
+        {
+          key: 'done.draftStarted',
+          params: { number: made.inquiry.number },
+          tone: 'warning',
+          link: { href, label: { key: 'done.openDraft' } },
+          lines: [...(made.files.carried.length > 0 ? [{ key: 'done.filesCarried', params: { count: made.files.carried.length } }] : []), ...made.files.notCarried.map((file) => ({ key: 'done.fileNotCarried', params: { name: file.name, reason: file.reason } }))],
+        },
+        false,
+      )
+    } catch (error) {
+      verbKey.current = null
+      const problem = refused(error, now.number)
+      if (problem.stale) void load(true)
+    } finally {
+      setBusy(false)
+    }
+  }, [api, busy, prefix, router, after, refused, load])
+  // ---- end owr-s2-ov1c
+
   const onVerb = useCallback(
     (verb: RecordVerb) => {
       const now = viewRef.current
@@ -426,8 +465,8 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
       // ---- end B-TH-234
       else if (verb === 'lost') setDialog({ kind: 'lost', note: '', busy: false, notice: null })
       else if (verb === 'quote') setDialog({ kind: 'quote', customerRef: '', busy: false, notice: null })
-      // ---- B-TH-228: Make order (the request's lines, prices, date and PO), Make style draft (the scales of the request's company)
-      else if (verb === 'order') setDialog({ kind: 'order', draft: orderDraftOf(now, can), busy: false, notice: null })
+      // ---- B-TH-228: Make order (owr-s2-ov1c: the draft order at once), Make style draft (the scales of the request's company)
+      else if (verb === 'order') void startDraft()
       else if (verb === 'styleDraft') {
         setDialog({ kind: 'styleDraft', draft: styleDraftOf(now), scales: { status: 'loading' }, busy: false, notice: null })
         listScales(api, now.companyId)
@@ -449,7 +488,7 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
       else if (verb === 'reopen') void reopen() // owr-s2-ov1b
       else void runSimple(verb)
     },
-    [readPeople, runSimple, can, api, readCheck, startDecline, reopen],
+    [readPeople, runSimple, api, readCheck, startDecline, reopen, startDraft],
   )
 
   // A row's verb from the list, once the inquiry is read.
@@ -513,20 +552,6 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
       } else if (dialog.kind === 'lost') {
         const value = await loseInquiry(api, now.id, { version: now.version, note: dialog.note.trim() }, verbKey.current)
         after(value, { key: 'done.lost', params: { number: value.number }, tone: 'success' }, true)
-      } else if (dialog.kind === 'order') {
-        // ---- B-TH-228: the order's own state in words (never "confirmed" while it waits), the files carried and those that were not.
-        const made = await orderInquiry(api, now.id, orderBodyOf(now, dialog.draft, can), verbKey.current)
-        const carried = made.files.carried.length
-        after(
-          made.inquiry,
-          {
-            ...orderDonePhrase(made, made.inquiry.number),
-            tone: made.order.status === 'CONFIRMED' && made.files.notCarried.length === 0 ? 'success' : 'warning',
-            link: can.ordersView ? { href: `${prefix}/sales/orders/${encodeURIComponent(made.order.id)}`, label: { key: 'done.openOrder', params: { order: made.order.number } } } : null,
-            lines: [...(carried > 0 ? [{ key: 'done.filesCarried', params: { count: carried } }] : []), ...made.files.notCarried.map((file) => ({ key: 'done.fileNotCarried', params: { name: file.name, reason: file.reason } }))],
-          },
-          true,
-        )
       } else if (dialog.kind === 'styleDraft') {
         // ---- B-TH-228: the draft opens in a new tab from the receipt; the request stays open (and in the list).
         const made = await styleDraftInquiry(api, now.id, styleDraftBodyOf(now, dialog.draft), verbKey.current)
@@ -669,7 +694,6 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
       onReopen: (override) => void reopen(override), // owr-s2-ov1b
       onRef: (customerRef) => setDialog((open) => (open?.kind === 'quote' ? { ...open, customerRef } : open)),
       // B-TH-228
-      onOrderDraft: (patch) => setDialog((open) => (open?.kind === 'order' ? { ...open, draft: { ...open.draft, ...patch } } : open)),
       onStyleDraft: (patch) => setDialog((open) => (open?.kind === 'styleDraft' ? { ...open, draft: { ...open.draft, ...patch } } : open)),
       // B-TH-234
       onCustomer: (patch) => setDialog((open) => (open?.kind === 'customer' ? { ...open, ...(patch.choice !== undefined ? { choice: patch.choice, confirmed: false } : {}), ...(patch.confirmed !== undefined ? { confirmed: patch.confirmed } : {}) } : open)),

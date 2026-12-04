@@ -231,23 +231,13 @@ export type QuoteBody = z.output<typeof quoteBody>
 // ---- B-TH-025 (threads plan G3): Make order -----------------------------------------------------------------------------
 
 /**
- * "Make order": the order made straight from the request with the normal order checks (the customer on hold or blocked, its PO
- * number where its terms want one, the minimum quantities, the credit limit and an approval rule: CONFIRMED, or PENDING_APPROVAL
- * and said so). Every line of the request becomes a line of the order (a style, its colourway, pieces by size); its price is the
- * one typed here (by the line's seq, on the order's basis), else the customer's list price. The promise date defaults to the
- * wanted date while it is ahead; the PO to the request's.
+ * "Make order". owr-s2-ov1c (BLOCKS A3; od-: an order starts "with almost nothing"): the office's DRAFT order made from the request
+ * with what it has — its lines (a complete line of the customer's catalogue as a catalogue line, every other as a line in words),
+ * its words as the draft's message, its PO, wanted date and delivery address, its files. Prices, the promise and what a line still
+ * lacks are the draft's Confirm. The body names only the version read: the draft's customer, company and lines are the REQUEST's.
  */
 export const orderBody = input({
   version: version(),
-  /** A unit price typed for a line of the request (by its seq; on the order's basis); a line not named takes the list price. */
-  lines: z
-    .array(input({ seq: z.number().int().min(1), unitPrice: money.price(unitPrice()) }))
-    .max(INQUIRY_LIMITS.lines)
-    .optional(),
-  promiseDate: businessDate().nullish(),
-  customerRef: line(INQUIRY_LIMITS.customerRef).optional(),
-  /** Carry the request's files to the order (Use on…; default true): a copy each, shared as the original was. */
-  carryFiles: z.boolean().optional(),
 })
 export type OrderBody = z.output<typeof orderBody>
 
@@ -489,11 +479,13 @@ export const carriedFiles = output({
   notCarried: z.array(output({ sourceFileId: id(), name: z.string(), reason: z.string() })),
 })
 
-/** "Make order": the request ORDERED, its order as made (CONFIRMED, or PENDING_APPROVAL and why), said in words; the files carried. */
+/**
+ * "Make order" (owr-s2-ov1c, BLOCKS A3): the request (still open: it becomes ORDERED when its draft is confirmed into an order), the
+ * draft order made from it (`made` false: the request had its draft already, answered again — never a second one), the files carried.
+ */
 export const orderAnswer = output({
   inquiry: inquiryView,
-  order: output({ id: id(), number: z.string(), status: z.enum(['CONFIRMED', 'PENDING_APPROVAL']), waitsFor: z.enum(['CREDIT', 'APPROVAL']).nullable() }),
-  said: output({ it: z.string(), en: z.string() }),
+  draft: output({ id: id(), made: z.boolean() }),
   files: carriedFiles,
 })
 

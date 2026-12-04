@@ -62,6 +62,7 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import type { CommandTools } from '../../../core/command'
 // owb- po1.5 (order workflow): the customer's own columns go with the order at Confirm.
 import { carryOwnColumns } from '../own-columns/carry'
+import { requestOrderedInCommand } from '../inquiries/order' // owr-s2-ov1c (BLOCKS A3): the request a draft came from, ORDERED at Confirm
 
 /**
  * The office's side of portal order requests (B-W2b-190, SAL-074; design home.approvals, sales.orders "the request waits
@@ -741,6 +742,9 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
     lineMap = lineMapOf(plan.lines, await tx.quoteLine.findMany({ where: { quoteVersion: { quoteId: outcome.quoteId } }, select: { id: true, seq: true }, orderBy: { seq: 'asc' } }), left)
   }
   await tx.portalOrderRequest.update({ where: { id: current.id }, data: { status: 'ACCEPTED', decidedAt: now, decidedById: actorId, salesOrderId, quoteId, version: current.version + 1 }, select: { id: true } })
+  // owr-s2-ov1c (BLOCKS A3): a draft the office started from a request (Inquiry) — that request becomes ORDERED with this order, in this
+  // command (inquiries/order.ts requestOrderedInCommand; a request no longer open stays as it is and the Confirm goes on).
+  if (salesOrderId !== null) await requestOrderedInCommand(tools, current.id, { id: salesOrderId, number: made.number }, actorId)
   // B-CP-077: + the map (ids and places only: each request line and the lines made from it) and the mapped lines' typed prices.
   const typed = [...(body.lines ?? []), ...(body.map ?? []).flatMap((entry) => entry.into.flatMap((into) => (into.unitPrice === undefined ? [] : [{ lineId: entry.lineId, styleId: into.styleId, unitPrice: into.unitPrice }])))]
   tools.audit({

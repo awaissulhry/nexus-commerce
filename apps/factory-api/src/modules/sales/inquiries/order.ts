@@ -1,111 +1,127 @@
-import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { OrderBody } from '@nexus/factory-domain/sales/inquiries/contracts'
+import { draftHeaderOf, draftLineOf, type DraftLineOf } from '@nexus/factory-domain/sales/inquiries/draft-lines'
 import { SALES_INQUIRIES_MANAGE } from '@nexus/factory-domain/sales/inquiries/permissions'
-import { orderMadeWords, orderRefusal, sizesOf, type OrderableLine, type OrderWaitsFor } from '@nexus/factory-domain/sales/inquiries/rules'
+import { isOpen, orderRefusal, sizesOf, type InquiryStatus } from '@nexus/factory-domain/sales/inquiries/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { makeManualOrderInCommand, type ManualOrderBody } from '../orders/manual'
+import { DRAFT_FILE_RECORDS } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
+import { readCatalogue, type CustomerCatalogue } from '../portal-ordering/catalogue'
+import { startDraftFromRequestInCommand } from '../portal-ordering/from-request'
+import { checkNewLines, companyCurrencyOf, pricesFor, type HeaderBody } from '../portal-ordering/requests'
+import type { Reader } from '../portal-ordering/store'
 import { carryFiles, requestFiles, type CarriedFiles } from './carry'
 import { emitClosed, lockForChange, viewInCommand, writeInquiry } from './inquiries'
 import { databaseRefusal, dayOrNull, factsOf, LINE_COLUMNS, officeInquiry, readInquiryRow, refuse, type InquiryData, type LineData } from './store'
 
 /**
- * B-TH-025 (threads plan TH-2, G3, N8, L2-G06; design O-SAL-INQ-LIST.pane-actions-F02 "Make order"; wall W37): the order made
- * straight from a request.
+ * B-TH-025 (threads plan TH-2, G3; design O-SAL-INQ-LIST.pane-actions-F02 "Make order"; wall W37) — owr-s2-ov1c (BLOCKS A3; the order
+ * start's rule, od-: an order starts "with almost nothing"; design prototype core.js:548 — a request is an order that "came as text",
+ * its lines "As in the message"): "Make order" starts the office's DRAFT order with what the request has, never a confirmed order.
  *
  *   POST /sales/inquiries/:inquiryId/order   sales.inquiries.manage and orders.manage over the request's company and customer
  *
- * In ONE command: the request locked at the version read; every line ready (a style, its colourway, pieces by size — else
- * refused in words, line by line: "make the style draft first"); the order made by the office's own manual entry
- * (orders/manual `makeManualOrderInCommand`: the SALES_ORDER number, the customer on hold or blocked refused, its PO number
- * where its terms want one, the minimum quantities, the deposit, the payment schedule, the credit limit and an approval rule,
- * so it is CONFIRMED or PENDING_APPROVAL, `sales_order.created`); the request ORDERED naming it (`salesOrderId`, the database:
- * the order is of the request's own company AND customer) with `inquiry.closed` ORDERED. Then the request's files are carried
- * to the order (Use on…, ./carry.ts). The answer says the order's own state in words: made and confirmed, or made and waiting
- * for approval and why (never "confirmed" while it waits: the customer's notice says the same, B-TH-006).
+ * In ONE command: the request locked; open and of a customer (a closed request or a prospect's: refused in words, as before — no
+ * line, or a line not ready, no longer refuses: the draft keeps what it lacks for its Confirm); the request's draft when it has one
+ * already (answered again, never a second one: PortalOrderRequest.inquiryId is unique), else at the version read the draft made as the
+ * office's own (portal-ordering/from-request.ts): the request's first line as its subject, its words as its message, its PO, its wanted
+ * day while it is ahead and its delivery address while it is an active one of the customer's; each line a CATALOGUE line when its
+ * style, colourway and every size asked are of the customer's catalogue today, else a DESCRIBED line in the customer's words (a style
+ * the catalogue does not offer is said in words). The request stays open (the audit row on it names the draft): it becomes ORDERED
+ * when the draft is confirmed into an order (portal-ordering/office.ts acceptInCommand). Then the request's files are carried to the
+ * draft (Use on…, ./carry.ts; a file that cannot be is said, never stops it). Prices, the promise and what a line lacks are asked at
+ * the draft's Confirm.
  *
- * The brand wall (W37): the order's customer, company, contact and delivery address are the REQUEST's, never the body's (the
- * body names prices, a promise date and a PO only). The order made from brand A's request is brand A's.
+ * The brand wall (W37): the draft's customer, company and lines are the REQUEST's, never the body's (the body names its version only);
+ * the database holds the draft to the request's own company and customer.
  */
 
-/** The manual order's line problems name the request's lines by their seq ("Line 20: …"), not the order body's index. */
-function byRequestLine(issues: readonly Issue[], lines: readonly LineData[]): Issue[] {
-  return issues.map((issue) => {
-    const found = /^body\/lines\/(\d+)(\/.*)?$/.exec(issue.path)
-    const line = found ? lines[Number(found[1])] : undefined
-    return line ? { path: `inquiry/lines/${line.seq}${found![2] ?? ''}`, message: `Line ${line.seq}: ${issue.message}` } : issue
+/** What the customer's catalogue holds of each line today, and the draft line it becomes. */
+function draftLinesOf(lines: readonly LineData[], catalogue: CustomerCatalogue): DraftLineOf[] {
+  return lines.map((line) => {
+    const sizes = Object.entries(sizesOf(line.sizes)).map(([size, quantity]) => ({ size: size.trim(), quantity }))
+    const style = line.styleId ? catalogue.styles.get(line.styleId) : undefined
+    const code = line.styleId ? catalogue.codes.get(line.styleId) : undefined
+    const colourway = line.colourwayId ? catalogue.colourways.get(line.colourwayId) : undefined
+    const complete = line.styleId !== null && line.colourwayId !== null && sizes.length > 0 && checkNewLines([{ styleId: line.styleId, colourwayId: line.colourwayId, sizes, note: null }], catalogue).length === 0
+    return draftLineOf(
+      { seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, colourText: line.colourText, description: line.description, sizes: sizesOf(line.sizes), quantity: line.quantity, note: line.note },
+      {
+        complete,
+        style: style !== undefined,
+        colourway: style !== undefined && line.colourwayId !== null && style.colourways.some((entry) => entry.id === line.colourwayId && entry.available),
+        styleWords: code ? [code.code, code.name].filter((word) => word.trim() !== '').join(' ') : null,
+        colourWords: colourway?.name ?? null,
+      },
+    )
   })
 }
 
-const orderable = (lines: readonly LineData[]): OrderableLine[] => lines.map((line) => ({ seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, sizes: sizesOf(line.sizes) }))
-
-/** The manual order the request becomes: the request's customer, contact, delivery address and lines; the body's prices, date and PO. */
-function orderOf(row: InquiryData, lines: readonly LineData[], body: OrderBody, today: BusinessDate): ManualOrderBody {
-  const prices = new Map((body.lines ?? []).map((entry) => [entry.seq, entry.unitPrice as unknown as string]))
+/** The draft's header from the request: its words, its PO, its wanted day while it is ahead, its delivery address while it is usable. */
+async function headerOf(db: Reader, row: InquiryData, partyId: string, today: BusinessDate): Promise<HeaderBody> {
   const wanted = dayOrNull(row.wantedDate) as BusinessDate | null
-  const ahead = wanted !== null && wanted >= today ? wanted : null
-  return {
-    companyId: row.companyId,
-    partyId: row.partyId!,
-    ...(row.contactId ? { contactId: row.contactId } : {}),
-    ...(body.customerRef ? { customerRef: body.customerRef } : row.customerRef ? { customerRef: row.customerRef } : {}),
-    requestedDate: ahead,
-    promiseDate: body.promiseDate === undefined ? ahead : body.promiseDate,
-    ...(row.shipToAddressId ? { shipToAddressId: row.shipToAddressId } : {}),
-    lines: lines.map((line) => ({
-      styleId: line.styleId!,
-      colourwayId: line.colourwayId!,
-      sizes: Object.entries(sizesOf(line.sizes)).map(([size, quantity]) => ({ size, quantity })),
-      ...(prices.has(line.seq) ? { unitPrice: prices.get(line.seq)! } : {}),
-    })),
-  }
+  // The address the request asked, while it is still an active delivery address of the customer's; else the customer's default.
+  const address = row.shipToAddressId ? await db.partyAddress.findFirst({ where: { id: row.shipToAddressId, partyId, status: 'ACTIVE', kinds: { has: 'SHIP_TO' } }, select: { id: true } }) : null
+  const { subject, note, customerRef } = draftHeaderOf({ request: row.request, customerRef: row.customerRef })
+  return { subject, note, customerRef, ...(wanted !== null && wanted >= today ? { requestedDate: wanted } : {}), ...(address ? { shipToAddressId: address.id } : {}) }
 }
 
-/** Why the order made waits, read in the command that made it: its credit check held it, else an approval rule did. */
-async function waitsForOf(tools: CommandTools, orderId: string): Promise<OrderWaitsFor | null> {
-  const order = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } })
-  if (order.status !== 'PENDING_APPROVAL') return null
-  const held = await tools.tx.creditCheck.findFirst({ where: { recordType: 'SalesOrder', recordId: orderId, result: 'HOLD' }, select: { id: true } })
-  return held ? 'CREDIT' : 'APPROVAL'
-}
-
-/** POST /sales/inquiries/:inquiryId/order: "Make order". */
+/** POST /sales/inquiries/:inquiryId/order: "Make order" — the request's draft order. */
 export async function orderInquiry(caller: CommandCaller, inquiryId: string, body: OrderBody, idempotencyKey?: string) {
   const { context, inquiry } = await officeInquiry(caller, inquiryId, SALES_INQUIRIES_MANAGE)
-  const lines = await caller.withClient((db) => db.inquiryLine.findMany({ where: { inquiryId: inquiry.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } }))
-  // The request's own refusals are said inside the command (after its lock): a repeat of a call that made the order (the same
-  // Idempotency-Key) answers the stored order instead of "it is ordered".
+  // The request's own refusals are said inside the command (after its lock): a repeat of a call that made the draft (the same
+  // Idempotency-Key) answers the stored draft instead.
   if (inquiry.partyId !== null && !can(actorOf(context), ORDERS_MANAGE, { companyId: inquiry.companyId, partyId: inquiry.partyId })) throw new ForbiddenError('Making the order needs the right to make orders for this company and customer.')
-  const unknown = (body.lines ?? []).filter((entry) => !lines.some((line) => line.seq === entry.seq))
-  if (unknown.length > 0) throw new ValidationError(`The request has no line ${unknown.map((entry) => entry.seq).join(', ')}.`, unknown.map((entry) => ({ path: `body/lines/${entry.seq}`, message: `The request has no line ${entry.seq}.` })))
 
   const { result } = await command(caller, { name: 'sales.inquiries.order', idempotencyKey, input: { inquiryId, ...body } }, async (tools) => {
-    // Locked first, then the request's own refusal (an ordered request says so whatever version was read), then the version.
+    // Locked first, then the request's own refusal (a closed request says so whatever version was read), then its draft, then the version.
     await tools.tx.$queryRaw`SELECT id FROM "Inquiry" WHERE id = ${inquiry.id}::uuid FOR UPDATE`
-    const locked = await tools.tx.inquiryLine.findMany({ where: { inquiryId: inquiry.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
     const current = await readInquiryRow(tools.tx, inquiry.id)
-    if (current) refuse(orderRefusal(factsOf(current), orderable(locked)))
+    if (current) refuse(orderRefusal(factsOf(current)))
+    const existing = await tools.tx.portalOrderRequest.findFirst({ where: { inquiryId: inquiry.id }, select: { id: true } })
+    if (existing) return { inquiry: await viewInCommand(tools, inquiry.id), draft: { id: existing.id, made: false } }
     const row = await lockForChange(tools, context, inquiryId, body.version)
-    let made: { orderId: string; number: string }
-    try {
-      made = await makeManualOrderInCommand(tools, orderOf(row, locked, body, businessDate(tools.now)), null, 'ORDER')
-    } catch (error) {
-      if (!(error instanceof ValidationError)) throw error
-      const issues = byRequestLine(error.issues ?? [], locked)
-      throw new ValidationError(issues.length === 1 ? issues[0]!.message : `${row.number} cannot become an order like this.`, issues)
-    }
-    const waitsFor = await waitsForOf(tools, made.orderId)
-    const status: 'CONFIRMED' | 'PENDING_APPROVAL' = waitsFor === null ? 'CONFIRMED' : 'PENDING_APPROVAL'
-    await writeInquiry(tools, row, { status: 'ORDERED', salesOrderId: made.orderId, closedAt: tools.now, closedById: context.actorId })
-    tools.audit({ action: 'sales.inquiries.order', recordType: 'Inquiry', recordId: row.id, companyId: row.companyId, before: { status: row.status }, after: { status: 'ORDERED', salesOrderId: made.orderId, orderNumber: made.number, orderStatus: status } })
-    emitClosed(tools, row, 'ORDERED', null, null, made.orderId)
-    return { inquiry: await viewInCommand(tools, row.id), order: { id: made.orderId, number: made.number, status, waitsFor }, said: orderMadeWords(made.number, row.number, waitsFor) }
+    const partyId = row.partyId!
+    const today = businessDate(tools.now)
+    const locked = await tools.tx.inquiryLine.findMany({ where: { inquiryId: row.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
+    // The customer's catalogue today for the lines' styles (the tenant's scope as the person), read with the request locked.
+    const held = await readCatalogue(tools.tx, { companyId: row.companyId, partyId, day: today, styleIds: locked.flatMap((line) => (line.styleId ? [line.styleId] : [])) })
+    const lines = draftLinesOf(locked, held)
+    const catalogueLines = lines.flatMap((line) => (line.kind === 'CATALOGUE' ? [{ styleId: line.styleId, colourwayId: line.colourwayId }] : []))
+    const made = await startDraftFromRequestInCommand(
+      tools,
+      { companyId: row.companyId, partyId, userId: context.actorId, door: 'office', header: await headerOf(tools.tx, row, partyId, today), source: 'PICKER', currency: await companyCurrencyOf(tools.tx, row.companyId), inquiryId: row.id, audited: { fromInquiry: { id: row.id, number: row.number } } },
+      lines,
+      pricesFor(catalogueLines, held, true), // writer.ts W4: the office stamps the list price today on a catalogue line
+    )
+    tools.audit({ action: 'sales.inquiries.order', recordType: 'Inquiry', recordId: row.id, companyId: row.companyId, after: { draftId: made.id, catalogueLines: made.catalogue, describedLines: made.described } })
+    return { inquiry: await viewInCommand(tools, row.id), draft: { id: made.id, made: true } }
   }).catch(databaseRefusal)
 
-  // The request's files go with it (Use on…), as the person who made the order.
-  const files: CarriedFiles = body.carryFiles === false ? { carried: [], notCarried: [] } : await carryFiles(caller, await requestFiles(caller, inquiry), { recordType: 'SalesOrder', recordId: result.order.id }, idempotencyKey)
+  // The request's files go to the draft it made (Use on…), as the person who made it (a repeat of the same call copies none twice); a
+  // draft answered again keeps what it has.
+  const files: CarriedFiles = result.draft.made ? await carryFiles(caller, await requestFiles(caller, inquiry), { recordType: DRAFT_FILE_RECORDS.draft, recordId: result.draft.id }, idempotencyKey) : { carried: [], notCarried: [] }
   return { ...result, files }
+}
+
+/**
+ * owr-s2-ov1c (BLOCKS A3): the request (Inquiry) a draft order was started from becomes ORDERED with the order its Confirm made, in
+ * the Confirm's own command (portal-ordering/office.ts acceptInCommand: the office's Confirm of a draft, or its accept of the draft once
+ * sent), as Make order closed it before: ORDERED naming the order (the database: an order of the request's own company and customer),
+ * its audit row, `inquiry.closed` ORDERED. It follows the order made (the Confirm's orders.manage), not a decision of the request's own.
+ * A request no longer open (declined, lost, quoted or withdrawn meanwhile) stays as it is and the Confirm goes on: the order is the
+ * customer's, and the request's end was decided on its own.
+ */
+export async function requestOrderedInCommand(tools: CommandTools, draftId: string, order: { readonly id: string; readonly number: string }, actorId: string): Promise<void> {
+  const link = await tools.tx.portalOrderRequest.findUnique({ where: { id: draftId }, select: { inquiryId: true } })
+  if (!link?.inquiryId) return
+  await tools.tx.$queryRaw`SELECT id FROM "Inquiry" WHERE id = ${link.inquiryId}::uuid FOR UPDATE`
+  const row = await readInquiryRow(tools.tx, link.inquiryId)
+  if (!row || row.partyId === null || !isOpen(row.status as InquiryStatus)) return // no longer open: the Confirm goes on (above)
+  await writeInquiry(tools, row, { status: 'ORDERED', salesOrderId: order.id, closedAt: tools.now, closedById: actorId })
+  tools.audit({ action: 'sales.inquiries.order', recordType: 'Inquiry', recordId: row.id, companyId: row.companyId, before: { status: row.status }, after: { status: 'ORDERED', salesOrderId: order.id, orderNumber: order.number, draftId } })
+  emitClosed(tools, row, 'ORDERED', null, null, order.id)
 }

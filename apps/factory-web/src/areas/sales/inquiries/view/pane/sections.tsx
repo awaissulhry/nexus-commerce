@@ -28,8 +28,8 @@ import { AssignDialog, DeclineDialog, LostDialog, QuoteDialog } from '../Dialogs
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s2-ov1b
 import { CustomerDialog, TaskDialog } from './CustomerDialogs' // B-TH-234
 // B-TH-228: Make order, Make style draft.
-import { OrderDialog, StyleDraftDialog } from '../Dialogs'
-import { carriableFiles, orderHeld, styleDraftDialogHeld } from '../../model'
+import { StyleDraftDialog } from '../Dialogs'
+import { carriableFiles, styleDraftDialogHeld } from '../../model'
 import { LinesEditor, LinesRead } from '../LinesEditor'
 
 const INTL = { it: 'it-IT', en: 'en-GB' } as const
@@ -450,26 +450,7 @@ export function RecordDialogs({ model, view, actions }: { model: InquiryRecordMo
   // owr-s2-ov1b (BLOCKS A1): "Reopen…" — the server's warning in the ONE "Do it anyway…" window; its reason sends the reopen again.
   if (dialog.kind === 'reopen') return <DoItAnywayWindow open onClose={close} warnings={dialog.warnings} act={{ words: t('pane.action.reopenGo'), busy: dialog.busy, run: (override) => actions?.dialog?.onReopen?.(override) }} />
   if (dialog.kind === 'lost') return <LostDialog model={{ subject, note: dialog.note, busy: dialog.busy, notice: dialog.notice, offline }} actions={{ onNote: actions?.dialog?.onLostNote, onSubmit: actions?.dialog?.onSubmit, onClose: close }} />
-  // ---- B-TH-228
-  if (dialog.kind === 'order')
-    return (
-      <OrderDialog
-        model={{
-          subject,
-          customer: view.party ? `${view.party.code} · ${view.party.name}` : fromLine(view, t),
-          contact: view.contact?.name ?? null,
-          lines: view.lines,
-          draft: dialog.draft,
-          prices: model.can.price,
-          currency: view.currency,
-          files: carriableFiles(view),
-          held: orderHeld(view, dialog.draft, model.can, offline),
-          busy: dialog.busy,
-          notice: dialog.notice,
-        }}
-        actions={{ onDraft: actions?.dialog?.onOrderDraft, onSubmit: actions?.dialog?.onSubmit, onClose: close }}
-      />
-    )
+  // ---- B-TH-228 (owr-s2-ov1c, BLOCKS A3: Make order opens no window — it lands on the draft order)
   if (dialog.kind === 'styleDraft')
     return (
       <StyleDraftDialog
