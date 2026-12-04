@@ -50,6 +50,8 @@ export interface PricesContext {
   readonly onDeleteDraft?: (order: PriceOrder) => void
   /** owr-s4-f7 (PORTAL H11): Send…, Withdraw and Ask to cancel act IN PLACE (the page's own); absent: each is its page's link. */
   readonly onRowAct?: (order: PriceOrder, act: InPlaceAct) => void
+  /** owr-s4-f2b (PRODUCTS row 16; prototype sheet.js:128 "Open the mockup"): the line's picture opens its mockup file; absent: a picture. */
+  readonly onOpenMockup?: (mockup: { readonly fileId: string; readonly name: string }, returnTo: HTMLElement | null) => void
 }
 
 type CellParams = ICellRendererParams<GridRow, unknown, PricesContext>
@@ -205,7 +207,13 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
   return (
     <span className="fw-prs-id fw-prs-id-line">
       <span className="fw-prs-badge is-line">C</span>
-      <Thumbnail src={line.picture?.url ?? null} alt={t('id.picture', { seq: no })} hoverPreview={false} />
+      {line.mockup && ctx.onOpenMockup ? (
+        <button type="button" className="fw-prs-mockup" aria-label={t('id.openMockup', { seq: no })} title={t('id.openMockup', { seq: no })} onClick={(event) => ctx.onOpenMockup?.(line.mockup!, event.currentTarget)}>
+          <Thumbnail src={line.picture?.url ?? null} alt="" hoverPreview={false} />
+        </button>
+      ) : (
+        <Thumbnail src={line.picture?.url ?? null} alt={t('id.picture', { seq: no })} hoverPreview={false} />
+      )}
       {muted(t('id.piece', { seq: no, count: order.lines.length }))}
     </span>
   )

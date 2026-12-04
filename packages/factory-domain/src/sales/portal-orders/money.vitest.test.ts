@@ -14,6 +14,18 @@ describe('the payment plan’s steps', () => {
     expect(stepStateOf({ amount: 700, paid: 0, due: null, settled: false, dueWithoutDay: false }, today)).toBe('LATER')
     expect(stepStateOf({ amount: 300, paid: 0, due: null, settled: false, dueWithoutDay: true }, today)).toBe('DUE')
   })
+
+  // owr-s1-money (P rec.js:626 `asked`): a step paid on the invoice, its invoice issued — due from the invoice on, late after its own day.
+  it('an asked step (its invoice issued): DUE before its day and on it, LATE after; paid and part paid as any step', () => {
+    const today = '2026-11-30'
+    expect(stepStateOf({ amount: 700, paid: 0, due: '2026-12-30', settled: false, dueWithoutDay: false, asked: true }, today)).toBe('DUE')
+    expect(stepStateOf({ amount: 700, paid: 0, due: today, settled: false, dueWithoutDay: false, asked: true }, today)).toBe('DUE')
+    expect(stepStateOf({ amount: 700, paid: 0, due: '2026-11-29', settled: false, dueWithoutDay: false, asked: true }, today)).toBe('LATE')
+    expect(stepStateOf({ amount: 700, paid: 200, due: '2026-12-30', settled: false, dueWithoutDay: false, asked: true }, today)).toBe('PART_PAID')
+    expect(stepStateOf({ amount: 700, paid: 700, due: '2026-12-30', settled: false, dueWithoutDay: false, asked: true }, today)).toBe('PAID')
+    // Not asked (no invoice yet): later, as before.
+    expect(stepStateOf({ amount: 700, paid: 0, due: '2026-12-30', settled: false, dueWithoutDay: false }, today)).toBe('LATER')
+  })
 })
 
 describe('"I paid: tell the factory…"', () => {

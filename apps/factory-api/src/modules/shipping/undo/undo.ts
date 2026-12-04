@@ -8,7 +8,9 @@ import { SHIPPING_DELIVERY_UNDO, SHIPPING_SHIP_UNDO } from '@nexus/factory-domai
 import { collectedProblems } from '@nexus/factory-domain/shipping/shipments/void'
 import { deliveryUndoCheck, deliveryUndoStops, shipUndoCheck, shipUndoStops, undoLineOf } from '@nexus/factory-domain/shipping/undo'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
-import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { serverClock } from '../../../core/time'
+import { mayOn, officeContextOf } from '../access'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { ensureThread, writeMessage } from '../../../platform/threads/threads'
 import { postMoves } from '../../inventory/ledger/post-moves'
@@ -57,14 +59,17 @@ async function noteOnOrders(tools: CommandTools, shipment: Pick<ShipmentHeader, 
 }
 
 /** What "Undo shipped" reads of the shipment, in the command. */
-async function shipUndoFacts(tools: CommandTools, shipment: ShipmentHeader) {
-  const row = await tools.tx.shipment.findUniqueOrThrow({
+const shipUndoFacts = (tools: CommandTools, shipment: ShipmentHeader) => shipUndoFactsOf(tools.tx, tenantOf(tools.context), shipment, tools.now)
+
+/** What "Undo shipped" reads of the shipment: the act's own facts, and (owr-b-69) the door's before the press (undoRead). */
+async function shipUndoFactsOf(tx: CommandTx, tenantId: string, shipment: ShipmentHeader, now: Date) {
+  const row = await tx.shipment.findUniqueOrThrow({
     where: { id: shipment.id },
     select: { origin: true, manifestId: true, freightBasis: true, freightCharge: true, transportEvidence: true, manifest: { select: { closedAt: true } } },
   })
-  const [invoiced] = await tools.tx.$queryRaw<{ invoiced: boolean }[]>`SELECT "factory_shipment_invoiced"(${tenantOf(tools.context)}::uuid, ${shipment.id}::uuid) AS invoiced`
-  const parcels = await tools.tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true }, orderBy: { seq: 'asc' } })
-  const latest = statusMap(latestStatuses(await readTracking(tools.tx, shipment.id)))
+  const [invoiced] = await tx.$queryRaw<{ invoiced: boolean }[]>`SELECT "factory_shipment_invoiced"(${tenantId}::uuid, ${shipment.id}::uuid) AS invoiced`
+  const parcels = await tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true }, orderBy: { seq: 'asc' } })
+  const latest = statusMap(latestStatuses(await readTracking(tx, shipment.id)))
   const scanned = parcels.filter((parcel) => collectedProblems({ seq: parcel.seq, latest: latest.get(parcel.id) ?? null }).length > 0).map((parcel) => parcel.seq)
   return {
     row,
@@ -73,12 +78,39 @@ async function shipUndoFacts(tools: CommandTools, shipment: ShipmentHeader) {
       status: shipment.status,
       origin: row.origin,
       shippedOn: shipment.shippedAt ? businessDate(shipment.shippedAt) : null,
-      today: businessDate(tools.now),
+      today: businessDate(now),
       invoiced: invoiced?.invoiced === true,
       scanned,
       handedOver: row.manifest?.closedAt != null,
     },
   }
+}
+
+/** One door's answer: offered (the right and a status it undoes) and, when offered, the first stop in words (null: it may go). */
+export interface UndoDoor {
+  readonly offered: boolean
+  readonly held: string | null
+}
+
+/**
+ * owr-b-69 (BLOCKS D44, D47; the lead 12-04): what the office's undo doors may do NOW — the act's own facts and stops (shipUndoStops,
+ * deliveryUndoStops), so the door and the act never disagree. Read with shipping.view; a door is offered only to who holds its right.
+ */
+export async function undoRead(caller: CommandCaller, shipmentId: string): Promise<{ shipped: UndoDoor; delivered: UndoDoor }> {
+  const context = officeContextOf(caller)
+  const shipment = await officeShipment(caller, shipmentId)
+  const place = { companyId: shipment.companyId, siteId: shipment.siteId, partyId: shipment.partyId }
+  const mayShip = shipment.status === 'SHIPPED' && mayOn(context, SHIPPING_SHIP_UNDO, place)
+  const mayDeliver = (shipment.status === 'DELIVERED' || shipment.status === 'RETURNED') && mayOn(context, SHIPPING_DELIVERY_UNDO, place)
+  return caller.withClient(async (client) => {
+    const shipped: UndoDoor = mayShip ? { offered: true, held: shipUndoStops((await shipUndoFactsOf(client, tenantOf(context), shipment, serverClock.now())).facts)[0] ?? null } : { offered: false, held: null }
+    let delivered: UndoDoor = { offered: false, held: null }
+    if (mayDeliver) {
+      const row = await client.shipment.findUniqueOrThrow({ where: { id: shipment.id }, select: { carrierReturnReceivedAt: true } })
+      delivered = { offered: true, held: deliveryUndoStops({ number: shipment.number, status: shipment.status, returnReceived: row.carrierReturnReceivedAt !== null })[0] ?? null }
+    }
+    return { shipped, delivered }
+  })
 }
 
 /** shipping.ship.undo: "Undo shipped…" (see the file's comment). */

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { OVERRIDE_REASON } from '../../core/overrides' // owr-s4-ov7b
 import { businessDate, id, input, instant, output, overrideField } from '../../core/contracts'
 import { SAMPLE_DECISION_VIAS, SAMPLE_DECISIONS, SAMPLE_KINDS, SAMPLE_LIMITS, SAMPLE_STAGES, SAMPLE_TEST_RESULTS } from '../samples/rules'
 import { DECISION_LIMITS, DECISION_REFUSALS, SWATCH_KINDS } from './rules'
@@ -39,6 +40,13 @@ export const swatchDecisionBody = input({
   override: overrideField().optional(),
 })
 export type SwatchDecisionBody = z.output<typeof swatchDecisionBody>
+
+/** owr-s4-ov7b (BLOCKS A53): "Change decision…" — an office decision goes back for a new one, with a reason (the kit's length). */
+export const changeDecisionBody = input({
+  version: version(),
+  reason: z.string().trim().min(OVERRIDE_REASON.min).max(OVERRIDE_REASON.max),
+})
+export type ChangeDecisionBody = z.output<typeof changeDecisionBody>
 
 /** "Make round N" after a rejection: the same style, kind, brand and cells; what differs. */
 export const nextRoundBody = input({

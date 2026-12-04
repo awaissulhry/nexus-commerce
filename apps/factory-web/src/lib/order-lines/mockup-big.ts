@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
-import type { ApiClient } from '../../../lib/api/client'
-import { viewerShow, type ViewerFile } from '../../../lib/record-thread/popups/model'
-import { downloadLink } from '../../../record-panels/api'
-import { FILE_KINDS, type FileKind, type QuarantineReason, QUARANTINE_REASONS } from '../../../record-panels/model'
-import { readFromStore } from '../../../record-panels/store'
-import { saveBytes } from './hooks'
+import type { ApiClient } from '../api/client'
+import { viewerShow, type ViewerFile } from '../record-thread/popups/model'
+import { downloadLink } from '../../record-panels/api'
+import { FILE_KINDS, type FileKind, type QuarantineReason, QUARANTINE_REASONS } from '../../record-panels/model'
+import { readFromStore } from '../../record-panels/store'
+import { saveBytes } from './save-bytes'
 
 /**
+ * owr-s4-f2b: moved here word for word from portal/customer/orders/ (S2's yes) — the office's prices page opens a line's mockup too.
  * owr-s2-19 step 2 ("Open big"; prototype ui.js:231 mockViewer `mk-stage` "Open big" → the mockup window, rec.js:370 the line's picture
  * "Open the mockup of line N") — the portal order page opens a line's design file big in the ONE file viewer (S1's
  * lib/record-thread FileViewer: called, never copied). The file is the line's own `mockup.fileId` (owr-s2-9c #2353: the order's newest

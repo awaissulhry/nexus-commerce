@@ -14,6 +14,8 @@ import { NS, isPriceTab, refusalWhyOf, type PriceTab, type PricesAct, type Price
 import { usePricesRead } from '../../../lib/prices-sheet/use-prices-read'
 import { PricesNote } from '../../../lib/prices-sheet/view/PricesNote'
 import { PricesSheet } from '../../../lib/prices-sheet/view/PricesSheet'
+import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b
+import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
 import { officeDoorOf } from '../agreed-prices/model'
 import { FinancePageHead } from '../agreed-prices/FinancePageHead'
 import { readOfficePrices, runOfficePricesAct } from './api'
@@ -102,6 +104,9 @@ function Open({ mayPrice }: { mayPrice: boolean }) {
   const prefix = companyPrefix(session.company?.code ?? '')
   const hrefOf = useCallback((order: Parameters<typeof officeOrderHref>[1], act?: Parameters<typeof officeOrderHref>[2]) => officeOrderHref(prefix, order, act), [prefix])
   const acts = useMemo(() => officeActsOf(session.permissions), [session.permissions])
+  // owr-s4-f2b (PRODUCTS row 16; prototype sheet.js:128 "Open the mockup"): a line's picture opens its mockup in the ONE file viewer
+  // (lib/order-lines/mockup-big: the line's own `mockup.fileId`, through the files' own routes and walls).
+  const mockupBig = useMockupBig(api)
 
   return (
     <div className="fw-prs-page">
@@ -124,7 +129,11 @@ function Open({ mayPrice }: { mayPrice: boolean }) {
         note={<PricesNote door="office" agreedHref={`${prefix}${AGREED_PATH}`} year={new Date().getFullYear()} />}
         hrefOf={hrefOf}
         onAct={onAct}
+        onOpenMockup={mockupBig.open}
       />
+      {mockupBig.model ? (
+        <FileViewer files={mockupBig.model.files} index={0} onIndex={() => undefined} onClose={mockupBig.onClose} returnFocusTo={mockupBig.model.returnTo} onDownload={mockupBig.onDownload} onRetry={mockupBig.onRetry} />
+      ) : null}
     </div>
   )
 }

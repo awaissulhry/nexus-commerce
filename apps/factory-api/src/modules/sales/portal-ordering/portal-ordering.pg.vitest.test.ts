@@ -145,11 +145,17 @@ afterAll(async () => {
 })
 
 describe('the catalogue (SAL-071)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('offers the customer its own label priced by its list chain, never a draft style, with prices only for the buyer', async () => {
+  it('offers the customer its own label priced by its list chain, a draft or unpriced own design only as "The factory works on it", with prices only for the buyer', async () => {
     const first = await ok(browsers.buyer, 'GET', '/portal/catalogue')
     // SEED-JKT-01 is still a DRAFT style: not sold. SEED-JKT-02 (P1's own label) is priced by the base list P1's list falls back to.
-    expect(first.styles.map((style: Json) => style.code)).toEqual(['SEED-JKT-02'])
+    // owr-s4-f8pins (pin moved by #2637 owr-s4-f8, PRODUCTS row 3 / PORTAL L32; prototype prod.js:43, :64, :147-151): P1's OWN designs
+    // the catalogue does not offer follow the offered ones in "Your designs" — the draft SEED-JKT-01 and SEED-JKT-03 (priced by no
+    // list) — with worksOnIt: no colour, no size, no price. Only SEED-JKT-02 is offered.
+    expect(first.styles.map((style: Json) => style.code)).toEqual(['SEED-JKT-02', 'SEED-JKT-01', 'SEED-JKT-03'])
+    expect(first.styles.filter((style: Json) => !style.worksOnIt).map((style: Json) => style.code)).toEqual(['SEED-JKT-02'])
+    for (const code of ['SEED-JKT-01', 'SEED-JKT-03']) expect(first.styles.find((style: Json) => style.code === code)).toMatchObject({ ownLabel: true, worksOnIt: true, colours: [], sizes: [], agreed: null })
     expect(first.styles[0]).toMatchObject({ ownLabel: true, range: '50–54' })
+    expect(first.styles[0].worksOnIt ?? false).toBe(false)
     // owr-s2-fl7 (pin moved; the Owner's 4A): the card sends no list price "from" any more — the key is ABSENT (its price grain is the
     // customer's own agreed prices, `agreed`). The list chain still prices the style's page: its lowest colour at the base list's 410.
     expect(first.styles[0]).not.toHaveProperty('priceFrom')
@@ -164,9 +170,12 @@ describe('the catalogue (SAL-071)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const list = await ok(browsers.buyer, 'GET', '/portal/catalogue')
     const codes = list.styles.map((style: Json) => style.code)
     expect(codes).toContain('SEED-JKT-01')
-    expect(codes).not.toContain('SEED-JKT-03')
+    // owr-s4-f8pins (pin moved by #2637): SEED-JKT-03, priced by no list, is still not offered — only "The factory works on it".
+    expect(list.styles.filter((style: Json) => !style.worksOnIt).map((style: Json) => style.code)).not.toContain('SEED-JKT-03')
+    expect(list.styles.find((style: Json) => style.code === 'SEED-JKT-03')).toMatchObject({ worksOnIt: true, colours: [] })
     const own = list.styles.find((style: Json) => style.code === 'SEED-JKT-01')
     expect(own).toMatchObject({ ownLabel: true })
+    expect(own.worksOnIt ?? false).toBe(false) // offered now: its Order button comes back
     expect(own).not.toHaveProperty('priceFrom') // owr-s2-fl7: absent (moved pin)
     expect(own).toHaveProperty('agreed') // the buyer's card keeps its price grain (null: nothing agreed)
     expect(own.colours.map((colour: Json) => colour.code)).toEqual(expect.arrayContaining(['BLK', 'RED']))
@@ -177,7 +186,9 @@ describe('the catalogue (SAL-071)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     // B-W2b-278 (FU4:04): the style's page says its PPE category in words looked up by the style's own code, never the code.
     expect(detail.style.ppe.words).toEqual(PPE_WORDS[detail.style.ppe.category as keyof typeof PPE_WORDS])
     expect(detail.style.ppe.words.en).not.toBe(detail.style.ppe.category)
-    expect((await call(browsers.buyer, 'GET', `/portal/catalogue/${jkt03}`)).status).toBe(404)
+    // owr-s4-f8pins (pin moved by #2637; it was 404): P1's own design not offered opens — "The factory works on it", no colourway, no price.
+    const jkt03Page = await ok(browsers.buyer, 'GET', `/portal/catalogue/${jkt03}`)
+    expect(jkt03Page.style).toMatchObject({ code: 'SEED-JKT-03', worksOnIt: true, colourways: [], revision: null })
     // The viewer: the same styles, no price field at all.
     const seen = await ok(browsers.viewer, 'GET', '/portal/catalogue')
     expect(seen.seesPrices).toBe(false)
@@ -185,10 +196,14 @@ describe('the catalogue (SAL-071)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const seenCard = seen.styles.find((style: Json) => style.code === 'SEED-JKT-01')
     expect(seenCard).not.toHaveProperty('agreed')
     expect(seenCard).not.toHaveProperty('priceFrom')
-    // Another customer never sees P1's own label (the base list prices it, the brand is P1).
+    // owr-s4-f8pins: the own design's card neither (its `agreed` is money too).
+    expect(seen.styles.find((style: Json) => style.code === 'SEED-JKT-03')).not.toHaveProperty('agreed')
+    // Another customer never sees P1's own label (the base list prices it, the brand is P1) — WALL: nor P1's own design not offered.
     const other = await ok(browsers.other, 'GET', '/portal/catalogue')
     expect(other.styles.map((style: Json) => style.code)).not.toContain('SEED-JKT-01')
+    expect(other.styles.map((style: Json) => style.code)).not.toContain('SEED-JKT-03')
     expect((await call(browsers.other, 'GET', `/portal/catalogue/${jkt01}`)).status).toBe(404)
+    expect((await call(browsers.other, 'GET', `/portal/catalogue/${jkt03}`)).status).toBe(404)
   })
 
   // B-W2b-227 (PRD-019, PRD-010): the style's names per language on the card and in the search; another customer finds the
