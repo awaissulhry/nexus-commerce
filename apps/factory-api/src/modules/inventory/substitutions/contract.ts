@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output, quantity } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import { SUBSTITUTE_KINDS, SUBSTITUTION_LIMITS, SUBSTITUTION_STATUSES } from '@nexus/factory-domain/inventory/substitutions/rules'
 import { ALTERNATE_USES } from '@nexus/factory-domain/product/bom-lines/rules'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
@@ -135,6 +135,12 @@ export const askBody = input({
   reasonCode: reasonCode().optional(),
   reason: words(SUBSTITUTION_LIMITS.reason),
   note: words(SUBSTITUTION_LIMITS.note).optional(),
+  /**
+   * owr-ov-f (BLOCKS F27; the office, inventory.substitution.override): another material that is no alternate of the line
+   * (NOT_ON_THE_LINE), or the line's untracked material in another colour (OTHER_COLOUR), used anyway with a reason: approved
+   * at once.
+   */
+  override: overrideField().optional(),
 })
 
 export const askContract = defineContract({

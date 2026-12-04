@@ -44,6 +44,8 @@ import { cellId, priceCellId, serverFiguresOf } from './lines-table'
 import { leavingHrefOf } from './leave-guard' // F-OL-07
 import type { LinesTabActions, LinesTabModel, MovedState, ReviewState } from './lines-tab-model'
 import type { RecordActsBase } from './record-model'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-b2 (B45)
+import { overrideWarningsOf } from '../../../../lib/window-shell/override'
 
 /**
  * F-OL-03 (Order LINES lane, plan v2 §1; 10-design-tab §11, §12, §15; 18-lead-settles F10, F22, F25, F31) — the Lines tab's container:
@@ -260,12 +262,13 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
   }
 
   // ---- the save ----
-  const save = (reason: string | undefined, question: string) => {
+  const save = (reason: string | undefined, question: string, override?: OverrideInput) => {
     const open = reviewRef.current
     const draft = historyRef.current.draft
     if (!open?.preview || open.phase !== 'ready') return
     const frozen = open.preview.ok ? [] : frozenProblemsOf(open.preview.problems)
-    const priced = frozen.length > 0 && frozenOffer(frozen, freeze) === 'priced'
+    // owr-ov-b2 (BLOCKS B45): locked for good and passable — the plain change, "Change anyway" with the kit's reason (never priced).
+    const priced = frozen.length > 0 && open.preview.frozenPassable !== true && frozenOffer(frozen, freeze) === 'priced'
     const ask = priced ? true : (open.ask ?? askDefaultOf(open.preview, can.price))
     const idempotency = newIdempotencyKey()
     void write(
@@ -278,7 +281,7 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
         try {
           const done = priced
             ? await applyPricedChange(api, orderId, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? open.fee : '' }, { lines }, can.price), version: value.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true }, idempotency)
-            : await applyAmendment(api, orderId, { version: value.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask }, idempotency)
+            : await applyAmendment(api, orderId, { version: value.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask, ...(override ? { override } : {}) }, idempotency)
           // The draft empties BEFORE the answered order lands, so the order is never "rebased" on my own save.
           setHistory(EMPTY_HISTORY)
           setClashes([])
@@ -294,6 +297,12 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
           // the tick is on): no second message in the order's conversation; the window has no conversation tick.
           return done.order
         } catch (error) {
+          // owr-ov-b2 (BLOCKS B45): refused only by a freeze rule's lock for good — "Change anyway" asks why (the kit's window).
+          const warnings = overrideWarningsOf(error)
+          if (warnings) {
+            setReview((known) => (known ? { ...known, anyway: { warnings, reason, question } } : known))
+            return null
+          }
           const words = writeProblem(error)
           if (words.key === 'problem.write.moved') {
             // Someone saved meanwhile: the order is read again (the draft rebased), the window says so and asks its preview again.
@@ -391,6 +400,12 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
     onReviewOutcome: (outcome) => setReview((known) => (known ? { ...known, extraOutcome: outcome } : known)),
     onReviewFee: (text) => setReview((known) => (known ? { ...known, fee: text } : known)),
     onSave: ({ reason, question }) => save(reason, question),
+    // owr-ov-b2 (BLOCKS B45)
+    onSaveAnyway: (override) => {
+      const asked = reviewRef.current?.anyway
+      if (asked) save(asked.reason, asked.question, override)
+    },
+    onAnywayClose: () => setReview((known) => (known ? { ...known, anyway: null } : known)),
     onAskAgain: () => {
       const value = order0()
       if (value && askFailed !== null) void askCustomer(askFailed.amendmentId, askFailed.question, value).then((reach) => reach && reach !== 'waits' && setNotice({ tone: 'success', words: savedNotice(NOTHING_FOLLOWED, reach.reach, value.party?.legalName ?? '') }))

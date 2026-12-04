@@ -75,5 +75,16 @@
   "notOnTablet": {
     "title": "Not on this tablet",
     "body": "The tablet has no copy of it and there is no network. Do it when the network is back, or ask your team leader."
+  },
+  "override": {
+    "title": "Do it anyway?",
+    "lead": "This usually stops here:",
+    "reason": "Why",
+    "reasonHint": "It stays in the history, with your name.",
+    "reasonFirst": "Write a reason first (3 characters or more).",
+    "cancel": "Cancel",
+    "busy": "Working on it…",
+    "pickFirst": "Pick a reason first.",
+    "words": "Say why (a few words)"
   }
 }

@@ -285,7 +285,8 @@ export type OverrideReasonCode = (typeof OVERRIDE_REASON_CODES)[number]
 
 export interface OverrideReason {
   readonly code: OverrideReasonCode
-  readonly label: { readonly it: string; readonly en: string }
+  /** owr-b-64: `ur` — the floor's Urdu (the office reads English and Italian). */
+  readonly label: { readonly it: string; readonly en: string; readonly ur: string }
   /** The team leader writes why (a few words) with this tile. */
   readonly needsNote: boolean
 }
@@ -295,12 +296,16 @@ export interface OverrideReason {
  * list: the reason lists (reasons.prisma ReasonList) have no OVERRIDE list yet (a schema need, named in the step notes).
  */
 export const OVERRIDE_REASONS: readonly OverrideReason[] = Object.freeze([
-  { code: 'COUNTED_AGAIN', label: { it: 'Ricontati: i pezzi ci sono', en: 'Counted again: the pieces are here' }, needsNote: false },
-  { code: 'EARLIER_LATE', label: { it: "L'operazione prima si registra dopo", en: 'The earlier operation is recorded later' }, needsNote: false },
-  { code: 'COVERING_LINE', label: { it: "Aiuto un'altra linea", en: 'Helping another line' }, needsNote: false },
-  { code: 'BACK_FROM_REWORK', label: { it: 'Pezzi tornati dalla ripresa', en: 'Pieces back from rework' }, needsNote: false },
-  { code: 'OTHER', label: { it: 'Altro (scrivi perché)', en: 'Other (say why)' }, needsNote: true },
+  { code: 'COUNTED_AGAIN', label: { it: 'Ricontati: i pezzi ci sono', en: 'Counted again: the pieces are here', ur: 'دوبارہ گنے: ٹکڑے یہاں ہیں' }, needsNote: false },
+  { code: 'EARLIER_LATE', label: { it: "L'operazione prima si registra dopo", en: 'The earlier operation is recorded later', ur: 'پچھلا کام بعد میں درج ہوگا' }, needsNote: false },
+  { code: 'COVERING_LINE', label: { it: "Aiuto un'altra linea", en: 'Helping another line', ur: 'دوسری لائن کی مدد' }, needsNote: false },
+  { code: 'BACK_FROM_REWORK', label: { it: 'Pezzi tornati dalla ripresa', en: 'Pieces back from rework', ur: 'ٹکڑے دوبارہ کام سے واپس آئے' }, needsNote: false },
+  { code: 'OTHER', label: { it: 'Altro (scrivi perché)', en: 'Other (say why)', ur: 'کچھ اور (وجہ لکھیں)' }, needsNote: true },
 ])
+/** owr-b-64: a tile's words in the person's language (it, ur; else English). */
+export const overrideReasonLabel = (reason: { readonly label: { readonly it: string; readonly en: string; readonly ur?: string } }, locale: string): string =>
+  locale === 'it' ? reason.label.it : locale === 'ur' ? (reason.label.ur ?? reason.label.en) : reason.label.en
+
 /** The words of an override's reason for the record: the tile's English words, and the note when there is one. */
 export function overrideReasonText(code: OverrideReasonCode, note: string | null): string {
   const tile = OVERRIDE_REASONS.find((reason) => reason.code === code)!

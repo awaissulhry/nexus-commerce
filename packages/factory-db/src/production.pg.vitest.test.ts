@@ -830,4 +830,110 @@ describe('a stock move to a work order names one of its site, in the state it ne
     await expect(issued).rejects.toThrow(/is CANCELLED; stock is issued only to a RELEASED or IN_PROGRESS work order/)
     expect(await count(`SELECT count(*) AS n FROM "StockMove" WHERE "workOrderId" = $1`, [workOrderId])).toBe(0)
   })
+
+  // owr-ov-f (the override kit): the business stops of an issue and a cut pass with a reason; the hard ones never.
+  const REASON = 'The line needs it today (made-up).'
+  const EVERY = ['LATE_ISSUE', 'QUALITY_HOLD', 'LOT_QUARANTINE', 'LOT_BLOCKED', 'LOT_REJECTED']
+  /** One row in one transaction of `scope`; with codes, after the kit's factory_override_allow(codes, a reason). */
+  const overridden = (scope: FactoryScope, codes: readonly string[], table: string, row: Record<string, unknown>) =>
+    as(scope, (client) =>
+      client.$transaction(async (tx) => {
+        if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], $1) AS ok`, REASON)
+        return tx.$executeRawUnsafe(...insertSql(table, row))
+      }),
+    )
+
+  it('owr-ov-f F26: a late issue to a COMPLETED work order with its reason (LATE_ISSUE); never to a CLOSED, CANCELLED or DRAFT one', async () => {
+    const completed = await released()
+    expect(await moveTo(completed, 'IN_PROGRESS')).toBe(1)
+    expect(await moveTo(completed, 'COMPLETED')).toBe(1)
+    await expect(overridden(office(), [], 'StockMove', liningMove('ISSUE', completed))).rejects.toThrow(/is COMPLETED; stock is issued only to a RELEASED or IN_PROGRESS work order/)
+    await expect(overridden(office(), ['QUALITY_HOLD'], 'StockMove', liningMove('ISSUE', completed))).rejects.toThrow(/is COMPLETED; stock is issued only/)
+    expect(await overridden(office(), ['LATE_ISSUE'], 'StockMove', liningMove('ISSUE', completed))).toBe(1)
+    // CLOSED takes no cost entry any more (money), CANCELLED and DRAFT nothing: never, whatever the codes.
+    const closed = await released()
+    expect(await moveTo(closed, 'IN_PROGRESS')).toBe(1)
+    expect(await moveTo(closed, 'COMPLETED')).toBe(1)
+    expect(await moveTo(closed, 'CLOSED')).toBe(1)
+    await expect(overridden(office(), EVERY, 'StockMove', liningMove('ISSUE', closed))).rejects.toThrow(/is CLOSED; stock is issued only/)
+    const cancelled = await released()
+    expect(await moveTo(cancelled, 'CANCELLED')).toBe(1)
+    await expect(overridden(office(), EVERY, 'StockMove', liningMove('ISSUE', cancelled))).rejects.toThrow(/is CANCELLED; stock is issued only/)
+    await expect(overridden(office(), EVERY, 'StockMove', liningMove('ISSUE', seeded.draftWorkOrderId))).rejects.toThrow(/is DRAFT; nothing is issued to it/)
+  })
+
+  it('owr-ov-f F22, F40, F23: a hide of a blocked lot is cut with its reason; under a quality hold with its reason, never a production hold; never a lot without its Cr VI PASS', async () => {
+    const hide2 = seeded.inventory.hideIds[1]
+    const lot = seeded.inventory.leatherLotId
+    // Hide 2 is at WO-0001 with 21.8 ft² still to cut (the race test above issued it whole and cut 30 ft² of it).
+    const cut = () => cutRow(hide2, '1.0000')
+
+    // F22, F40: a plain block (its Cr VI PASS kept) is cut under concession with LOT_BLOCKED; the words cite no law.
+    expect(await run(office(), `UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'A grain doubt (test).' WHERE id = $1::uuid`, lot)).toBe(1)
+    const words = await overridden(floor(), [], 'CutLog', cut()).then(
+      () => '',
+      (error: Error) => error.message,
+    )
+    expect(words).toMatch(/lot that is BLOCKED; only RELEASED leather is cut/)
+    expect(words).not.toMatch(/REACH|2016\/425/)
+    await expect(overridden(floor(), ['LOT_QUARANTINE'], 'CutLog', cut())).rejects.toThrow(/lot that is BLOCKED; only RELEASED leather is cut/)
+    expect(await overridden(floor(), ['LOT_BLOCKED'], 'CutLog', cut())).toBe(1)
+    expect(await run(office(), `UPDATE "Lot" SET "qualityStatus" = 'RELEASED' WHERE id = $1::uuid`, lot)).toBe(1)
+
+    // F23: WO-0001 held by a quality hold: cut and issued to with QUALITY_HOLD; held by a nonconformance, never.
+    const lift = `UPDATE "WorkOrder" SET status = 'IN_PROGRESS', "heldFromStatus" = NULL, "heldAt" = NULL, "heldById" = NULL, "holdReason" = NULL, "holdRecordType" = NULL, "holdRecordId" = NULL WHERE id = $1::uuid`
+    expect(
+      await run(
+        office(),
+        `UPDATE "WorkOrder" SET status = 'ON_HOLD', "heldFromStatus" = 'IN_PROGRESS', "heldAt" = now(), "heldById" = $2::uuid, "holdReason" = 'Seam strength in doubt (test).', "holdRecordType" = 'QualityHold', "holdRecordId" = $3::uuid WHERE id = $1::uuid`,
+        seeded.workOrderId,
+        a.actorId,
+        randomUUID(),
+      ),
+    ).toBe(1)
+    try {
+      await expect(overridden(floor(), [], 'CutLog', cut())).rejects.toThrow(/is ON_HOLD/)
+      await expect(overridden(floor(), ['LOT_BLOCKED'], 'CutLog', cut())).rejects.toThrow(/is ON_HOLD/)
+      expect(await overridden(floor(), ['QUALITY_HOLD'], 'CutLog', cut())).toBe(1)
+      await expect(overridden(office(), [], 'StockMove', liningMove('ISSUE', seeded.workOrderId))).rejects.toThrow(/is ON_HOLD; stock is issued only to a RELEASED or IN_PROGRESS work order/)
+      await expect(overridden(office(), ['LATE_ISSUE'], 'StockMove', liningMove('ISSUE', seeded.workOrderId))).rejects.toThrow(/is ON_HOLD; stock is issued only/)
+      expect(await overridden(office(), ['QUALITY_HOLD'], 'StockMove', liningMove('ISSUE', seeded.workOrderId))).toBe(1)
+      expect(await run(office(), `UPDATE "WorkOrder" SET "holdRecordType" = 'Nonconformance' WHERE id = $1::uuid`, seeded.workOrderId)).toBe(1)
+      await expect(overridden(floor(), EVERY, 'CutLog', cut())).rejects.toThrow(/is ON_HOLD/)
+      await expect(overridden(office(), EVERY, 'StockMove', liningMove('ISSUE', seeded.workOrderId))).rejects.toThrow(/is ON_HOLD; stock is issued only/)
+    } finally {
+      expect(await run(office(), lift, seeded.workOrderId)).toBe(1)
+    }
+
+    // F23: a hold of the hide itself: cut under it with QUALITY_HOLD (after the hold's wait); the hold stays open.
+    const placedAt = new Date().toISOString()
+    const holdId = randomUUID()
+    expect(
+      await insert(office(), 'QualityHold', {
+        id: holdId,
+        companyId: A.companyA,
+        siteId: A.siteA,
+        subjectType: 'Hide',
+        subjectIds: [hide2],
+        reasonCode: 'QUALITY_CHECK',
+        placedAt,
+        placedById: a.actorId,
+        number: `HLD-T-${tag()}`,
+        status: 'ACTIVE',
+        quarantine: 'NOT_NEEDED',
+        notMakerStatement: false,
+        version: 1,
+        createdAt: placedAt,
+        updatedAt: placedAt,
+      }),
+    ).toBe(1)
+    await expect(overridden(floor(), [], 'CutLog', cut())).rejects.toThrow(/hide .* is on hold \(hold .*\); it is not cut until the hold is released/)
+    expect(await overridden(floor(), ['QUALITY_HOLD'], 'CutLog', cut())).toBe(1)
+    expect(await admin(`SELECT status::text FROM "QualityHold" WHERE id = $1`, [holdId])).toEqual([{ status: 'ACTIVE' }])
+    expect(await run(office(), `UPDATE "QualityHold" SET status = 'RELEASED', "releasedAt" = now(), "releasedById" = $2::uuid, "releaseSignatureSha256" = $3 WHERE id = $1::uuid`, holdId, randomUUID(), 'a'.repeat(64))).toBe(1)
+
+    // Later evidence: the lot's Cr VI result FAILs and it is blocked: its hides are never cut, whatever the codes.
+    expect(await run(office(), `UPDATE "Lot" SET "crViStatus" = 'FAIL', "crViMgKg" = 4.1, "qualityStatus" = 'BLOCKED' WHERE id = $1::uuid`, lot)).toBe(1)
+    await expect(overridden(floor(), EVERY, 'CutLog', cut())).rejects.toThrow(/lot that is BLOCKED; only RELEASED leather is cut \(REACH Annex XVII entry 47: Cr VI\)/)
+  })
 })

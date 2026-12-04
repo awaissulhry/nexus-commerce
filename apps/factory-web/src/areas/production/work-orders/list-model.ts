@@ -18,6 +18,7 @@ import type { CustomerUrgencyState } from '../_shared/api'
 // F-PR-22: "Note to N…" and a row's "Office note…" (THE note dialog, areas/production/_shared/notes).
 import type { NoteDialogActions, NoteDialogModel, NoteFrom } from '../_shared/notes/model'
 import type { ReadPictures } from '../../../lib/record-picture/cache' // F-SA-283
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 
 /** SCR-069 — the work orders list's view model (WorkOrdersListView draws it and fetches nothing). */
 export interface WorkOrdersListModel {
@@ -108,6 +109,10 @@ export interface WorkOrdersListActions {
   onRunRelease?: () => void
   onRetryRelease?: () => void
   onCloseRelease?: () => void
+  /** owr-ov-b2 (BLOCKS B19): "Release as is…" of one held row — its release; the kit's window when it asks why; send; close. */
+  onReleaseAsIs?: (row: { readonly id: string; readonly label: string; readonly version: number }) => void
+  onReleaseAsIsRun?: (override: OverrideInput) => void
+  onReleaseAsIsClose?: () => void
   onDismissNotice?: () => void
   onNew?: (open: boolean) => void
   newOrder?: NewWorkOrderActions

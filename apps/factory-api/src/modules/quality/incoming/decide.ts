@@ -1,18 +1,21 @@
 import { createHash } from 'node:crypto'
 import { ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { OverrideNeededError, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { GradingChange } from '@nexus/factory-domain/inventory/hides/changes'
 import { gradingRefusal } from '@nexus/factory-domain/inventory/hides/grading'
 import { QUALITY_INCOMING_RECORD } from '@nexus/factory-domain/quality/incoming/permissions'
-import { cancelReasonProblem, decisionProblems, decisionShape, isOverride, nextStepOf, type DecisionDraft, type DecisionFacts } from '@nexus/factory-domain/quality/incoming/rules'
+import { cancelReasonProblem, concessionChecks, decisionProblems, inspectorReason, nextStepOf, type DecisionDraft, type DecisionFacts } from '@nexus/factory-domain/quality/incoming/rules'
+import { QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
 import { isRollLot, receiptDecision, rollDecisionProblems, type ReceiptLineFact } from '@nexus/factory-domain/quality/incoming/units'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { assertFloorReady } from '../../production/serials/facts'
 import { releaseReceiptInCommand, type ReceiptRow } from '../../purchasing/subcontracting/inspection'
-import { postedBy, signerOf, type Inspector } from '../final/access'
+import { mayOn, postedBy, signerOf, type Inspector } from '../final/access'
 import { readComponents, readRolls, sampleFactsOf, type ComponentRow, type RollRow, type SampleFacts } from './facts'
 import { viewOf } from './views'
 import { assertOpen, assertOwn, incomingFor, lockIncoming, takeOver, type IncomingRow, type LotRow, type Reader, type Subject } from './store'
@@ -38,6 +41,13 @@ import { holdNotAcceptedHides } from './hold'
  * The lot does not move: a person with the quality role releases or rejects it by typing its code, never its receiver
  * (Owner answer W3; modules/quality/lab). The record then says so in words, with what to do with the rejected hides (hold
  * them, return them to the tannery: purchasing's claim, sent by a person).
+ *
+ * owr-ov-f (design/finish-audit-2026-12-03 BLOCKS F25, the decide half; the override kit): the office, with quality.lots.release,
+ * accepts the whole lot under concession over a critical finding (INCOMING_CRITICAL) or a missing mandatory check
+ * (INCOMING_MANDATORY_MISSING): 409 `override/<CODE>` before the code is asked, and only when nothing else is wrong (every
+ * other problem stays a 400 in words, the whole-lot ones listed with it); with the reason the act runs, its audit rows carry
+ * `overridden`, the database reads the same override, and where the rules say FAIL the reason is the inspector's
+ * (overrideReason) unless one is written. The floor (its window to come) and the office without the right: as before.
  *
  * B-W2b-111: every roll and component decided first (the database's rule, said in words before the PIN); a lot counted in
  * a length is bound by its rolls (factory-domain units rollDecisionProblems); goods back from a workshop are decided bundle
@@ -89,9 +99,12 @@ async function decisionFactsOf(db: Reader, row: IncomingRow, subject: Subject): 
 const linesOf = (receipt: ReceiptRow): ReceiptLineFact[] =>
   receipt.lines.filter((line) => line.good + line.defective > 0).map((line) => ({ id: line.id, seq: line.seq, bundleCode: line.bundleCode, operationCode: line.operationCode, good: line.good, defective: line.defective, scrapped: line.scrapped }))
 
-/** Every problem of the decision: B-W2b-98's rules, then the rolls', components' and a workshop's (B-W2b-111). */
-function problemsOf(body: DecideBody, row: IncomingRow, subject: Subject, facts: Facts): { problems: Issue[]; rejected: ReadonlySet<string> } {
-  const problems = decisionProblems(body, facts.decision)
+/**
+ * Every problem of the decision: B-W2b-98's rules, then the rolls', components' and a workshop's (B-W2b-111). owr-ov-f
+ * `concession`: the whole lot accepted over a critical finding or a missing mandatory check is left to `concessionOf`.
+ */
+function problemsOf(body: DecideBody, row: IncomingRow, subject: Subject, facts: Facts, concession = false): { problems: Issue[]; rejected: ReadonlySet<string> } {
+  const problems = decisionProblems(body, facts.decision, { concession })
   const rollsOpen = facts.rolls.filter((roll) => roll.decision === null).map((roll) => roll.rollRef)
   if (rollsOpen.length > 0) problems.push({ path: 'rolls', message: `Decide every roll first: ${rollsOpen.join(', ')} ${rollsOpen.length === 1 ? 'has' : 'have'} no decision.` })
   const componentsOpen = facts.components.filter((component) => component.decision === null).map((component) => String(component.seq))
@@ -110,7 +123,13 @@ export interface DecideBody extends DecisionDraft {
   readonly version: number
   /** B-W2b-111: goods back from a workshop: the receipt lines (bundles) rejected. */
   readonly rejectedLines?: readonly string[] | undefined
+  /** owr-ov-f (BLOCKS F25): the whole lot accepted under concession, with the reason. */
+  readonly override?: OverrideInput | undefined
 }
+
+/** owr-ov-f (BLOCKS F25): the warnings of accepting the whole lot under concession (factory-domain concessionChecks). */
+const concessionOf = (body: DecideBody, facts: Facts): CheckResult[] =>
+  concessionChecks(body, { lotSize: facts.decision.lotSize, computed: facts.facts.computed, mandatoryMissing: facts.decision.mandatoryMissing, critical: facts.facts.found.critical, failedCritical: facts.facts.now.failedCritical })
 
 /** The hides of the sample take what the inspection gave them; their marks are written to them (HideMark). */
 async function writeToHides(tools: CommandTools, context: Inspector, row: IncomingRow, lot: LotRow, facts: SampleFacts): Promise<number> {
@@ -193,19 +212,26 @@ export async function decideIncoming(caller: CommandCaller, inspectionId: string
   if (context.audience === 'floor') await assertFloorReady(caller, seen.siteId)
   // Answered in the command too; said first so a stale screen is not asked for a PIN.
   if (seen.version !== body.version) throw new StaleVersionError('IncomingInspection', seen.id, seen.version, body.version)
+  // owr-ov-f (BLOCKS F25): who may accept the whole lot under concession — the office, with the release right over the lot.
+  const concession = context.audience === 'office' && mayOn(context, QUALITY_LOTS_RELEASE, seen)
   const first = await caller.withClient((db) => decisionFactsOf(db, seen, subject))
-  const asked = problemsOf(body, seen, subject, first)
-  if (asked.problems.length > 0) throw invalid(asked.problems, 'The decision cannot be signed.')
+  const asked = problemsOf(body, seen, subject, first, concession)
+  // Anything else wrong: 400 in words as before, every problem listed (the whole-lot ones too).
+  if (asked.problems.length > 0) throw invalid(concession ? problemsOf(body, seen, subject, first).problems : asked.problems, 'The decision cannot be signed.')
+  // Only the concession left: 409 `override/<CODE>` before the code is asked, unless the override names every one.
+  const warned = overrideOutcome(concession ? concessionOf(body, first) : [], body.override)
+  if (warned.refused.length > 0) throw new OverrideNeededError(warned.refused)
   await options.sign()
   const signer = signerOf(context)
   const { result } = await command(actingAs(caller, context, subject), { name: 'quality.incoming.decide', idempotencyKey: options.idempotencyKey, input: { inspectionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await lockIncoming(tx, seen.id, body.version)
     const facts = await decisionFactsOf(tx, row, subject)
-    const again = problemsOf(body, row, subject, facts)
+    const again = problemsOf(body, row, subject, facts, concession)
     if (again.problems.length > 0) throw new ConflictError(`The inspection changed while you signed: ${again.problems.map((problem) => problem.message).join(' ')}`)
-    const shape = decisionShape(body, facts.decision.lotSize)
-    const overrideReason = isOverride(shape, facts.facts.computed) ? body.overrideReason!.trim() : null
+    // owr-ov-f (BLOCKS F25): the concession passed (or refused, 409) before anything is written; the trigger reads the same override.
+    const conceded = concession ? await passChecks(tools, concessionOf(body, facts), body.override) : []
+    const overrideReason = inspectorReason(body, facts.decision, conceded.length > 0 ? body.override : null)
     const quantities = { accepted: new Dec(body.accepted.trim()).toFixed(4), rejected: new Dec(body.rejected.trim()).toFixed(4), toSort: new Dec(body.toSort.trim()).toFixed(4) }
     const marked = lot ? await writeToHides(tools, context, row, lot, facts.facts) : 0
     const signature = signatureOf({
@@ -225,6 +251,8 @@ export async function decideIncoming(caller: CommandCaller, inspectionId: string
       computed: facts.facts.computed.result,
       ...quantities,
       overrideReason,
+      // owr-ov-f (BLOCKS F25): what was signed under concession, with its reason (left out otherwise: the signature as before).
+      ...(conceded.length > 0 ? { concession: { codes: conceded.map((check) => check.code), reason: body.override!.reason.trim() } } : {}),
       signer,
       at: toUtcIso(now),
     })

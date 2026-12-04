@@ -19,7 +19,8 @@ import { BulkRowRefused, defineBulkTarget } from '../target'
 
 const held = (row: ReleaseRow): BulkRefusal | null => {
   if (!beforeRelease(row)) return { code: 'held', status: row.status }
-  return row.blocking.length > 0 ? { code: 'held', field: 'status', status: row.status, reasons: row.blocking } : null
+  // owr-ov-b2 (BLOCKS B19): `passable` — the screen offers the record's "Release as is…" for the row.
+  return row.blocking.length > 0 ? { code: 'held', field: 'status', status: row.status, reasons: row.blocking, ...(row.passable ? { passable: true } : {}) } : null
 }
 
 export const workOrderRelease = defineBulkTarget<ReleaseRow>({
@@ -39,7 +40,7 @@ export const workOrderRelease = defineBulkTarget<ReleaseRow>({
     try {
       return await releaseRow(caller, row, version, idempotencyKey)
     } catch (error) {
-      if (error instanceof ReleaseBlockedError) throw new BulkRowRefused({ code: 'held', field: 'status', status: row.status, reasons: [...error.codes] })
+      if (error instanceof ReleaseBlockedError) throw new BulkRowRefused({ code: 'held', field: 'status', status: row.status, reasons: [...error.codes], ...(row.passable ? { passable: true } : {}) })
       throw error
     }
   },

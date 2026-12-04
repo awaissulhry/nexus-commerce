@@ -569,7 +569,7 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
     expect(error.message).toBe(`Work order ${workOrder.number} cannot be released yet: 3 problem(s) to fix first (revision, label template, work centres).`)
     expect(error.issues).toEqual([
       { path: 'checks/REVISION', message: "Revision 2 is DRAFT; a work order is released only with a RELEASED revision. The style's released revision now is 1: choose it on the work order." },
-      { path: 'checks/LABEL_TEMPLATE', message: 'Revision 2 names no garment label template: set one on the revision before it is released (Product › Labels).' },
+      { path: 'checks/LABEL_TEMPLATE/none', message: 'Revision 2 names no garment label template: set one on the revision before it is released (Product › Labels).' }, // owr-ov-b2 (B10): its own path
       { path: 'checks/WORK_CENTRES', message: "The revision's routing has no step: the floor would have nothing to scan." },
     ])
     // The frozen spec against today's master: the draft's revision 2 against the released revision 1.
@@ -895,27 +895,28 @@ describe('B-OP-024: what a cancel would meet, and a work order with cut pieces i
  * nobody passes beside it (no certificate covers size 54) still refuses as today. The size is taken out of the style's range with the
  * triggers off (a made-up fact, as a person narrowing the range after the order would); it goes back after each case.
  */
-describe('owr-ov-b1: a size no longer in the range is released with a reason; a hard stop beside it still refuses', () => {
-  async function withoutSize(size: string, work: () => Promise<void>) {
-    const [style] = await admin<{ sizes: string[] }>(`SELECT sizes FROM "Style" WHERE id = $1`, [A.style])
-    await admin('SET session_replication_role = replica')
-    try {
-      await admin(`UPDATE "Style" SET sizes = array_remove(sizes, $2) WHERE id = $1`, [A.style, size])
-    } finally {
-      await admin('SET session_replication_role = DEFAULT')
-    }
-    try {
-      await work()
-    } finally {
-      await admin('SET session_replication_role = replica')
-      try {
-        await admin(`UPDATE "Style" SET sizes = $2 WHERE id = $1`, [A.style, style!.sizes])
-      } finally {
-        await admin('SET session_replication_role = DEFAULT')
-      }
-    }
+/** A made-up fact written with the triggers off (as a person or another module would): SQL as the database owner, replica role. */
+async function replica(sql: string, values: unknown[] = []): Promise<void> {
+  await admin('SET session_replication_role = replica')
+  try {
+    await admin(sql, values)
+  } finally {
+    await admin('SET session_replication_role = DEFAULT')
   }
+}
 
+/** owr-ov-b1: the style's range without `size` while `work` runs (a person narrowing the range after the order); it goes back after. */
+async function withoutSize(size: string, work: () => Promise<void>) {
+  const [style] = await admin<{ sizes: string[] }>(`SELECT sizes FROM "Style" WHERE id = $1`, [A.style])
+  await replica(`UPDATE "Style" SET sizes = array_remove(sizes, $2) WHERE id = $1`, [A.style, size])
+  try {
+    await work()
+  } finally {
+    await replica(`UPDATE "Style" SET sizes = $2 WHERE id = $1`, [A.style, style!.sizes])
+  }
+}
+
+describe('owr-ov-b1: a size no longer in the range is released with a reason; a hard stop beside it still refuses', () => {
   it('the check marks CELLS overridable; without a reason 409 override/SIZE_RANGE; with one released, the reason on the audit row', async () => {
     const { workOrder } = await draft([{ colour: 'BLK', sizes: { '50': 1 } }])
     await withoutSize('50', async () => {
@@ -962,3 +963,74 @@ describe('owr-ov-b1: a size no longer in the range is released with a reason; a 
   })
 })
 // ── end owr-ov-b1 ──
+
+// ── owr-ov-b2 (design/finish-audit-2026-12-03 BLOCKS B10, B19, B32; the override kit) ──
+/**
+ * The Owner (2026-12-04): "in manufacturing, everything should be able to be overridden". B10: a revision that names no garment label
+ * template — the work starts with a reason, no label frozen, the labels wait. B32: Complete with pieces not finished keeps the reason
+ * given (the server completes it short as before). B19: the bulk release marks a row held only by stops a person may pass. Plenty of
+ * made-up black leather first, so a short material (its own reason) never decides these cases.
+ */
+describe('owr-ov-b2: started without a label (B10), completed short (B32), passable rows in the bulk release (B19)', () => {
+  beforeAll(async () => {
+    await stockLot({ companyId: A.companyA, siteId: A.siteA1, locationId: A.binA1, itemId: A.leather, colourId: A.leatherBLK, quantity: '5000', uom: 'FT2', leather: 'PASS', code: `OWR-B2-${run}` })
+  })
+  const releasedOf = async (id: string) => (await admin<{ status: string; labelTemplateId: string | null }>(`SELECT status::text AS status, "labelTemplateId" FROM "WorkOrder" WHERE id = $1`, [id]))[0]!
+
+  it('B10: the check marks LABEL_TEMPLATE overridable; 409 override/NO_LABEL; released with a reason and no label, the event says none', async () => {
+    const [revision] = await admin<{ labelTemplateId: string | null }>(`SELECT "labelTemplateId" FROM "StyleRevision" WHERE id = $1`, [A.revision])
+    await replica(`UPDATE "StyleRevision" SET "labelTemplateId" = NULL WHERE id = $1`, [A.revision])
+    try {
+      const { workOrder } = await draft([{ colour: 'BLK', sizes: { '50': 1 } }])
+      const check = await releaseCheck(workOrder.id)
+      expect(checkOf(check, 'LABEL_TEMPLATE')).toMatchObject({ state: 'BLOCKED', overridable: true, problems: [{ path: 'checks/LABEL_TEMPLATE/none' }] })
+      expect(check.checks.filter((entry: Json) => entry.state === 'BLOCKED').map((entry: Json) => entry.code)).toEqual(['LABEL_TEMPLATE'])
+      const asked = await release(workOrder.id)
+      expect(asked.statusCode, asked.body).toBe(409)
+      expect(asked.json().error.issues).toEqual([{ path: 'override/NO_LABEL', message: expect.stringContaining('names no garment label template') }])
+      const reason = 'The customer sends its own labels (made up)'
+      const done = await release(workOrder.id, { override: { reason, codes: ['NO_LABEL'] } })
+      expect(done.statusCode, done.body).toBe(200)
+      expect(await releasedOf(workOrder.id)).toEqual({ status: 'RELEASED', labelTemplateId: null })
+      const [event] = await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'workorder.released' AND subject = $1`, [workOrder.id])
+      expect(event!.payload.labelTemplateId).toBeNull()
+      const [audit] = await admin(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'workorders.release'`, [workOrder.id])
+      expect(audit!.after.overridden).toEqual({ codes: ['NO_LABEL'], reason })
+    } finally {
+      await replica(`UPDATE "StyleRevision" SET "labelTemplateId" = $2 WHERE id = $1`, [A.revision, revision!.labelTemplateId])
+    }
+  })
+
+  it('B32: Complete short keeps its reason (after.overridden NOT_FINISHED); without one it completes as before', async () => {
+    const short = await draft([{ colour: 'BLK', sizes: { '52': 2 } }])
+    const plain = await draft([{ colour: 'BLK', sizes: { '52': 1 } }])
+    for (const one of [short, plain]) {
+      expect((await release(one.workOrder.id)).statusCode).toBe(200)
+      await ok('planner', 'POST', `/production/work-orders/${one.workOrder.id}/start`, {})
+    }
+    const reason = 'The customer takes the pieces made; the rest is cancelled on the order (made up)'
+    expect((await ok('planner', 'POST', `/production/work-orders/${short.workOrder.id}/complete`, { override: { reason, codes: ['NOT_FINISHED'] } })).workOrder.status).toBe('COMPLETED')
+    const [shortAudit] = await admin(`SELECT after, reason FROM "AuditLog" WHERE "recordId" = $1 AND after->>'status' = 'COMPLETED'`, [short.workOrder.id])
+    expect(shortAudit!.after.overridden).toEqual({ codes: ['NOT_FINISHED'], reason })
+    expect(shortAudit!.reason).toBe(reason)
+    expect((await ok('planner', 'POST', `/production/work-orders/${plain.workOrder.id}/complete`, {})).workOrder.status).toBe('COMPLETED')
+    const [plainAudit] = await admin(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND after->>'status' = 'COMPLETED'`, [plain.workOrder.id])
+    expect(plainAudit!.after).not.toHaveProperty('overridden')
+  })
+
+  it('B19: the bulk release marks a row held only by passable stops `passable`; a hard stop beside it never', async () => {
+    const passable = await draft([{ colour: 'BLK', sizes: { '50': 1 } }])
+    const hard = await draft([{ colour: 'BLK', sizes: { '50': 1, '54': 1 } }])
+    await withoutSize('50', async () => {
+      const preview = await ok('planner', 'POST', '/views/bulk/preview', { listKey: 'production.work-orders.release', ids: [passable.workOrder.id, hard.workOrder.id], changes: { status: 'RELEASED' } })
+      const rowOf = (id: string): Json => (preview.rows as Json[]).find((row) => row.id === id)!
+      expect(rowOf(passable.workOrder.id).refusal).toMatchObject({ code: 'held', reasons: ['CELLS'], passable: true })
+      expect(rowOf(hard.workOrder.id).refusal).toMatchObject({ code: 'held', reasons: expect.arrayContaining(['CERTIFICATE', 'CELLS']) })
+      expect(rowOf(hard.workOrder.id).refusal).not.toHaveProperty('passable')
+      // "Release as is…" is the row's own release with the reason: done, as the record's.
+      const done = await release(passable.workOrder.id, { override: { reason: 'The customer asked for one more 50 (made up)', codes: ['SIZE_RANGE'] } })
+      expect(done.statusCode, done.body).toBe(200)
+    })
+  })
+})
+// ── end owr-ov-b2 ──

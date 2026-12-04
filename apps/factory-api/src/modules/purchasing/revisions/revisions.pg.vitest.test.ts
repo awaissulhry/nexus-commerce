@@ -443,3 +443,58 @@ describe("the send check's lead time counts from the supplier's own day, in its 
   })
 })
 // ---- end B-W2b-GB29
+
+describe('owr-ov-fmig — goods and an order that changes (BLOCKS F12, F13, F14)', () => {
+  const REASON = 'The customer adds a line; the goods that came stay as they are'
+  const received = (orderId: string, lineId: string, quantity: string, extra: Json = {}, status = 201) =>
+    wall('manager', 'POST', '/inventory/receipts', { purchaseOrderId: orderId, lines: [{ purchaseOrderLineId: lineId, lots: [{ quantity }] }], ...extra }, status)
+
+  it('F12: once goods came, Change asks a reason (409 override/CHANGE_AFTER_GOODS) and starts revision 2; a received line keeps what it bought; F13: the draft takes goods; its send reads the progress again', async () => {
+    const order = (await send(await draft([{ itemId: protector, quantity: '20', uom: 'PCS', days: 10 }, { itemId: lining, colourId: liningGRY, quantity: '100', uom: 'M', days: 3 }]))).order
+    await received(order.id, order.lines[0].id, '20')
+    let current = (await as('GET', orderUrl(order.id))).order
+    expect(current.status).toBe('PARTLY_RECEIVED')
+    const asked = await as('POST', `${orderUrl(order.id)}/change`, { version: current.version }, 409)
+    expect(asked.error).toMatchObject({ code: 'conflict', issues: [{ path: 'override/CHANGE_AFTER_GOODS', message: 'Goods were received against this order: it is not changed any more. Cancel a line, or close it short.' }] })
+    const changed = await as('POST', `${orderUrl(order.id)}/change`, { version: current.version, override: { reason: REASON, codes: ['CHANGE_AFTER_GOODS'] } })
+    expect(changed).toMatchObject({ revision: 2, order: { status: 'DRAFT', revision: 2, sentAt: null } })
+    expect(await one('SELECT after, reason FROM "AuditLog" WHERE "recordId" = $1 AND action = $2', [order.id, 'purchasing.change'])).toMatchObject({ reason: REASON, after: { status: 'DRAFT', revision: 2, overridden: { codes: ['CHANGE_AFTER_GOODS'], reason: REASON } } })
+    current = changed.order
+    // The received line keeps what it bought (the database's new rule): its price never changes, it never asks less than came.
+    const priced = await as('PATCH', `${orderUrl(order.id)}/lines/${order.lines[0].id}`, { version: current.version, unitPrice: '9.99' }, 409)
+    expect(priced.error.message).toMatch(/its item, colour, unit, price, variant and certificate stay as they were/)
+    const fewer = await as('PATCH', `${orderUrl(order.id)}/lines/${order.lines[0].id}`, { version: current.version, quantity: '10' }, 409)
+    expect(fewer.error.message).toMatch(/asks less than was received against it/)
+    // F13 (a bug): the draft of revision 2 takes the goods of revision 1, which the supplier holds; it stays a draft.
+    expect((await wall('manager', 'GET', `/inventory/receipts/expected?purchaseOrderId=${order.id}`)).lines.map((line: Json) => line.seq)).toEqual([20])
+    await received(order.id, order.lines[1].id, '30')
+    current = (await as('GET', orderUrl(order.id))).order
+    expect(current).toMatchObject({ status: 'DRAFT', revision: 2 })
+    // A first draft was never sent: no goods against it, with or without a code.
+    const first = await draft([{ itemId: protector, quantity: '5', uom: 'PCS', days: 10 }])
+    const never = await received(first.id, first.lines[0].id, '5', { override: { reason: REASON, codes: ['RECEIVE_ORDER_DRAFT'] } }, 409)
+    expect(never.error).toMatchObject({ code: 'invalid_state', message: 'The order is a draft: it was never sent, so no goods are received against it. Send it first.' })
+    // The send of revision 2 reads the order's progress again: 20 of 20 and 30 of 100 came.
+    const resent = await send(current)
+    expect(resent.order).toMatchObject({ status: 'PARTLY_RECEIVED', revision: 2 })
+    expect(await one(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'purchasing.received' ORDER BY at DESC, id DESC LIMIT 1`, [order.id])).toMatchObject({ before: { status: 'SENT' }, after: { status: 'PARTLY_RECEIVED', fromReceipts: true } })
+    // Never cancelled once goods came: the rest is closed short.
+    expect((await as('POST', `${orderUrl(order.id)}/cancel`, { version: resent.order.version, reason: 'Not needed' }, 409)).error.message).toMatch(/Goods were received against this order/)
+  })
+
+  it('F14: goods while the supplier’s proposal waits — 409 override/RECEIVE_ORDER_CHANGES_PROPOSED; received with a reason by whoever receives; refusing the proposal reads the progress again', async () => {
+    const { order, token } = await send(await draft(LEATHER_AND_PROTECTORS))
+    const lines = (await page(token)).lines as Json[]
+    const proposed = await viaLink(token, 'POST', '/link/purchase-order/confirm', { version: order.version, mode: 'BY_LINE', lines: [{ lineId: lines[0]!.id, answer: 'OTHER', quantity: '105', date: addDays(today(), 45), reason: 'Tannery closed' }, { lineId: lines[1]!.id, answer: 'AS_ASKED' }] })
+    expect(proposed.statusCode, proposed.body).toBe(200)
+    const words = "The supplier proposed changes to this order: accept or refuse the supplier's changes first, then receive the goods."
+    const asked = await received(order.id, order.lines[1].id, '24', {}, 409)
+    expect(asked.error).toMatchObject({ code: 'conflict', message: words, issues: [{ path: 'override/RECEIVE_ORDER_CHANGES_PROPOSED', message: words }] })
+    const taken = await received(order.id, order.lines[1].id, '24', { override: { reason: 'The protectors are here; the leather proposal waits', codes: ['RECEIVE_ORDER_CHANGES_PROPOSED'] } })
+    expect(taken.receipt.purchaseOrder.status).toBe('CHANGES_PROPOSED')
+    expect((await one('SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = $2', [taken.receipt.id, 'inventory.receive'])).after.overridden).toEqual({ codes: ['RECEIVE_ORDER_CHANGES_PROPOSED'], reason: 'The protectors are here; the leather proposal waits' })
+    const current = (await as('GET', orderUrl(order.id))).order
+    const refusedProposal = await as('POST', `${orderUrl(order.id)}/proposal/refuse`, { version: current.version, note: 'We need the date asked' })
+    expect(refusedProposal.order.status).toBe('PARTLY_RECEIVED')
+  })
+})

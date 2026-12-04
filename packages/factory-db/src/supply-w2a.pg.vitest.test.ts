@@ -77,6 +77,18 @@ const insert = (scope: FactoryScope, table: string, row: Record<string, unknown>
   return run(scope, `INSERT INTO "${table}" (${columns}) SELECT ${columns} FROM jsonb_populate_record(NULL::"${table}", $1::jsonb)`, JSON.stringify(row))
 }
 const tag = (): string => randomUUID().slice(0, 8)
+/** owr-ov-f: `insert` in one transaction, after the override kit's factory_override_allow(codes, a reason). */
+const insertWith = (scope: FactoryScope, codes: readonly string[], table: string, row: Record<string, unknown>) => {
+  const columns = Object.keys(row)
+    .map((column) => `"${column}"`)
+    .join(', ')
+  return as(scope, (client) =>
+    client.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The supplier sent it anyway (made-up).') AS ok`)
+      return tx.$executeRawUnsafe(`INSERT INTO "${table}" (${columns}) SELECT ${columns} FROM jsonb_populate_record(NULL::"${table}", $1::jsonb)`, JSON.stringify(row))
+    }),
+  )
+}
 
 beforeAll(async () => {
   db = await migratedDatabase('supplyw2a')
@@ -314,6 +326,10 @@ describe('purchase order changes', () => {
     const receiptLine = (purchaseOrderLineId: string) => ({ id: randomUUID(), siteId: A.siteA, receiptId, seq: 10, purchaseOrderLineId, itemId: A.protector, quantity: '2', uom: 'PCS', baseQuantity: '2' })
     await expect(insert(office(), 'GoodsReceiptLine', receiptLine(lineId))).rejects.toThrow(/is cancelled or closed short; it takes no more goods/)
     expect(await insert(office(), 'GoodsReceiptLine', receiptLine(keep))).toBe(1)
+    // owr-ov-f (BLOCKS F16): with its own reason (RECEIVE_LINE_ENDED) the cancelled line takes the goods; it stays cancelled.
+    await expect(insertWith(office(), ['RECEIVE_ORDER_CLOSED', 'RECEIVE_OTHER_ARTICLE'], 'GoodsReceiptLine', { ...receiptLine(lineId), seq: 30 })).rejects.toThrow(/it takes no more goods/)
+    expect(await insertWith(office(), ['RECEIVE_LINE_ENDED'], 'GoodsReceiptLine', { ...receiptLine(lineId), seq: 30 })).toBe(1)
+    expect(await count(`SELECT count(*) AS n FROM "PurchaseOrderLine" WHERE id = $1 AND "cancelledAt" IS NOT NULL`, [lineId])).toBe(1)
     // Recalled and sent again: the order's amount is its open line's only.
     await run(office(), `UPDATE "PurchaseOrder" SET status = 'DRAFT', revision = 2, "sentAt" = NULL WHERE id = $1::uuid`, orderId)
     await expect(send(orderId)).rejects.toThrow(/is not the sum of its lines \(1300\)/)
@@ -331,6 +347,9 @@ describe('purchase order changes', () => {
     // The open receipt R2 (of the same order) takes nothing more against the closed line.
     const row = { id: randomUUID(), siteId: key('w2a3-b', 'site:A1'), receiptId: seededB.inventory.openReceiptId, seq: 20, purchaseOrderLineId: lineId, itemId: key('w2a3-b', 'product:item:leather'), itemColourId: key('w2a3-b', 'product:item-colour:leather:BLK'), quantity: '10', uom: 'FT2', baseQuantity: '10' }
     await expect(insert(office(b), 'GoodsReceiptLine', row)).rejects.toThrow(/takes no more goods/)
+    // owr-ov-f (BLOCKS F16): with its reason the closed-short line takes them; it stays closed short.
+    expect(await insertWith(office(b), ['RECEIVE_LINE_ENDED'], 'GoodsReceiptLine', row)).toBe(1)
+    expect(await count(`SELECT count(*) AS n FROM "PurchaseOrderLine" WHERE id = $1 AND "closedShortAt" IS NOT NULL`, [lineId])).toBe(1)
   })
 })
 

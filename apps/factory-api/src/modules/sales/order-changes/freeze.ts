@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { kindFits } from '@nexus/factory-domain/auth/partners/kinds'
@@ -12,6 +12,7 @@ import {
   FIELD_WORDS,
   freezeRuleProblems,
   freezeVerdict,
+  frozenBlockedOnly,
   frozenProblems,
   furthestStage,
   looseningProblem,
@@ -346,8 +347,11 @@ export async function frozenChangesOf(db: Reader, order: Pick<OrderRow, 'id' | '
   return { changes, furthest: furthestStage(reached) }
 }
 
-/** The problems the freeze rules give an amendment's diff (the review dialogs' `problems`; nothing written). */
-export async function previewFrozenProblems(db: Reader, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>, diff: AmendmentDiff, priced: boolean) {
+/**
+ * The problems the freeze rules give an amendment's diff (the review dialogs' `problems`; nothing written), and — owr-ov-b2 (BLOCKS
+ * B45) — whether every one is locked for good (a holder of orders.freeze.override changes it anyway).
+ */
+export async function previewFrozen(db: Reader, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>, diff: AmendmentDiff, priced: boolean): Promise<{ problems: Issue[]; blockedOnly: boolean }> {
   const { changes } = await frozenChangesOf(db, order, diff)
-  return frozenProblems(changes, priced)
+  return { problems: frozenProblems(changes, priced), blockedOnly: frozenBlockedOnly(changes, priced) }
 }

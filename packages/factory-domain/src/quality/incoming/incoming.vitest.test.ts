@@ -5,10 +5,14 @@ import { EVENT_DEFINITIONS } from '../../events/catalogue'
 import {
   checksNow,
   computedOf,
+  concessionChecks,
   decisionProblems,
   decisionShape,
   foundOf,
   hideDraftProblems,
+  INCOMING_CRITICAL,
+  INCOMING_MANDATORY_MISSING,
+  inspectorReason,
   isOverride,
   markProblems,
   measuredOutcome,
@@ -112,6 +116,37 @@ describe('the decision (QHS-034)', () => {
       'The sample fails (2 units with a major defect; the plan accepts 1.): accept only the 12 hides inspected and accepted; reject or sort the rest.',
     )
     expect(decisionProblems({ accepted: '12', rejected: '108', toSort: '0' }, facts({ computed: failSoft }))).toEqual([])
+  })
+
+  // owr-ov-f (BLOCKS F25, the decide half): the whole lot accepted under concession, with a reason (the override kit).
+  it('accepts the whole lot over a critical finding or a missing mandatory check only under concession (owr-ov-f)', () => {
+    const all = facts({ tally: tallyOf(Array<'ACCEPTED'>(13).fill('ACCEPTED')) })
+    const whole = { accepted: '120', rejected: '0', toSort: '0' }
+    const hard = { ...all, computed: failHard, mandatoryMissing: ['Shade against the swatch'] }
+    // The floor (and the office without the right): refused as before.
+    expect(decisionProblems(whole, hard).map((problem) => problem.message)).toEqual([
+      'The whole lot is never accepted here: 1 unit with a critical defect: a critical defect is never accepted.',
+      'Answer the mandatory checks before accepting the whole lot: Shade against the swatch.',
+      'The rules say FAIL (1 unit with a critical defect: a critical defect is never accepted.): accepting the whole lot over it needs your written reason.',
+    ])
+    // Under concession: no problem left (the override's reason becomes the inspector's), two warnings to pass.
+    expect(decisionProblems(whole, hard, { concession: true })).toEqual([])
+    const checks = concessionChecks(whole, { ...hard, critical: 1, failedCritical: ['Cr VI on the tag'] })
+    expect(checks).toEqual([
+      { code: INCOMING_MANDATORY_MISSING, words: expect.stringMatching(/^Answer the mandatory checks before accepting the whole lot: Shade against the swatch\. Under concession/), overridable: true },
+      { code: INCOMING_CRITICAL, words: 'The whole lot is accepted over 1 unit of the sample with a critical defect and the failed critical check Cr VI on the tag only under concession, with your reason; the finding stays on the inspection.', overridable: true },
+    ])
+    // A reason written too short is still a problem; a split or a rejection needs no concession.
+    expect(paths(decisionProblems({ ...whole, overrideReason: 'ok' }, hard, { concession: true }))).toEqual(['overrideReason'])
+    expect(concessionChecks({ accepted: '12', rejected: '1' }, { ...hard, critical: 1, failedCritical: [] })).toEqual([])
+    expect(concessionChecks(whole, { ...all, critical: 0, failedCritical: [] })).toEqual([])
+    // The inspector's reason: only against a FAIL; the one written here first, else the override's.
+    const override = { reason: 'The customer takes it, written concession', codes: [INCOMING_CRITICAL] }
+    expect(inspectorReason(whole, hard, override)).toBe(override.reason)
+    expect(inspectorReason({ ...whole, overrideReason: ' Own words ' }, hard, override)).toBe('Own words')
+    const mandatoryOnly: DecisionFacts = { ...all, mandatoryMissing: ['Shade against the swatch'] }
+    expect(inspectorReason(whole, mandatoryOnly, override)).toBeNull()
+    expect(inspectorReason({ accepted: '12', rejected: '1', toSort: '107' }, hard, override)).toBeNull()
   })
 
   it('asks the reason exactly when the whole lot goes against the computed result', () => {

@@ -387,7 +387,8 @@ describe('the release checklist (A1 §2.5, design 02 "Release check")', () => {
     const checklist = releaseChecklist([batchCheck(true), cellsCheck([]), revisionCheck(style, released, released), labelCheck(released, null)])
     expect(checklist.checks.map((check) => check.code)).toEqual(['REVISION', 'LABEL_TEMPLATE', 'CELLS', 'BATCH_NUMBER'])
     expect(checklist.releasable).toBe(false)
-    expect(checklist.blockers.map((issue) => issue.path)).toEqual(['checks/LABEL_TEMPLATE', 'checks/CELLS'])
+    // owr-ov-b2 (BLOCKS B10): a revision naming no label has its own path (a stop the release may pass with a reason).
+    expect(checklist.blockers.map((issue) => issue.path)).toEqual(['checks/LABEL_TEMPLATE/none', 'checks/CELLS'])
     expect(releaseRefusal('WO-00007', checklist)).toBe('Work order WO-00007 cannot be released yet: 2 problem(s) to fix first (label template, cells).')
     expect(releaseChecklist([batchCheck(true), materialCheck([], null)]).releasable).toBe(true)
   })

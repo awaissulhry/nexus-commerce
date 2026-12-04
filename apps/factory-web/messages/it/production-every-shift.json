@@ -40,7 +40,10 @@
     },
     "save_one": "Rilascia {count}",
     "save_other": "Rilascia {count}",
-    "doneVerb": "rilasciati"
+    "doneVerb": "rilasciati",
+    "asIs": "Rilascia così com’è…",
+    "asIsAct": "Rilascia {label}",
+    "asIsBusy": "Rilascio in corso…"
   },
   "travellers": {
     "none": "Nessun ordine di lavoro da stampare",

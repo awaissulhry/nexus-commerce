@@ -7,7 +7,7 @@ import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, custo
 import type { QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of-f1a (S1's ask, po2.3): the office Lines save's quiet lines
 import { reasonOr } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
-import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { ORDERS_FREEZE_OVERRIDE, ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { isGoodsLine, isIssueList, MAX_TEXT, priceBasisOf, priceText, sizeGrid, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -26,7 +26,9 @@ import { amendedLineProblems } from '../orders-depth/line-rules'
 // B-W2b-309 (SAL-218, SAL-219, SAL-221, SAL-190, SAL-306): the freeze rules, the priced change, its extra deposit (B-OP-010: no yes).
 import { feeMinorOf, type PricedInput } from '@nexus/factory-domain/sales/order-changes/priced' // B-OL-005: + feeMinorOf
 import { afterAmendment, amendmentExtras, beforeAmendmentWrites, type ChangeOptions } from '../order-changes/apply'
-import { previewFrozenProblems } from '../order-changes/freeze'
+import { previewFrozen } from '../order-changes/freeze'
+import { can } from '@nexus/factory-domain/core/permissions' // owr-ov-b2 (B45)
+import { actorOf } from '../../../core/context' // owr-ov-b2 (B45)
 // B-W2b-374 (XF3:02): a new line's options.
 import { entryOptionsAudit, planEntryOptions, writeEntryOptions, type EntryOptions } from './lines/options-entry'
 // owr-s4-1 (step 1.3): the ONE price function prices a new line (the agreed price of its product + leather before the list).
@@ -46,6 +48,7 @@ import { withAutoApply, type AutoApply, type FollowedWorkOrders } from '../../pr
 import { moveShipTo, shipToProblem } from '../change-requests/office'
 // B-CP-024 (customer page plan C3; review G5): a removed line takes the customer's price with it.
 import { removeBrandPricesOfLines } from '../brand-prices/store'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-b2 (B45)
 
 /**
  * Order amendments (B-W2a-30; SAL-209, SAL-217; the design's "Amend order" → "Review amendment" → Changes tab). A
@@ -86,6 +89,8 @@ export interface AmendBody {
   readonly extraOutcome?: ExtraOutcome | null | undefined
   /** B-OP-015: a new delivery address (an ACTIVE one of the order's customer); none: the order's own stays. */
   readonly shipToAddressId?: string | null | undefined
+  /** owr-ov-b2 (BLOCKS B45; the override kit): "Change anyway" past a freeze rule's lock for good (FROZEN), with a reason. */
+  readonly override?: OverrideInput | undefined
   /**
    * owr-s4-2 (S4, lead 68's yes: price parts of orders/**): where a kept line's new price came from — the office's price typed on the
    * Prices sheet (HAND, with the agreed price it knew) or "Back to the agreed price" (AGREED). Only the pricing module passes it (never
@@ -526,8 +531,11 @@ export async function previewAmendment(caller: CommandCaller, orderId: string, b
       if (body.shipToAddressId && onlyTheAddress(plan)) return { ok: address === null, revision, version: order.version, problems: addressProblems, diff: null, workOrders: null, shipTo: shipTo(false), ...still }
       return { ok: false, revision, version: order.version, problems: [...plan, ...addressProblems], diff: null, workOrders: null, shipTo: shipTo(true), ...still }
     }
-    // B-W2b-309 (SAL-218): what the company's freeze rules hold at the stage production reached, said before Apply.
-    const frozen = await previewFrozenProblems(client, order, plan.diff, false)
+    // B-W2b-309 (SAL-218): what the company's freeze rules hold at the stage production reached, said before Apply. owr-ov-b2 (BLOCKS
+    // B45): `frozenPassable` — every refused change is locked for good and this reader holds orders.freeze.override (Save asks why).
+    const frozenRead = await previewFrozen(client, order, plan.diff, false)
+    const frozen = frozenRead.problems
+    const frozenPassable = frozenRead.blockedOnly && can(actorOf(officeContextOf(caller)), ORDERS_FREEZE_OVERRIDE, { companyId: order.companyId, partyId: order.partyId })
     // B-SA-042 (R1, Round 4): the extra pieces it would leave, shown before Apply; Apply stays held until their outcome is chosen.
     // B-OP-013: and what each work order will do — in the same click or waiting, and why (the command's own rule).
     const context = officeContextOf(caller)
@@ -537,7 +545,7 @@ export async function previewAmendment(caller: CommandCaller, orderId: string, b
     const chargeFee = body.extraOutcome === 'CHARGE' ? chargeFeeOf(extraOfPlanned(gap.changes), pricesOf(plan.after)) : null
     const money = { netBefore: plan.diff.netBefore, netAfter: plan.diff.netAfter, feeAmount: feeMinorOf(chargeFee, order.currency) }
     const moves = { amountChanges: amountMoves(money), totalUp: asMoney('price', totalGoesUp(money)) }
-    if (frozen.length > 0 || addressProblems.length > 0) return { ok: false, revision, version: order.version, problems: [...frozen, ...addressProblems], diff: diffView(plan.diff), workOrders, shipTo: shipTo(true), ...moves }
+    if (frozen.length > 0 || addressProblems.length > 0) return { ok: false, ...(frozenPassable && addressProblems.length === 0 ? { frozenPassable: true } : {}), revision, version: order.version, problems: [...frozen, ...addressProblems], diff: diffView(plan.diff), workOrders, shipTo: shipTo(true), ...moves }
     return { ok: !workOrders.needsOutcome, revision, version: order.version, problems: [] as Issue[], diff: diffView(plan.diff), workOrders, shipTo: shipTo(true), ...moves }
   })
 }
@@ -633,7 +641,7 @@ export async function amendInCommand(
     if (fee) priced = { ...(priced ?? {}), fee: addFee(priced?.fee, fee) }
   }
   // B-W2b-309: one change at a time, the freeze rules, the customer's materials of removed lines (before any write).
-  const changeOptions: ChangeOptions = { split: options.reacceptance === false, priced, putBack: options.putBack === true }
+  const changeOptions: ChangeOptions = { split: options.reacceptance === false, priced, putBack: options.putBack === true, override: body.override ?? null /* owr-ov-b2 (B45) */ }
   await beforeAmendmentWrites(tools, fresh, plan, changeOptions)
   // B-OP-015: a new delivery address with the amendment (an ACTIVE one of the customer; refused while a shipment is being prepared).
   if (body.shipToAddressId) await moveShipTo(tools, fresh, body.shipToAddressId, reason, 'OFFICE')

@@ -75,5 +75,16 @@
   "notOnTablet": {
     "title": "Non è su questo tablet",
     "body": "Il tablet non ne ha una copia e non c'è rete. Fallo quando torna la rete, o chiedi al capo squadra."
+  },
+  "override": {
+    "title": "Procedere comunque?",
+    "lead": "Di solito qui ci si ferma:",
+    "reason": "Perché",
+    "reasonHint": "Resta nella cronologia, con il tuo nome.",
+    "reasonFirst": "Scrivi prima un motivo (almeno 3 caratteri).",
+    "cancel": "Annulla",
+    "busy": "Un momento…",
+    "pickFirst": "Scegli prima un motivo.",
+    "words": "Scrivi perché (poche parole)"
   }
 }

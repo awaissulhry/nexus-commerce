@@ -61,6 +61,8 @@ import { PLANNING_BACKLOG_ADDS } from '../../planning/backlog/permissions'
 import { PLANNING_SUBCONTRACT_ADDS } from '../../planning/subcontract-capacity/permissions'
 // B-W2b-311: suppliers in depth (the buyer and quality set a supplier's status).
 import { SUPPLIERS_DEPTH_ADDS } from '../../purchasing/suppliers-depth/permissions'
+// owr-ov-f: flow F's overrides (the warehouse, the buyer, the production manager, the planner, the quality inspector).
+import { FLOW_F_OVERRIDE_ADDS } from '../../inventory/overrides/permissions'
 // B-W2b-292: the warehouse task inbox (the warehouse hands out the floor's tasks).
 import { INVENTORY_TASKS_ADDS } from '../../inventory/tasks/permissions'
 // B-W2b-331: subcontracting in depth (the buyer: terms, balance, cost; the warehouse: balance).
@@ -1105,6 +1107,8 @@ const addedFor = (key: string, audience: RoleAudience): Permission[] => [...(aud
   ...(audience === 'office' ? (PLANNING_BACKLOG_ADDS[key] ?? []) : []),
   // B-W2b-311
   ...(audience === 'office' ? (SUPPLIERS_DEPTH_ADDS[key] ?? []) : []),
+  // owr-ov-f
+  ...(audience === 'office' ? (FLOW_F_OVERRIDE_ADDS[key] ?? []) : []),
   // B-W2b-292
   ...(audience === 'office' ? (INVENTORY_TASKS_ADDS[key] ?? []) : []),
   // B-W2b-331
@@ -1409,7 +1413,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = Object.freeze([
     // product.compliance.view (PRODUCT_COMPLIANCE_ADDS), never the Compliance area: no compliance.certificates.view (owb-b6 undone).
     description: "Customers, quotes and orders; no prices: lines take the customer's price list, a price holder sets the rest.",
     requireMfa: true,
-    permissions: ['audit.read', 'files.read', 'files.upload', 'threads.read', 'threads.post', 'documents.view', 'print.view', 'print.documents', 'email.send', 'email.triage', 'product.materials.view', 'product.styles.view', 'shipping.view', 'imports.view', 'imports.run', 'imports.apply', 'parties.view', 'parties.manage', 'parties.vies', 'invoices.view', 'payments.view', 'costing.view', 'workorders.view', 'quotes.view', 'quotes.manage', 'quotes.send', 'orders.view', 'orders.manage', 'home.view', 'calendars.view',
+    permissions: ['audit.read', 'files.read', 'files.upload', 'threads.read', 'threads.post', 'documents.view', 'print.view', 'print.documents', 'email.send', 'email.triage', 'product.materials.view', 'product.styles.view', 'shipping.view', 'imports.view', 'imports.run', 'imports.apply', 'parties.view', 'parties.manage', 'parties.vies', 'invoices.view', 'payments.view', 'costing.view', 'workorders.view', 'quotes.view', 'quotes.manage', 'quotes.send', 'orders.view', 'orders.manage', 'orders.freeze.override' /* owr-ov-b2: "Change anyway" goes with the order's right (BLOCKS B45) */, 'home.view', 'calendars.view',
       // B-W2a-19: the customer price lists (read: which list prices a customer; its prices need the price grain) and the
       // payment terms library (pick from it). B-CP-011: no longer pricelists.manage (a price holder keeps the lists).
       'pricelists.view', 'paymentterms.view',

@@ -17,8 +17,10 @@ import { coveragesOf, KIND_COLUMNS, namedOf } from './store'
  *   receiptKindsOf         a goods receipt (the office's or a goods-in tablet's): each order line's variant (its lots carry
  *                          it: the database's rule) and, for a line that names a certificate, the check again on the day
  *                          the goods come — when it no longer holds, the reason its lots wait in quarantine
- *   withReceiptHolds       the receipt's lots of such a line start in quarantine with that reason (a line that comes
- *                          without lots — a material not tracked — cannot wait: 409 in words)
+ *   receiptHoldsOf         the receipt's lots of such a line start in quarantine with that reason; a line that comes
+ *                          without lots (a material not tracked) cannot wait as a lot: named, with today's words (owr-ov-fmig,
+ *                          BLOCKS F39: the office receives it into the site's quarantine place with a reason and blocks
+ *                          that place; the goods-in tablet refuses it, 409 in words)
  */
 
 /** The certificate a new line of this material names by default (`{}` when none, or not a PPE component). */
@@ -79,14 +81,27 @@ interface HeldLine {
   readonly lots?: readonly { readonly holdReason?: string | undefined }[] | undefined
 }
 
-/** The receipt's body with the certificate's hold reason on each lot of such a line (the body itself when none). */
-export function withReceiptHolds<Body extends { readonly lines: readonly HeldLine[] }>(body: Body, kinds: ReadonlyMap<string, ReceiptKind>): Body {
-  if (![...kinds.values()].some((kind) => kind.hold !== null)) return body
+/** A line of such a material that comes without lots (not tracked): it cannot wait in quarantine as a lot. */
+export interface NotByLot {
+  readonly purchaseOrderLineId: string
+  /** Why its goods wait (the certificate's words). */
+  readonly hold: string
+  /** Today's refusal. */
+  readonly words: string
+}
+
+/** The receipt's body with the certificate's hold reason on each lot of such a line, and the lines of it that come without lots. */
+export function receiptHoldsOf<Body extends { readonly lines: readonly HeldLine[] }>(body: Body, kinds: ReadonlyMap<string, ReceiptKind>): { readonly body: Body; readonly notByLot: readonly NotByLot[] } {
+  if (![...kinds.values()].some((kind) => kind.hold !== null)) return { body, notByLot: [] }
+  const notByLot: NotByLot[] = []
   const lines = body.lines.map((line) => {
     const hold = kinds.get(line.purchaseOrderLineId)?.hold ?? null
     if (!hold) return line
-    if (!line.lots || line.lots.length === 0) throw new ConflictError(`${hold} The material is not received by lot, so it cannot wait in quarantine: ask quality before receiving it.`)
+    if (!line.lots || line.lots.length === 0) {
+      notByLot.push({ purchaseOrderLineId: line.purchaseOrderLineId, hold, words: `${hold} The material is not received by lot, so it cannot wait in quarantine: ask quality before receiving it.` })
+      return line
+    }
     return { ...line, lots: line.lots.map((lot) => ({ ...lot, holdReason: lot.holdReason?.trim() ? `${lot.holdReason.trim()} · ${hold}` : hold })) }
   })
-  return { ...body, lines } as Body
+  return { body: { ...body, lines } as Body, notByLot }
 }

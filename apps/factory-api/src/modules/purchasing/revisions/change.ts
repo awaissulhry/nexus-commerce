@@ -1,7 +1,9 @@
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
-import { changeProblem, MAX_CHANGE_NOTE } from '@nexus/factory-domain/purchasing/revisions/revisions'
+import { changeCheck, MAX_CHANGE_NOTE } from '@nexus/factory-domain/purchasing/revisions/revisions'
+import { passChecks } from '../../../platform/overrides/overrides'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { revokeConfirmLinks } from '../confirm-links'
 import { detailInCommand, onOrder } from '../orders'
@@ -18,8 +20,11 @@ import { clearDeliveryConfirmations } from '../po-depth/hooks'
  * purchasing.send over the order's company, site and supplier (the supplier's order changes). ONE command on the order
  * (its version: a send, a cancel, a receipt or the supplier's answer that committed meanwhile makes it a 409):
  *
- *   1. SENT, DECLINED or CONFIRMED only (factory-domain changeProblem); under the receiving lock, refused while a receipt
- *      names the order (goods came: cancel a line or close it short instead);
+ *   1. SENT, DECLINED or CONFIRMED only (factory-domain changeCheck); under the receiving lock, refused while a receipt
+ *      names the order (goods came: cancel a line or close it short instead). owr-ov-fmig (BLOCKS F12, the override kit): once
+ *      goods came (PARTLY_RECEIVED, RECEIVED, or a receipt names it) the next revision of the open part starts with a reason
+ *      (CHANGE_AFTER_GOODS, 409 override/CHANGE_AFTER_GOODS without one); the received lines keep what they bought (the
+ *      database), and the send of the revision reads the order's progress again (../receiving.ts refreshReceiptProgress);
  *   2. the order as it stands, with the supplier's answer, kept in the audit row (what the next revision is compared with);
  *   3. its live confirm links stop working (the supplier answers the new revision on a new link);
  *   4. the order DRAFT as its next revision: no send time, no confirm-by, a confirmed one without its confirmation (its
@@ -37,6 +42,8 @@ export interface ChangeBody {
   readonly version: number
   /** Why, for the office (the change note to the supplier is given at the send). */
   readonly note?: string | null | undefined
+  /** owr-ov-fmig (BLOCKS F12): CHANGE_AFTER_GOODS passed with a reason. */
+  readonly override?: OverrideInput | null | undefined
 }
 
 /** Inside a command on the order: steps 2–4 for the order as it is now; returns what the audit and the event say. */
@@ -59,7 +66,8 @@ export async function startRevisionInCommand(
       sentAt: null,
       sentById: null,
       confirmBy: null,
-      ...(from === 'CONFIRMED' ? { confirmedAt: null, confirmedVia: null, confirmLinkId: null, confirmedByUserId: null, confirmedByName: null, supplierRef: null, confirmNote: null } : {}),
+      // owr-ov-fmig (F12): a received order (confirmed or not) loses its confirmation too.
+      ...(from === 'CONFIRMED' || from === 'PARTLY_RECEIVED' || from === 'RECEIVED' ? { confirmedAt: null, confirmedVia: null, confirmLinkId: null, confirmedByUserId: null, confirmedByName: null, supplierRef: null, confirmNote: null } : {}),
       ...(input.counter ? { proposalDecision: 'REFUSED' as const, proposalDecidedAt: now, proposalDecidedById: input.actorId, proposalDecisionNote: input.counter.note } : {}),
     },
     select: { id: true },
@@ -95,11 +103,14 @@ export async function changeOrder(caller: CommandCaller, orderId: string, body: 
   const note = body.note?.trim() ? body.note.trim() : null
   if (note !== null && note.length > MAX_CHANGE_NOTE) throw new ValidationError('The note is too long.', [{ path: 'body/note', message: `At most ${MAX_CHANGE_NOTE} characters.` }])
   return onOrder(caller, order, { name: 'purchasing.change', idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {
-    const problem = changeProblem(current.status as PurchaseOrderStatus)
-    if (problem) throw new InvalidStateError(problem)
+    const status = current.status as PurchaseOrderStatus
+    const first = changeCheck(status, false)
+    if (first && !first.overridable) throw new InvalidStateError(first.words)
     // After the version bump: the lock a goods receipt takes (a floor receipt cannot move the order's state).
     await lockOrderReceiving(tools.tx, context.tenantId, current.id)
-    if (await receiptStopsCancel(tools.tx, current.id)) throw new InvalidStateError('Goods were received against this order: it is not changed any more. Cancel a line, or close it short.')
+    const check = changeCheck(status, (await receiptStopsCancel(tools.tx, current.id)) !== null)
+    // owr-ov-fmig (BLOCKS F12): goods came — the revision passes with a reason (the trigger reads the same code).
+    await passChecks(tools, check ? [check] : [], body.override)
     const started = await startRevisionInCommand(tools, current, { actorId: context.actorId, counter: null })
     tools.audit({
       action: 'purchasing.change',

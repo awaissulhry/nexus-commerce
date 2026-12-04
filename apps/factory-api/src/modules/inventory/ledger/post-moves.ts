@@ -28,7 +28,14 @@ import { honourPeriodLocks, lockDayOf } from '../../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 // B-W2b-22: the one valuation of a finished garment (its company's frozen standard in force on the day).
 import { standardCostFor } from '../finished/post'
-import { postedBy, stockContextOf, type StockContext } from './access'
+import { mayAt, postedBy, stockContextOf, type StockContext } from './access'
+// owr-ov-f: the override kit in the ledger's one writer (BLOCKS F22 a lot's concession, F33 a blocked place).
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { lawWords, lotConcessionCode, lotLawOf, oneCheckPerCode } from '@nexus/factory-domain/inventory/issue/overrides'
+import { INVENTORY_COUNTS_MANAGE } from '@nexus/factory-domain/inventory/counts/permissions'
+import { QUALITY_LOTS_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { remnantsFollowTransfers } from '../remnants/lifecycle'
 // B-W2b-289 (SCM-177, SCM-181): what each kind of place holds, and a blocked place, said before the database's guard.
 import { placeRefusals } from '../locations-depth/moves'
@@ -124,6 +131,17 @@ export interface PostOptions {
    */
   readonly postingDate?: string | null | undefined
   readonly postingDatePath?: string
+  /**
+   * owr-ov-f (the override kit; design/finish-audit-2026-12-03 BLOCKS F22, F33): set by a command that offers "Do it anyway…"
+   * (null: offered, none given). Then, for an office person with the right, an ISSUE of a lot in plain quarantine or blocked
+   * (LOT_QUARANTINE / LOT_BLOCKED, quality.lots.override; never REJECTED, chromium VI not passed, a PPE part) and a move in or
+   * out of a place blocked for another reason than a count (LOCATION_BLOCKED, inventory.counts.manage) are warnings: refused
+   * 409 `override/<CODE>` without it, posted with it (passChecks: the reason on every audit row, the triggers read the codes).
+   * Left out: refused as before.
+   */
+  readonly override?: OverrideInput | null | undefined
+  /** owr-ov-f: the calling command's own warnings, passed in the same answer as the ledger's (with `override`). */
+  readonly checks?: readonly CheckResult[]
 }
 
 /** A posted move as postMoves answers it (plain JSON, never a cost). */
@@ -168,10 +186,12 @@ export class InsufficientStockError extends ConflictError {
 
 // ---- the rows a batch names --------------------------------------------------------------------------------------------
 
-const ITEM_SELECT = { id: true, code: true, tracking: true, baseUom: true, purchaseUom: true, purchaseFactor: true, consumptionUom: true, consumptionFactor: true, currency: true, kind: true } as const
+// owr-ov-f (BLOCKS F22, F40): isPpeComponent — a lot of a PPE part not released is never issued, and its words say why.
+const ITEM_SELECT = { id: true, code: true, tracking: true, baseUom: true, purchaseUom: true, purchaseFactor: true, consumptionUom: true, consumptionFactor: true, currency: true, kind: true, isPpeComponent: true } as const
 type ItemRow = {
   id: string
   code: string
+  isPpeComponent: boolean
   /** B-W2b-289: what a place may hold is read by the item's kind. */
   kind: ItemKind
   tracking: ItemTracking
@@ -183,7 +203,8 @@ type ItemRow = {
   currency: string
   standardCost?: Prisma.Decimal | null
 }
-const LOT_SELECT = { id: true, siteId: true, itemId: true, itemColourId: true, code: true, qualityStatus: true, receiptLineId: true } as const
+// owr-ov-f (BLOCKS F22, F40): the chromium VI test — a lot without its PASS is never issued under concession.
+const LOT_SELECT = { id: true, siteId: true, itemId: true, itemColourId: true, code: true, qualityStatus: true, receiptLineId: true, requiresCrViTest: true, crViStatus: true } as const
 const HIDE_SELECT = { id: true, siteId: true, lotId: true, itemId: true, code: true, state: true } as const
 // B-W2b-289: its kind and block too.
 const LOCATION_SELECT = { id: true, siteId: true, code: true, status: true, kind: true, blockedAt: true, blockReason: true, blockedUntil: true } as const
@@ -306,12 +327,29 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
     return base.problem ? { move, problem: base.problem } : { move: { ...move, uom, baseQuantity: base.baseQuantity }, problem: null }
   })
   const moves = sizing.map((entry) => entry.move)
+  // owr-ov-f: what an office person may pass here with a reason, by the right each names, at the move's site.
+  const offers = options.override !== undefined && context.audience === 'office'
+  const mayPassAt = (permission: Permission, siteId: string): boolean => {
+    const site = facts.sites.get(siteId)
+    return offers && site !== undefined && mayAt(context, permission, { companyId: site.companyId, siteId })
+  }
+  const concessions: CheckResult[] = []
   const problems = sizing.flatMap((entry, index) =>
-    (entry.problem ? [entry.problem] : checkDraft(entry.move, index, facts, moves)).map((issue) => ({ path: `${at(index)}/${issue.path}`, message: issue.message })),
+    (entry.problem ? [entry.problem] : checkDraft(entry.move, index, facts, moves, mayPassAt(QUALITY_LOTS_OVERRIDE, entry.move.siteId) ? concessions : null)).map((issue) => ({
+      path: `${at(index)}/${issue.path}`,
+      message: issue.message,
+    })),
   )
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These moves break the stock rules.', problems)
-  // B-W2b-289: a place of a kind that does not hold the item (400), a blocked place (409), in words.
-  placeRefusals(moves, facts, at)
+  // B-W2b-289: a place of a kind that does not hold the item (400), a blocked place (409), in words. owr-ov-f (F33): a place
+  // blocked for another reason than a count is a warning for an office person with inventory.counts.manage.
+  const blocked = placeRefusals(moves, facts, at, (index) => mayPassAt(INVENTORY_COUNTS_MANAGE, moves[index]!.siteId))
+  // owr-ov-f: every warning of the act (the caller's and the ledger's), passed with the person's reason or refused in one 409. A
+  // code the caller named already keeps the caller's words.
+  if (options.override !== undefined) {
+    const named = new Set((options.checks ?? []).map((check) => check.code))
+    await passChecks(tools, oneCheckPerCode([...(options.checks ?? []), ...[...concessions, ...blocked].filter((check) => !named.has(check.code))]), options.override)
+  }
 
   const rows = moves.map((move, index) => rowOf(move, index, facts, context, tools.now, options.key ?? null))
   const keys = rows.map((row) => row.idempotencyKey)
@@ -472,7 +510,9 @@ async function readFacts(tx: CommandTx, context: StockContext, moves: readonly K
 }
 
 /** One draft against the domain and the rows it names (paths relative to the draft). */
-function checkDraft(move: KeyedDraft, index: number, facts: Facts, batch: readonly KeyedDraft[]): Issue[] {
+// owr-ov-f: `concessions` (an office person with quality.lots.override, on a command that offers "Do it anyway…"): an ISSUE of a
+// lot in plain quarantine or blocked is collected there as a warning instead of a problem.
+function checkDraft(move: KeyedDraft, index: number, facts: Facts, batch: readonly KeyedDraft[], concessions: CheckResult[] | null = null): Issue[] {
   const site = facts.sites.get(move.siteId)
   if (!site) return [{ path: 'siteId', message: 'Not a site of the tenant.' }]
   const item = facts.items.get(move.itemId)
@@ -498,7 +538,15 @@ function checkDraft(move: KeyedDraft, index: number, facts: Facts, batch: readon
 
   const reversal = Boolean(move.reversalOfId)
   if (move.reason === 'ISSUE' && !reversal) {
-    if (lot && lot.qualityStatus !== 'RELEASED') problems.push({ path: 'lotId', message: `Lot ${lot.code} is ${lot.qualityStatus}; only RELEASED stock is issued (REACH Annex XVII entry 47: Cr VI).` })
+    // owr-ov-f (BLOCKS F40, a bug): the law only where it applies, as the database's words. F22: a plain quarantine or block
+    // is a warning for a person who may pass it; REJECTED, chromium VI not passed and a PPE part stay a problem.
+    if (lot && lot.qualityStatus !== 'RELEASED') {
+      const law = lotLawOf(lot, item.isPpeComponent)
+      const words = `Lot ${lot.code} is ${lot.qualityStatus}; only RELEASED stock is issued${law === 'CR_VI' ? ' (REACH Annex XVII entry 47: Cr VI)' : lawWords(law)}.`
+      const code = concessions ? lotConcessionCode(lot, item.isPpeComponent) : null
+      if (code) concessions!.push({ code, words, overridable: true })
+      else problems.push({ path: 'lotId', message: words })
+    }
     if (hide && (hide.state === 'CONSUMED' || hide.state === 'SCRAPPED')) problems.push({ path: 'hideId', message: `Hide ${hide.code} is ${hide.state}; it is not issued.` })
   }
   if (move.receiptLineId) {

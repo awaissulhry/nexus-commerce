@@ -565,10 +565,12 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     await settle()
   })
 
-  it('Q05 SEED-INS-0009 stays on v1 (a version is fixed when an inspection opens); a new final has nothing finished to inspect yet', async () => {
+  it('Q05 SEED-INS-0009 stays on v1 (a version is fixed when an inspection opens); a new final with nothing scanned as finished asks why first', async () => {
     expect((await ok(P.inspector, 'GET', `/quality/inspections/${S().ins9}`)).inspection.planVersion).toMatchObject({ number: 1 })
-    const refused = await ok(P.inspector, 'POST', '/quality/inspections', { workOrderId: S().wo, lotSize: 2, planId: first('inspection-plans:plan:FIN-JACKET') }, 400)
-    expect(pathsOf(refused.error)).toContain('body/lotSize')
+    // owr-ov-d1 (BLOCKS D2): a lot above the garments scanned as finished is a warning of the override kit (409, "Inspect anyway"
+    // with a reason), no longer a 400; nothing is opened without the reason.
+    const refused = await ok(P.inspector, 'POST', '/quality/inspections', { workOrderId: S().wo, lotSize: 2, planId: first('inspection-plans:plan:FIN-JACKET') }, 409)
+    expect(pathsOf(refused.error)).toEqual(['override/INSPECTION_LOT_OVER_FINISHED'])
     const aql = await ok(P.inspector, 'GET', '/quality/aql/calculate?lotSize=480&profileId=' + id('inspection-plans:aql:STD'))
     expect(aql.plan).toMatchObject({ codeLetter: 'H', sampleSize: 50 })
   })

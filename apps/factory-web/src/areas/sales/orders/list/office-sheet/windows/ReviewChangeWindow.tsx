@@ -15,6 +15,8 @@ import type { LinesTabActions, ReviewState } from '../../../record/lines-tab-mod
 import { ReviewSave } from '../../../record/view/lines/ReviewSave' // owr-s2-42 item 4: the order page's ONE window, the sheet its second host
 import type { SheetRowRead } from '../api'
 import { NS } from '../map'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-b2 (B45)
+import { overrideWarningsOf } from '../../../../../../lib/window-shell/override'
 
 /**
  * owb-of3 step 3 (L2) — a typed cell of a CONFIRMED order stages ONE change (a line's sizes) and opens "Review and save". Built from the
@@ -72,11 +74,12 @@ export function ReviewChangeWindow({ row, lineId, sizes, onClose, onDone }: { ro
 
   const draft = order ? stagedHistoryOf(order, lineId, sizes).draft : EMPTY_HISTORY.draft
 
-  const save = async (reason: string | undefined, question: string) => {
+  const save = async (reason: string | undefined, question: string, override?: OverrideInput) => {
     const preview = review.preview
     if (!order || !preview || review.phase !== 'ready' || saving) return
     const frozen = preview.ok ? [] : frozenProblemsOf(preview.problems)
-    const priced = frozen.length > 0 && frozenOffer(frozen, null) === 'priced'
+    // owr-ov-b2 (BLOCKS B45): locked for good and passable — the plain change, "Change anyway" with the kit's reason (never priced).
+    const priced = frozen.length > 0 && preview.frozenPassable !== true && frozenOffer(frozen, null) === 'priced'
     const ask = priced ? true : (review.ask ?? askDefaultOf(preview, can.price))
     const lines = bodyLinesOf(draft, order)
     const extra = (preview.workOrders?.extra.length ?? 0) > 0 && review.extraOutcome ? { extraOutcome: review.extraOutcome } : {}
@@ -86,7 +89,7 @@ export function ReviewChangeWindow({ row, lineId, sizes, onClose, onDone }: { ro
     try {
       const done = priced
         ? await applyPricedChange(api, row.id, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? review.fee : '' }, { lines }, can.price), version: order.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true }, idempotency)
-        : await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask }, idempotency)
+        : await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask, ...(override ? { override } : {}) }, idempotency)
       // F-OC-201: the ask on the REVISION the save made (a priced change always); its failure never undoes the save — said, the Changes
       // tab asks again. F-OL-08: the words typed, else the default in the customer's language.
       const target = askTargetOf(done)
@@ -94,6 +97,13 @@ export function ReviewChangeWindow({ row, lineId, sizes, onClose, onDone }: { ro
       if (ask && target) asked = await askRevisedOrder(api, order, target, customerQuestionOf(order, question), { quotes: can.viewQuotes }).then(() => true, () => false)
       onDone(asked ? t('office.review.saved', { number: row.number ?? '' }) : o('save.askFailed', { customer: order.party?.legalName ?? '' }), asked ? 'success' : 'warning')
     } catch (error) {
+      // owr-ov-b2 (BLOCKS B45): refused only by a freeze rule's lock for good — "Change anyway" asks why (the kit's window).
+      const warnings = overrideWarningsOf(error)
+      if (warnings) {
+        setReview((known) => ({ ...known, anyway: { warnings, reason, question } }))
+        setSaving(false)
+        return
+      }
       const words = writeProblem(error)
       // Someone saved meanwhile: the order is read again and its preview asked again; the window says so at the top.
       if (words.key === 'problem.write.moved') {
@@ -114,6 +124,9 @@ export function ReviewChangeWindow({ row, lineId, sizes, onClose, onDone }: { ro
     onReviewOutcome: (outcome) => setReview((known) => ({ ...known, extraOutcome: outcome })),
     onReviewFee: (text) => setReview((known) => ({ ...known, fee: text })),
     onSave: ({ reason, question }) => void save(reason, question),
+    // owr-ov-b2 (BLOCKS B45)
+    onSaveAnyway: (override) => review.anyway && void save(review.anyway.reason, review.anyway.question, override),
+    onAnywayClose: () => setReview((known) => ({ ...known, anyway: null })),
   }
 
   // Before the order is read the SAME window stands with the row's number, no row yet, "Working out what changes…" on Save (a read that

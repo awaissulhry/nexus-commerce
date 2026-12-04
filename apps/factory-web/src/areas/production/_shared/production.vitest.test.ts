@@ -25,6 +25,7 @@ import {
   hideBar,
   materialAsked,
   nextStep,
+  piecesLeft,
   listProgress,
   percentOf,
   progressPhrase,
@@ -95,7 +96,9 @@ describe('the band: the next step, held with its reason', () => {
   })
   it('released → start; in progress → complete once every garment is finished (6 of 26 finished: 20 left); completed → close', () => {
     expect(nextStep(workOrder('RELEASED'), manager, null, null)).toEqual({ kind: 'start', held: null })
-    expect(nextStep(workOrder('IN_PROGRESS'), manager, null, wipOf())).toEqual({ kind: 'complete', held: { key: 'held.notFinished', params: { count: 20 } } })
+    // owr-ov-b2 (BLOCKS B32): pieces not finished never hold Complete — it asks why ("Complete short", the override kit's window).
+    expect(nextStep(workOrder('IN_PROGRESS'), manager, null, wipOf())).toEqual({ kind: 'complete', held: null, short: 20 })
+    expect(piecesLeft(wipOf())).toBe(20)
     expect(nextStep(workOrder('IN_PROGRESS'), manager, null, wipOf(true))).toEqual({ kind: 'complete', held: null })
     expect(nextStep(workOrder('COMPLETED'), manager, null, null)).toEqual({ kind: 'close', held: null })
     expect(nextStep(workOrder('CLOSED'), manager, null, null)).toEqual({ kind: null, held: null })
