@@ -1152,5 +1152,30 @@
   "book": {
     "linked": "Ora questo ordine è per {name}.",
     "linkFailed": "L'ordine non è stato collegato. Riprovate tra poco."
+  },
+  "designWindow": {
+    "title": "Il designer aspetta il vostro sì",
+    "line": "Guardate il disegno. Dite sì, o chiedete una modifica. Il lavoro va avanti in entrambi i casi.",
+    "change": "Chiedete una modifica",
+    "send": "Inviate la richiesta di modifica",
+    "yes": "Sì, il disegno va bene",
+    "what": "Che cosa deve essere diverso?",
+    "name": "Il vostro nome e cognome",
+    "sign": "Il nome firma la vostra risposta. La fabbrica la riceve con data e ora.",
+    "failed": "Non è stato possibile leggere il disegno.",
+    "retry": "Riprovate",
+    "held": {
+      "answered": "Questo disegno ha già una risposta.",
+      "closed": "Questa richiesta non accetta più risposte.",
+      "mayApprove": "Solo i colleghi che possono approvare rispondono al disegno: chiedete al vostro amministratore."
+    },
+    "problem": {
+      "what": "Dite che cosa deve essere diverso.",
+      "name": "Scrivete nome e cognome per firmare."
+    },
+    "done": {
+      "APPROVED": "Grazie. Il designer è avvisato.",
+      "REFUSED": "Il designer ha la vostra richiesta di modifica."
+    }
   }
 }

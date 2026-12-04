@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, instant, output } from '../../core/contracts'
+import { id, input, instant, output, overrideField } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
 import { CHECK_CODES, OPTION_GROUP_KINDS, OPTION_LIMITS, OPTION_RULE_KINDS, OPTION_RULE_SEVERITIES } from '../../product/options/rules'
 import { MASTER_STATUSES } from '../../product/sizes/rules'
@@ -197,7 +197,8 @@ export const checkLineView = output({
 })
 export type CheckLineView = z.infer<typeof checkLineView>
 
-export const saveQuoteOptionsBody = input({ version: z.number().int().min(1), picks: picksBody() })
+// owr-s4-ov4a (BLOCKS A41; the override kit): "Use anyway" — options that break only the style's own rules (OPTIONS_REFUSED).
+export const saveQuoteOptionsBody = input({ version: z.number().int().min(1), picks: picksBody(), override: overrideField().optional() })
 export type SaveQuoteOptionsBody = z.output<typeof saveQuoteOptionsBody>
 
 export const saveOrderOptionsBody = input({
@@ -205,6 +206,8 @@ export const saveOrderOptionsBody = input({
   picks: picksBody(),
   /** The options add more (or less) than accepted: keep the accepted price (the change given). */
   keepPrice: notMoney(z.boolean().optional()),
+  /** owr-s4-ov4a (A41): "Use anyway" (OPTIONS_REFUSED) with a reason. */
+  override: overrideField().optional(),
 })
 export type SaveOrderOptionsBody = z.output<typeof saveOrderOptionsBody>
 

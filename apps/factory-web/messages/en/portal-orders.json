@@ -1152,5 +1152,30 @@
   "book": {
     "linked": "This order is for {name} now.",
     "linkFailed": "The order was not linked. Try again in a moment."
+  },
+  "designWindow": {
+    "title": "The designer waits for your yes",
+    "line": "Look at the design. Say yes, or ask for a change. The work goes on in both cases.",
+    "change": "Ask for a change",
+    "send": "Send the change ask",
+    "yes": "Yes, the design is right",
+    "what": "What must be different?",
+    "name": "Your full name",
+    "sign": "Your name signs your answer. The factory gets it with the date and time.",
+    "failed": "The design could not be read.",
+    "retry": "Try again",
+    "held": {
+      "answered": "This design was already answered.",
+      "closed": "This request no longer takes an answer.",
+      "mayApprove": "Only colleagues allowed to approve can answer the design: ask your admin."
+    },
+    "problem": {
+      "what": "Say what must be different.",
+      "name": "Type your full name as you sign."
+    },
+    "done": {
+      "APPROVED": "Thank you. The designer is told.",
+      "REFUSED": "The designer has your change ask."
+    }
   }
 }

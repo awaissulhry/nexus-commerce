@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { overrideField } from './contracts'
-import { OverrideNeededError, overrideIssues, overrideOutcome, type CheckResult } from './overrides'
+import { onlyOverridable, OverrideNeededError, overrideIssues, overrideNeededOf, overrideOutcome, planStopIssues, type CheckResult } from './overrides'
 
 /** owr-b-61 — the override kit's rules (pure). */
 const WARN: CheckResult = { code: 'ORDER_NO_PRICE', words: 'No price for this colour (made-up).', overridable: true }
@@ -30,5 +30,29 @@ describe('owr-b-61: the command\'s override field', () => {
     expect(overrideField().safeParse({ reason: 'Urgent', codes: ['order no price'] }).success).toBe(false)
     expect(overrideField().safeParse({ reason: 'Urgent', codes: ['ORDER_NO_PRICE'], by: 'me' }).success).toBe(false)
     expect(overrideField()).toBe(overrideField())
+  })
+})
+
+describe('owr-s4-ov4a — a plan\'s stops (shared with S2\'s ov3 / ov5)', () => {
+  const checks: CheckResult[] = [
+    { code: 'BELOW_MINIMUM', words: 'Below the minimum.', overridable: true },
+    { code: 'PRIVATE_LABEL', words: 'Another customer\'s label.', overridable: false },
+  ]
+  it('a stop not passed is override/ (or check/) in its words; a passed one is dropped', () => {
+    expect(planStopIssues(checks, null)).toEqual([
+      { path: 'override/BELOW_MINIMUM', message: 'Below the minimum.' },
+      { path: 'check/PRIVATE_LABEL', message: 'Another customer\'s label.' },
+    ])
+    expect(planStopIssues([checks[0]!], { reason: 'A small run.', codes: ['BELOW_MINIMUM'] })).toEqual([])
+    expect(planStopIssues([checks[0]!], { reason: 'no', codes: ['BELOW_MINIMUM'] })).toEqual([{ path: 'override/BELOW_MINIMUM', message: 'Below the minimum.' }])
+  })
+  it('only override/ problems answer the kit\'s 409; a plain problem or none does not', () => {
+    expect(onlyOverridable([{ path: 'override/BELOW_MINIMUM', message: 'x' }])).toBe(true)
+    expect(onlyOverridable([{ path: 'override/BELOW_MINIMUM', message: 'x' }, { path: 'body/lines', message: 'y' }])).toBe(false)
+    expect(onlyOverridable([{ path: 'override/', message: 'x' }])).toBe(false)
+    expect(onlyOverridable([])).toBe(false)
+    const error = overrideNeededOf([{ path: 'override/BELOW_MINIMUM', message: 'Below the minimum.' }])
+    expect(error).toBeInstanceOf(OverrideNeededError)
+    expect(error.issues).toEqual([{ path: 'override/BELOW_MINIMUM', message: 'Below the minimum.' }])
   })
 })

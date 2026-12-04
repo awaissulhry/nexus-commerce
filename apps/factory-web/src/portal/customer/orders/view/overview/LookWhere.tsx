@@ -156,7 +156,7 @@ export function LinePicture({ line, size = 34 }: { line: Pick<OrderLine, 'pictur
   )
 }
 
-const lineName = (line: OrderLine, t: (key: string, params?: Readonly<Record<string, string | number>>) => string) =>
+export const lineName = (line: OrderLine, t: (key: string, params?: Readonly<Record<string, string | number>>) => string) =>
   t('look.lines.lineName', { seq: line.seq, product: line.style ? line.style.name.trim() || line.style.code : line.description?.trim() || t('look.lines.inWords') })
 
 /**
@@ -234,7 +234,7 @@ function MockViewer({ lines, sheets, onPicture, onOpenBig }: { lines: readonly O
  * S2 review: a design file the browser could not draw (an .ai, a .psd, a failed read: 'failed') falls back to the pair or the one picture,
  * never an empty page; with neither, the page says it could not be drawn.
  */
-function LinePage({ line, sheets, name, small = false }: { line: OrderLine; sheets: MockupSheets | null; name: string; small?: boolean }): ReactNode {
+export function LinePage({ line, sheets, name, small = false }: { line: OrderLine; sheets: MockupSheets | null; name: string; small?: boolean }): ReactNode {
   const { t } = useOrderWords()
   const fileId = line.mockup?.fileId ?? null
   const pair = pairOf(line)

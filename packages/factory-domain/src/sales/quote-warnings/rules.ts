@@ -78,6 +78,9 @@ export function privateLabelFinding(line: LineLabel, style: PrivateLabelStyle, p
 /**
  * A line of a released revision names a colourway or sizes that revision is not released for (PRD-191: released for some
  * colourways or sizes, the others waiting). `scope` null: the line's revision is not released (an estimate): no finding.
+ * owr-s4-ov4a (BLOCKS A23, a BUG: a partly released style was held harder than an unreleased one, which is ordered as an
+ * estimate): a WARNING — the quote goes and the order is made; the work order's release (B14) holds production until the style is
+ * released for them. NAMED: the inline "Release for these too" is left out (the release is the product page's own act).
  */
 export function scopeFinding(line: LineLabel & { readonly colourwayId: string; readonly sizes: readonly string[] }, style: { readonly id: string; readonly code: string; readonly sizes: readonly string[] }, revision: { readonly revision: number }, scope: ReleaseScope | null, colourwayCode: string): RuleFinding | null {
   if (scope === null) return null
@@ -87,8 +90,8 @@ export function scopeFinding(line: LineLabel & { readonly colourwayId: string; r
   const what = colourwayOut ? `colourway ${colourwayCode}` : `size${sizesOut.length === 1 ? '' : 's'} ${sizeWords(sizesOut, style.sizes)}`
   return {
     code: 'OUTSIDE_RELEASED_SCOPE',
-    severity: 'BLOCKS',
-    message: `${lineWords(line)}: ${style.code} revision ${revision.revision} is not released for ${what} yet. Release it for them first (the style's release), or quote what is released.`,
+    severity: 'WARNING',
+    message: `${lineWords(line)}: ${style.code} revision ${revision.revision} is not released for ${what} yet. Its work order waits until the style is released for them (the style's release).`,
     open: { recordType: 'Style', recordId: style.id, tab: 'release' },
   }
 }

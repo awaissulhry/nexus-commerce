@@ -79,6 +79,8 @@ import { fetchProductionOrder } from '../production/api'
 import { waitingHrefOf } from '../production/model'
 import { productionOwnsProgress } from '../production/model' // F-PR-12b
 import { orderNameOf, orderTitleOf } from './model'
+import { MAX_ANSWER } from './model' // owr-s1-p1
+import { designHeld, designWindowProblem } from './view/DesignWindow' // owr-s1-p1 (FINISH PORTAL H4)
 import { useRememberPlace } from '../../../lib/record-frame/place-names' // owr-b-59
 // ---- end F-PR-12a
 // ---- F-PR-12c: + Quality & photos (B-PR-19): the order's quality read, its inspection report PDF, its shared photos
@@ -195,7 +197,9 @@ type PreviewState = { kind: 'preview'; fileId: string; title: string; state: 'lo
 // F-PR-12c: a final inspection's report PDF (read once for the viewer) and a shared photo full size (an object URL of its bytes).
 type ReportState = { kind: 'report'; inspectionId: string; title: string; fileName: string; state: 'loading' | 'error' | 'ready'; bytes: Uint8Array | null; problem: string | null }
 type PhotoState = { kind: 'photo'; photos: readonly QualityPhoto[]; index: number; state: 'loading' | 'error' | 'ready'; src: string | null; problem: string | null }
-type DialogState = ChangeState | CancelState | ReconfirmState | PayState | PreviewState | ReportState | PhotoState | AskState /* F-PR-13 */ | null
+// owr-s1-p1 (FINISH PORTAL H4): the design window — the approval page read once, the step, the words and the typed name.
+type DesignState = { kind: 'design'; state: 'loading' | 'error' | 'ready'; requestId: string; page: ApprovalPage | null; step: 'look' | 'change'; words: string; name: string; busy: boolean; problem: string | null }
+type DialogState = ChangeState | CancelState | ReconfirmState | PayState | PreviewState | ReportState | PhotoState | AskState /* F-PR-13 */ | DesignState | null
 
 type Part<T> = { state: 'loading' | 'error' | 'ready'; read: T | null }
 const loading = <T,>(): Part<T> => ({ state: 'loading', read: null })
@@ -240,7 +244,7 @@ function OrderContainer({ id }: { id: string }) {
   const mockupBig = useMockupBig(api, (key) => setNotice({ tone: 'danger', key }))
   // owr-s2-where (the Owner's picture; P/ui.js:226 mockViewer): the Overview's stage and strip draw each line's OWN design page (its
   // `mockup.fileId`, the file "Open big" opens) — read on the Overview only, once each.
-  const sheets = useMockupSheets(api, tab === 'overview' && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : [])
+  const sheets = useMockupSheets(api, (tab === 'overview' || dialog?.kind === 'design') /* owr-s1-p1: the design window draws them too */ && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : [])
   const [copied, setCopied] = useState<string | null>(null)
   const [openLine, setOpenLine] = useState<string | null>(lineParam)
   const writeKey = useRef<{ body: string; key: string } | null>(null)
@@ -730,6 +734,51 @@ function OrderContainer({ id }: { id: string }) {
       setDialog((current) => (current?.kind === 'reconfirm' ? { ...current, state: 'error' } : current))
     }
   }
+  // ---- owr-s1-p1 (FINISH PORTAL H4; P/sheet.js:280-284, core.js designApprove / designChange): the design window. It reads the
+  // approval page (its version and whether this person may answer), then answers it: "Yes, the design is right" = APPROVED; "Ask for a
+  // change" = the words first, then REFUSED with them. Signed with the typed name (the server's rule). The page reads again after.
+  const openDesign = async () => {
+    const requestId = record?.order.designApproval?.requestId
+    if (!requestId) return
+    writeKey.current = null
+    setDialog({ kind: 'design', state: 'loading', requestId, page: null, step: 'look', words: '', name: '', busy: false, problem: null })
+    try {
+      const page = await fetchApproval(api, requestId)
+      setDialog((current) => (current?.kind === 'design' && current.requestId === requestId ? { ...current, state: 'ready', page } : current))
+    } catch {
+      setDialog((current) => (current?.kind === 'design' && current.requestId === requestId ? { ...current, state: 'error' } : current))
+    }
+  }
+  const answerDesign = (decision: 'APPROVED' | 'REFUSED') => {
+    if (dialog?.kind !== 'design' || !dialog.page || dialog.busy) return
+    if (designHeld(dialog.page, { preview, mayApprove, offline })) return
+    if (decision === 'REFUSED' && dialog.step === 'look') return setDialog({ ...dialog, step: 'change', problem: null })
+    const problem = designWindowProblem(dialog.step, decision, dialog.words, dialog.name, MAX_ANSWER)
+    if (problem) return setDialog({ ...dialog, problem })
+    const body = { decision, answer: dialog.words.trim() || null, typedName: dialog.name.trim(), version: dialog.page.request.version }
+    setDialog({ ...dialog, busy: true, problem: null })
+    answerApproval(api, dialog.page.request.id, body, keyFor(body))
+      .then(() => {
+        writeKey.current = null
+        setDialog((current) => (current?.kind === 'design' ? null : current))
+        setNotice({ tone: 'success', key: decision === 'APPROVED' ? 'designWindow.done.APPROVED' : 'designWindow.done.REFUSED' })
+        frame.refreshTasks()
+        void load()
+      })
+      .catch((error: unknown) => {
+        const key = !isApiError(error)
+          ? 'problem.internal'
+          : error.kind === 'invalid' && error.issues.some((issue) => /typedName/.test(issuePath(issue)))
+            ? 'reconfirm.problem.name'
+            : error.kind === 'conflict'
+              ? 'reconfirm.problem.changed'
+              : error.kind === 'forbidden'
+                ? 'problem.forbidden'
+                : askRefusal(error).key
+        setDialog((current) => (current?.kind === 'design' ? { ...current, busy: false, problem: key } : current))
+      })
+  }
+  // ---- end owr-s1-p1
   const openPay = (depositId: string) => {
     const methods = openItems?.card.methods ?? []
     writeKey.current = null
@@ -1360,6 +1409,23 @@ function OrderContainer({ id }: { id: string }) {
                     : null,
               },
             }
+        : dialog.kind === 'design'
+          ? {
+              // owr-s1-p1 (FINISH PORTAL H4): "Your order 14 · Race suits 2027", every line of the order with its design page.
+              kind: 'design',
+              model: {
+                state: dialog.state,
+                head: [orderNameOf(record.order, locale, t), record.order.subject?.trim() || null].filter(Boolean).join(' · '),
+                lines: record.lines,
+                sheets,
+                step: dialog.step,
+                words: dialog.words,
+                name: dialog.name,
+                held: designHeld(dialog.page, { preview, mayApprove, offline }),
+                problem: dialog.problem,
+                busy: dialog.busy,
+              },
+            }
         : dialog.kind === 'reconfirm'
           ? {
               kind: 'reconfirm',
@@ -1467,6 +1533,8 @@ function OrderContainer({ id }: { id: string }) {
           void loadShipments()
         },
         onReconfirm: () => void openReconfirm(),
+        // owr-s1-p1 (FINISH PORTAL H4): from the notice or the "Asks & changes" row (that window closes first: one window at a time).
+        ...(record?.order.designApproval ? { onDesign: () => { setChangesOpen(false); void openDesign() } } : {}),
         onPay: openPay,
         onWithdraw: withdraw,
         onLine: (lineId) => setOpenLine(lineId),
@@ -1654,6 +1722,15 @@ function OrderContainer({ id }: { id: string }) {
             // ---- end F-SA-246
           },
           // ---- end F-PR-13
+          // owr-s1-p1 (FINISH PORTAL H4)
+          design: {
+            onWords: (words) => setDialog((current) => (current?.kind === 'design' ? { ...current, words, problem: current.problem === 'designWindow.problem.what' ? null : current.problem } : current)),
+            onName: (name) => setDialog((current) => (current?.kind === 'design' ? { ...current, name, problem: current.problem === 'designWindow.problem.name' || current.problem === 'reconfirm.problem.name' ? null : current.problem } : current)),
+            onChange: () => answerDesign('REFUSED'),
+            onYes: () => answerDesign('APPROVED'),
+            onClose: () => setDialog((current) => (current?.kind === 'design' && current.busy ? current : null)),
+            onRetry: () => void openDesign(),
+          },
           reconfirm: {
             onDecision: (decision) => setDialog((current) => (current?.kind === 'reconfirm' ? { ...current, decision, problem: null } : current)),
             onComment: (comment) => setDialog((current) => (current?.kind === 'reconfirm' ? { ...current, comment } : current)),
