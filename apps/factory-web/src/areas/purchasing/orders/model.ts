@@ -438,6 +438,14 @@ export const placedOutside = (order: Pick<PurchaseOrder, 'status' | 'sentAt' | '
 export const SEND_OVERRIDE_CODES: readonly string[] = Object.freeze(['LINE_NOT_PRICED', 'REQUESTED_DATE_PAST', 'NEED_DATE_PAST', 'DELIVERY_DATE_PAST', 'SUPPLIER_NOT_ACTIVE', 'SENT_OUTSIDE'])
 
 /** The warnings of a refused send in the reader's language (a code this page does not know keeps the API's words). */
+/** owr-ov-fweb (BLOCKS F12): Change once goods came, in this app's words (`po.override.CHANGE_AFTER_GOODS`). */
+export const CHANGE_OVERRIDE_CODES: readonly string[] = Object.freeze(['CHANGE_AFTER_GOODS'])
+
+/** The change's warnings in this app's words; a code it does not know keeps the API's words. */
+export function changeWarningsInWords<Warning extends { readonly code: string; readonly words: string }>(warnings: readonly Warning[], words: (key: string) => string): Warning[] {
+  return warnings.map((warning) => (CHANGE_OVERRIDE_CODES.includes(warning.code) ? { ...warning, words: words(`po.override.${warning.code}`) } : warning))
+}
+
 export function sendWarningsInWords<Warning extends { readonly code: string; readonly words: string }>(warnings: readonly Warning[], words: (key: string) => string): Warning[] {
   return warnings.map((warning) => (SEND_OVERRIDE_CODES.includes(warning.code) ? { ...warning, words: words(`po.override.${warning.code}`) } : warning))
 }

@@ -6,9 +6,10 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { quantity } from '../../../../_shared/stock/model'
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
+import { movesWarnings, quantity } from '../../../../_shared/stock/model'
 import type { PlaceView } from '../../../locations/depth/api'
-import { DEPTH_NAMESPACE, moveHeldKey, movesPart, placesById, type MoveActions, type MoveDialogModel } from '../model'
+import { blockHolds, DEPTH_NAMESPACE, moveHeldKey, movesPart, placesById, type MoveActions, type MoveDialogModel } from '../model'
 
 /**
  * Move… (design warehouse.stock st-grid "row ⋯ Move… (W2b)", "selection row 'Move…' (W2b)"): the rows picked to another
@@ -16,6 +17,8 @@ import { DEPTH_NAMESPACE, moveHeldKey, movesPart, placesById, type MoveActions, 
  * material in part (all of it by default) — with a note. A blocked place (a count, damage, a clean-up), a transit place
  * (only a transfer moves its goods) and the place the stock already lies in are refused in words before anything is sent;
  * the API refuses what it must (a place that does not hold that kind). ⌘↵ moves; after it, what moved and what was refused.
+ * owr-ov-fweb (BLOCKS F33, the override kit): for a person with inventory.counts.manage a place blocked for another reason than
+ * a count is not refused here; the moves the API answers with that warning wait in "Do it anyway…" (a reason, the same Move).
  */
 export function MoveDialog({ model, places, actions }: { model: MoveDialogModel; places: readonly PlaceView[]; actions?: MoveActions }) {
   const t = useT(DEPTH_NAMESPACE)
@@ -32,14 +35,14 @@ export function MoveDialog({ model, places, actions }: { model: MoveDialogModel;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !held && !model.done) {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !held && !model.done && !model.override) {
         event.preventDefault()
         latest.current?.onPost?.()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [held, model.done])
+  }, [held, model.done, model.override])
 
   const placeWords = (place: PlaceView) => `${place.code} · ${place.name}${place.block?.holds ? ` · ${t('wd.move.blockedSuffix')}` : ''}`
   const from = [...new Set(model.lines.map((entry) => entry.location.code))]
@@ -74,6 +77,7 @@ export function MoveDialog({ model, places, actions }: { model: MoveDialogModel;
   }
 
   return (
+    <>
     <Modal
       open
       onClose={() => actions?.onClose?.()}
@@ -109,7 +113,7 @@ export function MoveDialog({ model, places, actions }: { model: MoveDialogModel;
               {t('wd.move.pick')}
             </option>
             {model.targets.map((place) => (
-              <option key={place.id} value={place.id} disabled={!!place.block?.holds}>
+              <option key={place.id} value={place.id} disabled={blockHolds(place.block, model.passBlocked ?? false)}>
                 {' '.repeat(place.depth)}
                 {placeWords(place)}
               </option>
@@ -127,5 +131,13 @@ export function MoveDialog({ model, places, actions }: { model: MoveDialogModel;
         </Field>
       </div>
     </Modal>
+    {/* owr-ov-fweb (BLOCKS F33): the moves answered with a blocked place this person may pass, with a reason kept in the history. */}
+    <DoItAnywayWindow
+      open={!!model.override}
+      onClose={() => actions?.onOverrideClose?.()}
+      warnings={model.override ? movesWarnings(model.override.warnings, s) : []}
+      act={{ words: t('wd.move.do', { count: model.override?.count ?? 1 }), run: (passed) => actions?.onOverride?.(passed), busy: model.override?.busy ?? false }}
+    />
+    </>
   )
 }

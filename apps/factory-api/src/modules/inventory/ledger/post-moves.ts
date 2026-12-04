@@ -142,6 +142,11 @@ export interface PostOptions {
   readonly override?: OverrideInput | null | undefined
   /** owr-ov-f: the calling command's own warnings, passed in the same answer as the ledger's (with `override`). */
   readonly checks?: readonly CheckResult[]
+  /**
+   * owr-ov-fweb (BLOCKS F39): places whose block the calling command passed already with its reason (LOCATION_BLOCKED in its own
+   * passChecks, so the database's trigger reads it): their moves are not refused here. A place a count blocks still is.
+   */
+  readonly passedPlaces?: readonly string[]
 }
 
 /** A posted move as postMoves answers it (plain JSON, never a cost). */
@@ -343,7 +348,9 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These moves break the stock rules.', problems)
   // B-W2b-289: a place of a kind that does not hold the item (400), a blocked place (409), in words. owr-ov-f (F33): a place
   // blocked for another reason than a count is a warning for an office person with inventory.counts.manage.
-  const blocked = placeRefusals(moves, facts, at, (index) => mayPassAt(INVENTORY_COUNTS_MANAGE, moves[index]!.siteId))
+  const passed = new Set(options.passedPlaces ?? [])
+  const passedHere = (index: number): boolean => [moves[index]!.fromLocationId, moves[index]!.toLocationId].some((id) => id !== null && id !== undefined && passed.has(id))
+  const blocked = placeRefusals(moves, facts, at, (index) => mayPassAt(INVENTORY_COUNTS_MANAGE, moves[index]!.siteId) || passedHere(index))
   // owr-ov-f: every warning of the act (the caller's and the ledger's), passed with the person's reason or refused in one 409. A
   // code the caller named already keeps the caller's words.
   if (options.override !== undefined) {

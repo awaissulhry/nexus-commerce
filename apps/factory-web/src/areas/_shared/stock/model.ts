@@ -2,6 +2,7 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { CrViStatus, HideState, LedgerRow, LocationKind, MoveReason, PerUnit, QualityStatus, Uom } from './api'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
 
 /**
  * The warehouse stock screens' shared rules (Stock SCR-060, Movements SCR-064, Locations SCR-065, Hides SCR-200, Lots &
@@ -71,6 +72,21 @@ export interface Phrase {
   params?: Readonly<Record<string, string | number>>
 }
 export const phrase = (key: string, params?: Phrase['params']): Phrase => (params ? { key, params } : { key })
+
+/** owr-ov-fweb (BLOCKS F33, the override kit): the warnings a move may be passed with that these words say (`stock` `override.<CODE>`). */
+export const MOVE_OVERRIDE_CODES: readonly string[] = ['LOCATION_BLOCKED']
+
+/**
+ * owr-ov-fweb: the warnings of several moves refused only with warnings (lib/window-shell/override.ts `overrideWarningsOf`), each
+ * code once, in our words where we have them (`say` reads `stock` `override.<CODE>`), else the API's.
+ */
+export function movesWarnings(warnings: readonly OverrideWarning[], say: (key: string) => string): OverrideWarning[] {
+  const once = new Map<string, OverrideWarning>()
+  for (const warning of warnings) {
+    if (!once.has(warning.code)) once.set(warning.code, { code: warning.code, words: MOVE_OVERRIDE_CODES.includes(warning.code) ? say(`override.${warning.code}`) : warning.words })
+  }
+  return [...once.values()]
+}
 
 /** A failed read in words (a key of `stock`): no right, no answer, gone, or another fault. A failed read is never "empty". */
 export function readProblem(error: unknown): string {
