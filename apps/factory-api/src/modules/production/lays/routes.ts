@@ -1,5 +1,7 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
+import { requireFloorStepUp } from '../../../platform/auth/floor/step-up' // owr-ov-c6 (C61)
+import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { addRollContract, changeRollContract, countLayContract, fabricUsedContract, readLayContract, reconcileContract, reconciliationContract, startLayContract, undoRollContract } from './contract'
 import { confirmFabricUsed, readLay } from './fabric'
 import { manifest } from './manifest'
@@ -15,7 +17,7 @@ import { addRoll, changeRoll, countLay, startSpread, undoRoll } from './spread'
 export default defineRoutes('production.lays', manifest, async (app) => {
   app.get('/production/lays/:layId', { schema: readLayContract }, async (request) => readLay(request, request.params.layId))
   app.post('/production/lays/:layId/spread', { schema: startLayContract }, async (request) => startSpread(request, request.params.layId, request.body, idempotencyKeyFrom(request)))
-  app.post('/production/lays/:layId/rolls', { schema: addRollContract }, async (request, reply) => reply.code(201).send(await addRoll(request, request.params.layId, request.body, idempotencyKeyFrom(request))))
+  app.post('/production/lays/:layId/rolls', { schema: addRollContract }, async (request, reply) => reply.code(201).send(await addRoll(request, request.params.layId, request.body, idempotencyKeyFrom(request), { stepUp: () => requireFloorStepUp(officeAuthOf(app), request) /* owr-ov-c6 (C61) */ })))
   app.post('/production/lays/:layId/rolls/undo', { schema: undoRollContract }, async (request) => undoRoll(request, request.params.layId, request.body, idempotencyKeyFrom(request)))
   app.post('/production/lays/:layId/rolls/:layRollId', { schema: changeRollContract }, async (request) => changeRoll(request, request.params.layId, request.params.layRollId, request.body, idempotencyKeyFrom(request)))
   app.post('/production/lays/:layId/count', { schema: countLayContract }, async (request) => countLay(request, request.params.layId, request.body, idempotencyKeyFrom(request)))
