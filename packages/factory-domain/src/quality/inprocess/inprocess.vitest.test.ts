@@ -7,6 +7,8 @@ import { summaryOf } from '../../floor-sync/rules'
 import { chargedOperationRefusal, normaliseDefects, type DefectLine } from '../../production/scans/rules'
 import { QUALITY_INPROCESS_PERMISSIONS } from './permissions'
 import {
+  CRITICAL_FAILED,
+  criticalFailedCheck,
   chargeDisputeWords,
   chargesByOperation,
   dhuOf,
@@ -249,5 +251,21 @@ describe('the first piece is decided by someone who made none of its work order 
     expect(refusal.message).toContain('WO-2026-0007')
     expect(refusal.message).toMatch(/another inspector, who made none of them/)
     expect(refusal.fix).toMatch(/another inspector/)
+  })
+})
+
+// ── owr-ov-c5b (BLOCKS.md C54; the Owner's override rule of 12-03/04): a critical failure passed "with concession" ──
+describe('owr-ov-c5b: a critical failure passed with concession (C54)', () => {
+  const holders = (name: string) => ROLE_TEMPLATES.filter((entry) => entry.permissions.includes(name as never)).map((entry) => entry.key)
+
+  it('declares quality.inprocess.override (write), shares it with the floor, and gives it to the quality people only (not the team leader)', () => {
+    expect(FACTORY_PERMISSIONS.get('quality.inprocess.override')?.risk).toBe('write')
+    expect(FLOOR_SHARED_PERMISSIONS).toContain('quality.inprocess.override')
+    expect(QUALITY_INPROCESS_PERMISSIONS).toContain('quality.inprocess.override')
+    expect(holders('quality.inprocess.override').sort()).toEqual(['floor_inspector', 'owner', 'production_manager', 'quality_inspector'])
+  })
+
+  it('is the kit\'s passable CRITICAL_FAILED, naming the check that failed', () => {
+    expect(criticalFailedCheck({ code: 'SEAM', label: 'Safety seam' })).toEqual({ code: CRITICAL_FAILED, words: 'Critical check SEAM (Safety seam) failed: the check passes only with concession. Say why.', overridable: true })
   })
 })

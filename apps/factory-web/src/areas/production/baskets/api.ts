@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -159,16 +160,21 @@ export interface MoveBody {
 const moved = z.object({ groupId: z.string().nullable().optional(), moved: z.number(), stay: z.number().optional(), stayWords: z.array(z.string()).optional() })
 export type Moved = z.infer<typeof moved>
 
-export const moveBasket = (api: ApiClient, body: MoveBody): Promise<Moved> => {
-  const clientEventId = newIdempotencyKey()
-  return api.request('POST', '/production/baskets/move', { body: { ...body, clientEventId }, schema: moved, idempotencyKey: clientEventId })
+/**
+ * owr-s5-ov-c4-web (BLOCKS.md C42): `again` — "Ready to ship anyway" sends the SAME move under the SAME client id with `override` (a refused
+ * act leaves no receipt: the id is free); absent: a new id, as before.
+ */
+export const moveBasket = (api: ApiClient, body: MoveBody, again?: { readonly clientEventId: string; readonly override?: OverrideInput }): Promise<Moved> => {
+  const clientEventId = again?.clientEventId ?? newIdempotencyKey()
+  return api.request('POST', '/production/baskets/move', { body: { ...body, clientEventId, ...(again?.override ? { override: again.override } : {}) }, schema: moved, idempotencyKey: clientEventId })
 }
 
 export const solveCall = (api: ApiClient, callId: string): Promise<unknown> =>
   api.request('POST', `/production/calls/${encodeURIComponent(callId)}/solve`, { body: {}, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })
 
-export const giveBasket = (api: ApiClient, workerId: string, bundleId: string): Promise<unknown> =>
-  api.request('POST', '/production/dispatch/assignments', { body: { workerId, bundleIds: [bundleId] }, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })
+/** owr-s5-ov-c4-web (BLOCKS.md C45): `again` — a skill hold passed with a reason: the SAME give, the same key, with `override`. */
+export const giveBasket = (api: ApiClient, workerId: string, bundleId: string, again?: { readonly key: string; readonly override?: OverrideInput }): Promise<unknown> =>
+  api.request('POST', '/production/dispatch/assignments', { body: { workerId, bundleIds: [bundleId], ...(again?.override ? { override: again.override } : {}) }, schema: z.unknown(), idempotencyKey: again?.key ?? newIdempotencyKey() })
 
 // ---- From the floor (the order's Production tab) ------------------------------------------------------------------------------
 

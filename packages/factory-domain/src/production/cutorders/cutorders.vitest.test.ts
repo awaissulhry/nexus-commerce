@@ -82,7 +82,7 @@ describe('rolls by shade, width and shrinkage (MES-037)', () => {
     // owr-ov-c6 (BLOCKS C61): a refusal passed with a reason is skipped; the next one (a physical stop) is still met.
     expect(rollCheck(roll('a', { lotHeld: true }), marker, 0, 'en', ['LOT_HELD']).refusal).toBeNull()
     expect(rollCheck(roll('a', { lotHeld: true, rejected: true }), marker, 0, 'en', ['ROLL_REJECTED']).refusal?.code).toBe('LOT_HELD')
-    expect(ALLOCATION_PASSABLE).toEqual({ LOT_HELD: 'QUALITY', LOT_NOT_USABLE: 'QUALITY', ROLL_REJECTED: 'QUALITY', MIXED_SHRINKAGE: 'CUT' })
+    expect(ALLOCATION_PASSABLE).toEqual({ LOT_HELD: 'QUALITY', LOT_NOT_USABLE: 'QUALITY', ROLL_REJECTED: 'QUALITY', MIXED_SHRINKAGE: 'CUT', MIXED_SHADE: 'CUT' })
     expect(rollCheck(roll('a', { lotQuality: 'BLOCKED' }), marker).refusal?.code).toBe('LOT_NOT_USABLE')
     expect(rollCheck(roll('a', { lengthLeft: new Dec('1.5') }), marker).refusal?.message).toBe('Roll a has 1.5 m free: not one ply of 2 m.')
     expect(rollCheck(roll('a', { widthCm: null, shrinkageGroup: null, shade: null, lotQuality: 'QUARANTINE' }), marker).warnings.map((warning) => warning.code)).toEqual(['WIDTH_UNKNOWN', 'SHRINKAGE_UNKNOWN', 'SHADE_UNKNOWN', 'LOT_NOT_RELEASED'])
@@ -94,6 +94,8 @@ describe('rolls by shade, width and shrinkage (MES-037)', () => {
     expect(layMixRefusal([roll('a'), roll('b', { shrinkageGroup: null }), roll('c', { shrinkageGroup: 'S2' })])?.code).toBe('MIXED_SHRINKAGE')
     // owr-ov-c6 (C62): a shrinkage mix passed with a reason; a shade mix never here (the database holds it).
     expect(layMixRefusal([roll('a'), roll('c', { shrinkageGroup: 'S2' })], ['MIXED_SHRINKAGE'])).toBeNull()
+    // owr-ov-c6b (C62): a shade mix passed with a reason too (the lay-roll guard reads MIXED_SHADE).
+    expect(layMixRefusal([roll('a'), roll('b', { shade: 'B', shadeGroupId: null })], ['MIXED_SHADE'])).toBeNull()
     expect(layMixRefusal([roll('a'), roll('b', { shrinkageGroup: null })])).toBeNull()
     expect(acrossLaysWarnings([[roll('a')], [roll('b', { shade: 'B', shrinkageGroup: 'S2' })]]).map((warning) => warning.code)).toEqual(['SHADES_ACROSS_LAYS', 'SHRINKAGE_ACROSS_LAYS'])
   })

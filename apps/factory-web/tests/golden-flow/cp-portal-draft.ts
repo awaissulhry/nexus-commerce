@@ -1,7 +1,7 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { BRAND_ALPHA, BRAND_BETA } from '../../src/lib/testing/two-brands'
 import { expectNothingOf } from './_harness/brand-scan'
-import { COMPANY, seen, TENANT, type Flow } from './_harness/flow'
+import { COMPANY, gotoSettled, seen, TENANT, type Flow } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
 import { openBandChat, portalBox } from './_harness/portal-chat' // owb-po-f4b: the draft's own page → its band's Chat → the top bar's Chat panel
@@ -87,12 +87,12 @@ async function portalContext(flow: Flow, name: string): Promise<{ context: Brows
 async function signInAs(flow: Flow, partyId: string, member: { name: string; email: string }): Promise<PortalDesk> {
   const { context, page } = await portalContext(flow, 'portal-alpha-designer')
   const before = await flow.mailsTo(member.email)
-  await page.goto(`/p/signin?tenant=${TENANT}&company=${COMPANY}&next=${encodeURIComponent(`/p/${BRAND_ALPHA.code}`)}`)
+  await gotoSettled(page, `/p/signin?tenant=${TENANT}&company=${COMPANY}&next=${encodeURIComponent(`/p/${BRAND_ALPHA.code}`)}`)
   await page.getByLabel(SIGN_IN('email.label'), { exact: true }).fill(member.email)
   await page.getByRole('button', { name: SIGN_IN('email.submit'), exact: true }).click()
   await expect(page.getByRole('heading', { name: SIGN_IN('code.title') })).toBeVisible({ timeout: 60_000 })
   const link = await flow.linkSentTo(member.email, before)
-  await page.goto(link.url.replace(/^https?:\/\/[^/]+/, flow.web))
+  await gotoSettled(page, link.url.replace(/^https?:\/\/[^/]+/, flow.web))
   await page.getByRole('button', { name: SIGN_IN('link.continue'), exact: true }).click({ timeout: 60_000 })
   const accept = page.getByRole('checkbox', { name: new RegExp(`^${SIGN_IN('first.accept', { company: '__' }).split('__')[0]!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) })
   const home = new RegExp(`/p/${BRAND_ALPHA.code}(/|$|\\?)`)
@@ -108,7 +108,7 @@ async function signInAs(flow: Flow, partyId: string, member: { name: string; ema
     await page.getByRole('button', { name: SIGN_IN('first.submit'), exact: true }).click()
   }
   await page.waitForURL(home, { timeout: 120_000 })
-  return { brand: BRAND_ALPHA, partyId, code: BRAND_ALPHA.code, context, page, go: async (path) => void (await page.goto(`/p/${BRAND_ALPHA.code}${path}`)) }
+  return { brand: BRAND_ALPHA, partyId, code: BRAND_ALPHA.code, context, page, go: async (path) => void (await gotoSettled(page, `/p/${BRAND_ALPHA.code}${path}`)) }
 }
 
 /** The New order window (the DS Modal of the window shell) that holds the Subject. */

@@ -83,6 +83,7 @@
   },
   "sheet": {
     "open": "Measurement sheet",
-    "recorded": "Measurement sheet: body data — each opening is recorded."
+    "recorded": "Measurement sheet: body data — each opening is recorded.",
+    "recordedShort": "Body data"
   }
 }

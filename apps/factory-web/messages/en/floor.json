@@ -231,7 +231,7 @@
       "unavailable": "The factory server does not answer. Try again.",
       "operatorActive": "Someone else is signed in on this tablet. Ask them to sign out.",
       "pinNeeded": "This site signs in with a badge and a PIN.",
-      "crew": "This person cannot join: four at most on a tablet, or they are on another tablet's crew."
+      "crew": "This person cannot join: the crew is full (a team leader adds one more), or they are on another tablet's crew."
     },
     "signedOut": {
       "idle": "You were signed out after a time without use.",
@@ -870,8 +870,11 @@
     "tap": "Tap to take over",
     "add": "Add a person",
     "end": "Everyone signs out",
-    "full": "{max} people at most on one tablet.",
+    "full": "{max} people at most on one tablet: a team leader adds one more.",
     "switchTo": "Take over: {name}"
+  },
+  "anyway": {
+    "CREW_FULL": "This tablet's crew is full (the site's crew size)."
   },
   "deviceMode": {
     "STATION": "Station tablet",

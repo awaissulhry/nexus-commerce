@@ -357,11 +357,14 @@
     "TAKE_OVER_OTHER_TEAM": "Questo cesto è di un’altra squadra.",
     "TAKE_OVER_RUNNING": "Qualcuno ci lavora adesso: prima viene messo in pausa per lui.",
     "OTHER_RUNNING": "Stai lavorando su un altro cesto: prima viene messo in pausa.",
+    "NOT_QUALIFIED": "Questa persona non è ancora abilitata per questa fase.",
     "act": {
       "pass": "Lavoralo comunque",
       "runOn": "Vai avanti",
       "takeOver": "Prendilo tu",
-      "takeOverRunning": "Metti in pausa per lui e prendilo tu"
+      "takeOverRunning": "Metti in pausa per lui e prendilo tu",
+      "readyToShip": "Pronto da spedire comunque",
+      "give": "Dallo a {name}"
     }
   }
 }

@@ -128,10 +128,11 @@ describe('SCR-009 a site', () => {
   })
 
   it("the floor times follow the floor rules (factory-domain timingProblems)", () => {
-    expect(floorProblems({ idleMinutes: 10, shiftEnds: ['14:00', '22:00'], badgeOnlySignIn: false })).toEqual({})
-    expect(floorProblems({ idleMinutes: 0, shiftEnds: ['6:00'], badgeOnlySignIn: false })).toEqual({ idleMinutes: 'site.floor.idleRange', 'shiftEnds/0': 'site.floor.timeFormat' })
-    expect(floorProblems({ idleMinutes: 10, shiftEnds: ['14:00', '14:00'], badgeOnlySignIn: false })).toEqual({ shiftEnds: 'site.floor.twice' })
-    expect(sameFloor({ idleMinutes: 10, shiftEnds: ['22:00', '14:00'], badgeOnlySignIn: false }, { idleMinutes: 10, shiftEnds: ['14:00', '22:00'], badgeOnlySignIn: false })).toBe(true)
+    // owr-s5-ov-c3b-web (pin moved; C23): a floor draft carries the crew's size (crewMaxMembers, 4 by default) beside the times.
+    expect(floorProblems({ idleMinutes: 10, shiftEnds: ['14:00', '22:00'], badgeOnlySignIn: false, crewMaxMembers: 4 })).toEqual({})
+    expect(floorProblems({ idleMinutes: 0, shiftEnds: ['6:00'], badgeOnlySignIn: false, crewMaxMembers: 4 })).toEqual({ idleMinutes: 'site.floor.idleRange', 'shiftEnds/0': 'site.floor.timeFormat' })
+    expect(floorProblems({ idleMinutes: 10, shiftEnds: ['14:00', '14:00'], badgeOnlySignIn: false, crewMaxMembers: 4 })).toEqual({ shiftEnds: 'site.floor.twice' })
+    expect(sameFloor({ idleMinutes: 10, shiftEnds: ['22:00', '14:00'], badgeOnlySignIn: false, crewMaxMembers: 4 }, { idleMinutes: 10, shiftEnds: ['14:00', '22:00'], badgeOnlySignIn: false, crewMaxMembers: 4 })).toBe(true)
   })
 
   it('F1: the badge-alone switch is part of the floor settings, a change of it alone is unsaved, and it goes in the PUT', () => {
@@ -139,9 +140,10 @@ describe('SCR-009 a site', () => {
     expect(read.badgeOnlySignIn).toBe(false)
     const switched = { ...read, badgeOnlySignIn: true }
     expect(sameFloor(read, switched)).toBe(false)
-    expect(floorBody(switched, 3)).toEqual({ idleMinutes: 10, shiftEnds: ['14:00', '22:00'], badgeOnlySignIn: true, version: 3 })
+    // owr-s5-ov-c3b-web (pin moved; C23): the PUT carries the crew's size too (4 read from an answer without one).
+    expect(floorBody(switched, 3)).toEqual({ idleMinutes: 10, shiftEnds: ['14:00', '22:00'], badgeOnlySignIn: true, crewMaxMembers: 4, version: 3 })
     // A site still on the defaults has no row (version null): the PUT makes it without a version.
-    expect(floorBody(read, null)).toEqual({ idleMinutes: 10, shiftEnds: ['14:00', '22:00'], badgeOnlySignIn: false })
+    expect(floorBody(read, null)).toEqual({ idleMinutes: 10, shiftEnds: ['14:00', '22:00'], badgeOnlySignIn: false, crewMaxMembers: 4 })
   })
 })
 
