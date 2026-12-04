@@ -46,7 +46,8 @@ describe('owb-of-lm8: the layouts on the real page', () => {
   })
   it('Money and Files: the tab\'s head is ONE tinted answer line (the money wall once under it)', () => {
     expect(read('./money/view/MoneyHead.tsx')).toContain('<AnswerLine icon={<Banknote aria-hidden />}')
-    expect(read('./view/FilesTab.tsx')).toContain('<FilesHead read={files.read} marked={model.flow} />')
+    // owr-s2-f3 (row 34): + the lines that still wait for a file (they count in the answer line).
+    expect(read('./view/FilesTab.tsx')).toContain('<FilesHead read={files.read} marked={model.flow} waits={waits.length} />')
   })
   it('the customer\'s People & addresses: ONE answer line, the marks, Addresses | Riders side by side, the factory\'s people as letter faces', () => {
     const base = '../../customers/record/view/people/'
