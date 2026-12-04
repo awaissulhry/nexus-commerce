@@ -101,6 +101,19 @@ const SESSIONS: Record<string, SessionContext> = {
   /** Another worker on the same tablet. */
   floorLead: floor(A.siteA1, A.deviceA1, A.leadA1, A.companyA),
   floorB1: floor(A.siteB1, A.deviceB1, A.operatorB1, A.companyB),
+  /** owr-ov-ffloor: the floor's team leader with flow F's narrow pass rights (factory-domain inventory/overrides FLOW_F_FLOOR_PERMISSIONS). */
+  floorTeamLead: {
+    ...floor(A.siteA1, A.deviceA1, A.leadA1, A.companyA),
+    grants: [
+      grant(
+        ['floor.work', 'inventory.issue', 'inventory.locations.view', 'quality.lots.override', 'inventory.issue.override', 'inventory.substitution.override', 'inventory.issue.over', 'inventory.shade.override', 'inventory.reserve.override'],
+        [A.companyA],
+        [A.siteA1],
+      ),
+    ],
+  },
+  /** owr-ov-ffloor (F30): the office reserves stock for a work order (Warehouse › Reservations). */
+  reserver: office(A.tenant, [grant(['inventory.reserve', 'inventory.stock.view'])]),
 }
 
 type Json = Record<string, any>
@@ -781,5 +794,138 @@ describe('owr-ov-f: the office issues anyway, with a reason', () => {
     expect(refusalOf(await refused('overrider', 'POST', `/inventory/picking/work-orders/${WOV.productionHeld.id}/issue`, { ...lining, override: override('QUALITY_HOLD') }, 409))).toBe('refusal/QUALITY_HOLD')
     expect(refusalOf(await refused('floor', 'POST', `/inventory/picking/work-orders/${WOV.qualityHeld.id}/issue`, { ...lining, override: override('QUALITY_HOLD') }, 409))).toBe('refusal/QUALITY_HOLD')
     expect(await admin(`SELECT count(*)::int AS n FROM "StockMove" WHERE "workOrderId" = $1`, [WOV.productionHeld.id])).toEqual([{ n: 0 }])
+  })
+})
+
+describe('owr-ov-ffloor: the floor\'s team leader issues anyway on the floor\'s sheet, with a reason; operators as before', () => {
+  const WF: Record<'concession' | 'over' | 'colour' | 'shade' | 'lower' | 'release' | 'late' | 'closed' | 'qualityHeld' | 'holderA' | 'holderB', Json> = {} as never
+  const reason = 'Made-up: the line would stop otherwise'
+  const override = (...codes: string[]) => ({ reason, codes })
+  const lead = (workOrderId: string, body: Json) => call('floorTeamLead', 'POST', `/inventory/picking/work-orders/${workOrderId}/issue`, body, freshKey())
+  const pathsOf = (error: Json): string[] => (error.issues ?? []).map((issue: Json) => String(issue.path))
+  const lastIssueAudit = async (workOrderId: string) =>
+    (await admin<Json>(`SELECT after->'overridden' AS overridden, reason, audience FROM "AuditLog" WHERE action = 'inventory.issue' AND "recordId" = $1 ORDER BY id DESC LIMIT 1`, [workOrderId]))[0]
+  /** A made-up state of a work order (no route takes one there in a test): its guard off for this one update. */
+  const setState = (workOrderId: string, set: string) =>
+    db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET ${set} WHERE id = '${workOrderId}'; COMMIT;`)
+  let liningNeed = '0'
+
+  beforeAll(async () => {
+    // Leather enough to release these work orders (each needs about 48 ft2; the earlier ones promised most of the stock).
+    await addLot({
+      key: 'FF-BLK',
+      itemId: A.leather,
+      colourId: A.leatherBLK,
+      status: 'RELEASED',
+      crVi: 'PASS',
+      receivedAt: '2026-11-20T08:00:00.000Z',
+      stock: Array.from({ length: 12 }, (_, index) => ({ locationId: A.bin, quantity: '55.0000', uom: 'FT2', hide: `FF-BLK-H${index + 1}` })),
+    })
+    const line = await salesOrder(12, 'FF')
+    for (const key of Object.keys({ concession: 0, over: 0, colour: 0, shade: 0, lower: 0, release: 0, late: 0, closed: 0, qualityHeld: 0, holderA: 0, holderB: 0 }) as (keyof typeof WF)[]) {
+      WF[key] = await releasedWorkOrder(line)
+    }
+    await setState(WF.late.id, `status = 'COMPLETED', "completedAt" = now()`)
+    await setState(WF.closed.id, `status = 'CLOSED', "completedAt" = now() - interval '2 days', "closedAt" = now()`)
+    await setState(WF.qualityHeld.id, `status = 'ON_HOLD', "heldFromStatus" = 'RELEASED', "holdReason" = 'Made-up quality check', "heldAt" = now(), "holdRecordType" = 'QualityHold', "holdRecordId" = '${newId()}'`)
+    liningNeed = String(lineOf(await pickList(WF.lower.id), A.lining, A.liningGRY).toIssue)
+    const need = Number(liningNeed)
+    const m = (value: number) => ({ locationId: A.bin, quantity: value.toFixed(4), uom: 'M' })
+    const ft2 = (hide: string, quantity = '55.0000') => ({ locationId: A.bin, quantity, uom: 'FT2', hide })
+    // Fresh stock no work order holds (made after the releases above).
+    await addLot({ key: 'FF-LIN-Q', itemId: A.lining, colourId: A.liningGRY, status: 'QUARANTINE', receivedAt: '2026-11-21T08:00:00.000Z', stock: [m(10)] })
+    await addLot({ key: 'FF-LIN', itemId: A.lining, colourId: A.liningGRY, status: 'RELEASED', receivedAt: '2026-11-21T08:00:00.000Z', stock: [m(40)] })
+    await addLot({ key: 'FF-RED', itemId: A.leather, colourId: A.leatherRED, status: 'RELEASED', crVi: 'PASS', receivedAt: '2026-11-21T08:00:00.000Z', stock: [ft2('FF-RED-H1')] })
+    // A small first hide: the order still needs leather after it, so the second is no over-issue — only another shade lot.
+    await addLot({ key: 'FF-S1', itemId: A.leather, colourId: A.leatherBLK, status: 'RELEASED', crVi: 'PASS', receivedAt: '2026-11-21T08:00:00.000Z', stock: [ft2('FF-S1-H1', '1.0000')] })
+    await addLot({ key: 'FF-S2', itemId: A.leather, colourId: A.leatherBLK, status: 'RELEASED', crVi: 'PASS', receivedAt: '2026-11-21T08:00:00.000Z', stock: [ft2('FF-S2-H1')] })
+    // F30: two lots another work order holds part of, each leaving half the need missing. FF-R1: 1.5 × need on hand, the
+    // whole need reserved — the reservation is lowered by half the need. FF-R2: the need on hand, half of it reserved — all of
+    // that reservation is needed: released.
+    await addLot({ key: 'FF-R1', itemId: A.lining, colourId: A.liningGRY, status: 'RELEASED', receivedAt: '2026-11-21T08:00:00.000Z', stock: [m(need * 1.5)] })
+    await addLot({ key: 'FF-R2', itemId: A.lining, colourId: A.liningGRY, status: 'RELEASED', receivedAt: '2026-11-21T08:00:00.000Z', stock: [m(need)] })
+    await ok('reserver', 'POST', '/inventory/reservations', { siteId: A.siteA1, workOrderId: WF.holderA.id, lines: [{ lotId: lots['FF-R1']!.id, quantity: need.toFixed(4) }] }, 201, freshKey())
+    await ok('reserver', 'POST', '/inventory/reservations', { siteId: A.siteA1, workOrderId: WF.holderB.id, lines: [{ lotId: lots['FF-R2']!.id, quantity: (need / 2).toFixed(4) }] }, 201, freshKey())
+  }, 300_000)
+
+  it('F22: a lot in plain quarantine is issued under concession by the team leader; the operator as before; chromium VI never', async () => {
+    const lot = { lotId: lots['FF-LIN-Q']!.id, quantity: '0.5' }
+    expect(refusalOf(await refused('floor', 'POST', `/inventory/picking/work-orders/${WF.concession.id}/issue`, lot, 409))).toBe('refusal/QUALITY_HOLD')
+    const warned = await lead(WF.concession.id, lot)
+    expect(warned.statusCode, warned.body).toBe(409)
+    expect(pathsOf(warned.json().error)).toEqual(['override/LOT_QUARANTINE'])
+    const passed = await lead(WF.concession.id, { ...lot, override: override('LOT_QUARANTINE') })
+    expect(passed.statusCode, passed.body).toBe(201)
+    expect(await lastIssueAudit(WF.concession.id)).toEqual({ overridden: { codes: ['LOT_QUARANTINE'], reason }, reason, audience: 'FLOOR' })
+    expect(refusalOf(await refused('floorTeamLead', 'POST', `/inventory/picking/work-orders/${WF.concession.id}/issue`, { hideId: hides['PEND-H1']!.id, override: override('LOT_QUARANTINE') }, 409))).toBe('refusal/CR_VI_PENDING')
+  })
+
+  it('F28: more than the work order needs is an over-issue the team leader passes with a reason; the operator is refused', async () => {
+    const more = { lotId: lots['FF-LIN']!.id, quantity: String(Number(liningNeed) + 3) }
+    expect(refusalOf(await refused('floor', 'POST', `/inventory/picking/work-orders/${WF.over.id}/issue`, more, 409))).toBe('refusal/OVER_ISSUE')
+    const warned = await lead(WF.over.id, more)
+    expect(warned.statusCode, warned.body).toBe(409)
+    expect(pathsOf(warned.json().error)).toEqual(['override/OVER_ISSUE'])
+    const passed = await lead(WF.over.id, { ...more, override: override('OVER_ISSUE') })
+    expect(passed.statusCode, passed.body).toBe(201)
+    expect(passed.json().issue).toMatchObject({ overIssue: true })
+    expect(passed.json().issue.moves[0].note).toBe(`Over-issue: ${reason}`)
+    expect(await lastIssueAudit(WF.over.id)).toMatchObject({ overridden: { codes: ['OVER_ISSUE'], reason }, audience: 'FLOOR' })
+  })
+
+  it('F27: a hide of another colour is issued by the team leader with a reason, all of it beyond the plan; the operator as before', async () => {
+    const red = { code: hides['FF-RED-H1']!.code }
+    expect(refusalOf(await refused('floor', 'POST', `/inventory/picking/work-orders/${WF.colour.id}/issue`, red, 409))).toBe('refusal/OTHER_COLOUR')
+    const warned = await lead(WF.colour.id, red)
+    expect(warned.statusCode, warned.body).toBe(409)
+    expect(pathsOf(warned.json().error)).toEqual(['override/OTHER_COLOUR'])
+    const passed = await lead(WF.colour.id, { ...red, override: override('OTHER_COLOUR') })
+    expect(passed.statusCode, passed.body).toBe(201)
+    expect(passed.json().issue).toMatchObject({ hideId: hides['FF-RED-H1']!.id, overIssue: true })
+  })
+
+  it('F29: a hide of another shade lot than the order is cut from, passed by the team leader with a reason; the operator as before', async () => {
+    const first = await lead(WF.shade.id, { hideId: hides['FF-S1-H1']!.id })
+    expect(first.statusCode, first.body).toBe(201)
+    const other = { hideId: hides['FF-S2-H1']!.id }
+    expect(refusalOf(await refused('floor', 'POST', `/inventory/picking/work-orders/${WF.shade.id}/issue`, other, 409))).toBe('refusal/SHADE_LOT')
+    const warned = await lead(WF.shade.id, other)
+    expect(warned.statusCode, warned.body).toBe(409)
+    expect(pathsOf(warned.json().error)).toEqual(['override/SHADE_LOT'])
+    const passed = await lead(WF.shade.id, { ...other, override: override('SHADE_LOT') })
+    expect(passed.statusCode, passed.body).toBe(201)
+    expect((await lastIssueAudit(WF.shade.id))!.reason).toContain(`Shade rule overridden: ${reason}`)
+  })
+
+  it('F30: stock another work order holds is taken by the team leader with a reason — its reservation lowered, or released; the operator as before', async () => {
+    const lowerBody = { lotId: lots['FF-R1']!.id, quantity: liningNeed }
+    expect(refusalOf(await refused('floor', 'POST', `/inventory/picking/work-orders/${WF.lower.id}/issue`, lowerBody, 409))).toBe('refusal/RESERVED_FOR_OTHER')
+    const warned = await lead(WF.lower.id, lowerBody)
+    expect(warned.statusCode, warned.body).toBe(409)
+    expect(pathsOf(warned.json().error)).toEqual(['override/RESERVED_FOR_OTHER'])
+    const passed = await lead(WF.lower.id, { ...lowerBody, override: override('RESERVED_FOR_OTHER') })
+    expect(passed.statusCode, passed.body).toBe(201)
+    // The other work order's reservation gives up what the issue lacked (half the need): still ACTIVE (its pick stays).
+    expect(await admin(`SELECT status::text, quantity::text FROM "Reservation" WHERE "workOrderId" = $1`, [WF.holderA.id])).toEqual([{ status: 'ACTIVE', quantity: (Number(liningNeed) / 2).toFixed(4) }])
+    expect(await admin(`SELECT reason, after->'overridden' AS overridden FROM "AuditLog" WHERE action = 'inventory.reservationLowered' AND "recordType" = 'Reservation' ORDER BY id DESC LIMIT 1`)).toEqual([
+      { reason, overridden: { codes: ['RESERVED_FOR_OTHER'], reason } },
+    ])
+    // All it holds is needed: released, by the team leader, with the reason (the database's reservation guard read the code).
+    const release = await lead(WF.release.id, { lotId: lots['FF-R2']!.id, quantity: liningNeed, override: override('RESERVED_FOR_OTHER') })
+    expect(release.statusCode, release.body).toBe(201)
+    expect(await admin(`SELECT status::text, "releasedById", "releaseReason" FROM "Reservation" WHERE "workOrderId" = $1`, [WF.holderB.id])).toEqual([
+      { status: 'RELEASED', releasedById: A.leadA1, releaseReason: reason },
+    ])
+    expect(await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'inventory.reservations_released' AND payload->'workOrderIds' ? $1`, [WF.holderB.id])).toEqual([{ n: 1 }])
+  })
+
+  it('F26: the team leader\'s late issue to a COMPLETED work order passes with a reason; CLOSED never; a quality hold stays the office\'s (F23)', async () => {
+    const lining = { lotId: lots['FF-LIN']!.id, quantity: '0.5' }
+    const warned = await lead(WF.late.id, lining)
+    expect(warned.statusCode, warned.body).toBe(409)
+    expect(pathsOf(warned.json().error)).toEqual(['override/LATE_ISSUE'])
+    expect((await lead(WF.late.id, { ...lining, override: override('LATE_ISSUE') })).statusCode).toBe(201)
+    expect(refusalOf(await refused('floorTeamLead', 'POST', `/inventory/picking/work-orders/${WF.closed.id}/issue`, { ...lining, override: override('LATE_ISSUE') }, 409))).toBe('refusal/WORK_ORDER_NOT_OPEN')
+    expect(refusalOf(await refused('floorTeamLead', 'POST', `/inventory/picking/work-orders/${WF.qualityHeld.id}/issue`, { ...lining, override: override('QUALITY_HOLD') }, 409))).toBe('refusal/QUALITY_HOLD')
   })
 })

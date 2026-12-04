@@ -4,7 +4,9 @@ import { floorRulesStatus } from '../settings/monitoring'
 import {
   cellProgress,
   closesHide,
+  concededLot,
   correctionRefusal,
+  cutConcessionCheck,
   cutDecision,
   entryPattern,
   floorReadyRefusal,
@@ -305,5 +307,23 @@ describe("the floor's readiness (B-W1-36, B-W1-37): no cut is logged before the 
     expect(noBasis).toMatchObject({ code: 'FLOOR_NOT_READY', message: expect.stringContaining('no legal basis is on record') })
     expect(noBasis!.message).not.toContain('is in force')
     expect(floorReadyRefusal(null)).toMatchObject({ code: 'FLOOR_NOT_READY' })
+  })
+})
+
+describe('owr-ov-ffloor (BLOCKS F22): a hide of a lot that is not released cut under concession', () => {
+  const lot = (over: Partial<{ qualityStatus: 'RELEASED' | 'QUARANTINE' | 'BLOCKED' | 'REJECTED'; requiresCrViTest: boolean; crViStatus: 'NOT_REQUIRED' | 'PENDING' | 'PASS' | 'FAIL' }>) => ({ code: 'L-9', qualityStatus: 'QUARANTINE' as const, requiresCrViTest: true, crViStatus: 'PASS' as const, ...over })
+
+  it('a plain quarantine or block is a warning (its code, in words); the law and a released lot never are', () => {
+    expect(cutConcessionCheck(lot({}), false)).toEqual({ code: 'LOT_QUARANTINE', words: 'Lot L-9 is not released (on quality hold): its hide is cut under concession, with a reason.', overridable: true })
+    expect(cutConcessionCheck(lot({ qualityStatus: 'BLOCKED' }), false)?.code).toBe('LOT_BLOCKED')
+    expect(cutConcessionCheck(lot({ crViStatus: 'PENDING' }), false)).toBeNull()
+    expect(cutConcessionCheck(lot({ qualityStatus: 'BLOCKED', crViStatus: 'FAIL' }), false)).toBeNull()
+    expect(cutConcessionCheck(lot({ qualityStatus: 'REJECTED' }), false)).toBeNull()
+    expect(cutConcessionCheck(lot({}), true)).toBeNull()
+    expect(cutConcessionCheck(lot({ qualityStatus: 'RELEASED' }), false)).toBeNull()
+  })
+
+  it('the lot as the cut reads it once passed is usable, nothing else of it changes', () => {
+    expect(concededLot(lot({ qualityStatus: 'BLOCKED' }))).toEqual({ ...lot({}), qualityStatus: 'RELEASED' })
   })
 })
