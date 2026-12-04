@@ -1,4 +1,7 @@
 {
+  "override": {
+    "WITHDRAW_OTHERS_REQUEST": "Another person asked for this yes: you take the request back for them."
+  },
   "common": {
     "cancel": "Cancel",
     "dismiss": "Dismiss",
@@ -108,6 +111,9 @@
     "withdrawBody": "The order keeps waiting; another request can be asked later."
   },
   "notice": {
+    "noRuleConfirmed": "No rule asks a yes any more: the order is confirmed.",
+    "noRuleCredit": "No rule asks a yes any more; the order still waits for its credit check.",
+    "noRuleMeasures": "No rule asks a yes any more; the order still waits for the factory to confirm the measurements.",
     "priority": "Priority set.",
     "season": "Season set.",
     "seasonCleared": "Season removed.",
