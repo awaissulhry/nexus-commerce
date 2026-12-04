@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { releaseRefusal, type ChangeEffect } from '@nexus/factory-domain/product/changes/rules'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { StaleVersionError, type CommandTools } from '../../../core/command'
-import { dayOf, lockOrder, refuse, ChangeRefusedError } from './store'
+import { lockOrder, ChangeRefusedError } from './store'
 // B-SA-049 (sales page plan R3, P7; 13-backend B6; review F-5): the work-in-progress decisions carried out on release.
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { events as taskEvents } from '@nexus/factory-domain/tasks/events'
@@ -54,14 +53,14 @@ export interface ReleasingOrder {
 }
 
 /**
- * Inside W1's release, before anything changes: the live change order that proposes this draft, if any. A DRAFT or SUBMITTED
- * one refuses the release in words (the four eyes first); an APPROVED one before its day too.
+ * Inside W1's release, before anything changes: the live change order that proposes this draft, if any, locked. owr-s4-eb (BLOCKS.md
+ * E10): one not approved, or not yet in effect, no longer refuses here — the release gate's CHANGE_ORDERS item holds it in the release's
+ * ONE pass of the override kit ("Release now" with a reason, product.changes.override); the change order is released with it.
  */
 export async function changeOrderAtReleaseInCommand(tools: CommandTools, revision: { readonly styleId: string; readonly revisionId: string }): Promise<ReleasingOrder | null> {
   const live = await tools.tx.changeOrder.findFirst({ where: { toRevisionId: revision.revisionId, status: { in: ['DRAFT', 'SUBMITTED', 'APPROVED'] } }, select: { id: true } })
   if (!live) return null
   const order = await lockOrder(tools.tx, live.id)
-  refuse(releaseRefusal({ number: order.number, status: order.status, effect: order.effect as ChangeEffect, effectiveDate: dayOf(order.effectiveDate) }, businessDate(tools.now)))
   if (tools.context.audience !== 'office') throw new ForbiddenError(`Change order ${order.number} is released by a person.`)
   // B-SA-049 (review F-5): releasing places the holds its HOLD and REWORK lines ask for — refused, before anything changes, unless
   // the releaser may hold each of those work orders (workorders.hold over its company, site and customer).

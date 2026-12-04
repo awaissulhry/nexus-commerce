@@ -297,6 +297,23 @@ describe('XF5:03 — a receipt line beyond its tolerance waits for a RECEIPT_OVE
     expect((await as('buyer', 'GET', `/purchasing/orders/${order.id}`)).order.status).toBe('RECEIVED')
   })
 
+  it('owr-ov-fmig: a held receipt keeps the override it was sent with — posted after the yes against an order received in full', async () => {
+    const full = await sentAndConfirmed(protector, '10')
+    await as('receiver', 'POST', '/inventory/receipts', { purchaseOrderId: full.id, lines: [{ purchaseOrderLineId: full.lines[0].id, lots: [{ quantity: '10' }] }] }, 201)
+    const body = { purchaseOrderId: full.id, lines: [{ purchaseOrderLineId: full.lines[0].id, differenceReason: 'Three spares after the order was complete', lots: [{ quantity: '3' }] }] }
+    expect(paths((await call('receiver', 'POST', '/inventory/receipts', body)).body)).toEqual(['override/RECEIVE_ORDER_RECEIVED'])
+    const reason = 'The supplier sent spares: we keep them'
+    const answer = await as('receiver', 'POST', '/inventory/receipts', { ...body, override: { reason, codes: ['RECEIVE_ORDER_RECEIVED'] } }, 202)
+    expect(answer.receipt.status).toBe('OPEN')
+    await as('buyer', 'POST', `/approvals/tasks/${answer.held[0].taskId}/approve`, { version: 1, comment: 'Keep them.' })
+    const released = await sql<{ id: string; payload: Json }>(`SELECT id, payload FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'inventory.receipt_released' AND payload->>'receiptId' = $2`, [tenant, answer.receipt.id])
+    // Posted in another transaction, for its receiver: the order is still RECEIVED, the override the body kept passes it again.
+    expect(await postReleased(system(), { eventId: released[0]!.id, payload: released[0]!.payload })).toBe('POSTED')
+    expect((await as('receiver', 'GET', `/inventory/receipts/${answer.receipt.id}`)).receipt).toMatchObject({ status: 'POSTED', purchaseOrder: { status: 'RECEIVED' } })
+    const posted = await sql<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'inventory.receive' ORDER BY at DESC, id DESC LIMIT 1`, [answer.receipt.id])
+    expect(posted[0]!.after.overridden).toEqual({ codes: ['RECEIVE_ORDER_RECEIVED'], reason })
+  })
+
   it('a receipt still waiting is cancelled by the receiver: its request is withdrawn', async () => {
     const other = await sentAndConfirmed(protector, '10')
     const answer = await as('receiver', 'POST', '/inventory/receipts', { purchaseOrderId: other.id, lines: [{ purchaseOrderLineId: other.lines[0].id, differenceReason: 'Two more than asked', lots: [{ quantity: '12' }] }] }, 202)

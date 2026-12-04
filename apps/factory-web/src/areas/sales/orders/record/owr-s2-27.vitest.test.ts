@@ -84,8 +84,10 @@ describe('owr-s2-27 step 2: ?tab=lines&add=1 opens "Add a line" once, only where
   })
 
   it('opens only while the order may still change and the person may add lines; else the tab only (drop: no window, no error)', () => {
-    for (const status of ['CONFIRMED', 'IN_PRODUCTION', 'READY'] as const) expect(addDoorOf({ tab: 'lines', add: '1' }, order(status, { dailyActions: [] }), owner), status).toBe('open')
-    for (const status of ['PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED'] as const) expect(addDoorOf({ tab: 'lines', add: '1' }, order(status, { dailyActions: [] }), owner), status).toBe('drop')
+    expect(addDoorOf({ tab: 'lines', add: '1' }, order('CONFIRMED', { dailyActions: [] }), owner)).toBe('open')
+    // owr-s2-f2b W7 (P rec.js:323 + core.js:570): a line is added only while CONFIRMED and not printed yet — after that a change is an ask.
+    expect(addDoorOf({ tab: 'lines', add: '1' }, order('CONFIRMED', { dailyActions: [], chain: { ...order('CONFIRMED').chain, printedAt: '2026-11-20T09:00:00.000Z' } }), owner)).toBe('drop')
+    for (const status of ['IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED'] as const) expect(addDoorOf({ tab: 'lines', add: '1' }, order(status, { dailyActions: [] }), owner), status).toBe('drop')
     expect(addDoorOf({ tab: 'lines', add: '1' }, open, readOnly)).toBe('drop')
     // The daily rule holds the change (the order's own state): the tab only.
     expect(addDoorOf({ tab: 'lines', add: '1' }, order('CONFIRMED', { dailyActions: [{ action: 'amend', allowed: false }] as never }), owner)).toBe('drop')
@@ -112,7 +114,7 @@ describe('owr-s2-27 step 2: ?tab=lines&add=1 opens "Add a line" once, only where
     expect(page).toContain("if (door === 'open') openAddLine?.()")
     expect(page).toContain('router.replace(withoutAddTerm(window.location.href), { scroll: false })')
     expect(page).not.toMatch(/router\.push\(withoutAddTerm/)
-    expect(page).toContain('const openAddLine = linesDraft.actions.onAddStyleOpen')
+    expect(page).toContain('const openAddLine = linesDraft.actions.onAddLineOpen')
   })
 })
 

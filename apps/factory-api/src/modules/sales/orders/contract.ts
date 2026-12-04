@@ -31,6 +31,7 @@ import { SHIPMENT_HOLD_REASONS } from '@nexus/factory-domain/shipping/holds/hold
 import { PRICE_MATCHES } from '@nexus/factory-domain/sales/brand-prices/match' // B-CP-018
 import { PROMISE_REASON_CODES } from '@nexus/factory-domain/sales/portal-orders/promise' // B-OO-009
 import { PROMISE_MOVE_KINDS } from '@nexus/factory-domain/sales/orders/promise-moves' // B-PT-011
+import { recordOwnColumns } from '../own-columns/schemas' // owr-s2-f2a (finish row 5): schemas only, no import cycle
 
 /**
  * The sales orders' contracts (B-W1-25; A2 SCR-038 "Orders", SCR-039 "Order record"). Money is marked: prices and totals
@@ -476,6 +477,8 @@ export const orderView = output({
   restricted: output({ by: z.string(), at: instant() }).nullable(),
   /** owr-s2-f1 (finish rows 2, 3): the customer's Factory designer (or backup) follows the order or its request (designer-helps.ts). */
   withDesigner: z.boolean(),
+  /** owr-s2-f2a (finish row 5): the customer's own columns on the order and their values by line (own-columns/read.ts). */
+  ownColumns: recordOwnColumns,
   // ── end owb-of1 ──
 })
 

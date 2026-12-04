@@ -492,6 +492,52 @@ describe('undo (MES-095): the own last report on this tablet, right after it, be
   })
 })
 
+// owr-s5-ov-c1 (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C15, a BUG): a hold refused the undo of a scan just made (409
+// refusal/ON_HOLD: refuseIfHeld, then the database's OperationScan_awaits_quality_hold / _awaits_hold and W1's count rule). An undo
+// mends a count: it passes a quality hold of the bundle and the work order ON_HOLD now, as the first piece's hold lets it (and a PAUSE,
+// a HAND_BACK). KEEP: a new report of the held bundle stays refused ON_HOLD.
+describe('owr-s5-ov-c1 (C15): the undo of a scan just made passes a hold; a new report stays refused', () => {
+  const placeHold = async (subjectType: 'Bundle' | 'WorkOrder', subjectId: string): Promise<string> => {
+    const id = newId()
+    await admin(
+      `INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", "subjectType", "subjectIds", "reasonCode", "placedAt", "placedById", number) VALUES ($1, $2, $3, $4, $5, ARRAY[$6::uuid], 'QUALITY_CHECK', now(), $7, $8)`,
+      [id, A.tenant, A.companyA, A.siteA1, subjectType, subjectId, A.actor, `HLD-T-${run}-${subjectType}`],
+    )
+    return id
+  }
+  const releaseHold = (id: string) => admin(`UPDATE "QualityHold" SET status = 'RELEASED', "releasedAt" = now(), "releasedById" = $2, "releaseSignatureSha256" = $3 WHERE id = $1`, [id, A.actor, 'a'.repeat(64)])
+
+  it('undoes the cut of a bundle on a quality hold right after it; reporting it again is refused ON_HOLD', async () => {
+    const bundle = BN.late[1]!
+    const cut = await reported('cut2', scanBody(bundle, 3, { occurredAt: deviceAt(2000) }))
+    const hold = await placeHold('Bundle', bundle.id)
+    try {
+      const undone = await undo('cut2', cut.id, { occurredAt: deviceAt(2030) })
+      expect(undone.statusCode, undone.body).toBe(201)
+      expect(undone.json().scan).toMatchObject({ kind: 'UNDO', correctsId: cut.id })
+      expect(await standingCount(bundle.id, opOf(WO.late, 10))).toBe(0)
+      expect(refusalOf(await refusedReport('cut2', scanBody(bundle, 3, { occurredAt: deviceAt(2040) })))).toBe('refusal/ON_HOLD')
+    } finally {
+      await releaseHold(hold)
+    }
+  })
+
+  it('undoes the cut of a bundle while its work order is ON_HOLD; reporting it again is refused ON_HOLD', async () => {
+    const bundle = BN.late[1]!
+    const cut = await reported('cut2', scanBody(bundle, 3, { occurredAt: deviceAt(3000) }))
+    const [{ status } = { status: '' }] = await admin<{ status: string }>('SELECT status::text AS status FROM "WorkOrder" WHERE id = $1', [WO.late.id])
+    await admin(`UPDATE "WorkOrder" SET status = 'ON_HOLD', "heldFromStatus" = $2::"WorkOrderStatus", "heldAt" = now(), "heldById" = $3, "holdReason" = 'Made-up: seam strength in doubt.' WHERE id = $1`, [WO.late.id, status, A.actor])
+    try {
+      const undone = await undo('cut2', cut.id, { occurredAt: deviceAt(3030) })
+      expect(undone.statusCode, undone.body).toBe(201)
+      expect(await standingCount(bundle.id, opOf(WO.late, 10))).toBe(0)
+      expect(refusalOf(await refusedReport('cut2', scanBody(bundle, 3, { occurredAt: deviceAt(3040) })))).toBe('refusal/ON_HOLD')
+    } finally {
+      await admin(`UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus", "heldFromStatus" = NULL, "heldAt" = NULL, "heldById" = NULL, "holdReason" = NULL WHERE id = $1`, [WO.late.id, status])
+    }
+  })
+})
+
 // ---- corrections ------------------------------------------------------------------------------------------------------------------
 
 describe('a correction (MES-096): asked by the one who took it, approved by another person, the original kept', () => {

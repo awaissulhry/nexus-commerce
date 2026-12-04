@@ -37,6 +37,17 @@ export type GoodsReceiptStatus = (typeof GOODS_RECEIPT_STATUSES)[number]
 /** The order states goods are received against (the …_supply_guards GoodsReceipt trigger says so too). */
 export const RECEIVING_ORDER_STATUSES: readonly PurchaseOrderStatus[] = Object.freeze(['SENT', 'CONFIRMED', 'PARTLY_RECEIVED'])
 
+/**
+ * owr-ov-f (BLOCKS F13): an order being changed — its next revision a draft, or waiting for its yes before it is sent again — is
+ * still the order the supplier holds (the revision before, also after the supplier declined it): its goods are received. A first
+ * revision in these states was never sent. The owr_ov_f_overrides_guards GoodsReceipt trigger says so too.
+ */
+export const REVISING_ORDER_STATUSES: readonly PurchaseOrderStatus[] = Object.freeze(['DRAFT', 'PENDING_APPROVAL'])
+
+/** Goods are received against the order as it is now (no reason needed). */
+export const receivesGoods = (order: { readonly status: PurchaseOrderStatus; readonly revision: number }): boolean =>
+  RECEIVING_ORDER_STATUSES.includes(order.status) || (REVISING_ORDER_STATUSES.includes(order.status) && order.revision > 1)
+
 /** How much one receipt may hold: its moves are posted in one batch (postMoves takes at most 500). */
 export const RECEIPT_LIMITS = Object.freeze({ lines: 100, lotsPerLine: 50, hidesPerLot: 500, moves: 500, text: 500, code: 60 })
 
@@ -46,9 +57,9 @@ const quantityText = (value: DecimalInput): string => new Dec(value).toFixed(QUA
 
 // ---- the order ---------------------------------------------------------------------------------------------------------------
 
-/** Why goods cannot be received against the order now, or null. */
-export function receivingProblem(status: PurchaseOrderStatus): string | null {
-  if (RECEIVING_ORDER_STATUSES.includes(status)) return null
+/** Why goods cannot be received against the order now, or null (owr-ov-f F13: a revision after the first is received). */
+export function receivingProblem(status: PurchaseOrderStatus, revision = 1): string | null {
+  if (receivesGoods({ status, revision })) return null
   switch (status) {
     case 'DRAFT':
       return 'The order is a draft: it was never sent, so no goods are received against it. Send it first.'

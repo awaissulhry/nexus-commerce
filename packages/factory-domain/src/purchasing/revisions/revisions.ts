@@ -1,3 +1,4 @@
+import type { CheckResult } from '../../core/overrides'
 import type { BusinessDate } from '../../core/time'
 import { formatDate, formatDecimal, formatQuantity } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
@@ -119,11 +120,26 @@ export function changeProblem(status: PurchaseOrderStatus): string | null {
       return "The supplier proposed changes: accept them, refuse them, or counter-propose (a new revision from what you asked)."
     case 'PARTLY_RECEIVED':
     case 'RECEIVED':
-      return 'Goods were received against this order: it is not changed any more. Cancel a line, or close it short.'
+      return GOODS_CAME
     case 'CLOSED':
     case 'CANCELLED':
       return `The order is ${STATUS_WORDS[status]} already.`
   }
+}
+
+/** owr-ov-fmig (BLOCKS F12): the code of a change once goods came (the override kit; the owr_ov_f_overrides_guards trigger reads it). */
+export const CHANGE_AFTER_GOODS = 'CHANGE_AFTER_GOODS'
+const GOODS_CAME = 'Goods were received against this order: it is not changed any more. Cancel a line, or close it short.'
+
+/**
+ * owr-ov-fmig (BLOCKS F12; the Owner 2026-12-04): Change as a check. Once goods came (the order PARTLY_RECEIVED or RECEIVED, or a
+ * receipt names it), the next revision of its open part is started with a reason (CHANGE_AFTER_GOODS; purchasing.send): the
+ * received lines keep what they bought (the database's rule). Null when it may change as it is; a hard stop for the rest.
+ */
+export function changeCheck(status: PurchaseOrderStatus, goodsCame: boolean): CheckResult | null {
+  const problem = changeProblem(status)
+  if (status === 'PARTLY_RECEIVED' || status === 'RECEIVED' || (problem === null && goodsCame)) return { code: CHANGE_AFTER_GOODS, words: GOODS_CAME, overridable: true }
+  return problem === null ? null : { code: 'ORDER_NOT_CHANGED', words: problem, overridable: false }
 }
 
 /** A counter-proposal answers the supplier's proposal: only while it waits for the buyer. */

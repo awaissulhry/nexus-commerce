@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_EDIT_RULES, editAllowance, editKindOfFields, editRefusal, editRuleFor, editRuleTable, isBackward, LIFECYCLE_MOVES, moveRefusal, replacementRefusal, STYLE_LIFECYCLES, type MoveFacts } from './rules'
+import { DEFAULT_EDIT_RULES, EDIT_RULE_OVERRIDABLE, editAllowance, editKindOfFields, editRefusal, editRuleFor, editRuleTable, isBackward, LIFECYCLE_MOVES, moveRefusal, replacementRefusal, STYLE_LIFECYCLES, type MoveFacts } from './rules'
 
 const facts = (from: MoveFacts['from'], extra: Partial<MoveFacts> = {}): MoveFacts => ({ code: 'TEST-JKT-01', status: 'ACTIVE', from, releasedRevision: true, ...extra })
 
@@ -79,5 +79,14 @@ describe('the edit rule per state (PRD-182)', () => {
     expect(editRefusal('FREE', 'DRAFT', { ...closed, draftRevision: 2, draftHeldBy: { number: 'ECO-2026-0001', status: 'SUBMITTED' } })).toMatchObject({ code: 'DRAFT_UNDER_CHANGE_ORDER' })
     expect(editRefusal('CHANGE_ORDER', 'DRAFT', open)).toBeNull()
     expect(editRefusal('CHANGE_ORDER', 'RELEASE', open)).toBeNull()
+  })
+})
+
+// owr-s4-eb (BLOCKS.md E12): only the CHANGE_ORDER and BLOCKED stops are passed with a reason ("Change anyway"); the others stay.
+describe('Change anyway past the edit rule (owr-s4-eb)', () => {
+  it('passes NEEDS_CHANGE_ORDER and EDIT_BLOCKED; never NEEDS_NEW_REVISION or a draft under its change order', () => {
+    expect([...EDIT_RULE_OVERRIDABLE].sort()).toEqual(['EDIT_BLOCKED', 'NEEDS_CHANGE_ORDER'])
+    expect(EDIT_RULE_OVERRIDABLE.has('NEEDS_NEW_REVISION')).toBe(false)
+    expect(EDIT_RULE_OVERRIDABLE.has('DRAFT_UNDER_CHANGE_ORDER')).toBe(false)
   })
 })

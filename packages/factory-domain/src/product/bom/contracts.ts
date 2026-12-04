@@ -131,7 +131,8 @@ export const updateRevisionBody = input({
 export type UpdateRevisionBody = z.output<typeof updateRevisionBody>
 
 /** A frozen revision copied into the style's next revision, a DRAFT. */
-export const copyRevisionBody = input({ changeNote: text(2000).optional() })
+/** owr-s4-eb (BLOCKS.md E12): `override` — "Copy anyway" past the edit rule (product.styles.editRule.override), with a reason. */
+export const copyRevisionBody = input({ changeNote: text(2000).optional(), override: overrideField().optional() })
 export type CopyRevisionBody = z.output<typeof copyRevisionBody>
 
 export const releaseBody = input({

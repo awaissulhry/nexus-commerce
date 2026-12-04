@@ -35,6 +35,7 @@ export function ZoomDialog({ zoom, src, alt, t, onLevel, onClose }: { zoom: { re
       open={zoom !== null}
       onClose={onClose}
       size="full"
+      icon={null /* owr-b-63: the floor's plain head (the design's floor windows have no tile) */}
       title={t('zoom.title')}
       footer={
         <div className="fw-fi-zoom-bar">

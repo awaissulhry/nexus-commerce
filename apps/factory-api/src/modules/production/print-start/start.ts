@@ -160,6 +160,8 @@ export interface PrintDraft {
   readonly companyId: string
   /** The label template the release freezes (the compliance gate reads it, as the release's gate does). */
   readonly labelTemplateId: string | null
+  /** owr-ov-b3 (BLOCKS B9): its revision (a DRAFT one the release may release first). */
+  readonly revisionId: string | null
   readonly made: boolean
 }
 
@@ -196,7 +198,7 @@ export async function printChecksInCommand(
     if (!beforeRelease(header)) continue
     const facts = await readReleaseFacts(tx, await readBasics(tx, header), todayOfCommand(tools), undefined, 'whenShort', tools.now)
     checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null) })
-    drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, companyId: header.companyId, labelTemplateId: facts.label?.id ?? null, made: !before.has(workOrder.id) })
+    drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, companyId: header.companyId, labelTemplateId: facts.label?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })
   }
   return { drafts, checks }
 }

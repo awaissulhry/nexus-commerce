@@ -13,7 +13,12 @@ import {
   type RuleSource,
   type StyleLifecycle,
 } from '@nexus/factory-domain/product/lifecycle/rules'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { EDIT_RULE_OVERRIDABLE } from '@nexus/factory-domain/product/lifecycle/rules'
+import { PRODUCT_STYLES_EDIT_RULE_OVERRIDE } from '@nexus/factory-domain/product/styles/permissions'
 import type { CommandTx } from '../../../core/command'
+import type { RequestContext } from '../../../core/context'
+import { assertMayWrite } from '../materials/store'
 // B-W2b-226: the change order that holds the style's draft (frozen while it waits for approval or is approved).
 import { draftHolderOf } from '../changes/held'
 
@@ -101,4 +106,22 @@ export async function requireEditRule(tx: CommandTx, styleId: string, kind: Edit
   const { rule, facts } = await editRuleOf(tx, styleId)
   const refusal = editRefusal(rule, kind, forChangeOrder ? { ...facts, changeOrder: forChangeOrder } : facts)
   if (refusal) refuse(refusal)
+}
+
+/**
+ * owr-s4-eb (BLOCKS.md E12; the override kit): the edit rule at the style's OWN entrances (its change, a new revision, a copy into a
+ * new draft) — a stop of EDIT_RULE_OVERRIDABLE comes back as a check to pass with the act's other checks (platform/overrides
+ * passChecks: "Change anyway" with a reason); any other stop refuses as requireEditRule does. Nothing: the rule lets it pass.
+ */
+export async function editRuleCheck(tx: CommandTx, styleId: string, kind: EditKind, forChangeOrder?: string): Promise<CheckResult | null> {
+  const { rule, facts } = await editRuleOf(tx, styleId)
+  const refusal = editRefusal(rule, kind, forChangeOrder ? { ...facts, changeOrder: forChangeOrder } : facts)
+  if (!refusal) return null
+  if (!EDIT_RULE_OVERRIDABLE.has(refusal.code)) refuse(refusal)
+  return { code: refusal.code, words: refusal.message, overridable: true }
+}
+
+/** owr-s4-eb: passing the edit rule with a reason is product.styles.editRule.override's (403 otherwise), before the command. */
+export function assertMayOverrideEditRule(context: RequestContext, companyId: string | null, override: OverrideInput | null | undefined): void {
+  if (override?.codes.some((code) => EDIT_RULE_OVERRIDABLE.has(code))) assertMayWrite(context, PRODUCT_STYLES_EDIT_RULE_OVERRIDE, companyId)
 }

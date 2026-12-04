@@ -19,6 +19,7 @@ import type { LinesTabActions, ReviewState } from '../../lines-tab-model'
 import { useFlowWords } from '../../flow-words' // owr-s2-42 item 4: "New order" (the band's word)
 import { lineNameOf } from './StyleTable'
 import './review-save.css' // owr-s2-42 item 4: the window's own rules (it opens from the orders sheet too)
+import { DoItAnywayWindow } from '../../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b2 (BLOCKS B45)
 
 /**
  * F-OL-03 (Order LINES lane) — "Review and save": ONE centred window before anything is saved; Back · Save changes.
@@ -43,7 +44,10 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
   // The freeze rules' refusals are the priced path (the same window); the rest are said by place.
   const frozen = preview && !preview.ok ? frozenProblemsOf(preview.problems) : []
   const offer = frozen.length > 0 ? frozenOffer(frozen, freeze) : null
-  const priced = offer === 'priced'
+  // owr-ov-b2 (BLOCKS B45; the override kit): locked for good only, and this person may change it anyway — Save asks why (the kit's
+  // window after the press), never the priced route.
+  const passable = preview?.frozenPassable === true
+  const priced = offer === 'priced' && !passable
   const body = bodyLinesOf(draft, order)
   const label = (index: number) => {
     const line = body[index]
@@ -61,7 +65,7 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
         ? t('review.held.failed')
         : problems.length > 0
           ? t('review.held.problems')
-          : offer === 'blocked'
+          : offer === 'blocked' && !passable
             ? t('review.held.blocked')
             : priced && seesPrices && feeProblem(review.fee)
               ? t('review.held.fee')
@@ -79,6 +83,7 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
   const named = orderTitleWith(order.number, subject, f('owr.band.newOrder'))
   const subtitle = rows.length > 0 ? `${named} · ${t('review.changes', { count: rows.length })}` : named
   return (
+    <>
     <Modal
       open
       onClose={close}
@@ -189,7 +194,8 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
             </ul>
           </Banner>
         )}
-        {offer === 'blocked' && <Banner tone="danger" title={t('review.blocked')} />}
+        {offer === 'blocked' && !passable && <Banner tone="danger" title={t('review.blocked')} />}
+        {passable && <Banner tone="warning" title={t('review.anyway')} />}
         {priced && <Banner tone="warning" title={t('review.priced')} />}
         {preview?.workOrders && preview.workOrders.extra.length > 0 && <ExtraPieces name={`fw-lt-extra-${order.id}`} {...extraChoicesOf(preview.workOrders, order, seesPrices)} chosen={review.extraOutcome} onChoose={actions?.onReviewOutcome} />}
         {priced && seesPrices && (
@@ -218,6 +224,14 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
         )}
       </div>
     </Modal>
+    {/* owr-ov-b2 (BLOCKS B45; the override kit): the Save refused only by a freeze rule's lock for good — why, kept in the history. */}
+    <DoItAnywayWindow
+      open={Boolean(review.anyway)}
+      onClose={() => actions?.onAnywayClose?.()}
+      warnings={review.anyway?.warnings ?? []}
+      act={{ words: t('review.save'), run: (override) => actions?.onSaveAnyway?.(override), busy: saving }}
+    />
+    </>
   )
 }
 

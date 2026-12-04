@@ -249,11 +249,18 @@ function orderActs(order: OrderView, model: ChangeRecordModel, actions: ChangeRe
     ) : null
   const startHeld = say(actionHeld(order, 'startDraft', model.can, offline))
   const cancelHeld = say(actionHeld(order, 'cancel', model.can, offline))
+  // owr-s4-eb (BLOCKS.md E13): "Send back to draft…" on one waiting or approved; (E10) "Release now…" before its approval or its day —
+  // each with a reason in the override kit's window (product.changes.override; the server says why one is held).
+  const sendBackHeld = busy ?? say(actionHeld(order, 'sendBack', model.can, offline))
+  const releaseNow = model.can.override === true && order.toRevision !== null && isLiveOrderStatus(order.status) && ['NOT_APPROVED', 'NOT_YET_EFFECTIVE'].includes(order.actions.release.refusal?.code ?? '')
+  const releaseNowHeld = busy ?? (offline ? say({ key: 'held.offline' }) : null)
   const menu: MenuItemDef[] = [
     ...(order.toRevision ? [] : [{ id: 'startDraft', label: t('order.startDraft'), disabled: !!startHeld, description: startHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'startDraft', changeNote: order.title, busy: false, notice: null }) }]),
     { id: 'style', label: t('record.openStyle', { style: order.style.code }), href: styleHref(model.prefix, order.style.id, order.toRevision?.id ?? order.fromRevision.id) },
     { id: 'styleChanges', label: t('record.styleChanges', { style: order.style.code }), href: listHref(model.prefix, { style: order.style.id }) },
     { id: 'copy', label: t('record.copyNumber'), onSelect: () => actions?.onCopy?.() },
+    ...(order.status === 'SUBMITTED' || order.status === 'APPROVED' ? [{ id: 'sendBack', label: t('order.sendBackMenu'), disabled: !!sendBackHeld, description: sendBackHeld ?? undefined, onSelect: () => actions?.onSendBack?.() }] : []),
+    ...(releaseNow ? [{ id: 'releaseNow', label: t('order.releaseNowMenu', { revision: order.toRevision?.revision ?? 0 }), disabled: !!releaseNowHeld, description: releaseNowHeld ?? undefined, onSelect: () => actions?.onReleaseNow?.() }] : []),
     ...(isLiveOrderStatus(order.status) ? [{ id: 'cancel', label: t('record.cancel'), tone: 'danger' as const, disabled: !!cancelHeld, description: cancelHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancel', reason: '', busy: false, notice: null }) }] : []),
   ]
   return { primary, menu }

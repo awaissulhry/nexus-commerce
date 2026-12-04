@@ -18,7 +18,7 @@ import { CHANGE_ORDER_STATUSES, CHANGE_REQUEST_SOURCES, CHANGE_REQUEST_STATUSES 
  * Live on the changes screens for product.changes.view. Ids, numbers and states only: no person, no money.
  */
 export const REQUEST_CHANGES = ['UPDATED', 'TAKEN_UP', 'IN_REVIEW', 'ACCEPTED', 'REJECTED', 'LINKED', 'UNLINKED', 'DONE'] as const
-export const ORDER_CHANGES = ['CREATED', 'UPDATED', 'REVISION_LINKED', 'LINES_CHANGED', 'REQUESTS_CHANGED', 'APPROVERS_CHANGED', 'SUBMITTED', 'APPROVAL_DECIDED', 'APPROVED', 'REJECTED', 'RELEASED', 'CANCELLED'] as const
+export const ORDER_CHANGES = ['CREATED', 'UPDATED', 'REVISION_LINKED', 'LINES_CHANGED', 'REQUESTS_CHANGED', 'APPROVERS_CHANGED', 'SUBMITTED', 'APPROVAL_DECIDED', 'APPROVED', 'REJECTED', 'RELEASED', 'CANCELLED', 'SENT_BACK'] as const // owr-s4-eb E13: sent back to draft
 
 const live = { permission: 'product.changes.view' } as const
 

@@ -160,7 +160,8 @@ export async function readSiteStock(
   ).filter((balance) => balance.onHand.gt(0))
 }
 
-export const ITEM_COLUMNS = { id: true, code: true, name: true, baseUom: true, tracking: true, purchaseUom: true, purchaseFactor: true, consumptionUom: true, consumptionFactor: true } as const satisfies Prisma.ItemSelect
+// owr-ov-f (BLOCKS F22): isPpeComponent — a lot of a PPE part that is not released is never issued under concession.
+export const ITEM_COLUMNS = { id: true, code: true, name: true, baseUom: true, tracking: true, purchaseUom: true, purchaseFactor: true, consumptionUom: true, consumptionFactor: true, isPpeComponent: true } as const satisfies Prisma.ItemSelect
 export type ItemRow = Prisma.ItemGetPayload<{ select: typeof ITEM_COLUMNS }>
 
 export const itemUnitsOf = (item: ItemRow) => ({

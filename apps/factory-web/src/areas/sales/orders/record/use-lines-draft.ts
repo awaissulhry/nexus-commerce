@@ -5,7 +5,9 @@ import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors' // F-OC fx4: an ask that still waits is no failure
 import { getStyle, type StyleDetail } from '../../quotes/api'
-import { applyAmendment, findStylesForOrder, NOTHING_FOLLOWED, previewAmendment, type AmendPreview, type Order, type OrderStyleRow } from '../api'
+import { getLeathers } from '../../../products/styles/api' // owr-s2-f2b: a model's leathers (the window's Material)
+import { applyAmendment, listStylesForOrder, NOTHING_FOLLOWED, previewAmendment, type AmendPreview, type Order } from '../api'
+import { ADD_LINE_EMPTY, addLineHeldOf, newLineOf, type AddLineState } from './add-line' // owr-s2-f2b (finish row 6)
 import { applyPricedChange, type Freeze } from '../depth/api'
 import { frozenOffer, frozenProblemsOf, PRICED_EMPTY, pricedBodyOf } from '../depth/model'
 import { readProblem, writeProblem, type OrderAbilities } from '../model'
@@ -20,6 +22,7 @@ import {
   customerQuestionOf,
   draftKeyOf,
   EMPTY_HISTORY,
+  haveLinesOf,
   isEmptyDraft,
   newLineKey,
   putBack,
@@ -39,8 +42,10 @@ import {
 } from './lines-draft'
 import { cellId, priceCellId, serverFiguresOf } from './lines-table'
 import { leavingHrefOf } from './leave-guard' // F-OL-07
-import type { AddStyleState, LinesTabActions, LinesTabModel, MovedState, ReviewState } from './lines-tab-model'
+import type { LinesTabActions, LinesTabModel, MovedState, ReviewState } from './lines-tab-model'
 import type { RecordActsBase } from './record-model'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-b2 (B45)
+import { overrideWarningsOf } from '../../../../lib/window-shell/override'
 
 /**
  * F-OL-03 (Order LINES lane, plan v2 §1; 10-design-tab §11, §12, §15; 18-lead-settles F10, F22, F25, F31) — the Lines tab's container:
@@ -72,7 +77,6 @@ export interface LinesDraftInput extends RecordActsBase {
 }
 
 const REVIEW_EMPTY = { phase: 'reading', preview: null, problem: null, words: '', ask: null, tell: { words: '' }, extraOutcome: null, fee: '', changedMeanwhile: false } as const
-const ADD_EMPTY: AddStyleState = Object.freeze({ query: '', results: null, searching: false, problem: null, row: null, chosen: null, picked: [] }) as AddStyleState
 /** F-OL-09: the server's figures of the draft are asked this long after the last edit (one call at a time; a stale answer dropped). */
 const FIGURES_AFTER_MS = 600
 
@@ -96,7 +100,7 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
     reviewRef.current = value
     setReviewState(value)
   }, [])
-  const [addStyle, setAddStyle] = useState<AddStyleState | null>(null)
+  const [addLine, setAddLine] = useState<AddLineState | null>(null) // owr-s2-f2b
   const [addColour, setAddColour] = useState<{ styleId: string } | null>(null)
   // F-OC-201: the ask that could not be sent — its revision and the question, for "Ask again".
   const [askFailed, setAskFailed] = useState<{ readonly amendmentId: string; readonly question: string } | null>(null)
@@ -258,12 +262,13 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
   }
 
   // ---- the save ----
-  const save = (reason: string | undefined, question: string) => {
+  const save = (reason: string | undefined, question: string, override?: OverrideInput) => {
     const open = reviewRef.current
     const draft = historyRef.current.draft
     if (!open?.preview || open.phase !== 'ready') return
     const frozen = open.preview.ok ? [] : frozenProblemsOf(open.preview.problems)
-    const priced = frozen.length > 0 && frozenOffer(frozen, freeze) === 'priced'
+    // owr-ov-b2 (BLOCKS B45): locked for good and passable — the plain change, "Change anyway" with the kit's reason (never priced).
+    const priced = frozen.length > 0 && open.preview.frozenPassable !== true && frozenOffer(frozen, freeze) === 'priced'
     const ask = priced ? true : (open.ask ?? askDefaultOf(open.preview, can.price))
     const idempotency = newIdempotencyKey()
     void write(
@@ -276,7 +281,7 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
         try {
           const done = priced
             ? await applyPricedChange(api, orderId, { ...pricedBodyOf({ ...PRICED_EMPTY, fee: can.price ? open.fee : '' }, { lines }, can.price), version: value.version, ...(reason ? { reason } : {}), ...extra, askCustomer: true }, idempotency)
-            : await applyAmendment(api, orderId, { version: value.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask }, idempotency)
+            : await applyAmendment(api, orderId, { version: value.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask, ...(override ? { override } : {}) }, idempotency)
           // The draft empties BEFORE the answered order lands, so the order is never "rebased" on my own save.
           setHistory(EMPTY_HISTORY)
           setClashes([])
@@ -292,6 +297,12 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
           // the tick is on): no second message in the order's conversation; the window has no conversation tick.
           return done.order
         } catch (error) {
+          // owr-ov-b2 (BLOCKS B45): refused only by a freeze rule's lock for good — "Change anyway" asks why (the kit's window).
+          const warnings = overrideWarningsOf(error)
+          if (warnings) {
+            setReview((known) => (known ? { ...known, anyway: { warnings, reason, question } } : known))
+            return null
+          }
           const words = writeProblem(error)
           if (words.key === 'problem.write.moved') {
             // Someone saved meanwhile: the order is read again (the draft rebased), the window says so and asks its preview again.
@@ -389,6 +400,12 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
     onReviewOutcome: (outcome) => setReview((known) => (known ? { ...known, extraOutcome: outcome } : known)),
     onReviewFee: (text) => setReview((known) => (known ? { ...known, fee: text } : known)),
     onSave: ({ reason, question }) => save(reason, question),
+    // owr-ov-b2 (BLOCKS B45)
+    onSaveAnyway: (override) => {
+      const asked = reviewRef.current?.anyway
+      if (asked) save(asked.reason, asked.question, override)
+    },
+    onAnywayClose: () => setReview((known) => (known ? { ...known, anyway: null } : known)),
     onAskAgain: () => {
       const value = order0()
       if (value && askFailed !== null) void askCustomer(askFailed.amendmentId, askFailed.question, value).then((reach) => reach && reach !== 'waits' && setNotice({ tone: 'success', words: savedNotice(NOTHING_FOLLOWED, reach.reach, value.party?.legalName ?? '') }))
@@ -403,37 +420,41 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
       setClashes((known) => withoutClash(known, clash))
     },
     onMovedDismiss: () => setMoved(null),
-    // ---- Add a style (our collection and this customer's own styles only: the order's own search) ----
-    onAddStyleOpen: () => setAddStyle(ADD_EMPTY),
-    onAddStyleClose: () => setAddStyle(null),
-    onAddStyleQuery: (query) => {
+    // ---- owr-s2-f2b (finish row 6; prototype oplus.js:112-118 laddModal): "Add a line" — the order's styles read once (Your designs /
+    // The factory's range), a model picked (its colours and sizes, its leathers), the material, the colour when it has several, the
+    // pieces and the sizes in words; ONE draft row added, which Review and save writes (the one amendment path).
+    onAddLineOpen: () => {
       const mine = ++searchSeq.current
-      if (query.trim() === '') return setAddStyle((known) => (known ? { ...known, query: '', results: null, searching: false, problem: null } : known))
-      setAddStyle((known) => (known ? { ...known, query, searching: true, problem: null } : known))
-      findStylesForOrder(api, orderId, query)
-        .then((results) => mine === searchSeq.current && setAddStyle((known) => (known ? { ...known, results, searching: false } : known)))
-        .catch((error: unknown) => mine === searchSeq.current && setAddStyle((known) => (known ? { ...known, searching: false, problem: { key: readProblem(error) } } : known)))
+      setAddLine(ADD_LINE_EMPTY)
+      listStylesForOrder(api, orderId)
+        .then((list) => mine === searchSeq.current && setAddLine((known) => (known ? { ...known, styles: list } : known)))
+        .catch((error: unknown) => mine === searchSeq.current && setAddLine((known) => (known ? { ...known, styles: [], problem: { key: readProblem(error) } } : known)))
     },
-    onAddStylePick: (row: OrderStyleRow | null) => {
-      if (!row) return setAddStyle((known) => (known ? { ...known, row: null, chosen: null, picked: [] } : known))
-      setAddStyle((known) => (known ? { ...known, row, chosen: null, picked: [] } : known))
-      getStyle(api, row.id)
-        .then((style) => {
+    onAddLineClose: () => setAddLine(null),
+    onAddLinePick: (styleId) => {
+      if (!styleId) return setAddLine((known) => (known ? { ...known, styleId: null, style: null, leathers: null, leatherId: '', colourwayId: null } : known))
+      setAddLine((known) => (known ? { ...known, styleId, style: null, leathers: null, leatherId: '', colourwayId: null, problem: null } : known))
+      Promise.all([getStyle(api, styleId), getLeathers(api, styleId)])
+        .then(([style, read]) => {
           setStyles((known) => ({ ...known, [style.id]: style }))
-          setAddStyle((known) => (known && known.row?.id === row.id ? { ...known, chosen: style } : known))
+          const leathers = read.leathers.map((entry) => ({ valueId: entry.valueId, name: entry.name }))
+          // P (oplus.js:47): the one leather when the model offers only one; else "Not decided yet".
+          setAddLine((known) => (known && known.styleId === styleId ? { ...known, style, leathers, leatherId: leathers.length === 1 ? leathers[0]!.valueId : '' } : known))
         })
-        .catch((error: unknown) => setAddStyle((known) => (known ? { ...known, problem: { key: readProblem(error) } } : known)))
+        .catch((error: unknown) => setAddLine((known) => (known && known.styleId === styleId ? { ...known, leathers: [], problem: { key: readProblem(error) } } : known)))
     },
-    onAddStyleToggle: (colourwayId) => setAddStyle((known) => (known ? { ...known, picked: known.picked.includes(colourwayId) ? known.picked.filter((id) => id !== colourwayId) : [...known.picked, colourwayId] } : known)),
-    onAddStyleAdd: () => {
-      const open = addStyle
-      if (!open?.chosen) return
-      // Sales never adds a colour no price list prices for this customer (held in the dialog: someone who sees prices adds it).
-      const rows = newRows(open.chosen, open.picked.filter((id) => can.price || open.row?.colourways?.find((entry) => entry.id === id)?.listPriced !== false))
-      const notPriced = (open.row?.colourways ?? []).filter((entry) => entry.listPriced === false).map((entry) => entry.id)
-      if (notPriced.length > 0) setUnlisted((known) => new Set([...known, ...notPriced]))
-      setAddStyle(null)
-      addRows(open.chosen, rows)
+    onAddLineField: (field, value) => setAddLine((known) => (known ? { ...known, [field]: value } : known)),
+    onAddLineAdd: () => {
+      const open = addLine
+      const value = current.current
+      if (!open?.style || !value) return
+      if (addLineHeldOf(open, { have: haveLinesOf(value, history.draft), seesPrices: can.price, customer: '' }) !== null) return
+      const row = newLineOf(open)
+      if (!row) return
+      // A colour no price list prices for this customer: who sees prices adds it, and Review says it (the old dialog's rule).
+      if (open.styles?.find((entry) => entry.id === open.styleId)?.colourways?.find((entry) => entry.id === row.colourwayId)?.listPriced === false) setUnlisted((known) => new Set([...known, row.colourwayId]))
+      setAddLine(null)
+      addRows(open.style, [row])
     },
     // ---- + Add a colour: a colour of the card's style not on the order yet; "Copy the sizes of: {colour}" ----
     onAddColourOpen: (styleId) => {
@@ -457,7 +478,7 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
   }
 
   return {
-    model: { draft: history.draft, canUndo: history.undo.length > 0, clashes, moved, styles, unlisted, review, addStyle, addColour, askFailed: askFailed !== null, options: optionsNode, saving, leaving: leaving !== null, figures },
+    model: { draft: history.draft, canUndo: history.undo.length > 0, clashes, moved, styles, unlisted, review, addLine, addColour, askFailed: askFailed !== null, options: optionsNode, saving, leaving: leaving !== null, figures },
     actions,
     hasDraft: () => !isEmptyDraft(historyRef.current.draft),
   }

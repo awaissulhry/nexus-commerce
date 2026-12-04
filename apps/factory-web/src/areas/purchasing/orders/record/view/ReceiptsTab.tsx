@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { PackageCheck } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
+// owr-ov-fweb (BLOCKS F13): an order being changed (its next revision a draft, or waiting for its yes) still takes its goods.
+import { receivesGoods } from '@nexus/factory-domain/inventory/receipts/rules'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
@@ -15,8 +17,6 @@ import type { OrderRecordActions, OrderRecordModel } from '../../model'
 import { CloseShortCard } from './ChangesSections'
 import { PartState } from './OrderRecordView'
 import { ReceiptTolerance } from '../../depth/view/ReceiptTolerance'
-
-const RECEIVING = ['SENT', 'CONFIRMED', 'PARTLY_RECEIVED']
 
 /**
  * Receipts (SCR-059 "Goods received"): the goods receipts Warehouse posted against this order, newest first, each a
@@ -59,7 +59,7 @@ export function ReceiptsTab({ order, model, actions }: { order: PurchaseOrder; m
 
   if (!receipts) return null
   if (!receipts.value) return <PartState problem={receipts.problem} onRetry={() => actions?.onRetryPart?.('receipts')} label={t('po.tab.receipts')} />
-  const canTake = RECEIVING.includes(order.status)
+  const canTake = receivesGoods(order)
   const receive = canTake ? (
     model.can.receive ? (
       <Button size="sm" variant="primary" asChild>

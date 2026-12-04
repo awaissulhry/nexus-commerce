@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { askAcceptanceState } from './walk-gaps-contract' // owr-s2-9 G2
-import { amountMinor, businessDate, defineContract, id, input, instant, output, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { amountMinor, businessDate, defineContract, id, input, instant, output, overrideField, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { PARTY_TAX_MODES } from '@nexus/factory-domain/parties/tax'
 import { LINE_CHANGES } from '@nexus/factory-domain/sales/amendments/amendments'
@@ -169,6 +169,8 @@ const amendFields = {
   extraOutcome: z.enum(EXTRA_OUTCOMES).nullish(),
   /** B-OP-015: a new delivery address, an ACTIVE one of the order's customer (GET /parties/:partyId); none: unchanged. */
   shipToAddressId: id().nullish(),
+  /** owr-ov-b2 (BLOCKS B45; the override kit): "Change anyway" — the freeze rules' locks for good (FROZEN) passed with a reason. */
+  override: overrideField().optional(),
 }
 
 // B-SA-042 (R1, Round 4): the extra pieces an amendment would leave (cut beyond the new figures), shown before Apply.
@@ -259,6 +261,8 @@ export const previewAmendmentContract = defineContract({
   response: {
     200: output({
       ok: z.boolean(),
+      /** owr-ov-b2 (BLOCKS B45): every refused change is locked for good and this reader may change it anyway (Save asks why). */
+      frozenPassable: z.boolean().optional(),
       revision: z.number().int(),
       version: z.number().int(),
       problems: z.array(issue),

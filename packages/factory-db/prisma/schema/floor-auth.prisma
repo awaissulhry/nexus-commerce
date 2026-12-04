@@ -134,6 +134,8 @@ model Device {
   // owb-fl0 baskets.prisma (schema wave "floor baskets 2"): the "Do this first" marks set on it, the suggestions sent from it
   // with a name.
   basketFlags          BasketFlag[]       @relation("BasketFlagDevice")
+  // owr-s5-c15-fold: the holds passed on it.
+  holdPasses           HoldPass[]         @relation("HoldPassDevice")
   floorSuggestions     FloorSuggestion[]  @relation("FloorSuggestionDevice")
   // owb-fl-lm4 baskets.prisma (S5 LM round): the teams' "People missing today" set on it.
   teamDayMissing       TeamDayMissing[]   @relation("TeamDayMissingDevice")
@@ -330,6 +332,8 @@ model Worker {
   // they sent with their name (only where the site names workers).
   basketFlagsSet     BasketFlag[]      @relation("BasketFlagSetBy")
   basketFlagsCleared BasketFlag[]      @relation("BasketFlagClearedBy")
+  // owr-s5-c15-fold: the holds they passed.
+  holdPassesGiven    HoldPass[]        @relation("HoldPassGivenBy")
   floorSuggestions   FloorSuggestion[] @relation("FloorSuggestionWorker")
   // owb-fl-lm4 baskets.prisma (S5 LM round): the teams' "People missing today" they set as leader (only where the site names
   // workers).

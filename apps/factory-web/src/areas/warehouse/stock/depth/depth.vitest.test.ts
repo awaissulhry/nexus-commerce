@@ -14,9 +14,11 @@ import { adjustBody, adjustChecks } from '../adjust/model'
 import { designScreen as stockScreen } from '../fixtures'
 import { stockAddressOf, stockLines, stockQueryString, STOCK_TILES } from '../model'
 import { StockView } from '../view/StockView'
-import { PLACES, POSTING_HARD, POSTING_OK, POSTING_SOFT, POSTING_TOO_FAR, RULES, TRANSIT, TRANSIT_ROW, WHY_LINING } from './demo/fixtures'
+import { COUNT_BLOCK, DAMAGE_BLOCK, PLACES, POSTING_HARD, POSTING_OK, POSTING_SOFT, POSTING_TOO_FAR, RULES, TRANSIT, TRANSIT_ROW, WHY_LINING } from './demo/fixtures'
+import { movesWarnings } from '../../../_shared/stock/model'
 import {
   approvalNoticeOf,
+  blockHolds,
   bridgeSteps,
   isInTransit,
   lowCount,
@@ -91,6 +93,27 @@ describe('B-W2b-327 stock and moves in depth: why is it this number, in transit,
     expect(STOCK_TILES).toContain('low')
     expect(stockQueryString({ ...stockAddressOf(null), tile: 'low' })).toBe('tile=low')
     expect(stockAddressOf(new URLSearchParams('tile=low')).tile).toBe('low')
+  })
+})
+
+describe('owr-ov-fweb (BLOCKS F33, the override kit): Move… past a blocked place with a reason', () => {
+  it('holds a damage-blocked place only for a person who may not pass it; a count holds always', () => {
+    const liningLine = lineAt(LOCATIONS.binA2.id, ITEMS.lining.id)
+    const toQuarantine = dialog([liningLine], { toLocationId: LOCATIONS.quarantine.id, quantity: '1' })
+    expect(moveHeldKey(toQuarantine, byId)).toEqual({ key: 'wd.move.held.toBlocked', params: { code: LOCATIONS.quarantine.code } })
+    expect(moveHeldKey({ ...toQuarantine, passBlocked: true }, byId)).toBeNull()
+    expect(moveHeldKey({ ...dialog([liningLine], { toLocationId: LOCATIONS.binA1.id, quantity: '1' }), passBlocked: true }, byId)).toEqual({ key: 'wd.move.held.toBlocked', params: { code: LOCATIONS.binA1.code } })
+    expect([blockHolds(DAMAGE_BLOCK, false), blockHolds(DAMAGE_BLOCK, true), blockHolds(COUNT_BLOCK, true), blockHolds({ ...DAMAGE_BLOCK, holds: false }, false), blockHolds(null, false)]).toEqual([true, false, true, false, false])
+  })
+
+  it('says the warnings of several moves once each, in our words in it and en, else the API’s', () => {
+    const say = (key: string) => `said ${key}`
+    const blocked = { code: 'LOCATION_BLOCKED', words: 'Location Q is blocked (damage)' }
+    expect(movesWarnings([blocked, { ...blocked, words: 'Location R is blocked (damage)' }, { code: 'OTHER', words: 'the API’s words' }], say)).toEqual([
+      { code: 'LOCATION_BLOCKED', words: 'said override.LOCATION_BLOCKED' },
+      { code: 'OTHER', words: 'the API’s words' },
+    ])
+    for (const locale of LOCALES) expect((messagesFor(locale, ['stock']).stock as Record<string, string>)['override.LOCATION_BLOCKED']).toMatch(/\S{3}/)
   })
 })
 

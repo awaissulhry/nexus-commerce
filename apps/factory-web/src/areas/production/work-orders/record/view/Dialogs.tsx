@@ -7,7 +7,8 @@ import { Button, RadioCard, Select, Spinner } from '@nexus/ui/primitives' // F-O
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { WorkOrder } from '../../../_shared/api'
-import { correctHold, quantityText, REPRINT_REASONS, type ReprintReason } from '../../../_shared/model' // F-OP-114: onlyMaterialShort went with Release
+import { correctHold, piecesLeft, quantityText, REPRINT_REASONS, type ReprintReason } from '../../../_shared/model' // F-OP-114: onlyMaterialShort went with Release
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b2 (BLOCKS B32)
 import type { WorkOrderRecordActions, WorkOrderRecordModel } from '../record-model'
 // F-OP-114: Release lives in lib/production/work-order-acts (one copy: the record and the order page).
 import { ReleaseDialog as SharedReleaseDialog } from '../../../../../lib/production/work-order-acts/view/ReleaseDialog'
@@ -50,6 +51,18 @@ function ReleaseDialog({ workOrder, model, actions }: { workOrder: WorkOrder; mo
 
 function MoveDialog({ workOrder, move, model, actions }: { workOrder: WorkOrder; move: 'start' | 'complete'; model: WorkOrderRecordModel; actions?: WorkOrderRecordActions }) {
   const t = useT('production')
+  // owr-ov-b2 (BLOCKS B32; the override kit): pieces not finished — "Complete short": the warning, a reason, Complete.
+  const left = move === 'complete' && model.wip.value && !model.wip.value.readyToComplete ? piecesLeft(model.wip.value) : 0
+  if (left > 0) {
+    return (
+      <DoItAnywayWindow
+        open
+        onClose={() => actions?.onDialog?.(null)}
+        warnings={[{ code: 'NOT_FINISHED', words: t('held.notFinished', { count: left }) }]}
+        act={{ words: t('step.complete'), run: (override) => actions?.onMove?.('complete', override), busy: model.busy }}
+      />
+    )
+  }
   return (
     <Modal
       open

@@ -5,13 +5,13 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
-import { expectedBaseOf, RECEIVING_ORDER_STATUSES } from '@nexus/factory-domain/inventory/receipts/rules'
+import { expectedBaseOf, receivesGoods } from '@nexus/factory-domain/inventory/receipts/rules'
 import { INVENTORY_UNPLANNED_DECIDE } from '@nexus/factory-domain/inventory/unplanned/permissions'
 import { candidateLines, hideAreasOf, namingProblems, sendBackProblem, sentBackNote, unplannedStateOf } from '@nexus/factory-domain/inventory/unplanned/rules'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import type { OrderForReceipt } from '../../purchasing/receiving'
+import { receivingOrderWhere, type OrderForReceipt } from '../../purchasing/receiving'
 import { officeContextOf } from '../ledger/access'
 import { recordReceiptInCommand, type LineBody, type LotBody } from '../receipts/record'
 import { byId, DDT_PHOTO_WHERE, ids, readColours, readOrderLines, type Reader } from '../receipts/store'
@@ -51,7 +51,8 @@ function deciding(context: OfficeContext, receipt: Pick<UnplannedRow, 'companyId
 
 /** The supplier's orders at the site that take goods now, with their open lines. */
 async function openOrdersOf(db: Reader, receipt: Pick<UnplannedRow, 'siteId' | 'supplierId'>) {
-  const orders = await db.purchaseOrder.findMany({ where: { siteId: receipt.siteId, partyId: receipt.supplierId, status: { in: [...RECEIVING_ORDER_STATUSES] } }, orderBy: [{ number: 'asc' }, { id: 'asc' }], take: 50, select: { id: true, number: true, status: true, version: true, requestedDate: true } })
+  // owr-ov-fmig (BLOCKS F13): a revision being changed takes goods too.
+  const orders = await db.purchaseOrder.findMany({ where: { siteId: receipt.siteId, partyId: receipt.supplierId, ...receivingOrderWhere() }, orderBy: [{ number: 'asc' }, { id: 'asc' }], take: 50, select: { id: true, number: true, status: true, version: true, requestedDate: true } })
   const out = []
   for (const order of orders) {
     const { lines, received } = await readOrderLines(db, order.id)
@@ -178,10 +179,10 @@ export async function nameOrder(caller: CommandCaller, receiptId: string, body: 
     if (!receipt) throw new NotFoundError('Goods without a purchase order not found.')
     if (receipt.status !== 'OPEN') throw new InvalidStateError(`${receipt.number} is ${receipt.status === 'CANCELLED' ? 'sent back' : 'posted'} already: it waits for no order.`)
     if (receipt.version !== body.version) throw new StaleVersionError('GoodsReceipt', receipt.id, receipt.version, body.version)
-    const order = isUuid(body.purchaseOrderId) ? await tx.purchaseOrder.findUnique({ where: { id: body.purchaseOrderId }, select: { id: true, number: true, siteId: true, partyId: true, status: true } }) : null
+    const order = isUuid(body.purchaseOrderId) ? await tx.purchaseOrder.findUnique({ where: { id: body.purchaseOrderId }, select: { id: true, number: true, siteId: true, partyId: true, status: true, revision: true } }) : null
     if (!order || order.siteId !== receipt.siteId) throw new ValidationError('Not a purchase order delivered to this site.', [{ path: 'body/purchaseOrderId', message: 'An order of this site.' }])
     if (order.partyId !== receipt.supplierId) throw new ValidationError(`${order.number} is another supplier's order: the goods came from the receipt's supplier.`, [{ path: 'body/purchaseOrderId', message: "The supplier's order." }])
-    if (!RECEIVING_ORDER_STATUSES.includes(order.status)) throw new InvalidStateError(`${order.number} is ${order.status.toLowerCase().replace(/_/g, ' ')}: goods are received against a sent, confirmed or partly received order (send it first).`)
+    if (!receivesGoods(order)) throw new InvalidStateError(`${order.number} is ${order.status.toLowerCase().replace(/_/g, ' ')}: goods are received against a sent, confirmed or partly received order (send it first).`)
     if ((await tx.receiptDiscrepancy.count({ where: { receiptId: receipt.id } })) > 0) throw new ConflictError(`${receipt.number} has discrepancies recorded: settle them on the receipt's Discrepancies tab, or send the goods back.`)
 
     const waitingRows = await readUnplannedLines(tx, receipt.id)

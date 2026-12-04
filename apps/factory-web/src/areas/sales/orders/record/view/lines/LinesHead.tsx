@@ -12,6 +12,7 @@ import { dayInstant, isFinal, promiseHeld, type Phrase } from '../../../model'
 import { MAKE_STATUSES } from '../../line-moves'
 import type { LinesHead as HeadFigures, LinesReader, TaxBasis, TotalRow } from '../../lines-table'
 import { makeHeldOf } from '../../production'
+import { addLineShown } from '../../add-line' // owr-s2-f2b W7: ONE rule for every Add a line door
 import { LinesAnswer } from './LinesLook' // owb-of-lm4: the design's answer line
 import { useFlowWords } from '../../flow-words' // owr-s2-39a step 6: "More ▾"
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
@@ -58,10 +59,11 @@ export function LinesHead({ order, model, actions, head, total, net = null, basi
         <LinesAnswer
           order={order}
           head={head}
-          writes={reader.writes}
+          adds={addLineShown(order, model.can) /* owr-s2-f2b W7 */}
           held={say(held)}
           busy={busyWords}
-          onAdd={() => actions?.linesTab?.onAddStyleOpen?.()}
+          onAdd={() => actions?.linesTab?.onAddLineOpen?.()}
+          columns={actions?.ownColumns ? { count: order.ownColumns?.used.length ?? 0, onOpen: actions.ownColumns.onColumns } : null /* owr-s2-f2a (finish row 5) */}
           total={reader.prices && net !== null ? money(net, order.currency, locale) : null}
           // owr-s2-39a step 6 (look round 7 S2-13: no "⋯" in the answer line; the Owner's D12): the tab's acts the design has no place for
           // (Close lines with fewer pieces…, Reopen…, Make work orders…) in ONE "More ▾", as the Money tab's.
@@ -115,9 +117,9 @@ export function LinesHead({ order, model, actions, head, total, net = null, basi
             </span>
           )}
           {!reader.prices && !reader.writes && <span className="fw-so-hint">{t('held.noPrice')}</span>}
-          {reader.writes && !isFinal(order) && (
-            <Button id={ADD_STYLE_ID} size="sm" heldReason={say(held) ?? busyWords} aria-keyshortcuts="n" onClick={() => actions?.linesTab?.onAddStyleOpen?.()}>
-              <Plus size={14} aria-hidden /> {t('editor.add.title')}
+          {addLineShown(order, model.can) /* owr-s2-f2b W7 */ && (
+            <Button id={ADD_STYLE_ID} size="sm" heldReason={say(held) ?? busyWords} aria-keyshortcuts="n" onClick={() => actions?.linesTab?.onAddLineOpen?.()}>
+              <Plus size={14} aria-hidden /> {f('lm.lines.add')}
             </Button>
           )}
           {showMore && <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('lines.head.more') }} items={items} />}

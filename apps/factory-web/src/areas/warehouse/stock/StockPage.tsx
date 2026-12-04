@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useT } from '../../../lib/i18n/provider'
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { recordAddress } from '../../../lib/records/record-links'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
@@ -21,7 +22,7 @@ import { dailyCan, holdSubjectsOf, stockAddressOf, stockQueryString, type AsOfDr
 import { StockView } from './view/StockView'
 // B-W2b-327: the places with their kinds and blocks, below minimum, why is it this number, Move…, a waiting adjustment.
 import { listPlaces, type PlaceView } from '../locations/depth/api'
-import { lowStock, postMove, whyFigure, type LowRow, type WaitingAdjustment } from './depth/api'
+import { lowStock, postMove, whyFigure, type LowRow, type MoveInput, type WaitingAdjustment } from './depth/api'
 import { DEPTH_NAMESPACE, lowCount, moveHeldKey, moveInputs, movePlan, moveProblemOf, moveTargets, placesById, whyKeyOf, type MoveActions, type MoveDialogModel } from './depth/model'
 import { wallOf } from './daily/model'
 
@@ -44,6 +45,9 @@ export function StockPage() {
     </StockMessages>
   )
 }
+
+/** A move refused, in our words (Move…'s answer). */
+type MoveRefused = { label: string; problem: { key: string; params?: Record<string, string | number> } }
 
 function StockContainer() {
   const t = useT('warehouse-stock')
@@ -235,10 +239,18 @@ function StockContainer() {
     (lines: StockLine[]) => {
       moveKeys.current = new Map()
       const siteId = lines[0]?.siteId ?? ''
-      setMove({ lines, planned: movePlan(lines, rows ?? []), draft: { toLocationId: '', quantity: lines.length === 1 ? (Number(lines[0]!.onHand) ? String(Number(lines[0]!.onHand)) : '') : '', note: '' }, targets: moveTargets(places, siteId), posting: false, problem: null, done: null })
+      moveWaiting.current = null
+      setMove({ lines, planned: movePlan(lines, rows ?? []), draft: { toLocationId: '', quantity: lines.length === 1 ? (Number(lines[0]!.onHand) ? String(Number(lines[0]!.onHand)) : '') : '', note: '' }, targets: moveTargets(places, siteId), posting: false, problem: null, done: null, passBlocked: session.permissions.includes('inventory.counts.manage'), override: null })
     },
-    [rows, places],
+    [rows, places, session.permissions],
   )
+  // owr-ov-fweb (BLOCKS F33, the override kit): the moves the API answered only with warnings (a blocked place this person may
+  // pass), each with a key of its own for the second send; what moved and what was refused before them.
+  const moveWaiting = useRef<{ entries: { label: string; input: MoveInput; key: string; problem: MoveRefused['problem'] }[]; moved: number; refused: MoveRefused[] } | null>(null)
+  const settleMove = useCallback((moved: number, refused: MoveRefused[]) => {
+    if (moved === 0 && refused.length > 0) setMove((now) => (now ? { ...now, posting: false, override: null, problem: refused[0]!.problem } : now))
+    else setMove((now) => (now ? { ...now, posting: false, override: null, done: { moved, refused } } : now))
+  }, [])
   const moveActions: MoveActions = {
     onChange: (draft) => setMove((current) => (current ? { ...current, draft, problem: null } : current)),
     onClose: () => {
@@ -253,7 +265,9 @@ function StockContainer() {
       const inputs = moveInputs(current)
       void (async () => {
         let moved = 0
-        const refused: { label: string; problem: { key: string; params?: Record<string, string | number> } }[] = []
+        const refused: MoveRefused[] = []
+        const waiting: { label: string; input: MoveInput; key: string; problem: MoveRefused['problem'] }[] = []
+        const warnings: OverrideWarning[] = []
         for (const entry of inputs) {
           const idempotencyKey = moveKeys.current.get(entry.key) ?? newIdempotencyKey()
           moveKeys.current.set(entry.key, idempotencyKey)
@@ -261,13 +275,48 @@ function StockContainer() {
             await postMove(api, entry.input, idempotencyKey)
             moved += 1
           } catch (error) {
+            // owr-ov-fweb (F33): only warnings this person may pass: the move waits for "Do it anyway…".
+            const passable = overrideWarningsOf(error)
+            if (passable) {
+              waiting.push({ label: entry.label, input: entry.input, key: newIdempotencyKey(), problem: moveProblemOf(error) })
+              warnings.push(...passable)
+              continue
+            }
             refused.push({ label: entry.label, problem: moveProblemOf(error) })
             if (isApiError(error) && (error.kind === 'unavailable' || error.kind === 'forbidden')) break
           }
         }
-        if (moved === 0 && refused.length > 0) setMove((now) => (now ? { ...now, posting: false, problem: refused[0]!.problem } : now))
-        else setMove((now) => (now ? { ...now, posting: false, done: { moved, refused } } : now))
+        if (waiting.length > 0) {
+          moveWaiting.current = { entries: waiting, moved, refused }
+          setMove((now) => (now ? { ...now, posting: false, override: { warnings, count: waiting.length, busy: false } } : now))
+          return
+        }
+        settleMove(moved, refused)
       })()
+    },
+    onOverride: (passed) => {
+      const waiting = moveWaiting.current
+      if (!waiting) return
+      setMove((now) => (now?.override ? { ...now, override: { ...now.override, busy: true } } : now))
+      void (async () => {
+        let moved = waiting.moved
+        const refused = [...waiting.refused]
+        for (const entry of waiting.entries) {
+          try {
+            await postMove(api, { ...entry.input, override: passed }, entry.key)
+            moved += 1
+          } catch (error) {
+            refused.push({ label: entry.label, problem: moveProblemOf(error) })
+          }
+        }
+        moveWaiting.current = null
+        settleMove(moved, refused)
+      })()
+    },
+    onOverrideClose: () => {
+      const waiting = moveWaiting.current
+      moveWaiting.current = null
+      if (waiting) settleMove(waiting.moved, [...waiting.refused, ...waiting.entries.map((entry) => ({ label: entry.label, problem: entry.problem }))])
     },
   }
 

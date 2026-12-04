@@ -7,6 +7,7 @@ import type {
   AddLineBody,
   ApproversBody,
   CancelBody,
+  SendBackBody,
   CreateOrderBody,
   DecideBody,
   DraftRevisionBody,
@@ -19,7 +20,8 @@ import type {
   VersionBody,
   WorkInProgressBody,
 } from '@nexus/factory-domain/product/changes/contracts'
-import { PRODUCT_CHANGES_APPROVE, PRODUCT_CHANGES_MANAGE, PRODUCT_CHANGES_VIEW } from '@nexus/factory-domain/product/changes/permissions'
+import { PRODUCT_CHANGES_APPROVE, PRODUCT_CHANGES_MANAGE, PRODUCT_CHANGES_OVERRIDE, PRODUCT_CHANGES_VIEW } from '@nexus/factory-domain/product/changes/permissions'
+import { passChecks } from '../../../platform/overrides/overrides'
 import {
   approvalOutcome,
   approverRefusal,
@@ -35,6 +37,8 @@ import {
   orderEditRefusal,
   releaseRefusal,
   selfNamedRefusal,
+  sendBackRefusal,
+  sendBackWords,
   submitRefusal,
   workInProgressRefusal,
   type ApprovalFacts,
@@ -65,6 +69,7 @@ import {
   orderRowsOf,
   personMay,
   orderWall,
+  lockOrder, // owr-s4-eb E13
   readOrderFor,
   refuse,
   REQUEST_COLUMNS,
@@ -513,13 +518,60 @@ export async function cancelOrder(caller: CommandCaller, changeOrderId: string, 
   return readOrder(caller, changeOrderId)
 }
 
+/**
+ * POST /product/change-orders/:id/send-back — owr-s4-eb (BLOCKS.md E13; the lead's pick A, 2026-12-04): a change order waiting for
+ * approval, or approved, goes back to DRAFT with a reason (the override kit: DRAFT_UNDER_CHANGE_ORDER; product.changes.override), so
+ * its proposed revision changes again; no cancel, no restart. Its approvals are cleared (the approvers named stay) and decided again
+ * after Submit: four eyes intact. The act's audit row keeps every decision it clears (who, what, when, why) before it is cleared
+ * (the lead's condition). The database's change order guards let these moves pass only with that override (factory_override_allows).
+ */
+export async function sendBackOrder(caller: CommandCaller, changeOrderId: string, body: SendBackBody, idempotencyKey?: string): Promise<OrderView> {
+  const { context, row: seen } = await readOrderFor(caller, changeOrderId, PRODUCT_CHANGES_MANAGE)
+  assertMay(context, PRODUCT_CHANGES_OVERRIDE, seen.companyId)
+  refuse(sendBackRefusal(seen))
+  await command(caller, { name: 'product.changes.sendBack', idempotencyKey, input: { changeOrderId, ...body }, record: { type: 'ChangeOrder', id: changeOrderId, expectedVersion: body.version } }, async (tools) => {
+    const { tx, now } = tools
+    const order = await lockOrder(tx, changeOrderId)
+    refuse(sendBackRefusal(order))
+    const draft = order.toRevisionId ? await tx.styleRevision.findUnique({ where: { id: order.toRevisionId }, select: { revision: true } }) : null
+    await passChecks(tools, [{ code: 'DRAFT_UNDER_CHANGE_ORDER', words: sendBackWords({ ...order, revision: draft?.revision ?? null }), overridable: true }], body.override)
+    const approvals = await tx.changeApproval.findMany({ where: { changeOrderId }, select: { id: true, stage: true, approverId: true, required: true, decision: true, decidedAt: true, reason: true }, orderBy: [{ stage: 'asc' }, { createdAt: 'asc' }] })
+    const decided = approvals.filter((approval) => approval.decision !== null)
+    // The change order first (DRAFT), then its decisions cleared: the approval guard lets an approval change while its order is DRAFT.
+    await tx.changeOrder.update({ where: { id: changeOrderId }, data: { status: 'DRAFT', submittedAt: null, decidedAt: null, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+    for (const approval of decided) {
+      await tx.changeApproval.update({ where: { id: approval.id }, data: { decision: null, decidedAt: null, reason: null, version: { increment: 1 } }, select: { id: true } })
+    }
+    tools.audit({
+      action: 'product.changes.sendBack',
+      recordType: 'ChangeOrder',
+      recordId: changeOrderId,
+      companyId: order.companyId,
+      before: {
+        status: order.status,
+        submittedAt: order.submittedAt ? toUtcIso(order.submittedAt) : null,
+        decidedAt: order.decidedAt ? toUtcIso(order.decidedAt) : null,
+        // The decisions this act clears, kept readable here (who, what, when, why).
+        approvals: decided.map((approval) => ({ approvalId: approval.id, stage: approval.stage, approverId: approval.approverId, required: approval.required, decision: approval.decision, decidedAt: toUtcIso(approval.decidedAt!), reason: approval.reason })),
+      },
+      after: { status: 'DRAFT', submittedAt: null, decidedAt: null, approvalsCleared: decided.length },
+    })
+    orderEvent(tools, order, 'DRAFT', 'SENT_BACK')
+    return null
+  }).catch(databaseRefusal)
+  return readOrder(caller, changeOrderId)
+}
+
 /** POST /product/change-orders/:id/release: W1's release of the proposed revision, the change order released with it. */
 export async function releaseOrder(caller: CommandCaller, changeOrderId: string, body: ReleaseOrderBody, idempotencyKey?: string): Promise<OrderView> {
   const { row } = await readOrderFor(caller, changeOrderId, PRODUCT_CHANGES_MANAGE)
-  refuse(releaseRefusal({ number: row.number, status: row.status, effect: row.effect as ChangeEffect, effectiveDate: dayOf(row.effectiveDate) }, businessDate(new Date())))
+  // owr-s4-eb (BLOCKS.md E10): a live change order with its draft goes on to the release, whose ONE pass holds "not approved" and
+  // "not yet in effect" ("Release now" with a reason); one decided for good, or with no draft yet, refuses here as before.
+  const stop = releaseRefusal({ number: row.number, status: row.status, effect: row.effect as ChangeEffect, effectiveDate: dayOf(row.effectiveDate) }, businessDate(new Date()))
+  if (stop && (!isLiveOrder(row.status) || row.toRevisionId === null)) refuse(stop)
   if (row.version !== body.version) throw new StaleVersionError('ChangeOrder', row.id, row.version, body.version)
   const revision = await caller.withClient((db) => db.styleRevision.findUniqueOrThrow({ where: { id: row.toRevisionId! }, select: { version: true } }))
-  await releaseRevision(caller, row.styleId, row.toRevisionId!, { version: revision.version, changeNote: body.changeNote ?? `${row.number}: ${row.title}`.slice(0, 2000) }, idempotencyKey).catch(databaseRefusal)
+  await releaseRevision(caller, row.styleId, row.toRevisionId!, { version: revision.version, changeNote: body.changeNote ?? `${row.number}: ${row.title}`.slice(0, 2000), ...(body.override ? { override: body.override } : {}) }, idempotencyKey).catch(databaseRefusal)
   return readOrder(caller, changeOrderId)
 }
 
@@ -620,6 +672,8 @@ export async function readOrder(caller: CommandCaller, changeOrderId: string): P
         submit: allowed(manage ? submitRefusal(row, toRevision, facts) : notYours('write change orders')),
         decide: allowed(approve ? decideRefusal(row, mine ? approvalFactsOf([mine])[0]! : null, context.actorId, 'APPROVED', 'given', ownWorkOf(mine, requests)) : notYours('approve change orders')),
         cancel: allowed(manage ? cancelRefusal(row, 'given') : notYours('write change orders')),
+        // owr-s4-eb (E13): "Send back to draft" — manage and product.changes.override, on one waiting or approved.
+        sendBack: allowed(manage && may(context, PRODUCT_CHANGES_OVERRIDE, row.companyId) ? sendBackRefusal(row) : notYours('send change orders back to draft')),
         release: allowed(manage ? releaseRefusal({ number: row.number, status: row.status, effect: row.effect as ChangeEffect, effectiveDate: dayOf(row.effectiveDate) }, businessDate(new Date())) : notYours('release change orders')),
       },
     }

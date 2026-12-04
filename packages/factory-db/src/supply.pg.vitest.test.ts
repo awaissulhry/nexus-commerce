@@ -718,6 +718,210 @@ describe('the stock ledger', () => {
   })
 })
 
+// --- owr-ov-f: receiving and issuing, the business stops a reason passes (the override kit) -------------------------
+
+describe('owr-ov-f — receiving and issuing: a business stop passes with a reason; the hard ones never', () => {
+  const REASON = 'Agreed with the supplier on the phone (made-up).'
+  /** Every code flow F names, and more: a hard stop refuses with all of them set. */
+  const EVERY = [
+    'RECEIVE_ORDER_CHANGES_PROPOSED',
+    'RECEIVE_ORDER_DECLINED',
+    'RECEIVE_ORDER_RECEIVED',
+    'RECEIVE_ORDER_CLOSED',
+    'RECEIVE_ORDER_CANCELLED',
+    'RECEIVE_ORDER_DRAFT',
+    'RECEIVE_ORDER_PENDING_APPROVAL',
+    'RECEIVE_LINE_ENDED',
+    'RECEIVE_OTHER_ARTICLE',
+    'RECEIVE_OTHER_COLOUR',
+    'CHANGE_AFTER_GOODS',
+    'LOT_QUARANTINE',
+    'LOT_BLOCKED',
+    'LOT_REJECTED',
+  ]
+  const lining = key('supply-a', 'product:item:lining')
+  const liningGRY = key('supply-a', 'product:item-colour:lining:GRY')
+  const leatherRED = key('supply-a', 'product:item-colour:leather:RED')
+  type Statement = readonly [string, ...unknown[]]
+  /** The statements in one transaction of `scope`; with codes, after the kit's factory_override_allow(codes, a reason). */
+  const overridden = (scope: FactoryScope, codes: readonly string[], ...statements: Statement[]) =>
+    as(scope, (client) =>
+      client.$transaction(async (tx) => {
+        if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], $1) AS ok`, REASON)
+        let rows = 0
+        for (const [text, ...values] of statements) rows += await tx.$executeRawUnsafe(text, ...values)
+        return rows
+      }),
+    )
+  /** An OPEN receipt from `supplierId` against `orderId`, with one line against `lineId` (2 protectors unless `line` says). */
+  const receiving = (codes: readonly string[], orderId: string, lineId: string, line: Record<string, unknown> = {}, supplierId: string = A.P2) => {
+    const receiptId = randomUUID()
+    return overridden(
+      office(),
+      codes,
+      insertSql('GoodsReceipt', { id: receiptId, companyId: A.companyA, siteId: A.siteA, number: `T-GR-${tag()}`, supplierId, purchaseOrderId: orderId, receivedAt: new Date().toISOString() }),
+      insertSql('GoodsReceiptLine', { id: randomUUID(), siteId: A.siteA, receiptId, seq: 10, purchaseOrderLineId: lineId, itemId: A.protector, quantity: '2.0000', uom: 'PCS', baseQuantity: '2.0000', ...line }),
+    )
+  }
+  const refusalOf = (work: Promise<unknown>): Promise<string> => work.then(
+    () => '',
+    (error: Error) => error.message,
+  )
+
+  it('F13: a revision being changed takes its goods without a reason; F14, F16: a proposal, a decline, a full receipt or a close only with its own; never a cancelled order or a first draft', async () => {
+    // A first draft (revision 1), and one waiting for its first yes, never take goods, whatever the codes.
+    const first = await draftOrder()
+    await expect(receiving(EVERY, first.orderId, first.lineId)).rejects.toThrow(/is DRAFT; goods are received against a SENT, CONFIRMED or PARTLY_RECEIVED order/)
+    expect(await run(office(), `UPDATE "PurchaseOrder" SET status = 'PENDING_APPROVAL', "approvalTaskId" = $2::uuid WHERE id = $1::uuid`, first.orderId, randomUUID())).toBe(1)
+    await expect(receiving(EVERY, first.orderId, first.lineId)).rejects.toThrow(/is PENDING_APPROVAL; goods are received against/)
+
+    // The supplier proposed changes: with RECEIVE_ORDER_CHANGES_PROPOSED only.
+    const proposed = await draftOrder()
+    await send(proposed.orderId)
+    await as(partner(A.P2), (client) =>
+      client.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe(
+          `UPDATE "PurchaseOrderLine" SET "proposedQuantity" = 6, "proposedDate" = '2026-12-03', "proposedSplitQuantity" = 4, "proposedSplitDate" = '2026-12-10', "proposalReason" = 'Two lots' WHERE id = $1::uuid`,
+          proposed.lineId,
+        )
+        await tx.$executeRawUnsafe(`UPDATE "PurchaseOrder" SET status = 'CHANGES_PROPOSED', "proposedAt" = now(), "proposalLinkId" = $2::uuid, "proposedByName" = 'Seed Order Desk' WHERE id = $1::uuid`, proposed.orderId, A.linkP2)
+      }),
+    )
+    await expect(receiving([], proposed.orderId, proposed.lineId)).rejects.toThrow(/is CHANGES_PROPOSED; goods are received against a SENT, CONFIRMED or PARTLY_RECEIVED order/)
+    await expect(receiving(['RECEIVE_ORDER_DECLINED'], proposed.orderId, proposed.lineId)).rejects.toThrow(/is CHANGES_PROPOSED; goods are received/)
+    expect(await receiving(['RECEIVE_ORDER_CHANGES_PROPOSED'], proposed.orderId, proposed.lineId)).toBe(2)
+
+    // Declined: with its code; an order goods came against is then never cancelled; its next revision, a draft and then
+    // waiting for its yes, is still the order the supplier holds: its goods come without a reason (F13).
+    const declined = await draftOrder()
+    await send(declined.orderId)
+    expect(await run(partner(A.P2), `UPDATE "PurchaseOrder" SET status = 'DECLINED', "declinedAt" = now(), "declineReason" = 'No stock before January.' WHERE id = $1::uuid`, declined.orderId)).toBe(1)
+    await expect(receiving([], declined.orderId, declined.lineId)).rejects.toThrow(/is DECLINED; goods are received/)
+    expect(await receiving(['RECEIVE_ORDER_DECLINED'], declined.orderId, declined.lineId)).toBe(2)
+    await expect(
+      overridden(office(), EVERY, [`UPDATE "PurchaseOrder" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Not needed any more' WHERE id = $1::uuid`, declined.orderId]),
+    ).rejects.toThrow(/goods were received against purchase order .*; it is never cancelled: close the rest short/)
+    expect(await run(office(), `UPDATE "PurchaseOrder" SET status = 'DRAFT', "sentAt" = NULL, revision = revision + 1 WHERE id = $1::uuid`, declined.orderId)).toBe(1)
+    expect(await receiving([], declined.orderId, declined.lineId)).toBe(2)
+    expect(await run(office(), `UPDATE "PurchaseOrder" SET status = 'PENDING_APPROVAL', "approvalTaskId" = $2::uuid WHERE id = $1::uuid`, declined.orderId, randomUUID())).toBe(1)
+    expect(await receiving([], declined.orderId, declined.lineId)).toBe(2)
+
+    // Received in full, then closed: each with its own code (another state's code does not pass it).
+    const full = await draftOrder()
+    await send(full.orderId)
+    expect(await run(office(), `UPDATE "PurchaseOrder" SET status = 'RECEIVED' WHERE id = $1::uuid`, full.orderId)).toBe(1)
+    await expect(receiving([], full.orderId, full.lineId)).rejects.toThrow(/is RECEIVED; goods are received/)
+    await expect(receiving(['RECEIVE_ORDER_CLOSED'], full.orderId, full.lineId)).rejects.toThrow(/is RECEIVED; goods are received/)
+    expect(await receiving(['RECEIVE_ORDER_RECEIVED'], full.orderId, full.lineId)).toBe(2)
+    expect(await run(office(), `UPDATE "PurchaseOrder" SET status = 'CLOSED', "closedAt" = now() WHERE id = $1::uuid`, full.orderId)).toBe(1)
+    await expect(receiving(['RECEIVE_ORDER_RECEIVED'], full.orderId, full.lineId)).rejects.toThrow(/is CLOSED; goods are received/)
+    expect(await receiving(['RECEIVE_ORDER_CLOSED'], full.orderId, full.lineId)).toBe(2)
+
+    // A cancelled order, and goods from another supplier than the order's: never.
+    const cancelled = await draftOrder()
+    expect(await run(office(), `UPDATE "PurchaseOrder" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Bought elsewhere.' WHERE id = $1::uuid`, cancelled.orderId)).toBe(1)
+    await expect(receiving(EVERY, cancelled.orderId, cancelled.lineId)).rejects.toThrow(/is CANCELLED; goods are received/)
+    await expect(receiving(EVERY, full.orderId, full.lineId, {}, A.P1)).rejects.toThrow(/comes from the supplier of its purchase order/)
+  })
+
+  it('F12: once goods came, the open part is revised with a reason (DRAFT, revision + 1, its confirmation and send time cleared); a line goods came against keeps what it bought', async () => {
+    const order = await draftOrder()
+    await send(order.orderId)
+    expect(await run(office(), `UPDATE "PurchaseOrder" SET status = 'CONFIRMED', "confirmedAt" = now(), "confirmedVia" = 'OFFICE' WHERE id = $1::uuid`, order.orderId)).toBe(1)
+    expect(await receiving([], order.orderId, order.lineId)).toBe(2)
+    expect(await run(office(), `UPDATE "PurchaseOrder" SET status = 'PARTLY_RECEIVED' WHERE id = $1::uuid`, order.orderId)).toBe(1)
+    const revise = `UPDATE "PurchaseOrder" SET status = 'DRAFT', "sentAt" = NULL, "sentById" = NULL, revision = revision + 1, "confirmedAt" = NULL, "confirmedVia" = NULL WHERE id = $1::uuid`
+    await expect(run(office(), revise, order.orderId)).rejects.toThrow(/cannot move from PARTLY_RECEIVED to DRAFT/)
+    await expect(overridden(office(), ['RECEIVE_ORDER_RECEIVED'], [revise, order.orderId])).rejects.toThrow(/cannot move from PARTLY_RECEIVED to DRAFT/)
+    // With the reason it still goes back as a revision does: its confirmation cleared (all of it) and its revision up by one.
+    await expect(overridden(office(), ['CHANGE_AFTER_GOODS'], [`UPDATE "PurchaseOrder" SET status = 'DRAFT', "sentAt" = NULL, revision = revision + 1 WHERE id = $1::uuid`, order.orderId])).rejects.toThrow(
+      /is DRAFT with an inconsistent confirmation/,
+    )
+    await expect(
+      overridden(office(), ['CHANGE_AFTER_GOODS'], [`UPDATE "PurchaseOrder" SET status = 'DRAFT', "sentAt" = NULL, "confirmedAt" = NULL, "confirmedVia" = NULL WHERE id = $1::uuid`, order.orderId]),
+    ).rejects.toThrow(/revision of purchase order .* goes up by one/)
+    expect(await overridden(office(), ['CHANGE_AFTER_GOODS'], [revise, order.orderId])).toBe(1)
+    expect(await admin(`SELECT status::text, revision, "sentAt", "confirmedAt" FROM "PurchaseOrder" WHERE id = $1`, [order.orderId])).toEqual([{ status: 'DRAFT', revision: 2, sentAt: null, confirmedAt: null }])
+    // The line goods came against keeps its item, unit and price, and never asks less than came; it may ask more.
+    await expect(run(office(), `UPDATE "PurchaseOrderLine" SET "unitPrice" = 7, "netAmount" = 7000 WHERE id = $1::uuid`, order.lineId)).rejects.toThrow(
+      /goods were received against purchase order line .*; its item, colour, unit, price, variant and certificate stay as they were/,
+    )
+    await expect(run(office(), `UPDATE "PurchaseOrderLine" SET quantity = 1, "baseQuantity" = 1, "netAmount" = 650 WHERE id = $1::uuid`, order.lineId)).rejects.toThrow(/asks less than was received against it/)
+    expect(await run(office(), `UPDATE "PurchaseOrderLine" SET quantity = 12, "baseQuantity" = 12, "netAmount" = 7800 WHERE id = $1::uuid`, order.lineId)).toBe(1)
+    // Its goods keep it from being cancelled: the rest is closed short.
+    await expect(run(office(), `UPDATE "PurchaseOrder" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Not needed any more' WHERE id = $1::uuid`, order.orderId)).rejects.toThrow(
+      /it is never cancelled: close the rest short/,
+    )
+  })
+
+  it('F20: another colour or article against a line with its own reason; never another order’s line or another base unit; a later change of the row needs none', async () => {
+    const { purchaseOrderId, leatherLineId, protectorLineId } = seeded.supply
+    const red = (id: string = randomUUID()) => ({ id, itemId: A.leather, itemColourId: leatherRED, quantity: '10.0000', uom: 'FT2', baseQuantity: '10.0000', hideCount: 1 })
+    await expect(receiving([], purchaseOrderId, leatherLineId, red())).rejects.toThrow(/receives against a line of its receipt's purchase order, of the same item and colour/)
+    await expect(receiving(['RECEIVE_OTHER_ARTICLE'], purchaseOrderId, leatherLineId, red())).rejects.toThrow(/of the same item and colour/)
+    const redLine = randomUUID()
+    expect(await receiving(['RECEIVE_OTHER_COLOUR'], purchaseOrderId, leatherLineId, red(redLine))).toBe(2)
+    // Its later change (the approver's yes, a corrected quantity) runs in another transaction and needs no reason.
+    expect(await run(office(), `UPDATE "GoodsReceiptLine" SET quantity = 12, "baseQuantity" = 12 WHERE id = $1::uuid`, redLine)).toBe(1)
+
+    // Another article in the line's base unit (a second protector, in pieces): with RECEIVE_OTHER_ARTICLE only.
+    const other = randomUUID()
+    await admin(`INSERT INTO "Item" SELECT * FROM jsonb_populate_record(NULL::"Item", (SELECT to_jsonb(i) || $1::jsonb FROM "Item" i WHERE i.id = $2))`, [
+      JSON.stringify({ id: other, code: `T-PRO-${tag()}` }),
+      A.protector,
+    ])
+    await expect(receiving([], purchaseOrderId, protectorLineId, { itemId: other })).rejects.toThrow(/of the same item and colour/)
+    await expect(receiving(['RECEIVE_OTHER_COLOUR'], purchaseOrderId, protectorLineId, { itemId: other })).rejects.toThrow(/of the same item and colour/)
+    expect(await receiving(['RECEIVE_OTHER_ARTICLE'], purchaseOrderId, protectorLineId, { itemId: other })).toBe(2)
+    // Another base unit (lining in metres against protectors in pieces) is received apart, whatever the codes.
+    await expect(receiving(EVERY, purchaseOrderId, protectorLineId, { itemId: lining, itemColourId: liningGRY, uom: 'M' })).rejects.toThrow(/in another base unit; it is received apart/)
+    // Another order's line: never.
+    const order = await draftOrder()
+    await send(order.orderId)
+    await expect(receiving(EVERY, order.orderId, protectorLineId)).rejects.toThrow(/of the same item and colour/)
+  })
+
+  it('F22, F40: a lot in plain quarantine or blocked is issued under concession with its reason; the words name the real reason; REJECTED, Cr VI and a PPE part never', async () => {
+    /** A new lot of grey lining (no Cr VI test, not PPE) in QUARANTINE, with 5 m found in the bin. */
+    const liningLot = async (): Promise<string> => {
+      const lotId = randomUUID()
+      expect(await insert(office(), 'Lot', { id: lotId, companyId: A.companyA, siteId: A.siteA, itemId: lining, itemColourId: liningGRY, code: `T-LOT-${tag()}` })).toBe(1)
+      expect(
+        await insert(office(), 'StockMove', moveRow({ reason: 'ADJUSTMENT', note: 'Found on the shelf (test).', itemId: lining, itemColourId: liningGRY, lotId, toLocationId: seeded.locations.bin, quantity: '5.0000', uom: 'M', baseQuantity: '5.0000' })),
+      ).toBe(1)
+      return lotId
+    }
+    const liningIssue = (lotId: string) =>
+      insertSql('StockMove', moveRow({ reason: 'ISSUE', itemId: lining, itemColourId: liningGRY, lotId, fromLocationId: seeded.locations.bin, quantity: '1.0000', uom: 'M', baseQuantity: '1.0000', workOrderId }))
+
+    const quarantined = await liningLot()
+    const words = await refusalOf(overridden(office(), [], liningIssue(quarantined)))
+    expect(words).toMatch(/is QUARANTINE; only RELEASED stock is issued/)
+    expect(words).not.toMatch(/REACH|2016\/425/)
+    await expect(overridden(office(), ['LOT_BLOCKED'], liningIssue(quarantined))).rejects.toThrow(/is QUARANTINE; only RELEASED stock is issued/)
+    expect(await overridden(office(), ['LOT_QUARANTINE'], liningIssue(quarantined))).toBe(1)
+
+    const blocked = await liningLot()
+    expect(await run(office(), `UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityDecidedAt" = now(), "qualityNote" = 'A shade doubt (test).' WHERE id = $1::uuid`, blocked)).toBe(1)
+    await expect(overridden(office(), [], liningIssue(blocked))).rejects.toThrow(/is BLOCKED; only RELEASED stock is issued/)
+    await expect(overridden(office(), ['LOT_QUARANTINE'], liningIssue(blocked))).rejects.toThrow(/is BLOCKED; only RELEASED stock is issued/)
+    expect(await overridden(office(), ['LOT_BLOCKED'], liningIssue(blocked))).toBe(1)
+
+    // REJECTED: never.
+    expect(await run(office(), `UPDATE "Lot" SET "qualityStatus" = 'REJECTED', "qualityNote" = 'Rejected (test).' WHERE id = $1::uuid`, blocked)).toBe(1)
+    await expect(overridden(office(), EVERY, liningIssue(blocked))).rejects.toThrow(/is REJECTED; only RELEASED stock is issued/)
+    // A lot whose Cr VI result is not a PASS: never (REACH Annex XVII entry 47).
+    const leather = await receive(['30.0000'])
+    await expect(overridden(office(), EVERY, insertSql('StockMove', issueRow(leather, 0, '30.0000')))).rejects.toThrow(/is QUARANTINE; only RELEASED stock is issued \(REACH Annex XVII entry 47: Cr VI\)/)
+    // A PPE part: never (Reg. (EU) 2016/425).
+    const ppe = randomUUID()
+    expect(await insert(office(), 'Lot', { id: ppe, companyId: A.companyA, siteId: A.siteA, itemId: A.protector, code: `T-LOT-${tag()}` })).toBe(1)
+    await expect(
+      overridden(office(), EVERY, insertSql('StockMove', moveRow({ reason: 'ISSUE', itemId: A.protector, itemColourId: null, lotId: ppe, fromLocationId: seeded.locations.bin, quantity: '1.0000', uom: 'PCS', baseQuantity: '1.0000', workOrderId }))),
+    ).rejects.toThrow(/is QUARANTINE; only RELEASED stock is issued \(a PPE part: Reg\. \(EU\) 2016\/425\)/)
+  })
+})
+
 // --- planning ---------------------------------------------------------------------------------------------------------
 
 describe('planning', () => {

@@ -269,6 +269,48 @@ describe('a quality hold blocks what it holds', () => {
     })
   })
 
+  // owr-s5-ov-c1 (BLOCKS.md § 2 row C15, …_production_floor_overrides_guards): an UNDO and a CORRECTION mend a count; they pass a hold of
+  // the bundle or of its work order, as the first piece's hold lets them. The REPORT above stays refused.
+  it('owr-s5-ov-c1 (C15): an UNDO and a CORRECTION of a standing report pass a hold of the bundle or of its work order', async () => {
+    const report = (
+      await admin(
+        `SELECT to_jsonb(s) AS row FROM "OperationScan" s WHERE s."tenantId" = $1 AND s."workOrderId" = $2 AND s.kind = 'REPORT' AND s."subcontractReceiptLineId" IS NULL
+           AND NOT EXISTS (SELECT 1 FROM "OperationScan" v WHERE v."correctsId" = s.id) ORDER BY s.id LIMIT 1`,
+        [a.tenantId, A.wo1],
+      )
+    )[0]!.row as Record<string, unknown>
+    const mend = (kind: 'UNDO' | 'CORRECTION') => ({
+      id: randomUUID(),
+      siteId: report.siteId,
+      workOrderId: report.workOrderId,
+      workOrderOperationId: report.workOrderOperationId,
+      bundleId: report.bundleId,
+      kind,
+      correctsId: report.id,
+      workerId: report.workerId,
+      stationId: report.stationId,
+      deviceId: report.deviceId,
+      goodQuantity: kind === 'UNDO' ? 0 : 1,
+      scrapQuantity: 0,
+      reworkQuantity: 0,
+      reason: kind === 'UNDO' ? 'Undone right after the report.' : 'Counted again.',
+      approvedById: kind === 'CORRECTION' ? a.actorId : null,
+      clientScanId: tag(),
+      serverTime: new Date().toISOString(),
+    })
+    for (const [subjectType, subject] of [
+      ['Bundle', String(report.bundleId)],
+      ['WorkOrder', A.wo1],
+    ] as const) {
+      for (const kind of ['UNDO', 'CORRECTION'] as const) {
+        await rolledBack(office(), async (_exec, ins) => {
+          await ins('QualityHold', full(hold(subjectType, [subject])))
+          expect(await ins('OperationScan', mend(kind))).toBe(1)
+        })
+      }
+    }
+  })
+
   it('a held parcel, shipment or work order keeps its shipment from being packed or sent; a line of a held work order is not packed', async () => {
     const packer = floorAs(A.operator)
     for (const [subjectType, subject] of [
@@ -300,6 +342,46 @@ describe('a quality hold blocks what it holds', () => {
 function full(row: ReturnType<typeof hold>): Record<string, unknown> {
   return { status: 'ACTIVE', quarantine: 'NOT_NEEDED', notMakerStatement: false, version: 1, createdAt: row.placedAt, updatedAt: row.placedAt, ...row }
 }
+
+// owr-ov-f (BLOCKS F23, the override kit): an issue under an open quality hold passes with a reason (QUALITY_HOLD), after the
+// hold's wait; the hold stays open. Releasing, packing and shipping held goods never pass.
+describe('owr-ov-f — a quality hold is issued under with a reason; held garments are never released, packed or shipped', () => {
+  const allow = (codes: readonly string[]) => `SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The lab cleared it by phone (made-up).')`
+  const EVERY = ['QUALITY_HOLD', 'LATE_ISSUE', 'LOT_QUARANTINE', 'LOT_BLOCKED']
+
+  it('a held lot or work order takes its issue with QUALITY_HOLD only', async () => {
+    for (const [subjectType, subject] of [
+      ['Lot', A.liningLot],
+      ['WorkOrder', A.wo1],
+    ] as const) {
+      await rolledBack(office(), async (exec, ins) => {
+        await ins('QualityHold', full(hold(subjectType, [subject])))
+        await exec(allow(['QUALITY_HOLD']))
+        expect(await ins('StockMove', liningIssue())).toBe(1)
+      })
+      await rolledBack(office(), async (exec, ins) => {
+        await ins('QualityHold', full(hold(subjectType, [subject])))
+        await exec(allow(['LATE_ISSUE', 'LOT_BLOCKED']))
+        await expect(ins('StockMove', liningIssue())).rejects.toThrow(subjectType === 'Lot' ? /lot .* is on hold/ : /work order .* is on hold .*; nothing is issued to it/)
+      })
+    }
+  })
+
+  it('held garments: never released nor packed, whatever the codes', async () => {
+    const release = (await admin(`SELECT to_jsonb(r) AS row FROM "QualityRelease" r WHERE "tenantId" = $1 AND "workOrderId" = $2 LIMIT 1`, [a.tenantId, A.wo1]))[0]!.row as Record<string, unknown>
+    await rolledBack(office(), async (exec, ins) => {
+      await ins('QualityHold', full(hold('WorkOrder', [A.wo1])))
+      await exec(allow(EVERY))
+      await expect(ins('QualityRelease', { ...release, id: randomUUID(), number: null })).rejects.toThrow(/work order .* is on hold .*; its garments are not released/)
+    })
+    const serial = (await admin(`SELECT id::text, "workOrderSizeId"::text AS cell FROM "GarmentSerial" WHERE "tenantId" = $1 AND status = 'RELEASED' AND "shipmentLineId" IS NULL LIMIT 1`, [a.tenantId]))[0]!
+    await rolledBack(office(), async (exec, ins) => {
+      await ins('QualityHold', full(hold('GarmentSerial', [String(serial.id)])))
+      await exec(allow(EVERY))
+      await expect(exec(`UPDATE "GarmentSerial" SET "shipmentLineId" = $1::uuid WHERE id = $2::uuid`, A.sh2Line, serial.id)).rejects.toThrow(/garment serial .* is on hold .*; it is neither released nor packed/)
+    })
+  })
+})
 
 describe('the rules of a hold', () => {
   it('holds records of its site that it can hold, one kind, each once; the floor places it as the signed-in worker', async () => {

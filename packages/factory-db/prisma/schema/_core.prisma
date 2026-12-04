@@ -596,6 +596,8 @@ model Site {
   // owb-fl0 baskets.prisma (order workflow build, schema wave "floor baskets 2"): the "Do this first" marks of its baskets,
   // the suggestions told at it.
   basketFlags           BasketFlag[]           @relation("BasketFlagSite")
+  // owr-s5-c15-fold: the holds passed on its floor.
+  holdPasses            HoldPass[]             @relation("HoldPassSite")
   floorSuggestions      FloorSuggestion[]      @relation("FloorSuggestionSite")
   // owb-fl-lm4 baskets.prisma (S5 LM round): its teams' "People missing today" per day.
   teamDayMissing        TeamDayMissing[]       @relation("TeamDayMissingSite")

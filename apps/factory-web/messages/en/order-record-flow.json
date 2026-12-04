@@ -256,6 +256,30 @@
       "overview": "Overview",
       "lines": "Lines",
       "tabs": "The order’s tabs"
+    },
+    "addLine": {
+      "model": "The model",
+      "reading": "Reading the models…",
+      "colour": "Colour",
+      "colourChoose": "Choose the colour…",
+      "material": "Material",
+      "pieces": "Pieces",
+      "sizes": "Sizes — they can come later",
+      "sizesPh": "For example: 2 × 50, 1 × 52",
+      "sizesHint": "Pieces × size. Left empty: you type the sizes in the new line in the table.",
+      "go": "Add the line",
+      "held": {
+        "model": "Choose the model.",
+        "reading": "The model is still being read.",
+        "noColour": "This model has no colour to order yet.",
+        "colour": "Choose the colour.",
+        "pieces": "Type the number of pieces: a whole number from 1 to 99,999.",
+        "sizesBad": "Write the sizes as pieces × size, for example 2 × 50: “{token}” is not.",
+        "sizesNotOffered": "Size {size} is not made in this colour.",
+        "sizesSum": "The sizes make {sum} pieces, not {pieces}.",
+        "already": "This line is on the order already: change it in the table.",
+        "noList": "No list price for {customer}: someone who sees prices adds it."
+      }
     }
   },
   "owr": {

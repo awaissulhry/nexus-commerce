@@ -87,12 +87,11 @@
     "noteHint": "Facoltativo; resta con l'ordine, mai in una mail.",
     "confirm": "Avvia la revisione {revision}",
     "bannerHint": "Gli ordini inviati sono in sola lettura. Modifica avvia la revisione {revision}: il fornitore la vede dopo che la invii.",
-    "bannerReceived": "È arrivata merce: l'ordine non cambia più. Annulla una riga o chiudila a saldo dal menu Azioni sulla riga.",
+    "bannerReceived": "È arrivata merce: annulla una riga o chiudila a saldo dal menu Azioni sulla riga. Cambiare la parte aperta (la revisione successiva, da «Altre azioni») chiede un motivo.",
     "fromTo": "{field}: {before} → {after}",
     "held": {
       "draft": "È una bozza: cambiala qui e inviala.",
       "proposed": "Il fornitore ha proposto modifiche: prima accetta, rifiuta o fai una controproposta.",
-      "received": "È arrivata merce: annulla una riga o chiudila a saldo.",
       "closed": "L'ordine è chiuso o annullato."
     }
   },

@@ -14,25 +14,36 @@ import type { ReleaseCheck, ReleaseCheckCode, ReleaseChecklist } from './release
  *   RELEASE_SCOPE  B14  a cell outside what the revision is released for (+ product.bom.release)          `cells/<id>/scope`
  *   MEASUREMENTS   B16  a made-to-measure unit: no measurement template, made to measure not started,     `cells/<id>/mtm`,
  *                       its measures not reviewed by the factory (owr-print-override)                     `cells/<id>/measures`
+ *   REVISION_DRAFT B9   (owr-ov-b3) the work order's revision is a DRAFT: "Release revision N and start"  `checks/REVISION/draft`
+ *                       releases it first (the product's own release, its "Release as is" stops passed with the same
+ *                       reason by a holder of product.release.override), then the work order — with product.bom.release
+ *   NO_LABEL       B10  (owr-ov-b2) the revision names no garment label template: the work starts       `checks/LABEL_TEMPLATE/none`
+ *                       without one; the garment labels refuse in words until a revision names one (the law's
+ *                       LABEL_PRINT gate stays). The database lets a work order of such a revision carry none
+ *                       (its label is the revision's); an ARCHIVED label stays hard (the database wants it ACTIVE)
  *
- * Every other stop stays hard, in today's words: REVISION and LABEL_TEMPLATE (the database's release guard), CERTIFICATE (B11: the
+ * Every other stop stays hard, in today's words: REVISION and an archived LABEL_TEMPLATE (the database's release guard), CERTIFICATE (B11: the
  * compliance gate's own override in force passes it — certificateOverridden), WORK_CENTRES, a work order with no cell, BATCH_NUMBER, HOLDS
  * (the database), and MATERIAL, which keeps its own reason (the release's materialOverride). The deposit is no check at all
  * (owr-s2-f15dep).
  */
 
-export const RELEASE_OVERRIDE_CODES = ['BOM_GAP', 'SIZE_RANGE', 'RELEASE_SCOPE', 'MEASUREMENTS'] as const
+export const RELEASE_OVERRIDE_CODES = ['REVISION_DRAFT', 'BOM_GAP', 'SIZE_RANGE', 'RELEASE_SCOPE', 'MEASUREMENTS', 'NO_LABEL'] as const
 export type ReleaseOverrideCode = (typeof RELEASE_OVERRIDE_CODES)[number]
 
 /** What the person holds beyond the act's own right. */
 export interface ReleaseOverrideRights {
   /** product.bom.release over the style: a cell outside the revision's released scope may be passed. */
   readonly scope: boolean
+  /** owr-ov-b3 (BLOCKS B9): product.bom.release over the style too — a DRAFT revision may be released first ("Release revision N and start"). */
+  readonly revision?: boolean
 }
 
 /** The kit's code of ONE problem of a BLOCKED check (by its path), or null: no override passes it. */
 export function releaseOverrideCodeOf(code: ReleaseCheckCode, issue: Pick<Issue, 'path'>): ReleaseOverrideCode | null {
   const parts = issue.path.split('/')
+  if (code === 'LABEL_TEMPLATE' && issue.path === 'checks/LABEL_TEMPLATE/none') return 'NO_LABEL' // owr-ov-b2 (BLOCKS B10)
+  if (code === 'REVISION' && issue.path === 'checks/REVISION/draft') return 'REVISION_DRAFT' // owr-ov-b3 (BLOCKS B9)
   if (parts[0] !== 'cells' || !parts[1]) return null
   if (code === 'BOM' && parts[2] === 'bom' && parts.length === 4) return 'BOM_GAP'
   if (code !== 'CELLS' || parts.length !== 3) return null
@@ -45,7 +56,9 @@ export function releaseOverrideCodeOf(code: ReleaseCheckCode, issue: Pick<Issue,
 /** The code this person may pass for that problem, or null (a hard stop for them). */
 export function passableCodeOf(code: ReleaseCheckCode, issue: Pick<Issue, 'path'>, rights: ReleaseOverrideRights): ReleaseOverrideCode | null {
   const found = releaseOverrideCodeOf(code, issue)
-  return found === 'RELEASE_SCOPE' && !rights.scope ? null : found
+  if (found === 'RELEASE_SCOPE' && !rights.scope) return null
+  if (found === 'REVISION_DRAFT' && rights.revision !== true) return null // owr-ov-b3 (B9): product.bom.release
+  return found
 }
 
 export interface ReleaseOverrides {

@@ -86,6 +86,8 @@ describe('owr-s5-2 — the office takes back its own count on a chain ("−12")'
     expect(codeOf({ scans: [target, undone] })).toBe('VOIDED_ALREADY')
     expect(codeOf({ target: undone, scans: [target, undone] })).toBe('NOT_A_REPORT')
     expect(codeOf({ workOrder: { number: 'SEED-WO-0001', status: 'COMPLETED' } })).toBe('WORK_ORDER_NOT_OPEN')
+    // owr-s5-ov-c1 (BLOCKS.md C15): the take-back is an UNDO — a work order ON_HOLD lets it pass (a hold stops new work, not mending).
+    expect(codeOf({ workOrder: { number: 'SEED-WO-0001', status: 'ON_HOLD' } })).toBeNull()
     expect(codeOf({ target: null })).toBe('UNKNOWN_SCAN')
   })
 

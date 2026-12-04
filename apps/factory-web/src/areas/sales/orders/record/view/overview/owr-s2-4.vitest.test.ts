@@ -111,7 +111,7 @@ describe('owr-s2-4 step 3 (O10): ONE Sizes cell per line (prototype rec.js lines
     expect(table).toContain('const oneSizes = !!model.flow && perSize === null && !cardChangedOf(card, ctx.draft)')
     // owr-s2-16b (pin moved): + the design's Material column on the real page (prototype rec.js:378).
     // owr-s2-30 (pin moved): + the design face's Notes column (the msg icon at the row's end).
-    expect(table).toContain('const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes, !!model.flow /* owr-s2-16b: the design\'s Material column */, !!model.flow /* owr-s2-30: the notes icon at the row\'s end */)')
+    expect(table).toContain('const columns = columnsOf(reader, card.sizes, ctx.readyBy, oneSizes, !!model.flow /* owr-s2-16b: the design\'s Material column */, !!model.flow /* owr-s2-30: the notes icon at the row\'s end */, ctx.own?.columns ?? [] /* owr-s2-f2a */)')
     expect(table).toContain("if (column.key === 'sizes') return <SizesCell key=\"sizes\" row={row} card={card} ctx={ctx} mtm={mtm} onOpen={onPerSize} />")
     expect(table).toContain('onPerSize={() => setPerSize(row.key)}')
     for (const key of ['owr.lines.sizes', 'owr.lines.sizesOpen']) has(key)

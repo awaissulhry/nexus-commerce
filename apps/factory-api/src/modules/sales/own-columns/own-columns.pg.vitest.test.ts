@@ -15,7 +15,9 @@ import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Answer, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
-import { officeListColumns, officeSetValue, officeUseOnRequest } from './commands'
+import { officeListColumns, officeSetValue, officeUseOnOrder, officeUseOnRequest } from './commands'
+import { recordAfter } from '../orders/moves' // owr-s2-f2a: the office order read
+import { orderView as orderViewContract } from '../orders/contract' // owr-s2-f2a: its answer shape
 import { unreadCounts } from '../../../platform/threads/reads' // owb- po2.3
 import { readThread } from '../../../platform/threads/threads' // owb-po-f1b
 
@@ -207,6 +209,25 @@ describe('own columns (owb- po1.4)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const designerValue = await ok(browsers.designer, 'PUT', '/portal/own-values', { line: { kind: 'ORDER_LINE', id: order.lineId }, columnId: note.id, value: 'Made-up words by the designer' })
     expect(designerValue.value).toBe('Made-up words by the designer')
     expect((await ok(browsers.designer, 'GET', `/portal/sales-orders/${order.id}`)).ownColumns.values[order.lineId][note.id].value).toBe('Made-up words by the designer')
+  })
+
+  // owr-s2-f2a (finish row 5; prototype rec.js:372 + oplus.js:24 — a confirmed order's Lines show the customer's own columns): the
+  // office's twins on an ORDER, and the office order read carries the columns and their values (its contract keeps the field).
+  it('row 5: the office switches a column on a confirmed order and sets a value; the office order read shows both; no orders.manage: refused', async () => {
+    const col = await column('Office order column (made up)')
+    const before = (await recordAfter(officeOf('all') as never, order.id)).ownColumns.used.map((entry) => entry.id)
+    const used = await officeUseOnOrder(h.app, officeOf('all') as never, order.id, { columnIds: [...before, col.id] })
+    expect(used.ownColumns.used.map((entry) => entry.id)).toEqual([...before, col.id])
+    const value = await officeSetValue(h.app, officeOf('all') as never, { line: { kind: 'ORDER_LINE', id: order.lineId }, columnId: col.id, value: 'Made-up office words' })
+    expect(value.value).toBe('Made-up office words')
+    const read = await recordAfter(officeOf('all') as never, order.id)
+    expect(read.ownColumns.used.map((entry) => entry.id)).toEqual([...before, col.id])
+    expect(read.ownColumns.values[order.lineId]?.[col.id]?.value).toBe('Made-up office words')
+    expect(Object.keys(orderViewContract.shape)).toContain('ownColumns')
+    // A reader of the orders without orders.manage (the designer's office grant, say) may not change them.
+    const reader = callerFor(h.database, { audience: 'office', tenantId: T, actorId: newId(), requestId: newId(), grants: [{ permissions: ['orders.view'], companies: 'all', sites: 'all', parties: 'all' }] })
+    await expect(officeSetValue(h.app, reader as never, { line: { kind: 'ORDER_LINE', id: order.lineId }, columnId: col.id, value: 'x' })).rejects.toMatchObject({ name: 'ForbiddenError' })
+    await expect(officeUseOnOrder(h.app, reader as never, order.id, { columnIds: [] })).rejects.toMatchObject({ name: 'ForbiddenError' })
   })
 
   it('BRAND: customer B cannot read or write A’s columns or values; the office reaches A only over A', async () => {

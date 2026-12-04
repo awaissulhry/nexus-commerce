@@ -202,7 +202,8 @@ describe('owr-s2-42 item 4 — Review and save as the design: ONE window (the Li
     const host = read('./list/office-sheet/windows/ReviewChangeWindow.tsx')
     expect(host).toContain("import { ReviewSave } from '../../../record/view/lines/ReviewSave'")
     expect(host).not.toContain('<Modal')
-    expect(host).toContain('await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask }, idempotency)')
+    // owr-ov-b2 (BLOCKS B45; pin moved by owr-s2-f2b — main changed the line): + the kit's override on "Change anyway".
+    expect(host).toContain('await applyAmendment(api, row.id, { version: order.version, lines, ...(reason ? { reason } : {}), ...extra, askCustomer: ask, ...(override ? { override } : {}) }, idempotency)')
     expect(host).toContain('await applyPricedChange(api, row.id,')
     expect(host).toContain('asked = await askRevisedOrder(api, order, target, customerQuestionOf(order, question), { quotes: can.viewQuotes })')
     expect(host).toContain('onDiscard: () => onDone(null)')

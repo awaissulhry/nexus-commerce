@@ -1,16 +1,17 @@
 'use client'
 
-import { ArrowLeft, Clock, CloudOff, ListChecks, MessageSquareText, Pencil, UsersRound, Wrench, X } from 'lucide-react'
+import { ArrowLeft, CloudOff, Pencil, UsersRound, X } from 'lucide-react'
 import { FloorButton, PinPad, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { Field } from '@nexus/ui/components'
 import { FloorNamePicker } from '@nexus/ui/floor/FloorNamePicker/index'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
 import { useReasonWords } from '../../../../lib/ds-words/reason-grid'
-import type { ReactNode } from 'react'
 import { Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { TaskLine } from '../../shared/view/TaskParts'
+import { overrideTiles } from '../../shared/override-reasons'
+import { overrideReasonLabel } from '@nexus/factory-domain/production/guards/rules'
 import type { OverrideTile } from '../checks'
 import './override.css'
 
@@ -25,7 +26,6 @@ import './override.css'
  * sheet (the DS Modal's `sheet`: a tablet's width draws as before), and its stylesheet comes with it (override.css).
  */
 
-const TILE_ICON: Readonly<Record<string, ReactNode>> = { COUNTED_AGAIN: <ListChecks />, EARLIER_LATE: <Clock />, COVERING_LINE: <UsersRound />, BACK_FROM_REWORK: <Wrench />, OTHER: <MessageSquareText /> }
 
 export type OverrideProblem = 'wrong' | 'self' | 'notLead' | 'note' | 'locked' | 'unavailable' | null
 
@@ -74,7 +74,7 @@ export function OverrideDialog({
   const locale = useLocale()
   const words = useReasonWords()
   const names = useDsWords().floorNamePicker
-  const tiles: ReasonTile[] = (model?.reasons ?? []).map((reason) => ({ id: reason.code, label: locale === 'it' ? reason.label.it : reason.label.en, icon: TILE_ICON[reason.code] ?? <MessageSquareText />, tone: 'primary' }))
+  const tiles: ReasonTile[] = overrideTiles(model?.reasons ?? [], locale) // owr-b-64: the shared tiles (one icon map for every floor override window)
   const picked = model?.reasons.find((entry) => entry.code === model.reasonCode) ?? null
   const ready = model ? overrideReady(model) : false
   const summary = model ? (
@@ -98,7 +98,7 @@ export function OverrideDialog({
       ) : null}
       {picked ? (
         <div className="fw-scans-override-why">
-          <span>{t('override.because', { reason: locale === 'it' ? picked.label.it : picked.label.en })}</span>
+          <span>{t('override.because', { reason: overrideReasonLabel(picked, locale) })}</span>
           <FloorButton size="md" variant="secondary" icon={<Pencil />} heldReason={model.busy ? shared('pin.busy') : null} onClick={() => send({ type: 'overrideReason', code: null })}>
             {t('override.change')}
           </FloorButton>

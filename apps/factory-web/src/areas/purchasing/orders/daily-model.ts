@@ -11,20 +11,23 @@ import { cancelHeld } from './model'
 
 export type DailyCan = Pick<BuyingCan, 'poManage' | 'poSend' | 'cost'>
 
-/** Change (SENT, DECLINED, CONFIRMED → the draft of revision n + 1): purchasing.send (it stops the supplier's links). */
+/**
+ * Change (SENT, DECLINED, CONFIRMED → the draft of revision n + 1): purchasing.send (it stops the supplier's links). owr-ov-fweb
+ * (BLOCKS F12, the override kit): once goods came (PARTLY_RECEIVED, RECEIVED) it is not held: the API answers
+ * CHANGE_AFTER_GOODS and "Do it anyway…" asks why; the received lines keep what they bought.
+ */
 export function changeHeld(order: Pick<PurchaseOrder, 'status'>, can: DailyCan): Phrase | null {
   switch (order.status) {
     case 'SENT':
     case 'DECLINED':
     case 'CONFIRMED':
+    case 'PARTLY_RECEIVED':
+    case 'RECEIVED':
       return can.poSend ? null : phrase('buying:held.noSend')
     case 'DRAFT':
       return phrase('change.held.draft')
     case 'CHANGES_PROPOSED':
       return phrase('change.held.proposed')
-    case 'PARTLY_RECEIVED':
-    case 'RECEIVED':
-      return phrase('change.held.received')
     default:
       return phrase('change.held.closed')
   }

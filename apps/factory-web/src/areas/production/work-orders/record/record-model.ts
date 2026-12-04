@@ -31,6 +31,7 @@ import type { CustomerCardActions, CustomerCardModel } from './customer/model'
 // F-SA-245: the work-order changes waiting on this work order (its band notice) and their ONE decide window.
 import type { WorkOrderChange } from '../../../home/approvals/work-order-changes/api'
 import type { ChangeReviewActions, ChangeReviewModel } from '../../../home/approvals/work-order-changes/model'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 
 /** SCR-070 … SCR-072 — the work order studio's view model (WorkOrderRecordView draws it and fetches nothing). */
 
@@ -155,7 +156,8 @@ export interface WorkOrderRecordActions {
   onDismissNotice?: () => void
   onDialog?: (dialog: RecordDialog | null) => void
   onRelease?: (overrideReason: string | null) => void
-  onMove?: (move: Exclude<StepKind, 'release' | 'close'>) => void
+  /** owr-ov-b2 (BLOCKS B32): `override` — Complete short, with the reason the override kit's window asked. */
+  onMove?: (move: Exclude<StepKind, 'release' | 'close'>, override?: OverrideInput) => void
   onCancel?: (reason: string) => void
   onSaveDetails?: (details: { dueDate: string | null; priority: number; rush: boolean }) => void
   onSaveSizes?: (grid: Record<string, Record<string, number>>) => void

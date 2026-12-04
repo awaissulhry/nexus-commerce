@@ -1,3 +1,4 @@
+import type { PassRow } from '@nexus/factory-domain/production/baskets/pass'
 import { firstPieceHold, firstPieceRefusal, heldOperations, OUTCOME_WORDS, type FirstPieceRefusal, type InProcessStatus } from '@nexus/factory-domain/quality/inprocess/rules'
 import type { CommandTx } from '../../../core/command'
 import { firstPieceRows } from '../../quality/inprocess/store'
@@ -17,17 +18,36 @@ import { firstPieceRows } from '../../quality/inprocess/store'
  * Read in the caller's scope (a floor device at its own site, the office): the work order's in-process checks.
  */
 
-type Reader = Pick<CommandTx, 'inProcessCheck' | 'workOrder' | 'bundle'>
+type Reader = Pick<CommandTx, 'inProcessCheck' | 'workOrder' | 'bundle' | 'holdPass'>
+
+/**
+ * owr-s5-c15-fold (BLOCKS.md C19): the FIRST_PIECE passes of a work order ("Run on, first piece pending", factory-db HoldPass with no
+ * basket): the first pieces they name.
+ */
+export async function firstPiecePassesOf(db: Pick<CommandTx, 'holdPass'>, workOrderId: string): Promise<(PassRow & { readonly givenAt: Date })[]> {
+  return db.holdPass.findMany({ where: { workOrderId, kind: 'FIRST_PIECE', bundleId: null }, select: { kind: true, recordId: true, bundleId: true, reason: true, givenAt: true } })
+}
 
 /** Does this bundle's run wait for its first piece at this operation? The refusal in words, or null. */
-export async function firstPieceRefusalAt(db: Reader, scan: { readonly workOrderId: string; readonly bundleId: string; readonly workOrderOperationId: string }): Promise<FirstPieceRefusal | null> {
+export async function firstPieceRefusalAt(db: Reader, scan: { readonly workOrderId: string; readonly bundleId: string; readonly workOrderOperationId: string }, options: { readonly passes?: boolean } = {}): Promise<FirstPieceRefusal | null> {
+  return (await firstPieceAt(db, scan, options)).refusal
+}
+
+/**
+ * The first-piece hold of this bundle's run at this operation: the refusal in words (null: it goes on), and — owr-s5-c15-fold (C19) —
+ * the passes that let a waiting run go on (every first piece holding it is passed): what the act declares (baskets/pass-declare).
+ */
+export async function firstPieceAt(db: Reader, scan: { readonly workOrderId: string; readonly bundleId: string; readonly workOrderOperationId: string }, options: { readonly passes?: boolean } = {}): Promise<{ readonly refusal: FirstPieceRefusal | null; readonly covering: readonly (PassRow & { readonly givenAt: Date })[] }> {
   const rows = await firstPieceRows(db, scan.workOrderId)
-  if (rows.length === 0) return null
-  const hold = firstPieceHold(rows, scan)
-  if (!hold.held) return null
+  if (rows.length === 0) return { refusal: null, covering: [] }
+  // `passes: false` (an act no pass is for: the office's outside report): the run waits, as before the passes.
+  const passes = options.passes === false ? [] : await firstPiecePassesOf(db, scan.workOrderId)
+  const hold = firstPieceHold(rows, scan, new Set(passes.map((pass) => pass.recordId)))
+  if (hold.passed) return { refusal: null, covering: passes.filter((pass) => hold.holdingIds.includes(pass.recordId)) }
+  if (!hold.held) return { refusal: null, covering: [] }
   const workOrder = await db.workOrder.findUnique({ where: { id: scan.workOrderId }, select: { number: true } })
   const first = hold.check?.bundleId ? await db.bundle.findUnique({ where: { id: hold.check.bundleId }, select: { code: true } }) : null
-  return firstPieceRefusal({ workOrderNumber: workOrder?.number ?? '', firstBundleCode: first?.code ?? null, rejected: hold.check?.outcome === 'REJECTED' })
+  return { refusal: firstPieceRefusal({ workOrderNumber: workOrder?.number ?? '', firstBundleCode: first?.code ?? null, rejected: hold.check?.outcome === 'REJECTED' }), covering: [] }
 }
 
 export interface FirstPieceCard {
@@ -48,7 +68,9 @@ export async function firstPieceCardOf(db: Reader, bundle: { readonly id: string
   const standing = rows.filter((row) => row.status !== 'CANCELLED')
   if (standing.length === 0) return null
   const firstBundle = standing.some((row) => row.bundleId === bundle.id)
-  const held = firstBundle ? [] : heldOperations(rows, operationIds)
+  // owr-s5-c15-fold (C19): a run passed ("Run on, first piece pending") does not wait.
+  const passedIds = new Set((await firstPiecePassesOf(db, bundle.workOrderId)).map((pass) => pass.recordId))
+  const held = firstBundle ? [] : heldOperations(rows, operationIds, passedIds)
   // The first piece the screen shows: the newest that holds one of this bundle's operations, else the newest of all.
   const holding = standing.filter((row) => row.outcome !== 'APPROVED' && (row.workOrderOperationId === null ? held.length > 0 : held.includes(row.workOrderOperationId)))
   const newest = [...(holding.length > 0 ? holding : standing)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]!

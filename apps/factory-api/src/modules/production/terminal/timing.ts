@@ -54,7 +54,9 @@ import type { VerifiedOverride } from '../guards/override'
 import { endRunningBlock } from '../offstandard/writes'
 import { floorOf, mayScan, refuse as refuseScan, systemView } from '../scans/access'
 import { refuseIfHeld } from '../scans/scans'
-import { firstPieceRefusalAt } from './first-piece'
+import { firstPieceAt } from './first-piece'
+// owr-s5-c15-fold (BLOCKS.md C19): a passed run declares its passes.
+import { declarePasses } from '../baskets/pass-declare'
 import { deviceStationOf, lockBundleScans, readBundleScans, readHeader, readOperations, readStations, scanWorkOrderLock, siteTimeZone, type OperationRow, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor, hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 import { startOnFirstWork } from '../work-orders/moves'
@@ -367,7 +369,8 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   }
   await lockBundleScans(tx, context.tenantId, locked.bundle.siteId, locked.bundle.id)
   // A hold, or a station whose machines may not be used, stops work going on — never a pause or a hand back.
-  if (action === 'START' || action === 'RESUME' || action === 'PARTIAL') await refuseIfHeld(tools, locked.bundle.id, locked.bundle.workOrderId)
+  // owr-s5-c15-fold (C12, C13): a basket every hold of which is passed goes on (refuseIfHeld declares the passes).
+  const { holdPassed } = action === 'START' || action === 'RESUME' || action === 'PARTIAL' ? await refuseIfHeld(tools, locked.bundle.id, locked.bundle.workOrderId) : { holdPassed: false }
   if (action === 'START' || action === 'RESUME') {
     const unsafe = await stationBlock(tx, stationId)
     if (unsafe) refusalOf({ code: 'MACHINE_UNSAFE', message: unsafe.message, fix: unsafe.fix, final: false })
@@ -413,6 +416,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
       stationCodes: new Map([...stations.values()].map((row) => [row.id, row.code])),
       timeZone,
       guarded: true,
+      holdPassed, // owr-s5-c15-fold (C13)
     })
     if (!decision.ok) refusalOf(decision.refusal)
     operation = operations.find((entry) => entry.id === (decision as { operation: { id: string } }).operation.id)!
@@ -432,8 +436,9 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   }
   // B-W2b-99 hook (./first-piece.ts; QHS-039): a run waiting for its first piece starts no other bundle (pause, hand back pass).
   if (working) {
-    const firstPiece = await firstPieceRefusalAt(tx, { workOrderId: workOrder.id, bundleId: locked.bundle.id, workOrderOperationId: operation.id })
-    if (firstPiece) refuseScan(firstPiece)
+    const firstPiece = await firstPieceAt(tx, { workOrderId: workOrder.id, bundleId: locked.bundle.id, workOrderOperationId: operation.id })
+    if (firstPiece.refusal) refuseScan(firstPiece.refusal)
+    await declarePasses(tools, firstPiece.covering) // owr-s5-c15-fold (C19)
   }
   const place: WorkPlace = { bundleCode: locked.bundle.code, operation }
   const rows = await readOperationRows(tx, locked.bundle.id, operation.id)

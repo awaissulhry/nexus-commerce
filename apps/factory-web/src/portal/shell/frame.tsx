@@ -31,12 +31,23 @@ export interface PortalFrameValue {
   ask: (record: { type: string; id: string; label?: string | null } | null) => void
   /** Reads the task list again (a page that answered a request). */
   refreshTasks: () => void
+  /**
+   * owr-s1-c6 (finish audit CHAT row 11; prototype dl.js:80 `chatFind`): "Show in the chat" from a page — the top bar's chat panel opens at
+   * that chat and its thread jumps to the message (the chat search's jump, lib/chat-panel/search/jump-ask). A message the reader may not
+   * read is never found (the thread reads only what the walls let it).
+   */
+  chatAt: (chat: { type: string; id: string; label?: string | null }, messageId: string) => void
 }
 
 const FrameContext = createContext<PortalFrameValue | null>(null)
 
 export function PortalFrameProvider({ value, children }: { value: PortalFrameValue; children?: ReactNode }) {
   return <FrameContext.Provider value={value}>{children}</FrameContext.Provider>
+}
+
+/** owr-s1-c6: the page's "Show in the chat" (PortalFrameValue.chatAt) — e.g. a file viewer's `onGoToMessage`. Only inside the portal layout. */
+export function usePortalChatAt(): PortalFrameValue['chatAt'] {
+  return usePortalFrame().chatAt
 }
 
 /** The portal session and its tools. Only inside the portal layout. */

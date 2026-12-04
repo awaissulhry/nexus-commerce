@@ -73,7 +73,10 @@ export const EMPTY_HISTORY: DraftHistory = Object.freeze({ draft: EMPTY_DRAFT, u
 /** The undo stack keeps this many steps (an afternoon of typing). */
 export const UNDO_LIMIT = 200
 
-export const newLineKey = (styleId: string, colourwayId: string): string => `new:${styleId}:${colourwayId}`
+export const newLineKey = (styleId: string, colourwayId: string, /** owr-s2-f2b: the leather picked (the same model again in another leather is another line) */ leatherId?: string | null): string => `new:${styleId}:${colourwayId}${leatherId ? `:${leatherId}` : ''}`
+
+/** owr-s2-f2b (finish row 6; prototype oplus.js lineAdd: the same model again, in another leather): one line's identity on the order. */
+export const lineIdentity = (styleId: string, colourwayId: string, leatherId: string | null | undefined): string => `${styleId}:${colourwayId}:${leatherId ?? ''}`
 
 /** Whether a line's cells and price are typed in the table: a size-grid line still open (a made-to-measure unit and a closed line: notes only). */
 export const typeable = (line: Pick<OrderLine, 'kind' | 'closedShort'>): boolean => line.kind === 'SIZE_GRID' && !line.closedShort
@@ -159,13 +162,18 @@ function without(edit: LineEdit, field: keyof LineEdit): LineEdit {
   return out
 }
 
+/** owr-s2-f2b: the lines on the order and in the draft, by style, colour and leather (`lineIdentity`). */
+export const haveLinesOf = (order: Pick<Order, 'lines'>, draft: Pick<LinesDraft, 'added'>): ReadonlySet<string> =>
+  new Set([...order.lines.map((line) => lineIdentity(line.styleId, line.colourwayId, line.material?.valueId)), ...draft.added.map((line) => lineIdentity(line.styleId, line.colourwayId, line.options?.[0]?.valueId))])
+
 /**
- * New rows (Add a style, + Add a colour): a colour already on the order or in the draft is never added twice. `sizes`: the size columns
+ * New rows (Add a line, + Add a colour): a line already on the order or in the draft (its style, colour and leather) is never added twice. `sizes`: the size columns
  * the new rows' style shows from now on (a new style has none of its own yet) — in the same step, so one Undo takes it all back.
  */
 export function addLines(history: DraftHistory, order: Pick<Order, 'lines'>, added: readonly NewLine[], sizes: Readonly<Record<string, readonly string[]>> = {}): DraftHistory {
-  const have = new Set([...order.lines.map((line) => `${line.styleId}:${line.colourwayId}`), ...history.draft.added.map((line) => `${line.styleId}:${line.colourwayId}`)])
-  const fresh = added.filter((line) => !have.has(`${line.styleId}:${line.colourwayId}`))
+  // owr-s2-f2b: by style, colour AND leather — the same model in another leather is a line of its own (P's Add a line).
+  const have = haveLinesOf(order, history.draft)
+  const fresh = added.filter((line) => !have.has(lineIdentity(line.styleId, line.colourwayId, line.options?.[0]?.valueId)))
   if (fresh.length === 0) return history
   const columns = { ...history.draft.sizes }
   for (const [styleId, list] of Object.entries(sizes)) columns[styleId] = [...new Set([...(columns[styleId] ?? []), ...list])]

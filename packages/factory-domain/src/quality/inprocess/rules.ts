@@ -269,8 +269,15 @@ export interface FirstPieceRow {
 }
 
 export interface FirstPieceHold {
-  /** The run waits: a first piece is asked, none approved, and this is not the first bundle. */
+  /** The run waits: a first piece is asked, none approved, this is not the first bundle, and no pass lets the run go on. */
   readonly held: boolean
+  /**
+   * owr-s5-c15-fold (BLOCKS.md C19): the run would wait, but every first piece of it that holds it has a pass ("Run on, first piece
+   * pending", factory-db HoldPass kind FIRST_PIECE): the act goes on and declares the passes (FIRST_PIECE_PENDING).
+   */
+  readonly passed: boolean
+  /** The ids of the first pieces holding the run (not cancelled), whether passed or not: what a pass names. */
+  readonly holdingIds: readonly string[]
   /** A first piece of the run is APPROVED: nothing holds it any more. */
   readonly approved: boolean
   /** This bundle is a first piece's own: it goes through. */
@@ -282,19 +289,22 @@ export interface FirstPieceHold {
 /**
  * Does a run wait for its first piece at this operation? EXACTLY the database's OperationScan_awaits_first_piece: the work
  * order's FIRST_PIECE checks not CANCELLED, at this operation or naming none; held when there is one, none is APPROVED and
- * the bundle is none of theirs.
+ * the bundle is none of theirs. owr-s5-c15-fold (C19): and not every one of them has a pass (`passedIds`: the FIRST_PIECE
+ * HoldPass rows' records of the work order) — a first piece asked after the pass holds the run again.
  */
-export function firstPieceHold(rows: readonly FirstPieceRow[], scan: { readonly bundleId: string; readonly workOrderOperationId: string | null }): FirstPieceHold {
+export function firstPieceHold(rows: readonly FirstPieceRow[], scan: { readonly bundleId: string; readonly workOrderOperationId: string | null }, passedIds: ReadonlySet<string> = new Set()): FirstPieceHold {
   const run = rows.filter((row) => row.status !== 'CANCELLED' && (row.workOrderOperationId === null || row.workOrderOperationId === scan.workOrderOperationId))
   const approved = run.some((row) => row.outcome === 'APPROVED')
   const firstBundle = run.some((row) => row.bundleId === scan.bundleId)
   const check = [...run].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null
-  return { held: run.length > 0 && !approved && !firstBundle, approved, firstBundle, check }
+  const waits = run.length > 0 && !approved && !firstBundle
+  const passed = waits && run.every((row) => passedIds.has(row.id))
+  return { held: waits && !passed, passed, holdingIds: waits ? run.map((row) => row.id) : [], approved, firstBundle, check }
 }
 
-/** Of a work order's operations, those its first pieces hold now for any bundle but a first piece's own. */
-export function heldOperations(rows: readonly FirstPieceRow[], operationIds: readonly string[]): string[] {
-  return operationIds.filter((workOrderOperationId) => firstPieceHold(rows, { bundleId: '', workOrderOperationId }).held)
+/** Of a work order's operations, those its first pieces hold now for any bundle but a first piece's own (a passed run does not). */
+export function heldOperations(rows: readonly FirstPieceRow[], operationIds: readonly string[], passedIds: ReadonlySet<string> = new Set()): string[] {
+  return operationIds.filter((workOrderOperationId) => firstPieceHold(rows, { bundleId: '', workOrderOperationId }, passedIds).held)
 }
 
 export interface FirstPieceRefusal {

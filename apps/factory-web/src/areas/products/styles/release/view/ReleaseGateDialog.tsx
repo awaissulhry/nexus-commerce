@@ -49,7 +49,7 @@ export function ReleaseGateDialog({
   bom: BomView | null
   routing: RoutingView | null
   prefix: string
-  can: Pick<StyleAbilities, 'release' | 'releaseOverride'>
+  can: Pick<StyleAbilities, 'release' | 'releaseOverride' | 'changesOverride'>
   busy: boolean
   actions?: ReleaseActions
 }) {

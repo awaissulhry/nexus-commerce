@@ -1,11 +1,26 @@
 import type { Uom } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, parseInstant } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { INVENTORY_RECEIVE_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
+// owr-ov-fmig (BLOCKS F14, F16, F20, F39): the receipt's stops a person passes with a reason (the override kit).
+import {
+  endedLineWords,
+  mayReceiveEndedLine,
+  notByLotWords,
+  PPE_CERTIFICATE_NOT_BY_LOT,
+  RECEIVE_LINE_ENDED,
+  RECEIVE_OTHER_ARTICLE,
+  RECEIVE_OTHER_COLOUR,
+  receiveOrderCheck,
+  substituteWords,
+  type ReceiveMay,
+} from '@nexus/factory-domain/inventory/receipts/receive-overrides'
 import {
   differenceWords,
   dyeBatchNote,
@@ -20,7 +35,6 @@ import {
   lotStateWords,
   orderStatusAfter,
   RECEIPT_LIMITS,
-  receivingProblem,
   thicknessNote,
   unitCostPerBase,
   type LotStart,
@@ -39,7 +53,13 @@ import { differenceTolerance, lockOrderForReceipt, readOrderForFloorReceipt, rec
 import { beyondToleranceRefusal, upToWords } from '@nexus/factory-domain/purchasing/po-depth/tolerances'
 import { receiptPlaceOf } from '../../purchasing/po-depth/hooks'
 // B-W2b-328 (SCM-077, SCM-186): a protector line's certificate checked again on the day the goods come, a variant line's lots.
-import { receiptKindsOf, withReceiptHolds } from '../../purchasing/line-kinds/hooks'
+import { receiptHoldsOf, receiptKindsOf } from '../../purchasing/line-kinds/hooks'
+import { passChecks } from '../../../platform/overrides/overrides'
+// owr-ov-fweb (BLOCKS F39): the quarantine place still blocked from an earlier receipt, passed with the same reason.
+import { LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
+import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/blocks'
+import { oneCheckPerCode } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
+import { blockInstant, blockToday, storedBlock } from '../locations-depth/places'
 import { activeSourcesOf } from '../../purchasing/supplier-items/store'
 import { officeContextOf, postedBy, stockContextOf } from '../ledger/access'
 import { postMoves, type MoveDraft, type PostedMove } from '../ledger/post-moves'
@@ -108,6 +128,12 @@ export interface LineBody {
   readonly lots?: readonly LotBody[] | undefined
   readonly differenceReason?: string | undefined
   readonly note?: string | null | undefined
+  /**
+   * owr-ov-fmig (BLOCKS F20; office): what came when it is not the order line's article or colour — received against the line as
+   * a substitute with a reason (RECEIVE_OTHER_ARTICLE / RECEIVE_OTHER_COLOUR). Left out: the order line's.
+   */
+  readonly itemId?: string | undefined
+  readonly itemColourId?: string | null | undefined
 }
 export interface ReceiptBody {
   readonly purchaseOrderId: string
@@ -121,6 +147,11 @@ export interface ReceiptBody {
   readonly periodLockOverride?: PeriodLockOverride | undefined
   /** B-W2b-182 (SCM-106): the supplier's SENT ship notice of this order the receipt was prefilled from (office only). */
   readonly shipNoticeId?: string | undefined
+  /**
+   * owr-ov-fmig (the override kit; office): the stops passed with a reason (409 `override/<CODE>` without it). A receipt held for
+   * a yes keeps it with its body (its audit row): posted later, it passes the same stops again with it.
+   */
+  readonly override?: OverrideInput | null | undefined
 }
 
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
@@ -157,6 +188,10 @@ interface PlannedLine {
   readonly lots: readonly PlannedLot[]
   /** B-W2a-31: what came in the supplier's unit (its moves post in the base unit), or null. */
   readonly received: (ReceivedUnit & { readonly quantity: string }) | null
+  /** owr-ov-fmig (F20): the colour that came (the order line's, unless a substitute in another colour). */
+  readonly colourId: string | null
+  /** owr-ov-fmig (F20): another article or colour than the order line's, received as its substitute. */
+  readonly substitute: boolean
 }
 
 export interface RecordResult {
@@ -231,8 +266,14 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   const order = floor ? await readOrderForFloorReceipt(tools, body.purchaseOrderId) : await lockOrderForReceipt(tools, body.purchaseOrderId)
   if (!order) throw new NotFoundError('Purchase order not found.')
   if (floor && order.siteId !== context.siteId) throw new NotFoundError('Purchase order not found.')
-  const problem = receivingProblem(order.status)
-  if (problem) throw new InvalidStateError(problem)
+  // owr-ov-fmig (BLOCKS F13, F14, F16): a revision being changed takes goods; an order whose supplier proposed changes, declined,
+  // or that is received in full or closed takes them with a reason (the office; goods without a PO name an order as today).
+  const office = context.audience === 'office' && !options.unplanned
+  const may: ReceiveMay = { office, override: office && can(actorOf(context), INVENTORY_RECEIVE_OVERRIDE, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId }) }
+  const warnings: CheckResult[] = []
+  const orderCheck = receiveOrderCheck(order, may)
+  if (orderCheck && !orderCheck.overridable) throw new InvalidStateError(orderCheck.words)
+  if (orderCheck) warnings.push(orderCheck)
   if (options.expectedVersion !== undefined && order.version !== options.expectedVersion) {
     throw new DomainError('conflict', `Purchase order ${order.number} changed since it was read (version ${order.version}, not ${options.expectedVersion}): read it again.`, [{ path: 'body/version', message: 'Read the order again.' }])
   }
@@ -253,14 +294,27 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   // The office values its moves at the order's price in the command; the floor never reads a price (its column grants
   // hide it): the worker values its moves after their event, at the same price (ledger/valuation.ts).
   const prices = floor ? new Map<string, string>() : new Map((await tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id }, select: { id: true, unitPrice: true } })).map((row) => [row.id, row.unitPrice.toString()]))
-  const items = await readItems(tx, orderLines.map((line) => line.itemId))
-  const colours = await readColours(tx, orderLines.map((line) => line.itemColourId))
+  // owr-ov-fmig (F20): the articles and colours a line names when they are not the order line's (office only).
+  const named = floor ? [] : body.lines.flatMap((line) => (line.itemId !== undefined && isUuid(line.itemId) ? [line.itemId] : []))
+  const items = await readItems(tx, [...orderLines.map((line) => line.itemId), ...named])
+  const colours = await readColours(tx, [...orderLines.map((line) => line.itemColourId), ...(floor ? [] : body.lines.map((line) => (line.itemColourId && isUuid(line.itemColourId) ? line.itemColourId : null)))])
+  const activeItems = named.length === 0 ? new Set<string>() : new Set((await tx.item.findMany({ where: { id: { in: named }, status: 'ACTIVE' }, select: { id: true } })).map((row) => row.id))
   // B-W2a-31: the unit the supplier counts in, from its approved source (the office; the floor reads no source).
   const sourceUnits = floor ? new Map<string, Uom>() : await sourceUnitsOf(tx, order, orderLines, body)
   // B-W2b-328: each order line's variant (its lots carry it), and a named certificate checked again on the receipt's day:
   // when it no longer holds, the line's lots start in quarantine with the reason in words.
   const kinds = await receiptKindsOf(tx, order, businessDate(receivedAt))
-  const planned = planLines(withReceiptHolds(body, kinds), orderLines, items, colours, sourceUnits, floor)
+  // owr-ov-fmig (BLOCKS F39): a PPE line whose certificate no longer holds, of a material not received by lot, cannot wait as a lot:
+  // the office receives it into the site's quarantine place with a reason, and blocks that place below (the floor: refused).
+  const held = receiptHoldsOf(body, kinds)
+  const notByLot = new Map(held.notByLot.map((line) => [line.purchaseOrderLineId, line.hold]))
+  if (notByLot.size > 0 && !may.office) throw new ConflictError(held.notByLot[0]!.words)
+  const quarantine = notByLot.size > 0 ? await quarantineToBlock(tools, order.siteId) : null
+  for (const [, hold] of notByLot) warnings.push({ code: PPE_CERTIFICATE_NOT_BY_LOT, words: notByLotWords(hold), overridable: true })
+  // owr-ov-fweb (BLOCKS F39, the lead): the place still blocked from an earlier such receipt takes these goods too, passed with
+  // the same reason (LOCATION_BLOCKED); it stays blocked as it is and the lot stays unreleased. A count's block never.
+  if (quarantine?.blocked) warnings.push({ code: LOCATION_BLOCKED, words: quarantine.blocked, overridable: true })
+  const planned = planLines(held.body, orderLines, items, colours, sourceUnits, floor, { may, warnings, activeItems })
   const moveCount = planned.reduce((sum, line) => sum + (line.lots.length === 0 ? 1 : line.lots.reduce((count, lot) => count + Math.max(1, lot.hides.length), 0)), 0)
   if (moveCount > RECEIPT_LIMITS.moves) {
     throw new ValidationError(`One receipt posts at most ${RECEIPT_LIMITS.moves} hides and lots; this one has ${moveCount}. Split the delivery into two receipts.`, [{ path: 'body/lines', message: `At most ${RECEIPT_LIMITS.moves}.` }])
@@ -318,6 +372,11 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   }
   if (!blank(body.supplierDdtNumber)) notes.unshift({ code: 'NO_SUPPLIER_DDT', seq: null, message: 'No supplier DDT number: add the transport document\'s number and date to the receipt (DPR 472/1996).' })
 
+  // owr-ov-fmig (the override kit): the stops this person passes with a reason (409 override/<CODE> without one), before the
+  // receipt and its lines are written: their triggers read the same codes. A held receipt posted later passes them again with
+  // the override its body kept (the database checks the order and the line only when they are written).
+  await passChecks(tools, oneCheckPerCode(warnings), body.override)
+
   // 5. The receipt and its lines.
   // B-W2b-300: goods without a PO post as their own receipt (named the order, its waiting lines cleared), not a new one.
   const receiptId = options.unplanned?.receiptId ?? options.held?.receiptId ?? newId()
@@ -365,7 +424,8 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
         seq: line.seq,
         purchaseOrderLineId: line.orderLine.id,
         itemId: line.item.id,
-        itemColourId: line.orderLine.itemColourId,
+        // owr-ov-fmig (F20): the colour that came (a substitute's), else the order line's.
+        itemColourId: line.colourId,
         quantity: line.quantity,
         uom: line.uom,
         baseQuantity: line.baseQuantity,
@@ -415,7 +475,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
       siteId: order.siteId,
       reason: 'RECEIPT',
       itemId: line.item.id,
-      itemColourId: line.orderLine.itemColourId,
+      itemColourId: line.colourId,
       toLocationId: to.id,
       receiptLineId: lineId,
       reference: blank(body.supplierDdtNumber) ?? number,
@@ -424,8 +484,10 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
       ...fields,
     })
     if (line.lots.length === 0) {
+      // owr-ov-fmig (BLOCKS F39): a PPE line whose certificate no longer holds, not received by lot, goes to the quarantine place.
+      const place = quarantine && notByLot.has(line.orderLine.id) ? quarantine : location
       // Received in the supplier's unit: the move is in the base unit (its quantity is what the line's factor made).
-      drafts.push(line.received ? move({ lotId: null, hideId: null, quantity: line.baseQuantity, uom: line.item.baseUom, baseQuantity: line.baseQuantity }) : move({ lotId: null, hideId: null, quantity: line.quantity, uom: line.uom, baseQuantity: line.baseQuantity }))
+      drafts.push(line.received ? move({ lotId: null, hideId: null, quantity: line.baseQuantity, uom: line.item.baseUom, baseQuantity: line.baseQuantity }, place) : move({ lotId: null, hideId: null, quantity: line.quantity, uom: line.uom, baseQuantity: line.baseQuantity }, place))
       continue
     }
     for (const [lotIndex, lot] of line.lots.entries()) {
@@ -442,9 +504,10 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
           companyId: order.companyId,
           siteId: order.siteId,
           itemId: line.item.id,
-          itemColourId: line.orderLine.itemColourId,
-          // B-W2b-328 (SCM-186): a lot of a variant's line is of that variant (the database's rule).
-          variantCode: kinds.get(line.orderLine.id)?.variantCode ?? null,
+          itemColourId: line.colourId,
+          // B-W2b-328 (SCM-186): a lot of a variant's line is of that variant (the database's rule). owr-ov-fmig (F20): a
+          // substitute is not the line's variant.
+          variantCode: line.substitute ? null : (kinds.get(line.orderLine.id)?.variantCode ?? null),
           code,
           supplierId: order.partyId,
           supplierLotRef: blank(lot.body.supplierLotRef),
@@ -473,7 +536,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
         recordId: lotId,
         companyId: order.companyId,
         siteId: order.siteId,
-        after: { code, receiptId, receiptLineId: lineId, itemId: line.item.id, itemColourId: line.orderLine.itemColourId, supplierLotRef: blank(lot.body.supplierLotRef), dyeBatch: blank(lot.body.dyeBatch), shade, ...lot.start },
+        after: { code, receiptId, receiptLineId: lineId, itemId: line.item.id, itemColourId: line.colourId, supplierLotRef: blank(lot.body.supplierLotRef), dyeBatch: blank(lot.body.dyeBatch), shade, ...lot.start },
         ...(hold ? { reason: hold } : {}),
       })
       if (lot.hides.length === 0) {
@@ -526,7 +589,12 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
     key,
     issuePath: (index) => `body/moves/${index}`,
     periodLockOverride: body.periodLockOverride,
+    // owr-ov-fweb (BLOCKS F39): the quarantine place's block was passed above with the receipt's reason.
+    ...(quarantine?.blocked ? { passedPlaces: [quarantine.id] } : {}),
   })
+  // owr-ov-fmig (BLOCKS F39): the goods are in the quarantine place; it is blocked now (after the move: a blocked place takes no
+  // move), with the certificate's words, until quality checked them and unblocks it. Blocked already: it stays as it is.
+  if (quarantine && !quarantine.blocked) await blockForCertificate(tools, quarantine, [...new Set(notByLot.values())].join(' '), by.createdById)
 
   // 7. Posted: the ledger now holds exactly its lines (the deferred check at commit); the order moves on (the floor's in
   // the system command after this one: its role may not change the order).
@@ -567,6 +635,18 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
     },
     ...(planned.some((line) => blank(line.body.differenceReason)) ? { reason: planned.map((line) => blank(line.body.differenceReason)).filter(Boolean).join(' · ') } : {}),
   })
+  // owr-ov-fmig (BLOCKS F20): the buyer reads on the order what came instead of what it asked (the receipt's override keeps why).
+  const substitutes = planned.filter((line) => line.substitute)
+  if (substitutes.length > 0) {
+    tools.audit({
+      action: 'purchasing.receivedSubstitute',
+      recordType: 'PurchaseOrder',
+      recordId: order.id,
+      companyId: order.companyId,
+      siteId: order.siteId,
+      after: { receiptId, receiptNumber: number, lines: substitutes.map((line) => ({ seq: line.orderLine.seq, purchaseOrderLineId: line.orderLine.id, ordered: { itemId: line.orderLine.itemId, itemColourId: line.orderLine.itemColourId }, came: { itemId: line.item.id, itemColourId: line.colourId }, baseQuantity: line.baseQuantity })) },
+    })
+  }
   tools.emit({
     type: 'inventory.receipt_posted',
     subject: receiptId,
@@ -585,6 +665,44 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
     },
   })
   return { receiptId, number, order, orderStatus: to, notes, moves, held: [] }
+}
+
+/**
+ * owr-ov-fmig (BLOCKS F39): the site's one active quarantine place, to receive goods that wait for quality and are not received
+ * by lot; refused in words when the site has none or several, or when a count blocks it. owr-ov-fweb (the lead): blocked for
+ * another reason (an earlier such receipt) it is answered with `blocked`, the words of the LOCATION_BLOCKED warning.
+ */
+async function quarantineToBlock(tools: CommandTools, siteId: string): Promise<{ id: string; code: string; companyId: string; siteId: string; blocked: string | null }> {
+  const rows = await tools.tx.location.findMany({
+    where: { siteId, kind: 'QUARANTINE', status: 'ACTIVE' },
+    select: { id: true, code: true, companyId: true, siteId: true, blockedAt: true, blockReason: true, blockNote: true, blockedUntil: true },
+    orderBy: { code: 'asc' },
+    take: 2,
+  })
+  if (rows.length !== 1) throw new ConflictError(rows.length === 0 ? 'The site has no quarantine place for goods that wait for quality: ask quality before receiving them.' : 'The site has several quarantine places: ask quality before receiving the goods.')
+  const place = rows[0]!
+  const blockedNow = blockHolds(storedBlock(place), blockToday())
+  if (blockedNow && place.blockReason === 'COUNT') throw new ConflictError(`Quarantine place ${place.code} is blocked by a count: it takes no goods until the count is done. Ask quality before receiving these.`)
+  const blocked = blockedNow ? `Quarantine place ${place.code} is blocked already${place.blockNote ? ` (${place.blockNote})` : ''}: these goods go into it too, and it stays blocked until quality has checked them.` : null
+  return { id: place.id, code: place.code, companyId: place.companyId, siteId: place.siteId, blocked }
+}
+
+/** owr-ov-fmig (BLOCKS F39): the quarantine place blocked (reason OTHER, the certificate's words) in the receipt's command. */
+async function blockForCertificate(tools: CommandTools, place: { readonly id: string; readonly code: string; readonly companyId: string; readonly siteId: string }, words: string, byId: string | null): Promise<void> {
+  const note = words.length > RECEIPT_LIMITS.text ? `${words.slice(0, RECEIPT_LIMITS.text - 1)}…` : words
+  const blockedAt = blockInstant(tools.now)
+  await tools.tx.location.update({ where: { id: place.id }, data: { blockedAt, blockedById: byId, blockReason: 'OTHER', blockNote: note, blockedUntil: null }, select: { id: true } })
+  tools.audit({
+    action: 'inventory.locations.block',
+    recordType: 'Location',
+    recordId: place.id,
+    companyId: place.companyId,
+    siteId: place.siteId,
+    before: { blockedAt: null, blockReason: null, blockNote: null },
+    after: { blockedAt: blockedAt.toISOString(), blockedById: byId, blockReason: 'OTHER', blockNote: note, blockedUntil: null },
+    reason: note,
+  })
+  tools.emit({ type: 'inventory.location_blocked', subject: place.id, companyId: place.companyId, siteId: place.siteId, payload: { locationId: place.id, code: place.code, change: 'BLOCKED', reason: 'OTHER', until: null, countId: null } })
 }
 
 /**
@@ -612,7 +730,16 @@ async function locationFor(tools: CommandTools, siteId: string, locationId: stri
  * Every line of the body against the order's lines and its material's tracking, with the units and base quantities
  * worked out (factory-domain units). All problems at once: a 400 with each path.
  */
-function planLines(body: ReceiptBody, orderLines: readonly OrderLineRow[], items: Map<string, ItemRow>, colours: Map<string, { code: string }>, sourceUnits: ReadonlyMap<string, Uom>, floor: boolean): PlannedLine[] {
+function planLines(
+  body: ReceiptBody,
+  orderLines: readonly OrderLineRow[],
+  items: Map<string, ItemRow>,
+  colours: Map<string, { itemId: string; code: string }>,
+  sourceUnits: ReadonlyMap<string, Uom>,
+  floor: boolean,
+  // owr-ov-fmig: what this person may pass with a reason, the warnings gathered for it, the active materials a line names.
+  extra: { readonly may: ReceiveMay; readonly warnings: CheckResult[]; readonly activeItems: ReadonlySet<string> },
+): PlannedLine[] {
   const problems: Issue[] = []
   const seen = new Set<string>()
   const planned: PlannedLine[] = []
@@ -626,22 +753,52 @@ function planLines(body: ReceiptBody, orderLines: readonly OrderLineRow[], items
       return
     }
     if (orderLine.cancelledAt || orderLine.closedShortAt) {
-      problems.push({ path: `${at}/purchaseOrderLineId`, message: `Order line ${orderLine.seq} was ${orderLine.cancelledAt ? 'cancelled' : 'closed short'}: it receives nothing more. Record extra goods against a new order.` })
-      return
+      // owr-ov-fmig (BLOCKS F16): taken anyway with a reason (inventory.receive.override; the line stays ended), else refused.
+      const words = endedLineWords(orderLine.seq, orderLine.cancelledAt !== null)
+      if (!mayReceiveEndedLine(extra.may)) {
+        problems.push({ path: `${at}/purchaseOrderLineId`, message: words })
+        return
+      }
+      extra.warnings.push({ code: RECEIVE_LINE_ENDED, words, overridable: true })
     }
     if (seen.has(orderLine.id)) {
       problems.push({ path: `${at}/purchaseOrderLineId`, message: `Order line ${orderLine.seq} is on the receipt already: put all its lots on one line.` })
       return
     }
     seen.add(orderLine.id)
-    const item = items.get(orderLine.itemId)!
+    const lineItem = items.get(orderLine.itemId)!
     const colour = orderLine.itemColourId ? colours.get(orderLine.itemColourId) : undefined
-    const label = `Line ${(index + 1) * 10} (${item.code}${colour ? ` ${colour.code}` : ''})`
+    const label = `Line ${(index + 1) * 10} (${lineItem.code}${colour ? ` ${colour.code}` : ''})`
+    // owr-ov-fmig (BLOCKS F20): another article (of the line's base unit) or another colour, received against the line as its
+    // substitute with a reason (inventory.receive.override); another unit, a material not active, a colour of another one never.
+    const wantedItem = line.itemId ?? orderLine.itemId
+    const wantedColour = line.itemColourId !== undefined ? line.itemColourId : wantedItem === orderLine.itemId ? orderLine.itemColourId : null
+    const substitute = wantedItem !== orderLine.itemId || wantedColour !== orderLine.itemColourId
+    let item = lineItem
+    if (substitute) {
+      const other = items.get(wantedItem)
+      const otherColour = wantedColour === null ? null : colours.get(wantedColour)
+      const before = problems.length
+      if (floor) problems.push({ path: `${at}/itemId`, message: "The goods-in tablet receives the order line's article and colour: record another one at the office." })
+      else if (!other || (wantedItem !== orderLine.itemId && !extra.activeItems.has(wantedItem))) problems.push({ path: `${at}/itemId`, message: 'Not an active material.' })
+      else if (other.baseUom !== lineItem.baseUom) problems.push({ path: `${at}/itemId`, message: `${other.code} is counted in ${other.baseUom} and the order line's ${lineItem.code} in ${lineItem.baseUom}: receive it apart, as goods without a purchase order.` })
+      else if (other.isPpeComponent && other.tracking === 'NONE') problems.push({ path: `${at}/itemId`, message: `${other.code} is a PPE part not received by lot: as a substitute it would not wait for its certificate check. Receive it apart, as goods without a purchase order.` })
+      else if (wantedColour !== null && (!otherColour || otherColour.itemId !== wantedItem)) problems.push({ path: `${at}/itemColourId`, message: `Not a colour of ${other.code}.` })
+      if (problems.length > before) return
+      const words = substituteWords(label, { item: other!.code, colour: otherColour?.code ?? null }, { item: lineItem.code, colour: colour?.code ?? null })
+      if (!extra.may.office || !extra.may.override) {
+        problems.push({ path: `${at}/itemId`, message: words })
+        return
+      }
+      extra.warnings.push({ code: wantedItem !== orderLine.itemId ? RECEIVE_OTHER_ARTICLE : RECEIVE_OTHER_COLOUR, words, overridable: true })
+      item = other!
+    }
+    const came = { colourId: wantedColour, substitute }
     // B-W2a-31 (SCM-123): received in the supplier's unit — the line keeps what came in it; the base follows its factor.
     if (line.receivedQuantity !== undefined || line.receivedUom !== undefined || line.receivedFactor !== undefined) {
-      const received = planReceived(line, at, index, orderLine, item, label, sourceUnits.get(orderLine.id) ?? null, floor, lotStartOf)
+      const received = planReceived(line, at, index, orderLine, item, label, substitute ? null : (sourceUnits.get(orderLine.id) ?? null), floor, lotStartOf)
       if ('problems' in received) problems.push(...received.problems)
-      else planned.push(received.line)
+      else planned.push({ ...received.line, ...came })
       return
     }
     const shape = lineShapeProblems(line, item.tracking, item.code)
@@ -688,18 +845,18 @@ function planLines(body: ReceiptBody, orderLines: readonly OrderLineRow[], items
       const uom = hideLineUnit(all.map((hide) => hide.areaUom), item.baseUom)
       const baseQuantity = quantityText(sum(all.map((hide) => hide.baseArea)))
       const quantity = all.every((hide) => hide.areaUom === uom) ? quantityText(sum(all.map((hide) => hide.area))) : baseQuantity
-      planned.push({ index, seq, body: line, orderLine, item, label, uom, quantity, baseQuantity, lots, received: null })
+      planned.push({ index, seq, body: line, orderLine, item, label, uom, quantity, baseQuantity, lots, received: null, ...came })
     } else if (item.tracking === 'LOT') {
       const uom = line.uom ?? orderLine.uom
       const lots = (line.lots ?? []).flatMap((lot, lotIndex): PlannedLot[] => {
         const baseQuantity = base(lot.quantity!, uom, lot.baseQuantity, `${at}/lots/${lotIndex}`)
         return baseQuantity === null ? [] : [{ body: lot, start: startOf(lot), quantity: quantityText(lot.quantity!), baseQuantity, hides: [] }]
       })
-      planned.push({ index, seq, body: line, orderLine, item, label, uom, quantity: quantityText(sum(lots.map((lot) => lot.quantity!))), baseQuantity: quantityText(sum(lots.map((lot) => lot.baseQuantity))), lots, received: null })
+      planned.push({ index, seq, body: line, orderLine, item, label, uom, quantity: quantityText(sum(lots.map((lot) => lot.quantity!))), baseQuantity: quantityText(sum(lots.map((lot) => lot.baseQuantity))), lots, received: null, ...came })
     } else {
       const uom = line.uom ?? orderLine.uom
       const baseQuantity = base(line.quantity!, uom, line.baseQuantity, at)
-      if (baseQuantity !== null) planned.push({ index, seq, body: line, orderLine, item, label, uom, quantity: quantityText(line.quantity!), baseQuantity, lots: [], received: null })
+      if (baseQuantity !== null) planned.push({ index, seq, body: line, orderLine, item, label, uom, quantity: quantityText(line.quantity!), baseQuantity, lots: [], received: null, ...came })
     }
   })
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The receipt\'s lines break the receiving rules.', problems)
@@ -742,7 +899,7 @@ function planReceived(
   sourceUnit: Uom | null,
   floor: boolean,
   lotStartOf: (lot: LotBody, item: ItemRow, orderLine: OrderLineRow) => LotStart,
-): { readonly line: PlannedLine } | { readonly problems: Issue[] } {
+): { readonly line: Omit<PlannedLine, 'colourId' | 'substitute'> } | { readonly problems: Issue[] } {
   const relative = (issues: readonly Issue[]) => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
   const shape = receivedShapeProblems(line, item.tracking)
   if (shape.length > 0) return { problems: relative(shape) }

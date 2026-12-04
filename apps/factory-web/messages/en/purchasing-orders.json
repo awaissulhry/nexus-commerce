@@ -87,12 +87,11 @@
     "noteHint": "Optional; kept with the order, never in a mail.",
     "confirm": "Start revision {revision}",
     "bannerHint": "Sent orders are read-only. Change starts revision {revision}: the supplier sees it after you send it.",
-    "bannerReceived": "Goods came: the order no longer changes. Cancel a line or close it short from the Actions menu on its row.",
+    "bannerReceived": "Goods came: cancel a line or close it short from the Actions menu on its row. Changing the open part (the next revision, from More actions) asks for a reason.",
     "fromTo": "{field}: {before} → {after}",
     "held": {
       "draft": "It is a draft: change it here and send it.",
       "proposed": "The supplier proposed changes: accept, refuse or counter-propose first.",
-      "received": "Goods came: cancel a line or close it short instead.",
       "closed": "The order is closed or cancelled."
     }
   },

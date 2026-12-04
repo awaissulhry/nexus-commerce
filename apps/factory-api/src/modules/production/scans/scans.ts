@@ -9,7 +9,7 @@ import {
   chargedOperationRefusal,
   clockCheck,
   correctionAskRefusal,
-  isOpen,
+  isOpenFor,
   isOwn,
   normaliseDefects,
   notYoursCheck,
@@ -45,8 +45,10 @@ import { believedTime } from '@nexus/factory-domain/production/offstandard/rules
 import { endRunningBlock } from '../offstandard/writes'
 import { startOnFirstWork } from '../work-orders/moves'
 import { stationBlock } from '../../plant/checks'
-import { holdOnScan } from '../../quality/holds/checks'
-import { firstPieceRefusalAt } from '../terminal/first-piece'
+import { basketHoldsOnScan } from '../../quality/holds/checks'
+// owr-s5-c15-fold (BLOCKS.md C12, C13, C19): an act of work on a passed basket declares the pass (the override kit).
+import { declarePasses } from '../baskets/pass-declare'
+import { firstPieceAt } from '../terminal/first-piece'
 import { floorOf, mayScan, officeOf, ScanRefusedError, refuse, systemView } from './access'
 import { insertCorrectionRequest, readCorrectionRequests, type CorrectionRequest } from './corrections-store'
 import { readDefects, writeDefects } from './defects-store'
@@ -383,11 +385,17 @@ async function startsWorkOrder(caller: CommandCaller, workOrder: ScanHeader, sca
 /**
  * W2a B-W2a-26 hook (modules/quality/holds/checks.ts): a scan of a bundle on hold, or of a work order on hold, is refused
  * with the hold's reason before the database's triggers would (MES-008: "floor devices refuse to start it and show the
- * reason"); not final: it passes once quality releases the hold.
+ * reason"); not final: it passes once quality releases the hold. owr-s5-ov-c1 (C15): a REPORT and new work only — an UNDO and an
+ * approved CORRECTION pass a hold (they mend a count), so neither calls it.
  */
-export async function refuseIfHeld(tools: CommandTools, bundleId: string, workOrderId: string): Promise<void> {
-  const held = await holdOnScan(tools.tx, tools.context, { bundleId, workOrderId })
-  if (held) refuse({ code: 'ON_HOLD', message: held.message, fix: held.fix, final: false })
+export async function refuseIfHeld(tools: CommandTools, bundleId: string, workOrderId: string): Promise<{ readonly holdPassed: boolean }> {
+  const holds = await basketHoldsOnScan(tools.tx, tools.context, { bundleId, workOrderId })
+  if (holds.refusal) refuse({ code: 'ON_HOLD', message: holds.refusal.message, fix: holds.refusal.fix, final: false })
+  // owr-s5-c15-fold (C12, C13): every standing hold is passed for this basket (factory-db HoldPass): the act declares the passes (its
+  // audit rows carry `overridden` with the pass's reason; the database's hold rules ask the same codes), and a work order ON_HOLD
+  // whose every hold is passed takes the basket's work (`holdPassed`).
+  await declarePasses(tools, holds.covering)
+  return { holdPassed: holds.workOrderPassed }
 }
 
 // ---- report ----------------------------------------------------------------------------------------------------------------------
@@ -484,7 +492,7 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   const locked = await lockBundleForScan(tx, work.bundle.id, work.scanned)
   if (!locked) throw new NotFoundError('Not a bundle ticket of this site.')
   await lockBundleScans(tx, context.tenantId, locked.bundle.siteId, locked.bundle.id)
-  await refuseIfHeld(tools, locked.bundle.id, locked.bundle.workOrderId)
+  const { holdPassed } = await refuseIfHeld(tools, locked.bundle.id, locked.bundle.workOrderId)
   // W2a B-W2a-35b hook (plant/checks.ts, Owner answer H1): a station whose machines are all do-not-use takes no report; not final: it passes once one of them may be used again (a technician signed it safe).
   const unsafe = await stationBlock(tx, work.stationId)
   if (unsafe) refuse({ code: 'MACHINE_UNSAFE', message: unsafe.message, fix: unsafe.fix, final: false })
@@ -518,7 +526,7 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
   // The second Done (where today's rule would refuse ALREADY_REPORTED): the step's report is older than the hand move that put
   // the basket back here → a FORWARD move to the next step of its route; no second scan, no pay, no cost (both triggers stay).
   const doneAt = named ?? (station ? ((found) => (found.ok ? found.operation.id : null))(operationFor({ operations: basket.route, station: { code: station.code, kind: station.kind }, standing: flow.standing, bundleId: locked.bundle.id, bundle: bundleFacts })) : null)
-  if (isOpen(workOrder.status) && locked.refusal === null && isSecondDone(basket, flow.standing, locked.bundle.id, doneAt)) {
+  if (isOpenFor(workOrder.status, holdPassed) && locked.refusal === null && isSecondDone(basket, flow.standing, locked.bundle.id, doneAt)) {
     // owb-fl-lm16: the office's move names the person it counts for (the floor's, as before, its signed-in worker).
     return secondDone(tools, { by: { workerId: context.deviceId === null ? (onBehalf?.workerId ?? null) : context.actorId, deviceId: context.deviceId }, workOrder, bundleId: locked.bundle.id, bundleCode: locked.bundle.code, basket, from: doneAt!, stationId: work.stationId, clientScanId: work.input.clientScanId, deviceTime: work.deviceTime })
   }
@@ -538,12 +546,14 @@ async function reportInCommand(tools: CommandTools, work: ReportWork): Promise<S
     stationCodes: new Map([...stations.values()].map((row) => [row.id, row.code])),
     timeZone: work.timeZone,
     guarded: true,
+    holdPassed, // owr-s5-c15-fold (C13)
   })
   if (!decision.ok) return refuse(decision.refusal)
   // B-W2b-99 hooks (terminal/first-piece.ts; QHS-039, MES-127): a run waiting for its first piece takes no other bundle's
-  // report; a defect is charged to an operation of this work order only.
-  const firstPiece = await firstPieceRefusalAt(tx, { workOrderId: workOrder.id, bundleId: locked.bundle.id, workOrderOperationId: decision.operation.id })
-  if (firstPiece) refuse(firstPiece)
+  // report; a defect is charged to an operation of this work order only. owr-s5-c15-fold (C19): a passed run declares its passes.
+  const firstPiece = await firstPieceAt(tx, { workOrderId: workOrder.id, bundleId: locked.bundle.id, workOrderOperationId: decision.operation.id })
+  if (firstPiece.refusal) refuse(firstPiece.refusal)
+  await declarePasses(tools, firstPiece.covering)
   const charged = chargedOperationRefusal(work.lines, operations.map((operation) => operation.id))
   if (charged) refuse(charged)
   // B-W2b-46 hook (production/guards): the site's checks hold the report (or a team leader's override lifts them); the lots at the operation.
@@ -671,7 +681,9 @@ async function undo(caller: CommandCaller, session: Session, input: UndoInput): 
           const locked = await lockBundleForScan(tx, target.bundleId)
           if (!locked) throw new NotFoundError('Scan not found.')
           await lockBundleScans(tx, context.tenantId, target.siteId, target.bundleId)
-          await refuseIfHeld(tools, target.bundleId, target.workOrderId)
+          // owr-s5-ov-c1 (BLOCKS.md C15, BUG): an UNDO passes a hold (a quality hold, the work order ON_HOLD), as a PAUSE, a HAND_BACK and
+          // the first piece's hold do — a hold stops new work, never the mending of a count (undoRefusal: isMendable; the database's
+          // …_production_floor_overrides_guards). Before, refuseIfHeld refused it here.
           const current = (await readHeader(tx, target.workOrderId))!
           const operations = await readOperations(tx, current.id)
           const scans = await readBundleScans(tx, target.bundleId)

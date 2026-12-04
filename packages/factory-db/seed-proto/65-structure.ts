@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { EmployeeContract, EmployeeKind, NoticeAckChannel, PrivacyNoticeKind, TeamPictureKind, WorkerStatus } from '../src/generated/prisma/enums'
 import type { FactoryClient } from '../src/client'
 import type { ProtoContext } from './_proto'
+import { floorRoleIds, letSignInOnTheFloor, type FloorRole } from './10-people'
 
 /**
  * 65-structure (the data pack's ROUND 2, lane S1; design/data-like-prototype-2026-12-02 GAPS-1 rows 3 and 8) — the prototype's factory
@@ -22,6 +23,9 @@ import type { ProtoContext } from './_proto'
  *              Lena (P teams.js:18, org.js:36); the pictures of P (needle → the app's shirt on pink, scissors on orange, layers on
  *              cyan: the app's 12 icons and 10 tones, factory-domain people/teams/picture.ts, in P's order)
  *   PL3        "Molded parts" → Team Tariq (P rules.js:24)
+ *
+ *   ROUND 3  the floor people sign in on the floor (10-people's letSignInOnTheFloor): Tariq a team leader (P org.js: he leads Team
+ *            Tariq), Chen a floor inspector (P "Quality checker"), Wade, Willa and Wes operators; each a made-up PIN (FLOOR_SIGN_IN below)
  *
  * The lead's B (2026-12-03): Olivia (P's Otto) and Sam (ot.owner, ot.sales) get NO record here, so the company and Sales have no
  * leader yet and those two are not in the structure. Rule 2: a row is written only when its id is missing; the three moves (Team
@@ -63,6 +67,14 @@ const FLOOR: readonly Record_[] = [
   { first: 'wes', last: 'Worker', department: 'Cutting', job: 'Worker', since: '2023-10-02' },
   { first: 'chen', last: 'Checker', department: 'Quality check', job: 'Quality checker', since: '2022-06-06' },
 ]
+/** ROUND 3: the floor role of each (P org.js:21-25) and a MADE-UP PIN, local stacks only (as 10-people's FLOOR_SIGN_IN; in the ACCOUNTS.md files). */
+export const FLOOR_SIGN_IN: Readonly<Record<string, { readonly role: FloorRole; readonly pin: string }>> = {
+  tariq: { role: 'team_leader', pin: '477828' },
+  wade: { role: 'operator', pin: '101136' },
+  willa: { role: 'operator', pin: '728977' },
+  wes: { role: 'operator', pin: '813415' },
+  chen: { role: 'floor_inspector', pin: '017418' },
+}
 
 type Unit = {
   readonly key: string
@@ -158,6 +170,12 @@ export async function run(ctx: ProtoContext): Promise<void> {
       await ctx.put(client, 'WorkerNoticeAck', `ack:floor:${person.first}:${floor.version}`, (id) =>
         client.workerNoticeAck.create({ data: { id, siteId: ctx.siteA1, workerId: worker.id, noticeId: floor.id, noticeVersion: floor.version, locale: floor.locale, noticeSha256: floor.sha256, channel: NoticeAckChannel.PAPER, serverTime: joined, createdById: ownerId }, select: ID }),
       )
+    }
+    // --- ROUND 3: each floor person's floor role and made-up PIN (10-people's letSignInOnTheFloor) -----------------------------
+    const floorRoles = await floorRoleIds(client, '65-structure')
+    for (const person of FLOOR) {
+      const signIn = FLOOR_SIGN_IN[person.first]!
+      await letSignInOnTheFloor(ctx, client, { first: person.first, role: signIn.role, pin: signIn.pin, roles: floorRoles, at: joined, by: ownerId })
     }
 
     // --- the units and Team Tariq, parents first; then their people, the leader first (one open team per person) ------------

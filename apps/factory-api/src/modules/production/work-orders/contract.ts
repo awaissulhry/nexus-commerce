@@ -433,6 +433,9 @@ export const releaseContract = defineContract({
 
 export const moveContract = defineContract({ params: workOrderParams, body: input({ version }), response: { 200: oneWorkOrder } })
 
+/** owr-ov-b2 (BLOCKS B32; the override kit): Complete — with pieces not finished, "Complete short" sends the reason (`override`). */
+export const completeContract = defineContract({ params: workOrderParams, body: input({ version, override: overrideField().optional() }), response: { 200: oneWorkOrder } })
+
 export const cancelContract = defineContract({ params: workOrderParams, body: input({ version, reason: z.string().trim().min(1).max(500) }), response: { 200: oneWorkOrder } })
 
 // B-OP-024 (order page plan N1; review R-16): what a cancel would meet — the pieces cut (a cancel with any is refused), the stock
