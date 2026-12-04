@@ -1,5 +1,5 @@
--- Written by hand (Prisma does not model functions). No table, no column, no policy changes. PLACEHOLDER timestamp (owr-ov-bmig waits
--- for the migration token: S4 → S5 → D → this lane); it is renumbered when it lands, its text kept.
+-- Written by hand (Prisma does not model functions). No table, no column, no policy changes. Numbered after 202612032041 (owr-ov-d),
+-- when this lane took the migration token; the policy migration after it is the generator's output again.
 --
 -- owr-ov-bmig — flow B's stops that the database also holds become warnings passed with a reason (design/finish-audit-2026-12-03
 -- BLOCKS B4, B10, B12) and one bug (B41), on the override kit (202612031600_platform_overrides_guards): a business check asks
@@ -19,7 +19,7 @@
 --
 -- Every wall, money rule and integrity rule stays: the cut floor, one cell of 1 for a unit, the label of the revision, a RELEASED
 -- revision, the batch number, the frozen specification after release. B38 is flow F's F26 (LATE_ISSUE, 202612032000); B55 (reopen
--- with no close record) touches the cost close and waits for the lead.
+-- with no close record) stays hard: money (the cost close and its VARIANCE and CLOSE entries; the lead's decision).
 
 -- ---- factory_work_order_guard ----------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION "factory_work_order_guard"() RETURNS trigger LANGUAGE plpgsql AS $$

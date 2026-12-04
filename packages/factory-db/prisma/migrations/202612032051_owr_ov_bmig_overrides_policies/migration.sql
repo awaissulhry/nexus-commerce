@@ -1994,6 +1994,17 @@ CREATE POLICY "factory_floor_runtime_select" ON "public"."HideMeasure" AS PERMIS
 CREATE POLICY "factory_floor_runtime_insert" ON "public"."HideMeasure" AS PERMISSIVE FOR INSERT TO "factory_floor_runtime" WITH CHECK ("siteId" = NULLIF(current_setting('factory.site_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_select" ON "public"."HideMeasure" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_insert" ON "public"."HideMeasure" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."HoldPass"
+ALTER TABLE "public"."HoldPass" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."HoldPass" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'HoldPass' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'HoldPass'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."HoldPass" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT ON TABLE "public"."HoldPass" TO "factory_floor_runtime";
+GRANT SELECT, INSERT ON TABLE "public"."HoldPass" TO "factory_runtime";
+CREATE POLICY "factory_floor_runtime_select" ON "public"."HoldPass" AS PERMISSIVE FOR SELECT TO "factory_floor_runtime" USING ("siteId" = NULLIF(current_setting('factory.site_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_floor_runtime_insert" ON "public"."HoldPass" AS PERMISSIVE FOR INSERT TO "factory_floor_runtime" WITH CHECK ("siteId" = NULLIF(current_setting('factory.site_id', true), '')::uuid AND "tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_select" ON "public"."HoldPass" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."HoldPass" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."IdempotencyReceipt"
 ALTER TABLE "public"."IdempotencyReceipt" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."IdempotencyReceipt" FORCE ROW LEVEL SECURITY;
