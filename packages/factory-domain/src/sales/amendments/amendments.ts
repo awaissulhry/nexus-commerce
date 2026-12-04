@@ -29,7 +29,8 @@ import type { LinePick } from '../configurator/rules'
  *             office's tick, else when the total goes up; SalesOrder.reapprovalNeededAt; the re-acceptance link, SAL-190)
  */
 
-export const AMEND_STATUSES: readonly SalesOrderStatus[] = LINE_CHANGE_STATUSES
+/** owr-ov-a39a48 (BLOCKS A39, a bug): also an order waiting for a yes — nothing of it was made or shipped (…_owr_ov_a39a48_guards). */
+export const AMEND_STATUSES: readonly SalesOrderStatus[] = Object.freeze(['PENDING_APPROVAL', ...LINE_CHANGE_STATUSES])
 
 /** The order's header as an amendment freezes it. */
 export interface SnapshotHeader {

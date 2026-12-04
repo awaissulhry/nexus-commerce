@@ -10,7 +10,10 @@ import { defineHandler, type EventHandler } from '../../../platform/outbox/dispa
  *                             were copied from (their frozen surcharges; the waterfall was copied with the price, B-W2b-330)
  *   carryOptionsToOrder       orders/make.ts: the order's lines take their quote lines' options (the surcharges as
  *                             accepted) while the order is CONFIRMED (the database takes options from CONFIRMED on); an
- *                             order that waits for a yes takes them when the yes confirms it (`orderOptionsHandler`)
+ *                             order that waits for a yes takes them when the yes confirms it (`orderOptionsHandler`).
+ *                             owr-ov-a39a48 (BLOCKS A39): a waiting order's options change too, so it takes them at its
+ *                             making (ORDER_OPTION_STATES) — the office reads and changes them while it waits; the yes then
+ *                             finds them there. Its COPIED event fires then, as it did at the yes
  *   optionValueIdsOf          production/work-orders: each cell made from an order line names the values chosen on it
  *                             (WorkOrderSize.optionValueIds), so the release copies a routing step only for some options
  *                             when a cell has one of them (B-W2b-225's stepIsFor)
@@ -65,13 +68,15 @@ const OPEN = new Set<string>(ORDER_OPTION_STATES)
 
 /** orders/make.ts, after the order's lines: their quote lines' options, when the order is CONFIRMED (else after its yes). */
 export async function carryOptionsToOrder(tools: CommandTools, orderId: string): Promise<void> {
-  const order = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, companyId: true, status: true } })
+  const order = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, companyId: true, status: true, /* owr-ov-a39a48 */ number: true, partyId: true } })
   const plan = await optionsToCarry(tools.tx, order.id)
   if (plan.rows.length === 0 && plan.lines.length === 0) return
   const quoteHasOptions = plan.lines.length > 0 && (await tools.tx.quoteLineOption.count({ where: { lineId: { in: plan.lines.map((line) => line.quoteLineId!) } } })) > 0
   if (!quoteHasOptions) return
   const lineIds = OPEN.has(order.status) ? await writeOrderOptions(tools, plan) : []
   tools.audit({ action: 'orders.carryOptions', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { lines: lineIds.length, ...(OPEN.has(order.status) ? {} : { waits: order.status }) } })
+  // owr-ov-a39a48 (BLOCKS A39): an order that waits for a yes takes its options now — told as the copy at its yes was (COPIED).
+  if (order.status === 'PENDING_APPROVAL' && lineIds.length > 0) tools.emit({ type: 'sales_order.options_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, lineIds, change: 'COPIED', partyId: order.partyId } })
 }
 
 /** Whether a CONFIRMED order made from a quote still has its quote lines' options to take (read only, before a command). */

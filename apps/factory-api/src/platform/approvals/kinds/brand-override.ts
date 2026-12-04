@@ -1,5 +1,5 @@
 import { APPROVAL_KINDS, isAnswered, KIND_RULES, type ApprovalKind, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
-import { mayDecideForParty, OWN_WORD_KINDS } from '@nexus/factory-domain/approvals-out/rules'
+import { mayDecideForParty, mayReverse } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: mayReverse (OWN_WORD_KINDS no longer read here)
 import { parsePreview, type ApprovalField } from '@nexus/factory-domain/approvals/rules'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { OVERRIDE_TASK_KIND, overrideGrantProblem, overrideOrderOf } from '@nexus/factory-domain/production-brand/override'
@@ -31,8 +31,10 @@ import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from '.
  *              it is about, the customer's code — no money, no person
  *   snapshot   the request as it stands: its status, version, answer time and any decision for the customer or reversal — the
  *              customer answering meanwhile, a withdrawal or a reversal makes the task STALE
- *   held       never a concession, a revised order, a signature or a proof (the customer's own word); an open request may be
- *              decided for the customer, an answered one put back once; a withdrawn or expired one neither
+ *   held       never a concession or a signature (the customer's own word), and no own-word answer put back; an open request
+ *              may be decided for the customer (owr-ov-a39a48, BLOCKS A48: a revised order or a proof too — its OWN_WORD override
+ *              rides on the task's preview and is passed again in the yes's command), an answered one put back once; a
+ *              withdrawn or expired one neither
  *   the wall   every task is about ONE customer's request: the subject names its party (`partyId`), the history and the task
  *              list read it walled (platform/approvals store customerWall, history/registry); the words name the customer by
  *              its code to our own office only
@@ -56,8 +58,11 @@ const REQUEST_SELECT = {
 
 /** Why the request takes no override now, in words (null: it may be decided for the customer, or its answer put back). */
 function heldOf(request: { readonly kind: ApprovalKind; readonly status: ApprovalStatus; readonly reversedAt: Date | null }): string | null {
-  if (!mayDecideForParty(request.kind)) return `A ${KIND_RULES[request.kind].name.en.toLowerCase()} is the customer's own word: nobody decides it for them or puts their answer back.`
+  const name = KIND_RULES[request.kind].name.en.toLowerCase()
+  if (!mayDecideForParty(request.kind)) return `A ${name} is the customer's own word: nobody decides it for them or puts their answer back.`
   if (request.status === 'OPEN') return null
+  // owr-ov-a39a48 (BLOCKS A48): a revised order's or a proof's answer is recorded past OWN_WORD, but never put back.
+  if (isAnswered(request.status) && !mayReverse(request.kind)) return `A ${name} is the customer's own word: nobody puts their answer back.`
   if (isAnswered(request.status)) return request.reversedAt === null ? null : 'This answer was put back already.'
   return `This request is ${request.status.toLowerCase()}: there is nothing to decide for the customer.`
 }
@@ -95,7 +100,8 @@ async function readSubject(client: Reader, requestId: string): Promise<ApprovalS
   }
 }
 
-const DECIDABLE_KINDS = APPROVAL_KINDS.filter((kind) => !(OWN_WORD_KINDS as readonly string[]).includes(kind))
+// owr-ov-a39a48 (BLOCKS A48): a revised order and a design proof are decided for the customer too (past OWN_WORD, with a reason).
+const DECIDABLE_KINDS = APPROVAL_KINDS.filter(mayDecideForParty)
 
 const NO_ACT_WORDS = 'This request names nothing to do for the customer: ask again from the approval request.'
 

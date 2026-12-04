@@ -12,6 +12,7 @@
   "held": {
     "noRight": "Needs the right to override for customers (a production manager’s or an admin’s).",
     "ownWord": "A {kind} is the customer’s own word: nobody decides it for them or reverses their answer.",
+    "ownWordReverse": "A {kind} is the customer’s own word: nobody reverses their answer.",
     "pending": "A second person is asked already: see it in Home › Approvals.",
     "answered": "Answered already: reverse the answer instead.",
     "notOpen": "Withdrawn or expired: there is nothing to decide. Ask them again first.",
@@ -82,6 +83,9 @@
       "typedName": "Type your full name to sign.",
       "typedNameLong": "At most {max} characters."
     }
+  },
+  "anyway": {
+    "ownWord": "A {kind} is the customer’s own word: record only the answer {customer} gave you (by mail, on a PDF), and say why."
   },
   "decision": {
     "APPROVED": "Approved",

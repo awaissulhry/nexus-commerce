@@ -459,6 +459,9 @@ describe('the band’s daily verbs, held with this app’s words', () => {
     expect(amendHeld(order('CONFIRMED'), canOf('finance'))?.key).toBe('held.noManage')
     expect(amendHeld(order('PARTLY_SHIPPED'), canOf('sales'))?.key).toBe('held.amendShipped')
     expect(amendHeld(order('CANCELLED'), canOf('sales'))?.key).toBe('held.final')
+    // owr-ov-a39a48 (BLOCKS A39, a bug): an order waiting for a yes is amended too (lower a quantity to fit the credit).
+    expect(amendHeld(order('PENDING_APPROVAL'), canOf('sales'))).toBeNull()
+    expect(amendHeld(order('PENDING_APPROVAL'), canOf('finance'))?.key).toBe('held.noManage')
   })
   it('Close remaining lines: what is left of open lines; never the only open line of an order that shipped nothing', () => {
     const partly = order('PARTLY_SHIPPED')
