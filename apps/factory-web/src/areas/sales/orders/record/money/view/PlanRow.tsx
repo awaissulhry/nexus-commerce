@@ -23,6 +23,8 @@ import { isHandAct, type PlanAct, type PlanRow } from '../plan'
 import type { Say } from './say'
 import { useFlowWords } from '../../flow-words' // owr-s2-37a step 4: "Record a payment…"
 import type { Tone } from '../../../model' // owr-s2-37a step 4: the row's state mark
+import type { WordsDue, WordsRow } from '../pay-rows' // owr-b-77 (F17 W14): a row in P's words, without the price grain
+import type { Locale } from '../../../../../../lib/i18n/locales' // owr-b-77 (F17 W14)
 
 const financePayHref = (prefix: string, invoiceId: string) => `${prefix}/finance/payments?new=1&invoice=${encodeURIComponent(invoiceId)}`
 
@@ -34,7 +36,7 @@ const financePayHref = (prefix: string, invoiceId: string) => `${prefix}/finance
  * and its payments. The row's id is its anchor (`about-DepositRequest-<id>`, else `about-Step-<id>`: the dock's "Show on the page").
  * Acts hidden without their right (plan.ts), held with words only by state; Discuss (an office note) needs threads.post.
  */
-export function PlanRowView({ row, order, model, actions, say, final }: { row: PlanRow; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; say: Say; final: boolean }) {
+export function PlanRowView({ row, order, model, actions, say, final, plain = null }: { row: PlanRow; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; say: Say; final: boolean; /** owr-b-77 (F17 W14): P's words for a reader without the price grain; null: the plan's own. */ plain?: WordsRow | null }) {
   const t = useT('orders')
   const f = useT('record-frame')
   const w = useFlowWords() // owr-s2-37a step 4
@@ -81,7 +83,11 @@ export function PlanRowView({ row, order, model, actions, say, final }: { row: P
   // other acts, kept: D12). The row with "Record a payment…" is the reader's turn (`.mine`). A request still unfolds to its steps and payments.
   if (design) {
     const mine = !final && act?.id === 'record'
-    const due = [say(row.due), row.dueSub ? say(row.dueSub) : null, row.left !== null && row.left > 0 ? t('deposit.left', { amount: money(row.left, order.currency, locale) }) : null].filter((part): part is string => !!part)
+    // owr-b-77 (F17 W14; P rec.js:664 dueWord): P's due line, alone, where it is known for this reader; else the plan's own words.
+    const due = plain?.due ? [dueWordsOf(plain.due, w, locale)] : [say(row.due), row.dueSub ? say(row.dueSub) : null, row.left !== null && row.left > 0 ? t('deposit.left', { amount: money(row.left, order.currency, locale) }) : null].filter((part): part is string => !!part)
+    // owr-b-77 (F17 W14; P rec.js:622): the rest step's name ("Rest on the invoice · 70 %"), its share as the plan says it.
+    const share = row.title.words?.share ?? null
+    const named = plain?.rest ? (share ? t('moneyTab.plan.title', { kind: w(`owr.money.rest.${plain.rest}`), share: say(share) }) : w(`owr.money.rest.${plain.rest}`)) : title
     // owr-s2-39a step 5 (look round 7 S2-15; P/rec.js:664 stepRow): no unfold and no row ⋯ — the design's ghost sliders button "Change the
     // payment step: <label>" (rec.js:664 `ibtn('modal', 'ostep|…', 'sliders', …)`) on a step not paid; every other act and door of the row
     // (its request's payments, its invoice) lives in the Money tab's ONE More (MoneyMore.tsx, D12) and under "Payments received".
@@ -94,7 +100,7 @@ export function PlanRowView({ row, order, model, actions, say, final }: { row: P
           <PayMark tone={row.pill.tone} />
           <span className="fw-om-payrow-w">
             <span className="fw-om-payrow-t">
-              <b>{title}</b>
+              <b>{named}</b>
               {row.amount !== null ? (
                 <>
                   {' · '}
@@ -347,6 +353,13 @@ export function PaymentsReceived({ rows, model, actions }: { rows: readonly Plan
       })}
     </div>
   )
+}
+
+/** owr-b-77 (F17 W14; P rec.js:664 dueWord): a row's due line in P's words (`owr.money.due.*`, order-record-flow). */
+export function dueWordsOf(due: WordsDue, w: Translate, locale: Locale): string {
+  if (due.key === 'beforeShipAbout') return w('owr.money.due.beforeShipAbout', { date: formatDate(dayInstant(due.day), { locale }) })
+  if (due.key === 'terms' || due.key === 'termsNow') return w(`owr.money.due.${due.key}`, { terms: due.terms })
+  return w(`owr.money.due.${due.key}`)
 }
 
 /** owr-s2-37a step 4 (prototype rec.js:618 PAY_STATE icons): the row's state mark — paid ✓, open / part paid ⧗, not due yet a clock. */

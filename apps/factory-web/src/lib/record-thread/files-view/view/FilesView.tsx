@@ -1064,7 +1064,8 @@ function OrderCard({ file, orderId, customer, older, chosen, onChoose, actions, 
                   {fileWords(`audience.${mark}`)}
                 </Tag>
               ))}
-            {file.bodyData && <Tag tone="warning">{fileWords('sheet.recorded')}</Tag>}
+            {/* owr-b-77 (F17 W5; P dl.js fileRow: the name always shows): the short words on the card, the whole sentence on hover. */}
+            {file.bodyData && <Tag tone="warning" title={fileWords('sheet.recorded')}>{fileWords('sheet.recordedShort')}</Tag>}
             {/* F-OF-101 (B-OF-001, B-OF-003): a fiscal copy and how long it is kept, a legal hold, a paper kept by law — said, never acted on here. */}
             {!customer && file.fiscal && <Tag tone="neutral">{fileWords('kind.FISCAL_ARCHIVE')}</Tag>}
             {!customer && file.kept?.retainUntil && <Tag tone="neutral">{t('keep.until', { date: dayWords(file.kept.retainUntil, locale) })}</Tag>}
@@ -1080,7 +1081,7 @@ function OrderCard({ file, orderId, customer, older, chosen, onChoose, actions, 
             {/* F-OF-201: a file that came for an ask, still to check (the card is ringed). */}
             {!customer && toCheck && <Tag tone="success">{words.askT('file.forAsk')}</Tag>}
             {file.alsoOn.map((other) => (
-              <Tag key={`${other.type}:${other.id}`} tone="neutral">
+              <Tag key={`${other.type}:${other.id}`} tone="neutral" truncate title={t('order.alsoOn', { record: other.label })}>
                 {t('order.alsoOn', { record: other.label })}
               </Tag>
             ))}
