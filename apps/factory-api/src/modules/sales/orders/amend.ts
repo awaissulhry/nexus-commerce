@@ -408,8 +408,9 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     const line = byId.get(input.id)!
     // owr-ov-a5 (BLOCKS A40; the override kit): another colour or product for a kept line, in place, before print — priced as a new
     // line of it (its agreed price at the step of the order's pieces, or the price typed) with its sizes checked against the new
-    // style and colourway; passed with a reason (LINE_OTHER_COLOURWAY / LINE_OTHER_PRODUCT). Once work orders make the line, or a
-    // product change while the line has options of its product, it stays a stop.
+    // style and colourway; passed with a reason (LINE_OTHER_COLOURWAY / LINE_OTHER_PRODUCT). It stays a stop once work orders make
+    // the line, for a product change while the line has options of its product, while material is reserved for the line, and while a
+    // route is picked on it and the product or revision changes.
     const restyle = restyles.get(line.id)
     if (restyle) {
       const another = restyle.product ? 'product' : 'colour'
@@ -419,6 +420,12 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       }
       if (restyle.product && (await db.salesOrderLineOption.count({ where: { lineId: line.id } })) > 0) {
         issues.push({ path: `${at}/styleId`, message: `Line ${line.seq} has options of its product: change its options first, or remove it and add a new line.` })
+        continue
+      }
+      // owr-ov-a5 (BLOCKS A40; the lead's decision 12-04): material still held for the line (an ACTIVE reservation, before its work
+      // order) is released first — one clear step, no hidden stock move. Released or issued reservations do not stop it.
+      if ((await db.reservation.count({ where: { salesOrderLineId: line.id, status: 'ACTIVE' } })) > 0) {
+        issues.push({ path: `${at}/colourwayId`, message: `Line ${line.seq} has material reserved for it: release it first, or remove it and add a new line.` })
         continue
       }
       const sizesIn = input.sizes ?? line.sizes.map((size) => ({ size: size.size, quantity: size.quantity }))
@@ -432,6 +439,13 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       )
       if (isIssueList(draft)) {
         issues.push(...draft)
+        continue
+      }
+      // owr-ov-a5 (BLOCKS A40; the lead's decision 12-04; data integrity): a route picked on the line is a route of its own product and
+      // revision, and its guard checks only the route's own row — so when the product or the revision changes, none is picked first.
+      // "Only this order" steps alone (no route picked) do not stop it.
+      if ((draft.styleId !== line.styleId || draft.styleRevisionId !== line.styleRevisionId) && (await db.salesOrderLineRoute.count({ where: { salesOrderLineId: line.id, styleRouteId: { not: null } } })) > 0) {
+        issues.push({ path: `${at}/styleId`, message: `Line ${line.seq} has a route picked for its product: pick none first, or remove it and add a new line.` })
         continue
       }
       drafts.push({ ...draft, id: line.id, seq: line.seq, changed: true })

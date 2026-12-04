@@ -913,14 +913,75 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     expect(warned.issues).toEqual([{ path: 'override/LINE_OTHER_COLOURWAY', message: expect.stringMatching(/changes colour in place/) }])
     expect((await refused('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: record.version, ...change, override: { reason: 'Made-up: red.', codes: ['FROZEN'] } }, 409)).issues.map((issue: Json) => issue.path)).toEqual(['override/LINE_OTHER_COLOURWAY'])
     const reason = 'Made-up: the customer wants red; nothing is printed yet.'
+    // The lead's decision (12-04): a colour change on the same revision, with no route picked and nothing reserved, passes.
+    const revision = (await one<{ styleRevisionId: string | null }>(`SELECT "styleRevisionId" FROM "SalesOrderLine" WHERE id = $1`, [line.id])).styleRevisionId
     await ok('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: record.version, ...change, override: { reason, codes: ['LINE_OTHER_COLOURWAY'] } }, 201)
-    expect((await admin(`SELECT "styleId", "colourwayId", quantity FROM "SalesOrderLine" WHERE id = $1`, [line.id]))[0]).toEqual({ styleId: JKT01, colourwayId: JKT01_RED, quantity: 1 })
+    expect((await admin(`SELECT "styleId", "colourwayId", "styleRevisionId", quantity FROM "SalesOrderLine" WHERE id = $1`, [line.id]))[0]).toEqual({ styleId: JKT01, colourwayId: JKT01_RED, styleRevisionId: revision, quantity: 1 })
     // A work order makes it now: another colour in place is a stop (remove it and add a new line), with or without a reason.
     await ok('owner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: line.id }] }, 201)
     const after = await recordOf(order.id)
     const stop = await call('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: after.version, reason: 'Made-up: black again.', lines: [{ id: line.id, colourwayId: JKT01_BLK, sizes: grid([['50', 1]]) }], override: { reason, codes: ['LINE_OTHER_COLOURWAY'] } })
     expect(stop.status).not.toBe(201)
     expect(JSON.stringify(stop.body)).toMatch(/Work orders already make line/)
+  })
+
+  it("owr-ov-a5 (BLOCKS A40; the lead's decision 12-04): material reserved for the line, or a route picked on it when the product changes, is one clear step first", async () => {
+    const order = (await ok('sales', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-OV5-A40B', lines: [MANUAL.lines[0]] }, 201)).order
+    const lineId = (await recordOf(order.id)).lines[0].id as string
+    const row = await one<{ companyId: string; partyId: string; styleRevisionId: string | null }>(`SELECT o."companyId", o."partyId", l."styleRevisionId" FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l.id = $1`, [lineId])
+    const amend = async (lines: Json[], codes?: string[]) =>
+      call('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: (await recordOf(order.id)).version, reason: 'Made-up: the customer asked.', lines, ...(codes ? { override: { reason: 'Made-up: the customer asked, nothing printed.', codes } } : {}) })
+    const colour = [{ id: lineId, colourwayId: JKT01_RED, sizes: grid([['54', 1]]) }]
+    const product = [{ id: lineId, styleId: JKT02, colourwayId: JKT02_RED, sizes: grid([['52', 1]]) }]
+    const stored = async () => one(`SELECT "styleId", "colourwayId" FROM "SalesOrderLine" WHERE id = $1`, [lineId])
+
+    // 1. Material held for the line (an ACTIVE reservation, before its work order): released first, with a reason or without.
+    const site = await one<{ id: string }>(`SELECT id FROM "Site" WHERE "tenantId" = $1 AND "companyId" = $2 ORDER BY id LIMIT 1`, [T, row.companyId])
+    const item = await one<{ id: string }>(`SELECT id FROM "Item" WHERE "tenantId" = $1 ORDER BY id LIMIT 1`, [T])
+    const reservationId = newId()
+    // Test data written past the reservation guard (the planner's reserve is another module's).
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      INSERT INTO "Reservation" (id, "tenantId", "companyId", "siteId", kind, "itemId", quantity, "salesOrderLineId", "partyId", status, "createdAt", "updatedAt")
+        VALUES ('${reservationId}', '${T}', '${row.companyId}', '${site.id}', 'QUANTITY', '${item.id}', 1, '${lineId}', '${row.partyId}', 'ACTIVE', now(), now());
+    END $$`)
+    const held = await amend(colour, ['LINE_OTHER_COLOURWAY'])
+    expect(held.status).not.toBe(201)
+    expect(JSON.stringify(held.body)).toMatch(/Line \d+ has material reserved for it: release it first, or remove it and add a new line\./)
+    expect(await stored()).toEqual({ styleId: JKT01, colourwayId: JKT01_BLK })
+    // Released, it stops nothing any more.
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      UPDATE "Reservation" SET status = 'RELEASED', "releasedAt" = now(), "releaseReason" = 'Made-up: not needed.' WHERE id = '${reservationId}';
+    END $$`)
+
+    // 2. A route picked on the line (a MODEL route of its product and revision), test data written past the route guards.
+    const revisionId = row.styleRevisionId ?? (await one<{ id: string }>(`SELECT id FROM "StyleRevision" WHERE "styleId" = $1 AND status = 'RELEASED' LIMIT 1`, [JKT01])).id
+    const routeId = newId()
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      INSERT INTO "StyleRoute" (id, "tenantId", "styleId", "revisionId", "companyId", name, kind, "partyId", seq, version, "createdAt", "updatedAt")
+        VALUES ('${routeId}', '${T}', '${JKT01}', '${revisionId}', NULL, 'Made-up model route', 'MODEL', NULL, 1, 1, now(), now());
+      INSERT INTO "SalesOrderLineRoute" (id, "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", "styleRouteId", "pickedAt", version, "createdAt", "updatedAt")
+        VALUES ('${newId()}', '${T}', '${row.companyId}', '${row.partyId}', '${order.id}', '${lineId}', '${routeId}', now(), 1, now(), now());
+    END $$`)
+    // Another product: the route would be another product's — a stop (pick none first), with a reason or without; nothing written.
+    const routed = await amend(product, ['LINE_OTHER_PRODUCT'])
+    expect(routed.status).not.toBe(201)
+    expect(JSON.stringify(routed.body)).toMatch(/Line \d+ has a route picked for its product: pick none first, or remove it and add a new line\./)
+    expect(await stored()).toEqual({ styleId: JKT01, colourwayId: JKT01_BLK })
+    // Another colour on the same product and revision: the picked route still fits — the kit's warning, then done with a reason.
+    expect((await amend(colour)).body.error.issues).toEqual([{ path: 'override/LINE_OTHER_COLOURWAY', message: expect.stringMatching(/changes colour in place/) }])
+    expect((await amend(colour, ['LINE_OTHER_COLOURWAY'])).status).toBe(201)
+    expect(await stored()).toEqual({ styleId: JKT01, colourwayId: JKT01_RED })
+    // None picked any more ("Only this order" alone would not stop it): the product changes in place with a reason.
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      UPDATE "SalesOrderLineRoute" SET "styleRouteId" = NULL, "pickedAt" = NULL, "pickedById" = NULL WHERE "salesOrderLineId" = '${lineId}';
+    END $$`)
+    expect((await amend(product)).body.error.issues).toEqual([{ path: 'override/LINE_OTHER_PRODUCT', message: expect.stringMatching(/changes product in place/) }])
+    expect((await amend(product, ['LINE_OTHER_PRODUCT'])).status).toBe(201)
+    expect(await stored()).toEqual({ styleId: JKT02, colourwayId: JKT02_RED })
   })
 
   it('owr-ov-a5 (BLOCKS A44): its draft work orders cancelled with it in one step, with a reason; anything else that stops it stays a refusal', async () => {
@@ -941,5 +1002,34 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     expect(wo).toEqual({ status: 'CANCELLED', cancelReason: expect.stringContaining(reason) })
     const [audit] = await admin(`SELECT after, reason FROM "AuditLog" WHERE action = 'orders.cancel' AND "recordType" = 'SalesOrder' AND "recordId" = $1`, [order.id])
     expect(audit!.after).toMatchObject({ overridden: { codes: ['CANCEL_DRAFT_WORK_ORDERS'], reason } })
+  })
+
+  it("owr-ov-a5 (BLOCKS A44; the lead's decision 12-04): a draft that also makes another order's lines stops the whole cancel; nothing written", async () => {
+    // Order X: its black line on a draft of its own, its red line on a draft shared with order Y's red line (one customer, B-PR-02).
+    const x = (await ok('sales', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-OV5-A44X', lines: [MANUAL.lines[0], { styleId: JKT01, colourwayId: JKT01_RED, sizes: grid([['54', 1]]) }] }, 201)).order
+    const y = (await ok('sales', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-OV5-A44Y', lines: [{ styleId: JKT01, colourwayId: JKT01_RED, sizes: grid([['52', 1]]) }] }, 201)).order
+    const xLines = (await recordOf(x.id)).lines as Json[]
+    const xBlack = xLines.find((line) => line.colourwayId === JKT01_BLK)!.id as string
+    const xRed = xLines.find((line) => line.colourwayId === JKT01_RED)!.id as string
+    const yRed = (await recordOf(y.id)).lines[0].id as string
+    const solo = await ok('owner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: xBlack }] }, 201)
+    const shared = await ok('owner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: xRed }, { salesOrderLineId: yRed }] }, 201)
+    const soloId = (solo.workOrder ?? solo).id as string
+    const sharedWo = (shared.workOrder ?? shared) as Json
+    const statuses = async () => ({
+      x: (await recordOf(x.id)).status,
+      y: (await recordOf(y.id)).status,
+      workOrders: (await admin<{ status: string }>(`SELECT status::text AS status FROM "WorkOrder" WHERE id = ANY($1::uuid[]) ORDER BY id`, [[soloId, sharedWo.id]])).map((row) => row.status),
+    })
+    const before = await statuses()
+    expect(before).toEqual({ x: 'CONFIRMED', y: 'CONFIRMED', workOrders: ['DRAFT', 'DRAFT'] })
+    const version = (await recordOf(x.id)).version
+    // A hard stop (check/…), never a warning — with a reason or without; it names the shared draft and the other order.
+    const reason = 'Made-up: the customer withdrew order X.'
+    for (const body of [{ version, reason }, { version, reason, override: { reason, codes: ['CANCEL_DRAFT_WORK_ORDERS'] } }]) {
+      const stop = await refused('sales', 'POST', `${orderUrl(x.id)}/cancel`, body, 409)
+      expect(stop.issues).toEqual([{ path: 'check/DRAFT_WORK_ORDER_SHARED', message: `${sharedWo.number} also makes ${y.number}: take this order's lines off it, or cancel it on its own page; then cancel the order.` }])
+    }
+    expect(await statuses()).toEqual(before)
   })
 })

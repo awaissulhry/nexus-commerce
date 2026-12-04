@@ -222,6 +222,39 @@ export async function markReady(caller: CommandCaller, orderId: string, body: { 
 
 // ---- cancel ----------------------------------------------------------------------------------------------------------------
 
+/** owr-ov-a5 (BLOCKS A44): the kit's code of an order cancelled with its draft work orders. */
+export const CANCEL_DRAFT_WORK_ORDERS = 'CANCEL_DRAFT_WORK_ORDERS'
+const draftsCheck = (message: string): CheckResult => ({ code: CANCEL_DRAFT_WORK_ORDERS, words: `${message} They are cancelled with the order.`, overridable: true })
+/** The office person who cancels the order (orders.manage over it) cancels its drafts with it: no other right (nothing released). */
+const mayCancelDrafts = (tools: Pick<CommandTools, 'context'>, order: Pick<OrderRow, 'companyId' | 'partyId'>): boolean =>
+  tools.context.audience === 'office' && can(actorOf(tools.context), ORDERS_MANAGE, { companyId: order.companyId, partyId: order.partyId })
+
+/**
+ * owr-ov-a5 (BLOCKS A44; the lead's decision 12-04): a hard stop, never passed — a draft that also makes another order's lines
+ * (lines of several orders of one customer may share a work order: factory-domain production/work-orders/cells.ts, B-PR-02).
+ * Another order's work never changes without a word, so the whole cancel stops and names every shared draft and its other orders.
+ */
+export const DRAFT_WORK_ORDER_SHARED = 'DRAFT_WORK_ORDER_SHARED'
+async function sharedDraftsCheck(tx: CommandTools['tx'], orderId: string, drafts: readonly { readonly id: string; readonly number?: string | null }[]): Promise<CheckResult | null> {
+  if (drafts.length === 0) return null
+  const cells = await tx.workOrderSize.findMany({
+    where: { workOrderId: { in: drafts.map((draft) => draft.id) }, salesOrderLine: { orderId: { not: orderId } } },
+    select: { workOrderId: true, salesOrderLine: { select: { order: { select: { number: true } } } } },
+  })
+  if (cells.length === 0) return null
+  const others = new Map<string, Set<string>>()
+  for (const cell of cells) {
+    const number = cell.salesOrderLine?.order.number
+    if (number) others.set(cell.workOrderId, (others.get(cell.workOrderId) ?? new Set<string>()).add(number))
+  }
+  if (others.size === 0) return null
+  const named = drafts
+    .filter((draft) => others.has(draft.id))
+    .map((draft) => `${draft.number ?? 'A draft work order'} also makes ${[...others.get(draft.id)!].sort().join(', ')}`)
+  const words = `${named.join('; ')}: take this order's lines off it, or cancel it on its own page; then cancel the order.`
+  return { code: DRAFT_WORK_ORDER_SHARED, words, overridable: false }
+}
+
 /**
  * orders.manage: CONFIRMED, IN_PRODUCTION or READY → CANCELLED with a reason (B-W2a-30, SAL-211; W1 allowed only CONFIRMED
  * without released work orders); B-OO-003 (order overview N3): PENDING_APPROVAL too (factory-domain CANCEL_STATUSES). The impact check (./impact, factory-domain `cancelImpact`) is read again under the
@@ -234,13 +267,6 @@ export async function markReady(caller: CommandCaller, orderId: string, body: { 
  * answer and on the audit row: the people who own those decide. `confirmNumber`, when sent, must be the order's number
  * (the design's typed confirmation).
  */
-/** owr-ov-a5 (BLOCKS A44): the kit's code of an order cancelled with its draft work orders. */
-export const CANCEL_DRAFT_WORK_ORDERS = 'CANCEL_DRAFT_WORK_ORDERS'
-const draftsCheck = (message: string): CheckResult => ({ code: CANCEL_DRAFT_WORK_ORDERS, words: `${message} They are cancelled with the order.`, overridable: true })
-/** The office person who cancels the order (orders.manage over it) cancels its drafts with it: no other right (nothing released). */
-const mayCancelDrafts = (tools: Pick<CommandTools, 'context'>, order: Pick<OrderRow, 'companyId' | 'partyId'>): boolean =>
-  tools.context.audience === 'office' && can(actorOf(tools.context), ORDERS_MANAGE, { companyId: order.companyId, partyId: order.partyId })
-
 export async function cancelOrder(
   caller: CommandCaller,
   orderId: string,
@@ -300,7 +326,10 @@ export async function cancelOrderInCommand(
   // Offered only when the drafts are the one thing that stops it (anything else: the refusal in words, as before).
   const draftBlock = impact.blocks.find((block) => block.code === 'DRAFT_WORK_ORDERS')
   if (draftBlock && impact.blocks.length === 1 && options.drafts && mayCancelDrafts(tools, order)) {
-    await passChecks(tools, [draftsCheck(draftBlock.message)], options.drafts.override)
+    // owr-ov-a5 (BLOCKS A44; the lead's decision 12-04): offered only when every draft is this order's alone; a shared one stops
+    // the whole cancel (check/DRAFT_WORK_ORDER_SHARED, never passed), nothing written.
+    const shared = await sharedDraftsCheck(tx, order.id, draftBlock.refs)
+    await passChecks(tools, shared ? [shared] : [draftsCheck(draftBlock.message)], options.drafts.override)
     for (const ref of draftBlock.refs) {
       // As the work order's own cancel: its issue lock, then its row (version), then the move.
       await lockWorkOrderIssues(tx, tenantId, ref.id)
