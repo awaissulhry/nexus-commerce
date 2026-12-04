@@ -340,15 +340,26 @@ describe('DS owr-s4-23 — who may delete each office DRAFT row (mayDiscard)', {
     const portal = await ok(browsers.buyer, '/portal/pricing/prices')
     for (const row of portal.orders as Json[]) expect(row, row.id).not.toHaveProperty('mayDiscard')
 
-    // S2's own office DELETE agrees with the read: the customer's draft is held with its words, the office's goes (and leaves the read)
+    // S2's own office DELETE: the customer's draft is held — owr-s2-ov1a (BLOCKS A4; the Owner 12-04): no longer a refusal but the
+    // warning override/CUSTOMER_DRAFT (409), passed with a reason below; the office's own draft goes (and leaves the read)
     const held = await officeApp.inject({ method: 'DELETE', url: `/sales/order-requests/${customerDraft.id}?version=${customerDraft.version}`, headers: { 'x-test-session': 'works', 'idempotency-key': newId() } })
-    expect(held.statusCode, held.body.slice(0, 300)).toBe(403)
-    expect((held.json() as Json).error.message).toBe(OFFICE_DRAFT_WORDS.DISCARD_HELD.en)
+    expect(held.statusCode, held.body.slice(0, 300)).toBe(409)
+    expect((held.json() as Json).error.issues).toEqual([{ path: 'override/CUSTOMER_DRAFT', message: OFFICE_DRAFT_WORDS.CUSTOMER_DRAFT.en }])
     const gone = await officeApp.inject({ method: 'DELETE', url: `/sales/order-requests/${officeDraft.id}?version=${officeDraft.version}`, headers: { 'x-test-session': 'works', 'idempotency-key': newId() } })
     expect(gone.statusCode, gone.body.slice(0, 300)).toBe(200)
     expect(gone.json()).toEqual({ discarded: true, withdrawn: false })
     const after = rowsById(await office('works', `/pricing/prices?partyId=${P1}`))
     expect(after.has(officeDraft.id)).toBe(false)
     expect(after.get(customerDraft.id)?.mayDiscard).toBe(false)
+    // owr-s2-ov1a: "Delete the draft" anyway — the POST door with a reason: the customer's draft goes, the reason on the audit row.
+    const override = { reason: 'The customer asked us by mail to drop this draft (made up).', codes: ['CUSTOMER_DRAFT'] }
+    const short = await officeApp.inject({ method: 'POST', url: `/sales/order-requests/${customerDraft.id}/discard`, payload: { version: customerDraft.version, override: { reason: 'no', codes: ['CUSTOMER_DRAFT'] } }, headers: { 'x-test-session': 'works', 'idempotency-key': newId() } })
+    expect(short.statusCode, short.body.slice(0, 300)).toBe(400)
+    const anyway = await officeApp.inject({ method: 'POST', url: `/sales/order-requests/${customerDraft.id}/discard`, payload: { version: customerDraft.version, override }, headers: { 'x-test-session': 'works', 'idempotency-key': newId() } })
+    expect(anyway.statusCode, anyway.body.slice(0, 300)).toBe(200)
+    expect(anyway.json()).toEqual({ discarded: true, withdrawn: false })
+    const [audit] = (await h.db.admin.query(`SELECT after FROM "AuditLog" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND after ? 'discarded'`, [customerDraft.id])).rows
+    expect(audit?.after.overridden).toEqual(override)
+    expect(rowsById(await office('works', `/pricing/prices?partyId=${P1}`)).has(customerDraft.id)).toBe(false)
   })
 })

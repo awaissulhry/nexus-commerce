@@ -12,6 +12,13 @@
  * Run once; the output is COMMITTED: `node packages/factory-db/scripts/proto-files/s2.mjs` →
  *   packages/factory-db/seed-proto/files/s2/*  +  packages/factory-db/seed-proto/files/manifest-s2.json
  * The same run makes the same bytes (fixed PDF dates; sharp is deterministic for the same SVG).
+ *
+ * ROUND 4 (owr-s1-pack4, lane S1, the lead 2026-12-04 from S1's portal re-walk; S2's yes): `node …/s2.mjs --round4` writes ONLY the
+ * pages' second versions, WITHOUT the office series — P draws the band's number per viewer (ui.js:208 mockPage: the customer its own
+ * number, the office its series, the floor none), a stored file shown to all three names none: the band says the line, the subject under
+ * it; a measurement page "Measurements · <line>"; the PDF title "<line> · design page". Output: seed-proto/files/s2-r4/* +
+ * files/manifest-s2-r4.json, keys `<old key>:v2` (no copy row: 0107's approval keeps its frozen copy). The round-1 files and
+ * manifest-s2.json are NOT written by this run: their bytes stay byte for byte (a stored file never changes; seed:proto-files checks).
  */
 import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -23,7 +30,8 @@ import { PAL, garmentSVG } from './s4.mjs' // S4's: the prototype's drawing and 
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const FILES = join(HERE, '..', '..', 'seed-proto', 'files')
-const OUT = join(FILES, 's2')
+const ROUND4 = process.argv.includes('--round4') // owr-s1-pack4: the second versions, without the office series
+const OUT = join(FILES, ROUND4 ? 's2-r4' : 's2')
 
 // ---- the orders as P has them (core.js:217-237): only what a page draws ----
 const KIND_WORD = { suit: 'Race suit', jacket: 'Jacket', gloves: 'Gloves', hoodie: 'Hoodie', tee: 'T-shirt', part: 'Molded part' } // core.js:201, prod.js:243
@@ -99,7 +107,7 @@ function designPageSvg(order, index) {
   const garments = nest(garmentSVG(pal, 'front'), x0, y0, gw, gh) + nest(garmentSVG(pal, 'back'), x0 + gw + gap, y0, gw, gh)
   const labels = T(x0 + gw / 2 - 24, y0 + gh + 30, 15, 'FRONT', 700, '#4b5563') + T(x0 + gw + gap + gw / 2 - 22, y0 + gh + 30, 15, 'BACK', 700, '#4b5563')
   // The band (ui.js:207 mk-top): the order code, the subject and the line — on the left (the right is the scan code's).
-  const band = T(70, 82, 26, `${codeOf(order)} · ${lineLabel(item, index)}`, 700) + T(70, 114, 15, order.subject, 400, '#4b5563') + `<line x1="70" y1="132" x2="${Math.floor(box.x0 - 24)}" y2="132" stroke="#e5e7eb" stroke-width="2"/>`
+  const band = T(70, 82, 26, ROUND4 ? lineLabel(item, index) : `${codeOf(order)} · ${lineLabel(item, index)}`, 700) + T(70, 114, 15, order.subject, 400, '#4b5563') + `<line x1="70" y1="132" x2="${Math.floor(box.x0 - 24)}" y2="132" stroke="#e5e7eb" stroke-width="2"/>`
   // The foot (ui.js:212 mk-foot): the three colours, the leather, the sizes, the number.
   const fy = h - 70
   const swatches = [pal.base, pal.a, pal.b].map((colour, n) => `<rect x="${70 + n * 30}" y="${fy - 17}" width="22" height="22" rx="4" fill="${colour}" stroke="#d1d5db" stroke-width="1"/>`).join('')
@@ -144,7 +152,7 @@ async function measurementPdf(order, index) {
   const ink = rgb(0.07, 0.09, 0.15)
   const quiet = rgb(0.29, 0.33, 0.39)
   const pale = rgb(0.61, 0.64, 0.69)
-  page.drawText(`${codeOf(order)} · Measurements · ${lineLabel(item, index)}`, { x: 50, y: 780, size: 17, font: bold, color: ink })
+  page.drawText(ROUND4 ? `Measurements · ${lineLabel(item, index)}` : `${codeOf(order)} · Measurements · ${lineLabel(item, index)}`, { x: 50, y: 780, size: 17, font: bold, color: ink })
   page.drawText(order.subject, { x: 50, y: 758, size: 11, font, color: quiet })
   page.drawLine({ start: { x: 50, y: 745 }, end: { x: 545, y: 745 }, thickness: 1, color: rgb(0.9, 0.91, 0.92) })
   const rows = [['Chest', '104'], ['Waist', '88'], ['Hips', '100'], ['Inside leg', '82'], ['Arm', '64'], ['Height', '178'], ['Shoulder', '46'], ['Thigh', '58']]
@@ -166,7 +174,7 @@ async function main() {
   const rows = []
   const put = async (key, name, originalName, contentType, bytes, extra) => {
     await writeFile(join(OUT, name), bytes)
-    rows.push({ key, path: `s2/${name}`, originalName, contentType, sizeBytes: bytes.length, sha256: sha256(bytes), ...extra })
+    rows.push({ key: ROUND4 ? `${key}:v2` : key, path: `${ROUND4 ? 's2-r4' : 's2'}/${name}`, originalName, contentType, sizeBytes: bytes.length, sha256: sha256(bytes), ...extra })
   }
   for (const order of ORDERS) {
     for (let index = 0; index < order.items.length; index++) {
@@ -178,7 +186,7 @@ async function main() {
         const jpeg = await sharp(png).jpeg({ quality: 88, chromaSubsampling: '4:4:4' }).toBuffer()
         await put(`page:${order.id}:${index + 1}`, `page-${order.id}-${index + 1}.jpg`, mockName(order, index), 'image/jpeg', jpeg, { px: { width: w * 2, height: h * 2 } })
       } else {
-        const doc = await pdfDoc(`${codeOf(order)} · ${lineLabel(item, index)} · design page`)
+        const doc = await pdfDoc(ROUND4 ? `${lineLabel(item, index)} · design page` : `${codeOf(order)} · ${lineLabel(item, index)} · design page`)
         const image = await doc.embedPng(png)
         const page = doc.addPage([841.89, 595.28]) // A4 across, points
         page.drawImage(image, { x: 0, y: 0, width: 841.89, height: 595.28 })
@@ -191,16 +199,16 @@ async function main() {
       }
     }
   }
-  for (const copy of COPIES) {
+  for (const copy of ROUND4 ? [] : COPIES) {
     const source = rows.find((row) => row.key === copy.of)
     if (!source) throw new Error(`no ${copy.of} to copy`)
     rows.push({ ...source, key: copy.key })
   }
-  await writeFile(join(FILES, 'manifest-s2.json'), `${JSON.stringify(rows, null, 2)}\n`)
+  await writeFile(join(FILES, ROUND4 ? 'manifest-s2-r4.json' : 'manifest-s2.json'), `${JSON.stringify(rows, null, 2)}\n`)
   const files = rows.filter((row) => !COPIES.some((copy) => copy.key === row.key)) // a copy row shares its source's bytes
   const total = files.reduce((sum, row) => sum + row.sizeBytes, 0)
   const count = (prefix, type) => files.filter((row) => row.key.startsWith(prefix) && row.contentType === type).length
-  console.log(`s2: ${count('page:', 'application/pdf')} design PDF + ${count('page:', 'image/jpeg')} JPG + ${count('meas:', 'application/pdf')} measurement PDF (+ ${COPIES.length} copy row) · ${(total / 1024 / 1024).toFixed(2)} MB`)
+  console.log(`s2${ROUND4 ? ' round 4 (v2, no office series)' : ''}: ${count('page:', 'application/pdf')} design PDF + ${count('page:', 'image/jpeg')} JPG + ${count('meas:', 'application/pdf')} measurement PDF (+ ${ROUND4 ? 0 : COPIES.length} copy row) · ${(total / 1024 / 1024).toFixed(2)} MB`)
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main()

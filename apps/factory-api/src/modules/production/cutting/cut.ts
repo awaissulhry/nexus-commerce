@@ -1,7 +1,7 @@
 import type { Uom } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { OverrideNeededError, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_LOTS_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
 import { usabilityOf } from '@nexus/factory-domain/planning/usable'
@@ -275,6 +275,8 @@ export interface CutOverride {
   readonly reasonCode: CutOverrideReasonCode
   readonly reason: string
   readonly signed: readonly CutWarningKind[]
+  /** owr-ov-c6 (BLOCKS C58): "Cut extra" — the lead signed more sets than the cell's garments (spares, samples). */
+  readonly extra?: boolean
 }
 
 export interface CutResult {
@@ -387,7 +389,7 @@ async function cutInCommand(tools: CommandTools, workOrderId: string, body: CutI
     cutCells.set(cell.id, { id: cell.id, label: cellLabel(cell.colourwayCode, cell.size), quantity: cell.quantity, parts: partsOf(planned, cell.id, leather), need: need.toFixed(4), cut: piecesOf(pieces, cell.id) })
   }
   const remnantIn = body.done?.remnant ?? null
-  const decision = cutDecision({
+  const decisionFacts = {
     workOrder,
     hide,
     lot: usedLot,
@@ -399,7 +401,19 @@ async function cutInCommand(tools: CommandTools, workOrderId: string, body: CutI
     area: body.area && !body.done ? baseAreaOf(item, body.area, 'body/area') : null,
     done: body.done ? { remnant: remnantIn ? baseAreaOf(item, remnantIn, 'body/done/remnant') : '0' } : null,
     elsewhere: (await readElsewhere(tx, workOrder.siteId, hide.id, workOrder.id)).toFixed(4),
-  })
+  }
+  let decision = cutDecision(decisionFacts)
+  let cutExtraLead: string | null = null
+  // owr-ov-c6 (BLOCKS C58; the override kit): more sets than the cell's garments — "Cut extra" (spares, samples) only with a lead's
+  // "Cut anyway" (their PIN, production.cut.override, a reason; never the cutter alone): 409 `override/CELL_ALL_CUT` without it.
+  // The kit's note on every audit row of the cut; the lead named on the cut's own row (cutExtraLead).
+  if (!decision.ok && decision.refusal.code === 'CELL_ALL_CUT') {
+    const extra = { code: 'CELL_ALL_CUT', words: decision.refusal.message, overridable: true }
+    if (!override?.extra) throw new OverrideNeededError([extra])
+    await passChecks(tools, [extra], { reason: override.reason, codes: ['CELL_ALL_CUT'] })
+    decision = cutDecision({ ...decisionFacts, cutExtra: true })
+    cutExtraLead = override.leadWorkerId
+  }
   if (!decision.ok) return refused(decision.refusal)
   // B-W2b-100: a piece under the minimum remnant is waste, not stock (refused in words, before anything is written).
   if (remnantIn && new Dec(decision.remnant).gt(0)) {
@@ -484,6 +498,7 @@ async function cutInCommand(tools: CommandTools, workOrderId: string, body: CutI
       companyId: workOrder.companyId,
       siteId: workOrder.siteId,
       after: {
+        ...(cutExtraLead ? { cutExtraLead } : {}), // owr-ov-c6 (C58): the lead who signed "Cut extra"
         workOrderId: workOrder.id,
         hideId: hide.id,
         lotId: hide.lotId,
@@ -691,6 +706,8 @@ export interface CutAnywayInput {
   readonly note?: string | undefined
   /** The warnings the card showed and the lead signed for (factory-domain production/cutting/checks CUT_WARNING_KINDS). */
   readonly warnings: readonly CutWarningKind[]
+  /** owr-ov-c6 (BLOCKS C58): "Cut extra" — the lead signs more sets than the cell's garments (spares, samples). */
+  readonly extra?: boolean | undefined
 }
 
 /**
@@ -706,13 +723,17 @@ export async function cutAnyway(request: FastifyRequest, workOrderId: string, bo
   if ((body.lead.badgeCode === undefined) === (body.lead.workerId === undefined)) {
     throw new ValidationError('The lead scans their badge or picks their name, then enters their PIN.', [{ path: 'body/lead', message: 'Send a badge code or a worker id, not both.' }])
   }
+  // owr-ov-c6 (C58): the lead signs a warning, "Cut extra", or both.
+  if (body.warnings.length === 0 && body.extra !== true) {
+    throw new ValidationError('Name the warnings the lead signs for, or "Cut extra".', [{ path: 'body/warnings', message: 'At least one warning, or extra.' }])
+  }
   await cuttingWorkOrder(request, workOrderId, PRODUCTION_CUT)
   const proved = await proveLead(request, context, body.lead, PRODUCTION_CUT_OVERRIDE)
   if (!proved) refused(leadPinWrong())
   const note = body.note?.trim() || null
   const refusal = cutOverrideRefusal({ leadId: proved!.workerId, cutterId: context.actorId, mayOverride: proved!.may, reasonCode: body.reasonCode, note })
   if (refusal) refused(refusal)
-  const result = await logCut(request, workOrderId, body.cut, idempotencyKey, { leadWorkerId: proved!.workerId, reasonCode: body.reasonCode, reason: cutOverrideReasonText(body.reasonCode, note), signed: [...new Set(body.warnings)] })
+  const result = await logCut(request, workOrderId, body.cut, idempotencyKey, { leadWorkerId: proved!.workerId, reasonCode: body.reasonCode, reason: cutOverrideReasonText(body.reasonCode, note), signed: [...new Set(body.warnings)], ...(body.extra ? { extra: true } : {}) /* owr-ov-c6 (C58) */ })
   const overrides = result.cut?.overrides ?? []
   return { ...result, override: overrides.length > 0 ? { overrides, reasonCode: body.reasonCode } : null }
 }

@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useRef, useState } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { productRowsOf } from '../../../../lib/order-draft/model'
 import type { DraftRecord } from '../../../../lib/order-draft/schema'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override' // owr-s2-ov2a: the override kit
 import { readStyle, type StyleDetail } from '../../inquiries/api'
 import type { ConfirmAnswer, ConfirmBody } from './api'
 import { confirmBodyOf, confirmHeldOf, confirmRowsOf, productHeldOf, promiseProblemOf, promiseStartOf, type ConfirmEntry } from './confirm-model'
@@ -15,8 +17,15 @@ export interface ConfirmState {
   entries: Record<string, ConfirmEntry>
   /** owb-of5 step 4: the promised day (YYYY-MM-DD; empty until typed). */
   promise: string
+  /** owr-s2-ov2a (BLOCKS A14): "No date yet" — the order is confirmed with no promised day. */
+  noDate: boolean
   busy: boolean
   failed: string | null
+  /**
+   * owr-s2-ov2a (BLOCKS A8, A12; the override kit): the Confirm refused with warnings only (ONE 409, every code) — the ONE "Do it
+   * anyway…" window asks why, then the SAME body goes again with `override` (a new idempotency key: another body). Null: none.
+   */
+  anyway: { readonly warnings: readonly OverrideWarning[]; readonly body: Omit<ConfirmBody, 'version'> } | null
 }
 
 export interface ConfirmActions {
@@ -24,7 +33,14 @@ export interface ConfirmActions {
   onStyle?: (rowId: string, styleId: string) => void
   onEntry?: (rowId: string, patch: Partial<ConfirmEntry>) => void
   onPromise?: (value: string) => void
+  /** owr-s2-ov2a (A14): "No date yet" ticked or not. */
+  onNoDate?: (on: boolean) => void
   onSend?: () => void
+  /** owr-s2-ov2a (A12): "Confirm as order" — a custom-size row confirmed as an order (the server asks why). */
+  onSendAsOrder?: () => void
+  /** owr-s2-ov2a: the "Do it anyway…" window's act (the reason and every code) and its Cancel. */
+  onAnyway?: (override: OverrideInput) => void
+  onAnywayClose?: () => void
   onClose?: () => void
 }
 
@@ -32,7 +48,9 @@ export interface ConfirmActions {
  * owb-of5 step 4 — the ONE Confirm window's state and its send (THE SIMPLE ORDER START od-w2.2, now with the promised day): the draft
  * page, the orders sheet and Incoming open the same window (ConfirmOrderWindow), each through this hook. `send` is the host's door
  * (today's `POST /sales/order-requests/:id/confirm`: send if still a draft + accept, the body's `promiseDate`); nothing is sent while a
- * line has no product (A-5), the promised day is empty or past, or a row still needs its colour or pieces (the stops of today, L1).
+ * line has no product (A-5), the promised day is empty (without "No date yet") or past, or a row still needs its colour or pieces (the
+ * stops of today, L1). owr-s2-ov2a: a refusal of warnings only opens the "Do it anyway…" window; its act sends the body again with the
+ * reason (`override`).
  */
 export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | null; locale: Locale; today: string; send: (body: Omit<ConfirmBody, 'version'>) => Promise<ConfirmAnswer>; onDone: (made: ConfirmAnswer['made']) => void }): { state: ConfirmState | null; details: Readonly<Record<string, StyleDetail>>; actions: ConfirmActions } {
   const { api, record, locale, today, send, onDone } = input
@@ -45,7 +63,7 @@ export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | n
     const current = latest.current.record
     if (!current) return
     const entries = Object.fromEntries(confirmRowsOf(productRowsOf(current.request, locale)).map((entry) => [entry.rowId, entry]))
-    setState({ entries, promise: promiseStartOf(current.request.requestedDate, today), busy: false, failed: null })
+    setState({ entries, promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, anyway: null })
   }, [locale, today])
 
   const onStyle = useCallback(
@@ -59,21 +77,33 @@ export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | n
     [api],
   )
 
-  const onSend = useCallback(() => {
-    const { record: current, state: now, send: door, onDone: done } = latest.current
-    if (!current || !now || now.busy) return
-    const rows = productRowsOf(current.request, locale)
-    if (productHeldOf(rows, now.entries) || promiseProblemOf(now.promise, today) || confirmHeldOf(rows, now.entries)) return
-    const body: Omit<ConfirmBody, 'version'> = { ...confirmBodyOf(rows, now.entries, current.seesPrices), promiseDate: now.promise.trim() }
-    setState({ ...now, busy: true, failed: null })
+  // owr-s2-ov2a: one send for the window's act, "Confirm as order" and the "Do it anyway…" window's act (the body with its override).
+  const run = useCallback((body: Omit<ConfirmBody, 'version'>) => {
+    const { send: door, onDone: done } = latest.current
+    setState((now) => (now ? { ...now, busy: true, failed: null } : now))
     door(body).then(
       (answer) => {
         setState(null)
         done(answer.made)
       },
-      (error: unknown) => setState((then) => (then ? { ...then, busy: false, failed: isApiError(error) && error.message ? error.message : 'cf.failed' } : then)),
+      (error: unknown) => {
+        const warnings = overrideWarningsOf(error)
+        const { override: _sent, ...asked } = body
+        setState((then) => (then ? { ...then, busy: false, anyway: warnings ? { warnings, body: asked } : null, failed: warnings ? null : isApiError(error) && error.message ? error.message : 'cf.failed' } : then))
+      },
     )
-  }, [locale, today])
+  }, [])
+
+  const onSend = useCallback(
+    (as?: 'ORDER') => {
+      const { record: current, state: now } = latest.current
+      if (!current || !now || now.busy) return
+      const rows = productRowsOf(current.request, locale)
+      if (productHeldOf(rows, now.entries) || promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(rows, now.entries)) return
+      run({ ...confirmBodyOf(rows, now.entries, current.seesPrices), ...(as ? { as } : {}), promiseDate: now.noDate ? null : now.promise.trim() })
+    },
+    [locale, today, run],
+  )
 
   return {
     state,
@@ -83,7 +113,14 @@ export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | n
       onStyle,
       onEntry: (rowId, patch) => setState((now) => (now ? { ...now, entries: { ...now.entries, [rowId]: { ...now.entries[rowId]!, ...patch } } } : now)),
       onPromise: (value) => setState((now) => (now ? { ...now, promise: value } : now)),
-      onSend,
+      onNoDate: (on) => setState((now) => (now ? { ...now, noDate: on } : now)),
+      onSend: () => onSend(),
+      onSendAsOrder: () => onSend('ORDER'),
+      onAnyway: (override) => {
+        const asked = latest.current.state?.anyway
+        if (asked && !latest.current.state?.busy) run({ ...asked.body, override })
+      },
+      onAnywayClose: () => setState((now) => (now && !now.busy ? { ...now, anyway: null } : now)),
       onClose: () => setState((now) => (now?.busy ? now : null)),
     },
   }

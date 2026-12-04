@@ -1,4 +1,11 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError } from '@nexus/factory-domain/core/errors' // owr-s4-ov6c
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { PRODUCT_MTM_SWITCH } from '@nexus/factory-domain/product/mtm-rules/permissions'
+import type { CommandTools } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides'
 import type { Reader } from './store'
 
 /**
@@ -26,7 +33,7 @@ export interface MtmLine {
 }
 
 /** See the file's head: refuses an unflagged style in words; `waits` while a unit's measures are not confirmed. */
-export async function mtmOrderPlan(db: Reader, lines: readonly MtmLine[]): Promise<{ waits: boolean }> {
+export async function mtmOrderPlan(db: Reader, lines: readonly MtmLine[], anyway?: { readonly tools: CommandTools; readonly override: OverrideInput | null | undefined }): Promise<{ waits: boolean }> {
   const units = lines.filter((line) => line.kind === 'MADE_TO_MEASURE' && line.measurementProfileId !== null)
   if (units.length === 0) return { waits: false }
   const styles = await db.style.findMany({ where: { id: { in: [...new Set(units.map((line) => line.styleId))] } }, select: { id: true, code: true, mtmAllowed: true } })
@@ -34,7 +41,18 @@ export async function mtmOrderPlan(db: Reader, lines: readonly MtmLine[]): Promi
   if (off.length > 0) {
     const words = off.map((line) => `line ${line.seq} (${styles.find((style) => style.id === line.styleId)?.code ?? 'a style'})`)
     const message = `A made-to-measure unit's style is no longer made to measure: ${words.join(', ')}. A person flags the style again (PRD-017), or the unit leaves the quote.`
-    throw new DomainError('conflict', message, off.map((line) => ({ path: `line-rule/MTM_NOT_STARTED/${line.seq}`, message })))
+    // owr-s4-ov6c (design/finish-audit-2026-12-03 BLOCKS A32 at the order gate; lead d3): the office's make-order passes it with a reason
+    // for product.mtm.switch — the styles are flagged again first (their own audit rows; the database's SalesOrderLine_mtm_style asks
+    // the flag). A customer's acceptance (no `anyway`) and a stop not named refuse as before.
+    if (!anyway) throw new DomainError('conflict', message, off.map((line) => ({ path: `line-rule/MTM_NOT_STARTED/${line.seq}`, message })))
+    const { tools } = anyway
+    if (anyway.override?.codes.includes('MTM_NOT_STARTED') && (tools.context.audience !== 'office' || !can(actorOf(tools.context), PRODUCT_MTM_SWITCH, {}))) throw new ForbiddenError('Starting made-to-measure for this style needs the right to switch made-to-measure on.')
+    // Not named with a reason: the kit's 409 (the office's window asks why); named: passed, the styles flagged again.
+    await passChecks(tools, [{ code: 'MTM_NOT_STARTED', words: message, overridable: true }], anyway.override)
+    for (const styleId of new Set(off.map((line) => line.styleId))) {
+      const style = await tools.tx.style.update({ where: { id: styleId }, data: { mtmAllowed: true, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true, companyId: true } })
+      tools.audit({ action: 'product.styles.flagMadeToMeasure', recordType: 'Style', recordId: styleId, companyId: style.companyId, before: { mtmAllowed: false }, after: { mtmAllowed: true } })
+    }
   }
   const profiles = await db.measurementProfile.findMany({ where: { id: { in: units.map((line) => line.measurementProfileId!) } }, select: { id: true, reviewStatus: true } })
   return { waits: profiles.some((profile) => profile.reviewStatus !== 'CONFIRMED') || profiles.length < new Set(units.map((line) => line.measurementProfileId)).size }

@@ -1,3 +1,5 @@
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-c6 (C61, C62)
+import { checkMix, checkRoll, mayOfRolls, passRolls } from './roll-overrides'
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -5,7 +7,6 @@ import { IN_STOCK_STATES, lengthText, type LengthUom, type RollState } from '@ne
 import { PRODUCTION_CUTTING_VIEW } from '@nexus/factory-domain/production/cutting/permissions'
 import {
   acrossLaysWarnings,
-  layMixRefusal,
   pliesFrom,
   proposalWords,
   proposeAllocation,
@@ -190,6 +191,8 @@ export interface AllocateBody {
   readonly version: number
   readonly rolls: readonly { readonly rollId: string; readonly plies: number }[]
   readonly allowanceCm?: number | undefined
+  /** owr-ov-c6 (BLOCKS C61, C62; the override kit): a quality concession or a lay of two shrinkage groups, with a reason. */
+  readonly override?: OverrideInput | undefined
 }
 
 /** The lay of a cut order the office manages (404 / 403), with the cut order. */
@@ -237,6 +240,9 @@ export async function allocateRolls(caller: CommandCaller, cutOrderId: string, l
     const byId = new Map(rolls.map((roll) => [roll.id, roll]))
     const warnings: AllocationWarning[] = []
     const added: { rollId: string; plies: number; roll: AllocRoll }[] = []
+    // owr-ov-c6 (BLOCKS C61, C62): what this office person may pass, and what they pass (./roll-overrides).
+    const rollMay = mayOfRolls(context, current, null)
+    const passing: CheckResult[] = []
     for (const [index, asked] of body.rolls.entries()) {
       const roll = byId.get(asked.rollId)
       if (!roll) {
@@ -245,8 +251,8 @@ export async function allocateRolls(caller: CommandCaller, cutOrderId: string, l
         refuse({ code: 'ROLL_OTHER_MATERIAL', message: `Roll ${other!.code} is not of the material (and colour) cut order ${current.number} cuts, at its site.` })
       }
       if (existing.some((row) => row.rollId === asked.rollId)) refuse({ code: 'ROLL_TWICE', message: `Roll ${roll!.code} is already in lay ${lay.seq}: change its plies there.` })
-      const check = rollCheck(roll!, marker, allowanceCm, 'en')
-      if (check.refusal) refuse(check.refusal)
+      // owr-ov-c6 (BLOCKS C61, C62): a quality concession passed with a reason (./roll-overrides).
+      const check = checkRoll((skip) => rollCheck(roll!, marker, allowanceCm, 'en', skip), rollMay, passing, refuse)
       warnings.push(...check.warnings)
       const gives = pliesFrom(roll!, marker, allowanceCm)
       if (asked.plies > gives) {
@@ -254,8 +260,8 @@ export async function allocateRolls(caller: CommandCaller, cutOrderId: string, l
       }
       added.push({ rollId: asked.rollId, plies: asked.plies, roll: roll! })
     }
-    const mix = layMixRefusal([...existing.map((row) => ({ code: row.roll.code, shadeGroupId: row.roll.shadeGroupId, shade: row.roll.shade, shrinkageGroup: row.roll.shrinkageGroup })), ...added.map((entry) => entry.roll)])
-    if (mix) refuse(mix)
+    checkMix([...existing.map((row) => ({ code: row.roll.code, shadeGroupId: row.roll.shadeGroupId, shade: row.roll.shade, shrinkageGroup: row.roll.shrinkageGroup })), ...added.map((entry) => entry.roll)], rollMay, passing, refuse)
+    await passRolls(tools, passing, body.override)
     const total = existing.reduce((sum, row) => sum + row.plies, 0) + added.reduce((sum, entry) => sum + entry.plies, 0)
     if (total > lay.plies) refuse({ code: 'LAY_FULL', message: `Lay ${lay.seq} plans ${lay.plies} plies; these rolls would give it ${total}.` })
     let seq = Math.max(0, ...existing.map((row) => row.seq))

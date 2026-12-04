@@ -8,6 +8,10 @@ import { readyToShipPage, type ReadyOrder } from '../api' // F-CW-301
 import type { NewShipmentModel } from '../list/list-model'
 import { newShipmentLines, ordersOfNew, readProblem, togetherRows, writeProblem } from '../model'
 import { askedMissing, firstReadyOf, othersOfAsked, READY_PAGES_MAX, SHIP_TOGETHER_MAX } from '../model' // F-CW-301
+// owr-b-68 (BLOCKS D22): ship a batch style's garments before their release — the read asks them, a refusal that may be passed asks why.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf } from '../../../../lib/window-shell/override'
+import { newShipmentBodyOf } from './before-release'
 
 /**
  * F-OP-121 (order page plan N6): New shipment as ONE hook — the Warehouse list (choose among every order with released garments)
@@ -34,6 +38,9 @@ export interface NewShipmentActions {
   onNewAll: () => void
   onNewDelivery: (next: { transportBy?: TransportBy; carrierCode?: string; serviceCode?: string }) => void
   onNewCreate: () => void
+  /** owr-b-68 (BLOCKS D22): "Do it anyway…" — Create (or Add) sent again with the reason; or the window closed, nothing sent. */
+  onNewAnyway: (override: OverrideInput) => void
+  onNewAnywayClose: () => void
 }
 
 const CLOSED: NewShipmentModel = { step: 1, orders: null, problem: null, salesOrderId: null, quantities: {}, transportBy: 'CARRIER', carrierCode: '', serviceCode: '', busy: false, refused: null }
@@ -41,8 +48,15 @@ const CLOSED: NewShipmentModel = { step: 1, orders: null, problem: null, salesOr
 /** What the write made: a new DRAFT, or this order's garments added to a DRAFT already there (F-OP-122). */
 export type NewShipmentDone = { readonly kind: 'created' | 'joined'; readonly garments: number }
 
-export function useNewShipment(input: { readonly api: ApiClient; readonly defaults: () => NewShipmentDefaults; readonly onCreated: (shipment: Shipment, done: NewShipmentDone) => void; readonly onClosed?: () => void }) {
+/**
+ * owr-b-68 (BLOCKS D22): `unreleased` — the host says the person holds shipping.unreleased.override (before-release.ts
+ * `mayShipUnreleasedOf`): the ready read then lists a batch style's garments not released yet too (each cell's `beforeRelease`), step 2
+ * takes them up to `shippable + beforeRelease`, and a Create the API refuses with warnings that may be passed (SHIP_UNRELEASED, overs)
+ * keeps the dialog and opens "Do it anyway…": its press sends the act again with the reason, under a new Idempotency-Key.
+ */
+export function useNewShipment(input: { readonly api: ApiClient; readonly defaults: () => NewShipmentDefaults; readonly onCreated: (shipment: Shipment, done: NewShipmentDone) => void; readonly onClosed?: () => void; readonly unreleased?: boolean }) {
   const { api, defaults, onCreated, onClosed } = input
+  const unreleased = input.unreleased === true
   const [model, setModel] = useState<NewShipmentModel | null>(null)
   const key = useRef<string | null>(null)
   // F-CW-301: the reads of a selection belong to the window that asked them (a window closed or opened again drops the earlier ones).
@@ -98,7 +112,7 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
         return
       }
       setModel({ ...CLOSED, salesOrderId, step: 1, transportBy: given.transportBy, carrierCode: given.carrierCode, serviceCode: given.serviceCode, together, others: [] })
-      readyToShip(api, together ? { salesOrderId, together: true } : {})
+      readyToShip(api, together ? { salesOrderId, together: true, unreleased } : { unreleased })
         .then((orders) => {
           setModel((current) => {
             if (!current) return current
@@ -108,7 +122,7 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
         })
         .catch((error: unknown) => setModel((current) => (current ? { ...current, problem: readProblem(error) } : current)))
     },
-    [api, defaults],
+    [api, defaults, unreleased],
   )
 
   /**
@@ -120,11 +134,11 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
     (salesOrderId: string, shipment: { readonly id: string; readonly number: string }) => {
       key.current = newIdempotencyKey()
       setModel({ ...CLOSED, salesOrderId, step: 2, join: { shipmentId: shipment.id, number: shipment.number } })
-      readyToShip(api, { salesOrderId })
+      readyToShip(api, { salesOrderId, unreleased })
         .then((orders) => setModel((current) => (current ? { ...current, orders: orders.filter((order) => order.salesOrderId === salesOrderId) } : current)))
         .catch((error: unknown) => setModel((current) => (current ? { ...current, problem: readProblem(error) } : current)))
     },
-    [api],
+    [api, unreleased],
   )
 
   const close = useCallback(() => {
@@ -133,7 +147,8 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
     onClosed?.()
   }, [onClosed])
 
-  const submit = useCallback(async () => {
+  // owr-b-68 (BLOCKS D22): `override` — sent again from "Do it anyway…" (a new request: a new Idempotency-Key).
+  const submit = useCallback(async (override?: OverrideInput) => {
     if (!model || !model.salesOrderId || model.busy) return
     const orders = ordersOfNew(model)
     const lines = newShipmentLines(
@@ -141,38 +156,30 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
       model.quantities,
     )
     if (lines.length === 0) return
+    if (override) key.current = newIdempotencyKey()
     setModel({ ...model, busy: true, refused: null })
-    const others = model.others ?? []
     const garments = lines.reduce((sum, line) => sum + line.quantity, 0)
     try {
       // F-OP-122: onto the DRAFT already there, at the version it has now.
       if (model.join) {
         const current = await getShipment(api, model.join.shipmentId)
-        const joined = await addLines(api, model.join.shipmentId, current.version, lines)
+        const joined = await addLines(api, model.join.shipmentId, current.version, lines, override)
         setModel(null)
         onCreated(joined, { kind: 'joined', garments })
         return
       }
-      const shipment = await createShipment(
-        api,
-        {
-          salesOrderId: model.salesOrderId,
-          // Ship together: every order of the new shipment, the first = salesOrderId (each checked against it; B-OP-047: N6 on).
-          ...(others.length > 0 ? { salesOrderIds: [model.salesOrderId, ...others] } : {}),
-          transportBy: model.transportBy,
-          // Blank: the site's default carrier and service (the API fills them); none at all without a carrier.
-          ...(model.transportBy === 'CARRIER'
-            ? { ...(model.carrierCode.trim() ? { carrierCode: model.carrierCode.trim() } : {}), ...(model.serviceCode.trim() ? { serviceCode: model.serviceCode.trim() } : {}) }
-            : { carrierCode: null, serviceCode: null }),
-          lines,
-        },
-        key.current ?? newIdempotencyKey(),
-      )
+      const shipment = await createShipment(api, newShipmentBodyOf({ ...model, salesOrderId: model.salesOrderId }, lines, override), key.current ?? newIdempotencyKey())
       setModel(null)
       onCreated(shipment, { kind: 'created', garments })
     } catch (error) {
+      // owr-b-68 (BLOCKS D22): every stop may be passed with a reason — the dialog stays, "Do it anyway…" opens with the warnings.
+      const anyway = overrideWarningsOf(error)
+      if (anyway) {
+        setModel((current) => (current ? { ...current, busy: false, anyway } : current))
+        return
+      }
       const problem = writeProblem(error)
-      setModel((current) => (current ? { ...current, busy: false, refused: { words: { key: problem.key }, detail: problem.detail ?? null } } : current))
+      setModel((current) => (current ? { ...current, busy: false, anyway: null, refused: { words: { key: problem.key }, detail: problem.detail ?? null } } : current))
     }
   }, [api, model, onCreated])
 
@@ -202,6 +209,8 @@ export function useNewShipment(input: { readonly api: ApiClient; readonly defaul
         }),
       onNewDelivery: (next) => setModel((current) => (current ? { ...current, ...next } : current)),
       onNewCreate: () => void submit(),
+      onNewAnyway: (override) => void submit(override),
+      onNewAnywayClose: () => setModel((current) => (current && !current.busy ? { ...current, anyway: null } : current)),
     }),
     [close, submit],
   )

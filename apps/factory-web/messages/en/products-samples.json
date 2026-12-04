@@ -675,7 +675,9 @@
       "decision": "Decision",
       "actions": "Actions"
     },
-    "decideForNotAsked": "Decide for {customer} opens once they are asked to approve it (Ask the customer)."
+    "decideForNotAsked": "Decide for {customer} opens once they are asked to approve it (Ask the customer).",
+    "nextRoundAnyway": "Make the next round anyway…",
+    "sentDecided": "Sent and decided…"
   },
   "ship": {
     "cellFailed": "Not saved: see the notice above.",
@@ -736,5 +738,9 @@
     "rounds": "Sample rounds of revision {revision}",
     "roundsAll": "Sample rounds of this product",
     "newRequest": "New sample request…"
+  },
+  "anyway": {
+    "nextGo": "Make the next round",
+    "swatchGo": "Record it sent and decided"
   }
 }

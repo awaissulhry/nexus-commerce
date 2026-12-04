@@ -19,6 +19,7 @@ import { customLineProblems, customLineShapeProblems, draftStaleWords, lineHasPi
 import { problemPartOf } from './office'
 import { ACCEPT_MAP_LIMITS, ACCEPT_WORDS, acceptPlanOf, lineMapOf, mappedLineNote, type AcceptLineFacts } from './office' // B-CP-077
 import { brandPricesOfAccept, draftValueOf } from './office' // B-CP-076
+import { CONFIRM_WORDS, confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from './office' // owr-s2-ov2a
 // od-s s.4: Send holds only on an invalid value; Still open; a row's choices; a complete row at Confirm.
 import { holdsSend, SEND_HOLDING } from './rules'
 import { confirmHeldWords, stillOpenOf, type StillOpenLine } from './still-open'
@@ -406,6 +407,61 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
   })
 })
 // ---- end B-CP-077
+
+// ---- owr-s2-ov2a (BLOCKS A8, A9, A12; the override kit): the office Confirm's checks, one per code, its lines named --------------
+describe('owr-s2-ov2a: the office Confirm passes the Send checks and a made-to-measure row as an order with a reason', () => {
+  const line = (over: Partial<AcceptLineFacts> & Pick<AcceptLineFacts, 'id' | 'seq' | 'kind'>): AcceptLineFacts => ({ styleId: null, colourwayId: null, sizes: [], quantity: null, byPerson: false, peopleSizes: [], note: null, ownWords: null, colourText: null, ...over })
+  const catalogue = line({ id: 'c1', seq: 1, kind: 'CATALOGUE', styleId: 's1', colourwayId: 'k1', sizes: [{ size: '50', quantity: 2 }] })
+  const tailored = line({ id: 'm2', seq: 2, kind: 'MADE_TO_MEASURE', styleId: 's1', colourwayId: 'k1', byPerson: true, peopleSizes: ['50', '52', '52'], ownWords: 'JACKET' })
+
+  it('A12: a made-to-measure row holds an ORDER as before; made an order anyway it is a line by its people’s base sizes, its note naming no person', () => {
+    expect(acceptPlanOf({ number: 'RQ-0002', as: 'ORDER', lines: [catalogue, tailored], map: [], prices: [] })).toMatchObject({ kind: 'HELD', words: ACCEPT_WORDS.madeToMeasureOrder([2]) })
+    const planned = acceptPlanOf({ number: 'RQ-0002', as: 'ORDER', lines: [catalogue, tailored], map: [], prices: [], madeToMeasureOrder: true })
+    if (planned.kind !== 'PLAN') throw new Error(planned.words)
+    expect(planned.lines.map((entry) => [entry.requestLineId, entry.kind, entry.sizes])).toEqual([
+      ['c1', 'CATALOGUE', [{ size: '50', quantity: 2 }]],
+      ['m2', 'MADE_TO_MEASURE', [{ size: '50', quantity: 1 }, { size: '52', quantity: 2 }]],
+    ])
+    expect(planned.lines[1]!.note).toBe('Request RQ-0002, line 2 (made to measure): JACKET · People: 3 on the request (their names stay there)')
+    // Its check: ONE code (orders.manage, the Confirm's right), its lines named; none without a made-to-measure row.
+    expect(mtmAsOrderCheck([catalogue, tailored])).toEqual({ code: MTM_AS_ORDER, words: CONFIRM_WORDS.MTM_AS_ORDER([2]), overridable: true })
+    expect(CONFIRM_WORDS.MTM_AS_ORDER([2])).toBe("Line 2 is made to measure: as an order, it becomes a line by the people's base sizes; the people and their measures stay on the request.")
+    expect(mtmAsOrderCheck([catalogue])).toBeNull()
+  })
+
+  it('A8: the Send checks are warnings, one per code with its lines; TOO_MANY_LINES stays hard; the past day, A20’s cases and the price are no code of ours', () => {
+    const checks = confirmSendChecks([
+      { code: 'SIZES_NOT_TOTAL', seq: 3 },
+      { code: 'STYLE_NOT_SOLD', seq: 4 },
+      { code: 'SIZES_NOT_TOTAL', seq: 1 },
+      { code: 'STYLE_NOT_SOLD', seq: 5, styleArchived: true }, // S4's STYLE_ARCHIVED says it
+      { code: 'COLOUR_DISCONTINUED', seq: 2 }, // S4's COLOURWAY_NOT_ACTIVE
+      { code: 'SIZE_NOT_OFFERED', seq: 2 }, // S4's SIZE_NOT_IN_RANGE / SIZE_NOT_OFFERED
+      { code: 'DATE_PAST', seq: null }, // A9: cleared, no check
+      { code: 'PRICE_CHANGED', seq: 1 }, // the office prices again
+      { code: 'NO_SIZES', seq: 6 }, // never holds a Send
+      { code: 'MTM_CLOSED', seq: 7 },
+      { code: 'GARMENT_TYPE_GONE', seq: 8 },
+      { code: 'SHIP_TO_ARCHIVED', seq: null },
+    ])
+    expect(checks).toEqual([
+      { code: 'SHIP_TO_ARCHIVED', words: 'The delivery address of the draft is no longer active.', overridable: true },
+      { code: 'STYLE_NOT_SOLD', words: "Line 4: the style is no longer in this customer's catalogue.", overridable: true },
+      { code: 'SIZES_NOT_TOTAL', words: 'Lines 1, 3: the sizes do not add up to the total asked.', overridable: true },
+      { code: 'MTM_CLOSED', words: 'Line 7: made to measure is not open for this customer yet.', overridable: true },
+      { code: 'GARMENT_TYPE_GONE', words: 'Line 8: the garment type is no longer offered made to measure.', overridable: true },
+    ])
+    expect(confirmSendChecks([{ code: 'TOO_MANY_LINES', seq: null }])).toEqual([{ code: 'TOO_MANY_LINES', words: CONFIRM_WORDS.TOO_MANY_LINES([]), overridable: false }])
+    expect(confirmSendChecks([{ code: 'STYLE_NOT_SOLD', seq: 5, styleArchived: true }, { code: 'DATE_PAST', seq: null }])).toEqual([])
+    // Never a code of S4's A20 (its addToStyleAnyway needs the styles right): one problem, one code.
+    expect(checks.map((check) => check.code)).not.toContain('SIZE_NOT_OFFERED')
+  })
+
+  it('A9: the answer says the wanted day that had passed was cleared', () => {
+    expect(dateClearedWords('2026-11-20')).toBe('The wanted day 2026-11-20 had passed: it was cleared.')
+  })
+})
+// ---- end owr-s2-ov2a
 
 // ---- B-CP-076: "Your price" — the draft's value and the carry on accept (pure) -----------------------------------------------
 describe('B-CP-076: the customer’s own price — the draft’s value and its carry onto the order by the line map', () => {

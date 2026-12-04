@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { onlyOverridable, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov2a: the override kit
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { PartyDetail, StyleDetail } from '../../quotes/api'
 import type { ManualOrderBody, ManualPreview } from '../api'
 import { badPrice, manualLines, piecesOf, type DraftLine } from '../daily-model'
@@ -125,7 +127,11 @@ export function dateProblems(draft: Pick<NewOrderDraft, 'requestedDate' | 'promi
   return out
 }
 
-/** Why "Confirm order" waits, or null. */
+/**
+ * Why "Confirm order" waits, or null. owr-s2-ov2a (S4's BLOCKS A20 / A21; the override kit): problems that may ALL be passed with a
+ * reason (each `override/<CODE>`: a minimum, a size or colour the style does not take yet) never hold it — the press asks why in the
+ * ONE "Do it anyway…" window (the API's 409), then sends the order again with the reason.
+ */
 export function confirmHeld(input: { can: Pick<OrderAbilities, 'manage'>; draft: NewOrderDraft; preview: NewOrderPreview; today: string; busy: boolean }): Phrase | null {
   if (!input.can.manage) return { key: 'held.noManage' }
   if (input.busy) return { key: 'held.busy' }
@@ -135,7 +141,7 @@ export function confirmHeld(input: { can: Pick<OrderAbilities, 'manage'>; draft:
   if (dates.requestedDate || dates.promiseDate) return { key: 'newOrder.problem.past' }
   if (input.preview.phase === 'reading' || input.preview.phase === 'idle') return { key: 'newOrder.held.pricing' }
   if (input.preview.phase === 'failed') return { key: 'newOrder.held.previewFailed' }
-  if (input.preview.value && !input.preview.value.ok) return { key: 'newOrder.held.problems' }
+  if (input.preview.value && !input.preview.value.ok && !onlyOverridable(input.preview.value.problems)) return { key: 'newOrder.held.problems' }
   return null
 }
 
@@ -168,6 +174,8 @@ export interface NewOrderModel {
   files?: CustomerFilesModel
   /** F-CP-113: Discard asked to confirm (what was typed would be lost). */
   discardAsk?: boolean
+  /** owr-s2-ov2a (the override kit): "Confirm order" refused with warnings only — the "Do it anyway…" window asks why; null: none. */
+  anyway?: readonly OverrideWarning[] | null
 }
 
 export interface NewOrderActions {
@@ -179,6 +187,9 @@ export interface NewOrderActions {
   onComposerToggle?: (colourwayId: string) => void
   onComposerAdd?: () => void
   onConfirm?: () => void
+  /** owr-s2-ov2a: the "Do it anyway…" window's act (the order sent again with the reason) and its Cancel. */
+  onConfirmAnyway?: (override: OverrideInput) => void
+  onAnywayClose?: () => void
   onDiscard?: () => void
   /** F-CP-113: the Discard question's two answers. */
   onDiscardConfirm?: () => void

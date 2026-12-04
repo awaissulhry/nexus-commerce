@@ -72,6 +72,8 @@ const PLAN: Permission[] = ['production.cutting.view', 'production.cutorders.man
 const FLOOR: Permission[] = ['floor.work', 'production.cut', 'print.view', 'print.labels']
 const SESSIONS: Record<string, SessionContext> = {
   planner: office(A.tenant, [grant(PLAN)]),
+  // owr-ov-c6 (C61, C62): a planner who passes a quality concession and a lay of two shrinkage groups with a reason.
+  concede: office(A.tenant, [grant([...PLAN, 'production.cut.override', 'quality.holds.release'])]),
   viewer: office(A.tenant, [grant(['production.cutting.view'])]),
   orders: office(A.tenant, [grant(['workorders.view', 'workorders.manage', 'workorders.release'])]),
   keeper: office(A.tenant, [grant(['inventory.stock.view', 'inventory.receive', 'inventory.rolls.manage'])]),
@@ -335,7 +337,26 @@ describe('rolls by shade, width and shrinkage (MES-037)', () => {
     expect(one.lays[0].rolls.map((roll: Json) => [roll.code, roll.plies])).toEqual([[R.one!.code, 6]])
     const lay2Version = one.lays[1].version
     expect(refusal(await refused('planner', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 2 }, { rollId: R.three!.id, plies: 2 }] }, 409))).toBe('refusal/MIXED_SHADE')
-    expect(refusal(await refused('planner', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 2 }, { rollId: R.shrinks!.id, plies: 2 }] }, 409))).toBe('refusal/MIXED_SHRINKAGE')
+    expect(refusal(await refused('planner', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 2 }, { rollId: R.shrinks!.id, plies: 2 }] }, 409))).toBe('check/MIXED_SHRINKAGE') // owr-ov-c6 (pin moved; C62): not the planner's to pass
+    // owr-ov-c6 (BLOCKS C62): production.cut.override is asked why; a lay of two shades stays refused (the database holds it, ov-c6b).
+    expect(refusal(await refused('concede', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 2 }, { rollId: R.shrinks!.id, plies: 2 }] }, 409))).toBe('override/MIXED_SHRINKAGE')
+    expect(refusal(await refused('concede', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 2 }, { rollId: R.three!.id, plies: 2 }], override: { reason: 'A test of the shade rule (made up)', codes: ['MIXED_SHADE'] } }, 409))).toBe('refusal/MIXED_SHADE')
+    // owr-ov-c6 (BLOCKS C61): a roll of a BLOCKED lot — the planner may not pass it (check/); quality.holds.release is asked why, and with
+    // the reason the allocation goes on to its next stop (5 plies on a lay of 4: LAY_FULL), so nothing is written.
+    const [blocked] = await admin<{ lotId: string; status: string }>(`SELECT r."lotId", l."qualityStatus"::text AS status FROM "FabricRoll" r JOIN "Lot" l ON l.id = r."lotId" WHERE r.id = $1`, [R.two!.id])
+    await admin('SET session_replication_role = replica')
+    await admin(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED' WHERE id = $1`, [blocked!.lotId])
+    await admin('SET session_replication_role = DEFAULT')
+    try {
+      expect(refusal(await refused('planner', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 5 }] }, 409))).toBe('check/LOT_NOT_USABLE')
+      expect(refusal(await refused('concede', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 5 }] }, 409))).toBe('override/LOT_NOT_USABLE')
+      const conceded = await refused('concede', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.two!.id, plies: 5 }], override: { reason: 'Quality accepts the lot for this order (made up)', codes: ['LOT_NOT_USABLE'] } }, 409)
+      expect(refusal(conceded)).toBe('refusal/LAY_FULL')
+    } finally {
+      await admin('SET session_replication_role = replica')
+      await admin(`UPDATE "Lot" SET "qualityStatus" = $2::"LotQualityStatus" WHERE id = $1`, [blocked!.lotId, blocked!.status])
+      await admin('SET session_replication_role = DEFAULT')
+    }
     expect(refusal(await refused('planner', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.narrow!.id, plies: 2 }] }, 409))).toBe('refusal/ROLL_TOO_NARROW')
     const short = await refused('planner', 'POST', url(lay2!), { version: lay2Version, rolls: [{ rollId: R.end!.id, plies: 3 }] }, 409)
     expect(refusal(short)).toBe('refusal/ROLL_SHORT')

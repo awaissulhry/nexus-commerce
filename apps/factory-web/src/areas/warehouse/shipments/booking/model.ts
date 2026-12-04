@@ -1,3 +1,5 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { MANUAL_EVENT_STATUSES, OWN_TRANSPORT_LIMITS, OWN_TRANSPORT_REFUSALS } from '@nexus/factory-domain/shipping/own-transport/rules'
 import { ETA_LIMITS, ETA_REFUSALS, OVERRIDE_REASON } from '@nexus/factory-domain/shipping/own-transport/rules' // F-OS-203 (B-OS-015, B-OS-016)
 // F-OP-135: the typed link's rule, the API's own.
@@ -45,6 +47,8 @@ export interface TransportModel {
   readonly busy: boolean
   readonly problem: Words | null
   readonly done: Words | null
+  /** owr-b-68 (BLOCKS D48): "Do it anyway…" is open with the API's warnings (delivered at our warehouse before Send on). */
+  readonly anyway?: readonly OverrideWarning[] | null
 }
 
 export interface TransportActions {
@@ -56,6 +60,9 @@ export interface TransportActions {
   onStatus?: () => void
   /** F-OS-203 (B-OS-016): save the expected arrival typed by hand. */
   onEta?: () => void
+  /** owr-b-68 (D48): the status sent again with the reason; and "Do it anyway…" closed. */
+  onAnyway?: (override: OverrideInput) => void
+  onAnywayClose?: () => void
 }
 
 /** A refusal the API sent with `may.*` (the reason a change is held), in this step's words. */

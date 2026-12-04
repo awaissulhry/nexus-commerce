@@ -1,4 +1,5 @@
 import { PARTNERS_APPROVALS_ASK } from '@nexus/factory-domain/approvals-out/permissions'
+import { OverrideNeededError } from '@nexus/factory-domain/core/overrides' // owr-s4-ov7a
 import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -170,8 +171,13 @@ export async function nextRound(caller: CommandCaller, roundId: string, body: Ne
   const { context, round } = await officeRound(caller, roundId)
   requireOn(context, SALES_SAMPLES_MANAGE, { companyId: round.companyId, partyId: round.partyId }, 'Your role does not ask for sample rounds for this company or customer')
   if (body.version !== undefined && body.version !== round.version) throw stale(`Sample round ${round.number}`, round.version)
-  refuse(nextRoundRefusal({ number: round.number, decision: round.decision as SampleDecision | null }))
-  const why = `Round ${round.roundNo} (${round.number}) rejected: ${round.decisionComments ?? ''}`.trim().slice(0, SAMPLE_LIMITS.instructions)
+  // owr-s4-ov7a (design/finish-audit-2026-12-03 BLOCKS A53; Owner 12-04): "Make the next round anyway" — a round not rejected (not
+  // decided yet, or approved) gets its next round with a reason, for sales.samples.decide too; the kit's 409 asks why first.
+  const stop = nextRoundRefusal({ number: round.number, decision: round.decision as SampleDecision | null })
+  const check = stop ? { code: stop.code, words: stop.message, overridable: true } : null
+  if (check && !body.override?.codes.includes(check.code)) throw new OverrideNeededError([check])
+  if (check) requireOn(context, SALES_SAMPLES_DECIDE, { companyId: round.companyId, partyId: round.partyId }, 'Making the next round of a sample round not rejected needs the right to decide on samples')
+  const why = (check ? `After round ${round.roundNo} (${round.number}), not rejected: ${body.override!.reason}` : `Round ${round.roundNo} (${round.number}) rejected: ${round.decisionComments ?? ''}`).trim().slice(0, SAMPLE_LIMITS.instructions)
   const cells = cellsOf(round.cells).map((cell) => ({ ...(cell.colourwayId ? { colourwayId: cell.colourwayId } : {}), size: cell.size, quantity: cell.quantity }))
   return createRound(
     caller,
@@ -187,6 +193,7 @@ export async function nextRound(caller: CommandCaller, roundId: string, body: Ne
       ...(round.testZones ? { testZones: round.testZones } : {}),
     },
     idempotencyKey,
+    check ? { checks: [check], override: body.override } : undefined,
   )
 }
 

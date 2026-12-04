@@ -44,6 +44,8 @@ export function shipDocumentsHandler(runtime: { readonly files?: () => FilesRunt
       if (event.type === 'shipment.status_changed') {
         const payload = statusChanged.parse(event.payload)
         if (payload.to !== 'SHIPPED') return
+        // owr-ov-dundo (BLOCKS D47): a delivery or a return undone is no leaving (its documents went when the goods left).
+        if (payload.from === 'DELIVERED' || payload.from === 'RETURNED') return
         shipmentId = payload.shipmentId
         send = true
       } else {
