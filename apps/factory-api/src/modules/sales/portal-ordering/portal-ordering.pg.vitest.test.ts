@@ -1016,6 +1016,22 @@ describe('od-ts: the office fills the customer’s draft — brand, money, style
     expect(await one('SELECT status, number, "sentById" FROM "PortalOrderRequest" WHERE id = $1', [made.request.id])).toEqual({ status: 'SENT', number: expect.stringMatching(/^RQ-\d{4}$/), sentById: userIds.buyer })
     expect((await admin('SELECT 1 FROM "PortalOrderRequestLine" WHERE "requestId" = $1', [made.request.id])).length).toBe(0)
   })
+
+  it("owr-s2-ov1a (BLOCKS A5; P core.js:530 has no cap): the office starts a busy customer's 21st draft; the portal keeps its cap of 20", async () => {
+    const drafts = async () => (await one<{ n: number }>(`SELECT count(*)::int AS n FROM "PortalOrderRequest" WHERE "companyId" = $1 AND "partyId" = $2 AND status = 'DRAFT'`, [companyA, P1])).n
+    const made: string[] = []
+    while ((await drafts()) < 20) made.push((await ok(sales, 'POST', '/sales/order-requests', { companyId: companyA, partyId: P1, subject: `Made-up: busy draft ${made.length + 1}` }, 201)).request.id as string)
+    made.push((await ok(sales, 'POST', '/sales/order-requests', { companyId: companyA, partyId: P1, subject: 'Made-up: the 21st draft' }, 201)).request.id as string)
+    expect(await drafts()).toBeGreaterThan(20)
+    const portal = await call(browsers.buyer, 'POST', '/portal/order-requests', { source: 'PICKER', subject: 'Made-up: one draft more' })
+    expect(portal.status).toBe(409)
+    expect(JSON.stringify(portal.body)).toMatch(/You keep \d+ drafts already: send or discard one first\./)
+    // The office deletes the drafts it started through the POST door: no warning, no reason (its own drafts).
+    for (const id of made) {
+      const { version } = await one<{ version: number }>('SELECT version FROM "PortalOrderRequest" WHERE id = $1', [id])
+      expect(await ok(sales, 'POST', `/sales/order-requests/${id}/discard`, { version })).toEqual({ discarded: true, withdrawn: false })
+    }
+  })
 })
 // ---- end od-ts
 

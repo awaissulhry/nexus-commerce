@@ -10,13 +10,18 @@ import type { FinalCell, Inspection } from '../../api'
 import {
   holdingChecks,
   isSerialCell,
+  oversAsked,
+  passOverAllowed,
   planProblems,
+  releaseMax,
   releaseProblems,
+  releaseSecondKeys,
   resultNow,
-  secondPersonKeys,
   signProblems,
+  softPassOf,
   type PlanDraft,
   type ReleaseDraft,
+  type ReleaseFrom,
   type SignDraft,
 } from '../../model'
 
@@ -72,6 +77,7 @@ export function SignModal({
   inspection,
   draft,
   statementNeeded,
+  canOverrideChecklist = false,
   busy,
   problem,
   lines,
@@ -83,6 +89,8 @@ export function SignModal({
   inspection: Inspection
   draft: SignDraft
   statementNeeded: boolean
+  /** owr-ov-d (BLOCKS D8): the viewer may sign a PASS over failed soft checklist items with the reason (quality.inspections.override). */
+  canOverrideChecklist?: boolean
   busy?: boolean
   problem?: string | null
   lines?: readonly string[]
@@ -95,8 +103,10 @@ export function SignModal({
   useEffect(() => {
     if (open) setTried(false)
   }, [open])
+  const may = { overrideChecklist: canOverrideChecklist }
   const computed = resultNow(inspection)
-  const problems = signProblems(draft, inspection, statementNeeded)
+  const problems = signProblems(draft, inspection, statementNeeded, may)
+  const softPass = softPassOf(computed, may)
   const held = busy ? t('common.working') : problems.length > 0 ? t(problems[0]!) : null
   const submit = () => {
     setTried(true)
@@ -153,6 +163,7 @@ export function SignModal({
           {(['ACCEPT', 'CONDITIONAL', 'REJECT'] as const).map((choice) => {
             // Accept: PASS as computed. Conditional (W2a): PASS against a computed FAIL by the acceptance numbers only —
             // the written reason, and its release needs a second person (four eyes, Owner answer Q1). Reject: FAIL.
+            // owr-ov-d (BLOCKS D8): Conditional also over failed SOFT checklist items for who may (the reason box below is the kit's).
             const result = choice === 'REJECT' ? 'FAIL' : 'PASS'
             const checked = draft.result === result && (choice === 'REJECT' || (choice === 'ACCEPT') === (computed.result === 'PASS'))
             const heldKey =
@@ -160,9 +171,13 @@ export function SignModal({
                 ? 'sign.held.acceptFail'
                 : choice === 'CONDITIONAL' && computed.result === 'PASS'
                   ? 'sign.held.conditionalPass'
-                  : choice === 'CONDITIONAL' && !computed.byCountsOnly
+                  : choice === 'CONDITIONAL' && !passOverAllowed(computed, may)
                     ? 'sign.problem.passOverHard'
                     : null
+            const hint =
+              choice === 'CONDITIONAL' && softPass.length > 0
+                ? t('sign.choiceHint.CONDITIONAL_soft', { checks: softPass.map((code) => t(`checklist.item.${code}`)).join(', ') })
+                : t(`sign.choiceHint.${choice}${choice === 'REJECT' && computed.result === 'PASS' ? '_override' : ''}`)
             return (
               <RadioCard
                 key={choice}
@@ -172,7 +187,7 @@ export function SignModal({
                 disabled={heldKey !== null}
                 onChange={() => onDraft({ ...draft, result })}
                 title={t(`sign.choice.${choice}`)}
-                description={heldKey ? t(heldKey) : t(`sign.choiceHint.${choice}${choice === 'REJECT' && computed.result === 'PASS' ? '_override' : ''}`)}
+                description={heldKey ? t(heldKey) : hint}
               />
             )
           })}
@@ -206,6 +221,8 @@ export function ReleaseModal({
   overridden,
   canRelease = true,
   canPassPapers = false,
+  canReleaseOvers = false,
+  from = null,
   busy,
   problem,
   lines,
@@ -221,6 +238,10 @@ export function ReleaseModal({
   canRelease?: boolean
   /** owr-ov-d1 (BLOCKS D15): the viewer may pass PPE papers not on file ("The papers travel"): they do not hold Release. */
   canPassPapers?: boolean
+  /** owr-ov-d (BLOCKS D11): the viewer may release overs above the cell's planned pieces, up to the lot's room, with a reason. */
+  canReleaseOvers?: boolean
+  /** owr-ov-d (BLOCKS D9, D11): the inspection released from (its lot's room; not passed: released from with a reason). */
+  from?: ReleaseFrom | null
   busy?: boolean
   problem?: string | null
   lines?: readonly string[]
@@ -233,9 +254,10 @@ export function ReleaseModal({
   useEffect(() => {
     if (open) setTried(false)
   }, [open])
-  const problems = cell ? releaseProblems(draft, cell) : []
+  const max = cell ? releaseMax(cell, { releaseOvers: canReleaseOvers }, from) : 0
+  const problems = cell ? releaseProblems(draft, cell, max) : []
   const openChecks = cell ? holdingChecks(cell, { passPapers: canPassPapers }) : []
-  const held = !canRelease ? t('held.noRelease') : busy ? t('common.working') : cell && cell.releasable === 0 ? t('held.nothingToRelease') : openChecks.length > 0 ? t('release.heldChecks', { count: openChecks.length, check: t(`gate.${openChecks[0]!.code}`) }) : problems.length > 0 ? t(problems[0]!) : null
+  const held = !canRelease ? t('held.noRelease') : busy ? t('common.working') : cell && max === 0 ? t('held.nothingToRelease') : openChecks.length > 0 ? t('release.heldChecks', { count: openChecks.length, check: t(`gate.${openChecks[0]!.code}`) }) : problems.length > 0 ? t(problems[0]!) : null
   const submit = () => {
     setTried(true)
     if (!held) onRelease()
@@ -243,7 +265,9 @@ export function ReleaseModal({
   useSubmitKey(open, submit)
   const quantity = Number(draft.quantity) || 0
   const serial = cell ? isSerialCell(cell) : false
-  const reasons = cell ? [...new Set([...(overridden ? (['OVERRIDE'] as const) : []), ...cell.secondPersonReasons])] : []
+  const secondKeys = cell ? releaseSecondKeys(cell, overridden, from?.unpassed === true) : []
+  // owr-ov-d (BLOCKS D11): the garments above the cell's planned pieces, within the lot — the release asks why (the kit's window).
+  const overs = cell && canReleaseOvers && problems.length === 0 ? oversAsked(draft, cell) : 0
   return (
     <Modal
       open={open}
@@ -263,6 +287,7 @@ export function ReleaseModal({
     >
       {cell && (
         <div className="fw-q-form">
+          {from?.unpassed && <Banner tone="warning" title={t('release.unpassed', { label: from.label, status: t(`status.${from.status}`) })} />}
           <div className="fw-q-section">
             <div className="fw-q-section-title">
               <strong>{t('release.gateTitle')}</strong>
@@ -279,13 +304,13 @@ export function ReleaseModal({
             <div className="fw-q-section-title">
               <strong>{t('release.whoTitle')}</strong>
             </div>
-            {reasons.length === 0 ? (
+            {secondKeys.length === 0 ? (
               <p className="fw-q-hint">{t('release.alone')}</p>
             ) : (
               <>
                 <p className="fw-q-hint">{t('release.secondPerson')}</p>
                 <ul className="fw-q-lines">
-                  {secondPersonKeys(reasons).map((key) => (
+                  {secondKeys.map((key) => (
                     <li key={key}>{t(key)}</li>
                   ))}
                 </ul>
@@ -311,10 +336,11 @@ export function ReleaseModal({
               ))}
             </fieldset>
           ) : (
-            <Field label={t('release.quantity')} hint={t('release.quantityHint', { count: cell.releasable })} required>
+            <Field label={t('release.quantity')} hint={t('release.quantityHint', { count: max })} required>
               <Input size="sm" inputMode="numeric" value={draft.quantity} onChange={(event) => onDraft({ ...draft, quantity: event.target.value })} />
             </Field>
           )}
+          {overs > 0 && <p className="fw-q-hint">{t('release.oversHint', { count: overs })}</p>}
           <Field label={t('release.note')}>
             <Textarea value={draft.note} onChange={(event) => onDraft({ ...draft, note: event.target.value })} rows={2} />
           </Field>

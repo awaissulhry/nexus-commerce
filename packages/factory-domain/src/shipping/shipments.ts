@@ -498,12 +498,16 @@ export interface ReadyCell extends CellCount {
   readonly salesOrderId: string
 }
 
-/** The cells that can still ship something, grouped by sales order (orders in the given order, cells as given). */
-export function readyBySalesOrder<Cell extends ReadyCell>(cells: readonly Cell[]): { readonly salesOrderId: string; readonly cells: readonly (Cell & { readonly shippable: number })[] }[] {
+/**
+ * The cells that can still ship something, grouped by sales order (orders in the given order, cells as given). `alsoKeep`
+ * (owr-b-68, BLOCKS D22): a cell with nothing released to ship that is kept all the same (a batch style's garments that may ship
+ * before their release, for a person with the right).
+ */
+export function readyBySalesOrder<Cell extends ReadyCell>(cells: readonly Cell[], alsoKeep: (cell: Cell) => boolean = () => false): { readonly salesOrderId: string; readonly cells: readonly (Cell & { readonly shippable: number })[] }[] {
   const groups = new Map<string, (Cell & { readonly shippable: number })[]>()
   for (const cell of cells) {
     const can = shippable(cell)
-    if (can <= 0) continue
+    if (can <= 0 && !alsoKeep(cell)) continue
     const group = groups.get(cell.salesOrderId) ?? []
     group.push({ ...cell, shippable: can })
     groups.set(cell.salesOrderId, group)

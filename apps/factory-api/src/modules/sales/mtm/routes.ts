@@ -12,11 +12,13 @@ import {
   repeatContract,
   repeatReadContract,
   reviewContract,
+  measuresLaterContract,
 } from './contract'
 import { manifest } from './manifest'
 import { getProfile, listProfiles, recordProfile, recordRevision } from './profiles'
 import { orderUnits, repeatFacts, repeatOrder } from './repeat'
 import { reviewProfile } from './review'
+import { measuresLater } from './orders' // owr-s4-ov6c (A30)
 import { listWorksheets, makeWorksheet, openWorksheet } from './worksheet'
 // B-W2b-371: the office's and the fittings' photos, where a template is used.
 import {
@@ -48,6 +50,8 @@ export default defineRoutes('sales.mtm', manifest, async (app) => {
   app.post('/sales/mtm/profiles', { schema: newProfileContract }, async (request, reply) => reply.code(201).send(await recordProfile(request, request.body, idempotencyKeyFrom(request))))
   app.post('/sales/mtm/profiles/:profileId/revisions', { schema: newRevisionContract }, async (request, reply) => reply.code(201).send(await recordRevision(request, request.params.profileId, request.body, idempotencyKeyFrom(request))))
   app.post('/sales/mtm/profiles/:profileId/review', { schema: reviewContract }, async (request) => reviewProfile(request, request.params.profileId, request.body))
+  // owr-s4-ov6c (BLOCKS A30): "Go on, review later…" on the waiting order.
+  app.post('/sales/mtm/orders/:orderId/measures-later', { schema: measuresLaterContract }, async (request) => measuresLater(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
   app.get('/sales/mtm/profiles/:profileId/repeat', { schema: repeatReadContract }, async (request) => repeatFacts(request, request.params.profileId))
   app.post('/sales/mtm/profiles/:profileId/repeat', { schema: repeatContract }, async (request, reply) => reply.code(201).send(await repeatOrder(request, request.params.profileId, request.body, idempotencyKeyFrom(request))))
   app.get('/sales/mtm/profiles/:profileId/worksheets', { schema: listWorksheetsContract }, async (request) => listWorksheets(request, request.params.profileId))

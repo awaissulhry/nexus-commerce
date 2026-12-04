@@ -81,7 +81,7 @@ export function pliesFrom(roll: Pick<AllocRoll, 'lengthLeft' | 'plannedElsewhere
 }
 
 /** Why the roll cannot be allocated at all (null: it can), and what to look at. */
-export function rollCheck(roll: AllocRoll, marker: AllocMarker, allowanceCm = 0, language: Language = 'en'): { readonly refusal: AllocationRefusal | null; readonly warnings: AllocationWarning[] } {
+export function rollCheck(roll: AllocRoll, marker: AllocMarker, allowanceCm = 0, language: Language = 'en', /** owr-ov-c6: refusals passed with a reason */ skip: readonly AllocationRefusalCode[] = []): { readonly refusal: AllocationRefusal | null; readonly warnings: AllocationWarning[] } {
   const warnings: AllocationWarning[] = []
   if (roll.widthCm === null) warnings.push({ code: 'WIDTH_UNKNOWN', message: `Roll ${roll.code} has no width measured: check it against the marker.` })
   if (roll.shrinkageGroup === null) warnings.push({ code: 'SHRINKAGE_UNKNOWN', message: `Roll ${roll.code} has no shrinkage group.` })
@@ -89,9 +89,9 @@ export function rollCheck(roll: AllocRoll, marker: AllocMarker, allowanceCm = 0,
   if (roll.lotQuality === 'QUARANTINE') warnings.push({ code: 'LOT_NOT_RELEASED', message: `Lot ${roll.lotCode} of roll ${roll.code} is not released by quality yet.` })
   const refuse = (code: AllocationRefusalCode, message: string) => ({ refusal: { code, message }, warnings })
   if (!isInStock(roll.state)) return refuse('ROLL_NOT_IN_STOCK', `Roll ${roll.code} is ${roll.state.toLowerCase()}: only a roll in stock is allocated.`)
-  if (roll.rejected) return refuse('ROLL_REJECTED', `Roll ${roll.code} failed its 4-point inspection (rejected): it is not cut.`)
-  if (roll.lotHeld) return refuse('LOT_HELD', `Lot ${roll.lotCode} of roll ${roll.code} is on hold: it is not cut.`)
-  if (roll.lotQuality === 'REJECTED' || roll.lotQuality === 'BLOCKED') return refuse('LOT_NOT_USABLE', `Lot ${roll.lotCode} of roll ${roll.code} is ${roll.lotQuality.toLowerCase()}: it is not cut.`)
+  if (roll.rejected && !skip.includes('ROLL_REJECTED')) return refuse('ROLL_REJECTED', `Roll ${roll.code} failed its 4-point inspection (rejected): it is not cut.`)
+  if (roll.lotHeld && !skip.includes('LOT_HELD')) return refuse('LOT_HELD', `Lot ${roll.lotCode} of roll ${roll.code} is on hold: it is not cut.`)
+  if ((roll.lotQuality === 'REJECTED' || roll.lotQuality === 'BLOCKED') && !skip.includes('LOT_NOT_USABLE')) return refuse('LOT_NOT_USABLE', `Lot ${roll.lotCode} of roll ${roll.code} is ${roll.lotQuality.toLowerCase()}: it is not cut.`)
   if (marker.widthCm !== null && roll.widthCm !== null && roll.widthCm.lessThan(marker.widthCm)) {
     return refuse('ROLL_TOO_NARROW', `Roll ${roll.code} is ${roll.widthCm.toString()} cm wide; the marker needs ${marker.widthCm.toString()} cm.`)
   }
@@ -101,8 +101,23 @@ export function rollCheck(roll: AllocRoll, marker: AllocMarker, allowanceCm = 0,
   return { refusal: null, warnings }
 }
 
+/**
+ * owr-ov-c6 (design/finish-audit-2026-12-03 BLOCKS C61, C62; the override kit): the roll refusals a person may pass with a reason, and
+ * the right that passes each — QUALITY: quality.holds.release (a quality concession: a lot on hold, rejected or blocked, a roll that
+ * failed its 4-point check; on the floor only a signed-in quality inspector or production manager holds it); CUT:
+ * production.cut.override (a lay of two shrinkage groups; on the floor the lead's PIN, as "Cut anyway"). A lay of two shades stays
+ * refused here: the database's lay-roll guard holds it (MES-037; owr-ov-c6b with its migration). Physical stops (in stock, too
+ * narrow, too short) never pass.
+ */
+export const ALLOCATION_PASSABLE: Readonly<Partial<Record<AllocationRefusalCode, 'QUALITY' | 'CUT'>>> = Object.freeze({
+  LOT_HELD: 'QUALITY',
+  LOT_NOT_USABLE: 'QUALITY',
+  ROLL_REJECTED: 'QUALITY',
+  MIXED_SHRINKAGE: 'CUT',
+})
+
 /** The lay's rolls (already allocated or spread, and the new ones) mix shades or shrinkage groups: the first clash in words. */
-export function layMixRefusal(rolls: readonly Pick<AllocRoll, 'code' | 'shadeGroupId' | 'shade' | 'shrinkageGroup'>[]): AllocationRefusal | null {
+export function layMixRefusal(rolls: readonly Pick<AllocRoll, 'code' | 'shadeGroupId' | 'shade' | 'shrinkageGroup'>[], /** owr-ov-c6 (C62) */ skip: readonly AllocationRefusalCode[] = []): AllocationRefusal | null {
   const first = rolls[0]
   if (!first) return null
   const otherShade = rolls.find((roll) => shadeKeyOf(roll) !== shadeKeyOf(first))
@@ -110,7 +125,7 @@ export function layMixRefusal(rolls: readonly Pick<AllocRoll, 'code' | 'shadeGro
     return { code: 'MIXED_SHADE', message: `Roll ${otherShade.code} (shade ${otherShade.shade ?? 'none'}) is of another shade than roll ${first.code} (shade ${first.shade ?? 'none'}): one lay is spread from one shade.` }
   }
   const groups = [...new Set(rolls.map(shrinkageOf).filter((group): group is string => group !== null))]
-  if (groups.length > 1) {
+  if (groups.length > 1 && !skip.includes('MIXED_SHRINKAGE')) {
     const clash = rolls.find((roll) => roll.shrinkageGroup !== null && roll.shrinkageGroup !== groups[0])!
     return { code: 'MIXED_SHRINKAGE', message: `Roll ${clash.code} is of shrinkage group ${clash.shrinkageGroup}, the lay's other rolls of ${groups[0]}: one lay takes one shrinkage group (the marker is made for one).` }
   }

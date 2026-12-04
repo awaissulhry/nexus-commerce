@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { LENGTH_UOMS, ROLL_STATES } from '@nexus/factory-domain/inventory/rolls/rolls'
 import { ALLOCATION_REFUSALS, ALLOCATION_WARNINGS } from '@nexus/factory-domain/production/cutorders/allocation'
 import { MAX_STICKERS_PER_RUN, PLY_LIMITS } from '@nexus/factory-domain/production/cutorders/plies'
@@ -302,6 +302,8 @@ export const allocateRollsContract = defineContract({
   body: input({
     version,
     rolls: z.array(input({ rollId: id(), plies: z.number().int().min(1).max(CUT_ORDER_LIMITS.pliesPerLay) })).min(1).max(30),
+    /** owr-ov-c6 (BLOCKS C61, C62; the override kit): a quality concession or a lay of two shrinkage groups, with a reason. */
+    override: overrideField().optional(),
     allowanceCm: z.number().int().min(0).max(CUT_ORDER_LIMITS.allowanceCm).optional(),
   }),
   response: { 201: cutOrderRecord.extend({ allocation: output({ layId: id(), allocated: z.number().int(), warnings: z.array(warning) }) }) },

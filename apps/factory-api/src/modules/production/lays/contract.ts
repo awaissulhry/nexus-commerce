@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { LENGTH_UOMS, ROLL_STATES } from '@nexus/factory-domain/inventory/rolls/rolls'
 import { ALLOCATION_REFUSALS, ALLOCATION_WARNINGS } from '@nexus/factory-domain/production/cutorders/allocation'
 import { CUT_ORDER_KINDS, CUT_ORDER_LIMITS, CUT_ORDER_STATUSES, CUT_TICKET_STATUSES, LAY_STATUSES } from '@nexus/factory-domain/production/cutorders/rules'
@@ -119,7 +119,16 @@ const figures = {
 
 export const addRollContract = defineContract({
   params: layParams,
-  body: input({ version: version.optional(), code: z.string().trim().min(1).max(60).optional(), rollId: id().optional(), ...figures }),
+  body: input({
+    version: version.optional(),
+    code: z.string().trim().min(1).max(60).optional(),
+    rollId: id().optional(),
+    ...figures,
+    /** owr-ov-c6 (BLOCKS C61, C62; the override kit): a quality concession or a lay of two shrinkage groups, with a reason. */
+    override: overrideField().optional(),
+    /** owr-ov-c6 (C62): at the table, the lead who passes a shrinkage mix (badge or name and their PIN; never stored, never logged). */
+    lead: input({ badgeCode: z.string().trim().min(1).max(64).optional(), workerId: id().optional(), pin: z.string().regex(/^\d{6}$/, 'Expected 6 digits.') }).optional(),
+  }),
   response: { 201: layView.extend({ replayed: z.boolean() }) },
 })
 

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { TRACKING_EXCEPTION_KINDS } from '@nexus/factory-domain/shipping/exceptions/rules'
 import { DELIVERED_VIAS } from '@nexus/factory-domain/shipping/pod/rules'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../../lib/api/client'
 import { completeUpload, requestUpload } from '../../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../../record-panels/store'
@@ -19,6 +20,8 @@ export const podSchema = z.object({
   carrierAsked: z.boolean(),
   recordHeld: z.enum(['NOT_DELIVERED', 'KEPT', 'NO_RIGHT']).nullable(),
   signerMax: z.number(),
+  /** owr-b-68 (BLOCKS D49): a part already set may be replaced, with a reason (the old part stays in the history). */
+  mayReplace: z.boolean().optional(),
 })
 export type Pod = z.infer<typeof podSchema>
 
@@ -26,7 +29,7 @@ const base = (shipmentId: string) => `/shipping/shipments/${encodeURIComponent(s
 
 export const readPod = (api: ApiClient, shipmentId: string): Promise<Pod> => api.get(`${base(shipmentId)}/pod`, { schema: podSchema })
 
-export function recordPod(api: ApiClient, shipmentId: string, body: { version: number; signedBy?: string; signedAt?: string; fileId?: string }, idempotencyKey: string): Promise<Pod> {
+export function recordPod(api: ApiClient, shipmentId: string, body: { version: number; signedBy?: string; signedAt?: string; fileId?: string; override?: OverrideInput }, idempotencyKey: string): Promise<Pod> {
   return api.request('PUT', `${base(shipmentId)}/pod`, { body, schema: podSchema, idempotencyKey })
 }
 

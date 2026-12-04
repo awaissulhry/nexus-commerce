@@ -32,6 +32,12 @@ export const getProfileContract = defineContract({ params: profile, response: { 
 export const newProfileContract = defineContract({ body: newProfileBody, response: { 201: recordedView } })
 export const newRevisionContract = defineContract({ params: profile, body: newRevisionBody, response: { 201: recordedView } })
 export const reviewContract = defineContract({ params: profile, body: reviewBody, response: { 200: reviewedView } })
+/** owr-s4-ov6c (BLOCKS A30): "Go on, review later…" — the waiting order goes on before its measures' review, with a reason. */
+export const measuresLaterContract = defineContract({
+  params: input({ orderId: id() }),
+  body: input({ version: z.number().int().min(1), reason: z.string().trim().min(3).max(500) }),
+  response: { 200: output({ order: output({ id: id(), number: z.string().nullable(), status: z.string() }) }) },
+})
 export const repeatReadContract = defineContract({ params: profile, response: { 200: output({ repeatFacts: repeatView }) } })
 export const repeatContract = defineContract({ params: profile, body: repeatBody, response: { 201: output({ quote: quoteView, lineId: id() }) } })
 export const listWorksheetsContract = defineContract({ params: profile, response: { 200: output({ worksheets: z.array(worksheetVersionView) }) } })

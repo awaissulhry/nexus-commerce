@@ -399,3 +399,42 @@ describe('owr-s4-ov6b (BLOCKS A35): the office measures for an archived template
   })
 })
 // ── end owr-s4-ov6b ──
+
+// ── owr-s4-ov6c (design/finish-audit-2026-12-03 BLOCKS A30; the override kit) ──
+describe('owr-s4-ov6c (BLOCKS A30): "Go on, review later…" on an order that waits only for its measures review', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('403 without sales.mtm.review; the order goes on with the reason (the measures stay WAITING); a second press says it no longer waits', async () => {
+    // A new revision WAITING for its review, a quote with its unit, accepted, made into an order that waits.
+    const recorded = await ok('admin', 'POST', `/sales/mtm/profiles/${rev2}/revisions`, { measurements: { ...values, sleeve: '65' }, takenAt: ago(0.2), measuredByUserId: PEOPLE.admin, measuredPlace: 'Made-up showroom' }, 201)
+    const waiting = recorded.profile.id as string
+    const quote = await newQuote()
+    const added = await ok('owner', 'POST', `/sales/quotes/${quote.id}/lines/made-to-measure`, { version: quote.version, styleId: S.jkt01, colourwayId: S.blk, measurementProfileId: waiting, unitPrice: '610' }, 201)
+    const version = await one<{ id: string }>(`SELECT id FROM "QuoteVersion" WHERE "quoteId" = $1 ORDER BY revision DESC LIMIT 1`, [added.quote.id])
+    const accepted = await one<{ billTo: Json; shipTo: Json }>(`SELECT v."billTo", v."shipTo" FROM "QuoteVersion" v JOIN "Quote" q ON q.id = v."quoteId" WHERE q."tenantId" = $1 AND q.number = 'SEED-Q-0001'`, [T])
+    await force(`UPDATE "QuoteVersion" SET status = 'ACCEPTED', "billTo" = $2, "shipTo" = $3 WHERE id = $1`, [version.id, accepted.billTo, accepted.shipTo])
+    await force(`UPDATE "Quote" SET status = 'ACCEPTED' WHERE id = $1`, [added.quote.id])
+    // owr-s4-ov6c (A32 at the order gate): the style lost its flag after the quote — the office's make-order asks why (the kit's 409);
+    // without product.mtm.switch 403; with it the style is flagged again first, then the order is made (waiting for the review).
+    await force(`UPDATE "Style" SET "mtmAllowed" = false WHERE id = $1`, [S.jkt01])
+    const body = { quoteVersionId: version.id, customerRef: 'PO-OV6C-1' }
+    expect(paths(await no('sales', 'POST', '/sales/orders', body, 409))).toEqual(['override/MTM_NOT_STARTED'])
+    const flagAnyway = { reason: 'The jacket is made to measure again for this rider (made up).', codes: ['MTM_NOT_STARTED'] }
+    await no('sales', 'POST', '/sales/orders', { ...body, override: flagAnyway }, 403)
+    const made = await ok('owner', 'POST', '/sales/orders', { ...body, override: flagAnyway }, 201)
+    expect((await one<{ mtm: boolean }>(`SELECT "mtmAllowed" AS mtm FROM "Style" WHERE id = $1`, [S.jkt01])).mtm).toBe(true)
+    const order = await one<{ status: string; version: number }>(`SELECT status::text, version FROM "SalesOrder" WHERE id = $1`, [made.order.id])
+    expect(order.status).toBe('PENDING_APPROVAL')
+    const url = `/sales/mtm/orders/${made.order.id}/measures-later`
+    const reason = 'The rider rides next week; the pattern maker checks the measures before cutting (made up).'
+    // Without sales.mtm.review: 403 (the route's own rights gate answers first).
+    await no('sales', 'POST', url, { version: order.version, reason }, 403)
+    const gone = await ok('pm', 'POST', url, { version: order.version, reason })
+    expect(gone.order).toMatchObject({ id: made.order.id, status: 'CONFIRMED' })
+    expect((await one(`SELECT status::text FROM "SalesOrder" WHERE id = $1`, [made.order.id])).status).toBe('CONFIRMED')
+    expect((await one(`SELECT "reviewStatus"::text AS status FROM "MeasurementProfile" WHERE id = $1`, [waiting])).status).toBe('WAITING')
+    const audit = await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'mtm.orderGoesOn' ORDER BY at DESC LIMIT 1`, [made.order.id])
+    expect(audit.after).toMatchObject({ status: 'CONFIRMED', measuresLater: true, overridden: { codes: ['MEASURES_NOT_REVIEWED'], reason } })
+    const again = await one<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [made.order.id])
+    expect((await no('pm', 'POST', url, { version: again.version, reason }, 409)).message).toBe('This order does not wait for the review of its measures.')
+  })
+})
+// ── end owr-s4-ov6c ──

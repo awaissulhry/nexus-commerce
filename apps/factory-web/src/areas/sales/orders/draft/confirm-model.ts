@@ -107,7 +107,10 @@ export function confirmHeldOf(rows: readonly ProductRow[], entries: Readonly<Rec
   return null
 }
 
-/** ORDER, or QUOTE while a row is a custom size (made to measure starts as a quote: GATE-MTM). */
+/**
+ * ORDER, or QUOTE while a row is a custom size (made to measure starts as a quote: GATE-MTM). owr-s2-ov2a (BLOCKS A12): the window's
+ * "Confirm as order" beside it sends ORDER (the server asks why: MTM_AS_ORDER).
+ */
 export const confirmAsOf = (rows: readonly ProductRow[]): 'ORDER' | 'QUOTE' => (rows.some((row) => row.sizing === 'MADE_TO_MEASURE') ? 'QUOTE' : 'ORDER')
 
 const priceOf = (typed: string): string | null => {
@@ -139,8 +142,12 @@ export function confirmBodyOf(rows: readonly ProductRow[], entries: Readonly<Rec
 /** The Promised field as the window opens: the day the customer wants, when it is not past; else empty (the person types it). */
 export const promiseStartOf = (requested: string | null | undefined, today: string): string => (requested && requested.slice(0, 10) >= today ? requested.slice(0, 10) : '')
 
-/** Why the promised day cannot be sent (a key of the flow's words): empty, or a day in the past; null: it can. */
-export function promiseProblemOf(value: string, today: string): 'cf.promiseEmpty' | 'cf.promisePast' | null {
+/**
+ * Why the promised day cannot be sent (a key of the flow's words): empty, or a day in the past; null: it can. owr-s2-ov2a (BLOCKS
+ * A14): "No date yet" (`noDate`) sends none — the server takes an order without one; the day is promised later on the order.
+ */
+export function promiseProblemOf(value: string, today: string, noDate = false): 'cf.promiseEmpty' | 'cf.promisePast' | null {
+  if (noDate) return null
   const day = value.trim()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return 'cf.promiseEmpty'
   return day < today ? 'cf.promisePast' : null

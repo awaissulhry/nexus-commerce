@@ -78,7 +78,9 @@ describe('Void labels (LOG-028, pop:sh-void)', () => {
     expect(collected.toVoid.map((parcel) => parcel.seq)).toEqual([1])
     expect(voidHeld(ready, voidPlan(ready, trackingLabelled(ready, [1, 2])), WAREHOUSE)).toEqual({ key: 'held.voidCollected', params: { count: 2 } })
     expect(voidHeld(ready, plan, canOf('sales'))).toEqual({ key: 'held.noVoid' })
-    expect(voidHeld(labelled('SHIPPED'), plan, WAREHOUSE)).toEqual({ key: 'held.voidLeft' })
+    // owr-b-68 (BLOCKS D42): just after the goods left, a label never scanned may go (the API asks why); delivered stays held
+    expect(voidHeld(labelled('SHIPPED'), plan, WAREHOUSE)).toBeNull()
+    expect(voidHeld(labelled('DELIVERED'), plan, WAREHOUSE)).toEqual({ key: 'held.voidLeft' })
     expect(voidHeld(shipment('PACKED'), voidPlan(shipment('PACKED'), null), WAREHOUSE)).toEqual({ key: 'held.noLabels' })
     expect(voidOutcomeKey({ ok: true, carrier: 'QUEUED' })).toBe('void.outcome.QUEUED')
     expect(voidOutcomeKey({ ok: false, carrier: null })).toBe('void.outcome.kept')

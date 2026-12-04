@@ -1,7 +1,9 @@
 import { ELSEWHERE_LIMITS, elsewhereProblems, paperDdtNumber, type ElsewhereProblem } from '@nexus/factory-domain/shipping/elsewhere'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isApiError, issuePath } from '../../../../../../lib/api/errors'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../../../lib/window-shell/override'
 import type { ReadyCell } from '../../../../../warehouse/shipments/api'
-import { zonedInstant, zonedToday } from '../../../../../warehouse/shipments/model'
+import { newShipmentCap, zonedInstant, zonedToday } from '../../../../../warehouse/shipments/model'
 import type { Order, OrderStatus } from '../../../api'
 import type { Phrase } from '../../../model'
 import type { ElsewhereBody, ElsewherePreview } from './api'
@@ -69,13 +71,22 @@ export function changed(form: ElsewhereForm, next: Partial<ElsewhereForm>, now: 
 
 export const serialsOf = (text: string | undefined): string[] => (text ?? '').split(/[\s,;]+/).map((serial) => serial.trim()).filter((serial) => serial !== '')
 
-/** The cells the person may record: this order's released garments on no shipment. */
-export const recordableCells = (cells: readonly ReadyCell[]): ReadyCell[] => cells.filter((cell) => cell.shippable > 0)
+/**
+ * The cells the person may record: this order's released garments on no shipment — owr-b-68 (BLOCKS D45): and a batch style's
+ * garments not released yet, which the ready read lists only for a person with shipping.unreleased.override (`beforeRelease`).
+ */
+export const recordableCells = (cells: readonly ReadyCell[]): ReadyCell[] => cells.filter((cell) => recordableCap(cell) > 0)
+
+/** owr-b-68 (BLOCKS D45): what a cell's stepper may reach — released and on no shipment, plus the garments not released yet listed. */
+export const recordableCap = (cell: Pick<ReadyCell, 'shippable' | 'beforeRelease'>): number => newShipmentCap(cell)
 
 export const garmentsOf = (form: ElsewhereForm): number => Object.values(form.quantities).reduce((sum, quantity) => sum + (quantity > 0 ? quantity : 0), 0)
 
-/** The request as the API reads it: the cells with garments, in the list's order. */
-export function elsewhereBody(orderId: string, form: ElsewhereForm, cells: readonly ReadyCell[]): ElsewhereBody {
+/**
+ * The request as the API reads it: the cells with garments, in the list's order. owr-b-68 (BLOCKS D45): `override` — sent again from
+ * "Do it anyway…" with the reason and the warnings' codes.
+ */
+export function elsewhereBody(orderId: string, form: ElsewhereForm, cells: readonly ReadyCell[], override?: OverrideInput): ElsewhereBody {
   const lines = cells.flatMap((cell) => {
     const quantity = form.quantities[cell.workOrderSizeId] ?? 0
     if (quantity <= 0) return []
@@ -96,6 +107,7 @@ export function elsewhereBody(orderId: string, form: ElsewhereForm, cells: reado
     shippedAt: form.shippedAt,
     ...(form.holdReason.trim() !== '' ? { holdReason: form.holdReason.trim() } : {}),
     internalNote: form.note.trim() === '' ? null : form.note.trim(),
+    ...(override ? { override } : {}),
   }
 }
 
@@ -220,6 +232,18 @@ export function refusalOf(error: unknown, customer: string): { readonly words: P
   if (error.kind === 'invalid' || error.kind === 'conflict') return { words: phrase('elsewhere.refusal.state'), detail: error.message || error.issues[0]?.message || null }
   return { words: phrase('elsewhere.refusal.failed'), detail: null }
 }
+
+/**
+ * owr-b-68 (BLOCKS D45; the override kit): a refused Record — warnings the person may pass open "Do it anyway…" (its press records
+ * again with the reason); anything else (a hard stop `check/…` among them) is a refusal in this screen's words, as before.
+ */
+export function afterRefusal(error: unknown, customer: string): { readonly anyway: OverrideWarning[] | null; readonly refusal: { readonly words: Phrase; readonly detail: string | null } | null } {
+  const anyway = overrideWarningsOf(error)
+  return anyway ? { anyway, refusal: null } : { anyway: null, refusal: refusalOf(error, customer) }
+}
+
+/** owr-b-68 (BLOCKS D45): the preview's warnings — shown as warnings above the lines (never a refusal: Record asks the reason). */
+export const previewWarnings = (preview: Pick<ElsewherePreview, 'warnings'> | null): readonly { readonly code: string; readonly words: string }[] => preview?.warnings ?? []
 
 /** The "Made elsewhere" chip of a shipment row (its paper DDT, or the immediate invoice that travelled instead); null: made here. */
 export function madeElsewhereChip(row: { readonly origin?: 'NEXUS' | 'ELSEWHERE' | undefined; readonly externalDdt?: { readonly number: string } | null | undefined }): Phrase | null {

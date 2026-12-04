@@ -71,7 +71,8 @@ describe('owr-s2-44 item 3 — Production: the Materials row keeps its chip (no 
 
   it('(a) the line\'s material is written only by the line\'s Options window (the whole pick set at its version): the row keeps its chip', () => {
     // The ONE write of a line's material: PUT …/options with every pick, after a price check (keepPrice a visible choice there).
-    expect(read('../quotes/record/configurator/api.ts')).toContain("api.request('PUT', `${base(target)}/options`, { body: { version, picks, ...(keepPrice ? { keepPrice: true } : {}) }")
+    // owr-s2-ov2a (pin moved): S4's A41 "Use anyway" (#2676) adds the override to the same one write.
+    expect(read('../quotes/record/configurator/api.ts')).toContain("api.request('PUT', `${base(target)}/options`, { body: { version, picks, ...(keepPrice ? { keepPrice: true } : {}), ...(override ? { override } : {}) }")
     // No second write path from the Materials card: no select, no options write, today's chip.
     expect(materials).not.toContain('saveOrderOptions')
     expect(materials).not.toContain('<select')

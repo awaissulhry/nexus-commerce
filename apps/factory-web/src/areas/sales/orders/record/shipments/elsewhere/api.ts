@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { ELSEWHERE_PROBLEMS } from '@nexus/factory-domain/shipping/elsewhere'
 import type { ApiClient } from '../../../../../../lib/api/client'
 import { shipmentSchema } from '../../../../../warehouse/shipments/api'
@@ -22,6 +23,11 @@ export interface ElsewhereBody {
   readonly shippedAt: string
   readonly holdReason?: string
   readonly internalNote?: string | null
+  /**
+   * owr-b-68 (BLOCKS D45; the override kit): the warnings passed with one reason, sent again from "Do it anyway…" — a batch style's
+   * garments beyond their releases (SHIP_UNRELEASED), goods of a work order on a quality hold (ELSEWHERE_HELD_GOODS), overs.
+   */
+  readonly override?: OverrideInput
 }
 
 export const elsewherePreviewSchema = z.object({
@@ -34,6 +40,11 @@ export const elsewherePreviewSchema = z.object({
   ddtUsed: z.boolean(),
   noticeOn: z.boolean(),
   ddtCitable: z.boolean(),
+  /**
+   * owr-b-68 (BLOCKS D45): what the recording passes only with a reason ("Do it anyway…" at Record), each in the API's words;
+   * `overridable` false: this person may not pass it. Absent on an older answer.
+   */
+  warnings: z.array(z.object({ code: z.string(), words: z.string(), overridable: z.boolean() })).optional(),
 })
 export type ElsewherePreview = z.infer<typeof elsewherePreviewSchema>
 

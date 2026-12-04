@@ -231,6 +231,11 @@ export interface CutFacts {
   readonly done: { readonly remnant: DecimalInput } | null
   /** What else of the hide is anywhere: on hand at the site, or not yet cut at another work order (base unit). */
   readonly elsewhere: DecimalInput
+  /**
+   * owr-ov-c6 (BLOCKS C58): "Cut extra" (spares, samples) — a lead signed CELL_ALL_CUT with "Cut anyway" (their PIN and a reason): more
+   * sets than the cell's garments are cut. Absent or false: refused as before.
+   */
+  readonly cutExtra?: boolean
 }
 
 export interface CutEntry {
@@ -341,7 +346,7 @@ export function cutDecision(facts: CutFacts): CutDecision {
       const toCut = Math.max(0, cell.quantity - done)
       const asked = (setsOf.get(cell.id) ?? 0) + sets
       setsOf.set(cell.id, asked)
-      if (asked > toCut) {
+      if (asked > toCut && facts.cutExtra !== true) {
         return refuse('CELL_ALL_CUT', toCut === 0 ? `${cell.label} is all cut (${plural(cell.quantity, 'garment')}).` : `${cell.label} has ${plural(toCut, 'garment')} to cut; this logs ${plural(asked, 'set')}.`)
       }
       for (const part of cell.parts) add(cell.id, part, sets)

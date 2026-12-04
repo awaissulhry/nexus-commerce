@@ -72,6 +72,8 @@ const MANAGE: Permission[] = ['workorders.view', 'production.cutting.view', 'pro
 const SESSIONS: Record<string, SessionContext> = {
   planner: office(A.tenant, [grant(['workorders.view', 'workorders.manage', 'workorders.release'])]),
   manager: office(A.tenant, [grant(MANAGE)], A.manager),
+  // owr-ov-c6 (C56): a manager who passes a lot of another shade with a reason.
+  shade: office(A.tenant, [grant([...MANAGE, 'inventory.shade.override'])], A.manager),
   viewer: office(A.tenant, [grant(['production.cutting.view'])]),
   companyB: office(A.tenant, [grant(MANAGE, [A.companyB])]),
   otherTenant: office(B.tenant, [grant(MANAGE)]),
@@ -246,8 +248,9 @@ describe('recut tickets (MES-044): replacement panels that join the original bun
     const base = { code: BN[0]!.code, part, quantity: 1, reason: 'Panel torn' }
     expect(refusalOf(await refused('manager', 'POST', '/production/recut-tickets', base))).toBe('refusal/NO_SOURCE')
     const shade = await refused('manager', 'POST', '/production/recut-tickets', { ...base, lotId: otherBatchLot })
-    expect(refusalOf(shade)).toBe('refusal/LOT_NOT_SAME_SHADE')
-    expect(shade.message).toBe(`Lot T-${run}-OTHER is not the shade of the bundle (T-${run}-SHADE): cut from the same shade lot or from end bits.`)
+    // owr-ov-c6 (pin moved; C56): a warning — the manager here lacks inventory.shade.override, so it is `check/` (not theirs to pass).
+    expect(refusalOf(shade)).toBe('check/LOT_NOT_SAME_SHADE')
+    expect(shade.issues[0].message).toBe(`Lot T-${run}-OTHER is not the shade of the bundle (T-${run}-SHADE): cut from the same shade lot or from end bits.`)
     expect(refusalOf(await refused('manager', 'POST', '/production/recut-tickets', { ...base, endBits: true, quantity: 7 }))).toBe('refusal/MORE_THAN_BUNDLE')
     expect(refusalOf(await refused('manager', 'POST', '/production/recut-tickets', { ...base, endBits: true, part: 'Not a panel' }))).toBe('refusal/NOT_A_PART')
     // Another company's office and another tenant never see the bundle.
@@ -541,3 +544,18 @@ describe('owr-s5-ov-c3b (C63): a team leader receives a trolley at another line 
     expect(own.trolley).toMatchObject({ status: 'RECEIVED', line: { id: A.lineL1 } })
   })
 })
+
+// ── owr-ov-c6 (design/finish-audit-2026-12-03 BLOCKS C56; the override kit): a recut from another shade lot ──
+describe('owr-ov-c6 (C56): a recut cut from another shade lot, passed with a reason', () => {
+  it('inventory.shade.override: asked why (409 override/LOT_NOT_SAME_SHADE); with the reason the ticket is made, audited', async () => {
+    const base = { code: BN[0]!.code, part: null, quantity: 1, reason: 'Panel torn', lotId: otherBatchLot }
+    const asked = await refused('shade', 'POST', '/production/recut-tickets', base)
+    expect(refusalOf(asked)).toBe('override/LOT_NOT_SAME_SHADE')
+    const override = { reason: 'No panel of the same shade lot is left; the customer accepts a close one (made up)', codes: ['LOT_NOT_SAME_SHADE'] }
+    const made = await ok('shade', 'POST', '/production/recut-tickets', { ...base, override }, 201)
+    expect(made.ticket).toMatchObject({ status: 'OPEN', quantity: 1 })
+    const [audit] = await admin(`SELECT after FROM "AuditLog" WHERE action = 'production.makeRecutTicket' AND "recordType" = 'CutTicket' AND "recordId" = $1`, [made.ticket.id])
+    expect(audit!.after.overridden).toEqual(override)
+  })
+})
+// ── end owr-ov-c6 ──

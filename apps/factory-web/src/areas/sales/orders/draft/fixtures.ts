@@ -115,7 +115,22 @@ export const designScreen = defineDesignScreen<Builder>({
       label: 'The Confirm window: each row, what the order still needs (Missing only here)',
       model: () => {
         const record = recordOf()
-        return model({ record, confirm: { entries: Object.fromEntries(confirmRowsOf(productRowsOf(record.request)).map((entry) => [entry.rowId, entry])), promise: '2026-12-22', busy: false, failed: null } })
+        return model({ record, confirm: { entries: Object.fromEntries(confirmRowsOf(productRowsOf(record.request)).map((entry) => [entry.rowId, entry])), promise: '2026-12-22', noDate: false, busy: false, failed: null, anyway: null } })
+      },
+    },
+    // owr-s2-ov2a (BLOCKS A8, A12; the override kit): "Confirm as order" on a custom-size row — the ONE 409 of warnings opens the ONE
+    // "Do it anyway…" window over the Confirm window (made-up words, as the server says them).
+    {
+      id: 'confirm-anyway',
+      label: 'Confirm anyway: the Confirm stopped on warnings only — one window asks why for every one, then confirms',
+      model: () => {
+        const record = recordOf()
+        const entries = Object.fromEntries(confirmRowsOf(productRowsOf(record.request)).map((entry) => [entry.rowId, entry]))
+        const warnings = [
+          { code: 'SIZES_NOT_TOTAL', words: 'Line 3: the sizes do not add up to the total asked.' },
+          { code: 'MTM_AS_ORDER', words: "Line 2 is made to measure: as an order, it becomes a line by the people's base sizes; the people and their measures stay on the request." },
+        ]
+        return model({ record, confirm: { entries, promise: '2026-12-22', noDate: false, busy: false, failed: null, anyway: { warnings, body: { as: 'ORDER' } } } })
       },
     },
     { id: 'read-only', label: 'A reader who may not change it (orders.view only)', model: (locale) => model({ writeHeld: words(locale).t('save.readonly'), mayConfirm: false, mayStyles: false }) },

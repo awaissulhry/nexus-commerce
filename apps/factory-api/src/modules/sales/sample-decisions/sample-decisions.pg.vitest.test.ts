@@ -230,7 +230,8 @@ describe('leather and colour swatches (SAL-314)', () => {
     expect(refusalOf(await as(sales, 'POST', '/sales/samples/swatches', { styleId: jacket1, roundId: round, kind: 'LEATHER', itemId: leather }, 400))).toBe('body/itemColourId')
     const { swatch } = await as(sales, 'POST', '/sales/samples/swatches', { styleId: jacket1, roundId: round, kind: 'LEATHER', itemId: leather, lotId: lot, note: 'Made-up: lot 1, a touch darker.' }, 201)
     expect(swatch).toMatchObject({ party: { id: P1 }, kind: 'LEATHER', lot: { code: 'SEED-LOT-LEA-01' }, sentAt: null, actions: { decide: { allowed: false, refusal: { code: 'SWATCH_NOT_SENT' } }, remove: { allowed: true } } })
-    expect(refusalOf(await as(sales, 'POST', `/sales/samples/swatches/${swatch.id}/decision`, { version: swatch.version, decision: 'APPROVED' }, 409))).toBe('refusal/SWATCH_NOT_SENT')
+    // owr-s4-ov7a (BLOCKS A53): the kit's 409 ("Sent and decided in one step" asks why).
+    expect(refusalOf(await as(sales, 'POST', `/sales/samples/swatches/${swatch.id}/decision`, { version: swatch.version, decision: 'APPROVED' }, 409))).toBe('override/SWATCH_NOT_SENT')
     const sent = (await as(sales, 'PATCH', `/sales/samples/swatches/${swatch.id}`, { version: swatch.version, sentAt: new Date(h.clock.now().getTime() - 3_600_000).toISOString() })).swatch
     expect(sent.actions.remove.refusal.code).toBe('SWATCH_SENT')
     expect(refusalOf(await as(sales, 'DELETE', `/sales/samples/swatches/${swatch.id}?version=${sent.version}`, undefined, 409))).toBe('refusal/SWATCH_SENT')
@@ -284,3 +285,37 @@ describe('a swatch is sent on its Rome day, not its UTC day (B-W2b-F35)', () => 
     expect(page.content.facts).toContainEqual({ label: 'Sent on', value: '2026-11-13' })
   })
 })
+
+// ── owr-s4-ov7a (design/finish-audit-2026-12-03 BLOCKS A53; the override kit) ──
+describe('owr-s4-ov7a (BLOCKS A53): "Make the next round anyway" and "Sent and decided in one step"', () => {
+  it('a round not rejected: the kit’s 409, then its next round with the reason (the round’s audit row says so)', async () => {
+    const round = (await as(manager, 'GET', `/sales/samples/rounds?styleId=${jacket1}&kind=FIT&stage=REQUESTED`)).rows[0]
+    const view = await as(sales, 'GET', `/sales/samples/rounds/${round.id}/approval`)
+    expect(view.actions.nextRound.refusal.code).toBe('NOT_REJECTED')
+    const url = `/sales/samples/rounds/${round.id}/next-round`
+    expect(refusalOf(await as(manager, 'POST', url, { version: view.round.version }, 409))).toBe('override/NOT_REJECTED')
+    const reason = 'The brand wants one more fit before this one is decided (made up).'
+    const next = (await as(manager, 'POST', url, { version: view.round.version, override: { reason, codes: ['NOT_REJECTED'] } }, 201)).round
+    expect(next).toMatchObject({ kind: 'FIT', stage: 'REQUESTED', party: { id: P1 }, instructions: expect.stringContaining(`not rejected: ${reason}`) })
+    const audit = await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SampleRound' AND "recordId" = $1 AND action = 'sales.samples.request'`, [next.id])
+    expect(audit.after.overridden).toEqual({ codes: ['NOT_REJECTED'], reason })
+  })
+
+  it('a swatch not sent, shown in person: the kit’s 409; with the reason it is sent and decided in one step', async () => {
+    const leather = (await one('SELECT id FROM "Item" WHERE "tenantId" = $1 AND code = $2', [tenant, 'SEED-LEA-100'])).id
+    const colour = (await one('SELECT id FROM "ItemColour" WHERE "itemId" = $1 AND code = $2', [leather, 'RED'])).id
+    const { swatch } = await as(sales, 'POST', '/sales/samples/swatches', { styleId: jacket1, partyId: P1, kind: 'COLOUR', itemId: leather, itemColourId: colour, note: 'Made-up: shown at the showroom.' }, 201)
+    const url = `/sales/samples/swatches/${swatch.id}/decision`
+    expect(refusalOf(await as(sales, 'POST', url, { version: swatch.version, decision: 'APPROVED' }, 409))).toBe('override/SWATCH_NOT_SENT')
+    const reason = 'The brand saw the red leather at the showroom (made up).'
+    const decided = (await as(sales, 'POST', url, { version: swatch.version, decision: 'APPROVED', override: { reason, codes: ['SWATCH_NOT_SENT'] } })).swatch
+    expect(decided).toMatchObject({ decision: 'APPROVED', decidedVia: 'OFFICE', decidedBy: { name: 'sandro sales' } })
+    expect(decided.sentAt).not.toBeNull()
+    // One command: SENT and DECIDED share their moment (their order inside it is not asked).
+    const changes = (await eventsOf(swatch.id)).map((event) => String(event.payload.change))
+    expect([changes[0], ...changes.slice(1).sort()]).toEqual(['ADDED', 'DECIDED', 'SENT'])
+    const audit = await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SampleSwatch' AND "recordId" = $1 AND action = 'sales.samples.swatchDecide'`, [swatch.id])
+    expect(audit.after).toMatchObject({ decision: 'APPROVED', sentAt: expect.any(String), overridden: { codes: ['SWATCH_NOT_SENT'], reason } })
+  })
+})
+// ── end owr-s4-ov7a ──
