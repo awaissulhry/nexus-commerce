@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
 import { completeUpload, fileSchema, presignedSchema } from '../../../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../../../record-panels/store'
@@ -171,12 +172,13 @@ export function checkLine(api: ApiClient, target: LineTarget, picks: readonly Pi
   return api.post(`${base(target)}/configurator/check`, { body: { picks }, schema: checkAnswerSchema, signal })
 }
 
-export function saveQuoteOptions(api: ApiClient, target: Extract<LineTarget, { kind: 'QUOTE' }>, version: number, picks: readonly PickBody[], idempotencyKey = newIdempotencyKey()): Promise<{ quote: QuoteDetail; line: LineConfigurator }> {
-  return api.request('PUT', `${base(target)}/options`, { body: { version, picks }, schema: z.object({ quote: quoteSchema, line: lineConfiguratorSchema }), idempotencyKey })
+/** owr-s4-ov4a (BLOCKS A41): `override` — "Use anyway" (OPTIONS_REFUSED) with a reason, after the API's 409. */
+export function saveQuoteOptions(api: ApiClient, target: Extract<LineTarget, { kind: 'QUOTE' }>, version: number, picks: readonly PickBody[], override?: OverrideInput, idempotencyKey = newIdempotencyKey()): Promise<{ quote: QuoteDetail; line: LineConfigurator }> {
+  return api.request('PUT', `${base(target)}/options`, { body: { version, picks, ...(override ? { override } : {}) }, schema: z.object({ quote: quoteSchema, line: lineConfiguratorSchema }), idempotencyKey })
 }
 
-export function saveOrderOptions(api: ApiClient, target: Extract<LineTarget, { kind: 'ORDER' }>, version: number, picks: readonly PickBody[], keepPrice: boolean, idempotencyKey = newIdempotencyKey()): Promise<{ line: LineConfigurator }> {
-  return api.request('PUT', `${base(target)}/options`, { body: { version, picks, ...(keepPrice ? { keepPrice: true } : {}) }, schema: z.object({ line: lineConfiguratorSchema }), idempotencyKey })
+export function saveOrderOptions(api: ApiClient, target: Extract<LineTarget, { kind: 'ORDER' }>, version: number, picks: readonly PickBody[], keepPrice: boolean, override?: OverrideInput, idempotencyKey = newIdempotencyKey()): Promise<{ line: LineConfigurator }> {
+  return api.request('PUT', `${base(target)}/options`, { body: { version, picks, ...(keepPrice ? { keepPrice: true } : {}), ...(override ? { override } : {}) }, schema: z.object({ line: lineConfiguratorSchema }), idempotencyKey })
 }
 
 /** One artwork file onto the line: announced (category ARTWORK), its bytes to the store, confirmed. */

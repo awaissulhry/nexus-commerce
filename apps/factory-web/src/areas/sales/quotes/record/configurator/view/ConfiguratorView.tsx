@@ -1,6 +1,9 @@
 'use client'
 
 import { ImageOff } from 'lucide-react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s4-ov4a (A41)
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Checkbox, CheckboxCard, Input, RadioCard, Select, Spinner, Tag } from '@nexus/ui/primitives'
 import { Combobox, FileDropzone, FileRow } from '../../../../../../lib/i18n/ds-parts'
@@ -42,6 +45,8 @@ export interface ConfiguratorModel {
   pictureUrl: string | null
   /** BENCH: the style picker and B-W2b-229's check of the combination. */
   bench?: { styles: { value: string; label: string }[]; styleId: string; check: { status: 'idle' | 'checking' | 'ready' | 'error'; value: BenchCheck | null } }
+  /** owr-s4-ov4a (BLOCKS A41): the API's warnings a save may pass with a reason ("Use anyway…"); null: none asked. */
+  anyway?: readonly OverrideWarning[] | null
 }
 
 export interface ConfiguratorActions {
@@ -60,6 +65,9 @@ export interface ConfiguratorActions {
   onRetry?: () => void
   onDismissNotice?: () => void
   onStyle?: (styleId: string) => void
+  /** owr-s4-ov4a (BLOCKS A41): "Use anyway" with the reason; the window closed. */
+  onAnyway?: (override: OverrideInput) => void
+  onAnywayClose?: () => void
 }
 
 /**
@@ -120,6 +128,14 @@ function Body({ model, actions }: { model: ConfiguratorModel; actions?: Configur
           <CheckResult model={model} lang={lang} />
           {bench && <Making model={model} />}
           {!bench && model.line && <Artwork model={model} actions={actions} />}
+          {!bench && model.anyway && (
+            <DoItAnywayWindow
+              open
+              onClose={() => actions?.onAnywayClose?.()}
+              warnings={model.anyway}
+              act={{ words: t('save.anyway'), run: (override) => actions?.onAnyway?.(override), busy: model.saving }}
+            />
+          )}
           {!bench && (
             <div className="fw-cfg-actions">
               <Button variant="primary" heldReason={model.saveHeld ? say(model.saveHeld) : null} onClick={() => actions?.onSave?.()}>

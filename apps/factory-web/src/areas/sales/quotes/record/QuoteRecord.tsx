@@ -1,6 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override' // owr-s4-ov4a
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s4-ov4a
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -106,6 +109,8 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   const [previewLanguage, setPreviewLanguage] = useState<'it' | 'en'>('it')
   const [doc, setDoc] = useState<QuoteRecordViewModel['document']>({ src: null, openHref: null, problem: null, frozen: false })
   const [send, setSend] = useState<DocumentSendModel | null>(null)
+  // owr-s4-ov4a (BLOCKS A21, A41): the send's stops this person may pass, asked with a reason ("Do it anyway…").
+  const [sendAnyway, setSendAnyway] = useState<OverrideWarning[] | null>(null)
   const [dialog, setDialog] = useState<QuoteDialog | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<QuoteNotice | null>(null)
@@ -447,20 +452,28 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       setSend((model) => (model ? { ...model, checks: { status: 'error', problem: t(readProblem(error)) } } : model))
     }
   }
-  const doSend = () => {
+  const doSend = (override?: OverrideInput) => {
     const current = quoteRef.current
     const model = send
     if (!current || !model) return
     setSend({ ...model, sending: true, problem: null })
     inFlight.current++
     // B-TH-202: with the person's recorded "Send outside this customer" tick, when the send asked for it.
-    sendQuote(api, current, { cc: parseCc(model.fields.cc).valid, subject: model.fields.subject, message: model.fields.message, sendOutside: model.outside?.checked === true })
+    sendQuote(api, current, { cc: parseCc(model.fields.cc).valid, subject: model.fields.subject, message: model.fields.message, sendOutside: model.outside?.checked === true, ...(override ? { override } : {}) })
       .then((answer) => {
+        setSendAnyway(null)
         setValue(answer.quote)
         setSend((state) => (state ? { ...state, sending: false, result: { delivery: answer.delivery, to: answer.sent.to, at: answer.sent.sentAt, linkUntil: answer.sent.link.expiresAt } } : state))
         void loadVersions()
       })
       .catch((error: unknown) => {
+        // owr-s4-ov4a (BLOCKS A21, A41): only stops this person passes — "Do it anyway…" asks why, then the send goes again.
+        const warnings = override ? null : overrideWarningsOf(error)
+        setSendAnyway(warnings)
+        if (warnings) {
+          setSend((state) => (state ? { ...state, sending: false, problem: null } : state))
+          return
+        }
         // B-TH-202 (the brand wall): an address of another customer — the dialog asks "Send outside this customer".
         const outside = outsideRefusalOf(error)
         if (outside && !outside.hidden) {
@@ -630,14 +643,20 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         // B-TH-202: a changed copy line asks the recipient rule again (the refusal named the old addresses).
         onField: (field, text) => setSend((current) => (current ? { ...current, fields: { ...current.fields, [field]: text }, ...(field === 'cc' ? { outside: null } : {}) } : current)),
         onSendOutside: (checked) => setSend((current) => (current?.outside ? { ...current, outside: { ...current.outside, checked } } : current)),
-        onSend: doSend,
-        onClose: () => setSend(null),
+        onSend: () => doSend(),
+        onClose: () => {
+          setSendAnyway(null)
+          setSend(null)
+        },
         onRetryChecks: () => void readSendChecks(),
         onNewLink: () => {
           setSend(null)
           setDialog('newLink')
         },
       }}
+      anyway={
+        <DoItAnywayWindow open={sendAnyway !== null} onClose={() => setSendAnyway(null)} warnings={sendAnyway ?? []} act={{ words: t('send.anyway'), run: (override) => doSend(override), busy: send?.sending === true }} />
+      }
     />
   )
 }

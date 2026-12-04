@@ -78,7 +78,8 @@ export function sendItems(check: Pick<SendCheck, 'checks'>, t: Translate, tabHre
     const tab = FIX_TAB[item.code]
     return {
       id: `${item.code}-${index}`,
-      state: item.severity === 'BLOCKS' ? 'blocks' : 'warning',
+      // owr-s4-ov4a (BLOCKS A21, A41): a stop this person passes with a reason does not hold Send — the send asks why (409 → the window).
+      state: item.severity === 'BLOCKS' && item.overridable !== true ? 'blocks' : 'warning',
       label: t(`check.${item.code}`, { size: item.size ?? '' }),
       fix: tab ? { label: t('check.fix'), href: tabHref(tab) } : null,
     }

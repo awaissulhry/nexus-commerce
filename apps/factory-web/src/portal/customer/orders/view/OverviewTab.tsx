@@ -151,7 +151,12 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
           icon={<ImageIcon size={16} aria-hidden />}
           tone="yellow"
           doors={
-            model.waitingHref ? (
+            order.designApproval && actions?.onDesign ? (
+              // owr-s1-p1 (FINISH PORTAL H4; P/rec.js:90): "Look at the design" opens the design window, no longer a link to Waiting.
+              <Button size="sm" variant="secondary" onClick={() => actions.onDesign?.()}>
+                <ImageIcon size={14} aria-hidden /> {t('look.notice.lookDesign')}
+              </Button>
+            ) : model.waitingHref ? (
               <Button asChild size="sm" variant="secondary">
                 <a href={model.waitingHref}>
                   <ImageIcon size={14} aria-hidden /> {t('look.notice.lookDesign')}
@@ -292,7 +297,8 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
   const moneyDoor = order && record?.seesPrices ? { kind: 'link' as const, words: t('look.asks.openMoney'), href: recordHref(model.prefix, order.id, 'money') } : null
   const money = record?.seesPrices && model.money?.state === 'ready' ? model.money.read : null // owr-s1-p3
   const you: WaitRow[] = []
-  if (order?.design === 'WAITING_YOU') you.push({ id: 'design', mark: 'approval', text: t('look.asks.design'), door: model.waitingHref ? { kind: 'link', words: t('look.notice.lookDesign'), href: model.waitingHref } : null })
+  // owr-s1-p1 (FINISH PORTAL H4; P/rec.js:519): the row's door opens the design window (the read names its approval), else Waiting as before.
+  if (order?.design === 'WAITING_YOU') you.push({ id: 'design', mark: 'approval', text: t('look.asks.design'), door: order.designApproval ? { kind: 'design' } : model.waitingHref ? { kind: 'link', words: t('look.notice.lookDesign'), href: model.waitingHref } : null })
   const reconfirm = strips.find((strip) => strip.id === 'reconfirm' && strip.door?.kind === 'reconfirm')
   if (reconfirm) you.push({ id: 'reconfirm', mark: 'reconfirm', text: t('look.asks.accept'), door: reconfirm.door })
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:520-521 `ptext`): "Send us the shipping label" (a shipment at our warehouse waits for it) and
