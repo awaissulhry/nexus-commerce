@@ -588,7 +588,11 @@
       "serials": "Spunta un numero di serie per capo.",
       "gate": "I controlli lo hanno rifiutato: ogni controllo da fare è qui sotto.",
       "maker": "Hai prodotto alcuni di questi capi: li rilascia un altro ispettore."
-    }
+    },
+    "unpassed": "{label} non è superata ({status}): il rilascio chiede il tuo motivo per rilasciare comunque questi capi.",
+    "secondUnpassed": "Rilascio prima che l'ispezione sia superata: rilascia una seconda persona, non il suo ispettore.",
+    "oversHint_one": "{count} capo oltre i pezzi previsti (sovrapproduzione): il rilascio chiede il tuo motivo.",
+    "oversHint_other": "{count} capi oltre i pezzi previsti (sovrapproduzione): il rilascio chiede il tuo motivo."
   },
   "releaseDetail": {
     "title": "Rilascio",
@@ -910,7 +914,8 @@
       "ACCEPT": "Come danno le regole: SUPERATA.",
       "CONDITIONAL": "Accettata contro il NON SUPERATA calcolato, con il tuo motivo scritto; il rilascio richiede una seconda persona (quattro occhi).",
       "REJECT": "Come danno le regole: NON SUPERATA. La merce resta bloccata fino a una decisione.",
-      "REJECT_override": "Contro il SUPERATA calcolato: scrivi perché."
+      "REJECT_override": "Contro il SUPERATA calcolato: scrivi perché.",
+      "CONDITIONAL_soft": "Accettata contro il NON SUPERATA calcolato con il tuo motivo scritto, che fa passare i controlli non conformi: {checks}. Il rilascio richiede una seconda persona (quattro occhi)."
     },
     "held": {
       "acceptFail": "Le regole danno NON SUPERATA: accettala solo con riserva, o rifiutala.",
@@ -958,7 +963,9 @@
     "noReleases": "Ancora nulla rilasciato da questa ispezione.",
     "garments": "Capi",
     "at": "Quando",
-    "openRelease": "Apri"
+    "openRelease": "Apri",
+    "releaseUnpassed": "Non è superata: una cella si può comunque rilasciare, con il tuo motivo; la rilascia una seconda persona.",
+    "releaseUnpassedCell": "Rilascia prima che sia superata…"
   },
   "cancel": {
     "title": "Annulla l'ispezione",

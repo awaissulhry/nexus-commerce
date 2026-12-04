@@ -74,6 +74,11 @@ export const QUALITY_PERMISSIONS = {
   threadsRead: 'threads.read',
   // owr-ov-d1 (BLOCKS D15): "The papers travel" — release PPE with its papers not on file, with a reason (the override kit).
   passPapers: 'compliance.gates.override',
+  // owr-ov-d (BLOCKS D8, D9, D11): a PASS signed over failed soft checklist items; garments released from an OPEN or FAILED
+  // inspection; overs released above a cell's planned pieces within the lot — each with a reason (the override kit).
+  overrideChecklist: 'quality.inspections.override',
+  releaseUnpassed: 'quality.garments.release.override',
+  releaseOvers: 'quality.garments.overs.override',
 } as const
 
 export type QualityAbility = keyof typeof QUALITY_PERMISSIONS

@@ -39,8 +39,7 @@
   "leg": {
     "held": {
       "nothing": "Nothing to do here now",
-      "busy": "Working on it…",
-      "deliveredFirst": "It goes to our warehouse first: Send on to the customer before it can be delivered"
+      "busy": "Working on it…"
     },
     "arrived": {
       "title": "It arrived at the warehouse",

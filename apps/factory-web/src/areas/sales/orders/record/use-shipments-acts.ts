@@ -41,6 +41,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 import type { Shipment } from '../../../warehouse/shipments/api'
 import { abilitiesOf } from '../../../warehouse/shipments/model'
 import { useNewShipment } from '../../../warehouse/shipments/new/use-new-shipment'
+import { mayShipUnreleasedOf } from '../../../warehouse/shipments/new/before-release' // owr-b-68 (BLOCKS D22, D45)
 import { NewShipmentDialog } from '../../../warehouse/shipments/list/view/NewShipmentDialog'
 import type { OrderRecordModel } from './record-model'
 // F-OP-122: the customer's DRAFT shipments this order may join (the walled joinable read), each held with why.
@@ -165,7 +166,9 @@ export function useShipmentsActs(input: {
   )
   // The site's default carrier and service come from the API (blank here); who carries it: a carrier.
   const defaults = useCallback(() => ({ transportBy: 'CARRIER' as const, carrierCode: '', serviceCode: '' }), [])
-  const create = useNewShipment({ api, defaults, onCreated: created })
+  // owr-b-68 (BLOCKS D22): who may ship a batch style's garments before their release — the read lists them, Create asks why.
+  const unreleased = mayShipUnreleasedOf(permissions)
+  const create = useNewShipment({ api, defaults, onCreated: created, unreleased })
   const onCreateShipment = useCallback(() => {
     if (order) create.open(order.id, { together: true })
   }, [create, order])
@@ -207,7 +210,7 @@ export function useShipmentsActs(input: {
   const closeElsewhere = useCallback(() => setElsewhereOpen(false), [])
   const elsewhereHeld = order ? elsewhereDoor(order, permissions) : null
   const elsewhere = order
-    ? { held: elsewhereHeld, dialog: elsewhereOpen && !elsewhereHeld ? createElement(RecordElsewhere, { key: order.id, order, prefix, onDone: () => { setElsewhereOpen(false); reload() }, onClose: closeElsewhere }) : null }
+    ? { held: elsewhereHeld, dialog: elsewhereOpen && !elsewhereHeld ? createElement(RecordElsewhere, { key: order.id, order, prefix, unreleased /* owr-b-68 (BLOCKS D45) */, onDone: () => { setElsewhereOpen(false); reload() }, onClose: closeElsewhere }) : null }
     : null
   const onRecordElsewhere = useCallback(() => setElsewhereOpen(true), [])
   // ---- end F-OP-123

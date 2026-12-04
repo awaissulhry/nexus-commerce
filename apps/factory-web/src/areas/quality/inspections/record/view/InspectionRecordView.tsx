@@ -25,8 +25,10 @@ import {
   dueState,
   recordAbilities,
   savedDefectIds,
+  releaseFromThis,
   releaseHeld,
   releaseLabel,
+  releaseMax,
   resultNow,
   reversedOf,
   secondPersonKeys,
@@ -158,7 +160,9 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
   const fromThis = final?.inspectionId === inspection.id
   const releasableCells = fromThis ? (final?.cells ?? []).filter((cell) => cell.releasable > 0) : []
   const evidence = evidenceAddress(model.prefix, { batch: read.workOrder.batchNumber })
-  const releaseCell = dialog?.kind === 'release' ? (final?.cells.find((cell) => cell.workOrderSizeId === dialog.workOrderSizeId) ?? null) : null
+  // owr-ov-d (BLOCKS D9, D11): the cells as this inspection releases them (an OPEN or FAILED one's room worked out here, for who may).
+  const release = final ? releaseFromThis(final, inspection, can) : null
+  const releaseCell = dialog?.kind === 'release' ? ((release?.cells ?? final?.cells ?? []).find((cell) => cell.workOrderSizeId === dialog.workOrderSizeId) ?? null) : null
 
   // s: Sign result (when it may be signed); the record's own keys skip fields, menus and dialogs.
   useEffect(() => {
@@ -336,6 +340,7 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
         inspection={inspection}
         draft={model.signDraft ?? { result: resultNow(inspection).result, overrideReason: '', statement: inspection.notMakerStatement, note: '' }}
         statementNeeded={read.statementNeeded}
+        canOverrideChecklist={can.overrideChecklist}
         busy={model.busy}
         problem={dialog?.kind === 'sign' ? model.dialogProblem : null}
         lines={model.dialogLines}
@@ -350,6 +355,8 @@ function Record({ model, actions, stepUp }: { model: InspectionRecordModel; acti
         overridden={inspection.overridden}
         canRelease={model.can.garmentsRelease}
         canPassPapers={model.can.passPapers}
+        canReleaseOvers={model.can.releaseOvers}
+        from={release?.from ?? null}
         busy={model.busy}
         problem={dialog?.kind === 'release' ? model.dialogProblem : null}
         lines={model.dialogLines}
@@ -616,7 +623,9 @@ function DecisionTab({ model, actions, signHeld }: { model: InspectionRecordMode
   const locale = useLocale()
   const inspection: Inspection = model.read.inspection
   const final = model.final.value
-  const fromThis = final?.inspectionId === inspection.id
+  // owr-ov-d (BLOCKS D9, D11): the cells this inspection releases — the newest passed one's; an OPEN or FAILED one's for who may
+  // release before it passes (each cell's room worked out here); null: it releases nothing (today's words say why).
+  const releasing = final ? releaseFromThis(final, inspection, model.can) : null
   const newest = final?.inspections.find((entry) => entry.id === final.inspectionId) ?? null
   const ownReleases = (model.releases.value ?? []).filter((release) => release.inspectionId === inspection.id)
   const secondNeeded = inspection.overridden || (final?.cells.some((cell) => cell.secondPersonReasons.length > 0) ?? false)
@@ -679,13 +688,13 @@ function DecisionTab({ model, actions, signHeld }: { model: InspectionRecordMode
           <p className="fw-q-loading" role="status">
             <Spinner size={14} /> {t('common.loading')}
           </p>
-        ) : inspection.status === 'OPEN' ? (
+        ) : releasing === null && inspection.status === 'OPEN' ? (
           <p className="fw-q-hint">{t('decision.releaseAfterSign')}</p>
-        ) : inspection.status === 'FAILED' ? (
+        ) : releasing === null && inspection.status === 'FAILED' ? (
           <p className="fw-q-hint">{t('decision.failedNoRelease')}</p>
         ) : inspection.status === 'CANCELLED' ? (
           <p className="fw-q-hint">{t('record.cancelledBanner')}</p>
-        ) : !fromThis ? (
+        ) : releasing === null ? (
           <p className="fw-q-hint">
             {t('decision.notNewest')}{' '}
             {newest && (
@@ -695,54 +704,59 @@ function DecisionTab({ model, actions, signHeld }: { model: InspectionRecordMode
             )}
           </p>
         ) : (
-          <SummaryTable
-            label={t('decision.release')}
-            columns={[t('decision.cell'), t('decision.pieces'), t('decision.released'), t('decision.releasable'), t('decision.gate'), '']}
-            rows={final.cells.map((cell) => {
-              const held = releaseHeld(cell, model.can)
-              const open = cell.checks.filter((check) => check.state === 'OPEN' && check.code !== 'QUANTITY').length
-              return {
-                id: cell.workOrderSizeId,
-                cells: [
-                  `${cell.colourwayCode} ${cell.size}`,
-                  cell.pieces,
-                  cell.released,
-                  cell.releasable,
-                  open > 0 ? (
-                    // B-W2b-127 (design qi-gate): the gate in words — each check, who can clear it — opened from the cell.
-                    <GateExplainer
-                      key="g"
-                      form="popover"
-                      title={td('gate.title', { cell: `${cell.colourwayCode} ${cell.size}` })}
-                      rule={td('gate.rule')}
-                      checks={gateChecks(cell).map((check) => ({ id: check.id, label: t(`gate.${check.code}`), state: check.state, stateLabel: td(`gate.state.${check.state}`), reason: check.state === 'fail' ? td(`gate.open.${check.code}`) : undefined, who: check.state === 'fail' ? td(`gate.who.${check.code}`) : undefined }))}
-                      labels={ds.gateExplainer}
-                      lawLabels={ds.lawRef}
-                    />
-                  ) : cell.releasable === 0 ? (
-                    <Tag key="g" tone="neutral">
-                      {t('decision.gateDone')}
-                    </Tag>
-                  ) : (
-                    <Tag key="g" tone="success">
-                      {t('decision.gateReady')}
-                    </Tag>
-                  ),
-                  cell.releasable > 0 || open > 0 ? (
-                    <Button key="r" size="sm" onClick={() => actions?.onDialog?.({ kind: 'release', workOrderSizeId: cell.workOrderSizeId })}>
-                      {held === null ? t('decision.releaseCell') : t('decision.seeGate')}
-                    </Button>
-                  ) : (
-                    <span key="r" className="fw-q-hint">
-                      {t('decision.nothingLeft')}
-                    </span>
-                  ),
-                ],
-              }
-            })}
-            align={[undefined, 'right', 'right', 'right']}
-            stackOnPhone
-          />
+          <>
+            {releasing.from.unpassed && <p className="fw-q-hint">{t('decision.releaseUnpassed')}</p>}
+            <SummaryTable
+              label={t('decision.release')}
+              columns={[t('decision.cell'), t('decision.pieces'), t('decision.released'), t('decision.releasable'), t('decision.gate'), '']}
+              rows={releasing.cells.map((cell) => {
+                const held = releaseHeld(cell, model.can, releasing.from)
+                const open = cell.checks.filter((check) => check.state === 'OPEN' && check.code !== 'QUANTITY').length
+                // owr-ov-d (BLOCKS D11): who may release overs may release a cell's overs within the lot's room.
+                const max = releaseMax(cell, model.can, releasing.from)
+                return {
+                  id: cell.workOrderSizeId,
+                  cells: [
+                    `${cell.colourwayCode} ${cell.size}`,
+                    cell.pieces,
+                    cell.released,
+                    cell.releasable,
+                    open > 0 ? (
+                      // B-W2b-127 (design qi-gate): the gate in words — each check, who can clear it — opened from the cell.
+                      <GateExplainer
+                        key="g"
+                        form="popover"
+                        title={td('gate.title', { cell: `${cell.colourwayCode} ${cell.size}` })}
+                        rule={td('gate.rule')}
+                        checks={gateChecks(cell).map((check) => ({ id: check.id, label: t(`gate.${check.code}`), state: check.state, stateLabel: td(`gate.state.${check.state}`), reason: check.state === 'fail' ? td(`gate.open.${check.code}`) : undefined, who: check.state === 'fail' ? td(`gate.who.${check.code}`) : undefined }))}
+                        labels={ds.gateExplainer}
+                        lawLabels={ds.lawRef}
+                      />
+                    ) : cell.releasable === 0 ? (
+                      <Tag key="g" tone="neutral">
+                        {t('decision.gateDone')}
+                      </Tag>
+                    ) : (
+                      <Tag key="g" tone="success">
+                        {t('decision.gateReady')}
+                      </Tag>
+                    ),
+                    max > 0 || open > 0 ? (
+                      <Button key="r" size="sm" onClick={() => actions?.onDialog?.({ kind: 'release', workOrderSizeId: cell.workOrderSizeId })}>
+                        {held !== null ? t('decision.seeGate') : releasing.from.unpassed ? t('decision.releaseUnpassedCell') : t('decision.releaseCell')}
+                      </Button>
+                    ) : (
+                      <span key="r" className="fw-q-hint">
+                        {t('decision.nothingLeft')}
+                      </span>
+                    ),
+                  ],
+                }
+              })}
+              align={[undefined, 'right', 'right', 'right']}
+              stackOnPhone
+            />
+          </>
         )}
       </Section>
 

@@ -780,6 +780,34 @@ describe('owr-ov-d (BLOCKS D22): a batch style ships before quality released it 
     expect(await free(cell)).toBe(left)
   })
 
+  it('owr-b-68 (D22): the ready list names a batch cell\'s garments before their release only for the right, and only when asked', async () => {
+    const production = qb().production
+    const cell = production.cellIds['BLK-52']!
+    const read = async (session: string, unreleased: boolean): Promise<Json | undefined> =>
+      ((await ok(session, 'GET', `/shipping/ready?salesOrderId=${production.salesOrderId}${unreleased ? '&unreleased=1' : ''}`)).orders as Json[]).flatMap((order) => order.cells as Json[]).find((entry) => entry.workOrderSizeId === cell)
+    const [facts] = await admin<{ pieces: number; net: number; shipped: number }>(
+      `SELECT c.quantity AS pieces,
+              ((SELECT coalesce(sum(quantity), 0) FROM "QualityRelease" WHERE "workOrderSizeId" = c.id)
+             - (SELECT coalesce(sum(quantity), 0) FROM "QualityReleaseReversal" WHERE "workOrderSizeId" = c.id))::int AS net,
+              (SELECT coalesce(sum(l.quantity), 0) FROM "ShipmentLine" l JOIN "Shipment" s ON s.id = l."shipmentId"
+                WHERE l."workOrderSizeId" = c.id AND s.status <> 'CANCELLED' AND NOT (s.status = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL))::int AS shipped
+         FROM "WorkOrderSize" c WHERE c.id = $1`,
+      [cell],
+    )
+    const expected = Math.max(0, facts!.pieces - Math.max(facts!.net, facts!.shipped))
+    expect(expected).toBeGreaterThan(0)
+    // the right and asked: the garments before release, beside what is released
+    const listed = await read('unreleasedB', true)
+    expect(listed).toMatchObject({ beforeRelease: expected, shippable: Math.max(0, facts!.net - facts!.shipped), serialTracked: false })
+    // asked without the right: never named (the cell only as far as released garments list it)
+    expect((await read('warehouseB', true))?.beforeRelease ?? 0).toBe(0)
+    // the right, not asked: as before
+    expect((await read('unreleasedB', false))?.beforeRelease ?? 0).toBe(0)
+    // a serial-tracked style: never, whatever the right (D12)
+    const serial = ((await ok('unreleasedB', 'GET', `/shipping/ready?salesOrderId=${qb().serialSalesOrderId}&unreleased=1`)).orders as Json[]).flatMap((order) => order.cells as Json[]).find((entry) => entry.workOrderSizeId === qb().serialCellId)
+    expect(serial?.beforeRelease ?? 0).toBe(0)
+  })
+
   it('a serial-tracked style never: only RELEASED serials ship (D12), whatever the right and the reason', async () => {
     const cell = qb().serialCellId
     const left = Math.max(0, await free(cell))

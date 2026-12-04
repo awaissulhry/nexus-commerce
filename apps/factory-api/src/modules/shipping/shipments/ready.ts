@@ -4,7 +4,9 @@ import { readyBySalesOrder } from '@nexus/factory-domain/shipping/shipments'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { mayOn, officeContextOf } from '../access'
-import { cellCounts } from '../cells'
+import { cellCounts, mayShipUnreleased } from '../cells'
+import { netReleased } from '@nexus/factory-domain/shipping/shipments'
+import { SHIPPING_UNRELEASED_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import { looseScope } from './backorder'
 import { finishedInStockByCell } from './stock'
 // B-W2b-386 (LOG-018, LOG-110): each cell's ship-by day, each order's site cut-off today and its risk.
@@ -40,6 +42,8 @@ export interface ReadyQuery {
   readonly warnMinutes?: number | undefined
   /** B-OP-070: '1' with salesOrderId: the same customer's other open orders too, each with shipsWith. */
   readonly together?: '1' | '0' | undefined
+  /** owr-b-68 (BLOCKS D22, D45): '1' — also a BATCH style's garments not released yet, for a person with the right. */
+  readonly unreleased?: '1' | '0' | undefined
 }
 
 export const READY_PAGE = 100
@@ -49,6 +53,8 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
   const scope = looseScope(actorOf(context), SHIPPING_VIEW)
   const limit = query.limit ?? READY_PAGE
   if (!scope) return { orders: [], nextCursor: null }
+  // owr-b-68 (BLOCKS D22, D45): asked, and the caller holds shipping.unreleased.override somewhere (each cell checked below).
+  const withUnreleased = query.unreleased === '1' && looseScope(actorOf(context), SHIPPING_UNRELEASED_OVERRIDE) !== null
   return caller.withClient(async (client) => {
     // B-OP-070: "ship together" — the asked order's customer (only when the caller may see the order): the page is that
     // customer's orders, never another customer's (by query; the line FK carries the party too).
@@ -78,9 +84,18 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
               AND (${scope.companies === null}::boolean OR w."companyId" = ANY(${scope.companies ?? []}::uuid[]))
               AND (${scope.sites === null}::boolean OR c."siteId" = ANY(${scope.sites ?? []}::uuid[]))
               AND (${scope.parties === null}::boolean OR c."partyId" = ANY(${scope.parties ?? []}::uuid[]))
-              AND COALESCE((SELECT SUM(q.quantity) FROM "QualityRelease" q WHERE q."workOrderSizeId" = c.id), 0)
+              AND (
+                COALESCE((SELECT SUM(q.quantity) FROM "QualityRelease" q WHERE q."workOrderSizeId" = c.id), 0)
                 - COALESCE((SELECT SUM(r.quantity) FROM "QualityReleaseReversal" r WHERE r."workOrderSizeId" = c.id), 0)
-                - COALESCE((SELECT SUM(sl.quantity) FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" WHERE sl."workOrderSizeId" = c.id AND s.status::text <> 'CANCELLED' AND NOT (s.status::text = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL)), 0) > 0)
+                - COALESCE((SELECT SUM(sl.quantity) FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" WHERE sl."workOrderSizeId" = c.id AND s.status::text <> 'CANCELLED' AND NOT (s.status::text = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL)), 0) > 0
+                -- owr-b-68 (BLOCKS D22, D45): a BATCH style's cell with garments not released yet and on no shipment
+                OR (${withUnreleased}::boolean
+                    AND (SELECT st."garmentTracking"::text FROM "Style" st WHERE st.id = w."styleId") = 'BATCH'
+                    AND c.quantity - GREATEST(
+                          COALESCE((SELECT SUM(q.quantity) FROM "QualityRelease" q WHERE q."workOrderSizeId" = c.id), 0)
+                          - COALESCE((SELECT SUM(r.quantity) FROM "QualityReleaseReversal" r WHERE r."workOrderSizeId" = c.id), 0),
+                          COALESCE((SELECT SUM(sl.quantity) FROM "ShipmentLine" sl JOIN "Shipment" s ON s.id = sl."shipmentId" WHERE sl."workOrderSizeId" = c.id AND s.status::text <> 'CANCELLED' AND NOT (s.status::text = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL)), 0)) > 0)
+              ))
        ORDER BY o.number, o.id
        LIMIT ${limit + 1}`
     const orderIds = page.slice(0, limit).map((row) => row.id)
@@ -127,7 +142,18 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
       client,
       visible.map((cell) => ({ cellId: cell.id, workOrderId: cell.workOrder.id, styleId: cell.workOrder.styleId, colourwayId: cell.colourwayId, size: cell.size })),
     )
-    const groups = readyBySalesOrder(visible.map((cell) => ({ ...cell, workOrderSizeId: cell.id, salesOrderId: cell.salesOrderLine.order.id, ...counts.get(cell.id)! })))
+    // owr-b-68 (BLOCKS D22, D45): a BATCH cell's garments not released yet and on no shipment — only for the right over the cell.
+    const beforeRelease = new Map(
+      visible.map((cell) => {
+        const count = counts.get(cell.id)!
+        const may = withUnreleased && cell.workOrder.style.garmentTracking === 'BATCH' && mayShipUnreleased(context, { companyId: cell.workOrder.companyId, siteId: cell.siteId, partyId: cell.partyId })
+        return [cell.id, may ? Math.max(0, cell.quantity - Math.max(netReleased(count), count.onShipments)) : 0]
+      }),
+    )
+    const groups = readyBySalesOrder(
+      visible.map((cell) => ({ ...cell, workOrderSizeId: cell.id, salesOrderId: cell.salesOrderLine.order.id, ...counts.get(cell.id)! })),
+      (cell) => (beforeRelease.get(cell.id) ?? 0) > 0,
+    )
     // B-W2b-386: the ship-by day of each cell (the current promise of its line and size) and, per order, its earliest one
     // against the cut-off today of that cell's site (its default carrier's, else the site's): released garments due and on
     // no shipment yet are not packed by the cut-off.
@@ -179,6 +205,7 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
             onShipments: cell.onShipments,
             shippable: cell.shippable,
             inStock: Math.min(inStock.get(cell.id) ?? 0, cell.shippable),
+            beforeRelease: beforeRelease.get(cell.id) ?? 0,
             serialTracked: cell.workOrder.style.garmentTracking === 'SERIAL',
             // B-W2b-386: the current promise of the cell's line and size.
             shipBy: shipBy(cell.salesOrderLineId, cell.size),

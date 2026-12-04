@@ -1,4 +1,6 @@
 import { EXCEPTION_REFUSALS } from '@nexus/factory-domain/shipping/exceptions/rules'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { words, type DepthAbilities, type Read, type Words } from '../queue/shared/depth'
 import type { Pod, ShipmentProblems } from './api'
 
@@ -14,7 +16,11 @@ export const POD_TYPES = ['image/jpeg', 'image/png', 'application/pdf'] as const
 export const POD_MAX_BYTES = 15 * 1024 * 1024
 export const NOTE_MAX = 500
 
-export type DeliveryDialog = null | { readonly kind: 'pod'; readonly signedBy: string; readonly signedAt: string | null; readonly file: { readonly name: string; readonly type: string; readonly size: number } | null } | { readonly kind: 'resolve'; readonly problemId: string; readonly note: string }
+export type DeliveryDialog =
+  | null
+  // owr-b-68 (BLOCKS D49): `replace` — "Replace…": every part may be typed again; a part already set is replaced with a reason
+  | { readonly kind: 'pod'; readonly signedBy: string; readonly signedAt: string | null; readonly file: { readonly name: string; readonly type: string; readonly size: number } | null; readonly replace?: boolean }
+  | { readonly kind: 'resolve'; readonly problemId: string; readonly note: string }
 
 export interface DeliveryModel {
   readonly pod: Read<Pod>
@@ -26,6 +32,8 @@ export interface DeliveryModel {
   readonly busy: boolean
   readonly problem: Words | null
   readonly done: Words | null
+  /** owr-b-68 (BLOCKS D49): "Do it anyway…" is open with the API's warnings (replacing a part already set); absent: closed. */
+  readonly anyway?: readonly OverrideWarning[] | null
 }
 
 export interface DeliveryActions {
@@ -36,11 +44,39 @@ export interface DeliveryActions {
   onRecord?: () => void
   onDownload?: () => void
   onResolve?: () => void
+  /** owr-b-68 (D49): the proof sent again with the reason; and "Do it anyway…" closed. */
+  onAnyway?: (override: OverrideInput) => void
+  onAnywayClose?: () => void
 }
 
 /** What the proof still lacks, part by part (each is set once). */
 export function openParts(pod: Pod): { signer: boolean; time: boolean; image: boolean } {
   return { signer: !pod.pod?.signedBy, time: !pod.pod?.signedAt, image: !pod.pod?.file }
+}
+
+/** The parts the dialog lets type: the open ones; "Replace…" (owr-b-68, D49) every part. */
+export const partsOf = (pod: Pod, replace: boolean): { signer: boolean; time: boolean; image: boolean } => (replace ? { signer: true, time: true, image: true } : openParts(pod))
+
+/** owr-b-68 (BLOCKS D49): "Replace…" is offered — the API allows it (`mayReplace`) and a part is set already. */
+export const replaceOffered = (pod: Pod): boolean => pod.mayReplace === true && Boolean(pod.pod?.signedBy || pod.pod?.signedAt || pod.pod?.file)
+
+/** Why "Replace…" is held (null: it may open). */
+export function replaceHeld(can: DeliveryModel['can'], busy: boolean): Words | null {
+  if (!can.manage) return words('pod.held.noManage')
+  if (busy) return words('pod.held.busy')
+  return null
+}
+
+/** The parts a "Record" or "Replace" sends: typed, and (replacing) different from what is set. */
+export function podPartsSent(dialog: Extract<DeliveryDialog, { kind: 'pod' }>, pod: Pod): { signedBy?: string; signedAt?: string } {
+  const parts = partsOf(pod, dialog.replace === true)
+  const signer = parts.signer ? dialog.signedBy.trim() : ''
+  const signedAt = parts.time && dialog.signedAt ? new Date(dialog.signedAt).toISOString() : null
+  const setAt = pod.pod?.signedAt ?? null
+  return {
+    ...(signer !== '' && signer !== (pod.pod?.signedBy ?? '') ? { signedBy: signer } : {}),
+    ...(signedAt && (setAt === null || Date.parse(signedAt) !== Date.parse(setAt)) ? { signedAt } : {}),
+  }
 }
 
 /** Why "Record the proof" is held (null: a part may still be typed). */
@@ -54,11 +90,12 @@ export function recordHeld(pod: Pod, can: DeliveryModel['can'], busy: boolean): 
 
 /** What stops the dialog: at least one part, the signer's length, the time after the goods left and not in the future, the file. */
 export function podProblem(dialog: Extract<DeliveryDialog, { kind: 'pod' }>, pod: Pod, can: DeliveryModel['can'], now: Date = new Date()): Words | null {
-  const parts = openParts(pod)
+  const parts = partsOf(pod, dialog.replace === true)
   const signer = parts.signer ? dialog.signedBy.trim() : ''
   const time = parts.time ? dialog.signedAt : null
   const file = parts.image ? dialog.file : null
-  if (signer === '' && !time && !file) return words('pod.form.nothing')
+  const sent = podPartsSent(dialog, pod)
+  if (!sent.signedBy && !sent.signedAt && !file) return words('pod.form.nothing')
   if (signer.length > pod.signerMax) return words('pod.form.signerLong', { max: pod.signerMax })
   if (/[\r\n]/.test(signer)) return words('pod.form.oneLine')
   if (time) {

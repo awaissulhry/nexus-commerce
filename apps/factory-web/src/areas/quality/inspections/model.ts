@@ -1,4 +1,4 @@
-import { CHECKLIST_GROUPS, CHECKLIST_ITEMS, computedResult, type ChecklistGroup, type InspectionResult } from '@nexus/factory-domain/quality/final/rules'
+import { CHECKLIST_GROUPS, CHECKLIST_ITEMS, computedResult, type ChecklistGroup, type ComputedResult, type InspectionResult } from '@nexus/factory-domain/quality/final/rules'
 import { isFourEyesLoosening, type FourEyesRule, type ReleaseCheckCode, type SecondPersonReason } from '@nexus/factory-domain/quality/release/rules'
 import type { Lot } from '../_shared/lots'
 import type { IncomingRow, InlineKind, InlineRow, WorkOrderPlans } from './depth/api'
@@ -200,10 +200,25 @@ export function answer(rows: readonly ChecklistRow[], code: string, change: { ok
 /** A failed check says what is wrong: the rows whose note is missing. */
 export const failedWithoutNote = (rows: readonly ChecklistRow[]): string[] => rows.filter((row) => row.answered && row.ok === false && !(row.note ?? '').trim()).map((row) => row.code)
 
-/** What the rules compute now (the domain's own rule), and whether only the acceptance numbers made it fail. */
-export function resultNow(inspection: Pick<Inspection, 'counts' | 'plan' | 'checklist'>) {
-  return computedResult({ counts: inspection.counts, plan: inspection.plan, checklist: inspection.checklist })
+/**
+ * What the rules compute now (the domain's own rule), and whether only the acceptance numbers made it fail. owr-ov-d (BLOCKS D8):
+ * on a plan (its plan version named) no checklist item is soft — the server's `onPlan`.
+ */
+export function resultNow(inspection: Pick<Inspection, 'counts' | 'plan' | 'checklist'> & { readonly planVersion?: Inspection['planVersion'] }) {
+  return computedResult({ counts: inspection.counts, plan: inspection.plan, checklist: inspection.checklist, onPlan: inspection.planVersion != null })
 }
+
+/**
+ * owr-ov-d (BLOCKS D8): a PASS may be signed over this computed FAIL with the written reason — when the acceptance numbers alone made
+ * it fail, or, for who holds quality.inspections.override, when only failed SOFT checklist items are left (size or care label, zips,
+ * hangtags, packaging; never on a plan, never over a critical defect or a hard item). The sign's own reason box is the kit's reason.
+ */
+export const passOverAllowed = (computed: Pick<ComputedResult, 'byCountsOnly' | 'passable'>, can: Pick<QualityCan, 'overrideChecklist'>): boolean =>
+  computed.byCountsOnly || (can.overrideChecklist && computed.passable)
+
+/** owr-ov-d (BLOCKS D8): the failed soft checklist items (codes) a PASS passes over with the reason, when that is what lets this person sign it. */
+export const softPassOf = (computed: Pick<ComputedResult, 'byCountsOnly' | 'passable' | 'softChecks'>, can: Pick<QualityCan, 'overrideChecklist'>): readonly string[] =>
+  !computed.byCountsOnly && can.overrideChecklist && computed.passable ? computed.softChecks : []
 
 export interface RecordAbilities {
   /** Record the plan, checklist and defects (null) or why not. */
@@ -248,12 +263,20 @@ export const signDraftOf = (inspection: Pick<Inspection, 'counts' | 'plan' | 'ch
   note: '',
 })
 
-/** The sign dialog's problems, every one at once (message keys). */
-export function signProblems(draft: SignDraft, inspection: Pick<Inspection, 'counts' | 'plan' | 'checklist'>, statementNeeded: boolean): string[] {
+/**
+ * The sign dialog's problems, every one at once (message keys). owr-ov-d (BLOCKS D8): a PASS over failed soft checklist items is no
+ * longer held for who holds quality.inspections.override (`passOverAllowed`); its reason is asked as for any override.
+ */
+export function signProblems(
+  draft: SignDraft,
+  inspection: Pick<Inspection, 'counts' | 'plan' | 'checklist'> & { readonly planVersion?: Inspection['planVersion'] },
+  statementNeeded: boolean,
+  can: Pick<QualityCan, 'overrideChecklist'> = { overrideChecklist: false },
+): string[] {
   const computed = resultNow(inspection)
   const problems: string[] = []
   if (draft.result !== computed.result) {
-    if (draft.result === 'PASS' && !computed.byCountsOnly) problems.push('sign.problem.passOverHard')
+    if (draft.result === 'PASS' && !passOverAllowed(computed, can)) problems.push('sign.problem.passOverHard')
     else if (draft.overrideReason.trim().length < 3) problems.push('sign.problem.reason')
   }
   if (statementNeeded && !draft.statement) problems.push('sign.problem.statement')
@@ -273,11 +296,77 @@ export const GATE_CODES: readonly ReleaseCheckCode[] = ['WORK_ORDER', 'INSPECTIO
 export const holdingChecks = (cell: Pick<FinalCell, 'checks' | 'readySerials'>, can: Pick<QualityCan, 'passPapers'>): FinalCell['checks'][number][] =>
   cell.checks.filter((check) => check.state === 'OPEN' && check.code !== 'QUANTITY' && !(check.code === 'DOCUMENTS' && can.passPapers) && !(check.code === 'LABELS' && !isSerialCell(cell)))
 
+/**
+ * owr-ov-d (BLOCKS D9, D11): the inspection a release is made from, as the record releases it — its label and state, its lot's room
+ * (its lot less what was released from it), and whether it has not passed (an OPEN or FAILED one, released from with a reason).
+ */
+export interface ReleaseFrom {
+  readonly label: string
+  readonly status: Inspection['status']
+  readonly lotRoom: number
+  readonly unpassed: boolean
+}
+
+type InspectionEntry = FinalState['inspections'][number]
+
+/** The inspection lot's room: its lot less the garments released from it. */
+export const lotRoomOf = (entry: Pick<InspectionEntry, 'lotSize' | 'released'>): number => Math.max(0, entry.lotSize - entry.released)
+
+/**
+ * owr-ov-d (BLOCKS D9; DECIDED by the lead): what a cell may release from an OPEN or FAILED inspection, worked out on the page (the
+ * work order's read judges its cells against the newest PASSED inspection only): the cell's room (its pieces less what is released)
+ * and the inspection lot's room, the smaller. The server stays the judge.
+ */
+export const unpassedRoom = (cell: Pick<FinalCell, 'pieces' | 'released'>, entry: Pick<InspectionEntry, 'lotSize' | 'released'>): number =>
+  Math.max(0, Math.min(cell.pieces - cell.released, lotRoomOf(entry)))
+
+/** owr-ov-d (BLOCKS D9): this person releases from this OPEN or FAILED inspection before it passes (never a cancelled one). */
+export const releasesUnpassed = (inspection: Pick<Inspection, 'status'>, can: Pick<QualityCan, 'releaseUnpassed'>): boolean =>
+  can.releaseUnpassed && (inspection.status === 'OPEN' || inspection.status === 'FAILED')
+
+/**
+ * The record's release per cell from THIS inspection: the newest passed one's cells as read; owr-ov-d (BLOCKS D9) an OPEN or FAILED
+ * one's for who may release before it passes — each cell's room worked out here, without the read's INSPECTION and QUANTITY checks
+ * and its OVERRIDE reason (they speak of the newest passed inspection; the server judges this one). Null: it releases nothing here.
+ */
+export function releaseFromThis(final: Pick<FinalState, 'inspectionId' | 'inspections' | 'cells'>, inspection: Pick<Inspection, 'id' | 'label' | 'status'>, can: Pick<QualityCan, 'releaseUnpassed'>): { readonly cells: FinalCell[]; readonly from: ReleaseFrom } | null {
+  const entry = final.inspections.find((row) => row.id === inspection.id) ?? null
+  const lotRoom = entry ? lotRoomOf(entry) : 0
+  if (releasesUnpassed(inspection, can)) {
+    const cells = final.cells.map((cell) => ({
+      ...cell,
+      releasable: entry ? unpassedRoom(cell, entry) : 0,
+      checks: cell.checks.filter((check) => check.code !== 'INSPECTION' && check.code !== 'QUANTITY'),
+      secondPersonReasons: cell.secondPersonReasons.filter((reason) => reason !== 'OVERRIDE'),
+    }))
+    return { cells, from: { label: inspection.label, status: inspection.status, lotRoom, unpassed: true } }
+  }
+  if (final.inspectionId !== inspection.id) return null
+  return { cells: [...final.cells], from: { label: inspection.label, status: inspection.status, lotRoom, unpassed: false } }
+}
+
+/**
+ * The most a cell may release now: what it may release; owr-ov-d (BLOCKS D11) for who holds quality.garments.overs.override, up to
+ * the inspection lot's room (the garments above the cell's planned pieces go with a reason).
+ */
+export const releaseMax = (cell: Pick<FinalCell, 'releasable'>, can: Pick<QualityCan, 'releaseOvers'>, from?: Pick<ReleaseFrom, 'lotRoom'> | null): number =>
+  can.releaseOvers && from ? Math.max(cell.releasable, from.lotRoom) : cell.releasable
+
+/** owr-ov-d (BLOCKS D11): the garments asked above the cell's planned room (its pieces less what is released): overproduction. */
+export function oversAsked(draft: Pick<ReleaseDraft, 'quantity'>, cell: Pick<FinalCell, 'pieces' | 'released'>): number {
+  if (!/^\d+$/.test(draft.quantity.trim())) return 0
+  return Math.max(0, Number(draft.quantity) - Math.max(0, cell.pieces - cell.released))
+}
+
 /** A cell's release, said before the click: the first open check (its code), or nothing to release, or no right. */
-export function releaseHeld(cell: Pick<FinalCell, 'releasable' | 'checks' | 'readySerials'>, can: Pick<QualityCan, 'garmentsRelease' | 'passPapers'>): { key: string; params?: Record<string, string | number> } | null {
+export function releaseHeld(
+  cell: Pick<FinalCell, 'releasable' | 'checks' | 'readySerials'>,
+  can: Pick<QualityCan, 'garmentsRelease' | 'passPapers'> & Partial<Pick<QualityCan, 'releaseOvers'>>,
+  from?: Pick<ReleaseFrom, 'lotRoom'> | null,
+): { key: string; params?: Record<string, string | number> } | null {
   if (!can.garmentsRelease) return { key: 'held.noRelease' }
   const open = holdingChecks(cell, can)
-  if (cell.releasable === 0) return { key: 'held.nothingToRelease' }
+  if (releaseMax(cell, { releaseOvers: can.releaseOvers === true }, from) === 0) return { key: 'held.nothingToRelease' }
   if (open.length > 0) return { key: 'held.gateOpen', params: { count: open.length, check: open[0]!.code } }
   return null
 }
@@ -299,18 +388,30 @@ export const releaseDraftOf = (cell: Pick<FinalCell, 'releasable' | 'readySerial
 export const isSerialCell = (cell: Pick<FinalCell, 'readySerials' | 'checks'>): boolean =>
   cell.readySerials.length > 0 || cell.checks.some((check) => check.code === 'SERIALS' && check.state !== 'NOT_NEEDED')
 
-/** The release dialog's problems (message keys): a whole number from 1 up to what the cell may release; serials one each. */
-export function releaseProblems(draft: ReleaseDraft, cell: Pick<FinalCell, 'releasable' | 'readySerials' | 'checks'>): string[] {
+/**
+ * The release dialog's problems (message keys): a whole number from 1 up to what the cell may release (`max`: owr-ov-d, BLOCKS D11 —
+ * up to the lot's room for who may release overs, `releaseMax`); serials one each.
+ */
+export function releaseProblems(draft: ReleaseDraft, cell: Pick<FinalCell, 'releasable' | 'readySerials' | 'checks'>, max: number = cell.releasable): string[] {
   const problems: string[] = []
   const quantity = Number(draft.quantity)
   if (!/^\d+$/.test(draft.quantity.trim()) || quantity < 1) problems.push('release.problem.quantity')
-  else if (quantity > cell.releasable) problems.push('release.problem.tooMany')
+  else if (quantity > max) problems.push('release.problem.tooMany')
   if (isSerialCell(cell) && draft.serialIds.length !== quantity) problems.push('release.problem.serials')
   return problems
 }
 
 /** Why a release needs a second person, in our words by its code. */
 export const secondPersonKeys = (reasons: readonly SecondPersonReason[]): string[] => reasons.map((reason) => `secondPerson.${reason}`)
+
+/**
+ * Why a cell's release needs a second person, as message keys: the inspection's override and the cell's reasons; owr-ov-d (BLOCKS D9)
+ * released from an inspection that has not passed — always (the server writes OVERRIDE for it).
+ */
+export function releaseSecondKeys(cell: Pick<FinalCell, 'secondPersonReasons'>, overridden: boolean, unpassed = false): string[] {
+  const reasons = [...new Set<SecondPersonReason>([...(overridden ? (['OVERRIDE'] as const) : []), ...cell.secondPersonReasons])]
+  return [...(unpassed ? ['release.secondUnpassed'] : []), ...secondPersonKeys(reasons)]
+}
 
 // ---- the reversal --------------------------------------------------------------------------------------------------------------
 
