@@ -13,6 +13,7 @@ import {
   allocateGoHeld,
   allocateHeld,
   allowedRolls,
+  concededOf,
   decimalText,
   openLines,
   ORDERS_NAMESPACE,
@@ -58,7 +59,11 @@ export function RollsDialog({ record, model, layId, actions }: { record: CutOrde
     const RollCell = ({ data }: ICellRendererParams<RollCandidate>) =>
       data ? (
         <span className="fw-ct-cell">
-          <span className="fw-ct-code">{data.code}</span>
+          <span className="fw-ct-inline">
+            <span className="fw-ct-code">{data.code}</span>
+            {/* owr-ov-c5c6-web (C61; the lead's rule 2026-12-04): a roll offered under a quality concession keeps saying why it is held. */}
+            {concededOf(data) && <Tag tone="warning">{t(`refusal.${concededOf(data)}`)}</Tag>}
+          </span>
           <span className="fw-ct-sub">{[data.lot.code, data.lot.dyeBatch, data.location?.code].filter(Boolean).join(' · ')}</span>
         </span>
       ) : null

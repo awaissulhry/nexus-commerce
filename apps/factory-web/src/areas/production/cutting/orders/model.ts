@@ -435,13 +435,24 @@ export function allowedRolls(ids: readonly string[], rolls: readonly RollCandida
   return kept.map((roll) => roll.id)
 }
 
+export interface OfferedRoll extends RollCandidate {
+  /**
+   * The quality stop the roll had before it was offered (LOT_HELD, LOT_NOT_USABLE, ROLL_REJECTED): only the tick opens for the conceder;
+   * the row keeps saying it (the lead's rule 2026-12-04: a held or rejected roll never looks like a free one before the press).
+   */
+  readonly conceded?: AllocationRefusalCode | null
+}
+
+/** The quality stop an offered roll still shows in its row (null: none). */
+export const concededOf = (roll: RollCandidate): AllocationRefusalCode | null => (roll as OfferedRoll).conceded ?? null
+
 /**
  * owr-ov-c5c6-web (design/finish-audit-2026-12-03 BLOCKS C61; owr-ov-c6's server): a roll the API refuses for a quality reason this person
  * may pass (a lot on hold, rejected or blocked; a roll that failed its 4-point check — ALLOCATION_PASSABLE QUALITY, quality.holds.release)
  * is offered with the plies it gives: its checks run again without what passes (factory-domain rollCheck with skip, as the API does), so a
  * stop that remains (too narrow, too short) keeps it held with that stop. Allocate then meets the kit's 409 and asks why. Else as read.
  */
-export function offeredRoll(roll: RollCandidate, candidates: Pick<RollCandidates, 'marker' | 'allowanceCm'>, can: Pick<OrdersCan, 'passQuality'>): RollCandidate {
+export function offeredRoll(roll: RollCandidate, candidates: Pick<RollCandidates, 'marker' | 'allowanceCm'>, can: Pick<OrdersCan, 'passQuality'>): OfferedRoll {
   const first = roll.refusal?.code ?? null
   if (!first || ALLOCATION_PASSABLE[first] !== 'QUALITY' || can.passQuality !== true) return roll
   const facts: AllocRoll = {
@@ -465,7 +476,7 @@ export function offeredRoll(roll: RollCandidate, candidates: Pick<RollCandidates
   const skip: AllocationRefusalCode[] = []
   for (;;) {
     const check = rollCheck(facts, marker, candidates.allowanceCm, 'en', skip)
-    if (!check.refusal) return { ...roll, refusal: null, plies: pliesFrom(facts, marker, candidates.allowanceCm) }
+    if (!check.refusal) return { ...roll, refusal: null, conceded: first, plies: pliesFrom(facts, marker, candidates.allowanceCm) }
     if (ALLOCATION_PASSABLE[check.refusal.code] !== 'QUALITY' || skip.includes(check.refusal.code)) return { ...roll, refusal: check.refusal, plies: 0 }
     skip.push(check.refusal.code)
   }

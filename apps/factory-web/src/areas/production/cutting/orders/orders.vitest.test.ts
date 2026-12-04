@@ -54,6 +54,7 @@ import {
   newOrderBody,
   newOrderHeld,
   allocationWarningsOf,
+  concededOf,
   offeredCandidates,
   offeredRoll,
   orderProblem,
@@ -416,6 +417,10 @@ describe('owr-ov-c5c6-web (BLOCKS C61, C62): a quality concession on a roll, a l
   it('offers a held roll to who may concede, with the plies it gives; a stop that remains keeps it held; others see it as before', () => {
     // 42.5 m at 2.40 m a ply: 17 plies, as the API counts them.
     expect(offeredRoll(r9!, CANDIDATES, conceder)).toMatchObject({ id: r9!.id, refusal: null, plies: 17 })
+    // The lead's rule (2026-12-04): the row keeps saying why the roll is held; only the tick opens. Who may not pass it sees no marker change.
+    expect(concededOf(offeredRoll(r9!, CANDIDATES, conceder))).toBe('LOT_HELD')
+    expect(concededOf(offeredRoll(r9!, CANDIDATES, manager))).toBeNull()
+    expect(concededOf(offeredRoll({ ...r9!, widthCm: '130.00' }, CANDIDATES, conceder))).toBeNull()
     expect(rollHeld(offeredRoll(r9!, CANDIDATES, conceder), lay2, [], RECORD.cutOrder.number)).toBeNull()
     expect(offeredRoll(r9!, CANDIDATES, manager)).toBe(r9)
     expect(rollHeld(offeredRoll(r9!, CANDIDATES, manager), lay2, [], RECORD.cutOrder.number)).toEqual({ key: 'refusal.LOT_HELD' })
