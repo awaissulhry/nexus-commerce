@@ -143,10 +143,11 @@ describe('owr-s4-23 — the draft’s bin in the office: S2’s office delete, r
   const s2 = readFileSync(new URL('../../sales/orders/list/office-sheet/api.ts', import.meta.url), 'utf8')
   const draft = DRAFT_21('', SEED) // never sent: no number
 
-  it('Delete the draft: DELETE /sales/order-requests/:id at the draft’s own version (S2’s office call), one draft', async () => {
+  // owr-s2-ov1a (pin moved): S2's office call goes through the office discard's POST door, the version in its body (no override here).
+  it('Delete the draft: POST /sales/order-requests/:id/discard at the draft’s own version (S2’s office call), one draft', async () => {
     const { api, calls } = recording({ discarded: true })
     expect(await runOfficePricesAct(api, { kind: 'deleteDraft', order: draft })).toBe(1)
-    expect(calls).toEqual([{ method: 'DELETE', path: '/sales/order-requests/req-21', body: undefined, query: { version: 4 } }])
+    expect(calls).toEqual([{ method: 'POST', path: '/sales/order-requests/req-21/discard', body: { version: 4 }, query: undefined }])
   })
 
   it('never a sent request nor an order (no call made)', async () => {
@@ -161,7 +162,8 @@ describe('owr-s4-23 — the draft’s bin in the office: S2’s office delete, r
     expect(source).toContain('await discardDraft(api, act.order.id, act.order.version)')
     expect(source).not.toContain("'DELETE'")
     expect(s2).toContain('export function discardDraft(api: ApiClient, requestId: string, version: number')
-    expect(s2).toContain("api.request('DELETE', `/sales/order-requests/${encodeURIComponent(requestId)}`")
+    // owr-s2-ov1a (pin moved): S2's call goes through the office discard's POST door (it may carry an override; this sheet sends none).
+    expect(s2).toContain("api.post(`/sales/order-requests/${encodeURIComponent(requestId)}/discard`")
   })
 
   it('after the delete the sheet reads again (the row goes, the counts follow)', () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CUT_TICKET_STATUSES } from '@nexus/factory-domain/production/cutorders/rules'
 import { MAX_RECUT_COPIES, RECUT_LIMITS, RECUT_WARNINGS } from '@nexus/factory-domain/production/rework/recut'
 import { WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
@@ -102,6 +102,12 @@ export const makeRecutContract = defineContract({
     lotId: id().nullish(),
     endBits: z.boolean().optional(),
     reason,
+    /**
+     * owr-ov-c6 (BLOCKS C56; the override kit): a lot of another shade — LOT_NOT_SAME_SHADE passed with a reason by
+     * inventory.shade.override: in the office the person's own; on the floor a lead's, proved here by their badge or name and PIN.
+     */
+    override: overrideField().optional(),
+    lead: input({ badgeCode: z.string().trim().min(1).max(64).optional(), workerId: id().optional(), pin: z.string().regex(/^\d{6}$/, 'Expected 6 digits.') }).optional(),
   }),
   response: { 201: output({ ticket: recutView, warnings: z.array(output({ code: z.enum(RECUT_WARNINGS), message: z.string() })), replayed: z.boolean() }) },
 })

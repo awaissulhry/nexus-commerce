@@ -125,6 +125,11 @@ export interface PostOptions {
   /** B-W2a-F8: the body's reason a move dated inside a SOFT-locked month is posted anyway (`periodLockOverride`). */
   readonly periodLockOverride?: PeriodLockOverride | null | undefined
   /**
+   * owr-ov-dundo (BLOCKS D44): "Undo shipped" (modules/shipping/undo) reverses its shipment's SHIPMENT moves; no other caller passes
+   * it (a shipment's move is never reversed on its own).
+   */
+  readonly shipmentUndo?: boolean
+  /**
    * B-W2b-314 (SCM-196): the day every move of this post counts on in the books (YYYY-MM-DD, office and system), apart
    * from when it happened: not after the day it is entered, not further back than the company's back-dating limit (in
    * words, at `postingDatePath`, default `body/postingDate`), never in a closed month (the period lock reads this day).
@@ -341,7 +346,7 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
   }
   const concessions: CheckResult[] = []
   const problems = sizing.flatMap((entry, index) =>
-    (entry.problem ? [entry.problem] : checkDraft(entry.move, index, facts, moves, mayPassAt(QUALITY_LOTS_OVERRIDE, entry.move.siteId) ? concessions : null)).map((issue) => ({
+    (entry.problem ? [entry.problem] : checkDraft(entry.move, index, facts, moves, mayPassAt(QUALITY_LOTS_OVERRIDE, entry.move.siteId) ? concessions : null, options.shipmentUndo === true)).map((issue) => ({
       path: `${at(index)}/${issue.path}`,
       message: issue.message,
     })),
@@ -520,7 +525,7 @@ async function readFacts(tx: CommandTx, context: StockContext, moves: readonly K
 /** One draft against the domain and the rows it names (paths relative to the draft). */
 // owr-ov-f: `concessions` (an office person with quality.lots.override, on a command that offers "Do it anyway…"): an ISSUE of a
 // lot in plain quarantine or blocked is collected there as a warning instead of a problem.
-function checkDraft(move: KeyedDraft, index: number, facts: Facts, batch: readonly KeyedDraft[], concessions: CheckResult[] | null = null): Issue[] {
+function checkDraft(move: KeyedDraft, index: number, facts: Facts, batch: readonly KeyedDraft[], concessions: CheckResult[] | null = null, shipmentUndo = false): Issue[] {
   const site = facts.sites.get(move.siteId)
   if (!site) return [{ path: 'siteId', message: 'Not a site of the tenant.' }]
   const item = facts.items.get(move.itemId)
@@ -574,7 +579,7 @@ function checkDraft(move: KeyedDraft, index: number, facts: Facts, batch: readon
     if (!original || original.siteId !== move.siteId) problems.push({ path: 'reversalOfId', message: 'Not a move of this site.' })
     else {
       const earlier = batch.slice(0, index).some((other) => other.reversalOfId === move.reversalOfId)
-      for (const message of reversalProblems({ id: original.id, reason: original.reason, reversalOfId: original.reversalOfId }, facts.reversed.get(original.id) ?? (earlier ? 'this batch' : null), { withReceipt: true })) {
+      for (const message of reversalProblems({ id: original.id, reason: original.reason, reversalOfId: original.reversalOfId }, facts.reversed.get(original.id) ?? (earlier ? 'this batch' : null), { withReceipt: true, withShipmentUndo: shipmentUndo })) {
         problems.push({ path: 'reversalOfId', message })
       }
       const mirrors =
