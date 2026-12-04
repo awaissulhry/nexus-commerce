@@ -61,7 +61,8 @@
       "nothing": "Niente da applicare: ogni riga è invariata o rifiutata.",
       "busy": "In corso…",
       "fixFirst_one": "Correggi prima 1 campo.",
-      "fixFirst_other": "Correggi prima {count} campi."
+      "fixFirst_other": "Correggi prima {count} campi.",
+      "needsReason": "Ogni riga da scrivere chiede un motivo: usa Importa comunque…"
     },
     "wizard": {
       "title": "Importa un foglio",
@@ -168,7 +169,13 @@
       "changesCount_other": "{count} righe verrebbero scritte",
       "moreChanges_one": "1 altra riga verrebbe scritta (non mostrata).",
       "moreChanges_other": "Altre {count} righe verrebbero scritte (non mostrate).",
-      "allSame": "Tutto il contenuto del foglio è già in Nexus: non c’è nulla da applicare."
+      "allSame": "Tutto il contenuto del foglio è già in Nexus: non c’è nulla da applicare.",
+      "warned": "Righe che chiedono un motivo",
+      "warnedCount_one": "1 riga chiede un motivo",
+      "warnedCount_other": "{count} righe chiedono un motivo",
+      "warnedHint": "Applica le salta. Importa comunque… scrive anche queste, con il tuo motivo nello storico.",
+      "moreWarned_one": "1 altra riga chiede un motivo (non mostrata).",
+      "moreWarned_other": "Altre {count} righe chiedono un motivo (non mostrate)."
     },
     "download": {
       "refused": "Scarica le righe rifiutate (CSV)"
@@ -193,7 +200,8 @@
       "refusedHint": "Correggi le righe rifiutate nel foglio e importalo di nuovo.",
       "skippedRows": "Righe saltate",
       "rowN": "Riga {row}",
-      "changedSince": "Cambiata dopo il controllo."
+      "changedSince": "Cambiata dopo il controllo.",
+      "needsOverride": "Chiede un motivo: non importata."
     },
     "problem": {
       "importer": "Scegli cosa contiene il foglio.",
@@ -438,6 +446,11 @@
         "nothing": "Il passo {n} è fatto: niente da caricare.",
         "refused": "Non segnato come fatto: il passo non coincide (o uno precedente è aperto). Vedi qui sotto."
       }
+    },
+    "anyway": {
+      "open": "Importa comunque…",
+      "act_one": "Importa 1 riga",
+      "act_other": "Importa tutte le {count} righe"
     }
   }
 }
