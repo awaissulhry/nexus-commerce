@@ -102,7 +102,8 @@ export function travellerIdsOf(value: string | null | undefined): string[] {
 export function splitHeld(workOrder: Pick<WorkOrder, 'status' | 'kind'>, can: Pick<ProductionCan, 'manage'>): Phrase | null {
   if (!can.manage) return phrase('held.noManage')
   if (workOrder.kind === 'REPAIR' || workOrder.kind === 'MADE_TO_MEASURE') return shift('split.heldKind')
-  return workOrder.status === 'DRAFT' ? null : shift('split.heldFrozen')
+  // owr-ov-b4 (BLOCKS B35): a RELEASED or IN_PROGRESS one too — the split lowers it and asks why ("Do it anyway…", the override kit).
+  return workOrder.status === 'DRAFT' || workOrder.status === 'RELEASED' || workOrder.status === 'IN_PROGRESS' ? null : shift('split.heldFrozen')
 }
 
 export type SplitMoves = Readonly<Record<string, number>>

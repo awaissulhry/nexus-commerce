@@ -364,8 +364,9 @@ export async function moveWorkOrder(api: ApiClient, id: string, move: WorkOrderM
   return (await api.post(`/production/work-orders/${encodeURIComponent(id)}/${move}`, { body: { version, ...(override ? { override } : {}) }, schema: oneWorkOrder, idempotencyKey: newIdempotencyKey() })).workOrder
 }
 
-export async function cancelWorkOrder(api: ApiClient, id: string, version: number, reason: string): Promise<WorkOrder> {
-  return (await api.post(`/production/work-orders/${encodeURIComponent(id)}/cancel`, { body: { version, reason }, schema: oneWorkOrder, idempotencyKey: newIdempotencyKey() })).workOrder
+/** owr-ov-b4 (BLOCKS B33): `override` — Cancel with pieces already cut, the reason ("Cancel anyway"; the override kit). */
+export async function cancelWorkOrder(api: ApiClient, id: string, version: number, reason: string, override?: OverrideInput): Promise<WorkOrder> {
+  return (await api.post(`/production/work-orders/${encodeURIComponent(id)}/cancel`, { body: { version, reason, ...(override ? { override } : {}) }, schema: oneWorkOrder, idempotencyKey: newIdempotencyKey() })).workOrder
 }
 
 // ---- New work order -----------------------------------------------------------------------------------------------------

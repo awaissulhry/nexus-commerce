@@ -9,6 +9,7 @@ import type { WorkOrder } from '../../../_shared/api'
 import { quantityText } from '../../../_shared/model'
 import { overCells, priorityBad, SHIFT_NAMESPACE, splitAskHeld } from '../model'
 import type { SplitActions, SplitModel } from '../use-split'
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b4 (BLOCKS B35)
 import '../every-shift.css'
 
 /**
@@ -25,6 +26,7 @@ export function SplitDialog({ workOrder, model, actions }: { workOrder: WorkOrde
   const over = new Set(overCells(workOrder.cells, draft.moves))
   const held = splitAskHeld(workOrder, draft, preview, model.busy)
   return (
+    <>
     <Modal
       open
       onClose={() => (model.busy ? undefined : actions?.onClose?.())}
@@ -118,5 +120,13 @@ export function SplitDialog({ workOrder, model, actions }: { workOrder: WorkOrde
         )}
       </div>
     </Modal>
+    {/* owr-ov-b4 (the override kit, BLOCKS B35): a RELEASED or IN_PROGRESS one — the split lowers it, with a reason kept in the history. */}
+    <DoItAnywayWindow
+      open={Boolean(model.anyway)}
+      onClose={() => actions?.onCloseAnyway?.()}
+      warnings={model.anyway ?? []}
+      act={{ words: t('split.go'), run: (override) => actions?.onSplit?.(override), busy: model.busy }}
+    />
+    </>
   )
 }

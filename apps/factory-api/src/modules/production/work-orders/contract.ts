@@ -436,9 +436,10 @@ export const moveContract = defineContract({ params: workOrderParams, body: inpu
 /** owr-ov-b2 (BLOCKS B32; the override kit): Complete — with pieces not finished, "Complete short" sends the reason (`override`). */
 export const completeContract = defineContract({ params: workOrderParams, body: input({ version, override: overrideField().optional() }), response: { 200: oneWorkOrder } })
 
-export const cancelContract = defineContract({ params: workOrderParams, body: input({ version, reason: z.string().trim().min(1).max(500) }), response: { 200: oneWorkOrder } })
+/** owr-ov-b4 (BLOCKS B33; the override kit): Cancel — with pieces already cut, "Cancel anyway" sends the reason (`override`). */
+export const cancelContract = defineContract({ params: workOrderParams, body: input({ version, reason: z.string().trim().min(1).max(500), override: overrideField().optional() }), response: { 200: oneWorkOrder } })
 
-// B-OP-024 (order page plan N1; review R-16): what a cancel would meet — the pieces cut (a cancel with any is refused), the stock
+// B-OP-024 (order page plan N1; review R-16): what a cancel would meet — the pieces cut (owr-ov-b4, B33: a warning with a reason), the stock
 // issued to it, its subcontract orders at a workshop. Counts and quantities only: no money, no person.
 export const cancelCheckContract = defineContract({
   params: workOrderParams,
@@ -448,10 +449,10 @@ export const cancelCheckContract = defineContract({
       number: z.string(),
       status,
       version: z.number().int(),
-      /** The machine takes a cancel now and nothing is cut. */
+      /** The machine takes a cancel now (owr-ov-b4, B33: with cut pieces too, with a reason). */
       cancellable: z.boolean(),
-      /** "{n} pieces are cut: lower the work order to the cut instead" (null: nothing cut). */
-      refusal: output({ it: z.string(), en: z.string() }).nullable(),
+      /** owr-ov-b4 (B33): "{n} pieces are cut: lower the work order to the cut instead" — a warning; null: nothing cut. */
+      warning: output({ it: z.string(), en: z.string() }).nullable(),
       cut: output({ pieces: z.number().int(), cells: z.array(output({ cellId: id(), size: z.string(), colourwayId: id(), quantity: z.number().int(), cut: z.number().int() })) }),
       /** Net issued to it (base unit): it stays on it in the ledger until returned. */
       issued: z.array(output({ itemId: id(), itemColourId: id().nullable(), label: z.string(), baseUom: z.string(), quantity: z.string() })),
@@ -588,7 +589,7 @@ export const splitPreviewContract = defineContract({
       number: z.string(),
       status,
       version: z.number().int(),
-      /** Why this work order is not split at all (not a DRAFT, a repair, a made-to-measure unit), or null. */
+      /** Why this work order is not split at all (not a DRAFT, RELEASED or IN_PROGRESS one, a repair, a made-to-measure unit), or null. */
       refusal: z.string().nullable(),
       /** What is wrong with the sizes asked (an unknown cell, too many pieces, nothing left), one per path. */
       problems: z.array(issue),
@@ -613,6 +614,8 @@ export const splitContract = defineContract({
     priority: z.number().int().min(PRIORITY_LIMITS.min).max(PRIORITY_LIMITS.max).optional(),
     rush: z.boolean().optional(),
     note: z.string().trim().max(2000).nullish(),
+    /** owr-ov-b4 (BLOCKS B35; the override kit): a RELEASED or IN_PROGRESS parent — the reason (SPLIT_RELEASED). */
+    override: overrideField().optional(),
   }),
   response: { 201: output({ workOrder: workOrderSchema, parent: workOrderSchema }) },
 })

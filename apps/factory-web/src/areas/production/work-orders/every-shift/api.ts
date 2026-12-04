@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { BULK_REFUSALS, type BulkApplyRow } from '@nexus/factory-domain/views/bulk/rules'
 import type { ApiClient } from '../../../../lib/api/client'
 import { workOrderSchema, type WorkOrder } from '../../_shared/api'
@@ -55,6 +56,8 @@ export interface SplitBody {
   priority: number
   rush: boolean
   note: string | null
+  /** owr-ov-b4 (BLOCKS B35; the override kit): a RELEASED or IN_PROGRESS parent — the reason (SPLIT_RELEASED). */
+  override?: OverrideInput
 }
 
 export async function splitWorkOrder(api: ApiClient, id: string, body: SplitBody, idempotencyKey: string): Promise<{ workOrder: WorkOrder; parent: WorkOrder }> {

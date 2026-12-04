@@ -339,17 +339,14 @@ describe('F-SA-240: the review window opens from any door with its own props (on
     expect(doorAddress('', 'b 1')).toBe('?open=b+1')
   })
 
-  it('sa-5’s refusals in words: a colourway held once CUT, an accept that leaves extra pieces needs their outcome', () => {
-    expect(KNOWN_REQUEST_REFUSALS.has('COLOUR_CUT')).toBe(true)
+  it('sa-5’s refusals in words: an accept that leaves extra pieces needs their outcome; a colourway once CUT asks why instead (owr-ov-b4, B49)', () => {
+    expect(KNOWN_REQUEST_REFUSALS.has('COLOUR_CUT')).toBe(false)
     expect(KNOWN_REQUEST_REFUSALS.has('EXTRA_OUTCOME')).toBe(true)
     expect(KNOWN_REQUEST_REFUSALS.has('COLOUR_IN_WORK')).toBe(false)
     const refused = (path: string) => new ApiError('conflict', 409, 'invalid_state', 'x', null, [{ path, message: 'x' }])
-    expect(answerProblem(refused('request/COLOUR_CUT'))).toEqual({ key: 'customerRequest.refusal.COLOUR_CUT', reload: true })
     expect(answerProblem(refused('refusal/EXTRA_OUTCOME'))).toEqual({ key: 'customerRequest.refusal.EXTRA_OUTCOME', reload: true })
     const said = textOf(alone({ ...propsOf('f-pr-08-rush', []), review: { ...inboxOf('f-pr-08-rush').requestReview!, problem: 'customerRequest.refusal.EXTRA_OUTCOME' } }))
     expect(said).toContain('choose what happens to the extra pieces first')
-    const it_ = textOf(alone({ ...propsOf('f-pr-08-rush', []), review: { ...inboxOf('f-pr-08-rush').requestReview!, problem: 'customerRequest.refusal.COLOUR_CUT' } }, 'it'))
-    expect(it_).toContain('un pezzo tagliato non cambia colore')
   })
 
   it('the code: RequestReview takes no inbox model; the door hook reads through use-request-review and keeps the page’s address', async () => {

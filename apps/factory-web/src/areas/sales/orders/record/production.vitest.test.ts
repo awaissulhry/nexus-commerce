@@ -446,17 +446,16 @@ describe('F-OP-115: Split…, Cancel…, Close… · Reopen…, Open in Planning
     expect(tab).not.toMatch(/dispatch/i)
   })
 
-  it('unit: with cut pieces Cancel… holds with the API’s own words (no picker); nothing cut asks the reason', () => {
-    const refusal = { en: '8 pieces are cut: lower the work order to the cut instead', it: "8 pezzi sono già tagliati: riduci l'ordine di lavoro al tagliato" }
-    expect(cancelHeld({ cancellable: false, refusal }, 'whatever', false, 'en')).toBe(refusal.en)
-    expect(cancelHeld({ cancellable: false, refusal }, '', false, 'it')).toBe(refusal.it)
-    expect(cancelHeld({ cancellable: false, refusal: null }, 'why', false, 'en')).toEqual({ key: 'wo.cancel.notNow' })
-    expect(cancelHeld({ cancellable: true, refusal: null }, '  ', false, 'en')).toEqual({ key: 'production:cancel.reasonNeeded' })
-    expect(cancelHeld({ cancellable: true, refusal: null }, 'Il cliente ha chiuso la stagione.', false, 'en')).toBeNull()
-    expect(cancelHeld(null, 'why', false, 'en')).toEqual({ key: 'production:held.checking' })
+  it('unit: Cancel… asks the reason; cut pieces no longer hold it (owr-ov-b4, B33: a warning, the press asks why); a state the machine refuses holds', () => {
+    expect(cancelHeld({ cancellable: false }, 'why', false)).toEqual({ key: 'wo.cancel.notNow' })
+    expect(cancelHeld({ cancellable: true }, '  ', false)).toEqual({ key: 'production:cancel.reasonNeeded' })
+    expect(cancelHeld({ cancellable: true }, 'Il cliente ha chiuso la stagione.', false)).toBeNull()
+    expect(cancelHeld(null, 'why', false)).toEqual({ key: 'production:held.checking' })
+    expect(cancelHeld({ cancellable: true }, 'why', true)).toEqual({ key: 'production:held.busy' })
     // The dialog draws no outcome to pick (R-16): the refusal is a Banner, the reason field only when nothing is cut.
     const dialogs = readFileSync(new URL('../../../../lib/production/work-order-acts/view/WorkOrderActsDialogs.tsx', import.meta.url), 'utf8')
-    expect(dialogs).toContain('check.refusal ? (')
+    expect(dialogs).toContain('{check.warning && <Banner tone="warning"')
+    expect(dialogs).toContain("act={{ words: t('cancel.go'), run: (override) => actions?.onCancelAnyway?.(override), busy: dialog.busy }}")
     // op-fx1: the code, not its notes (they say "no outcome picker" in words).
     expect(codeOf(dialogs)).not.toMatch(/RadioCard|outcome/)
   })
@@ -465,7 +464,7 @@ describe('F-OP-115: Split…, Cancel…, Close… · Reopen…, Open in Planning
     const hook = readFileSync(new URL('../../../../lib/production/work-order-acts/use-work-order-acts.ts', import.meta.url), 'utf8')
     expect(hook).toContain("from '../../../areas/production/work-orders/every-shift/use-split'")
     expect(hook).toContain("from '../../../areas/production/work-orders/close/use-close'")
-    expect(hook).toContain('cancelWorkOrder(api, workOrder.id, workOrder.version, reason.trim())')
+    expect(hook).toContain('cancelWorkOrder(api, workOrder.id, workOrder.version, reason.trim(), override ?? undefined)')
     const dialogs = readFileSync(new URL('../../../../lib/production/work-order-acts/view/WorkOrderActsDialogs.tsx', import.meta.url), 'utf8')
     expect(dialogs).toContain('<SplitDialog workOrder={dialog.workOrder.value} model={model.split} actions={actions?.split} />')
     expect(dialogs).toContain('<CloseParts workOrder={dialog.workOrder.value} model={model.close} actions={actions?.close} />')

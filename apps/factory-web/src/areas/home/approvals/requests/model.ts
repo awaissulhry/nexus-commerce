@@ -1,3 +1,5 @@
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { BATCH_ANSWER_MAX } from '@nexus/factory-domain/production-brand/bulk'
 import { HOLD_LIFT_REASON_MAX } from '@nexus/factory-domain/production/holds/kinds'
 import { COUNTER_LIMITS } from '@nexus/factory-domain/sales/change-requests/counter'
@@ -278,10 +280,9 @@ export const KNOWN_REQUEST_REFUSALS: ReadonlySet<string> = new Set([
   'COUNTER_AGREED',
   'COUNTER_REFUSED',
   'COUNTER_LAPSED',
-  // F-SA-240 (sa-5's B-SA-042): a colourway change is held only once something of the line is CUT (request/COLOUR_CUT; the old
-  // COLOUR_IN_WORK is no longer said), and an accept that leaves pieces cut beyond the new figure needs their outcome
-  // (refusal/EXTRA_OUTCOME, the work-order change's own refusal raised inside the accept).
-  'COLOUR_CUT',
+  // F-SA-240 (sa-5's B-SA-042): an accept that leaves pieces cut beyond the new figure needs their outcome (refusal/EXTRA_OUTCOME, the
+  // work-order change's own refusal raised inside the accept). owr-ov-b4 (BLOCKS B49): a colourway already CUT no longer refuses in
+  // words — the press asks why ("Accept anyway", the override kit's 409 `override/COLOUR_CUT`).
   'EXTRA_OUTCOME',
   'ADDRESS_GONE',
   'SHIPMENT_PREPARED',
@@ -400,6 +401,8 @@ interface ReviewCommon {
   readonly dialog: RequestDialog | null
   /** A problem of the last answer (a key of this page), shown in the window. */
   readonly problem: string | null
+  /** owr-ov-b4 (BLOCKS B49): Accept asked why (a colour already cut) — "Do it anyway…" over the window (the override kit). */
+  readonly anyway?: readonly OverrideWarning[] | null
   /** The order pages, by order id (with the company prefix). */
   readonly orderHrefs: Readonly<Record<string, string>>
   /** Today, the counter's first date (`YYYY-MM-DD`). */
@@ -428,6 +431,9 @@ export interface RequestActions {
   onWords?: (words: string) => void
   /** Accept the open request (RUSH: `rushFloor` true = "Accept and rush the floor"). */
   onAccept?: (rushFloor: boolean) => void
+  /** owr-ov-b4 (BLOCKS B49): "Accept anyway" with the kit's reason, and closing that window. */
+  onAcceptAnyway?: (override: OverrideInput) => void
+  onCloseAnyway?: () => void
   onRefuse?: () => void
   /** Suggest something else: open the counter dialog, then send it. */
   onCounter?: () => void

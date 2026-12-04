@@ -129,6 +129,8 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
   const tp = useT('production')
   // owr-ov-b1: the release's passable stops (the server's 409 `override/<CODE>`), with the material reason already given.
   const [anyway, setAnyway] = useState<{ readonly warnings: OverrideWarning[]; readonly materialReason: string | null } | null>(null)
+  // owr-ov-b4 (BLOCKS B33): a cancel with pieces already cut — "Cancel anyway" (the cancel's own reason kept for the second press).
+  const [cancelAnyway, setCancelAnyway] = useState<{ readonly warnings: OverrideWarning[]; readonly reason: string } | null>(null)
 
   const [workOrder, setWorkOrder] = useState<Loaded<WorkOrder>>({ status: 'loading' })
   const current = useRef<WorkOrder | null>(null)
@@ -600,6 +602,30 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
       null,
     )
 
+  /** The cancel (the dialog's Cancel, with its reason) and — owr-ov-b4 (BLOCKS B33) — "Cancel anyway" with the reason for the cut pieces. */
+  const cancelNow = (reason: string, override: OverrideInput | null) =>
+    void write(
+      async () => {
+        try {
+          const cancelled = await cancelWorkOrder(api, workOrderId, version(), reason, override ?? undefined)
+          setCancelAnyway(null)
+          setNotice({ tone: 'success', words: { key: 'notice.cancelled' } })
+          return cancelled
+        } catch (error) {
+          // Pieces already cut: "Do it anyway…" asks why (the dialog closes; the window opens).
+          const warnings = overrideWarningsOf(error)
+          if (warnings) {
+            setCancelAnyway({ warnings, reason })
+            return null
+          }
+          setCancelAnyway(null)
+          throw error
+        }
+      },
+      'workOrder',
+      null,
+    )
+
   return (
     <>
     <WorkOrderRecordView
@@ -633,7 +659,7 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
         },
         onRelease: (overrideReason) => releaseNow(overrideReason, null),
         onMove: (move, override) => void write(() => moveWorkOrder(api, workOrderId, move, version(), override), 'workOrder', `notice.${move}`),
-        onCancel: (reason) => void write(() => cancelWorkOrder(api, workOrderId, version(), reason), 'workOrder', 'notice.cancelled'),
+        onCancel: (reason) => cancelNow(reason, null), // owr-ov-b4 (B33)
         onSaveDetails: (details) => {
           dirty.current.delete('details')
           void write(() => updateWorkOrder(api, workOrderId, { version: version(), dueDate: details.dueDate, priority: details.priority, rush: details.rush }), 'workOrder', 'notice.saved')
@@ -762,6 +788,13 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
       onClose={() => setAnyway(null)}
       warnings={anyway?.warnings ?? []}
       act={{ words: tp('release.anyway'), run: (override) => releaseNow(anyway?.materialReason ?? null, override), busy }}
+    />
+    {/* owr-ov-b4 (the override kit, BLOCKS B33): a cancel with pieces already cut, with a reason kept in the history. */}
+    <DoItAnywayWindow
+      open={cancelAnyway !== null}
+      onClose={() => setCancelAnyway(null)}
+      warnings={cancelAnyway?.warnings ?? []}
+      act={{ words: tp('cancel.go'), run: (override) => cancelNow(cancelAnyway?.reason ?? '', override), busy }}
     />
     </>
   )

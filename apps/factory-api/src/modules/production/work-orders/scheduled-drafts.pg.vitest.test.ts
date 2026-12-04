@@ -376,3 +376,50 @@ describe('B-W2a-F3: a draft whose operations are on the planning board', () => {
     ])
   })
 })
+
+// ── owr-ov-b4 (design/finish-audit-2026-12-03 BLOCKS B26): a step a published plan books never forces a cancel ──
+describe('owr-ov-b4 (B26): the release keeps an operation a published plan books, as an extra operation', () => {
+  it('a copy of a step booked on a published version: 200 RELEASED, the copy and its slot stay, the audit counts it', async () => {
+    const lineId = await madeUpOrder({ '52': 1 })
+    const { workOrder } = await ok('POST', '/production/work-orders', { siteId: idOf('site:A1'), lines: [{ salesOrderLineId: lineId, sizes: [{ size: '52', quantity: 1 }] }] }, 201)
+    await copySeedOperations(workOrder.id)
+    const sew = (await opsOf(workOrder.id)).find((op) => op.routingSeq === 20)!
+    const extra = newId()
+    await admin(
+      `INSERT INTO "WorkOrderOperation" (id, "tenantId", "siteId", "workOrderId", "styleRevisionId", seq, "routingSeq", code, name, "standardMinutes", "scanRequired", "workCentreId")
+       SELECT $1, "tenantId", "siteId", "workOrderId", "styleRevisionId", 25, "routingSeq", code, name, "standardMinutes", "scanRequired", "workCentreId" FROM "WorkOrderOperation" WHERE id = $2`,
+      [extra, sew.id],
+    )
+    // A published version of plant A1 (v900) whose slot books the copy: made-up facts, written with the triggers off.
+    const plan = newId()
+    const bar = newId()
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(
+        `INSERT INTO "PlanVersion" (id, "tenantId", "companyId", "siteId", kind, number, "coversFrom", "coversTo", "effectiveFrom", "publishedAt")
+         SELECT $1, "tenantId", "companyId", "siteId", 'PUBLISHED', 900, DATE '2026-11-25', DATE '2026-11-25', TIMESTAMPTZ '2026-11-25T05:00:00Z', TIMESTAMPTZ '2026-11-24T17:00:00Z' FROM "WorkOrder" WHERE id = $2`,
+        [plan, workOrder.id],
+      )
+      await admin(
+        `INSERT INTO "ScheduleSlot" (id, "tenantId", "siteId", "planVersionId", "planKind", "workOrderId", "workOrderOperationId", "lineId", "startAt", "endAt", minutes)
+         SELECT $1, "tenantId", "siteId", $2, 'PUBLISHED', "workOrderId", id, $3, TIMESTAMPTZ '2026-11-25T08:00:00Z', TIMESTAMPTZ '2026-11-25T09:00:00Z', 60 FROM "WorkOrderOperation" WHERE id = $4`,
+        [bar, plan, lineL1, extra],
+      )
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    const before = await opsOf(workOrder.id)
+    const current = await workOrderOf(workOrder.number)
+    const response = await release(workOrder.id, current.version)
+    expect(response.statusCode, response.body).toBe(200)
+    expect(response.json().workOrder).toMatchObject({ status: 'RELEASED' })
+    // Every row stays (the routing's steps and the extra copy, at its own place after them), and the published slot with it.
+    const after = await opsOf(workOrder.id)
+    expect(after.map((op) => op.id).sort()).toEqual(before.map((op) => op.id).sort())
+    expect(after.find((op) => op.id === extra)).toMatchObject({ routingSeq: 20, name: sew.name })
+    expect((await slotsOf(workOrder.id)).map((slot) => [slot.id, slot.planKind, slot.operationId])).toEqual([[bar, 'PUBLISHED', extra]])
+    const [audit] = await admin<{ before: Json }>(`SELECT before FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'workorders.release' AND "recordId" = $2`, [T, workOrder.id])
+    expect(audit!.before).toMatchObject({ status: 'DRAFT', draftSpec: { operations: 0, extra: 1 } })
+  })
+})
+// ── end owr-ov-b4 (B26) ──

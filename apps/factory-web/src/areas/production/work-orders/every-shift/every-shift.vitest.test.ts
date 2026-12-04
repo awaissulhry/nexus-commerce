@@ -55,10 +55,13 @@ describe('split', () => {
   const draft = { moves: { [first!.id]: 1 }, dueDate: '', priority: '0', rush: false, note: '' }
   const preview = { refusal: null, problems: [], numberPreview: null, parent: null, child: null }
 
-  it('only a draft of a size grid, by who may', () => {
+  it('a draft of a size grid, a released or started one too (owr-ov-b4, B35: it asks why), by who may', () => {
     expect(splitHeld(wo, manager)).toBeNull()
     expect(splitHeld(wo, sales)).toEqual({ key: 'held.noManage' })
-    expect(splitHeld(workOrder('IN_PROGRESS'), manager)?.key).toBe('production-every-shift:split.heldFrozen')
+    expect(splitHeld(workOrder('RELEASED'), manager)).toBeNull()
+    expect(splitHeld(workOrder('IN_PROGRESS'), manager)).toBeNull()
+    expect(splitHeld(workOrder('ON_HOLD'), manager)?.key).toBe('production-every-shift:split.heldFrozen')
+    expect(splitHeld(workOrder('COMPLETED'), manager)?.key).toBe('production-every-shift:split.heldFrozen')
     expect(splitHeld({ ...wo, kind: 'REPAIR' }, manager)?.key).toBe('production-every-shift:split.heldKind')
     expect(splitHeld({ ...wo, kind: 'MADE_TO_MEASURE' }, manager)?.key).toBe('production-every-shift:split.heldKind')
   })
