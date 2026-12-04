@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { OVERRIDE_REASON_CODES } from '@nexus/factory-domain/production/guards/rules'
 import { REASON_CODE } from '@nexus/factory-domain/production/scans/reasons'
 import { TERMINAL_LIMITS, TIMING_CLIENT_ID, TIMING_KINDS, TIMING_STATES } from '@nexus/factory-domain/production/terminal/rules'
@@ -37,6 +37,11 @@ export const startBody = input({
   kindReason: z.string().trim().min(3).max(200).optional(),
   /** A team operation (MES-094): people of this tablet's crew (the one signed in is added). */
   memberIds: members(),
+  /**
+   * owr-s5-ov-c3 (the override kit): the warnings passed with a reason — OTHER_RUNNING ("B-1 runs: pause it and start this?", C22),
+   * TAKE_OVER_OTHER_TEAM and TAKE_OVER_RUNNING (any team leader of the site takes over, C20).
+   */
+  override: overrideField().optional(),
 })
 export const pauseBody = input({
   ...bundleRef,
@@ -50,7 +55,8 @@ export const pauseBody = input({
   /** A few words; required when the code asks them (an "Other"). Without a code: not kept. */
   note: z.string().trim().min(1).max(TERMINAL_LIMITS.noteMax).optional(),
 })
-export const resumeBody = input({ ...bundleRef, ...envelope, memberIds: members() })
+/** owr-s5-ov-c3 (C22): `override` — OTHER_RUNNING passed with a reason ("pause it and resume this"). */
+export const resumeBody = input({ ...bundleRef, ...envelope, memberIds: members(), override: overrideField().optional() })
 export const handBackBody = input({ ...bundleRef, ...envelope })
 export const partialBody = input({
   ...bundleRef,

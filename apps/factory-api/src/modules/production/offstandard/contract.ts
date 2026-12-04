@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_EVENT_ID } from '@nexus/factory-domain/floor-sync/rules'
 import { BLOCK_SOURCES, BLOCK_STATUSES, OFF_STANDARD_KINDS, OFF_STANDARD_LIMITS, PAY_RULES, UNUSUAL_REASONS } from '@nexus/factory-domain/production/offstandard/rules'
 
@@ -327,7 +327,8 @@ const envelope = {
 }
 
 export const floorStartContract = defineContract({
-  body: input({ ...envelope, codeId: id(), note: note().optional() }),
+  // owr-s5-ov-c3 (C22): `override` — BUNDLE_RUNNING passed with a reason (the running bundle is paused, then the block starts).
+  body: input({ ...envelope, codeId: id(), note: note().optional(), override: overrideField().optional() }),
   response: {
     /** Started (and the block it ended, when another tile was running). */
     201: output({ block: floorBlock, ended: floorBlock.nullable() }),

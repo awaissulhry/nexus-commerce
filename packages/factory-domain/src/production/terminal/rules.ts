@@ -1,3 +1,4 @@
+import type { CheckResult } from '../../core/overrides'
 import { believedTime } from '../offstandard/rules'
 import { CLIENT_SCAN_ID, operationLabel, type ScanOperation } from '../scans/rules'
 import type { ScanSubject } from '../settings/monitoring'
@@ -337,6 +338,8 @@ const whereShort = (place: WorkPlace) => `${place.bundleCode} at Op ${place.oper
  *   - the caller leads the basket's team: the team leader right at the work order's site AND the team they lead today at the device's
  *     site is the basket's team (its order's open team that names the basket, else the team in charge). A leader of another team, or a
  *     basket of no team, stays refused.
+ *   owr-s5-ov-c3 (BLOCKS.md C20): the last two are warnings now, passed with a reason — RUNNING work and another team's basket
+ *   (takeOverAnywayOf, below); takeOverOf stays the take over that needs no reason.
  * Everything else a START asks stays the START's own (a hold, a machine not to be used, the floor's readiness, one bundle at a time,
  * the qualification check, the first piece). The paused worker's pieces so far stay theirs: nothing moves.
  */
@@ -355,6 +358,12 @@ export interface TakeOverFacts {
   readonly leaderTeamId: string | null
   /** The basket's team (its order's open team that names it, else the team in charge); null: none. */
   readonly basketTeamId: string | null
+  /**
+   * owr-s5-ov-c3 (C20 KEEP, main 12-04): the basket's order is restricted on the floor (need to know) and the caller is outside it — they
+   * lead none of the basket's teams and were not given it. A team leader of another team never takes such a basket over, not even with
+   * a reason. Left out: false.
+   */
+  readonly restrictedToThem?: boolean | undefined
 }
 
 /** Nobody takes over (not a team leader). */
@@ -375,8 +384,46 @@ export function takeOverOf(facts: { readonly rows: readonly TimingRow[]; readonl
 export const takeOverNoticeRefusal = (place: WorkPlace): TimingRefusal =>
   refusal('OPEN_BY_OTHER', `Another person paused ${where(place)}; their time is not closed for them before they acknowledge the information notice in force (L. 300/1970 art. 4 c.3).`, 'They acknowledge the notice on a tablet first; then take it over.', false)
 
-/** "B-000123 at Op 30 is yours now: the paused time is closed and kept." (the receipt of a take over). */
-export const takeOverWords = (place: WorkPlace): string => `${whereShort(place)} is yours now: the paused time is closed and kept.`
+/**
+ * "B-000123 at Op 30 is yours now: the paused time is closed and kept." (the receipt of a take over). owr-s5-ov-c3 (C20): work that ran
+ * when it was taken over — "their time is closed and kept".
+ */
+export const takeOverWords = (place: WorkPlace, running = false): string => `${whereShort(place)} is yours now: ${running ? 'their' : 'the paused'} time is closed and kept.`
+
+/**
+ * owr-s5-ov-c3 (BLOCKS.md C20; the Owner 12-04: a business stop is a warning a person passes with a reason; P/fplus.js:134 Pause and :136
+ * Start for whoever has the basket open, P/core.js:573-574 start() / pause() never refuse) — ANY team leader of the site (floor.lead at
+ * the work order's site; a production manager signs on the floor with the team leader's role) takes over another worker's open work:
+ *   TAKE_OVER_OTHER_TEAM   they do not lead the basket's team (another team's basket, a basket of no team, a leader of no team today)
+ *   TAKE_OVER_RUNNING      the work RUNS: one act "pause for them + take over" — the stretch is closed by the same HAND_BACK of its own
+ *                          worker as a paused one (the minutes end at that moment; no extra PAUSE row)
+ * Both are passed with a reason (the override kit); the leader of the basket's own team on PAUSED work needs none (takeOverOf, as
+ * before). Hard, as before: a worker without the right, a site of stations, the worker's notice not acknowledged (the API), the
+ * database's one open stretch per bundle and operation (the HAND_BACK closes it before the START), and — main 12-04 — a RESTRICTED
+ * order's basket for a leader outside its need to know (`restrictedToThem`): refused as another team's basket was before.
+ */
+export const TAKE_OVER_OTHER_TEAM = 'TAKE_OVER_OTHER_TEAM'
+export const TAKE_OVER_RUNNING = 'TAKE_OVER_RUNNING'
+
+/** A take over the START may do: the stretch taken and the warnings to pass with a reason (none: the leader's own team, paused work). */
+export interface TakeOverAnyway {
+  readonly stretch: Stretch
+  readonly checks: readonly CheckResult[]
+}
+
+/** The take over a team leader's START may do on another worker's open work (see above), or null (not a take over: as today). */
+export function takeOverAnywayOf(facts: { readonly rows: readonly TimingRow[]; readonly subject: TimingSubject; readonly place: WorkPlace; readonly scanSubject: ScanSubject; readonly takeOver?: TakeOverFacts | undefined }): TakeOverAnyway | null {
+  const lead = facts.takeOver
+  if (facts.scanSubject !== 'WORKER' || !lead?.lead) return null
+  const own = leadsBasketTeam(lead)
+  if (!own && lead.restrictedToThem === true) return null
+  const open = openStretchOf(stretchesOf(facts.rows))
+  if (!open || open.workerId === null || sameSubject(open, facts.subject)) return null
+  const checks: CheckResult[] = []
+  if (!own) checks.push({ code: TAKE_OVER_OTHER_TEAM, words: `${where(facts.place)} is not your team's basket: you take it over from its own team leader.`, overridable: true })
+  if (open.open === 'RUNNING') checks.push({ code: TAKE_OVER_RUNNING, words: `Another person works on ${where(facts.place)}: it runs. Pause it for them and take it over?`, overridable: true })
+  return { stretch: open, checks }
+}
 
 /**
  * Whether the action may be taken on the bundle at the operation (its rows of any kind), for the subject; null when it
@@ -393,10 +440,11 @@ export function timingRefusal(action: TimingKind, facts: { readonly rows: readon
   if (action === 'START') {
     if (!open) return null
     if (!mine && takeOverOf(facts) !== null) return null
+    // owr-s5-ov-c3 (C20): any team leader of the site may take over, its warnings passed with a reason (the API: takeOverAnywayOf);
+    // a restricted basket outside their need to know stays refused, in the words another team's basket had.
+    if (!mine && takeOverAnywayOf(facts) !== null) return null
     if (!mine && facts.takeOver?.lead && facts.scanSubject === 'WORKER') {
-      return open.open === 'RUNNING'
-        ? refusal('OPEN_BY_OTHER', `Another person works on it: ${where(facts.place)} is running. A team leader takes over only paused work.`, 'Wait until it is paused or handed back.', false)
-        : refusal('OPEN_BY_OTHER', `Another person works on it: ${where(facts.place)} is paused. Only the team leader of its own team takes it over.`, 'Ask the team leader of its team.', false)
+      return refusal('OPEN_BY_OTHER', `Another person works on it: ${where(facts.place)} is ${open.open === 'RUNNING' ? 'running' : 'paused'}. Only the team leader of its own team takes it over.`, 'Ask the team leader of its team.', false)
     }
     if (!mine) return refusal('OPEN_BY_OTHER', `${other}: ${where(facts.place)} is ${open.open === 'RUNNING' ? 'running' : 'paused'}.`, 'Wait until it is handed back or pieces so far are reported, or ask your team leader.', false)
     return open.open === 'RUNNING'
@@ -433,14 +481,27 @@ export function openOperationFor<Op extends Pick<ScanOperation, 'id' | 'seq' | '
   return { ok: false, refusal: refusal('NOT_STARTED', `You have no open work on bundle ${bundleCode}: it is not started, or was handed back.`, 'Start it first.') }
 }
 
-/** Starting or resuming while the subject runs another bundle (one job at a time; MES-093 is later). */
-export const otherRunningRefusal = (running: WorkPlace, scanSubject: ScanSubject): TimingRefusal =>
-  refusal(
-    'OTHER_RUNNING',
-    `${scanSubject === 'STATION' ? 'This station' : 'You'} ${scanSubject === 'STATION' ? 'runs' : 'run'} ${where(running)}: one bundle at a time.`,
-    `Pause ${whereShort(running)}, hand it back or finish it first.`,
-    false,
-  )
+/**
+ * Starting or resuming while the subject runs another bundle (one job at a time; MES-093 is later).
+ * owr-s5-ov-c3 (BLOCKS.md C22; P/core.js:573 start() never refuses): starting or resuming while the subject runs another bundle is a
+ * warning — "B-1 runs: pause it and start this?" — the worker's own act (production.scan), passed with a reason: the API pauses the
+ * running one (the subject's own PAUSE, NO_REASON_PAUSE with switchPauseNote) and starts this, in one command. Its code stays
+ * OTHER_RUNNING (the floor's words for it stand).
+ */
+export const otherRunningCheck = (running: WorkPlace, scanSubject: ScanSubject): CheckResult => ({
+  code: 'OTHER_RUNNING',
+  words: `${scanSubject === 'STATION' ? 'This station' : 'You'} ${scanSubject === 'STATION' ? 'runs' : 'run'} ${where(running)}: pause it and start this?`,
+  overridable: true,
+})
+
+/** The note on the PAUSE a switch writes: "Paused to start B-000124 at Op 30." (or what it paused for). */
+export const switchPauseNote = (to: WorkPlace | string): string => `Paused to start ${typeof to === 'string' ? to : whereShort(to)}.`
+
+/** The client scan id of a switch's PAUSE: from the act that switched (its row's or block's id), unique on its device. */
+export const switchClientId = (actId: string): string => `switch:${actId}`
+
+/** "B-000123 at Op 30" — a place in the floor's short words (the off-standard warning names the running bundle with it). */
+export const placeWords = (place: WorkPlace): string => whereShort(place)
 
 /** The pieces done so far (MES-092): from 1, and with the earlier ones fewer than the bundle's garments (the REPORT reports the bundle). */
 export function piecesRefusal(pieces: number, facts: { readonly earlier: number; readonly bundleQuantity: number; readonly place: WorkPlace }): TimingRefusal | null {
