@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -232,7 +232,7 @@ export async function previewMeasurePhoto(files: FilesRuntime, request: FastifyR
 
 // ---- the send -------------------------------------------------------------------------------------------------------------
 
-export type SendBody = MeasureForm & { readonly noticeId: string; readonly typedName?: string | null | undefined }
+export type SendBody = MeasureForm & { readonly noticeId: string; readonly typedName?: string | null | undefined; /** owr-s4-ov6b (A34) */ readonly saveAnyway?: boolean | undefined }
 
 /** POST /link/measure: the new revision of the profile, sent by the link's own session. */
 export async function sendMeasurements(files: FilesRuntime, app: FastifyInstance, request: FastifyRequest, body: SendBody) {
@@ -261,7 +261,10 @@ export async function sendMeasurements(files: FilesRuntime, app: FastifyInstance
   const values = profileValuesOf(body, facts.template.points)
   // B-W2b-248: the template's made-to-measure rules, only while they are on (a broken BLOCK rule refuses the send, using nothing).
   const checks = await system.withClient((db) => linkRuleChecks(db, facts.profile.garmentType, values.measurements, localeOf(facts.party?.language)))
-  if (checks.blocks.length > 0) throw new ValidationError('The measurements cannot be sent like this.', checks.blocks)
+  // owr-s4-ov6b (BLOCKS A34; lead d3): a broken BLOCK rule no longer refuses the rider — they read its own words first (409) and save
+  // with one more press (`saveAnyway`, no reason box); the revision is born WAITING (for the office review), its audit row lists the
+  // broken rules and the review shows them first.
+  if (checks.blocks.length > 0 && body.saveAnyway !== true) throw new DomainError('conflict', 'Some measures look unusual: check them, or save them anyway.', checks.blocks)
 
   const { result } = await linkCommand(request, { name: 'measureLink.send', idempotencyKey: idempotencyKeyFrom(request), input: { linkId: link.id, ...body } }, async (tools) => {
     const used = await useLink(tools, request, { action: 'submit', typedName: body.typedName ?? null })
@@ -297,7 +300,7 @@ export async function sendMeasurements(files: FilesRuntime, app: FastifyInstance
     })
     await dropLinkDraft(tools, link.id)
     const photos = PHOTO_VIEWS.filter((view) => body.photos[view]).length
-    tools.audit({ recordType: PROFILE_RECORD, recordId: revisionId, companyId: link.companyId, after: { revision: latest.revision + 1, supersedesId: latest.id, linkId: link.id, evidenceId: used.evidenceId, noticeId: notice.id, points: Object.keys(values.measurements).length, photos, ...(checks.on ? { mtmWarnings: checks.warnings.map((warning) => warning.code) } : {}) } })
+    tools.audit({ recordType: PROFILE_RECORD, recordId: revisionId, companyId: link.companyId, after: { revision: latest.revision + 1, supersedesId: latest.id, linkId: link.id, evidenceId: used.evidenceId, noticeId: notice.id, points: Object.keys(values.measurements).length, photos, ...(checks.on ? { mtmWarnings: checks.warnings.map((warning) => warning.code) } : {}), ...(checks.blocks.length > 0 ? { brokenRules: checks.blocks.map((issue) => ({ path: issue.path, message: issue.message })) } : {}) /* owr-s4-ov6b (A34) */ } })
     tools.emit({ type: 'measurements.submitted', subject: revisionId, companyId: link.companyId, payload: { profileId: revisionId, supersedesId: latest.id, linkId: link.id, partyId: link.partyId, revision: latest.revision + 1, photos } })
     return { profileId: revisionId, revision: latest.revision + 1, at: toUtcIso(tools.now), photos, usesLeft: used.usesLeft, checks: { on: checks.on, warnings: checks.warnings } }
   })

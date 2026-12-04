@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema, type Presigned } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
@@ -26,7 +27,8 @@ export const NUMBER_FORMATS = ['it', 'en'] as const
 export type NumberFormat = (typeof NUMBER_FORMATS)[number]
 
 const issue = z.object({ path: z.string(), message: z.string() })
-const rowIssue = z.object({ column: z.string().optional(), message: z.string() })
+// owr-b-67 (BLOCKS.md A7): a warning carries its code and `overridable: true` (platform/imports contract rowIssue).
+const rowIssue = z.object({ column: z.string().optional(), message: z.string(), code: z.string().optional(), overridable: z.boolean().optional() })
 
 /** platform/imports/contract.ts jobView. */
 export const importJobSchema = z.object({
@@ -50,6 +52,10 @@ export const importJobSchema = z.object({
   updateCount: z.number(),
   unchangedCount: z.number(),
   errorCount: z.number(),
+  /** owr-b-67 (A7): planned rows with a warning (written only with "Import anyway…"); the override given at the apply. */
+  warningCount: z.number().optional(),
+  overrideCodes: z.array(z.string()).optional(),
+  overrideReason: z.string().nullable().optional(),
   appliedCount: z.number(),
   skippedCount: z.number(),
   issues: z.array(issue).nullable(),
@@ -72,6 +78,8 @@ export const importRowSchema = z.object({
   key: z.string().nullable(),
   recordId: z.string().nullable(),
   errors: z.array(rowIssue).nullable(),
+  /** owr-b-67 (A7): the row's warnings, each with its code. */
+  warnings: z.array(rowIssue).nullable().optional(),
   before: z.unknown().optional(),
   after: z.unknown().optional(),
   outcome: z.enum(ROW_OUTCOMES).nullable(),
@@ -124,11 +132,12 @@ export const listImports = (api: ApiClient, query: { importerKey?: string; statu
 
 export const getImport = (api: ApiClient, importId: string) => api.get(`/imports/${encodeURIComponent(importId)}`, { schema: oneJob }).then((answer) => answer.job)
 
-export const listImportRows = (api: ApiClient, importId: string, query: { action?: RowAction; outcome?: RowOutcome; after?: number; limit?: number } = {}) =>
+export const listImportRows = (api: ApiClient, importId: string, query: { action?: RowAction; outcome?: RowOutcome; warned?: 'true'; after?: number; limit?: number } = {}) =>
   api.get(`/imports/${encodeURIComponent(importId)}/rows`, { query, schema: z.object({ rows: z.array(importRowSchema), nextAfter: z.number().nullable() }) })
 
-export const applyImport = (api: ApiClient, importId: string, version: number) =>
-  api.post(`/imports/${encodeURIComponent(importId)}/apply`, { body: { version }, schema: oneJob, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.job)
+/** Apply the plan; owr-b-67 (A7): with `override` ("Import anyway…") the warned rows are written too. */
+export const applyImport = (api: ApiClient, importId: string, version: number, override?: OverrideInput) =>
+  api.post(`/imports/${encodeURIComponent(importId)}/apply`, { body: { version, ...(override ? { override } : {}) }, schema: oneJob, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.job)
 
 export const cancelImport = (api: ApiClient, importId: string, body: { version?: number; reason?: string }) =>
   api.post(`/imports/${encodeURIComponent(importId)}/cancel`, { body, schema: oneJob }).then((answer) => answer.job)

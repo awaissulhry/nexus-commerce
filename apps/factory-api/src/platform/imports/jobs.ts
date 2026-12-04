@@ -3,16 +3,18 @@ import { heldGrains, type Grain } from '@nexus/factory-domain/auth/grains/grains
 import { IMPORTS_APPLY, IMPORTS_RUN, IMPORTS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { cellMetaOf, type NumberFormat } from '@nexus/factory-domain/imports/cells'
 import type { RowAction } from '@nexus/factory-domain/imports/importer'
 import { importMachine, sheetTypeProblem, type CsvEncoding, type ImportMode, type RowOutcome } from '@nexus/factory-domain/imports/job'
-import { command, type CommandCaller } from '../../core/command'
+import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { actorOf, type RequestContext } from '../../core/context'
 import { ApiError } from '../../core/errors'
 import { requestUpload } from '../files/files'
 import type { FilesRuntime } from '../files/service'
+import { passChecks } from '../overrides/overrides'
 import type { JobView, RowView } from './contract'
 import { processImporters, type ImportAdapter } from './registry'
 
@@ -30,6 +32,10 @@ import { processImporters, type ImportAdapter } from './registry'
  *            job and its file are two writes): a repeat makes a second job, harmless until a sheet is uploaded to it.
  *   apply    imports.apply: the importer's permission and the grains of every mapped money column, checked against the
  *            person who applies (the worker writes as the system) → APPLYING + import.apply_requested.
+ *            owr-b-67 (BLOCKS.md A7): with `override` ("Import anyway…"), the kit's passChecks over the job's warning codes (a
+ *            code of the job it does not name → 409 `override/<CODE>`; its audit row carries `after.overridden`), and the
+ *            override is kept on the job (overrideCodes, overrideReason), so a retry or "Apply again" keeps it. Without one,
+ *            the job keeps what it had; the warned rows the override does not pass are skipped (worker.ts, needs_override).
  */
 
 const JOB_SELECT = {
@@ -50,6 +56,9 @@ const JOB_SELECT = {
   updateCount: true,
   unchangedCount: true,
   errorCount: true,
+  warningCount: true,
+  overrideCodes: true,
+  overrideReason: true,
   appliedCount: true,
   skippedCount: true,
   issues: true,
@@ -104,6 +113,9 @@ export function viewOf(row: JobRow): JobView {
     updateCount: row.updateCount,
     unchangedCount: row.unchangedCount,
     errorCount: row.errorCount,
+    warningCount: row.warningCount,
+    overrideCodes: row.overrideCodes,
+    overrideReason: row.overrideReason,
     appliedCount: row.appliedCount,
     skippedCount: row.skippedCount,
     issues: (row.issues ?? null) as Issue[] | null,
@@ -226,6 +238,7 @@ const ROW_SELECT = {
   key: true,
   recordId: true,
   errors: true,
+  warnings: true,
   before: true,
   after: true,
   outcome: true,
@@ -236,13 +249,20 @@ const ROW_SELECT = {
 export async function listRows(
   caller: CommandCaller,
   jobId: string,
-  query: { readonly action?: RowAction | undefined; readonly outcome?: RowOutcome | undefined; readonly after?: number | undefined; readonly limit?: number | undefined },
+  query: {
+    readonly action?: RowAction | undefined
+    readonly outcome?: RowOutcome | undefined
+    /** owr-b-67: only the rows that carry a warning. */
+    readonly warned?: 'true' | undefined
+    readonly after?: number | undefined
+    readonly limit?: number | undefined
+  },
 ): Promise<{ rows: RowView[]; nextAfter: number | null }> {
   await readVisible(caller, jobId)
   const limit = query.limit ?? 100
   const rows = await caller.withClient((client) =>
     client.importRow.findMany({
-      where: { jobId, rowNumber: { gt: query.after ?? 0 }, ...(query.action ? { action: query.action } : {}), ...(query.outcome ? { outcome: query.outcome } : {}) },
+      where: { jobId, rowNumber: { gt: query.after ?? 0 }, ...(query.action ? { action: query.action } : {}), ...(query.outcome ? { outcome: query.outcome } : {}), ...(query.warned === 'true' ? { warningCodes: { isEmpty: false } } : {}) },
       select: ROW_SELECT,
       orderBy: { rowNumber: 'asc' },
       take: limit + 1,
@@ -256,6 +276,7 @@ export async function listRows(
       key: row.key,
       recordId: row.recordId,
       errors: (row.errors ?? null) as RowView['errors'],
+      warnings: (row.warnings ?? null) as RowView['warnings'],
       before: row.before ?? null,
       after: row.after ?? null,
       outcome: row.outcome,
@@ -366,7 +387,31 @@ export async function startImport(runtime: FilesRuntime, caller: CommandCaller, 
   return { job: result, upload }
 }
 
-export async function applyImport(caller: CommandCaller, jobId: string, input: { readonly version: number }, idempotencyKey?: string): Promise<JobView> {
+/**
+ * owr-b-67 (BLOCKS.md A7): the warnings of a job's planned rows, one check per code (the first row's words): what "Import anyway…"
+ * passes. Rows already applied are left out.
+ */
+async function warningChecks(tx: CommandTx, jobId: string): Promise<CheckResult[]> {
+  const rows = await tx.importRow.findMany({
+    where: { jobId, action: { in: ['CREATE', 'UPDATE'] }, appliedAt: null, warningCodes: { isEmpty: false } },
+    select: { warnings: true },
+    orderBy: { rowNumber: 'asc' },
+  })
+  const byCode = new Map<string, CheckResult>()
+  for (const row of rows) {
+    for (const warning of (row.warnings ?? []) as { code?: string; message: string }[]) {
+      if (warning.code && !byCode.has(warning.code)) byCode.set(warning.code, { code: warning.code, words: warning.message, overridable: true })
+    }
+  }
+  return [...byCode.values()]
+}
+
+export async function applyImport(
+  caller: CommandCaller,
+  jobId: string,
+  input: { readonly version: number; readonly override?: OverrideInput | undefined },
+  idempotencyKey?: string,
+): Promise<JobView> {
   const { row: before, adapter } = await readVisible(caller, jobId)
   const context = contextOf(caller)
   const actor = actorOf(context)
@@ -392,13 +437,17 @@ export async function applyImport(caller: CommandCaller, jobId: string, input: {
         },
       },
     },
-    async ({ tx, audit, emit, now, record }) => {
+    async (tools) => {
+      const { tx, audit, emit, now, record } = tools
+      // owr-b-67 (A7): "Import anyway…" — the kit over the job's warnings; what it passes is kept on the job for the apply.
+      const overridden = input.override ? await passChecks(tools, await warningChecks(tx, jobId), input.override) : null
+      const kept = overridden ? { overrideCodes: overridden.map((check) => check.code), overrideReason: overridden.length > 0 ? input.override!.reason.trim() : null } : {}
       const row = await tx.importJob.update({
         where: { id: jobId },
-        data: { mode: 'APPLY', applyRequestedAt: now, applyRequestedById: context.audience === 'office' ? context.actorId : null, error: null },
+        data: { mode: 'APPLY', applyRequestedAt: now, applyRequestedById: context.audience === 'office' ? context.actorId : null, error: null, ...kept },
         select: JOB_SELECT,
       })
-      audit({ recordType: 'ImportJob', recordId: jobId, companyId: row.companyId, before: { status: record!.from }, after: { status: row.status, mode: row.mode } })
+      audit({ recordType: 'ImportJob', recordId: jobId, companyId: row.companyId, before: { status: record!.from }, after: { status: row.status, mode: row.mode, ...kept } })
       emit({ type: 'import.apply_requested', subject: jobId, companyId: row.companyId, payload: { jobId, importerKey: row.importerKey } })
       return viewOf(row)
     },

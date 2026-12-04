@@ -110,6 +110,7 @@ export async function measurePhotoBytes(api: ApiClient, fileId: string): Promise
 const sentSchema = z.object({ sent: z.object({ profileId: z.string(), revision: z.number(), at: z.string(), photos: z.number() }), link: z.object({ usesLeft: z.number() }) })
 export type MeasureSent = z.infer<typeof sentSchema>['sent']
 
-export function sendMeasurements(api: ApiClient, form: MeasureForm, noticeId: string, typedName: string | null, idempotencyKey: string): Promise<MeasureSent> {
-  return api.post('/link/measure', { body: { ...form, noticeId, typedName }, schema: sentSchema, idempotencyKey }).then((answer) => answer.sent)
+/** owr-s4-ov6b (A34): `saveAnyway` — the rider read the unusual measures' words and saves them anyway (one more press). */
+export function sendMeasurements(api: ApiClient, form: MeasureForm, noticeId: string, typedName: string | null, idempotencyKey: string, saveAnyway = false): Promise<MeasureSent> {
+  return api.post('/link/measure', { body: { ...form, noticeId, typedName, ...(saveAnyway ? { saveAnyway: true } : {}) }, schema: sentSchema, idempotencyKey }).then((answer) => answer.sent)
 }

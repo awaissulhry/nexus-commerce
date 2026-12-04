@@ -63,6 +63,8 @@ export type ProblemKey =
   | 'problem.photosFull'
   | 'problem.fix'
   | 'problem.photosBusy'
+  /** owr-s4-ov6b (BLOCKS A34; lead d3): some measures break a rule of the template — its own words, then "Save anyway". */
+  | 'problem.unusual'
 
 export interface DraftState {
   readonly status: SaveStatusState
@@ -76,6 +78,8 @@ export interface MeasureViewModel {
   readonly link: LinkState
   readonly page: MeasurePage | null
   readonly problem: ProblemKey | null
+  /** owr-s4-ov6b (A34): the broken rules' own words while the rider may save anyway (null: none). */
+  readonly unusual?: readonly string[] | null
   readonly step: Step
   readonly form: MeasureForm
   /** The field problems shown (path → code): a step's on Continue, a field's when it is left. */
@@ -116,6 +120,8 @@ export interface MeasureActions {
   onPhotoRetry?: (view: PhotoView) => void
   onTypedName?: (value: string) => void
   onSend?: () => void
+  /** owr-s4-ov6b (A34): send the unusual measures anyway (one more press). */
+  onSaveAnyway?: () => void
   onSaveRetry?: () => void
   onFinishLater?: () => void
   onDismissRestored?: () => void
@@ -231,6 +237,8 @@ export interface SendRefusal {
   readonly gone: boolean
   /** Keep the Idempotency-Key for a retry (nothing reached the API, or it failed before answering). */
   readonly keepKey: boolean
+  /** owr-s4-ov6b (A34): the broken rules' own words — the rider may save anyway with one more press. */
+  readonly unusual?: readonly string[]
 }
 
 const REFUSALS: Readonly<Record<string, ProblemKey>> = {
@@ -246,6 +254,10 @@ export function refusalOf(error: Pick<ApiError, 'kind' | 'issues'>): SendRefusal
   const refusal = paths.map((path) => REFUSALS[path]).find((key): key is ProblemKey => key !== undefined)
   if (error.kind === 'not_found') return { problem: null, issues: {}, step: null, gone: true, keepKey: false }
   if (refusal) return { problem: refusal, issues: {}, step: refusal === 'problem.photosFull' ? 'photos' : 'start', gone: false, keepKey: false }
+  // owr-s4-ov6b (BLOCKS A34): a 409 naming measures only — a rule of the template finds them unusual; its words, then "Save anyway".
+  if (error.kind === 'conflict' && paths.length > 0 && paths.every((path) => path.startsWith('body/values/'))) {
+    return { problem: 'problem.unusual', issues: {}, step: null, gone: false, keepKey: false, unusual: error.issues.map((issue) => issue.message ?? '').filter((words) => words !== '') }
+  }
   if (error.kind === 'invalid') {
     const fields = paths.filter((path) => path.startsWith('body/'))
     const issues: Record<string, MeasureProblemCode> = {}

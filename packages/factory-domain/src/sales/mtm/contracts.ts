@@ -51,6 +51,8 @@ export const newProfileBody = input({
   /** GDPR art. 13: the notice the rider was given before any value, and when. */
   privacyNoticeRef: oneLine(MTM_OFFICE_LIMITS.noticeRef),
   privacyNoticeAt: instant(),
+  /** owr-s4-ov6b (BLOCKS A34, A35; the override kit): "Save anyway, checked" / "Measure anyway" with a reason. */
+  override: overrideField().optional(),
 })
 export type NewProfileBody = z.output<typeof newProfileBody>
 
@@ -59,6 +61,8 @@ export const newRevisionBody = input({
   ...measured,
   privacyNoticeRef: oneLine(MTM_OFFICE_LIMITS.noticeRef).optional(),
   privacyNoticeAt: instant().optional(),
+  /** owr-s4-ov6b (BLOCKS A34, A35; the override kit): "Save anyway, checked" / "Measure anyway" with a reason. */
+  override: overrideField().optional(),
 })
 export type NewRevisionBody = z.output<typeof newRevisionBody>
 
