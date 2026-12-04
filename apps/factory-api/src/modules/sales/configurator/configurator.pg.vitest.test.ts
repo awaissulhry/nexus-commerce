@@ -381,4 +381,23 @@ describe('the picks travel: to the order and the work order (CF1:03)', () => {
     expect(view.chosen.map((row: Json) => row.valueId).sort()).toEqual([options.valueIds.armourStd, options.valueIds.linerYes].sort())
     expect(view.check.ok).toBe(true)
   })
+
+  it('owr-s4-ov4a (BLOCKS A41): "Use anyway" — options that break only the style\'s own rule pass with a reason, for who manages the styles', async () => {
+    const url = `${o(seeded.order.orderId, seeded.order.lineId)}/options`
+    const [order] = await admin<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [seeded.order.orderId])
+    // Full perforation EXCLUDES the liner (a BLOCK rule of the style): a special request.
+    const picks = [{ valueId: options.valueIds.armourStd }, { valueId: options.valueIds.linerYes }, { valueId: options.valueIds.perfFull }]
+    const bare = await call('owner', 'PUT', url, { version: order!.version, picks, keepPrice: true })
+    expect(bare.statusCode, bare.body).toBe(409)
+    expect(bare.json().error.issues.map((issue: Json) => issue.path)).toEqual(['override/OPTIONS_REFUSED'])
+    const anyway = { reason: 'The customer asks for both on this one jacket (made up).', codes: ['OPTIONS_REFUSED'] }
+    // Without product.styles.manage: 403 in words.
+    const seller = await call('seller', 'PUT', url, { version: order!.version, picks, keepPrice: true, override: anyway })
+    expect(seller.statusCode, seller.body).toBe(403)
+    const saved = await call('owner', 'PUT', url, { version: order!.version, picks, keepPrice: true, override: anyway })
+    expect(saved.statusCode, saved.body).toBe(200)
+    expect((await valueCodes('SalesOrderLineOption', seeded.order.lineId)).length).toBe(3)
+    const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'orders.configureLine' ORDER BY at DESC LIMIT 1`, [seeded.order.orderId])
+    expect(audit!.after.overridden).toEqual({ codes: ['OPTIONS_REFUSED'], reason: anyway.reason })
+  })
 })

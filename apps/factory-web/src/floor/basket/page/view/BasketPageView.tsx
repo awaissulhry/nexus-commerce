@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, Calendar, Camera, Check, CircleAlert, CloudOff, Hand, Hourglass, Image as ImageIcon, Layers, Lock, Maximize2, MessageSquare, Package, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Calendar, Camera, Check, CircleAlert, CloudOff, FastForward, Hand, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton, type CameraScanner } from '@nexus/ui/floor'
 import { Field } from '@nexus/ui/components'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
@@ -35,6 +35,11 @@ import { lockFootOf } from '../../access'
 import { DesignWindow } from '../../design/DesignWindow' // owr-s5-20 step 7: the design sheet
 // owr-s5-ov-c2a (C35): the team leader's override — the tablet's own pop-up (PIN and a reason), never a copy.
 import { OverrideDialog, type OverrideAction, type OverrideModel } from '../../../tasks/scans/view/OverrideDialog'
+// owr-s5-pr2a (C12, C13, C19, C20, C22): BASE's floor "Do it anyway" window, never a copy; its button's words (../../anyway.ts).
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
+import { FloorDoItAnyway } from '../../../tasks/shared/view/FloorDoItAnyway'
+import { anywayActWords, type AnywayAct } from '../../anyway'
 import '../../team-take.css'
 import '../../basket.css'
 
@@ -70,6 +75,9 @@ import '../../basket.css'
  * owr-s5-ov-c2a (BLOCKS.md C35): a refused Done or Start a team leader may override — the dock's "Override (team leader)" opens the
  * tablet's override pop-up over the page (tasks/scans/view/OverrideDialog: the reason, the team leader's badge by the phone's camera,
  * their PIN); signed, the act goes through and the page goes on as after that act.
+ * owr-s5-pr2a (BLOCKS.md C12, C13, C19, C20, C22): BASE's floor "Do it anyway" window over the page (its lines and button in the floor's
+ * words: ../../anyway.ts), and "Passed: ‹reason›" — a pass given here — as a card at the hold card's place (P's "On hold" chip stays: the
+ * hold is still ACTIVE for everything else).
  */
 
 export interface BasketPageViewModel {
@@ -113,6 +121,10 @@ export interface BasketPageViewModel {
    * of a Done), what is overridden (in the floor's words), the reason, who signs. Null or absent: closed.
    */
   readonly override?: OverrideModel | null
+  /** owr-s5-pr2a: the "Do it anyway" window — its lines (the floor's words), its button, busy while sent. Null or absent: closed. */
+  readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly act: AnywayAct; readonly busy: boolean } | null
+  /** owr-s5-pr2a: the passes given here, each the hold's kind and its reason in the reader's language ("Passed: ‹reason›"). */
+  readonly passed?: readonly { readonly key: string; readonly kind: 'QUALITY_HOLD' | 'HOLD' | 'FIRST_PIECE'; readonly reason: string }[]
   readonly online: boolean
   readonly timeZone?: string
   /** owr-s5-15: this page sent the locked basket's one-tap ask (the "Asked" chip until the read says it too). */
@@ -143,6 +155,9 @@ export type BasketPageAction =
   | { readonly type: 'askAccess' }
   // owr-s5-ov-c2a (C35): a step of the team leader's override pop-up (its reason, the badge or name, the PIN's sign, Cancel).
   | { readonly type: 'override'; readonly action: OverrideAction }
+  // owr-s5-pr2a: the "Do it anyway" window's own button (with the reason), and its Cancel.
+  | { readonly type: 'anyway'; readonly override: OverrideInput }
+  | { readonly type: 'anywayClose' }
 
 export function BasketPageView({
   model,
@@ -183,6 +198,13 @@ export function BasketPageView({
       {ready && model.view && model.read && !model.read.restricted && !elsewhere ? <Basket model={model} view={model.view} read={model.read} onAction={onAction} /> : null}
       {/* owr-s5-ov-c2a (C35): the lines come in the floor's words already (the page's refusal words) */}
       <OverrideDialog model={model.override ?? null} send={(action) => onAction({ type: 'override', action })} words={(_code, message) => message} {...(camera ? { camera } : {})} />
+      {/* owr-s5-pr2a (C12, C13, C19, C20, C22): BASE's floor window; Cancel sends nothing */}
+      <FloorDoItAnyway
+        open={model.anyway != null}
+        onClose={() => onAction({ type: 'anywayClose' })}
+        warnings={model.anyway?.warnings ?? []}
+        act={{ words: model.anyway ? anywayActWords(model.anyway.act, tb) : '', icon: anywayIcon(model.anyway?.act ?? 'start'), busy: model.anyway?.busy ?? false, run: (override) => onAction({ type: 'anyway', override }) }}
+      />
     </FloorFrameView>
   )
 }
@@ -254,6 +276,16 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
             </div>
           </div>
         ) : null}
+        {/* owr-s5-pr2a (C12, C13, C19): a hold passed for this basket — "Passed: ‹reason›" at the hold card's place */}
+        {(model.passed ?? []).map((pass) => (
+          <div key={pass.key} className="fw-bk-needs" data-tone="warning" role="status">
+            <LockOpen aria-hidden="true" />
+            <div className="fw-bk-needs-text">
+              <span className="fw-bk-needs-title">{fw(`needs.hold.${pass.kind}`)}</span>
+              <bdi>{tb('needs.passed', { reason: pass.reason })}</bdi>
+            </div>
+          </div>
+        ))}
         {model.designWords ? (
           <div className="fw-bk-needs" data-tone="warning">
             <ImageIcon aria-hidden="true" />
@@ -582,4 +614,9 @@ function TakeAnywayWindow({ take, busy, problem, onAction }: { readonly take: { 
       </div>
     </Modal>
   )
+}
+
+/** owr-s5-pr2a: the window button's icon (Start and Run on play; a take over the team leader's; the pass the open lock). */
+function anywayIcon(act: AnywayAct) {
+  return act === 'start' ? <Play /> : act === 'runOn' ? <FastForward /> : act === 'pass' ? <LockOpen /> : <UserRoundCheck />
 }

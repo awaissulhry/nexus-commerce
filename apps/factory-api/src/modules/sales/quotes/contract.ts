@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import { PARTY_TAX_MODES } from '@nexus/factory-domain/parties/tax'
 import {
@@ -61,6 +61,8 @@ const lineFields = {
   discountPct: money.price(pct.nullish()),
   description: text(MAX_TEXT.description).nullish(),
   note: text(MAX_TEXT.note).nullish(),
+  /** owr-s4-ov4b (BLOCKS A20; the override kit): "Add this size / colour to the style and go on" with a reason. */
+  override: overrideField().optional(),
 }
 
 const certificateView = output({
@@ -503,6 +505,8 @@ const checkView = output({
   message: z.string(),
   lineId: id().nullable(),
   size: z.string().nullable(),
+  /** owr-s4-ov4a (BLOCKS A21, A41): a line rule's stop this person may pass with a reason (the send asks why). */
+  overridable: z.boolean().optional(),
 })
 
 export const sendCheckContract = defineContract({
@@ -539,6 +543,8 @@ export const sendContract = defineContract({
     message: text(4000).nullish(),
     /** B-TH-004: "Send outside this customer" ticked: To and Cc may hold another party's address (recorded). */
     sendOutside: z.boolean().optional(),
+    /** owr-s4-ov4a (BLOCKS A21, A41; the override kit): "Accept small run" / "Use anyway" — the line rules' stops passed with a reason. */
+    override: overrideField().optional(),
   }),
   response: {
     200: output({

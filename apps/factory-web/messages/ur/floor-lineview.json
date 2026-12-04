@@ -6,5 +6,16 @@
     "MATERIAL": "مٹیریل",
     "QUALITY": "کوالٹی",
     "OTHER": "دیگر"
+  },
+  "correctionRefusal": {
+    "LESS_THAN_TAKEN": {
+      "message": "اگلے آپریشن نے اس سے زیادہ پیس لے لیے ہیں جتنے یہ چھوڑتا ہے۔"
+    },
+    "MORE_THAN_PASSED": {
+      "message": "اس میں پچھلے آپریشن کے دیے ہوئے پیس سے زیادہ گنے گئے ہیں۔"
+    },
+    "PREVIOUS_NOT_REPORTED": {
+      "message": "اس سے پہلے والا آپریشن ابھی رپورٹ نہیں ہوا۔"
+    }
   }
 }

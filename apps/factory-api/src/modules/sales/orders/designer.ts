@@ -91,7 +91,7 @@ export async function giveToDesigner(caller: CommandCaller, body: { readonly ord
  * owr-s2-f1: each customer's Factory designer — PortalSettings.factoryDesignerId when that person is an active office person, else its
  * backup (factoryDesignerBackupId) when active; a customer with neither has no entry.
  */
-async function customersDesigners(tx: CommandTx, partyIds: readonly string[]): Promise<Map<string, string>> {
+export async function customersDesigners(tx: CommandTx, partyIds: readonly string[]): Promise<Map<string, string>> {
   const parties = [...new Set(partyIds)]
   const slots = parties.length > 0 ? await tx.portalSettings.findMany({ where: { partyId: { in: parties } }, select: { partyId: true, factoryDesignerId: true, factoryDesignerBackupId: true } }) : []
   const wanted = [...new Set(slots.flatMap((slot) => [slot.factoryDesignerId, slot.factoryDesignerBackupId]).filter((value): value is string => value !== null))]

@@ -33,6 +33,7 @@ import { factoryPeople } from './factory-people'
 import { processFiles } from '../../../platform/files/service'
 import { announceOrderFile, announceOrderFileContract, completeOrderFile, completeOrderFileContract, portalOrderFilesZip, portalOrderFilesZipContract } from './order-files-write'
 import { portalRequestFilesZip, portalRequestFilesZipContract } from './request-files-zip' // owr-portal-fb (H8)
+import { askDesignerHelp, orderDesignerHelpContract, requestDesignerHelpContract } from './designer-help' // owr-s1-p2 (FINISH PORTAL H9)
 
 /**
  * Customer orders in the portal (B-W2b-175; SAL-075 status in customer words, SAL-076 production progress per customer
@@ -83,6 +84,9 @@ export default defineRoutes('portal-sales-orders', manifest, async (app) => {
 
   // ---- owb- po2.2: the Money tab (price grain) and "I paid: tell the factory…" (a notice).
   app.get('/portal/sales-orders/:orderId/money', { schema: moneyContract }, async (request) => orderMoney(app, request, request.params.orderId, appClock(app).now()))
+  // owr-s1-p2 (FINISH PORTAL H9): "Ask the factory designer" on an order or a Draft / Sent order.
+  app.post('/portal/sales-orders/:orderId/designer-help', { schema: orderDesignerHelpContract }, async (request) => askDesignerHelp(app, request, { type: 'SalesOrder', id: request.params.orderId }, idempotencyKeyFrom(request)))
+  app.post('/portal/order-requests/:requestId/designer-help', { schema: requestDesignerHelpContract }, async (request) => askDesignerHelp(app, request, { type: 'PortalOrderRequest', id: request.params.requestId }, idempotencyKeyFrom(request)))
   app.post('/portal/sales-orders/:orderId/payment-notices', { schema: paymentNoticeContract }, async (request) => sendPaymentNotice(app, request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
   // ---- owb- po2.4: the office people the factory gave this customer.
   app.get('/portal/factory-people', { schema: factoryPeopleContract }, async (request) => factoryPeople(app, request))

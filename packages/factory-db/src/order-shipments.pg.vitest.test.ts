@@ -207,3 +207,90 @@ describe('B-OS-024: a shipment that travels without a DDT gets none (L13)', () =
     expect(await ddtCopy(shipment)).toBe(1)
   })
 })
+
+// ---- owr-ov-d (BLOCKS D26, D27, D42, D43 second half; the Owner 2026-12-04: "in manufacturing, everything should be able to be overridden")
+describe('owr-ov-d: packing, a label after leaving and the collection, passed with a reason (…_owr_ov_d_overrides_guards)', () => {
+  /** Statements in one transaction; with codes, after the override kit's factory_override_allow(codes, a reason). */
+  const withCodes = (codes: readonly string[], ...statements: [string, ...unknown[]][]) =>
+    as(office(), (client) =>
+      client.$transaction(async (tx) => {
+        if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The customer asked for it (made-up).') AS ok`)
+        let rows = 0
+        for (const [text, ...values] of statements) rows += await tx.$executeRawUnsafe(text, ...values)
+        return rows
+      }),
+    )
+  const PACK = `UPDATE "Shipment" SET status = 'PACKED', "packedAt" = now(), version = version + 1 WHERE id = $1::uuid`
+  /** One garment of BLK 52 onto a shipment (in a parcel or none), made up past the release and order caps (BLK 52's free garment is
+   *  on the split test's shipments already): only the move to PACKED is under test. */
+  const forcedLine = (shipment: string, parcel: string | null) =>
+    force(`INSERT INTO "ShipmentLine" (id, "tenantId", "siteId", "partyId", "shipmentId", "workOrderId", "workOrderSizeId", "salesOrderLineId", size, quantity, "parcelId")
+      SELECT '${randomUUID()}'::uuid, c."tenantId", c."siteId", sh."partyId", sh.id, c."workOrderId", c.id, c."salesOrderLineId", c.size, 1, ${parcel === null ? 'NULL' : `'${parcel}'::uuid`}
+        FROM "WorkOrderSize" c, "Shipment" sh WHERE c.id = '${s.quality.production.cellIds['BLK-52']}'::uuid AND sh.id = '${shipment}'::uuid`)
+  /** A DRAFT with one garment in one parcel (weighed or not). */
+  async function packable(changes: Record<string, unknown>, parcel: Record<string, unknown>): Promise<{ shipment: string; parcel: string }> {
+    const shipment = await draftShipment(changes)
+    const parcelId = await parcelOf(shipment)
+    expect(await update(office(), 'Parcel', parcelId, `"grossWeightKg" = $2::numeric, version = version + 1`, parcel.grossWeightKg ?? null)).toBe(1)
+    await forcedLine(shipment, parcelId)
+    return { shipment, parcel: parcelId }
+  }
+
+  it('D26: our van or the customer collecting is packed with a parcel not weighed only with PACK_WITHOUT_WEIGHTS; a carrier never', async () => {
+    const van = await packable({ transportBy: 'SENDER' }, { grossWeightKg: null })
+    await expect(withCodes([], [PACK, van.shipment])).rejects.toThrow(/PACKED with its lines, each in a parcel, and its parcels, each weighed \(1 line\(s\), 0 not in a parcel; 1 parcel\(s\), 1 not weighed\)/)
+    await expect(withCodes(['PACK_MARKS_NOT_CURRENT'], [PACK, van.shipment])).rejects.toThrow(/each weighed/)
+    expect(await withCodes(['PACK_WITHOUT_WEIGHTS'], [PACK, van.shipment])).toBe(1)
+    const collect = await packable({ transportBy: 'RECIPIENT' }, { grossWeightKg: null })
+    expect(await withCodes(['PACK_WITHOUT_WEIGHTS'], [PACK, collect.shipment])).toBe(1)
+    // A carrier's parcels are always weighed (its label needs them); a garment in no parcel is never passed.
+    const carrier = await packable({}, { grossWeightKg: null })
+    await expect(withCodes(['PACK_WITHOUT_WEIGHTS'], [PACK, carrier.shipment])).rejects.toThrow(/each weighed/)
+    const loose = await packable({ transportBy: 'SENDER' }, { grossWeightKg: null })
+    await forcedLine(loose.shipment, null)
+    await expect(withCodes(['PACK_WITHOUT_WEIGHTS'], [PACK, loose.shipment])).rejects.toThrow(/2 line\(s\), 1 not in a parcel/)
+  })
+
+  it('D27: cartons whose "n of N" is not current are packed only with PACK_MARKS_NOT_CURRENT', async () => {
+    const marked = await packable({}, { grossWeightKg: '2.5' })
+    expect(await update(office(), 'Parcel', marked.parcel, `"cartonNumber" = 1, "cartonCount" = 2, "marksPrintedAt" = now(), version = version + 1`)).toBe(1)
+    await expect(withCodes([], [PACK, marked.shipment])).rejects.toThrow(/of N = its 1 carton\(s\) \(reprint the marks\)/)
+    await expect(withCodes(['PACK_WITHOUT_WEIGHTS'], [PACK, marked.shipment])).rejects.toThrow(/reprint the marks/)
+    expect(await withCodes(['PACK_MARKS_NOT_CURRENT'], [PACK, marked.shipment])).toBe(1)
+  })
+
+  it('D42: a SHIPPED parcel\'s carrier label is voided (its four columns to null together) only with LABEL_VOID_AFTER_LEAVING; nothing else', async () => {
+    const shipment = await draftShipment()
+    const parcel = await parcelOf(shipment)
+    const track = `FAKE${tag()}`
+    expect(await update(office(), 'Parcel', parcel, `"trackingNumber" = $2, "carrierParcelId" = $3, "trackingUrl" = $4, "labelledAt" = now(), version = version + 1`, track, `fake:${track}`, `https://tracking.invalid/${track}`)).toBe(1)
+    await force(`UPDATE "Shipment" SET status = 'SHIPPED', "packedAt" = now() - interval '2 days', "shippedAt" = now() - interval '1 day' WHERE id = '${shipment}'`)
+    const VOID = `UPDATE "Parcel" SET "trackingNumber" = NULL, "carrierParcelId" = NULL, "trackingUrl" = NULL, "labelledAt" = NULL, version = version + 1 WHERE id = $1::uuid`
+    await expect(withCodes([], [VOID, parcel])).rejects.toThrow(/is SHIPPED; its parcels are added and removed while it is a DRAFT, and change until it leaves/)
+    // Not a void: one column only, another column with it, or a new label.
+    await expect(withCodes(['LABEL_VOID_AFTER_LEAVING'], [`UPDATE "Parcel" SET "trackingNumber" = NULL, version = version + 1 WHERE id = $1::uuid`, parcel])).rejects.toThrow(/change until it leaves/)
+    await expect(withCodes(['LABEL_VOID_AFTER_LEAVING'], [`UPDATE "Parcel" SET "trackingNumber" = NULL, "carrierParcelId" = NULL, "trackingUrl" = NULL, "labelledAt" = NULL, "grossWeightKg" = 9 WHERE id = $1::uuid`, parcel])).rejects.toThrow(/change until it leaves/)
+    await expect(withCodes(['LABEL_VOID_AFTER_LEAVING'], [`UPDATE "Parcel" SET "trackingNumber" = 'FAKE-NEW', version = version + 1 WHERE id = $1::uuid`, parcel])).rejects.toThrow(/change until it leaves/)
+    expect(await withCodes(['LABEL_VOID_AFTER_LEAVING'], [VOID, parcel])).toBe(1)
+    expect(await admin(`SELECT "trackingNumber", "carrierParcelId", "trackingUrl", "labelledAt" FROM "Parcel" WHERE id = $1::uuid`, [parcel])).toEqual([{ trackingNumber: null, carrierParcelId: null, trackingUrl: null, labelledAt: null }])
+    // Delivered: the label never changes.
+    const delivered = await draftShipment()
+    const kept = await parcelOf(delivered)
+    expect(await update(office(), 'Parcel', kept, `"trackingNumber" = $2, "carrierParcelId" = $3, "trackingUrl" = $4, "labelledAt" = now(), version = version + 1`, `${track}D`, `fake:${track}D`, `https://tracking.invalid/${track}D`)).toBe(1)
+    await force(`UPDATE "Shipment" SET status = 'DELIVERED', "packedAt" = now() - interval '2 days', "shippedAt" = now() - interval '1 day', "deliveredAt" = now() - interval '1 hour' WHERE id = '${delivered}'`)
+    await expect(withCodes(['LABEL_VOID_AFTER_LEAVING'], [VOID, kept])).rejects.toThrow(/is DELIVERED; its parcels are added and removed/)
+  })
+
+  it('D43 (second half): after the goods left, a collection part still missing is filled without a code; a part kept never changes', async () => {
+    const shipment = await draftShipment({ transportBy: 'RECIPIENT' })
+    await force(`UPDATE "Shipment" SET status = 'SHIPPED', "packedAt" = now() - interval '2 days', "shippedAt" = now() - interval '1 day', "collectedByName" = 'Made-up Driver' WHERE id = '${shipment}'`)
+    expect(await update(office(), 'Shipment', shipment, `"vehiclePlate" = 'AB 12 CD', version = version + 1`)).toBe(1)
+    await expect(update(office(), 'Shipment', shipment, `"vehiclePlate" = 'ZZ 99 ZZ', version = version + 1`)).rejects.toThrow(/left; only its delivery or return and its internal note change/)
+    await expect(update(office(), 'Shipment', shipment, `"collectedByName" = 'Another Made-up Driver', version = version + 1`)).rejects.toThrow(/left; only its delivery or return/)
+    await expect(update(office(), 'Shipment', shipment, `"collectedByName" = NULL, version = version + 1`)).rejects.toThrow(/left; only its delivery or return/)
+    // Delivered (the collection is the delivery): the same.
+    await force(`UPDATE "Shipment" SET status = 'DELIVERED', "deliveredAt" = "shippedAt", "vehiclePlate" = NULL WHERE id = '${shipment}'`)
+    expect(await update(office(), 'Shipment', shipment, `"vehiclePlate" = 'AB 12 CD', version = version + 1`)).toBe(1)
+    await expect(update(office(), 'Shipment', shipment, `"vehiclePlate" = 'AB 12 CE', version = version + 1`)).rejects.toThrow(/only its internal note changes/)
+  })
+})

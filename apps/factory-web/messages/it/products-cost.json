@@ -93,6 +93,7 @@
       "open": "{from} e oltre"
     },
     "costUnknown": "non noto",
+    "offer": "offerta",
     "barLabel": "Margine {margin}, obiettivo {target} %",
     "info": "Ogni prezzo concordato di questo prodotto contro il suo costo standard. L'obiettivo è un margine del {target} %. Il margine è una quota del PREZZO, non del costo.",
     "flag": {

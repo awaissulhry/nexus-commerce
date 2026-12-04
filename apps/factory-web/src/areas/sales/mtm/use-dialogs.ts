@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf } from '../../../lib/window-shell/override' // owr-s4-ov6a
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { addUnit, checkMeasures, createQuote, getStyle, listMtmStyles, sendMeasureLink, type ProfileRow, type QuoteRef } from './api'
@@ -174,20 +176,29 @@ export function useQuoteDialog({ api, can, companyId, prefix, offline, onCreated
     return () => controller.abort()
   }, [api, styleId, colourwayId, patch])
 
-  const create = useCallback(async () => {
+  const create = useCallback(async (override?: OverrideInput) => {
     const now = current.current
     const to = target.current
     if (!now || !to || now.busy || !companyId) return
     if (quoteHeld(now.draft, now.check, { can, offline, companyId })) return
-    patch({ busy: true, notice: null })
+    patch({ busy: true, notice: null, anyway: null })
     try {
       keys.current.quote ??= newIdempotencyKey()
       made.current ??= await createQuote(api, { companyId, partyId: to.partyId, contactId: to.contactId }, keys.current.quote)
+      // owr-s4-ov6a: the unit sent again with the reason is another request (its own key).
+      if (override) keys.current.unit = newIdempotencyKey()
       keys.current.unit ??= newIdempotencyKey()
-      const quote = await addUnit(api, made.current, { styleId: now.draft.styleId, colourwayId: now.draft.colourwayId, measurementProfileId: to.profileId, baseSize: now.draft.baseSize.trim() || now.check?.baseSize.size || null }, keys.current.unit)
+      const quote = await addUnit(api, made.current, { styleId: now.draft.styleId, colourwayId: now.draft.colourwayId, measurementProfileId: to.profileId, baseSize: now.draft.baseSize.trim() || now.check?.baseSize.size || null, ...(override ? { override } : {}) }, keys.current.unit)
       setModel(null)
       onCreated(quote)
     } catch (error) {
+      // owr-s4-ov6a (BLOCKS A32; A20 on the unit): a stop this person may pass — "Do it anyway…" asks why, then the unit goes again.
+      const warnings = override ? null : overrideWarningsOf(error)
+      if (warnings) {
+        keys.current.unit = null
+        patch({ busy: false, anyway: warnings })
+        return
+      }
       const quote = made.current
       const said = writeProblem(error)
       patch({
@@ -203,6 +214,8 @@ export function useQuoteDialog({ api, can, companyId, prefix, offline, onCreated
     onDraft: (next) => setModel((now) => (now ? { ...now, draft: { ...now.draft, ...next } } : now)),
     onCreate: () => void create(),
     onClose: () => setModel(null),
+    onAnyway: (override) => void create(override),
+    onAnywayClose: () => patch({ anyway: null }),
   }
 
   return { model: model ? { ...model, offline } : null, actions, open }

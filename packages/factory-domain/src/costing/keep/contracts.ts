@@ -37,6 +37,8 @@ export const priceAgainstCostView = output({
       /** From how many pieces the price holds (1: the entry's own price; more: a quantity break). */
       minQty: z.number().int(),
       price: money.price(z.string()),
+      /** owr-s4-f2 (PRODUCTS row 10; P cost.js:71): the price is offered, not yet agreed — the "offer" tag before it. */
+      offer: z.boolean(),
       /** The kept standard cost, else the cost now; null in another currency than EUR, or while a part is missing. */
       cost: money.cost(z.string().nullable()),
       earned: money.margin(z.string().nullable()),

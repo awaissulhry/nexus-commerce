@@ -33,6 +33,8 @@ export const FLOOR_REFUSALS = [
   // a help call or the locked basket's one-tap ask (the phone's own "pick your department" says the same words)
   'NO_STATION',
   'ACCESS_ASKED',
+  // owr-s5-pr2a (C14 KEEP): the pass of a hold met a customer's pause (the kit's hard stop, never passed on the floor)
+  'CUSTOMER_PAUSE',
 ] as const
 export type FloorRefusal = (typeof FLOOR_REFUSALS)[number]
 

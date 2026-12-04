@@ -1,6 +1,7 @@
 import type { Uom } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
@@ -10,6 +11,8 @@ import {
   isOpenWorkOrder,
   kindFor,
   MAX_RESERVATION_LINES,
+  heldLotWarning,
+  heldLotWords,
   releaseReasonProblem,
   releaseRefusal,
   reserveRefusals,
@@ -19,6 +22,7 @@ import {
 import { isHeld, type LotQualityStatus } from '@nexus/factory-domain/inventory/stock/overview'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeContextOf, siteFor, assertWholeWarehouse } from '../ledger/access'
 import { itemUnitsOf, readHides, readItems, readLots, type HideRow, type ItemRow, type LotRow } from '../issue/store'
@@ -69,6 +73,8 @@ export interface ReserveInput {
   /** B-W2b-100: hides of another shade lot reserved anyway, with this reason (inventory.shade.override). */
   readonly shadeOverrideReason?: string | undefined
   readonly lines: readonly ReserveLineInput[]
+  /** owr-ov-ffloor (BLOCKS F31): a lot that is not released earmarked anyway, with the reason (LOT_HELD). */
+  readonly override?: OverrideInput | undefined
 }
 
 export class ReservationRefusedError extends ConflictError {
@@ -220,7 +226,7 @@ export async function reserve(caller: CommandCaller, body: ReserveInput, idempot
   }
   if (body.lines.length === 0 || body.lines.length > MAX_RESERVATION_LINES) throw new ValidationError(`Reserve 1 to ${MAX_RESERVATION_LINES} lines at once.`, [{ path: 'body/lines', message: `1 to ${MAX_RESERVATION_LINES} lines.` }])
   try {
-    const { result } = await command(caller, { name: 'inventory.reserve', idempotencyKey, input: body }, (tools) => reserveInCommand(tools, context, site, body))
+    const { result } = await command(caller, { name: 'inventory.reserve', idempotencyKey, input: body }, (tools) => reserveInCommand(tools, context, site, body, { offersHeld: true }))
     return result
   } catch (error) {
     // Another request reserved one of these hides meanwhile (the partial unique index; the lock makes it rare).
@@ -234,7 +240,14 @@ export async function reserve(caller: CommandCaller, body: ReserveInput, idempot
  * available under the reserve locks, the shade rule, the rows, their audit and `inventory.reserved` — so the reception report
  * reserves for several demands in one command. The caller checked the site (inventory.reserve) and the body's shape.
  */
-export async function reserveInCommand(tools: CommandTools, context: OfficeContext, site: { readonly id: string; readonly companyId: string }, body: ReserveInput): Promise<{ reservations: ReservationView[] }> {
+export async function reserveInCommand(
+  tools: CommandTools,
+  context: OfficeContext,
+  site: { readonly id: string; readonly companyId: string },
+  body: ReserveInput,
+  // owr-ov-ffloor (BLOCKS F31): the route offers "Do it anyway…" on a held lot (the office's reserve); left out, it is refused as before.
+  options: { readonly offersHeld?: boolean } = {},
+): Promise<{ reservations: ReservationView[] }> {
   const demand = await readDemand(tools, site, body)
   const { resolved, problems } = await resolveLines(tools, site.id, body.lines)
   for (const line of resolved) {
@@ -260,6 +273,8 @@ export async function reserveInCommand(tools: CommandTools, context: OfficeConte
   await lockReservations(tools.tx, context.tenantId, [...keys.values()])
   const sized = new Map<number, string>()
   const refusals: Issue[] = []
+  // owr-ov-ffloor (F31): the held lots earmarked anyway — warnings passed with the reason below (only where the route offers it).
+  const heldLines: { readonly index: number; readonly lotCode: string | null }[] = []
   for (const [id, key] of keys) {
     const facts = await readKeyFacts(tools.tx, key, { withOrders: true })
     const requests: ReserveRequest[] = resolved
@@ -276,10 +291,12 @@ export async function reserveInCommand(tools: CommandTools, context: OfficeConte
           label: [line.item.code, line.lot ? `lot ${line.lot.code}` : null, line.hide ? `hide ${line.hide.code}` : null].filter(Boolean).join(', '),
           lotCode: line.lot?.code ?? null,
           lotHeld: line.lot ? isHeld(line.lot.qualityStatus as LotQualityStatus) : false,
+          ...(options.offersHeld === true && line.lot && isHeld(line.lot.qualityStatus as LotQualityStatus) ? { heldPassed: true } : {}),
           hideCode: line.hide?.code ?? null,
           baseUom: line.item.baseUom,
         }
       })
+    for (const request of requests) if (request.heldPassed === true) heldLines.push({ index: request.index, lotCode: request.lotCode })
     for (const refusal of reserveRefusals(facts.stock, facts.reservations, requests, (reservation) => demandWords(facts.rows.find((row) => row.id === reservation.id)!, facts.demands))) {
       refusals.push({ path: `body/lines/${refusal.index}/refusal/${refusal.code}`, message: refusal.message })
     }
@@ -304,9 +321,16 @@ export async function reserveInCommand(tools: CommandTools, context: OfficeConte
       }
     }
   }
+  // owr-ov-ffloor (F31): another line refused — the held lots are said as before, in the same answer; none: passed with the reason.
+  if (refusals.length > 0) for (const line of heldLines) refusals.push({ path: `body/lines/${line.index}/refusal/LOT_HELD`, message: heldLotWords(line.lotCode) })
   if (refusals.length > 0) {
     refusals.sort((a, b) => (a.path < b.path ? -1 : 1))
     throw new ReservationRefusedError(refusals.length === 1 ? refusals[0]!.message : `${refusals.length} lines cannot be reserved: ${refusals[0]!.message}`, refusals)
+  }
+  if (heldLines.length > 0) {
+    const words = [...new Set(heldLines.map((line) => heldLotWarning(line.lotCode).words))].join(' ')
+    const warning: CheckResult = { ...heldLotWarning(null), words }
+    await passChecks(tools, [warning], body.override)
   }
 
   const needDate = body.needDate ? new Date(`${body.needDate}T00:00:00.000Z`) : demand.needDate

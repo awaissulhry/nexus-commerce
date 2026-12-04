@@ -63,6 +63,9 @@ const SESSIONS: Record<string, SessionContext> = {
   lead: floor(lead, ['floor.work', 'floor.lead']),
   /** A team leader's session at the other site of the tenant. */
   leadB1: floor(idOf('worker:B1:operator'), ['floor.work', 'floor.lead'], siteB1, deviceB1, companyB),
+  /** owr-s5-ov-c3 (C37): the team leader asking on the floor — with the right to work for someone who could not, and without it. */
+  leadAsks: floor(lead, ['floor.work', 'production.scan', 'production.scan.behalf']),
+  leadNoBehalf: floor(lead, ['floor.work', 'production.scan']),
 }
 
 type Json = Record<string, any>
@@ -375,5 +378,109 @@ describe('owr-s5-ov-c1 (C15): the approval of a correction passes a hold', () =>
     } finally {
       await admin(`UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus", "heldFromStatus" = NULL, "heldAt" = NULL, "heldById" = NULL, "holdReason" = NULL WHERE id = $1`, [seed.workOrderId, status])
     }
+  })
+})
+
+// ---- owr-s5-ov-c3 (BLOCKS.md C37, C38; the Owner 12-04: a business stop is a warning passed with a reason; four eyes stay hard) ----------
+
+const OVERRIDE = { reason: 'The worker is off sick today.', codes: ['NOT_YOURS'] }
+const askAs = (session: string, scanId: string, extra: Json = {}) =>
+  app.inject({ method: 'POST', url: `/production/scans/${scanId}/corrections`, headers: { 'x-test-session': session }, payload: { clientScanId: `ask-${run}-${++serial}`, good: 1, scrap: [{ reason: 'STAIN', quantity: 1 }], reason: 'One has a stain that does not clean off.', ...extra } })
+
+describe('C37: the team leader asks a correction for the person who took the report; another person decides it', () => {
+  beforeAll(async () => {
+    // The team leader is named on the request as who asked: they acknowledged the worker notice in force (the database's rule).
+    await admin('INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime") SELECT gen_random_uuid(), a."tenantId", a."siteId", $1, a."noticeId", a."noticeVersion", a.locale, a."noticeSha256", a.channel, a."deviceId", a."deviceTime", a."serverTime" FROM "WorkerNoticeAck" a WHERE a."workerId" = $2 AND NOT EXISTS (SELECT 1 FROM "WorkerNoticeAck" b WHERE b."workerId" = $1 AND b."noticeId" = a."noticeId")', [lead, operator])
+  })
+
+  it('without the right: NOT_YOURS as today; with it: the warning (override/NOT_YOURS), then asked with a reason — the asker is the team leader', async () => {
+    const scanId = await reported()
+    const plain = await askAs('leadNoBehalf', scanId)
+    expect(plain.statusCode, plain.body).toBe(409)
+    expect(refusalOf(plain.json().error)).toBe('refusal/NOT_YOURS')
+    const warned = await askAs('leadAsks', scanId)
+    expect(warned.statusCode, warned.body).toBe(409)
+    expect(warned.json().error.issues).toEqual([{ path: 'override/NOT_YOURS', message: expect.stringContaining('another person decides it') }])
+    expect(await admin('SELECT id FROM "ScanCorrectionRequest" WHERE "scanId" = $1', [scanId])).toEqual([])
+    const short = await askAs('leadAsks', scanId, { override: { reason: 'no', codes: ['NOT_YOURS'] } })
+    expect(short.statusCode, short.body).toBe(400)
+    const done = await askAs('leadAsks', scanId, { override: OVERRIDE })
+    expect(done.statusCode, done.body).toBe(201)
+    const request = done.json().request
+    expect(request).toMatchObject({ status: 'PENDING', scanId })
+    expect((await admin<{ askedById: string }>('SELECT "askedById" FROM "ScanCorrectionRequest" WHERE id = $1', [request.id]))[0]!.askedById).toBe(lead)
+    // Every audit row of the ask carries the override (the kit), the work order's row says it was asked for another.
+    const audit = await admin<{ recordType: string; after: Json }>(`SELECT "recordType", after FROM "AuditLog" WHERE action = 'production.askScanCorrection' AND ("recordId"::text = $1 OR after ->> 'requestId' = $1) ORDER BY "recordType"`, [request.id])
+    expect(audit.map((row) => row.recordType)).toEqual(['ScanCorrectionRequest', 'WorkOrder'])
+    for (const row of audit) expect(row.after.overridden).toEqual({ codes: ['NOT_YOURS'], reason: OVERRIDE.reason })
+    expect(audit[1]!.after).toMatchObject({ onBehalf: true, scanId })
+
+    // KEEP — four eyes: the team leader who asked decides nothing of it (before any PIN), nor the worker who took it; another person does.
+    const own = await decide(request.id, 'approve', { version: 1 })
+    expect(own.status, JSON.stringify(own.body)).toBe(409)
+    expect(refusalOf((own.body as Json).error)).toBe('refusal/SELF_APPROVAL')
+    const theirs = await call('operatorAsLead', 'POST', `${LIST}/${request.id}/approve`, { version: 1 })
+    expect(theirs.statusCode, theirs.body).toBe(409)
+    expect(refusalOf(theirs.json().error)).toBe('refusal/SELF_APPROVAL')
+    const approved = await ok('supervisor', 'POST', `/production/scans/corrections/${request.id}/approve`, { note: 'Checked with the line.' }, 201)
+    expect(approved.request).toMatchObject({ status: 'APPROVED' })
+  })
+
+  it('KEEP: the worker\'s own ask needs no reason; the team leader\'s ask of a report already waiting is refused as today', async () => {
+    const scanId = await reported()
+    const first = await askAs('operator', scanId)
+    expect(first.statusCode, first.body).toBe(201)
+    const again = await askAs('leadAsks', scanId, { override: OVERRIDE })
+    expect(again.statusCode, again.body).toBe(409)
+    expect(refusalOf(again.json().error)).toBe('refusal/ASKED_ALREADY')
+  })
+})
+
+describe('C38 (BUG): a correction is judged by the site\'s checks over the basket\'s route, as the report itself is', () => {
+  const setGuard = (mode: 'FREE' | 'WARN' | 'STRICT') => admin(`UPDATE "ProductionSettings" SET "quantityGuard" = $2::"FloorRuleMode" WHERE id = $1`, [siteA1, mode])
+
+  it('STRICT: fewer good at sewing than inspection took — the approval asks a reason (before the PIN), then counts with it; the ask was never held', async () => {
+    await setGuard('STRICT')
+    // Inspection took 2 of bundle 2; the seed's waiting request corrects the sewing report to 1 good, 1 scrap (W1 refused it LESS_THAN_TAKEN).
+    await reported()
+    h.clock.advance(3 * 60_000)
+    const held = await decide(seed.correctionRequestId, 'approve', { version: 1 })
+    expect(held.status, JSON.stringify(held.body)).toBe(409)
+    expect((held.body as Json).error.issues.map((issue: Json) => issue.path)).toEqual(['override/LESS_THAN_TAKEN'])
+    // With the reason: on to the PIN (the step-up window passed) — nothing written yet.
+    const pin = await decide(seed.correctionRequestId, 'approve', { version: 1, override: { reason: 'Inspection counted one twice.', codes: ['LESS_THAN_TAKEN'] } })
+    expect(pin.status).toBe(403)
+    expect(await requestOf(seed.correctionRequestId)).toMatchObject({ status: 'PENDING' })
+    // The office without a reason: the same warning; with it: approved, every audit row with the override.
+    const office = await call('supervisor', 'POST', `/production/scans/corrections/${seed.correctionRequestId}/approve`, {})
+    expect(office.statusCode, office.body).toBe(409)
+    expect(refusalOf(office.json().error)).toBe('override/LESS_THAN_TAKEN')
+    const approved = await ok('supervisor', 'POST', `/production/scans/corrections/${seed.correctionRequestId}/approve`, { override: { reason: 'Inspection counted one twice.', codes: ['LESS_THAN_TAKEN'] } }, 201)
+    expect(approved.scan).toMatchObject({ kind: 'CORRECTION', goodQuantity: 1, scrapQuantity: 1 })
+    const audit = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'production.approveScanCorrection' AND "recordId" = $1`, [approved.scan.id])
+    expect(audit[0]!.after.overridden).toEqual({ codes: ['LESS_THAN_TAKEN'], reason: 'Inspection counted one twice.' })
+  })
+
+  it('WARN: more than the step before passed — asked (W1 refused it MORE_THAN_PASSED), approved without a reason, the team leaders told', async () => {
+    await setGuard('WARN')
+    try {
+      // Sewing now passes 1 of bundle 2 (the correction above); inspection reports 2 and asks 1 good + 1 scrap: 2 > 1.
+      const { requestId } = await asked()
+      const approved = await ok('supervisor', 'POST', `/production/scans/corrections/${requestId}/approve`, {}, 201)
+      expect(approved.scan).toMatchObject({ kind: 'CORRECTION' })
+      const [flagged] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'production.scanGuardFlagged' AND "recordId" = $1`, [approved.scan.id])
+      expect(flagged!.after.guards).toMatchObject([{ kind: 'QUANTITY', mode: 'WARN', code: 'MORE_THAN_PASSED' }])
+      expect(await admin(`SELECT id FROM "OutboxEvent" WHERE type = 'production.scan_guard_flagged' AND payload ->> 'scanId' = $1`, [approved.scan.id])).toHaveLength(1)
+    } finally {
+      await setGuard('STRICT')
+    }
+  })
+
+  it('KEEP: more than the bundle\'s own garments is never asked (W1\'s words), with or without a reason', async () => {
+    const scanId = await reported()
+    const over = await askAs('operator', scanId, { good: 3, scrap: [] })
+    expect(over.statusCode, over.body).toBe(409)
+    expect(refusalOf(over.json().error)).toMatch(/^refusal\/MORE_THAN_(PASSED|BUNDLE)$/)
+    expect(await admin('SELECT id FROM "ScanCorrectionRequest" WHERE "scanId" = $1', [scanId])).toEqual([])
   })
 })

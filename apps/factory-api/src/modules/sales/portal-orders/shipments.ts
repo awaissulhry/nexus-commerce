@@ -225,7 +225,7 @@ const said = (text: string | null | undefined): string => {
  * (RMA-…, CMP-…), never an office person. `by`: YOU when the customer opened it (the portal, a claim link), else FACTORY. `state`:
  * SOLVED once closed (a return: no longer open by the cases' rule).
  */
-async function claimsOf(reader: ReturnType<typeof portalReader>, order: { readonly id: string; readonly companyId: string }) {
+export async function claimsOf(reader: ReturnType<typeof portalReader>, order: { readonly id: string; readonly companyId: string }) {
   const place = { companyId: order.companyId, partyId: reader.session.partyId }
   const returns = can(reader.actor, PORTAL_RETURNS_VIEW, place)
   const complaints = returns || can(reader.actor, PORTAL_COMPLAINTS_VIEW, place)

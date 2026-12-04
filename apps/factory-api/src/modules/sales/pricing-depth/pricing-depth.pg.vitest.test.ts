@@ -425,6 +425,24 @@ describe('minimum order quantities at the send and on an office order (SAL-178)'
     expect(preview.problems.map((problem: Json) => problem.message)).toContain('SEED-JKT-02: 3 pieces on line 10 (SEED-JKT-02 BLK); the minimum is 5 per line. The order cannot go out below it. Below 5 the leather lot is not cut.')
   })
 
+  it('owr-s4-ov4a (BLOCKS A21): "Accept small run" — the BLOCK minimum passes with a reason on an office order and at the send; the audit keeps why', async () => {
+    // The send dialog says which stop this person may pass.
+    const send = await ok('owner', 'GET', `${quoteUrl(quote.id)}/send-check`)
+    expect(send.checks.filter((check: Json) => check.code === 'BELOW_MINIMUM' && check.severity === 'BLOCKS').map((check: Json) => check.overridable)).toEqual([true, true])
+    // An office order of 3 pieces: the kit's 409 without a reason, made with one.
+    const body = { companyId: companyA, partyId: P1, customerRef: 'PO-OV4A-1', lines: [{ styleId: jkt02, colourwayId: BLK2, sizes: [{ size: '52', quantity: 3 }] }] }
+    const preview = await ok('owner', 'POST', '/sales/orders/manual/preview', body)
+    expect(preview.problems.find((problem: Json) => problem.path === 'override/BELOW_MINIMUM')?.message).toContain('the minimum is 5 per line')
+    const bare = await call('owner', 'POST', '/sales/orders/manual', body)
+    expect(bare.statusCode, bare.body).toBe(409)
+    expect(bare.json().error.issues.map((issue: Json) => issue.path)).toEqual(['override/BELOW_MINIMUM'])
+    const reason = 'A small run for a trade fair sample set (made up).'
+    const made = await ok('owner', 'POST', '/sales/orders/manual', { ...body, override: { reason, codes: ['BELOW_MINIMUM'] } }, 201)
+    const audit = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND after ? 'overridden'`, [made.order.id])
+    expect(audit.length).toBeGreaterThan(0)
+    expect(audit[0]!.after.overridden).toEqual({ codes: ['BELOW_MINIMUM'], reason })
+  })
+
   it('archived, the BLOCK stops nothing; an edit keeps the subject; the order line checks read the same rules', async () => {
     const archived = await ok('owner', 'POST', `/sales/minimums/${blockRule.id}/archive`, { version: blockRule.version })
     expect(archived.minimum.status).toBe('ARCHIVED')

@@ -188,6 +188,17 @@ describe('sending: the checks and the held Send (SCR-037)', () => {
     expect(orderedChecks([...items].reverse())[0]!.state).toBe('blocks')
   })
 
+  it('owr-s4-ov4a (BLOCKS A21, A41): a stop this person passes with a reason is a warning — Send is not held, the send asks why', () => {
+    const items = sendItems({ checks: [{ code: 'BELOW_MINIMUM', severity: 'BLOCKS', path: 'lines/l1', message: '', lineId: 'l1', size: null, overridable: true }, { code: 'PRIVATE_LABEL', severity: 'BLOCKS', path: 'lines/l2', message: '', lineId: 'l2', size: null }] }, echo, (tab) => `/q?tab=${tab}`)
+    expect(items.slice(0, 2).map((item) => [item.id, item.state])).toEqual([
+      ['BELOW_MINIMUM-0', 'warning'],
+      ['PRIVATE_LABEL-1', 'blocks'],
+    ])
+    const record = readFileSync(new URL('./record/QuoteRecord.tsx', import.meta.url), 'utf8')
+    expect(record).toContain("const warnings = override ? null : overrideWarningsOf(error)")
+    expect(record).toContain("act={{ words: t('send.anyway'), run: (override) => doSend(override), busy: send?.sending === true }}")
+  })
+
   it('Send is held with the first blocking check, then the address, never silently disabled', () => {
     const words = { loading: 'loading', busy: 'busy', noRight: 'noRight', noEmail: 'noEmail', cc: (list: string) => `cc ${list}`, sent: 'sent' }
     const ready = { checks: { status: 'ready' as const, items: [] }, sending: false, canSend: true, recipient: { name: 'A', email: 'a@example.com' }, result: null }

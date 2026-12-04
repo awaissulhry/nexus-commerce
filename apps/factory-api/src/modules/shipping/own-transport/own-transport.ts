@@ -37,7 +37,11 @@ import { noticeSentAtOf } from '../store'
 // B-OP-034: the orders a shipment carries (its lines' orders).
 import { ordersOfShipment } from '../shipments/orders-of'
 // owb- (order workflow, S3 ss1): a shipment through our warehouse first.
-import { legOf, refusedLeg } from '../warehouse-leg/store'
+import { legOf } from '../warehouse-leg/store'
+// owr-ov-d (BLOCKS D48): delivered at our warehouse before Send on, with a reason (the override kit).
+import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { deliveredAtWarehouseCheck } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
+import { passChecks } from '../../../platform/overrides/overrides'
 
 /**
  * A manual carrier or our own van (B-W2b-390; LOG-122; rules factory-domain shipping/own-transport). Office only. The DDT
@@ -357,6 +361,8 @@ export interface StatusBody {
   readonly location?: string | null | undefined
   /** B-OS-015: why a shipment its carrier's labels track is marked delivered or came back by hand (3 to 500; required then). */
   readonly reason?: string | null | undefined
+  /** owr-ov-d (BLOCKS D48): DELIVERED at our warehouse before Send on — DELIVERED_AT_OUR_WAREHOUSE with its reason. */
+  readonly override?: OverrideInput | undefined
 }
 
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
@@ -378,6 +384,10 @@ export async function typeStatus(caller: CommandCaller, shipmentId: string, body
   }
   checked(await caller.withClient((client) => factsOf(client, shipment)))
   // ── end B-OS-015 ──
+  // owr-ov-d (BLOCKS D48): through our warehouse and not sent on yet — delivered there only as the warning, asked before anything is written.
+  const atWarehouse = async (db: Parameters<typeof legOf>[0]) => (moveOfStatus(body.status) === 'DELIVERED' && (await legOf(db, shipment.id))?.forwardedAt === null ? [deliveredAtWarehouseCheck()] : [])
+  const unpassed = overrideOutcome(await caller.withClient((client) => atWarehouse(client)), body.override).refused
+  if (unpassed.length > 0) throw new OverrideNeededError(unpassed)
   const { result } = await command(
     caller,
     { name: 'shipping.typeTransportStatus', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
@@ -412,11 +422,9 @@ export async function typeStatus(caller: CommandCaller, shipmentId: string, body
       const move = moveOfStatus(body.status)
       if (move !== null) {
         if (current.status !== 'SHIPPED') throw new InvalidStateError(`The shipment is ${current.status}; it moves to ${move} only once it left.`)
-        // owb- (order workflow, S3 ss1; G9): through our warehouse first — delivered only after Send on (in words, before the database says it).
-        if (move === 'DELIVERED') {
-          const leg = await legOf(tools.tx, current.id)
-          if (leg && leg.forwardedAt === null) refusedLeg('DELIVERED_BEFORE_SEND_ON')
-        }
+        // owb- (order workflow, S3 ss1; G9): through our warehouse first — delivered only after Send on, unless delivered there
+        // with a reason (owr-ov-d, BLOCKS D48: 409 override/DELIVERED_AT_OUR_WAREHOUSE before the database says it).
+        if (move === 'DELIVERED') await passChecks(tools, await atWarehouse(tools.tx), body.override)
         await tools.tx.shipment.update({ where: { id: current.id }, data: { status: move, ...(move === 'DELIVERED' ? { deliveredAt: occurredAt } : { returnedAt: occurredAt }) }, select: { id: true } })
         tools.audit({ action: 'shipping.trackingMove', recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: current.status }, after: { status: move, at: toUtcIso(occurredAt), source: 'MANUAL', /* B-OS-015 */ overrode, ...(reason ? { reason } : {}) }, ...(reason ? { reason } : {}) })
         tools.emit({ type: 'shipment.status_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, from: current.status, to: move, partyId: current.partyId /* B-SA-004 */ } })

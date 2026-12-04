@@ -606,7 +606,8 @@ export const withTerms = (href: string, terms: string): string => `${href}${href
 export const addPieceHrefOf = (orderHref: string): string => withTerms(orderHref, ADD_PIECE_TERMS)
 
 /** The acts an address is asked for: the act column's, and the "+" (`add`, each door's own page: hrefOf). */
-export type HrefAct = RowAct | 'add'
+/** owr-s4-f2 (PRODUCTS row 15; P sheet.js:105): `where` — a piece's "Where it is": the office's Production tab, the portal's order page. */
+export type HrefAct = RowAct | 'add' | 'where'
 
 // ---- owr-s4-23 (look S4 round 5 part 2, "K17's draft bin"): the draft row's bin --------------------------------------------------
 

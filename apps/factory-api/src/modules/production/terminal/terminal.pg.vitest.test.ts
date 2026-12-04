@@ -150,8 +150,9 @@ describe('start, pause with a reason, resume (MES-087, MES-088, MES-089)', () =>
   it('refuses a second start of running work, and another bundle while one runs (one job at a time)', async () => {
     expect(refusalOf(await no('op', 'POST', '/production/terminal/start', { clientScanId: cid('start2'), bundleId: bundles[0] }, 409))).toBe('refusal/ALREADY_RUNNING')
     const other = await no('op', 'POST', '/production/terminal/start', { clientScanId: cid('start-other'), bundleId: bundles[1] }, 409)
-    expect(refusalOf(other)).toBe('refusal/OTHER_RUNNING')
-    expect(other.message).toContain('one bundle at a time')
+    // owr-s5-ov-c3 (pin moved; C22): one bundle at a time is the override kit's warning now — passed with a reason (see the end).
+    expect(refusalOf(other)).toBe('override/OTHER_RUNNING')
+    expect(other.message).toContain('pause it and start this?')
   })
 
   it('pauses only with an active code of the PAUSE list, never the system’s own; then resumes', async () => {
@@ -564,5 +565,61 @@ describe('owr-s5-16 (look W-6; design fplus.js:134 floorDock, core.js:574 pause)
     // A paused one is not paused twice: the leader is told it is paused already.
     expect(refusalOf(await no('leader', 'POST', '/production/terminal/pause', { clientScanId: cid('w6-pause3'), bundleId: held, workOrderOperationId: ops.sew }, 409))).toBe('refusal/ALREADY_PAUSED')
     await ok('op', 'POST', '/production/terminal/hand-back', { clientScanId: cid('w6-clean'), bundleId: held }, 201)
+  })
+})
+
+describe('owr-s5-ov-c3 (BLOCKS.md C22): "B-1 runs: pause it and start this?" — the worker\'s own act, with a reason', () => {
+  const OVERRIDE = { reason: 'The other basket waits for thread.', codes: ['OTHER_RUNNING'] }
+  let x = ''
+  let y = ''
+
+  beforeAll(async () => {
+    x = await bundle(`W2B40-BN-C22X-${run}`.toUpperCase())
+    y = await bundle(`W2B40-BN-C22Y-${run}`.toUpperCase())
+    // The team leader on the cutting tablet starts X (anything of theirs still running is paused by the same rule).
+    await ok('leadCut', 'POST', '/production/terminal/start', { clientScanId: cid('c22-x'), bundleId: x, override: OVERRIDE }, 201)
+  })
+
+  it('START of Y while X runs: the warning (nothing written); with a reason: X paused (their own PAUSE) and Y started, both audited with the override', async () => {
+    const warned = await no('leadCut', 'POST', '/production/terminal/start', { clientScanId: cid('c22-y-no'), bundleId: y }, 409)
+    expect(warned.issues).toEqual([{ path: 'override/OTHER_RUNNING', message: expect.stringMatching(/^You run bundle W2B40-BN-C22X-.* at Op 10 .*: pause it and start this\?$/) }])
+    expect(await rowsOf(y)).toEqual([])
+    const short = await call('leadCut', 'POST', '/production/terminal/start', { clientScanId: cid('c22-y-short'), bundleId: y, override: { reason: 'no', codes: ['OTHER_RUNNING'] } })
+    expect(short.statusCode, short.body).toBe(400)
+
+    const started = await ok('leadCut', 'POST', '/production/terminal/start', { clientScanId: cid('c22-y'), bundleId: y, override: OVERRIDE }, 201)
+    expect(started.scan).toMatchObject({ kind: 'START', bundleId: y, operation: { id: ops.cut } })
+    expect(started.words).toMatch(/^W2B40-BN-C22X-.* at Op 10 paused\. Started W2B40-BN-C22Y-.* at Op 10\.$/)
+    const xRows = await rowsOf(x)
+    expect(xRows.map((row) => [row.kind, row.pauseReasonCode, row.workerId, row.deviceId])).toEqual([
+      ['START', null, lead, tablets.cut],
+      ['PAUSE', NO_REASON_PAUSE, lead, tablets.cut],
+    ])
+    const pauseId = xRows[1]!.id as string
+    const audits = await admin<{ action: string; after: Json; reason: string | null }>('SELECT action, after, reason FROM "AuditLog" WHERE "recordId" IN ($1, $2) ORDER BY at, id', [pauseId, started.scan.id])
+    expect(audits.map((row) => row.action).sort()).toEqual(['production.pauseOperation', 'production.startOperation'])
+    for (const row of audits) expect(row.after.overridden).toEqual({ codes: ['OTHER_RUNNING'], reason: OVERRIDE.reason })
+    const pause = audits.find((row) => row.action === 'production.pauseOperation')!
+    expect(pause.after).toMatchObject({ bundleId: x, kind: 'PAUSE', switchedTo: { bundleId: y, scanId: started.scan.id } })
+    expect(pause.reason).toMatch(/^Paused to start W2B40-BN-C22Y-.* at Op 10\.$/)
+    // The events name the work, never the person (Statuto art. 4): X's PAUSE, then Y's START.
+    const timed = (await outbox('production.operation_timed', wo1)).filter((one) => one.payload.scanId === pauseId || one.payload.scanId === started.scan.id)
+    expect(timed.map((one) => one.payload.kind)).toEqual(['PAUSE', 'START'])
+    for (const one of timed) expect(JSON.stringify(one.payload)).not.toContain(lead)
+  })
+
+  it('RESUME of X while Y runs: the same warning; with a reason Y is paused and X goes on', async () => {
+    expect(refusalOf(await no('leadCut', 'POST', '/production/terminal/resume', { clientScanId: cid('c22-rx-no'), bundleId: x }, 409))).toBe('override/OTHER_RUNNING')
+    const resumed = await ok('leadCut', 'POST', '/production/terminal/resume', { clientScanId: cid('c22-rx'), bundleId: x, override: OVERRIDE }, 201)
+    expect(resumed.timing).toMatchObject({ state: 'RUNNING', mine: true })
+    expect((await rowsOf(y)).map((row) => row.kind)).toEqual(['START', 'PAUSE'])
+  })
+
+  it('KEEP: the basket that runs is not started twice (ALREADY_RUNNING, never passable); the queue\'s resend answers its receipt', async () => {
+    const twice = await no('leadCut', 'POST', '/production/terminal/start', { clientScanId: cid('c22-x2'), bundleId: x, override: OVERRIDE }, 409)
+    expect(refusalOf(twice)).toBe('refusal/ALREADY_RUNNING')
+    // Clean up: nothing of the leader's runs or waits after this file.
+    await ok('leadCut', 'POST', '/production/terminal/hand-back', { clientScanId: cid('c22-hx'), bundleId: x }, 201)
+    await ok('leadCut', 'POST', '/production/terminal/hand-back', { clientScanId: cid('c22-hy'), bundleId: y }, 201)
   })
 })

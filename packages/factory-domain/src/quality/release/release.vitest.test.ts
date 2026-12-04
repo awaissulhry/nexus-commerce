@@ -6,6 +6,8 @@ import {
   lotHolds,
   openChecks,
   releasable,
+  RELEASE_OVER_CELL,
+  RELEASE_WITHOUT_PASSED,
   releaseChecks,
   releaseRefusalIssues,
   releaseStops,
@@ -73,10 +75,37 @@ describe('the release gate', () => {
     // The cell: 8 pieces, 7 released → 1 left.
     expect(releasable(facts({ cell: { label: 'BLK 52', pieces: 8, netReleased: 7 } }))).toBe(1)
     expect(releaseChecks(facts({ cell: { label: 'BLK 52', pieces: 8, netReleased: 7 }, labels: { printed: 9 } })).find((check) => check.code === 'QUANTITY')!.message).toBe(
-      'BLK 52 has 1 garment(s) left to release (its pieces less what is released, less reversals). 3 asked.',
+      'BLK 52 has 1 garment(s) left to release (its pieces less what is released, less reversals). 3 asked: 2 above the planned pieces (overproduction).',
     )
-    expect(open(facts({ inspection: { label: 'WO-0007 · inspection 1', status: 'FAILED', lotSize: 6, releasedFrom: 0 } }))).toEqual(['INSPECTION', 'QUANTITY'])
+    // owr-ov-d (BLOCKS D9): the garments asked are judged against the rooms whatever the inspection's state; the INSPECTION check says it.
+    expect(open(facts({ inspection: { label: 'WO-0007 · inspection 1', status: 'FAILED', lotSize: 6, releasedFrom: 0 } }))).toEqual(['INSPECTION'])
+    expect(releasable(facts({ inspection: { label: 'WO-0007 · inspection 1', status: 'FAILED', lotSize: 6, releasedFrom: 0 } }))).toBe(0)
     expect(releasable(facts({ inspection: null }))).toBe(0)
+    expect(open(facts({ inspection: null }))).toEqual(['INSPECTION', 'QUANTITY'])
+  })
+
+  it('owr-ov-d (BLOCKS D9, D11): an OPEN or FAILED inspection and overs above the cell are warnings for who may pass them; the lot cap and a CANCELLED inspection stay stops', () => {
+    const inspection = (status: string) => ({ label: 'WO-0007 · inspection 1', status, lotSize: 6, releasedFrom: 0 })
+    const all = { papers: false, labelsOutside: false, unpassed: true, overCell: true }
+    for (const status of ['OPEN', 'FAILED']) {
+      const checks = releaseChecks(facts({ inspection: inspection(status) }))
+      expect(checks.find((check) => check.code === 'INSPECTION')!.override).toBe(RELEASE_WITHOUT_PASSED)
+      expect(releaseStops(checks, all)).toEqual({ stops: [], warnings: [{ code: 'RELEASE_WITHOUT_PASSED_INSPECTION', words: `WO-0007 · inspection 1 is ${status}: only a PASSED inspection releases garments (QHS-058).`, overridable: true }] })
+      expect(releaseStops(checks, { ...all, unpassed: false }).stops.map((check) => check.code)).toEqual(['INSPECTION'])
+    }
+    const cancelled = releaseChecks(facts({ inspection: inspection('CANCELLED') }))
+    expect(releaseStops(cancelled, all).stops.map((check) => check.code)).toEqual(['INSPECTION'])
+    expect(releaseStops(releaseChecks(facts({ inspection: null })), all).stops.map((check) => check.code)).toEqual(['INSPECTION', 'QUANTITY'])
+    // Overs: 8 pieces, 7 released (1 left in the cell), the lot has 4 left: 3 asked → 2 overs, a warning.
+    const overs = releaseChecks(facts({ cell: { label: 'BLK 52', pieces: 8, netReleased: 7 }, labels: { printed: 10 } }))
+    expect(releaseStops(overs, all).warnings.map((warning) => warning.code)).toEqual([RELEASE_OVER_CELL])
+    expect(releaseStops(overs, { ...all, overCell: false }).stops.map((check) => check.code)).toEqual(['QUANTITY'])
+    // Above the lot's room (4 left): a stop even for who may pass overs.
+    const lot = releaseChecks(facts({ cell: { label: 'BLK 52', pieces: 8, netReleased: 7 }, quantity: 5, labels: { printed: 12 } }))
+    expect(lot.find((check) => check.code === 'QUANTITY')!.override).toBeUndefined()
+    expect(releaseStops(lot, all).stops.map((check) => check.code)).toEqual(['QUANTITY'])
+    // A release from an inspection that did not pass always needs a second person.
+    expect(secondPersonReasons({ overridden: false, rule: 'WHEN_REQUIRED', customerListed: false, conditions: [], unpassed: true })).toEqual(['OVERRIDE'])
   })
 
   it('a serial-tracked cell names exactly its serials, each with its label', () => {

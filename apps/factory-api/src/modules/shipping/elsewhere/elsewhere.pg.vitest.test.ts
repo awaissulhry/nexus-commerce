@@ -58,6 +58,8 @@ const SESSIONS: Record<string, SessionContext> = {
   noDdt: office([grant(['shipping.view', 'shipping.manage'])]),
   viewer: office([grant(['shipping.view'])]),
   betaOnly: office([grant(BASE, [beta])]),
+  // owr-ov-d (BLOCKS D45): who may record a batch style's garments beyond their releases (with a reason).
+  unreleased: office([grant([...BASE, 'shipping.unreleased.override'])]),
 }
 
 type Json = Record<string, any>
@@ -168,7 +170,11 @@ describe('B-OP-032: the preview says what the recording would say, nothing writt
     expect(await codes({ shippedAt: new Date(Date.now() - 61 * 86_400_000).toISOString() })).toContain('TOO_OLD')
     const releasedAt = (await ok('viewer', '/shipping/shipments/elsewhere/preview', body())).lines[0].releasedAt as string
     expect(await codes({ shippedAt: new Date(Date.parse(releasedAt) - 3_600_000).toISOString() })).toContain('BEFORE_RELEASE')
-    expect(await codes({ lines: [{ workOrderSizeId: blk52(), quantity: 2 }] })).toEqual(['NOT_RELEASED'])
+    // owr-ov-d (BLOCKS D45): more than released of a batch style is no field problem but the release cap's warning (SHIP_UNRELEASED).
+    expect(await codes({ lines: [{ workOrderSizeId: blk52(), quantity: 2 }] })).toEqual([])
+    expect((await ok('viewer', '/shipping/shipments/elsewhere/preview', body({ lines: [{ workOrderSizeId: blk52(), quantity: 2 }] }))).warnings).toEqual([
+      { code: 'SHIP_UNRELEASED', words: expect.stringMatching(/^Only released garments ship: .* so 1 can still ship; 2 asked\.$/), overridable: false },
+    ])
     expect(await codes({ externalDdt: null })).toEqual(['DDT_REQUIRED'])
     expect(await codes({ externalDdt: null, ddtRequired: false })).toEqual([])
     expect(await codes({ externalDdt: { number: 'PAPER-X', date: '2099-01-01' } })).toEqual(['DDT_AFTER_LEFT'])
@@ -227,8 +233,10 @@ describe('B-OP-032: one command — made elsewhere, its lines, SHIPPED at the ti
     expect(recorded!.after.missingDocuments).toEqual(answer.warnings)
     const lines = await admin(`SELECT m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SalesOrder' AND t."recordId" = $1 AND m."authorKind" = 'SYSTEM' AND m."bodyText" LIKE $2`, [so2(), `%${shipment.number}%`])
     expect(lines).toHaveLength(answer.warnings.length > 0 ? 1 : 0)
-    // The garment is on it now: nothing more of the cell can be recorded.
-    expect((await ok('viewer', '/shipping/shipments/elsewhere/preview', body())).problems.map((problem: Json) => problem.code)).toEqual(['NOT_RELEASED'])
+    // The garment is on it now: nothing more of the cell is recorded without a reason (owr-ov-d BLOCKS D45: the release cap warns).
+    const after = await ok('viewer', '/shipping/shipments/elsewhere/preview', body())
+    expect(after.problems).toEqual([])
+    expect(after.warnings.map((warning: Json) => [warning.code, warning.overridable])).toEqual([['SHIP_UNRELEASED', false]])
   })
 
   it('Nexus issues no DDT of it: the issue and the preview say it left with its paper DDT', async () => {
@@ -315,5 +323,58 @@ describe('B-OP-032 (R-9): a customer on hold', () => {
       if (terms[0]) await force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = $2, "creditLimitCurrency" = $3 WHERE id = $1`, [termsId, terms[0].creditLimitAmount, terms[0].creditLimitCurrency])
       else await force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = NULL, "creditLimitCurrency" = NULL WHERE id = $1`, [termsId])
     }
+  })
+})
+
+describe('owr-ov-d (BLOCKS D45): made elsewhere is a past fact — recorded past the release cap and a quality hold with one reason', () => {
+  const reason = 'The goods left with the paper DDT on Monday; quality checks the batch at the customer (made-up).'
+  const recorded = async (shipmentId: string) => (await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE action = 'shipping.recordedElsewhere' AND "recordId" = $1`, [shipmentId]))[0]!
+
+  it("a batch style's garments beyond their releases: a stop without shipping.unreleased.override, a warning with it; quality is told", async () => {
+    // Every released BLK 52 left already (above): one more is beyond its releases.
+    const preview = await ok('unreleased', '/shipping/shipments/elsewhere/preview', body())
+    expect(preview.problems).toEqual([])
+    expect(preview.warnings).toEqual([{ code: 'SHIP_UNRELEASED', words: expect.stringMatching(/^Only released garments ship: .* so 0 can still ship; 1 asked\.$/), overridable: true }])
+    const before = await shipments()
+    expect((await refused('warehouse', '/shipping/shipments/elsewhere', body({ override: { reason, codes: ['SHIP_UNRELEASED'] } }), 409)).issues).toEqual([{ path: 'check/SHIP_UNRELEASED', message: preview.warnings[0].words }])
+    expect((await refused('unreleased', '/shipping/shipments/elsewhere', body(), 409)).issues).toEqual([{ path: 'override/SHIP_UNRELEASED', message: preview.warnings[0].words }])
+    expect(await shipments()).toBe(before)
+    const answer = await ok('unreleased', '/shipping/shipments/elsewhere', body({ override: { reason, codes: ['SHIP_UNRELEASED', 'SHIP_OVER_ORDERED'] } }), 201)
+    expect(answer.shipment).toMatchObject({ status: 'SHIPPED', origin: 'ELSEWHERE' })
+    const audit = await recorded(answer.shipment.id)
+    expect(audit.after.overridden.codes).toContain('SHIP_UNRELEASED')
+    expect(audit.after.overridden.reason).toBe(reason)
+    const told = await admin<{ payload: Json }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'quality.unreleased_shipped' AND subject = $1`, [answer.shipment.id])
+    expect(told.map((row) => row.payload)).toEqual([{ shipmentId: answer.shipment.id, number: answer.shipment.number, partyId: A.alpha, cells: [{ workOrderId: seedA.quality.production.workOrderId, workOrderSizeId: blk52(), garments: 1 }] }])
+  })
+
+  it('goods of a work order on a quality hold: recorded with ELSEWHERE_HELD_GOODS by who records it; the hold stays open, the order thread says so', async () => {
+    // A fresh released garment (so only the hold speaks) and a hold of its work order.
+    await force(
+      `INSERT INTO "QualityRelease" (id, "tenantId", number, "companyId", "siteId", "workOrderId", "workOrderSizeId", "inspectionId", quantity, "certificateIds", "releasedById", "releasedAt", "signatureSha256", "createdAt", "createdById")
+       SELECT $1, "tenantId", 'REL-ELSEWHERE-D45', "companyId", "siteId", "workOrderId", "workOrderSizeId", "inspectionId", 2, "certificateIds", "releasedById", now() - interval '2 hours', "signatureSha256", now(), "createdById"
+         FROM "QualityRelease" WHERE "workOrderSizeId" = $2 LIMIT 1`,
+      [newId(), blk52()],
+    )
+    const holdId = newId()
+    await force(
+      `INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", number, "subjectType", "subjectIds", "reasonCode", "placedAt", "placedById") VALUES ($1, $2, $3, $4, 'HLD-ELSEWHERE-D45', 'WorkOrder', ARRAY[$5::uuid], 'QUALITY_CHECK', now(), $6)`,
+      [holdId, A.tenant, A.companyA, A.siteA1, seedA.quality.production.workOrderId, newId()],
+    )
+    const preview = await ok('warehouse', '/shipping/shipments/elsewhere/preview', body())
+    expect(preview.problems).toEqual([])
+    expect(preview.warnings).toEqual([{ code: 'ELSEWHERE_HELD_GOODS', words: expect.stringMatching(/is on a quality hold: the goods left already/), overridable: true }])
+    const before = await shipments()
+    const held = await refused('warehouse', '/shipping/shipments/elsewhere', body(), 409)
+    expect(held.issues).toEqual([{ path: 'override/ELSEWHERE_HELD_GOODS', message: preview.warnings[0].words }])
+    expect(await shipments()).toBe(before)
+    const answer = await ok('warehouse', '/shipping/shipments/elsewhere', body({ override: { reason, codes: ['ELSEWHERE_HELD_GOODS', 'SHIP_OVER_ORDERED'] } }), 201)
+    expect(answer.shipment).toMatchObject({ status: 'SHIPPED', origin: 'ELSEWHERE' })
+    const audit = await recorded(answer.shipment.id)
+    expect(audit.after.overridden).toEqual({ codes: expect.arrayContaining(['ELSEWHERE_HELD_GOODS']), reason })
+    expect((await admin<{ status: string }>(`SELECT status::text AS status FROM "QualityHold" WHERE id = $1`, [holdId]))[0]!.status).toBe('ACTIVE')
+    const lines = await admin<{ bodyText: string }>(`SELECT m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SalesOrder' AND t."recordId" = $1 AND m."authorKind" = 'SYSTEM' AND m."bodyText" LIKE $2`, [so2(), `%${answer.shipment.number}%${reason}%`])
+    expect(lines).toHaveLength(1)
+    expect(answer.warnings).toContainEqual(expect.stringMatching(/hold/))
   })
 })

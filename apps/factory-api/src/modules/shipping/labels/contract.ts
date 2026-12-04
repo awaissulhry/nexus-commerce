@@ -95,7 +95,8 @@ export const buyLabelsContract = defineContract({
 
 export const voidLabelContract = defineContract({
   params: input({ shipmentId: id(), parcelId: id() }),
-  body: input({ version, reason: z.string().trim().min(3).max(500) }),
+  // owr-ov-d (BLOCKS D42): after the goods left, the label the carrier never scanned is voided with the override kit's reason.
+  body: input({ version, reason: z.string().trim().min(3).max(500), override: overrideField().optional() }),
   response: { 200: output({ ...labelsView, voided: output({ parcelId: id(), seq: z.number().int(), carrier: z.enum(['CANCELLED', 'QUEUED', 'NOT_SENT']), words: z.string() }) }) },
 })
 

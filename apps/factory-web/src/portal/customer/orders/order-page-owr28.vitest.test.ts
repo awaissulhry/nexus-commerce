@@ -12,7 +12,7 @@ import { BRAND_BETA } from '../../../lib/testing/two-brands'
 import { orderRecordSchema, type PortalFileAsk } from './api'
 import type { OrderBookModel } from './book-doors'
 import { MARCO } from '../book/fixtures'
-import { orderRecord, orderWords, PREFIX, productionReadOf, requestsOf, withoutPrices } from './design-data'
+import { orderRecord, orderWords, PREFIX, productionReadOf, requestsOf, withoutPrices, withMockups } from './design-data'
 import { withGroupWords } from './files-tab'
 import { orderBandOf } from './band'
 import { overviewOf } from './overview/model'
@@ -94,7 +94,7 @@ const OPEN_DEPOSIT = { id: '0190f0e2-1910-7000-8000-000000000302', kind: 'ACCONT
 function modelOf(record = orderRecord({ status: 'IN_PRODUCTION', words: CUSTOMER_STATUS_WORDS.IN_PRODUCTION }), over: Partial<OrderRecordViewModel> = {}, asks: readonly PortalFileAsk[] = []): OrderRecordViewModel {
   return {
     state: 'ready',
-    record,
+    record: withMockups(record), // owr-s1-p3: lines with their mockup — these tests are about the other rows (line-waits: its own test)
     tab: 'overview',
     prefix: PREFIX,
     offlineSince: null,

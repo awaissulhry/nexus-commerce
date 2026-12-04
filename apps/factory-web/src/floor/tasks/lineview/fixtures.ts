@@ -35,6 +35,8 @@ const [FIRST] = waitingItems([], [BLOCK], [], 'line-1')
 const SCRAP_ITEM = waitingItems([SCRAP], [], [], null)[0]!
 const CONFLICT_ITEM = waitingItems([], [], [CONFLICT], null)[0]!
 const CORRECTION_ITEM = waitingItems([], [], [], null, [CORRECTION])[0]!
+// owr-s5-pr2b (C38): an Approve held by the site's STRICT checks (the override kit's 409), as the tablet reads it. Made-up words.
+const ANYWAY_PROBLEM = { kind: 'refused' as const, code: 'MORE_THAN_PASSED', message: 'More than the operation before passed.', fix: null, warnings: [{ code: 'MORE_THAN_PASSED', words: 'More than the operation before passed.' }] }
 const OWN_CORRECTION = { ...CORRECTION_ITEM, row: { ...CORRECTION, own: true } } as typeof CORRECTION_ITEM
 
 const TILES: RefusalTile[] = [{ code: 'REWORK_INSTEAD', labelIt: 'Si può rilavorare', labelEn: 'Can be reworked', needsDetail: false }, { code: 'WRONG_COUNT', labelIt: 'Conteggio sbagliato', labelEn: 'Wrong count', needsDetail: false }, { code: 'WRONG_REASON', labelIt: 'Motivo sbagliato', labelEn: 'Wrong reason', needsDetail: false }, { code: 'OTHER', labelIt: 'Altro', labelEn: 'Other', needsDetail: true }]
@@ -151,6 +153,8 @@ export const designScreen = defineDesignScreen<LineViewModel>({
     { id: 'correction-pin-reject', label: 'Reject a correction: the PIN signs here too', model: model({ kind: 'decide', item: CORRECTION_ITEM, stage: 'pin', record: RECORD, act: { type: 'reject', tile: 'RECORDED_RIGHT', words: null } }) },
     { id: 'correction-refused-self', label: 'Refused: the person took the report (four eyes)', model: model({ kind: 'decide', item: CORRECTION_ITEM, stage: 'look', record: RECORD, problem: { kind: 'refused', code: 'SELF_APPROVAL', message: 'Four eyes.', fix: null } }) },
     { id: 'correction-refused-counts', label: 'Refused: the next operation took more than this leaves', model: model({ kind: 'decide', item: CORRECTION_ITEM, stage: 'look', record: RECORD, problem: { kind: 'refused', code: 'LESS_THAN_TAKEN', message: 'Fewer than taken.', fix: null } }) },
+    // owr-s5-pr2b (BLOCKS.md C38): the site's STRICT checks hold the Approve — the floor's "Do it anyway…" sheet asks the reason first, the PIN follows.
+    { id: 'correction-anyway', label: 'Approve held by the site\'s checks: "Do it anyway…" asks a reason, then the PIN signs', model: model({ kind: 'decide', item: CORRECTION_ITEM, stage: 'look', record: RECORD, problem: ANYWAY_PROBLEM, anyway: ANYWAY_PROBLEM.warnings }), note: 'The warnings in the floor\'s words; one reason tile, then Approve (the window closes, then the PIN pad). More than the bundle\'s garments stays a refusal.' },
     { id: 'correction-decided', label: 'Decided already by the office or another team leader', model: model({ kind: 'decide', item: CORRECTION_ITEM, stage: 'look', problem: { kind: 'refused', code: 'DECIDED_ALREADY', message: '', fix: null } }) },
 
     { id: 'reassign', label: 'Reassign: who may take it; no figure, one held, one with a warning', model: model({ kind: 'reassign', station: 'CUC-06', row: ROW, people: OPERATORS, chosen: null, reason: '' }) },

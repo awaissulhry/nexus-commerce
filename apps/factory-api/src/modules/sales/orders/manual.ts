@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { addToStyleAnyway } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
 import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -20,6 +21,9 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { allocateNumber } from '../../../platform/numbering/allocate'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4a (A21)
+import { passPlanOverrides, planRefusal } from '../../../platform/overrides/overrides' // owr-s4-ov4a (A21; S2's ov3 reuses planRefusal)
+import { LINE_PASSABLE } from '../line-checks/overrides' // owr-s4-ov4a (A21)
 import { chainForQuote } from '../quotes/list-price'
 // B-W2b-325: the line rules (minimum order quantities).
 import { orderLineProblems } from '../line-checks/documents'
@@ -96,6 +100,8 @@ export interface ManualOrderBody {
   readonly priorityLevel?: SalesOrderPriorityLevel | undefined
   readonly urgentReason?: string | null | undefined
   readonly lines: readonly NewLineInput[]
+  /** owr-s4-ov4a (BLOCKS A21; the override kit): "Accept small run" — a BLOCK minimum order quantity passed with a reason. */
+  readonly override?: OverrideInput | undefined
 }
 
 export interface ManualPlan {
@@ -209,7 +215,7 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   // beside the other problems once every line reads).
   // B-W2b-294 (SAL-147; QT1:01, QT1:02): the customer, the delivery country and each line's sizes for the customer and product
   // rules (another customer's private-label style or a cell outside the released scope is refused too).
-  if (drafts.length > 0 && drafts.length === body.lines.length) issues.push(...(await orderLineProblems(db, { companyId: company.id, priceListId: chain.lists[0]?.id ?? null, currency: company.currency, partyId: party.row.id, shipToCountry: snapshots.shipTo?.country ?? null, lines: drafts.map((line) => ({ id: null, seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: line.styleRevisionId, quantity: line.kind === 'MADE_TO_MEASURE' ? 1 : line.sizes.reduce((sum, size) => sum + size.quantity, 0), optionItemIds: [], sizes: line.sizes.filter((size) => size.quantity > 0).map((size) => size.size) })) })))
+  if (drafts.length > 0 && drafts.length === body.lines.length) issues.push(...(await orderLineProblems(db, { companyId: company.id, priceListId: chain.lists[0]?.id ?? null, currency: company.currency, partyId: party.row.id, shipToCountry: snapshots.shipTo?.country ?? null, lines: drafts.map((line) => ({ id: null, seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: line.styleRevisionId, quantity: line.kind === 'MADE_TO_MEASURE' ? 1 : line.sizes.reduce((sum, size) => sum + size.quantity, 0), optionItemIds: [], sizes: line.sizes.filter((size) => size.quantity > 0).map((size) => size.size) })) }, body.override /* owr-s4-ov4a (A21) */)))
   if (issues.length > 0) return issues
   const priced = priceLines(priceBasisOf(taxMode), company.currency, treatment, drafts)
   // The deposit as a quote asks it (sales/quotes priceVersion): gross × % ÷ 100, rounded once.
@@ -317,7 +323,8 @@ export async function previewManualOrder(caller: CommandCaller, body: ManualOrde
 }
 
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
-const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The order cannot be made like this.', issues)
+// owr-s4-ov4a (the override kit): every problem `override/<CODE>` → the kit's 409 (its window asks why); else as before.
+const invalid = (issues: Issue[]): Error => planRefusal(issues, (all) => new ValidationError(all.length === 1 ? all[0]!.message : 'The order cannot be made like this.', all))
 
 /** orders.manage: "Confirm order" — the order typed by the office, made in ONE command (see the module's head). */
 export async function createManualOrder(caller: CommandCaller, body: ManualOrderBody, idempotencyKey?: string): Promise<{ order: OrderView }> {
@@ -337,8 +344,10 @@ export async function makeManualOrderInCommand(tools: CommandTools, body: Manual
   const { tx, now } = tools
   const today = businessDate(now)
   if (!(await hasOrderSeries(tx, body.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.')
+  await addToStyleAnyway(tools, body.companyId, body.lines.map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.filter((row) => row.quantity > 0).map((row) => row.size) })), body.override) // owr-s4-ov4b (A20; S2's yes)
   const plan = await planManualOrder(tx, body, now, picked)
   if (isIssueList(plan)) throw invalid(plan)
+  await passPlanOverrides(tools, body.override, LINE_PASSABLE) // owr-s4-ov4a (A21): the stops the plan let pass, in the audit
   const id = newId()
   const number = await allocateNumber(tools, { companyId: body.companyId, kind: 'SALES_ORDER' }, { type: 'SalesOrder', id, date: today })
   const actorId = actorIdOf(tools)

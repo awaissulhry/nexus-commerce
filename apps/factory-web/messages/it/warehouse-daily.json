@@ -92,6 +92,9 @@
     "hides": "Pelli",
     "ok": "libera da riservare",
     "leftOut": "esclusa",
+    "override": {
+      "LOT_HELD": "Il lotto di questa pelle non è rilasciato: viene riservata ora e prelevata quando la qualità la rilascia."
+    },
     "why": {
       "onHold": "in blocco: {reason}",
       "lotHeld": "il suo lotto non è rilasciato",

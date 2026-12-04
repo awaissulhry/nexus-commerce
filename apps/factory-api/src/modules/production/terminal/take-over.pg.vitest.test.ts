@@ -38,10 +38,13 @@ import { TAKE_OVER_ACTION } from './take-over'
  *   once        the same clientScanId again: 200, the first answer, nothing new
  *   pay read    the operator's minutes end at the pause, their stretch at the take over; the leader's REPORT times every closed
  *               stretch (efficiency timedReportOf: both people); the operator's pieces so far stay theirs
- *   refused     a RUNNING basket; not the team leader; another team's leader; another site (404); a held work order (ON_HOLD);
- *               the paused worker without the notice in force acknowledged; after the take over the operator's Resume and Start
- *               (another device's rule as today) — each with nothing written
+ *   refused     not the team leader; another site (404); a held work order (ON_HOLD); the paused worker without the notice in force
+ *               acknowledged; after the take over the operator's Resume and Start (another device's rule as today) — each with nothing written
  *   restricted  a restricted order's basket: its own team leader (in the need to know) takes it over; anyone else as today
+ *   owr-s5-ov-c3 (BLOCKS.md C20; the Owner 12-04: a business stop is a warning passed with a reason): a RUNNING basket and another team's
+ *               basket are the override kit's warnings (TAKE_OVER_RUNNING, TAKE_OVER_OTHER_TEAM): refused without a reason, nothing
+ *               written; with one, taken over and every audit row carries `overridden`. KEEP (main 12-04): another team's RESTRICTED
+ *               basket stays refused for a leader outside its need to know, with or without a reason.
  */
 
 let h: Harness
@@ -327,18 +330,34 @@ describe('the team leader takes over a basket another worker paused', () => {
 })
 
 describe('what stays refused (each with nothing written)', () => {
-  it('a RUNNING basket: the worker is at it — OPEN_BY_OTHER in a team leader\'s words; the read offers no take over', async () => {
+  // owr-s5-ov-c3 (pin moved; C20): a RUNNING basket is the warning TAKE_OVER_RUNNING — "pause for them + take over" with a reason.
+  it('a RUNNING basket: refused without a reason (override/TAKE_OVER_RUNNING, nothing written); with one, ONE HAND_BACK closes it and the leader starts', async () => {
     const one = await basket()
     expect((await start('worker', one.id)).statusCode).toBe(201)
-    expect((await get('lead', `/production/baskets/${one.id}`)).json()).toMatchObject({ work: { state: 'WORKING', mine: false }, can: { takeOver: false } })
+    // owr-s5-pr2a (pin moved; C20): the basket read offers the take over of RUNNING work too (the floor's window asks the reason).
+    expect((await get('lead', `/production/baskets/${one.id}`)).json()).toMatchObject({ work: { state: 'WORKING', mine: false }, can: { takeOver: true } })
     const refused = await start('lead', one.id)
     expect(refused.statusCode, refused.body).toBe(409)
-    expect(refusalOf(refused.json())).toBe('refusal/OPEN_BY_OTHER')
-    expect(refused.json().error.message).toContain('only paused work')
+    expect(refused.json().error.issues.map((issue: Json) => issue.path)).toEqual(['override/TAKE_OVER_RUNNING'])
+    expect(refused.json().error.message).toContain('Pause it for them and take it over?')
     expect(JSON.stringify(refused.json())).not.toContain(A.operator)
     expect((await rowsAt(one.id)).map((row) => row.kind)).toEqual(['START'])
-    // The operator gives it back (nothing of theirs runs in the next case).
-    expect((await post('worker', '/production/terminal/hand-back', { clientScanId: clientId(), bundleId: one.id, workOrderOperationId: A.cut })).statusCode).toBe(201)
+
+    const OVERRIDE = { reason: 'The operator went home ill.', codes: ['TAKE_OVER_RUNNING'] }
+    const taken = await post('lead', '/production/terminal/start', { clientScanId: clientId(), bundleId: one.id, workOrderOperationId: A.cut, override: OVERRIDE })
+    expect(taken.statusCode, taken.body).toBe(201)
+    expect(taken.json().words).toMatch(/ at Op 10 is yours now: their time is closed and kept\.$/)
+    const rows = await rowsAt(one.id)
+    expect(rows.map((row) => [row.kind, row.workerId])).toEqual([
+      ['START', A.operator],
+      ['HAND_BACK', A.operator],
+      ['START', A.lead],
+    ])
+    expect(rows[1]).toMatchObject({ goodQuantity: 0, reason: TAKE_OVER_REASON, createdById: A.lead, deviceId: A.leadPhone })
+    const [logged] = await auditOf(taken.json().scan.id)
+    expect(logged).toMatchObject({ action: TAKE_OVER_ACTION, reason: TAKE_OVER_REASON })
+    expect(logged!.after).toMatchObject({ overridden: OVERRIDE, takeOver: { pausedWorkerId: A.operator, leadWorkerId: A.lead, closedScanId: rows[1]!.id, pausedAt: null, wasRunning: true } })
+    await leadHandsBack(one.id)
   })
 
   it('not the team leader (the same person without the right): OPEN_BY_OTHER as today', async () => {
@@ -351,16 +370,24 @@ describe('what stays refused (each with nothing written)', () => {
     await untouched(one.id)
   })
 
-  it('the leader of another team: refused (the basket\'s order is with "Line Two" now)', async () => {
+  // owr-s5-ov-c3 (pin moved; C20): any team leader of the site takes over another team's basket — TAKE_OVER_OTHER_TEAM with a reason.
+  it('the leader of another team (the basket\'s order is with "Line Two" now): the warning, nothing written; with a reason, taken over', async () => {
     const one = await pausedByOperator()
     await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId, A.teamB])
     try {
-      expect((await get('lead', `/production/baskets/${one.id}`)).json()).toMatchObject({ work: { state: 'PAUSED', mine: false }, can: { takeOver: false } })
+      // owr-s5-pr2a (pin moved; C20): the read offers Start to the leader of another team (the window asks the reason).
+      expect((await get('lead', `/production/baskets/${one.id}`)).json()).toMatchObject({ work: { state: 'PAUSED', mine: false }, can: { takeOver: true } })
       const refused = await start('lead', one.id)
       expect(refused.statusCode, refused.body).toBe(409)
-      expect(refusalOf(refused.json())).toBe('refusal/OPEN_BY_OTHER')
-      expect(refused.json().error.message).toContain('Only the team leader of its own team takes it over.')
+      expect(refused.json().error.issues.map((issue: Json) => issue.path)).toEqual(['override/TAKE_OVER_OTHER_TEAM'])
       await untouched(one.id)
+      const OVERRIDE = { reason: 'Line Two has no team leader today.', codes: ['TAKE_OVER_OTHER_TEAM'] }
+      const taken = await post('lead', '/production/terminal/start', { clientScanId: clientId(), bundleId: one.id, workOrderOperationId: A.cut, override: OVERRIDE })
+      expect(taken.statusCode, taken.body).toBe(201)
+      expect((await rowsAt(one.id)).map((row) => row.kind)).toEqual(['START', 'PAUSE', 'HAND_BACK', 'START'])
+      const [logged] = await auditOf(taken.json().scan.id)
+      expect(logged!.after).toMatchObject({ overridden: OVERRIDE, takeOver: { wasRunning: false, pauseReasonCode: NO_REASON_PAUSE } })
+      await leadHandsBack(one.id)
     } finally {
       await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId, A.teamA])
     }
@@ -406,6 +433,28 @@ describe('what stays refused (each with nothing written)', () => {
 })
 
 describe('a restricted order (need to know: the team leader and the people given the basket)', () => {
+  it('KEEP (owr-s5-ov-c3, main 12-04): another team\'s RESTRICTED basket — its leader outside the need to know is refused, with or without a reason', async () => {
+    const one = await pausedByOperator()
+    await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [orderId])
+    await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId, A.teamB])
+    try {
+      // owr-s5-pr2a (C20 KEEP): the read offers no Start there either (takeOverAnywayOf with `restrictedToThem`, as the START).
+      expect((await get('lead', `/production/baskets/${one.id}`)).json()).toMatchObject({ can: { takeOver: false } })
+      for (const override of [undefined, { reason: 'Line Two has no team leader today.', codes: ['TAKE_OVER_OTHER_TEAM'] }]) {
+        const refused = await post('lead', '/production/terminal/start', { clientScanId: clientId(), bundleId: one.id, workOrderOperationId: A.cut, ...(override ? { override } : {}) })
+        expect(refused.statusCode, refused.body).toBe(409)
+        expect(refusalOf(refused.json())).toBe('refusal/OPEN_BY_OTHER')
+        expect(refused.json().error.message).toContain('Only the team leader of its own team takes it over.')
+      }
+      await untouched(one.id)
+    } finally {
+      await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId, A.teamA])
+      await replica('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [orderId])
+    }
+    // The operator's paused basket stays theirs: they give it back (nothing of theirs waits in the next case).
+    expect((await post('worker', '/production/terminal/hand-back', { clientScanId: clientId(), bundleId: one.id, workOrderOperationId: A.cut })).statusCode).toBe(201)
+  })
+
   it('its own team leader takes it over; the same person without the right reads it RESTRICTED and is refused as today', async () => {
     const one = await pausedByOperator()
     await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [orderId])
