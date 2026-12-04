@@ -96,9 +96,8 @@ export interface OpenedChat {
 }
 
 /** The ONE chat's walls of an owr-s1-3 route (see the file's head). */
-export async function openChat(reader: ChatReader, key: ChatKey, mode: 'read' | 'write' = 'read'): Promise<OpenedChat> {
-  const opened = reader.door === 'office' ? await openOfficeChat(reader, key) : await openPortalChat(reader, key)
-  return opened
+export async function openChat(reader: ChatReader, key: ChatKey): Promise<OpenedChat> {
+  return reader.door === 'office' ? openOfficeChat(reader, key) : openPortalChat(reader, key)
 }
 
 const GROUP_ROW = { createdById: true, deletedAt: true, version: true } as const
