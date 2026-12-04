@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { ApiError } from '../../../../lib/api/errors'
 import type { PickerReason } from '../../../_shared/reasons/api'
-import { reservationSchema, type HoldRow } from './api' // B-W2b-GB29: + reservationSchema
+import { reservationSchema, reserve, type HoldRow } from './api' // B-W2b-GB29: + reservationSchema; owr-ov-ffloor: + reserve
+import type { ApiClient } from '../../../../lib/api/client'
 import {
   asOfHeldKey,
   asOfInstant,
@@ -178,5 +179,24 @@ describe('the every-day words', () => {
       const tree = read(locale)
       for (const key of keys) expect(has(tree, key), `${locale}: ${key}`).toBe(true)
     }
+  })
+})
+
+describe('owr-ov-ffloor (BLOCKS F31): held stock earmarked with a reason', () => {
+  it('sends the reason with the same hides only after "Do it anyway…" (none before)', async () => {
+    const bodies: unknown[] = []
+    const api = { post: async (_url: string, options: { body: unknown }) => (bodies.push(options.body), { reservations: [] }) } as unknown as ApiClient
+    await reserve(api, { siteId: 's', workOrderId: 'w', lines: [{ hideId: 'h' }] }, 'k1')
+    await reserve(api, { siteId: 's', workOrderId: 'w', lines: [{ hideId: 'h' }], override: { reason: 'Earmarked for the urgent order', codes: ['LOT_HELD'] } }, 'k2')
+    expect(bodies[0]).not.toHaveProperty('override')
+    expect(bodies[1]).toMatchObject({ lines: [{ hideId: 'h' }], override: { reason: 'Earmarked for the urgent order', codes: ['LOT_HELD'] } })
+  })
+
+  it('the dialog opens the ONE "Do it anyway…" window on the API\'s warnings, with the Reserve\'s own words', () => {
+    const source = readFileSync(new URL('./ReserveDialog.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('<DoItAnywayWindow')
+    expect(source).toContain("t('reserve.override.LOT_HELD')")
+    const hook = readFileSync(new URL('./useReserve.ts', import.meta.url), 'utf8')
+    expect(hook).toContain('overrideWarningsOf(error)')
   })
 })

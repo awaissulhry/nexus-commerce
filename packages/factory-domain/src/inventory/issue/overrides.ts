@@ -6,8 +6,9 @@ import type { LotQualityStatus } from '../stock/overview'
  * owr-ov-f — the stops of picking and issuing a person may pass with a reason (design/finish-audit-2026-12-03 BLOCKS F22, F23,
  * F26, F27, F33; the Owner 2026-12-04: "in manufacturing, everything should be able to be overridden"), pure. The override kit
  * (core/overrides.ts): each one a warning passed with "Do it anyway…" and a reason, kept on the act's audit rows; the database's
- * business triggers read the same codes (factory-db 202612032000_owr_ov_f_overrides_guards). Only the office passes them, and
- * only with the right each names; the floor keeps today's refusals until the floor form of the window.
+ * business triggers read the same codes (factory-db 202612032000_owr_ov_f_overrides_guards). The office passes them with the
+ * right each names; owr-ov-ffloor: the floor too, on its sheet (FloorDoItAnyway), the person doing the act holding that right
+ * (the team leader; the floor inspector F22 — the lead's narrow pass rights, inventory/overrides FLOW_F_FLOOR_PERMISSIONS).
  *
  *   LOT_QUARANTINE / LOT_BLOCKED  F22 quality.lots.override: a lot in plain quarantine or blocked, used under concession. Never a
  *                                 REJECTED lot, one whose chromium VI result is not a PASS (REACH Annex XVII entry 47), or a
@@ -32,6 +33,22 @@ export const NOT_IN_WORK_ORDER = 'NOT_IN_WORK_ORDER'
 export const OTHER_COLOUR = 'OTHER_COLOUR'
 export const NOT_ON_THE_LINE = 'NOT_ON_THE_LINE'
 export const LOCATION_BLOCKED = 'LOCATION_BLOCKED'
+/**
+ * owr-ov-ffloor (BLOCKS F28): an over-issue — more than the work order still needs — on the floor, inventory.issue.over (the
+ * team leader); the office keeps its own over-issue reason (overIssueReason).
+ */
+export const OVER_ISSUE = 'OVER_ISSUE'
+/**
+ * owr-ov-ffloor (BLOCKS F29): a hide of another shade lot than the order holds (SHADE_LOT), or of the out-of-shade group
+ * (OUT_OF_SHADE), issued on the floor with inventory.shade.override (the team leader); the office keeps shadeOverrideReason.
+ */
+export const SHADE_LOT = 'SHADE_LOT'
+export const OUT_OF_SHADE = 'OUT_OF_SHADE'
+/**
+ * owr-ov-ffloor (BLOCKS F30): stock another work order or order line holds, taken on the floor with inventory.reserve.override
+ * (the team leader): that reservation is lowered, or released, in the same command (reservations/yield.ts), with the reason.
+ */
+export const RESERVED_FOR_OTHER = 'RESERVED_FOR_OTHER'
 
 /** What the law reads of a lot. */
 export interface LotLawFacts {

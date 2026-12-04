@@ -3,7 +3,7 @@ import type { WorkOrderStatus } from '../../production/work-orders/machine'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText } from '../ledger/moves'
 import type { CheckResult } from '../../core/overrides'
-import { LATE_ISSUE, lawWords, lotConcessionCode, lotLawOf, QUALITY_HOLD, type LotLaw } from './overrides'
+import { LATE_ISSUE, lawWords, lotConcessionCode, lotLawOf, OVER_ISSUE, QUALITY_HOLD, type LotLaw } from './overrides'
 
 /**
  * Picking and issuing to a work order (B-W1-39; SCM-215, SCM-194, SCM-216; PLAN §4.7 stage 11a-issue; A2 SCR-093), pure:
@@ -99,6 +99,8 @@ export interface IssuePassable {
   readonly lotConcession?: boolean
   /** F27 inventory.substitution.override: material the work order does not plan, or another colour of it. */
   readonly offPlan?: boolean
+  /** owr-ov-ffloor (F28) inventory.issue.over, on the floor: more than the work order still needs, with a reason. */
+  readonly overIssue?: boolean
 }
 
 export interface IssueFacts {
@@ -198,7 +200,9 @@ export function issueDecision(facts: IssueFacts): IssueDecision {
     const needs = toIssue.lte(0)
       ? `has all it needs of ${label} (planned ${text(line.planned)} ${baseUom}, issued ${text(line.issued)})`
       : `still needs ${text(toIssue)} ${baseUom} of ${label}; the issue is ${text(quantity)}`
-    return refuse('OVER_ISSUE', `Work order ${workOrder.number} ${needs}. More is an over-issue: the office issues it with a reason.`)
+    // owr-ov-ffloor (F28): the floor's team leader issues more with a reason (the override's reason is the over-issue's).
+    if (!passable.overIssue) return refuse('OVER_ISSUE', `Work order ${workOrder.number} ${needs}. More is an over-issue: the office issues it with a reason.`)
+    warnings.push({ code: OVER_ISSUE, words: `Work order ${workOrder.number} ${needs}. More is an over-issue, issued with a reason.`, overridable: true })
   }
   return { ok: true, baseQuantity: text(quantity), overIssue: over || offPlan, toIssue: text(toIssue), warnings }
 }

@@ -56,7 +56,8 @@ export const INVENTORY_PERMISSIONS = [
 
 /**
  * What a floor role may hold of them (FLOOR_SHARED_PERMISSIONS): its site's locations, transfers there, picking and
- * issuing to its site's work orders, and receiving goods there (B-W1-33); never an over-issue, never a reversal: the
- * office's.
+ * issuing to its site's work orders, and receiving goods there (B-W1-33); never a reversal: the office's. An over-issue is
+ * the office's too, but for the floor team leader on the floor's "Do it anyway…" sheet (owr-ov-ffloor, BLOCKS F28:
+ * inventory/overrides FLOW_F_FLOOR_PERMISSIONS).
  */
 export const INVENTORY_FLOOR_PERMISSIONS = [INVENTORY_LOCATIONS_VIEW, INVENTORY_TRANSFER, INVENTORY_ISSUE, INVENTORY_RECEIVE] as const

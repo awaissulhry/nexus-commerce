@@ -1,7 +1,8 @@
 import type { HideState } from '../../inventory/issue/rules'
 import { quantityText } from '../../inventory/ledger/moves'
 import { NOT_COUNTED_WORDS, usabilityOf, type LotQuality, type UnusableReason } from '../../planning/usable'
-import { lawWords, type LotLaw } from '../../inventory/issue/overrides'
+import type { CheckResult } from '../../core/overrides'
+import { lawWords, lotConcessionCode, type LotLaw } from '../../inventory/issue/overrides'
 import { NO_DPIA_NOTE, NO_WORKER_NOTICE_NOTE, type FloorReadiness } from '../../privacy/readiness'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import type { WorkOrderStatus } from '../work-orders/machine'
@@ -264,6 +265,22 @@ export type CutDecision =
 export function lotWords(lotCode: string, reason: UnusableReason, law: LotLaw = reason === 'CR_VI_PENDING' || reason === 'CR_VI_FAILED' ? 'CR_VI' : null): string {
   return `Lot ${lotCode}: ${NOT_COUNTED_WORDS[reason]}. Do not cut this hide; only released leather is cut${lawWords(law)}.`
 }
+
+/**
+ * owr-ov-ffloor (design/finish-audit-2026-12-03 BLOCKS F22, the floor's "Do it anyway…"): a hide of a lot in plain quarantine
+ * or blocked is cut under concession by a person at the table who holds quality.lots.override, with a reason — the warning
+ * (LOT_QUARANTINE / LOT_BLOCKED, the database's codes: factory_cut_log_check), or null when the lot never may: released, a
+ * chromium VI result that is not a PASS (REACH Annex XVII entry 47), REJECTED, or a PPE part (Reg. (EU) 2016/425).
+ */
+export function cutConcessionCheck(lot: LotQuality & { readonly code: string }, ppe: boolean): CheckResult | null {
+  const code = lotConcessionCode(lot, ppe)
+  const usability = usabilityOf(lot)
+  if (code === null || usability.usable) return null
+  return { code, words: `Lot ${lot.code} is not released (${NOT_COUNTED_WORDS[usability.reason]}): its hide is cut under concession, with a reason.`, overridable: true }
+}
+
+/** The lot as the cut reads it once its concession is passed (only for a lot cutConcessionCheck lets through): usable. */
+export const concededLot = <Lot extends LotQuality>(lot: Lot): Lot => ({ ...lot, qualityStatus: 'RELEASED' })
 
 /**
  * Whether the site's floor may log cuts (platform/privacy floorReadinessFor's answer; null: the site is not in scope):

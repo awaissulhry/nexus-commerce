@@ -9,8 +9,10 @@ import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_ISSUE, INVENTORY_ISSUE_OVER, INVENTORY_REVERSE } from '@nexus/factory-domain/inventory/permissions'
 // owr-ov-f: the override kit on the office issue (BLOCKS F22, F23, F26, F27, F33).
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { heldByQuality, LOT_BLOCKED, LOT_QUARANTINE, QUALITY_HOLD } from '@nexus/factory-domain/inventory/issue/overrides'
-import { INVENTORY_ISSUE_OVERRIDE, INVENTORY_SUBSTITUTION_OVERRIDE, QUALITY_LOTS_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
+import { heldByQuality, LOT_BLOCKED, LOT_QUARANTINE, QUALITY_HOLD, RESERVED_FOR_OTHER } from '@nexus/factory-domain/inventory/issue/overrides'
+import { INVENTORY_ISSUE_OVERRIDE, INVENTORY_RESERVE_OVERRIDE, INVENTORY_SUBSTITUTION_OVERRIDE, QUALITY_LOTS_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
+// owr-ov-ffloor (BLOCKS F29): the shade rule passed on the floor's sheet.
+import { INVENTORY_SHADE_OVERRIDE } from '@nexus/factory-domain/inventory/reservations/permissions'
 import { QUALITY_HOLDS_RELEASE } from '@nexus/factory-domain/quality/holds/permissions'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -256,8 +258,12 @@ export async function issueInCommand(
   if (reason && !mayOverIssue(context, workOrder)) throw new ForbiddenError("An over-issue is the office's, with the right to issue more than a work order needs.")
   const stock = await resolveStock(tx, workOrder, body, path)
   const { item, itemColourId, lot, hide } = stock
-  // owr-ov-f: what this person may pass with a reason (the office's issue route, each with its right), as warnings.
-  const offers = options.overrides === true && context.audience === 'office'
+  // owr-ov-f: what this person may pass with a reason (the issue route, each with its right), as warnings. owr-ov-ffloor: the
+  // floor too, on its sheet (FloorDoItAnyway) — the person doing the act holding the right (the team leader's narrow pass rights).
+  const offers = options.overrides === true && (context.audience === 'office' || context.audience === 'floor')
+  // owr-ov-ffloor (BLOCKS F28, F29, F30): on the floor only — the office keeps its own over-issue and shade reasons, and its
+  // release of a reservation (Warehouse › Reservations).
+  const onFloor = context.audience === 'floor'
   const scope = { companyId: workOrder.companyId, siteId: workOrder.siteId }
   const mayPass = (permission: Permission): boolean => offers && can(actorOf(context), permission, scope)
   const checks: CheckResult[] = []
@@ -297,7 +303,13 @@ export async function issueInCommand(
     requested: requested?.baseQuantity ?? null,
     overIssueReason: reason,
     ppe: item.isPpeComponent,
-    passable: { lateIssue: mayPass(INVENTORY_ISSUE_OVERRIDE), qualityHold: mayPass(QUALITY_HOLDS_RELEASE), lotConcession: mayPass(QUALITY_LOTS_OVERRIDE), offPlan: mayPass(INVENTORY_SUBSTITUTION_OVERRIDE) },
+    passable: {
+      lateIssue: mayPass(INVENTORY_ISSUE_OVERRIDE),
+      qualityHold: mayPass(QUALITY_HOLDS_RELEASE),
+      lotConcession: mayPass(QUALITY_LOTS_OVERRIDE),
+      offPlan: mayPass(INVENTORY_SUBSTITUTION_OVERRIDE),
+      overIssue: onFloor && mayPass(INVENTORY_ISSUE_OVER),
+    },
   })
   if (!decision.ok) {
     if (decision.refusal.code === 'NOTHING_ON_HAND' && hide) throw await alreadyIssued(tx, hide)
@@ -316,7 +328,11 @@ export async function issueInCommand(
       const refusal = shadeRefusal(rule, `work order ${workOrder.number}`, held, fact)
       if (refusal) {
         shadeOverride = shadeOverrideOf(tools.context, { companyId: workOrder.companyId, siteId: workOrder.siteId }, body.shadeOverrideReason, `${path}/shadeOverrideReason`)
-        if (!shadeOverride) refused(refusal)
+        // owr-ov-ffloor (BLOCKS F29): on the floor, a warning the team leader passes with a reason (inventory.shade.override).
+        if (!shadeOverride && onFloor && mayPass(INVENTORY_SHADE_OVERRIDE)) {
+          checks.push({ code: refusal.code, words: refusal.message, overridable: true })
+          shadeOverride = body.override?.reason.trim() || null
+        } else if (!shadeOverride) refused(refusal)
       }
     }
   }
@@ -343,11 +359,13 @@ export async function issueInCommand(
     { workOrder, itemId: item.id, itemColourId, label, baseUom: item.baseUom, lot: lot ? { id: lot.id, code: lot.code } : null, hide: hide ? { id: hide.id, code: hide.code } : null },
     decision.baseQuantity,
     // owr-ov-f (F22, F23): passed under concession or a quality hold, it takes its own lot's held stock (passChecks follows in postMoves).
-    { takesHeld: checks.some((check) => check.code === LOT_QUARANTINE || check.code === LOT_BLOCKED || check.code === QUALITY_HOLD) },
+    // owr-ov-ffloor (F30): on the floor, stock another demand holds is taken with a reason (inventory.reserve.override).
+    { takesHeld: checks.some((check) => check.code === LOT_QUARANTINE || check.code === LOT_BLOCKED || check.code === QUALITY_HOLD), yields: onFloor && mayPass(INVENTORY_RESERVE_OVERRIDE) },
   ).catch((error: unknown) => {
     if (error instanceof ReservedForOtherError) refused({ code: 'RESERVED_FOR_OTHER', message: error.words })
     throw error
   })
+  if (reserved.taken) checks.push({ code: RESERVED_FOR_OTHER, words: reserved.taken.words, overridable: true })
   const occurredAt = body.occurredAt ? parseInstant(body.occurredAt)! : undefined
   const asEntered = requested && takes.length === 1 && requested.uom !== item.baseUom
   const drafts: MoveDraft[] = takes.map((take) => ({
@@ -380,6 +398,8 @@ export async function issueInCommand(
   }
 
   const baseQuantity = sumOf(moves)
+  // owr-ov-ffloor (F30): passed (postMoves ran passChecks), the other demands' reservations give up what this issue took.
+  if (reserved.taken) await reserved.taken.apply(body.override!.reason.trim(), moves.map((move) => move.id))
   await reserved.consume(moves.map((move) => move.id), baseQuantity)
   // B-W2b-100: the hide's tagged pieces in stock go with it.
   if (hide) await remnantsOnIssue(tools, hide.id, workOrder.id)
