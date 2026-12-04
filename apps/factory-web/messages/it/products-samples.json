@@ -677,7 +677,8 @@
     },
     "decideForNotAsked": "Decidi per {customer} è disponibile dopo che gli hai chiesto di approvarlo (Chiedi al cliente).",
     "nextRoundAnyway": "Crea comunque il giro successivo…",
-    "sentDecided": "Inviato e deciso…"
+    "sentDecided": "Inviato e deciso…",
+    "changeDecision": "Cambia decisione…"
   },
   "ship": {
     "cellFailed": "Non salvato: vedi il messaggio sopra.",
@@ -741,6 +742,10 @@
   },
   "anyway": {
     "nextGo": "Crea il giro successivo",
-    "swatchGo": "Registra inviato e deciso"
+    "swatchGo": "Registra inviato e deciso",
+    "changeGo": "Cambia la decisione",
+    "changeRoundWarn": "La decisione torna indietro: il giro torna in revisione, poi registri la nuova decisione. Un gate che aveva superato torna in attesa, salvo che il lavoro sull'ordine sia iniziato.",
+    "changeSwatchWarn": "La decisione torna indietro: il campione di materiale torna da decidere, poi registri la nuova decisione.",
+    "changed": "La decisione è tornata indietro: registra la nuova."
   }
 }

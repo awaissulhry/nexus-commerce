@@ -85,7 +85,7 @@ function sentTime(value: string): Date {
   return when
 }
 
-const swatchOne = async (caller: CommandCaller, swatchId: string): Promise<SwatchView> => {
+export const swatchOne = async (caller: CommandCaller, swatchId: string): Promise<SwatchView> => {
   const context = officeOf(caller)
   const [view] = await caller.withClient(async (db) => swatchViewsOf(db, context, [(await readSwatchRow(db, swatchId))!]))
   return view!

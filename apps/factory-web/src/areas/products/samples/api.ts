@@ -148,6 +148,15 @@ export function createSwatch(api: ApiClient, body: { styleId: string; roundId: s
   return api.post(`${base}/swatches`, { body, schema: oneSwatch, ...key(idempotencyKey) }).then((answer) => answer.swatch)
 }
 
+/** owr-s4-ov7b (BLOCKS A53): "Change decision…" — an office decision goes back for a new one, with a reason. */
+export function changeRoundDecision(api: ApiClient, roundId: string, body: { version: number; reason: string }, idempotencyKey?: string): Promise<ApprovalView> {
+  return api.post(`${roundPath(roundId)}/change-decision`, { body, schema: approvalView, ...key(idempotencyKey) })
+}
+
+export function changeSwatchDecision(api: ApiClient, swatch: Pick<SwatchView, 'id' | 'version'>, reason: string, idempotencyKey?: string): Promise<SwatchView> {
+  return api.post(`${base}/swatches/${enc(swatch.id)}/change-decision`, { body: { version: swatch.version, reason }, schema: oneSwatch, ...key(idempotencyKey) }).then((answer) => answer.swatch)
+}
+
 export function decideSwatch(api: ApiClient, swatch: Pick<SwatchView, 'id' | 'version'>, body: { decision: SampleDecision; comments?: string; override?: OverrideInput }, idempotencyKey?: string): Promise<SwatchView> {
   return api.post(`${base}/swatches/${enc(swatch.id)}/decision`, { body: { version: swatch.version, ...body }, schema: oneSwatch, ...key(idempotencyKey) }).then((answer) => answer.swatch)
 }
