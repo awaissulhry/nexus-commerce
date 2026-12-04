@@ -98,7 +98,7 @@ async function releaseDraftRevisionInCommand(tools: CommandTools, target: { read
   const asIs = can(actorOf(tools.context), PRODUCT_RELEASE_OVERRIDE, { companyId: target.companyId })
   const row = await tools.tx.styleRevision.findUniqueOrThrow({ where: { id: target.revisionId }, select: { version: true } })
   try {
-    await releaseRevisionInCommand(tools, target.styleId, target.revisionId, { version: row.version, ...(asIs ? { override } : {}) })
+    await releaseRevisionInCommand(tools, target.styleId, target.revisionId, { version: row.version, ...(asIs ? { override: { reason: override.reason, codes: [...override.codes] } } : {}) })
   } catch (error) {
     if (!(error instanceof OverrideNeededError)) throw error
     const theirs = (error.issues ?? []).map((issue) => ({ code: issue.path.replace(/^(override|check)\//, ''), words: issue.message, overridable: asIs && issue.path.startsWith('override/') }))
