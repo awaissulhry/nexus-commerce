@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -553,7 +554,7 @@ export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilter
  * active SALES_ORDER series then): 201 with the new order, 200 with the one that exists. The version's row is locked
  * first, as the acceptance's own step does, so the two never make two orders.
  */
-export async function makeOrder(caller: CommandCaller, body: { readonly quoteVersionId: string; readonly customerRef?: string | null | undefined }, idempotencyKey?: string): Promise<{ created: boolean; order: OrderView }> {
+export async function makeOrder(caller: CommandCaller, body: { readonly quoteVersionId: string; readonly customerRef?: string | null | undefined; readonly override?: OverrideInput | undefined }, idempotencyKey?: string): Promise<{ created: boolean; order: OrderView }> {
   const context = officeContextOf(caller)
   const scope = isUuid(body.quoteVersionId)
     ? await caller.withClient(async (client) => {
@@ -565,7 +566,7 @@ export async function makeOrder(caller: CommandCaller, body: { readonly quoteVer
   const { result } = await command(caller, { name: 'orders.make', idempotencyKey, input: body }, async (tools) => {
     const locked = await tools.tx.$queryRaw<{ id: string }[]>`SELECT id FROM "QuoteVersion" WHERE id = ${body.quoteVersionId}::uuid FOR UPDATE`
     if (locked.length === 0) throw new NotFoundError('Quote version not found.')
-    const made = await makeOrderInCommand(tools, body.quoteVersionId, body.customerRef)
+    const made = await makeOrderInCommand(tools, body.quoteVersionId, body.customerRef, { override: body.override })
     // B-W2b-290: the customer on hold for the company (409), or its PO number missing where its terms require one (400).
     if (!made.order && made.waits !== null && made.waits !== 'NO_SALES_ORDER_SERIES') {
       const words = await orderWaitWords(tools.tx, { partyId: scope!.partyId, companyId: scope!.companyId }, made.waits, body.customerRef)
