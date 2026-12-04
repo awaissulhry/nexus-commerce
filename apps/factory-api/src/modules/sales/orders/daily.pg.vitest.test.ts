@@ -900,3 +900,46 @@ describe('duplicate a quote (SAL-155)', () => {
     await refused('viewer', 'POST', `/sales/quotes/${source.id}/duplicate`, {}, 403)
   })
 })
+
+// ── owr-ov-a5 (BLOCKS A40, A44; the override kit) ──
+describe('owr-ov-a5: a line changed in place before print; an order cancelled with its draft work orders', () => {
+  it('owr-ov-a5 (BLOCKS A40): before print a line changes colour in place with a reason; once a work order makes it, a stop', async () => {
+    const order = (await ok('sales', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-OV5-A40', lines: [MANUAL.lines[0]] }, 201)).order
+    const record = await recordOf(order.id)
+    const line = record.lines[0]
+    const change = { reason: 'Made-up: the customer wants red.', lines: [{ id: line.id, colourwayId: JKT01_RED, sizes: grid([['54', 1]]) }] }
+    // The kit's warning, nothing written; a wrong code is no pass.
+    const warned = await refused('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: record.version, ...change }, 409)
+    expect(warned.issues).toEqual([{ path: 'override/LINE_OTHER_COLOURWAY', message: expect.stringMatching(/changes colour in place/) }])
+    expect((await refused('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: record.version, ...change, override: { reason: 'Made-up: red.', codes: ['FROZEN'] } }, 409)).issues.map((issue: Json) => issue.path)).toEqual(['override/LINE_OTHER_COLOURWAY'])
+    const reason = 'Made-up: the customer wants red; nothing is printed yet.'
+    await ok('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: record.version, ...change, override: { reason, codes: ['LINE_OTHER_COLOURWAY'] } }, 201)
+    expect((await admin(`SELECT "styleId", "colourwayId", quantity FROM "SalesOrderLine" WHERE id = $1`, [line.id]))[0]).toEqual({ styleId: JKT01, colourwayId: JKT01_RED, quantity: 1 })
+    // A work order makes it now: another colour in place is a stop (remove it and add a new line), with or without a reason.
+    await ok('owner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: line.id }] }, 201)
+    const after = await recordOf(order.id)
+    const stop = await call('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: after.version, reason: 'Made-up: black again.', lines: [{ id: line.id, colourwayId: JKT01_BLK, sizes: grid([['50', 1]]) }], override: { reason, codes: ['LINE_OTHER_COLOURWAY'] } })
+    expect(stop.status).not.toBe(201)
+    expect(JSON.stringify(stop.body)).toMatch(/Work orders already make line/)
+  })
+
+  it('owr-ov-a5 (BLOCKS A44): its draft work orders cancelled with it in one step, with a reason; anything else that stops it stays a refusal', async () => {
+    const order = (await ok('sales', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-OV5-A44', lines: [MANUAL.lines[0]] }, 201)).order
+    const lineId = (await recordOf(order.id)).lines[0].id as string
+    const made = await ok('owner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: lineId }] }, 201)
+    const workOrderId = (made.workOrder ?? made).id as string
+    expect((await admin(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1`, [workOrderId]))[0]).toEqual({ status: 'DRAFT' })
+    const version = (await recordOf(order.id)).version
+    // The draft is the one thing that stops it: the kit's warning (409 override/…), nothing written.
+    const warned = await refused('sales', 'POST', `${orderUrl(order.id)}/cancel`, { version, reason: 'Made-up: the customer withdrew.' }, 409)
+    expect(warned.issues).toEqual([{ path: 'override/CANCEL_DRAFT_WORK_ORDERS', message: expect.stringMatching(/draft work orders are cancelled first .*They are cancelled with the order\./) }])
+    expect((await recordOf(order.id)).status).toBe('CONFIRMED')
+    const reason = 'Made-up: the customer withdrew before print.'
+    await ok('sales', 'POST', `${orderUrl(order.id)}/cancel`, { version, reason, override: { reason, codes: ['CANCEL_DRAFT_WORK_ORDERS'] } })
+    expect((await recordOf(order.id)).status).toBe('CANCELLED')
+    const [wo] = await admin(`SELECT status::text AS status, "cancelReason" FROM "WorkOrder" WHERE id = $1`, [workOrderId])
+    expect(wo).toEqual({ status: 'CANCELLED', cancelReason: expect.stringContaining(reason) })
+    const [audit] = await admin(`SELECT after, reason FROM "AuditLog" WHERE action = 'orders.cancel' AND "recordType" = 'SalesOrder' AND "recordId" = $1`, [order.id])
+    expect(audit!.after).toMatchObject({ overridden: { codes: ['CANCEL_DRAFT_WORK_ORDERS'], reason } })
+  })
+})
