@@ -20,6 +20,7 @@ import type { LinePick } from '@nexus/factory-domain/sales/configurator/rules'
 // owr-s4-1 (step 1.3): the ONE price function's answer prices a new line before the list.
 import type { UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { agreedOnBasis } from '../../pricing/on-basis'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4c (A19)
 
 /**
  * The money of an order's lines when the office types them (B-W2a-30): a manual order (manual.ts) and an amendment
@@ -60,7 +61,17 @@ export interface LineDraft {
   readonly agreedUnitPrice?: string | null
   /** The line's leather (its pick of a MATERIAL option group): the agreed price's key; an agreed price holds that option's own effect. */
   readonly materialValueId?: string | null
+  /** owr-s4-ov4c (BLOCKS A19): saved with its price to follow (unit price 0; a price holder sets it later; the invoice waits). */
+  readonly priceToFollow?: boolean
 }
+
+/**
+ * owr-s4-ov4c (BLOCKS A19 "Price to follow"; the override kit): a new line no price list prices, saved without a typed price — the
+ * person may not type one (no money.price) or does not know it yet. Passed with a reason, the line is written at 0 and marked; a
+ * price holder sets its price later (PUT /pricing/prices/lines/:lineId or an amendment with a typed price), which clears the mark.
+ */
+export const PRICE_TO_FOLLOW = 'PRICE_TO_FOLLOW'
+const priceToFollowNamed = (override: OverrideInput | null | undefined): boolean => Boolean(override?.codes.includes(PRICE_TO_FOLLOW) && override.reason.trim().length >= 3)
 
 export interface PricedDraft extends LineDraft {
   readonly quantity: number
@@ -166,7 +177,7 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
  */
 export async function newLineDraft(
   db: Reader,
-  ctx: { readonly companyId: string; readonly taxMode: PartyTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly cache: SheetCache; readonly now: Date },
+  ctx: { readonly companyId: string; readonly taxMode: PartyTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly cache: SheetCache; readonly now: Date; readonly override?: OverrideInput | null | undefined /* owr-s4-ov4c (A19) */ },
   input: NewLineInput,
   seq: number,
   at: string,
@@ -191,8 +202,19 @@ export async function newLineDraft(
   const typed = input.unitPrice !== undefined && input.unitPrice !== null
   const discounted = input.discountPct !== undefined && input.discountPct !== null
   const issues: Issue[] = isIssueList(sizes) ? [...sizes] : []
-  if (!typed && base === null) issues.push({ path: `${at}/unitPrice`, message: 'No price list prices this style in this colourway for the customer: type its unit price.' })
-  const price = base === null && !typed ? null : resolvePrice(typed ? { unitPrice: input.unitPrice, listUnitPrice: base } : discounted ? { listUnitPrice: base!, discountPct: input.discountPct } : { unitPrice: base!, listUnitPrice: base! }, null, at)
+  // owr-s4-ov4c (A19): no price and none typed → the kit's stop "price to follow" (its window asks why); passed → 0, marked.
+  // Only a caller that names `override` in ctx offers it (the office's NEW lines: manual.ts, amend.ts); a line changed in place
+  // (owr-ov-a5 A40) is never marked (the database marks only a new line), so it keeps the plain refusal.
+  const offersToFollow = 'override' in ctx
+  const toFollow = offersToFollow && !typed && base === null && priceToFollowNamed(ctx.override)
+  if (!typed && base === null && !toFollow) {
+    issues.push(
+      offersToFollow
+        ? { path: `override/${PRICE_TO_FOLLOW}`, message: `No price list prices ${target.style.code} in ${target.colourway.name} for this customer: type its unit price, or save the line with its price to follow (a price holder sets it later; it is not invoiced before).` }
+        : { path: `${at}/unitPrice`, message: 'No price list prices this style in this colourway for the customer: type its unit price.' },
+    )
+  }
+  const price = toFollow ? { unitPrice: '0', listUnitPrice: null } : base === null && !typed ? null : resolvePrice(typed ? { unitPrice: input.unitPrice, listUnitPrice: base } : discounted ? { listUnitPrice: base!, discountPct: input.discountPct } : { unitPrice: base!, listUnitPrice: base! }, null, at)
   if (price !== null && isIssueList(price)) issues.push(...price)
   if (issues.length > 0) return issues
   const grid = sizes as SizeRow[]
@@ -213,14 +235,15 @@ export async function newLineDraft(
     description: blankToNull(input.description) ?? defaultLineDescription(target.style, target.colourway),
     note: blankToNull(input.note),
     unitPrice: priceText(resolved.unitPrice),
-    sizes: grid,
+    sizes: toFollow ? grid.map((row) => ({ ...row, unitPrice: null })) : grid, // owr-s4-ov4c: no size price while to follow
     unitCost: cost.cost.unitCost,
     costAmount: cost.cost.amount,
     changed: true,
     // owr-s4-1
-    priceSource: typed || discounted ? 'HAND' : agreedPrice !== null ? 'AGREED' : null,
+    priceSource: toFollow ? null : typed || discounted ? 'HAND' : agreedPrice !== null ? 'AGREED' : null, // owr-s4-ov4c: none while to follow
     agreedUnitPrice: agreedPrice === null ? null : priceText(agreedPrice),
     materialValueId: agreed?.materialValueId ?? null,
+    ...(toFollow ? { priceToFollow: true } : {}), // owr-s4-ov4c (A19)
   }
 }
 

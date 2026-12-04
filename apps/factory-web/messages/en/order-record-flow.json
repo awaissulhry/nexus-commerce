@@ -316,6 +316,7 @@
       "notDecidedFlag": "Material: not decided",
       "agreed": "agreed",
       "byHand": "by hand",
+      "priceToFollow": "price to follow",
       "line": "Line",
       "notes": "Notes",
       "notesShow": "Notes of {line}",

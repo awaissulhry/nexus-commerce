@@ -15,10 +15,12 @@ import type { LineFinding } from './index'
  *                                    (GATE-MTM) — at the quote's send, for product.mtm.switch.
  *   MTM_OUTSIDE_RANGE                owr-s4-ov6a A33: outside the certified range of the basic model — at the send, for
  *                                    compliance.gates.override (the reason and who passed it: the audit's `overridden`, the risk recorded).
+ *   PRICE_TO_FOLLOW                  owr-s4-ov4c A19: an office order line no price list prices, saved with its price to follow (0,
+ *                                    marked; orders/pricing.ts newLineDraft) — who may make or amend the order passes it.
  * Every other BLOCKS finding stays as today: another customer's private-label style (a wall) never passes. OUTSIDE_RELEASED_SCOPE is
  * a WARNING now (A23: the work order waits for the release instead).
  */
-export const LINE_PASSABLE: ReadonlySet<string> = new Set(['BELOW_MINIMUM', 'OPTIONS_REFUSED', 'OPTIONS_MISSING', 'MTM_NOT_STARTED', 'MTM_OUTSIDE_RANGE'])
+export const LINE_PASSABLE: ReadonlySet<string> = new Set(['BELOW_MINIMUM', 'OPTIONS_REFUSED', 'OPTIONS_MISSING', 'MTM_NOT_STARTED', 'MTM_OUTSIDE_RANGE', 'PRICE_TO_FOLLOW' /* owr-s4-ov4c */])
 
 /** The option check's codes (factory-domain product/options CHECK_CODES) a special request may pass: the style's own rules. */
 export const OPTION_RULES_PASSABLE: ReadonlySet<string> = new Set(['REQUIRES', 'EXCLUDES', 'TOO_FEW', 'TOO_MANY'])
