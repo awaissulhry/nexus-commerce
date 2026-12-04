@@ -285,6 +285,8 @@ describe('time with no bundle on the floor (MES-156, MES-158)', () => {
       for (const row of audit) expect(row.after.overridden).toEqual(OVERRIDE)
     }
     await ok('sew', 'POST', '/production/offstandard/floor/end', { clientEventId: evt('busy-end') })
+    // This test's block is decided here, so the office's "normal blocks" test below counts only its own.
+    await ok('manager', 'POST', `/production/offstandard/blocks/${started.block.id}/reject`, { version: (await block(started.block.id)).version, reason: 'A test block, decided here.' })
     await insertScan('HAND_BACK')
   })
 
