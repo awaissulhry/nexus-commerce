@@ -273,8 +273,9 @@ describe('B-W2b-248: the template’s made-to-measure rules on the send (PRD-201
     await admin(`UPDATE "MeasurementTemplate" SET "rulesOn" = true WHERE id = $1`, [template.id])
     const linkRow = { id: made.body.link.id as string }
 
+    // Pin moved (owr-s4-ov6b, BLOCKS A34): 409 — the rule's own words first; the rider may correct, or save anyway (the next case).
     const blocked = await linkCall(fresh, 'POST', '/link/measure', form({}, noticeId))
-    expect(blocked.statusCode, blocked.body).toBe(400)
+    expect(blocked.statusCode, blocked.body).toBe(409)
     expect((blocked.json() as Json).error.issues).toEqual([{ path: 'body/values/chest', message: 'Il torace non sembra giusto: misuralo di nuovo' }])
     expect((await one(`SELECT uses FROM "OneOffLink" WHERE id = $1`, [linkRow.id])).uses).toBe(0)
 
@@ -283,5 +284,21 @@ describe('B-W2b-248: the template’s made-to-measure rules on the send (PRD-201
     expect((sent.json() as Json).checks).toEqual({ on: true, warnings: [{ code: 'WAIST_TO_CHEST', pointCode: 'waist', message: 'Vita e torace non tornano' }] })
     const audit = await one(`SELECT "after" FROM "AuditLog" WHERE "tenantId" = $1 AND "recordType" = 'MeasurementProfile' AND "recordId" = $2`, [T, revisionIdFor(linkRow.id)])
     expect(audit.after).toMatchObject({ mtmWarnings: ['WAIST_TO_CHEST'] })
+  })
+
+  it('owr-s4-ov6b (BLOCKS A34; lead d3): the rider reads the broken rule, then "Save anyway": the revision is saved WAITING, its audit row lists the broken rules', async () => {
+    const made = await post(office, '/sales/measure-links', { profileId: seeded.profileId, companyId: companyA, send: false, photos: 'OPTIONAL' })
+    expect(made.status, JSON.stringify(made.body)).toBe(201)
+    const fresh = tokenOf(made.body.url)
+    expect((await linkCall(fresh, 'POST', '/link/measure/notice', { noticeId })).statusCode).toBe(200)
+    // The rules switched on by the case before (CHEST_RANGE: at most 130, a BLOCK) still hold.
+    const first = await linkCall(fresh, 'POST', '/link/measure', form({}, noticeId))
+    expect(first.statusCode, first.body).toBe(409)
+    const saved = await linkCall(fresh, 'POST', '/link/measure', { ...form({}, noticeId), saveAnyway: true })
+    expect(saved.statusCode, saved.body).toBe(201)
+    const revisionId = revisionIdFor(made.body.link.id as string)
+    expect((await one(`SELECT "reviewStatus"::text AS status FROM "MeasurementProfile" WHERE id = $1`, [revisionId])).status).toBe('WAITING')
+    const audit = await one(`SELECT "after" FROM "AuditLog" WHERE "tenantId" = $1 AND "recordType" = 'MeasurementProfile' AND "recordId" = $2`, [T, revisionId])
+    expect(audit.after).toMatchObject({ brokenRules: [{ path: 'body/values/chest', message: 'Il torace non sembra giusto: misuralo di nuovo' }] })
   })
 })

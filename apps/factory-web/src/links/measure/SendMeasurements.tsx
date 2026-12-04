@@ -268,7 +268,7 @@ export function SendMeasurements({ api }: { api: ApiClient }) {
   )
 
   // ---- the send ------------------------------------------------------------------------------------------------------------
-  const onSend = useCallback(() => {
+  const onSend = useCallback((saveAnyway = false) => {
     const { page, form, typedName, send, tiles } = latest.current
     if (!page?.notice || send === 'busy' || photosBusy(tiles)) return
     const problems = stepProblems('review', page, form, locale)
@@ -286,7 +286,7 @@ export function SendMeasurements({ api }: { api: ApiClient }) {
     const key = sendKey.current ?? newIdempotencyKey()
     sendKey.current = key
     patch({ send: 'busy', problem: null })
-    sendMeasurements(api, form, page.notice.id, typedName.trim() || null, key)
+    sendMeasurements(api, form, page.notice.id, typedName.trim() || null, key, saveAnyway)
       .then((done) => {
         sent.current = true
         patch({ send: 'idle', done })
@@ -296,6 +296,8 @@ export function SendMeasurements({ api }: { api: ApiClient }) {
         if (!refusal.keepKey) sendKey.current = null
         // A MEASUREMENTS link has one use: a send that opens nothing went through before (its answer was lost) or the link died.
         if (refusal.gone) return patch({ send: 'idle', link: 'used' })
+        // owr-s4-ov6b (BLOCKS A34): unusual measures — the rule's own words, then "Save anyway" (one more press).
+        if (refusal.unusual) return patch({ send: 'idle', problem: 'problem.unusual', unusual: refusal.unusual })
         patch((current) => ({ send: 'idle', problem: refusal.problem, issues: { ...current.issues, ...refusal.issues } }))
         if (refusal.step) go(refusal.step)
         if (refusal.problem === 'problem.noticeChanged') void load()
@@ -346,7 +348,8 @@ export function SendMeasurements({ api }: { api: ApiClient }) {
           sendKey.current = null
           patch({ typedName: value })
         },
-        onSend,
+        onSend: () => onSend(),
+        onSaveAnyway: () => onSend(true), // owr-s4-ov6b (A34)
         onSaveRetry: () => void saveNow(),
         onFinishLater: () => {
           if (saveTimer.current) clearTimeout(saveTimer.current)
