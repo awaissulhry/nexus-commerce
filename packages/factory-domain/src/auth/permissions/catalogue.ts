@@ -214,6 +214,8 @@ import { PLANNING_SUBCONTRACT_DEFINITIONS, PLANNING_SUBCONTRACT_PERMISSIONS } fr
 import { SUPPLIERS_DEPTH_DEFINITIONS, SUPPLIERS_DEPTH_PERMISSIONS } from '../../purchasing/suppliers-depth/permissions'
 // owr-ov-f: the rights flow F's overrides name (areas `inventory`, `quality`).
 import { FLOW_F_OVERRIDE_DEFINITIONS, FLOW_F_OVERRIDE_PERMISSIONS } from '../../inventory/overrides/permissions'
+// owr-ov-d: the rights flow D's overrides name (areas `quality`, `shipping`).
+import { FLOW_D_OVERRIDE_DEFINITIONS, FLOW_D_OVERRIDE_FLOOR_PERMISSIONS, FLOW_D_OVERRIDE_PERMISSIONS } from '../../shipping/overrides/permissions'
 // B-W2b-292: the warehouse task inbox (inventory.tasks.manage: tasks by hand, handed out, changed, cancelled).
 import { INVENTORY_TASKS_DEFINITIONS, INVENTORY_TASKS_PERMISSIONS } from '../../inventory/tasks/permissions'
 // B-W2b-331: subcontracting in depth (purchasing.subcontract.terms | balance | cost).
@@ -1078,6 +1080,8 @@ export const FACTORY_PERMISSIONS = permissionRegistry([
   SUPPLIERS_DEPTH_DEFINITIONS,
   // owr-ov-f: flow F's overrides (areas `inventory`, `quality`, declared above).
   FLOW_F_OVERRIDE_DEFINITIONS,
+  // owr-ov-d: flow D's overrides (areas `quality`, `shipping`, declared above).
+  FLOW_D_OVERRIDE_DEFINITIONS,
   // B-W2b-292: the warehouse task inbox (area `inventory`).
   INVENTORY_TASKS_DEFINITIONS,
   // B-W2b-331: subcontracting in depth (area `purchasing`, declared above).
@@ -1255,7 +1259,9 @@ export const FLOOR_SHARED_PERMISSIONS: readonly Permission[] = Object.freeze([PR
   // owr- (D11 line 3): + taking back the give the device just made (production.baskets.takeBackOwn, in the same list).
   ...PRODUCTION_BASKETS_FLOOR_PERMISSIONS,
   // owr-s5-c15-fold (the Owner's override rule of 12-03): a hold passed for one basket, a first piece run on (never release, hold or lift).
-  ...HOLD_PASS_FLOOR_PERMISSIONS])
+  ...HOLD_PASS_FLOOR_PERMISSIONS,
+  // owr-ov-d (BLOCKS D8): the bench's PASS over failed soft checklist items, with the sign's reason.
+  ...FLOW_D_OVERRIDE_FLOOR_PERMISSIONS])
 
 // The modules' constants and their declarations name the same permissions.
 for (const name of [NUMBERING_VIEW, NUMBERING_MANAGE, FILES_READ, FILES_UPLOAD, FILES_DELETE, FILES_MANAGE, ...LINKS_OFFICE_PERMISSIONS, THREADS_READ, THREADS_POST, THREADS_MANAGE, IMPORTS_VIEW, IMPORTS_RUN, IMPORTS_APPLY, DOCUMENTS_VIEW, PRINT_VIEW, PRINT_LABELS, PRINT_DOCUMENTS, PRINT_MANAGE, EMAIL_SEND, EMAIL_MANAGE, EMAIL_TRIAGE, ...CERTIFICATES_PERMISSIONS, ...REGISTER_PERMISSIONS, ...PRODUCT_MATERIALS_PERMISSIONS, ...INVENTORY_PERMISSIONS, ...INVENTORY_RESERVATION_PERMISSIONS, ...PRODUCT_STYLES_PERMISSIONS, ...PRODUCT_BOM_PERMISSIONS, ...PRODUCT_ROUTING_PERMISSIONS, ...SHIPPING_PERMISSIONS, ...SHIPPING_LABELS_PERMISSIONS, ...PARTIES_PERMISSIONS, ...PLANNING_PERMISSIONS, ...PURCHASING_PERMISSIONS, ...INVOICES_PERMISSIONS, ...PAYMENTS_PERMISSIONS, ...COSTING_PERMISSIONS, ...PRODUCTION_SETTINGS_PERMISSIONS, ...PRODUCTION_CUTTING_PERMISSIONS, ...PRODUCTION_BUNDLES_PERMISSIONS, ...PRODUCTION_SCANS_PERMISSIONS, ...PRODUCTION_SERIALS_PERMISSIONS, ...WORKORDERS_PERMISSIONS, ...QUOTES_PERMISSIONS, ...SALES_SETTINGS_PERMISSIONS, ...COMPANY_BANK_PERMISSIONS, ...ORDERS_PERMISSIONS, ...PRIVACY_PERMISSIONS, ...QUALITY_LAB_PERMISSIONS, ...QUALITY_FINAL_PERMISSIONS, ...HOME_PERMISSIONS, ...FLOOR_SYNC_PERMISSIONS, ...CALENDARS_PERMISSIONS, ...INVENTORY_COUNTS_PERMISSIONS, ...PURCHASING_SOURCES_PERMISSIONS, ...PRODUCTION_REWORK_PERMISSIONS, ...PRODUCTION_SCRAP_PERMISSIONS]) {
@@ -1548,6 +1554,8 @@ for (const name of PLANNING_SUBCONTRACT_PERMISSIONS) if (!FACTORY_PERMISSIONS.is
 for (const name of SUPPLIERS_DEPTH_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 // owr-ov-f: flow F's overrides.
 for (const name of FLOW_F_OVERRIDE_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
+// owr-ov-d: flow D's overrides.
+for (const name of FLOW_D_OVERRIDE_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 // B-W2b-292: the warehouse task inbox.
 for (const name of INVENTORY_TASKS_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 // B-W2b-331: subcontracting in depth.

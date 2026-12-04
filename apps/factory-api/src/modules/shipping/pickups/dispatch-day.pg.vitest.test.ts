@@ -408,7 +408,63 @@ describe("owr-ov-d2 (BLOCKS D43): the customer's carrier collects without who, t
     expect((await ok('desk', 'POST', ship, { override: { reason, codes: ['COLLECTION_INCOMPLETE'] } })).shipment.status).toBe('SHIPPED')
     const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND after->>'status' = 'SHIPPED'`, [collect.id])
     expect(row).toMatchObject({ reason, after: { overridden: { codes: ['COLLECTION_INCOMPLETE'], reason } } })
-    // Not in this change (it needs the shipment guard to change: a migration): the parts recorded after the goods left.
-    await refusedFor('desk', 'PUT', `/shipping/shipments/${collect.id}/collection`, { collectedByName: 'Made-up Driver' }, 'LEFT')
+    // owr-ov-d (BLOCKS D43, second half): a part still missing is added after the goods left (no reason: it completes the record);
+    // a part kept never changes.
+    const url = `/shipping/shipments/${collect.id}/collection`
+    expect(await ok('desk', 'PUT', url, { collectedByName: 'Made-up Driver', vehiclePlate: 'ab 12 cd' })).toMatchObject({ collectedByName: 'Made-up Driver', vehiclePlate: 'AB 12 CD', missing: ['SIGNATURE'], may: { record: { allowed: true } } })
+    await refusedFor('desk', 'PUT', url, { collectedByName: 'Another Made-up Driver' }, 'LEFT')
+    await refusedFor('desk', 'PUT', url, { vehiclePlate: null }, 'LEFT')
+    const signed = await storeGeneratedFile(files, callerFor(database, { ...DESK, requestId: newId() }), { companyId: A.companyA, recordType: 'Shipment', recordId: collect.id, kind: 'DOCUMENT', originalName: 'signed-ddt-later.pdf', contentType: 'application/pdf', body: madeUpPdf('the DDT the made-up driver signed, sent later'), visibility: ['OFFICE'] })
+    // The parts kept sent again unchanged, with the one still missing.
+    expect(await ok('desk', 'PUT', url, { collectedByName: 'Made-up Driver', signatureFileId: signed.id })).toMatchObject({ missing: [], signature: { id: signed.id }, may: { record: { allowed: false, refusal: { code: 'LEFT' } } } })
+    expect(await admin(`SELECT "collectedByName", "vehiclePlate", "collectionSignatureFileId" FROM "Shipment" WHERE id = $1`, [collect.id])).toEqual([{ collectedByName: 'Made-up Driver', vehiclePlate: 'AB 12 CD', collectionSignatureFileId: signed.id }])
+  })
+})
+
+// ---- owr-ov-d (BLOCKS D26, D27; the Owner 2026-12-04: "in manufacturing, everything should be able to be overridden") -----------
+describe('owr-ov-d (BLOCKS D26, D27): pack anyway — our van without every parcel weighed, carton marks not current — with one reason', () => {
+  beforeAll(async () => {
+    // Made-up releases of two more of SO-0002's cells (one garment each), past the release guard, as in the setup.
+    const passed = (await admin<{ inspectionId: string; workOrderId: string }>(`SELECT "inspectionId", "workOrderId" FROM "QualityRelease" WHERE "workOrderSizeId" = $1 LIMIT 1`, [seedA.quality.production.cellIds['BLK-52']]))[0]!
+    await admin('SET session_replication_role = replica')
+    for (const [cell, n] of [['BLK-50', 1], ['RED-52', 2]] as const) {
+      await admin(
+        `INSERT INTO "QualityRelease" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", number, "inspectionId", quantity, "releasedAt", "signatureSha256") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 2, now() - interval '1 hour', $9)`,
+        [newId(), A.tenant, A.companyA, A.siteA1, passed.workOrderId, seedA.quality.production.cellIds[cell], `TEST-REL-OVD-${n}`, passed.inspectionId, 'b'.repeat(64)],
+      )
+    }
+    await admin('SET session_replication_role = DEFAULT')
+  })
+
+  /** A DRAFT of one garment in one parcel not weighed (the order's own garment of that size is on SEED-SH-0001: a made-up over, owr-ov-d2). */
+  async function unweighed(cell: 'BLK-50' | 'RED-52', extra: Json): Promise<{ id: string; parcel: string }> {
+    const over = { reason: 'A made-up over of the order for this test (made-up).', codes: ['SHIP_OVER_ORDERED'] }
+    const shipment = (await ok('desk', 'POST', '/shipping/shipments', { salesOrderId: seedA.quality.production.salesOrderId, lines: [{ workOrderSizeId: seedA.quality.production.cellIds[cell], quantity: 1 }], override: over, ...extra }, 201)).shipment
+    const parcel = (await ok('desk', 'POST', `/shipping/packing/${shipment.id}/parcels`, {}, 201)).parcelId
+    await ok('desk', 'PUT', `/shipping/packing/${shipment.id}/lines/${shipment.lines[0].id}/parcel`, { parcelId: parcel })
+    return { id: shipment.id, parcel }
+  }
+
+  it('409 with both warnings, 400 for a short reason, one code left asked; with both PACKED and the audit keeps them; a carrier never', async () => {
+    const van = await unweighed('BLK-50', { transportBy: 'SENDER' })
+    const pack = `/shipping/packing/${van.id}/pack`
+    expect(await refused('desk', 'POST', pack, {}, 409)).toMatchObject({
+      code: 'conflict',
+      issues: [{ path: 'override/PACK_WITHOUT_WEIGHTS', message: 'Parcel 1 not weighed: packed for our van without every parcel weighed. A DDT still needs every parcel weighed.' }],
+    })
+    // Made-up marks "1 of 2" on the one carton (as printed before a carton was taken away).
+    await admin(`UPDATE "Parcel" SET "cartonNumber" = 1, "cartonCount" = 2, "marksPrintedAt" = now() WHERE id = $1`, [van.parcel])
+    expect((await refused('desk', 'POST', pack, {}, 409)).issues.map((issue: Json) => issue.path)).toEqual(['override/PACK_WITHOUT_WEIGHTS', 'override/PACK_MARKS_NOT_CURRENT'])
+    const reason = 'Our van takes it today; the customer needs no marks and weighs nothing (made-up).'
+    expect((await refused('desk', 'POST', pack, { override: { reason: 'no', codes: ['PACK_WITHOUT_WEIGHTS', 'PACK_MARKS_NOT_CURRENT'] } }, 400)).issues[0].path).toBe('body/override/reason')
+    expect((await refused('desk', 'POST', pack, { override: { reason, codes: ['PACK_WITHOUT_WEIGHTS'] } }, 409)).issues.map((issue: Json) => issue.path)).toEqual(['override/PACK_MARKS_NOT_CURRENT'])
+    expect((await ok('desk', 'POST', pack, { override: { reason, codes: ['PACK_WITHOUT_WEIGHTS', 'PACK_MARKS_NOT_CURRENT'] } })).shipment.status).toBe('PACKED')
+    const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE action = 'shipping.packShipment' AND "recordId" = $1`, [van.id])
+    expect(row).toMatchObject({ reason, after: { status: 'PACKED', overridden: { codes: ['PACK_WITHOUT_WEIGHTS', 'PACK_MARKS_NOT_CURRENT'], reason } } })
+    // A carrier's parcels are always weighed (its label needs them): today's refusal, whatever is passed.
+    const carrier = await unweighed('RED-52', { carrierCode: 'brt', serviceCode: 'made-up-brt' })
+    const stop = await refused('desk', 'POST', `/shipping/packing/${carrier.id}/pack`, { override: { reason, codes: ['PACK_WITHOUT_WEIGHTS'] } }, 409)
+    expect(stop.code).toBe('invalid_state')
+    expect(stop.issues.map((issue: Json) => issue.message)).toEqual(['every parcel weighed (parcel 1 not weighed)'])
   })
 })

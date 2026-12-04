@@ -6,6 +6,8 @@ import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/pe
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
+// owr-ov-d (BLOCKS D9, D11): release from an inspection that did not pass, and overs above a cell's pieces, with a reason.
+import { QUALITY_GARMENTS_OVERS_OVERRIDE, QUALITY_GARMENTS_RELEASE_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
 import {
   fourEyesWords,
@@ -131,7 +133,11 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
   // other open check stops the release as before (with the papers listed too).
   const mayPassPapers = mayOn(context, GATES_OVERRIDE, header)
   // owr-ov-d2 (BLOCKS D13): a batch style's garment labels sewn or printed outside Nexus — a warning for who releases.
-  const may = (tracking: string) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH' })
+  // owr-ov-d (BLOCKS D9, D11): an OPEN or FAILED inspection (quality.garments.release.override; a second person always releases it)
+  // and overs above the cell's pieces within the lot (quality.garments.overs.override).
+  const mayUnpassed = mayOn(context, QUALITY_GARMENTS_RELEASE_OVERRIDE, header)
+  const mayOverCell = mayOn(context, QUALITY_GARMENTS_OVERS_OVERRIDE, header)
+  const may = (tracking: string) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH', unpassed: mayUnpassed, overCell: mayOverCell })
   const split = releaseStops(before.checks, may(before.facts.tracking))
   if (split.stops.length > 0) {
     await recordRefusals(caller, compliance.pending, options.idempotencyKey)

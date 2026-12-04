@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { contentsSchema, statusSchema, transportBySchema } from '../views'
 
 /**
@@ -115,6 +115,8 @@ export const packSerialContract = defineContract({
 export const unpackSerialContract = defineContract({ params: input({ shipmentId: id(), serialId: id() }), querystring: versionQuery, response: onePacking })
 
 export const packContract = defineContract({ params: shipmentParams, body: input({ version }), response: onePacking })
+/** owr-ov-d (BLOCKS D26, D27): DRAFT → PACKED, with the override kit's reason for parcels not weighed or carton marks not current. */
+export const packShipmentContract = defineContract({ params: shipmentParams, body: input({ version, override: overrideField().optional() }), response: onePacking })
 
 /** The office's documents a packer prints on the station's A4 printer (the site's shipping settings, else the one named). */
 export const PACKING_DOCUMENTS = ['DDT', 'PACKING_LIST'] as const

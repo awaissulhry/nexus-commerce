@@ -6,6 +6,8 @@ import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
 import { assertMay, shippingContextOf, type ShippingContext } from '../access'
+// owr-ov-d (BLOCKS D22): garments beyond their releases move with the shipment's own passed reason.
+import { passStoredUnreleased } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { holdInForce, type BenchLine } from './store'
 
@@ -112,6 +114,8 @@ export async function moveGarment(tools: CommandTools, shipment: ShipmentHeader,
     await tools.tx.shipmentLine.update({ where: { id: from.id }, data: { parcelId: toParcelId, version: { increment: 1 } }, select: { id: true } })
     return { id: from.id, parcelId: toParcelId, size: from.size }
   }
+  // owr-ov-d (BLOCKS D22): garments beyond their releases move with the shipment's own passed reason (cells.ts).
+  await passStoredUnreleased(tools, shipment.id, from.workOrderSizeId)
   if (from.quantity === 1) await tools.tx.shipmentLine.delete({ where: { id: from.id }, select: { id: true } })
   else await tools.tx.shipmentLine.update({ where: { id: from.id }, data: { quantity: from.quantity - 1, version: { increment: 1 } }, select: { id: true } })
   if (into) {
