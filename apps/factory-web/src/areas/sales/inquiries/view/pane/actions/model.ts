@@ -31,7 +31,7 @@ export interface PaneActionsModel {
    * ⋯ — Assign or Take off, Make or match the customer (a prospect: B-TH-234, the check first), "Ask <customer> for…" (a task in its
    * portal, B-TH-051), Not an order (closed without counting as declined; nothing is sent, B-TH-043), Mark lost — each held with its reason.
    */
-  readonly menu: ReadonlyArray<{ readonly id: 'assign' | 'unassign' | 'lost' | 'match' | 'task' | 'notAnOrder'; readonly held: Phrase | null }>
+  readonly menu: ReadonlyArray<{ readonly id: 'assign' | 'unassign' | 'lost' | 'match' | 'task' | 'notAnOrder' | 'reopen'; readonly held: Phrase | null }>
 }
 
 const API_ACTION = { quote: 'quote', askInfo: 'askInfo', decline: 'decline', order: 'order' } as const
@@ -71,7 +71,10 @@ export function paneActions(view: InquiryView, can: InquiriesCan, offline: boole
             : view.status === 'WITHDRAWN' // B-TH-234 (on B-TH-090/095): the customer withdrew it, never "lost" by us
               ? { key: 'pane.outcome.withdrawn' }
               : { key: 'pane.outcome.lost' }
-    return { main: null, others: [], held, outcome, menu: [] }
+    // owr-s2-ov1b (BLOCKS A1; the Owner 12-04): a declined or lost request may open again — "Reopen…" in ⋯ (a reason asked by the
+    // server's warning); one that became a quote or an order, or the customer withdrew, has none.
+    const reopen = view.status === 'DECLINED' || view.status === 'LOST' ? [{ id: 'reopen' as const, held: actionHeld(view, 'reopen', can, offline) }] : []
+    return { main: null, others: [], held, outcome, menu: reopen }
   }
   // The main button follows the request: something to quote → Make quote; nothing that can go on a quote yet (no line with a
   // style and sizes) and the question is possible → Ask for info.

@@ -154,6 +154,8 @@ export const INQUIRY_REFUSALS = [
   // ---- B-TH-043: "Not an order" sends nothing to the customer
   'SENDS_NOTHING',
   // ---- end B-TH-043
+  // owr-s2-ov1b (BLOCKS A1): Reopen… on a request that is still open
+  'NOT_CLOSED',
 ] as const
 export type InquiryRefusalCode = (typeof INQUIRY_REFUSALS)[number]
 export interface InquiryRefusal {
@@ -201,6 +203,24 @@ export function declineRefusal(facts: InquiryFacts, reason: DeclineReason, note:
 }
 
 export const loseRefusal = (facts: InquiryFacts): InquiryRefusal | null => closed(facts)
+
+/**
+ * owr-s2-ov1b (BLOCKS A1; the Owner 12-04 "everything overridable"): "Reopen…" — a DECLINED or LOST request opens again, with a reason
+ * (reopenCheck: a warning, never a stop). A request that became a quote or an order names it (the database holds that link), and a
+ * request the customer withdrew is the customer's own act: those stay closed; an open request has nothing to reopen.
+ */
+export function reopenRefusal(facts: InquiryFacts): InquiryRefusal | null {
+  if (isOpen(facts.status)) return refusal('NOT_CLOSED', `${facts.number} is open: there is nothing to reopen.`)
+  if (facts.status === 'DECLINED' || facts.status === 'LOST') return null
+  return refusal('CLOSED', `${facts.number} is ${STATUS_WORDS[facts.status].en.toLowerCase()}: it stays closed (only a declined or lost request opens again).`)
+}
+
+/** owr-s2-ov1b: the warning of a reopen (`override/REOPEN_DECLINED` | `override/REOPEN_LOST`), passed with a reason. */
+export const reopenCodeOf = (status: 'DECLINED' | 'LOST'): string => `REOPEN_${status}`
+export function reopenCheck(facts: InquiryFacts): { readonly code: string; readonly words: string; readonly overridable: true } {
+  const status = facts.status === 'LOST' ? 'LOST' : 'DECLINED'
+  return { code: reopenCodeOf(status), words: `${facts.number} was ${status === 'LOST' ? 'marked lost' : 'declined'}: reopening it puts it back with the open requests.`, overridable: true }
+}
 
 // ---- B-TH-043 (threads plan G6, N13): Decline with one message, and Not an order ------------------------------------------
 

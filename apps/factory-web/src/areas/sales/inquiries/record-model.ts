@@ -1,4 +1,6 @@
 import type { LiveState } from '../../../shell/live/use-live'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1b
+import type { OverrideWarning } from '../../../lib/window-shell/override' // owr-s2-ov1b
 import type { Assignees, ContactOption, InquiryView, ScaleOption, StyleOption } from './api'
 import type { DeclineDraft, InquiriesCan, LineDraft, Loaded, Notice, OrderDraft, RecordTab, RequestDraft, StyleDraftDraft } from './model'
 import type { DeclineStart } from './model' // th-backend-g step 2
@@ -29,8 +31,10 @@ export type RecordDialog =
   // ---- B-TH-234: make or match the customer from the prospect (the check first), "Ask <customer> for…" a task in its portal
   | { readonly kind: 'customer'; readonly check: Loaded<CustomerCheck>; readonly choice: CustomerChoice | null; readonly confirmed: boolean; readonly busy: boolean; readonly notice: Notice | null }
   | { readonly kind: 'task'; readonly draft: TaskDraft; readonly busy: boolean; readonly notice: Notice | null }
+  // owr-s2-ov1b (BLOCKS A1): "Reopen…" — the server's warning, in the ONE "Do it anyway…" window (lib/window-shell)
+  | { readonly kind: 'reopen'; readonly warnings: readonly OverrideWarning[]; readonly busy: boolean; readonly notice: Notice | null }
 
-export type RecordVerb = 'quote' | 'assign' | 'decline' | 'lost' | 'askInfo' | 'resume' | 'unassign' | 'order' | 'styleDraft' | /* B-TH-234 */ 'customer' | 'task' | 'notAnOrder'
+export type RecordVerb = 'quote' | 'assign' | 'decline' | 'lost' | 'askInfo' | 'resume' | 'unassign' | 'order' | 'styleDraft' | /* B-TH-234 */ 'customer' | 'task' | 'notAnOrder' | /* owr-s2-ov1b */ 'reopen'
 
 export interface InquiryRecordModel {
   readonly prefix: string
@@ -89,6 +93,8 @@ export interface InquiryRecordActions {
     onRetryPeople?: () => void
     onDecline?: (patch: Partial<DeclineDraft>) => void
     onLostNote?: (note: string) => void
+    /** owr-s2-ov1b: the reopen again, with the reason of the "Do it anyway…" window. */
+    onReopen?: (override: OverrideInput) => void
     onRef?: (customerRef: string) => void
     onSubmit?: () => void
     onClose?: () => void

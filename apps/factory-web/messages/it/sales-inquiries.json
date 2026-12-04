@@ -390,7 +390,8 @@
     "mailJoined": "L'e-mail da cui è arrivata si è unita alla sua conversazione",
     "openCustomer": "Apri {customer}",
     "task": "A {customer} è stato chiesto: {kind} (nel suo portale)",
-    "taskDue": "A {customer} è stato chiesto: {kind}, entro il {due} (nel suo portale)"
+    "taskDue": "A {customer} è stato chiesto: {kind}, entro il {due} (nel suo portale)",
+    "reopened": "{number} è di nuovo aperta"
   },
   "closed": {
     "quoted": "Preventivata come {quote} il {when}",
@@ -825,7 +826,9 @@
       "task": "Chiedi a {customer}…",
       "taskHint": "Un documento, una risposta o le misure, entro una data: un compito nel suo portale",
       "notAnOrder": "Non un ordine",
-      "notAnOrderHint": "Spam, un indirizzo sbagliato, l'e-mail di un fornitore: chiusa senza contare come rifiutata; non si invia nulla"
+      "notAnOrderHint": "Spam, un indirizzo sbagliato, l'e-mail di un fornitore: chiusa senza contare come rifiutata; non si invia nulla",
+      "reopen": "Riapri…",
+      "reopenGo": "Riapri"
     },
     "held": {
       "prospect": "Crea prima il cliente: per rispondere serve la scheda del cliente"

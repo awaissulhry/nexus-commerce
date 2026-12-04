@@ -390,7 +390,8 @@
     "mailJoined": "The mail it came by joined its conversation",
     "openCustomer": "Open {customer}",
     "task": "{customer} was asked for: {kind} (in its portal)",
-    "taskDue": "{customer} was asked for: {kind}, by {due} (in its portal)"
+    "taskDue": "{customer} was asked for: {kind}, by {due} (in its portal)",
+    "reopened": "{number} is open again"
   },
   "closed": {
     "quoted": "Quoted as {quote} on {when}",
@@ -825,7 +826,9 @@
       "task": "Ask {customer} for…",
       "taskHint": "A document, an answer or measurements, by a date: a task in their portal",
       "notAnOrder": "Not an order",
-      "notAnOrderHint": "Spam, a wrong address, a supplier’s mail: closed without counting as declined; nothing is sent"
+      "notAnOrderHint": "Spam, a wrong address, a supplier’s mail: closed without counting as declined; nothing is sent",
+      "reopen": "Reopen…",
+      "reopenGo": "Reopen"
     },
     "held": {
       "prospect": "Make the customer first: replies need a customer record"

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, currency, id, input, instant, output, unitPrice } from '../../core/contracts'
+import { businessDate, currency, id, input, instant, output, overrideField, unitPrice } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
 import { CUSTOMER_MATCHES, DECLINE_REASONS, INQUIRY_LIMITS, INQUIRY_REFUSALS, INQUIRY_SOURCES, INQUIRY_STATUSES, INQUIRY_TILES, LAWFUL_BASES, SIZE_CODE, STYLE_DRAFTS_MAX, TYPED_SOURCES } from './rules'
 // B-TH-026: a style draft's fields are the style library's.
@@ -162,6 +162,9 @@ export type BulkAssignBody = z.output<typeof bulkAssignBody>
 
 export const versionBody = input({ version: version() })
 export type VersionBody = z.output<typeof versionBody>
+/** owr-s2-ov1b (BLOCKS A1): "Reopen…" — the version read and the override (its reason) of the warning REOPEN_DECLINED / REOPEN_LOST. */
+export const reopenBody = input({ version: version(), override: overrideField().optional() })
+export type ReopenBody = z.output<typeof reopenBody>
 
 /**
  * B-TH-013 (threads plan G4): "Ask for more information" carries the question. On a request sent from the portal the question
@@ -462,6 +465,8 @@ export const inquiryView = inquiryRow.extend({
     // B-TH-025 / B-TH-026: Make order, Make style draft (always sent; optional for the web's typed demo data).
     order: action.optional(),
     styleDraft: action.optional(),
+    // owr-s2-ov1b (BLOCKS A1): Reopen… (a DECLINED / LOST request, with a reason); optional for the web's typed demo data.
+    reopen: action.optional(),
   }),
 })
 

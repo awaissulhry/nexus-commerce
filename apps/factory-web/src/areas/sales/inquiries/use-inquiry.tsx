@@ -3,6 +3,8 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isApiError } from '../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1b
+import { overrideWarningsOf } from '../../../lib/window-shell/override' // owr-s2-ov1b
 import { formatTime } from '../../../lib/i18n/format'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -25,6 +27,7 @@ import {
   listAssignees,
   listContacts,
   loseInquiry,
+  reopenInquiry, // owr-s2-ov1b
   quoteInquiry,
   // B-TH-234
   askRequestTask,
@@ -378,6 +381,33 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
   )
   // ---- end th-backend-g step 2
 
+  // ---- owr-s2-ov1b (BLOCKS A1; the Owner 12-04 "everything overridable"): "Reopen…" a declined or lost request. The first press asks
+  // the server; its warning (409 override/REOPEN_<status>) opens the ONE "Do it anyway…" window; its reason sends the reopen again.
+  const reopen = useCallback(
+    async (override?: OverrideInput) => {
+      const now = viewRef.current
+      if (!now) return
+      setDialog((open) => (open?.kind === 'reopen' ? { ...open, busy: true, notice: null } : open))
+      ownWrite.current = Date.now()
+      try {
+        const value = await reopenInquiry(api, now.id, { version: now.version, ...(override ? { override } : {}) }, newIdempotencyKey())
+        after(value, { key: 'done.reopened', params: { number: value.number }, tone: 'success' }, true)
+      } catch (error) {
+        const warnings = override ? null : overrideWarningsOf(error)
+        if (warnings) {
+          setDialog({ kind: 'reopen', warnings, busy: false, notice: null })
+          return
+        }
+        setDialog((open) => (open?.kind === 'reopen' ? null : open))
+        const problem = writeProblem(error, now.number)
+        setNotice({ key: problem.key, params: problem.params, tone: 'danger', lines: fieldLines(problem.paths) })
+        if (problem.stale) void load(true)
+      }
+    },
+    [api, after, load],
+  )
+  // ---- end owr-s2-ov1b
+
   const onVerb = useCallback(
     (verb: RecordVerb) => {
       const now = viewRef.current
@@ -416,9 +446,10 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
           .then((start) => setAsk({ token: Date.now(), question: start.body, subject: portal ? '' : start.subject, portal }))
           .catch(() => setAsk({ token: Date.now(), question: '', subject: '', portal }))
       }
+      else if (verb === 'reopen') void reopen() // owr-s2-ov1b
       else void runSimple(verb)
     },
-    [readPeople, runSimple, can, api, readCheck, startDecline],
+    [readPeople, runSimple, can, api, readCheck, startDecline, reopen],
   )
 
   // A row's verb from the list, once the inquiry is read.
@@ -635,6 +666,7 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
       onRetryPeople: () => viewRef.current && readPeople(viewRef.current),
       onDecline: (patch) => setDialog((open) => (open?.kind === 'decline' ? { ...open, draft: { ...open.draft, ...patch } } : open)),
       onLostNote: (note) => setDialog((open) => (open?.kind === 'lost' ? { ...open, note } : open)),
+      onReopen: (override) => void reopen(override), // owr-s2-ov1b
       onRef: (customerRef) => setDialog((open) => (open?.kind === 'quote' ? { ...open, customerRef } : open)),
       // B-TH-228
       onOrderDraft: (patch) => setDialog((open) => (open?.kind === 'order' ? { ...open, draft: { ...open.draft, ...patch } } : open)),

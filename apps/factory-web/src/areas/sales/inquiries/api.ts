@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1b
 import {
   assigneesView,
   bulkAnswer,
@@ -104,6 +105,11 @@ export function declineInquiry(api: ApiClient, inquiryId: string, body: { versio
 // F-CQ-203 (B-CQ-040): `batchId` — one id on every request of one "Mark N lost" (one bell per batch, S2).
 export function loseInquiry(api: ApiClient, inquiryId: string, body: { version: number; note: string; batchId?: string }, idempotencyKey?: string): Promise<InquiryView> {
   return api.post(`${one(inquiryId)}/lost`, { body, schema: answer, ...key(idempotencyKey) }).then((result) => result.inquiry)
+}
+
+/** owr-s2-ov1b (BLOCKS A1): "Reopen…" a declined or lost request — without `override` the server answers 409 override/REOPEN_<status>. */
+export function reopenInquiry(api: ApiClient, inquiryId: string, body: { version: number; override?: OverrideInput }, idempotencyKey?: string): Promise<InquiryView> {
+  return api.post(`${one(inquiryId)}/reopen`, { body, schema: answer, ...key(idempotencyKey) }).then((result) => result.inquiry)
 }
 
 export function quoteInquiry(api: ApiClient, inquiryId: string, body: { version: number; customerRef?: string }, idempotencyKey?: string): Promise<QuoteAnswer> {

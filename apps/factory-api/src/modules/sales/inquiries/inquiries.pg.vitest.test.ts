@@ -357,6 +357,35 @@ describe('declined or lost', () => {
     expect((await ok('ada', 'POST', `/sales/inquiries/${lost.id}/lost`, { version: lost.version, note: 'Made-up: they bought elsewhere.' })).inquiry).toMatchObject({ status: 'LOST', closeNote: 'Made-up: they bought elsewhere.' })
     expect((await events('inquiry.closed', lost.id))[0]!.payload).toMatchObject({ status: 'LOST', declineReason: null })
   })
+
+  it('owr-s2-ov1b (BLOCKS A1): Reopen… a declined or lost one — a warning, passed with a reason; quoted, ordered, withdrawn and open ones stay as they are', async () => {
+    const make = async (request: string) => (await ok('ada', 'POST', '/sales/inquiries', { companyId: companyA, source: 'OFFICE', partyId: P3, request }, 201)).inquiry
+    const open = await make('Made-up: an open one')
+    expect(refusal(await no('ada', 'POST', `/sales/inquiries/${open.id}/reopen`, { version: open.version }, 409))).toBe('refusal/NOT_CLOSED')
+    const first = await make('Made-up: 40 suits, declined, then the customer moves the day')
+    const declined = (await ok('ada', 'POST', `/sales/inquiries/${first.id}/decline`, { version: first.version, reason: 'LEAD_TIME', note: 'Made-up: too soon' })).inquiry
+    expect(declined.actions.reopen).toMatchObject({ allowed: true })
+    // Without a reason: the warning (409 override/REOPEN_DECLINED), nothing changes; a reason under 3 characters: 400.
+    const warned = await no('ada', 'POST', `/sales/inquiries/${first.id}/reopen`, { version: declined.version }, 409)
+    expect(warned.error.issues).toEqual([{ path: 'override/REOPEN_DECLINED', message: expect.stringContaining('declined') }])
+    expect((await one(`SELECT status FROM "Inquiry" WHERE id = $1`, [first.id])).status).toBe('DECLINED')
+    await no('ada', 'POST', `/sales/inquiries/${first.id}/reopen`, { version: declined.version, override: { reason: 'ok', codes: ['REOPEN_DECLINED'] } }, 400)
+    // With a reason: open again (NEW: nobody has it), its close cleared; the audit keeps what it was and the reason.
+    const override = { reason: 'Made-up: the customer moved the day by a month.', codes: ['REOPEN_DECLINED'] }
+    const opened = (await ok('ada', 'POST', `/sales/inquiries/${first.id}/reopen`, { version: declined.version, override })).inquiry
+    expect(opened).toMatchObject({ status: 'NEW', declineReason: null, closeNote: null, closedBy: null })
+    const [audit] = await admin(`SELECT before, after FROM "AuditLog" WHERE action = 'sales.inquiries.reopen' AND "recordId" = $1`, [first.id])
+    expect(audit).toMatchObject({ before: { status: 'DECLINED', declineReason: 'LEAD_TIME', closeNote: 'Made-up: too soon' }, after: { status: 'NEW', overridden: override } })
+    expect((await events('inquiry.changed', first.id)).map((event) => event.payload.change)).toContain('REOPENED')
+    // Lost, then reopened with its own code.
+    const gone = await make('Made-up: lost, then back')
+    const lostOne = (await ok('ada', 'POST', `/sales/inquiries/${gone.id}/lost`, { version: gone.version, note: 'Made-up: they went elsewhere.' })).inquiry
+    expect((await no('ada', 'POST', `/sales/inquiries/${gone.id}/reopen`, { version: lostOne.version, override }, 409)).error.issues.map((issue: Json) => issue.path)).toEqual(['override/REOPEN_LOST'])
+    expect((await ok('ada', 'POST', `/sales/inquiries/${gone.id}/reopen`, { version: lostOne.version, override: { ...override, codes: ['REOPEN_LOST'] } })).inquiry).toMatchObject({ status: 'NEW', closeNote: null })
+    // A quoted one stays closed (KEEP: it names its quote), whatever the reason.
+    const quoted = await one<{ id: string; version: number }>(`SELECT id, version FROM "Inquiry" WHERE status = 'QUOTED' AND "companyId" = $1 LIMIT 1`, [companyA])
+    if (quoted) expect(refusal(await no('ada', 'POST', `/sales/inquiries/${quoted.id}/reopen`, { version: quoted.version, override: { ...override, codes: ['REOPEN_DECLINED'] } }, 409))).toBe('refusal/CLOSED')
+  })
 })
 
 describe('search and export', () => {
