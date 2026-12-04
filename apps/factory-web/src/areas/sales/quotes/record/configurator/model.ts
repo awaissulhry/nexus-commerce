@@ -130,6 +130,9 @@ export interface SaveState {
 }
 
 /** Why Save waits, in words (null: it can be pressed). */
+/** owr-s4-ov4a (A41): the option check's codes a special request may pass (the API's line-checks/overrides OPTION_RULES_PASSABLE). */
+export const PASSABLE_RULES: ReadonlySet<string> = new Set(['REQUIRES', 'EXCLUDES', 'TOO_FEW', 'TOO_MANY'])
+
 export function saveHeld(state: SaveState, draft: readonly DraftPick[], groups: readonly OptionGroupView[]): Say | null {
   if (state.kind === 'BENCH') return { key: 'bench.nothingSaved' }
   if (state.held) return { words: state.held }
@@ -146,7 +149,9 @@ export function saveHeld(state: SaveState, draft: readonly DraftPick[], groups: 
   }
   if (state.checking || !state.preview) return { key: 'save.held.checking' }
   if (state.preview.problem) return { words: state.preview.problem }
-  if (!state.preview.ok) return { key: 'save.held.blocked' }
+  // owr-s4-ov4a (BLOCKS A41): a clash of the style's own rules only does not hold Save — the API asks "Use anyway…" with a reason.
+  const passable = state.preview.blocks.length > 0 && state.preview.blocks.every((finding) => PASSABLE_RULES.has(finding.code))
+  if (!state.preview.ok && !passable) return { key: 'save.held.blocked' }
   // F-CP-160 (follow-up 13): the check says what the options add moves: a price holder saves them (held before the click, no amount).
   if (!state.price && state.preview.pricing.optionsMoveMoney) return { key: BLIND_PRICE_KEY }
   if (state.kind === 'ORDER' && orderChange(state.preview) !== null && !state.keepPrice) return { key: 'save.held.keepPrice' }
