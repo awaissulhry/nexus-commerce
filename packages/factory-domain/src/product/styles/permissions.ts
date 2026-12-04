@@ -10,8 +10,15 @@ import { definePermissions } from '../../auth/permissions/registry'
 export const PRODUCT_STYLES_DEFINITIONS = definePermissions('product', {
   'styles.view': { risk: 'read', description: 'See the styles: their colourways, size range, colour x size SKUs and barcodes, revisions, and the size scales.' },
   'styles.manage': { risk: 'write', description: 'Create and edit styles, their colourways, size range and SKUs, start a revision, archive and reactivate them; keep the size scales.' },
+  // owr-s4-eb (BLOCKS.md E12; the Owner 2026-12-04: everything in manufacturing may be overridden).
+  'styles.editRule.override': {
+    risk: 'write',
+    description: 'With a reason, kept in the audit: change a style, start or copy its revision past its edit rule ("only through a change order", "blocked").',
+  },
 })
 
 export const PRODUCT_STYLES_VIEW = 'product.styles.view' satisfies Permission
 export const PRODUCT_STYLES_MANAGE = 'product.styles.manage' satisfies Permission
-export const PRODUCT_STYLES_PERMISSIONS: readonly Permission[] = Object.freeze([PRODUCT_STYLES_VIEW, PRODUCT_STYLES_MANAGE])
+/** owr-s4-eb (BLOCKS.md E12): "Change anyway" past the style's edit rule. */
+export const PRODUCT_STYLES_EDIT_RULE_OVERRIDE = 'product.styles.editRule.override' satisfies Permission
+export const PRODUCT_STYLES_PERMISSIONS: readonly Permission[] = Object.freeze([PRODUCT_STYLES_VIEW, PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_EDIT_RULE_OVERRIDE])

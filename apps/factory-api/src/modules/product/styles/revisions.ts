@@ -4,7 +4,8 @@ import type { CreateRevisionBody, RevisionView } from '@nexus/factory-domain/pro
 import { newRevisionRefusal, nextRevisionNumber } from '@nexus/factory-domain/product/styles/revisions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { contextOf, isUniqueViolation, lockStyle, readStyle, REVISION_COLUMNS, revisionViewOf } from './store'
-import { requireEditRule } from '../lifecycle/edit-rule'
+import { assertMayOverrideEditRule, editRuleCheck } from '../lifecycle/edit-rule'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { assertMayEditDraft } from '../drafts/may-edit' // owb-pd1 1.4
 
 /**
@@ -26,6 +27,7 @@ export async function createRevision(caller: CommandCaller, styleId: string, bod
   const seen = await readStyle(caller, styleId)
   // owb-pd1 1.4: "Start revision n" — product.styles.manage, or the designer (the revision written is a new DRAFT).
   assertMayEditDraft(context, seen.companyId, 'DRAFT')
+  assertMayOverrideEditRule(context, seen.companyId, body.override) // owr-s4-eb (E12)
 
   const { result } = await command(caller, { name: 'product.styles.createRevision', idempotencyKey, input: { styleId, ...body } }, async (tools) => createRevisionInCommand(tools, styleId, body)).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError('Another revision was started at the same time: load the style again.')
@@ -44,8 +46,10 @@ export async function createRevisionInCommand(tools: CommandTools, styleId: stri
   const revisions = await tx.styleRevision.findMany({ where: { styleId }, select: { revision: true, status: true } })
   const refusal = newRevisionRefusal(style.status, revisions)
   if (refusal) throw new ConflictError(refusal)
-  // B-W2b-221: a new revision under the edit rule of the style's lifecycle state.
-  await requireEditRule(tx, styleId, 'NEW_REVISION')
+  // B-W2b-221: a new revision under the edit rule of the style's lifecycle state. owr-s4-eb (BLOCKS.md E12): "Start anyway" past its
+  // CHANGE_ORDER / BLOCKED stop with a reason (the override kit; the right is checked before the command).
+  const rule = await editRuleCheck(tx, styleId, 'NEW_REVISION')
+  await passChecks(tools, rule ? [rule] : [], body.override)
   const id = newId()
   const revision = nextRevisionNumber(revisions)
   const row = await tx.styleRevision.create({

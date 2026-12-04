@@ -1054,6 +1054,8 @@
     },
     "override": {
       "send": "Send the order",
+      "change": "Start the next revision",
+      "CHANGE_AFTER_GOODS": "Goods were received against this order: the next revision changes only its open part; the received lines keep what they bought.",
       "LINE_NOT_PRICED": "A line has no price: the order goes as it is and the price follows (the supplier's invoice is matched later).",
       "REQUESTED_DATE_PAST": "The requested delivery date is in the past: the order goes with it as it is.",
       "NEED_DATE_PAST": "A line's need date is in the past: the order goes with it as it is.",
@@ -1334,6 +1336,16 @@
       "series": "This company has no goods receipt or lot number series yet: Admin › Documents & numbering.",
       "order": "The order no longer takes these goods (changed, cancelled or already received): it was read again.",
       "noApprover": "A line is beyond its delivery tolerance and needs a yes, but nobody may give it: an administrator gives an office role the right to decide purchase orders and approvals, or switches on an approval rule for receipts beyond their tolerance."
+    },
+    "override": {
+      "post": "Post receipt",
+      "RECEIVE_ORDER_CHANGES_PROPOSED": "The supplier proposed changes to this order: the goods are received against the order as it was sent; the proposal still waits for its answer.",
+      "RECEIVE_ORDER_DECLINED": "The supplier declined this order: the goods are received against it as it was sent; it stays declined.",
+      "RECEIVE_ORDER_RECEIVED": "This order was received in full: these goods are taken on top of it; it stays received.",
+      "RECEIVE_ORDER_CLOSED": "This order is closed: these goods are taken against it; it stays closed.",
+      "RECEIVE_LINE_ENDED": "An order line was cancelled or closed short: the goods are received against it; the line stays as it is.",
+      "PPE_CERTIFICATE_NOT_BY_LOT": "A protective part's certificate no longer holds and the material is not received by lot: the goods go into the quarantine place, which is blocked until quality has checked them.",
+      "LOCATION_BLOCKED": "The quarantine place is still blocked from an earlier delivery: these goods go into it too, and it stays blocked until quality has checked them."
     },
     "result": {
       "title": "Posted {number}",

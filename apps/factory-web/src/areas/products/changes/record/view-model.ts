@@ -95,6 +95,10 @@ export interface ChangeRecordActions {
   onCarriedDiscard?: () => void
   onCarriedSave?: () => void
   onDialog?: (dialog: RecordDialog | null) => void
+  /** owr-s4-eb (BLOCKS.md E13): "Send back to draft…" — the kit's window asks the reason. */
+  onSendBack?: () => void
+  /** owr-s4-eb (BLOCKS.md E10): "Release now…" before the approval or the effective day — the kit's window asks the reason. */
+  onReleaseNow?: () => void
   onDialogPatch?: (patch: Partial<RecordDialog>) => void
   onDialogSubmit?: () => void
 }

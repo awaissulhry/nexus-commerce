@@ -13,6 +13,9 @@
     "retry": "Try again",
     "noPermission": "Your role does not include the right “{right}”. Ask an administrator if you need this page."
   },
+  "override": {
+    "LOCATION_BLOCKED": "A place of this move is blocked (damage, a clean-up or another reason than a count): stock moves in or out of it only with a reason."
+  },
   "live": {
     "connecting": "Connecting to live updates…",
     "live": "Live",

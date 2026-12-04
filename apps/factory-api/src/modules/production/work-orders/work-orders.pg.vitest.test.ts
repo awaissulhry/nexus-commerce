@@ -1065,6 +1065,41 @@ describe('owr-ov-b3: "Release revision N and start" — the DRAFT revision relea
     })
   })
 
+  it("owr-s4-eb (BLOCKS E10): the revision's change order not yet approved is product.changes.override's to pass — a stop for the keeper, a warning for who holds it", async () => {
+    // A made-up DRAFT change order proposing the draft (one atomic statement; SEED-JKT-01 is the tenant's, the order company A's).
+    const eco = newId()
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      INSERT INTO "ChangeOrder" (id, "tenantId", "companyId", number, "styleId", "fromRevisionId", "toRevisionId", title, reason, status, "authorId")
+        VALUES ('${eco}', '${A.tenant}', '${A.companyA}', 'ECO-E10-${run}', '${A.otherStyle}', '${draftRevision}', '${draftRevision}', 'Made-up: a new pocket', 'Made-up reason', 'DRAFT', '${newId()}');
+    END $$`)
+    SESSIONS['changer'] = office(A.tenant, [grant([...ALL, 'product.bom.view', 'product.bom.release', 'product.release.override', 'product.changes.override'])])
+    try {
+      const order = await salesOrder({ lines: [{ colour: 'BLK', sizes: { '50': 1 }, styleId: A.otherStyle, colourwayId: A.otherBlk }] })
+      const { workOrder } = await create(order.lineIds.map((salesOrderLineId) => ({ salesOrderLineId })))
+      await ok('planner', 'PATCH', `/production/work-orders/${workOrder.id}`, { styleRevisionId: draftRevision })
+      /** Asks again with every code offered until the change order's stop shows (never passing it): that answer's issue paths. */
+      const stopsFor = async (session: string): Promise<string[]> => {
+        const codes = new Set<string>()
+        let response = await release(workOrder.id, {}, session)
+        for (let round = 0; round < 4 && response.statusCode === 409; round++) {
+          const paths = (response.json().error.issues as Json[]).map((issue) => String(issue.path))
+          if (paths.some((path) => path.endsWith('/CHANGE_ORDER_NOT_APPROVED'))) return paths
+          for (const path of paths) if (path.startsWith('override/')) codes.add(path.slice('override/'.length))
+          response = await release(workOrder.id, { override: { reason: 'Made-up: the customer waits for it', codes: [...codes] } }, session)
+        }
+        return [`status ${response.statusCode}: ${response.body}`]
+      }
+      expect(await stopsFor('keeper')).toContain('check/CHANGE_ORDER_NOT_APPROVED')
+      const changer = await stopsFor('changer')
+      expect(changer).toContain('override/CHANGE_ORDER_NOT_APPROVED')
+      expect(changer.filter((path) => path.startsWith('check/'))).toEqual([])
+    } finally {
+      await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; DELETE FROM "ChangeOrder" WHERE id = '${eco}'; END $$`)
+    }
+    expect((await admin(`SELECT status::text AS status FROM "StyleRevision" WHERE id = $1`, [draftRevision]))[0]).toEqual({ status: 'DRAFT' })
+  })
+
   it('the planner (no product.bom.release) is refused as today; the keeper is asked why, the revision is released, then the work order', async () => {
     const order = await salesOrder({ lines: [{ colour: 'BLK', sizes: { '50': 1 }, styleId: A.otherStyle, colourwayId: A.otherBlk }] })
     const { workOrder } = await create(order.lineIds.map((salesOrderLineId) => ({ salesOrderLineId })))

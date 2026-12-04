@@ -5,7 +5,9 @@ import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import type { GridRow, StockLine } from '../model'
 import type { StockKey, Uom } from '../../../_shared/stock/api'
 import { decimalValue, type Phrase } from '../../../_shared/stock/model'
-import type { PlaceView } from '../../locations/depth/api'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
+import type { BlockView, PlaceView } from '../../locations/depth/api'
 import type { LowRow, MoveInput, PostingCheck, WaitingAdjustment, WarehouseRules, Why } from './api'
 
 /**
@@ -119,13 +121,27 @@ export interface MoveDialogModel {
   problem: Phrase | null
   /** After the post: how many moved, and the ones refused (their words). */
   done?: { moved: number; refused: { label: string; problem: Phrase }[] } | null
+  /**
+   * owr-ov-fweb (BLOCKS F33, the override kit): the person holds inventory.counts.manage, so a place blocked for another reason
+   * than a count is not held here: the API answers it as a warning the person may pass with a reason.
+   */
+  passBlocked?: boolean
+  /** owr-ov-fweb: the moves refused only with warnings ("Do it anyway…"): the API's warnings and how many moves wait. */
+  override?: { warnings: OverrideWarning[]; count: number; busy: boolean } | null
 }
 
 export interface MoveActions {
   onChange?: (draft: MoveDraft) => void
   onPost?: () => void
   onClose?: () => void
+  /** owr-ov-fweb: "Do it anyway…" — the waiting moves sent again with the reason. */
+  onOverride?: (passed: OverrideInput) => void
+  /** owr-ov-fweb: the window closed: the waiting moves stay refused. */
+  onOverrideClose?: () => void
 }
+
+/** owr-ov-fweb (BLOCKS F33): a block that holds a move here — a count's always; another only for a person who may not pass it. */
+export const blockHolds = (block: BlockView | null | undefined, passBlocked: boolean): boolean => !!block?.holds && !(passBlocked && block.reason !== 'COUNT')
 
 /** The places a move may go to: active places of the site that are not outside the site or in transit. */
 export function moveTargets(places: readonly PlaceView[], siteId: string): PlaceView[] {
@@ -161,17 +177,18 @@ export function typedQuantity(text: string): string | null {
 export const movesPart = (model: Pick<MoveDialogModel, 'lines' | 'planned'>): boolean => model.lines.length === 1 && model.planned.length === 1 && model.lines[0]!.item.tracking !== 'HIDE'
 
 /** Why "Move" is held (a key of warehouse-depth), or null. */
-export function moveHeldKey(model: Pick<MoveDialogModel, 'lines' | 'planned' | 'draft' | 'targets' | 'posting'>, places: ReadonlyMap<string, PlaceView>): { key: string; params?: Record<string, string | number> } | null {
+export function moveHeldKey(model: Pick<MoveDialogModel, 'lines' | 'planned' | 'draft' | 'targets' | 'posting' | 'passBlocked'>, places: ReadonlyMap<string, PlaceView>): { key: string; params?: Record<string, string | number> } | null {
   if (model.posting) return { key: 'wd.move.posting' }
   if (model.planned.length === 0) return { key: 'wd.move.held.nothing' }
   if (new Set(model.lines.map((line) => line.siteId)).size > 1) return { key: 'wd.move.held.sites' }
-  const blockedFrom = model.lines.find((line) => places.get(line.location.id)?.block?.holds)
+  const pass = model.passBlocked ?? false
+  const blockedFrom = model.lines.find((line) => blockHolds(places.get(line.location.id)?.block, pass))
   if (blockedFrom) return { key: 'wd.move.held.fromBlocked', params: { code: blockedFrom.location.code } }
   const transit = model.lines.find((line) => places.get(line.location.id)?.kind === 'TRANSIT')
   if (transit) return { key: 'wd.move.held.transit', params: { code: transit.location.code } }
   if (!model.draft.toLocationId) return { key: 'wd.move.held.pick' }
   const target = places.get(model.draft.toLocationId)
-  if (target?.block?.holds) return { key: 'wd.move.held.toBlocked', params: { code: target.code } }
+  if (blockHolds(target?.block, pass)) return { key: 'wd.move.held.toBlocked', params: { code: target!.code } }
   if (model.lines.every((line) => line.location.id === model.draft.toLocationId)) return { key: 'wd.move.held.same' }
   if (movesPart(model)) {
     const quantity = typedQuantity(model.draft.quantity)

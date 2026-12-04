@@ -1054,6 +1054,8 @@
     },
     "override": {
       "send": "Invia l'ordine",
+      "change": "Avvia la revisione successiva",
+      "CHANGE_AFTER_GOODS": "Contro questo ordine è già arrivata merce: la revisione successiva cambia solo la parte aperta; le righe ricevute restano come sono.",
       "LINE_NOT_PRICED": "Una riga non ha prezzo: l'ordine parte così e il prezzo segue (la fattura del fornitore si abbina dopo).",
       "REQUESTED_DATE_PAST": "La data di consegna richiesta è nel passato: l'ordine parte così com'è.",
       "NEED_DATE_PAST": "La data di fabbisogno di una riga è nel passato: l'ordine parte così com'è.",
@@ -1334,6 +1336,16 @@
       "series": "Questa azienda non ha ancora la serie dei ricevimenti o dei lotti: Sistema › Documenti e numerazioni.",
       "order": "L’ordine non accetta più questa merce (modificato, annullato o già ricevuto): è stato riletto.",
       "noApprover": "Una riga supera la sua tolleranza di consegna e serve un sì, ma nessuno può darlo: un amministratore dà a un ruolo d’ufficio il permesso di decidere ordini d’acquisto e approvazioni, oppure attiva una regola di approvazione per i ricevimenti oltre la tolleranza."
+    },
+    "override": {
+      "post": "Registra il ricevimento",
+      "RECEIVE_ORDER_CHANGES_PROPOSED": "Il fornitore ha proposto modifiche a questo ordine: la merce si riceve sull'ordine come è stato inviato; la proposta attende ancora la risposta.",
+      "RECEIVE_ORDER_DECLINED": "Il fornitore ha rifiutato questo ordine: la merce si riceve sull'ordine come è stato inviato; resta rifiutato.",
+      "RECEIVE_ORDER_RECEIVED": "Questo ordine è stato ricevuto del tutto: questa merce si aggiunge; resta ricevuto.",
+      "RECEIVE_ORDER_CLOSED": "Questo ordine è chiuso: questa merce si riceve su di esso; resta chiuso.",
+      "RECEIVE_LINE_ENDED": "Una riga dell'ordine è stata annullata o chiusa a saldo: la merce si riceve su di essa; la riga resta com'è.",
+      "PPE_CERTIFICATE_NOT_BY_LOT": "Il certificato di un componente DPI non vale più e il materiale non si riceve a lotti: la merce va nel posto di quarantena, bloccato finché la qualità non l'ha controllata.",
+      "LOCATION_BLOCKED": "Il posto di quarantena è ancora bloccato da una consegna precedente: anche questa merce ci va, e resta bloccato finché la qualità non l'ha controllata."
     },
     "result": {
       "title": "Registrato {number}",

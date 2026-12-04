@@ -290,6 +290,14 @@ export function editRefusal(rule: EditRule, kind: EditKind, facts: EditFacts): E
   }
 }
 
+/**
+ * owr-s4-eb (BLOCKS.md E12; the Owner 2026-12-04: everything in manufacturing may be overridden): the edit rule's stops a holder of
+ * product.styles.editRule.override may pass with a reason ("Change anyway"), at the style's own entrances only — the style's change,
+ * a new revision, a copy into a new draft. Under BLOCKED the draft's own edits stay refused (the way out: move the style's state).
+ * DRAFT_UNDER_CHANGE_ORDER (E13) is passed by the change order's own "Send back to draft"; NEEDS_NEW_REVISION stays.
+ */
+export const EDIT_RULE_OVERRIDABLE: ReadonlySet<string> = new Set(['NEEDS_CHANGE_ORDER', 'EDIT_BLOCKED'])
+
 /** What each kind of write may do now under the rule (the style's read shows it). */
 export function editAllowance(rule: EditRule, facts: EditFacts): Record<EditKind, EditRefusal | null> {
   return Object.fromEntries(EDIT_KINDS.map((kind) => [kind, editRefusal(rule, kind, facts)])) as Record<EditKind, EditRefusal | null>

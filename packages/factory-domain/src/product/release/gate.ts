@@ -431,7 +431,12 @@ export const RELEASE_OVERRIDABLE: ReadonlySet<string> = new Set([
   'MINUTES_NOT_POSITIVE',
   'NO_LEATHER',
   'NO_CE_CLASS',
+  // owr-s4-eb (BLOCKS.md E10): "Release now" — the change order that proposes this draft is not approved, or not yet in effect.
+  'CHANGE_ORDER_NOT_APPROVED',
+  'CHANGE_ORDER_NOT_EFFECTIVE',
 ])
+/** owr-s4-eb (BLOCKS.md E10): the release's stops whose override is product.changes.override's (the others: product.release.override). */
+export const CHANGE_ORDER_RELEASE_CODES: ReadonlySet<string> = new Set(['CHANGE_ORDER_NOT_APPROVED', 'CHANGE_ORDER_NOT_EFFECTIVE'])
 /** The release's stops as the kit's checks (the first finding of each code; its words as today). */
 export function releaseChecksOf(stops: readonly { readonly code: string; readonly message: string }[]): CheckResult[] {
   const seen = new Map<string, CheckResult>()

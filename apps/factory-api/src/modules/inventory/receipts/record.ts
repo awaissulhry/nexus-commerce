@@ -55,6 +55,8 @@ import { receiptPlaceOf } from '../../purchasing/po-depth/hooks'
 // B-W2b-328 (SCM-077, SCM-186): a protector line's certificate checked again on the day the goods come, a variant line's lots.
 import { receiptHoldsOf, receiptKindsOf } from '../../purchasing/line-kinds/hooks'
 import { passChecks } from '../../../platform/overrides/overrides'
+// owr-ov-fweb (BLOCKS F39): the quarantine place still blocked from an earlier receipt, passed with the same reason.
+import { LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
 import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/blocks'
 import { oneCheckPerCode } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
 import { blockInstant, blockToday, storedBlock } from '../locations-depth/places'
@@ -309,6 +311,9 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   if (notByLot.size > 0 && !may.office) throw new ConflictError(held.notByLot[0]!.words)
   const quarantine = notByLot.size > 0 ? await quarantineToBlock(tools, order.siteId) : null
   for (const [, hold] of notByLot) warnings.push({ code: PPE_CERTIFICATE_NOT_BY_LOT, words: notByLotWords(hold), overridable: true })
+  // owr-ov-fweb (BLOCKS F39, the lead): the place still blocked from an earlier such receipt takes these goods too, passed with
+  // the same reason (LOCATION_BLOCKED); it stays blocked as it is and the lot stays unreleased. A count's block never.
+  if (quarantine?.blocked) warnings.push({ code: LOCATION_BLOCKED, words: quarantine.blocked, overridable: true })
   const planned = planLines(held.body, orderLines, items, colours, sourceUnits, floor, { may, warnings, activeItems })
   const moveCount = planned.reduce((sum, line) => sum + (line.lots.length === 0 ? 1 : line.lots.reduce((count, lot) => count + Math.max(1, lot.hides.length), 0)), 0)
   if (moveCount > RECEIPT_LIMITS.moves) {
@@ -584,10 +589,12 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
     key,
     issuePath: (index) => `body/moves/${index}`,
     periodLockOverride: body.periodLockOverride,
+    // owr-ov-fweb (BLOCKS F39): the quarantine place's block was passed above with the receipt's reason.
+    ...(quarantine?.blocked ? { passedPlaces: [quarantine.id] } : {}),
   })
   // owr-ov-fmig (BLOCKS F39): the goods are in the quarantine place; it is blocked now (after the move: a blocked place takes no
-  // move), with the certificate's words, until quality checked them and unblocks it.
-  if (quarantine) await blockForCertificate(tools, quarantine, [...new Set(notByLot.values())].join(' '), by.createdById)
+  // move), with the certificate's words, until quality checked them and unblocks it. Blocked already: it stays as it is.
+  if (quarantine && !quarantine.blocked) await blockForCertificate(tools, quarantine, [...new Set(notByLot.values())].join(' '), by.createdById)
 
   // 7. Posted: the ledger now holds exactly its lines (the deferred check at commit); the order moves on (the floor's in
   // the system command after this one: its role may not change the order).
@@ -662,9 +669,10 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
 
 /**
  * owr-ov-fmig (BLOCKS F39): the site's one active quarantine place, to receive goods that wait for quality and are not received
- * by lot; refused in words when the site has none or several, or when it is blocked already (it would take no move).
+ * by lot; refused in words when the site has none or several, or when a count blocks it. owr-ov-fweb (the lead): blocked for
+ * another reason (an earlier such receipt) it is answered with `blocked`, the words of the LOCATION_BLOCKED warning.
  */
-async function quarantineToBlock(tools: CommandTools, siteId: string): Promise<{ id: string; code: string; companyId: string; siteId: string }> {
+async function quarantineToBlock(tools: CommandTools, siteId: string): Promise<{ id: string; code: string; companyId: string; siteId: string; blocked: string | null }> {
   const rows = await tools.tx.location.findMany({
     where: { siteId, kind: 'QUARANTINE', status: 'ACTIVE' },
     select: { id: true, code: true, companyId: true, siteId: true, blockedAt: true, blockReason: true, blockNote: true, blockedUntil: true },
@@ -673,8 +681,10 @@ async function quarantineToBlock(tools: CommandTools, siteId: string): Promise<{
   })
   if (rows.length !== 1) throw new ConflictError(rows.length === 0 ? 'The site has no quarantine place for goods that wait for quality: ask quality before receiving them.' : 'The site has several quarantine places: ask quality before receiving the goods.')
   const place = rows[0]!
-  if (blockHolds(storedBlock(place), blockToday())) throw new ConflictError(`Quarantine place ${place.code} is blocked already${place.blockNote ? ` (${place.blockNote})` : ''}: it takes no goods until quality unblocks it. Ask quality before receiving these.`)
-  return { id: place.id, code: place.code, companyId: place.companyId, siteId: place.siteId }
+  const blockedNow = blockHolds(storedBlock(place), blockToday())
+  if (blockedNow && place.blockReason === 'COUNT') throw new ConflictError(`Quarantine place ${place.code} is blocked by a count: it takes no goods until the count is done. Ask quality before receiving these.`)
+  const blocked = blockedNow ? `Quarantine place ${place.code} is blocked already${place.blockNote ? ` (${place.blockNote})` : ''}: these goods go into it too, and it stays blocked until quality has checked them.` : null
+  return { id: place.id, code: place.code, companyId: place.companyId, siteId: place.siteId, blocked }
 }
 
 /** owr-ov-fmig (BLOCKS F39): the quarantine place blocked (reason OTHER, the certificate's words) in the receipt's command. */

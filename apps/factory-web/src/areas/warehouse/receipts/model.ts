@@ -438,3 +438,26 @@ export interface ReceiptRecordActions {
   onExportHides?: (ids: string[]) => void
   daily?: ReceiptDailyActions
 }
+
+/**
+ * owr-ov-fweb (design/finish-audit-2026-12-03 BLOCKS F14, F16, F39; the override kit): the receipt's stops the person may pass
+ * with "Do it anyway…" — the order's state (its proposal, declined, received in full, closed), a line ended, a PPE line not
+ * received by lot and the quarantine place it goes to — in this app's words (`rc.override.<CODE>`).
+ */
+export const RECEIPT_OVERRIDE_CODES: readonly string[] = Object.freeze([
+  'RECEIVE_ORDER_CHANGES_PROPOSED',
+  'RECEIVE_ORDER_DECLINED',
+  'RECEIVE_ORDER_RECEIVED',
+  'RECEIVE_ORDER_CLOSED',
+  'RECEIVE_LINE_ENDED',
+  'PPE_CERTIFICATE_NOT_BY_LOT',
+  'LOCATION_BLOCKED',
+])
+
+/** Each code once (two lines ended are one warning: the same code is passed), in this app's words; another code keeps the API's. */
+export function receiptWarningsInWords<Warning extends { readonly code: string; readonly words: string }>(warnings: readonly Warning[], words: (key: string) => string): Warning[] {
+  const seen = new Set<string>()
+  return warnings
+    .filter((warning) => !seen.has(warning.code) && Boolean(seen.add(warning.code)))
+    .map((warning) => (RECEIPT_OVERRIDE_CODES.includes(warning.code) ? { ...warning, words: words(`rc.override.${warning.code}`) } : warning))
+}

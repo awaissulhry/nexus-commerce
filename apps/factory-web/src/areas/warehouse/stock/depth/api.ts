@@ -3,6 +3,7 @@ import { STOCK_MOVE_REASONS } from '@nexus/factory-domain/inventory/ledger/moves
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import type { ApiClient } from '../../../../lib/api/client'
 import type { AdjustInput, LedgerQuery, StockKey } from '../../../_shared/stock/api'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 
 /**
  * Stock and moves in depth (B-W2b-327 on B-W2b-314's and B-W2b-326's API; SCM-191, SCM-196, SCM-281): "why is it this
@@ -186,6 +187,8 @@ export interface MoveInput {
   toLocationId: string
   quantity: string
   note?: string | null
+  /** owr-ov-fweb (BLOCKS F33): a blocked place passed with a reason (inventory.counts.manage). */
+  override?: OverrideInput | null
 }
 /** inventory.transfer: one move from a place to another of the same site (a hide moves whole). */
 export const postMove = (api: ApiClient, body: MoveInput, idempotencyKey: string) =>

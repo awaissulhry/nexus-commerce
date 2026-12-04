@@ -1593,6 +1593,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = Object.freeze([
       'product.materials.manage',
       'product.styles.view',
       'product.styles.manage',
+      'product.styles.editRule.override', // owr-s4-eb: "Change anyway" goes with managing styles (BLOCKS.md E12)
       'product.bom.view',
       'product.bom.manage',
       'product.bom.release',

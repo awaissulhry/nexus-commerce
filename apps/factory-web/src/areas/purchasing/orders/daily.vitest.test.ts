@@ -39,12 +39,12 @@ const planner = canOf('planner')
 const params = (query: string) => new URLSearchParams(query)
 
 describe('the changes after the send, held in words', () => {
-  it('Change: a sent, declined or confirmed order with the send right; a draft, a proposal or received goods say why', () => {
-    for (const status of ['SENT', 'DECLINED', 'CONFIRMED'] as const) expect(changeHeld(order(status), buyer)).toBeNull()
+  it('Change: a sent, declined or confirmed order with the send right, and once goods came (owr-ov-fweb F12: the API asks why); a draft or a proposal say why', () => {
+    for (const status of ['SENT', 'DECLINED', 'CONFIRMED', 'PARTLY_RECEIVED', 'RECEIVED'] as const) expect(changeHeld(order(status), buyer)).toBeNull()
     expect(changeHeld(order('SENT'), planner)).toEqual({ key: 'buying:held.noSend' })
     expect(changeHeld(order('DRAFT'), buyer)).toEqual({ key: 'change.held.draft' })
     expect(changeHeld(order('CHANGES_PROPOSED'), buyer)).toEqual({ key: 'change.held.proposed' })
-    expect(changeHeld(order('PARTLY_RECEIVED'), buyer)).toEqual({ key: 'change.held.received' })
+    expect(changeHeld(order('RECEIVED'), planner)).toEqual({ key: 'buying:held.noSend' })
     expect(counterHeld(order('CHANGES_PROPOSED'), buyer)).toBeNull()
     expect(counterHeld(order('SENT'), buyer)).toEqual({ key: 'counter.held.noProposal' })
   })

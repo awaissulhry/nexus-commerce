@@ -361,6 +361,22 @@ describe('SalesOrderLineRoute (factory_sales_order_line_route_guard)', () => {
     await expect(admin(`DELETE FROM "SalesOrderLineRoute" WHERE id = $1::uuid`, [pr.ids.lineRoute])).rejects.toThrow(LINE_PRINTED)
     expect(await refusalOf(remove(office(), 'SalesOrderLineRoute', pr.ids.lineRoute))).toMatch(DENIED)
   })
+
+  it('owr-s4-ec (BLOCKS E23): after Print FIRST it changes with a reason (ROUTE_AFTER_PRINT, then "Print again"); another code does not pass; the next transaction is fixed again', async () => {
+    /** The change in one transaction; with codes, after the override kit's factory_override_allow(codes, a reason). */
+    const changeWith = (codes: readonly string[], words: string) =>
+      as(office(), (client) =>
+        client.$transaction(async (tx) => {
+          if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The customer asked for another route after the print (made-up).') AS ok`)
+          return tx.$executeRawUnsafe(`UPDATE "SalesOrderLineRoute" SET "exceptionReason" = $1, version = version + 1 WHERE id = $2::uuid`, words, pr.ids.lineRoute)
+        }),
+      )
+    expect(await refusalOf(changeWith(['QUALITY_HOLD'], 'Another code (made up).'))).toMatch(LINE_PRINTED)
+    expect(await changeWith(['ROUTE_AFTER_PRINT'], 'Changed after the print, printed again (made up).')).toBe(1)
+    const [changed] = await admin(`SELECT "exceptionReason" AS why FROM "SalesOrderLineRoute" WHERE id = $1::uuid`, [pr.ids.lineRoute])
+    expect(changed!.why).toBe('Changed after the print, printed again (made up).')
+    expect(await refusalOf(changeWith([], 'Without a reason (made up).'))).toMatch(LINE_PRINTED)
+  })
 })
 
 // ---------------------------------------------------------------------------------------------------------------------------

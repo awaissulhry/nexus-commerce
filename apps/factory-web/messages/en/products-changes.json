@@ -77,7 +77,12 @@
     },
     "submit": "Submit for approval",
     "decide": "Approve…",
-    "release": "Release revision {revision}"
+    "release": "Release revision {revision}",
+    "sendBack": "Send back to draft",
+    "sendBackMenu": "Send back to draft…",
+    "sendBackWarn": "Change order {number} waits for approval or is approved: its draft revision is frozen. Sent back to draft, the draft changes again; the decisions so far are cleared and its approvers decide again after Submit.",
+    "releaseNow": "Release revision {revision} now",
+    "releaseNowMenu": "Release revision {revision} now…"
   },
   "smv": {
     "PROPOSED": "Waiting for approval",
@@ -577,7 +582,8 @@
     "wipSaved": "Work in progress saved",
     "approversSaved": "Approvers saved",
     "requestsSaved": "Requests saved",
-    "dockLabel": "The change's thread"
+    "dockLabel": "The change's thread",
+    "sentBack": "Change order {number} is a draft again: its approvers decide again after Submit."
   },
   "approvers": {
     "change": "Change approvers",

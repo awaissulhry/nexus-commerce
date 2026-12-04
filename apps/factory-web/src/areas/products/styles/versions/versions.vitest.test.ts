@@ -154,6 +154,13 @@ describe('the Release modal on the gate', () => {
     expect(releaseAnywayOf(ready({}, onlyCe), { release: false, releaseOverride: true })).toBe(false)
     expect(releaseAnywayOf(ready({ mode: 'widen' }, onlyCe), may)).toBe(false)
     expect(releaseAnywayOf(ready(), may)).toBe(false)
+    // owr-s4-eb (BLOCKS.md E10): a change order's stop ("Release now") needs product.changes.override; the others product.release.override.
+    const ofOrder = { ...onlyCe, blockers: [{ ...template, code: 'CHANGE_ORDER_NOT_APPROVED' as const, severity: 'BLOCKER' as const }] }
+    expect(releaseAnywayOf(ready({}, ofOrder), may)).toBe(false)
+    expect(releaseAnywayOf(ready({}, ofOrder), { release: true, changesOverride: true })).toBe(true)
+    const mixed = { ...ofOrder, blockers: [...ofOrder.blockers, ...onlyCe.blockers] }
+    expect(releaseAnywayOf(ready({}, mixed), { release: true, changesOverride: true })).toBe(false)
+    expect(releaseAnywayOf(ready({}, mixed), { release: true, changesOverride: true, releaseOverride: true })).toBe(true)
   })
   it('"Release revision N" is held with the first reason, in order', () => {
     const style = demoStyle()

@@ -1,5 +1,5 @@
 import { BOM_ISSUE_CODES } from '@nexus/factory-domain/product/bom/rules'
-import { GATE_FINDING_CODES, GATE_ITEMS, releasableAnyway, type GateFix, type GateItemCode, type GateState } from '@nexus/factory-domain/product/release/gate'
+import { CHANGE_ORDER_RELEASE_CODES, GATE_FINDING_CODES, GATE_ITEMS, releasableAnyway, type GateFix, type GateItemCode, type GateState } from '@nexus/factory-domain/product/release/gate'
 import { sizeWords } from '@nexus/factory-domain/product/release/scope'
 import { ROUTING_ISSUE_CODES } from '@nexus/factory-domain/product/routing/rules'
 import type { Tone } from '@nexus/ui/primitives'
@@ -260,9 +260,13 @@ export function firstBlocker(gate: Pick<GateView, 'items'>): GateItemCode | null
  * (release/gate RELEASE_OVERRIDABLE: no BOM line or routing step, BOM figures to confirm, 0 minutes, no leather, no CE class) and the
  * person holds product.release.override — the kit's window asks the reason; the audit keeps it.
  */
-export function releaseAnywayOf(state: ReleaseState, can: Pick<StyleAbilities, 'release' | 'releaseOverride'>): boolean {
-  if (!can.release || !can.releaseOverride || state.mode !== 'release' || state.gate.status !== 'ready' || state.busy || state.previewing) return false
+export function releaseAnywayOf(state: ReleaseState, can: Pick<StyleAbilities, 'release' | 'releaseOverride' | 'changesOverride'>): boolean {
+  if (!can.release || state.mode !== 'release' || state.gate.status !== 'ready' || state.busy || state.previewing) return false
   const gate = state.gate.value
+  // owr-s4-eb (BLOCKS.md E10): the change order's stops ("Release now") are product.changes.override's; the others product.release.override's.
+  const ofChangeOrder = gate.blockers.filter((blocker) => CHANGE_ORDER_RELEASE_CODES.has(blocker.code))
+  if (ofChangeOrder.length > 0 && !can.changesOverride) return false
+  if (ofChangeOrder.length < gate.blockers.length && !can.releaseOverride) return false
   return gate.revision.status === 'DRAFT' && gate.mayRelease && !gate.releasable && releasableAnyway(gate.blockers)
 }
 
