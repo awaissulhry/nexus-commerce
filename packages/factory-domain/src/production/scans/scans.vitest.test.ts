@@ -8,6 +8,7 @@ import {
   correctionApprovalRefusal,
   correctionAskRefusal,
   finalOperationOf,
+  isMendable,
   nextScanned,
   normaliseDefects,
   previousScanned,
@@ -213,6 +214,15 @@ describe('undo of the last report (MES-095): own, last on the device, right afte
     expect(undo({ scans: [cut, sewn, inspected] })).toMatchObject({ code: 'NEXT_REPORTED', message: 'Op 30 Operation 30 took this bundle already.' })
     expect(undo({ target: null })).toMatchObject({ code: 'UNKNOWN_SCAN' })
   })
+
+  it('owr-s5-ov-c1 (C15): a work order ON_HOLD lets the undo pass (a hold stops new work, never the mending of a count); a closed one does not', () => {
+    expect(undo({ workOrder: { number: 'WO-00042', status: 'ON_HOLD' } })).toBeNull()
+    expect(undo({ workOrder: { number: 'WO-00042', status: 'COMPLETED' } })).toMatchObject({ code: 'WORK_ORDER_NOT_OPEN' })
+    // KEEP: a new report of a held work order is refused as before.
+    expect(reportDecision(facts([], { workOrder: { number: 'WO-00042', status: 'ON_HOLD' } }))).toMatchObject({ ok: false, refusal: { code: 'WORK_ORDER_NOT_OPEN' } })
+    expect(isMendable('ON_HOLD')).toBe(true)
+    expect(isMendable('CLOSED')).toBe(false)
+  })
 })
 
 describe('a correction (MES-096): asked by the one who took it, decided by another person, never under what the next operation took', () => {
@@ -250,6 +260,9 @@ describe('a correction (MES-096): asked by the one who took it, decided by anoth
     const corrected = scan({ workOrderOperationId: 'o20', kind: 'CORRECTION', correctsId: sewn.id, goodQuantity: 10, deviceId: null })
     expect(approve({ scans: [cut, sewn, corrected] })).toMatchObject({ code: 'TARGET_VOIDED' })
     expect(approve({ workOrder: { number: 'WO-00042', status: 'COMPLETED' } })).toMatchObject({ code: 'WORK_ORDER_NOT_OPEN' })
+    // owr-s5-ov-c1 (C15): a work order ON_HOLD lets the approval pass; four eyes stays (KEEP).
+    expect(approve({ workOrder: { number: 'WO-00042', status: 'ON_HOLD' } })).toBeNull()
+    expect(approve({ workOrder: { number: 'WO-00042', status: 'ON_HOLD' }, approverInvolved: true })).toMatchObject({ code: 'SELF_APPROVAL' })
   })
 })
 

@@ -14,7 +14,7 @@ import { lockBundleForScan, readBundle } from '../bundles/store'
 import { floorOf, mayScan, officeOf, refuse, systemView } from './access'
 import { decideCorrectionRequest, lockCorrectionRequest, readCorrectionRequest, readCorrectionRequests, type CorrectionRequest, type CorrectionStatus } from './corrections-store'
 import { readDefects, writeDefects } from './defects-store'
-import { refuseIfHeld, requestView, scanEvent, scanView } from './scans'
+import { requestView, scanEvent, scanView } from './scans'
 import { workOrderWhere } from '../work-orders/scope' // B-PR-04a
 import { lockBundleScans, readBundleScans, readHeader, readOperations, readScan, readStations, scanWorkOrderLock, workerNames, workerUsers, type Reader, type ScanRow } from './store'
 
@@ -193,8 +193,9 @@ async function approveRequest<Answer>(caller: CommandCaller, named: CorrectionRe
     const locked = await lockBundleForScan(tx, request.bundleId)
     if (!locked) throw new NotFoundError('Correction request not found.')
     await lockBundleScans(tx, decider.tenantId, request.siteId, request.bundleId)
-    // W2a B-W2a-26 hook: a correction of a bundle or work order on hold waits for the hold's release.
-    await refuseIfHeld(tools, request.bundleId, request.workOrderId)
+    // owr-s5-ov-c1 (BLOCKS.md C15, BUG): an approved correction mends a count and passes a hold (a quality hold, the work order
+    // ON_HOLD), as the first piece's hold lets it (correctionApprovalRefusal: isMendable; …_production_floor_overrides_guards). Before,
+    // the B-W2a-26 hook refuseIfHeld made it wait for the hold's release. Four eyes stays (approvalFacts' SELF_APPROVAL).
     const { workOrder, operations, target, refusal } = await approvalFacts(tx, request, locked.bundle, own)
     if (refusal) refuse(refusal)
     const id = newId()

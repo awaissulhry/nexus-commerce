@@ -110,9 +110,10 @@ export async function reportOutsideInCommand(tools: CommandTools, order: Outside
     const bundle = await lockBundleForScan(tx, line.bundleId)
     if (!bundle) throw new NotFoundError('Bundle not found.')
     await lockBundleScans(tx, tenantId, bundle.bundle.siteId, bundle.bundle.id)
-    const hold = await holdOnScan(tx, context, { bundleId: bundle.bundle.id, workOrderId: order.workOrderId })
+    // owr-s5-c15-fold: a floor pass (factory-db HoldPass) is for the floor's own work on the basket, never an outside receipt: `passes: false`.
+    const hold = await holdOnScan(tx, context, { bundleId: bundle.bundle.id, workOrderId: order.workOrderId }, { passes: false })
     // B-W2b-99 hook (terminal/first-piece.ts; QHS-039): a run waiting for its first piece takes no outside report either.
-    const firstPiece = await firstPieceRefusalAt(tx, { workOrderId: order.workOrderId, bundleId: bundle.bundle.id, workOrderOperationId: operation.id })
+    const firstPiece = await firstPieceRefusalAt(tx, { workOrderId: order.workOrderId, bundleId: bundle.bundle.id, workOrderOperationId: operation.id }, { passes: false })
     const workOrder = (await readHeader(tx, order.workOrderId))!
     const scans = await readBundleScans(tx, bundle.bundle.id)
     const own = standingScans(scans)

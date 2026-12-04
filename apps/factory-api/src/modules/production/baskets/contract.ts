@@ -1,4 +1,6 @@
 import { z } from 'zod'
+// owr-s5-c15-fold: the codes a basket's passes answer.
+import { PASS_CODES } from '@nexus/factory-domain/production/baskets/pass'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { STEP_STATES } from '@nexus/factory-domain/production/baskets/steps'
@@ -91,6 +93,8 @@ export const basketOwnFactView = output({ columnId: id(), name: z.string(), kind
 
 export const WORK_STATES = ['WAITING', 'WORKING', 'PAUSED'] as const
 export const HOLD_KINDS = ['HOLD', 'QUALITY_HOLD', 'FIRST_PIECE'] as const
+/** owr-s5-c15-fold: the codes a pass answers (QUALITY_HOLD, WORK_ORDER_ON_HOLD, FIRST_PIECE_PENDING). */
+export const PASS_CODE_LIST = [PASS_CODES.QUALITY_HOLD, PASS_CODES.WORK_ORDER_ON_HOLD, PASS_CODES.FIRST_PIECE_PENDING] as const
 export const RESTRICTIONS = ['RESTRICTED', 'OTHER_TEAM'] as const
 // owr-s5-6 (F2): + HELPED_OTHER_TEAM — a worker of another team took the basket ("Help: take it", ./help-take.ts).
 export const HISTORY_KINDS = ['DONE', 'MOVED_FORWARD', 'MOVED_BACK', 'TAKEN_HERE', 'MOVE_UNDONE', 'STEP_SKIPPED', 'STEP_PUT_BACK', 'STEP_ADDED', 'ROUTE_NORMAL', 'HELPED_OTHER_TEAM'] as const
@@ -157,6 +161,15 @@ export const basketView = output({
   here: output({ departmentId: id().nullable(), sameDepartment: z.boolean(), onRoute: z.boolean(), takeHereOperationId: id().nullable() }),
   /** Pick B: a hold still refuses the scan; the page says why and offers "Ask your team leader". */
   hold: output({ kind: z.enum(HOLD_KINDS), words: z.string(), fix: z.string() }).nullable(),
+  /**
+   * owr-s5-c15-fold (BLOCKS.md C12, C13, C19; the Owner's override rule of 12-03): the passes that let this basket work on here (a hold
+   * of it or of its work order passed for it; its run's first piece run on), each with its reason; and `may`, the codes of what stands
+   * in its way now that THIS reader may pass (POST /production/baskets/:bundleId/pass; [] for anyone else, never CUSTOMER_PAUSE).
+   */
+  passes: output({
+    given: z.array(output({ code: z.enum(PASS_CODE_LIST), reason: z.string(), at: z.string() })),
+    may: z.array(z.enum(PASS_CODE_LIST)),
+  }),
   /** The newest "The design changed: …" note for the floor of its work order; `seen` lives on the device (always false here). */
   changedDesign: output({ words: z.string(), at: instant(), seen: z.boolean() }).nullable(),
   flags: output({

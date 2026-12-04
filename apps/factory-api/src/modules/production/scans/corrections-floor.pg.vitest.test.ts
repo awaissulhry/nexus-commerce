@@ -327,3 +327,53 @@ describe('the office keeps deciding', () => {
     await off()
   })
 })
+
+// owr-s5-ov-c1 (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C15, a BUG): a hold refused the approval of a correction (409
+// refusal/ON_HOLD: refuseIfHeld; then the database's quality-hold and work-order gate triggers and W1's count rule). The CORRECTION
+// mends a count: it passes a quality hold of the bundle and the work order ON_HOLD now, as the first piece's hold lets it. KEEP: a new
+// report of the held bundle stays refused; four eyes stays (the worker who took the scan decides nothing of it).
+describe('owr-s5-ov-c1 (C15): the approval of a correction passes a hold', () => {
+  const actor = idOf('actor')
+  const placeBundleHold = async (): Promise<string> => {
+    const id = newId()
+    await admin(
+      `INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", "subjectType", "subjectIds", "reasonCode", "placedAt", "placedById", number) VALUES ($1, $2, $3, $4, 'Bundle', ARRAY[$5::uuid], 'QUALITY_CHECK', now(), $6, $7)`,
+      [id, T, companyA, siteA1, seed.bundleIds[1], actor, `HLD-T-${run}-${++serial}`],
+    )
+    return id
+  }
+  // owr-s5-c15-fold (the C15 test's own bug): the seeded site records the station, not every maker, so the hold's guard
+  // (factory_quality_check_not_maker) asks the releaser's signed statement; without it the release failed in `finally`, the hold
+  // stayed ACTIVE and the next test's report of the same bundle was refused.
+  const releaseHold = (id: string) => admin(`UPDATE "QualityHold" SET status = 'RELEASED', "releasedAt" = now(), "releasedById" = $2, "releaseSignatureSha256" = $3, "notMakerStatement" = true WHERE id = $1`, [id, actor, 'a'.repeat(64)])
+
+  it('approves a correction of a bundle on a quality hold (before: 409 refusal/ON_HOLD); a new report of the bundle is refused', async () => {
+    const { requestId, scanId } = await asked()
+    const hold = await placeBundleHold()
+    try {
+      // KEEP: new work on the held bundle is refused (the database's quality hold; the API's refuseIfHeld says it first).
+      const report = { id: newId(), siteId: siteA1, workOrderId: seed.workOrderId, workOrderOperationId: seed.operationIds.pack, bundleId: seed.bundleIds[1], kind: 'REPORT' as const, goodQuantity: 1, workerId: operator, stationId: qcStation, deviceId: device, clientScanId: `c15-${run}-${++serial}`, createdById: operator }
+      await expect(atScan((client) => client.operationScan.create({ data: report, select: { id: true } }))).rejects.toThrow(/is on hold/)
+      const approved = await ok('supervisor', 'POST', `/production/scans/corrections/${requestId}/approve`, { note: 'Counted again on the bench.' }, 201)
+      expect(approved.request).toMatchObject({ status: 'APPROVED' })
+      expect(await admin(`SELECT kind::text FROM "OperationScan" WHERE "correctsId" = $1`, [scanId])).toEqual([{ kind: 'CORRECTION' }])
+    } finally {
+      await releaseHold(hold)
+    }
+  })
+
+  it('approves a correction while the work order is ON_HOLD; the worker who took the scan still decides nothing of it (four eyes)', async () => {
+    const { requestId } = await asked()
+    const [{ status } = { status: '' }] = await admin<{ status: string }>('SELECT status::text AS status FROM "WorkOrder" WHERE id = $1', [seed.workOrderId])
+    await admin(`UPDATE "WorkOrder" SET status = 'ON_HOLD', "heldFromStatus" = $2::"WorkOrderStatus", "heldAt" = now(), "heldById" = $3, "holdReason" = 'Made-up: seam strength in doubt.' WHERE id = $1`, [seed.workOrderId, status, actor])
+    try {
+      const own = await call('operatorAsLead', 'POST', `${LIST}/${requestId}/approve`, { version: 1 })
+      expect(own.statusCode, own.body).toBe(409)
+      expect(refusalOf(own.json().error)).toBe('refusal/SELF_APPROVAL')
+      const approved = await ok('supervisor', 'POST', `/production/scans/corrections/${requestId}/approve`, { note: 'Counted again.' }, 201)
+      expect(approved.request).toMatchObject({ status: 'APPROVED' })
+    } finally {
+      await admin(`UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus", "heldFromStatus" = NULL, "heldAt" = NULL, "heldById" = NULL, "holdReason" = NULL WHERE id = $1`, [seed.workOrderId, status])
+    }
+  })
+})

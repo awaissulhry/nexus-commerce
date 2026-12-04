@@ -269,6 +269,48 @@ describe('a quality hold blocks what it holds', () => {
     })
   })
 
+  // owr-s5-ov-c1 (BLOCKS.md § 2 row C15, …_production_floor_overrides_guards): an UNDO and a CORRECTION mend a count; they pass a hold of
+  // the bundle or of its work order, as the first piece's hold lets them. The REPORT above stays refused.
+  it('owr-s5-ov-c1 (C15): an UNDO and a CORRECTION of a standing report pass a hold of the bundle or of its work order', async () => {
+    const report = (
+      await admin(
+        `SELECT to_jsonb(s) AS row FROM "OperationScan" s WHERE s."tenantId" = $1 AND s."workOrderId" = $2 AND s.kind = 'REPORT' AND s."subcontractReceiptLineId" IS NULL
+           AND NOT EXISTS (SELECT 1 FROM "OperationScan" v WHERE v."correctsId" = s.id) ORDER BY s.id LIMIT 1`,
+        [a.tenantId, A.wo1],
+      )
+    )[0]!.row as Record<string, unknown>
+    const mend = (kind: 'UNDO' | 'CORRECTION') => ({
+      id: randomUUID(),
+      siteId: report.siteId,
+      workOrderId: report.workOrderId,
+      workOrderOperationId: report.workOrderOperationId,
+      bundleId: report.bundleId,
+      kind,
+      correctsId: report.id,
+      workerId: report.workerId,
+      stationId: report.stationId,
+      deviceId: report.deviceId,
+      goodQuantity: kind === 'UNDO' ? 0 : 1,
+      scrapQuantity: 0,
+      reworkQuantity: 0,
+      reason: kind === 'UNDO' ? 'Undone right after the report.' : 'Counted again.',
+      approvedById: kind === 'CORRECTION' ? a.actorId : null,
+      clientScanId: tag(),
+      serverTime: new Date().toISOString(),
+    })
+    for (const [subjectType, subject] of [
+      ['Bundle', String(report.bundleId)],
+      ['WorkOrder', A.wo1],
+    ] as const) {
+      for (const kind of ['UNDO', 'CORRECTION'] as const) {
+        await rolledBack(office(), async (_exec, ins) => {
+          await ins('QualityHold', full(hold(subjectType, [subject])))
+          expect(await ins('OperationScan', mend(kind))).toBe(1)
+        })
+      }
+    }
+  })
+
   it('a held parcel, shipment or work order keeps its shipment from being packed or sent; a line of a held work order is not packed', async () => {
     const packer = floorAs(A.operator)
     for (const [subjectType, subject] of [
