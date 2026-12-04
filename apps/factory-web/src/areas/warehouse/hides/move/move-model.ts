@@ -1,5 +1,7 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../../lib/api/client'
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { HideRow, LocationView, Uom } from '../../../_shared/stock/api'
 import { decimalValue, phrase, writeProblem, type Phrase } from '../../../_shared/stock/model'
 import type { Read } from '../../stock/daily/dialog-model'
@@ -35,6 +37,11 @@ export interface MoveDialogModel {
   /** Per hide once sent: moved, or refused in words. */
   results: Readonly<Record<string, { moved: true } | { moved: false; problem: Phrase }>> | null
   problem: Phrase | null
+  /**
+   * owr-ov-fweb (BLOCKS F33, the override kit): the hides the API answered only with warnings (a place blocked for another
+   * reason than a count, for a person with inventory.counts.manage): its warnings and how many hides wait for "Do it anyway…".
+   */
+  override?: { warnings: OverrideWarning[]; count: number; busy: boolean } | null
 }
 
 export interface MoveDialogActions {
@@ -43,6 +50,10 @@ export interface MoveDialogActions {
   onMove?: () => void
   onRetryPlaces?: () => void
   onClose?: () => void
+  /** owr-ov-fweb: "Do it anyway…" — the waiting hides sent again with the reason. */
+  onOverride?: (passed: OverrideInput) => void
+  /** owr-ov-fweb: the window closed: the waiting hides stay refused. */
+  onOverrideClose?: () => void
 }
 
 /** The hides chosen as the dialog moves them: each free to move, or left out with why. */
@@ -73,8 +84,8 @@ export function moveSelectionHeld(rows: readonly Pick<HideRow, 'siteId'>[], canT
 }
 
 /** Why the dialog's Move is held (a key of warehouse-hides), or null. */
-export function moveHeldKey(model: Pick<MoveDialogModel, 'hides' | 'toLocationId' | 'posting' | 'results'>): string | null {
-  if (model.posting) return 'move.held.busy'
+export function moveHeldKey(model: Pick<MoveDialogModel, 'hides' | 'toLocationId' | 'posting' | 'results' | 'override'>): string | null {
+  if (model.posting || model.override) return 'move.held.busy'
   if (model.results) return 'move.held.done'
   if (!model.toLocationId) return 'move.held.place'
   if (movable(model).length === 0) return 'move.held.none'
@@ -93,9 +104,9 @@ export function moveProblem(error: unknown): Phrase {
 const moveSchema = z.object({ move: z.object({ id: z.string() }).passthrough() })
 
 /** One hide whole from its place to another place of the site: a TRANSFER move. */
-export const transferHide = (api: ApiClient, body: { siteId: string; itemId: string; hideId: string; fromLocationId: string; toLocationId: string; quantity: string; note: string }, idempotencyKey: string) =>
+export const transferHide = (api: ApiClient, body: { siteId: string; itemId: string; hideId: string; fromLocationId: string; toLocationId: string; quantity: string; note: string; override?: OverrideInput }, idempotencyKey: string) =>
   api.post('/inventory/transfers', {
-    body: { siteId: body.siteId, itemId: body.itemId, hideId: body.hideId, fromLocationId: body.fromLocationId, toLocationId: body.toLocationId, quantity: body.quantity, note: body.note.trim() || null },
+    body: { siteId: body.siteId, itemId: body.itemId, hideId: body.hideId, fromLocationId: body.fromLocationId, toLocationId: body.toLocationId, quantity: body.quantity, note: body.note.trim() || null, ...(body.override ? { override: body.override } : {}) },
     schema: moveSchema,
     idempotencyKey,
   })

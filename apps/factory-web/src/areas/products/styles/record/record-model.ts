@@ -227,8 +227,8 @@ export interface StyleRecordActions {
   onRevision?: (revisionId: string) => void
   // identity and range
   onSaveIdentity?: (patch: StylePatch) => Promise<boolean>
-  /** owr-s4-f10 (W4): `overrideReason` — "Change anyway" on a product whose revision is released. */
-  onSaveRange?: (range: { sizeScaleId: string; sizes: string[]; baseSize: string | null }, overrideReason?: string) => Promise<boolean>
+  /** owr-s4-eb: a frozen range ("Change anyway", F10 W4) is asked by the record's DoItAnywayWindow from the server's answer. */
+  onSaveRange?: (range: { sizeScaleId: string; sizes: string[]; baseSize: string | null }) => Promise<boolean>
   // colourways and SKUs
   onColourway?: (input: ColourwayInput, colourwayId: string | null) => Promise<boolean>
   onColourwayStatus?: (colourwayId: string, status: 'ACTIVE' | 'ARCHIVED') => void

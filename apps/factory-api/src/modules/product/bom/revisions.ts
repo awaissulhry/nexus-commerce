@@ -5,6 +5,8 @@ import type { BomDiffView, BomView, CompareQuery, CopyRevisionBody, ObsoleteBody
 import { copyLines } from '@nexus/factory-domain/product/bom/copy'
 import { diffBoms } from '@nexus/factory-domain/product/bom/diff'
 import { PRODUCT_BOM_MANAGE, PRODUCT_BOM_RELEASE, PRODUCT_RELEASE_OVERRIDE } from '@nexus/factory-domain/product/bom/permissions'
+import { PRODUCT_CHANGES_OVERRIDE } from '@nexus/factory-domain/product/changes/permissions'
+import { CHANGE_ORDER_RELEASE_CODES } from '@nexus/factory-domain/product/release/gate'
 import { obsoleteRefusal, releaseRefusal, type BomLineData } from '@nexus/factory-domain/product/bom/rules'
 import { newRevisionRefusal, nextRevisionNumber, styleRevisionMachine } from '@nexus/factory-domain/product/styles/revisions'
 import { styleMachine } from '@nexus/factory-domain/product/styles/rules'
@@ -16,7 +18,8 @@ import { keptDepartmentId, readOperations, readSteps, usableDepartmentIds } from
 import { insertSteps } from '../routing/store' // owr-s4-ea E1: the default "Make" step
 import { copyRoutes } from '../routes/store' // owb-pd2 2.3: the routes travel into the next draft
 import { openTypeChangeReviewsInCommand } from '../../compliance/type-changes/detect'
-import { requireEditRule } from '../lifecycle/edit-rule'
+import { assertMayOverrideEditRule, editRuleCheck, requireEditRule } from '../lifecycle/edit-rule'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { copyPiecesInCommand, lineMapBySeq } from '../pieces/copy'
 // B-W2b-225: the routing's depth travels with its steps; the release closes the old revision's effective days.
 import { auditedDepthCopy, copyStepDepthInCommand } from '../routing-depth/copy'
@@ -73,6 +76,7 @@ export async function copyRevision(caller: CommandCaller, styleId: string, sourc
   // owb-pd1 1.4: "Start revision n" as a copy of the frozen one — product.bom.manage, or the designer (the revision written is the
   // new DRAFT; the copy takes the frozen parts as they are, the route and its figures unchanged).
   assertMayEditDraft(context, style.companyId, 'DRAFT', PRODUCT_BOM_MANAGE)
+  assertMayOverrideEditRule(context, style.companyId, body.override) // owr-s4-eb (E12)
 
   const { result } = await command(caller, { name: 'product.bom.copyRevision', idempotencyKey, input: { styleId, sourceId, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -82,8 +86,10 @@ export async function copyRevision(caller: CommandCaller, styleId: string, sourc
     const revisions = await tx.styleRevision.findMany({ where: { styleId }, select: { revision: true, status: true } })
     const refusal = newRevisionRefusal(locked.status, revisions)
     if (refusal) throw new ConflictError(refusal)
-    // B-W2b-221: a new revision under the edit rule of the style's lifecycle state.
-    await requireEditRule(tx, styleId, 'NEW_REVISION', changeOrder?.number)
+    // B-W2b-221: a new revision under the edit rule of the style's lifecycle state. owr-s4-eb (BLOCKS.md E12): "Copy anyway" past its
+    // CHANGE_ORDER / BLOCKED stop with a reason (the override kit; the right is checked before the command).
+    const rule = await editRuleCheck(tx, styleId, 'NEW_REVISION', changeOrder?.number)
+    await passChecks(tools, rule ? [rule] : [], body.override)
     const id = newId()
     const revision = nextRevisionNumber(revisions)
     const createdById = tools.context.audience === 'office' ? tools.context.actorId : null
@@ -267,10 +273,24 @@ export async function releaseRevision(caller: CommandCaller, styleId: string, re
   const context = contextOf(caller)
   const { style } = await readRevisionFor(caller, styleId, revisionId)
   assertMayWrite(context, PRODUCT_BOM_RELEASE, style.companyId)
-  // owr-s4-ea (BLOCKS.md E1–E4): "Release as is" past the stops that may be passed is product.release.override's (granted with the release).
-  if (body.override) assertMayWrite(context, PRODUCT_RELEASE_OVERRIDE, style.companyId)
+  // owr-s4-ea (BLOCKS.md E1–E4): "Release as is" past the stops that may be passed is product.release.override's (granted with the release);
+  // owr-s4-eb (E10): past its change order ("Release now") is product.changes.override's.
+  const codes = body.override?.codes ?? []
+  if (codes.some((code) => !CHANGE_ORDER_RELEASE_CODES.has(code))) assertMayWrite(context, PRODUCT_RELEASE_OVERRIDE, style.companyId)
+  if (codes.some((code) => CHANGE_ORDER_RELEASE_CODES.has(code))) assertMayWrite(context, PRODUCT_CHANGES_OVERRIDE, style.companyId)
 
-  const { result } = await command(caller, { name: 'product.bom.release', idempotencyKey, input: { styleId, revisionId, ...body } }, async (tools) => {
+  const { result } = await command(caller, { name: 'product.bom.release', idempotencyKey, input: { styleId, revisionId, ...body } }, (tools) => releaseRevisionInCommand(tools, styleId, revisionId, body))
+  return result
+}
+
+/**
+ * owr-ov-b3 (BLOCKS B9): the release's body, MOVED (not changed) into a seam a command that is open already calls — today's route
+ * (above) and the work-order release's "Release revision N and start" (modules/production/work-orders/release.ts, the print's
+ * releases too). The caller checks its rights (product.bom.release; product.release.override with an override) and passes the
+ * revision's version as it read it.
+ */
+export async function releaseRevisionInCommand(tools: CommandTools, styleId: string, revisionId: string, body: ReleaseBody): Promise<BomView> {
+  {
     const { tx, now } = tools
     const locked = await lockStyleRow(tx, styleId)
     const row = await findRevision(tx, styleId, revisionId)
@@ -364,8 +384,7 @@ export async function releaseRevision(caller: CommandCaller, styleId: string, re
     })
     if (changeOrder) await releaseChangeOrderInCommand(tools, changeOrder)
     return bomViewInTx(tx, styleId, revisionId)
-  })
-  return result
+  }
 }
 
 /**

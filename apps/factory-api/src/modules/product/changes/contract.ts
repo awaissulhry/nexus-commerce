@@ -4,6 +4,7 @@ import {
   addLineBody,
   approversBody,
   cancelBody,
+  sendBackBody,
   createOrderBody,
   createRequestBody,
   decideBody,
@@ -68,6 +69,7 @@ export const submitContract = defineContract({ params: orderParams, body: versio
 export const decideContract = defineContract({ params: orderParams, body: decideBody, response: order })
 export const cancelContract = defineContract({ params: orderParams, body: cancelBody, response: order })
 export const releaseContract = defineContract({ params: orderParams, body: releaseOrderBody, response: order })
+export const sendBackContract = defineContract({ params: orderParams, body: sendBackBody, response: order }) // owr-s4-eb E13
 
 // B-W2b-244 (Changes & versions): the released versions list and the approver picker (./screens.ts).
 export const releasedContract = defineContract({ querystring: releasedQuery, response: { 200: releasedList } })

@@ -138,6 +138,8 @@ describe('Move N hides', () => {
     expect(movable({ hides, toLocationId: hides[0]!.from!.id })).toHaveLength(0)
     expect(moveHeldKey({ ...model, toLocationId: hides[0]!.from!.id })).toBe('move.held.none')
     expect(moveHeldKey({ ...model, toLocationId: 'elsewhere' })).toBeNull()
+    // owr-ov-fweb (BLOCKS F33): while hides wait in "Do it anyway…", Move is held.
+    expect(moveHeldKey({ ...model, toLocationId: 'elsewhere', override: { warnings: [{ code: 'LOCATION_BLOCKED', words: 'blocked' }], count: 1, busy: false } })).toBe('move.held.busy')
     expect(moveSelectionHeld(rows, false)).toBe('move.held.noRight')
     expect(moveSelectionHeld([], true)).toBe('move.held.pick')
   })

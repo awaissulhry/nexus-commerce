@@ -5,7 +5,10 @@ import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { formatTime } from '../../../../lib/i18n/format'
-import { useLocale } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useLiveBus } from '../../../../shell/live/use-live'
@@ -19,6 +22,7 @@ import {
   readRequest,
   readStyle,
   releaseOrder,
+  sendBackOrder,
   setApprovers,
   setOrderRequests,
   setWorkInProgress,
@@ -282,6 +286,62 @@ export function ChangeRecord({ kind, id }: { kind: RecordKind; id: string }) {
     }
   }, [api, dialog, ready, say, load])
 
+  // ---- owr-s4-eb (BLOCKS.md E10, E13; the override kit): "Release now…" and "Send back to draft…" in the ONE "Do it anyway…" window ----
+  // A release refused again with other stops that may be passed (the release gate's) asks again with every one of them.
+  const tc = useT('products-changes')
+  const [anyway, setAnyway] = useState<{ warnings: OverrideWarning[]; words: string; send: (override: OverrideInput) => Promise<void> } | null>(null)
+  const [anywayBusy, setAnywayBusy] = useState(false)
+  const runAnyway = useCallback(
+    async (override: OverrideInput) => {
+      if (!anyway || anywayBusy) return
+      setAnywayBusy(true)
+      try {
+        await anyway.send(override)
+        setAnyway(null)
+      } catch (error) {
+        const more = overrideWarningsOf(error)
+        if (more && more.some((warning) => !override.codes.includes(warning.code))) setAnyway({ ...anyway, warnings: more })
+        else {
+          setAnyway(null)
+          const problem = writeProblem(error)
+          say(problem, 'danger')
+          if (problem.stale) void load()
+        }
+      } finally {
+        setAnywayBusy(false)
+      }
+    },
+    [anyway, anywayBusy, say, load],
+  )
+  const sendBackAnyway = useCallback(() => {
+    const now = orderRef.current
+    if (!now) return
+    setAnyway({
+      warnings: [{ code: 'DRAFT_UNDER_CHANGE_ORDER', words: tc('order.sendBackWarn', { number: now.number }) }],
+      words: tc('order.sendBack'),
+      send: async (override) => {
+        const current = orderRef.current ?? now
+        ready(await sendBackOrder(api, current.id, { version: current.version, override }, newIdempotencyKey()))
+        say({ key: 'record.sentBack', params: { number: current.number } }, 'success')
+      },
+    })
+  }, [api, ready, say, tc])
+  const releaseNowAnyway = useCallback(() => {
+    const now = orderRef.current
+    const refusal = now?.actions.release.refusal
+    if (!now || !refusal) return
+    const code = refusal.code === 'NOT_YET_EFFECTIVE' ? 'CHANGE_ORDER_NOT_EFFECTIVE' : 'CHANGE_ORDER_NOT_APPROVED'
+    setAnyway({
+      warnings: [{ code, words: tc(`refusal.${refusal.code === 'NOT_YET_EFFECTIVE' ? 'NOT_YET_EFFECTIVE' : 'NOT_APPROVED'}`) }],
+      words: tc('order.releaseNow', { revision: now.toRevision?.revision ?? 0 }),
+      send: async (override) => {
+        const current = orderRef.current ?? now
+        ready(await releaseOrder(api, current.id, { version: current.version, changeNote: current.title, override }, newIdempotencyKey()))
+        say({ key: 'record.released', params: { number: current.number, revision: current.toRevision?.revision ?? 0 } }, 'success')
+      },
+    })
+  }, [api, ready, say, tc])
+
   // ---- Approve change (this record) -------------------------------------------------------------------------------------------------
   const { decide, setDecide, open: openDecide, submit: submitDecide } = useDecide(
     api,
@@ -329,6 +389,7 @@ export function ChangeRecord({ kind, id }: { kind: RecordKind; id: string }) {
     ) : null
 
   return (
+    <>
     <ChangeRecordView
       model={{
         prefix,
@@ -445,7 +506,11 @@ export function ChangeRecord({ kind, id }: { kind: RecordKind; id: string }) {
         onDialog: setDialog,
         onDialogPatch: (patch) => setDialog((now) => (now ? ({ ...now, ...patch } as RecordDialog) : now)),
         onDialogSubmit: () => void submitDialog(),
+        onSendBack: sendBackAnyway,
+        onReleaseNow: releaseNowAnyway,
       }}
     />
+    {anyway && <DoItAnywayWindow open onClose={() => setAnyway(null)} warnings={anyway.warnings} act={{ words: anyway.words, busy: anywayBusy, run: (override) => void runAnyway(override) }} />}
+    </>
   )
 }

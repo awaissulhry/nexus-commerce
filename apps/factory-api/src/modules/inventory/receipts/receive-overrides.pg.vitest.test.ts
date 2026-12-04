@@ -236,7 +236,7 @@ describe('F20 — another colour or another article against an order line, as it
 })
 
 describe('F39 — a PPE line whose certificate no longer holds, of a material not received by lot', () => {
-  it('409 override/PPE_CERTIFICATE_NOT_BY_LOT; with a reason the goods go to the quarantine place, which is blocked after the move; a second is refused while it is blocked', async () => {
+  it('409 override/PPE_CERTIFICATE_NOT_BY_LOT; with a reason the goods go to the quarantine place, which is blocked after the move; a second goes into the still-blocked place with LOCATION_BLOCKED (owr-ov-fweb), never while a count blocks it', async () => {
     // The protector bought untracked (made up for the test), its certificate suspended by the notified body after the send.
     await admin(`UPDATE "Item" SET tracking = 'NONE' WHERE id = $1`, [A.protector])
     const order = await makeOrder([{ itemId: A.protector, colourId: null, quantity: '48', uom: 'PCS', certificateId: A.certificate }])
@@ -250,7 +250,20 @@ describe('F39 — a PPE line whose certificate no longer holds, of a material no
     expect(place).toMatchObject({ reason: 'OTHER', blocked: true, note: expect.stringMatching(/is suspended by the notified body/) })
     expect((await auditOf(taken.receipt.id, 'inventory.receive')).after.overridden).toEqual({ codes: ['PPE_CERTIFICATE_NOT_BY_LOT'], reason: REASON })
     expect((await auditOf(A.quarantine, 'inventory.locations.block')).after).toMatchObject({ blockReason: 'OTHER', overridden: { codes: ['PPE_CERTIFICATE_NOT_BY_LOT'], reason: REASON } })
+    // owr-ov-fweb (the lead): a second such receipt is asked for the still-blocked place too, by a receiver without the counts right.
     const second = await refuseReceipt('receiver', { ...body, override: override('PPE_CERTIFICATE_NOT_BY_LOT') })
-    expect(second).toMatchObject({ code: 'conflict', message: expect.stringMatching(/^Quarantine place A1-QUA is blocked already/) })
+    expect(second.issues).toEqual(expect.arrayContaining([{ path: 'override/LOCATION_BLOCKED', message: expect.stringMatching(/^Quarantine place A1-QUA is blocked already \(.*is suspended by the notified body.*\): these goods go into it too, and it stays blocked until quality has checked them\./) }]))
+    // A count's block is never passed, even with both codes (made up with the triggers off, as the count tests do).
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Location" SET "blockReason" = 'COUNT' WHERE id = '${A.quarantine}'; COMMIT;`)
+    const counted = await refuseReceipt('receiver', { ...body, override: override('PPE_CERTIFICATE_NOT_BY_LOT', 'LOCATION_BLOCKED') })
+    expect(counted).toMatchObject({ code: 'conflict', message: expect.stringMatching(/^Quarantine place A1-QUA is blocked by a count/) })
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Location" SET "blockReason" = 'OTHER' WHERE id = '${A.quarantine}'; COMMIT;`)
+    const before = await one('SELECT "blockNote" AS note, "blockedAt" AS at FROM "Location" WHERE id = $1', [A.quarantine])
+    const again = await receive('receiver', { ...body, override: override('PPE_CERTIFICATE_NOT_BY_LOT', 'LOCATION_BLOCKED') })
+    expect(await one('SELECT "toLocationId", "baseQuantity"::text AS base FROM "StockMove" WHERE "receiptLineId" = $1', [again.receipt.lines[0].id])).toEqual({ toLocationId: A.quarantine, base: '24.0000' })
+    // The place stays blocked as it was (not blocked again); the receipt keeps both codes and the reason.
+    expect(await one('SELECT "blockNote" AS note, "blockedAt" AS at FROM "Location" WHERE id = $1', [A.quarantine])).toEqual(before)
+    const passed = (await auditOf(again.receipt.id, 'inventory.receive')).after.overridden
+    expect({ codes: [...passed.codes].sort(), reason: passed.reason }).toEqual({ codes: ['LOCATION_BLOCKED', 'PPE_CERTIFICATE_NOT_BY_LOT'], reason: REASON })
   })
 })

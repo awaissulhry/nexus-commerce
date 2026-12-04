@@ -402,6 +402,22 @@ export function releaseRefusal(order: OrderFacts & { readonly effect: ChangeEffe
   return null
 }
 
+/**
+ * owr-s4-eb (BLOCKS.md E13; the lead's pick A, 2026-12-04): "Send back to draft" — a change order waiting for approval, or approved,
+ * goes back to DRAFT with a reason, its approvals cleared, so its proposed revision can change (no cancel and no restart); its
+ * approvers decide again after Submit (four eyes intact). It is the override of DRAFT_UNDER_CHANGE_ORDER (product.changes.override).
+ */
+export function sendBackRefusal(order: OrderFacts): ChangeRefusal | null {
+  if (order.status === 'SUBMITTED' || order.status === 'APPROVED') return null
+  return refusal('ORDER_MOVE', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: only one waiting for approval, or approved, is sent back to draft.`)
+}
+
+/** The stop "Send back to draft" passes, in words (the kit's warning). */
+export function sendBackWords(order: OrderFacts & { readonly revision: number | null }): string {
+  const draft = order.revision === null ? 'its draft revision' : `revision ${order.revision}`
+  return `Change order ${order.number} is ${order.status === 'APPROVED' ? 'approved' : 'waiting for approval'}: ${draft} is frozen. Sent back to draft, it changes again; its decisions so far are cleared and its approvers decide again after Submit.`
+}
+
 /** A cancellation says why, and is not for an order already decided for good. */
 export function cancelRefusal(order: OrderFacts, reason: string | null): ChangeRefusal | null {
   if (!isLiveOrder(order.status)) return refusal('ORDER_MOVE', `Change order ${order.number} is ${ORDER_STATUS_WORDS[order.status]}: it is not cancelled.`)

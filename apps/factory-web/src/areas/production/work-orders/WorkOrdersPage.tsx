@@ -31,6 +31,10 @@ import { getReadiness, holdReasons, placeHold, /* F-PR-05b */ placeProductionHol
 import { DAILY_NAMESPACE, dailyCan, dailyProblem, NO_DAILY, READINESS_STATUSES, type DailyModel } from './daily/model'
 import { applyRowsOf } from '@nexus/factory-domain/views/bulk/rules'
 import { applyRelease, previewRelease } from './every-shift/api'
+// owr-ov-b2 (BLOCKS B19; the override kit): "Release as is…" of one held row, through its own release.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { releaseWorkOrder } from '../_shared/api'
+import { overrideWarningsOf } from '../../../lib/window-shell/override'
 import { SHIFT_NAMESPACE } from './every-shift/model'
 // F-PR-21: Mine, the Supervisor column and "Assign supervisor…" (THE assign dialog, areas/_shared/production-supervisor).
 import { assignHeld, SUPERVISOR_NS, targetsOfRows } from '../../_shared/production-supervisor/model'
@@ -252,6 +256,30 @@ function WorkOrdersContainer() {
       .catch((error: unknown) => setRelease((state) => (state ? { ...state, state: { phase: 'failed', words: writeProblem(error) } } : state)))
   }, [api, release, load])
 
+  // owr-ov-b2 (BLOCKS B19; the override kit): "Release as is…" of one held row — its own release (version, lock, batch number, audit);
+  // the API asks why (409 override/…): the kit's window; sent with the reason. A refusal of another kind reads the review again.
+  const releaseAsIs = useCallback(
+    (row: { readonly id: string; readonly label: string; readonly version: number }, override: OverrideInput | null) => {
+      setRelease((state) => (state ? { ...state, anyway: { row, warnings: state.anyway?.warnings ?? [], busy: true, problem: null } } : state))
+      releaseWorkOrder(api, row.id, { version: row.version, ...(override ? { override } : {}) })
+        .then(() => {
+          setRelease((state) => (state ? { ...state, anyway: null } : state))
+          if (release) readRelease(release.rows.map((entry) => entry.id))
+          void load()
+        })
+        .catch((error: unknown) => {
+          const warnings = overrideWarningsOf(error)
+          if (warnings) {
+            setRelease((state) => (state ? { ...state, anyway: { row, warnings, busy: false, problem: null } } : state))
+            return
+          }
+          setRelease((state) => (state ? { ...state, anyway: null } : state))
+          if (release) readRelease(release.rows.map((entry) => entry.id))
+        })
+    },
+    [api, release, readRelease, load],
+  )
+
   // ---- F-PR-21: THE assign dialog over the selection's orders; a Send reads the rows again (their marks, Mine). ----
   const assign = useAssignSupervisor(api, () => void load())
   const supervisorCan = { manage: session.permissions.includes('production.brand.manage') }
@@ -356,6 +384,10 @@ function WorkOrdersContainer() {
         onRunRelease: runRelease,
         onRetryRelease: () => release && readRelease(release.rows.map((row) => row.id)),
         onCloseRelease: () => setRelease(null),
+        // owr-ov-b2 (BLOCKS B19)
+        onReleaseAsIs: (row) => releaseAsIs(row, null),
+        onReleaseAsIsRun: (override) => release?.anyway && releaseAsIs(release.anyway.row, override),
+        onReleaseAsIsClose: () => setRelease((state) => (state && !state.anyway?.busy ? { ...state, anyway: null } : state)),
         onDismissNotice: () => setNotice(null),
         daily: {
           onDialog: (next) => setDaily((current) => ({ ...current, dialog: next, problem: null })),

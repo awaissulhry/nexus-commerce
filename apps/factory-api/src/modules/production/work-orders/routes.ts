@@ -1,7 +1,7 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { compareWithMaster } from './compare'
-import { cancelContract, cellsContract, compareContract, countsContract, createContract, getContract, listContract, moveContract, openLinesContract, releaseCheckContract, releaseContract, updateContract } from './contract'
+import { cancelContract, cellsContract, compareContract, completeContract, countsContract, createContract, getContract, listContract, moveContract, openLinesContract, releaseCheckContract, releaseContract, updateContract } from './contract'
 import { manifest } from './manifest'
 import { moveWorkOrder, workOrderCancelCheck } from './moves'
 import { cancelCheckContract } from './contract' // B-OP-024
@@ -62,7 +62,7 @@ export default defineRoutes('production.work-orders', manifest, async (app) => {
 
   app.post('/production/work-orders/:workOrderId/start', { schema: moveContract }, async (request) => moveWorkOrder(request, request.params.workOrderId, 'IN_PROGRESS', request.body, idempotencyKeyFrom(request)))
 
-  app.post('/production/work-orders/:workOrderId/complete', { schema: moveContract }, async (request) => moveWorkOrder(request, request.params.workOrderId, 'COMPLETED', request.body, idempotencyKeyFrom(request)))
+  app.post('/production/work-orders/:workOrderId/complete', { schema: completeContract /* owr-ov-b2 (B32) */ }, async (request) => moveWorkOrder(request, request.params.workOrderId, 'COMPLETED', request.body, idempotencyKeyFrom(request)))
 
   // B-W2b-411 (MES-012, FIN-034): the close with planned vs actual, a reason beyond the tolerance, and the cost close.
   app.post('/production/work-orders/:workOrderId/close', { schema: closeContract }, async (request) => closeWorkOrder(request, request.params.workOrderId, request.body, idempotencyKeyFrom(request)))

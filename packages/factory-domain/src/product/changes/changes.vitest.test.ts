@@ -6,6 +6,8 @@ import {
   approvalCount,
   approvalOutcome,
   cancelRefusal,
+  sendBackRefusal,
+  sendBackWords,
   changeLineRefusal,
   decideRefusal,
   effectRefusal,
@@ -157,5 +159,14 @@ describe('declarations', () => {
     expect(PRODUCT_CHANGES_ADDS.sales).not.toContain('product.changes.manage')
     expect(events.map((event) => event.type)).toEqual(['change_request.raised', 'change_request.changed', 'change_order.changed'])
     for (const event of events) expect(Object.keys(event.payload.shape).join(' ')).not.toMatch(/worker|amount|price|cost/i)
+  })
+})
+
+// owr-s4-eb (BLOCKS.md E13; the lead's pick A): "Send back to draft" — only one waiting for approval, or approved.
+describe('Send back to draft (owr-s4-eb)', () => {
+  it('sends back one SUBMITTED or APPROVED; refuses every other state in words', () => {
+    for (const status of ['SUBMITTED', 'APPROVED'] as const) expect(sendBackRefusal({ number: 'ECO-1', status })).toBeNull()
+    for (const status of ['DRAFT', 'REJECTED', 'RELEASED', 'CANCELLED'] as const) expect(sendBackRefusal({ number: 'ECO-1', status })).toMatchObject({ code: 'ORDER_MOVE' })
+    expect(sendBackWords({ number: 'ECO-1', status: 'APPROVED', revision: 3 })).toBe('Change order ECO-1 is approved: revision 3 is frozen. Sent back to draft, it changes again; its decisions so far are cleared and its approvers decide again after Submit.')
   })
 })

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { overrideWarningsOf } from '../../../lib/window-shell/override'
 import { BLOCKED_DRAFT, order } from './demo/fixtures'
-import { confirmationBodyOf, confirmationDraftOf, nextStep, placedOutside, sendItems, sendWarningsInWords } from './model'
+import { changeWarningsInWords, confirmationBodyOf, confirmationDraftOf, nextStep, placedOutside, sendItems, sendWarningsInWords } from './model'
 import { buyingCan } from '../../_shared/buying/model'
 import type { PurchaseOrder } from './api'
 
@@ -79,5 +79,15 @@ describe('owr-ov-f1 (BLOCKS F6): an order placed outside the app', () => {
     // An earlier revision's link (before this send) does not count; a confirmed order waits for nothing from the supplier.
     expect(placedOutside(order('SENT', { sentAt, confirmLinks: [{ ...link, state: 'REVOKED', createdAt: '2026-11-01T08:00:00.000Z', revokedAt: sentAt }] }))).toBe(true)
     expect(placedOutside(order('CONFIRMED', { sentAt, confirmLinks: [] }))).toBe(false)
+  })
+})
+
+describe('owr-ov-fweb (BLOCKS F12): Change once goods came', () => {
+  it('the API asks why (409 override/CHANGE_AFTER_GOODS): the window says it in the page\'s words; another code keeps the API\'s', () => {
+    const refusal = new ApiError('conflict', 409, 'conflict', 'Goods were received against it.', 'req-1', [{ path: 'override/CHANGE_AFTER_GOODS', message: 'Goods were received against it.' }])
+    expect(changeWarningsInWords([...overrideWarningsOf(refusal)!, { code: 'OTHER_STOP', words: 'As the API says.' }], (key) => `[${key}]`)).toEqual([
+      { code: 'CHANGE_AFTER_GOODS', words: '[po.override.CHANGE_AFTER_GOODS]' },
+      { code: 'OTHER_STOP', words: 'As the API says.' },
+    ])
   })
 })

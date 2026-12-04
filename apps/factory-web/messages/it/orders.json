@@ -533,13 +533,6 @@
       "reopen": "Riaperta dalla pagina dell'ordine",
       "promise": "Data cambiata dalla pagina dell'ordine"
     },
-    "addStyle": {
-      "title": "Aggiungi un modello a {number}",
-      "scope": "La nostra collezione e i modelli di {customer}.",
-      "already": "Già su questo ordine",
-      "noList": "Nessun prezzo di listino per {customer}: lo aggiunge chi vede i prezzi",
-      "after": "Le nuove righe compaiono in fondo alla scheda del modello, con Nuova; i capi li scrivi nella tabella."
-    },
     "addColourTitle": "Aggiungi un colore a {style}",
     "addColourPick": "Scegli un colore",
     "addColourGo": "Aggiungi il colore",
@@ -585,6 +578,7 @@
     "feeHint": "0 o più, in {currency}.",
     "priced": "Bloccato dalla regola dell'azienda: si chiede al cliente di accettare questo cambio.",
     "blocked": "Bloccato per sempre: questo cambio non si può più fare.",
+    "anyway": "Bloccato definitivamente da una regola alla fase raggiunta dalla produzione: Salva chiede perché lo modifichi comunque, e lo storico tiene il motivo.",
     "problems_one": "{count} cosa blocca il cambio:",
     "problems_other": "{count} cose bloccano il cambio:",
     "changed": "L'ordine è cambiato nel frattempo: le tue modifiche restano, il resto è nuovo. Controlla di nuovo.",

@@ -184,12 +184,18 @@ export interface NextStep {
   readonly kind: StepKind | null
   /** Why the step cannot be taken now (shown on the held button), or null. */
   readonly held: Phrase | null
+  /** owr-ov-b2 (BLOCKS B32): Complete with pieces not finished — "Complete short" asks why (the override kit's window). */
+  readonly short?: number
 }
+
+/** owr-ov-b2 (BLOCKS B32): the pieces of its cells the floor has not finished yet (the WIP's own count). */
+export const piecesLeft = (wip: Pick<WorkOrderWip, 'cells'>): number => wip.cells.reduce((sum, cell) => sum + Math.max(0, cell.quantity - (cell.finished ?? 0)), 0)
 
 /**
  * The band's primary action by state (design: Release → … → Close): a DRAFT is released (held with the number of checks
  * open, or without the right), a RELEASED one is started by hand (the floor's first work starts it too), one IN_PROGRESS
- * is completed when every cell is finished (WIP readyToComplete), a COMPLETED one is closed. Held, never hidden.
+ * is completed when every cell is finished (WIP readyToComplete) — owr-ov-b2: or short, with a reason — a COMPLETED one is closed.
+ * Held, never hidden.
  */
 export function nextStep(workOrder: Pick<WorkOrder, 'status' | 'nextActions'>, can: ProductionCan, check: ReleaseCheck | null, wip: Pick<WorkOrderWip, 'readyToComplete' | 'cells'> | null): NextStep {
   switch (workOrder.status) {
@@ -207,9 +213,10 @@ export function nextStep(workOrder: Pick<WorkOrder, 'status' | 'nextActions'>, c
     case 'IN_PROGRESS': {
       if (!can.manage) return { kind: 'complete', held: phrase('held.noManage') }
       if (!wip) return { kind: 'complete', held: phrase('held.checking') }
+      // owr-ov-b2 (BLOCKS B32): pieces not finished never hold it (the server completes it anyway): Complete asks why ("Complete short").
       if (!wip.readyToComplete) {
-        const left = wip.cells.reduce((sum, cell) => sum + Math.max(0, cell.quantity - (cell.finished ?? 0)), 0)
-        return { kind: 'complete', held: phrase('held.notFinished', { count: left }) }
+        const left = piecesLeft(wip)
+        if (left > 0) return { kind: 'complete', held: null, short: left }
       }
       return { kind: 'complete', held: null }
     }

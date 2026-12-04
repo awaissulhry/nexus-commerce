@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import {
   orderList,
   orderView,
@@ -147,8 +148,14 @@ export function cancelOrder(api: ApiClient, id: string, body: { version: number;
   return api.post(`${orderPath(id)}/cancel`, { body, schema: oneOrder, ...key(idempotencyKey) }).then(orderOf)
 }
 
-export function releaseOrder(api: ApiClient, id: string, body: { version: number; changeNote?: string }, idempotencyKey?: string): Promise<OrderView> {
+/** owr-s4-eb (BLOCKS.md E10): `override` — "Release now" before the approval or the effective day (product.changes.override). */
+export function releaseOrder(api: ApiClient, id: string, body: { version: number; changeNote?: string; override?: OverrideInput }, idempotencyKey?: string): Promise<OrderView> {
   return api.post(`${orderPath(id)}/release`, { body, schema: oneOrder, ...key(idempotencyKey) }).then(orderOf)
+}
+
+/** owr-s4-eb (BLOCKS.md E13): "Send back to draft" — waiting or approved back to DRAFT, its approvals cleared (product.changes.override). */
+export function sendBackOrder(api: ApiClient, id: string, body: { version: number; override?: OverrideInput }, idempotencyKey?: string): Promise<OrderView> {
+  return api.post(`${orderPath(id)}/send-back`, { body, schema: oneOrder, ...key(idempotencyKey) }).then(orderOf)
 }
 
 export function approverOptions(api: ApiClient, id: string, signal?: AbortSignal): Promise<ApproverOptionsView> {

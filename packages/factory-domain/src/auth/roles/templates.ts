@@ -1417,7 +1417,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = Object.freeze([
     // product.compliance.view (PRODUCT_COMPLIANCE_ADDS), never the Compliance area: no compliance.certificates.view (owb-b6 undone).
     description: "Customers, quotes and orders; no prices: lines take the customer's price list, a price holder sets the rest.",
     requireMfa: true,
-    permissions: ['audit.read', 'files.read', 'files.upload', 'threads.read', 'threads.post', 'documents.view', 'print.view', 'print.documents', 'email.send', 'email.triage', 'product.materials.view', 'product.styles.view', 'shipping.view', 'imports.view', 'imports.run', 'imports.apply', 'parties.view', 'parties.manage', 'parties.vies', 'invoices.view', 'payments.view', 'costing.view', 'workorders.view', 'quotes.view', 'quotes.manage', 'quotes.send', 'orders.view', 'orders.manage', 'home.view', 'calendars.view',
+    permissions: ['audit.read', 'files.read', 'files.upload', 'threads.read', 'threads.post', 'documents.view', 'print.view', 'print.documents', 'email.send', 'email.triage', 'product.materials.view', 'product.styles.view', 'shipping.view', 'imports.view', 'imports.run', 'imports.apply', 'parties.view', 'parties.manage', 'parties.vies', 'invoices.view', 'payments.view', 'costing.view', 'workorders.view', 'quotes.view', 'quotes.manage', 'quotes.send', 'orders.view', 'orders.manage', 'orders.freeze.override' /* owr-ov-b2: "Change anyway" goes with the order's right (BLOCKS B45) */, 'home.view', 'calendars.view',
       // B-W2a-19: the customer price lists (read: which list prices a customer; its prices need the price grain) and the
       // payment terms library (pick from it). B-CP-011: no longer pricelists.manage (a price holder keeps the lists).
       'pricelists.view', 'paymentterms.view',
@@ -1597,6 +1597,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = Object.freeze([
       'product.materials.manage',
       'product.styles.view',
       'product.styles.manage',
+      'product.styles.editRule.override', // owr-s4-eb: "Change anyway" goes with managing styles (BLOCKS.md E12)
       'product.bom.view',
       'product.bom.manage',
       'product.bom.release',

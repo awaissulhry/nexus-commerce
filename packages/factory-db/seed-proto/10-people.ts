@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
-import { EmployeeContract, EmployeeKind, NoticeAckChannel, PartnerKind, PrivacyNoticeKind, UserAudience, UserStatus, WorkerStatus } from '../src/generated/prisma/enums'
+import { hashPin, pinKeyring } from '@nexus/factory-domain/auth/floor/pin'
+import { SEED_PIN_PEPPER } from '../seed/floor-auth'
+import { EmployeeContract, EmployeeKind, NoticeAckChannel, PartnerKind, PrivacyNoticeKind, RoleAudience, UserAudience, UserStatus, WorkerStatus } from '../src/generated/prisma/enums'
 import type { FactoryClient } from '../src/client'
 import type { ProtoContext } from './_proto'
 
@@ -18,9 +20,11 @@ import type { ProtoContext } from './_proto'
  *              IN FORCE (read at run time: the published notice of company A, its label and text) on PAPER (the office recorded it)
  *   branding   company A's portal name "Seed Factory A" (the Owner's 2A; BUILD-BRIEF rule 9: one of the two Owner rows it may change)
  *
- * Names on the data only: no password, no two-factor, no session, no PIN, no badge — nobody here can sign in (BUILD-BRIEF rule 7; the
- * Owner's own people untouched, 1A). Ids `ctx.key('person:<first>')`, `worker:<first>`, `team:tilde` / `team:lena` (§ 3); a row is
- * written only when its id is missing (a second run adds and changes nothing; rule 2).
+ * The office and portal people are names on the data only: no password, no two-factor, no session — they cannot sign in (BUILD-BRIEF
+ * rule 7; the Owner's own people untouched, 1A). ROUND 3 (the lead, 2026-12-03; S5 found on the look copy that nobody could sign in on
+ * the floor as P's people): each floor person gets a floor role and a made-up PIN (letSignInOnTheFloor below), so the Owner can walk
+ * P's floor; still no badge and no session. Ids `ctx.key('person:<first>')`, `worker:<first>`, `worker-role:<first>`, `team:tilde` /
+ * `team:lena` (§ 3); a row is written only when its id is missing (a second run adds and changes nothing; rule 2).
  */
 
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex')
@@ -56,6 +60,59 @@ const TEAMS = [
 ] as const
 
 const cap = (word: string): string => `${word[0]!.toUpperCase()}${word.slice(1)}`
+
+// ---- ROUND 3: the floor sign-in of the pack's floor people ---------------------------------------------------------------------
+
+/** The floor roles the pack gives (the app's floor templates): P's team leader, P's "Quality checker", P's "Worker". */
+export const FLOOR_ROLES = ['team_leader', 'floor_inspector', 'operator'] as const
+export type FloorRole = (typeof FLOOR_ROLES)[number]
+
+/**
+ * Each floor person's floor role, as P names them (core.js:84-92 Tilde "Team leader", Omar "Worker"; teams.js:18 Lena leads Team Lena;
+ * core.js:68 roleOf: Quinn "Quality checker", everyone else "Worker"), and a MADE-UP PIN for local test stacks only (the LOCAL pepper:
+ * staging and production refuse it). The PINs are written in build/owner-test/ACCOUNTS.md and build/look-owr/ACCOUNTS.md ("data pack
+ * floor people"), never in a chat message.
+ */
+export const FLOOR_SIGN_IN: Readonly<Record<string, { readonly role: FloorRole; readonly pin: string }>> = {
+  tilde: { role: 'team_leader', pin: '623714' },
+  omar: { role: 'operator', pin: '652894' },
+  lena: { role: 'team_leader', pin: '645578' },
+  pavel: { role: 'operator', pin: '887256' },
+  carla: { role: 'operator', pin: '168560' },
+  petra: { role: 'operator', pin: '788455' },
+  stan: { role: 'operator', pin: '592730' },
+  quinn: { role: 'floor_inspector', pin: '689908' },
+  pia: { role: 'operator', pin: '200128' },
+}
+
+/** The base seed's cheap scrypt (seed/floor-auth.ts seedWorkerPinHash): the first sign-in re-hashes the PIN with the full settings. */
+const PIN_COST = { logN: 12, r: 8, p: 1 } as const
+
+/** The tenant's floor roles by key (system FLOOR roles: the base seed and the app's template sync write them); one missing = stop. */
+export async function floorRoleIds(client: FactoryClient, file: string): Promise<ReadonlyMap<FloorRole, string>> {
+  const rows = await client.role.findMany({ where: { key: { in: [...FLOOR_ROLES] }, audience: RoleAudience.FLOOR }, select: { id: true, key: true } })
+  const ids = new Map(rows.map((row) => [row.key as FloorRole, row.id]))
+  for (const key of FLOOR_ROLES) if (!ids.has(key)) throw new Error(`${file}: no floor role "${key}" in this database`)
+  return ids
+}
+
+/**
+ * ROUND 3: a pack worker signs in on the floor, written the way the base seed writes Seed Worker A1-1 (seed/floor-auth.ts): its PIN
+ * hashed with the LOCAL pepper, only on a worker WITHOUT one (`updateMany where pinHash null`: a PIN set since, by the worker or a
+ * Reset PIN, stays; rule 2), and ONE floor role at plant A1 (a WorkerRole, written once) — only when the worker has no open floor role
+ * yet (a role given in the app stays as it is, as 65-structure's pools keep an Owner's own row: the look copy's look18 gave Omar,
+ * Petra, Stan and Tilde a PIN and a role by hand on 12-03). Sign-in by name on an enrolled tablet; no badge, no session.
+ */
+export async function letSignInOnTheFloor(ctx: ProtoContext, client: FactoryClient, input: { readonly first: string; readonly role: FloorRole; readonly pin: string; readonly roles: ReadonlyMap<FloorRole, string>; readonly at: Date; readonly by: string }): Promise<void> {
+  const workerId = ctx.key(`worker:${input.first}`)
+  const pinHash = await hashPin(input.pin, pinKeyring(SEED_PIN_PEPPER), PIN_COST)
+  await client.worker.updateMany({ where: { id: workerId, pinHash: null }, data: { pinHash, pinChangedAt: input.at } })
+  const given = await client.workerRole.findFirst({ where: { workerId, endedAt: null }, select: { id: true } })
+  if (given && given.id !== ctx.key(`worker-role:${input.first}`)) return
+  await ctx.put(client, 'WorkerRole', `worker-role:${input.first}`, (id) =>
+    client.workerRole.create({ data: { id, siteId: ctx.siteA1, workerId, roleId: input.roles.get(input.role)!, grantedById: input.by, createdAt: input.at }, select: { id: true } }),
+  )
+}
 
 export async function run(ctx: ProtoContext): Promise<void> {
   const ownerId = ctx.base('actor') // the base seed's office person: the office scope's actor (never one of the Owner's ot.* people)
@@ -122,6 +179,13 @@ export async function run(ctx: ProtoContext): Promise<void> {
         await ctx.put(txc, 'WorkerNoticeAck', `ack:floor:${person.first}:${facts.floor.version}`, (id) =>
           tx.workerNoticeAck.create({ data: { id, siteId: ctx.siteA1, workerId: worker.id, noticeId: facts.floor.id, noticeVersion: facts.floor.version, locale: facts.floor.locale, noticeSha256: facts.floor.sha256, channel: NoticeAckChannel.PAPER, serverTime: joined, createdById: ownerId }, select: { id: true } }),
         )
+      }
+
+      // --- ROUND 3: each floor person's floor role and made-up PIN (letSignInOnTheFloor) ------------------------------------------
+      const floorRoles = await floorRoleIds(txc, '10-people')
+      for (const person of FLOOR) {
+        const signIn = FLOOR_SIGN_IN[person.first]!
+        await letSignInOnTheFloor(ctx, txc, { first: person.first, role: signIn.role, pin: signIn.pin, roles: floorRoles, at: joined, by: ownerId })
       }
 
       // --- the two lines and their teams at A1, the lead first (one open team per person, one open lead per team: the guard's) --

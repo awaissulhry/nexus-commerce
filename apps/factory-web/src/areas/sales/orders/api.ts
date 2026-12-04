@@ -39,6 +39,7 @@ export { WAITING_ON, type WaitingOn } from '@nexus/factory-domain/production-bra
 export { SUPERVISOR_MARKS, type SupervisorMark } from '@nexus/factory-domain/production-brand/supervisor'
 import { BRAND_STAGES as STAGES } from '@nexus/factory-domain/production-brand/stages'
 import { BRAND_HEALTHS as HEALTHS } from '@nexus/factory-domain/production-brand/health'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { WAITING_ON as WAITS } from '@nexus/factory-domain/production-brand/waiting'
 import { SUPERVISOR_MARKS as MARKS } from '@nexus/factory-domain/production-brand/supervisor'
 /** The parts a reader without workorders.view over the order does not get (null, named in `withheld`): the API's PRODUCTION_WITHHELD. */
@@ -1088,6 +1089,8 @@ export interface AmendBody {
   extraOutcome?: ExtraOutcome | null
   /** F-OP-110 (B-OP-015): another delivery address of the order's customer (sent only when one is picked; it may move alone). */
   shipToAddressId?: string
+  /** owr-ov-b2 (BLOCKS B45; the override kit): "Change anyway" — a freeze rule's lock for good passed with a reason (FROZEN). */
+  override?: OverrideInput
 }
 
 // ---- F-OP-106 (order page N2; 13-backend §1.2–1.3, B-OP-012 / B-OP-013): what an office change does to the work orders ----
@@ -1228,6 +1231,8 @@ export function addOrderCharge(api: ApiClient, orderId: string, body: { readonly
 
 export const amendPreviewSchema = z.object({
   ok: z.boolean(),
+  /** owr-ov-b2 (BLOCKS B45): every refused change is locked for good and this reader may change it anyway (Save asks why). */
+  frozenPassable: z.boolean().optional(),
   revision: z.number(),
   version: z.number(),
   problems: z.array(issueSchema),
@@ -1563,13 +1568,19 @@ export async function doneStillToDoTask(api: ApiClient, orderId: string, taskId:
 // (another customer's style answers as an unknown one: the brand wall), each active colourway saying whether the customer's price
 // list prices it (`listPriced`; absent in an older answer: not known — never claimed either way). Add a style reads only this.
 export const orderStyleRowSchema = styleRowSchema.extend({
-  colourways: z.array(z.object({ id: z.string(), listPriced: z.boolean().optional() })).optional(),
+  colourways: z.array(z.object({ id: z.string(), code: z.string().optional(), name: z.string().optional(), listPriced: z.boolean().optional() })).optional(),
+  // owr-s2-f2b (finish row 6; prototype oplus.js:45 modelOptions): the brand the style is made for — set: "Your designs" (only the
+  // order's customer or its team can appear, style-search.ts); null: "The factory's range". Absent in an older answer.
+  brand: z.object({ id: z.string() }).nullable().optional(),
 })
 export type OrderStyleRow = z.infer<typeof orderStyleRowSchema>
 
-/** GET /product/styles?forOrder=<orderId>&q= (the order's company and customer are the API's; ≤ 20 rows). */
-export async function findStylesForOrder(api: ApiClient, orderId: string, query: string, signal?: AbortSignal): Promise<OrderStyleRow[]> {
-  const answer = await api.get('/product/styles', { query: { forOrder: orderId, q: query.trim() || undefined, limit: 20 }, schema: z.object({ styles: z.array(orderStyleRowSchema) }), signal })
+/**
+ * owr-s2-f2b (finish row 6; prototype oplus.js:44 `p.status === 'active'`): every ACTIVE style the order may take — the "Add a line"
+ * window's model list, read once when it opens (the same forOrder search: our range and THIS customer's own styles; ≤ 200).
+ */
+export async function listStylesForOrder(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<OrderStyleRow[]> {
+  const answer = await api.get('/product/styles', { query: { forOrder: orderId, status: 'ACTIVE', limit: 200 }, schema: z.object({ styles: z.array(orderStyleRowSchema) }), signal })
   return answer.styles
 }
 // ---- end F-OL-01

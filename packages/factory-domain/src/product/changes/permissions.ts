@@ -36,14 +36,21 @@ export const PRODUCT_CHANGES_DEFINITIONS = definePermissions('product', {
     risk: 'write',
     description: 'Approve or reject (with why) a change order one is named to decide. Never one’s own change order (four eyes).',
   },
+  // owr-s4-eb (BLOCKS.md E10, E13; the Owner 2026-12-04: everything in manufacturing may be overridden; four eyes stay).
+  'changes.override': {
+    risk: 'write',
+    description: 'With a reason, kept in the audit: release a change order’s revision before it is approved or before its effective day, and send a waiting or approved change order back to draft (its approvals cleared, decided again after Submit).',
+  },
 })
 
 export const PRODUCT_CHANGES_VIEW = 'product.changes.view' satisfies Permission
 export const PRODUCT_CHANGES_REQUEST = 'product.changes.request' satisfies Permission
 export const PRODUCT_CHANGES_MANAGE = 'product.changes.manage' satisfies Permission
 export const PRODUCT_CHANGES_APPROVE = 'product.changes.approve' satisfies Permission
+/** owr-s4-eb (BLOCKS.md E10, E13): "Release now" and "Send back to draft", each with a reason. */
+export const PRODUCT_CHANGES_OVERRIDE = 'product.changes.override' satisfies Permission
 
-export const PRODUCT_CHANGES_PERMISSIONS: readonly Permission[] = Object.freeze([PRODUCT_CHANGES_VIEW, PRODUCT_CHANGES_REQUEST, PRODUCT_CHANGES_MANAGE, PRODUCT_CHANGES_APPROVE])
+export const PRODUCT_CHANGES_PERMISSIONS: readonly Permission[] = Object.freeze([PRODUCT_CHANGES_VIEW, PRODUCT_CHANGES_REQUEST, PRODUCT_CHANGES_MANAGE, PRODUCT_CHANGES_APPROVE, PRODUCT_CHANGES_OVERRIDE])
 
 /**
  * Who holds them (auth/roles/templates; the owner from every()): the production manager keeps the styles and runs change
@@ -51,7 +58,7 @@ export const PRODUCT_CHANGES_PERMISSIONS: readonly Permission[] = Object.freeze(
  * supplier's material changed) and the floor supervisor's office account raise and read them.
  */
 export const PRODUCT_CHANGES_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
-  production_manager: [PRODUCT_CHANGES_VIEW, PRODUCT_CHANGES_REQUEST, PRODUCT_CHANGES_MANAGE, PRODUCT_CHANGES_APPROVE],
+  production_manager: [PRODUCT_CHANGES_VIEW, PRODUCT_CHANGES_REQUEST, PRODUCT_CHANGES_MANAGE, PRODUCT_CHANGES_APPROVE, PRODUCT_CHANGES_OVERRIDE], // owr-s4-eb: the override goes with manage
   quality_inspector: [PRODUCT_CHANGES_VIEW, PRODUCT_CHANGES_REQUEST, PRODUCT_CHANGES_APPROVE],
   sales: [PRODUCT_CHANGES_VIEW, PRODUCT_CHANGES_REQUEST],
   planner: [PRODUCT_CHANGES_VIEW, PRODUCT_CHANGES_REQUEST],

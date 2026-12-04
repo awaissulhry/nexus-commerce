@@ -4,6 +4,10 @@ import { moveChange, workOrderMachine, type ManualMove } from '@nexus/factory-do
 import { WORKORDERS_MANAGE } from '@nexus/factory-domain/production/work-orders/permissions'
 import { assertTransition, nextStates } from '@nexus/factory-domain/state/machine'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+// owr-ov-b2 (BLOCKS B32; the override kit): "Complete short" — the reason of a work order completed with pieces not finished.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { passChecks } from '../../../platform/overrides/overrides'
+import { wipFor } from '../scans/progress'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { officeContextOf } from './access'
 import { lockedStatus, readWorkOrder, type Reader } from './store'
@@ -57,7 +61,7 @@ export async function moveWorkOrder(
   caller: CommandCaller,
   workOrderId: string,
   to: ManualMove,
-  body: { readonly version?: number | undefined; readonly reason?: string | undefined },
+  body: { readonly version?: number | undefined; readonly reason?: string | undefined; /* owr-ov-b2 (B32) */ readonly override?: OverrideInput | undefined },
   idempotencyKey?: string,
 ): Promise<{ workOrder: WorkOrderView }> {
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_MANAGE)
@@ -70,9 +74,26 @@ export async function moveWorkOrder(
     await bumpVersion(tools.tx, workOrder.id, body.version)
     // B-OP-024 (R-16): pieces already cut are never cancelled away — the way out is Lower to the order (never below what is cut).
     if (to === 'CANCELLED') refuseCutPieces((await cutCellsOf(tools.tx, tenantId, workOrder.id)).reduce((sum, cell) => sum + cell.cut, 0))
+    // owr-ov-b2 (BLOCKS B32): completed with pieces not finished and a reason ("Complete short"): the override kit's note on its audit
+    // rows. The server completes a short work order without one too, as before (the office's close reads the gap and its tolerance).
+    if (to === 'COMPLETED' && body.override) {
+      const left = await piecesNotFinished(tools.tx, workOrder)
+      if (left > 0) await passChecks(tools, [{ code: NOT_FINISHED, words: notFinishedWords(left), overridable: true }], body.override)
+    }
     return work(tools)
   })
   return result
+}
+
+// ── owr-ov-b2 (BLOCKS B32): "Complete short" ──
+/** The kit's code of a work order completed with pieces not finished. */
+export const NOT_FINISHED = 'NOT_FINISHED'
+export const notFinishedWords = (left: number): string => `${left} piece(s) are not finished: the work order is completed short.`
+
+/** The pieces of its cells the floor has not finished yet (the WIP's own count). */
+export async function piecesNotFinished(db: Reader, workOrder: { readonly id: string; readonly siteId: string }): Promise<number> {
+  const wip = await wipFor(db, workOrder)
+  return wip.cells.reduce((sum, cell) => sum + Math.max(0, cell.quantity - (cell.finished ?? 0)), 0)
 }
 
 // ── B-OP-024 (order page plan N1; review R-16): a work order's cancel check, and no cancel of cut pieces ──

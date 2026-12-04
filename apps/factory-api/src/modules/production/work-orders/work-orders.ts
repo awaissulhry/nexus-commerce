@@ -681,7 +681,9 @@ async function draftPlanOf(db: Reader, context: ReturnType<typeof officeContextO
   const chosen = revisionFor(asked?.id ?? null, [...lines.values()], released?.id ?? null)
   if (chosen.problem) throw new ValidationError(chosen.problem, [{ path: 'body/styleRevisionId', message: chosen.problem }])
   const orders = await db.salesOrder.findMany({ where: { id: { in: [...new Set([...lines.values()].map((line) => line.orderId))] } }, select: { id: true, priority: true, requestedDate: true, promiseDate: true } })
-  const revisionId = chosen.revisionId
+  // owr-ov-b3 (BLOCKS B9): the print makes the work order of a style with no released revision to its newest DRAFT — its release
+  // then offers "Release revision N and start" (work-orders/release.ts). "New work order" by hand keeps the revision as before.
+  const revisionId = chosen.revisionId ?? (right === 'PRINT' ? ((await db.styleRevision.findFirst({ where: { styleId: style.id, status: 'DRAFT' }, orderBy: { revision: 'desc' }, select: { id: true } }))?.id ?? null) : null)
 
   const orderOf = new Map(orders.map((order) => [order.id, order]))
   const dues = [...lines.values()].flatMap((line) => {

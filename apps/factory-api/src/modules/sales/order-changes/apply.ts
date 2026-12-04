@@ -5,7 +5,13 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { depositFiscalOf } from '@nexus/factory-domain/sales/deposits/deposits'
 import { amendmentDiff, type OrderSnapshot } from '@nexus/factory-domain/sales/amendments/amendments'
-import { frozenProblems } from '@nexus/factory-domain/sales/order-changes/freeze'
+import { FROZEN_OVERRIDE, frozenBlockedOnly, frozenProblems } from '@nexus/factory-domain/sales/order-changes/freeze'
+// owr-ov-b2 (BLOCKS B45; the override kit): "Change anyway" past a freeze rule's lock for good.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { can } from '@nexus/factory-domain/core/permissions'
+import { ORDERS_FREEZE_OVERRIDE } from '@nexus/factory-domain/sales/orders/permissions'
+import { actorOf as actorOfContext } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { extraDepositOf, feeMinorOf, PENITENTIAL_FISCAL_REASON, PENITENTIAL_KIND, PENITENTIAL_OFF_WORDS, pricedInputProblems, pricedPartsOf, type PricedInput, type PricedPart } from '@nexus/factory-domain/sales/order-changes/priced'
 import { addDays, type DepositKind } from '@nexus/factory-domain/sales/quotes/quotes'
 import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
@@ -45,6 +51,8 @@ import { pendingChangeYes } from './yes'
 export interface ChangeOptions {
   /** B-W2b-303's split (no re-acceptance): nothing of this file applies. */
   readonly split: boolean
+  /** owr-ov-b2 (BLOCKS B45; the override kit): the office's "Change anyway" past a freeze rule's lock for good (FROZEN), with a reason. */
+  readonly override?: OverrideInput | null
   /** A priced change request (POST …/priced-changes): its money. */
   readonly priced: PricedInput | null
   /** A put-back of a turned-down or refused change. */
@@ -52,6 +60,10 @@ export interface ChangeOptions {
 }
 
 const conflict = (message: string, path = 'body') => new DomainError('conflict', message, [{ path, message }])
+
+/** owr-ov-b2 (BLOCKS B45): the person holds orders.freeze.override over the order (its company and customer). */
+export const mayChangeFrozen = (tools: Pick<CommandTools, 'context'>, order: Pick<OrderRow, 'companyId' | 'partyId'>): boolean =>
+  tools.context.audience === 'office' && can(actorOfContext(tools.context), ORDERS_FREEZE_OVERRIDE, { companyId: order.companyId, partyId: order.partyId })
 
 /** Before W2a writes the lines (see the file's head). */
 export async function beforeAmendmentWrites(tools: CommandTools, order: OrderRow, plan: AmendmentPlan, options: ChangeOptions): Promise<void> {
@@ -65,8 +77,17 @@ export async function beforeAmendmentWrites(tools: CommandTools, order: OrderRow
     if (issues.length > 0) throw new DomainError('validation_failed', issues[0]!.message, issues)
   }
   const frozen = await frozenChangesOf(tools.tx, order, plan.diff)
-  const issues = frozenProblems(frozen.changes, options.priced !== null || options.putBack)
-  if (issues.length > 0) throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : `${issues.length} changes are frozen at the stage production reached: ${issues[0]!.message}`, issues)
+  const pricedOrBack = options.priced !== null || options.putBack
+  const issues = frozenProblems(frozen.changes, pricedOrBack)
+  if (issues.length > 0) {
+    // owr-ov-b2 (BLOCKS B45): locked for good only, and the person holds orders.freeze.override: "Change anyway" with a reason
+    // (409 override/FROZEN without one; with it the change goes on, every audit row of the act keeping `after.overridden`).
+    if (frozenBlockedOnly(frozen.changes, pricedOrBack) && mayChangeFrozen(tools, order)) {
+      await passChecks(tools, [{ code: FROZEN_OVERRIDE, words: issues.map((issue) => issue.message).join(' '), overridable: true }], options.override)
+    } else {
+      throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : `${issues.length} changes are frozen at the stage production reached: ${issues[0]!.message}`, issues)
+    }
+  }
   const removed = plan.removed.map((lineId) => ({ id: lineId, seq: plan.before.lines.find((line) => line.id === lineId)?.seq ?? 0 }))
   await materialsOfRemovedLines(tools, removed)
 }

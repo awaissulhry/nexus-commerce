@@ -40,7 +40,10 @@
     },
     "save_one": "Release {count}",
     "save_other": "Release {count}",
-    "doneVerb": "released"
+    "doneVerb": "released",
+    "asIs": "Release as is…",
+    "asIsAct": "Release {label}",
+    "asIsBusy": "Releasing…"
   },
   "travellers": {
     "none": "No work order to print",

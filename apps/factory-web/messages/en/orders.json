@@ -533,13 +533,6 @@
       "reopen": "Reopened on the order page",
       "promise": "Date changed on the order page"
     },
-    "addStyle": {
-      "title": "Add a style to {number}",
-      "scope": "Our collection and {customer}'s own styles.",
-      "already": "Already on this order",
-      "noList": "No list price for {customer}: someone who sees prices adds it",
-      "after": "The new rows appear at the end of the style's card, tagged New; you type the pieces in the table."
-    },
     "addColourTitle": "Add a colour to {style}",
     "addColourPick": "Pick a colour",
     "addColourGo": "Add the colour",
@@ -585,6 +578,7 @@
     "feeHint": "0 or more, in {currency}.",
     "priced": "Locked by your company's rule: the customer is asked to accept this change.",
     "blocked": "Locked for good: this change cannot be made any more.",
+    "anyway": "Locked for good by a rule at the stage production reached: Save asks why you change it anyway, and the history keeps the reason.",
     "problems_one": "{count} thing stops the change:",
     "problems_other": "{count} things stop the change:",
     "changed": "The order changed meanwhile: your changes are kept, the rest is new. Check again.",

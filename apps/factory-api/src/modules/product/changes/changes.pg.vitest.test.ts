@@ -90,6 +90,8 @@ const SESSIONS: Record<string, SessionContext> = {
   viewer: office(newId(), ['product.changes.view'] as Permission[]),
   // B-SA-049
   noHold: office(PEOPLE.manager, MANAGE_NO_HOLD),
+  // owr-s4-eb (BLOCKS.md E10, E13): the manager who may also "Release now" and "Send back to draft" (product.changes.override).
+  overrider: office(PEOPLE.manager, [...MANAGE, 'product.changes.override'] as Permission[]),
   floor: floorAt(siteA1),
   floorB1: floorAt(siteB1),
 }
@@ -280,7 +282,8 @@ describe('a change order with one approval stage (PRD-170, MES-006)', () => {
   it('under "needs a change order" a new revision is refused in words that lead to a change order', async () => {
     const rev1 = await revisionRow(jacket2, 1)
     const error = await no('manager', 'POST', `/product/styles/${jacket2}/revisions/${rev1.id}/copy`, { changeNote: 'Direct' }, 409)
-    expect(refusal(error)).toBe('refusal/NEEDS_CHANGE_ORDER')
+    // owr-s4-eb (BLOCKS.md E12): a stop "Copy anyway" may pass with a reason (product.styles.editRule.override), in the same words.
+    expect(refusal(error)).toBe('override/NEEDS_CHANGE_ORDER')
     expect(error.message).toContain('New change order')
   })
 
@@ -333,7 +336,8 @@ describe('a change order with one approval stage (PRD-170, MES-006)', () => {
     const draft = await revisionRow(jacket2, 2)
     expect(refusal(await no('manager', 'PATCH', `/product/styles/${jacket2}/revisions/${draft.id}/bom/lines/${line.id}`, { version: draft.version, wastagePct: '10' }, 409))).toBe('refusal/DRAFT_UNDER_CHANGE_ORDER')
     // Released only once approved, also through W1's own release.
-    expect(refusal(await no('manager', 'POST', `/product/styles/${jacket2}/revisions/${draft.id}/release`, { version: draft.version }, 409))).toBe('refusal/NOT_APPROVED')
+    // owr-s4-eb (BLOCKS.md E10): the release gate holds it in the release's one pass, a stop that may be passed with a reason.
+    expect(refusal(await no('manager', 'POST', `/product/styles/${jacket2}/revisions/${draft.id}/release`, { version: draft.version }, 409))).toBe('override/CHANGE_ORDER_NOT_APPROVED')
     expect((await ok('quality', 'GET', '/product/change-orders?tile=MINE_TO_APPROVE')).rows.map((row: Json) => row.id)).toEqual([order.id])
   })
 
@@ -524,3 +528,44 @@ describe('B-SA-047: raised from a customer\'s design change — only its own pri
   })
 })
 // ── end B-SA-047 ──
+
+// owr-s4-eb (BLOCKS.md E13, E10; the lead's pick A, 2026-12-04; four eyes intact): "Send back to draft" — an approved change order
+// back to DRAFT with a reason, its decisions cleared but kept readable in the act's audit row, its draft changing again; then
+// "Release now" — submitted again, released before its approval with a reason. Both product.changes.override's; the database's
+// change order guards let these moves pass only with that override.
+describe('Send back to draft and Release now (owr-s4-eb)', () => {
+  it('sends an approved change order back to draft (decisions kept in the audit), then releases it now, before its approval', async () => {
+    const [approved] = await admin(`SELECT id FROM "ChangeOrder" WHERE "styleId" = $1 AND status = 'APPROVED'`, [jacket2])
+    let eco = await orderOf(approved!.id)
+    const [decided] = await admin(`SELECT "approverId"::text AS approver, decision::text AS decision, "decidedAt" AS at FROM "ChangeApproval" WHERE "changeOrderId" = $1 AND decision IS NOT NULL`, [eco.id])
+    expect(decided).toMatchObject({ approver: PEOPLE.quality, decision: 'APPROVED' })
+    const back = `/product/change-orders/${eco.id}/send-back`
+    const reason = 'The customer sent a new draft mid-approval (made up).'
+    // Without the right: 403; without a reason: the kit's 409; the database alone refuses the move without the override.
+    await no('manager', 'POST', back, { version: eco.version, override: { reason, codes: ['DRAFT_UNDER_CHANGE_ORDER'] } }, 403)
+    expect(refusal(await no('overrider', 'POST', back, { version: eco.version }, 409))).toBe('override/DRAFT_UNDER_CHANGE_ORDER')
+    await expect(h.db.admin.query(`UPDATE "ChangeOrder" SET status = 'DRAFT', "submittedAt" = NULL, "decidedAt" = NULL WHERE id = $1`, [eco.id])).rejects.toThrow(/cannot move from APPROVED to DRAFT/)
+    eco = (await ok('overrider', 'POST', back, { version: eco.version, override: { reason, codes: ['DRAFT_UNDER_CHANGE_ORDER'] } })).changeOrder
+    expect(eco).toMatchObject({ status: 'DRAFT', submittedAt: null, decidedAt: null })
+    expect(eco.approvalsList.every((approval: Json) => approval.decision === null && approval.decidedAt === null)).toBe(true)
+    const [audit] = await admin(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'product.changes.sendBack'`, [eco.id])
+    expect(audit!.before).toMatchObject({ status: 'APPROVED', approvals: [{ approverId: PEOPLE.quality, decision: 'APPROVED', decidedAt: new Date(decided!.at).toISOString() }] })
+    expect(audit!.after).toMatchObject({ status: 'DRAFT', approvalsCleared: 1, overridden: { codes: ['DRAFT_UNDER_CHANGE_ORDER'], reason } })
+    // Its draft changes again (no longer frozen); submitted again, it waits for its approvers (four eyes).
+    const draft = await revisionRow(jacket2, eco.toRevision.revision)
+    const line = await one('SELECT id FROM "BomLine" WHERE "revisionId" = $1 ORDER BY seq LIMIT 1', [draft.id])
+    await ok('manager', 'PATCH', `/product/styles/${jacket2}/revisions/${draft.id}/bom/lines/${line.id}`, { version: draft.version, wastagePct: '9' })
+    eco = (await ok('manager', 'POST', `/product/change-orders/${eco.id}/submit`, { version: (await orderOf(eco.id)).version })).changeOrder
+    expect(eco).toMatchObject({ status: 'SUBMITTED', approvals: { approved: 0 } })
+    expect(refusal(await no('manager', 'POST', `/product/change-orders/${eco.id}/decide`, { version: eco.version, decision: 'APPROVED' }, 409))).toBe('refusal/OWN_APPROVAL')
+    // E10 "Release now": before its approval, with a reason (product.changes.override); the change order RELEASED undecided.
+    const release = `/product/change-orders/${eco.id}/release`
+    const now = 'The customer needs it this week (made up).'
+    expect(refusal(await no('overrider', 'POST', release, { version: eco.version }, 409))).toBe('override/CHANGE_ORDER_NOT_APPROVED')
+    await no('manager', 'POST', release, { version: eco.version, override: { reason: now, codes: ['CHANGE_ORDER_NOT_APPROVED'] } }, 403)
+    eco = (await ok('overrider', 'POST', release, { version: eco.version, override: { reason: now, codes: ['CHANGE_ORDER_NOT_APPROVED'] } })).changeOrder
+    expect(eco).toMatchObject({ status: 'RELEASED', decidedAt: null, toRevision: { status: 'RELEASED' } })
+    const [released] = await admin(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'product.changes.release'`, [eco.id])
+    expect(released!.after.overridden).toEqual({ codes: ['CHANGE_ORDER_NOT_APPROVED'], reason: now })
+  })
+})

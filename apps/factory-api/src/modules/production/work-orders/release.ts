@@ -6,10 +6,13 @@ import { WORKORDERS_RELEASE } from '@nexus/factory-domain/production/work-orders
 import { releaseRefusal, type MaterialLine, type ReleaseCheckCode, type ReleaseChecklist } from '@nexus/factory-domain/production/work-orders/release'
 import { beforeRelease, blockingCodes } from '@nexus/factory-domain/production/work-orders/bulk'
 // owr-ov-b1 (BLOCKS B11, B13, B14, B16; the override kit): the release's stops a person passes with a reason.
-import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { OVERRIDE_REASON, OverrideNeededError, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { PRODUCT_BOM_RELEASE } from '@nexus/factory-domain/product/bom/permissions'
-import { checkPassable, releaseOverrides, type ReleaseOverrideRights } from '@nexus/factory-domain/production/work-orders/release-overrides'
+import { PRODUCT_BOM_RELEASE, PRODUCT_RELEASE_OVERRIDE } from '@nexus/factory-domain/product/bom/permissions'
+import { PRODUCT_CHANGES_OVERRIDE } from '@nexus/factory-domain/product/changes/permissions'
+import { CHANGE_ORDER_RELEASE_CODES } from '@nexus/factory-domain/product/release/gate'
+import { releaseRevisionInCommand } from '../../product/bom/revisions' // owr-ov-b3 (BLOCKS B9)
+import { checkPassable, passableCodeOf, releaseOverrides, type ReleaseOverrideRights } from '@nexus/factory-domain/production/work-orders/release-overrides'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
@@ -65,7 +68,83 @@ export class ReleaseBlockedError extends DomainError {
  * owr-ov-b1: what the person holds beyond the release's own right — product.bom.release over the work order's company passes a cell
  * outside the revision's released scope (BLOCKS B14).
  */
-export const releaseRightsOf = (context: RequestContext, companyId: string): ReleaseOverrideRights => ({ scope: can(actorOf(context), PRODUCT_BOM_RELEASE, { companyId }) })
+export const releaseRightsOf = (context: RequestContext, companyId: string): ReleaseOverrideRights => {
+  const bom = can(actorOf(context), PRODUCT_BOM_RELEASE, { companyId })
+  // owr-ov-b3 (BLOCKS B9): the same right releases a DRAFT revision first ("Release revision N and start").
+  return { scope: bom, revision: bom }
+}
+
+/** owr-ov-b3 (BLOCKS B9): the words of the work order's DRAFT revision this person may release first, or null. */
+export function draftRevisionOfChecks(checklist: Pick<ReleaseChecklist, 'checks'>, rights: ReleaseOverrideRights): string | null {
+  for (const check of checklist.checks) {
+    if (check.code !== 'REVISION' || check.state !== 'BLOCKED') continue
+    const issue = check.problems.find((problem) => passableCodeOf('REVISION', problem, rights) === 'REVISION_DRAFT')
+    if (issue) return issue.message
+  }
+  return null
+}
+
+/** The override names this code with a reason long enough (the kit's own rule). */
+const namedIn = (override: OverrideInput | undefined, code: string): boolean => override !== undefined && override.reason.trim().length >= OVERRIDE_REASON.min && override.codes.includes(code)
+
+/**
+ * Who passes a stop of the product's own release, by its code: owr-s4-eb (BLOCKS E10) a change order's (CHANGE_ORDER_RELEASE_CODES)
+ * is product.changes.override's; every other one product.release.override's (as from Products: bom/revisions.ts releaseRevision).
+ */
+function releaseStopPasser(tools: CommandTools, companyId: string): (code: string) => boolean {
+  const actor = actorOf(tools.context)
+  const release = can(actor, PRODUCT_RELEASE_OVERRIDE, { companyId })
+  const changes = can(actor, PRODUCT_CHANGES_OVERRIDE, { companyId })
+  return (code) => (CHANGE_ORDER_RELEASE_CODES.has(code) ? changes : release)
+}
+
+/** A refusal's issues as checks: `override/<CODE>` passable only by who holds that code's right, `check/<CODE>` never. */
+const stopsOf = (error: OverrideNeededError, mayPass: (code: string) => boolean): CheckResult[] =>
+  (error.issues ?? []).map((issue) => {
+    const code = issue.path.replace(/^(override|check)\//, '')
+    return { code, words: issue.message, overridable: issue.path.startsWith('override/') && mayPass(code) }
+  })
+
+/**
+ * owr-ov-b3 (BLOCKS B9): the product's own release of the work order's DRAFT revision, inside this command
+ * (modules/product/bom/revisions.ts releaseRevisionInCommand: every check, write, audit row and event of it, as from Products). The
+ * kit's note REVISION_DRAFT first; the product's own "Release as is" stops pass with the same reason for a holder of their right
+ * (releaseStopPasser: product.release.override; a change order's, owr-s4-eb E10, product.changes.override). When they ask for it, the refusal names REVISION_DRAFT and theirs, so the window asks for every code at
+ * once (and a stop this person may not pass is `check/<CODE>`: refused, never offered).
+ */
+async function releaseDraftRevisionInCommand(tools: CommandTools, target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string; readonly words: string; readonly others: readonly CheckResult[] }, override: OverrideInput): Promise<void> {
+  const revisionCheck = { code: 'REVISION_DRAFT', words: target.words, overridable: true }
+  await passChecks(tools, [revisionCheck], override)
+  const mayPass = releaseStopPasser(tools, target.companyId)
+  const codes = override.codes.filter(mayPass)
+  const row = await tools.tx.styleRevision.findUniqueOrThrow({ where: { id: target.revisionId }, select: { version: true } })
+  try {
+    await releaseRevisionInCommand(tools, target.styleId, target.revisionId, { version: row.version, ...(codes.length > 0 ? { override: { reason: override.reason, codes } } : {}) })
+  } catch (error) {
+    if (!(error instanceof OverrideNeededError)) throw error
+    const theirs = stopsOf(error, mayPass)
+    const seen = new Set<string>()
+    throw new OverrideNeededError([revisionCheck, ...target.others, ...theirs].filter((check) => !seen.has(check.code) && seen.add(check.code)))
+  }
+}
+
+/**
+ * owr-ov-b3 (BLOCKS B9): the stops the product's own release of a DRAFT revision gives now, tried inside a command the caller rolls back
+ * (the print's preview): none when it would release; each "Release as is" stop this person may pass (releaseStopPasser) under
+ * its own code, `overridable`; any other refusal as a stop in its words.
+ */
+export async function productStopsInCommand(tools: CommandTools, target: { readonly styleId: string; readonly revisionId: string; readonly companyId: string }): Promise<{ readonly code: string; readonly words: string; readonly overridable: boolean }[]> {
+  const mayPass = releaseStopPasser(tools, target.companyId)
+  const row = await tools.tx.styleRevision.findUniqueOrThrow({ where: { id: target.revisionId }, select: { version: true } })
+  try {
+    await releaseRevisionInCommand(tools, target.styleId, target.revisionId, { version: row.version })
+    return []
+  } catch (error) {
+    if (error instanceof OverrideNeededError) return stopsOf(error, mayPass)
+    if (error instanceof DomainError) return (error.issues && error.issues.length > 0 ? error.issues : [{ path: 'release', message: error.message }]).map((issue) => ({ code: 'PRODUCT_RELEASE', words: issue.message, overridable: false }))
+    throw error
+  }
+}
 
 /** The release check of a work order as the record shows it (a DRAFT; afterwards the frozen spec card replaces it). */
 export async function releaseCheck(caller: CommandCaller, workOrderId: string) {
@@ -144,11 +223,22 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     const current = (await readWorkOrder(tx, workOrder.id))!
     if (!beforeRelease(current)) throw new InvalidStateError(`Work order ${current.number} is ${current.status}; it was released already.`)
 
-    const facts = await readReleaseFacts(tx, await readBasics(tx, current), todayOfCommand(tools), undefined, 'whenShort', now)
+    let facts = await readReleaseFacts(tx, await readBasics(tx, current), todayOfCommand(tools), undefined, 'whenShort', now)
     const override = body.materialOverride ?? null
-    const checklist = checklistOf(facts, override)
+    let checklist = checklistOf(facts, override)
+    const rights = releaseRightsOf(tools.context, current.companyId)
+    // owr-ov-b3 (BLOCKS B9): "Release revision N and start" — its DRAFT revision released first (the product's own release, in this
+    // command) when the reason names REVISION_DRAFT; then the work order's checks again, on the revision as released.
+    const draft = draftRevisionOfChecks(checklist, rights)
+    if (draft && facts.revision && namedIn(body.override, 'REVISION_DRAFT')) {
+      // The work order's other stops it may pass go with the product's in one refusal, so the window asks for every code at once.
+      const others = releaseOverrides(checklist, rights).warnings.filter((check) => check.code !== 'REVISION_DRAFT')
+      await releaseDraftRevisionInCommand(tools, { styleId: current.styleId, revisionId: facts.revision.id, companyId: current.companyId, words: draft, others }, body.override!)
+      facts = await readReleaseFacts(tx, await readBasics(tx, (await readWorkOrder(tx, current.id))!), todayOfCommand(tools), undefined, 'whenShort', now)
+      checklist = checklistOf(facts, override)
+    }
     // owr-ov-b1 (the override kit): a stop nobody passes refuses as today (every blocker listed); the passable ones wait for a reason.
-    const sorted = releaseOverrides(checklist, releaseRightsOf(tools.context, current.companyId))
+    const sorted = releaseOverrides(checklist, rights)
     const blocked = sorted.hard.length === 0 ? null : new ReleaseBlockedError(releaseRefusal(current.number, checklist), checklist.blockers, blockingCodes(checklist.checks))
     // B-W2b-254: after W1's checklist (a repair checks no requirement, as it checks no certificate). W1's refusal stays the answer.
     if (current.kind !== 'REPAIR') await releaseGate(tools, { id: current.id, number: current.number, companyId: current.companyId, siteId: current.siteId, styleId: current.styleId, labelTemplateId: facts.label?.id ?? null }, blocked)
@@ -160,7 +250,8 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     // B-W2b-304: every customer whose order lines it makes, over its credit limit where the company holds: 409 in words.
     await creditGateInCommand(tools, { step: 'RELEASE', recordType: 'WorkOrder', recordId: current.id, label: `Work order ${current.number}`, companyId: current.companyId, partyIds: facts.cells.flatMap((cell) => (cell.partyId ? [cell.partyId] : [])) })
     const revision = facts.revision!
-    const label = facts.label!
+    // owr-ov-b2 (BLOCKS B10): null — its revision names no label, passed with a reason (NO_LABEL); the database lets it carry none.
+    const label = facts.label
     const overridden = checklist.checks.find((check) => check.code === 'MATERIAL' && check.state === 'OVERRIDDEN') ?? null
 
     // The frozen spec: the draft's planned materials (if any) replaced by the ones built now, and its stored operations
@@ -202,7 +293,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     }
     await tx.workOrder.update({
       where: { id: current.id },
-      data: { status: 'RELEASED', labelTemplateId: label.id, batchNumber: batch.formatted, releasedAt: now, releasedById: actorId },
+      data: { status: 'RELEASED', labelTemplateId: label?.id ?? null, batchNumber: batch.formatted, releasedAt: now, releasedById: actorId },
       select: { id: true },
     })
 
@@ -220,7 +311,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
         batchNumber: batch.formatted,
         styleRevisionId: revision.id,
         revision: revision.revision,
-        labelTemplateId: label.id,
+        labelTemplateId: label?.id ?? null,
         cells: facts.cells.length,
         pieces,
         operations: facts.spec.operations.length,
@@ -244,7 +335,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
         siteId: current.siteId,
         styleId: current.styleId,
         styleRevisionId: revision.id,
-        labelTemplateId: label.id,
+        labelTemplateId: label?.id ?? null,
         salesOrderIds: facts.orders.map((order) => order.id),
         cells: facts.cells.length,
         pieces,

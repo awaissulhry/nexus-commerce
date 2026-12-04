@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { buyingCan, phrase, readProblem, todayIn, writeProblem, type Loaded, type Phrase } from '../../../_shared/buying/model'
 import { expectedLines, getReceipt, recordReceipt, type ExpectedLine, type Receipt, type Recorded } from '../api'
-import { receiptBody, receiveDraft, type ReceiveDraft } from '../model'
+import { receiptBody, receiptWarningsInWords, receiveDraft, type ReceiveDraft } from '../model'
 import { ReceiveView } from './view/ReceiveView'
 // B-W2b-182 (SCM-106): the form filled from a supplier's ship notice (`?notice=`).
 import { readOfficeNotice } from '../inbound/api'
@@ -17,6 +17,11 @@ import { draftFromNotice } from '../inbound/model'
 import { useLive } from '../../../_shared/buying/hooks'
 import { noApproverOf } from '../held/model'
 import { useHeldReceipt } from '../held/use-held-receipt'
+// owr-ov-fweb (BLOCKS F14, F16, F39; the override kit): a stop the person may pass opens the ONE "Do it anyway…" window.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { useT } from '../../../../lib/i18n/provider'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 
 const TIME_ZONE = 'Europe/Rome'
 
@@ -46,12 +51,15 @@ function ReceiveContainer() {
   const orderId = params?.get('order') ?? null
   const only = useMemo(() => (params?.get('lines') ?? '').split(',').filter(Boolean), [params])
   const noticeId = params?.get('notice') ?? null
+  const t = useT('buying')
 
   const [orders, setOrders] = useState<Loaded<ExpectedLine[]>>({ status: 'loading' })
   const [draft, setDraft] = useState<ReceiveDraft | null>(null)
   const [posting, setPosting] = useState(false)
   const [problem, setProblem] = useState<Phrase | null>(null)
   const [result, setResult] = useState<Recorded | null>(null)
+  // owr-ov-fweb: the stops of the last Post this person may pass with a reason (null: none asked).
+  const [override, setOverride] = useState<OverrideWarning[] | null>(null)
   const key = useRef(newIdempotencyKey())
   const dirty = useRef(false)
 
@@ -78,6 +86,7 @@ function ReceiveContainer() {
   useEffect(() => {
     setResult(null)
     setProblem(null)
+    setOverride(null)
     key.current = newIdempotencyKey()
     void load()
   }, [load])
@@ -92,15 +101,24 @@ function ReceiveContainer() {
     return () => window.removeEventListener('beforeunload', onLeave)
   }, [])
 
-  const post = useCallback(async () => {
+  const post = useCallback(async (passed?: OverrideInput) => {
     if (!draft || posting) return
     setPosting(true)
     setProblem(null)
     try {
-      const answer = await recordReceipt(api, receiptBody(draft, TIME_ZONE), key.current)
+      const answer = await recordReceipt(api, { ...receiptBody(draft, TIME_ZONE), ...(passed ? { override: passed } : {}) }, key.current)
       dirty.current = false
+      setOverride(null)
       setResult(answer)
     } catch (error) {
+      // owr-ov-fweb (the override kit): stops this person may pass: "Do it anyway…" asks why (a new key: a new try).
+      const warnings = overrideWarningsOf(error)
+      if (warnings) {
+        setOverride(receiptWarningsInWords(warnings, (wordKey) => t(wordKey)))
+        key.current = newIdempotencyKey()
+        return
+      }
+      setOverride(null)
       setProblem(
         writeProblem(error, (paths, info) => {
           if (noApproverOf(paths)) return phrase('rc.refusal.noApprover')
@@ -123,7 +141,7 @@ function ReceiveContainer() {
     } finally {
       setPosting(false)
     }
-  }, [api, draft, posting])
+  }, [api, draft, posting, t])
 
   // B-W2b-382: the held receipt's own part; a live change of it (its yes, a post, a cancel elsewhere) reads it again.
   const recorded = result?.receipt ?? null
@@ -155,23 +173,32 @@ function ReceiveContainer() {
   })
 
   return (
-    <ReceiveView
-      model={{ prefix, can, orders, draft, posting, problem, result, timeZone: TIME_ZONE, today: todayIn(TIME_ZONE), held: held.model }}
-      actions={{
-        onPickOrder: (id) => router.push(`${prefix}/warehouse/receipts/new?order=${encodeURIComponent(id)}`),
-        onChange: (next) => {
-          dirty.current = true
-          setDraft(next)
-        },
-        onPost: () => void post(),
-        onRetry: () => void load(),
-        onAnother: () => {
-          setResult(null)
-          key.current = newIdempotencyKey()
-          void load()
-        },
-        held: held.actions,
-      }}
-    />
+    <>
+      <ReceiveView
+        model={{ prefix, can, orders, draft, posting, problem, result, timeZone: TIME_ZONE, today: todayIn(TIME_ZONE), held: held.model }}
+        actions={{
+          onPickOrder: (id) => router.push(`${prefix}/warehouse/receipts/new?order=${encodeURIComponent(id)}`),
+          onChange: (next) => {
+            dirty.current = true
+            setDraft(next)
+          },
+          onPost: () => void post(),
+          onRetry: () => void load(),
+          onAnother: () => {
+            setResult(null)
+            key.current = newIdempotencyKey()
+            void load()
+          },
+          held: held.actions,
+        }}
+      />
+      {/* owr-ov-fweb (the override kit, BLOCKS F14, F16, F39): the receipt's stops this person may pass, with a reason kept on the receipt. */}
+      <DoItAnywayWindow
+        open={override !== null}
+        onClose={() => setOverride(null)}
+        warnings={override ?? []}
+        act={{ words: t('rc.override.post'), run: (passed) => void post(passed), busy: posting }}
+      />
+    </>
   )
 }

@@ -46,7 +46,7 @@ export const checkContract = defineContract({
       /** MES-114: the components the operation asks (rows to tick) and the cell's lot-traced materials that may be scanned. */
       components: output({ asked: z.array(output({ itemId: id(), code: z.string(), name: z.string() })), traceable: z.array(output({ itemId: id(), code: z.string(), name: z.string(), asked: z.boolean() })) }),
       /** The override's reason tiles. */
-      overrideReasons: z.array(output({ code: z.enum(OVERRIDE_REASON_CODES), label: output({ it: z.string(), en: z.string() }), needsNote: z.boolean() })),
+      overrideReasons: z.array(output({ code: z.enum(OVERRIDE_REASON_CODES), label: output({ it: z.string(), en: z.string(), ur: z.string() }), needsNote: z.boolean() })), // owr-b-65: + ur (the floor's Urdu tiles)
     }),
   },
 })

@@ -53,7 +53,7 @@ import {
   type ReachAction,
   type SupplierAnswer,
 } from '../api'
-import { confirmationBodyOf, sendModelOf, sendWarningsInWords, tabOf, type LineDraft, type OrderDialog, type OrderRecordModel, type SendCheckState } from '../model'
+import { confirmationBodyOf, sendModelOf, changeWarningsInWords, sendWarningsInWords, tabOf, type LineDraft, type OrderDialog, type OrderRecordModel, type SendCheckState } from '../model'
 import { isDailyDialog, type SendExtra } from '../daily-model'
 import { detailsOf, OrderRecordView } from './view/OrderRecordView'
 // B-W2a-81: the Invoices tab is Finance's (areas/finance/payables/po-tab).
@@ -141,7 +141,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const [sendOutside, setSendOutside] = useState<SendOutside | null>(null)
   const [sendResult, setSendResult] = useState<DocumentSendModel['result']>(null)
   // owr-ov-f1 (BLOCKS F6–F9): the send's stops this person may pass with a reason, and whether it is "Mark as sent (outside the app)".
-  const [override, setOverride] = useState<{ warnings: OverrideWarning[]; outside: boolean } | null>(null)
+  // owr-ov-fweb (BLOCKS F12): or Change once goods came (`change`).
+  const [override, setOverride] = useState<{ warnings: OverrideWarning[]; outside: boolean; change?: true } | null>(null)
   const [preview, setPreview] = useState<{ src: Uint8Array | null; problem: string | null }>({ src: null, problem: null })
   const sendKey = useRef<string | null>(null)
   const today = todayIn(TIME_ZONE)
@@ -583,17 +584,36 @@ function RecordContainer({ orderId }: { orderId: string }) {
     )
   }, [api, dialog, orderId, write])
 
-  const startChange = useCallback(async () => {
+  const startChange = useCallback(async (passed?: OverrideInput) => {
     if (dialog?.kind !== 'change' && dialog?.kind !== 'counter') return
     const counter = dialog.kind === 'counter'
     const note = dialog.note.trim() || null
-    await write(
-      async () => (counter ? (await counterPropose(api, orderId, { version: version(), note }, dailyKey.current)).order : (await changeOrder(api, orderId, { version: version(), note }, dailyKey.current)).order),
+    // owr-ov-fweb (BLOCKS F12, the override kit): once goods came the API asks why (409 override/CHANGE_AFTER_GOODS): the
+    // "Do it anyway…" window opens over the dialog, and its reason sends Change again (a new key: a new try).
+    const caught: { warnings: OverrideWarning[] | null } = { warnings: null }
+    const done = await write(
+      async () => {
+        try {
+          return counter
+            ? (await counterPropose(api, orderId, { version: version(), note }, dailyKey.current)).order
+            : (await changeOrder(api, orderId, { version: version(), note, ...(passed ? { override: passed } : {}) }, dailyKey.current)).order
+        } catch (error) {
+          if (!counter) caught.warnings = overrideWarningsOf(error)
+          throw error
+        }
+      },
       phrase(counter ? 'purchasing-orders:notice.countered' : 'purchasing-orders:notice.changed', { revision: (current.current?.revision ?? 1) + 1 }),
       dailyRefusal,
     )
+    if (caught.warnings) {
+      setDialogProblem(null)
+      dailyKey.current = newIdempotencyKey()
+      setOverride({ warnings: changeWarningsInWords(caught.warnings, (key) => t(key)), outside: false, change: true })
+      return
+    }
+    if (done) setOverride(null)
     router.replace(`${recordHref}?tab=lines`)
-  }, [api, dialog, orderId, write, router, recordHref])
+  }, [api, dialog, orderId, write, router, recordHref, t])
 
   const moveDeadline = useCallback(async () => {
     if (dialog?.kind !== 'confirmBy' || !dialog.confirmBy) return
@@ -780,12 +800,17 @@ function RecordContainer({ orderId }: { orderId: string }) {
           },
         }}
       />
-      {/* owr-ov-f1 (the override kit, BLOCKS F6–F9): the send's stops this person may pass, with a reason kept in the history. */}
+      {/* owr-ov-f1 (the override kit, BLOCKS F6–F9): the send's stops this person may pass, with a reason kept in the history;
+          owr-ov-fweb (BLOCKS F12): and Change once goods came. */}
       <DoItAnywayWindow
         open={override !== null}
         onClose={() => setOverride(null)}
         warnings={override?.warnings ?? []}
-        act={{ words: t(override?.outside ? 'po.outside.act' : 'po.override.send'), run: (passed) => void send({ override: passed, outside: override?.outside === true }), busy: sending }}
+        act={
+          override?.change
+            ? { words: t('po.override.change'), run: (passed) => void startChange(passed), busy }
+            : { words: t(override?.outside ? 'po.outside.act' : 'po.override.send'), run: (passed) => void send({ override: passed, outside: override?.outside === true }), busy: sending }
+        }
       />
     </>
   )

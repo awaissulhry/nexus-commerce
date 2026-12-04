@@ -249,6 +249,36 @@ describe('a priced change after the start, its extra deposit (SAL-219, SAL-221)'
     await refreshLines()
   })
 
+  // owr-ov-b2 (design/finish-audit-2026-12-03 BLOCKS B45; the Owner, 2026-12-04: "everything should be able to be overridden"): a change
+  // a freeze rule locks for good (BLOCKED) is made anyway by a holder of orders.freeze.override with a reason; without the right it is
+  // refused as today. (A price of its own here, so the next case still meets a change of line 10's price.)
+  it('owr-ov-b2: a price the rules lock for good — "Change anyway" with orders.freeze.override and a reason (409 override/FROZEN without one)', async () => {
+    const owner = templateOf('owner')!
+    expect(owner.permissions).toContain('orders.freeze.override')
+    expect(templateOf('sales')!.permissions).toContain('orders.freeze.override')
+    SESSIONS['owner.noFreeze'] = { audience: 'office', tenantId: A.tenant, actorId: PEOPLE.owner, grants: grantsOf('owner').map((grant) => ({ ...grant, permissions: grant.permissions.filter((permission) => permission !== 'orders.freeze.override') })) }
+    const row = await orderRow(order.id)
+    const body = { version: row.version, reason: 'Made-up: a new price.', lines: [{ id: line10.id, unitPrice: '95' }, { id: line20.id }] }
+    const locked = 'Line 10: Cut leather is priced: no price change any more (made-up).'
+    // Without the right: as today (the preview names it, the apply refuses it in words, never the override path).
+    const plain = await ok('owner.noFreeze', 'POST', `/sales/orders/${order.id}/amendments/preview`, body)
+    expect(plain).toMatchObject({ ok: false, problems: [{ path: 'body/lines/10/PRICE', message: locked }] })
+    expect(plain).not.toHaveProperty('frozenPassable')
+    const refusedPlain = await no('owner.noFreeze', 'POST', `/sales/orders/${order.id}/amendments`, body, 409)
+    expect(refusedPlain.issues).toEqual([{ path: 'body/lines/10/PRICE', message: locked }])
+    // With it: the preview says it may be passed; the apply asks why (409 override/FROZEN); a reason too short is refused (400).
+    expect(await ok('owner', 'POST', `/sales/orders/${order.id}/amendments/preview`, body)).toMatchObject({ ok: false, frozenPassable: true })
+    expect((await no('owner', 'POST', `/sales/orders/${order.id}/amendments`, body, 409)).issues).toEqual([{ path: 'override/FROZEN', message: locked }])
+    await no('owner', 'POST', `/sales/orders/${order.id}/amendments`, { ...body, override: { reason: 'no', codes: ['FROZEN'] } }, 400)
+    const reason = 'The customer agreed the new price by mail (made up)'
+    const done = await ok('owner', 'POST', `/sales/orders/${order.id}/amendments`, { ...body, override: { reason, codes: ['FROZEN'] } }, 201)
+    expect(done.amendment).not.toBeNull()
+    const audit = await one<Json>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND after ? 'overridden' ORDER BY at DESC, id DESC LIMIT 1`, [order.id])
+    expect(audit.after.overridden).toEqual({ codes: ['FROZEN'], reason })
+    await refreshLines()
+    expect(Number(line10.unitPrice)).toBe(95)
+  })
+
   it('refuses a price the rules block even priced, and a reader; a priced change with no price is "no charge" (B-OL-016)', async () => {
     const row = await orderRow(order.id)
     // B-CP-011: a new price and a fee are the Owner's to send.
