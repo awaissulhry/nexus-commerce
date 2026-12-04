@@ -27,7 +27,7 @@ import { seedUuid } from '../src/seeding'
  *   6. The walls hold in the data (a design page shared only with its party; measurement pages never FLOOR; `priced: false` …).
  *   7. No plain SQL, no session made by SQL, no change to the ot.* people or their two-factor.
  *   8. Made-up only.
- *   9. The only Owner rows the pack may change: the number series counters and company SCA's portal name (counts.ts allows these two).
+ *   9. The only Owner rows the pack may change: the number series counters, company SCA's portal name, and Seed Racing's Factory designer when none is named (counts.ts allows these three).
  */
 
 export const PROTO_NAMESPACE = 'proto'
