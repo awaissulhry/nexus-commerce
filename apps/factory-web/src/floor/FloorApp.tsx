@@ -43,6 +43,7 @@ import { PhoneHeadHost } from './frame/PhoneHeadHost'
 import { workingPersonOf } from './frame/phone-head'
 // owr-s5-3: the floor chat's host (the site's gate, the list, the device's unread) and the Chat tab's number.
 import { FloorChatHost } from './chat/FloorChatHost'
+import { crewAddHeld } from './sign-in/crew-anyway' // owr-s5-ov-c3b-web (C23)
 import { useFloorChatTab } from './chat/store'
 
 /**
@@ -553,7 +554,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         languageOpen: ui.language,
         // B-W2b-67: the crew strip on Home, the clock and sign-in (a job's screen keeps its height); the menu's own lines.
         crew: (options.crew ?? !options.showHome) ? (me?.crew ?? crewLeft) : null,
-        menu: me ? { clock: me.permissions.includes('floor.work'), myday: me.permissions.includes('floor.work'), addPerson: Boolean(me.rules?.crew), crew: Boolean(me.crew), full: me.crew ? (me.crew.members.length >= me.crew.max ? me.crew.max : null) : null } : undefined,
+        // owr-s5-ov-c3b-web (C23): a team leader's Add a person never waits on a full crew (the window asks the reason).
+        crewLead: Boolean(me?.permissions.includes('floor.lead')),
+        menu: me ? { clock: me.permissions.includes('floor.work'), myday: me.permissions.includes('floor.work'), addPerson: Boolean(me.rules?.crew), crew: Boolean(me.crew), full: crewAddHeld(me.crew, me.permissions.includes('floor.lead')) } : undefined,
         idle: me ? { warning: idle.warning, secondsLeft: idle.secondsLeft } : undefined,
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.

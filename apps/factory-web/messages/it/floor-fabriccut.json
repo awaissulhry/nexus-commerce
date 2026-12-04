@@ -684,6 +684,8 @@
     }
   },
   "anyway": {
+    "OTHER_LINE": "Questo carrello va alla linea {line}. Ricevuto qui, passa a questa linea.",
+    "receiveHere": "Ricevi qui",
     "pinTitle": "Firma la concessione",
     "pinMeaning": "Il rotolo {code} va sul materasso in concessione di qualità, con il tuo motivo. Il tuo PIN la firma."
   }

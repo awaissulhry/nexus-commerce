@@ -255,5 +255,7 @@ export const designScreen = defineDesignScreen<FabricCutViewModel>({
     { id: 'line-receive', label: 'At the line: one bundle not here', model: atLine(trolleyStep('T-5', SENT, 'RECEIVE', { missing: [BUNDLE(613)] })), note: 'Tap a bundle that is not here; Received (or the label scanned again) confirms the receipt with the difference.' },
     { id: 'line-received', label: 'Received at the line', model: atLine(trolleyStep('T-5', { ...SENT, status: 'RECEIVED', receivedAt: AT, counts: { bundles: 4, received: 3, missing: 1 } }, 'NONE')) },
     { id: 'line-other', label: 'Refused: it goes to another line', model: atLine(trolleyStep('T-5', SENT, 'RECEIVE'), { notice: refused('OTHER_LINE') }) },
+    // owr-s5-ov-c3b-web (BLOCKS C63): a team leader at another line — "Receive here" re-routes the trolley to this line, with a reason.
+    { id: 'line-other-anyway', label: 'Team leader at another line: Receive here', model: atLine(trolleyStep('T-5', SENT, 'RECEIVE', { anyway: { warnings: [{ code: 'OTHER_LINE', words: '' }] } })), note: 'A reason tile, then Receive here: the same receipt again with the reason; the trolley moves to this line.' },
   ],
 })
