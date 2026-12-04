@@ -1,5 +1,5 @@
 -- owr-s2-ov1 guards (lane S2, BLOCKS.md flow A on the override kit; plan design/finish-audit-2026-12-03/plan-S2-ov1.md).
--- PLACEHOLDER NAME: the folder gets its timestamp in S2's schema-token turn (the lead's queue), with ov1c's schema + policies.
+-- Numbered in S2's schema-token turn (2026-12-04 evening, after 202612032063): schema 2064 < guards 2065 < policies 2066.
 --
 -- ov1b (A1): factory_inquiry_guard REDEFINED from 202611170611_threads_later_th_guards (word for word but for the lines marked
 -- owr-s2-ov1b): a DECLINED / LOST inquiry may open again (NEW, or ASSIGNED when it has an assignee) only when the command set the
