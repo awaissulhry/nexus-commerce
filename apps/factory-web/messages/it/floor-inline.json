@@ -99,7 +99,8 @@
       "NOT_APPLICABLE": "Non si applica"
     },
     "toMeasure": "Da misurare",
-    "office": "{check}: si risponde in ufficio (niente testo sul reparto)."
+    "office": "{check}: si risponde in ufficio (niente testo sul reparto).",
+    "concede": "Un controllo critico non è conforme: {check}. Approva solo in concessione: scrivi il motivo, poi il tuo PIN."
   },
   "sign": {
     "approveTitle": "Approva il primo capo",
@@ -302,5 +303,8 @@
     "GREEN": "verde",
     "AMBER": "giallo",
     "RED": "rosso"
+  },
+  "anyway": {
+    "CRITICAL_FAILED": "Un controllo critico non è conforme: {check}. Questo primo capo passa solo in concessione."
   }
 }
