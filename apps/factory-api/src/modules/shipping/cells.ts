@@ -1,8 +1,12 @@
+import type { CheckResult } from '@nexus/factory-domain/core/overrides'
+import { SHIPPING_UNRELEASED_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import { ConflictError } from '@nexus/factory-domain/core/errors'
-import { shippableProblems, type CellCount } from '@nexus/factory-domain/shipping/shipments'
-import type { CommandTx } from '../../core/command'
+import { beyondReleased, netReleased, SHIP_UNRELEASED, unreleasedCheck, type CellCount } from '@nexus/factory-domain/shipping/shipments'
+import type { CommandTools, CommandTx } from '../../core/command'
+import { passChecks } from '../../platform/overrides/overrides'
 import type { RequestContext } from '../../core/context'
 import { ApiError } from '../../core/errors'
+import { mayOn, type ShipmentScope } from './access'
 
 /**
  * Only released garments ship (QHS-058, LOG-001, LOG-002; Reg. (EU) 2016/425 art. 8): a work order cell's lines over
@@ -11,7 +15,8 @@ import { ApiError } from '../../core/errors'
  * the same lock after its work order's release lock. The API takes that lock FIRST, in the triggers' order (the
  * shipment's row, locked by command()'s version bump, then the cells, sorted), reads the counts under it and answers
  * a clear 409 before the database would refuse: two packers on one cell queue on the lock, the second reads what the
- * first committed.
+ * first committed. owr-ov-d (BLOCKS D22, D45): a BATCH style's garments pass the cap with a reason (SHIP_UNRELEASED, the
+ * override kit; shipping.unreleased.override), the database's cap reads the same override; a serial-tracked style never.
  */
 
 /** The tenant a command runs in (every shipping command is an office or floor one). */
@@ -46,21 +51,65 @@ export async function cellCounts(tx: CommandTx, cellIds: readonly string[]): Pro
   return new Map(ids.map((id) => [id, { released: r.get(id) ?? 0, reversed: v.get(id) ?? 0, onShipments: s.get(id) ?? 0 }]))
 }
 
-/** Only released garments ship: a 409 saying how many can, before any insert. */
-export class NotReleasedError extends ConflictError {
-  override name = 'NotReleasedError'
+/**
+ * owr-ov-d (BLOCKS D22, D45): may the caller ship a batch style's garments before their release (shipping.unreleased.override over
+ * the shipment's company, site and customer)?
+ */
+export function mayShipUnreleased(context: RequestContext, scope: ShipmentScope): boolean {
+  return (context.audience === 'office' || context.audience === 'floor') && mayOn(context, SHIPPING_UNRELEASED_OVERRIDE, scope)
+}
+
+/** What the release cap says of an act: the checks (one per cell over its releases) and the garments beyond, cell by cell. */
+export interface ReleaseCap {
+  readonly counts: Map<string, CellCount>
+  readonly checks: CheckResult[]
+  readonly beyond: { readonly cellId: string; readonly garments: number }[]
 }
 
 /**
- * Locks the cells, reads their counts and refuses (409) any cell asked for more than it can still ship. `more` maps a
- * cell to the garments the command ADDS to its lines; `labels` names a cell for the message.
+ * Locks the cells and reads their counts: a cell asked for more than it can still ship is a check of the override kit
+ * (SHIP_UNRELEASED, owr-ov-d BLOCKS D22, D45): a warning for a BATCH style when `may` (mayShipUnreleased), else a stop in
+ * today's words (409 `check/SHIP_UNRELEASED`); a serial-tracked style's always a stop. The caller passes the checks with the
+ * act's other checks (passChecks), before any line is written. `more` maps a cell to the garments the command ADDS to its
+ * lines; `labels` names a cell for the message.
  */
-export async function reserveReleased(tx: CommandTx, tenantId: string, more: ReadonlyMap<string, number>, labels: ReadonlyMap<string, string>): Promise<Map<string, CellCount>> {
+export async function releaseCap(tx: CommandTx, tenantId: string, more: ReadonlyMap<string, number>, labels: ReadonlyMap<string, string>, may: boolean): Promise<ReleaseCap> {
   await lockCells(tx, tenantId, more.keys())
   const counts = await cellCounts(tx, [...more.keys()])
-  const problems = [...more.entries()]
-    .filter(([, garments]) => garments > 0)
-    .flatMap(([cellId, garments]) => shippableProblems({ ...counts.get(cellId)!, label: labels.get(cellId) ?? 'this cell' }, garments))
-  if (problems.length > 0) throw new NotReleasedError(problems.join(' '))
-  return counts
+  const asked = [...more.entries()].filter(([, garments]) => garments > 0)
+  if (asked.every(([cellId, garments]) => beyondReleased(counts.get(cellId)!, garments) === 0)) return { counts, checks: [], beyond: [] }
+  const styles = await tx.workOrderSize.findMany({ where: { id: { in: asked.map(([cellId]) => cellId) } }, select: { id: true, workOrder: { select: { style: { select: { garmentTracking: true } } } } } })
+  const tracking = new Map(styles.map((row) => [row.id, row.workOrder.style.garmentTracking === 'BATCH' ? ('BATCH' as const) : ('SERIAL' as const)]))
+  const checks: CheckResult[] = []
+  const beyond: { cellId: string; garments: number }[] = []
+  for (const [cellId, garments] of asked) {
+    const count = counts.get(cellId)!
+    const check = unreleasedCheck({ ...count, label: labels.get(cellId) ?? 'this cell', tracking: tracking.get(cellId) ?? 'SERIAL' }, garments, may)
+    if (!check) continue
+    checks.push(check)
+    beyond.push({ cellId, garments: beyondReleased(count, garments) })
+  }
+  return { counts, checks, beyond }
+}
+
+/**
+ * owr-ov-d (BLOCKS D22; the lead, 2026-12-04): a split or a merge of the packing (packing.ts placeLine, the carton bench's
+ * moveGarment) writes a new or a grown line of a cell already on the shipment. When that cell is beyond its releases (a batch style's garments put on with SHIP_UNRELEASED), the database's cap counts that
+ * line: the shipment's own passed SHIP_UNRELEASED (its audit row) is passed again here with ITS reason — the packer is never asked
+ * for a second one. None on the shipment (a release reversed since, say): refused in words, as the cap refuses it.
+ */
+export async function passStoredUnreleased(tools: CommandTools, shipmentId: string, cellId: string): Promise<void> {
+  const count = (await cellCounts(tools.tx, [cellId])).get(cellId)
+  if (!count || count.onShipments <= netReleased(count)) return
+  const lineIds = (await tools.tx.shipmentLine.findMany({ where: { shipmentId }, select: { id: true } })).map((line) => line.id)
+  const rows = await tools.tx.$queryRaw<{ reason: string | null }[]>`
+    SELECT a."after"->'overridden'->>'reason' AS reason FROM "AuditLog" a
+     WHERE ((a."recordType" = 'Shipment' AND a."recordId" = ${shipmentId}::uuid)
+            OR (a."recordType" = 'ShipmentLine' AND (a."recordId" = ANY (${lineIds}::uuid[]) OR a."after"->>'shipmentId' = ${shipmentId})))
+       AND (a."after"->'overridden'->'codes') @> '["SHIP_UNRELEASED"]'::jsonb
+     ORDER BY a."at" DESC LIMIT 1`
+  const reason = rows[0]?.reason?.trim() ?? ''
+  const words = `Only released garments ship: this line's garments are beyond their releases (${netReleased(count)} released, less reversals; ${count.onShipments} on shipments).`
+  if (reason.length < 3) throw new ConflictError(`${words} No reason on this shipment passed them: ask quality to release them first.`)
+  await passChecks(tools, [{ code: SHIP_UNRELEASED, words, overridable: true }], { reason, codes: [SHIP_UNRELEASED] })
 }

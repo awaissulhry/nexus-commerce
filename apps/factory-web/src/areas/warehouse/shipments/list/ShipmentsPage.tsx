@@ -29,6 +29,7 @@ import {
 import type { PrintDdtsModel, ShipmentsListModel } from './list-model'
 // F-OP-121: New shipment's one hook.
 import { useNewShipment } from '../new/use-new-shipment'
+import { mayShipUnreleasedOf } from '../new/before-release' // owr-b-68 (BLOCKS D22)
 import { ShipmentsListView } from './view/ShipmentsListView'
 // B-W2b-410
 import { gridOf, queueCsv } from '../queue/model'
@@ -183,6 +184,7 @@ function ShipmentsContainer() {
       return { transportBy: defaults?.defaultTransportBy ?? 'CARRIER', carrierCode: defaults?.defaultCarrierCode ?? '', serviceCode: defaults?.defaultServiceCode ?? '' }
     },
     onCreated: (shipment) => router.push(`${prefix}/warehouse/shipments/${shipment.id}`),
+    unreleased: mayShipUnreleasedOf(session.permissions), // owr-b-68 (BLOCKS D22): a batch style's garments before their release
     onClosed: () => {
       if (!wantsNew) return
       opened.current = false

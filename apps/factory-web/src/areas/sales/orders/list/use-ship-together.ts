@@ -5,6 +5,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 import { joinableShipments, type Shipment } from '../../../warehouse/shipments/api'
 import { abilitiesOf, shipmentOrders } from '../../../warehouse/shipments/model'
 import { useNewShipment, type NewShipmentActions } from '../../../warehouse/shipments/new/use-new-shipment'
+import { mayShipUnreleasedOf } from '../../../warehouse/shipments/new/before-release' // owr-b-68 (BLOCKS D22)
 import { getOrder, type OrderRow } from '../api'
 import { shipFirstOf, type ShipNotice, type ShipRow, type ShipTogetherModel } from './sheet/ship'
 
@@ -46,7 +47,8 @@ export function useShipTogether(api: ApiClient, permissions: readonly string[], 
   }, [])
   // The site's default carrier and service come from the API (blank here); who carries it: a carrier — as on the order page.
   const defaults = useCallback(() => ({ transportBy: 'CARRIER' as const, carrierCode: '', serviceCode: '' }), [])
-  const ship = useNewShipment({ api, defaults, onCreated: done })
+  // owr-b-68 (BLOCKS D22): a row's Create shipment… reads a batch style's garments before their release too, for who may.
+  const ship = useNewShipment({ api, defaults, onCreated: done, unreleased: mayShipUnreleasedOf(permissions) })
 
   const open = useCallback(
     (rows: readonly ShipRow[]) => {

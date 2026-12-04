@@ -252,12 +252,32 @@ export function labelFileName(shipmentNumber: string, seq: number, trackingNumbe
   return `label-${safe(shipmentNumber)}-${seq}-${safe(trackingNumber)}.${format === 'PDF' ? 'pdf' : 'zpl'}`
 }
 
-/** What a void needs: a labelled parcel of a shipment that has not left (DRAFT or PACKED). */
-export function voidProblems(status: ShipmentStatus, parcel: Pick<LabelParcel, 'seq' | 'trackingNumber' | 'providerId'>): string[] {
-  if (status !== 'DRAFT' && status !== 'PACKED') return [`The shipment is ${status}; a label is voided only before the goods leave.`]
+/**
+ * What a void needs: a labelled parcel of a shipment that has not left (DRAFT or PACKED). owr-ov-d (BLOCKS D42): `afterLeaving`
+ * — the shipment left (SHIPPED) and no carrier scan names the parcel yet: the void goes on as the warning voidAfterLeavingCheck.
+ */
+export function voidProblems(status: ShipmentStatus, parcel: Pick<LabelParcel, 'seq' | 'trackingNumber' | 'providerId'>, options: { readonly afterLeaving?: boolean } = {}): string[] {
+  if (status !== 'DRAFT' && status !== 'PACKED' && !(options.afterLeaving === true && status === 'SHIPPED')) return [`The shipment is ${status}; a label is voided only before the goods leave.`]
   if (!isLabelled(parcel)) return [`Parcel ${parcel.seq} has no carrier label.`]
   return []
 }
+
+/**
+ * owr-ov-d (BLOCKS D42): "Void the label after leaving" — the goods left (SHIPPED) without the carrier: its label is unused (no
+ * carrier scan; the latest tracking at most LABEL_CREATED), voided with a reason; whether the carrier refunds it is up to the carrier. A parcel the carrier
+ * scanned keeps its label; a DELIVERED or RETURNED shipment's labels never change. The …_owr_ov_d_overrides_guards parcel guard
+ * lets the four label columns go to null together, nothing else.
+ */
+export const LABEL_VOID_AFTER_LEAVING = 'LABEL_VOID_AFTER_LEAVING'
+
+/** Whether a SHIPPED shipment's parcel may still have its label voided (as a warning): the carrier never scanned it. */
+export const voidableAfterLeaving = (status: ShipmentStatus, latest: string | null): boolean => status === 'SHIPPED' && (latest === null || latest === 'LABEL_CREATED')
+
+export const voidAfterLeavingCheck = (seq: number): CheckResult => ({
+  code: LABEL_VOID_AFTER_LEAVING,
+  words: `The goods left without the carrier: the label of parcel ${seq} was never scanned, so it is voided after leaving; whether the carrier refunds the unused label is up to the carrier.`,
+  overridable: true,
+})
 
 /** What one parcel's buy came to, for the answer: bought, or why not. */
 export type ParcelOutcome = { readonly parcelId: string; readonly seq: number; readonly ok: true } | { readonly parcelId: string; readonly seq: number; readonly ok: false; readonly problem: string }

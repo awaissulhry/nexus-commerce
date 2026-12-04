@@ -1057,7 +1057,17 @@
       "reads": "La fabbrica legge il vostro ordine e lo conferma",
       "designHelp": "Il designer della fabbrica lavora alle vostre grafiche",
       "openFiles": "Apri File",
-      "openMoney": "Apri Importi"
+      "openMoney": "Apri Importi",
+      "label": "Inviateci l'etichetta di spedizione",
+      "labelSend": "Inviate l'etichetta di spedizione",
+      "linesWait_one": "{count} riga aspetta ancora un mockup o le taglie",
+      "linesWait_other": "{count} righe aspettano ancora un mockup o le taglie",
+      "rest": "Il resto del pagamento è aperto",
+      "restPart": "Il resto del pagamento è pagato in parte",
+      "told": "La fabbrica controlla il pagamento che ci avete segnalato",
+      "claimReturn": "La fabbrica esamina il vostro reso",
+      "claimComplaint": "La fabbrica esamina il vostro reclamo",
+      "priceToSet": "La fabbrica deve ancora fissare un prezzo"
     },
     "dates": {
       "title": "Prossime date",

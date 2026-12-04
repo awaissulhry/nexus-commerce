@@ -355,6 +355,10 @@ export const orderRecordSchema = z.object({
     // owr-s2-28 step 5 (look C-P3; the server's owr-s2-2 field): the customer's own Draft/Sent order this order was confirmed from (the
     // party's own request); null or absent: none (a quote's order, one the office typed). Its "order as it was written" card reads it.
     requestId: z.string().nullable().optional().catch(undefined),
+    // owr-s1-p3 (FINISH PORTAL H5; P/rec.js waitingOf): its shipments at our warehouse that wait for your label, its open returns and
+    // complaints by kind (only for who reads them). Absent (an older answer): no row.
+    labelWaits: z.number().int().min(0).optional().catch(undefined),
+    openClaims: z.array(z.enum(['RETURN', 'COMPLAINT'])).optional().catch(undefined),
   }),
   // owb-po1.4: the order's own columns and their values (lib/order-lines' ONE schema); absent from an older answer.
   ownColumns: recordOwnColumnsSchema.optional().catch(undefined),
@@ -807,6 +811,8 @@ export const orderFilesSchema = z.object({
           at: z.string(),
           from: z.object({ type: z.string(), id: z.string(), label: z.string().nullable() }),
           line: z.object({ id: z.string(), seq: z.number() }).nullable(),
+          /** owr-s2-c6: the chat message this file came with (the customer reads it); null / absent: none. */
+          inThread: z.object({ messageId: z.string() }).nullable().optional(),
         }),
       ),
     }),
@@ -877,6 +883,8 @@ export interface PortalFileAnnounce extends OrderFileAnnounce {
   readonly group: 'ORDER' | 'LINES'
   /** The line a LINES file lands on (required for LINES). */
   readonly lineId?: string
+  /** owr-s1-p3 (FINISH PORTAL H6): "Attach a mockup" — the line's mockup (a PDF, a JPG or a PNG). */
+  readonly mockup?: boolean
 }
 const addedFile = z.object({ id: z.string(), status: z.string() })
 export const announcePortalOrderFile = (api: ApiClient, orderId: string, body: PortalFileAnnounce, idempotencyKey: string = newIdempotencyKey()) =>

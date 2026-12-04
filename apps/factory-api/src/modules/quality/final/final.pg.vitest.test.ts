@@ -228,7 +228,7 @@ async function salesOrderLine(pieces: number, number = 'SO' /* owr-ov-d1: a seco
   return lineId
 }
 
-type Orders = 'main' | 'override' | 'failed' | 'bench' | 'lot' | 'unscanned' /* owr-ov-d1 */
+type Orders = 'main' | 'override' | 'failed' | 'bench' | 'lot' | 'unscanned' /* owr-ov-d1 */ | 'dmig' /* owr-ov-d */
 const WO = {} as Record<Orders, Json>
 const cellOf = (name: Orders, size = '50'): string => WO[name].cells.find((cell: Json) => cell.size === size).id
 const opOf = (workOrder: Json, seq: number): string => (workOrder.spec.operations as Json[]).find((op) => op.seq === seq)!.id
@@ -468,9 +468,11 @@ describe('the release gate (QHS-051, QHS-058, PLT-097)', () => {
     const suspended = await inspector1.browser.post('/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main'), quantity: 1 })
     expect(checksOf(suspended.body.error)).toEqual(['CERTIFICATE'])
     await admin(`UPDATE "Certificate" SET status = 'VALID' WHERE id = $1`, [quality.certificateId])
-    // A FAILED inspection releases nothing.
+    // A FAILED inspection releases nothing — owr-ov-d (BLOCKS D9): for one without quality.garments.release.override; the quality
+    // inspector's role holds it: a warning that asks the reason (said before any code is asked).
     const failedInspection = (await admin<{ id: string }>(`SELECT id::text FROM "Inspection" WHERE "workOrderId" = $1 AND status = 'FAILED'`, [WO.failed.id]))[0]!.id
-    expect(checksOf((await inspector1.browser.post('/quality/releases', { inspectionId: failedInspection, workOrderSizeId: cellOf('failed'), quantity: 1 })).body.error)).toEqual(['INSPECTION', 'QUANTITY'])
+    expect(checksOf(await refused('releaser', 'POST', '/quality/releases', { inspectionId: failedInspection, workOrderSizeId: cellOf('failed'), quantity: 1 }, 409))).toEqual(['INSPECTION'])
+    expect(pathsOf((await inspector1.browser.post('/quality/releases', { inspectionId: failedInspection, workOrderSizeId: cellOf('failed'), quantity: 1 })).body.error)).toEqual(['override/RELEASE_WITHOUT_PASSED_INSPECTION'])
     // A material lot of the work order blocked by quality: its garments are not released.
     const lotVersion = (await admin<{ v: number }>('SELECT version AS v FROM "Lot" WHERE id = $1', [lots.HOLD]))[0]!.v
     await ok('lab', 'POST', `/quality/lots/${lots.HOLD}/block`, { version: lotVersion, reason: 'Odour of solvent found on the hides (made up).' })
@@ -1130,5 +1132,76 @@ describe('owr-ov-d1 (BLOCKS D1 + D2): the lot against the garments scanned as fi
     expect(released.body.hold).toMatchObject({ status: 'RELEASED' })
     const [row] = await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = 'QualityHold' AND "recordId" = $1 AND after->>'status' = 'RELEASED'`, [hold!.id])
     expect(row).toMatchObject({ reason, after: { overridden: { codes: ['HOLD_REINSPECTION_OPEN'], reason } } })
+  })
+})
+
+// ---- owr-ov-d (BLOCKS D8, D9, D11) ----------------------------------------------------------------------------------------------------
+
+describe('owr-ov-d (BLOCKS D8, D9, D11): a PASS over soft checks, a release before the inspection passed, overs — each with a reason', () => {
+  const auditOf = async (recordType: string, recordId: string) => (await admin<{ after: Json; reason: string }>(`SELECT after, reason FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2 ORDER BY at`, [recordType, recordId])).at(-1)!
+  const zipsFailed = () => allOk().map((answer) => (answer.code === 'ZIPS' ? { code: 'ZIPS', ok: false, note: 'Two zip pullers missing (made-up).' } : answer))
+  let passedOver: Json
+
+  it('D8: a PASS over failed soft checks (zips) for who holds quality.inspections.override, with the sign\'s reason; never over a check of the law', async () => {
+    await addLot('DMIG', ['H07'])
+    await makeWorkOrder('dmig', await salesOrderLine(12, 'SO-DMIG'), { '50': 2 }, 'H07')
+    await printLabels('dmig')
+    const reason = 'The customer fits its own zip pullers on arrival (written, made-up).'
+    // One who records and signs inspections without quality.inspections.override: refused as before (400, before any code is asked).
+    SESSIONS.recorder = office(A.tenant, [grant(['quality.inspections.view', 'quality.inspections.record'])])
+    const theirs = (await ok('recorder', 'POST', '/quality/inspections', { workOrderId: WO.dmig.id, lotSize: 2, sampleSize: 2, ...PLAN }, 201)).inspection
+    const without = await refused('recorder', 'POST', `/quality/inspections/${theirs.id}/decide`, { version: theirs.version, result: 'PASS', checklist: zipsFailed(), overrideReason: reason }, 400)
+    expect(without.issues[0]).toEqual({ path: 'body/result', message: expect.stringMatching(/^A PASS over this FAIL is never signed: Checks not ok: Zips\./) })
+    await ok('recorder', 'POST', `/quality/inspections/${theirs.id}/cancel`, { version: theirs.version, reason: 'Opened for the test (made-up).' })
+
+    const opened = (await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.dmig.id, lotSize: 2, sampleSize: 2, ...PLAN }, 201)).inspection
+    // A failed check of the law (CE marking) never passes, a reason or not.
+    const law = allOk().map((answer) => (answer.code === 'CE_MARK' || answer.code === 'ZIPS' ? { code: answer.code, ok: false, note: 'Not right (made-up).' } : answer))
+    const never = await inspector1.browser.post(`/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: law, overrideReason: reason })
+    expect([never.status, never.body.error.issues[0].path]).toEqual([400, 'body/result'])
+    // The reason is the sign's own box: none, none signed.
+    const noReason = await inspector1.browser.post(`/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: zipsFailed() })
+    expect([noReason.status, pathsOf(noReason.body.error)]).toEqual([400, ['body/overrideReason']])
+    await stepped(inspector1)
+    passedOver = (await as(inspector1.browser, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: zipsFailed(), overrideReason: reason })).inspection
+    expect(passedOver).toMatchObject({ status: 'PASSED', computed: { result: 'FAIL' }, overridden: true, overrideReason: reason })
+    expect(await auditOf('Inspection', opened.id)).toMatchObject({ reason, after: { status: 'PASSED', overridden: { codes: ['INSPECTION_CHECKLIST_NOT_OK'], reason } } })
+  })
+
+  it('D9: garments released from an OPEN inspection for who holds quality.garments.release.override — always by a second person', async () => {
+    const open = (await as(inspector2.browser, 'POST', '/quality/inspections', { workOrderId: WO.dmig.id, lotSize: 2, sampleSize: 2, ...PLAN }, 201)).inspection
+    const body = { inspectionId: open.id, workOrderSizeId: cellOf('dmig'), quantity: 1 }
+    const code = 'RELEASE_WITHOUT_PASSED_INSPECTION'
+    // One who releases without the right: a stop as before.
+    expect(checksOf(await refused('releaser', 'POST', '/quality/releases', { ...body, override: { reason: 'Shipped today (made-up).', codes: [code] } }, 409))).toEqual(['INSPECTION'])
+    // The quality inspector: a warning, said before any code is asked.
+    const warned = await inspector1.browser.post('/quality/releases', body)
+    expect([warned.status, warned.body.error.issues]).toEqual([409, [{ path: `override/${code}`, message: expect.stringMatching(/is OPEN: only a PASSED inspection releases garments/) }]])
+    // Four eyes holds: the inspector named on it never releases it (a second person always does).
+    expect(checksOf((await as(inspector2.browser, 'POST', '/quality/releases', { ...body, override: { reason: 'Needed today (made-up).', codes: [code] } }, 409)).error)).toEqual(['INSPECTION', 'SECOND_PERSON'])
+    const reason = 'The customer collects one jacket for a fitting before the inspection ends (made-up).'
+    await stepped(inspector1)
+    const answer = await release(inspector1, { ...body, override: { reason, codes: [code] } })
+    expect(answer.release).toMatchObject({ quantity: 1, secondPerson: { reasons: ['OVERRIDE'] } })
+    expect(await auditOf('QualityRelease', answer.release.id)).toMatchObject({ reason, after: { overridden: { codes: [code], reason } } })
+  })
+
+  it('D11: overs above the cell\'s pieces, within the lot, for who holds quality.garments.overs.override; never above the lot', async () => {
+    // The PASS over the soft checks (D8, inspector1): a second person releases it — inspector2. The cell: 2 pieces, 1 released.
+    const body = { inspectionId: passedOver.id, workOrderSizeId: cellOf('dmig'), quantity: 2 }
+    const codes = ['RELEASE_OVER_CELL', 'GARMENT_LABELS_OUTSIDE']
+    expect(checksOf(await refused('releaser', 'POST', '/quality/releases', { ...body, override: { reason: 'Overs (made-up).', codes } }, 409))).toEqual(expect.arrayContaining(['QUANTITY']))
+    const warned = await inspector2.browser.post('/quality/releases', body)
+    expect([warned.status, pathsOf(warned.body.error).sort()]).toEqual([409, ['override/GARMENT_LABELS_OUTSIDE', 'override/RELEASE_OVER_CELL']])
+    // Above the lot the inspection judged (2): a stop, a reason or not.
+    expect(checksOf(await refused('releaser', 'POST', '/quality/releases', { ...body, quantity: 3 }, 409))).toContain('QUANTITY')
+    const aboveLot = await inspector2.browser.post('/quality/releases', { ...body, quantity: 3, override: { reason: 'Overs (made-up).', codes } })
+    expect([aboveLot.status, checksOf(aboveLot.body.error)]).toEqual([409, ['QUANTITY', 'LABELS']])
+    const reason = 'One jacket over the order, made from the spare leather; the customer takes it (made-up).'
+    await stepped(inspector2)
+    const answer = await release(inspector2, { ...body, override: { reason, codes } })
+    expect(answer.release).toMatchObject({ quantity: 2, secondPerson: { reasons: ['OVERRIDE'] } })
+    expect(await netReleased(cellOf('dmig'))).toBe(3)
+    expect(await auditOf('QualityRelease', answer.release.id)).toMatchObject({ reason, after: { overridden: { codes: expect.arrayContaining(codes), reason } } })
   })
 })

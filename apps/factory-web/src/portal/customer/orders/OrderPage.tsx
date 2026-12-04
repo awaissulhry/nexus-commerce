@@ -8,7 +8,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { readFromStore } from '../../../record-panels/store'
-import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
+import { usePortalApi, usePortalBand, usePortalChatAt, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
 // ---- B-TH-275: what the order was made from (the summary read, B-TH-076: its parent, only when the customer opens it too).
 // ---- end B-TH-275
 import {
@@ -206,6 +206,7 @@ const loading = <T,>(): Part<T> => ({ state: 'loading', read: null })
 
 function OrderContainer({ id }: { id: string }) {
   const frame = usePortalFrame()
+  const chatAt = usePortalChatAt() // owr-s2-c6 (CHAT row 11): "Show in the chat" opens the order's chat at the file's message
   const api = usePortalApi()
   const router = useRouter()
   const search = useSearchParams()
@@ -1129,7 +1130,8 @@ function OrderContainer({ id }: { id: string }) {
   }, [api, id])
   const seesMoney = record?.seesPrices === true
   useEffect(() => {
-    if (tab === 'money' && seesMoney) void loadMoney()
+    // owr-s1-p3 (FINISH PORTAL H5): the Overview's "Asks & changes" reads it too (the rest of the payment, the payment you told us about).
+    if ((tab === 'money' || tab === 'overview') && seesMoney) void loadMoney()
   }, [tab, seesMoney, loadMoney])
   const [noticeWindow, setNoticeWindow] = useState<NoticeWindowModel | null>(null)
   const openNotice = (stepId: string) => {
@@ -1552,6 +1554,7 @@ function OrderContainer({ id }: { id: string }) {
             .catch(() => setNotice({ tone: 'danger', key: 'docs.downloadFailed' }))
         },
         onRetryFiles: orderFiles.reload,
+        onOrderMessage: (messageId: string) => chatAt({ type: 'SalesOrder', id, label: record ? orderNameOf(record.order, locale, t) : null }, messageId),
         // ---- end F-SA-238
         onMockupBig: mockupBig.open, // owr-s2-19 step 2: the Overview's stage and a line's picture
         onDownload: download,

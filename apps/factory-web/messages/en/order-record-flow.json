@@ -158,6 +158,7 @@
     "busy": "Sending…",
     "noPicture": "Choose the order’s picture (the mockup) first: it is what the customer approves.",
     "waits": "The customer already has the design to approve.",
+    "replaces": "The customer already has a design to approve: sending this one withdraws it, and they answer only the new one.",
     "failed": "The design could not be sent. Try again.",
     "question": "Please approve the design of order {number}. The work goes on meanwhile; your approval makes it sure.",
     "state": {

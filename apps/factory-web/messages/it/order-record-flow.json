@@ -158,6 +158,7 @@
     "busy": "Invio…",
     "noPicture": "Scegli prima l’immagine dell’ordine (il mockup): è ciò che il cliente approva.",
     "waits": "Il cliente ha già la grafica da approvare.",
+    "replaces": "Il cliente ha già una grafica da approvare: inviando questa, quella viene ritirata e risponde solo alla nuova.",
     "failed": "Non è stato possibile inviare la grafica. Riprova.",
     "question": "Vi chiediamo di approvare la grafica dell’ordine {number}. Il lavoro intanto va avanti; la vostra approvazione lo rende sicuro.",
     "state": {

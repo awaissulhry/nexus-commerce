@@ -334,8 +334,8 @@ describe('what stays refused (each with nothing written)', () => {
   it('a RUNNING basket: refused without a reason (override/TAKE_OVER_RUNNING, nothing written); with one, ONE HAND_BACK closes it and the leader starts', async () => {
     const one = await basket()
     expect((await start('worker', one.id)).statusCode).toBe(201)
-    // The basket read stays as it was until the floor's window comes (PR 2).
-    expect((await get('lead', `/production/baskets/${one.id}`)).json()).toMatchObject({ work: { state: 'WORKING', mine: false }, can: { takeOver: false } })
+    // owr-s5-pr2a (pin moved; C20): the basket read offers the take over of RUNNING work too (the floor's window asks the reason).
+    expect((await get('lead', `/production/baskets/${one.id}`)).json()).toMatchObject({ work: { state: 'WORKING', mine: false }, can: { takeOver: true } })
     const refused = await start('lead', one.id)
     expect(refused.statusCode, refused.body).toBe(409)
     expect(refused.json().error.issues.map((issue: Json) => issue.path)).toEqual(['override/TAKE_OVER_RUNNING'])
@@ -375,7 +375,8 @@ describe('what stays refused (each with nothing written)', () => {
     const one = await pausedByOperator()
     await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId, A.teamB])
     try {
-      expect((await get('lead', `/production/baskets/${one.id}`)).json()).toMatchObject({ work: { state: 'PAUSED', mine: false }, can: { takeOver: false } })
+      // owr-s5-pr2a (pin moved; C20): the read offers Start to the leader of another team (the window asks the reason).
+      expect((await get('lead', `/production/baskets/${one.id}`)).json()).toMatchObject({ work: { state: 'PAUSED', mine: false }, can: { takeOver: true } })
       const refused = await start('lead', one.id)
       expect(refused.statusCode, refused.body).toBe(409)
       expect(refused.json().error.issues.map((issue: Json) => issue.path)).toEqual(['override/TAKE_OVER_OTHER_TEAM'])
@@ -437,6 +438,8 @@ describe('a restricted order (need to know: the team leader and the people given
     await replica('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [orderId])
     await replica('UPDATE "OrderTeam" SET "teamId" = $2 WHERE "salesOrderId" = $1 AND "endedAt" IS NULL', [orderId, A.teamB])
     try {
+      // owr-s5-pr2a (C20 KEEP): the read offers no Start there either (takeOverAnywayOf with `restrictedToThem`, as the START).
+      expect((await get('lead', `/production/baskets/${one.id}`)).json()).toMatchObject({ can: { takeOver: false } })
       for (const override of [undefined, { reason: 'Line Two has no team leader today.', codes: ['TAKE_OVER_OTHER_TEAM'] }]) {
         const refused = await post('lead', '/production/terminal/start', { clientScanId: clientId(), bundleId: one.id, workOrderOperationId: A.cut, ...(override ? { override } : {}) })
         expect(refused.statusCode, refused.body).toBe(409)

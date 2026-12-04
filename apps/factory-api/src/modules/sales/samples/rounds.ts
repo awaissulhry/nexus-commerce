@@ -1,4 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov7a
+import { passChecks } from '../../../platform/overrides/overrides'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -287,12 +289,16 @@ export async function createRoundInCommand(tools: CommandTools, checked: RoundCh
 }
 
 /** POST /sales/samples/rounds */
-export async function createRound(caller: CommandCaller, body: CreateRoundBody, idempotencyKey?: string): Promise<RoundView> {
+export async function createRound(caller: CommandCaller, body: CreateRoundBody, idempotencyKey?: string, pass?: { readonly checks: readonly CheckResult[]; readonly override: OverrideInput | null | undefined }): Promise<RoundView> {
   const amount = body.chargeAmountMinor as number | undefined
   // B-PR-27b: the checks and the write are shared with the accept of a customer's sample round ask.
   const checked = await roundChecks(caller, body)
   const id = newId()
-  await command(caller, { name: 'sales.samples.request', idempotencyKey, input: { ...body, chargeAmountMinor: markMoney('price', amount ?? null) } }, (tools) => createRoundInCommand(tools, checked, body, id)).catch(databaseRefusal)
+  await command(caller, { name: 'sales.samples.request', idempotencyKey, input: { ...body, chargeAmountMinor: markMoney('price', amount ?? null) } }, async (tools) => {
+    // owr-s4-ov7a (BLOCKS A53): a stop the caller passed with a reason ("Make the next round anyway"): the round's audit row says so.
+    if (pass) await passChecks(tools, pass.checks, pass.override)
+    return createRoundInCommand(tools, checked, body, id)
+  }).catch(databaseRefusal)
   return readRound(caller, id)
 }
 

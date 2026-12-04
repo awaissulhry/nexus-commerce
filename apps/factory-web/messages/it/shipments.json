@@ -236,6 +236,9 @@
     "all": "Tutto il rilasciato",
     "size": "Taglia {size}",
     "cap": "Fino a {count} · {batch}",
+    "beforeRelease_one": "{count} non ancora rilasciato",
+    "beforeRelease_other": "{count} non ancora rilasciati",
+    "capNoteBefore": "Ogni taglia può prendere ciò che la qualità ha rilasciato e nessuna spedizione tiene ancora e, dove la taglia lo dice, capi non ancora rilasciati: Crea spedizione chiede allora il motivo.",
     "minus": "Un capo in meno della taglia {size}",
     "plus": "Un capo in più della taglia {size}",
     "serials": "Modello tracciato a matricola: la matricola di ogni capo si legge all'imballo.",
@@ -890,7 +893,8 @@
       "QUEUED": "Collo {seq}: il corriere conferma l'annullamento più tardi.",
       "NOT_SENT": "Collo {seq}: mai inviata al corriere, tolta qui.",
       "kept": "Collo {seq}: l'etichetta resta."
-    }
+    },
+    "afterLeaving": "La merce è partita: si annulla solo un'etichetta che il corriere non ha mai scansionato, con un motivo. Il rimborso dipende dal corriere."
   },
   "charge": {
     "cardTitle": "Trasporto addebitato",

@@ -377,7 +377,8 @@
     "photosNone": "None",
     "fitNotes": "Fit notes",
     "internal": "Office note",
-    "old": "Measured more than 12 months ago: ask for a new measure before a repeat order."
+    "old": "Measured more than 12 months ago: ask for a new measure before a repeat order.",
+    "anyway": "Save anyway, checked"
   },
   "reviewPanel": {
     "title": "Factory review",
@@ -389,7 +390,9 @@
     "outside_one": "{count} point is outside its plausible range (checked by the measurer).",
     "outside_other": "{count} points are outside their plausible range (checked by the measurer).",
     "noAddress": "No address is known to mail “need more” to: the words are kept on the profile.",
-    "history": "Reviews"
+    "history": "Reviews",
+    "broken_one": "One measure breaks a rule of the template: check it before you confirm.",
+    "broken_other": "{count} measures break a rule of the template: check them before you confirm."
   },
   "compare": {
     "title": "Compare revisions",
@@ -771,7 +774,8 @@
       "unitRefused": "Quote {number} was made, but the unit was refused:",
       "notStarted": "Made-to-measure has not started for the style’s template, or the style is not made to measure."
     },
-    "openQuote": "Open {number}"
+    "openQuote": "Open {number}",
+    "anyway": "Add the unit anyway"
   },
   "repeat": {
     "title": "Repeat order from the latest profile",

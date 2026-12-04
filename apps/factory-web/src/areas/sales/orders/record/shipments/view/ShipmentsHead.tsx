@@ -31,8 +31,9 @@ export function ShipmentsHead({ order, model, actions, where, legs }: { order: O
   const head = headOf(order, where, model.shipmentDeliveries?.value ?? null)
   const [lead, ...rest] = head.parts.map(say)
   const readOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })
-  // owb-ss3 (settle L3): Create shipment… opens for plan OR pack and send (shipping.plan OR shipping.manage).
-  const create = createDoorOf(order, { createShipment: planOf(model.can, legs?.rights ?? null) }, where, model.prefix, !!actions?.onCreateShipment)
+  // owb-ss3 (settle L3): Create shipment… opens for plan OR pack and send (shipping.plan OR shipping.manage). owr-b-68 (BLOCKS D22): also
+  // while garments are still being made, for who may ship them before their release (shipping.unreleased.override).
+  const create = createDoorOf(order, { createShipment: planOf(model.can, legs?.rights ?? null), shipUnreleased: model.can.shipUnreleased }, where, model.prefix, !!actions?.onCreateShipment)
   const ready = where.mode === 'counted' ? where.totals.ready : 0
   const words = ready > 0 ? t('ships.create.withCount', { count: ready }) : o('step.createShipment')
   return (

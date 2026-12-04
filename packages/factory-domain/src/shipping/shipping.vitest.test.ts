@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { weightsCheck } from './pack-anyway'
 import { composeDocument } from '../documents/compose'
 import type { CompanyLegal } from '../documents/model'
 import { canTransition } from '../state/machine'
@@ -123,6 +124,25 @@ describe('the shipment machine (PLT-097: a move says what is missing)', () => {
       'garments in every parcel (parcel 2 is empty: remove it)',
       'a serial for each garment of a serial-tracked style (1 missing)',
     ])
+    // owr-ov-d (BLOCKS D26): the weights passed with a reason (pack-anyway.ts) are no stop; the rest stays.
+    const waived = canTransition(shipmentMachine, 'DRAFT', 'PACKED', { ...missing, weightsWaived: true })
+    expect(waived.ok ? [] : waived.missing).toEqual([
+      'every garment in a parcel (2 not packed)',
+      'garments in every parcel (parcel 2 is empty: remove it)',
+      'a serial for each garment of a serial-tracked style (1 missing)',
+    ])
+  })
+
+  it('owr-ov-d (BLOCKS D26): our van or the customer collecting packs without every parcel weighed, as a warning; a carrier never', () => {
+    const parcels = [
+      { seq: 2, grossWeightKg: null },
+      { seq: 1, grossWeightKg: '2.5' },
+      { seq: 3, grossWeightKg: null },
+    ]
+    expect(weightsCheck(parcels, 'SENDER')).toEqual({ code: 'PACK_WITHOUT_WEIGHTS', words: 'Parcel 2, 3 not weighed: packed for our van without every parcel weighed. A DDT still needs every parcel weighed.', overridable: true })
+    expect(weightsCheck(parcels, 'RECIPIENT')?.words).toContain("the customer's own collection")
+    expect(weightsCheck(parcels, 'CARRIER')).toBeNull()
+    expect(weightsCheck([{ seq: 1, grossWeightKg: '1' }], 'SENDER')).toBeNull()
   })
 
   it('unpacks or cancels only without a carrier label or a live DDT; never ships here (B-W1-47) and never leaves CANCELLED', () => {

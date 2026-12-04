@@ -400,7 +400,10 @@
       },
       "late_one": "{count} giorno di ritardo",
       "late_other": "{count} giorni di ritardo",
-      "byName": "chiesto da {name}"
+      "byName": "chiesto da {name}",
+      "noMockup": "ancora nessun mockup",
+      "attach": "Allegate un mockup",
+      "sizesLater": "le taglie arrivano dopo"
     },
     "files": {
       "title": "File",

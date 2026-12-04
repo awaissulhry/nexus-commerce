@@ -18,6 +18,16 @@ describe("the customer's own carrier collects (LOG-053)", () => {
     expect(recordRefusal({ ...complete, status: 'DRAFT' })?.code).toBe('NOT_PACKED')
     expect(recordRefusal({ ...complete, transportBy: 'CARRIER' })?.code).toBe('NOT_COLLECTED')
     expect(recordRefusal({ ...complete, status: 'SHIPPED' })?.code).toBe('LEFT')
+    // owr-ov-d (BLOCKS D43, second half): after the goods left, a part still missing is filled; a part kept never changes.
+    const left = { ...complete, status: 'SHIPPED' as const, vehiclePlate: null, signatureFileId: null }
+    expect(recordRefusal(left)).toBeNull()
+    expect(recordRefusal(left, { vehiclePlate: 'AB 123 CD' })).toBeNull()
+    expect(recordRefusal(left, { collectedByName: 'Made-up Driver', vehiclePlate: 'AB 123 CD' })).toBeNull()
+    expect(recordRefusal(left, { collectedByName: 'Another Driver', vehiclePlate: 'AB 123 CD' })?.code).toBe('LEFT')
+    expect(recordRefusal(left, { collectedByName: null })?.code).toBe('LEFT')
+    expect(recordRefusal(left, { collectedByName: 'Made-up Driver' })?.code).toBe('LEFT')
+    expect(recordRefusal({ ...left, transportBy: 'CARRIER' }, { vehiclePlate: 'AB 123 CD' })?.code).toBe('LEFT')
+    expect(recordRefusal({ ...left, status: 'DELIVERED' }, { signatureFileId: complete.signatureFileId })).toBeNull()
     expect(recordRefusal({ ...complete, status: 'CANCELLED' })?.code).toBe('CANCELLED')
   })
 

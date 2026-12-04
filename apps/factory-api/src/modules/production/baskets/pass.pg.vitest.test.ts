@@ -83,6 +83,13 @@ let serial = 0
 const key = () => `pass-${run}-${String(++serial).padStart(4, '0')}`
 const call = (session: string, method: 'GET' | 'POST', url: string, payload?: unknown, idempotencyKey = key()) =>
   app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': idempotencyKey }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
+/** owr-s5-pr2a: the operation screen's card of a basket (its refusal: WORK_ORDER_NOT_OPEN while its work order is held for it). */
+const cardOf = async (bundleId: string): Promise<Json> => {
+  const [row] = await admin<{ code: string }>('SELECT code FROM "Bundle" WHERE id = $1', [bundleId])
+  const card = await call('worker', 'GET', `/production/scans/card?code=${encodeURIComponent(row!.code)}`)
+  expect(card.statusCode, card.body).toBe(200)
+  return card.json()
+}
 const paths = (response: { json: () => Json }): string[] => ((response.json().error?.issues ?? []) as { path: string }[]).map((issue) => issue.path)
 const REASON = 'Quality saw the basket: the seams are fine.'
 
@@ -218,10 +225,15 @@ describe('C13: a production hold of the work order, passed for ONE basket; a cus
     await holdWorkOrder('WorkOrderHold', hold, 'Material late')
     try {
       await refusedAs(start(bundle1()), 'refusal/ON_HOLD')
+      // owr-s5-pr2a (main 12-04): the operation screen's card refuses the held work order, as before the pass.
+      expect((await cardOf(bundle1())).refusal).toMatchObject({ code: 'WORK_ORDER_NOT_OPEN' })
       expect((await passOf('inspector', bundle1(), { override: { reason: REASON, codes: ['WORK_ORDER_ON_HOLD'] } })).statusCode).toBe(403)
       expect(paths(await passOf('lead', bundle1()))).toEqual(['override/WORK_ORDER_ON_HOLD'])
       const given = await passOf('lead', bundle1(), { override: { reason: 'Made-up: the lining for this one is here.', codes: ['WORK_ORDER_ON_HOLD'] } })
       expect(given.statusCode, given.body).toBe(201)
+      // owr-s5-pr2a (main 12-04): the passed basket's card opens (the station's operation screen works it); the other basket's does not.
+      expect((await cardOf(bundle1())).refusal).toBeNull()
+      expect((await cardOf(bundle2())).refusal).toMatchObject({ code: 'WORK_ORDER_NOT_OPEN' })
       const started = await start(bundle1())
       expect(started.statusCode, started.body).toBe(201)
       expect((await handBack(bundle1())).statusCode).toBe(201)
@@ -251,6 +263,8 @@ describe('C13: a production hold of the work order, passed for ONE basket; a cus
         ),
       ).rejects.toThrow(/customer's pause/)
       await refusedAs(start(bundle1()), 'refusal/ON_HOLD')
+      // owr-s5-pr2a (main 12-04): the customer's pause keeps the card refused (bundle 1's earlier pass named another hold).
+      expect((await cardOf(bundle1())).refusal).toMatchObject({ code: 'WORK_ORDER_NOT_OPEN' })
     } finally {
       await liftProductionHold(hold)
       await unholdWorkOrder()

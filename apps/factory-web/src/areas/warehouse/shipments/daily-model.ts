@@ -1,4 +1,5 @@
 import { COLLECTED_STATUSES } from '@nexus/factory-domain/shipping/shipments/void'
+import { voidableAfterLeaving } from '@nexus/factory-domain/shipping/labels/labels'
 import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { Backorder, Evidence, EvidenceKind, EvidencePaper, Freight, PackingListVersion, Parcel, Shipment, ShipmentRow, SizeBackorder, Tracking, TravelDocument } from './api'
@@ -81,11 +82,14 @@ export interface VoidPlan {
   kept: { seq: number; status: string }[]
 }
 
-export function voidPlan(shipment: Pick<Shipment, 'parcels'>, tracking: Pick<Tracking, 'parcels'> | null): VoidPlan {
+export function voidPlan(shipment: Pick<Shipment, 'parcels'> & { readonly status?: Shipment['status'] }, tracking: Pick<Tracking, 'parcels'> | null): VoidPlan {
   const statusOf = new Map((tracking?.parcels ?? []).map((parcel) => [parcel.parcelId, parcel.status]))
   const labelled = shipment.parcels.filter((parcel) => parcel.trackingNumber !== null).sort((a, b) => a.seq - b.seq)
+  // owr-b-68 (BLOCKS D42): after the goods left, only a label the carrier never scanned (no news, or "label created") is voided
+  const left = shipment.status === 'SHIPPED'
   const collected = (parcel: Parcel) => {
     const status = statusOf.get(parcel.id) ?? null
+    if (left) return voidableAfterLeaving('SHIPPED', status) ? null : (status ?? 'SCANNED')
     return status !== null && (COLLECTED_STATUSES as readonly string[]).includes(status) ? status : null
   }
   return {
@@ -97,10 +101,13 @@ export function voidPlan(shipment: Pick<Shipment, 'parcels'>, tracking: Pick<Tra
   }
 }
 
-/** Why "Void labels" waits (null: it can run): the right, before the goods leave, a label to void, not all collected. */
+/**
+ * Why "Void labels" waits (null: it can run): the right, before the goods leave — or (owr-b-68, BLOCKS D42) just after, for a label
+ * the carrier never scanned: the API asks why, the refund is up to the carrier — a label to void, not all collected.
+ */
 export function voidHeld(shipment: Pick<Shipment, 'status' | 'parcels'>, plan: VoidPlan, can: Pick<ShippingAbilities, 'voidLabels'>): Phrase | null {
   if (!can.voidLabels) return phrase('held.noVoid')
-  if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') return phrase('held.voidLeft')
+  if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED' && shipment.status !== 'SHIPPED') return phrase('held.voidLeft')
   if (plan.toVoid.length + plan.kept.length === 0) return phrase('held.noLabels')
   if (plan.toVoid.length === 0) return phrase('held.voidCollected', { count: plan.kept.length })
   return null

@@ -1057,7 +1057,17 @@
       "reads": "The factory reads your order and confirms it",
       "designHelp": "The factory designer works on your graphics",
       "openFiles": "Open Files",
-      "openMoney": "Open Money"
+      "openMoney": "Open Money",
+      "label": "Send us the shipping label",
+      "labelSend": "Send the shipping label",
+      "linesWait_one": "{count} line still waits for a mockup or the sizes",
+      "linesWait_other": "{count} lines still wait for a mockup or the sizes",
+      "rest": "The rest of the payment is open",
+      "restPart": "The rest of the payment is part paid",
+      "told": "The factory checks the payment you told us about",
+      "claimReturn": "The factory looks at your return",
+      "claimComplaint": "The factory looks at your complaint",
+      "priceToSet": "The factory still sets a price"
     },
     "dates": {
       "title": "Next dates",

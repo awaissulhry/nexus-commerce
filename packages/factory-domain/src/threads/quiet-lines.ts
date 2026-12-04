@@ -44,6 +44,18 @@ export function quietArgsFit(args: Readonly<Record<string, unknown>>): boolean {
   return entries.length <= 10 && entries.every(([key, value]) => /^[a-z][A-Za-z0-9]{0,39}$/.test(key) && ((typeof value === 'string' && value.length <= 100) || (typeof value === 'number' && Number.isFinite(value))))
 }
 
+/** The longest text value a quiet line's argument may carry (quietArgsFit). */
+export const QUIET_TEXT_MAX = 100
+
+/**
+ * owr-s2-c6 (S2's writers of S1's args): a short text value as a quiet line may carry it — trimmed, one line, cut to 100 characters
+ * with "…" (a file's or a column's name, the words of a file ask and the customer's why). Pure.
+ */
+export function quietText(value: string): string {
+  const flat = value.replace(/\s+/g, ' ').trim()
+  return flat.length <= QUIET_TEXT_MAX ? flat : `${flat.slice(0, QUIET_TEXT_MAX - 1).trimEnd()}…`
+}
+
 /** The stored body of a quiet line: plain English words for a reader that draws no event (the web draws its own EN/IT words). */
 export const QUIET_LINE_BODY: Readonly<Record<QuietLineKey, string>> = Object.freeze({
   'quiet.pictureSet': 'The picture of the order changed.',

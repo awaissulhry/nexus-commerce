@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, id, input, instant, output, unitPrice } from '../../core/contracts'
+import { businessDate, id, input, instant, output, overrideField, unitPrice } from '../../core/contracts'
 import { money } from '../../money/marked'
 import { PRODUCT_TYPES } from '../../product/styles/rules'
 import { MTM_LINE_CODES } from './codes'
@@ -51,6 +51,8 @@ export const newProfileBody = input({
   /** GDPR art. 13: the notice the rider was given before any value, and when. */
   privacyNoticeRef: oneLine(MTM_OFFICE_LIMITS.noticeRef),
   privacyNoticeAt: instant(),
+  /** owr-s4-ov6b (BLOCKS A34, A35; the override kit): "Save anyway, checked" / "Measure anyway" with a reason. */
+  override: overrideField().optional(),
 })
 export type NewProfileBody = z.output<typeof newProfileBody>
 
@@ -59,6 +61,8 @@ export const newRevisionBody = input({
   ...measured,
   privacyNoticeRef: oneLine(MTM_OFFICE_LIMITS.noticeRef).optional(),
   privacyNoticeAt: instant().optional(),
+  /** owr-s4-ov6b (BLOCKS A34, A35; the override kit): "Save anyway, checked" / "Measure anyway" with a reason. */
+  override: overrideField().optional(),
 })
 export type NewRevisionBody = z.output<typeof newRevisionBody>
 
@@ -281,6 +285,8 @@ export const mtmLineBody = input({
   discountPct: money.price(z.string().trim().max(12).nullish()),
   description: text(500).nullish(),
   note: text(2000).nullish(),
+  /** owr-s4-ov6a (BLOCKS A32; A20 on the unit; the override kit): passed with a reason. */
+  override: overrideField().optional(),
 })
 export type MtmLineBody = z.output<typeof mtmLineBody>
 
@@ -298,6 +304,8 @@ export const mtmLineEditBody = input({
   discountPct: money.price(z.string().trim().max(12).nullish()),
   description: text(500).nullish(),
   note: text(2000).nullish(),
+  /** owr-s4-ov6a (BLOCKS A32; A20 on the unit; the override kit): passed with a reason. */
+  override: overrideField().optional(),
 })
 export type MtmLineEditBody = z.output<typeof mtmLineEditBody>
 

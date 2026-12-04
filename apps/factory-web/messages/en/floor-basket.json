@@ -86,7 +86,8 @@
     },
     "changed": "The design changed",
     "seeDesign": "See the design",
-    "gotIt": "Got it"
+    "gotIt": "Got it",
+    "passed": "Passed: {reason}"
   },
   "lock": {
     "RESTRICTED": "Only a named worker opens this basket.",
@@ -135,7 +136,9 @@
     "qcPhotos_other": "{count} photos",
     "failed": "That did not go through. Try again.",
     "needsNetwork": "This needs the network. Try again when it is back.",
-    "operation": "Operation"
+    "operation": "Operation",
+    "pass": "Work on this basket anyway…",
+    "runOn": "Run on, first piece pending…"
   },
   "elsewhere": {
     "title": "This basket is in another department.",
@@ -344,6 +347,21 @@
       "HELD": "The basket is on hold. Ask your team leader."
     },
     "forbidden": "This is not open to you. Ask your team leader.",
-    "other": "This cannot be done now. Ask your team leader."
+    "other": "This cannot be done now. Ask your team leader.",
+    "CUSTOMER_PAUSE": "The customer paused this order. Ask your team leader."
+  },
+  "anyway": {
+    "QUALITY_HOLD": "This basket is on quality hold.",
+    "WORK_ORDER_ON_HOLD": "The office put the work of this basket on hold.",
+    "FIRST_PIECE_PENDING": "The first piece waits for its check.",
+    "TAKE_OVER_OTHER_TEAM": "This basket is another team’s.",
+    "TAKE_OVER_RUNNING": "Someone works on it now: it is paused for them first.",
+    "OTHER_RUNNING": "You are working on another basket: it is paused first.",
+    "act": {
+      "pass": "Work on it anyway",
+      "runOn": "Run on",
+      "takeOver": "Take over",
+      "takeOverRunning": "Pause for them and take over"
+    }
   }
 }

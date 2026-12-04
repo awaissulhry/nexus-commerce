@@ -39,8 +39,7 @@
   "leg": {
     "held": {
       "nothing": "Niente da fare qui ora",
-      "busy": "Ci sto lavorando…",
-      "deliveredFirst": "Va prima al nostro magazzino: inoltrala al cliente prima che possa essere consegnata"
+      "busy": "Ci sto lavorando…"
     },
     "arrived": {
       "title": "È arrivata al magazzino",

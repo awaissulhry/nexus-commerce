@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { podProblems, signerOf, type PodFacts } from './rules'
+import { podProblems, podReplaceCheck, signerOf, type PodFacts } from './rules'
 import { deliveryWayOf, type EndEvent } from './rules' // B-OS-003
 
 /** The proof of delivery (B-W2b-398; LOG-065): only on a delivered shipment, each part once, the time between the goods leaving and now. */
@@ -15,7 +15,14 @@ describe('recording a proof of delivery', () => {
 
   it('refuses one before delivery, a part changed once set, a time in the future or before the goods left, a two-line signer, nothing at all', () => {
     expect(podProblems({ signedBy: 'M. Demo', signedAt: null, fileId: null }, facts({ status: 'SHIPPED' }), NOW).map((issue) => issue.path)).toEqual(['refusal/NOT_DELIVERED'])
-    expect(podProblems({ signedBy: 'Another', signedAt: null, fileId: null }, facts({ kept: { signedBy: 'M. Demo', signedAt: null, fileId: null } }), NOW).map((issue) => issue.path)).toEqual(['refusal/KEPT'])
+    // owr-ov-d (BLOCKS D49): a part kept, sent different, is no problem here: it is the warning POD_REPLACE (podReplaceCheck).
+    expect(podProblems({ signedBy: 'Another', signedAt: null, fileId: null }, facts({ kept: { signedBy: 'M. Demo', signedAt: null, fileId: null } }), NOW)).toEqual([])
+    expect(podReplaceCheck({ signedBy: ' Another ', signedAt: new Date('2026-11-13T11:00:00.000Z'), fileId: null }, facts({ kept: { signedBy: 'M. Demo', signedAt: new Date('2026-11-13T10:00:00.000Z'), fileId: 'f1' } }))).toEqual({
+      code: 'POD_REPLACE',
+      words: 'The proof of delivery is kept as it was first recorded: replacing who signed, when.',
+      overridable: true,
+    })
+    expect(podReplaceCheck({ signedBy: 'M. Demo', signedAt: null, fileId: 'f2' }, facts({ kept: { signedBy: 'M. Demo', signedAt: null, fileId: null } }))).toBeNull()
     expect(podProblems({ signedBy: 'M. Demo', signedAt: null, fileId: null }, facts({ kept: { signedBy: 'M. Demo', signedAt: null, fileId: null } }), NOW)).toEqual([])
     expect(podProblems({ signedBy: null, signedAt: new Date('2026-11-15T10:00:00.000Z'), fileId: null }, facts(), NOW).map((issue) => issue.path)).toEqual(['body/signedAt'])
     expect(podProblems({ signedBy: null, signedAt: new Date('2026-11-11T10:00:00.000Z'), fileId: null }, facts(), NOW).map((issue) => issue.path)).toEqual(['body/signedAt'])

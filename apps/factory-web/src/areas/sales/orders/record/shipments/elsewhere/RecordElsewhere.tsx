@@ -6,25 +6,32 @@ import { useOfficeApi } from '../../../../../../lib/session/context'
 import { readyToShip, type ReadyCell } from '../../../../../warehouse/shipments/api'
 import type { Order } from '../../../api'
 import { previewElsewhere, recordElsewhere, type ElsewherePreview, type ElsewhereRecorded } from './api'
-import { changed, elsewhereBody, emptyForm, garmentsOf, liveProblems, recordableCells, refusalOf, waitingForQuality, type ElsewhereForm } from './model'
+import { changed, elsewhereBody, emptyForm, garmentsOf, liveProblems, recordableCells, waitingForQuality, type ElsewhereForm } from './model'
 import { afterLeaving, afterTry, NOTHING_SEEN, type ElsewhereSeen } from './model' // F-OP-307
 import { ElsewhereDialog, type ElsewhereDialogModel } from './view/ElsewhereDialog'
 import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-41 step 5: the customer's short name, the ONE rule
+// owr-b-68 (BLOCKS D45): a batch style's garments before their release (for who may), and "Do it anyway…" at Record.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../../../../lib/window-shell/override'
+import { afterRefusal } from './model'
 
 /**
  * F-OP-123 (order page N5; 10-order-page §8.5): "Record a shipment made elsewhere…" for ONE order, mounted only while its dialog is
  * open (use-shipments-acts). Reads what quality released of the order and is on no shipment (the Warehouse's ready read), then the
  * API's preview of the recording as the person types (a pause of 400 ms; a later answer wins), and records it in ONE write with its
  * own Idempotency-Key (a new one once anything is typed again). Done shows what was recorded; Done closes and the order reads
- * itself again (`onDone`).
+ * itself again (`onDone`). owr-b-68 (BLOCKS D45): `unreleased` — the person holds shipping.unreleased.override: the read lists a batch
+ * style's garments not released yet too; a Record refused with warnings that may be passed opens "Do it anyway…", whose press
+ * records again with the reason (a new Idempotency-Key).
  */
-export function RecordElsewhere({ order, prefix, onDone, onClose }: { order: Order; prefix: string; onDone: () => void; onClose: () => void }) {
+export function RecordElsewhere({ order, prefix, onDone, onClose, unreleased = false }: { order: Order; prefix: string; onDone: () => void; onClose: () => void; unreleased?: boolean }) {
   const api = useOfficeApi()
   const [form, setForm] = useState<ElsewhereForm>(() => emptyForm(new Date()))
   const [cells, setCells] = useState<ReadyCell[] | 'loading' | 'failed'>('loading')
   const [preview, setPreview] = useState<ElsewherePreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [refusal, setRefusal] = useState<ElsewhereDialogModel['refusal']>(null)
+  const [anyway, setAnyway] = useState<readonly OverrideWarning[] | null>(null) // owr-b-68 (BLOCKS D45)
   const [done, setDone] = useState<ElsewhereRecorded | null>(null)
   const [seen, setSeen] = useState<ElsewhereSeen>(NOTHING_SEEN) // F-OP-307: a problem shows after a try or a blur
   const key = useRef(newIdempotencyKey())
@@ -32,10 +39,10 @@ export function RecordElsewhere({ order, prefix, onDone, onClose }: { order: Ord
 
   const readCells = useCallback(() => {
     setCells('loading')
-    readyToShip(api, { salesOrderId: order.id })
+    readyToShip(api, { salesOrderId: order.id, unreleased })
       .then((orders) => setCells(recordableCells(orders.find((entry) => entry.salesOrderId === order.id)?.cells ?? [])))
       .catch(() => setCells('failed'))
-  }, [api, order.id])
+  }, [api, order.id, unreleased])
   useEffect(() => readCells(), [readCells])
 
   const list = useMemo(() => (Array.isArray(cells) ? cells : []), [cells])
@@ -68,6 +75,25 @@ export function RecordElsewhere({ order, prefix, onDone, onClose }: { order: Ord
     done,
     now: now.toISOString(),
     seen, // F-OP-307
+    anyway, // owr-b-68 (BLOCKS D45)
+  }
+  // owr-b-68 (BLOCKS D45): `override` — sent again from "Do it anyway…" (a new request: a new Idempotency-Key).
+  const record = (override?: OverrideInput) => {
+    if (busy || garmentsOf(form) === 0) return
+    if (override) key.current = newIdempotencyKey()
+    setBusy(true)
+    setRefusal(null)
+    recordElsewhere(api, elsewhereBody(order.id, form, list, override), key.current)
+      .then((answer) => {
+        setAnyway(null)
+        setDone(answer)
+      })
+      .catch((error: unknown) => {
+        const next = afterRefusal(error, customer)
+        setAnyway(next.anyway)
+        setRefusal(next.refusal)
+      })
+      .finally(() => setBusy(false))
   }
   return (
     <ElsewhereDialog
@@ -81,15 +107,9 @@ export function RecordElsewhere({ order, prefix, onDone, onClose }: { order: Ord
         onRetryCells: readCells,
         onLeave: (field) => setSeen((current) => afterLeaving(current, field)), // F-OP-307
         onTry: () => setSeen((current) => afterTry(current)), // F-OP-307
-        onRecord: () => {
-          if (busy || garmentsOf(form) === 0) return
-          setBusy(true)
-          setRefusal(null)
-          recordElsewhere(api, body, key.current)
-            .then((answer) => setDone(answer))
-            .catch((error: unknown) => setRefusal(refusalOf(error, customer)))
-            .finally(() => setBusy(false))
-        },
+        onRecord: () => record(),
+        onAnyway: (override) => record(override), // owr-b-68 (BLOCKS D45)
+        onAnywayClose: () => (busy ? undefined : setAnyway(null)),
         onClose: () => (done ? onDone() : onClose()),
       }}
     />

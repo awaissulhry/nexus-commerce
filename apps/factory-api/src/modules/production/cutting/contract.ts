@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, quantity } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import { HIDE_STATES } from '@nexus/factory-domain/inventory/issue/rules'
 import { CUT_REFUSALS } from '@nexus/factory-domain/production/cutting/rules'
 import { WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
@@ -223,6 +223,8 @@ export const scanHideContract = defineContract({
           usable: z.boolean(),
           /** Why it is not cut, in words ("Do not cut this hide …"). */
           words: z.string().nullable(),
+          /** owr-ov-ffloor (BLOCKS F22): not usable, and this person may cut it under concession with a reason ("Do it anyway…"). */
+          passable: z.boolean(),
         }),
       }),
       onHand: z.array(output({ locationId: id(), locationCode: z.string(), onHand: decimal })),
@@ -305,6 +307,8 @@ export const cutContract = defineContract({
     photoFileId: id().nullish(),
     /** B-W2b-103 (MES-064): the thickness measured at the table, in mm, above 0 and below 100, at most two decimals. */
     measuredThicknessMm: z.string().trim().regex(/^\d{1,2}(\.\d{1,2})?$/, 'A thickness in mm, like 1.25.').nullish(),
+    /** owr-ov-ffloor (BLOCKS F22): the hide's lot cut under concession (LOT_QUARANTINE / LOT_BLOCKED), with the reason; online only. */
+    override: overrideField().optional(),
     ...clientEvent,
   }),
   response: { 200: cutAnswer, 201: cutAnswer },

@@ -286,8 +286,18 @@ export function zonedToday(now: Date = new Date(), timeZone = 'Europe/Rome'): st
 
 // ---- what packing still needs, in this screen's words (the same rules as factory-domain shipping packingProblems) -----------
 
-/** Each thing a DRAFT still needs before it is packed, from its own lines and parcels (the API's sentences are English). */
-export function packingNeeds(shipment: Pick<Shipment, 'lines' | 'parcels'>): Phrase[] {
+/**
+ * owr-b-68 (BLOCKS D26, "Pack without weights"): our van or the customer collecting may be packed with parcels not weighed, with a
+ * reason (the override kit), by who plans shipments (shipping.manage); a carrier shipment keeps the weights (its label needs them).
+ */
+export const weightsWaivable = (shipment: Pick<Shipment, 'transportBy'>, can: Pick<ShippingAbilities, 'manage'>): boolean =>
+  can.manage && (shipment.transportBy === 'SENDER' || shipment.transportBy === 'RECIPIENT')
+
+/**
+ * Each thing a DRAFT still needs before it is packed, from its own lines and parcels (the API's sentences are English).
+ * `weightsWaived` (owr-b-68, D26): the parcels not weighed are not a need (the API asks for the reason).
+ */
+export function packingNeeds(shipment: Pick<Shipment, 'lines' | 'parcels'>, options: { readonly weightsWaived?: boolean } = {}): Phrase[] {
   const needs: Phrase[] = []
   if (shipment.lines.length === 0) needs.push(phrase('packing.lines'))
   const unplaced = shipment.lines.filter((line) => line.parcelId === null).reduce((sum, line) => sum + line.quantity, 0)
@@ -295,7 +305,7 @@ export function packingNeeds(shipment: Pick<Shipment, 'lines' | 'parcels'>): Phr
   if (shipment.parcels.length === 0) needs.push(phrase('packing.parcel'))
   const sorted = [...shipment.parcels].sort((a, b) => a.seq - b.seq)
   const unweighed = sorted.filter((parcel) => parcel.grossWeightKg === null).map((parcel) => parcel.seq)
-  if (unweighed.length > 0) needs.push(phrase('packing.unweighed', { count: unweighed.length, parcels: unweighed.join(', ') }))
+  if (unweighed.length > 0 && !options.weightsWaived) needs.push(phrase('packing.unweighed', { count: unweighed.length, parcels: unweighed.join(', ') }))
   const filled = new Set(shipment.lines.map((line) => line.parcelId))
   const empty = sorted.filter((parcel) => !filled.has(parcel.id)).map((parcel) => parcel.seq)
   if (empty.length > 0) needs.push(phrase('packing.empty', { count: empty.length, parcels: empty.join(', ') }))
@@ -329,7 +339,7 @@ export function nextStep(facts: RecordFacts, can: ShippingAbilities): NextStep {
   const { shipment } = facts
   if (shipment.status === 'DRAFT') {
     if (!can.pack) return { kind: 'pack', held: phrase('held.noPack') }
-    const needs = packingNeeds(shipment)
+    const needs = packingNeeds(shipment, { weightsWaived: weightsWaivable(shipment, can) })
     if (needs.length > 0) return { kind: 'pack', held: phrase('held.packing', { count: needs.length }) }
     return { kind: 'pack', held: null }
   }
@@ -563,12 +573,19 @@ export interface QuantityProblem {
   params: Record<string, string | number>
 }
 
-/** Each typed quantity from 0 to what the cell can still ship (released − reversed − on other shipments); at least one garment. */
-export function newShipmentProblems(cells: readonly { workOrderSizeId: string; shippable: number }[], quantities: Readonly<Record<string, number>>): QuantityProblem[] {
+/**
+ * owr-b-68 (BLOCKS D22, D45): what a cell can take — released and on no shipment, plus the batch style's garments not released yet
+ * that the ready read listed for a person with shipping.unreleased.override (`beforeRelease`; they ship with a reason).
+ */
+export const newShipmentCap = (cell: { readonly shippable: number; readonly beforeRelease?: number | undefined }): number => cell.shippable + Math.max(0, cell.beforeRelease ?? 0)
+
+/** Each typed quantity from 0 to what the cell can still ship (released − reversed − on other shipments; owr-b-68: + before release). */
+export function newShipmentProblems(cells: readonly { workOrderSizeId: string; shippable: number; beforeRelease?: number | undefined }[], quantities: Readonly<Record<string, number>>): QuantityProblem[] {
   const problems: QuantityProblem[] = []
   for (const cell of cells) {
     const asked = quantities[cell.workOrderSizeId] ?? 0
-    if (!Number.isInteger(asked) || asked < 0 || asked > cell.shippable) problems.push({ cellId: cell.workOrderSizeId, key: 'new.problem.range', params: { max: cell.shippable } })
+    const cap = newShipmentCap(cell)
+    if (!Number.isInteger(asked) || asked < 0 || asked > cap) problems.push({ cellId: cell.workOrderSizeId, key: 'new.problem.range', params: { max: cap } })
   }
   return problems
 }
