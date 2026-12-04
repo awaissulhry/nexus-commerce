@@ -214,6 +214,8 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
    */
   onMockupBig?: (file: { readonly fileId: string; readonly name: string }, returnTo: HTMLElement | null) => void
   onRetryFiles?: () => void
+  /** owr-s2-c6 (CHAT row 11, S1's chatAt; P dl.js:80): "Show in the chat" — the chat panel opens at the message a file came with. */
+  onOrderMessage?: (messageId: string) => void
   onDismissNotice?: () => void
   /** owb-po5.3: Asks & changes › All changes (the ONE log's window). */
   onChanges?: () => void
