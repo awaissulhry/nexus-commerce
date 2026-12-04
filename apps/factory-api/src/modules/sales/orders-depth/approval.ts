@@ -1,13 +1,18 @@
 import type { Prisma } from '@nexus/factory-db'
+import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { chooseRules } from '@nexus/factory-domain/approvals/rules'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDER_STEPS } from '@nexus/factory-domain/sales/credit/credit'
 import { SALES_ORDER_CHANGES, SALES_ORDER_FIELDS, salesOrderFacts, WAIT_WORDS, type OrderShape, type SalesOrderPriorityLevel, type WaitReason } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { askApproval, withdrawPending } from '../../../platform/approvals/engine'
 import type { TaskRef } from '../../../platform/approvals/kinds/kind'
+import { passChecks } from '../../../platform/overrides/overrides'
 // B-OO-003: the standing credit hold lives beside the credit check (the cancel reads it too).
 import { creditHoldOf } from '../credit/check'
 import { officeContextOf } from '../orders/access'
@@ -219,7 +224,8 @@ export async function approvalState(caller: CommandCaller, orderId: string) {
       })),
       may: {
         ask: waiting && pending === null && !hold,
-        withdraw: pending !== null && pending.requestedById === context.actorId,
+        // owr-ov-a5 (BLOCKS A29): the person who asked, or one who decides requests (approvals.decide) — "Do it anyway…" with a reason.
+        withdraw: pending !== null && (pending.requestedById === context.actorId || mayDecide(context, order.companyId)),
       },
     }
   })
@@ -243,30 +249,76 @@ export async function askAgain(caller: CommandCaller, orderId: string, body: { r
     const { pending } = await waitOf(tools.tx, order.id)
     if (pending) throw new DomainError('conflict', 'A yes is asked on this order already.', [{ path: 'approval', message: 'Asked already.' }])
     const plan = await planOrderApproval(tools, { companyId: fresh.companyId, shape: await orderShapeOf(tools.tx, { id: order.id, ...fresh }), requesterId: context.actorId })
-    if (!plan.waits) throw new DomainError('conflict', 'No sales order rule asks a yes for this order any more: ask the Owner to check the rules, or cancel the order.', [{ path: 'approval', message: 'No rule holds.' }])
+    // owr-ov-a5 (BLOCKS A28, a bug): no rule asks a yes any more — the order goes on, as the yes would let it.
+    if (!plan.waits) return goOnWithoutRule(tools, { ...order, partyId: fresh.partyId })
     if (!plan.askable) throw new DomainError('conflict', 'The rule names you to approve this order, and nobody approves their own request: another office person asks for the yes.', [{ path: 'approval', message: 'Nobody else to decide.' }])
     const outcome = await askApproval(tools, { kind: 'SALES_ORDER', recordId: order.id, requester: { userId: context.actorId }, note, changes: SALES_ORDER_CHANGES })
-    if (!outcome.asked) throw new DomainError('conflict', 'No sales order rule asks a yes for this order any more.', [{ path: 'approval', message: 'No rule holds.' }])
+    if (!outcome.asked) return goOnWithoutRule(tools, { ...order, partyId: fresh.partyId })
     tools.audit({ action: 'orders.askApproval', recordType: 'SalesOrder', recordId: order.id, companyId: fresh.companyId, after: { taskId: outcome.taskId } })
-    return { taskId: outcome.taskId }
+    return { taskId: outcome.taskId, confirmed: false, waitsFor: null }
   })
   return result
 }
 
-/** POST /sales/orders/:orderId/approval/withdraw (orders.manage): the person who asked takes the request back. */
-export async function withdrawApproval(caller: CommandCaller, orderId: string, body: { readonly words?: string | null | undefined }, idempotencyKey?: string) {
+/**
+ * POST /sales/orders/:orderId/approval/withdraw (orders.manage): the person who asked takes the request back. owr-ov-a5 (BLOCKS A29;
+ * the override kit): another person who decides requests (approvals.decide over the order's company) takes it back for an absent
+ * colleague with "Do it anyway…" and a reason (WITHDRAW_OTHERS_REQUEST; the reason is the withdrawal's words and the audit's);
+ * anyone else, as before.
+ */
+export async function withdrawApproval(caller: CommandCaller, orderId: string, body: { readonly words?: string | null | undefined; readonly override?: OverrideInput | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
-  const words = body.words?.trim() ? body.words.trim().slice(0, 2000) : null
   const { result } = await command(caller, { name: 'orders.withdrawApproval', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { pending } = await waitOf(tools.tx, order.id)
     if (!pending) throw new NotFoundError('No request for a yes waits on this order.')
-    if (pending.requestedById !== context.actorId) throw new DomainError('forbidden', 'Only the person who asked for this request takes it back.', [{ path: 'approval', message: 'Not your request.' }])
+    if (pending.requestedById !== context.actorId) {
+      if (!mayDecide(context, order.companyId)) throw new DomainError('forbidden', 'Only the person who asked for this request takes it back.', [{ path: 'approval', message: 'Not your request.' }])
+      await passChecks(tools, [othersRequestCheck(await requesterNameOf(tools.tx, pending.requestedById))], body.override)
+    }
+    const typed = body.words?.trim() ? body.words.trim() : body.override?.reason.trim() || null
+    const words = typed ? typed.slice(0, 2000) : null
     const count = await withdrawPending(tools, { kind: 'SALES_ORDER', recordId: order.id, byId: context.actorId, words })
     tools.audit({ action: 'orders.withdrawApproval', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: pending.id, withdrawn: count } })
     return { withdrawn: count }
   })
   return result
+}
+
+/** owr-ov-a5 (BLOCKS A29): the person decides requests for a yes over the order's company (approvals.decide). */
+const mayDecide = (context: ReturnType<typeof officeContextOf>, companyId: string): boolean => can(actorOf(context), APPROVALS_DECIDE, { companyId })
+
+/** owr-ov-a5 (BLOCKS A29): the kit's code of a request taken back for the person who asked it. */
+export const WITHDRAW_OTHERS_REQUEST = 'WITHDRAW_OTHERS_REQUEST'
+const othersRequestCheck = (asker: string | null): CheckResult => ({
+  code: WITHDRAW_OTHERS_REQUEST,
+  words: `${asker ?? 'Another person'} asked for this yes: you take the request back for them.`,
+  overridable: true,
+})
+const requesterNameOf = async (tx: CommandTx, userId: string | null): Promise<string | null> =>
+  userId ? ((await tx.user.findUnique({ where: { id: userId }, select: { displayName: true } }))?.displayName ?? null) : null
+
+/**
+ * owr-ov-a5 (BLOCKS A28, a bug): no SALES_ORDER rule asks a yes for the waiting order any more — it goes on to CONFIRMED as the yes
+ * would (approvedInCommand's move, its audit action and W1's event), unless its credit HOLD or a made-to-measure unit's factory
+ * review still holds it: then it keeps waiting for that, and says so.
+ */
+async function goOnWithoutRule(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }): Promise<{ taskId: null; confirmed: boolean; waitsFor: 'CREDIT' | 'MEASUREMENTS' | null }> {
+  const { tx, now } = tools
+  const at = { recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId } as const
+  const hold = await creditHoldOf(tx, order.id)
+  if (hold) {
+    tools.audit({ action: 'orders.approvalYes', ...at, after: { status: 'PENDING_APPROVAL', noRule: true, stillWaitsFor: 'CREDIT', creditCheckId: hold.checkId } })
+    return { taskId: null, confirmed: false, waitsFor: 'CREDIT' }
+  }
+  if (await waitsForMeasures(tx, order.id)) {
+    tools.audit({ action: 'orders.approvalYes', ...at, after: { status: 'PENDING_APPROVAL', noRule: true, stillWaitsFor: 'MEASUREMENTS' } })
+    return { taskId: null, confirmed: false, waitsFor: 'MEASUREMENTS' }
+  }
+  await tx.salesOrder.update({ where: { id: order.id }, data: { status: 'CONFIRMED', version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+  tools.audit({ action: 'orders.approvalYes', ...at, before: { status: 'PENDING_APPROVAL' }, after: { status: 'CONFIRMED', noRule: true } })
+  tools.emit({ type: 'sales_order.status_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, from: 'PENDING_APPROVAL', to: 'CONFIRMED', by: 'person', partyId: order.partyId } })
+  return { taskId: null, confirmed: true, waitsFor: null }
 }
 
 /** The SALES_ORDER kind's subject columns (the request's re-read). */

@@ -446,7 +446,41 @@
       "receivedOne": "Received",
       "takeOut": "Take this payment out",
       "aPayment": "A payment",
-      "paymentOf": "The payment {what}"
+      "paymentOf": "The payment {what}",
+      "kv": {
+        "price": "Price",
+        "invoice": "Invoice",
+        "paid": "Paid",
+        "still": "Still to pay",
+        "set": "Set",
+        "issued": "Issued",
+        "notYet": "Not yet",
+        "paidIs": {
+          "nothing": "Nothing yet",
+          "part": "A part",
+          "all": "All"
+        },
+        "stillIs": {
+          "nothing": "Nothing",
+          "part": "A part",
+          "all": "All of it"
+        }
+      },
+      "rest": {
+        "ON_INVOICE": "Rest on the invoice",
+        "BEFORE_SHIPPING": "Rest before shipping",
+        "ON_DELIVERY": "Rest on delivery"
+      },
+      "due": {
+        "received": "Received in full",
+        "depositNow": "Due with the order: now",
+        "depositAsked": "Asked when the order is confirmed",
+        "terms": "Due {terms}",
+        "termsNow": "Due now: {terms}",
+        "beforeShipNow": "Due now, before it ships",
+        "beforeShip": "Due before it ships",
+        "beforeShipAbout": "Due before it ships · about {date}"
+      }
     },
     "confirm": {
       "promiseNoteHead": "You promise this day. The customer sees it.",
@@ -600,7 +634,6 @@
       "sentBy": "Sent by {name} · {date}",
       "sent": "{number} sent · {date}",
       "notYet": "Not confirmed yet",
-      "sentVersion": "Version {version} sent · {date}",
       "confirmed": "Confirmed"
     },
     "peopleCard": "People",

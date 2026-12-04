@@ -315,7 +315,6 @@
       "waiting_other": "{count} tagli di questo ordine aspettano di essere inviati prima.",
       "measure": "Prima misura lo spessore al tavolo (Misura qui).",
       "pickSize": "Scegli la taglia del primo set.",
-      "allCut": "La taglia {size} è tutta tagliata: scegline un'altra.",
       "photo": "Prima fai la foto della pelle."
     },
     "dialog": {
@@ -337,7 +336,8 @@
       "otherLead": "Un altro capo",
       "pin": "Il PIN del capo",
       "cancel": "Annulla",
-      "measured": "Spessore misurato qui: {value} mm. Va con il taglio."
+      "measured": "Spessore misurato qui: {value} mm. Va con il taglio.",
+      "extra": "La taglia {size} è tutta tagliata: il capo firma 1 set in più (ricambi, campioni)."
     },
     "problem": {
       "wrong": "Badge o PIN errato, oppure il capo è bloccato per qualche minuto. Riprova, o firma un altro capo.",
@@ -349,7 +349,9 @@
       "measure": "Prima misura lo spessore al tavolo, poi il capo firma di nuovo."
     },
     "done": "Taglia comunque firmato ({kinds}): il primo set è registrato. Taglia il resto come sempre.",
-    "changed": "Il controllo della pelle è cambiato dalla scheda ({kinds}): rileggila, poi firma un capo."
+    "changed": "Il controllo della pelle è cambiato dalla scheda ({kinds}): rileggila, poi firma un capo.",
+    "extraKind": "taglio extra",
+    "doneExtra": "Taglia comunque firmato ({kinds}): 1 set in più della taglia {size} è registrato."
   },
   "measure": {
     "open": "Misura qui",

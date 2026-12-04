@@ -49,8 +49,12 @@ export const CLOCK_OUT_PAUSE = 'CLOCK_OUT'
 export const SYSTEM_PAUSE_CODES: readonly string[] = Object.freeze([CLOCK_OUT_PAUSE])
 
 export const TERMINAL_LIMITS = Object.freeze({
-  /** A team is the tablet's crew: four people at most (B-W2b-52 CREW.maxMembers). */
-  maxMembers: 4,
+  /**
+   * A team is people of the tablet's crew (B-W2b-52). owr-s5-ov-c3b (BLOCKS.md C23): the crew's size is the site's setting (1–12, a
+   * team leader adds more with a reason), so this is the terminal's technical size only: 12 (CREW.maxSetting); a team stays inside the
+   * crew (TEAM_NOT_IN_CREW).
+   */
+  maxMembers: 12,
   /** A pause's note (an "Other" reason asks one). */
   noteMax: 200,
   /** How far back the open work of a person or station is looked for (a stretch older than this is not offered). */
@@ -537,7 +541,7 @@ export interface TeamFacts {
 }
 
 /**
- * A team's members (MES-094): the tablet's crew members asked (B-W2b-52), at most four, each having acknowledged the
+ * A team's members (MES-094): the tablet's crew members asked (B-W2b-52), at most the terminal's 12 (owr-s5-ov-c3b), each having acknowledged the
  * worker notice (no record names a worker before that: Statuto art. 4 c.3); never at a site that records the station only.
  */
 export function teamRefusal(facts: TeamFacts): TimingRefusal | null {

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../accounting/manifest'
 import type { Issue } from '../../core/errors'
+import type { CheckResult } from '../../core/overrides'
 import type { PlanStage } from '../plans/rules'
 
 /**
@@ -416,3 +417,17 @@ export function firstPieceMakerRefusal(workOrderNumber: string): { readonly code
     fix: 'Ask another inspector to decide the first piece.',
   }
 }
+
+// ---- owr-ov-c5b (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C54; the Owner's override rule of 12-03/04) ----------------------
+
+/**
+ * A CRITICAL point of the plan failed: a passing outcome (PASS, APPROVED, GREEN) of an IN-PROCESS check goes on only "with concession" —
+ * the kit's CRITICAL_FAILED, passed with a reason by a holder of quality.inprocess.override (the database's in-process guard reads the
+ * same override). A final inspection and an NCR keep QHS-002 hard; a mandatory point left unanswered is never passed (PLAN_RESULTS).
+ */
+export const CRITICAL_FAILED = 'CRITICAL_FAILED'
+export const criticalFailedCheck = (check: { readonly code: string; readonly label: string }): CheckResult => ({
+  code: CRITICAL_FAILED,
+  words: `Critical check ${check.code} (${check.label}) failed: the check passes only with concession. Say why.`,
+  overridable: true,
+})

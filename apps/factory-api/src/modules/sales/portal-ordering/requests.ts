@@ -679,23 +679,53 @@ export async function createDraft(writer: DraftWriter, body: HeaderBody & { read
     const drafts = await writer.scoped((client) => client.portalOrderRequest.count({ where: { companyId: writer.companyId, partyId: writer.partyId, status: 'DRAFT' } }))
     if (drafts >= MAX_DRAFTS) throw new ConflictError(`You keep ${drafts} drafts already: send or discard one first.`)
   }
-  const currency = await writer.inTenant(async (db) => (await db.company.findUnique({ where: { id: writer.companyId }, select: { currency: true } }))?.currency ?? 'EUR')
-  const id = newId()
-  await commandOn(writer.app, writer.request, { name: 'portalOrdering.createDraft', idempotencyKey, input: { ...body } }, async (tools) => {
-    // The party's default delivery address when none is asked. od-s s.2 (W1): the writer's party by name.
-    const shipTo = body.shipToAddressId === undefined ? ((await tools.tx.partyAddress.findFirst({ where: { partyId: writer.partyId, status: 'ACTIVE', isDefaultShipTo: true, kinds: { has: 'SHIP_TO' } }, select: { id: true } }))?.id ?? null) : body.shipToAddressId
-    await tools.tx.portalOrderRequest.create({
-      data: { id, companyId: writer.companyId, partyId: writer.partyId, source: body.source ?? 'PICKER', currency, ...headerData(body), shipToAddressId: shipTo, createdById: writer.userId, createdAt: tools.now, updatedAt: tools.now, lastEditedById: writer.userId, lastEditedAt: tools.now /* B-CP-075 */ },
-      select: { id: true },
-    })
-    // owb-po-lms3: it starts with the own columns of the customer's last order or draft (only the columns, never a value).
-    const ownColumnIds = await startWithLastColumns(tools.tx, { id, companyId: writer.companyId, partyId: writer.partyId }, writer.userId, tools.now)
-    tools.audit({ recordType: 'PortalOrderRequest', recordId: id, companyId: writer.companyId, after: { status: 'DRAFT', source: body.source ?? 'PICKER', ...headerData(body), shipToAddressId: shipTo, ...(ownColumnIds.length > 0 ? { ownColumnIds } : {}), ...(writer.door === 'office' ? { byOffice: true } : {}) } })
-    draftChanged(tools, { id, companyId: writer.companyId, partyId: writer.partyId }) // B-CP-071
-    return null
-  })
+  const currency = await writer.inTenant((db) => companyCurrencyOf(db, writer.companyId))
+  const { result: id } = await commandOn(writer.app, writer.request, { name: 'portalOrdering.createDraft', idempotencyKey, input: { ...body } }, (tools) =>
+    startDraftInCommand(tools, { companyId: writer.companyId, partyId: writer.partyId, userId: writer.userId, door: writer.door, header: body, source: body.source ?? 'PICKER', currency }),
+  )
   return requestView(writer, (await ownRequest(writer, id))!)
 }
+
+// ---- owr-s2-ov1c (BLOCKS A3): ONE way a draft starts, inside a command (createDraft; "Make order" on a request) -------------------------
+
+/** The currency a new draft's prices are shown in: its company's. */
+export const companyCurrencyOf = async (db: Reader, companyId: string): Promise<string> => (await db.company.findUnique({ where: { id: companyId }, select: { currency: true } }))?.currency ?? 'EUR'
+
+/** Who starts a draft and what it starts with. */
+export interface DraftStart {
+  readonly companyId: string
+  readonly partyId: string
+  /** The person who starts it: a person of the customer, or of the office. */
+  readonly userId: string
+  readonly door: DraftWriter['door']
+  readonly header: HeaderBody
+  readonly source: RequestSource
+  readonly currency: string
+  /** owr-s2-ov1c: the request (Inquiry) the office starts it from — named at its start only, never changed (the office's column). */
+  readonly inquiryId?: string | undefined
+  /** owr-s2-ov1c: more facts of its start for its audit row (the request it came from). */
+  readonly audited?: Readonly<Record<string, unknown>> | undefined
+}
+
+/**
+ * Inside a command: the new DRAFT (the party's default delivery address when none is asked; od-s s.2 (W1): the party by name), the own
+ * columns it starts with, its audit row (`portalOrdering.createDraft`, the order log's "Draft order") and its live news. Its id.
+ */
+export async function startDraftInCommand(tools: CommandTools, start: DraftStart): Promise<string> {
+  const { companyId, partyId, userId, header, source } = start
+  const id = newId()
+  const shipTo = header.shipToAddressId === undefined ? ((await tools.tx.partyAddress.findFirst({ where: { partyId, status: 'ACTIVE', isDefaultShipTo: true, kinds: { has: 'SHIP_TO' } }, select: { id: true } }))?.id ?? null) : header.shipToAddressId
+  await tools.tx.portalOrderRequest.create({
+    data: { id, companyId, partyId, source, currency: start.currency, ...headerData(header), shipToAddressId: shipTo, ...(start.inquiryId ? { inquiryId: start.inquiryId } : {}), createdById: userId, createdAt: tools.now, updatedAt: tools.now, lastEditedById: userId, lastEditedAt: tools.now /* B-CP-075 */ },
+    select: { id: true },
+  })
+  // owb-po-lms3: it starts with the own columns of the customer's last order or draft (only the columns, never a value).
+  const ownColumnIds = await startWithLastColumns(tools.tx, { id, companyId, partyId }, userId, tools.now)
+  tools.audit({ action: 'portalOrdering.createDraft', recordType: 'PortalOrderRequest', recordId: id, companyId, after: { status: 'DRAFT', source, ...headerData(header), shipToAddressId: shipTo, ...(ownColumnIds.length > 0 ? { ownColumnIds } : {}), ...(start.door === 'office' ? { byOffice: true } : {}), ...(start.audited ?? {}) } })
+  draftChanged(tools, { id, companyId, partyId }) // B-CP-071
+  return id
+}
+// ---- end owr-s2-ov1c
 
 /** The draft of the party, for a change by the writer: DRAFT, or 409 in words. */
 export async function ownDraft(writer: DraftWriter, requestId: string): Promise<RequestRow> {
@@ -848,8 +878,8 @@ export function checkNewLines(lines: readonly NewLine[], catalogue: CustomerCata
   return issues
 }
 
-/** Writes one line and its sizes (partner scope, inside the draft's command). */
-async function insertLine(tx: CommandTx, row: RequestRow, line: NewLine, seq: number, price: string | null, actorId: string, now: Date): Promise<string> {
+/** Writes one line and its sizes (partner scope, inside the draft's command). owr-s2-ov1c: also a draft started from a request (./from-request.ts). */
+export async function insertLine(tx: CommandTx, row: Pick<RequestRow, 'id' | 'partyId'>, line: NewLine, seq: number, price: string | null, actorId: string, now: Date): Promise<string> {
   const id = newId()
   await tx.portalOrderRequestLine.create({
     data: { id, partyId: row.partyId, requestId: row.id, seq, styleId: line.styleId, colourwayId: line.colourwayId, sourceOrderLineId: line.sourceOrderLineId ?? null, unitPriceShown: price, note: blankToNull(line.note), brandUnitPrice: line.brandUnitPrice ?? null /* B-CP-076 */, sizing: 'STANDARD' /* od-s s.4: a size run of the catalogue */, createdById: actorId, createdAt: now, updatedAt: now },

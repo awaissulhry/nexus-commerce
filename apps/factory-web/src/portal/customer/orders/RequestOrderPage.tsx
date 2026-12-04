@@ -37,7 +37,7 @@ import { useOrderFileViewer } from '../../../lib/record-thread/files-view/use-or
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
 import { useOrderBook } from './book-doors'
 import { useFilesTabActs, type FilesTabPort, type PortalFilesSide } from './files-tab'
-import { useMockupBig } from './mockup-big'
+import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b: moved to lib
 import { useMockupSheets } from './mockup-sheets'
 import { askOnRequest, downloadRequestFilesZip, fetchRequestAsks, mayAddRequestFile, requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from './request-look'
 import { requestPriceToSet, requestWaitingLinesOf } from './request-look' // owr-s1-p4 (FINISH PORTAL H5 + H6)

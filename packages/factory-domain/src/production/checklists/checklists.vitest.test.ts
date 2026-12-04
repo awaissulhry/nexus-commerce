@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SCAN_REFUSALS } from '../scans/rules'
-import { checklistHold, openSteps, photoNeededRefusal, standingTicks, stepMet, stepsOfInstructions } from './rules'
+import { checklistHold, NO_PHOTO, noPhotoCheck, openSteps, photoNeededRefusal, standingTicks, stepMet, stepsOfInstructions } from './rules'
 
 const INSTRUCTIONS = ['Sew the collar to the neck line.', '', '[ ] TRIM_THREADS Trim the threads', '  [o] POCKET_ZIP Close the pocket zip  ', '[ ] TRIM_THREADS Named twice', '[x] DONE_ALREADY Not a step', '[ ] lower Not a code', '[ ] NO_WORDS'].join('\n')
 
@@ -75,5 +75,22 @@ describe('a step proved by a photo (owb-fl-f1a: `[p] CODE words`)', () => {
     })
     expect(photoNeededRefusal(steps[1]!)).toEqual({ code: 'CHECKLIST_PHOTO_NEEDED', message: 'Photo of the front: this step is proved by a photo, not a tick.', fix: 'Take its photo with the camera on the step.', final: true })
     expect(SCAN_REFUSALS).toContain('CHECKLIST_PHOTO_NEEDED')
+  })
+})
+
+// owr-ov-c5 (BLOCKS.md C33): "No photo possible", the team leader's reason and PIN, passes a photo step.
+describe('owr-ov-c5: "No photo possible" on a photo step (C33)', () => {
+  const steps = stepsOfInstructions('[ ] SEAMS Check the seams\n[p] PHOTO_FRONT Photo of the front')
+
+  it('a NOT_APPLICABLE tick on a photo step meets it (only the override writes one); a DONE tick without the photo still does not', () => {
+    expect(openSteps(steps, [{ stepCode: 'SEAMS' }, { stepCode: 'PHOTO_FRONT', fileId: null, outcome: 'NOT_APPLICABLE' }])).toEqual([])
+    expect(openSteps(steps, [{ stepCode: 'SEAMS' }, { stepCode: 'PHOTO_FRONT', fileId: null, outcome: 'DONE' }]).map((step) => step.code)).toEqual(['PHOTO_FRONT'])
+    expect(stepMet(steps[1]!, { stepCode: 'PHOTO_FRONT', outcome: 'NOT_APPLICABLE' })).toBe(true)
+    // A photo taken after the "No photo possible" meets it too (the latest tick stands).
+    expect(openSteps(steps, [{ stepCode: 'SEAMS' }, { stepCode: 'PHOTO_FRONT', outcome: 'NOT_APPLICABLE' }, { stepCode: 'PHOTO_FRONT', fileId: 'f-1', outcome: 'DONE' }])).toEqual([])
+  })
+
+  it('is a warning the team leader passes with a reason (the kit: code NO_PHOTO, the step in its words)', () => {
+    expect(noPhotoCheck(steps[1]!)).toEqual({ code: NO_PHOTO, words: 'Photo of the front: this step is proved by a photo. No photo possible? Say why; the team leader signs it.', overridable: true })
   })
 })

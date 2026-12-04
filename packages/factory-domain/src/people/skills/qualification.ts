@@ -339,6 +339,20 @@ export function assignmentOutcome(result: QualificationResult, overrideReason: s
   return { assignable: true, override: { reason, codes: result.findings.map((finding) => finding.code) } }
 }
 
+/**
+ * owr-s5-ov-c4 (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C45; the Owner's override rule of 12-03/04) — a give or a reassign in
+ * dispatch whose person is HELD by a missing skill alone (every holding finding a skill: `overridable`, as the team leader's Start
+ * override reads it) is a WARNING the person who gives passes with a reason (the override kit's code NOT_QUALIFIED, today's refusal code
+ * and words); an authorisation in the hold stays a refusal (null here: assignmentOutcome refuses it). Null for ALLOW and WARN (the WARN
+ * keeps its own reason, assignmentOutcome).
+ */
+export const SKILL_HOLD_CODE = 'NOT_QUALIFIED'
+
+export function skillHoldOf(result: QualificationResult): { readonly words: string; readonly codes: readonly QualificationFindingCode[] } | null {
+  if (result.decision !== 'HOLD' || !result.overridable) return null
+  return { words: result.findings.filter((finding) => finding.mode === 'STRICT').map((finding) => finding.message).join(' '), codes: result.findings.map((finding) => finding.code) }
+}
+
 // ---- the loan dialog's skill check --------------------------------------------------------------------------------------
 
 export interface LineSkills {

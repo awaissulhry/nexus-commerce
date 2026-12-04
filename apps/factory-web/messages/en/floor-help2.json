@@ -118,7 +118,11 @@
   "photo": {
     "title": "Photo · {code}",
     "saved": "Photo saved. The office sees it.",
-    "offline": "Needs the network. A photo cannot wait on the phone: take it when the network is back."
+    "offline": "Needs the network. A photo cannot wait on the phone: take it when the network is back.",
+    "send": "Send the photo",
+    "anyway": {
+      "THREAD_CLOSED": "The office closed the notes of this order. Send anyway: the photo opens them again and the office is told."
+    }
   },
   "photoKit": {
     "startCamera": "Start camera",

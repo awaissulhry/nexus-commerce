@@ -5,7 +5,8 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
-import type { AskInfoBody, AssignBody, BulkAssignBody, BulkDeclineBody, CreateInquiryBody, DeclineBody, InquiryListQuery, LineBody, LoseBody, ProspectBody, UpdateInquiryBody, VersionBody } from '@nexus/factory-domain/sales/inquiries/contracts'
+import type { AskInfoBody, AssignBody, BulkAssignBody, BulkDeclineBody, CreateInquiryBody, DeclineBody, InquiryListQuery, LineBody, LoseBody, ProspectBody, ReopenBody, UpdateInquiryBody, VersionBody } from '@nexus/factory-domain/sales/inquiries/contracts'
+import { passChecks } from '../../../platform/overrides/overrides' // owr-s2-ov1b
 import { SALES_INQUIRIES_MANAGE, SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
 import {
   askInfoRefusal,
@@ -21,6 +22,8 @@ import {
   prospectOf,
   prospectProblems,
   quantityOf,
+  reopenCheck, // owr-s2-ov1b
+  reopenRefusal, // owr-s2-ov1b
   resumeRefusal,
   statusAfterAssign,
   statusAfterResume,
@@ -520,7 +523,7 @@ export async function writeInquiry(tools: CommandTools, row: InquiryData, data: 
   if (count === 0) throw new StaleVersionError('Inquiry', row.id, row.version + 1, row.version)
 }
 
-type Change = 'UPDATED' | 'MATCHED' | 'ASSIGNED' | 'UNASSIGNED' | 'NEED_INFO' | 'RESUMED'
+type Change = 'UPDATED' | 'MATCHED' | 'ASSIGNED' | 'UNASSIGNED' | 'NEED_INFO' | 'RESUMED' | 'REOPENED' // owr-s2-ov1b: + REOPENED
 // B-TH-042: exported for ./make-customer.ts (MATCHED).
 // B-CQ-040 (customer page › Quotes & incoming, C10): `batchId` — the act's batch when the change is one of N (Assign N, Ask about N).
 export function emitChanged(tools: CommandTools, row: InquiryData, status: InquiryStatus, change: Change, partyId: string | null, assigneeId: string | null, batchId: string | null = null): void {
@@ -799,6 +802,28 @@ export async function declineInquiry(caller: CommandCaller, inquiryId: string, b
 export async function declineInquiries(caller: CommandCaller, body: BulkDeclineBody, idempotencyKey?: string) {
   if (body.reason === 'OTHER' && !body.note) throw new InquiryRefusedError({ code: 'OTHER_NEEDS_WORDS', message: 'Say in words why they are declined (the reason is Other).' })
   return eachOf(caller, 'sales.inquiries.declineMany', body.items, body, idempotencyKey, (tools, context, row, batchId) => declineInCommand(tools, context, row, body.reason, body.note ?? null, null, batchId))
+}
+
+/**
+ * owr-s2-ov1b (BLOCKS A1; the Owner 12-04 "everything overridable"): POST /sales/inquiries/:inquiryId/reopen — "Reopen…" a DECLINED or
+ * LOST request, with a reason (the warning override/REOPEN_DECLINED | REOPEN_LOST; the database passes the move only with it): back to
+ * NEW, or ASSIGNED when someone has it; its close (reason, note, when, who) is cleared — the audit row keeps them. A request that became
+ * a quote or an order, or that the customer withdrew, stays closed. The customer is told nothing (the lead's word; P has no request record).
+ */
+export async function reopenInquiry(caller: CommandCaller, inquiryId: string, body: ReopenBody, idempotencyKey?: string) {
+  const { context, inquiry } = await officeInquiry(caller, inquiryId, SALES_INQUIRIES_MANAGE)
+  refuse(reopenRefusal(factsOf(inquiry)))
+  const { result } = await command(caller, { name: 'sales.inquiries.reopen', idempotencyKey, input: { inquiryId, ...body } }, async (tools) => {
+    const row = await lockForChange(tools, context, inquiryId, body.version)
+    refuse(reopenRefusal(factsOf(row)))
+    await passChecks(tools, [reopenCheck(factsOf(row))], body.override)
+    const status = statusAfterResume(row.assigneeId)
+    await writeInquiry(tools, row, { status, declineReason: null, closeNote: null, closedAt: null, closedById: null })
+    tools.audit({ action: 'sales.inquiries.reopen', recordType: 'Inquiry', recordId: row.id, companyId: row.companyId, before: { status: row.status, declineReason: row.declineReason, closeNote: row.closeNote, closedAt: row.closedAt ? toUtcIso(row.closedAt) : null, closedById: row.closedById }, after: { status } })
+    emitChanged(tools, row, status, 'REOPENED', row.partyId, row.assigneeId)
+    return { inquiry: await viewInCommand(tools, row.id) }
+  }).catch(databaseRefusal)
+  return result
 }
 
 /** POST /sales/inquiries/:inquiryId/lost: the customer went away before a quote. */

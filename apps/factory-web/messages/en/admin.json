@@ -635,7 +635,15 @@
       "on": "On: a scanned badge starts work at once; signing, My day and a sign-in by name still ask for the PIN.",
       "off": "Off: every sign-in on a tablet asks for the badge and the PIN.",
       "stateOn": "On",
-      "stateOff": "Off"
+      "stateOff": "Off",
+      "crew": "People on one station tablet",
+      "crewHint": "From {min} to {max}; 4 by default. A team leader adds one more with a reason.",
+      "crewRange": "Expected from {min} to {max} people.",
+      "people": "people",
+      "crewLess": "One person less",
+      "crewMore": "One person more",
+      "crewValue_one": "{count} person",
+      "crewValue_other": "{count} people"
     },
     "devices": {
       "tablets": "Tablets here",
@@ -1426,7 +1434,7 @@
       "PHONE": "Personal phone"
     },
     "deviceModeShows": {
-      "STATION": "At a station: the tiles of its work; a crew of up to four can share it.",
+      "STATION": "At a station: the tiles of its work; a crew can share it (the site's crew size, 4 by default).",
       "LINE": "For one line: anyone signs in; a team leader starts on the Line view.",
       "DISPLAY": "The line TV: nobody signs in; it opens the board by itself.",
       "PHONE": "One person's own phone: never locked, and it never tracks where they are."
@@ -1979,6 +1987,7 @@
     "quality_triggers_manage": "Keep the rules that open inspections by themselves (when, for what, plan, how often)",
     "quality_inprocess_view": "See in-process checks (first piece, cutting, roving, end of line) and the line's DHU",
     "quality_inprocess_record": "Record in-process checks and sign a first piece (PIN or code)",
+    "quality_inprocess_override": "Pass an in-process check with concession while a critical point failed, with a reason (never a final inspection)",
     "views_save": "Save and share own views of a list",
     "views_manage": "Share views with everyone and set a role's default",
     "views_export": "Export a list to CSV or Excel",

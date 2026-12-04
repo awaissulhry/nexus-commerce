@@ -245,18 +245,40 @@ export const asksForDecision = (messageKey: string): boolean => messageKey.start
  *                can be (production-brand/override reverseVerdict)
  *   never        a concession (QHS-085: the customer's acceptance of a deviation), a revised order (the customer re-confirms
  *                its own order and its price), a signature (the law) or a design proof (the consumer's own sign-off): only
- *                the party's own word counts, so nobody decides them for it or puts its answer back
+ *                the party's own word counts, so nobody puts its answer back, and nobody decides a concession or a signature
+ *                for it
+ *   own word     owr-ov-a39a48 (BLOCKS A48; the lead's decision 2026-12-04 12:07): a revised order or a design proof the customer
+ *                answered by mail or on a PDF is recorded for it — past the OWN_WORD warning, with a reason (the override kit;
+ *                the database's guard asks for the same code). The mail or PDF itself is not attached yet (named, left out)
  */
 export const OWN_WORD_KINDS = ['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'PROOF'] as const satisfies readonly ApprovalKind[]
+/** owr-ov-a39a48 (BLOCKS A48): the own-word kinds nobody ever decides for the party — a concession (QHS-085), a signature (the law). */
+export const NEVER_DECIDED_KINDS = ['CONCESSION', 'SIGNATURE'] as const satisfies readonly (typeof OWN_WORD_KINDS)[number][]
+/** The override code that records the customer's own word on a revised order or a design proof (the override kit). */
+export const OWN_WORD = 'OWN_WORD'
 
-/** May the office decide this kind for the party (never one of OWN_WORD_KINDS)? */
-export const mayDecideForParty = (kind: ApprovalKind): boolean => !(OWN_WORD_KINDS as readonly string[]).includes(kind)
+const isOwnWordKind = (kind: ApprovalKind): boolean => (OWN_WORD_KINDS as readonly string[]).includes(kind)
+
+/** May the office decide this kind for the party (never a concession or a signature; a revised order or a proof past OWN_WORD)? */
+export const mayDecideForParty = (kind: ApprovalKind): boolean => !(NEVER_DECIDED_KINDS as readonly string[]).includes(kind)
 /** May the office put the party's answer of this kind back (never one of OWN_WORD_KINDS)? */
-export const mayReverse = (kind: ApprovalKind): boolean => !(OWN_WORD_KINDS as readonly string[]).includes(kind)
+export const mayReverse = (kind: ApprovalKind): boolean => !isOwnWordKind(kind)
 
 export const OVERRIDE_LIMITS = Object.freeze({ reason: 1000 })
 
-const ownWordWords = (kind: ApprovalKind): string => `A ${KIND_RULES[kind].name.en.toLowerCase()} is the customer's own word: nobody decides it for them or puts their answer back.`
+const kindName = (kind: ApprovalKind): string => KIND_RULES[kind].name.en.toLowerCase()
+const ownWordWords = (kind: ApprovalKind): string =>
+  mayDecideForParty(kind) ? `A ${kindName(kind)} is the customer's own word: nobody puts their answer back.` : `A ${kindName(kind)} is the customer's own word: nobody decides it for them or puts their answer back.`
+
+/**
+ * owr-ov-a39a48 (BLOCKS A48): the warnings of deciding this request for its party (the override kit, ONE passChecks in the command):
+ * a revised order or a design proof is the customer's own word — the office records the answer the customer gave it (by mail, on a
+ * PDF), with a reason kept in the history. None for any other kind.
+ */
+export function decideForChecks(kind: ApprovalKind): CheckResult[] {
+  if (!isOwnWordKind(kind) || !mayDecideForParty(kind)) return []
+  return [{ code: OWN_WORD, words: `A ${kindName(kind)} is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.`, overridable: true }]
+}
 
 function reasonIssue(reason: string | null | undefined, path = 'body/reason'): Issue | null {
   const words = clean(reason)
@@ -308,7 +330,9 @@ export function reversedWords(reason: string, locale: ApprovalLocale): string {
  * Why the office may not decide this request for its party, or put its answer back, with a code the screens key on (the API
  * answers 409 `refusal/<CODE>`, 403 for OWN_ASK): the same words as decideForPartyProblems / reverseProblems.
  *
- *   OWN_WORD      a concession, a revised order, a signature or a proof: only the party's own word counts
+ *   OWN_WORD      a concession or a signature (decided for the party), or any of the four own-word kinds (put back): only the
+ *                 party's own word counts. owr-ov-a39a48 (BLOCKS A48): deciding a revised order or a proof for the party is no
+ *                 refusal: it is the overridable warning of decideForChecks (409 `override/OWN_WORD`)
  *   NOT_OPEN      withdrawn or expired: nothing to decide
  *   ANSWERED      answered already: put the answer back instead
  *   OWN_ASK       the office person asked for it: someone else decides it for the customer (Owner answer 11-10 Q3)

@@ -36,8 +36,8 @@ const phrase = (key: string, params?: Record<string, string | number>): Phrase =
 
 // ---- the band's daily verbs -------------------------------------------------------------------------------------------
 
-/** Lines change through an amendment while nothing shipped (factory-domain AMEND_STATUSES). */
-export const AMEND_STATUSES: readonly OrderStatus[] = ['CONFIRMED', 'IN_PRODUCTION', 'READY']
+/** Lines change through an amendment while nothing shipped (factory-domain AMEND_STATUSES; owr-ov-a39a48, BLOCKS A39: also waiting for a yes). */
+export const AMEND_STATUSES: readonly OrderStatus[] = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY']
 /** Lines are closed short in these states (factory-domain CLOSE_SHORT_STATUSES); reopened also once SHIPPED. */
 export const CLOSE_SHORT_STATUSES: readonly OrderStatus[] = ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED']
 export const REOPEN_STATUSES: readonly OrderStatus[] = [...CLOSE_SHORT_STATUSES, 'SHIPPED']

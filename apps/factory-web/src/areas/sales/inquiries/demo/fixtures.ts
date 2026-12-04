@@ -408,8 +408,9 @@ export const VIEW: InquiryView = {
     decline: { allowed: true, refusal: null },
     lose: { allowed: true, refusal: null },
     quote: { allowed: true, refusal: null },
-    // B-TH-228: line 30 has no colourway, line 40 no style yet → Make order held in the API's words; a style draft may be made.
-    order: { allowed: false, refusal: { code: 'LINES_NOT_READY', message: 'x' } },
+    // B-TH-228: line 30 has no colourway, line 40 no style yet; a style draft may be made. owr-s2-ov1c (BLOCKS A3): Make order goes
+    // all the same — it starts the draft order with what the request has (the rest is asked at its Confirm).
+    order: { allowed: true, refusal: null },
     styleDraft: { allowed: true, refusal: null },
   },
 }

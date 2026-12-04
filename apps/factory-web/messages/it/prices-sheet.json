@@ -135,7 +135,8 @@
     "picture": "La foto del pezzo {seq}",
     "draft": "Bozza",
     "yourOrder": "Il vostro ordine",
-    "addPiece": "Aggiungi un pezzo a questo ordine"
+    "addPiece": "Aggiungi un pezzo a questo ordine",
+    "openMockup": "Apri il mockup del pezzo {seq}"
   },
   "cell": {
     "noSubject": "Ancora senza oggetto",

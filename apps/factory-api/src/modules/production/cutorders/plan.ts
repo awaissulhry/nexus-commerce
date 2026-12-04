@@ -2,7 +2,7 @@ import type { Issue } from '@nexus/factory-domain/core/errors'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { isLengthUom } from '@nexus/factory-domain/inventory/rolls/rolls'
-import { PRODUCTION_CUTTING_VIEW } from '@nexus/factory-domain/production/cutting/permissions'
+import { PRODUCTION_CUT_OVERRIDE, PRODUCTION_CUTTING_VIEW } from '@nexus/factory-domain/production/cutting/permissions'
 import { PRODUCTION_CUTORDERS_MANAGE } from '@nexus/factory-domain/production/cutorders/permissions'
 import {
   cellFullRefusal,
@@ -18,7 +18,11 @@ import {
   type MarkerDraft,
 } from '@nexus/factory-domain/production/cutorders/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+// owr-ov-c6b (BLOCKS C58; the override kit)
+import { can } from '@nexus/factory-domain/core/permissions'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { invalid, may, notFound, officeOf, partiesOf, refuse } from './access'
 import { recordOf } from './read'
@@ -46,6 +50,8 @@ export interface PlanBody {
   readonly plies?: number | undefined
   readonly lays?: readonly number[] | undefined
   readonly lines: readonly LineDraft[]
+  /** owr-ov-c6b (BLOCKS C58; the override kit): "Cut extra" — a line beyond what its cell has left, with a reason (CELL_FULL). */
+  readonly override?: OverrideInput | undefined
 }
 
 export interface CreateBody extends PlanBody {
@@ -86,7 +92,11 @@ async function placeProblems(tx: CommandTx, material: Material, body: PlanBody):
 }
 
 /** The lines as rows to insert, every cell checked against the work orders and what live cut orders leave of it. */
-async function checkedLines(tx: CommandTx, context: OfficeContext, material: Material, cutOrderId: string | null, body: PlanBody) {
+async function checkedLines(tools: CommandTools, context: OfficeContext, material: Material, cutOrderId: string | null, body: PlanBody) {
+  const { tx } = tools
+  // owr-ov-c6b (BLOCKS C58): the cells asked beyond what they have left — "Cut extra" (spares, samples) with production.cut.override and a
+  // reason; the cut-order line guard reads the same code (CELL_FULL). Anyone else: `check/CELL_FULL`.
+  const full: string[] = []
   const cellIds = body.lines.map((line) => line.workOrderSizeId)
   await lockCells(tx, context.tenantId, cellIds)
   const cells = new Map((await readCells(tx, cellIds, material)).map((cell) => [cell.id, cell]))
@@ -106,7 +116,7 @@ async function checkedLines(tx: CommandTx, context: OfficeContext, material: Mat
     }
     const quantity = body.plies !== undefined && line.ratio !== undefined ? fabricGarments(line.ratio, body.plies) : (line.quantity ?? 0)
     const others = elsewhere.get(cell.id) ?? 0
-    if (quantity > cellLeft(cell.quantity, others)) refuse(cellFullRefusal({ workOrderNumber: cell.workOrder.number, size: cell.size, colourway: cell.colourway.code, quantity: cell.quantity, elsewhere: others }, quantity))
+    if (quantity > cellLeft(cell.quantity, others)) full.push(cellFullRefusal({ workOrderNumber: cell.workOrder.number, size: cell.size, colourway: cell.colourway.code, quantity: cell.quantity, elsewhere: others }, quantity).message)
     return {
       seq: (index + 1) * 10,
       workOrderId: cell.workOrderId,
@@ -117,6 +127,10 @@ async function checkedLines(tx: CommandTx, context: OfficeContext, material: Mat
     }
   })
   if (problems.length > 0) invalid(problems, 'Some cells are not found.')
+  if (full.length > 0) {
+    const mayPass = can(actorOf(context), PRODUCTION_CUT_OVERRIDE, { companyId: material.companyId, siteId: material.siteId })
+    await passChecks(tools, [{ code: 'CELL_FULL', words: full.join(' '), overridable: mayPass }], body.override)
+  }
   return rows.filter((row): row is NonNullable<typeof row> => row !== null)
 }
 
@@ -162,7 +176,7 @@ export async function createCutOrder(caller: CommandCaller, body: CreateBody, id
     const { tx, now } = tools
     const placeIssues = await placeProblems(tx, material, body)
     if (placeIssues.length > 0) invalid(placeIssues, 'The cut order is not valid.')
-    const lines = await checkedLines(tx, context, material, null, body)
+    const lines = await checkedLines(tools, context, material, null, body)
     const issued = await allocateNumber(tools, { companyId: material.companyId, kind: 'CUT_ORDER' }, { type: 'CutOrder', id: cutOrderId })
     await tx.cutOrder.create({
       data: {
@@ -233,7 +247,7 @@ export async function replanCutOrder(caller: CommandCaller, cutOrderId: string, 
     const placeIssues = await placeProblems(tx, material, body)
     if (placeIssues.length > 0) invalid(placeIssues, 'The cut order is not valid.')
     const oldLines = await readLines(tx, [cutOrderId])
-    const lines = await checkedLines(tx, context, material, cutOrderId, body)
+    const lines = await checkedLines(tools, context, material, cutOrderId, body)
     await tx.cutOrderLine.deleteMany({ where: { cutOrderId } })
     await tx.cutOrderLine.createMany({ data: lines.map((line) => ({ id: newId(), siteId: material.siteId, cutOrderId, ...line, createdAt: now, updatedAt: now, createdById: context.actorId })) })
     // The lays follow the new split: the planned ones take the new plies in order, more are added, the rest are cancelled.

@@ -21,7 +21,7 @@ import { PRODUCTION_ANSWERS } from '../sales/inquiries/production-answer' // B-T
  * B-W2b-GF1) lets an office person limited to some customers receive only their requests, and the screen places the row
  * under its customer.
  */
-export const INQUIRY_CHANGES = ['UPDATED', 'MATCHED', 'ASSIGNED', 'UNASSIGNED', 'NEED_INFO', 'RESUMED'] as const
+export const INQUIRY_CHANGES = ['UPDATED', 'MATCHED', 'ASSIGNED', 'UNASSIGNED', 'NEED_INFO', 'RESUMED', 'REOPENED'] as const // owr-s2-ov1b: + REOPENED
 
 const live = { permission: 'sales.inquiries.view' } as const
 

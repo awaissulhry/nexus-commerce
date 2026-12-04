@@ -11,6 +11,7 @@ import {
   correctionsContract,
   discardContract,
   mineContract,
+  officeAskContract,
   reasonsContract,
   receiptLineReportContract,
   refusalContract,
@@ -31,7 +32,7 @@ import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { manifest } from './manifest'
 import { reportReceiptLine } from './outside'
 import { siteWip, workOrderWip } from './progress'
-import { askCorrection, reportScan, sendBatch, undoScan } from './scans'
+import { askCorrection, askCorrectionFromOffice, reportScan, sendBatch, undoScan } from './scans'
 import { bundleCard, discard, listRefusals, mine, reasons, refusalOf, workOrderScans } from './views'
 
 /**
@@ -79,6 +80,12 @@ export default defineRoutes('production.scans', manifest, async (app) => {
   app.post('/production/scans/mine/refusals/:refusalId/discard', { schema: discardContract }, async (request) => discard(request, request.params.refusalId, idempotencyKeyFrom(request)))
 
   app.get('/production/scans/corrections', { schema: correctionsContract }, async (request) => listCorrections(request, request.query))
+
+  // owr-s5-ov-c3b (BLOCKS.md C37): the office asks a correction for the person who took the report (NOT_YOURS passed with its reason).
+  app.post('/production/scans/corrections', { schema: officeAskContract }, async (request, reply) => {
+    const result = await askCorrectionFromOffice(request, request.body, idempotencyKeyFrom(request))
+    return reply.code(result.replayed ? 200 : 201).send(result)
+  })
 
   app.get('/production/scans/corrections/:requestId', { schema: correctionContract }, async (request) => correctionOf(request, request.params.requestId))
 

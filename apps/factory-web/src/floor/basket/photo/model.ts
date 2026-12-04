@@ -1,3 +1,5 @@
+import type { OverrideWarning } from '../../../lib/window-shell/override'
+import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { HelpRead } from '../help/api'
 
 /**
@@ -32,4 +34,18 @@ export type PhotoRead = Pick<HelpRead, 'basket'> & { readonly place?: { readonly
 export function photoNotePayload(read: PhotoRead, fileId: string): Record<string, unknown> {
   const operationId = read.place?.operationId ?? null
   return { workOrderId: read.basket.workOrderId, tileCode: PHOTO_TILE_CODE, fileIds: [fileId], bundleId: read.basket.id, ...(operationId ? { workOrderOperationId: operationId } : {}) }
+}
+
+/**
+ * owr-ov-c5c6-web (design/finish-audit-2026-12-03 BLOCKS C64): the note's stops a person passes with a reason in the Photo window's "Do it
+ * anyway…" (the override kit's 409 `override/<CODE>`): a work order's thread closed in the office. Said in the floor's words
+ * (`floor-help2` › `photo.anyway.<CODE>`); a code the floor has no words for keeps the server's.
+ */
+export const PHOTO_ANYWAY_CODES = ['THREAD_CLOSED'] as const
+
+/** The refused note's warnings for the window; null: no window (a refusal as before, or not the kit's 409). */
+export function photoWarningsOf(problem: TaskProblem, say: (key: string) => string): OverrideWarning[] | null {
+  const warnings = problem.kind === 'refused' || problem.kind === 'conflict' ? problem.warnings : undefined
+  if (!warnings || warnings.length === 0) return null
+  return warnings.map((warning) => ((PHOTO_ANYWAY_CODES as readonly string[]).includes(warning.code) ? { code: warning.code, words: say(`photo.anyway.${warning.code}`) } : warning))
 }

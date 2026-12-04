@@ -266,9 +266,24 @@ describe('one tap from the station (MES-142, MES-143, MES-137)', () => {
     expect(routed.call).toMatchObject({ station: { id: A.sew1 }, line: { id: A.lineL1 } })
     expect(await waitingOf(routed.call.id)).toEqual([])
     expect((await ok('operatorOnLine', 'POST', `/production/calls/station/${routed.call.id}/cancel`, {})).call).toMatchObject({ status: 'CANCELLED' })
-    expect(refusalOf(await no('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.material, clientEventId: clientId(), stationId: A.sew2 }, 409))).toBe('refusal/OTHER_STATION')
+    // owr-ov-c5 (pin moved; BLOCKS.md C52): another station without being the team leader is the kit's passable warning (no longer a
+    // refusal): the reason is asked; nothing is sent without it.
+    expect(refusalOf(await no('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.material, clientEventId: clientId(), stationId: A.sew2 }, 409))).toBe('override/OTHER_STATION')
     expect(refusalOf(await no('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.maintenance, clientEventId: clientId(), bundleId: A.bundle1 }, 400))).toBe('body/workOrderId')
     expect((await call('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.material, clientEventId: 'has spaces' })).statusCode).toBe(400)
+  })
+
+  // owr-ov-c5 (BLOCKS.md C52; the Owner's override rule of 12-03/04): anyone may call for another station, with a reason.
+  it('owr-ov-c5: a worker calls for another station with a reason: sent there, its audit row says where it was sent from and keeps the reason', async () => {
+    const reason = 'SEW-02 ran out of thread and nobody there has seen it.'
+    const sent = await ok('operator', 'POST', '/production/calls/station', { typeId: andon.typeIds.material, clientEventId: clientId(), stationId: A.sew2, override: { reason, codes: ['OTHER_STATION'] } }, 201)
+    expect(sent.call).toMatchObject({ station: { id: A.sew2 }, status: 'SENT' })
+    const [audit] = await auditOf(sent.call.id)
+    expect(audit).toMatchObject({ action: 'production.sendCall', after: { stationId: A.sew2, sentFromStationId: A.sew1, overridden: { codes: ['OTHER_STATION'], reason } } })
+    // Whose waiting it is at SEW-02 is not known: nothing is booked (only a tablet's own station books it).
+    expect(await waitingOf(sent.call.id)).toEqual([])
+    // The tablet that sent it cancels it (the rest of this file counts SEW-02's open calls).
+    expect((await ok('operator', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})).call).toMatchObject({ status: 'CANCELLED' })
   })
 
   it('the team leader calls for another station of the line (MES-137: the lead requests extra material); a worker who has not acknowledged the notice is not named', async () => {
@@ -391,8 +406,9 @@ describe('the office’s Help calls (production.calls SCR-142): per call and lin
     const day = await ok('manager', 'GET', `/production/calls/by-hour?siteId=${A.siteA1}`)
     expect(day.hours).toHaveLength(24)
     // owr-s5-ov-c1 (pin moved; C51): the line tablet's routed MATERIAL call (cancelled, never answered) is one more call of the day.
-    expect(day.hours.reduce((sum: number, hour: Json) => sum + hour.calls, 0)).toBe(4)
-    expect(day.byKind.find((row: Json) => row.kind === 'MATERIAL')).toMatchObject({ calls: 2, answered: 1 })
+    // owr-ov-c5 (pin moved; C52): the operator's MATERIAL call for SEW-02 with a reason (cancelled, never answered) is one more.
+    expect(day.hours.reduce((sum: number, hour: Json) => sum + hour.calls, 0)).toBe(5)
+    expect(day.byKind.find((row: Json) => row.kind === 'MATERIAL')).toMatchObject({ calls: 3, answered: 1 })
     expect(day.lines).toEqual([{ id: A.lineL1, code: 'L1', name: expect.any(String) }])
     expect(keysOf(day).filter((key) => PERSON_KEYS.test(key))).toEqual([])
   })

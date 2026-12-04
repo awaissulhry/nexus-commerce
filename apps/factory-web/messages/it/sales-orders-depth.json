@@ -1,4 +1,7 @@
 {
+  "override": {
+    "WITHDRAW_OTHERS_REQUEST": "Un'altra persona ha chiesto questo sì: ritiri la richiesta al suo posto."
+  },
   "common": {
     "cancel": "Annulla",
     "dismiss": "Chiudi",
@@ -108,6 +111,9 @@
     "withdrawBody": "L’ordine resta in attesa; si può chiedere di nuovo più tardi."
   },
   "notice": {
+    "noRuleConfirmed": "Nessuna regola chiede più un sì: l'ordine è confermato.",
+    "noRuleCredit": "Nessuna regola chiede più un sì; l'ordine attende ancora la verifica del credito.",
+    "noRuleMeasures": "Nessuna regola chiede più un sì; l'ordine attende ancora che la fabbrica confermi le misure.",
     "priority": "Priorità impostata.",
     "season": "Stagione impostata.",
     "seasonCleared": "Stagione tolta.",

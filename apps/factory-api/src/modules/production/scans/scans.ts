@@ -3,7 +3,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { parseScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
-import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
+import { PRODUCTION_SCAN, PRODUCTION_SCAN_CORRECT } from '@nexus/factory-domain/production/scans/permissions'
 import type { ScanReason } from '@nexus/factory-domain/production/scans/reasons'
 import {
   chargedOperationRefusal,
@@ -239,6 +239,8 @@ export function requestView(request: CorrectionRequest) {
     reason: request.reason,
     stationId: request.stationId,
     deviceId: request.deviceId,
+    // owr-s5-ov-c3b (C37): an office ask has no device.
+    askedOn: (request.deviceId === null ? 'OFFICE' : 'FLOOR') as 'FLOOR' | 'OFFICE',
     clientRequestId: request.clientRequestId,
     deviceTime: request.deviceTime,
     serverTime: request.serverTime,
@@ -750,6 +752,126 @@ async function askedBefore(caller: CommandCaller, session: Session, input: AskIn
   return { status: 'duplicate', request: requestView(request) }
 }
 
+/**
+ * owr-s5-ov-c3b (BLOCKS.md C37): who asks a correction — the floor (the signed-in worker, or the station, on its device) or the office
+ * (production.scan.correct over the work order) for the person who took the report: no device, no worker, no station on the request, the
+ * office user as its creator (the request's guard checks the same; four eyes: the asker never decides it).
+ */
+interface Asker {
+  readonly tenantId: string
+  readonly actorId: string
+  /** null: the office. */
+  readonly deviceId: string | null
+}
+
+/** One ask's facts, read before its command. */
+interface AskWork {
+  readonly asker: Asker
+  readonly target: ScanRow
+  readonly normal: { readonly lines: DefectLine[]; readonly scrap: number; readonly rework: number }
+  readonly input: { readonly good: number; readonly reason: string }
+  readonly commandInput: Record<string, unknown>
+  readonly idempotencyKey: string | undefined
+  readonly clientRequestId: string
+  readonly stationId: string | null
+  readonly deviceTime: Date | null
+  /** owr-s5-ov-c3 (C37): the asker may ask for another person's report (NOT_YOURS passed with `override`, after every other check). */
+  readonly forOther: boolean
+  readonly override: OverrideInput | undefined
+}
+
+/** The ask's command (the floor's and the office's): the rules read again under the bundle's scan lock, then the request. */
+async function askInCommand(caller: CommandCaller, work: AskWork): Promise<{ result: RequestView; replayed: boolean }> {
+  const { asker, target, normal } = work
+  const office = asker.deviceId === null
+  const counts = { good: work.input.good, scrap: normal.scrap, rework: normal.rework }
+  return command(caller, { name: 'production.askScanCorrection', idempotencyKey: work.idempotencyKey, input: work.commandInput, ...(work.deviceTime ? { deviceTime: work.deviceTime } : {}) }, async (tools) => {
+    const { tx } = tools
+    await scanWorkOrderLock(tx, asker.tenantId, target.workOrderId)
+    await lockBundleScans(tx, asker.tenantId, target.siteId, target.bundleId)
+    const current = (await readHeader(tx, target.workOrderId))!
+    const operations = await readOperations(tx, current.id)
+    const scans = await readBundleScans(tx, target.bundleId)
+    const bundle = (await readBundle(tx, target.bundleId))!
+    const scanSubject = await scanSubjectFor(tx, current.siteId)
+    if (!office) {
+      // The ask names its asker by the site's floor rules, as a scan does (the trigger checks the same).
+      const acknowledged = scanSubject === 'WORKER' ? await hasAcknowledgedNotice(tx, current.siteId, asker.actorId) : false
+      const notNamed = subjectRefusal({ scanSubject, workerId: asker.actorId, acknowledged, stationId: work.stationId })
+      if (notNamed) refuse(notNamed)
+    }
+    // Under the bundle's scan lock: the target's own lines, and a pending ask of it (two asks of one scan take turns).
+    const facts = {
+      targetLines: (await readDefects(tx, [target.id])).get(target.id) ?? [],
+      pending: (await readCorrectionRequests(tx, { scanIds: [target.id], status: 'PENDING' })).length > 0,
+    }
+    // W2b B-W2b-10 hook (bundles/flow.ts): a split parent's correction is capped at its live garments.
+    const flow = await bundleFlowOf(tx, bundle, operations, standingScans(scans))
+    // owr-s5-ov-c3b (C37): the office is nobody's report: every office ask is for the person (or station) who took it.
+    const viewer = office ? { scanSubject, workerId: null, stationId: null } : { scanSubject, workerId: asker.actorId, stationId: work.stationId }
+    const standingTarget = scans.find((scan) => scan.id === target.id) ?? null
+    const refusal = correctionAskRefusal({
+      workOrder: current,
+      bundle: { code: bundle.code, quantity: flow.quantity },
+      standing: flow.standing,
+      target: standingTarget,
+      operations,
+      scans,
+      counts,
+      lines: normal.lines,
+      targetLines: facts.targetLines,
+      viewer,
+      pending: facts.pending,
+      forOther: work.forOther,
+      // owr-s5-ov-c3 (BLOCKS.md C38, a BUG): the ask is a request, not a count — W1's strict caps no longer refuse it; the
+      // approval judges it by the site's checks over the basket's route (./correction-guards.ts).
+      guarded: true,
+    })
+    if (refusal) refuse(refusal)
+    // owr-s5-ov-c3 (C37): another person's report — the warning, passed with a reason, after every other check.
+    const onBehalf = office || (standingTarget !== null && !isOwn(standingTarget, viewer))
+    if (onBehalf) await passChecks(tools, [notYoursCheck(viewer)], work.override)
+    const request: CorrectionRequest = {
+      id: newId(),
+      companyId: current.companyId,
+      siteId: current.siteId,
+      workOrderId: current.id,
+      bundleId: target.bundleId,
+      workOrderOperationId: target.workOrderOperationId,
+      scanId: target.id,
+      goodQuantity: counts.good,
+      scrapQuantity: counts.scrap,
+      reworkQuantity: counts.rework,
+      defects: normal.lines,
+      reason: work.input.reason.trim(),
+      status: 'PENDING',
+      askedById: !office && scanSubject === 'WORKER' ? asker.actorId : null,
+      stationId: work.stationId,
+      deviceId: asker.deviceId,
+      clientRequestId: work.clientRequestId,
+      deviceTime: at(work.deviceTime),
+      serverTime: toUtcIso(tools.now),
+      decidedById: null,
+      decidedAt: null,
+      decisionNote: null,
+      correctionScanId: null,
+      version: 1,
+    }
+    // owr-s5-ov-c3b (C37): the office ask's creator is the office user (four eyes: the asker never decides it).
+    await insertCorrectionRequest(tools, request, office ? asker.actorId : request.askedById)
+    if (asker.deviceId !== null) await resolveRefusals(tx, tools.now, { deviceId: asker.deviceId, clientScanId: work.clientRequestId, requestId: request.id })
+    tools.audit({ action: 'production.askScanCorrection', recordType: 'WorkOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { requestId: request.id, scanId: target.id, bundleId: target.bundleId, ...(onBehalf ? { onBehalf: true } : {}), ...(office ? { askedOn: 'OFFICE' } : {}) }, reason: request.reason })
+    tools.emit({
+      type: 'production.scan_correction_requested',
+      subject: current.id,
+      companyId: current.companyId,
+      siteId: current.siteId,
+      payload: { workOrderId: current.id, number: current.number, requestId: request.id, scanId: target.id, bundleId: target.bundleId, operationId: target.workOrderOperationId },
+    })
+    return requestView(request)
+  })
+}
+
 async function ask(caller: CommandCaller, session: Session, input: AskInput): Promise<Outcome> {
   const { context } = session
   const before = await askedBefore(caller, session, input)
@@ -764,7 +886,6 @@ async function ask(caller: CommandCaller, session: Session, input: AskInput): Pr
   if (!normal.ok) return refused(normal.refusal)
   const deviceTime = deviceTimeOf(input.occurredAt)
   const stationId = await stationOf(caller, session)
-  const counts = { good: input.good, scrap: normal.scrap, rework: normal.rework }
   // owr-s5-ov-c3 (BLOCKS.md C37): a team leader (production.scan.behalf at the work order's site: the right to work for someone who
   // could not) asks a correction of ANOTHER person's report, online, with a reason (the override kit, NOT_YOURS). Four eyes stay: the
   // asker and the one who took the scan decide nothing of it (corrections.ts, the request's trigger). Offline: as before.
@@ -772,96 +893,68 @@ async function ask(caller: CommandCaller, session: Session, input: AskInput): Pr
   const { override: _override, ...asked } = input
   return judged(
     async () => {
-      const { result, replayed } = await command(
-        caller,
-        { name: 'production.askScanCorrection', idempotencyKey: keyOf(context, input.clientScanId), input: { ...asked, scanId: target.id, lines: normal.lines }, ...(deviceTime ? { deviceTime } : {}) },
-        async (tools) => {
-          const { tx } = tools
-          await scanWorkOrderLock(tx, context.tenantId, target.workOrderId)
-          await lockBundleScans(tx, context.tenantId, target.siteId, target.bundleId)
-          const current = (await readHeader(tx, target.workOrderId))!
-          const operations = await readOperations(tx, current.id)
-          const scans = await readBundleScans(tx, target.bundleId)
-          const bundle = (await readBundle(tx, target.bundleId))!
-          const scanSubject = await scanSubjectFor(tx, current.siteId)
-          // The ask names its asker by the site's floor rules, as a scan does (the trigger checks the same).
-          const acknowledged = scanSubject === 'WORKER' ? await hasAcknowledgedNotice(tx, current.siteId, context.actorId) : false
-          const notNamed = subjectRefusal({ scanSubject, workerId: context.actorId, acknowledged, stationId })
-          if (notNamed) refuse(notNamed)
-          // Under the bundle's scan lock: the target's own lines, and a pending ask of it (two asks of one scan take turns).
-          const facts = {
-            targetLines: (await readDefects(tx, [target.id])).get(target.id) ?? [],
-            pending: (await readCorrectionRequests(tx, { scanIds: [target.id], status: 'PENDING' })).length > 0,
-          }
-          // W2b B-W2b-10 hook (bundles/flow.ts): a split parent's correction is capped at its live garments.
-          const flow = await bundleFlowOf(tx, bundle, operations, standingScans(scans))
-          const viewer = { scanSubject, workerId: context.actorId, stationId }
-          const standingTarget = scans.find((scan) => scan.id === target.id) ?? null
-          const refusal = correctionAskRefusal({
-            workOrder: current,
-            bundle: { code: bundle.code, quantity: flow.quantity },
-            standing: flow.standing,
-            target: scans.find((scan) => scan.id === target.id) ?? null,
-            operations,
-            scans,
-            counts,
-            lines: normal.lines,
-            targetLines: facts.targetLines,
-            viewer,
-            pending: facts.pending,
-            forOther,
-            // owr-s5-ov-c3 (BLOCKS.md C38, a BUG): the ask is a request, not a count — W1's strict caps no longer refuse it; the
-            // approval judges it by the site's checks over the basket's route (./correction-guards.ts).
-            guarded: true,
-          })
-          if (refusal) refuse(refusal)
-          // owr-s5-ov-c3 (C37): another person's report — the warning, passed with a reason, after every other check.
-          const onBehalf = standingTarget !== null && !isOwn(standingTarget, viewer)
-          if (onBehalf) await passChecks(tools, [notYoursCheck(viewer)], input.override)
-          const request: CorrectionRequest = {
-            id: newId(),
-            companyId: current.companyId,
-            siteId: current.siteId,
-            workOrderId: current.id,
-            bundleId: target.bundleId,
-            workOrderOperationId: target.workOrderOperationId,
-            scanId: target.id,
-            goodQuantity: counts.good,
-            scrapQuantity: counts.scrap,
-            reworkQuantity: counts.rework,
-            defects: normal.lines,
-            reason: input.reason.trim(),
-            status: 'PENDING',
-            askedById: scanSubject === 'WORKER' ? context.actorId : null,
-            stationId,
-            deviceId: context.deviceId,
-            clientRequestId: input.clientScanId,
-            deviceTime: at(deviceTime),
-            serverTime: toUtcIso(tools.now),
-            decidedById: null,
-            decidedAt: null,
-            decisionNote: null,
-            correctionScanId: null,
-            version: 1,
-          }
-          await insertCorrectionRequest(tools, request)
-          await resolveRefusals(tx, tools.now, { deviceId: context.deviceId, clientScanId: input.clientScanId, requestId: request.id })
-          tools.audit({ action: 'production.askScanCorrection', recordType: 'WorkOrder', recordId: current.id, companyId: current.companyId, siteId: current.siteId, after: { requestId: request.id, scanId: target.id, bundleId: target.bundleId, ...(onBehalf ? { onBehalf: true } : {}) }, reason: request.reason })
-          tools.emit({
-            type: 'production.scan_correction_requested',
-            subject: current.id,
-            companyId: current.companyId,
-            siteId: current.siteId,
-            payload: { workOrderId: current.id, number: current.number, requestId: request.id, scanId: target.id, bundleId: target.bundleId, operationId: target.workOrderOperationId },
-          })
-          return requestView(request)
-        },
-      )
+      const { result, replayed } = await askInCommand(caller, {
+        asker: { tenantId: context.tenantId, actorId: context.actorId, deviceId: context.deviceId },
+        target,
+        normal,
+        input,
+        commandInput: { ...asked, scanId: target.id, lines: normal.lines },
+        idempotencyKey: keyOf(context, input.clientScanId),
+        clientRequestId: input.clientScanId,
+        stationId,
+        deviceTime,
+        forOther,
+        override: input.override,
+      })
       return { status: replayed ? 'duplicate' : 'accepted', request: result } as Outcome
     },
     () => askedBefore(caller, session, input),
     input.clientScanId,
   )
+}
+
+/** The office's ask (POST /production/scans/corrections): the report's counts and lines asked, and why. */
+export interface OfficeAskInput {
+  readonly scanId: string
+  readonly good: number
+  readonly scrap?: readonly DefectInput[] | undefined
+  readonly rework?: readonly DefectInput[] | undefined
+  readonly reason: string
+}
+
+/**
+ * owr-s5-ov-c3b (BLOCKS.md C37, the office half): the office (production.scan.correct over the work order: its company, site and
+ * customer — the brand wall; else 404) asks a correction of a report for the person who took it. Every office ask is on someone's
+ * behalf, so the route passes NOT_YOURS with the ask's OWN reason (one reason box; main's answer 3): the override kit all the same —
+ * every audit row carries `overridden`, the request's guard reads factory_override_allows('NOT_YOURS'). The rules are the floor's ask's
+ * (an undo is not corrected, the work order open, the report still standing, one ask waiting at a time, the counts); FOUR EYES stay
+ * hard: the asker (the request's creator) and the one who took the scan decide nothing of it (corrections.ts, the request's guard).
+ */
+export async function askCorrectionFromOffice(caller: CommandCaller, input: OfficeAskInput, idempotencyKey?: string): Promise<{ request: RequestView; replayed: boolean }> {
+  const context = officeOf(caller)
+  const { target, workOrder } = await caller.withClient(async (client) => {
+    const scan = await readScan(client, input.scanId)
+    return { target: scan, workOrder: scan ? await readHeader(client, scan.workOrderId) : null }
+  })
+  if (!target || !workOrder || !mayScan(context, PRODUCTION_SCAN_CORRECT, workOrder)) throw new NotFoundError('Scan not found.')
+  const normal = normaliseDefects(linesOf(input), await caller.withClient((client) => readReasons(client)))
+  if (!normal.ok) throw new ScanRefusedError(normal.refusal)
+  const reason = input.reason.trim()
+  const { result, replayed } = await askInCommand(caller, {
+    asker: { tenantId: context.tenantId, actorId: context.actorId, deviceId: null },
+    target,
+    normal,
+    input,
+    commandInput: { scanId: target.id, good: input.good, lines: normal.lines, reason, askedOn: 'OFFICE' },
+    idempotencyKey,
+    // The device's id for the ask is the office's own (no device: the unique key never meets it; the command's receipt answers a resend).
+    clientRequestId: `office.${newId()}`,
+    stationId: null,
+    deviceTime: null,
+    forOther: true,
+    override: { reason, codes: ['NOT_YOURS'] },
+  })
+  return { request: result, replayed }
 }
 
 // ---- the routes' entry points ------------------------------------------------------------------------------------------------------

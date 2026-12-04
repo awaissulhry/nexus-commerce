@@ -303,13 +303,14 @@ export function stationLoadWords(t: Translate): Partial<LoadBarWords> {
 
 // ---- what a drop may do --------------------------------------------------------------------------------------------------
 
-/** The app's own check of a card at a place (the API checks again): a draft, a station that does not do the work. */
-export function dropHeldOf(board: DispatchBoard, card: DispatchCard | undefined, to: PlanningPlace): Phrase | null {
+/**
+ * The app's own check of a card at a place (the API checks again): a draft. owr-s5-ov-c4-web (BLOCKS.md C49, main's yes of 2026-12-04):
+ * a station of another work centre is no longer held here — the drop is sent, and the API's 409 `override/WRONG_WORK_CENTRE` opens
+ * "Do it anyway…" ("covering another line", a reason); an inactive station stays the API's refusal.
+ */
+export function dropHeldOf(_board: DispatchBoard, card: DispatchCard | undefined, _to: PlanningPlace): Phrase | null {
   if (!card) return null
   if (!card.movable) return phrase('held.draft')
-  if (to.laneId === null) return null
-  const station = stationOf(board, to.laneId)
-  if (station && station.workCentreId !== card.operation.workCentreId) return phrase('held.workCentre', { station: station.code })
   return null
 }
 
@@ -396,7 +397,9 @@ export function pickerLabel(person: PickedOperator, t: Translate, forOperation =
 
 export function assignHeld(person: PickedOperator | null, reason: string, needsReason: boolean): Phrase | null {
   if (!person) return phrase('held.pickPerson')
-  if (person.decision === 'HOLD') return checkPhrase(person)
+  // owr-s5-ov-c4-web (BLOCKS.md C45): only an authorisation holds Assign; a hold of a skill alone is sent, and the API's 409
+  // `override/NOT_QUALIFIED` opens "Do it anyway…" (a reason, kept on the row).
+  if (person.decision === 'HOLD') return person.overridable ? null : checkPhrase(person)
   if ((person.decision === 'WARN' || needsReason) && reason.trim().length < REASON_MIN) return phrase('held.reason')
   return null
 }
@@ -407,7 +410,9 @@ const REFUSALS: ReadonlySet<string> = new Set([...Object.keys(DISPATCH_REFUSALS)
 
 export function refusalCode(error: unknown): string | null {
   if (!isApiError(error)) return null
-  return error.issues.map(issuePath).find((path) => path.startsWith('refusal/'))?.split('/')[1] ?? null
+  // owr-s5-ov-c4 (BLOCKS.md C45, C49): a skill hold and a station of another work centre come as the override kit's `override/<CODE>`;
+  // read like `refusal/<CODE>`, so the board keeps today's words until its "Do it anyway" window (a later PR).
+  return error.issues.map(issuePath).find((path) => path.startsWith('refusal/') || path.startsWith('override/'))?.split('/')[1] ?? null
 }
 
 /** The site's rule lets this go on with a reason: the page asks and sends it again. */

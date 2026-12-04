@@ -1,7 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { scopeWhere } from '@nexus/factory-domain/core/permissions'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_CUTTING_VIEW } from '@nexus/factory-domain/production/cutting/permissions'
 import { PRODUCTION_TROLLEYS } from '@nexus/factory-domain/production/cutissue/permissions'
@@ -14,6 +15,7 @@ import {
   lineWarnings,
   nextTrolleyStep,
   OPEN_CUT_ISSUE_STATUSES,
+  otherLineCheck,
   receiveRefusal,
   sendRefusal,
   sendWords,
@@ -27,6 +29,7 @@ import {
 } from '@nexus/factory-domain/production/cutissue/trolley'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { assertFloorReady } from '../bundles/bundles'
 import { issueParties, issueWall, may, officeOf, ofWorkOrder, refuse, seen, workerOf } from './access'
 import { emitIssue } from './emit'
@@ -46,7 +49,8 @@ import { deviceStation, findBundle, readBundles, readCells, readLines, readOrder
  *   POST /production/trolleys/load           a bundle scanned onto the trolley (a new LOADING issue when none is open)
  *   POST /production/trolleys/unload         a bundle taken off while loading
  *   POST /production/trolleys/send           LOADING → SENT (the line may change until then)
- *   POST /production/trolleys/receive        at the line: SENT → RECEIVED, each bundle received but those named missing
+ *   POST /production/trolleys/receive        at the line: SENT → RECEIVED, each bundle received but those named missing; a team
+ *                                            leader at another line receives it there with a reason (C63 "Receive here": re-routed)
  *   POST /production/trolleys/:issueId/cancel  LOADING → CANCELLED with the reason
  *
  * Each write is ONE command (a tablet's with its Idempotency-Key) under the trolley label's lock (one open issue per label at the
@@ -405,8 +409,14 @@ export async function sendTrolley(caller: CommandCaller, body: { readonly trolle
   return { ...result, replayed }
 }
 
-/** POST /production/trolleys/receive: the line scans the trolley's label; each bundle is received but those named missing. */
-export async function receiveTrolley(caller: CommandCaller, body: { readonly trolley: string; readonly missing?: readonly string[] | undefined; readonly siteId?: string | undefined }, idempotencyKey?: string) {
+/**
+ * POST /production/trolleys/receive: the line scans the trolley's label; each bundle is received but those named missing.
+ * owr-s5-ov-c3b (BLOCKS.md C63, main's pick (ii)): "Receive here" — a team leader (floor.lead at the site) at a station of another
+ * line receives the trolley there with a reason (the override kit, OTHER_LINE: `override`), and the trolley is RE-ROUTED: its line
+ * becomes this one in the same command (the CutIssue guard lets the line change at the receipt only with that code). A worker is
+ * refused OTHER_LINE as before.
+ */
+export async function receiveTrolley(caller: CommandCaller, body: { readonly trolley: string; readonly missing?: readonly string[] | undefined; readonly siteId?: string | undefined; readonly override?: OverrideInput | undefined }, idempotencyKey?: string) {
   const context = workerOf(caller)
   const code = codeOf(body.trolley, 'body/trolley')
   const { siteId } = await knownOpen(caller, context, code, body.siteId)
@@ -415,14 +425,22 @@ export async function receiveTrolley(caller: CommandCaller, body: { readonly tro
     const station = await deviceStation(db, context.deviceId)
     return station?.lineId ? ((await readLines(db, [station.lineId])).get(station.lineId) ?? null) : null
   }) : null
-  const { result, replayed } = await command(caller, { name: 'production.receiveTrolley', idempotencyKey, input: { ...body, trolley: code } }, async (tools) => {
+  const lead = context.audience === 'floor' && can(actorOf(context), 'floor.lead', { siteId })
+  const { override, ...asked } = body
+  const { result, replayed } = await command(caller, { name: 'production.receiveTrolley', idempotencyKey, input: { ...asked, trolley: code } }, async (tools) => {
     const { tx, now } = tools
     await lockTrolley(tx, context.tenantId, siteId, code)
     const issue = await openIssueOf(tx, siteId, code)
     const lines = issue ? await readIssueLines(tx, [issue.id]) : []
     const trolleyLine = issue ? ((await readLines(tx, [issue.lineId])).get(issue.lineId) ?? null) : null
-    const refusal = receiveRefusal(openFacts(issue, lines.length), code, trolleyLine ? { id: trolleyLine.id, code: trolleyLine.code } : null, here ? { id: here.id, code: here.code } : null)
+    const sentTo = trolleyLine ? { id: trolleyLine.id, code: trolleyLine.code } : null
+    const atLine = here ? { id: here.id, code: here.code } : null
+    const refusal = receiveRefusal(openFacts(issue, lines.length), code, sentTo, atLine, { lead })
     if (refusal) refuse(refusal)
+    // owr-s5-ov-c3b (C63): another line's trolley — the team leader's warning, passed with a reason after every other check; re-routed.
+    const otherLine = lead ? otherLineCheck(code, sentTo, atLine) : null
+    if (otherLine) await passChecks(tools, [otherLine], override)
+    const rerouted = otherLine && atLine ? { from: sentTo!, to: atLine } : null
     const bundles = await readBundles(tx, lines.map((entry) => entry.bundleId))
     const named = [...new Set((body.missing ?? []).map((value) => value.trim().toUpperCase()).filter((value) => value !== ''))]
     const byCode = new Map([...bundles.values()].flatMap((bundle) => [bundle.code, ...bundle.replacedCodes].map((value) => [value, bundle] as const)))
@@ -433,7 +451,7 @@ export async function receiveTrolley(caller: CommandCaller, body: { readonly tro
       await tx.cutIssueLine.update({ where: { id: entry.id }, data: { receivedAt: now, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
     }
     const note = differencesText(missing.map((entry) => bundles.get(entry.bundleId)!.code), unknown)
-    await bump(tx, issue!.id, now, { status: 'RECEIVED', receivedAt: now, note })
+    await bump(tx, issue!.id, now, { status: 'RECEIVED', receivedAt: now, note, ...(rerouted ? { lineId: rerouted.to.id } : {}) })
     const after = (await readIssue(tx, issue!.id))!
     const on = await workOrdersOn(tx, issue!.id)
     tools.audit({
@@ -442,8 +460,8 @@ export async function receiveTrolley(caller: CommandCaller, body: { readonly tro
       recordId: issue!.id,
       companyId: issue!.companyId,
       siteId,
-      before: { status: issue!.status },
-      after: { status: 'RECEIVED', lineId: issue!.lineId, received: lines.length - missing.length, missing: missing.map((entry) => bundles.get(entry.bundleId)!.code), notOnIt: unknown },
+      before: { status: issue!.status, ...(rerouted ? { lineId: issue!.lineId } : {}) },
+      after: { status: 'RECEIVED', lineId: after.lineId, received: lines.length - missing.length, missing: missing.map((entry) => bundles.get(entry.bundleId)!.code), notOnIt: unknown, ...(rerouted ? { rerouted } : {}) },
     })
     emitIssue(tools, after, 'RECEIVED', { workOrderIds: on.ids, bundles: on.bundles, missing: missing.length })
     return { trolley: await viewOf(tx, after), differences: note }

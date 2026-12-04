@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, quantity } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import {
   CALL_KINDS,
   CALL_LIMITS,
@@ -137,7 +137,11 @@ const sendBody = input({
   typeId: id(),
   /** The tablet's own id for the call (A1 §3.8): a resent call is made once. */
   clientEventId: z.string().regex(/^[A-Za-z0-9._:-]{1,80}$/, 'A client event id is 1 to 80 letters, digits, dots, colons, underscores or hyphens.'),
-  /** Another station of the site: the team leader calling for it (floor.lead). Default: the tablet's station. */
+  /**
+   * Another station of the site: the team leader calls for it (floor.lead). Default: the tablet's station. owr-ov-c5 (BLOCKS.md C52):
+   * anyone else too, with a reason — the kit's 409 `override/OTHER_STATION` asks it (`override`); the call's audit row says where it
+   * was sent from.
+   */
   stationId: id().optional(),
   /** What it is about: a work order (and a bundle of it). A material call names what is missing in `note` (MES-137). */
   workOrderId: id().optional(),
@@ -153,6 +157,8 @@ const sendBody = input({
   askTo: z.enum(ASK_TO_KINDS).optional(),
   /** When it was tapped on the tablet (a queued call sent later); kept when believable. */
   occurredAt: instant().optional(),
+  /** owr-ov-c5 (C52): the reason for a call for another station (codes ['OTHER_STATION']); a team leader needs none. */
+  override: overrideField().optional(),
 })
 export type SendBody = z.infer<typeof sendBody>
 

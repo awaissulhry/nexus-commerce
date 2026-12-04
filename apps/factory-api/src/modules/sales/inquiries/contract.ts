@@ -24,6 +24,7 @@ import {
   sourceView,
   updateInquiryBody,
   versionBody,
+  reopenBody, // owr-s2-ov1b
   askInfoBody,
   // B-TH-025 / B-TH-026
   orderAnswer,
@@ -55,6 +56,7 @@ export const bulkAssignContract = defineContract({ body: bulkAssignBody, respons
 // B-TH-013: the question travels with the move to NEED_INFO.
 export const askInfoContract = defineContract({ params: inquiryParams, body: askInfoBody, response: answer })
 export const resumeContract = defineContract({ params: inquiryParams, body: versionBody, response: answer })
+export const reopenContract = defineContract({ params: inquiryParams, body: reopenBody, response: answer }) // owr-s2-ov1b (BLOCKS A1)
 export const declineInquiryContract = defineContract({ params: inquiryParams, body: declineBody, response: answer })
 export const bulkDeclineContract = defineContract({ body: bulkDeclineBody, response: { 200: bulkAnswer } })
 export const loseInquiryContract = defineContract({ params: inquiryParams, body: loseBody, response: answer })

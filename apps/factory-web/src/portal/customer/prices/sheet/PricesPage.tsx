@@ -18,6 +18,8 @@ import { AGREED_PATH, mayTakeOf, portalActsOf, portalOrderHref } from './model'
 import { usePricesRowActs } from './use-row-acts'
 import { DRAFT_NS } from '../../../../lib/order-draft/words'
 import { SHEET_NS } from '../../orders/sheet/view/SheetParts'
+import { FileViewer } from '../../../../lib/record-thread/popups/view/FileViewer' // owr-s4-f2b
+import { useMockupBig } from '../../../../lib/order-lines/mockup-big'
 
 /**
  * owr-s4-4 step 4.2 — the customer's Orders › Prices (`/p/<party>/prices?tab=`; design § 5c; prototype sheet.js `pricesPage('portal')`,
@@ -105,6 +107,9 @@ function Open() {
   const acts = useMemo(() => portalActsOf(frame.me.permissions, frame.me.preview), [frame.me.permissions, frame.me.preview])
   // owr-s4-f7 (PORTAL H11): Send…, Withdraw and Ask to cancel act here, as S2's Orders sheet.
   const rowActs = usePricesRowActs(useCallback(() => load(false), [load]))
+  // owr-s4-f2b (PRODUCTS row 16; prototype sheet.js:128 "Open the mockup"): a line's picture opens its mockup in the ONE file viewer
+  // (S2's opener, lib/order-lines/mockup-big: the line's own `mockup.fileId`, through the files' own routes and walls).
+  const mockupBig = useMockupBig(api)
 
   return (
     <div className="fw-prs-page">
@@ -128,7 +133,11 @@ function Open() {
         hrefOf={hrefOf}
         onAct={onAct}
         onRowAct={rowActs.onRowAct}
+        onOpenMockup={mockupBig.open}
       />
+      {mockupBig.model ? (
+        <FileViewer files={mockupBig.model.files} index={0} onIndex={() => undefined} onClose={mockupBig.onClose} returnFocusTo={mockupBig.model.returnTo} onDownload={mockupBig.onDownload} onRetry={mockupBig.onRetry} />
+      ) : null}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { SETTLEMENT_GAPS, type Order, type Settlement } from '../../api'
 import { askedOutsideTerms, depositStateOf, isShippedInFull, stillToPay, type OrderAbilities } from '../../model' // F-OM-fx5w (N1): + askedOutsideTerms, stillToPay
 import { isExtraDeposit, liveDepositsOf, openGoodsOf } from './head' // F-OM-fx5w (N9): + openGoodsOf (one open invoice with the head)
+import type { PlanRow } from './plan' // owr-b-77 (F17 W14): the plan's rows say what is paid, in words
 import { word, type MoneyWord } from './word'
 
 /**
@@ -234,4 +235,49 @@ export function depositWordsOf(order: Order, price: boolean): MoneyWord {
   }
   if ((request.paidAmount ?? 0) > 0) return price && request.amount !== undefined && request.paidAmount !== undefined ? word('moneyTab.totals.fact.partPaid', { money: { paid: request.paidAmount, amount: request.amount } }) : word('moneyTab.totals.fact.partPaidWords')
   return price && request.amount !== undefined ? word('moneyTab.totals.fact.depositDue', { money: { amount: request.amount }, days: { date: request.dueDate } }) : word('moneyTab.totals.fact.depositDueWords', { days: { date: request.dueDate } })
+}
+
+// ---- owr-b-77 (F17 W14; P rec.js:661): Totals in words, for a reader without the price grain ----
+
+/**
+ * owr-b-77 (F17 W14; P rec.js:661 `kv([['Price', …], ['Invoice', …], ['Paid', …], ['Still to pay', …]])`) — the design face's Totals for a
+ * reader WITHOUT the price grain: four rows in words, each from what that reader is sent (no amount anywhere):
+ *   Price         always "Set": every line of an order carries its unit price (SalesOrderLine.unitPrice is required), so P's "Set, but
+ *                 not final" (a line with no price yet) never happens on an order — and this reader never sees a line's price.
+ *   Invoice       "Issued" once the order's chain holds a goods invoice (not a deposit invoice, not a credit note, not a draft, not one SDI
+ *                 refused) — the chain comes to every orders.view reader; else "Not yet".
+ *   Paid          P's rule: nothing yet · a part (a step is still open) · all — money is on the order when a row of the plan is paid (its
+ *                 pill), a request is part paid (the plan read's `short`, which comes without its amount) or a goods invoice says
+ *                 PART_PAID / PAID / REFUND_DUE (the settlement's word-codes, invoices.view).
+ *   Still to pay  P's rule: nothing (no step left open) · a part (money is on it) · all of it. A plan with no step: open while the order
+ *                 read's own gaps say goods are not shipped, not invoiced or not paid.
+ * null: not known to this reader — the plan read is not here yet, or an issued invoice whose payment it cannot see — that row is left out.
+ */
+export type WordsShare = 'nothing' | 'part' | 'all'
+export interface WordsTotals {
+  readonly invoice: 'issued' | 'notYet'
+  readonly paid: WordsShare | null
+  readonly still: WordsShare | null
+}
+
+const isIssuedGoods = (invoice: { readonly docType: string; readonly status: string }): boolean => invoice.docType !== 'TD02' && invoice.docType !== 'TD04' && invoice.status !== 'DRAFT' && invoice.status !== 'REJECTED'
+const MONEY_ON_INVOICE: readonly string[] = ['PART_PAID', 'PAID', 'REFUND_DUE']
+const OPEN_GAPS: readonly string[] = ['NOT_SHIPPED', 'NOT_INVOICED', 'NO_INVOICE', 'BALANCE_DUE']
+
+export function wordsTotalsOf(input: { readonly order: Order; readonly settlement: Settlement | null; readonly rows: readonly Pick<PlanRow, 'done' | 'pill' | 'short'>[] | null }): WordsTotals {
+  const { order, settlement, rows } = input
+  const issued = order.chain.invoices.some(isIssuedGoods)
+  const invoice = issued ? ('issued' as const) : ('notYet' as const)
+  if (rows === null) return { invoice, paid: null, still: null }
+  // The goods invoices' payment word-codes (invoices.view): none issued — nothing is on them; not seen (or an older answer) — not known.
+  const goods = settlement ? settlement.invoices.filter(isIssuedGoods) : null
+  const onInvoices = !issued ? false : goods === null ? null : goods.some((entry) => MONEY_ON_INVOICE.includes(entry.paymentState ?? '')) ? true : goods.some((entry) => entry.paymentState === undefined) ? null : false
+  const onRows = rows.some((row) => row.pill.word.key === 'moneyTab.plan.pill.PAID' || row.short !== null)
+  const paid = onRows || onInvoices
+  const open = rows.length > 0 ? rows.some((row) => !row.done) : order.status !== 'CANCELLED' && !order.settlement.settled && order.settlement.missing.some((gap) => OPEN_GAPS.includes(gap.code))
+  return {
+    invoice,
+    paid: paid === null ? null : !paid ? 'nothing' : open ? 'part' : 'all',
+    still: !open ? 'nothing' : paid === null ? null : paid ? 'part' : 'all',
+  }
 }

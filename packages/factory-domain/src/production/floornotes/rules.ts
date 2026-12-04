@@ -1,3 +1,5 @@
+import type { CheckResult } from '../../core/overrides'
+
 /**
  * A comment or a photo from the floor (B-W2b-47; MES-101, COL-017; design floor.operation "Photo or comment": "Photo or a
  * 15-second clip, mark the spot, a comment from short tiles; posted to the work order's thread. 'Keep faces out of the
@@ -76,3 +78,10 @@ export function noteProblem(input: { readonly tileCode: FloorNoteTileCode; reado
   if (input.tileCode === 'PHOTO' && input.files === 0) return 'A photo note needs the photo.'
   return tile.needsDetail && !input.note && input.files === 0 ? 'With "Other" say what differs in a few words, or add a photo.' : null
 }
+
+/**
+ * owr-ov-c5 (BLOCKS.md C64; the Owner's override rule of 12-03/04): the work order's thread is closed in the office. A person who works on
+ * the floor (floor.work: the act's own) posts anyway with a reason: the note reopens the thread and the office is told (apps/factory-api
+ * floornotes/notes.ts; event production.floor_thread_reopened). Without floor.work it stays a stop (`check/THREAD_CLOSED`).
+ */
+export const threadClosedCheck = (mayPass: boolean): CheckResult => ({ code: 'THREAD_CLOSED', words: "This work order's thread is closed in the office. Post anyway: the note opens it again and the office is told.", overridable: mayPass })

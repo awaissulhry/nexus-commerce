@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CHECKLIST_OUTCOMES, STEP_CODE } from '@nexus/factory-domain/production/checklists/rules'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 
@@ -7,6 +7,7 @@ import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
  * Steps in an operation (B-W2b-47; MES-102). No field carries money. On a tablet a tick's `by` is the viewer's own name, or
  * every name on a team leader's tablet where the site names workers; else null ("another person"). A refusal by a rule is a
  * 409 whose issues are `refusal/<CODE>` (CHECKLIST_STEP_UNKNOWN, CHECKLIST_REPORTED, or the scans' codes), with `fix`.
+ * owr-ov-c5 (C33): a team leader's plain tick on a photo step is the kit's 409 `override/NO_PHOTO` (the reason, then the PIN).
  */
 
 const outcome = z.enum(CHECKLIST_OUTCOMES)
@@ -36,6 +37,11 @@ export const tickBody = input({
   outcome: outcome.optional(),
   /** The tablet's clock when it happened (offline). */
   occurredAt: instant().optional(),
+  /**
+   * owr-ov-c5 (BLOCKS.md C33): "No photo possible" on a step proved by a photo — the team leader's reason (codes ['NO_PHOTO']), then the
+   * PIN (a 403 naming `stepUp` until it is proved). The tick is NOT_APPLICABLE with no photo. Never from the offline queue.
+   */
+  override: overrideField().optional(),
 })
 
 const tickAnswer = output({ tick: output({ id: id(), stepCode: z.string(), outcome, at: instant() }), checklist: output(checklist) })

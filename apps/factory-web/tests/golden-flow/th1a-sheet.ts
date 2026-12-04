@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
 import { BRAND_ALPHA, BRAND_BETA } from '../../src/lib/testing/two-brands'
 import { expectNothingOf, pageWords, brandMarkersIn } from './_harness/brand-scan'
-import { COMPANY, seen, type Desk, type Flow, type Person } from './_harness/flow'
+import { COMPANY, gotoSettled, seen, type Desk, type Flow, type Person } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { answerOf } from './_harness/ui'
 import { words } from './_harness/words'
@@ -37,7 +37,7 @@ async function limitedDesk(flow: Flow, from: Desk, party: string): Promise<Desk>
   const context = await from.context.browser()!.newContext({ baseURL: new URL(from.page.url()).origin, viewport: { width: 1440, height: 900 }, locale: 'en-GB' })
   await context.addCookies([{ name: 'factory_locale', value: 'en', url: new URL(from.page.url()).origin }])
   const page = await context.newPage()
-  const desk: Desk = { person: made, context, page, go: async (path) => void (await page.goto(`/w/${COMPANY}${path}`)) }
+  const desk: Desk = { person: made, context, page, go: async (path) => void (await gotoSettled(page, `/w/${COMPANY}${path}`)) }
   flow.onClose(() => context.close())
   await flow.signIn(desk)
   return desk

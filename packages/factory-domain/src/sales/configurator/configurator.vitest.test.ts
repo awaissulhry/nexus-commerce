@@ -117,7 +117,11 @@ describe('the order (CF1:03)', () => {
   it('options change while the order is open and before any work order makes the line', () => {
     expect(orderOptionsRefusal('CONFIRMED', 0)).toBeNull()
     expect(orderOptionsRefusal('IN_PRODUCTION', 0)).toBeNull()
-    expect(orderOptionsRefusal('PENDING_APPROVAL', 0)?.en).toMatch(/confirmed, in production or ready/)
+    // owr-ov-a39a48 (BLOCKS A39, a bug): an order waiting for a yes changes its options too; a cancelled or shipped one never.
+    expect(orderOptionsRefusal('PENDING_APPROVAL', 0)).toBeNull()
+    expect(orderOptionsRefusal('PENDING_APPROVAL', 1)?.en).toMatch(/Work orders already make this line/)
+    expect(orderOptionsRefusal('CANCELLED', 0)?.en).toMatch(/waits for a yes, is confirmed, in production or ready/)
+    expect(orderOptionsRefusal('PARTLY_SHIPPED', 0)?.it).toMatch(/attende un sì/)
     expect(orderOptionsRefusal('CONFIRMED', 2)?.en).toMatch(/Work orders already make this line/)
     expect(orderOptionsRefusal('CONFIRMED', 2)?.it).toMatch(/ordini di lavoro/)
   })

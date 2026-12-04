@@ -1,20 +1,25 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Package } from 'lucide-react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { Department } from '../../../lib/department/model'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
 import { FLOOR_ROUTE_KIND, recordDeptOf } from '../../me/record'
 import type { TaskProblem } from '../../tasks/shared/task-api'
-import { changeRoute, fetchBasket, fetchTeam, moveBaskets, normalRoute, type BasketPicture, type RouteTarget } from '../api'
+import { FloorDoItAnyway } from '../../tasks/shared/view/FloorDoItAnyway'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
+import type { SentNote } from '../../me/sent-log'
+import { changeRoute, fetchBasket, fetchTeam, moveBaskets, moveBasketsOnline, movedNoteOf, normalRoute, type BasketPicture, type MoveAnswer, type MoveBody, type RouteTarget } from '../api'
 import { orderScopes, teamOrderCountOf } from '../../leader/model'
 import { basketNameOf, deptOf, heldOf, rowPictureOf, viewOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
 import { problemWordsOf, stayWordsOf } from '../refusal'
 import { undoStore } from '../undo/store'
-import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, piecesOfBasket, planMany, planOne, READY_KEY, routeStepsOf, routeViewOf, savedLinesOf, sentBasketsOfGroup, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft } from './model'
+import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, packFirstWarningsOf, piecesOfBasket, planMany, planOne, READY_KEY, routeStepsOf, routeViewOf, savedLinesOf, sentBasketsOfGroup, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft, type StepRow } from './model'
 import { addSent, sentEntryOf } from '../../me/sent-log' // owr-s5-f2: My record keeps a route change (device only)
 import { newIdempotencyKey } from '../../../lib/api/client'
 import type { RouteEditorAction } from '../route/view/RouteEditorView'
@@ -28,6 +33,11 @@ import { StepsWindowView, type StepsHead, type StepsWindowAction } from './view/
  * owb-fl-lm7 (P/fsteps.js fsEditModal `sibs`): the route window of ONE basket offers "Only this basket · All baskets of the order (n)"
  * only when the team has more than one basket of that order — n from the leader's row (`orderBaskets`), else read once from the team
  * read when the route window opens; a failed read offers both with no count (as before).
+ * owr-s5-ov-c4-web (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C42; build/notes/owr-s5-ov-c4-web-design.md, main's yes of
+ * 2026-12-04): "Ready to ship anyway" — one basket's Ready to ship before its last report, for a reader who may pass it (the read's
+ * can.route) and online: sent online only; the API's 409 `override/PACK_FIRST` puts BASE's FloorDoItAnyway in the window's place (never a
+ * sheet over a sheet; Cancel brings the Steps window back, nothing sent); its act sends the SAME body under the SAME client id with
+ * `override`, then closes as a move does (My record, the Undo bar, read again). Change all keeps "stay" for the unpacked ones (left out).
  */
 
 export type StepsTarget =
@@ -46,6 +56,9 @@ type ManyLoaded = ManyBasket & { readonly own: boolean; readonly addable?: reado
 type Loaded = { readonly state: 'loading' } | { readonly state: 'failed' } | { readonly state: 'one'; readonly view: BasketView } | { readonly state: 'many'; readonly baskets: readonly ManyLoaded[] }
 
 type Mode = { readonly kind: 'steps' } | { readonly kind: 'why'; readonly key: string } | { readonly kind: 'route' } | { readonly kind: 'done'; readonly lines: readonly string[] }
+
+/** owr-s5-ov-c4-web (C42): the Ready to ship the window holds — the body and client id as sent, what the Undo bar and My record keep. */
+type PackAnyway = { readonly body: MoveBody; readonly clientEventId: string; readonly note: SentNote; readonly row: StepRow; readonly from: StepRow | null; readonly warnings: readonly OverrideWarning[] }
 
 /**
  * owr-s5-17 (look row W-94 (4); P/fsteps.js fsHead for an order: `orderPics` · the order's subject in bold · "SEED-C1 · 2 baskets") —
@@ -72,6 +85,9 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
   const [addOpen, setAddOpen] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // owr-s5-ov-c4-web (C42): "Ready to ship anyway" — the move it holds, and its own busy.
+  const [anyway, setAnyway] = useState<PackAnyway | null>(null)
+  const [anywayBusy, setAnywayBusy] = useState(false)
   // The team's baskets of this basket's order, read here when the opener did not say (undefined: not read; null: unknown).
   const [counted, setCounted] = useState<number | null | undefined>(undefined)
 
@@ -103,6 +119,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
     setAddOpen(false)
     setSaid(null)
     setCounted(undefined)
+    setAnyway(null)
     void loadNow.current()
   }, [open])
 
@@ -166,7 +183,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       if (!one) return null
       const row = rows.find((candidate) => candidate.key === key)
       if (!row) return null
-      const plan = planOne(one.route.steps, rows, row, { leader, why })
+      const plan = planOne(one.route.steps, rows, row, { leader, why, passPackFirst: one.can.route && online })
       if (plan.kind === 'none') return null
       if (plan.kind === 'refused') return { kind: 'refused', code: plan.why, message: tb(plan.why === 'leaderBack' ? 'steps.leaderBack' : 'steps.packFirst'), fix: null }
       if (plan.kind === 'ask') {
@@ -177,6 +194,20 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       // owb-fl-f1c: online first, kept on the phone with no network (floor-sync production.baskets.move). owr-s5-26 step 2 (look F6 (3);
       // P/core.js:584 move() logs 'Basket' from → to): My record keeps the basket's code and the two departments the window showed.
       const note = { code: one.basket.code, fromDept: recordDeptOf(from?.dept ?? null), toDept: recordDeptOf(row.dept, row.key === READY_KEY) }
+      // owr-s5-ov-c4-web (C42): Ready to ship before the last report goes online only; the 409 opens "Ready to ship anyway" (same body, same id).
+      if (plan.packFirst) {
+        const body: MoveBody = { bundleIds: [one.basket.id], toOperationId: null, kind: 'FORWARD' }
+        const clientEventId = newIdempotencyKey()
+        const answer = await moveBasketsOnline(api, body, clientEventId)
+        if (!answer.ok) {
+          const warnings = packFirstWarningsOf(answer.problem, tb)
+          if (!warnings) return answer.problem
+          feedback('warning')
+          setAnyway({ body, clientEventId, note, row, from: from ?? null, warnings })
+          return null
+        }
+        return movedOnline(answer.value, { body, clientEventId, note, row, from: from ?? null })
+      }
       const sent = await moveBaskets(api, queue, online, { bundleIds: [one.basket.id], toOperationId: plan.move.toOperationId, kind: plan.move.kind, ...(plan.move.reason ? { reason: plan.move.reason } : {}) }, note)
       let groupId: string | null = null
       if (!sent.kept) {
@@ -184,7 +215,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
         if (sent.answer.value.moved === 0) return { kind: 'refused', code: 'STAY', message: stayWordsOf(sent.answer.value.stayWords[0], tb), fix: null }
         groupId = sent.answer.value.groupId
       }
-      undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(sent.kept ? { kept: [sent.kept.clientEventId] } : {}), code: one.basket.code, count: 1, from: from?.dept ?? null, to: row.dept, toReady: row.key === READY_KEY, pic: { id: one.basket.id, label: one.basket.words.label, picture: one.picture, at: Date.now() } })
+      putUndoOne(row, from ?? null, groupId, sent.kept?.clientEventId ?? null)
       feedback('success')
       // Kept: nothing changed at the office yet (nothing to read again); the window says it is saved on this phone.
       if (sent.kept) {
@@ -195,6 +226,48 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
       onClose()
       return null
     })
+
+  /** One basket's move: the Undo bar offers it back (a kept move by its client id: its group comes later). */
+  const putUndoOne = (row: StepRow, from: StepRow | null, groupId: string | null, kept: string | null) => {
+    if (!me || !one) return
+    undoStore.put(me.worker.id, { kind: 'move', groupIds: groupId ? [groupId] : [], ...(kept ? { kept: [kept] } : {}), code: one.basket.code, count: 1, from: from?.dept ?? null, to: row.dept, toReady: row.key === READY_KEY, pic: { id: one.basket.id, label: one.basket.words.label, picture: one.picture, at: Date.now() } })
+  }
+
+  /** owr-s5-ov-c4-web (C42): an online-only move the office took — My record, the Undo bar, read again, close (a stay is said, as before). */
+  const movedOnline = (answer: MoveAnswer, sent: Omit<PackAnyway, 'warnings'>): TaskProblem | null => {
+    if (answer.moved === 0) return { kind: 'refused', code: 'STAY', message: stayWordsOf(answer.stayWords[0], tb), fix: null }
+    queue.remember?.('production.baskets.move', sent.body, sent.clientEventId, movedNoteOf({ ok: true, value: answer }, sent.note))
+    putUndoOne(sent.row, sent.from, answer.groupId, null)
+    feedback('success')
+    onChanged()
+    onClose()
+    return null
+  }
+
+  /** owr-s5-ov-c4-web (C42): "Ready to ship anyway" — the held move again with the reason (online only); the window closes first. */
+  const sendAnyway = async (override: OverrideInput) => {
+    const held = anyway
+    if (!held || anywayBusy) return
+    if (!online) {
+      setAnyway(null)
+      feedback('error')
+      return setSaid(tb('dock.needsNetwork'))
+    }
+    setAnywayBusy(true)
+    const answer = await moveBasketsOnline(api, held.body, held.clientEventId, override)
+    setAnywayBusy(false)
+    setAnyway(null)
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') return void sessionEnded()
+      feedback('error')
+      return setSaid(said$(answer.problem))
+    }
+    const stays = movedOnline(answer.value, held)
+    if (stays) {
+      feedback('error')
+      setSaid(said$(stays))
+    }
+  }
 
   const moveMany = (key: string, why: BackWhy | null) =>
     act(async () => {
@@ -224,6 +297,12 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
           continue
         }
         if (!sent.answer.ok) {
+          // owr-s5-ov-c4-web (C42): a basket the read took for packed meets the API's Pack it first (the whole group answers 409 since PR 1):
+          // the group stays and is counted, as the API's own stay said before (Change all never passes it: one path, the one basket's window).
+          if (packFirstWarningsOf(sent.answer.problem, tb)) {
+            stay += group.bundleIds.length
+            continue
+          }
           if (groupIds.length === 0 && kept.length === 0) return sent.answer.problem
           continue
         }
@@ -340,60 +419,69 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
   const title = one ? tb('steps.title', { code: basketNameOf(one.basket.code) }) : target.kind === 'order' ? tb('steps.title', { code: orderWord }) : target.kind === 'code' ? tb('steps.title', { code: basketNameOf(target.code) }) : tb('steps.titleNone')
 
   return (
-    <StepsWindowView
-      model={{
-        open,
-        title: mode.kind === 'route' ? tb('route.titleOf', { code: one ? basketNameOf(one.basket.code) : orderWord }) : title,
-        head,
-        state: loaded.state === 'loading' ? 'loading' : loaded.state === 'failed' ? 'failed' : 'ready',
-        mode: mode.kind,
-        one: one ? { rows, offRoute: !one.here.onRoute && one.here.departmentId !== null } : null,
-        many: many
-          ? {
-              rows: manyRows,
-              baskets: many.map((basket) => {
-                const here = hereDepartmentOf(basket)
-                // owr-s5-19 step 6 (W-94 (1); P fwrow): the Choose row's picture (or the picture part's shirt mark), what it is and its pieces.
-                const picture = basket.picture ?? null
-                return {
-                  bundleId: basket.bundleId,
-                  code: basket.code,
-                  here: here ? (deptById(here) ?? deptOf(basket.steps.find((step) => step.department?.id === here)?.department ?? null, locale)) : null,
-                  chosen: choice.mode === 'chosen' && choice.ids.includes(basket.bundleId),
-                  label: basket.label ?? null,
-                  pieces: basket.pieces ?? null,
-                  picture: rowPictureOf({ id: basket.bundleId, code: basket.code, label: basket.label ?? null }, picture),
-                  held: heldOf(picture, Date.now()),
-                }
-              }),
-              choice,
-              at: atDepartments,
-              chosen: chosen.length,
-            }
-          : null,
-        leader,
-        canRoute: leader && routeView.ahead.length + (routeView.last ? 1 : 0) > 0,
-        whyTo: whyRow ? { dept: whyRow.dept, ready: whyRow.key === READY_KEY, name: whyRow.name } : null,
-        route:
-          mode.kind === 'route'
+    <>
+      <StepsWindowView
+        model={{
+          open: open && anyway === null,
+          title: mode.kind === 'route' ? tb('route.titleOf', { code: one ? basketNameOf(one.basket.code) : orderWord }) : title,
+          head,
+          state: loaded.state === 'loading' ? 'loading' : loaded.state === 'failed' ? 'failed' : 'ready',
+          mode: mode.kind,
+          one: one ? { rows, offRoute: !one.here.onRoute && one.here.departmentId !== null } : null,
+          many: many
             ? {
-                view: routeView,
-                draft,
-                scopes: one ? (orderScopes(one.basket.salesOrderId, given ?? counted) ? ['one', 'order'] : []) : target.kind === 'order' && target.salesOrderId ? ['chosen', 'order'] : [],
-                orderCount: one ? (given ?? counted ?? null) : target.kind === 'order' ? target.codes.length : null,
+                rows: manyRows,
+                baskets: many.map((basket) => {
+                  const here = hereDepartmentOf(basket)
+                  // owr-s5-19 step 6 (W-94 (1); P fwrow): the Choose row's picture (or the picture part's shirt mark), what it is and its pieces.
+                  const picture = basket.picture ?? null
+                  return {
+                    bundleId: basket.bundleId,
+                    code: basket.code,
+                    here: here ? (deptById(here) ?? deptOf(basket.steps.find((step) => step.department?.id === here)?.department ?? null, locale)) : null,
+                    chosen: choice.mode === 'chosen' && choice.ids.includes(basket.bundleId),
+                    label: basket.label ?? null,
+                    pieces: basket.pieces ?? null,
+                    picture: rowPictureOf({ id: basket.bundleId, code: basket.code, label: basket.label ?? null }, picture),
+                    held: heldOf(picture, Date.now()),
+                  }
+                }),
+                choice,
+                at: atDepartments,
                 chosen: chosen.length,
-                addOpen,
-                departments: addableOf(departments, one ? [one.route.addable] : chosen.map((basket) => basket.addable)),
-                added: draft.adds.map((id) => deptById(id)),
-                own: one ? one.route.own : chosen.some((basket) => basket.own),
-                busy,
               }
             : null,
-        said,
-        done: mode.kind === 'done' ? mode.lines : [],
-        busy,
-      }}
-      onAction={onAction}
-    />
+          leader,
+          canRoute: leader && routeView.ahead.length + (routeView.last ? 1 : 0) > 0,
+          whyTo: whyRow ? { dept: whyRow.dept, ready: whyRow.key === READY_KEY, name: whyRow.name } : null,
+          route:
+            mode.kind === 'route'
+              ? {
+                  view: routeView,
+                  draft,
+                  scopes: one ? (orderScopes(one.basket.salesOrderId, given ?? counted) ? ['one', 'order'] : []) : target.kind === 'order' && target.salesOrderId ? ['chosen', 'order'] : [],
+                  orderCount: one ? (given ?? counted ?? null) : target.kind === 'order' ? target.codes.length : null,
+                  chosen: chosen.length,
+                  addOpen,
+                  departments: addableOf(departments, one ? [one.route.addable] : chosen.map((basket) => basket.addable)),
+                  added: draft.adds.map((id) => deptById(id)),
+                  own: one ? one.route.own : chosen.some((basket) => basket.own),
+                  busy,
+                }
+              : null,
+          said,
+          done: mode.kind === 'done' ? mode.lines : [],
+          busy,
+        }}
+        onAction={onAction}
+      />
+      {/* owr-s5-ov-c4-web (C42): "Ready to ship anyway" in the Steps window's place while it asks why (Cancel: back to the steps). */}
+      <FloorDoItAnyway
+        open={open && anyway !== null}
+        onClose={() => setAnyway(null)}
+        warnings={anyway?.warnings ?? []}
+        act={{ words: tb('anyway.act.readyToShip'), icon: <Package />, busy: anywayBusy, run: (override) => void sendAnyway(override) }}
+      />
+    </>
   )
 }

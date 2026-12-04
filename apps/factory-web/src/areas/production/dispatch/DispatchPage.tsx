@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { PlanningMove } from '@nexus/ui/patterns/planning-board/index'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { newIdempotencyKey } from '../../../lib/api/client'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -10,6 +13,7 @@ import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { BOARD_KIT_NAMESPACE } from '../../_shared/planning-board/words'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import type { Phrase } from '../_shared/model'
+import { dispatchAnywayWords, withPasses } from './anyway'
 import { assignOperator, getBoard, getOperators, moveWork, reassignOperator, removeOperator, type DispatchBoard, type DispatchCard, type LaneOperator, type MoveAnswer, type MoveBody } from './api'
 import {
   addressOf,
@@ -43,6 +47,9 @@ const SCANS_EVERY = 10_000
  * a card stays "Saving" until the API answered and the board was read again. Every move is sent with the card's key; the
  * API's `undo` is kept and posted back as it came (the board's Undo / Redo, ⌘Z), and a dialog's move offers it in the notice.
  * A warned person or station asks the reason (409 `refusal/OVERRIDE_REASON_NEEDED`) and sends the same again.
+ * owr-s5-ov-c4-web (design/finish-audit-2026-12-03/BLOCKS.md § 2 rows C45, C49; main's yes of 2026-12-04): a person held by a missing skill
+ * alone (`override/NOT_QUALIFIED`) or a station of another work centre (`override/WRONG_WORK_CENTRE`) opens "Do it anyway…" (./anyway.ts):
+ * its act closes it first, then the SAME act goes again under the SAME key with `override`; Cancel keeps it as it was.
  */
 export function DispatchPage() {
   return (
@@ -84,6 +91,9 @@ function Container() {
   const undoBodies = useRef<MoveBody[]>([])
   const redoBodies = useRef<MoveBody[]>([])
   const reasonAnswer = useRef<((reason: string | null) => void) | null>(null)
+  // owr-s5-ov-c4-web (C45, C49): "Do it anyway…" — what it shows, and who waits for its answer.
+  const [anyway, setAnyway] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly act: string } | null>(null)
+  const anywayAnswer = useRef<((override: OverrideInput | null) => void) | null>(null)
   const dialogRef = useRef(dialog)
   dialogRef.current = dialog
   const noticeRef = useRef(notice)
@@ -170,19 +180,33 @@ function Container() {
     setReasonFor(null)
   }, [])
 
-  /** One move, the reason asked when the site's rule wants one; null: the person kept it as it was. */
+  /** owr-s5-ov-c4-web (C45, C49): open "Do it anyway…" and wait for its override (null: Cancel). */
+  const askAnyway = useCallback(
+    (warnings: readonly OverrideWarning[], act: string) =>
+      new Promise<OverrideInput | null>((resolve) => {
+        anywayAnswer.current = resolve
+        setAnyway({ warnings: dispatchAnywayWords(warnings, t), act })
+      }),
+    [t],
+  )
+
+  /** The window closes FIRST, then its answer lets the act go again (or stop). */
+  const onAnyway = useCallback((override: OverrideInput | null) => {
+    setAnyway(null)
+    anywayAnswer.current?.(override)
+    anywayAnswer.current = null
+  }, [])
+
+  /**
+   * One move, the reason asked when the site's rule wants one; null: the person kept it as it was. owr-s5-ov-c4-web (C45, C49): ONE key for
+   * every try of the move, and "Do it anyway…" for a skill hold or another work centre (`act`: the window's button, "Move it" by default).
+   */
   const send = useCallback(
-    async (body: MoveBody, label: string): Promise<MoveAnswer | null> => {
-      try {
-        return await moveWork(api, body)
-      } catch (error) {
-        if (!needsReason(error)) throw error
-        const reason = await askReason(label)
-        if (reason === null) return null
-        return moveWork(api, { ...body, overrideReason: reason })
-      }
+    async (body: MoveBody, label: string, act?: string): Promise<MoveAnswer | null> => {
+      const key = newIdempotencyKey()
+      return withPasses((passes) => moveWork(api, { ...body, ...passes }, key), { reason: () => askReason(label), anyway: (warnings) => askAnyway(warnings, act ?? t('anyway.move')) })
     },
-    [api, askReason],
+    [api, askReason, askAnyway, t],
   )
 
   /** The board read again; the moved card keeps the id the board knows it by. */
@@ -236,8 +260,8 @@ function Container() {
 
   /** A move made from a dialog: said in the notice, with its Undo. */
   const moveFromDialog = useCallback(
-    async (body: MoveBody, card: DispatchCard, done: Phrase): Promise<boolean> => {
-      const answer = await send(body, cardLabel(card, t))
+    async (body: MoveBody, card: DispatchCard, done: Phrase, act?: string): Promise<boolean> => {
+      const answer = await send(body, cardLabel(card, t), act)
       if (!answer) return false
       setDialog(null)
       await afterMove(answer, card.operation.id, null)
@@ -259,14 +283,14 @@ function Container() {
     const place = station ? stationLabel(board, station) : (board.lines.find((line) => `line:${line.id}` === target)?.code ?? '')
     setBusy(true)
     try {
-      await moveFromDialog(moveBundlesBody(card, board.day, target, open.picked), card, { key: 'notice.movedBundles', params: { count: open.picked.length, place } })
+      await moveFromDialog(moveBundlesBody(card, board.day, target, open.picked), card, { key: 'notice.movedBundles', params: { count: open.picked.length, place } }, t('move.do', { count: open.picked.length }))
     } catch (error) {
       setDialog({ ...open, problem: refusalOf(error) })
       void load()
     } finally {
       setBusy(false)
     }
-  }, [words, moveFromDialog, load])
+  }, [words, moveFromDialog, load, t])
 
   const onStep = useCallback(
     async (card: DispatchCard, direction: -1 | 1) => {
@@ -347,11 +371,21 @@ function Container() {
     const person = open.picker.status === 'ready' ? open.picker.value.operators.find((entry) => entry.workerId === workerId) : undefined
     const reason = open.reason.trim()
     const overrideReason = reason ? { overrideReason: reason } : {}
+    // owr-s5-ov-c4-web (C45, C49): ONE key for the act and its try again with the override; a WARN's reason stays this dialog's (askReason).
+    const key = newIdempotencyKey()
+    const act = target.kind === 'reassign' ? t('assign.doReassign') : t('assign.do')
     setBusy(true)
     try {
-      if (target.kind === 'reassign') await reassignOperator(api, { id: target.assignmentId, version: target.version }, { workerId, ...overrideReason })
-      else if (target.kind === 'station') await assignOperator(api, { date: board.day, workerId, stationId: target.stationId, ...overrideReason })
-      else await assignOperator(api, { date: board.day, workerId, workOrderOperationId: target.operationId, ...(target.stationId ? { stationId: target.stationId } : {}), ...overrideReason })
+      const sent = await withPasses(
+        (passes) => {
+          if (target.kind === 'reassign') return reassignOperator(api, { id: target.assignmentId, version: target.version }, { workerId, ...overrideReason, ...passes }, key)
+          if (target.kind === 'station') return assignOperator(api, { date: board.day, workerId, stationId: target.stationId, ...overrideReason, ...passes }, key)
+          return assignOperator(api, { date: board.day, workerId, workOrderOperationId: target.operationId, ...(target.stationId ? { stationId: target.stationId } : {}), ...overrideReason, ...passes }, key)
+        },
+        { anyway: (warnings) => askAnyway(warnings, act) },
+      )
+      // Cancel in "Do it anyway…": the dialog stays as it was, nothing sent.
+      if (sent === null) return
       setDialog(null)
       setChangedAt(new Date().toISOString())
       await load()
@@ -362,7 +396,7 @@ function Container() {
     } finally {
       setBusy(false)
     }
-  }, [api, load])
+  }, [api, load, t, askAnyway])
 
   const onRemove = useCallback(
     async (operator: LaneOperator, place: string) => {
@@ -395,6 +429,7 @@ function Container() {
     notice,
     dialog,
     reasonFor,
+    anyway,
     busy,
   }
   const actions: DispatchActions = {
@@ -414,6 +449,7 @@ function Container() {
     onUndoNotice: () => void onUndoNotice(),
     onDismissNotice: () => setNotice(null),
     onReason,
+    onAnyway,
   }
   return <DispatchView model={model} actions={actions} />
 }

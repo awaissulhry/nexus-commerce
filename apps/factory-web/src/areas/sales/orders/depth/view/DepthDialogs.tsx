@@ -11,7 +11,8 @@ import type { Order } from '../../api'
 import { dayInstant } from '../../model'
 import { Frame } from '../../record/view/Dialogs'
 import { PRIORITY_LEVELS, type PriorityLevel } from '../api'
-import { confirmationHref, NAMESPACE, urgentReasonProblem, URGENT_REASON_MAX } from '../model'
+import { confirmationHref, NAMESPACE, urgentReasonProblem, URGENT_REASON_MAX, withdrawWarningsInWords } from '../model'
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
 import type { OrderDepthActions, OrderDepthModel } from '../use-order-depth'
 import { ASK_DAYS } from '../../record/revised-order-ask' // F-OC-203: the ask's own answer-by
 
@@ -22,11 +23,28 @@ import { ASK_DAYS } from '../../record/revised-order-ask' // F-OC-203: the ask's
  * any more (the Lines tab's Review and save prices a frozen change). Each says a refusal inside itself; what was typed stays.
  */
 export function DepthDialogs({ order, model, actions, prefix }: { order: Order; model: OrderDepthModel; actions?: OrderDepthActions; prefix: string }) {
-  if (!model.dialog) return null
+  if (!model.dialog && !model.withdrawAnyway) return null
   return (
     <WithMessages namespaces={[NAMESPACE, 'orders']}>
-      <Dialogs order={order} model={model} actions={actions} prefix={prefix} />
+      <>
+        {model.dialog ? <Dialogs order={order} model={model} actions={actions} prefix={prefix} /> : null}
+        {/* owr-ov-a5 (BLOCKS A29): another person's request taken back — the override kit's ONE "Do it anyway…" window. */}
+        {model.withdrawAnyway ? <WithdrawAnyway model={model} actions={actions} /> : null}
+      </>
     </WithMessages>
+  )
+}
+
+function WithdrawAnyway({ model, actions }: { model: OrderDepthModel; actions?: OrderDepthActions }) {
+  const d = useT(NAMESPACE)
+  const anyway = model.withdrawAnyway
+  return (
+    <DoItAnywayWindow
+      open={anyway != null}
+      onClose={() => actions?.onCloseWithdrawAnyway?.()}
+      warnings={withdrawWarningsInWords(anyway?.warnings ?? [], d)}
+      act={{ words: d('wait.withdraw'), run: (override) => actions?.onWithdrawAnyway?.(override), busy: model.busy }}
+    />
   )
 }
 

@@ -16,10 +16,11 @@ import type { Order } from '../../../api'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { LineMenuButton } from '../../view/LineMenu'
 import { PartFailed, Section } from '../../../../../../lib/record-sections/Kit' // F-OM-101 (L6): the Production kit, in place
-import { stillToPayOf, totalsOf, type TotalsDoor } from '../totals'
+import { stillToPayOf, totalsOf, wordsTotalsOf, type TotalsDoor, type WordsTotals } from '../totals' // owr-b-77 (F17 W14): + the words face
 import { Facts, Fold, GapRow } from './parts' // F-CM-k1: the shared parts (a gap, the fold, the facts)
 import { useSay, type Say } from './say'
 import type { Translate } from '../../../../../../lib/i18n/messages' // owr-s2-37a step 4
+import '../../view/overview/flow-parts.css' // owr-b-77 (F17 W14): the design's kv (fw-flow-kv)
 
 /** A hash link: the browser scrolls to the section (and its address names it). */
 function HashLink({ href, className, children }: { href: string; className?: string; children?: ReactNode }) {
@@ -51,11 +52,15 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
   // owr-s2-16b (look round 2 S2-15; prototype rec.js:656-660 moneyTab "Totals"): on the design face the head holds "How it adds up" (price
   // readers) and the ONE ⓘ; the answer is the design's sentence ("Not settled yet. 2 payment steps left." / "Settled. Nothing is left to
   // pay."); the four tiles stay; what is left, how it adds up and the facts open under "How it adds up". The ⋯ only while it holds
-  // Close unsettled… (a working door). A reader without the price grain keeps what is left in words (the design's words face).
+  // Close unsettled… (a working door). owr-b-77 (F17 W14): a reader without the price grain reads P's four rows in words (WordsKv).
   const design = !!model.flow
   const fold = design && !!totals.tiles
   const schedule = design ? (model.schedule?.value ?? null) : null
-  const stepsLeft = schedule ? planOf({ order, schedule, settlement: settlementPart?.value ?? null, can: model.can, stepCan: model.scheduleSteps?.can ?? null, today: model.today, stillToPay: stillToPayOf(order, settlementPart?.value ?? null) }).rows.filter((row) => !row.done).length : null
+  const planned = schedule ? planOf({ order, schedule, settlement: settlementPart?.value ?? null, can: model.can, stepCan: model.scheduleSteps?.can ?? null, today: model.today, stillToPay: stillToPayOf(order, settlementPart?.value ?? null) }) : null
+  const stepsLeft = planned ? planned.rows.filter((row) => !row.done).length : null
+  // owr-b-77 (F17 W14; P rec.js:661): on the design face a reader without the price grain reads Totals as P's four rows in words (Price ·
+  // Invoice · Paid · Still to pay; a row it cannot know is left out) — no "What is left", no Deposit / Payment terms facts (our extra parts).
+  const words = design && !model.can.price ? wordsTotalsOf({ order, settlement: settlementPart?.value ?? null, rows: planned?.rows ?? null }) : null
   const answer: ReactNode =
     design && totals.answer.key === 'moneyTab.totals.left' && stepsLeft !== null && stepsLeft > 0 ? (
       <>
@@ -65,6 +70,10 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
       <>
         <strong>{f('owr.money.settled')}</strong> {f('owr.money.nothingLeft')}
       </>
+    ) : words && totals.answer.key === 'moneyTab.totals.left' ? (
+      // owr-b-77 (F17 W14): no payment step left yet not settled (goods to ship or invoice) — the words face draws no "What is left", so
+      // the answer counts nothing it does not show.
+      <strong>{f('owr.money.notSettled')}</strong>
     ) : (
       say(totals.answer)
     )
@@ -117,6 +126,12 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
       more={!design ? <LineMenuButton label={t('moneyTab.totals.more')} items={items} /> : undefined}
       info={info}
     >
+      {words ? (
+        <>
+          {failed}
+          <WordsKv words={words} />
+        </>
+      ) : (
       <div className={`fw-om-tt${totals.tiles ? '' : ' is-np'}${left && (!fold || adding) ? '' : ' is-nr' /* F-OM-fx3 (W-05); owr-s2-16b: folded on the design face */}${doorless ? ' is-nd' /* F-OM-fx5w (N10) */ : ''}`}>
         {failed ? <div className="fw-om-tt-t">{failed}</div> : null}
         {totals.tiles && !failed ? (
@@ -176,7 +191,33 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
         />
         )}
       </div>
+      )}
     </Section>
+  )
+}
+
+/**
+ * owr-b-77 (F17 W14; P rec.js:661 `kv([['Price', …], ['Invoice', …], ['Paid', …], ['Still to pay', …]])`) — Totals in words for a reader
+ * without the price grain (money/totals.ts wordsTotalsOf): Price "Set" · Invoice "Issued" / "Not yet" · Paid "Nothing yet" / "A part" /
+ * "All" · Still to pay "Nothing" / "A part" / "All of it"; a row the reader cannot know is not drawn. The design's kv (as Agreement's).
+ */
+export function WordsKv({ words }: { words: WordsTotals }) {
+  const f = useFlowWords()
+  const rows: [string, string][] = [
+    [f('owr.money.kv.price'), f('owr.money.kv.set')],
+    [f('owr.money.kv.invoice'), f(`owr.money.kv.${words.invoice}`)],
+    ...(words.paid ? [[f('owr.money.kv.paid'), f(`owr.money.kv.paidIs.${words.paid}`)] as [string, string]] : []),
+    ...(words.still ? [[f('owr.money.kv.still'), f(`owr.money.kv.stillIs.${words.still}`)] as [string, string]] : []),
+  ]
+  return (
+    <dl className="fw-flow-kv">
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 

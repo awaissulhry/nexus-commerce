@@ -97,8 +97,8 @@ const audited = (tools: CommandTools, action: string, request: CorrectionRequest
   tools.audit({ action, recordType: 'ScanCorrectionRequest', recordId: request.id, companyId: request.companyId, siteId: request.siteId, ...(before ? { before } : {}), after: request, ...(request.decisionNote ? { reason: request.decisionNote } : {}) })
 
 /** Records a new PENDING request and its lines inside the floor's ask command. */
-export async function insertCorrectionRequest(tools: CommandTools, request: CorrectionRequest): Promise<void> {
-  const createdById = request.askedById
+/** owr-s5-ov-c3b (C37): `createdById` — who asked: the floor's asker (as before: the request's askedById), the office user for an office ask. */
+export async function insertCorrectionRequest(tools: CommandTools, request: CorrectionRequest, createdById: string | null = request.askedById): Promise<void> {
   await tools.tx.scanCorrectionRequest.create({
     data: {
       id: request.id,
