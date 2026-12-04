@@ -47,7 +47,7 @@ describe('owr-s4-23 — the office Prices read says who may delete each DRAFT ro
   it('the office door only: the office read joins it before its bars; the portal read, the count and the build never', () => {
     const officeRead = between('export async function readOfficePrices(', 'export async function readPortalPrices(')
     expect(officeRead).toContain('const view = withDiscards(shown, await officeDiscards(request, scope.actor, shown, built))')
-    expect(officeRead).toContain('return withDepartments(view, await officeDepartments(request, context, shownOrders(view, built), serverClock.now()))')
+    expect(officeRead).toContain('return withLineWhere(withDepartments(view, await officeDepartments(request, context, shownOrders(view, built), now)), await officeLineWhere(request, context, shownOrders(view, built), now), \'office\')' /* pin moved (owr-s4-f6, #2641) */)
     expect(between('export async function readPortalPrices(', 'export async function readOfficeNotEqual(')).not.toMatch(/[Dd]iscard/)
     expect(between('export async function notEqualCount(', 'function officeOf(')).not.toMatch(/[Dd]iscard/)
     expect(between('export async function buildPriceOrders(', 'const minorPlacesOf')).not.toMatch(/[Dd]iscard|createdById/)
