@@ -356,6 +356,16 @@ export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean
   })
 }
 
+/**
+ * owr-s5-ov-c4-web (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C42): a move sent ONLINE ONLY, under the client id the screen made —
+ * the team leader's Ready to ship before the last report (never queued: the office would answer a kept one with a conflict). Refused with
+ * the override kit's PACK_FIRST, "Ready to ship anyway" sends the SAME body under the SAME id again with `override` (no receipt is
+ * written for a refused act, so the id is free).
+ */
+export function moveBasketsOnline(api: ApiClient, body: MoveBody, clientEventId: string, override?: OverrideInput): Promise<TaskOutcome<MoveAnswer>> {
+  return floorWrite(api, 'POST', '/production/baskets/move', { body: { ...body, clientEventId, ...(override ? { override } : {}) }, schema: moveAnswerSchema, idempotencyKey: clientEventId })
+}
+
 /** owr-s5-26 step 12: a move's note for My record — whole when every basket moved, else nothing (the row says "Moved" only). */
 export const movedNoteOf = (answer: TaskOutcome<MoveAnswer>, note: SentNote): SentNote => (answer.ok && answer.value.moved > 0 && answer.value.stay === 0 ? note : {})
 
@@ -456,8 +466,9 @@ const assignedSchema = z.object({ assignment: z.object({ id: z.string(), version
 export type Assigned = z.infer<typeof assignedSchema>
 
 /** Give to… = today's `POST /production/dispatch/assignments`, naming the BASKET only (the server finds its step: fl4's seam). Online. */
-export function giveBasket(api: ApiClient, workerId: string, bundleId: string): Promise<TaskOutcome<Assigned>> {
-  return floorWrite(api, 'POST', '/production/dispatch/assignments', { body: { workerId, bundleIds: [bundleId] }, schema: assignedSchema })
+export function giveBasket(api: ApiClient, workerId: string, bundleId: string, override?: OverrideInput): Promise<TaskOutcome<Assigned>> {
+  // owr-s5-ov-c4-web (BLOCKS.md C45): `override` — a skill hold (NOT_QUALIFIED) passed with the team leader's reason (the same body again).
+  return floorWrite(api, 'POST', '/production/dispatch/assignments', { body: { workerId, bundleIds: [bundleId], ...(override ? { override } : {}) }, schema: assignedSchema })
 }
 
 /** Undo a give: today's reassign, back to the person who held it. */

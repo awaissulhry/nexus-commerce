@@ -10,6 +10,8 @@ describe('owr-s5-2 — the basket home reads again on Do this first and Will be 
   it('reads again on the two signals only', () => {
     expect(homeReadsAgainOn('production.basket_flag_changed')).toBe(true)
     expect(homeReadsAgainOn('production.basket_late_told')).toBe(true)
+    // owr-s5-ov-c4-web (pin moved; C41): the quality inspector's send back is read again on too (the team leader is told).
+    expect(homeReadsAgainOn('production.basket_sent_back')).toBe(true)
     for (const type of ['production.scan_recorded', 'help_call.raised', 'dispatch.assignment_changed', 'production.basket', '']) expect(homeReadsAgainOn(type), type).toBe(false)
   })
 
