@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override' // owr-s4-ov7a
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { SamplesAnywayWindow } from './view/AnywayWindow'
+import { SamplesAnywayWindow, type AnywayAct } from './view/AnywayWindow'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../lib/api/client'
@@ -16,6 +16,8 @@ import {
   addComment,
   addShipment,
   cancelRound,
+  changeRoundDecision, // owr-s4-ov7b
+  changeSwatchDecision,
   decideRound,
   decideSwatch,
   makeWorkOrder,
@@ -41,6 +43,7 @@ import {
   type FitView,
   type RoundView,
   type StyleDetail,
+  type SwatchView,
 } from '../api'
 import { approvalHeld, fieldOfPath, readProblem, recordHref, recordTabOf, requestChanges, requestDraftOf, samplesCan, todayOf, writeProblem, type ManualStage, type Notice, type Phrase, type RequestDraft } from '../model'
 import type { DecideModel } from '../view/DecideDialog'
@@ -69,6 +72,9 @@ const EMPTY_COMMENT: FitState['comment'] = { pointOfMeasureId: '', bodyArea: '',
  * Idempotency-Key per attempt. Live `sample_round.*` of this round read it again (while the Request holds unsaved work:
  * the "changed elsewhere" banner instead).
  */
+/** owr-s4-ov7a / ov7b (BLOCKS A53): the kit's window over the act it serves (a change of decision names its swatch). */
+type Anyway = { readonly warnings: readonly OverrideWarning[]; readonly act: AnywayAct; readonly swatch?: Pick<SwatchView, 'id' | 'version'> }
+
 export function SampleRecord({ roundId }: { roundId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
@@ -271,7 +277,7 @@ export function SampleRecord({ roundId }: { roundId: string }) {
   }, [api, approval, offline])
   const swatchVersion = useRef<number | null>(null)
   // owr-s4-ov7a (BLOCKS A53): the kit's window over the act that stopped; its reason rides on the act's next send (once).
-  const [anyway, setAnyway] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly act: 'nextRound' | 'swatch' } | null>(null)
+  const [anyway, setAnyway] = useState<Anyway | null>(null)
   const passed = useRef<OverrideInput | null>(null)
   const submitDecide = useCallback(async () => {
     if (!decide || decide.busy || !decide.draft.decision) return
@@ -469,6 +475,27 @@ export function SampleRecord({ roundId }: { roundId: string }) {
     }
   }, [dialog, api, approval.value, say, load, readApprovalNow, router, prefix])
 
+  // owr-s4-ov7b (BLOCKS A53): "Change decision…" — the office's own decision goes back with the window's reason; Decide records the new one.
+  const changeDecision = useCallback(
+    async (act: Anyway, reason: string) => {
+      try {
+        const round = roundRef.current
+        if (act.act === 'changeRound' && round) {
+          const value = await changeRoundDecision(api, round.id, { version: approval.value?.round.version ?? round.version, reason }, newIdempotencyKey())
+          setApproval({ value, problem: null })
+          void load()
+        } else if (act.act === 'changeSwatch' && act.swatch) {
+          await changeSwatchDecision(api, act.swatch, reason, newIdempotencyKey())
+          void readApprovalNow()
+        }
+        say({ key: 'anyway.changed' }, 'success')
+      } catch (error) {
+        refused(error)
+      }
+    },
+    [api, approval.value, load, readApprovalNow, say, refused],
+  )
+
   // ---- shipments: a cell, sent / received now, remove -----------------------------------------------------------------------------
   const [shipmentCells, setShipmentCells] = useState<Record<string, CellState>>({})
   const patchShipment = useCallback(
@@ -593,6 +620,8 @@ export function SampleRecord({ roundId }: { roundId: string }) {
         },
         onApprovalRetry: () => void readApprovalNow(),
         onDecide: openDecide,
+        onChangeDecision: () => setAnyway({ warnings: [], act: 'changeRound' }),
+        onSwatchChangeDecision: (swatch) => setAnyway({ warnings: [], act: 'changeSwatch', swatch: { id: swatch.id, version: swatch.version } }),
         onSwatchSend: (swatch) => {
           sendSwatch(api, swatch, new Date().toISOString())
             .then(() => {
@@ -678,10 +707,14 @@ export function SampleRecord({ roundId }: { roundId: string }) {
         anyway={anyway}
         onClose={() => setAnyway(null)}
         run={(override) => {
-          const act = anyway?.act
-          passed.current = override
+          const act = anyway
           setAnyway(null)
-          void (act === 'swatch' ? submitDecide() : submitDialog())
+          if (act?.act === 'changeRound' || act?.act === 'changeSwatch') {
+            void changeDecision(act, override.reason)
+            return
+          }
+          passed.current = override
+          void (act?.act === 'swatch' ? submitDecide() : submitDialog())
         }}
       />
     </CustomerOverrideProvider>

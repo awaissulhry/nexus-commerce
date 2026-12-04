@@ -2,6 +2,8 @@ import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import {
   addCommentContract,
+  changeRoundDecisionContract,
+  changeSwatchDecisionContract,
   createSwatchContract,
   decideRoundContract,
   decideSwatchContract,
@@ -16,6 +18,7 @@ import {
   updateCommentContract,
   updateSwatchContract,
 } from './contract'
+import { changeRoundDecision, changeSwatchDecision } from './change' // owr-s4-ov7b
 import { decideRound, nextRound, readApproval, recordTestResult } from './decisions'
 import { addComment, readFit, removeComment, saveFit, updateComment } from './fit'
 import { manifest } from './manifest'
@@ -46,4 +49,7 @@ export default defineRoutes('sales.sample-decisions', manifest, async (app) => {
   app.patch('/sales/samples/swatches/:swatchId', { schema: updateSwatchContract }, async (request) => ({ swatch: await updateSwatch(request, request.params.swatchId, request.body, idempotencyKeyFrom(request)) }))
   app.delete('/sales/samples/swatches/:swatchId', { schema: removeSwatchContract }, async (request) => removeSwatch(request, request.params.swatchId, request.query.version, idempotencyKeyFrom(request)))
   app.post('/sales/samples/swatches/:swatchId/decision', { schema: decideSwatchContract }, async (request) => ({ swatch: await decideSwatch(request, request.params.swatchId, request.body, idempotencyKeyFrom(request)) }))
+  // owr-s4-ov7b (BLOCKS A53): "Change decision…" of an office decision, with a reason.
+  app.post('/sales/samples/rounds/:roundId/change-decision', { schema: changeRoundDecisionContract }, async (request) => changeRoundDecision(request, request.params.roundId, request.body, idempotencyKeyFrom(request)))
+  app.post('/sales/samples/swatches/:swatchId/change-decision', { schema: changeSwatchDecisionContract }, async (request) => ({ swatch: await changeSwatchDecision(request, request.params.swatchId, request.body, idempotencyKeyFrom(request)) }))
 })
