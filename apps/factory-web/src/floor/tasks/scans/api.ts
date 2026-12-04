@@ -193,7 +193,7 @@ const checkSchema = z.object({
   beyondBundle: z.boolean(),
   findings: z.array(z.object({ kind: z.enum(['QUANTITY', 'SKIPPED_OPERATION', 'WRONG_BUNDLE']), mode: z.enum(['WARN', 'STRICT']), code: z.string(), message: z.string(), fix: z.string(), overridable: z.boolean() })),
   components: z.object({ asked: z.array(askedSchema), traceable: z.array(askedSchema.extend({ asked: z.boolean() })) }),
-  overrideReasons: z.array(z.object({ code: z.string(), label: z.object({ it: z.string(), en: z.string() }), needsNote: z.boolean() })),
+  overrideReasons: z.array(z.object({ code: z.string(), label: z.object({ it: z.string(), en: z.string(), ur: z.string().optional() }), needsNote: z.boolean() })), // owr-b-65: + ur (an older API sends none: English)
 }) satisfies z.ZodType<OperationCheck>
 
 /** The checks of a bundle at an operation; with `counts`, for the counts on the pads (default: all good of what reached it). */
