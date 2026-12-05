@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowRight, Lock, PauseCircle, Printer, Unlock } from 'lucide-react'
+import { ArrowRight, Lock, PauseCircle, Printer, Undo2, Unlock } from 'lucide-react'
 import { Card, EmptyState, Menu, MetricStrip, ProgressBar, SummaryTable } from '@nexus/ui/components'
 import { Button, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
@@ -21,6 +21,8 @@ import {
   reserveHeld,
   scrapGroups,
   scrapTotals,
+  takeBackHeld, // owr-s4-ns-s9
+  takeBackOffered, // owr-s4-ns-s9
   yieldBars,
   type DailyActions,
   type DailyModel,
@@ -28,7 +30,7 @@ import {
   type ReadinessView,
 } from '../model'
 import type { Phrase } from '../../../_shared/model'
-import type { ScrapRow } from '../api'
+import type { Finished, ScrapRow } from '../api'
 import '../daily.css'
 
 /** A phrase in words: a param that is itself a key (`status.DRAFT`) is said too. */
@@ -46,7 +48,7 @@ export function say(t: (key: string, params?: Record<string, string | number>) =
  * operation table of Operations & WIP (F-PR-06). Views only: they fetch nothing.
  */
 
-const day = (value: string, locale: Locale) => formatDate(`${value.slice(0, 10)}T12:00:00Z`, { locale })
+export const day = (value: string, locale: Locale) => formatDate(`${value.slice(0, 10)}T12:00:00Z`, { locale })
 
 export function ReadinessPill({ word, date }: { word: ReadinessWord; date: string | null }) {
   const t = useT(DAILY_NAMESPACE)
@@ -245,7 +247,7 @@ export function FinishedCard({ daily, actions }: { daily: DailyModel; actions?: 
               align={[undefined, undefined, 'right', undefined]}
               rows={finished.reports.map((report) => ({
                 id: report.id,
-                cells: [day(report.at, locale), report.locationCode ?? '—', String(report.pieces), report.reversed ? t('finished.reversed') : t('finished.open', { count: report.open })],
+                cells: [day(report.at, locale), report.locationCode ?? '—', String(report.pieces), <ReportState key="s" report={report} daily={daily} actions={actions} />],
               }))}
             />
           ) : (
@@ -255,6 +257,31 @@ export function FinishedCard({ daily, actions }: { daily: DailyModel; actions?: 
         </>
       )}
     </Card>
+  )
+}
+
+/**
+ * owr-s4-ns-s9 (no-stops S9; the Report window says "A report can be taken back later"): a report's state — still in stock with its
+ * "Take back…" (production.finish; held in words without it), or taken back with the reason it was taken back for.
+ */
+function ReportState({ report, daily, actions }: { report: Finished['reports'][number]; daily: DailyModel; actions?: DailyActions }) {
+  const t = useT(DAILY_NAMESPACE)
+  if (report.reversed)
+    return (
+      <span className="fw-pr-cell">
+        <span>{t('finished.reversed')}</span>
+        {report.reversed.reason && <span className="fw-pr-cell-sub">{report.reversed.reason}</span>}
+      </span>
+    )
+  const open = t('finished.open', { count: report.open })
+  if (!takeBackOffered(report)) return <>{open}</>
+  return (
+    <span className="fw-wd-takeback">
+      <span>{open}</span>
+      <Button size="sm" variant="quiet" heldReason={say(t, takeBackHeld(daily.can, daily.busy))} onClick={() => actions?.onDialog?.({ kind: 'takeBack', reportId: report.id })}>
+        <Undo2 size={13} aria-hidden /> {t('finished.takeBack.open')}
+      </Button>
+    </span>
   )
 }
 

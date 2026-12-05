@@ -3137,7 +3137,8 @@
       "saidNo": "Customer said no · {when}",
       "via": {
         "LINK": "on the customer's link",
-        "PORTAL": "in the portal"
+        "PORTAL": "in the portal",
+        "OFFICE": "recorded for them by {name}"
       },
       "money": "Money: {words}",
       "made": "Confirmation v{version} made",

@@ -134,6 +134,28 @@ describe('revoke and invite again', () => {
   })
 })
 
+// owr-b-94 (no-stops § 2): with no ready sending identity (an own server before its mail) the invite never says "sent".
+describe('no mail can go', () => {
+  it('invites the person but answers not_sent: no message, no mail row, no link in the answer', async () => {
+    const outbound = async () => (await h.db.admin.query(`SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "tenantId" = $1`, [tenant.id])).rows[0].n as number
+    await h.db.admin.query(`UPDATE "EmailIdentity" SET "isDefault" = false WHERE "tenantId" = $1`, [tenant.id])
+    try {
+      await stepUp(h, owner, ownerSecret)
+      const before = await outbound()
+      const invited = await owner.post('/auth/invitations', { email: 'no.mail@example.com', displayName: 'No Mail' })
+      expect(invited.status).toBe(200)
+      expect(invited.body).toEqual({ invitation: { id: expect.any(String), userId: expect.any(String), email: 'no.mail@example.com', expiresAt: inThreeDays(), roleIds: [] }, delivery: 'not_sent' })
+      expect(JSON.stringify(invited.body)).not.toMatch(/token|#/)
+      expect(h.mailer.last('invitation', 'no.mail@example.com')).toBeFalsy()
+      expect(await outbound()).toBe(before)
+      const list = await owner.get('/auth/users')
+      expect(list.body.users.find((user: { email: string }) => user.email === 'no.mail@example.com')).toMatchObject({ status: 'INVITED' })
+    } finally {
+      await h.db.admin.query(`UPDATE "EmailIdentity" SET "isDefault" = true WHERE "tenantId" = $1`, [tenant.id])
+    }
+  })
+})
+
 // Last: it moves the clock past every session of this file.
 describe('expiry', () => {
   it('an invitation expires after 72 hours', async () => {

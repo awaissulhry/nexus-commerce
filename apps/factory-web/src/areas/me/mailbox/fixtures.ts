@@ -35,7 +35,7 @@ const INVITE: MailboxMessage = {
   cc: [],
   bcc: [],
   subject: 'You are invited to Officina Demo',
-  text: 'Hello Nina,\n\nAda Esempio invited you to Officina Demo on Nexus Factory.\nSet your password here (the link works for 7 days):\nhttp://localhost:3300/accept-invitation#token=made-up-invitation-token\n\nOfficina Demo',
+  text: 'Hello Nina,\n\nAda Esempio invited you to Officina Demo on Nexus Factory.\nSet your password here (the link works for 72 hours):\nhttp://localhost:3300/accept-invitation#token=made-up-invitation-token\n\nOfficina Demo',
   links: ['http://localhost:3300/accept-invitation#token=made-up-invitation-token'],
 }
 const RESET: MailboxMessage = {

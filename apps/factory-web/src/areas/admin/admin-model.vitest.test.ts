@@ -8,7 +8,7 @@ import { grainsOf, problemKey, problemNotice, scopeWords, selectedAmong, shownOf
 import { ApiError } from '../../lib/api/errors'
 import { ASSIGNMENTS, CATALOGUE, CENTRES, COMPANIES, DEVICES, LINES, NOW, PREFIX, PRINTERS, ROLES, SITES, STATIONS, USERS, WORKERS } from './shared/fixtures'
 import { archiveUses, floorBody, floorDraft, floorProblems, partProblems, sameFloor, structureGroups, takenCodes } from './sites/model'
-import { floorRows, inviteProblems, nameFromEmail, officeRows, peopleFromPaste, tileCounts, userGrains, whereWords, workerProblems } from './users/model'
+import { floorRows, inviteProblems, inviteWent, nameFromEmail, officeRows, peopleFromPaste, tileCounts, userGrains, whereWords, workerProblems } from './users/model'
 import { giveRoleProblems, isLastAdmin, lifecycleHeld, ownWorker, raises } from './users/record/model'
 import { DEMO_USER } from '../../shell/design-data'
 
@@ -190,6 +190,10 @@ describe('SCR-010 / SCR-011 people', () => {
       ),
     ).toEqual({ 'people.0.email': 'users.invite.exists', 'people.1.name': 'form.required', 'people.2.email': 'users.invite.twice', 'people.3.email': 'form.email', scope: 'users.invite.scopeNeeded' })
     expect(inviteProblems({ people: [{ name: '', email: '' }], roleIds: [], scope, locale: 'it' }, [])).toEqual({ people: 'users.invite.nobody' })
+  })
+
+  it('owr-b-94: an invite went only when its link reached the mail; not_sent is never counted as sent', () => {
+    expect((['sent', 'already_sent', 'not_sent', 'refused'] as const).map((outcome) => inviteWent({ outcome }))).toEqual([true, true, false, false])
   })
 
   it('a floor worker needs a name and a site, nothing more (GDPR art. 5(1)(c))', () => {

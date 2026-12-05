@@ -23,10 +23,11 @@ export const inviteContract = defineContract({
     roles: z.array(assignmentInput).max(20).default([]),
   }),
   /**
-   * The link goes to the mail seam (sessions/mail.ts), never into this answer. `delivery`: `sent` now, or
-   * `already_sent` for a repeated Idempotency-Key (the first request mailed it; no second mail).
+   * The link goes to the mail seam (sessions/mail.ts), never into this answer. `delivery`: `sent` now, `not_sent` when
+   * the mailer refused it (owr-b-94: no verified sending identity, or it failed; the person is invited, nobody got the
+   * link), or `already_sent` for a repeated Idempotency-Key (the first request handled it; no second mail).
    */
-  response: { 200: output({ invitation: invitationView, delivery: z.enum(['sent', 'already_sent']) }) },
+  response: { 200: output({ invitation: invitationView, delivery: z.enum(['sent', 'not_sent', 'already_sent']) }) },
 })
 
 export const revokeInvitationContract = defineContract({

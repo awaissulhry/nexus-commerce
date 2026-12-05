@@ -249,7 +249,7 @@ export interface OrderFlowModel {
   readonly design: {
     readonly state: DesignState | null
     /** owr-s4-f9 (OFFICE-ORDERS row 31; design rec.js:583 "Their approval of the design"): who approved the latest design and when; null: not approved. */
-    readonly approved?: { readonly name: string; readonly at: string } | null
+    readonly approved?: { readonly name: string; readonly at: string; /* owr-buildc-ns3 */ readonly ours?: boolean } | null
     readonly may: boolean
     readonly held: string | null
     readonly busy: boolean
@@ -288,10 +288,12 @@ export interface OrderFlowActions {
  * owr-s4-f9 (OFFICE-ORDERS row 31; design rec.js:583 `des ? ['Their approval of the design', `${nm(des)} · ${fmtT(des.t)}`]`): the latest
  * ARTWORK / PROOF request of the order (designStateOf's own pick), when it is APPROVED with its answer — who said yes (the typed name) and
  * when; anything else (none, waiting, changes asked, refused): null, no row.
+ * owr-buildc-ns3 (no-stops S3): `ours` — the office recorded their yes for them ("Decide for <customer>", via OFFICE): the typed name is
+ * the office person's, never theirs.
  */
-export function designApprovedOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly answer?: { readonly at: string; readonly typedName: string } | null }[] | null | undefined): { readonly name: string; readonly at: string } | null {
+export function designApprovedOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly answer?: { readonly at: string; readonly typedName: string; readonly via?: string } | null }[] | null | undefined): { readonly name: string; readonly at: string; readonly ours: boolean } | null {
   const latest = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
-  return latest && latest.status === 'APPROVED' && latest.answer ? { name: latest.answer.typedName, at: latest.answer.at } : null
+  return latest && latest.status === 'APPROVED' && latest.answer ? { name: latest.answer.typedName, at: latest.answer.at, ours: latest.answer.via === 'OFFICE' } : null
 }
 
 export function designStateOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string }[] | null | undefined): DesignState | null {
