@@ -68,6 +68,16 @@ describe('O8 strip: the design’s column-group row over the names (CUSTOMER sla
 })
 
 describe('O8 chips: the count first, the design’s words, tones and icons; each a door to exactly what it counts', () => {
+  // owr-s4-f3 (PRODUCTS row 13; design rec.js:171 `ch(n.priceAsks, 'price asked', 'yellow', 'tag')`): + "n price asked" after the asks,
+  // the band's own words, a door to the Quotes & incoming tab; only a price holder's read carries `priceAsks` (absent: no chip, never 0).
+  it('owr-s4-f3 — "n price asked": after the asks, yellow, the band\'s word, to the quotes tab; absent without the price grain', () => {
+    const withAsks = leanNeedsChipsOf({ ...WORK, beforeOrder: { ...(WORK.beforeOrder ?? {}), priceAsks: 3 } })
+    const ids = withAsks.map((chip) => chip.id)
+    expect(ids.indexOf('priceAsks')).toBe(ids.indexOf('requests') + 1)
+    expect(withAsks.find((chip) => chip.id === 'priceAsks')).toMatchObject({ ns: 'parties', key: 'customers.band.need.priceAsks', tone: 'yellow', count: 3, door: { kind: 'priceAsks' } })
+    expect(leanNeedsChipsOf(WORK).map((chip) => chip.id)).not.toContain('priceAsks')
+    expect(leanNeedsChipsOf({ ...WORK, beforeOrder: { priceAsks: 0 } }).map((chip) => chip.id)).not.toContain('priceAsks')
+  })
   it('Needs us: to confirm · (waiting for a yes) · asks · (to reply) · late · then the office’s own; the band’s three words are the band’s', () => {
     const chips = leanNeedsChipsOf(WORK)
     expect(chips.map((chip) => chip.id)).toEqual(['toAnswer', 'waitsForYes', 'requests', 'replies', 'late', 'customerUrgent', 'top', 'deposit'])
