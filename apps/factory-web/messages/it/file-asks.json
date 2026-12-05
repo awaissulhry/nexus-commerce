@@ -182,8 +182,8 @@
   },
   "again": {
     "title": "Chiedi di nuovo a {who}",
-    "why": "Perché · facoltativo",
-    "whyHint": "Solo ufficio · lascialo vuoto, o da 3 a 500 caratteri; chi carica lo legge.",
+    "why": "Perché? Che cosa deve cambiare?",
+    "whyHint": "{who} legge queste parole. Il file arrivato resta come versione.",
     "what": "Viene chiesto di nuovo allo stesso destinatario; i file arrivati restano sul record.",
     "go": "Chiedi di nuovo"
   },
@@ -206,6 +206,8 @@
   },
   "cancel": {
     "title": "Annullare la richiesta?",
+    "why": "Perché",
+    "whyHint": "Da 3 a 500 caratteri; resta sul record.",
     "what": "I suoi compiti si chiudono come annullati e i tablet smettono di mostrarla; un file già inviato resta.",
     "keep": "Tieni la richiesta",
     "go": "Annulla la richiesta"

@@ -346,7 +346,8 @@ function AskActWindow({ window, ask, read, state, actions, customer }: { window:
           <p>
             <b>{what}</b>
           </p>
-          <Field label={t('again.why')} hint={t('again.whyHint')}>
+          {/* owr-s4-f9 (OFFICE-ORDERS row 35; design files.js:46-49): "Why? What must be different?" — required. */}
+          <Field label={t('again.why')} hint={t('again.whyHint', { who: ask.who.label })} required>
             <Textarea value={window.reason} rows={3} limit={ASK_WORDS.max} maxLength={ASK_WORDS.max} onChange={(event) => set({ ...window, reason: event.target.value })} />
           </Field>
           <p className="fw-ask-hint">{t('again.what')}</p>
@@ -414,7 +415,8 @@ function AskActWindow({ window, ask, read, state, actions, customer }: { window:
           <p>
             <b>{what}</b> · {ask.who.label}
           </p>
-          <Field label={t('again.why')} hint={t('again.whyHint')}>
+          {/* owr-s4-f9: Cancel keeps its own words (it shared Ask again's, which said "optional" for a required reason). */}
+          <Field label={t('cancel.why')} hint={t('cancel.whyHint')} required>
             <Textarea value={window.reason} rows={3} limit={ASK_WORDS.max} maxLength={ASK_WORDS.max} onChange={(event) => set({ ...window, reason: event.target.value })} />
           </Field>
           <p className="fw-ask-hint">{t('cancel.what')}</p>

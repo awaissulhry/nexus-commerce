@@ -41,15 +41,18 @@ describe('owb-of6 step 4: the download button on hover, office face only', () =>
 })
 
 describe('owb-of6 step 4: Ask again asks why and sends it', () => {
-  // owb-of-f1c (F1; the design "one line, optional"; owb-of-f1a's server takes it empty or 3–500): the why is optional now.
-  it('the why is optional: empty sends no reason; once typed it needs 3–500 letters and goes in the body', () => {
+  // owr-s4-f9 (pin moved; OFFICE-ORDERS row 35, design files.js:46-49, :88): the why is REQUIRED — "Why? What must be different?", 3–500
+  // letters (owb-of-f1c had made it optional; the server still takes an empty one: named).
+  it('the why is required: empty is held; 3–500 letters go in the body', () => {
     const at = { version: 3 } as unknown as Parameters<typeof windowBody>[1]
-    expect(windowHeld({ kind: 'again', askId: 'a-1', reason: '', dueOn: '2026-12-01' }, null)).toBeNull()
-    expect(windowBody({ kind: 'again', askId: 'a-1', reason: '  ', dueOn: '2026-12-01' }, at)).toEqual({ version: 3 })
+    expect(windowHeld({ kind: 'again', askId: 'a-1', reason: '', dueOn: '2026-12-01' }, null)).toBe('win.why.held')
+    expect(windowHeld({ kind: 'again', askId: 'a-1', reason: '  ', dueOn: '2026-12-01' }, null)).toBe('win.why.held')
     expect(windowHeld({ kind: 'again', askId: 'a-1', reason: 'no', dueOn: '2026-12-01' }, null)).toBe('win.why.held')
     expect(windowHeld({ kind: 'again', askId: 'a-1', reason: 'x'.repeat(501), dueOn: '2026-12-01' }, null)).toBe('win.why.held')
     expect(windowBody({ kind: 'again', askId: 'a-1', reason: ' Wrong size on page 2 ', dueOn: '2026-12-01' }, at)).toEqual({ version: 3, reason: 'Wrong size on page 2' })
-    for (const locale of LOCALES) expect(CATALOGUE[locale]['file-asks']?.['again.why'], locale).toMatch(/optional|facoltativo/)
+    expect(CATALOGUE.en['file-asks']?.['again.why']).toBe('Why? What must be different?')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['file-asks']?.['again.why'], locale).not.toMatch(/optional|facoltativo/)
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['file-asks']?.['cancel.why'], locale).toBeTruthy()
   })
   it('every new word in English and Italian', () => {
     for (const locale of LOCALES) for (const key of ['zip.all', 'zip.busy', 'zip.failed', 'zip.leftOut_one', 'zip.leftOut_other']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()

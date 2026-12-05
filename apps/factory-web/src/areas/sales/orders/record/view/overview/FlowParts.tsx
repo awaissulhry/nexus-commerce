@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, Check, CheckCheck, Factory, FileText, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, Truck, Users } from 'lucide-react'
+import { ArrowRight, Check, CheckCheck, Clock, Factory, FileText, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, Truck, Users } from 'lucide-react'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -56,8 +56,28 @@ export function MockupViewer({ orderId, number, read, source = 'order' }: { read
   )
 }
 
+/**
+ * owr-buildc-f5 (row 15; P rec.js:141 nextBox): what the office's next box says — on hold first (any life), the designer's "Sales prints …",
+ * a shipment on its way to our warehouse, at our warehouse without the customer's label; else the life's own words.
+ */
+export interface NextFacts {
+  /** The production read's hold (headline.held): the order is on hold. */
+  readonly onHold?: boolean
+  /** A leg on its way to our warehouse (warehouseFactsOf). */
+  readonly toWarehouse?: boolean
+  /** At our warehouse: the customer's label came (true), not yet (false); null or absent: not read. */
+  readonly label?: boolean | null
+}
+export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts = {}): string {
+  if (next.onHold) return 'next.onHold'
+  if (life === 'CONFIRMED' && printsNot) return 'lm.next.salesPrints'
+  if (life === 'SHIPPED' && next.toWarehouse) return 'next.toWarehouse'
+  if (life === 'AT_OUR_WAREHOUSE' && next.label === false) return 'next.waitsLabel'
+  return `next.${life}`
+}
+
 /** The next step in plain words, by the order's life (prototype nextBox): what happens next and who does it, then the order's three facts. */
-export function NextBox({ life, act, facts, tone = 'slate', printsNot = false }: { readonly life: OrderLife; /** owb-of-lm8: the reader does not print (the designer): "Sales prints the pages and starts the work." */ readonly printsNot?: boolean; /** owb-of-lm2: the tile's tone (the life's, as the card's). */ readonly tone?: SectionTone; /** The band's act words when this reader may do it (one door, the band's). */ readonly act?: string | null; /** owb-of-lm2: Pieces · Promised · Open points (prototype nextBox's kv). */ readonly facts?: readonly { readonly label: string; readonly value: string }[] }) {
+export function NextBox({ life, facts, tone = 'slate', printsNot = false, next }: { readonly life: OrderLife; /** owb-of-lm8: the reader does not print (the designer): "Sales prints the pages and starts the work." */ readonly printsNot?: boolean; /** owb-of-lm2: the tile's tone (the life's, as the card's). */ readonly tone?: SectionTone; /** owb-of-lm2: Pieces · Promised · Open points (prototype nextBox's kv). */ readonly facts?: readonly { readonly label: string; readonly value: string }[]; /** owr-buildc-f5 (row 15): on hold, to our warehouse, the label. */ readonly next?: NextFacts }) {
   const f = useFlowWords()
   return (
     <div className="fw-flow-next" role="note">
@@ -67,8 +87,7 @@ export function NextBox({ life, act, facts, tone = 'slate', printsNot = false }:
         </span>
         <span className="fw-flow-next-said">
           <span className="fw-flow-next-h">{f('next.title')}</span>
-          <span className="fw-flow-next-w">{life === 'CONFIRMED' && printsNot ? f('lm.next.salesPrints') : f(`next.${life}`)}</span>
-          {act ? <span className="fw-flow-next-act">{f('next.yours', { act })}</span> : null}
+          <span className="fw-flow-next-w">{f(nextKeyOf(life, printsNot, next))}</span>
         </span>
       </span>
       {facts && facts.length > 0 ? (
@@ -278,17 +297,40 @@ export function LinesTable({ rows, more = false }: { readonly rows: readonly Lin
  * The mockup beside the order's steps, the next box and — in production — the departments strip, else the lines and where each is (the
  * hero of "Where it is now"; one column in a narrow card). owb-of-lm2: the prototype's order (lifeLine · nextBox · deptStrip | whereTable).
  */
-export function WhereHero({ orderId, number, read, life, act, departments, stage, facts, lines, tone, printsNot = false, source = 'order', mockup }: { /** owr-s2-4 step 1 (O7): the mockup viewer (each line's design page); absent: the order's ONE picture. */ readonly mockup?: ReactNode; readonly tone?: SectionTone; readonly printsNot?: boolean; /* owb-of-lm14 */ readonly source?: PictureSource; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; readonly act?: string | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
+export function WhereHero({ orderId, number, read, life, departments, stage, facts, lines, tone, printsNot = false, source = 'order', mockup, next, warehouse = null }: { /** owr-s2-4 step 1 (O7): the mockup viewer (each line's design page); absent: the order's ONE picture. */ readonly mockup?: ReactNode; readonly tone?: SectionTone; readonly printsNot?: boolean; /* owb-of-lm14 */ readonly source?: PictureSource; readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; readonly life: OrderLife; /** owr-buildc-f5 (row 15): the next box's facts. */ readonly next?: NextFacts; /** owr-buildc-f5 (row 15): at our warehouse — the label came, where it waits (warehouseFactsOf's `here`). */ readonly warehouse?: { readonly label: boolean | null; readonly place: string | null } | null; readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null; /* owb-of-lm2 */ readonly stage?: string | null; readonly facts?: readonly { readonly label: string; readonly value: string }[]; readonly lines?: ReactNode }) {
   return (
     <div className="fw-flow-hero">
       {mockup ?? <MockupViewer orderId={orderId} number={number} read={read} source={source} />}
       <div className="fw-flow-hero-side">
         <LifeSteps life={life} stage={stage ?? null} />
-        <NextBox life={life} act={act} facts={facts} tone={tone} printsNot={printsNot} />
+        <NextBox life={life} facts={facts} tone={tone} printsNot={printsNot} {...(next ? { next } : {})} />
+        {life === 'AT_OUR_WAREHOUSE' && warehouse ? <WarehouseNote label={warehouse.label} place={warehouse.place} /> : null}
         {life === 'IN_PRODUCTION' && departments && departments.length > 0 ? <DeptStrip tiles={departments} kind="baskets" /> : null}
         {life !== 'IN_PRODUCTION' ? lines : null}
       </div>
     </div>
+  )
+}
+
+/**
+ * owr-buildc-f5 (row 15; P rec.js:102): under the next box at our warehouse — "The label is here. Send it on." (info) or "It waits at
+ * {place} for the customer’s label." (warning). Not read (an older leg answer, no warehouse name): nothing (the box says it).
+ */
+export function WarehouseNote({ label, place }: { readonly label: boolean | null; readonly place: string | null }) {
+  const f = useFlowWords()
+  if (label === true) return <Banner tone="info" icon={<Check size={18} aria-hidden />} title={f('warehouse.labelHere')} />
+  if (label === false && place) return <Banner tone="warning" icon={<Hourglass size={18} aria-hidden />} title={f('warehouse.waitsAt', { place })} />
+  return null
+}
+
+/** owr-buildc-f5 (W15; P ui.js:49 lateFlag): the red "Late" flag after the promised day while the order is late (the order read's daysLate). */
+export function LateFlag({ daysLate }: { readonly daysLate: number | null | undefined }) {
+  const f = useFlowWords()
+  if ((daysLate ?? 0) <= 0) return null
+  return (
+    <Tag tone="danger">
+      <Clock size={12} aria-hidden /> {f('lm.dates.lateFlag')}
+    </Tag>
   )
 }
 

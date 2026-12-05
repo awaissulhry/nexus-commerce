@@ -168,7 +168,8 @@ describe('step 10 — the band\'s acts and the Confirm window as the design (loo
   it('each band act carries the design\'s icon: printer, truck, warehouse; "✓ Confirm the order…" on the Draft/Sent page', () => {
     const page = read('../OrderRecordView.tsx')
     expect(page).toContain('{isBandAct(step.kind) ? <BandActIcon kind={step.kind} /> : null}')
-    expect(page).toContain('const BAND_ACT_ICON = { printStart: Printer, ship: Truck, arrived: Warehouse, sendOn: Truck } as const')
+    // owr-buildc-f5 (row 12; P office.js:71): + "The carrier says: delivered" with the design's `checks`.
+    expect(page).toContain('const BAND_ACT_ICON = { printStart: Printer, ship: Truck, arrived: Warehouse, sendOn: Truck, deliver: CheckCheck /* owr-buildc-f5 (row 12): the design\'s `checks` */ } as const')
     expect(read('../../../draft/view/OfficeDraftView.tsx')).toContain("<Check size={14} aria-hidden /> {f('act.confirm')}")
   })
   it('the Confirm window: curly quotes in its note (en + it); the open details with room above and below', () => {
