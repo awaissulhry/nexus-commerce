@@ -1,6 +1,6 @@
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { holds } from '@nexus/factory-domain/core/permissions'
+import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
 import { basketPlace, effectiveMoves, standingForStart, type BasketPlace } from '@nexus/factory-domain/production/baskets/place'
@@ -9,6 +9,8 @@ import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label
 import { ACCESS_ASK_CODE, floorGroupOf } from '@nexus/factory-domain/production/baskets/signals'
 import { hereOf, nextOfPlace, stepStates, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
+// owr-a-ns5 (no-stops S5): who may sign "No photo possible" on a photo step (checklists/tick.ts's signer).
+import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
 import { standingTicks, stepMet } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
@@ -457,6 +459,9 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       give: floor !== null && lead,
       flag: floor !== null && lead,
       late: floor !== null && lead,
+      // owr-a-ns5 (no-stops S5; BLOCKS C33): "No photo possible" on a photo step — the team leader's reason and own PIN, online
+      // (checklists/tick.ts: production.scan.override at the work order's company and site, the same check as its signer).
+      noPhoto: canScan && open && header !== null && can(actor, PRODUCTION_SCAN_OVERRIDE, { companyId: header.companyId, siteId: header.siteId }),
     },
   }
 }

@@ -211,7 +211,9 @@ export const basketView = output({
   history: z.array(output({ at: instant(), what: z.enum(HISTORY_KINDS), operationId: id().nullable(), toOperationId: id().nullable(), who: output({ face: z.enum(WHO_ON_FLOOR), departmentNo: z.number().int().nullable() }) })),
   designPageHref: z.string().nullable(),
   // owr-s5-41: `takeOver` — Start on another worker's PAUSED basket takes it over (the team leader of its team: the terminal's START).
-  can: output({ start: z.boolean(), done: z.boolean(), moveForward: z.boolean(), moveBack: z.boolean(), route: z.boolean(), give: z.boolean(), flag: z.boolean(), late: z.boolean(), takeOver: z.boolean() }),
+  // owr-a-ns5 (no-stops S5; BLOCKS C33): `noPhoto` — this reader may sign "No photo possible" on a photo step here (production.scan.override
+  // at the work order's site; the reason, then the person's own PIN: POST /production/checklists/tick with `override`, online only).
+  can: output({ start: z.boolean(), done: z.boolean(), moveForward: z.boolean(), moveBack: z.boolean(), route: z.boolean(), give: z.boolean(), flag: z.boolean(), late: z.boolean(), takeOver: z.boolean(), noPhoto: z.boolean() }),
 })
 export type BasketView = z.infer<typeof basketView>
 
