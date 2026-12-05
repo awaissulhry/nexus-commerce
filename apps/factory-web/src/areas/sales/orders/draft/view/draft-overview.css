@@ -1,6 +1,7 @@
 /* owb-of-lm14 (LOOK MATCH B11; prototype v2.css .wgroup .reqrow .kv .linkrow) — a Draft/Sent order's Overview rows. Tokens only. */
 .fw-dov-group { display: flex; flex-direction: column; gap: var(--nds-space-6); min-width: 0; }
-.fw-dov-gh { font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); letter-spacing: 0.05em; text-transform: uppercase; color: var(--nds-text-2); }
+/* owr-s1-fx18: the head and its count chip on one line (P rec.js:532 .fg-h + .s2n; the Changes tab's .fw-oc-grp-t) */
+.fw-dov-gh { display: flex; align-items: center; gap: var(--nds-space-8); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); letter-spacing: 0.05em; text-transform: uppercase; color: var(--nds-text-2); }
 .fw-dov-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); border: 1px solid var(--nds-border-subtle); min-width: 0; }
 .fw-dov-row.is-yours { background: color-mix(in srgb, var(--nds-grid-tone-blue-bg) 60%, var(--nds-surface)); border-color: var(--nds-grid-tone-blue-rule); }
 .fw-dov-grow { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
