@@ -24,6 +24,7 @@ import {
   floorRows,
   inviteProblems,
   invitees,
+  inviteWent,
   nameFromEmail,
   OFFICE_TILES,
   officeReach,
@@ -446,7 +447,7 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
       >
         {model.dialogProblem && <Banner tone="danger" title={t(model.dialogProblem)} />}
         {results && (
-          <Banner tone={results.every((result) => result.outcome !== 'refused') ? 'success' : 'warning'} title={t('users.invite.results', { sent: results.filter((result) => result.outcome !== 'refused').length, total: results.length })}>
+          <Banner tone={results.every(inviteWent) ? 'success' : 'warning'} title={t('users.invite.results', { sent: results.filter(inviteWent).length, total: results.length })}>
             <ul className="fw-adm-guards">
               {results.map((result) => (
                 <li key={result.email}>
@@ -455,6 +456,7 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
                 </li>
               ))}
             </ul>
+            {results.some((result) => result.outcome === 'not_sent') && <p>{t('users.invite.notSent')}</p>}
           </Banner>
         )}
         <fieldset className="fw-adm-people">

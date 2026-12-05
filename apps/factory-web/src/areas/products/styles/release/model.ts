@@ -169,6 +169,45 @@ export function togglePick(pick: ScopePick, side: 'colourway' | 'size', id: stri
   return { ...pick, [field]: ordered.length === every.length ? [] : ordered }
 }
 
+// ---- owr-s2-release-too (no-stops § 3 row 7; BLOCKS A23 / B14): "Release for these too…" ------------------------------------------
+
+/**
+ * What "Release for these too…" asks of the style's page: `?release=more&colourways=<id,…>&sizes=<code,…>` (each list may be empty: the
+ * colourway or the sizes the warning names). null: the address does not ask it.
+ */
+export function releaseAskOf(params: { get(name: string): string | null } | null | undefined): ScopePick | null {
+  if (!params || params.get('release') !== 'more') return null
+  const list = (name: string) => (params.get(name) ?? '').split(',').map((entry) => entry.trim()).filter((entry) => entry !== '')
+  const asked = { colourwayIds: list('colourways'), sizes: list('sizes') }
+  return asked.colourwayIds.length === 0 && asked.sizes.length === 0 ? null : asked
+}
+
+/** The address that asks it: the style's Versions tab (where "Release more…" lives), the window asked open with these ticked. */
+export function releaseMoreHref(styleHref: string, asked: ScopePick): string {
+  const query = new URLSearchParams({ tab: 'versions', release: 'more' })
+  if (asked.colourwayIds.length > 0) query.set('colourways', asked.colourwayIds.join(','))
+  if (asked.sizes.length > 0) query.set('sizes', asked.sizes.join(','))
+  return `${styleHref}?${query.toString()}`
+}
+
+/**
+ * The pick "Release more" opens with when the address asked it: what the revision is released for, widened by the colourways and
+ * sizes asked — only ones the gate offers (an active or planned colourway, a size of the range); a side released for every one stays
+ * every one. null: nothing asked is new (the window then opens as it always does). Never narrower than what is released.
+ */
+export function widenedPick(gate: Pick<GateView, 'scope'>, asked: ScopePick): ScopePick | null {
+  const released = pickOf(gate, 'planned')
+  const everyColourway = gate.scope.colourways.filter((entry) => entry.status === 'ACTIVE' || entry.planned).map((entry) => entry.id)
+  const everySize = gate.scope.sizes.map((entry) => entry.code)
+  const widen = (now: readonly string[], add: readonly string[], every: readonly string[]): string[] => {
+    if (now.length === 0) return []
+    const next = every.filter((entry) => now.includes(entry) || add.includes(entry))
+    return next.length === every.length ? [] : next
+  }
+  const next = { colourwayIds: widen(released.colourwayIds, asked.colourwayIds, everyColourway), sizes: widen(released.sizes, asked.sizes, everySize) }
+  return samePick(next, released) ? null : next
+}
+
 /** Whether a colourway or size is in the pick. */
 export const picked = (pick: ScopePick, side: 'colourway' | 'size', id: string): boolean => {
   const list = side === 'colourway' ? pick.colourwayIds : pick.sizes

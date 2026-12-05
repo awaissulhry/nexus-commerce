@@ -73,6 +73,8 @@ const SESSIONS: Record<string, SessionContext> = {
   worker: floorAt(A.phone, A.operator, ['floor.work', 'production.scan', 'production.baskets.move']),
   // Tilde: Line 1 team's leader (seed E2).
   lead: floorAt(A.leadTablet, A.lead, ['floor.work', 'floor.lead', 'production.scan', 'production.baskets.move', 'production.baskets.route', 'production.dispatch.manage']),
+  // owr-a-ns5 (no-stops S5): the same team leader with the right to sign "No photo possible" (production.scan.override, at A1).
+  leadSigns: floorAt(A.leadTablet, A.lead, ['floor.work', 'floor.lead', 'production.scan', 'production.scan.override', 'production.baskets.move', 'production.baskets.route', 'production.dispatch.manage']),
 }
 
 type Json = Record<string, any>
@@ -360,6 +362,13 @@ describe('owr-s5-43 step 5 (look W-85 (2)) — the quality part belongs to the q
     expect(read.place.operationId).toBe(A.qc)
     expect(read.quality).toMatchObject({ operationId: A.qc, atQuality: true, ticks: { required: 1, done: 0 }, photos: { required: 1, done: 0 } })
   })
+
+  it('owr-a-ns5 (no-stops S5): can.noPhoto — only a reader with production.scan.override at the site (the team leader who signs), never a worker', async () => {
+    // The basket stands at 30 QC with its photo step (the case above).
+    expect((await ok('leadSigns', 'GET', `/production/baskets/${A.bundle1}`)).can.noPhoto).toBe(true)
+    expect((await ok('lead', 'GET', `/production/baskets/${A.bundle1}`)).can.noPhoto).toBe(false)
+    expect((await ok('worker', 'GET', `/production/baskets/${A.bundle1}`)).can.noPhoto).toBe(false)
+  })
 })
 
 // ---- step 1 × the wall (the lead's ask, 2026-12-02) -------------------------------------------------------------------------------
@@ -375,7 +384,8 @@ describe('owr-s5-43 step 1 × the wall — a hold never opens what the restricti
     await replica(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge") VALUES ($1, $2, $3, $4, $5, $6, $7, true)`, [newId(), A.tenant, order.companyId, order.partyId, A.siteA1, order.id, A.teamA])
     await replica(`INSERT INTO "OrderTeam" (id, "tenantId", "companyId", "partyId", "siteId", "salesOrderId", "teamId", "inCharge", "basketShare", "bundleIds") VALUES ($1, $2, $3, $4, $5, $6, $7, false, 1, $8::uuid[])`, [newId(), A.tenant, order.companyId, order.partyId, A.siteA1, order.id, A.teamB, [lineTwo]])
   }
-  const ALL_HELD = { start: false, done: false, moveForward: false, moveBack: false, route: false, give: false, flag: false, late: false, takeOver: false }
+  // owr-a-ns5 (no-stops S5): + noPhoto — a held or restricted basket takes no "No photo possible" either.
+  const ALL_HELD = { start: false, done: false, moveForward: false, moveBack: false, route: false, give: false, flag: false, late: false, takeOver: false, noPhoto: false }
 
   beforeAll(async () => {
     // Bundle 1 was given to nobody (bundle 2 was taken with "Help: take it" in step 2). The phone stands in bundle 1's department now, so

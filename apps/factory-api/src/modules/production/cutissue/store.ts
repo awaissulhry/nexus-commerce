@@ -141,6 +141,32 @@ export async function shadeLotsOf(db: Reader, bundle: Pick<BundleRow, 'cutLogIds
   return ids.flatMap((id) => (lots.has(id) ? [lots.get(id)!] : []))
 }
 
+/**
+ * owr-s5-ns-recut-s (no-stops S1; BLOCKS C56): the OTHER lots a recut of the cell may be cut from — of one of its cut materials (item, and
+ * colour when both name one), at the work order's site and company, released with stock left (lifecycle RELEASED or IN_USE), never
+ * a lot another customer owns (customer-owned stock is never used for another party's order), and not one of the bundle's own lots
+ * (`own`). At most 20, by code. None when the cell's materials are not known (then a lot is named by its own shade lots or end bits).
+ */
+export async function otherLotsOf(db: Reader, order: Pick<OrderRow, 'companyId' | 'siteId' | 'partyId'>, materials: readonly RecutMaterial[], own: readonly RecutLot[]): Promise<RecutLot[]> {
+  if (materials.length === 0) return []
+  return db.lot.findMany({
+    where: {
+      companyId: order.companyId,
+      siteId: order.siteId,
+      qualityStatus: 'RELEASED',
+      lifecycle: { in: ['RELEASED', 'IN_USE'] },
+      ...(own.length > 0 ? { id: { notIn: own.map((lot) => lot.id) } } : {}),
+      AND: [
+        { OR: materials.map((material) => ({ itemId: material.itemId, ...(material.itemColourId ? { OR: [{ itemColourId: material.itemColourId }, { itemColourId: null }] } : {}) })) },
+        { OR: [{ ownerPartyId: null }, ...(order.partyId ? [{ ownerPartyId: order.partyId }] : [])] },
+      ],
+    },
+    select: LOT_COLUMNS,
+    orderBy: { code: 'asc' },
+    take: 20,
+  })
+}
+
 /** The bundles' secondary processes, in their order on each bundle. */
 export const PROCESS_COLUMNS = {
   id: true,

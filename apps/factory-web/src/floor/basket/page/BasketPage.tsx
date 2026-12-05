@@ -15,7 +15,10 @@ import { useOrderChangeGate } from '../../tasks/mywork/use-order-change-gate'
 import { TASK_ROUTES } from '../../tasks/routes'
 import { timingOrKeep } from '../../tasks/scans/api'
 import type { TaskProblem } from '../../tasks/shared/task-api'
-import { fetchBasket, moveBaskets, reportDone, tickQuality, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
+import { fetchBasket, moveBaskets, reportDone, tickNoPhoto, tickQuality, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
+// owr-a-ns5 (no-stops S5): "No photo possible" — the reason, then the person's own PIN (../no-photo.ts).
+import { noPhotoNext, noPhotoOpened, noPhotoOverride, noPhotoPinProblem, noPhotoStepsOf, noPhotoWarnings, type NoPhotoHeld } from '../no-photo'
+import { floorStepUp } from '../../tasks/shared/step-up'
 import { HELP_READY } from '../help'
 import { phoneJobsOf } from '../home/home-kit'
 import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
@@ -62,6 +65,8 @@ import { passAnywayOf, passedOf, passOpenerOf, sendBasketAnyway, timingAnywayOf,
  *   Take it here             fl2's TAKEN_HERE move (online; logged with the warning)
  *   Not good: send back      fl2's BACK move, reason Work again (online)
  *   a quality tick           today's checklist tick (kept on the phone first); a quality photo: the QC photo route (online)
+ *   No photo possible        owr-a-ns5 (no-stops S5; ../no-photo.ts): the team leader's (can.noPhoto) tick of a photo step with a reason
+ *                            (FloorDoItAnyway), then their own PIN (403 stepUp → POST /floor/step-up → the same tick), online only
  *   Operation                owr-s5-4 (R6 D8): a production station's tablet opens its Operation screen with this basket's code
  *   Ask the team leader      owr-s5-15 (P/floor.js:53): on a locked basket ONE tap sends the ask "Let me work on this basket" (today's
  *                            POST /production/calls/station with the site's ASK_ACCESS type and the basket, online first, kept on the
@@ -119,6 +124,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   // owr-s5-pr2a: the act the "Do it anyway" window holds (as it was sent), and its send under way.
   const [anyway, setAnyway] = useState<BasketAnyway | null>(null)
   const [anywayBusy, setAnywayBusy] = useState(false)
+  // owr-a-ns5: the "No photo possible" the page holds (the step, the tick's body under one client id, the reason, the PIN step).
+  const [noPhoto, setNoPhoto] = useState<NoPhotoHeld | null>(null)
   const [gotIt, setGotIt] = useState<readonly string[]>(() => gotItHere())
   // owb-fl-lm6 row 8: the dock's short message (P's floor toast, 2.6 s).
   const [qcSaid, setQcSaid] = useState<string | null>(null)
@@ -341,6 +348,45 @@ export function BasketPage({ code }: { readonly code: string }) {
     goHome()
   }
 
+  // ---- owr-a-ns5 (no-stops S5; BLOCKS C33): "No photo possible" — the tick with the reason, then the PIN, online only -----------------
+  const sendNoPhoto = async (held: NoPhotoHeld, override: OverrideInput) => {
+    setNoPhoto({ ...held, override, busy: true, pinProblem: null })
+    const next = noPhotoNext(await tickNoPhoto(api, held.body, override))
+    // The API asks the person's own PIN: the PIN step takes the window's place (asked again after a PIN: it did not hold).
+    if (next.kind === 'stepUp') return setNoPhoto({ ...held, override, stage: 'stepUp', busy: false, pinProblem: held.stage === 'stepUp' ? 'unavailable' : null })
+    setNoPhoto(null)
+    if (next.kind === 'done') {
+      feedback('success')
+      setSteps((now) => stepDone(now, held.step.code))
+      return void read(scanned)
+    }
+    if (next.problem.kind === 'signedOut') return void sessionEnded()
+    feedback('error')
+    setProblem(said(next.problem))
+    void read(scanned)
+  }
+
+  const signNoPhoto = (override: OverrideInput) => {
+    const held = noPhoto
+    if (!held || held.busy) return
+    if (!online) {
+      setNoPhoto(null)
+      feedback('error')
+      return setProblem(tb('dock.needsNetwork'))
+    }
+    void sendNoPhoto(held, noPhotoOverride(override))
+  }
+
+  const pinNoPhoto = async (pin: string) => {
+    const held = noPhoto
+    if (!held || held.busy || !held.override) return
+    setNoPhoto({ ...held, busy: true, pinProblem: null })
+    const problem = noPhotoPinProblem(await floorStepUp(api, pin))
+    if (problem === 'signedOut') return void sessionEnded()
+    if (problem) return setNoPhoto({ ...held, busy: false, pinProblem: problem })
+    await sendNoPhoto(held, held.override)
+  }
+
   // ---- owr-s5-pr2a (C12, C13, C19, C20, C22): the "Do it anyway" window's act, sent again with the reason (online only) ---------
   const sendAnyway = async (override: OverrideInput) => {
     const held = anyway
@@ -507,6 +553,14 @@ export function BasketPage({ code }: { readonly code: string }) {
       }
       case 'sendBack':
         return back ? void move('BACK', back.operationId) : undefined
+      // owr-a-ns5 (no-stops S5): the team leader's "No photo possible: ‹step›…" — ONE client id for the tick, its reason and its PIN.
+      case 'noPhoto': {
+        if (!online) return setProblem(tb('dock.needsNetwork'))
+        const step = noPhotoStepsOf(steps, view.can, online).find((one) => one.code === action.code)
+        if (!step || !operationId) return
+        setProblem(null)
+        return setNoPhoto(noPhotoOpened(step, { code: view.basket.code, workOrderOperationId: operationId }, newIdempotencyKey()))
+      }
     }
   }
 
@@ -565,6 +619,13 @@ export function BasketPage({ code }: { readonly code: string }) {
         return void sendAnyway(action.override)
       case 'anywayClose':
         return anywayBusy ? undefined : setAnyway(null)
+      // owr-a-ns5: "No photo possible" — Sign (the reason), the PIN, Cancel (nothing sent; not while a send is under way).
+      case 'noPhotoSign':
+        return signNoPhoto(action.override)
+      case 'noPhotoPin':
+        return void pinNoPhoto(action.pin)
+      case 'noPhotoClose':
+        return noPhoto?.busy ? undefined : setNoPhoto(null)
       // owr-s5-ov-c2a (C35): the override pop-up — Cancel closes it (the refusal and its button stay), the PIN signs, the rest are its steps.
       case 'override':
         if (action.action.type === 'overrideClose') return setOverride(null)
@@ -595,7 +656,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
         dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
-        qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy } : null,
+        qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
         stepsOpen,
         askOpen,
         design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code } : null,
@@ -605,6 +666,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         override: override ? { ...override, offline: !online } : null,
         // owr-s5-pr2a: the "Do it anyway" window (its lines and button in the floor's words) and the passes given here.
         anyway: anyway ? { warnings: anyway.warnings, act: anyway.act, busy: anywayBusy } : null,
+        // owr-a-ns5: "No photo possible" — the reason window, then the PIN step in its place.
+        noPhoto: noPhoto ? { stage: noPhoto.stage, step: noPhoto.step.words, code: noPhoto.body.code, warnings: noPhotoWarnings(noPhoto.step, tb), busy: noPhoto.busy, pinProblem: noPhoto.pinProblem } : null,
         passed: view ? passedOf(view, locale) : [],
         online,
         accessAsked,

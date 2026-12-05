@@ -13,7 +13,7 @@ import { adminHref, failed, loaded, loading, problemKey, type Loaded, type Notic
 import { isStepUpCancelled, useStepUp } from '../shared/step-up'
 import { endOfDay, isPartnerUser } from './partners/model'
 import { usePartnersAudience } from './partners/use-partners'
-import { invitees, type Audience, type FloorAction, type FloorTile, type InviteDraft, type InviteResult, type OfficeAction, type OfficeTile, type SiteOption, type UsersDialog, type WorkerDraft } from './model'
+import { invitees, inviteWent, type Audience, type FloorAction, type FloorTile, type InviteDraft, type InviteResult, type OfficeAction, type OfficeTile, type SiteOption, type UsersDialog, type WorkerDraft } from './model'
 import { UsersView } from './view/UsersView'
 
 /**
@@ -144,7 +144,8 @@ export function UsersPage() {
     }
     setBusy(false)
     void load()
-    if (results.every((result) => result.outcome !== 'refused')) {
+    // owr-b-94: "sent" only when every link reached the mail; a not-sent one stays in the dialog's results with why.
+    if (results.every(inviteWent)) {
       setNotice({ key: 'users.invite.done', tone: 'success', params: { count: results.length } })
       closeDialog()
       return true

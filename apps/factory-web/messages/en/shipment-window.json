@@ -53,6 +53,37 @@
     "whereFailed": "Where it goes could not be read",
     "failed": "The carrier, the expected arrival and the tracking numbers could not be read"
   },
+  "collect": {
+    "title": "The customer collects",
+    "part": {
+      "NAME": "Who collected",
+      "PLATE": "Plate",
+      "SIGNATURE": "Signed DDT"
+    },
+    "placeholder": {
+      "NAME": "The driver’s name",
+      "PLATE": "AB123CD"
+    },
+    "none": "—",
+    "attach": "Attach the signed DDT…",
+    "replace": "Attach another…",
+    "missing": "Still missing: {parts}.",
+    "missingPart": {
+      "NAME": "who collected",
+      "PLATE": "the plate",
+      "SIGNATURE": "the signed DDT"
+    },
+    "held": {
+      "noRight": "Only who manages shipments records the collection.",
+      "noUpload": "Attaching the signed DDT needs the right to upload files.",
+      "notPacked": "It is recorded once the goods are packed and wait at the dock.",
+      "cancelled": "The shipment is cancelled.",
+      "notCollected": "The customer does not collect these goods."
+    },
+    "saved": "Saved.",
+    "attached": "Signed DDT attached.",
+    "failed": "Who collected could not be read"
+  },
   "carrier": {
     "DHL": "DHL",
     "UPS": "UPS",

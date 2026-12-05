@@ -134,8 +134,12 @@ export type WaitingDoor =
   // ---- F-OO-204 (11-design §5.3, §5.4): no dead "Changes ›" door on what waits on the customer ----
   /** Our counter-offer still open: Open… the ONE review window (it shows our counter and "Decide for <customer>"); it only opens. */
   | { readonly kind: 'open'; readonly requestId: string; readonly request: BrandRequest | null }
-  /** What we asked the customer (a yes, an approval, a task on its portal): theirs to answer — "Their turn", no button. */
-  | { readonly kind: 'their' }
+  /**
+   * What we asked the customer (a yes, an approval, a task on its portal): theirs to answer — "Their turn", no button. owr-buildc-ns3
+   * (no-stops S3, lead 43's yes; the Owner 12-05 "the workflow must not stop"): on rows 9 / 10 (the design ask, a design proof, the
+   * changed order: DECIDE_FOR_ASKS) `requestId` names it, and "Decide for <customer>…" records the answer they gave us by mail.
+   */
+  | { readonly kind: 'their'; readonly requestId?: string }
   // ---- end F-OO-204
   // ---- F-OC-102 (18-lead-settles L11): the customer said no to the order's latest revision while its wait still stands — it waits on
   // us (restore it as before, or change it again): its row opens the revision's own row in Changes › What changed (`#change-<id>`).
@@ -220,6 +224,13 @@ interface WaitingInputs {
 
 type Blocker = Headline['waiting']['blockers'][number]
 
+/**
+ * owr-buildc-ns3 (no-stops S3): the asks of rows 9 / 10 the office may answer for the customer with the answer it gave by mail or on a
+ * PDF — the order's design (ARTWORK), a design proof (PROOF: the OWN_WORD warning first) and the changed order (REVISED_ORDER: the same).
+ * The server decides again (platform/approvals-out/override.ts); a concession or a signature is never decided for them.
+ */
+export const DECIDE_FOR_ASKS: readonly string[] = Object.freeze(['ARTWORK', 'PROOF', 'REVISED_ORDER'])
+
 function doorOf(blocker: Blocker, inputs: WaitingInputs): WaitingDoor {
   const ref = blocker.ref ?? null
   // F-OC-102 (L11): a revision the customer said no to (the waiting read names the amendment), whatever kind the read calls it.
@@ -231,6 +242,11 @@ function doorOf(blocker: Blocker, inputs: WaitingInputs): WaitingDoor {
   }
   // F-OO-204: our open counter-offer opens the ONE review window; anything else we asked the customer is theirs to answer.
   if (blocker.kind === 'APPROVAL' && ref?.type === 'OrderChangeRequest') return { kind: 'open', requestId: ref.id, request: (inputs.requests ?? []).find((request) => request.id === ref.id) ?? null }
+  // owr-buildc-ns3 (no-stops S3): the design's and the changed order's ask (rows 9 / 10) carry their request for "Decide for <customer>…".
+  if (blocker.kind === 'APPROVAL' && ref?.type === 'ApprovalRequest') {
+    const asked = (inputs.asked ?? []).find((entry) => entry.id === ref.id)?.kind ?? null
+    if (asked !== null && DECIDE_FOR_ASKS.includes(asked)) return { kind: 'their', requestId: ref.id }
+  }
   if (blocker.kind === 'APPROVAL' || blocker.kind === 'PARTNER_TASK') return { kind: 'their' }
   // F-OP-116: the customer's pause is lifted in place (a work order the reader does not reach has no ref: Production › holds).
   if (blocker.kind === 'BRAND_PAUSE' && ref?.type === 'WorkOrder') return { kind: 'lift', workOrderId: ref.id }

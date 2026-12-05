@@ -41,6 +41,10 @@ import { ReplaceDialog, ScrapItemDialog, say, type ReplaceDraftModel } from './S
 // B-W2b-126: second quality (MES-133) and a rework's repair (MES-132).
 import { downgradeOpenHeld, type DowngradeDraft, type SecondTotals } from '../model'
 import { DowngradeDialog, type DowngradeModel, type RepairModel } from './SecondDialogs'
+// owr-s5-ns-recut-w (no-stops S1b; C56): Make the recut ticket.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { RecutDraft } from '../model'
+import { RecutTicketDialog } from './RecutTicketDialog'
 import '../scrap.css'
 // F-PR-02: the customer filter and the Customer column.
 import { useProductionWords } from '../../../../lib/production/words'
@@ -72,12 +76,14 @@ export interface ScrapModel {
   readonly busy: boolean
   /** A refused decision or replacement, in words (shown in its dialog). */
   readonly problem: Phrase | null
-  readonly notice: { readonly tone: 'success' | 'danger' | 'info'; readonly words: Phrase } | null
+  readonly notice: { readonly tone: 'success' | 'danger' | 'info' | 'warning'; readonly words: Phrase } | null
   readonly replace: ReplaceDraftModel | null
   /** B-W2b-126: the downgrades' totals (the tile), the downgrade dialog, the open rework's repair. */
   readonly second?: SecondTotals | null
   readonly downgrade?: DowngradeModel | null
   readonly repair?: RepairModel | null
+  /** owr-s5-ns-recut-w (no-stops S1b): Make the recut ticket of a row's open recut request (absent or null: closed). */
+  readonly recut?: RecutDraft | null
   /** F-PR-02: the customer filter (`?party=`, set through onAddress); absent: none drawn. */
   readonly customers?: CustomerFilterState
   /** Design cases. */
@@ -105,6 +111,12 @@ export interface ScrapActions {
   onDowngradeDraft?: (draft: DowngradeDraft) => void
   onDowngradeGo?: () => void
   onWithdraw?: (row: ScrapRow, reason: string) => void
+  /** owr-s5-ns-recut-w (no-stops S1b): open Make the recut ticket for a row's open recut request (null closes); its From; send it. */
+  onRecut?: (target: { readonly rowId: string; readonly replacementId: string } | null) => void
+  onRecutSource?: (source: string) => void
+  /** Make the ticket; from "Do it anyway…", again with its override. */
+  onRecutGo?: (override?: OverrideInput) => void
+  onRecutAnywayCancel?: () => void
 }
 
 /**
@@ -217,6 +229,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
       {open && <ScrapItemDialog model={model} row={open} ids={(filtered ?? []).map((row) => row.id)} actions={actions} />}
       {model.replace && <ReplaceDialog model={model} actions={actions} />}
       {model.downgrade && <DowngradeDialog model={model} actions={actions} />}
+      {model.recut && <RecutTicketDialog model={model} actions={actions} />}
       {help && (
         <Modal open onClose={() => setHelp(false)} title={t('common.shortcuts')} size="sm">
           <ul className="fw-sc-list">

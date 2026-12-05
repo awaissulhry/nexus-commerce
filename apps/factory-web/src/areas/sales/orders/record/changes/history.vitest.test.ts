@@ -128,7 +128,7 @@ describe('F-OC T.1: the Changes tab cases the seed lacks', () => {
       const order = model.order as { value: { status: Parameters<typeof freezeVerdictOf>[0]['status'] } }
       return freezeVerdictOf({ status: order.value.status, changes: model.depth?.changes?.value ?? null, freeze: model.depth?.freeze ?? null }).kind
     }
-    expect(['oc-freeze-cancelled', 'oc-freeze-partly-shipped', 'oc-freeze-first-yes', 'oc-freeze-old-approval', 'oc-waiting-sales', 'oc-freeze-all-open'].map(verdict)).toEqual(['cancelled', 'goodsLeft', 'firstYes', 'blocked', 'locked', 'allOpen'])
+    expect(['oc-freeze-cancelled', 'oc-freeze-partly-shipped', 'oc-freeze-first-yes', 'oc-freeze-old-approval', 'oc-waiting-sales', 'oc-freeze-all-open'].map(verdict)).toEqual(['cancelled', 'partlyShipped' /* owr-s2-words: the rest closes short */, 'firstYes', 'blocked', 'locked', 'allOpen'])
   })
 
   it('T.2: th9 walks the tab at the end (step 13) and its stack runs the brand keeper as the real worker does', () => {

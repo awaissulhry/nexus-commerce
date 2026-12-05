@@ -4,6 +4,9 @@ import { addressOf, emptyDowngradeDraft } from './model'
 import { canAs, inShell, ME, REDUCTIONS, ROWS, TILES, TODAY_START, type Role } from './demo/fixtures'
 // B-W2b-126: second quality (MES-133) and the repair station (MES-132).
 import { OPTIONS, OPTIONS_PIECE, REPAIR, REPAIR_DONE, ROWS_WITH_SECOND, SECOND_TOTALS } from './demo/fixtures'
+// owr-s5-ns-recut-w (no-stops S1b; C56): Make the recut ticket.
+import { RECUT_OPTIONS } from './demo/fixtures'
+import type { RecutDraft } from './model'
 import { ScrapView, type ScrapModel } from './view/ScrapView'
 
 /**
@@ -15,7 +18,8 @@ import { ScrapView, type ScrapModel } from './view/ScrapView'
  * planner (decides), quality inspector (reads), finance (values), owner, sales (none). B-W2b-126: the Second quality rows
  * and tile, Downgrade to second quality (filled, empty, a protective jacket unconfirmed, a cut piece held, loading,
  * refused, no permission), a downgrade's detail (withdraw), and a rework's repair at the repair station (who scanned hidden
- * behind the PERFORMANCE gate, or named where it is open).
+ * behind the PERFORMANCE gate, or named where it is open). owr-s5-ns-recut-w (no-stops S1b): Make the recut ticket of an open recut
+ * request (From in order, another shade marked; held, loading, a ticket already, "Do it anyway…", the server's refusal, the notice).
  */
 
 interface ScrapCase {
@@ -56,6 +60,7 @@ function ScrapDesign({ model }: { model: ScrapCase }) {
 
 const row = (index: number) => ROWS[index]!
 const secondRow = (index: number) => ROWS_WITH_SECOND.filter((entry) => entry.kind === 'SECOND')[index]!
+const recutDraft = (over: Partial<RecutDraft> = {}): RecutDraft => ({ rowId: row(0).id, replacementId: RECUT_OPTIONS.replacements[0]!.id, options: RECUT_OPTIONS, readProblem: null, source: RECUT_OPTIONS.shadeLots[0]!.id, refusal: null, anyway: null, ...over })
 const filled = { quantity: '1', reasonCode: 'STAIN', note: 'Macchia sul davanti che non va via (demo)', target: 'SKU' as const, itemId: '', toLocationId: OPTIONS.places[1]!.id, ppeConfirmed: true }
 
 export const designScreen = defineDesignScreen<ScrapCase>({
@@ -110,5 +115,14 @@ export const designScreen = defineDesignScreen<ScrapCase>({
     { id: 'item-repair', label: 'Detail of a rework in repair: the repair station, minutes; who scanned hidden behind the gate', model: page('manager', { repair: { reworkId: REPAIR.reworkId, value: REPAIR, problem: null } }, `open=${row(5).id}`) },
     { id: 'item-repair-named', label: "Detail of a rework's scrap after repair, the site's PERFORMANCE gate open: who scanned", model: page('manager', { repair: { reworkId: REPAIR_DONE.reworkId, value: REPAIR_DONE, problem: null } }, `open=${row(6).id}`) },
     { id: 'item-repair-loading', label: "Detail of a rework: its repair being read", model: page('manager', { repair: { reworkId: REPAIR.reworkId, value: null, problem: null } }, `open=${row(5).id}`) },
+    // owr-s5-ns-recut-w (no-stops S1b; C56): Make the recut ticket of an open recut request.
+    { id: 'item-recut-held', label: 'Detail: an open recut request — Make the recut ticket held without production.recuts', model: page('inspector', {}, `open=${row(0).id}`) },
+    { id: 'recut', label: 'Make the recut ticket: from the bundle’s own lot (then the same shade, end bits, another shade)', model: page('manager', { recut: recutDraft() }) },
+    { id: 'recut-other', label: 'Make the recut ticket: a lot of another shade picked (the server asks why, or refuses)', model: page('manager', { recut: recutDraft({ source: RECUT_OPTIONS.otherLots[1]!.id }) }) },
+    { id: 'recut-anyway', label: 'Make the recut ticket: another shade, the person may pass it — “Do it anyway…” asks why', model: page('manager', { recut: recutDraft({ source: RECUT_OPTIONS.otherLots[1]!.id, anyway: [{ code: 'LOT_NOT_SAME_SHADE', words: 'Lot DEMO-LOT-0115 is another shade than the bundle’s own lot: the new panels may not match.' }] }) }) },
+    { id: 'recut-loading', label: 'Make the recut ticket: reading the bundle’s lots', model: page('manager', { recut: recutDraft({ options: null, source: '' }) }) },
+    { id: 'recut-has-ticket', label: 'Make the recut ticket: the request has its ticket already — held', model: page('manager', { recut: recutDraft({ options: { ...RECUT_OPTIONS, replacements: [] } }) }) },
+    { id: 'recut-refused', label: 'Make the recut ticket: another shade without the right to pass it — the server’s words', model: page('manager', { recut: recutDraft({ source: RECUT_OPTIONS.otherLots[1]!.id, refusal: 'Lot DEMO-LOT-0115 is not the shade of the bundle (DEMO-LOT-0101): cut from the same shade lot or from end bits.' }) }) },
+    { id: 'recut-notice', label: 'After a recut ticket was made: the notice', model: page('manager', { notice: { tone: 'success', words: { key: 'recut.made', params: { number: 'DEMO-CT-0042' } } } }) },
   ],
 })

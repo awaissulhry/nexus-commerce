@@ -1,6 +1,6 @@
 'use client'
 
-import { Camera, CircleCheck, Image as ImageIcon, Info, Layers, RotateCcw, Ruler, ShieldCheck, SlidersHorizontal, Spline, type LucideIcon } from 'lucide-react'
+import { Camera, CameraOff, CircleCheck, Image as ImageIcon, Info, Layers, RotateCcw, Ruler, ShieldCheck, SlidersHorizontal, Spline, type LucideIcon } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Department } from '../../../lib/department/model'
 import type { Translate } from '../../../lib/i18n/messages'
@@ -21,6 +21,8 @@ import '../basket.css'
  * columns (icon over the words, a done one green), the count chip green when complete, and "Not good: send back to Stitching" outlined red.
  * owb-fl-lm10 row 8 (P `.fbtn2.inl.full.red`): the send back is a low button, ↻ (`RotateCcw`, the Steps window's Back) beside its
  * words on ONE line.
+ * owr-a-ns5 (no-stops S5; BLOCKS C33): for a reader the read allows (`can.noPhoto`, the team leader) and online, each open photo step has
+ * a low line under the grid, "No photo possible: ‹step›…" (one tap: the floor's "Do it anyway…", then the person's own PIN).
  */
 export interface QcCardModel {
   readonly steps: readonly QualityStep[]
@@ -28,6 +30,8 @@ export interface QcCardModel {
   /** The step it goes back to (null: no send back here: none before, or not allowed). */
   readonly back: { readonly dept: Department | null; readonly name: string } | null
   readonly busy: boolean
+  /** owr-a-ns5: the open photo steps this reader may sign "No photo possible" for (none: no line). */
+  readonly noPhoto?: readonly { readonly code: string; readonly words: string }[]
 }
 
 /**
@@ -61,7 +65,7 @@ export function qcFirstWords(tb: Translate, needs: { readonly points: number; re
   return tb('dock.qcFirst', { points, photos })
 }
 
-export type QcAction = { readonly type: 'tick'; readonly code: string } | { readonly type: 'photo'; readonly code: string } | { readonly type: 'sendBack' }
+export type QcAction = { readonly type: 'tick'; readonly code: string } | { readonly type: 'photo'; readonly code: string } | { readonly type: 'sendBack' } | { readonly type: 'noPhoto'; readonly code: string }
 
 export function QcCard({ model, onAction }: { readonly model: QcCardModel; readonly onAction: (action: QcAction) => void }) {
   const tb = useT(BASKET_NS)
@@ -97,6 +101,12 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
           )
         })}
       </div>
+      {/* owr-a-ns5 (no-stops S5): the team leader's "No photo possible" — a low line per open photo step, online only */}
+      {(model.noPhoto ?? []).map((step) => (
+        <FloorButton key={step.code} size="md" variant="secondary" block className="fw-bk-inl" icon={<CameraOff />} heldReason={held} onClick={() => onAction({ type: 'noPhoto', code: step.code })}>
+          {tb('qc.noPhoto', { step: step.words })}
+        </FloorButton>
+      ))}
       <p className="fw-bk-qc-note">
         <Info aria-hidden="true" />
         <span>{fw('qc.noFace')}</span>

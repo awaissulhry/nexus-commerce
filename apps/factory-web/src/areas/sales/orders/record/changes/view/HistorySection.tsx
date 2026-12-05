@@ -247,7 +247,10 @@ function ChangeRowView({ row, order, model, actions }: { row: ChangeRow; order: 
       tags.push(...outcomeTagsOf(change, model.can.price, t))
       const answered = change.customer.answeredAt
       if (answered && (change.customer.decision === 'ACCEPTED' || change.customer.decision === 'REFUSED')) {
-        lines.push({ key: 'customer', text: [t(change.customer.decision === 'ACCEPTED' ? 'changesTab.history.saidYes' : 'changesTab.history.saidNo', { when: when(answered) }), change.customer.by ?? null, change.customer.via ? t(`changesTab.history.via.${change.customer.via}`) : null].filter(Boolean).join(' · ') })
+        // owr-buildc-ns3 (no-stops S3): OFFICE — we recorded the answer they gave us (by mail, on a PDF): the typed name is ours, said so.
+        const ours = change.customer.via === 'OFFICE'
+        lines.push({ key: 'customer', text: [t(change.customer.decision === 'ACCEPTED' ? 'changesTab.history.saidYes' : 'changesTab.history.saidNo', { when: when(answered) }), ours ? t('changesTab.history.via.OFFICE', { name: change.customer.by ?? '' }) : (change.customer.by ?? null), !ours && change.customer.via ? t(`changesTab.history.via.${change.customer.via}`) : null].filter(Boolean).join(' · ') })
+        if (ours && change.customer.ourReason) lines.push({ key: 'ourWhy', text: t('changesTab.history.why', { reason: change.customer.ourReason }) })
         if (change.customer.answer) lines.push({ key: 'words', text: `“${change.customer.answer}”`, quote: true })
       }
       if (change.yes.state === 'TURNED_DOWN' && change.yes.reason) lines.push({ key: 'yesWhy', text: d('changeYes.because', { reason: change.yes.reason }) })

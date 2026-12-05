@@ -51,11 +51,12 @@ export function revisionYesOf(changes: Pick<Changes, 'reapprovalNeededAt' | 'cha
  * owr-s4-f9 (OFFICE-ORDERS row 31; design rec.js:583 `acc && acc.state === 'accepted' ? ['They accepted the changed order', …]`): the newest
  * change that asked the customer's yes (any decision but NOT_NEEDED; revisionYesOf answers only while the order still waits), when the
  * customer ACCEPTED it — who (the typed name; '' when the read names none) and when; else null, no row.
+ * owr-buildc-ns3 (no-stops S3): `ours` — the office recorded their yes for them (via OFFICE): the name is ours, never theirs.
  */
-export function acceptedChangeOf(changes: Pick<Changes, 'changes'> | null | undefined): { readonly name: string; readonly at: string } | null {
+export function acceptedChangeOf(changes: Pick<Changes, 'changes'> | null | undefined): { readonly name: string; readonly at: string; readonly ours: boolean } | null {
   const asked = [...(changes?.changes ?? [])].filter((change) => change.customer.decision !== 'NOT_NEEDED').sort((a, b) => b.revision - a.revision)[0]
   const customer = asked?.customer
-  return customer && customer.decision === 'ACCEPTED' && customer.answeredAt ? { name: customer.by ?? '', at: customer.answeredAt } : null
+  return customer && customer.decision === 'ACCEPTED' && customer.answeredAt ? { name: customer.by ?? '', at: customer.answeredAt, ours: customer.via === 'OFFICE' } : null
 }
 
 export function agreementOf(input: { readonly status: Order['status']; readonly changes: Pick<Changes, 'reapprovalNeededAt' | 'changes'> | null; readonly confirmation: Confirmation | null }): AgreementState {

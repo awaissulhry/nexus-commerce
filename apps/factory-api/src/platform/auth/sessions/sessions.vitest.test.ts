@@ -126,7 +126,7 @@ describe('createOfficeAuth', () => {
   const database = {} as FactoryDatabase
   const base = { database, cookieSecret: LOCAL_COOKIE_SECRET, pinPepper: LOCAL_PIN_PEPPER, webOrigin: 'http://localhost:3200/' }
 
-  it('hands a sign-in message to its mailer after the command, and only logs a failure (never the link)', async () => {
+  it('hands a sign-in message to its mailer after the command, only logs a failure (never the link) and says whether it went', async () => {
     const delivered: AuthMessage[] = []
     const mailer: AuthMailer = {
       async deliver(message) {
@@ -138,8 +138,9 @@ describe('createOfficeAuth', () => {
     const logged: unknown[] = []
     const log = { error: (fields: unknown) => logged.push(fields) } as never
     const message = { kind: 'password_reset', tenantId: TENANT, userId: USER, to: 'ada@example.com', link: auth.link('/reset-password', 'secret-token'), expiresAt: new Date() } as const
-    await auth.deliver(message, log)
-    await auth.deliver({ ...message, to: 'broken@example.com' }, log)
+    // owr-b-94: it tells whether the mailer took it (an invite answers not_sent then), and still never throws.
+    expect(await auth.deliver(message, log)).toBe(true)
+    expect(await auth.deliver({ ...message, to: 'broken@example.com' }, log)).toBe(false)
     expect(delivered.map((entry) => entry.to)).toEqual(['ada@example.com', 'broken@example.com'])
     expect(logged).toHaveLength(1)
     expect(JSON.stringify(logged)).not.toContain('secret-token')

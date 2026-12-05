@@ -32,19 +32,20 @@ const words = (locale: (typeof LOCALES)[number], key: string): unknown => CATALO
 describe('row 31: their approval of the design and their yes to the changed order', () => {
   const request = (over: Record<string, unknown>) => ({ kind: 'ARTWORK', status: 'APPROVED', createdAt: '2026-12-01T09:00:00Z', answer: { at: '2026-12-01T10:00:00Z', typedName: 'Bianca Example' }, ...over })
   it('the latest design request, when APPROVED with its answer: who typed the yes and when', () => {
-    expect(designApprovedOf([request({})])).toEqual({ name: 'Bianca Example', at: '2026-12-01T10:00:00Z' })
+    // owr-buildc-ns3 (no-stops S3): + `ours` (false: the customer's own yes; true: the office recorded it, via OFFICE — owr-buildc-ns3.vitest).
+    expect(designApprovedOf([request({})])).toEqual({ name: 'Bianca Example', at: '2026-12-01T10:00:00Z', ours: false })
     expect(designApprovedOf([request({}), request({ kind: 'PROOF', status: 'OPEN', createdAt: '2026-12-02T09:00:00Z', answer: null })])).toBeNull() // a newer ask waits
-    expect(designApprovedOf([request({}), request({ kind: 'OTHER', status: 'OPEN', createdAt: '2026-12-03T09:00:00Z' })])).toEqual({ name: 'Bianca Example', at: '2026-12-01T10:00:00Z' })
+    expect(designApprovedOf([request({}), request({ kind: 'OTHER', status: 'OPEN', createdAt: '2026-12-03T09:00:00Z' })])).toEqual({ name: 'Bianca Example', at: '2026-12-01T10:00:00Z', ours: false })
     expect(designApprovedOf([request({ status: 'APPROVED_WITH_CHANGES' })])).toBeNull()
     expect(designApprovedOf(null)).toBeNull()
   })
   it('the newest change that asked the customer, when ACCEPTED: who and when (a change that asked nothing is skipped)', () => {
     const change = (revision: number, decision: string, answeredAt: string | null, by: string | null = 'Bianca Example') => ({ revision, customer: { decision, requestId: null, answeredAt, by } })
     const of = (...changes: ReturnType<typeof change>[]) => ({ changes }) as unknown as Pick<Changes, 'changes'>
-    expect(acceptedChangeOf(of(change(2, 'ACCEPTED', '2026-12-04T08:00:00Z'), change(3, 'NOT_NEEDED', null)))).toEqual({ name: 'Bianca Example', at: '2026-12-04T08:00:00Z' })
+    expect(acceptedChangeOf(of(change(2, 'ACCEPTED', '2026-12-04T08:00:00Z'), change(3, 'NOT_NEEDED', null)))).toEqual({ name: 'Bianca Example', at: '2026-12-04T08:00:00Z', ours: false }) // owr-buildc-ns3: + ours
     expect(acceptedChangeOf(of(change(2, 'ACCEPTED', '2026-12-04T08:00:00Z'), change(4, 'WAITING', null)))).toBeNull() // a newer ask waits
     expect(acceptedChangeOf(of(change(2, 'ACCEPTED', null)))).toBeNull()
-    expect(acceptedChangeOf(of(change(2, 'ACCEPTED', '2026-12-04T08:00:00Z', null)))).toEqual({ name: '', at: '2026-12-04T08:00:00Z' })
+    expect(acceptedChangeOf(of(change(2, 'ACCEPTED', '2026-12-04T08:00:00Z', null)))).toEqual({ name: '', at: '2026-12-04T08:00:00Z', ours: false })
     expect(acceptedChangeOf(null)).toBeNull()
   })
   it('the agreement draws both rows between theirs and ours, each only when it happened; the flow keeps who approved', () => {

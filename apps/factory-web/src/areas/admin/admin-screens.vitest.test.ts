@@ -73,7 +73,8 @@ const built = [
   ...USER_STATUSES.map((status) => `users.status.${status}`),
   ...WORKER_STATUSES.map((status) => `users.workerStatus.${status}`),
   ...[...OFFICE_TILES, ...FLOOR_TILES].flatMap((tile) => [`users.tile.${tile}`, `users.tileHint.${tile}`]),
-  ...['sent', 'already_sent', 'refused'].map((outcome) => `users.invite.outcome.${outcome}`),
+  ...['sent', 'already_sent', 'not_sent', 'refused'].map((outcome) => `users.invite.outcome.${outcome}`),
+  'users.invite.notSent', // owr-b-94: why nobody got a link
   ...['suspend', 'reactivate', 'deactivate', 'password'].flatMap((action) => ['title', 'body', 'action', 'confirm', 'consequence'].map((part) => `user.${action}.${part}`).concat(`user.done.${action}`)),
   ...['badge', 'pin', 'lost', 'deactivate', 'reactivate'].flatMap((dialog) => ['title', 'body', 'go'].map((part) => `worker.confirm.${dialog}.${part}`)),
   ...['deactivate', 'reactivate'].flatMap((action) => [`worker.${action}.title`, `worker.${action}.body`, `worker.${action}.action`, `worker.done.${action}`]),
