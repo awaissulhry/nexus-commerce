@@ -15,6 +15,8 @@ import { customerSchema, fetchBook, linkOrder, type BookCustomer } from '../book
  */
 
 const forOrderSchema = z.object({
+  /** owr-b-84: false — the brand has not accepted the agreement in force (the book is shut: no door); absent from an older answer. */
+  open: z.boolean().optional(),
   customer: customerSchema.nullable(),
   linkId: z.string().nullable(),
   may: z.object({ manage: z.boolean(), money: z.boolean() }).catch({ manage: false, money: false }),
@@ -43,6 +45,9 @@ export const bookChoicesOf = (customers: readonly BookCustomer[]): readonly { re
     .filter((customer) => !customer.archivedAt && !customer.erased)
     .map((customer) => ({ id: customer.id, name: customer.name }))
     .sort((a, b) => a.name.localeCompare(b.name))
+
+/** owr-b-84: the read's answer as the book's state: shut (`open: false`, the agreement not accepted) is closed, nothing kept; else ready. */
+export const forOrderReadOf = (value: ForOrder): { readonly state: 'closed' | 'ready'; readonly value: ForOrder | null } => (value.open === false ? { state: 'closed', value: null } : { state: 'ready', value })
 
 /** The book's state for one order: off (no right, a preview) · loading · closed (the agreement not accepted, refused) · ready. */
 export type OrderBookState = 'off' | 'loading' | 'closed' | 'ready'
@@ -92,8 +97,9 @@ export function useOrderBook(input: { readonly api: ApiClient; readonly order: B
     const controller = new AbortController()
     setRead((now) => (now.value ? now : { state: 'loading', value: null }))
     fetchForOrder(api, order, controller.signal)
-      .then((value) => (mine === seq.current ? setRead({ state: 'ready', value }) : undefined))
-      // Any refusal (the agreement not accepted: 409 BOOK_NOT_ACCEPTED, no right, offline) leaves the book shut here: no door, calm.
+      .then((value) => (mine === seq.current ? setRead(forOrderReadOf(value)) : undefined))
+      // owr-b-84: the agreement not accepted answers the STATE (open: false), no longer a 409 on every load. Any refusal (no right, a
+      // preview, offline) leaves the book shut here too: no door, calm.
       .catch(() => (mine === seq.current ? setRead({ state: 'closed', value: null }) : undefined))
     return () => controller.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps

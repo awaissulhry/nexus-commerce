@@ -6,7 +6,7 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { todayIn } from '../../../lib/order-draft/model'
 import { ALFA, MARCO, RITA, TORINO } from '../book/fixtures'
 import type { BookCustomer } from '../book/api'
-import { bookChoicesOf, bookOrdersOf, deliverLineOf, fetchForOrder, linkMany } from './book-doors'
+import { bookChoicesOf, bookOrdersOf, deliverLineOf, fetchForOrder, forOrderReadOf, linkMany } from './book-doors'
 import { designScreen as recordScreen } from './record/fixtures'
 import { BookBulkSelect } from './view/BookBulk'
 
@@ -237,5 +237,16 @@ describe('owr-s2-7 step 2 — "Prices ›" in the orders sheet\'s toolbar (proto
       expect(office.office.prices).toBe(locale === 'en' ? 'Prices' : 'Prezzi')
       expect(portal.ordersSheet.prices).toBe(locale === 'en' ? 'Prices' : 'Prezzi')
     }
+  })
+})
+
+// owr-b-84 (the lead, 12-05): the order page's read answers the state — a brand that has not accepted the agreement gets `open: false`
+// (no 409 on every load); the page keeps the book shut: no door, nothing kept.
+describe('the order page reads the book state, not a refusal', () => {
+  it('open: false is closed and keeps nothing; open (or an older answer without it) is ready', () => {
+    const may = { manage: true, money: false }
+    expect(forOrderReadOf({ open: false, customer: null, linkId: null, may })).toEqual({ state: 'closed', value: null })
+    expect(forOrderReadOf({ open: true, customer: null, linkId: null, may })).toEqual({ state: 'ready', value: { open: true, customer: null, linkId: null, may } })
+    expect(forOrderReadOf({ customer: null, linkId: null, may }).state).toBe('ready')
   })
 })
