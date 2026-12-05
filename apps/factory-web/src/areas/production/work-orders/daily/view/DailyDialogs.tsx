@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { CheckCircle2, PackageCheck, Printer, Scissors, Unlock, XCircle } from 'lucide-react' // F-OP-114: PauseCircle went with Put on hold
+import { CheckCircle2, PackageCheck, Printer, Scissors, Undo2, Unlock, XCircle } from 'lucide-react' // F-OP-114: PauseCircle went with Put on hold
 import { Banner, EmptyState, Field, SummaryTable } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, Input, RadioCard, Select, Spinner, Tag } from '@nexus/ui/primitives'
@@ -22,11 +22,14 @@ import {
   reportCells,
   reportHeld,
   splitAskHeld,
+  TAKE_BACK_REASON_MAX, // owr-s4-ns-s9
+  takeBackGoHeld, // owr-s4-ns-s9
+  takeBackLines, // owr-s4-ns-s9
   type AvailableHide,
   type DailyActions,
   type DailyModel,
 } from '../model'
-import { say } from './DailyParts'
+import { day, say } from './DailyParts'
 import '../daily.css'
 // F-OP-114: Put on hold and Release the hold live in lib/production/work-order-acts (one copy for every page that holds a work order).
 import { HoldDialog as SharedHoldDialog, LiftHoldDialog as SharedLiftHoldDialog } from '../../../../../lib/production/work-order-acts/view/HoldDialog'
@@ -62,6 +65,8 @@ export function DailyDialogs({ workOrder, daily, actions, pick, bundles }: { wor
       {/* F-PR-05b */}
       {dialog.kind === 'liftHold' && <LiftHoldDialog holdId={dialog.holdId} daily={daily} actions={actions} />}
       {dialog.kind === 'finish' && <FinishDialog workOrder={workOrder} daily={daily} actions={actions} />}
+      {/* owr-s4-ns-s9 (no-stops S9) */}
+      {dialog.kind === 'takeBack' && <TakeBackDialog reportId={dialog.reportId} daily={daily} actions={actions} />}
       {dialog.kind === 'reserve' && <ReserveDialog workOrder={workOrder} itemId={dialog.itemId} itemColourId={dialog.itemColourId} daily={daily} actions={actions} />}
       {dialog.kind === 'split' && <SplitDialog bundleId={dialog.bundleId} bundles={bundles} daily={daily} actions={actions} />}
       {dialog.kind === 'print' && <PrintDialog what={dialog.what} workOrder={workOrder} pick={pick} bundles={bundles} actions={actions} />}
@@ -249,6 +254,61 @@ function FinishDialog({ workOrder, daily, actions }: { workOrder: WorkOrder; dai
               <Textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} maxLength={500} />
             </Field>
             <p className="fw-pr-hint">{t(finished.tracking === 'SERIAL' ? 'finished.hintSerial' : 'finished.hint')}</p>
+          </>
+        )}
+      </form>
+    </Modal>
+  )
+}
+
+// ---- owr-s4-ns-s9 (no-stops S9): Take back a report to finished goods ------------------------------------------------------------
+
+/**
+ * Take back… (a report's row on Finished to stock; production.finish): what goes back per size, why (3–500 characters, kept with the
+ * report and in its audit), "Take back N garments". The garments still in finished goods leave the place they went to; Report
+ * finished can send them again. A refusal (they left that place, or someone took it back first) is said inside the window.
+ */
+function TakeBackDialog({ reportId, daily, actions }: { reportId: string; daily: DailyModel; actions?: DailyActions }) {
+  const t = useT(DAILY_NAMESPACE)
+  const locale = useLocale()
+  const report = daily.finished?.value?.reports.find((entry) => entry.id === reportId) ?? null
+  const [reason, setReason] = useState(daily.draft?.takeBackReason ?? '')
+  const lines = report ? takeBackLines(report) : []
+  const held = report ? takeBackGoHeld(reason, daily.busy) : { key: 'finished.takeBack.gone' }
+  const go = held || !report ? null : () => actions?.onTakeBack?.({ reportId, reason: reason.trim() })
+  return (
+    <Modal
+      open
+      onClose={() => actions?.onDialog?.(null)}
+      title={report ? t('finished.takeBack.title', { date: day(report.at, locale) }) : t('finished.takeBack.open')}
+      size="md"
+      footer={
+        <Footer onCancel={() => actions?.onDialog?.(null)}>
+          <Button size="sm" variant="primary" heldReason={say(t, held)} onClick={() => go?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
+            {daily.busy ? <Spinner size={12} /> : <Undo2 size={13} aria-hidden />} {t('finished.takeBack.go', { count: report?.open ?? 0 })}
+          </Button>
+        </Footer>
+      }
+    >
+      <form className="fw-pr-dialog" onSubmit={(event) => (event.preventDefault(), go?.())} onKeyDown={submitKeys(go)}>
+        <Problem daily={daily} />
+        {!report ? (
+          <p>{t('finished.takeBack.gone')}</p>
+        ) : (
+          <>
+            <p>{t('finished.takeBack.body', { count: report.open, place: report.locationCode ?? '—' })}</p>
+            {lines.length > 0 && (
+              <SummaryTable
+                label={t('finish.cells')}
+                stackOnPhone
+                columns={[t('finish.col.cell'), t('finished.col.pieces')]}
+                align={[undefined, 'right']}
+                rows={lines.map((line) => ({ id: line.label, cells: [line.label, String(line.quantity)] }))}
+              />
+            )}
+            <Field label={t('finished.takeBack.reason')} hint={t('finished.takeBack.reasonHint')}>
+              <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} maxLength={TAKE_BACK_REASON_MAX} />
+            </Field>
           </>
         )}
       </form>

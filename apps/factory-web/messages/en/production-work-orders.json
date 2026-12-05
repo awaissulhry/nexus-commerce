@@ -183,7 +183,23 @@
     "noReports": "Nothing reported to finished goods yet.",
     "hint": "Only garments quality released go into stock, per size, under the batch number.",
     "hintSerial": "Only garments quality released go into stock, per size; each keeps its serial.",
-    "inBand": "Report finished is the main button at the top of the work order while released garments wait."
+    "inBand": "Report finished is the main button at the top of the work order while released garments wait.",
+    "takeBack": {
+      "open": "Take back…",
+      "title": "Take back the report of {date}",
+      "body_one": "{count} garment of this report is still in {place}. It leaves finished goods again: the work order no longer counts it in stock, and Report finished can send it again.",
+      "body_other": "{count} garments of this report are still in {place}. They leave finished goods again: the work order no longer counts them in stock, and Report finished can send them again.",
+      "reason": "Why",
+      "reasonHint": "Kept with the report and in its history.",
+      "go_one": "Take back {count} garment",
+      "go_other": "Take back {count} garments",
+      "gone": "This report is no longer in the list: close this window and look again.",
+      "refused": "Not taken back: its garments are no longer all in the place it put them (shipped or moved), or someone took it back first. Nothing changed.",
+      "held": {
+        "reason": "Say why, in 3 characters or more.",
+        "noRight": "Taking a report back needs the production finish role."
+      }
+    }
   },
   "finish": {
     "title": "Report {number} finished to stock",
@@ -382,7 +398,11 @@
     "split_one": "{count} garment split off into a new bundle.",
     "split_other": "{count} garments split off into a new bundle.",
     "heldProduction": "Put on a production hold: the floor refuses its work until we lift it.",
-    "holdLifted": "Hold lifted: the work goes on, unless another hold still names it."
+    "holdLifted": "Hold lifted: the work goes on, unless another hold still names it.",
+    "takenBack_one": "{count} garment taken back out of finished goods.",
+    "takenBack_other": "{count} garments taken back out of finished goods.",
+    "takenBackReserved_one": "{count} garment taken back out of finished goods. More is now reserved than in stock for {sizes}: check those reservations.",
+    "takenBackReserved_other": "{count} garments taken back out of finished goods. More is now reserved than in stock for {sizes}: check those reservations."
   },
   "problem": {
     "conflict": "Someone changed it meanwhile, or it is not possible in its state now: the page reads it again.",

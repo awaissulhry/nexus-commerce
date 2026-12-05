@@ -1,6 +1,7 @@
 import type { ReviewState } from '@nexus/ui/patterns'
 import { recordAddress } from '../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
+import { releaseMoreHref } from '../../../../products/styles/release/model'
 import type { QuoteDetail, QuoteLine } from '../../api'
 import type { BulkProblem, DeliveryInput, LineSchedule, QuoteTerms, QuoteWarning, WarningSeverity } from './api'
 
@@ -75,6 +76,21 @@ export function warningTarget(warning: Pick<QuoteWarning, 'open' | 'lineIds'>, p
   }
   const lineId = warning.lineIds[0]
   return lineId ? { href: lineHref(lineId), kind: 'fix' } : null
+}
+
+/**
+ * owr-s2-release-too (no-stops § 3 row 7; BLOCKS A23): "Release for these too…" beside Open on a row "not released for … yet" — only
+ * for who may release (product.bom.release): the style's Versions with "Release more" asked open, ticked with the colourways and the
+ * sizes (with pieces) of the lines the row names. The person still presses "Release more of revision N". null: no such door.
+ */
+export function releaseTooHref(warning: Pick<QuoteWarning, 'code' | 'open' | 'lineIds'>, lines: readonly Pick<QuoteLine, 'id' | 'colourwayId' | 'sizes'>[], prefix: string, mayRelease: boolean): string | null {
+  if (!mayRelease || warning.code !== 'OUTSIDE_RELEASED_SCOPE' || warning.open?.recordType !== 'Style') return null
+  const named = lines.filter((line) => warning.lineIds.includes(line.id))
+  if (named.length === 0) return null
+  const unique = (values: readonly string[]) => [...new Set(values)]
+  const colourwayIds = unique(named.map((line) => line.colourwayId))
+  const sizes = unique(named.flatMap((line) => line.sizes.filter((entry) => entry.quantity > 0).map((entry) => entry.size)))
+  return releaseMoreHref(`${prefix}${recordAddress({ type: 'Style', id: warning.open.recordId }, OFFICE_PAGES)}`, { colourwayIds, sizes })
 }
 
 // ---- sizes in words ---------------------------------------------------------------------------------------------------

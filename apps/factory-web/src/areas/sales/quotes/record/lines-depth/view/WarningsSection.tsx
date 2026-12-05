@@ -6,8 +6,9 @@ import { Banner, Card } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../../../lib/i18n/provider'
 import { money } from '../../../model'
+import type { QuoteLine } from '../../../api'
 import type { QuoteWarnings } from '../api'
-import { overdueOf, SEVERITY_TONE, warningTarget, warningWords } from '../model'
+import { overdueOf, releaseTooHref, SEVERITY_TONE, warningTarget, warningWords } from '../model'
 import { useDepthWords } from '../words'
 
 export interface WarningsModel {
@@ -18,6 +19,10 @@ export interface WarningsModel {
   lineBase: string
   /** The person sees prices (the overdue amount is the price grain). */
   price: boolean
+  /** owr-s2-release-too: the person may release a style (product.bom.release): "Release for these too…" on a row not released yet. */
+  mayRelease?: boolean
+  /** The quote's lines (their colourway and sizes, for "Release for these too…"). */
+  lines?: readonly Pick<QuoteLine, 'id' | 'colourwayId' | 'sizes'>[]
 }
 
 /**
@@ -57,6 +62,7 @@ export function WarningsSection({ model, onRetry }: { model: WarningsModel; onRe
         {warnings.map((warning, index) => {
           const target = warningTarget(warning, model.prefix, (lineId) => `${model.lineBase}${encodeURIComponent(lineId)}`)
           const overdue = overdueOf(warning)
+          const releaseToo = releaseTooHref(warning, model.lines ?? [], model.prefix, model.mayRelease === true) // owr-s2-release-too
           return (
             <li key={`${warning.code}-${index}`} className="fw-qd-warn">
               <Pill tone={SEVERITY_TONE[warning.severity]}>{t(`warn.severity.${warning.severity}`)}</Pill>
@@ -75,6 +81,11 @@ export function WarningsSection({ model, onRetry }: { model: WarningsModel; onRe
                   </span>
                 )}
               </span>
+              {releaseToo && (
+                <Link className="fw-qd-warn-go" href={releaseToo}>
+                  {t('warn.releaseToo')}
+                </Link>
+              )}
               {target && (
                 <Link className="fw-qd-warn-go" href={target.href}>
                   {t(target.kind === 'open' ? 'warn.open' : 'warn.fix')}

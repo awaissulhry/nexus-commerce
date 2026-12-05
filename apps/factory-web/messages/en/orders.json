@@ -2961,6 +2961,7 @@
       "verdict": {
         "cancelled": "This order is cancelled: nothing changes.",
         "closed": "This order is closed: nothing changes any more.",
+        "partlyShipped": "Part of it has left: what left no longer changes (a return). For the rest: close it short on the Lines tab and order it again (Copy as new quote…).",
         "goodsLeft": "Goods have left: the lines no longer change. A later change is a return.",
         "firstYes": "It waits for its first yes: change the lines on the Lines tab.",
         "blocked": "Blocked: revision {revision} waits for approval since {date}. Nothing else changes until it is decided.",
@@ -3000,6 +3001,7 @@
           "delivery": "Delivery address and way"
         },
         "also": "{field}: {word}",
+        "anyway": "You may still change it: Save asks you why.",
         "from": "from {stage}",
         "onPieces": "when the design is on the pieces"
       }
@@ -3135,7 +3137,8 @@
       "saidNo": "Customer said no · {when}",
       "via": {
         "LINK": "on the customer's link",
-        "PORTAL": "in the portal"
+        "PORTAL": "in the portal",
+        "OFFICE": "recorded for them by {name}"
       },
       "money": "Money: {words}",
       "made": "Confirmation v{version} made",

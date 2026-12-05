@@ -11,6 +11,10 @@ import type { Changes, Freeze, FreezeField, FreezeStage, FreezeState } from '../
  *
  *   cancelled       This order is cancelled: nothing changes.
  *   closed          This order is closed: nothing changes any more.
+ *   partlyShipped   Part of it has left: what left no longer changes (a return). For the rest: close it short on the Lines tab and
+ *                   order it again (Copy as new quote…). — owr-s2-words (no-stops § 2): the server amends no line of a PARTLY_SHIPPED
+ *                   order (factory-domain AMEND_STATUSES), so "a return" was untrue for the pieces not shipped; Close short is allowed
+ *                   then (CLOSE_SHORT_STATUSES), so the Lines door stays.
  *   goodsLeft       Goods have left: the lines no longer change. A later change is a return.
  *   firstYes        It waits for its first yes: change the lines on the Lines tab.
  *   blocked         Blocked: revision 2 waits for approval since 18/11. Nothing else changes until it is decided.
@@ -30,7 +34,7 @@ export const FREEZE_WORD_TONE: Readonly<Record<FreezeWord, 'success' | 'warning'
 export const FREEZE_PARTS: readonly FreezeField[] = Object.freeze(['SIZE_QUANTITY', 'COLOURWAY', 'DELIVERY_DATE', 'SHIP_TO', 'PRICE'])
 
 export type FreezeVerdict =
-  | { readonly kind: 'cancelled' | 'closed' | 'goodsLeft' | 'firstYes' | 'nothingOnFloor' | 'allOpen' | 'reading' | 'failed' }
+  | { readonly kind: 'cancelled' | 'closed' | 'partlyShipped' | 'goodsLeft' | 'firstYes' | 'nothingOnFloor' | 'allOpen' | 'reading' | 'failed' }
   | { readonly kind: 'blocked'; readonly revision: number | null; readonly since: string }
   | { readonly kind: 'locked'; readonly needsYes: readonly FreezeField[]; readonly cantChange: readonly FreezeField[] }
 
@@ -75,12 +79,13 @@ export function freezePartsOf(freeze: Freeze): FreezePart[] {
   })
 }
 
-const GOODS_LEFT: ReadonlySet<Order['status']> = new Set<Order['status']>(['PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED'])
+const GOODS_LEFT: ReadonlySet<Order['status']> = new Set<Order['status']>(['SHIPPED', 'DELIVERED'])
 
 /** The section's one sentence: the order's state first, then our approval that blocks, then the rules. */
 export function freezeVerdictOf(input: { readonly status: Order['status']; readonly changes: Pick<Changes, 'waitingForYes' | 'changes'> | null; readonly freeze: { readonly value: Freeze | null; readonly problem: string | null } | null }): FreezeVerdict {
   if (input.status === 'CANCELLED') return { kind: 'cancelled' }
   if (input.status === 'CLOSED') return { kind: 'closed' }
+  if (input.status === 'PARTLY_SHIPPED') return { kind: 'partlyShipped' } // owr-s2-words: not final — Close short stays on Lines
   if (GOODS_LEFT.has(input.status)) return { kind: 'goodsLeft' }
   if (input.status === 'PENDING_APPROVAL') return { kind: 'firstYes' }
   const waiting = input.changes?.waitingForYes ?? null
@@ -121,6 +126,15 @@ export function linesDoorOf(verdict: FreezeVerdict, can: { readonly manage: bool
  * asks the reason (the lead, 12-04: no fourth word).
  */
 export type DesignPartKey = 'lines' | 'design' | 'promise' | 'price' | 'delivery'
+
+/**
+ * owr-s2-words (no-stops § 2; BLOCKS B45): the quiet "You may still change it: Save asks you why." under a row's "Can't
+ * change any more" — only for a holder of orders.freeze.override, and only on the Lines row: the freeze rules are checked (and passed
+ * with a reason) at Lines' Save, the amendment (api sales/order-changes/apply.ts beforeAmendmentWrites); the design's own "fixed"
+ * (P's words, no rule) and the other rows have no such Save.
+ */
+export const changeAnywayOf = (row: Pick<DesignRow, 'key' | 'now' | 'also'>, can: { readonly freezeOverride?: boolean | undefined }): boolean =>
+  can.freezeOverride === true && row.key === 'lines' && (row.now === 'cantChange' || row.also?.word === 'cantChange')
 export interface DesignRow {
   readonly key: DesignPartKey
   readonly now: FreezeWord

@@ -36,6 +36,7 @@
       "due": "Consegna"
     },
     "notOpen": "Questo ordine di lavoro è {status}: non gli si consegna nulla. Chiedi all'ufficio.",
+    "cancelledReturn": "Questo ordine di lavoro è annullato: non gli si consegna nulla. Quello che ha ancora torna con Rendi non usato.",
     "notOpenShort": "Questo ordine di lavoro non è aperto",
     "scan": {
       "label": "Scansiona per consegnare",

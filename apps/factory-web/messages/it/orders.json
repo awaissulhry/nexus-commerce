@@ -2961,6 +2961,7 @@
       "verdict": {
         "cancelled": "Ordine annullato: non cambia nulla.",
         "closed": "Ordine chiuso: non cambia più nulla.",
+        "partlyShipped": "Una parte è partita: ciò che è partito non cambia più (un reso). Per il resto: chiudila a saldo nella scheda Righe e riordinala (Copia come nuovo preventivo…).",
         "goodsLeft": "Della merce è partita: le righe non cambiano più. Un cambio successivo è un reso.",
         "firstYes": "Attende il primo sì: cambia le righe nella scheda Righe.",
         "blocked": "Bloccato: la revisione {revision} attende l'approvazione dal {date}. Nient'altro cambia finché non è decisa.",
@@ -3000,6 +3001,7 @@
           "delivery": "Indirizzo e modo di consegna"
         },
         "also": "{field}: {word}",
+        "anyway": "Puoi ancora cambiare: al salvataggio ti chiede il motivo.",
         "from": "da {stage}",
         "onPieces": "quando la grafica è sui pezzi"
       }
@@ -3135,7 +3137,8 @@
       "saidNo": "Il cliente ha detto no · {when}",
       "via": {
         "LINK": "dal link del cliente",
-        "PORTAL": "nel portale"
+        "PORTAL": "nel portale",
+        "OFFICE": "registrato per loro da {name}"
       },
       "money": "Importi: {words}",
       "made": "Conferma v{version} creata",

@@ -156,6 +156,10 @@ export type BundleRecord = z.infer<typeof bundleRecordSchema>
 
 export const getBundle = (api: ApiClient, id: string, signal?: AbortSignal): Promise<BundleRecord> => api.get(`/production/bundles/${encodeURIComponent(id)}`, { schema: bundleRecordSchema, signal })
 
+/** owr-a-ns6: one scrap or rework line of a scan (one reason with its garments; `causedAtOperationId`: the operation it is charged to). */
+const defectLineSchema = z.object({ kind: z.enum(['SCRAP', 'REWORK']), reason: z.string(), quantity: z.number(), causedAtOperationId: z.string().nullable().optional() })
+export type DefectLine = z.infer<typeof defectLineSchema>
+
 /** One scan of the bundle's Scans tab (workorders.view): the worker's name only where the site names workers, inside this one record. */
 export const recordScanSchema = z.object({
   id: z.string(),
@@ -174,6 +178,8 @@ export const recordScanSchema = z.object({
   station: stationRef.nullable(),
   approvedById: z.string().nullable(),
   voidedById: z.string().nullable(),
+  /** owr-a-ns6 (no-stops S6): the scan's scrap and rework lines (the API's `defects`), the office's "Ask a correction…" starts from them. */
+  defects: z.array(defectLineSchema).optional(),
 })
 export type RecordScan = z.infer<typeof recordScanSchema>
 
@@ -181,7 +187,34 @@ export async function bundleScans(api: ApiClient, workOrderId: string, bundleId:
   return (await api.get(`/production/scans/work-orders/${encodeURIComponent(workOrderId)}/scans`, { query: { bundleId }, schema: z.object({ scans: z.array(recordScanSchema) }), signal })).scans
 }
 
+/** owr-a-ns6: the factory's scrap and rework reasons (`GET /production/scans/reasons`, production.scan), for the ask's reason picks. */
+const scanReasonSchema = z.object({ kind: z.enum(['SCRAP', 'REWORK']), code: z.string(), label: z.object({ it: z.string(), en: z.string() }), sortOrder: z.number(), labelI18n: z.record(z.string(), z.string()).optional() })
+export type ScanReason = z.infer<typeof scanReasonSchema>
+
+export async function scanReasons(api: ApiClient, signal?: AbortSignal): Promise<ScanReason[]> {
+  return (await api.get('/production/scans/reasons', { schema: z.object({ reasons: z.array(scanReasonSchema) }), signal })).reasons
+}
+
 // ---- writes -----------------------------------------------------------------------------------------------------------------
+
+/** owr-a-ns6 (no-stops S6): what the office asks — the report's new counts, its scrap and rework lines and why (3–300 characters). */
+export interface CorrectionAsk {
+  readonly scanId: string
+  readonly good: number
+  readonly scrap: readonly { readonly reason: string; readonly quantity: number; readonly causedAtOperationId?: string | null }[]
+  readonly rework: readonly { readonly reason: string; readonly quantity: number; readonly causedAtOperationId?: string | null }[]
+  readonly reason: string
+}
+
+const askedSchema = z.object({ request: z.object({ id: z.string() }), replayed: z.boolean() })
+
+/**
+ * owr-a-ns6 (no-stops S6; BLOCKS C37, the office half): `POST /production/scans/corrections` (production.scan.correct, #2722) — the office
+ * asks a correction of a report for the person who took it. The report stays; another person decides the ask (four eyes, SELF_APPROVAL).
+ */
+export function askCorrection(api: ApiClient, body: CorrectionAsk, idempotencyKey: string): Promise<z.infer<typeof askedSchema>> {
+  return api.post('/production/scans/corrections', { body, schema: askedSchema, idempotencyKey })
+}
 
 const reprintSchema = z.object({ bundle: z.object({ id: z.string(), code: z.string() }), replacedCode: z.string(), ticket: z.object({ job: z.object({ id: z.string() }).nullable(), problem: z.string().nullable() }) })
 

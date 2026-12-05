@@ -827,6 +827,7 @@
     "fix": "Fix",
     "lines_one": "Line {lines}",
     "lines_other": "Lines {lines}",
+    "releaseToo": "Release for these too…",
     "open": "Open",
     "overdue": {
       "days_one": "1 day late",

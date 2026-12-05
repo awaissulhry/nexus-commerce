@@ -208,7 +208,9 @@ export const STYLE_TABS: readonly StyleTab[] = [
  * Every old `?tab=` keeps working (R-8): Colourways & sizes → Overview & variants, Files & patterns → Patterns, Activity → the
  * overview (RecordFrame reads `tab=activity` and opens the thread).
  */
-export const MERGED_TABS: Readonly<Record<string, StyleTab>> = Object.freeze({ variants: 'overview', files: 'patterns', activity: 'overview' })
+// owr-s2-release-too: `release` — the line rules' "open the style's release" (a quote's warning row) lands on Versions, where "Release
+// more…" lives (it landed on the overview: no tab has that key).
+export const MERGED_TABS: Readonly<Record<string, StyleTab>> = Object.freeze({ variants: 'overview', files: 'patterns', activity: 'overview', release: 'versions' })
 
 export function tabOf(value: string | null | undefined): StyleTab {
   if ((STYLE_TABS as readonly string[]).includes(value ?? '')) return value as StyleTab

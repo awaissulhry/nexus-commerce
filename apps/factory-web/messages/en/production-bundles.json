@@ -313,7 +313,7 @@
     "failed": "The scans could not be read",
     "loading": "Reading the scans…",
     "title": "Scans",
-    "hint": "Append-only: a correction is asked from the floor or approved in Labour & corrections, never edited here.",
+    "hint": "The report stays. A correction is asked here or from the floor, and another person decides it.",
     "toLabour": "Open Labour & corrections",
     "privacy": "Names show only here, inside this one bundle, where the site records workers.",
     "workerHidden": "A person is on this record",
@@ -334,7 +334,69 @@
     },
     "voidedBy": "Voided by #{n}",
     "voids": "Voids #{n}",
-    "approved": "Approved"
+    "approved": "Approved",
+    "ask": {
+      "open": "Ask a correction…",
+      "title": "Ask a correction of report #{n}",
+      "body": "Operation {operation}. Write the counts as they really are. The report stays as it is; another person decides the correction. You ask it for the person who took the report.",
+      "good": "Good",
+      "lessGood": "One less good",
+      "moreGood": "One more good",
+      "scrap": "Scrap",
+      "rework": "Rework",
+      "no": {
+        "scrap": "No scrap.",
+        "rework": "No rework."
+      },
+      "add": {
+        "scrap": "Add a scrap reason",
+        "rework": "Add a rework reason"
+      },
+      "pickReason": "Pick a reason",
+      "reasonOf": "{kind} reason",
+      "garmentsOf": "Garments for {reason}",
+      "less": "One less for {reason}",
+      "more": "One more for {reason}",
+      "remove": "Remove {reason}",
+      "why": "Why?",
+      "whyHint": "Another person reads it before deciding.",
+      "go": "Ask",
+      "reasonsFailed": "The scrap and rework reasons could not be read: the lines keep their codes, and no line can be added.",
+      "done": "Correction asked. Another person decides it in Labour & corrections or on the floor.",
+      "held": {
+        "notOpen": "The work order is not open: its reports do not change.",
+        "line": "Each line needs a reason and at least one garment.",
+        "good": "Good is a whole number, 0 or more.",
+        "none": "A report needs at least one garment.",
+        "same": "Change a count or a reason first.",
+        "why": "Say why, in at least {min} characters.",
+        "noReasons": "The reasons could not be read.",
+        "readingReasons": "Reading the reasons…"
+      },
+      "refusal": {
+        "SAME_COUNTS": "These counts and reasons are the same as the report's.",
+        "ASKED_ALREADY": "A correction of this report waits for a decision already.",
+        "VOIDED_ALREADY": "This report was undone or corrected already: ask a correction of the row that stands now.",
+        "NOT_A_REPORT": "An undo is not corrected.",
+        "WORK_ORDER_NOT_OPEN": "The work order is not open: its reports do not change.",
+        "MORE_THAN_BUNDLE": "These counts are more than the bundle carries.",
+        "MORE_THAN_PASSED": "These counts are more than the operation before passed on.",
+        "LESS_THAN_TAKEN": "These counts are less than the next operation already took.",
+        "PREVIOUS_NOT_REPORTED": "The operation before this one has not passed this bundle yet.",
+        "NO_COUNT": "A report needs at least one garment.",
+        "UNKNOWN_SCAN": "This report is gone.",
+        "UNKNOWN_REASON": "A reason is not one of this factory's: pick it again.",
+        "UNPLANNED_GOOD_ONLY": "An unplanned operation counts good garments only.",
+        "CHARGED_OPERATION_UNKNOWN": "A defect is charged to an operation that is not of this work order.",
+        "other": "The rule refused this correction: read the scans again."
+      },
+      "problem": {
+        "forbidden": "Your role cannot ask a correction.",
+        "gone": "This report is gone, or belongs to a site you cannot reach.",
+        "offline": "No connection: nothing was sent.",
+        "write": "This did not go through. Try again."
+      }
+    }
   },
   "quality": {
     "holds": "Holds",

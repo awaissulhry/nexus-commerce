@@ -52,7 +52,10 @@ import { useWorkOrderSpec } from '../spec/use-spec'
 import { getAvailability, getFinished, getHold, getReadiness, getScrap, getYield, holdReasons, listHolds, placeHold, releaseHold, reportFinished, reserveHides, splitBundle } from '../daily/api'
 // F-PR-05b: the plain production hold (B-PR-21) beside the quality hold — ONE "Put on hold" dialog, the reason decides the kind.
 import { liftProductionHold, listProductionHolds, placeProductionHold } from '../daily/api'
+import { reverseFinished } from '../daily/api' // owr-s4-ns-s9 (no-stops S9)
 import { beforeRelease, DAILY_NAMESPACE, dailyCan, dailyProblem, dailyReadProblem, FINISHABLE, LOADING, NO_DAILY, READINESS_STATUSES, type DailyDialog, type DailyModel } from '../daily/model'
+import { overReservedSizes, takeBackRefused, type DailyNotice } from '../daily/model' // owr-s4-ns-s9 (no-stops S9)
+import type { Phrase } from '../../_shared/model' // owr-s4-ns-s9
 import { WorkOrderRecordView } from './view/WorkOrderRecordView'
 import { pictureReader } from '../../../../lib/record-picture/api' // owr-b-12 (12.4): the band's picture
 // B-W2b-130: the cut log with its W2b facts (the hide photo), and Materials › Leather (the one shade lot rule).
@@ -329,17 +332,20 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
 
   /** One W2a write; success closes its dialog, says so and reads the work order again. */
   const dailyWrite = useCallback(
-    async (run: () => Promise<unknown>, success: { key: string; params?: Record<string, string | number> }) => {
+    // owr-s4-ns-s9 (no-stops S9): the notice may follow the answer (a warning beside the success), and a write may say its own
+    // refusal (`refused`: null keeps the common words).
+    async <T,>(run: () => Promise<T>, success: DailyNotice | ((answer: T) => DailyNotice), refused?: (error: unknown) => Phrase | null) => {
       if (dailyRef.current.busy) return
       patchDaily({ busy: true, problem: null })
       try {
-        await run()
+        const answer = await run()
+        const said = typeof success === 'function' ? success(answer) : success
         patchDaily({ busy: false, dialog: null, problem: null })
-        setNotice({ tone: 'success', words: { key: `${DAILY_NAMESPACE}:${success.key}`, ...(success.params ? { params: success.params } : {}) } })
+        setNotice({ tone: said.tone ?? 'success', words: { key: `${DAILY_NAMESPACE}:${said.key}`, ...(said.params ? { params: said.params } : {}) } })
         await load()
       } catch (error) {
         if (isStepUpCancelled(error)) patchDaily({ busy: false })
-        else patchDaily({ busy: false, problem: dailyProblem(error) })
+        else patchDaily({ busy: false, problem: refused?.(error) ?? dailyProblem(error) })
       }
     },
     [patchDaily, load],
@@ -742,6 +748,20 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
             const key = newIdempotencyKey()
             const pieces = input.cells.reduce((sum, cell) => sum + cell.quantity, 0)
             void dailyWrite(() => reportFinished(api, workOrderId, input, key), { key: 'notice.finished', params: { count: pieces } })
+          },
+          // owr-s4-ns-s9 (no-stops S9): Take back a report, with why; sizes left with more reserved than in stock are named.
+          onTakeBack: (input) => {
+            const key = newIdempotencyKey()
+            void dailyWrite(
+              () => reverseFinished(api, workOrderId, input.reportId, input.reason, key),
+              (answer): DailyNotice => {
+                const sizes = overReservedSizes(answer.finished.reports.find((report) => report.id === input.reportId) ?? null, answer.overReserved)
+                return answer.overReserved.length > 0
+                  ? { tone: 'warning', key: 'notice.takenBackReserved', params: { count: answer.reversed.pieces, sizes: sizes.join(', ') || '—' } }
+                  : { key: 'notice.takenBack', params: { count: answer.reversed.pieces } }
+              },
+              (error) => (takeBackRefused(error) ? { key: 'finished.takeBack.refused' } : null),
+            )
           },
           onReserve: (hideIds) => {
             const wo = current.current
