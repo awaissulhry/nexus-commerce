@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { order as demoOrder } from '../../_demo/fixtures'
 import { orderSchema } from '../../api'
-import { askWaitLinesOf, DEFAULT_WAIT_MAY, noMockupOf, pWaitsOf, waitingLinesOf } from './waits'
+import { askWaitLinesOf, DEFAULT_WAIT_MAY, noMockupOf, pWaitsOf, sizesLaterOf, waitingLinesOf } from './waits'
 
 /**
  * owr-s2-f3c (F3b's web read; plan-S2-f3.md § Split; P files.js:25-31 "no mockup yet" · "Attach a mockup") — the order read's
@@ -34,6 +34,16 @@ describe('owr-s2-f3c: a garment line with no mockup waits for one', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]!.words).toMatchObject({ kind: 'phrase', phrase: { key: 'waits.row.linesWait', params: { count: 2 } } })
     expect(waitingLinesOf({ lines: [NO_MOCKUP], life: 'DELIVERED' })).toEqual([])
+  })
+
+  it("ov2b's sizes to follow with SOME sizes known (S1's catch): the count above its size rows waits too; equal to them does not", () => {
+    const some = { id: 'l-5', kind: 'SIZE_GRID', sizes: [{ size: '50', quantity: 2 }], quantity: 10, closedShort: null }
+    expect(sizesLaterOf(some)).toBe(true)
+    expect(sizesLaterOf({ ...some, quantity: 2 })).toBe(false)
+    expect(sizesLaterOf({ ...some, closedShort: { quantity: 8 } })).toBe(false)
+    // An older reader that gives no count says nothing beyond the sizes it names.
+    expect(sizesLaterOf({ id: 'l-6', kind: 'SIZE_GRID', sizes: [{ size: '50' }], closedShort: null })).toBe(false)
+    expect(waitingLinesOf({ lines: [some], life: 'IN_PRODUCTION' }).map((line) => line.id)).toEqual(['l-5'])
   })
 
   it('Files › Waiting for files names why: no mockup yet (and sizes come later), from the same rule', () => {
