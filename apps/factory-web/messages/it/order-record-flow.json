@@ -71,6 +71,11 @@
     "agreed": "Prezzi concordati {year}"
   },
   "cf": {
+    "textTitle": "Scegli prima il prodotto",
+    "textWarn": "Questo ordine è arrivato come testo. Una riga non ha ancora un prodotto.",
+    "textWhy": "Leggi il testo e scegli il prodotto di ogni riga nel foglio. Il prezzo concordato arriva da solo. Poi puoi confermare.",
+    "sentAsText": "inviato come testo",
+    "textNoSheet": "Questo ordine non ha ancora un numero: cercalo nel foglio degli ordini.",
     "windowTitle": "Conferma l’ordine",
     "promised": "Promesso",
     "promiseHint": "Prometti questo giorno. Il cliente lo vede. Cambialo poi sull'ordine con Cambia data promessa…",
@@ -272,6 +277,7 @@
         "pieces": "Scrivi il numero di pezzi: un numero intero da 1 a 99.999.",
         "sizesBad": "Scrivi le taglie come pezzi × taglia, per esempio 2 × 50: “{token}” non lo è.",
         "sizesNotOffered": "La taglia {size} non si fa in questo colore.",
+        "sizesNotInModel": "La taglia {size} non si fa in questo modello.",
         "sizesSum": "Le taglie fanno {sum} pezzi, non {pieces}.",
         "already": "Questa riga è già nell’ordine: cambiala nella tabella.",
         "noList": "Nessun prezzo di listino per {customer}: lo aggiunge chi vede i prezzi."
@@ -676,7 +682,6 @@
     "sentLines": {
       "asWritten": "Come nel messaggio",
       "noModel": "Ancora nessun modello",
-      "pending": "Scegli prima il modello della nuova riga.",
       "pickInSheet": "Scegli il prodotto nel foglio",
       "openSheet": "Apri il foglio",
       "totalsInfo": "La somma delle righe e dei costi aggiuntivi."

@@ -71,6 +71,11 @@
     "agreed": "Agreed prices {year}"
   },
   "cf": {
+    "textTitle": "Pick the product first",
+    "textWarn": "This order came as text. A line has no product yet.",
+    "textWhy": "Read the text and pick the product of each line in the sheet. The agreed price comes by itself. Then you can confirm.",
+    "sentAsText": "sent as text",
+    "textNoSheet": "This order has no number yet: find it in the orders sheet.",
     "windowTitle": "Confirm the order",
     "promised": "Promised",
     "promiseHint": "You promise this day. The customer sees it. Change it later on the order with Change promise date…",
@@ -272,6 +277,7 @@
         "pieces": "Type the number of pieces: a whole number from 1 to 99,999.",
         "sizesBad": "Write the sizes as pieces × size, for example 2 × 50: “{token}” is not.",
         "sizesNotOffered": "Size {size} is not made in this colour.",
+        "sizesNotInModel": "Size {size} is not made in this model.",
         "sizesSum": "The sizes make {sum} pieces, not {pieces}.",
         "already": "This line is on the order already: change it in the table.",
         "noList": "No list price for {customer}: someone who sees prices adds it."
@@ -676,7 +682,6 @@
     "sentLines": {
       "asWritten": "As in the message",
       "noModel": "No model yet",
-      "pending": "Choose the model of the new line first.",
       "pickInSheet": "Pick the product in the sheet",
       "openSheet": "Open the sheet",
       "totalsInfo": "The sum of the lines and the charges."

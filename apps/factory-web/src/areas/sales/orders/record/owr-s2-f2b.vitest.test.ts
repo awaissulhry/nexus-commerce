@@ -15,7 +15,7 @@ const LEATHER = '0190f0e2-7a7a-7000-8000-000000000001'
 const filled = (over: Partial<AddLineState> = {}): AddLineState => ({
   ...ADD_LINE_EMPTY,
   styles: [{ ...STYLE_ROWS[0]!, brand: { id: 'p' }, colourways: STYLE.colourways.map((colourway) => ({ id: colourway.id, listPriced: colourway.id !== BRN.id })) }],
-  styleId: STYLE_ID,
+  model: `style:${STYLE_ID}`, // owr-s2-addline (pin moved: the state holds the Model select's value, was `styleId`)
   style: STYLE,
   leathers: [{ valueId: LEATHER, name: 'Kangaroo (made up)' }],
   leatherId: LEATHER,
@@ -48,7 +48,7 @@ describe('owr-s2-f2b: what holds "Add the line"', () => {
 
   it('the model, the colour (the app\'s one extra, only with several), the pieces, the sizes — each in its own words', () => {
     const held = (over: Partial<AddLineState>) => addLineHeldOf(filled(over), { have: none, seesPrices: true, customer: 'Moto' })?.key
-    expect(held({ styleId: null })).toBe('lm.addLine.held.model')
+    expect(held({ model: '' })).toBe('lm.addLine.held.model') // owr-s2-addline: was `styleId: null`
     expect(held({ style: null })).toBe('lm.addLine.held.reading')
     expect(held({ colourwayId: null })).toBe('lm.addLine.held.colour')
     expect(held({ pieces: '0' })).toBe('lm.addLine.held.pieces')

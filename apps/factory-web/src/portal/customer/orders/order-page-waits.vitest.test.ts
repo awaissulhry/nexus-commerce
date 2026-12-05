@@ -139,3 +139,46 @@ describe('H6 — Files › Waiting for files: each line that waits', () => {
     expect(textOf(render(createElement(DocumentsTab, { model: filesModel(orderRecord({ status: 'SHIPPED', words: CUSTOMER_STATUS_WORDS.SHIPPED }), true), actions: {} })))).not.toContain('no mockup yet')
   })
 })
+
+// owr-s1-ordwait (FINISH PORTAL H5 + H6 on the ORDER; P/rec.js:508, :521, files.js:31): the order's own "sizes come later" (the read's
+// piecesToFollow: S2's ONE rule on the server) and "The factory still sets a price" (S4's mark, read only by a price holder).
+describe('owr-s1-ordwait — sizes come later and the price to follow, on the confirmed order', () => {
+  const withLine = (record: OrderRecord, over: Partial<OrderRecord['lines'][number]>, seesPrices = true): OrderRecord => ({ ...record, seesPrices, lines: record.lines.map((line, index) => (index === 0 ? { ...line, ...over } : line)) })
+  const filesModel = (record: OrderRecord) =>
+    modelOf(record, {
+      tab: 'files',
+      files: { read: { order: { id: record.order.id }, groups: [], total: 0 }, problem: null, selected: [], canShare: false, face: 'customer', notFound: false, portal: { asks: [], may: { add: true, zip: false, ask: false } } },
+      filesActs: { window: null, said: null, held: null, zipping: false, may: { add: true, zip: false, ask: false } },
+    } as unknown as Partial<OrderRecordViewModel>)
+
+  it('the read carries both facts; an older answer without them still reads (no wait)', () => {
+    const record = orderRecord(IN_PRODUCTION)
+    const parsed = orderRecordSchema.parse({ ...record, lines: record.lines.map((line) => ({ ...line, piecesToFollow: 3, priceToFollow: true })) })
+    expect(parsed.lines[0]).toMatchObject({ piecesToFollow: 3, priceToFollow: true })
+    const older = orderRecordSchema.parse({ ...record, lines: record.lines.map(({ piecesToFollow: _p, priceToFollow: _q, ...line }) => line) })
+    expect(waitingLinesOf(withMockups({ ...record, lines: older.lines }).lines).map((one) => one.sizesLater)).not.toContain(true)
+  })
+
+  it('a line whose sizes come later waits — with its mockup too; the Overview counts it; Files says "sizes come later", no Attach', () => {
+    const record = withLine(withMockups(orderRecord(IN_PRODUCTION)), { piecesToFollow: 3 })
+    expect(waitingLinesOf(record.lines).map((one) => ({ seq: one.line.seq, noMockup: one.noMockup, sizesLater: one.sizesLater }))).toEqual([{ seq: record.lines[0]!.seq, noMockup: false, sizesLater: true }])
+    expect(rowsOf(modelOf(record)).you.find((row) => row.id === 'lines')?.text).toBe('1 line still waits for a mockup or the sizes')
+    const text = textOf(render(createElement(DocumentsTab, { model: filesModel(record), actions: { onAttachMockup: () => undefined } })))
+    expect(text).toContain('sizes come later · Uploads it: you Not here yet')
+    expect(text).not.toContain('Attach a mockup')
+    // none once the order left the factory (P: not shipped / delivered / gone)
+    expect(rowsOf(modelOf({ ...record, order: { ...record.order, status: 'SHIPPED', words: CUSTOMER_STATUS_WORDS.SHIPPED } as OrderRecord['order'] })).you.map((row) => row.id)).not.toContain('lines')
+  })
+
+  it('"The factory still sets a price": on the factory, for a price holder only; not for a fee; not once delivered', () => {
+    const record = withLine(withMockups(orderRecord(IN_PRODUCTION)), { priceToFollow: true })
+    expect(rowsOf(modelOf(record)).factory.find((row) => row.id === 'price')).toMatchObject({ text: 'The factory still sets a price', door: null })
+    expect(rowsOf(modelOf(record), 'it').factory.find((row) => row.id === 'price')?.text).toBeTruthy()
+    // a reader without prices: no such row (its read has no mark either)
+    expect(rowsOf(modelOf({ ...record, seesPrices: false })).factory.map((row) => row.id)).not.toContain('price')
+    // a fee line marked: no row
+    expect(rowsOf(modelOf(withLine(withMockups(orderRecord(IN_PRODUCTION)), { priceToFollow: true, kind: 'FEE' }))).factory.map((row) => row.id)).not.toContain('price')
+    // delivered: no row
+    expect(rowsOf(modelOf({ ...record, order: { ...record.order, status: 'DELIVERED', words: CUSTOMER_STATUS_WORDS.DELIVERED } as OrderRecord['order'] })).factory.map((row) => row.id)).not.toContain('price')
+  })
+})

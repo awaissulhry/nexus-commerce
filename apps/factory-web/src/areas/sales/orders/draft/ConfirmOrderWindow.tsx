@@ -6,6 +6,7 @@ import { Button, Skeleton } from '@nexus/ui/primitives'
 import { isApiError } from '../../../../lib/api/errors'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session' // owr-s1-f4c: the sheet's address for a text order
 import { WithMessages } from '../../../../record-panels/i18n'
 import { todayIn } from '../../../../lib/order-draft/model'
 import type { DraftRecord } from '../../../../lib/order-draft/schema'
@@ -122,8 +123,16 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
   }
   return (
     <ConfirmOrderWindowView
-      model={{ record, confirm: confirm.state, details: confirm.details, styles, writeHeld: session.permissions.includes('orders.manage') ? null : t('save.readonly'), today, picture: { read: pictures } /* owr-s2-4 step 5 (O13): the ONE batch read */, customer /* owr-s2-30 (M-2) */ }}
-      actions={{ ...confirm.actions, onClose: leave }}
+      model={{ record, confirm: confirm.state, details: confirm.details, styles, writeHeld: session.permissions.includes('orders.manage') ? null : t('save.readonly'), today, picture: { read: pictures } /* owr-s2-4 step 5 (O13): the ONE batch read */, customer /* owr-s2-30 (M-2) */, prefix: companyPrefix(session.company?.code ?? '') /* owr-s1-f4c */ }}
+      actions={{
+        ...confirm.actions,
+        onClose: leave,
+        // owr-s1-f4c: a text order's "Open the sheet" closes this window first (the sheet may be the page that opened it).
+        onOpenSheet: (href) => {
+          leave()
+          confirm.actions.onOpenSheet?.(href)
+        },
+      }}
     />
   )
 }

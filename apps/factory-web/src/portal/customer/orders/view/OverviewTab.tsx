@@ -337,6 +337,9 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
   const factory: WaitRow[] = []
   if (order?.status === 'REQUESTED') factory.push({ id: 'sent', mark: 'sent', text: t('look.asks.reads'), door: null })
   if (order?.design === 'HELP') factory.push({ id: 'designHelp', mark: 'approval', text: t('look.asks.designHelp'), door: null })
+  // owr-s1-ordwait (FINISH PORTAL H5; P/rec.js:508 `ptext`): "The factory still sets a price" — a goods line whose price is to follow (S4's
+  // A19 mark, read only by a price holder); not once the order was delivered or ended. No door, as the Draft / Sent order's row.
+  if (record?.seesPrices && order && !['delivered', 'gone'].includes(lifeOf(order.status)) && record.lines.some((line) => line.kind !== 'FEE' && line.priceToFollow === true)) factory.push({ id: 'price', mark: 'waiting', text: t('look.asks.priceToSet'), door: null })
   for (const ask of asks) if (ask.from === 'YOU' && ask.state === 'OPEN') factory.push({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileAskedFactory', { what: ask.words[locale] }), door: filesDoor })
   // owr-s1-p3 (FINISH PORTAL H5; P/rec.js:522 PL.notices): your "I paid" that the factory still checks (a price holder only).
   if (record?.seesPrices && money?.notices.some((notice) => notice.state === 'OPEN')) factory.push({ id: 'told', mark: 'deposit', text: t('look.asks.told'), door: null })
