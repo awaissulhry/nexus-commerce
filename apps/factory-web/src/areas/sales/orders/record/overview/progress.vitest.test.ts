@@ -120,13 +120,13 @@ describe('F-OO-121: a line’s pills — at most two in the cell, in their order
   it('the order: closed short, on hold, not / partly in work orders, made extra, late — capped at two in the cell', () => {
     const { order: value, read: production } = scene({ redInWork: 4 })
     const red = rowOf(production.lines, value, LINE_RED)
-    const input = { order: value, read: production, today: '2026-12-24' }
+    const input = { order: value, read: production }
     const all = linePillsOf(red, input, Number.POSITIVE_INFINITY)
     expect(all.map((pill) => pill.kind)).toEqual(['onHold', 'inWork', 'madeExtra', 'late'])
     expect(all[1]).toEqual({ kind: 'inWork', done: 4, total: 6 })
     expect(all[2]).toEqual({ kind: 'madeExtra', sizes: [{ size: '50', count: 1 }] })
-    // Late: the days past the line's own promise (the red line's 22/12), else the order's.
-    expect(all[3]).toEqual({ kind: 'late', days: 2 })
+    // owr-a-f8d (P ui.js:49 lateFlag): Late is the plain word, no days.
+    expect(all[3]).toEqual({ kind: 'late' })
     expect(LINE_PILLS_SHOWN).toBe(2)
     expect(linePillsOf(red, input).map((pill) => pill.kind)).toEqual(['onHold', 'inWork'])
     // The black line: in work orders in full, not held, nothing made extra, on time — no pill.
@@ -136,20 +136,20 @@ describe('F-OO-121: a line’s pills — at most two in the cell, in their order
   it('a line closed short leads, and its "In work orders" is not said (the pill says it); before any work order: "Not in work orders yet"', () => {
     const { order: value, read: production } = scene({ closedRed: true, redInWork: 4 })
     const red = rowOf(production.lines, value, LINE_RED)
-    expect(linePillsOf(red, { order: value, read: production, today: '2026-12-24' }, Number.POSITIVE_INFINITY).map((pill) => pill.kind)).toEqual(['closedShort', 'onHold', 'madeExtra', 'late'])
-    expect(linePillsOf(red, { order: value, read: production, today: '2026-12-24' })).toEqual([{ kind: 'closedShort', count: 2 }, { kind: 'onHold' }])
+    expect(linePillsOf(red, { order: value, read: production }, Number.POSITIVE_INFINITY).map((pill) => pill.kind)).toEqual(['closedShort', 'onHold', 'madeExtra', 'late'])
+    expect(linePillsOf(red, { order: value, read: production })).toEqual([{ kind: 'closedShort', count: 2 }, { kind: 'onHold' }])
     const confirmed = order('CONFIRMED')
     const quiet = lineRowsOf(CONFIRMED_READ.lines!, confirmed)
-    expect(quiet.map((row) => linePillsOf(row, { order: confirmed, read: CONFIRMED_READ, today: '2026-10-29' }))).toEqual([[{ kind: 'notInWorkOrders' }], [{ kind: 'notInWorkOrders' }]])
+    expect(quiet.map((row) => linePillsOf(row, { order: confirmed, read: CONFIRMED_READ }))).toEqual([[{ kind: 'notInWorkOrders' }], [{ kind: 'notInWorkOrders' }]])
     // No read yet: nothing the read would give is claimed (only the order read's closed short).
-    expect(linePillsOf(red, { order: value, read: null, today: '2026-12-24' })).toEqual([{ kind: 'closedShort', count: 2 }])
-    // Late with no promise known: the plain word, no days.
+    expect(linePillsOf(red, { order: value, read: null })).toEqual([{ kind: 'closedShort', count: 2 }])
+    // Late with no promise known: the same plain word.
     const noPromise: Order = { ...value, promiseDate: null, lines: value.lines.map((line) => ({ ...line, promiseDate: null, closedShort: null })) }
-    expect(linePillsOf(rowOf(production.lines, noPromise, LINE_RED), { order: noPromise, read: production, today: '2026-12-24' }, Number.POSITIVE_INFINITY).at(-1)).toEqual({ kind: 'late', days: null })
+    expect(linePillsOf(rowOf(production.lines, noPromise, LINE_RED), { order: noPromise, read: production }, Number.POSITIVE_INFINITY).at(-1)).toEqual({ kind: 'late' })
   })
 
   it('tones: late is danger, on hold and made extra warn, the plain facts are neutral', () => {
-    expect(pillToneOf({ kind: 'late', days: 2 })).toBe('danger')
+    expect(pillToneOf({ kind: 'late' })).toBe('danger')
     expect(pillToneOf({ kind: 'onHold' })).toBe('warning')
     expect(pillToneOf({ kind: 'madeExtra', sizes: [] })).toBe('warning')
     for (const kind of ['notInWorkOrders', 'closedShort', 'inWork'] as const) expect(pillToneOf({ kind, count: 1, done: 1, total: 2 } as never), kind).toBe('neutral')

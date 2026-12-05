@@ -62,15 +62,20 @@
 .fw-flow-btable-pic { display: block; flex: none; width: 30px; height: 30px; object-fit: contain; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); border: 1px solid var(--nds-border-subtle); box-sizing: border-box; }
 .fw-flow-btable tr.is-problem > td { background: color-mix(in srgb, var(--nds-danger-soft) 40%, var(--nds-surface)); }
 .fw-flow-btable .nds-tag.fw-flow-hand { color: var(--nds-grid-tone-violet-fg); background: var(--nds-grid-tone-violet-bg); }
-/* A narrow tab (a phone): each basket a small card, its labels before the values (as the design's stacked table). */
+/* A narrow tab (a phone): each basket a small card, as the design's stacked table (P q-order.css:38-51 table.qstk.stack; owr-a-f8d, walk
+   row 9): the basket code heads the card with "Move or give…" at its end; below, each label (104 px, bold) on the left of its value. */
 @container pt (max-width: 719px) {
-  .fw-flow-btable tr.is-problem { background: color-mix(in srgb, var(--nds-danger-soft) 40%, var(--nds-surface)); }
+  .fw-flow-btable { display: block; min-width: 0; }
   .fw-flow-btable thead { display: none; }
-  .fw-flow-btable, .fw-flow-btable tbody, .fw-flow-btable tr, .fw-flow-btable td { display: block; }
-  .fw-flow-btable tr { padding: var(--nds-space-8) 0; border-bottom: 1px solid var(--nds-border-subtle); }
-  .fw-flow-btable td { border-bottom: 0; padding: var(--nds-space-2) 0; }
-  .fw-flow-btable td[data-label]::before { content: attr(data-label); display: block; font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); }
-  .fw-flow-btable-open { text-align: start; }
+  .fw-flow-btable tbody { display: grid; gap: var(--nds-space-8); }
+  .fw-flow-btable tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--nds-space-6) var(--nds-space-10); align-items: center; padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface-raised); }
+  .fw-flow-btable tr.is-problem { background: color-mix(in srgb, var(--nds-danger-soft) 40%, var(--nds-surface)); }
+  .fw-flow-btable td { display: block; min-width: 0; padding: 0; border: 0; text-align: start; }
+  .fw-flow-btable td.fw-flow-btable-code { grid-column: 1 / 3; grid-row: 1; }
+  .fw-flow-btable td.fw-flow-btable-open { grid-column: 3; grid-row: 1; justify-self: end; text-align: end; }
+  .fw-flow-btable td[data-label] { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); }
+  .fw-flow-btable td[data-label]::before { content: attr(data-label); flex: 0 0 104px; font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-2); }
+  .fw-flow-btable-far { min-width: 0; }
 }
 
 .fw-pt-col { container: ptcol / inline-size; }

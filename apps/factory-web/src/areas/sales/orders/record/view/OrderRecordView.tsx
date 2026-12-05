@@ -573,7 +573,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
               {subject && order.party ? <span className="fw-so-hint">{order.party.legalName}</span> : null}
               {/* owb-of5: the design band's tags — Restricted, n problems (Late is the health chip below). */}
               <BandTags tags={tags} />
-              {/* F-SA-230 / F-SA-232: health only when it matters (Late · N d, At risk, from the production read; the order read's
+              {/* F-SA-230 / F-SA-232: health only when it matters (Late, At risk, from the production read; the order read's
                   lateness until it comes), never "On track"; the customer's own urgency. */}
               <BandHealth order={order} model={model} />
               <BandUrgency model={model} />

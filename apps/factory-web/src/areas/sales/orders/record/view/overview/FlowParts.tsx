@@ -416,11 +416,11 @@ export function LateFlag({ daysLate }: { readonly daysLate: number | null | unde
  * owr-s2-16 (look round 2 S2-12, S2-14; prototype rec.js:117 Order facts head, rec.js Problems & holds head): Restrict on the floor / Open
  * it to the department as a head button (outlined, its icon). Drawn only for who may (orders.manage, not closed); held while it saves.
  */
-export function RestrictDoor({ restricted, busy, onRestrict, short = false }: { readonly restricted: boolean; readonly busy: boolean; readonly onRestrict?: (restricted: boolean) => void; /** Problems & holds: the design's one word "Restrict". */ readonly short?: boolean }) {
+export function RestrictDoor({ restricted, busy, onRestrict, short = false }: { readonly restricted: boolean; readonly busy: boolean; readonly onRestrict?: (restricted: boolean) => void; /** Problems & holds: the design's short words "Restrict" / "Open to the department" (rec.js:461; owr-a-f8d). */ readonly short?: boolean }) {
   const f = useFlowWords()
   return (
     <Button size="sm" variant="secondary" heldReason={busy ? f('floor.busy') : null} onClick={() => onRestrict?.(!restricted)}>
-      {restricted ? <Users size={14} aria-hidden /> : <Lock size={14} aria-hidden />} {restricted ? f('floor.lift') : short ? f('owr.restrictShort') : f('floor.restrict')}
+      {restricted ? <Users size={14} aria-hidden /> : <Lock size={14} aria-hidden />} {restricted ? (short ? f('owr.liftShort') : f('floor.lift')) : short ? f('owr.restrictShort') : f('floor.restrict')}
     </Button>
   )
 }
