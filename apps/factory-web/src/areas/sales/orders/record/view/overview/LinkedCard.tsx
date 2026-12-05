@@ -19,6 +19,7 @@ import { OverviewCard } from '../../../../../../lib/record-overview/Overview' //
 // kit's (useOverviewWords: "None yet: …", "… ›" whose arrow never stands alone on a line — F-OM-fx6, now the kit's door(), S31) ----
 import { QuietLine, Row, RowList, useOverviewWords } from '../../../../../../lib/record-overview/Overview'
 import { CardInfo } from './FlowParts' // owr-s2-16: the card's ⓘ
+import { remakeLinkOf, remakeOfWordsOf } from './FlowParts' // owr-buildc-f5f6s (row 13): "Remake of <number> ›" (only with the number)
 import { useFlowWords } from '../../flow-words' // owb-of5 step 2: the Customer row (design: Linked records › Customer)
 import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a: the customer's short name (the ONE rule)
 // ---- end F-CO-K2
@@ -40,8 +41,10 @@ import { customerNameOf } from '../../../../../../lib/order-cells/customer-name'
  * while the order has one (its door gone), and the orders of the same quote, the ONE quiet line (the lead's D3 A). Gone, each with its own
  * door elsewhere: Shipments (the Shipments tab), Invoices (Money › Invoices & credit notes), Complaints · Returns (Shipments › Complaints
  * & returns), the quote and where the order came from (the band's ⋯, Changes › Agreement), the deposit (the Money tab), Make work
- * orders… (Lines' More ▾, each line's ⋯, the band's ⋯) and Create shipment… (the band, the Shipments tab). P's "Remake of …" row is
- * owr-buildc-f5f6s's (row 13). The older face (a design case without the flow) keeps today's rows.
+ * orders… (Lines' More ▾, each line's ⋯, the band's ⋯) and Create shipment… (the band, the Shipments tab). The older face (a design case
+ * without the flow) keeps today's rows.
+ * owr-buildc-f5f6s (OFFICE-ORDERS row 13; P rec.js:110): the FIRST row "Remake of <number> ›" — the order this one remakes (the order read's
+ * remakeOf: its office number only when this reader may see it; none: no row, never a door from an id alone), counted as P counts it.
  */
 export function LinkedCard({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
@@ -71,9 +74,19 @@ export function LinkedCard({ order, model, actions }: { order: Order; model: Ord
   // Work orders row, no door; the orders of the same quote); its head counts every row drawn (Customer too, as P).
   const design = !!model.flow
   const { rows, quiet } = design ? designLinkedOf(view) : view
+  const remake = remakeLinkOf(model.prefix, order.remakeOf) // owr-buildc-f5f6s (row 13)
+  const remakeWords = remakeOfWordsOf(f)
   return (
-    <OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const, count: rows.length + (order.party ? 1 : 0) + bookRows, aside: <CardInfo title={t('overview.linked.title')}>{f('owr.info.linked')}</CardInfo> } : {}) /* owb-of-lm2 (prototype rec.js "Linked records"); owr-s2-16: its ⓘ */}>
+    <OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const, count: rows.length + (order.party ? 1 : 0) + bookRows + (remake ? 1 : 0), aside: <CardInfo title={t('overview.linked.title')}>{f('owr.info.linked')}</CardInfo> } : {}) /* owb-of-lm2 (prototype rec.js "Linked records"); owr-s2-16: its ⓘ */}>
       <RowList label={t('overview.linked.title')}>
+        {/* owr-buildc-f5f6s (row 13; prototype rec.js:110 "Remake of <b>SEED-SO-0013</b>" ›): the order this one remakes, a door to its page. */}
+        {remake ? (
+          <Row label={remakeWords.lead}>
+            <Link className="fw-so-link" href={remake.href}>
+              {words.door(remakeWords.tail ? `${remake.number} ${remakeWords.tail}` : remake.number)}
+            </Link>
+          </Row>
+        ) : null}
         {rows.map((row) =>
           row.held ? (
             // F-OP-306 (walk #21): a list held for this reader says the Money tab's own sentence, alone (no label, no number).

@@ -33,7 +33,9 @@
   },
   "mockup": {
     "alt": "Il mockup di {number}",
-    "none": "Nessun mockup ancora. La sua immagine compare qui."
+    "noneTitle": "Nessun mockup ancora",
+    "noneSub": "Un PDF A4, un JPG o un PNG. Può arrivare più tardi.",
+    "attach": "Allega un mockup"
   },
   "next": {
     "title": "Prossimo passo",
@@ -69,13 +71,16 @@
     "lines": "Le righe con le parole del cliente",
     "line": "Riga {seq}",
     "files": "I file inviati con l’ordine",
-    "notice": "Questo ordine è arrivato come testo. Leggilo e scegli il prodotto di ogni riga. Poi puoi confermare."
+    "notice": "Questo ordine è arrivato come testo. Leggilo e scegli il prodotto di ogni riga. Poi puoi confermare.",
+    "none": "Nessun testo. Solo un oggetto.",
+    "remakeTip": "Apri l’ordine di cui è il rifacimento"
   },
   "linked": {
     "customer": "Cliente",
     "deliverTo": "Consegna diretta a",
     "prices": "Prezzi",
-    "agreed": "Prezzi concordati {year}"
+    "agreed": "Prezzi concordati {year}",
+    "remakeOf": "Rifacimento di {number}"
   },
   "cf": {
     "textTitle": "Scegli prima il prodotto",

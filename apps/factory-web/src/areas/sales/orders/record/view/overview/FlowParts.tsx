@@ -1,7 +1,8 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { ArrowRight, Check, CheckCheck, Clock, Factory, FileText, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, SlidersHorizontal, Truck, Users } from 'lucide-react'
+import { useRef, type ReactNode } from 'react'
+import Link from 'next/link' // owr-buildc-f5f6s (row 13): the written card's "Remake of …" flag is a door
+import { ArrowRight, Check, CheckCheck, Clock, Factory, FileText, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, SlidersHorizontal, Truck, Undo2, Users } from 'lucide-react'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -17,11 +18,14 @@ import { useFlowWords } from '../../flow-words'
 import { useCellWords } from '../../../../../../lib/order-cells/words' // owb-of-lm2: the nine words of a life (L9)
 import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
 import { MockSheet, MockStage } from '../../../../../../lib/mockup-view/MockupView' // owr-s2-where: the shared stage
+import { MockCap } from '../../../../../../lib/mockup-view/MockupView' // owr-buildc-f5f6s (row 21): the ONE file row, for "No mockup yet"
+import type { Translate } from '../../../../../../lib/i18n/messages' // owr-buildc-f5f6s (row 13): "Remake of {number}" cut at its number
 import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owr-ord-fin1: a basket's worker (as Production › On it)
 import type { DesignState, TextCard } from '../../band/model'
 import { DeptChip } from '../../../../../../lib/department/view/DeptChip' // owr-buildc-f6 (row 25): a line's department
 import type { LineWhere } from '../../overview/lines-progress' // owr-buildc-f6 (row 25): where each line is
 import './flow-parts.css'
+import '../../band/view/band.css' // owr-buildc-f5f6s (row 13): the band's violet tag class (the written card's Remake flag)
 
 /**
  * owb-of5 step 2 (design plan § 5i, § 5g; prototype rec.js orderBody overview, mockViewer, nextBox, orderTextCard) — the Overview's new
@@ -36,12 +40,18 @@ import './flow-parts.css'
  * The mockup: the order's picture whole (an A4 page, contain), or one quiet line while there is none.
  * owr-s2-where (the Owner's picture; P/ui.js:226 mockViewer): on the shared face's dotted stage (lib/mockup-view), the picture laid whole on
  * the white A4 page — the same stage as an order with its design pages.
+ * owr-buildc-f5f6s (OFFICE-ORDERS row 21; P/ui.js:232-234 `it.noMock`): no picture (known, not while it reads) — the design's file row under
+ * the stage, "No mockup yet" + "An A4 PDF, a JPG or a PNG. It can come later.", and "Attach a mockup" when the page gives `attach` (S2's ONE
+ * act: the picked file onto the first line that waits for its mockup — files.upload + orders.manage; owr-s2-f3c). Left out, named: P's
+ * stage "letter" (the order's text on the page) and its TXT tile — an order without a picture is not always one that came as text.
  */
-export function MockupViewer({ orderId, number, read, source = 'order' }: { readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; /** owb-of-lm14: a Draft/Sent order's picture is its request's (`portalOrder`). */ readonly source?: PictureSource }) {
+export function MockupViewer({ orderId, number, read, source = 'order', attach = null }: { readonly orderId: string; readonly number: string; readonly read: ReadPictures | null; /** owb-of-lm14: a Draft/Sent order's picture is its request's (`portalOrder`). */ readonly source?: PictureSource; /** owr-buildc-f5f6s (row 21): "Attach a mockup" — the picked file (null or absent: not for this reader, or no line waits for one). */ readonly attach?: ((file: File) => void) | null }) {
   const f = useFlowWords()
+  const picker = useRef<HTMLInputElement>(null)
   const { src } = useRecordPicture({ source, recordId: orderId, read })
+  const none = src === null
   return (
-    <figure className="fw-flow-mock">
+    <figure className={none ? 'fw-flow-mock fw-mkv' : 'fw-flow-mock'}>
       <MockStage plain={!src}>
         {src ? (
           <MockSheet width={297} height={210}>
@@ -50,10 +60,37 @@ export function MockupViewer({ orderId, number, read, source = 'order' }: { read
         ) : (
           <span className="fw-flow-mock-none">
             <ImageIcon size={24} aria-hidden />
-            <span>{f('mockup.none')}</span>
           </span>
         )}
       </MockStage>
+      {none ? (
+        <MockCap
+          tile={null}
+          name={f('mockup.noneTitle')}
+          sub={f('mockup.noneSub')}
+          wrap
+          end={
+            attach ? (
+              <>
+                <input
+                  ref={picker}
+                  type="file"
+                  accept="application/pdf,image/*"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0]
+                    event.currentTarget.value = ''
+                    if (file) attach(file)
+                  }}
+                />
+                <Button size="sm" variant="secondary" onClick={() => picker.current?.click()}>
+                  <ImageIcon size={14} aria-hidden /> {f('mockup.attach')}
+                </Button>
+              </>
+            ) : null
+          }
+        />
+      ) : null}
     </figure>
   )
 }
@@ -415,14 +452,54 @@ export function PeopleDoors({ onFollowers, designer, onGive, give }: { readonly 
   )
 }
 
-/** "The order as it was written" (design § 5g): the customer's subject and text, its lines in its own words, its files. */
-export function OrderTextCard({ card }: { readonly card: TextCard }) {
+/** owr-buildc-f5f6s (OFFICE-ORDERS row 13): the order this one remakes — its office number and the door to its page (drawn only with the number). */
+export interface RemakeLink {
+  readonly href: string
+  readonly number: string
+}
+
+/** owr-buildc-f5f6s (row 13): the door to the remade order — only with its office number (none: no door; a door built from an id alone could
+ * lead to an order this reader may not see). The ONE rule of both pages. Pure. */
+export function remakeLinkOf(prefix: string, remakeOf: { readonly id: string; readonly number?: string | null } | null | undefined): RemakeLink | null {
+  return remakeOf?.number ? { href: `${prefix}/sales/orders/${encodeURIComponent(remakeOf.id)}`, number: remakeOf.number } : null
+}
+
+const NUMBER_MARK = '\u0001'
+/**
+ * owr-buildc-f5f6s (OFFICE-ORDERS row 13; P rec.js:110 "Remake of <b>SEED-SO-0013</b>" ›): `linked.remakeOf` cut at its number — the words
+ * before it and after it (en and it put it last), so the number can stand bold or as the row's value. Pure.
+ */
+export function remakeOfWordsOf(f: Translate): { readonly lead: string; readonly tail: string } {
+  const [lead = '', tail = ''] = f('linked.remakeOf', { number: NUMBER_MARK }).split(NUMBER_MARK)
+  return { lead: lead.trim(), tail: tail.trim() }
+}
+
+/**
+ * "The order as it was written" (design § 5g): the customer's subject and text, its lines in its own words, its files.
+ * owr-buildc-f5f6s (OFFICE-ORDERS row 13; P ui.js:239-241 orderTextCard): no text (and no line in the customer's words) — "No text. Only a
+ * subject." (the portal's card says the same, owr-s2-17); a remake — its head carries the violet flag "Remake of <number>", a door to that
+ * order (P's `flag t-violet flagbtn`, its title "Open the order it is a remake of").
+ */
+export function OrderTextCard({ card, remake = null }: { readonly card: TextCard; /** owr-buildc-f5f6s (row 13): the order it remakes; null or absent: none, or no office number to name it (no door). */ readonly remake?: RemakeLink | null }) {
   const f = useFlowWords()
   return (
-    <OverviewCard title={f('text.title')}>
+    <OverviewCard
+      title={f('text.title')}
+      {...(remake
+        ? {
+            aside: (
+              <Link className="fw-flow-flaglink" href={remake.href} title={f('text.remakeTip')}>
+                <Tag tone="neutral" className="fw-band-tag-violet">
+                  <Undo2 size={12} aria-hidden /> {f('linked.remakeOf', { number: remake.number })}
+                </Tag>
+              </Link>
+            ),
+          }
+        : {})}
+    >
       <div className="fw-flow-text">
         {card.subject ? <p className="fw-flow-text-subject">{card.subject}</p> : null}
-        {card.text ? <p className="fw-flow-text-body">{card.text}</p> : null}
+        {card.text ? <p className="fw-flow-text-body">{card.text}</p> : card.lines.length === 0 ? <p className="fw-so-hint">{f('text.none')}</p> : null}
         {card.lines.length > 0 ? (
           <ul className="fw-flow-text-lines" aria-label={f('text.lines')}>
             {card.lines.map((line) => (

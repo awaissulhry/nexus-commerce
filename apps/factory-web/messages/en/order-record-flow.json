@@ -33,7 +33,9 @@
   },
   "mockup": {
     "alt": "The mockup of {number}",
-    "none": "No mockup yet. Its picture shows here."
+    "noneTitle": "No mockup yet",
+    "noneSub": "An A4 PDF, a JPG or a PNG. It can come later.",
+    "attach": "Attach a mockup"
   },
   "next": {
     "title": "Next step",
@@ -69,13 +71,16 @@
     "lines": "The lines in the customer’s words",
     "line": "Line {seq}",
     "files": "The files sent with it",
-    "notice": "This order came as text. Read it and pick the product of each line. Then you can confirm."
+    "notice": "This order came as text. Read it and pick the product of each line. Then you can confirm.",
+    "none": "No text. Only a subject.",
+    "remakeTip": "Open the order it is a remake of"
   },
   "linked": {
     "customer": "Customer",
     "deliverTo": "Deliver directly to",
     "prices": "Prices",
-    "agreed": "Agreed prices {year}"
+    "agreed": "Agreed prices {year}",
+    "remakeOf": "Remake of {number}"
   },
   "cf": {
     "textTitle": "Pick the product first",

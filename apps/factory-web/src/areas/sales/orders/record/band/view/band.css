@@ -37,3 +37,7 @@
 /* owr-s2-f1 (finish row 2; prototype office.js:74 DESIGN_WORD `help`: pink): "The designer helps" — the DS Tag in the design's pink (the
    grid tones' pink pair, as the Design desk's own pink flag); the five semantic tones have no pink. */
 .nds-tag.fw-band-tag-pink { color: var(--nds-grid-tone-pink-fg); background: var(--nds-grid-tone-pink-bg); }
+
+/* owr-buildc-f5f6s (OFFICE-ORDERS row 13; prototype rec.js:81 `flag t-violet` "Remake", ui.js:240 the written card's flag): the DS Tag in the
+   design's violet (the grid tones' violet pair, as the Products list's violet pill); the five semantic tones have no violet. */
+.nds-tag.fw-band-tag-violet { color: var(--nds-grid-tone-violet-fg); background: var(--nds-grid-tone-violet-bg); }

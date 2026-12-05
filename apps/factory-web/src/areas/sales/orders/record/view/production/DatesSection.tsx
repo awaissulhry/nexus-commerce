@@ -22,6 +22,7 @@ import '../overview/flow-parts.css' // owr-s2-16: the design's kv and steps chip
 import { byLineOf, onTimeOf } from '../../production/by-line'
 import { keyDatesOf, type ReadyTile } from '../../production/dates'
 import { promiseHistoryOf } from '../../production/history'
+import { promiseSinceOf } from '../../production/history' // owr-buildc-f5f6s (W15): the SET row, else the order's confirm time
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { DiscussDoor } from '../Discuss'
 import { useRecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
@@ -132,8 +133,9 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
   const f = useFlowWords()
   const flow = !!model.flow
   // owr-s2-27 (look round 3 S2-14; prototype rec.js:453): never moved — "Promised 22/12/2026 since 26/11." (the day the first promise was
-  // set, from the order's own promise history; none kept: no "since").
-  const setAt = keys.promised && keys.promised.moves === 0 ? (promiseHistoryOf(order.promiseHistory).set?.at ?? null) : null
+  // set, from the order's own promise history; none kept: no "since"). owr-buildc-f5f6s (walk W15; P rec.js:455 the Confirmed time): no SET
+  // row — the order's confirm time (the order read's confirmedAt); neither: no "since".
+  const setAt = keys.promised ? promiseSinceOf(order, keys.promised.moves) : null
   const flowAnswer = keys.promised ? (
     <>
       {f('owr.dates.promised')} <b>{day(keys.promised.date)}</b>
