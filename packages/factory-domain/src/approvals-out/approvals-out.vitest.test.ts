@@ -370,3 +370,20 @@ describe('owb-b8: the office designer holds partners.approvals.ask, never .view 
   })
 })
 // ---- end owb-b8
+
+// ---- owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF rides on the second person's preview and comes back with the order ----
+describe('owr-buildc-ns9f: the decision for the customer carries its mail or PDF through the preview', () => {
+  const decide = { act: 'DECIDE_FOR' as const, decision: 'APPROVED' as const, answer: null, typedName: 'Made-up Person', reason: 'Made-up: their buyer said yes by mail.' }
+  const fileId = '0190f0e2-8181-7000-8000-00000000e001'
+  it('on the preview when there is one, never otherwise; back as it went', () => {
+    expect(overrideChanges({ ...decide, evidenceFileId: fileId }).at(-1)).toEqual({ field: 'evidenceFileId', from: null, to: fileId })
+    expect(overrideOrderOf(overrideChanges({ ...decide, evidenceFileId: fileId }))).toEqual({ ...decide, evidenceFileId: fileId })
+    expect(overrideChanges(decide).map((change) => change.field)).not.toContain('evidenceFileId')
+    expect(overrideOrderOf(overrideChanges(decide))).toEqual(decide)
+  })
+  it('a preview naming something that is no id carries no file (the database checks the file again)', () => {
+    expect(overrideOrderOf([...overrideChanges(decide), { field: 'evidenceFileId', from: null, to: 'not-a-file' }])).toEqual(decide)
+    expect(overrideOrderOf([...overrideChanges(decide), { field: 'evidenceFileId', from: null, to: 42 }])).toEqual(decide)
+  })
+})
+// ---- end owr-buildc-ns9f

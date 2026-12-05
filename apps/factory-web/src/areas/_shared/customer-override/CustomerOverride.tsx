@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Copy, ExternalLink, Gavel, Undo2 } from 'lucide-react'
+import { Copy, ExternalLink, Gavel, Paperclip, Undo2 } from 'lucide-react'
 import { KIND_RULES } from '@nexus/factory-domain/approvals-out/kinds'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, RadioCard, Spinner, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, RadioCard, Spinner, Tag } from '@nexus/ui/primitives'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { formatDateTime } from '../../../lib/i18n/format'
 import { Modal, StepUpModal, Textarea } from '../../../lib/i18n/ds-parts'
@@ -19,7 +19,7 @@ import { isStepUpCancelled, runWithStepUp, StepUpCancelled } from '../../admin/s
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48): the override kit
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
-import { decideForParty, readOverrideRequest, readRecordRequests, reverseAnswer, stepUpWith, type OverrideRequest } from './api'
+import { decideForParty, evidenceLink, readOverrideRequest, readRecordRequests, reverseAnswer, stepUpWith, uploadEvidence, type OverrideRequest } from './api' // owr-buildc-ns9f: + the mail or PDF
 import {
   actOf,
   anywayWarningKey,
@@ -46,6 +46,7 @@ import {
   taskHref,
   type DecideDraft,
   type DecideField,
+  type EvidenceDraft, // owr-buildc-ns9f
   type OverrideAct,
   type OverrideFact,
   type OverrideOutcome,
@@ -84,6 +85,8 @@ interface Host {
   readonly can: boolean
   /** The reader's own name: the typed name's first value. */
   readonly typedName: string
+  /** owr-buildc-ns9f: the reader sees prices (money.price): the customer's mail or PDF may be marked "This file has prices". */
+  readonly seesPrices: boolean
   /** The page reads its own record again (a decided round, a passed gate, the counter's state). */
   readonly onDone: () => void
 }
@@ -97,9 +100,10 @@ export function CustomerOverrideProvider({ onDone, children }: { readonly onDone
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = session.permissions.includes(OVERRIDE_RIGHT)
   const typedName = session.user.displayName
+  const seesPrices = session.permissions.includes('money.price') // owr-buildc-ns9f
   const scope = useMemo<CustomerOverrideScope>(
-    () => ({ render: (props: CustomerOverrideProps) => <OverridePart {...props} host={{ api, prefix, can, typedName, onDone: () => done.current?.() }} /> }),
-    [api, prefix, can, typedName],
+    () => ({ render: (props: CustomerOverrideProps) => <OverridePart {...props} host={{ api, prefix, can, typedName, seesPrices, onDone: () => done.current?.() }} /> }),
+    [api, prefix, can, typedName, seesPrices],
   )
   return <CustomerOverrideContext.Provider value={scope}>{children}</CustomerOverrideContext.Provider>
 }
@@ -118,7 +122,7 @@ type Fields = Partial<Record<DecideField, Phrase>>
 
 // F-PR-16: exported for the design case (fixtures.ts), as are the two dialogs below.
 export type Dialog =
-  | { readonly act: 'decide'; readonly draft: DecideDraft; readonly problem: Phrase | null; readonly fields: Fields }
+  | { readonly act: 'decide'; readonly draft: DecideDraft; readonly problem: Phrase | null; readonly fields: Fields; /* owr-buildc-ns9f */ readonly evidence?: (EvidenceDraft & { readonly file: File }) | null }
   | { readonly act: 'reverse'; readonly reason: string; readonly problem: Phrase | null; readonly fields: Fields }
 
 interface StepUpState {
@@ -236,8 +240,33 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
     if (decision === null || decideDraftHeld(request.kind, current.draft) !== null) return
     setBusy(true)
     const key = newIdempotencyKey()
+    // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF goes on the request first (office only), once — a second send (the
+    // OWN_WORD window, a fresh code) names the file already added.
+    let evidenceFileId = current.evidence?.fileId ?? null
+    if (current.evidence && evidenceFileId === null) {
+      const said = (problem: Phrase) => setDialog((now) => (now?.act === 'decide' ? { ...now, problem, fields: {} } : now))
+      try {
+        const added = await uploadEvidence(api, request, current.evidence.file, current.evidence.priced)
+        if (added.kind === 'refused') {
+          said({ key: 'evidence.refused', params: { name: current.evidence.file.name } })
+          setBusy(false)
+          return
+        }
+        setDialog((now) => (now?.act === 'decide' && now.evidence ? { ...now, evidence: { ...now.evidence, fileId: added.fileId } } : now))
+        if (added.held) {
+          said({ key: 'evidence.held', params: { name: current.evidence.file.name } })
+          setBusy(false)
+          return
+        }
+        evidenceFileId = added.fileId
+      } catch {
+        said({ key: 'evidence.failed', params: { name: current.evidence.file.name } })
+        setBusy(false)
+        return
+      }
+    }
     try {
-      const answer = await runWithStepUp(() => decideForParty(api, request.id, decideBodyOf(request, { ...current.draft, decision }, override), key), askForCode)
+      const answer = await runWithStepUp(() => decideForParty(api, request.id, decideBodyOf(request, { ...current.draft, decision }, override, evidenceFileId), key), askForCode)
       finish(outcomeOfDecide(answer), answer.request)
     } catch (error) {
       // owr-ov-a39a48 (BLOCKS A48): the customer's own word — the kit's window asks why, then the decision goes again with it.
@@ -266,6 +295,10 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
     } finally {
       setBusy(false)
     }
+  }
+  // owr-buildc-ns9f: the kept mail or PDF opens in a new tab (a presigned link of 60 seconds, the office's own read).
+  const openEvidence = (fileId: string) => {
+    void evidenceLink(api, fileId).then((url) => window.open(url, '_blank', 'noopener'), () => undefined)
   }
   const openAct = (act: OverrideAct) => {
     setOutcome(null)
@@ -316,6 +349,8 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
           customer={customer}
           dialog={dialog}
           busy={busy}
+          seesPrices={host.seesPrices}
+          onEvidence={(evidence) => setDialog((now) => (now?.act === 'decide' ? { ...now, evidence, problem: null, fields: {} } : now))}
           onDraft={(patch) => setDialog((now) => (now?.act === 'decide' ? { ...now, draft: { ...now.draft, ...patch }, problem: null, fields: {} } : now))}
           onSend={() => void sendDecide()}
           onClose={() => setDialog(null)}
@@ -368,7 +403,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
   return (
     <div className="fw-cov-part">
       {facts.map((fact) => (
-        <FactLine key={fact.kind} fact={fact} customer={customer} prefix={host.prefix} />
+        <FactLine key={fact.kind} fact={fact} customer={customer} prefix={host.prefix} onOpen={openEvidence} />
       ))}
       {outcome && <OutcomeBanner outcome={outcome} customer={customer} prefix={host.prefix} copied={copied} onCopy={copyLink} onDismiss={() => setOutcome(null)} />}
       {button && <span className="fw-cov-line">{button}</span>}
@@ -378,7 +413,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
 }
 
 /** One thing done: decided for the customer, its answer reversed, an override waiting for a second person (with its task). */
-function FactLine({ fact, customer, prefix }: { readonly fact: OverrideFact; readonly customer: string; readonly prefix: string }) {
+function FactLine({ fact, customer, prefix, onOpen }: { readonly fact: OverrideFact; readonly customer: string; readonly prefix: string; /* owr-buildc-ns9f */ readonly onOpen?: (fileId: string) => void }) {
   const t = useT(NS)
   const locale = useLocale()
   if (fact.kind === 'pending') {
@@ -393,7 +428,22 @@ function FactLine({ fact, customer, prefix }: { readonly fact: OverrideFact; rea
       </span>
     )
   }
-  if (fact.kind === 'decidedFor') return <p className="fw-cov-text">{t(fact.name ? 'fact.decidedFor' : 'fact.decidedForUs', { customer, name: fact.name ?? '', reason: fact.reason })}</p>
+  if (fact.kind === 'decidedFor') {
+    const said = <p className="fw-cov-text">{t(fact.name ? 'fact.decidedFor' : 'fact.decidedForUs', { customer, name: fact.name ?? '', reason: fact.reason })}</p>
+    // owr-buildc-ns9f (no-stops § 3): the customer's own mail or PDF it was recorded from, one click from the yes (a dispute).
+    if (!fact.evidence || !onOpen) return said
+    const evidence = fact.evidence
+    return (
+      <>
+        {said}
+        <span className="fw-cov-line">
+          <Button size="sm" variant="quiet" onClick={() => onOpen(evidence.fileId)}>
+            <Paperclip size={13} aria-hidden /> {t('fact.evidence', { name: evidence.name })}
+          </Button>
+        </span>
+      </>
+    )
+  }
   return <p className="fw-cov-text">{t(fact.name ? 'fact.reversed' : 'fact.reversedUs', { name: fact.name ?? '', when: formatDateTime(fact.at, { locale }), reason: fact.reason })}</p>
 }
 
@@ -460,6 +510,8 @@ export function DecideDialog({
   customer,
   dialog,
   busy,
+  seesPrices = false,
+  onEvidence,
   onDraft,
   onSend,
   onClose,
@@ -468,6 +520,10 @@ export function DecideDialog({
   readonly customer: string
   readonly dialog: Extract<Dialog, { act: 'decide' }>
   readonly busy: boolean
+  /** owr-buildc-ns9f: the reader sees prices — "This file has prices" is theirs to tick. */
+  readonly seesPrices?: boolean
+  /** owr-buildc-ns9f: the customer's mail or PDF chosen (null: taken out). */
+  readonly onEvidence?: (evidence: (EvidenceDraft & { readonly file: File }) | null) => void
   readonly onDraft: (patch: Partial<DecideDraft>) => void
   readonly onSend: () => void
   readonly onClose: () => void
@@ -529,6 +585,19 @@ export function DecideDialog({
         <Field label={t('decide.typedName')} hint={t('decide.typedNameHint', { customer })} required error={fieldError('typedName')}>
           <Input value={draft.typedName} maxLength={OVERRIDE_LIMITS.typedName} autoComplete="name" onChange={(event) => onDraft({ typedName: event.target.value })} />
         </Field>
+        {/* owr-buildc-ns9f (no-stops § 3, the Owner 2026-12-05): the customer's own mail or PDF, kept with this answer for the office only — optional. */}
+        <Field label={t('decide.evidence')} hint={t('decide.evidenceHint', { customer })}>
+          <Input
+            type="file"
+            aria-label={t('decide.evidencePick')}
+            disabled={busy || !onEvidence}
+            onChange={(event) => {
+              const file = event.target.files?.[0] ?? null
+              onEvidence?.(file ? { file, priced: false, fileId: null } : null)
+            }}
+          />
+        </Field>
+        {dialog.evidence && seesPrices ? <Checkbox label={t('decide.evidencePriced')} checked={dialog.evidence.priced} disabled={busy || dialog.evidence.fileId !== null} onChange={(event) => onEvidence?.({ ...dialog.evidence!, priced: event.target.checked })} /> : null}
         <p className="fw-cov-hint">{t('decide.stepUp')}</p>
         <p className="fw-cov-hint">{t('decide.secondPerson')}</p>
       </div>

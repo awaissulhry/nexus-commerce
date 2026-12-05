@@ -1,6 +1,7 @@
 import { APPROVAL_DECISIONS, SAMPLE_ROUND_RECORD, SAMPLE_SWATCH_RECORD, type ApprovalDecision, type ApprovalKind } from '../approvals-out/kinds'
 import { OVERRIDE_CODE, OVERRIDE_CODES_MAX, OVERRIDE_REASON, type OverrideInput } from '../core/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import { mayReverse } from '../approvals-out/rules'
+import { isUuid } from '../core/ids' // owr-buildc-ns9f
 import type { Words } from '../portal/tasks/kinds'
 import { BEFORE_CUT_SAMPLE_KINDS, dayWords, type AskSampleKind, type CutStart } from '../sales/change-requests/rules'
 
@@ -129,7 +130,16 @@ export function reverseVerdict(facts: ReverseFacts): ReverseVerdict {
  *   REVERSE     why the answer is put back (the customer reads it)
  */
 export type OverrideOrder =
-  | { readonly act: 'DECIDE_FOR'; readonly decision: ApprovalDecision; readonly answer: string | null; readonly typedName: string; readonly reason: string; readonly override?: OverrideInput | null }
+  | {
+      readonly act: 'DECIDE_FOR'
+      readonly decision: ApprovalDecision
+      readonly answer: string | null
+      readonly typedName: string
+      readonly reason: string
+      readonly override?: OverrideInput | null
+      /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer is recorded from (a file of the request, office only). */
+      readonly evidenceFileId?: string | null
+    }
   | { readonly act: 'REVERSE'; readonly reason: string }
 
 /** A change as the approvals engine's preview keeps it (approvals/rules PreviewChange, no money in any of them). */
@@ -156,6 +166,8 @@ export function overrideChanges(order: OverrideOrder): OverrideChange[] {
     { field: 'reason', from: null, to: order.reason },
     // owr-ov-a39a48 (BLOCKS A48): the warnings passed (codes) and why, on the preview the second person grants.
     ...(order.override ? [{ field: 'overrideCodes', from: null, to: [...order.override.codes] }, { field: 'overrideReason', from: null, to: order.override.reason }] : []),
+    // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF, on the preview the second person grants (they open it first).
+    ...(order.evidenceFileId ? [{ field: 'evidenceFileId', from: null, to: order.evidenceFileId }] : []),
   ]
 }
 
@@ -186,7 +198,9 @@ export function overrideOrderOf(changes: readonly OverrideChange[]): OverrideOrd
   const typedName = text('typedName')
   if (typeof decision !== 'string' || !(APPROVAL_DECISIONS as readonly string[]).includes(decision) || typedName === null) return null
   const override = overrideFromChanges(value) // owr-ov-a39a48 (BLOCKS A48)
-  return { act: 'DECIDE_FOR', decision: decision as ApprovalDecision, answer: text('answer'), typedName, reason, ...(override ? { override } : {}) }
+  const evidence = value('evidenceFileId') // owr-buildc-ns9f: an id, or none (anything else: none — the database checks the file again)
+  const evidenceFileId = typeof evidence === 'string' && isUuid(evidence) ? evidence : null
+  return { act: 'DECIDE_FOR', decision: decision as ApprovalDecision, answer: text('answer'), typedName, reason, ...(override ? { override } : {}), ...(evidenceFileId ? { evidenceFileId } : {}) }
 }
 
 /**

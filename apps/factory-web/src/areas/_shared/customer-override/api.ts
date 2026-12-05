@@ -2,6 +2,12 @@ import { z } from 'zod'
 import { APPROVAL_KINDS, APPROVAL_STATUSES, type ApprovalDecision } from '@nexus/factory-domain/approvals-out/kinds'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
+// owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF goes up as every file does (announce → the store → confirm).
+import { completeUpload, downloadLink, requestUpload } from '../../../record-panels/api'
+import { uploadProblem } from '../../../record-panels/model'
+import { putToStore, sha256Hex } from '../../../record-panels/store'
+import { contentTypeOf } from '../../../lib/record-thread/attachments/model'
+import { kindForFile } from '../../../lib/record-thread/files-view/use-file-upload'
 
 /**
  * F-PR-09 — Decide for the customer and Reverse its answer (apps/factory-api platform/approvals-out override.ts, B-PR-30a/30b;
@@ -41,7 +47,14 @@ export const overrideRequestSchema = z.object({
     })
     .nullable(),
   /** Decided by us for the customer: who of us (office only) and why (the customer reads it). */
-  decidedForParty: z.object({ byName: z.string().nullable(), reason: z.string() }).nullable(),
+  decidedForParty: z
+    .object({
+      byName: z.string().nullable(),
+      reason: z.string(),
+      /** owr-buildc-ns9f: the customer's mail or PDF the answer was recorded from (office only); absent from an older API: none. */
+      evidence: z.object({ fileId: z.string(), name: z.string() }).nullable().optional(),
+    })
+    .nullable(),
   /** The customer's answer reversed: when, who of us, why (the customer reads it). */
   reversed: z.object({ at: z.string(), byName: z.string().nullable(), reason: z.string() }).nullable(),
   /** An override that waits for a second person: its task in Home › Approvals. */
@@ -80,6 +93,8 @@ export interface DecideForBody {
   readonly reason: string
   /** owr-ov-a39a48 (BLOCKS A48): OWN_WORD passed with a reason (a revised order or a design proof), from the override kit's window. */
   readonly override?: OverrideInput
+  /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer is recorded from (a file added to this request, office only). */
+  readonly evidenceFileId?: string
 }
 
 export function decideForParty(api: ApiClient, requestId: string, body: DecideForBody, idempotencyKey: string = newIdempotencyKey()): Promise<DecideForAnswer> {
@@ -99,6 +114,44 @@ export type ReverseAnswer = z.infer<typeof reverseAnswerSchema>
 export function reverseAnswer(api: ApiClient, requestId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey: string = newIdempotencyKey()): Promise<ReverseAnswer> {
   return api.post(`/approvals-out/${enc(requestId)}/reverse`, { body, schema: reverseAnswerSchema, idempotencyKey })
 }
+
+// ---- owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF on the yes we record for them --------------------------------------
+/**
+ * Adds the customer's mail or PDF to THIS request (record type ApprovalRequest), for the office only — never shared with a floor, a
+ * portal or a link — then the decision names it (`evidenceFileId`). Its kind follows the file (a PDF, a picture, an office document);
+ * "This file has prices" for a price reader. `held`: the virus scan still checks it (it is kept once clean: send again then). A file the
+ * rules refuse never leaves the browser: `refused` names why (a key of `records`).
+ */
+export type EvidenceUpload = { readonly kind: 'added'; readonly fileId: string; readonly held: boolean } | { readonly kind: 'refused'; readonly key: string; readonly params?: Readonly<Record<string, string | number>> }
+export async function uploadEvidence(api: ApiClient, request: { readonly id: string; readonly companyId: string }, file: File, priced: boolean): Promise<EvidenceUpload> {
+  const contentType = contentTypeOf(file)
+  const kind = kindForFile(['ATTACHMENT', 'DOCUMENT', 'PHOTO'], { type: contentType, size: file.size }, 'ATTACHMENT')
+  const problem = uploadProblem({ name: file.name, type: contentType, size: file.size }, kind)
+  if (problem) return { kind: 'refused', key: problem.key, ...(problem.params ? { params: problem.params } : {}) }
+  const bytes = await file.arrayBuffer()
+  const announced = await requestUpload(api, {
+    companyId: request.companyId,
+    record: { type: 'ApprovalRequest', id: request.id },
+    kind,
+    name: file.name,
+    contentType,
+    sizeBytes: file.size,
+    sha256: await sha256Hex(bytes),
+    visibility: ['OFFICE'],
+    floorSiteId: null,
+    partyId: null,
+    ...(priced ? { priced: true } : {}),
+  })
+  await putToStore(announced.upload, new Blob([bytes], { type: contentType }))
+  const done = await completeUpload(api, announced.file.id)
+  return { kind: 'added', fileId: done.file.id, held: done.file.status !== 'AVAILABLE' }
+}
+
+/** Opens the kept mail or PDF: a presigned link that lives 60 seconds (the office's own read of the request's file). */
+export function evidenceLink(api: ApiClient, fileId: string): Promise<string> {
+  return downloadLink(api, fileId).then((answer) => answer.download.url)
+}
+// ---- end owr-buildc-ns9f
 
 /** The fresh authenticator code both acts ask for (5 minutes on this session). */
 export function stepUpWith(api: ApiClient, code: string): Promise<unknown> {

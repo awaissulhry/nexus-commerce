@@ -100,14 +100,14 @@ export function pickRequest<R extends Pick<OverrideRequest, 'status' | 'reversed
 // ---- what the part says about the request ---------------------------------------------------------------------------------------
 
 export type OverrideFact =
-  | { readonly kind: 'decidedFor'; readonly name: string | null; readonly reason: string }
+  | { readonly kind: 'decidedFor'; readonly name: string | null; readonly reason: string; /* owr-buildc-ns9f: the customer's mail or PDF kept with it */ readonly evidence: { readonly fileId: string; readonly name: string } | null }
   | { readonly kind: 'reversed'; readonly name: string | null; readonly at: string; readonly reason: string }
   | { readonly kind: 'pending'; readonly act: 'DECIDE_FOR' | 'REVERSE'; readonly taskId: string }
 
 /** Decided by us for the customer, its answer reversed, an override waiting for a second person — in that order. */
 export function factsOf(request: Pick<OverrideRequest, 'decidedForParty' | 'reversed' | 'override'>): OverrideFact[] {
   const facts: OverrideFact[] = []
-  if (request.decidedForParty) facts.push({ kind: 'decidedFor', name: request.decidedForParty.byName, reason: request.decidedForParty.reason })
+  if (request.decidedForParty) facts.push({ kind: 'decidedFor', name: request.decidedForParty.byName, reason: request.decidedForParty.reason, evidence: request.decidedForParty.evidence ?? null })
   if (request.reversed) facts.push({ kind: 'reversed', name: request.reversed.byName, at: request.reversed.at, reason: request.reversed.reason })
   if (request.override) facts.push({ kind: 'pending', act: request.override.act, taskId: request.override.taskId })
   return facts
@@ -173,7 +173,7 @@ export function reasonHeld(reason: string): Phrase | null {
  * The body of POST …/decide-for-party from the draft (a plain approval sends no words). owr-ov-a39a48 (BLOCKS A48): sent again from
  * the override kit's window with `override` (OWN_WORD and the reason kept in the history).
  */
-export function decideBodyOf(request: Pick<OverrideRequest, 'version'>, draft: DecideDraft & { readonly decision: ApprovalDecision }, override: OverrideInput | null = null): DecideForBody {
+export function decideBodyOf(request: Pick<OverrideRequest, 'version'>, draft: DecideDraft & { readonly decision: ApprovalDecision }, override: OverrideInput | null = null, evidenceFileId: string | null = null): DecideForBody {
   const answer = draft.answer.trim()
   return {
     version: request.version,
@@ -182,7 +182,19 @@ export function decideBodyOf(request: Pick<OverrideRequest, 'version'>, draft: D
     typedName: draft.typedName.trim(),
     reason: draft.reason.trim(),
     ...(override ? { override } : {}),
+    ...(evidenceFileId ? { evidenceFileId } : {}), // owr-buildc-ns9f
   }
+}
+
+/**
+ * owr-buildc-ns9f (no-stops § 3, the Owner 2026-12-05): the customer's own mail or PDF the answer is recorded from — optional, never a new
+ * stop. Chosen in the window (`file`), marked "This file has prices" by a price reader, added to the request for the office only before
+ * the decision goes (`fileId` once added: a second send — the OWN_WORD window, a fresh code — never adds it twice).
+ */
+export interface EvidenceDraft {
+  readonly file: { readonly name: string; readonly size: number; readonly type: string }
+  readonly priced: boolean
+  readonly fileId: string | null
 }
 
 /**

@@ -26,7 +26,7 @@ import type { RecordAdapter } from './adapter'
 import { pendingOverrideOf, viewAfterOverride } from './office'
 import { decideForPartyInCommand, fail, refuse, reverseCheckOf, reverseInCommand, type DecideForOrder } from './override-acts'
 import { adapterOf } from './records'
-import { readOfficeRow, refOf, type OfficeRow } from './store'
+import { readOfficeRow, RECORD, refOf, type OfficeRow } from './store' // owr-buildc-ns9f: + RECORD
 
 /**
  * Decide for the customer, and put its answer back (B-PR-30a, B-PR-30b; production plan §3 "Decide for a brand, undo —
@@ -65,6 +65,8 @@ export interface DecideForBody {
   readonly reason: string
   /** owr-ov-a39a48 (BLOCKS A48): OWN_WORD passed with a reason (a revised order or a design proof). */
   readonly override?: OverrideInput | undefined
+  /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer is recorded from (a file of this request, office only). */
+  readonly evidenceFileId?: string | null | undefined
 }
 
 export interface ReverseBody {
@@ -72,6 +74,7 @@ export interface ReverseBody {
   readonly reason: string
 }
 
+const EVIDENCE_WORDS = "Add the customer's mail or PDF to this request first, for the office only, and pick it here." // owr-buildc-ns9f
 const NO_RIGHT_WORDS = "Deciding for a customer, or putting its answer back, needs the right to override for customers (a production manager's or an admin's)."
 const PENDING_WORDS = 'What we do for the customer on this request waits for a second person already: see it in Home › Approvals.'
 const NO_GRANTER_WORDS =
@@ -92,6 +95,19 @@ async function reach(request: FastifyRequest, requestId: string): Promise<{ cont
     throw new ForbiddenError(NO_RIGHT_WORDS)
   }
   return { context, actor, row, adapter }
+}
+
+/**
+ * owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF a decision for it is recorded from — a stored (AVAILABLE), current file
+ * of THIS request (record type ApprovalRequest), for the office only. Said in words before anything is asked or written; the
+ * database checks it again (factory_approval_request_guard).
+ */
+async function evidenceProblem(client: Client, requestId: string, fileId: string | null | undefined): Promise<string | null> {
+  if (fileId === null || fileId === undefined) return null
+  if (!isUuid(fileId)) return EVIDENCE_WORDS
+  const file = await client.storedFile.findUnique({ where: { id: fileId }, select: { recordType: true, recordId: true, status: true, supersededAt: true, visibility: true } })
+  const officeOnly = file !== null && file.visibility.length === 1 && file.visibility[0] === 'OFFICE'
+  return file && file.recordType === RECORD && file.recordId === requestId && file.status === 'AVAILABLE' && file.supersededAt === null && officeOnly ? null : EVIDENCE_WORDS
 }
 
 /** The customer's second-person switch (its limits card; PortalSettings is the office's, its row id is the party's). */
@@ -157,6 +173,9 @@ export async function decideForParty(request: FastifyRequest, requestId: string,
   const refusal = decideForRefusal({ kind, status, askedById: row.createdById }, context.actorId)
   if (refusal) refuse(refusal, refusal.code === 'OWN_ASK' ? 'forbidden' : 'conflict')
   const problems = decideForPartyProblems({ kind, status, askedById: row.createdById }, { decision: body.decision, answer: body.answer, typedName: body.typedName, reason: body.reason }, context.actorId)
+  // owr-buildc-ns9f: the customer's mail or PDF, when one is picked.
+  const evidence = await request.withClient((client) => evidenceProblem(client, row.id, body.evidenceFileId))
+  if (evidence) problems.push({ path: 'body/evidenceFileId', message: evidence })
   if (problems.length > 0) throw fail(problems, 'The decision is not complete.')
   await notWaiting(request, row, body.version)
   // The record moved on (a newer revision, decided meanwhile): said in words before anything is asked or written.
@@ -169,7 +188,7 @@ export async function decideForParty(request: FastifyRequest, requestId: string,
   if (warned.refused.length > 0) throw new OverrideNeededError(warned.refused)
   const passed: OverrideInput | null = warned.overridden.length > 0 ? { codes: warned.overridden.map((check) => check.code), reason: body.override!.reason.trim() } : null
 
-  const order: DecideForOrder = { act: 'DECIDE_FOR', decision: body.decision, answer: answerWords(body), typedName: typedNameOf(body), reason: body.reason.trim(), ...(passed ? { override: passed } : {}) }
+  const order: DecideForOrder = { act: 'DECIDE_FOR', decision: body.decision, answer: answerWords(body), typedName: typedNameOf(body), reason: body.reason.trim(), ...(passed ? { override: passed } : {}), ...(body.evidenceFileId ? { evidenceFileId: body.evidenceFileId } : {}) }
   const plan = overridePlan('DECIDE_FOR', await request.withClient((client) => fourEyesOf(client, row.partyId)))
   const evidence = { ipHash: auth.secrets.ipHash(clientAddressOf(request)), userAgent: userAgentOf(request.headers['user-agent']) }
   const { result } = await runCommand(request, { name: 'approvalsOut.decideForParty', idempotencyKey, input: { requestId, ...body } }, async (tools) => {

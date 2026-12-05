@@ -144,6 +144,9 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
   const pending = await pendingOverrideOf(client, row.id)
   const overrides = viewer !== null && can(viewer.actor, PRODUCTION_BRAND_OVERRIDE, { companyId: row.companyId, partyId: row.partyId }) && pending === null
   const reversedReason = row.reversedAt ? row.reverseReason : null
+  // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF a decided-for answer was recorded from — its name (the office's read only).
+  const evidenceFile = row.evidenceFileId ? await client.storedFile.findUnique({ where: { id: row.evidenceFileId }, select: { id: true, originalName: true } }) : null
+  const evidence = evidenceFile ? { fileId: evidenceFile.id, name: evidenceFile.originalName } : null
   return {
     id: row.id,
     companyId: row.companyId,
@@ -168,7 +171,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
             late: answeredLate({ dueAt: row.dueAt, answeredAt: row.answeredAt }),
           },
     withdrawn: row.withdrawnAt ? { at: toUtcIso(row.withdrawnAt), byName: row.withdrawnById ? (names.get(row.withdrawnById) ?? null) : null, reason: row.withdrawReason } : null,
-    decidedForParty: row.decidedForPartyReason !== null ? { byName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : null, reason: row.decidedForPartyReason } : null,
+    decidedForParty: row.decidedForPartyReason !== null ? { byName: row.decidedForPartyById ? (names.get(row.decidedForPartyById) ?? null) : null, reason: row.decidedForPartyReason, evidence } : null,
     reversed: row.reversedAt && reversedReason !== null ? { at: toUtcIso(row.reversedAt), byName: row.reversedById ? (names.get(row.reversedById) ?? null) : null, reason: reversedReason } : null,
     override: pending,
     askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,

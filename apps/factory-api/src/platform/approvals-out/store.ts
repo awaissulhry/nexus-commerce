@@ -47,7 +47,7 @@ export const PARTNER_COLUMNS = {
   updatedAt: true,
 } as const satisfies Prisma.ApprovalRequestSelect
 
-export const OFFICE_COLUMNS = { ...PARTNER_COLUMNS, createdById: true, withdrawnById: true, decidedForPartyById: true, reversedById: true } as const satisfies Prisma.ApprovalRequestSelect
+export const OFFICE_COLUMNS = { ...PARTNER_COLUMNS, createdById: true, withdrawnById: true, decidedForPartyById: true, reversedById: true, /* owr-buildc-ns9f: hidden from the party */ evidenceFileId: true } as const satisfies Prisma.ApprovalRequestSelect
 
 export type PartnerRow = Prisma.ApprovalRequestGetPayload<{ select: typeof PARTNER_COLUMNS }>
 export type OfficeRow = Prisma.ApprovalRequestGetPayload<{ select: typeof OFFICE_COLUMNS }>
