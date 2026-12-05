@@ -116,6 +116,8 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
               onViewerDownload: actions?.onViewerDownload,
               onViewerRetry: actions?.onViewerRetry,
               onViewerOpenLocked: actions?.onViewerOpenLocked,
+              viewerZoomOf: actions?.viewerZoomOf, // owr-s1-f14b: "Zoom…" on a line's design page
+              onViewerZoom: actions?.onViewerZoom,
             }}
           />
         ) : null}
