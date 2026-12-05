@@ -10,7 +10,7 @@ import { FLOOR_ROLE, OFFICE_ROLE, PARTNER_ROLE, RUNTIME_LOGIN } from './roles'
 import { seedUuid } from './seeding'
 import { migratedDatabase, type MigratedDatabase } from './testing/database'
 import { loadOwnership, loadSchema } from './tools'
-import { seedDay, seedHappened, seedIso } from './seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; owr-b-89: what happened stays as written
+import { seedDay, seedHappened, seedHappenedDay, seedIso } from './seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; owr-b-89: what happened stays as written
 
 /**
  * W2b schema wave 7/7 (floor work, B-W2b-12) beyond the generated isolation tests, on a database built from the
@@ -398,13 +398,13 @@ describe('off-standard time and line days (MES-155…157, MES-203, MES-204)', ()
   it('a line day closes once its time is coded; then nothing of it changes until it is reopened with a reason', async () => {
     const day = randomUUID()
     const close = () =>
-      insert(office(), 'LabourDay', { id: day, siteId: A.site, lineId: A.line, workDate: seedDay('2026-11-17'), status: 'CLOSED', closedAt: '2026-10-01T17:00:00.000Z', closedById: a.actorId })
-    // 17 Nov still has the seeded PENDING waiting for material.
+      insert(office(), 'LabourDay', { id: day, siteId: A.site, lineId: A.line, workDate: seedHappenedDay('2026-11-17'), status: 'CLOSED', closedAt: '2026-10-01T17:00:00.000Z', closedById: a.actorId })
+    // 17 Nov (owr-b-89: the seeded floor day, as written) still has the seeded PENDING waiting for material.
     await expect(close()).rejects.toThrow(/closes once its off-standard time is coded .*1 block/)
     expect(await run(asLead(), `UPDATE "OffStandardEntry" SET status = 'APPROVED', "approvedAt" = now(), "approvedById" = $2::uuid WHERE id = $1::uuid`, labour.blockIds[0], lead())).toBe(1)
     expect(await close()).toBe(1)
     await expect(run(asLead(), `UPDATE "OffStandardEntry" SET note = 'late note' WHERE id = $1::uuid`, labour.blockIds[0])).rejects.toThrow(/is CLOSED .* reopened with a reason/)
-    await expect(insert(asOperator(), 'OffStandardEntry', block({ workDate: seedDay('2026-11-17'), startedAt: seedIso('2026-11-17T11:00:00.000Z'), endedAt: seedIso('2026-11-17T11:10:00.000Z'), status: 'PENDING' }).row)).rejects.toThrow(/is CLOSED/)
+    await expect(insert(asOperator(), 'OffStandardEntry', block({ workDate: seedHappenedDay('2026-11-17'), startedAt: seedHappened('2026-11-17T11:00:00.000Z').toISOString(), endedAt: seedHappened('2026-11-17T11:10:00.000Z').toISOString(), status: 'PENDING' }).row)).rejects.toThrow(/is CLOSED/)
     await expect(run(office(), `UPDATE "LabourDay" SET status = 'OPEN', "closedAt" = NULL, "closedById" = NULL WHERE id = $1::uuid`, day)).rejects.toThrow(/records a new reopening/)
     await expect(run(office(), `UPDATE "LabourDay" SET "closedAt" = now() WHERE id = $1::uuid`, day)).rejects.toThrow(/only its note changes/)
     expect(
@@ -420,7 +420,7 @@ describe('off-standard time and line days (MES-155…157, MES-203, MES-204)', ()
         id: randomUUID(),
         companyId: A.company,
         siteId: A.site,
-        workDate: seedDay('2026-11-17'),
+        workDate: seedHappenedDay('2026-11-17'),
         recordType: 'OperationScan',
         recordId: p().scanIds[2],
         workerId: operator(),
@@ -441,7 +441,7 @@ describe('off-standard time and line days (MES-155…157, MES-203, MES-204)', ()
   })
 
   it("a dispute: OPEN with the worker's words, answered by someone else, then final; never at a site that names no worker", async () => {
-    const dispute = { siteId: A.site, workerId: operator(), employeeId: E.operator, workDate: seedDay('2026-11-17'), recordType: 'OffStandardEntry', recordId: labour.blockIds[1], message: 'I cleaned for 20 minutes.' }
+    const dispute = { siteId: A.site, workerId: operator(), employeeId: E.operator, workDate: seedHappenedDay('2026-11-17'), recordType: 'OffStandardEntry', recordId: labour.blockIds[1], message: 'I cleaned for 20 minutes.' }
     const id = randomUUID()
     expect(await insert(asOperator(), 'LabourDispute', { id, ...dispute })).toBe(1)
     await expect(run(asOperator(), `UPDATE "LabourDispute" SET message = 'Something else.' WHERE id = $1::uuid`, id)).rejects.toThrow(/never change/)
