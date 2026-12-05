@@ -59,7 +59,7 @@ function reasonView(reason: ScanReason) {
   return { kind: reason.kind, code: reason.code, label: { ...reason.label }, sortOrder: reason.sortOrder, icon: reason.icon ?? null, colour: reason.colour ?? null, labelI18n: { ...(reason.labelI18n ?? {}) }, needsDetail: reason.needsDetail ?? false }
 }
 
-/** The reasons' tiles (the seam: the tenant's ScrapReason rows). */
+/** The reasons' tiles (the seam: the tenant's ScrapReason rows). owr-a-ns6b: any office or floor session (SIGNED_IN, manifest.ts). */
 export async function reasons(caller: CommandCaller) {
   floorOrOffice(caller)
   return { reasons: (await caller.withClient((client) => readReasons(client))).map(reasonView) }

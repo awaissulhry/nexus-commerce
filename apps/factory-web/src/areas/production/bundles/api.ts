@@ -187,7 +187,7 @@ export async function bundleScans(api: ApiClient, workOrderId: string, bundleId:
   return (await api.get(`/production/scans/work-orders/${encodeURIComponent(workOrderId)}/scans`, { query: { bundleId }, schema: z.object({ scans: z.array(recordScanSchema) }), signal })).scans
 }
 
-/** owr-a-ns6: the factory's scrap and rework reasons (`GET /production/scans/reasons`, production.scan), for the ask's reason picks. */
+/** owr-a-ns6: the factory's scrap and rework reasons (`GET /production/scans/reasons`: any office or floor session since owr-a-ns6b), for the ask's reason picks. */
 const scanReasonSchema = z.object({ kind: z.enum(['SCRAP', 'REWORK']), code: z.string(), label: z.object({ it: z.string(), en: z.string() }), sortOrder: z.number(), labelI18n: z.record(z.string(), z.string()).optional() })
 export type ScanReason = z.infer<typeof scanReasonSchema>
 
