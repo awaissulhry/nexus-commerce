@@ -189,6 +189,9 @@ export type RmaDialog =
   | { readonly kind: 'replacement'; readonly note: string }
   | { readonly kind: 'ddt'; readonly draft: DdtDraft; readonly preview: DdtPreview | null; readonly previewing: boolean }
   | { readonly kind: 'cancel'; readonly reason: string }
+  // owr-buildc-ns8 (no-stops S8): a return the customer asked for — Authorise (a yes, no words) or Reject… (why: the customer reads it).
+  | { readonly kind: 'authorise' }
+  | { readonly kind: 'reject'; readonly reason: string }
 
 export interface RmaModel {
   readonly prefix: string

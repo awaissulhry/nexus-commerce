@@ -380,6 +380,16 @@ export const removeReturnLine = (api: ApiClient, rma: Versioned, lineId: string)
 export const cancelReturn = (api: ApiClient, rma: Versioned, reason: string) =>
   api.post(`/sales/returns/${seg(rma.id)}/cancel`, { body: { version: rma.version, reason }, schema: oneReturn, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.return)
 
+// ---- owr-buildc-ns8 (no-stops S8; research-BASE.md (a)): a return the customer asked for (its claim link or its portal) opens REQUESTED;
+// the office authorises it or rejects it (api modules/sales/portal-returns/office.ts, sales.returns.manage). The goods' day comes from the
+// return policy (the server's); the reason of a reject is the customer's to read.
+export const authoriseReturn = (api: ApiClient, rma: Versioned, idempotencyKey: string) =>
+  api.post(`/sales/returns/${seg(rma.id)}/authorise`, { body: { version: rma.version }, schema: oneReturn, idempotencyKey }).then((answer) => answer.return)
+
+export const rejectReturn = (api: ApiClient, rma: Versioned, reason: string, idempotencyKey: string) =>
+  api.post(`/sales/returns/${seg(rma.id)}/reject`, { body: { version: rma.version, reason }, schema: oneReturn, idempotencyKey }).then((answer) => answer.return)
+// ---- end owr-buildc-ns8
+
 export interface ReceiptBody {
   parcels: number
   parcelCondition: ParcelCondition
