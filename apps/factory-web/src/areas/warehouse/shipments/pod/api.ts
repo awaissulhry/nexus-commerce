@@ -40,13 +40,19 @@ export const podFileLink = (api: ApiClient, shipmentId: string): Promise<{ url: 
   api.get(`${base(shipmentId)}/pod/file`, { schema: z.object({ fileId: z.string(), name: z.string(), download: presigned }) }).then((answer) => answer.download)
 
 /** The image a person scanned or photographed: uploaded as a file of the shipment (office only), then named by the PUT. */
-export async function uploadPodFile(api: ApiClient, shipment: { id: string; companyId: string }, file: File): Promise<string> {
+export const uploadPodFile = (api: ApiClient, shipment: { id: string; companyId: string }, file: File): Promise<string> => uploadShipmentFile(api, shipment, file, 'proof-of-delivery')
+
+/**
+ * A scan or photo uploaded as a file of the shipment (office only); its id, for the PUT that names it. owr-s2-collect: the proof of
+ * delivery's and the customer collection's signed DDT (`fallbackName`: the name when the file has none).
+ */
+export async function uploadShipmentFile(api: ApiClient, shipment: { id: string; companyId: string }, file: File, fallbackName: string): Promise<string> {
   const bytes = await file.arrayBuffer()
   const announced = await requestUpload(api, {
     companyId: shipment.companyId,
     record: { type: 'Shipment', id: shipment.id },
     kind: file.type === 'application/pdf' ? 'DOCUMENT' : 'PHOTO',
-    name: file.name || 'proof-of-delivery',
+    name: file.name || fallbackName,
     contentType: file.type || 'application/octet-stream',
     sizeBytes: bytes.byteLength,
     sha256: await sha256Hex(bytes),
