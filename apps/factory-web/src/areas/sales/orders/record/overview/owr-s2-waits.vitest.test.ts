@@ -29,11 +29,13 @@ describe('L-5: the design’s and the changed order’s waits take P’s place (
       expect(card.onCustomer[0]!.p).toBe(9)
     }
   })
-  it('the row keeps the API’s words (P’s since F3b) and its door (theirs: no button for the office)', () => {
+  // owr-buildc-ns3 (no-stops S3): the door stays theirs and now names its request — "Decide for <customer>…" for who may override.
+  it('the row keeps the API’s words (P’s since F3b) and its door (theirs, with its request for Decide for <customer>…)', () => {
     const placed = waitingOf(production(BLOCKERS), inputs([{ id: 'a-design', kind: 'ARTWORK' }])).find((row) => row.kind === 'APPROVAL')!
     const asBefore = waitingOf(production(BLOCKERS), inputs(null)).find((row) => row.kind === 'APPROVAL')!
     expect(placed.words).toEqual(asBefore.words)
-    expect(placed.door).toEqual({ kind: 'their' })
+    expect(placed.door).toEqual({ kind: 'their', requestId: 'a-design' })
+    expect(asBefore.door).toEqual({ kind: 'their' })
   })
   it('a REVISED_ORDER ask: row 10, after the design and before the lines', () => {
     const rows = waitingOf(production([...BLOCKERS, approval('a-accept', '2026-12-01T09:00:00Z', ACCEPT_WORDS)]), inputs([{ id: 'a-design', kind: 'ARTWORK' }, { id: 'a-accept', kind: 'REVISED_ORDER' }]))

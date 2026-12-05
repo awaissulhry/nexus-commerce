@@ -253,13 +253,14 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
         {flow.design.approved ? (
           <div>
             <dt>{f('owr.agree.design')}</dt>
-            <dd>{`${flow.design.approved.name} · ${formatDayTime(flow.design.approved.at, { locale })}`}</dd>
+            {/* owr-buildc-ns3 (no-stops S3): their yes the office recorded for them names us, never as theirs. */}
+            <dd>{flow.design.approved.ours ? f('owr.agree.recordedBy', { name: flow.design.approved.name, date: formatDayTime(flow.design.approved.at, { locale }) }) : `${flow.design.approved.name} · ${formatDayTime(flow.design.approved.at, { locale })}`}</dd>
           </div>
         ) : null}
         {accepted ? (
           <div>
             <dt>{f('owr.agree.accepted')}</dt>
-            <dd>{accepted.name ? `${accepted.name} · ${formatDayTime(accepted.at, { locale })}` : formatDayTime(accepted.at, { locale })}</dd>
+            <dd>{accepted.ours ? f('owr.agree.recordedBy', { name: accepted.name, date: formatDayTime(accepted.at, { locale }) }) : accepted.name ? `${accepted.name} · ${formatDayTime(accepted.at, { locale })}` : formatDayTime(accepted.at, { locale })}</dd>
           </div>
         ) : null}
         <div>
