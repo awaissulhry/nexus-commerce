@@ -827,6 +827,7 @@
     "fix": "Correggi",
     "lines_one": "Riga {lines}",
     "lines_other": "Righe {lines}",
+    "releaseToo": "Rilascia anche per questi…",
     "open": "Apri",
     "overdue": {
       "days_one": "in ritardo di 1 giorno",

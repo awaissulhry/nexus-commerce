@@ -5,7 +5,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 import { releaseRevision, type BomView } from '../api'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { readGate, setScope, type GateView } from './api'
-import { pickOf, readFault, scopeToSend, togglePick, WHOLE, writeFault, type ReleaseState, type ScopePick } from './model'
+import { pickOf, readFault, scopeToSend, togglePick, WHOLE, widenedPick, writeFault, type ReleaseState, type ScopePick } from './model'
 
 /**
  * The Release modal's container (B-W2b-231's gate; design pop:styles.release): reads the gate of the draft when the modal
@@ -43,6 +43,7 @@ export function useReleaseGate({
   onReleased,
   onWidened,
   onClose,
+  preset = null,
 }: {
   api: ApiClient
   styleId: string
@@ -54,12 +55,20 @@ export function useReleaseGate({
   onReleased: (bom: BomView) => Promise<void> | void
   onWidened: () => void
   onClose: () => void
+  /**
+   * owr-s2-release-too (no-stops § 3 row 7): "Release more" opened by "Release for these too…" — the colourways and sizes a warning
+   * named, ticked over what is released (only ones the gate offers; `widenedPick`). The person still presses "Release more of
+   * revision N". null: the window opens as it always does.
+   */
+  preset?: ScopePick | null
 }): { model: ReleaseModel | undefined; actions: ReleaseActions } {
   const [state, setState] = useState<ReleaseState | null>(null)
   const seq = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const stateRef = useRef<ReleaseState | null>(null)
   stateRef.current = state
+  const presetRef = useRef<ScopePick | null>(preset)
+  presetRef.current = preset
   const key = open ? `${open.mode}:${open.revisionId}` : null
 
   const read = useCallback(
@@ -69,13 +78,17 @@ export function useReleaseGate({
       readGate(api, styleId, open.revisionId, pick)
         .then((gate) => {
           if (mine !== seq.current) return
+          // owr-s2-release-too: the first read of "Release more" asked by a warning ticks what it named, then previews that pick
+          const asked = first && open.mode === 'widen' && presetRef.current ? widenedPick(gate, presetRef.current) : null
           setState((current) => {
-            const planned = pickOf(gate, first ? 'planned' : 'asked')
+            const planned = asked ?? pickOf(gate, first ? 'planned' : 'asked')
             const base = current ?? { mode: open.mode, gate: { status: 'loading' }, pick: WHOLE, none: { colourways: false, sizes: false }, partial: false, previewing: false, busy: false, problem: null }
             return first
-              ? { ...base, gate: { status: 'ready', value: gate }, pick: planned, partial: planned.colourwayIds.length > 0 || planned.sizes.length > 0 || open.mode === 'widen', previewing: false }
+              ? { ...base, gate: { status: 'ready', value: gate }, pick: planned, partial: planned.colourwayIds.length > 0 || planned.sizes.length > 0 || open.mode === 'widen', previewing: asked !== null }
               : { ...base, gate: { status: 'ready', value: gate }, previewing: false }
           })
+          // the ticked pick's own gate (what it would release, its cells, its checks), as a tick by hand reads it
+          if (asked) read(asked, false)
         })
         .catch((error: unknown) => {
           if (mine !== seq.current) return

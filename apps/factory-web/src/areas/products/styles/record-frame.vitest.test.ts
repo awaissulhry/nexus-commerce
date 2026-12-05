@@ -53,7 +53,8 @@ describe('the style on RecordFrame', () => {
   })
 
   it('every old ?tab= keeps working (R-8): variants → Overview & variants, files → Patterns, activity → the overview (the frame opens the thread)', () => {
-    expect(MERGED_TABS).toEqual({ variants: 'overview', files: 'patterns', activity: 'overview' })
+    // owr-s2-release-too: a quote's "open the style's release" (?tab=release) lands on Versions, where "Release more…" lives
+    expect(MERGED_TABS).toEqual({ variants: 'overview', files: 'patterns', activity: 'overview', release: 'versions' })
     expect(tabOf('variants')).toBe('overview')
     expect(tabOf('files')).toBe('patterns')
     expect(tabOf('activity')).toBe('overview')
