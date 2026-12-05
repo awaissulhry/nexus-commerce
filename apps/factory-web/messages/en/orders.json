@@ -258,7 +258,8 @@
       "money": "Open Money",
       "files": "Open Files",
       "shipments": "Open Shipments",
-      "floorDone": "Done — tell the worker…"
+      "floorDone": "Done — tell the worker…",
+      "lines": "Open Lines"
     },
     "yourTurn": "your turn",
     "notice_one": "The customer asks for {count} change.",

@@ -30,6 +30,7 @@ import { useFlowWords } from '../flow-words'
 import { OrderPictureWindow } from '../../../../../lib/record-picture/OrderPictureWindow' // owr-s2-13 (M-59): the head's picture door
 import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27 (look round 3 M-59): the design's answer line
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-37a: the ONE rule
+import { useLineLabels } from '../../../../../lib/order-lines/line-label' // owr-s2-waits2 (L-8)
 import { askWaitLinesOf } from '../overview/waits' // owr-s2-f3 (row 34): the lines that still wait for a file — the waiting list's own rule
 import type { AskWaitLine } from '../../../../../lib/record-thread/files-view/asks/asks'
 
@@ -69,7 +70,8 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
   const [pictureOpen, setPictureOpen] = useState(false)
   const picture = model.flow?.picture.save ? model.flow.picture : null
   // owr-s2-f3 (row 34; P files.js:25-31): the lines that still wait for a file — rows of Waiting for files, counted in the answer line.
-  const waits = askWaitLinesOf(order, model.flow?.legs)
+  const lineLabels = useLineLabels(order.lines) // owr-s2-waits2 (look L-8; P files.js:30): each waiting line named "Race suit 3"
+  const waits = askWaitLinesOf(order, model.flow?.legs, lineLabels)
   return (
     <WithMessages namespaces={ORDER_FILES_NS}>
       <div className="fw-pt fw-of">

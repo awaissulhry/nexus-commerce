@@ -1,6 +1,7 @@
 'use client'
 
-import { Plus } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { Check, Plus } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
@@ -41,6 +42,14 @@ export function AddLineDialog({ subtitle, state, held, refused, request = null, 
   const colours = choice?.kind === 'STYLE' ? activeColourwaysOf(state.style) : []
   const leathers = materialsOf(state, request)
   const reading = state.styles === null
+  // owr-s2-waits2 (look L-2; P: the window opens on The model): opened by a link (`&add=1`) the list is still read and its select held,
+  // so the window's first focus fell on Close — once the list is read, The model takes the focus unless the person is already in a field.
+  const modelRef = useRef<HTMLSelectElement>(null)
+  useEffect(() => {
+    if (reading) return
+    const now = typeof document === 'undefined' ? null : document.activeElement
+    if (!(now instanceof HTMLInputElement || now instanceof HTMLSelectElement || now instanceof HTMLTextAreaElement)) modelRef.current?.focus()
+  }, [reading])
   const field = (name: 'leatherId' | 'colourwayId' | 'pieces' | 'sizes') => (value: string) => actions?.onField?.(name, value)
   const styleOption = (style: { id: string; code: string; name: string }) => (
     <option key={style.id} value={modelValueOf({ kind: 'STYLE', styleId: style.id })}>
@@ -63,7 +72,7 @@ export function AddLineDialog({ subtitle, state, held, refused, request = null, 
             {t('common.cancel')}
           </Button>
           <Button size="sm" variant="primary" heldReason={held} onClick={() => actions?.onAdd?.()}>
-            <Plus size={14} aria-hidden /> {f('lm.addLine.go')}
+            <Check size={14} aria-hidden /> {f('lm.addLine.go')}
           </Button>
         </>
       }
@@ -71,7 +80,7 @@ export function AddLineDialog({ subtitle, state, held, refused, request = null, 
       <div className="fw-so-dialog">
         {refused ? <Banner tone="danger" title={refused} /> : null}
         <Field label={f('lm.addLine.model')}>
-          <Select value={state.model} disabled={reading} autoFocus onChange={(event) => actions?.onPick?.(event.target.value)}>
+          <Select ref={modelRef} value={state.model} disabled={reading} autoFocus onChange={(event) => actions?.onPick?.(event.target.value)}>
             <option value="">{reading ? f('lm.addLine.reading') : lines.t('model.choose')}</option>
             {own.length > 0 ? <optgroup label={lines.t('model.group.own')}>{own.map(styleOption)}</optgroup> : null}
             {range.length > 0 ? <optgroup label={lines.t('model.group.range')}>{range.map(styleOption)}</optgroup> : null}
@@ -106,7 +115,8 @@ export function AddLineDialog({ subtitle, state, held, refused, request = null, 
             </Select>
           </Field>
         ) : null}
-        <div className="fw-so-two">
+        {/* owr-s2-waits2 (look L-1; P q-portal.css:103 `.mgrid2.laddg`): Material wide, Pieces 140 px — one row on the phone too. */}
+        <div className="fw-so-two is-addline">
           <Field label={f('lm.addLine.material')}>
             {leathers.length > 0 ? (
               <Select value={state.leatherId} onChange={(event) => field('leatherId')(event.target.value)}>
@@ -125,7 +135,8 @@ export function AddLineDialog({ subtitle, state, held, refused, request = null, 
             <Input value={state.pieces} inputMode="numeric" maxLength={12} onChange={(event) => field('pieces')(event.target.value)} />
           </Field>
         </div>
-        <Field label={f('lm.addLine.sizes')} hint={f('lm.addLine.sizesHint')}>
+        {/* owr-s2-waits2 (look L-1; P oplus.js:117): the field's own placeholder only — no hint line under it. */}
+        <Field label={f('lm.addLine.sizes')}>
           <Input value={state.sizes} placeholder={f('lm.addLine.sizesPh')} maxLength={120} onChange={(event) => field('sizes')(event.target.value)} />
         </Field>
       </div>

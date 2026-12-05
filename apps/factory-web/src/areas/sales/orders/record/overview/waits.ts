@@ -53,6 +53,8 @@ export interface WaitLine {
   readonly closedShort?: unknown
   /** owr-s2-f3c (F3b): the order read's yes / no (office readers); absent: an older read — no "no mockup" then. */
   readonly hasMockup?: boolean | undefined
+  /** owr-s2-waits2 (L-7; ov4c): the line waits for its factory price ("price to follow"); absent: not said. */
+  readonly priceToFollow?: boolean | undefined
 }
 
 /** A shipment as row 18 reads it (the order read's chain). */
@@ -121,15 +123,32 @@ export interface WaitMay {
   readonly printAgain: boolean
   /** Ship… (shipping.manage or shipping.plan). */
   readonly ship: boolean
+  /** owr-s2-waits2 (L-7): reads prices (money.price) — "A line has no factory price yet" is said only to them. */
+  readonly prices?: boolean
+  /** owr-s2-waits2 (L-7): sets a line's price (money.price + orders.manage: the Lines tab's amendment) — P's `turn` otto. */
+  readonly setPrice?: boolean
 }
 
 /** No reader's facts given (a design case, an older caller): every tab drawn (recordTabs' own default), no act, nobody's turn. */
 export const DEFAULT_WAIT_MAY: WaitMay = Object.freeze({ production: true, money: true, shipments: true, holdWork: false, sendDesign: false, answerFloor: false, recordPayment: false, manage: false, print: false, printAgain: false, ship: false })
 
 const NONE: WaitingDoor = { kind: 'none' }
-const go = (open: boolean, tab: 'production' | 'money' | 'files' | 'shipments', anchor: string | null): WaitingDoor => (open ? { kind: 'go', tab, anchor } : NONE)
+const go = (open: boolean, tab: 'production' | 'money' | 'files' | 'shipments' | 'lines', anchor: string | null): WaitingDoor => (open ? { kind: 'go', tab, anchor } : NONE)
 const words = (key: string, params?: Readonly<Record<string, string | number>>, nested?: WaitingWordsNested): WaitingWords => ({ kind: 'phrase', phrase: params ? { key, params } : { key }, ...(nested ? { nested } : {}) })
 type WaitingWordsNested = Extract<WaitingWords, { kind: 'phrase' }>['nested']
+
+/**
+ * owr-s2-waits2 (look L-6; P rec.js:498-526 `add(side, icon, …)`, v2.css:884 `.reqrow > .ic`): each P row's icon, by P's own name — the
+ * view draws it (15 px, the row's quiet colour) before the words. A row P has no icon for (today's other rows): `hourglass`, P's waiting.
+ */
+export type WaitIcon = 'swap' | 'pause' | 'image' | 'pencil' | 'usercheck' | 'file' | 'bank' | 'alert' | 'undo' | 'hourglass' | 'printer' | 'truck' | 'package' | 'tag' | 'check'
+const ICON_OF_KIND: Readonly<Record<string, WaitIcon>> = {
+  HELD: 'pause', DESIGN_HELP: 'image', DESIGN_CHANGE: 'image', FILE_ARRIVED: 'file', FILE_ASKED: 'file', CUSTOMER_ASKS_FILE: 'file', PAID_NOTICE: 'bank',
+  COMPLAINT: 'alert', RETURN: 'undo', LABEL: 'file', LINES_WAIT: 'hourglass', CUSTOMER_CHECKS_FILE: 'file', NOT_PRINTED: 'printer', PAGE_LOST: 'printer',
+  CHOOSE_SHIP: 'truck', SHIPMENT: 'package', NO_PRICE: 'tag', YES: 'check',
+}
+/** A row's icon: its own (a P row's, set where it is made), else its kind's, else P's waiting hourglass. */
+export const waitIconOf = (row: Pick<WaitingRow, 'kind' | 'sub' | 'icon'>): WaitIcon => row.icon ?? (row.kind === 'BRAND_REQUEST' && row.sub === 'PROBLEM' ? 'alert' : ICON_OF_KIND[row.kind] ?? 'hourglass')
 
 interface RowIn {
   readonly p: WaitRowNumber
@@ -141,6 +160,8 @@ interface RowIn {
   readonly door: WaitingDoor
   readonly mine: boolean
   readonly todo?: boolean
+  /** owr-s2-waits2 (L-6): P's icon when the kind alone does not say it (a floor ask's who, a shipment on hold). */
+  readonly icon?: WaitIcon
 }
 const rowOf = (row: RowIn): WaitingRow => ({
   key: `P${row.p}:${row.kind}:${row.id}`,
@@ -156,10 +177,13 @@ const rowOf = (row: RowIn): WaitingRow => ({
   p: row.p,
   mine: row.mine && row.door.kind !== 'none',
   ...(row.todo ? { group: 'todo' as const } : {}),
+  ...(row.icon ? { icon: row.icon } : {}),
 })
 
 /** The lives after the order left the factory (P: shipped, warehouse, delivered, gone): no line waits for a file then. */
 const LEFT: ReadonlySet<OrderLife> = new Set<OrderLife>(['SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED', 'WITHDRAWN'])
+/** owr-s2-waits2 (L-7; P `!['draft', 'gone', 'delivered'].includes(o.life)`): the lives where no line waits for its price on this page. */
+const NO_PRICE_LIVES: ReadonlySet<OrderLife> = new Set<OrderLife>(['DRAFT', 'SENT', 'DELIVERED', 'WITHDRAWN'])
 
 /** owr-s2-f3c (F3b): the lines a mockup is made for — the garments (P files.js:25 reads its items: never a fee, freight or plant line). */
 const GARMENT_KINDS: ReadonlySet<string> = new Set(['SIZE_GRID', 'MADE_TO_MEASURE'])
@@ -191,11 +215,13 @@ export function waitingLinesOf(facts: Pick<WaitFacts, 'lines' | 'life'>): readon
  * Row 34 (P files.js:25-31): the waiting lines as Files › Waiting for files draws them — the Overview's name of the line and its small
  * picture — and as the tab's answer line counts them (the same rule as row 12: ONE list).
  */
-export function askWaitLinesOf(order: Pick<Order, 'lines' | 'status' | 'progress'>, legs: readonly LegFacts[] | null | undefined): AskWaitLine[] {
+export function askWaitLinesOf(order: Pick<Order, 'lines' | 'status' | 'progress'>, legs: readonly LegFacts[] | null | undefined, labels?: ReadonlyMap<string, string>): AskWaitLine[] {
   const life = lifeOfOrder(order, legs ?? null).life
   return waitingLinesOf({ lines: order.lines, life }).map((line) => {
     const full = order.lines.find((entry) => entry.id === line.id)!
-    return { id: line.id, label: lineNameOf(full), picture: full.picture?.small?.url ?? null, sizesLater: sizesLaterOf(line), noMockup: noMockupOf(line) /* owr-s2-f3c */ }
+    // owr-s2-waits2 (look L-8; P files.js:30 `lineLabel(it, i)`): THE line name, "Race suit 3" (lib/order-lines useLineLabels); a line
+    // whose kind is not known keeps the Overview's name.
+    return { id: line.id, label: labels?.get(line.id) ?? lineNameOf(full), picture: full.picture?.small?.url ?? null, sizesLater: sizesLaterOf(line), noMockup: noMockupOf(line) /* owr-s2-f3c */ }
   })
 }
 
@@ -214,7 +240,13 @@ export function pWaitsOf(facts: WaitFacts, may: WaitMay): WaitingRow[] {
   for (const ask of facts.floorAsks ?? []) {
     const designer = ask.to === 'DESIGNER'
     const nested: WaitingWordsNested = { to: { ns: 'flow', key: `owr.floorAsk.to.${ask.to}` }, what: { ns: 'flow', key: `owr.floorAsk.what.${ask.typeCode}` } }
-    add({ p: 5, kind: 'FLOOR_ASK', id: ask.callId, on: 'US', since: ask.since, words: ask.basketCode ? words('waits.row.floor', { basket: ask.basketCode }, nested) : words('waits.row.floorBare', undefined, nested), door: designer && may.answerFloor ? { kind: 'floorDone', callId: ask.callId } : NONE, mine: designer && may.answerFloor })
+    add({ p: 5, kind: 'FLOOR_ASK', id: ask.callId, on: 'US', since: ask.since, words: ask.basketCode ? words('waits.row.floor', { basket: ask.basketCode }, nested) : words('waits.row.floorBare', undefined, nested), door: designer && may.answerFloor ? { kind: 'floorDone', callId: ask.callId } : NONE, mine: designer && may.answerFloor, icon: designer ? 'pencil' : 'usercheck' /* P core.js:390 ASK_TO */ })
+  }
+  // owr-s2-waits2 (look L-7; P rec.js:507): "A line has no factory price yet" · Open Lines — once, while a goods line of a confirmed order
+  // waits for its price (the order read's `priceToFollow`, ov4c), never once delivered or withdrawn; said only to who reads prices, the
+  // price setter's turn (P `turn` otto). P adds it right after the floor's asks: it shares their number (5) and, with no start, follows them.
+  if (may.prices && facts.life && !NO_PRICE_LIVES.has(facts.life) && (facts.lines ?? []).some((line) => line.priceToFollow === true && line.kind !== 'FEE' && !line.closedShort)) {
+    add({ p: 5, kind: 'NO_PRICE', id: 'price', on: 'US', since: null, words: words('waits.row.noPrice'), door: go(true, 'lines', null), mine: !!may.setPrice })
   }
   // 6 — the office's file asks (a priced one the reader has no words for is counted on Files, never a row) and the customer's own.
   for (const ask of facts.fileAsks ?? []) {
@@ -250,7 +282,7 @@ export function pWaitsOf(facts: WaitFacts, may: WaitMay): WaitingRow[] {
         ? words('waits.row.shipHeld', { number: shipment.number, why: hold.words })
         : words('waits.row.shipHeldBare', { number: shipment.number })
       : words(shipment.status === 'PACKED' ? 'waits.row.shipPacked' : 'waits.row.shipDraft', { number: shipment.number })
-    add({ p: 18, kind: 'SHIPMENT', id: shipment.id, on: 'US', since: hold?.placedAt ?? (shipment.status === 'PACKED' ? (shipment.packedAt ?? null) : null), words: said, door: may.shipments ? { kind: 'shipment', shipmentId: shipment.id } : NONE, mine: !hold && may.ship, todo: true })
+    add({ p: 18, kind: 'SHIPMENT', id: shipment.id, on: 'US', since: hold?.placedAt ?? (shipment.status === 'PACKED' ? (shipment.packedAt ?? null) : null), words: said, door: may.shipments ? { kind: 'shipment', shipmentId: shipment.id } : NONE, mine: !hold && may.ship, todo: true, ...(hold ? { icon: 'pause' as const } : {}) })
   }
   return out
 }
@@ -262,17 +294,17 @@ export function pWaitsOf(facts: WaitFacts, may: WaitMay): WaitingRow[] {
  */
 export function pOfBlocker(row: WaitingRow, may: WaitMay, request: { readonly kind: string } | null, asked: string | null = null): WaitingRow {
   // The ask as the page read it says what it asks (its kind, each size old → new: changes/model askWordsOf); not read: the API's words.
-  if (row.kind === 'BRAND_REQUEST' && row.sub === 'REQUEST' && row.door.kind === 'answer') return { ...row, p: 1, words: request ? { kind: 'phrase', phrase: { key: request.kind === 'CANCEL' ? 'waits.row.cancel' : 'waits.row.ask' }, requestKind: request.kind } : row.words }
-  if (row.kind === 'PARTNER_TASK' && row.task?.kind === 'UPLOAD_DOCUMENT') return { ...row, p: 13, words: words('waits.row.fileSends'), door: go(true, 'files', 'asks') }
-  if (row.kind === 'DEPOSIT' || row.kind === 'REST') return { ...row, p: 14, door: go(may.money, 'money', 'payments') }
+  if (row.kind === 'BRAND_REQUEST' && row.sub === 'REQUEST' && row.door.kind === 'answer') return { ...row, p: 1, icon: 'swap', words: request ? { kind: 'phrase', phrase: { key: request.kind === 'CANCEL' ? 'waits.row.cancel' : 'waits.row.ask' }, requestKind: request.kind } : row.words }
+  if (row.kind === 'PARTNER_TASK' && row.task?.kind === 'UPLOAD_DOCUMENT') return { ...row, p: 13, icon: 'file', words: words('waits.row.fileSends'), door: go(true, 'files', 'asks') }
+  if (row.kind === 'DEPOSIT' || row.kind === 'REST') return { ...row, p: 14, icon: 'bank', door: go(may.money, 'money', 'payments') }
   // F3b: rows 9 and 10 — the APPROVAL blocker of an ARTWORK / PROOF ask ("The design waits for the customer’s approval") and of the
   // REVISED_ORDER ask ("The changed order waits for the customer to accept it"): production-read says P's words (blockerWordsOf, landed);
   // owr-s2-waits (look L-5): they take P's place here — first of Waiting on {customer} — with the API's words, no door (P: none for the
   // office). `asked`: the kind of the approval the blocker names (the page's read of what we asked, partners.approvals.view); not read:
   // the row stays where it was (after P's rows), with the API's words.
   if (row.kind === 'APPROVAL' && row.ref?.type === 'ApprovalRequest' && asked !== null) {
-    if (asked === 'ARTWORK' || asked === 'PROOF') return { ...row, p: 9 }
-    if (asked === 'REVISED_ORDER') return { ...row, p: 10 }
+    if (asked === 'ARTWORK' || asked === 'PROOF') return { ...row, p: 9, icon: 'image' }
+    if (asked === 'REVISED_ORDER') return { ...row, p: 10, icon: 'swap' }
   }
   return row
 }

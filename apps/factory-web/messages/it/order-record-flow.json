@@ -280,7 +280,6 @@
       "pieces": "Pezzi",
       "sizes": "Taglie — possono arrivare dopo",
       "sizesPh": "Per esempio: 2 × 50, 1 × 52",
-      "sizesHint": "Pezzi × taglia. Se vuoto: scrivi le taglie nella nuova riga della tabella.",
       "go": "Aggiungi la riga",
       "held": {
         "model": "Scegli il modello.",
@@ -658,7 +657,10 @@
       "onUs": "In attesa da noi",
       "onCustomer": "In attesa di {customer}",
       "still": "Ancora da fare",
-      "production": "Produzione"
+      "production": "Produzione",
+      "head_one": "{count} cosa in attesa:",
+      "head_other": "{count} cose in attesa:",
+      "partStill": "{count} ancora da fare"
     },
     "agree": {
       "tag": {

@@ -128,6 +128,9 @@ beforeAll(async () => {
   // and started 6 days ago, in progress. WO-0003 (SO-0003) released 2 days ago, not started.
   await force(`UPDATE "WorkOrder" SET "releasedAt" = $2, "startedAt" = $3, "completedAt" = $4, "closedAt" = $4 WHERE "tenantId" = $1 AND number = 'SEED-WO-0004'`, [T, at(8, 7 * 60), at(7, 7 * 60 + 30), at(6, 12 * 60)])
   await force(`UPDATE "WorkOrder" SET "releasedAt" = $2, "startedAt" = $3 WHERE "tenantId" = $1 AND number = 'SEED-WO-0001'`, [T, at(6, 10 * 60), at(6, 11 * 60)])
+  // owr-b-89: seed/order-page's WO-0101 (one garment of SO-0002's black line, completed) happened on its written day (25 Nov), now
+  // inside the window: released, started and completed 5 days ago, after WO-0004's start, as the story's other work orders are.
+  await force(`UPDATE "WorkOrder" SET "releasedAt" = $2, "startedAt" = $3, "completedAt" = $4 WHERE "tenantId" = $1 AND number = 'SEED-WO-0101'`, [T, at(5, 9 * 60), at(5, 9 * 60 + 30), at(5, 12 * 60)])
   await force(`UPDATE "WorkOrder" SET "releasedAt" = $2 WHERE "tenantId" = $1 AND number = 'SEED-WO-0003'`, [T, at(2, 11 * 60)])
   // The hide cut 3 days ago.
   await force(`UPDATE "CutLog" SET "serverTime" = $2 WHERE "tenantId" = $1`, [T, at(3, 9 * 60)])

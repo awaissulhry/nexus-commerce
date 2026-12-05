@@ -497,6 +497,11 @@ fieldset.fw-so-choices {
   min-width: 0;
 }
 
+/* owr-s2-waits2 (look L-1; P q-portal.css:103 `.mgrid2.laddg{grid-template-columns:minmax(0,1fr) 140px}`): Add a line's Material | Pieces. */
+.fw-so-two.is-addline {
+  grid-template-columns: minmax(0, 1fr) 140px;
+}
+
 .fw-so-done {
   display: flex;
   align-items: flex-start;
