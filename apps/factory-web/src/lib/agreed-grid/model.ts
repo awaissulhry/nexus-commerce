@@ -198,14 +198,38 @@ export function pricedRefsOf(rows: readonly AgreedRow[]): AgreedRef[] {
 
 // ---- the last row's two pickers ----------------------------------------------------------------------------------------------
 
-/** The products of the pickers, once each, in the read's order. */
-export function productChoicesOf(choices: readonly AgreedChoice[]): Array<{ readonly styleId: string; readonly product: string }> {
+/** One product of the add row's picker: its name, the option's words and the picker's title. */
+export interface ProductChoice {
+  readonly styleId: string
+  readonly product: string
+  /** The option's words: the name; "<name> · <code>" only when another product of the list has the same name. */
+  readonly words: string
+  /** The picker's title while it is picked: "<code> · <name>", as the saved row's title (the name alone without a code). */
+  readonly title: string
+}
+
+/**
+ * The products of the pickers, once each, in the read's order. owr-s4-ns-16b (no-stops 16-b; walk W18's long names): two products
+ * of one name (case and spaces aside) say their code in the option, so the right one can be picked; any other keeps the design's
+ * short words (prototype sheet.js:257). The title says the code too, as the saved row's does.
+ */
+export function productChoicesOf(choices: readonly AgreedChoice[]): ProductChoice[] {
   const seen = new Set<string>()
-  return choices.flatMap((choice) => {
+  const products = choices.flatMap((choice) => {
     if (seen.has(choice.styleId)) return []
     seen.add(choice.styleId)
-    return [{ styleId: choice.styleId, product: choice.product }]
+    const code = choice.productCode?.trim() && choice.productCode.trim() !== choice.product.trim() ? choice.productCode.trim() : null
+    return [{ styleId: choice.styleId, product: choice.product, code }]
   })
+  const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
+  const names = new Map<string, number>()
+  for (const entry of products) names.set(nameKey(entry.product), (names.get(nameKey(entry.product)) ?? 0) + 1)
+  return products.map(({ styleId, product, code }) => ({
+    styleId,
+    product,
+    words: code && (names.get(nameKey(product)) ?? 0) > 1 ? `${product} · ${code}` : product,
+    title: code ? `${code} · ${product}` : product,
+  }))
 }
 
 /** The materials of one product (a product with no leather has one choice: null). */

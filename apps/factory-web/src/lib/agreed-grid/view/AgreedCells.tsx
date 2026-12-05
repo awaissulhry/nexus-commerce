@@ -81,6 +81,8 @@ export const ProductCell = memo(function ProductCell(params: CellParams) {
  * owr-s4-14a (K9): the first product + leather NOT on the card yet; the "+" mark solid (prototype css/v2.css:461 `.rb.n`).
  * owr-buildc-f12 (walk W18; prototype sheet.js:257): the product picker takes the room its name needs first (`.fw-agr-pick-product`,
  * agreed-grid.css), the material picker keeps its own width; the picked product's whole name is the product picker's title.
+ * owr-s4-ns-16b (no-stops 16-b): the title says the code before the name, as the saved row's; two products of one name say their code
+ * in the option too (productChoicesOf).
  */
 function AddPickers({ ctx }: { ctx: AgreedContext }) {
   const { t, sheet, pick } = ctx
@@ -98,7 +100,7 @@ function AddPickers({ ctx }: { ctx: AgreedContext }) {
         size="xs"
         className="fw-agr-pick fw-agr-pick-product"
         aria-label={noProduct ? `${t('add.product')}: ${t('add.noChoice')}` : t('add.product')}
-        title={noProduct ? t('add.noChoice') : picked?.product}
+        title={noProduct ? t('add.noChoice') : picked?.title /* owr-s4-ns-16b: "<code> · <name>", as the saved row's */}
         value={pick?.styleId ?? ''}
         disabled={noProduct}
         onChange={(event) => ctx.onPick(event.target.value, null)}
@@ -108,7 +110,7 @@ function AddPickers({ ctx }: { ctx: AgreedContext }) {
         ) : (
           products.map((choice) => (
             <option key={choice.styleId} value={choice.styleId}>
-              {choice.product}
+              {choice.words /* owr-s4-ns-16b: the code too when two products share the name */}
             </option>
           ))
         )}

@@ -143,6 +143,10 @@ describe('Finance › Agreed prices: the read (owr-s4-2 step 2.1)', () => {
     expect(sheet!.choices).toEqual(expect.arrayContaining([expect.objectContaining(cow(seeded.styles.jkt01)), expect.objectContaining(kangaroo(seeded.styles.jkt02))]))
     expect(Object.keys(sheet!).sort()).toEqual(['choices', 'counts', 'currency', 'party', 'rows', 'steps', 'year'])
     expect(Object.keys(jkt01).sort()).toEqual(['cells', 'linesUsing', 'material', 'materialValueId', 'product', 'styleId'])
+    // owr-s4-ns-16b (no-stops 16-b): each choice carries its product's code, the row's own (the picker tells two products of one name apart).
+    const choice = (sheet!.choices as Json[]).find((entry) => entry.styleId === seeded.styles.jkt01)!
+    expect(choice.productCode).toBe(jkt01.product.code)
+    expect(Object.keys(choice).sort()).toEqual(['material', 'materialValueId', 'product', 'productCode', 'styleId'])
   })
 
   it('a customer whose year was never started has the three steps a year starts with, not stored (version 0), and no row', async () => {

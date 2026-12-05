@@ -76,7 +76,14 @@ export const agreedRowView = output({
   linesUsing: z.number().int(),
 })
 
-export const agreedChoiceView = output({ styleId: id(), materialValueId: id().nullable(), product: z.string(), material: z.string().nullable() })
+export const agreedChoiceView = output({
+  styleId: id(),
+  materialValueId: id().nullable(),
+  product: z.string(),
+  /** owr-s4-ns-16b (no-stops 16-b): the product's code, so the add row's picker tells two products of one name apart. */
+  productCode: z.string(),
+  material: z.string().nullable(),
+})
 
 export const agreedSheetView = output({
   party: output({ id: id(), code: z.string(), name: z.string() }),
