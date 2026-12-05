@@ -7,6 +7,7 @@ import { tabHref } from '../../../../_shared/record-frame/address' // F-OP-104: 
 import { orderLinkCountsOf } from '@nexus/factory-domain/sales/orders/linked-counts'
 import { makeHeldOf } from '../production'
 import { createShipmentDoor, createShipmentHeld, type CreateShipmentDoor } from '../shipments/model'
+import { workOrderHref } from './where' // owr-buildc-f6 (the lead's A): a DRAFT work order's own page
 
 /**
  * F-OO-100 (order overview lane: one file per section) — Linked records' rules (F-SA-233).
@@ -14,6 +15,7 @@ import { createShipmentDoor, createShipmentHeld, type CreateShipmentDoor } from 
  * F-OO-207 (11-design §6; review F5, F8; Owner D3, D8): one row per kind, its state, its link, its next step when one is due —
  *
  *   Work orders   "4 · 2 in work · 1 draft · 1 on hold · 1 done" (D3: their statuses; the stage is Where it is now's) — Production
+ *                 (owr-buildc-f6, the lead's A: the first DRAFT work order's own page while there is one, for a workorders.view reader)
  *   Shipments     "3 · last DDT 101/2026" — Shipments, where every DDT is
  *   Invoices      "3 issued (1 credit note, 1 deposit invoice) · 1 draft", "none issued · 1 draft" — Money › Invoices, where the
  *                 credit notes are; without invoices.view the Money tab's own sentence alone (F-OP-306). Walk #8, #9: the issued count
@@ -128,7 +130,11 @@ export function linkedRowsOf(input: LinkedInput): LinkedView {
   const ready = (kind: LinkedKind, count: number | null, parts: readonly LinkedPart[], href: string | null, door: LinkedDoor | null = null) => rows.push({ kind, state: 'ready', count, parts, href, held: null, door })
 
   const wo = counts.workOrders
-  if (wo.live + wo.cancelled > 0 || make) ready('workOrders', wo.live, nonZero([['linked.wo.inWork', wo.inWork], ['linked.wo.draft', wo.draft], ['linked.wo.onHold', wo.onHold], ['linked.wo.done', wo.done], ['linked.wo.cancelled', wo.cancelled]]), wo.live + wo.cancelled > 0 ? tab('production') : null, make)
+  // owr-buildc-f6 (the lead's A, 2026-12-05): a DRAFT work order has no basket, so Production's Baskets never name it — for a work-orders
+  // reader the row opens the first DRAFT's own page (the chain's order; no work-orders list filters by a sales order); else the Production tab.
+  const draft = can.viewWorkOrders ? (order.chain.workOrders.find((row) => row.status === 'DRAFT') ?? null) : null
+  const woHref = draft ? workOrderHref(prefix, draft.id) : tab('production')
+  if (wo.live + wo.cancelled > 0 || make) ready('workOrders', wo.live, nonZero([['linked.wo.inWork', wo.inWork], ['linked.wo.draft', wo.draft], ['linked.wo.onHold', wo.onHold], ['linked.wo.done', wo.done], ['linked.wo.cancelled', wo.cancelled]]), wo.live + wo.cancelled > 0 ? woHref : null, make)
   else none.push('workOrders')
 
   const sh = counts.shipments
@@ -171,3 +177,17 @@ export function linkedRowsOf(input: LinkedInput): LinkedView {
   return { rows, none, quiet }
 }
 // ---- end F-OO-207
+
+/**
+ * owr-buildc-f6 (row 19; prototype rec.js:110-113; the lead's rule, 2026-12-05: keep only an ONLY door) — what the real page (the flow's
+ * reads) keeps of the card's own rows: the Work orders row while the order has one, as linkedRowsOf builds it (its count, parts and link)
+ * but without its door — Production's Baskets name no DRAFT work order (it has no basket), so this row is the only place on the page that
+ * says it exists; Make work orders… lives in Lines' More ▾, each line's ⋯ and the band's ⋯. Of the quiet line: the orders of the same
+ * quote (no other door on the page; the lead's D3 A). Every other row has its own door elsewhere on the page.
+ */
+export function designLinkedOf(view: Pick<LinkedView, 'rows' | 'quiet'>): { readonly rows: readonly LinkedRow[]; readonly quiet: readonly LinkedQuiet[] } {
+  return {
+    rows: view.rows.filter((row) => row.kind === 'workOrders' && row.href !== null).map((row) => ({ ...row, door: null })),
+    quiet: view.quiet.filter((part) => part.kind === 'sameQuote'),
+  }
+}
