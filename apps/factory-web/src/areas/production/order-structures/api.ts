@@ -37,7 +37,11 @@ export type StructureRouteBody = { readonly kind: 'PRODUCT' } | { readonly kind:
 export const structureRowSchema = z.object({
   id: z.string(),
   name: z.string(),
-  teams: z.array(z.object({ id: z.string(), name: z.string(), picture: pictureSchema })),
+  /**
+   * Its teams. owr-a-f8c — `takesOrders`: Confirm gives this team to an order (a team of its company, ACTIVE and taking orders); false:
+   * named, never given (closed, or taking no orders). Absent from an older server.
+   */
+  teams: z.array(z.object({ id: z.string(), name: z.string(), picture: pictureSchema, takesOrders: z.boolean().optional() })),
   /** Its office people; `role` = the names of the office roles they hold (owb-ss-lm4c; absent from an older server). */
   people: z.array(z.object({ userId: z.string(), name: z.string(), role: z.string().optional() })),
   note: z.string().nullable(),

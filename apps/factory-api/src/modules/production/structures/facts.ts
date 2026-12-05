@@ -216,9 +216,15 @@ export async function roleWordsFor(client: Client, ids: readonly (string | null)
   return new Map(wanted.map((userId) => [userId, roleWordsOf(held.get(userId) ?? [])]))
 }
 
-/** The answer rows of these structures (StructureRow of the Shape). */
+/**
+ * The answer rows of these structures (StructureRow of the Shape).
+ * owr-a-f8c (the lead's f8b follow-up 1): each team row says whether Confirm gives it — `takesOrders`: a team of the structure's company,
+ * ACTIVE and taking orders, as structurePlanOf (./handlers.ts) reads them. One read more; teamFaces (six callers) stays as it is.
+ */
 export async function structureRows(client: Client, structures: readonly StructureRecord[]) {
   const faces = await teamFaces(client, structures.flatMap((structure) => structure.teamIds))
+  const named = [...faces.keys()]
+  const taking = new Set(named.length === 0 ? [] : (await client.team.findMany({ where: { id: { in: named }, status: 'ACTIVE', takesOrders: true }, select: { id: true } })).map((team) => team.id))
   const people = await userNames(client, structures.flatMap((structure) => structure.peopleUserIds))
   const roles = await roleWordsFor(client, [...people.keys()])
   const ids = structures.map((structure) => structure.id)
@@ -228,7 +234,7 @@ export async function structureRows(client: Client, structures: readonly Structu
     name: structure.name,
     teams: structure.teamIds.flatMap((teamId) => {
       const face = faces.get(teamId)
-      return face ? [{ id: face.id, name: face.name, picture: face.picture }] : []
+      return face ? [{ id: face.id, name: face.name, picture: face.picture, takesOrders: face.companyId === structure.companyId && taking.has(face.id) }] : []
     }),
     people: structure.peopleUserIds.flatMap((userId) => {
       const name = people.get(userId)

@@ -10,7 +10,7 @@ import { useOfficeOrNull } from '../../teams/use-office'
 import { backToRules, getOrderStructure, getRules, getStructures, putOrderStructure, type OrderStructure, type RuleRow, type StructureRow } from '../api'
 import { noTeamNoteOf, orderDraftOf, orderHeldOf, orderPartOf, ORDER_STRUCTURES_NS, problemKeyOf, rulesOf, type OrderDraft } from '../model'
 import { getOrderTeams, type OrderTeams } from '../../teams/api' // owr-a-f8a (W16): the order's teams, for "Its structure names …"
-import { useOrderTeamsChanged } from '../../teams/teams-changed' // owr-a-f8b (the lead's (c)): a give in the Team part reads them again
+import { tellOrderTeamsChanged, useOrderTeamsChanged } from '../../teams/teams-changed' // owr-a-f8b (the lead's (c)): a give in the Team part reads them again; owr-a-f8c: this part tells it back
 import { OrderStructurePartView } from '../view/Parts'
 import { useRuleWindow } from '../use-rule-window'
 import { OrderStructureWindow, RuleWindow } from '../view/Windows'
@@ -59,7 +59,8 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
   const depts = useDepartments(api)
   const departments = depts.state === 'ready' ? depts.departments : undefined
 
-  // owr-a-f8a (W16): read again after this part changed the order's structure (a structure may give a confirmed order its team).
+  // owr-a-f8a (W16): read again after this part changed the order's structure (a structure may give a confirmed order its team) —
+  // owr-a-f8c: through the event below (teamsGiven), as the Team part's give does: one read, never two.
   const readTeams = useCallback(
     (id: number) =>
       getOrderTeams(api, orderId)
@@ -67,7 +68,8 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
         .catch(() => id === readId.current && setTeams(null)),
     [api, orderId],
   )
-  const load = useCallback(() => {
+  // owr-a-f8c: `withTeams` false — a rule saved: the event below reads the order's teams (one read, not two).
+  const load = useCallback((withTeams = true) => {
     const id = ++readId.current
     getOrderStructure(api, orderId)
       .then((value) => id === readId.current && setRead({ value, problem: null, hidden: false }))
@@ -88,10 +90,11 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
       .catch(() => id === readId.current && setStructures(null)) // without the right: the structure's name alone
     // owr-a-f8a (W16; prototype rules.js:181 structSec): the order's teams (owb-ss5's read, the Team part's own) — a confirmed order with
     // none whose structure names teams gets the note; a reader the API keeps from it (403) or a failed read: no note, never a guess.
-    void readTeams(id)
+    if (withTeams) void readTeams(id)
   }, [api, orderId, readTeams])
   useEffect(() => load(), [load])
   // owr-a-f8b (the lead's answer (c) on f8a): the Team part below gave the order a team — the teams are read again, so the note goes.
+  // owr-a-f8c: this part's own tell (a structure saved, back to the rules, a rule saved) comes back here too: its one read of them.
   const teamsGiven = useCallback(() => {
     void readTeams(readId.current)
   }, [readTeams])
@@ -109,7 +112,16 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
   }
   const held = win.draft ? orderHeldOf(win.draft, structures ?? []) : null
   // "Make a rule for <customer>…" (prototype oplanModal): the rule window over this window's place, then everything is read again.
-  const ruleWindow = useRuleWindow(api, { rules, structures, onSaved: () => load() })
+  // owr-a-f8c (the lead's f8b follow-up 2): a rule re-plans the company's open confirmed orders (factory-api structures/replan.ts), so
+  // the order's teams changed too: told, so the Team part below reads them again (and this part, through its listener).
+  const ruleWindow = useRuleWindow(api, {
+    rules,
+    structures,
+    onSaved: () => {
+      load(false)
+      tellOrderTeamsChanged(orderId)
+    },
+  })
   const save = async () => {
     const draft = win.draft
     if (!draft || win.busy || held || draft.structureId === undefined) return
@@ -118,7 +130,7 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
       const value = await putOrderStructure(api, orderId, { structureId: draft.structureId, why: draft.why.trim() })
       setRead({ value, problem: null, hidden: false })
       setWin({ draft: null, busy: false, problem: null })
-      void readTeams(readId.current) // owr-a-f8a (W16)
+      tellOrderTeamsChanged(orderId) // owr-a-f8a (W16) → owr-a-f8c: the Team part below and this part's note read the teams again
     } catch (error) {
       setWin((current) => ({ ...current, busy: false, problem: problemKeyOf(error, true) }))
     }
@@ -127,7 +139,7 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
     try {
       const value = await backToRules(api, orderId)
       setRead({ value, problem: null, hidden: false })
-      void readTeams(readId.current) // owr-a-f8a (W16)
+      tellOrderTeamsChanged(orderId) // owr-a-f8a (W16) → owr-a-f8c: the Team part below and this part's note read the teams again
     } catch (error) {
       setRead((current) => ({ ...current, problem: problemKeyOf(error, true) }))
     }

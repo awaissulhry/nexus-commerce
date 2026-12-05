@@ -64,7 +64,9 @@ describe('the note as drawn, in English and Italian', () => {
     expect(part).toContain('getOrderTeams(api, orderId)')
     // owr-a-f8b (pins moved; the lead's (c), (d)): + `before`; read again after a give in the Team part too (the third read)
     expect(part).toContain('teamNote: noTeam && teams ? { teams: noTeam.teams, before: noTeam.before, manager: teams.may.give } : null')
-    expect(part.match(/void readTeams\(readId\.current\)/g)?.length).toBe(3)
+    // owr-a-f8c (pin moved; the lead's f8b follow-up 2): a save, back to the rules and a rule saved TELL the order's teams changed — the one
+    // listener's read (teamsGiven) is the only direct read left: one read, not two (owr-a-f8c.vitest.test.ts pins the tells)
+    expect(part.match(/void readTeams\(readId\.current\)/g)?.length).toBe(1)
     // the slot keeps its owner line, export name and props
     expect(part).toContain('SLOT — owner: S3 (owb-ss8)')
     expect(part).toContain('export interface OrderStructurePartProps {')

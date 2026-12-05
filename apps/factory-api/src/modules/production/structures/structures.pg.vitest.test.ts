@@ -161,6 +161,25 @@ describe('order structures (6.2): the production manager keeps them', () => {
     expect((await call('manager', 'PATCH', `/production/order-structures/${row.id}`, { version: 1, note: 'Again' })).statusCode).toBe(409)
   })
 
+  it('owr-a-f8c: each team row says whether Confirm gives it — a closed team and one taking no orders stay named, takesOrders false', async () => {
+    const taking = await newTeam(`T-${run}-F8T`)
+    const closed = await newTeam(`T-${run}-F8C`)
+    const quiet = await newTeam(`T-${run}-F8Q`)
+    const row = await newStructure('Made-up f8c way', [taking, closed, quiet])
+    expect(row.teams.map((team: Json) => [team.id, team.takesOrders])).toEqual([[taking, true], [closed, true], [quiet, true]])
+    await admin(`UPDATE "Team" SET status = 'ARCHIVED' WHERE id = $1`, [closed])
+    await admin(`UPDATE "Team" SET "takesOrders" = false WHERE id = $1`, [quiet])
+    // The list (sales reads it on the order's part) and a write's answer: the same rows.
+    const listed = ((await ok('sales', 'GET', '/production/order-structures')).structures as Json[]).find((each) => each.id === row.id)!
+    expect(listed.teams.map((team: Json) => [team.id, team.name, team.takesOrders])).toEqual([
+      [taking, `Made-up team T-${run}-F8T`, true],
+      [closed, `Made-up team T-${run}-F8C`, false],
+      [quiet, `Made-up team T-${run}-F8Q`, false],
+    ])
+    const changed = await ok('manager', 'PATCH', `/production/order-structures/${row.id}`, { version: row.version, note: 'Made-up f8c note.' })
+    expect(changed.teams.map((team: Json) => team.takesOrders)).toEqual([true, false, false])
+  })
+
   it('refused in words: a name an open structure has, a team of another company, a person who is not an office user', async () => {
     const first = await newStructure('Made-up gloves way')
     expect(pathsOf(await no('manager', 'POST', '/production/order-structures', { name: first.name.toUpperCase(), teamIds: [], peopleUserIds: [] }, 409))).toContain('refusal/NAME_TAKEN')

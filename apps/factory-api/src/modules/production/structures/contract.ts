@@ -38,7 +38,18 @@ const structureRouteOut = output({
 export const structureRowOut = output({
   id: id(),
   name: z.string(),
-  teams: z.array(output({ id: id(), name: z.string(), picture: pictureOut })),
+  teams: z.array(
+    output({
+      id: id(),
+      name: z.string(),
+      picture: pictureOut,
+      /**
+       * owr-a-f8c: Confirm gives this team to an order (a team of the structure's company, ACTIVE and taking orders: handlers.ts
+       * structurePlanOf); false: named here, never given (closed, or taking no orders). The row stays: the structure still names it.
+       */
+      takesOrders: z.boolean(),
+    }),
+  ),
   /** Its office people: name and role word (the names of the office roles they hold, owb-ss-lm4c) — never a personal field. */
   people: z.array(output({ userId: id(), name: z.string(), role: z.string() })),
   note: z.string().nullable(),
