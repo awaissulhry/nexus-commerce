@@ -201,7 +201,7 @@ export { customerNameOf }
 export type CommitRoute =
   | { readonly kind: 'header'; readonly requestId: string; readonly body: { readonly subject: string | null } | { readonly requestedDate: string | null } }
   | { readonly kind: 'line'; readonly requestId: string; readonly lineId: string; readonly body: { readonly sizes: Array<{ size: string; quantity: number }> } }
-  | { readonly kind: 'customLine'; readonly requestId: string; readonly lineId: string; readonly body: { readonly description: string | null } | { readonly colourText: string | null } | { readonly quantity: number } | { readonly sizes: Array<{ size: string; quantity: number }> } }
+  | { readonly kind: 'customLine'; readonly requestId: string; readonly lineId: string; readonly body: { readonly description: string | null } | { readonly colourText: string | null } | { readonly quantity: number } | { readonly sizes: Array<{ size: string; quantity: number }> } | { readonly styleId: string } /* owr-s1-f4a */ }
   | { readonly kind: 'review'; readonly orderId: string; readonly lineId: string; readonly sizes: Readonly<Record<string, number>> }
   | { readonly kind: 'refused'; readonly why: 'readOnly' | 'sizes' | 'catalogueMaterial' | 'cataloguePieces' | 'catalogueProduct' }
 
