@@ -198,7 +198,7 @@ describe('the page in the map', () => {
   })
 })
 
-const LEFT_KEY = /\b(?:kind|view|tile|tiles|col|list|page|common|live|held|notice|problem|item|replace|replacement|approval|pareto|period|rework|bulk|csv)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*\b/
+const LEFT_KEY = /\b(?:kind|view|tile|tiles|col|list|page|common|live|held|notice|problem|item|replace|replacement|approval|pareto|period|rework|bulk|csv|recut)\.[a-zA-Z_]+(?:\.[a-zA-Z_]+)*\b/
 const LEFT_PLACEHOLDER = /\{[a-zA-Z]+\}/
 const SAID = /\b(?:production\.[a-z.]+|workorders\.[a-z.]+|money\.cost)\b/g
 
