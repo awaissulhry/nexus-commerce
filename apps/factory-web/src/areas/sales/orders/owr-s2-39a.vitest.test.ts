@@ -255,15 +255,16 @@ describe('owr-s2-39a step 5b — Margin (the S2 lead after owr-s4-27; P/rec.js:6
 })
 
 describe('owr-s2-39a step 6 — S2-13 Lines: the answer line without the pencil and the "⋯", no pattern chip in the card head (P/rec.js linesTab, :376)', () => {
-  it('the promised day is words ("promised <b>dd/mm/yyyy</b>"), never a pencil door; no "More ▾" (owr-s4-f7c: its acts have their doors)', () => {
+  it('the promised day is words ("promised <b>dd/mm/yyyy</b>"), never a pencil door; "More ▾" only for a reader on the read table (owr-s4-f7c-more: no act without a door)', () => {
     const look = read('./record/view/lines/LinesLook.tsx')
     expect(look).toContain("{f('lm.lines.promised')} <b>{date}</b>")
     expect(look).not.toMatch(/PencilLine|onPromise|mayPromise|readyByChange/)
     const head = read('./record/view/lines/LinesHead.tsx')
     const flowFace = head.slice(head.indexOf('if (model.flow) {'), head.indexOf('if (model.flow) {') + 1600)
-    // owr-s4-f7c (pin moved; the lead's word: keep it only if its acts live nowhere else): no More ▾ in the design face's answer line.
-    expect(flowFace).not.toContain('more=')
-    expect(flowFace).toContain('no More ▾ here — P\'s Lines head')
+    // owr-s4-f7c → owr-s4-f7c-more (pin moved; the lead's rule: keep it only if its acts live nowhere else; pick A: no function lost): the
+    // design face's answer line draws "More ▾" only for a reader on the read table (the planner's Make work orders…), never for who changes lines.
+    expect(flowFace).toContain('more={showMore && headMoreShown(reader) ?')
+    expect(flowFace).toContain('Who changes lines gets no More: each line\'s ⋯ has')
     expect(flowFace).not.toMatch(/MoreHorizontal|onPromise|mayPromise/)
     // The promise keeps its doors: the band's More, Production › Dates, Overview › Next dates (one window).
     expect(read('./record/view/OrderRecordView.tsx')).toContain("onSelect: () => actions?.onDialog?.({ kind: 'promise' })")
