@@ -16,6 +16,8 @@ import type { OwnColumnView, OwnValueView } from '../own-columns/store'
 import { piecesOfLine } from '../portal-ordering/people'
 import { listRequests } from '../portal-ordering/requests'
 import { readLines as readDraftLines, readPeople as readDraftPeople } from '../portal-ordering/store'
+import { orderLineLeatherNames } from '../../pricing/agreed-or-list' // owr-b-83 (F16, S5)
+import { requestLineLeathersOf } from '../portal-ordering/choice-leather' // owr-b-83 (F16, S5)
 import { portalWriter } from '../portal-ordering/writer'
 import { isDraftKeeper, type PortalReader } from './access'
 import type { PortalOrderList } from './orders'
@@ -205,7 +207,16 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     )
     const helps = await designerHelpsOf(client, designerRecords)
     // ---- end owr-s2-1
-    return { styles: new Map(styles.map((style) => [style.id, style])), colourways: new Map(colourways.map((colourway) => [colourway.id, colourway.name])), started: new Set(started.filter((row) => row.styleIds.length > 0).map((row) => row.id)), legs, askers: new Map(askers.map((user) => [user.id, user])), remakes, helps }
+    // owr-b-83 (F16, S5; prototype sheet.js:98 C row `it.leather`): each C row's LEATHER by name, read as the office and Confirm read it — a
+    // confirmed line's from the ONE reader (pricing/agreed-or-list orderLineLeatherNames), a Draft / Sent CATALOGUE line's from its written
+    // leather, else its material choice (portal-ordering/choice-leather requestLineLeathersOf). The partner role cannot read option values:
+    // here, in the tenant's scope, for the party's OWN lines the partner read above found, of the styles it may name (the brand wall). A
+    // name only, never its id; never a price.
+    const named = new Set(allowed)
+    const orderLeathers = await orderLineLeatherNames(client, own.orderLines.filter((line) => line.kind !== 'FEE' && named.has(line.styleId)).map((line) => line.id))
+    const requestLeathers = await requestLineLeathersOf(client, own.requestLines.filter((line) => line.kind === 'CATALOGUE' && line.styleId !== null && named.has(line.styleId)))
+    const leathers = new Map([...orderLeathers, ...requestLeathers].map(([lineId, leather]): [string, string] => [lineId, leather.name]))
+    return { styles: new Map(styles.map((style) => [style.id, style])), colourways: new Map(colourways.map((colourway) => [colourway.id, colourway.name])), started: new Set(started.filter((row) => row.styleIds.length > 0).map((row) => row.id)), legs, askers: new Map(askers.map((user) => [user.id, user])), remakes, helps, leathers }
   })
   const unread = new Map(
     (
@@ -266,7 +277,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           id: line.id,
           seq: line.seq,
           model: lineModelOf({ styleId: tenant.styles.has(line.styleId) ? line.styleId : null, styleBrandPartyId: tenant.styles.get(line.styleId)?.brandPartyId ?? null, styleWords: styleWords(line.styleId), description: line.description, garmentType: null }, partyId),
-          material: materialOf({ choices: null, colourwayName: tenant.colourways.get(line.colourwayId) ?? null }),
+          material: tenant.leathers.get(line.id) ?? null, // owr-b-83 (F16, S5): the line's leather; none: not decided yet
           sizes: sizesText(line.sizes) ?? line.baseSize,
           pieces: line.quantity,
           ownValues: valuesOf(columns, line.id),
@@ -284,7 +295,8 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           id: line.id,
           seq: line.seq,
           model: lineModelOf({ styleId: line.styleId && tenant.styles.has(line.styleId) ? line.styleId : null, styleBrandPartyId: line.styleId ? (tenant.styles.get(line.styleId)?.brandPartyId ?? null) : null, styleWords: styleWords(line.styleId), description: line.description, garmentType: line.garmentType }, partyId),
-          material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (tenant.colourways.get(line.colourwayId) ?? null) : null }),
+          // owr-b-83 (F16, S5): a CATALOGUE line's leather (none: not decided yet); a described or made-to-measure line keeps its words
+          material: line.kind === 'CATALOGUE' ? (tenant.leathers.get(line.id) ?? null) : materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (tenant.colourways.get(line.colourwayId) ?? null) : null }),
           sizes: line.byPerson ? null : sizesText(line.sizes),
           pieces: piecesOfLine(line, own.people),
           ownValues: valuesOf(columns, line.id),
