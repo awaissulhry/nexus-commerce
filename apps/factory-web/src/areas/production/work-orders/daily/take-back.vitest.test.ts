@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs'
+import { Trash2 } from 'lucide-react'
 import { createElement, type ComponentType } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from '../../../../lib/api/client'
 import { leftKeys, renderView, textOf } from '../../../../lib/record-thread/parts/testing'
+import { windowIconOf } from '../../../../lib/window-shell/window-icons'
 import { designScreen as cuttingScreen } from '../cutting/fixtures'
 import { reverseFinished } from './api'
 import { FINISHED_REPORTS } from './demo/fixtures'
@@ -123,5 +126,20 @@ describe('owr-s4-ns-s9 — the screens', () => {
 
   it('the warning after it names the size now reserved beyond its stock', () => {
     expect(textOf(draw('w2a-taken-back-reserved'))).toContain(`More is now reserved than in stock for ${open.cells![0]!.label}`)
+  })
+})
+
+describe('owr-s4-ns-s9b — the wave 1 look’s two fixes', () => {
+  it('the window names its own tile (Undo2, slate): its title alone would draw the design’s red bin, and a take back deletes nothing', () => {
+    expect(windowIconOf('Take back the report of 05/12/2026').icon).toBe(Trash2) // why the window must name one
+    const source = readFileSync(new URL('./view/DailyDialogs.tsx', import.meta.url), 'utf8')
+    const dialog = source.slice(source.indexOf('function TakeBackDialog'), source.indexOf('// ---- Reserve leather'))
+    const modal = dialog.slice(dialog.indexOf('<Modal'), dialog.indexOf('title=', dialog.indexOf('<Modal')))
+    expect(modal).toContain('icon={Undo2}')
+    expect(dialog).not.toMatch(/tone=\{?['"]red/)
+  })
+
+  it('a long reason under "Taken back" keeps its whole words on hover', () => {
+    expect(draw('w2a-take-back')).toContain('title="Counted twice at the table"')
   })
 })

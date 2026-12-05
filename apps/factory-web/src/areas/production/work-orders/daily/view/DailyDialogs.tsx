@@ -280,6 +280,9 @@ function TakeBackDialog({ reportId, daily, actions }: { reportId: string; daily:
     <Modal
       open
       onClose={() => actions?.onDialog?.(null)}
+      // owr-s4-ns-s9b (wave 1 look): its own tile — the title's words would give the design's red bin (window-icons /take/ = "Take
+      // out"), and a take back deletes nothing: the report stays, marked "Taken back". The button's own icon, in slate.
+      icon={Undo2}
       title={report ? t('finished.takeBack.title', { date: day(report.at, locale) }) : t('finished.takeBack.open')}
       size="md"
       footer={
