@@ -673,6 +673,7 @@
     "problem": "Problem",
     "openProduction": "Open the production of {number}",
     "notDecided": "Not decided yet",
+    "notDecidedOrder": "Not decided",
     "otherWords": "Other…",
     "pickProduct": "Pick the product first",
     "asText": "As text",

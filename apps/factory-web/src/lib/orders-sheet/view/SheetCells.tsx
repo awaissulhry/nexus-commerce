@@ -462,7 +462,9 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
       case 'material': {
         const materials = materialsOf(order)
         if (materials.length === 0) return <span className="fw-osh-muted">—</span>
-        return <span className="fw-osh-muted fw-osh-ell">{materials.map((material) => material ?? t('part.notDecided')).join(' · ')}</span>
+        // owr-s5-words (look-sheet): the order row's summary says P's "Not decided" (prototype sheet.js:82); the piece cell and the select keep
+        // "Not decided yet" (sheet.js:98, :117).
+        return <span className="fw-osh-muted fw-osh-ell">{materials.map((material) => material ?? t('part.notDecidedOrder')).join(' · ')}</span>
       }
       case 'sizes':
         return <span className="fw-osh-muted">—</span>
