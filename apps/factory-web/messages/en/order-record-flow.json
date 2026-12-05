@@ -139,9 +139,7 @@
     "busy": "Saving…",
     "recorded": "Recorded",
     "dismiss": "Dismiss",
-    "thenRecord": "Recorded means you saw it: record the payment itself with Record payment… (with your code).",
-    "waiting_one": "The customer says it paid · {count}",
-    "waiting_other": "The customer says it paid · {count}"
+    "thenRecord": "Recorded means you saw it: record the payment itself with Record payment… (with your code)."
   },
   "money": {
     "paidTooMuch": "{amount} is paid too much: the order’s total went below what is paid."

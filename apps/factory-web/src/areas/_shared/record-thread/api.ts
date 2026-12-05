@@ -556,6 +556,10 @@ const fileAskSchema = z.object({
 // S2 (#1881): a customer's portal ask says what it asks in both languages, as the groups' words do; its due day may be absent.
 const customerAskSchema = z.object({ id: z.string(), words: z.object({ it: z.string(), en: z.string() }).nullable(), dueOn: z.string().nullable(), lateDays: z.number(), status: z.string() })
 // ---- end F-OF-201
+// owr-s2-f3 (rows 6, 13; the server's owr-s2-2 P10 `fromCustomer`, customer-file-asks officeFileAskView): the customer's OWN asks of us —
+// OPEN "The customer asks for a file: {what}", ARRIVED "The customer checks our file: {what}". Read loosely: a field the web does not
+// draw is dropped; a list it cannot read is absent (no row then).
+const customerOwnAskSchema = z.object({ id: z.string(), what: z.string(), state: z.string(), askedAt: z.string() })
 // F-OP-125 (B5): the newest MTM worksheet of each made-to-measure line (sent only with the measurements right; else counted).
 const orderWorksheetSchema = z.object({ documentId: z.string(), profileId: z.string(), line: z.object({ id: z.string(), seq: z.number() }), version: z.number(), number: z.string().nullable(), language: z.string(), createdAt: z.string() })
 export const orderFilesSchema = z.object({
@@ -573,6 +577,7 @@ export const orderFilesSchema = z.object({
   asksLeftOut: z.number().optional(),
   customerAsks: z.array(customerAskSchema).optional(),
   // ---- end F-OF-201
+  fromCustomer: z.array(customerOwnAskSchema).optional().catch(undefined), // owr-s2-f3 (rows 6, 13)
   // ---- owr-s2-16 (owr-s2-9c #2353, order-files.ts): where "Add a file" may land a file for Quality / Shipments (only where the reader may
   // upload: files.upload over the record's company + this customer, the record reached), and the site of the order's live work orders
   // when ONE (the Floor chip of "Who can see it"); absent in an older answer: no such chip.

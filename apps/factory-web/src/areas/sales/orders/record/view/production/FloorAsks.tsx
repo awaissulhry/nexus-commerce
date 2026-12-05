@@ -4,6 +4,8 @@ import { ArrowLeftRight, Check, Pencil, Send, UserCheck } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
+import { Textarea } from '../../../../../../lib/i18n/ds-parts' // owr-s2-f3 (row 5): the worker's one line
+import { WithMessages } from '../../../../../../record-panels/i18n' // owr-s2-f3 (row 5): the design desk's words for its own act
 import { formatTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { departmentToneClass } from '../../../../../../lib/department/model'
@@ -119,6 +121,74 @@ export function FloorAnswerWindow({ model, actions }: { readonly model: FloorAsk
           <Input value={open.text} maxLength={ANSWER_MAX} autoFocus placeholder={f('owr.floorAsk.placeholder')} onChange={(event) => actions?.onAnswerText(event.target.value)} />
         </Field>
         <p className="fw-so-hint">{f('owr.floorAsk.note')}</p>
+      </form>
+    </Modal>
+  )
+}
+
+/** owr-s2-f3 (row 5): the design desk's catalogue — "Done — tell the worker" says its own words, ONE wording for one act. */
+const DESK_NS = 'design-desk'
+
+/**
+ * owr-s2-f3 (row 5; P rec.js:507 `faskDone`) — "Done — tell the worker" opened from a designer's floor ask on the order's waiting list:
+ * the design desk's own act (answerAsk: the call is answered; production.calls.answer), its words, one line the worker reads on the basket
+ * (optional, at most the call's note). Mounted ONCE by the page; open while `model.done` holds an ask.
+ */
+export function FloorDoneWindow({ model, actions }: { readonly model: FloorAsksModel | null | undefined; readonly actions?: FloorAsksActions }) {
+  if (!model?.done) return null
+  return (
+    <WithMessages namespaces={[DESK_NS]}>
+      <FloorDone open={model.done} actions={actions} />
+    </WithMessages>
+  )
+}
+
+function FloorDone({ open, actions }: { readonly open: NonNullable<FloorAsksModel['done']>; readonly actions?: FloorAsksActions }) {
+  const f = useFlowWords()
+  const t = useT('orders')
+  const d = useT(DESK_NS)
+  const locale = useLocale()
+  const ask = open.ask
+  const sub = [ask.basketCode, ask.about, f('owr.floorAsk.askedAt', { at: formatTime(ask.since, { locale }) })].filter((part): part is string => !!part)
+  const close = () => actions?.onDoneClose?.()
+  return (
+    <Modal
+      open
+      size="md"
+      icon={Check}
+      tone="blue"
+      onClose={close}
+      title={d('floor.window')}
+      footer={
+        <>
+          <span className="grow" />
+          <Button size="sm" onClick={close} disabled={open.sending}>
+            {t('common.cancel')}
+          </Button>
+          <Button size="sm" variant="primary" heldReason={open.sending ? t('common.working') : null} onClick={() => actions?.onDoneSend?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
+            <Check size={14} aria-hidden /> {d('floor.send')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="fw-so-dialog"
+        onSubmit={(event) => {
+          event.preventDefault()
+          actions?.onDoneSend?.()
+        }}
+      >
+        {open.problem ? <Banner tone="danger" title={t(open.problem.key, open.problem.params)} /> : null}
+        <div className={`fw-fa-card ${departmentToneClass(FLOOR_ASK_TONE[ask.state])}`}>
+          {ask.picture?.small ? <img className="fw-fa-card-pic" src={ask.picture.small.url} alt="" loading="lazy" /> : null}
+          <span className="fw-fa-card-said">
+            <span className="fw-fa-card-t">{f(`owr.floorAsk.what.${ask.typeCode}`)}</span>
+            <span className="fw-fa-card-s">{sub.join(' · ')}</span>
+          </span>
+        </div>
+        <Field label={d('floor.words')} hint={d('floor.wordsHint')}>
+          <Textarea value={open.text} rows={3} maxLength={ANSWER_MAX} autoFocus onChange={(event) => actions?.onDoneText?.(event.target.value)} />
+        </Field>
       </form>
     </Modal>
   )

@@ -1,8 +1,9 @@
 'use client'
 
+import { createContext, useContext } from 'react' // owr-s2-f3: the page's windows a waiting row opens
 import Link from 'next/link'
 import { Banner } from '@nexus/ui/components'
-import { Button } from '@nexus/ui/primitives'
+import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider' // F-OP-116: useScopedT
 import { useProductionWords } from '../../../../../lib/production/words'
@@ -13,7 +14,7 @@ import { recordAddress } from '../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import { readOf } from '../overview/model'
 import type { Order } from '../../api'
-import { askingOf, askWordsOf, decisionBandOf, stillRowsOf, type StillRowOf } from '../changes/model'
+import { askWordsOf, type StillRowOf } from '../changes/model'
 import { stillDoorsOf } from '../changes/model' // F-OP-116
 import { rowAgeOf } from '../changes/model' // F-OO-204: a waiting row's age
 import type { OrderRecordActions, OrderRecordModel } from '../record-model'
@@ -24,7 +25,10 @@ import { tabHref } from '../../../../_shared/record-frame/address'
 import { TabLink } from '../../../../../lib/tab-link/TabLink'
 import { YesDoorView } from '../../depth/view/DepthBand'
 import { yesDoorOf } from '../../depth/model'
-import { rowWordsOf, type WaitingDoor, type WaitingRow } from '../overview/model'
+import { orderWaitingOf, rowWordsOf, type WaitAct, type WaitingDoor, type WaitingRow } from '../overview/model'
+import { useFlowWords } from '../flow-words' // owr-s2-f3: P's doors and the floor's words (order-record-flow)
+import { SendDesignDoor } from './overview/FlowParts' // owr-s2-f3 (rows 3, 4): the ONE "Send the design for approval"
+import { rowAnchor } from '../dock/discuss' // owr-s2-f3 (row 18): a shipment's row on Shipments
 import { rowActsOf } from '../../../../../lib/production/work-order-acts/model' // F-OP-116: the row's own Lift rule
 // F-CO-K2: a row of Overview's card and its age are the shared overview kit's (GroupRow, RowAge); the order's RowAge is its words over it
 import { GroupRow, RowAge as KitRowAge } from '../../../../../lib/record-overview/Overview'
@@ -32,6 +36,16 @@ import { customerNameOf } from '../../../../../lib/order-cells/customer-name' //
 
 /** The words the request card's lines are written with (Home › Approvals' own: `approvals` customerRequest.*). */
 const APPROVALS_NS = 'approvals'
+
+/**
+ * owr-s2-f3 (P rec.js:498-532): the page's windows a waiting row opens — the band's own (Print and start the work…, Ship…: S3's), Print
+ * again… and "Done — tell the worker…" — mounted ONCE by the page (OrderRecordView provides this); absent (a design case): no such door.
+ */
+export interface WaitActs {
+  readonly onAct: (act: Exclude<WaitAct, 'sendDesign'>) => void
+  readonly onFloorDone: (callId: string) => void
+}
+export const WaitActsContext = createContext<WaitActs | null>(null)
 
 // F-OC-102 (order CHANGES tab, 10-design §3): the two cards "Waiting on us" and "Waiting on the customer" went into Changes › Waiting
 // (changes/view/WaitingSection.tsx: the ONE waiting list's rows, each with who does it, its age and its one door). This file keeps
@@ -72,9 +86,11 @@ function Answer({ request, model, size = 'sm', plain = false }: { request: Brand
 }
 
 /**
- * The band's notices of this order's changes, in the ONE banner place (RecordNotices draws the most serious, "N more" behind): the
- * door's own notice after an answer, "<Customer> asks: … · Answer…" (the oldest waiting on us; "N more requests"), and "Change of
- * hh:mm: N steps need a decision · Open" — only while a Still to do row asks THIS reader (Your turn / Needs a decision, R-5).
+ * The band's notices of this order's changes, in the ONE banner place (RecordNotices draws the most serious, "N more" behind).
+ * owr-s2-f3 (row 16; P rec.js:89): ONE notice — "The customer asks for N changes. Nothing changes before your answer." · Answer… —
+ * N = the waiting list's own rows of the customer's asks (P's row 1: every office reader reads it); Answer… opens today's ONE review
+ * window on the oldest ask (held in words for a team that does not answer it). The second banner (Still to do decisions) went: its rows
+ * and doors stay in Changes › Still to do.
  */
 export function RequestBandNotices({ order, model }: { order: Order; model: OrderRecordModel }) {
   return (
@@ -86,37 +102,16 @@ export function RequestBandNotices({ order, model }: { order: Order; model: Orde
 
 function BandNotices({ order, model }: { order: Order; model: OrderRecordModel }) {
   const t = useT('orders')
-  const w = useProductionWords()
   const locale = useLocale()
-  const search = useSearchParams()?.toString() ?? '' // F-OP-103: the tab link keeps the dock's scope (F-OP-210)
-  const asking = askingOf((model.requests?.value ?? []).filter(waitsForMe) /* F-OC-102: only a reader who may answer it */)
-  const decision = decisionBandOf(stillRowsOf(readOf(model.production)))
-  // owr-s2-41 step 4 (BASE's answer 2026-12-01 09:36, LF2/shared-asks.md line 296; prototype rec.js `custOf(o).name`): the customer's SHORT
-  // name through the ONE rule (lib/order-cells customerNameOf) — the request's own party name only when the order names no customer.
-  const customer = order.party ? customerNameOf(order.party) : ''
+  // owr-s2-f3 (row 16): the ONE waiting list's asks of the customer (P's row 1), oldest first — the same rows the card and Changes draw.
+  const waiting = orderWaitingOf(order, model, locale)
+  const asks = waiting.status === 'ready' ? waiting.card.onUs.filter((row) => row.p === 1) : []
+  if (asks.length === 0) return null
+  const oldest = asks.map((row) => (row.door.kind === 'answer' ? row.door.request : null)).find((request) => request !== null) ?? null
   return (
-    <>
-      {asking && (
-        <Banner
-          tone="warning"
-          title={t('band.asks', { customer: customer || asking.first.party.name, what: askWordsOf(asking.first, { kind: w.t(`parts.request.kind.${asking.first.kind}`), say: t, day: w.day }) })}
-          action={<AnswerDoor request={asking.first} model={model} />}
-        >
-          {asking.more > 0 ? t('band.moreRequests', { count: asking.more }) : undefined}
-        </Banner>
-      )}
-      {decision && (
-        <Banner
-          tone="warning"
-          title={t('band.decision', { time: formatDateTime(decision.since, { locale }) /* F-OC-102: every time with its day */, count: decision.count })}
-          action={
-            <Button size="sm" variant="quiet" asChild>
-              <TabLink href={`${tabHref(`${model.prefix}/sales/orders/${order.id}`, 'changes', search)}#still-to-do` /* F-OP-103 */}>{t('band.open')}</TabLink>
-            </Button>
-          }
-        />
-      )}
-    </>
+    <Banner tone="warning" title={t('waits.notice', { count: asks.length })} action={oldest ? <AnswerDoor request={oldest} model={model} plain /> : undefined}>
+      {t('waits.noticeNothing')}
+    </Banner>
   )
 }
 
@@ -178,8 +173,9 @@ export function StillDoorView({ row, order, model, actions, heldWords = true }: 
 // title, no Discuss, and Read-only (`readOnly`) sees the words and the age, no door. A request is said whole as the band says it
 // ("<Customer> asks: Change · line 10 · M 40 → 36"); an approval we asked says its own question and its due day.
 // F-OC-105: Overview's face only — the Changes tab draws its own rows of the same list (changes/view/WaitingSection.tsx).
-export function WaitingRowItem({ row, order, model, actions, readOnly = false }: { row: WaitingRow; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; readOnly?: boolean }) {
+export function WaitingRowItem({ row, order, model, actions, readOnly = false, mine = false }: { row: WaitingRow; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; readOnly?: boolean; /** owr-s2-f3 (P waitingGroups): "your turn" — the row's door is this reader's. */ mine?: boolean }) {
   const t = useT('orders')
+  const f = useFlowWords() // owr-s2-f3: the floor's words a P row names
   const w = useProductionWords()
   const locale = useLocale()
   const approval = row.ref?.type === 'ApprovalRequest' ? ((model.askedOfCustomer?.value ?? []).find((entry) => entry.id === row.ref!.id) ?? null) : null
@@ -192,11 +188,19 @@ export function WaitingRowItem({ row, order, model, actions, readOnly = false }:
       locale,
       customer: order.party ? customerNameOf(order.party) : '', // owr-s2-41 step 4: the short name (ONE rule), as the notice
       askWords: (request) => askWordsOf(request, { kind: w.t(`parts.request.kind.${request.kind}`), say: t, day: w.day }), // F-OO-204
+      flow: f, // owr-s2-f3
     })
   // F-OO-204: Overview's card row (the shared card row's columns). F-CO-K2: the shared overview kit's GroupRow lays them out.
+  // owr-s2-f3 (P waitingGroups row: words · "your turn" · ONE plain button): the row says when it is this reader's turn.
   return (
     <GroupRow age={<RowAge since={row.since} asOf={readOf(model.production)?.asOf ?? null} />} doors={<WaitingDoorView door={row.door} order={order} model={model} actions={actions} readOnly={readOnly} />}>
       {due ? `${words} · ${due}` : words}
+      {mine && !readOnly ? (
+        <>
+          {' '}
+          <Tag tone="info">{t('waits.yourTurn')}</Tag>
+        </>
+      ) : null}
     </GroupRow>
   )
 }
@@ -216,8 +220,9 @@ export function RowAge({ since, asOf }: { since: string | null; asOf: string | n
 
 /**
  * The row's one door, in place: Answer… (the review window here), Open… (our counter-offer, the same window), Reply in the thread, the
- * yes, Record the payment, Lift…, or a tab ›; "Their turn" (words, no button) for what we asked the customer. F-OO-204: Read-only gets
- * no door, only the words.
+ * yes, Lift…, or a tab ›; "Their turn" (words, no button) for what we asked the customer. F-OO-204: Read-only gets no door, only the
+ * words. owr-s2-f3: P's doors — Open Production / Money / Files / Shipments, Open… a shipment, the page's windows (Send the design for
+ * approval, Print and start the work…, Print again…, Ship…, Done — tell the worker…) — and none for who may not.
  */
 export function WaitingDoorView({ door, order, model, actions, here, readOnly = false }: { door: WaitingDoor; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; here?: 'changes'; readOnly?: boolean }) {
   const t = useT('orders')
@@ -228,6 +233,14 @@ export function WaitingDoorView({ door, order, model, actions, here, readOnly = 
   const tabLink = (tab: 'production' | 'money' | 'changes', anchor: string | null) => (
     <Button size="sm" variant="quiet" asChild>
       <TabLink href={`${tabHref(recordHref, tab, search)}${anchor ? `#${anchor}` : ''}`}>{t(`waiting.go.${tab}`)}</TabLink>
+    </Button>
+  )
+  // owr-s2-f3 (P rec.js:498-526): P's doors — ONE plain button each ("Open Production", "Open Files" …), drawn only for who may.
+  const f = useFlowWords()
+  const acts = useContext(WaitActsContext)
+  const openTab = (tab: 'production' | 'money' | 'files' | 'shipments', anchor: string | null, words: string) => (
+    <Button size="sm" variant="secondary" asChild>
+      <TabLink href={`${tabHref(recordHref, tab, search)}${anchor ? `#${anchor}` : ''}`}>{words}</TabLink>
     </Button>
   )
   // F-OO-204: what we asked the customer is theirs to answer — said on Overview's card (Changes lists it under "Waiting on the
@@ -250,12 +263,6 @@ export function WaitingDoorView({ door, order, model, actions, here, readOnly = 
       )
     case 'yes':
       return <YesDoorView door={yesDoorOf(door.task, model.busy)} onYes={actions?.yes} />
-    case 'payment':
-      return (
-        <Button size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.onDialog?.({ kind: 'depositPayment', requestId: door.requestId })}>
-          {t('deposit.record')}
-        </Button>
-      )
     case 'open': {
       // F-OO-204 (11-design §5.3): our open counter-offer opens the ONE review window on this page (`?open=`: our counter, and Decide
       // for <customer> for the one who may); it only opens, so it is never held for a right.
@@ -300,6 +307,28 @@ export function WaitingDoorView({ door, order, model, actions, here, readOnly = 
         </Button>
       )
     }
+    // ---- owr-s2-f3: P's doors ----
+    case 'go':
+      return openTab(door.tab, door.anchor, t(`waits.door.${door.tab}`))
+    case 'shipment':
+      // P (rec.js:523 "Open…" the shipment): its row on Shipments, where its window opens.
+      return openTab('shipments', rowAnchor('Shipment', door.shipmentId), t('waiting.open'))
+    case 'act':
+      if (door.act === 'sendDesign') return model.flow ? <SendDesignDoor design={model.flow.design} onSend={actions?.flow?.onSendDesign} bare /> : null
+      if (!acts) return null
+      return (
+        <Button size="sm" variant="secondary" heldReason={model.busy ? t('held.busy') : null} onClick={() => acts.onAct(door.act as Exclude<WaitAct, 'sendDesign'>)}>
+          {f(door.act === 'printAgain' ? 'production.printAgain' : `act.${door.act}`)}
+        </Button>
+      )
+    case 'floorDone':
+      return acts ? (
+        <Button size="sm" variant="secondary" onClick={() => acts.onFloorDone(door.callId)}>
+          {t('waits.door.floorDone')}
+        </Button>
+      ) : null
+    case 'none':
+      return null
   }
 }
 // ---- end F-OP-103

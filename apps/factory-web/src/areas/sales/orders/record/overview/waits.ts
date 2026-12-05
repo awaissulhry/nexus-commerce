@@ -1,0 +1,258 @@
+import { isOpenReturn } from '@nexus/factory-domain/sales/portal-returns/rules'
+import type { ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
+import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import { lifeOfOrder, type DesignState, type LegFacts } from '../band/model'
+import type { WaitingDoor, WaitingRow, WaitingWords } from './model'
+import type { Order } from '../../api'
+import type { AskWaitLine } from '../../../../../lib/record-thread/files-view/asks/asks'
+import { lineNameOf } from './lines-progress'
+
+/**
+ * owr-s2-f3 (finish audit F3a: OFFICE-ORDERS rows 8, 16, 34 + N3 / W11; P = prototype rec.js:498-532 waitingOf / waitingGroups) — P's
+ * rows of "What waits" on an office order, pure: each row from ONE fact the page already reads, in P's order, in P's three groups
+ * (Waiting on us · Waiting on {customer} · Still to do), with ONE door drawn only for who may and "your turn" when that door is this
+ * reader's (P's `turn`). A fact the page did not read (null / absent) makes no row — never a guess.
+ *
+ * `orderWaitingOf` (./model.ts) stays THE one call: it hands these facts to `pWaitsOf`, merges the rows with today's blocker / yes
+ * rows (`waitingOf`) and every reader — Changes › Waiting, Overview's "Asks & changes", the Changes tab count + dot, Open points and
+ * the Overview notice — draws the same rows and counts ONE number.
+ *
+ *   #  group  P's words                                                   fact                                   door
+ *   1  us     The customer asks: {what} / … to cancel the order           BRAND_REQUEST · REQUEST blocker         Answer…  (pOfBlocker)
+ *   2  us     The order is on hold[: {why}]                                headline.held (ONE row)                 Open Production
+ *   3  us     The customer asks for help with the graphics                 design HELP (read)                      Send the design for approval
+ *   4  us     The customer asks a change of the design                     design CHANGE                           Send the design for approval
+ *   5  us     The floor asks the {to}: {what} ({basket})                   each open floor ask                     Done — tell the worker… (designer)
+ *   6  us     A file arrived: check it · {who} uploads a file · The        files `asks` ARRIVED / OPEN,            Open Files
+ *             customer asks for a file                                     `fromCustomer` OPEN
+ *   7  us     The customer says it paid: check the bank and record it      each open "I paid" notice               Open Money
+ *   8  us     A complaint / A return is open: {text}                       links: complaint not CLOSED, open return Open Shipments
+ *  11  them   The shipping label is not sent yet                           a leg at our warehouse, no label        —
+ *  12  them   {n} line(s) still wait(s) for a mockup or the sizes          lines whose sizes come later            Open Files
+ *  13  them   The customer sends a file · checks our file: {what}          PARTNER_TASK UPLOAD_DOCUMENT · fromCustomer ARRIVED  Open Files
+ *  14  them   The deposit / The rest of the payment is open / part paid    chain.depositRequests (./model.ts)      Open Money
+ *  15  todo   The pages and the basket cards are not printed yet          CONFIRMED, never printed                Print and start the work…
+ *  16  todo   The floor lost a page of {basket}: print it again            a basket card's PAPER problem           Print again…
+ *  17  todo   Choose how it ships                                          READY with pieces ready                 Ship… (else Open Shipments)
+ *  18  todo   Shipment {number} is a draft / packed / on hold: {why}       each DRAFT / PACKED shipment            Open…
+ *
+ * F3b (the server half, later): rows 9 and 10 keep the API's words until production-read says P's; the mockup half of row 12 waits for
+ * the order read's `lines[].hasMockup`. Row "A line has no factory price yet" has no fact (left out, named in the plan).
+ */
+
+/** P's row numbers (the plan's table) — the order inside each group. */
+export type WaitRowNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18
+
+/** A line as row 12 reads it (the order read's). */
+export interface WaitLine {
+  readonly id: string
+  readonly kind: string
+  readonly sizes: readonly { readonly size: string | null }[]
+  readonly closedShort?: unknown
+}
+
+/** A shipment as row 18 reads it (the order read's chain). */
+export interface WaitShipment {
+  readonly id: string
+  readonly number: string
+  readonly status: string
+  readonly holds?: readonly { readonly words: string | null; readonly placedAt?: string }[]
+  readonly packedAt?: string | null
+}
+
+/** One of the customer's own asks for a file (the files read's `fromCustomer`, owr-s2-2 P10). */
+export interface CustomerOwnAsk {
+  readonly id: string
+  readonly what: string
+  readonly state: string
+  readonly askedAt: string
+}
+
+/** The facts P's rows come from — each null / absent when the page did not read it (then: no row). */
+export interface WaitFacts {
+  /** The order's life (the band's rule: its status, its pieces, S3's legs). */
+  readonly life?: OrderLife | null
+  readonly status?: string | null
+  /** The FIRST print (chain.printedAt): null never printed; absent: not read. */
+  readonly printedAt?: string | null
+  /** Pieces ready and on no shipment (progress.readyNow); absent: not read. */
+  readonly readyNow?: number | null
+  readonly lines?: readonly WaitLine[] | null
+  readonly shipments?: readonly WaitShipment[] | null
+  /** The production read's hold: held, why in the page's language (the typed note, else the hold's words), since. */
+  readonly hold?: { readonly held: boolean; readonly why: string | null; readonly since: string | null } | null
+  /** The design's state as THIS reader reads it (`reads`: the order's ARTWORK / PROOF requests are read for them). */
+  readonly design?: { readonly state: DesignState | null; readonly reads: boolean } | null
+  readonly floorAsks?: readonly { readonly callId: string; readonly typeCode: string; readonly to: string; readonly since: string; readonly basketCode: string | null }[] | null
+  readonly fileAsks?: readonly { readonly id: string; readonly status: 'OPEN' | 'ARRIVED'; readonly words: string | null; readonly who: { readonly label: string }; readonly askedAt: string; readonly forMe: boolean; readonly may: { readonly answer: boolean; readonly decide: boolean } }[] | null
+  readonly fromCustomer?: readonly CustomerOwnAsk[] | null
+  readonly notices?: readonly { readonly id: string; readonly state: string; readonly at: string }[] | null
+  readonly complaints?: readonly { readonly id: string; readonly status: string; readonly receivedAt: string; readonly text?: string | null }[] | null
+  readonly returns?: readonly { readonly id: string; readonly status: string; readonly requestedAt: string; readonly text?: string | null }[] | null
+  /** S3's warehouse legs, each with whether its label came (absent: an older read — no row 11). */
+  readonly legs?: readonly LegFacts[] | null
+  /** The baskets the floor lost a page of (a board card's PAPER problem, not shipped): its id and its NAME ("B-0405"). */
+  readonly lostPages?: readonly { readonly bundleId: string; readonly basket: string }[] | null
+}
+
+/** Who may use each door (the order's tabs and rights): a door is drawn only for who may (P waitingGroups `may`). */
+export interface WaitMay {
+  /** The order's tabs this reader has (recordTabs): Production, Money, Shipments; Files is everyone's. */
+  readonly production: boolean
+  readonly money: boolean
+  readonly shipments: boolean
+  /** Put work on hold / lift it (workorders.hold): the hold is their turn (P `turn` otto). */
+  readonly holdWork: boolean
+  /** Send the design for approval (maySendDesign). */
+  readonly sendDesign: boolean
+  /** Answer the floor's asks (production.calls.answer: the designer, the owner). */
+  readonly answerFloor: boolean
+  /** Record the customer's payment (payments.record): an "I paid" notice is their turn. */
+  readonly recordPayment: boolean
+  /** Sales and the owner (orders.manage): a complaint or a return is their turn. */
+  readonly manage: boolean
+  /** Print and start the work (production.print.start). */
+  readonly print: boolean
+  /** Print again (production.print.start on a printed order: printAgainShownOf). */
+  readonly printAgain: boolean
+  /** Ship… (shipping.manage or shipping.plan). */
+  readonly ship: boolean
+}
+
+/** No reader's facts given (a design case, an older caller): every tab drawn (recordTabs' own default), no act, nobody's turn. */
+export const DEFAULT_WAIT_MAY: WaitMay = Object.freeze({ production: true, money: true, shipments: true, holdWork: false, sendDesign: false, answerFloor: false, recordPayment: false, manage: false, print: false, printAgain: false, ship: false })
+
+const NONE: WaitingDoor = { kind: 'none' }
+const go = (open: boolean, tab: 'production' | 'money' | 'files' | 'shipments', anchor: string | null): WaitingDoor => (open ? { kind: 'go', tab, anchor } : NONE)
+const words = (key: string, params?: Readonly<Record<string, string | number>>, nested?: WaitingWordsNested): WaitingWords => ({ kind: 'phrase', phrase: params ? { key, params } : { key }, ...(nested ? { nested } : {}) })
+type WaitingWordsNested = Extract<WaitingWords, { kind: 'phrase' }>['nested']
+
+interface RowIn {
+  readonly p: WaitRowNumber
+  readonly kind: string
+  readonly id: string
+  readonly on: 'US' | 'BRAND'
+  readonly since: string | null
+  readonly words: WaitingWords
+  readonly door: WaitingDoor
+  readonly mine: boolean
+  readonly todo?: boolean
+}
+const rowOf = (row: RowIn): WaitingRow => ({
+  key: `P${row.p}:${row.kind}:${row.id}`,
+  kind: row.kind,
+  sub: null,
+  ref: null,
+  on: row.on,
+  since: row.since,
+  words: row.words,
+  // A door this reader may not use is not drawn (the kit's rule), and "your turn" only with a door.
+  door: row.door,
+  place: 'REQUEST',
+  p: row.p,
+  mine: row.mine && row.door.kind !== 'none',
+  ...(row.todo ? { group: 'todo' as const } : {}),
+})
+
+/** The lives after the order left the factory (P: shipped, warehouse, delivered, gone): no line waits for a file then. */
+const LEFT: ReadonlySet<OrderLife> = new Set<OrderLife>(['SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED', 'WITHDRAWN'])
+
+/** Row 12 (the sizes half): a size-grid line whose sizes come later — the order read names no size on it (`sizes: [{ size: null }]`). */
+export const sizesLaterOf = (line: WaitLine): boolean => line.kind === 'SIZE_GRID' && !line.closedShort && line.sizes.length > 0 && line.sizes.every((size) => size.size === null)
+
+/**
+ * The lines that wait for a file (P files.js:25 `waits`): F3a — the sizes come later. F3b: + no mockup yet (the order read's
+ * `lines[].hasMockup`, office readers only). Not once the order left the factory.
+ */
+export function waitingLinesOf(facts: Pick<WaitFacts, 'lines' | 'life'>): readonly WaitLine[] {
+  if (!facts.lines || (facts.life && LEFT.has(facts.life))) return []
+  // F3b: `|| line.hasMockup === false` — the mockup half, once the order read sends it.
+  return facts.lines.filter(sizesLaterOf)
+}
+
+/**
+ * Row 34 (P files.js:25-31): the waiting lines as Files › Waiting for files draws them — the Overview's name of the line and its small
+ * picture — and as the tab's answer line counts them (the same rule as row 12: ONE list).
+ */
+export function askWaitLinesOf(order: Pick<Order, 'lines' | 'status' | 'progress'>, legs: readonly LegFacts[] | null | undefined): AskWaitLine[] {
+  const life = lifeOfOrder(order, legs ?? null).life
+  return waitingLinesOf({ lines: order.lines, life }).map((line) => {
+    const full = order.lines.find((entry) => entry.id === line.id)!
+    return { id: line.id, label: lineNameOf(full), picture: full.picture?.small?.url ?? null, sizesLater: sizesLaterOf(line) }
+  })
+}
+
+/** P's rows from the page's facts (rows 2-8, 11-13, 15-18; rows 1, 13's task and 14 come from today's rows: pOfBlocker). */
+export function pWaitsOf(facts: WaitFacts, may: WaitMay): WaitingRow[] {
+  const out: WaitingRow[] = []
+  const add = (row: RowIn) => out.push(rowOf(row))
+  // 2 — ONE row for the order's hold (Where it is now keeps its strips): "The order is on hold: {why}".
+  if (facts.hold?.held) add({ p: 2, kind: 'HELD', id: 'order', on: 'US', since: facts.hold.since, words: facts.hold.why ? words('waits.row.held', { why: facts.hold.why }) : words('waits.row.heldBare'), door: go(may.production, 'production', 'holds'), mine: may.holdWork })
+  // 3, 4 — the design, only where THIS reader reads its requests (else "no request" is not known).
+  const design = facts.design?.reads ? facts.design.state : null
+  const send: WaitingDoor = may.sendDesign ? { kind: 'act', act: 'sendDesign' } : NONE
+  if (design === 'HELP') add({ p: 3, kind: 'DESIGN_HELP', id: 'design', on: 'US', since: null, words: words('waits.row.designHelp'), door: send, mine: may.sendDesign })
+  if (design === 'CHANGE') add({ p: 4, kind: 'DESIGN_CHANGE', id: 'design', on: 'US', since: null, words: words('waits.row.designChange'), door: send, mine: may.sendDesign })
+  // 5 — each open floor ask: the designer's has "Done — tell the worker…" (production.calls.answer); a team leader's none.
+  for (const ask of facts.floorAsks ?? []) {
+    const designer = ask.to === 'DESIGNER'
+    const nested: WaitingWordsNested = { to: { ns: 'flow', key: `owr.floorAsk.to.${ask.to}` }, what: { ns: 'flow', key: `owr.floorAsk.what.${ask.typeCode}` } }
+    add({ p: 5, kind: 'FLOOR_ASK', id: ask.callId, on: 'US', since: ask.since, words: ask.basketCode ? words('waits.row.floor', { basket: ask.basketCode }, nested) : words('waits.row.floorBare', undefined, nested), door: designer && may.answerFloor ? { kind: 'floorDone', callId: ask.callId } : NONE, mine: designer && may.answerFloor })
+  }
+  // 6 — the office's file asks (a priced one the reader has no words for is counted on Files, never a row) and the customer's own.
+  for (const ask of facts.fileAsks ?? []) {
+    if (ask.words === null) continue
+    if (ask.status === 'ARRIVED') add({ p: 6, kind: 'FILE_ARRIVED', id: ask.id, on: 'US', since: ask.askedAt, words: words('waits.row.fileArrived', { what: ask.words }), door: go(true, 'files', 'asks'), mine: ask.may.decide })
+    else add({ p: 6, kind: 'FILE_ASKED', id: ask.id, on: 'US', since: ask.askedAt, words: words('waits.row.fileUploads', { who: ask.who.label, what: ask.words }), door: go(true, 'files', 'asks'), mine: ask.forMe || ask.may.answer })
+  }
+  for (const ask of facts.fromCustomer ?? []) if (ask.state === 'OPEN') add({ p: 6, kind: 'CUSTOMER_ASKS_FILE', id: ask.id, on: 'US', since: ask.askedAt, words: words('waits.row.fileAsked', { what: ask.what }), door: go(true, 'files', 'asks'), mine: false })
+  // 7 — each open "I paid" notice ("I paid" is a notice, never a payment): Open Money.
+  for (const notice of facts.notices ?? []) if (notice.state === 'OPEN') add({ p: 7, kind: 'PAID_NOTICE', id: notice.id, on: 'US', since: notice.at, words: words('waits.row.paid'), door: go(may.money, 'money', 'payment-notices'), mine: may.recordPayment })
+  // 8 — each open complaint and return (the portal's own rule of "open"): Open Shipments (never the designer: no Shipments tab).
+  for (const complaint of facts.complaints ?? []) if (complaint.status !== 'CLOSED') add({ p: 8, kind: 'COMPLAINT', id: complaint.id, on: 'US', since: complaint.receivedAt, words: complaint.text ? words('waits.row.complaint', { text: complaint.text }) : words('waits.row.complaintBare'), door: go(may.shipments, 'shipments', 'after-sales'), mine: may.manage })
+  for (const returned of facts.returns ?? []) if (isOpenReturn(returned.status as ReturnStatus)) add({ p: 8, kind: 'RETURN', id: returned.id, on: 'US', since: returned.requestedAt, words: returned.text ? words('waits.row.return', { text: returned.text }) : words('waits.row.returnBare'), door: go(may.shipments, 'shipments', 'after-sales'), mine: may.manage })
+  // 11 — a leg at our warehouse whose label the customer has not sent (an older read without `label`: no row).
+  for (const leg of facts.legs ?? []) if (leg.state === 'AT_OUR_WAREHOUSE' && leg.label === false) add({ p: 11, kind: 'LABEL', id: leg.shipmentId, on: 'BRAND', since: null, words: words('waits.row.label'), door: NONE, mine: false })
+  // 12 — the lines that still wait for a file (ONE row, counted): Open Files.
+  const waiting = waitingLinesOf(facts)
+  if (waiting.length > 0) add({ p: 12, kind: 'LINES_WAIT', id: 'lines', on: 'BRAND', since: null, words: words('waits.row.linesWait', { count: waiting.length }), door: go(true, 'files', 'asks'), mine: false })
+  // 13 — our file the customer checks (its own ask, answered by us).
+  for (const ask of facts.fromCustomer ?? []) if (ask.state === 'ARRIVED') add({ p: 13, kind: 'CUSTOMER_CHECKS_FILE', id: ask.id, on: 'BRAND', since: ask.askedAt, words: words('waits.row.fileChecks', { what: ask.what }), door: go(true, 'files', 'asks'), mine: false })
+  // 15 — confirmed and never printed (absent: not read — no row).
+  if (facts.status === 'CONFIRMED' && facts.printedAt === null) add({ p: 15, kind: 'NOT_PRINTED', id: 'print', on: 'US', since: null, words: words('waits.row.notPrinted'), door: may.print ? { kind: 'act', act: 'printStart' } : NONE, mine: may.print, todo: true })
+  // 16 — each basket the floor lost a page of: Print again… (the order's window; its "Lost" reason comes from the card).
+  for (const lost of facts.lostPages ?? []) add({ p: 16, kind: 'PAGE_LOST', id: lost.bundleId, on: 'US', since: null, words: words('waits.row.pageLost', { basket: lost.basket }), door: may.printAgain ? { kind: 'act', act: 'printAgain' } : NONE, mine: may.printAgain, todo: true })
+  // 17 — ready, with pieces ready on no shipment: Ship… for who may ship, else Open Shipments.
+  if (facts.status === 'READY' && (facts.readyNow ?? 0) > 0) add({ p: 17, kind: 'CHOOSE_SHIP', id: 'ship', on: 'US', since: null, words: words('waits.row.chooseShip'), door: may.ship ? { kind: 'act', act: 'ship' } : go(may.shipments, 'shipments', 'shipments'), mine: may.ship, todo: true })
+  // 18 — each shipment of the order still a draft or packed: pack it · send it · on hold (its why). Open… its row on Shipments.
+  for (const shipment of facts.shipments ?? []) {
+    if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') continue
+    const hold = (shipment.holds ?? [])[0] ?? null
+    const said = hold
+      ? hold.words
+        ? words('waits.row.shipHeld', { number: shipment.number, why: hold.words })
+        : words('waits.row.shipHeldBare', { number: shipment.number })
+      : words(shipment.status === 'PACKED' ? 'waits.row.shipPacked' : 'waits.row.shipDraft', { number: shipment.number })
+    add({ p: 18, kind: 'SHIPMENT', id: shipment.id, on: 'US', since: hold?.placedAt ?? (shipment.status === 'PACKED' ? (shipment.packedAt ?? null) : null), words: said, door: may.shipments ? { kind: 'shipment', shipmentId: shipment.id } : NONE, mine: !hold && may.ship, todo: true })
+  }
+  return out
+}
+
+/**
+ * Today's rows that ARE P's rows: the customer's ask (1: P's words, "… to cancel the order" for a cancel), the upload the portal asks of
+ * the customer (13: "The customer sends a file", Open Files) and the payment steps (14: Open Money — Record a payment stays in Money).
+ * Every other row stays as it was and is drawn after P's rows of its group (no function lost).
+ */
+export function pOfBlocker(row: WaitingRow, may: WaitMay, request: { readonly kind: string } | null): WaitingRow {
+  // The ask as the page read it says what it asks (its kind, each size old → new: changes/model askWordsOf); not read: the API's words.
+  if (row.kind === 'BRAND_REQUEST' && row.sub === 'REQUEST' && row.door.kind === 'answer') return { ...row, p: 1, words: request ? { kind: 'phrase', phrase: { key: request.kind === 'CANCEL' ? 'waits.row.cancel' : 'waits.row.ask' }, requestKind: request.kind } : row.words }
+  if (row.kind === 'PARTNER_TASK' && row.task?.kind === 'UPLOAD_DOCUMENT') return { ...row, p: 13, words: words('waits.row.fileSends'), door: go(true, 'files', 'asks') }
+  if (row.kind === 'DEPOSIT' || row.kind === 'REST') return { ...row, p: 14, door: go(may.money, 'money', 'payments') }
+  // F3b: rows 9 and 10 — the APPROVAL blocker of an ARTWORK / PROOF ask ("The design waits for the customer’s approval") and of the
+  // REVISED_ORDER ask ("The changed order waits for the customer to accept it") keep today's row and the API's words until the server's
+  // production-read says P's words (blockerWordsOf); then they take p 9 / 10 here, with no door (P: none for the office).
+  return row
+}
+
+/** P's order inside a group: P's rows by their number (each number's rows as listed: oldest first), then every other row oldest first. */
+export const byP = (a: Pick<WaitingRow, 'p'>, b: Pick<WaitingRow, 'p'>): number => (a.p ?? 99) - (b.p ?? 99)

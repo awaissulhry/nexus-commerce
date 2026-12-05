@@ -174,10 +174,15 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   // ---- owb-of7 step 2: the design's approval — its state (the order's ARTWORK / PROOF requests, partners.approvals.view) and the send ----
   // owb-b8: the office designer on the order reads them too (readsDesignState: GET /approvals-out's order-scoped path).
   const seesApprovals = readsDesignState(permissions)
+  // owr-s2-f3 (rows 3, 4): the order whose design requests answered — "no request yet" is a fact only once read (a failed read: none).
+  const [designRead, setDesignRead] = useState<string | null>(null)
   const readDesign = useCallback(
     (id: string, signal?: AbortSignal) =>
       readRecordRequests(api, { type: 'SalesOrder', id }, signal)
-        .then((answer) => setDesign((now) => ({ ...now, state: designStateOf(answer.requests) })))
+        .then((answer) => {
+          setDesign((now) => ({ ...now, state: designStateOf(answer.requests) }))
+          setDesignRead(id)
+        })
         .catch(() => undefined),
     [api],
   )
@@ -278,7 +283,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       notices: { rows: notices, busy: noticeAct.busy, problem: noticeAct.problem, may: permissions.includes('payments.record') },
       zip,
       // owr-s2-f1 (finish row 2): no approval yet and the customer's designer on it = HELP, "The designer helps".
-      design: { state: designWithHelpOf(design.state, order?.withDesigner), may: mayDesign, held: !pictureFileId ? 'design.noPicture' : null /* owr-ov-a7 (A47): a waiting request is no hold — the API warns (REPLACES_WAITING) */, busy: design.busy, problem: design.problem },
+      design: { state: designWithHelpOf(design.state, order?.withDesigner), may: mayDesign, held: !pictureFileId ? 'design.noPicture' : null /* owr-ov-a7 (A47): a waiting request is no hold — the API warns (REPLACES_WAITING) */, busy: design.busy, problem: design.problem, reads: seesApprovals && designRead === order.id /* owr-s2-f3 (rows 3, 4) */ },
       members, // owr-s2-41 step 3
       give, // owr-s2-f1
     },

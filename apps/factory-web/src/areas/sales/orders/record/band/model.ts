@@ -33,6 +33,8 @@ export interface LegFacts {
   readonly shipmentId: string
   readonly state: LegState
   readonly may: { readonly arrived: boolean; readonly sendOn: boolean }
+  /** owr-s2-f3 (row 11): the customer's shipping label came (true) or not yet (false); absent: not read (an older answer). */
+  readonly label?: boolean
 }
 
 export interface ActInput {
@@ -193,7 +195,15 @@ export interface OrderFlowModel {
    * door "Send the design for approval" (drawn only for who may: maySendDesign), why it waits (a key), a send
    * running, a refusal in words.
    */
-  readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }
+  readonly design: {
+    readonly state: DesignState | null
+    readonly may: boolean
+    readonly held: string | null
+    readonly busy: boolean
+    readonly problem: string | null
+    /** owr-s2-f3 (rows 3, 4): this reader reads the order's design requests (readsDesignState) — "no request yet" is known only then. */
+    readonly reads?: boolean
+  }
   /** owr-s2-f1 (finish row 3): "Give the graphics to the designer" — a give running, its refusal in words (e.g. no factory designer). */
   readonly give?: { readonly busy: boolean; readonly problem: string | null }
   /**

@@ -90,6 +90,11 @@ export interface FloorAsksModel {
   /** The ask whose "Ask the customer" is on its way (its button waits). */
   readonly busy: string | null
   readonly answering: FloorAnswering | null
+  /**
+   * owr-s2-f3 (row 5; P rec.js:507 `faskDone`): "Done — tell the worker" open on a designer's ask (the design desk's own act, answerAsk:
+   * production.calls.answer) — the ask, the one line the worker reads (optional), its sending and a refusal; absent / null: closed.
+   */
+  readonly done?: FloorAnswering | null
 }
 
 export interface FloorAsksActions {
@@ -99,4 +104,9 @@ export interface FloorAsksActions {
   readonly onAnswerSend: () => void
   readonly onAnswerClose: () => void
   readonly onRetry: () => void
+  // ---- owr-s2-f3 (row 5): Done — tell the worker… from the order's waiting list (optional: the design desk's window has its own) ----
+  readonly onDoneOpen?: (callId: string) => void
+  readonly onDoneText?: (text: string) => void
+  readonly onDoneSend?: () => void
+  readonly onDoneClose?: () => void
 }

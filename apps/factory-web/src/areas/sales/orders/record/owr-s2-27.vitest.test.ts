@@ -161,7 +161,7 @@ describe('owr-s2-27 step 4: the Files tab as the design — its answer line, its
     expect(tab).toContain('more={flow ? undefined : <LineMenuButton')
     expect(tab).toContain('answer={words.length > 0 && !(flow && answer && answer.count > 0) ?')
     expect(tab).toContain('more={marked ? undefined')
-    expect(tab).toContain('const design = filesAnswerOfDesign(read)')
+    expect(tab).toContain('const design = filesAnswerOfDesign(read, waits)') // owr-s2-f3 (row 34): the lines that still wait count too
   })
 
   it('one low row per file: the 40 px tile, the name over ONE quiet line, then the chip, Download and the ⋯ at its end', () => {

@@ -154,9 +154,10 @@ describe('G1: placed in Problems & holds; the page loads, the view draws', () =>
     expect(section).toContain("f('owr.floorAsk.waits', { count: floorCount })")
     expect(section.match(/<FloorAnswerWindow /g)?.length).toBe(1)
   })
-  it('the container reads them while Production shows; no view imports the hook (check-view-boundaries)', () => {
+  // owr-s2-f3 (N3): the floor's asks are rows of the waiting list — read on Overview and Changes too (0104 said "Nothing waits").
+  it('the container reads them while Production, Overview or Changes shows; no view imports the hook (check-view-boundaries)', () => {
     const page = read('../OrderRecord.tsx')
-    expect(page).toContain("useFloorAsks({ api, orderId: order.status === 'ready' ? order.value.id : null, enabled: tab === 'production', setNotice })")
+    expect(page).toContain("useFloorAsks({ api, orderId: order.status === 'ready' ? order.value.id : null, enabled: tab === 'production' || tab === 'overview' || tab === 'changes', setNotice })")
     expect(page).toContain('floorAsks: floorAsks.model')
     expect(page).toContain('floorAsks: floorAsks.actions')
     expect(read('../view/production/FloorAsks.tsx')).not.toContain('use-floor-asks')

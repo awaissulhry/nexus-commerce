@@ -34,7 +34,8 @@ describe('owr-s2-41 step 6 — never two different numbers for one order\'s wait
   })
   it('the order page keeps its number: the Changes badge is the card\'s own rows (changesBadgeOf), unchanged', () => {
     const model = read('../../../orders/record/overview/model.ts')
-    expect(model).toContain("export const changesBadgeOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | 'still'>): number => card.onUs.length + card.onCustomer.length + card.still.length")
+    // owr-s2-f3 (P rec.js:57): + P's Still to do rows (`todo`) — still the card's own rows, ONE number.
+    expect(model).toContain("export const changesBadgeOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | 'still'> & { readonly todo?: readonly WaitingRow[] }): number => card.onUs.length + card.onCustomer.length + (card.todo ?? []).length + card.still.length")
     expect(read('../../../orders/record/view/OrderRecordView.tsx')).toContain('const changesCount = waitingCard ? changesBadgeOf(waitingCard) : null')
   })
   it('the words, en and it; the counted words of the card went', () => {

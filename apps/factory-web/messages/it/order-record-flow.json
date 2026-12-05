@@ -139,9 +139,7 @@
     "busy": "Salvataggio…",
     "recorded": "Registrato",
     "dismiss": "Scarta",
-    "thenRecord": "Registrato vuol dire che l’hai visto: registra il pagamento con Registra pagamento… (con il tuo codice).",
-    "waiting_one": "Il cliente dice di aver pagato · {count}",
-    "waiting_other": "Il cliente dice di aver pagato · {count}"
+    "thenRecord": "Registrato vuol dire che l’hai visto: registra il pagamento con Registra pagamento… (con il tuo codice)."
   },
   "money": {
     "paidTooMuch": "{amount} pagati in più: il totale dell’ordine è sceso sotto quanto pagato."

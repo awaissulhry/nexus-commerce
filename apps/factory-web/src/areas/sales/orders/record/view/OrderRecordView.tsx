@@ -66,6 +66,10 @@ import { FilesTab } from './FilesTab' // F-SA-237
 // F-SA-243: the order page's doors to the ONE review window, its notices and Still to do.
 import { RequestDoorNoticeBanner, RequestDoorWindow } from '../../../../home/approvals/requests/view/RequestReview'
 import { RequestBandNotices } from './RequestsSection'
+import { WaitActsContext, type WaitActs } from './RequestsSection' // owr-s2-f3: the windows a waiting row opens, mounted once here
+import { PrintAgainWindow } from '../print/PrintAgainWindow' // owr-s2-f3 (row 16): "Print again…" from a lost page's row
+import { FloorDoneWindow } from './production/FloorAsks' // owr-s2-f3 (row 5): "Done — tell the worker…" from a floor ask's row
+import { askWaitLinesOf } from '../overview/waits' // owr-s2-f3 (row 34): the lines that still wait count in the Files tab's tone
 import { bandHealthOf, healthInputOf, readOf } from '../overview/model'
 import { changesBadgeOf, changesDotOf, orderWaitingOf } from '../overview/model' // F-OP-117: the Changes count, R-22 (F-OP-301: the ONE call)
 import { createShipmentDoor } from '../shipments/model' // F-OP-121
@@ -243,6 +247,12 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const primaryHeld = step.kind === 'askYes' ? (stepHeld ?? (yesWait ? d(yesWait.key) : !approval ? d('held.reading') : null)) : stepHeld
   // owb-of5: the band's acts that open S3's windows (Print and start the work…, Ship…, It arrived, Send on), mounted once below.
   const [actOpen, setActOpen] = useState<BandActKind | null>(null)
+  // owr-s2-f3 (P rec.js:520-523): a waiting row's own windows — the band's Print / Ship, Print again…, Done — tell the worker….
+  const [againOpen, setAgainOpen] = useState(false)
+  const waitActs: WaitActs = {
+    onAct: (act) => (act === 'printAgain' ? setAgainOpen(true) : setActOpen(act)),
+    onFloorDone: (callId) => actions?.floorAsks?.onDoneOpen?.(callId),
+  }
   const f = useFlowWords()
   const runPrimary = () => {
     if (isBandAct(step.kind)) return setActOpen(step.kind)
@@ -299,7 +309,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   // while a waiting row is yours, Files red with a late ask / yellow while a file is asked or still to check, Production red while the
   // floor asks, Money yellow with the customer's open "I paid" notices (owr-s2-34: only those), Overview a red dot while late or
   // at risk. A count that needs nothing stays the DS grey pill; the older face (a design case) keeps its dots.
-  const fileTone = model.files?.read && !model.files.problem ? filesAnswerOfDesign(model.files.read).tone : null
+  const fileTone = model.files?.read && !model.files.problem ? filesAnswerOfDesign(model.files.read, askWaitLinesOf(order, model.flow?.legs).length /* owr-s2-f3 (row 34) */).tone : null
   const paidNotices = openNoticesOf(model.flow?.notices.rows)
   const floorAsks = model.floorAsks?.asks.value?.length ?? 0
   const needOf = (tab: RecordTab, count: number | null): { readonly tone: TabNeedTone; readonly tip: string; readonly count: number | null } | null => {
@@ -590,6 +600,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
         }}
       >
         <BandDoorsContext.Provider value={model.flow ? { live: shellSlot.status, more, moreLabel: t('record.more') } : null}>
+        <WaitActsContext.Provider value={waitActs /* owr-s2-f3 */}>
         {/* F-OP-102: the band's ⋯ reaches the frame's doors through this (the band's items are built outside the frame). */}
         <FrameBridge into={frameRef} />
         {/* F-OP-210: the factory's TabLink (no prefetch: a pick re-writes every tab's href). */}
@@ -713,12 +724,17 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           {/* F-SA-237: Files — every file of the order by where it comes from (the thread's Files window draws the same body). */}
           {model.tab === 'files' && <FilesTab order={order} model={model} actions={actions} />}
         </div>
+        </WaitActsContext.Provider>
         </BandDoorsContext.Provider>
       </RecordFrame>
 
       <OrderDialogs order={order} model={model} actions={actions} />
       {/* owb-of5 step 1: the band's ONE act opens S3's window (the base's stubs, mounted once for the page). */}
       <OrderActWindows open={actOpen} onClose={() => setActOpen(null)} companyId={order.companyId} orderId={order.id} onPrintStarted={actions?.onPrintStarted} />
+      {/* owr-s2-f3 (rows 5, 16): a waiting row's Print again… (S3's ONE window, the order's: every page and card ticked) and the design
+          desk's "Done — tell the worker", mounted once for the page. */}
+      <PrintAgainWindow open={againOpen} onClose={() => setAgainOpen(false)} companyId={order.companyId} orderId={order.id} />
+      <FloorDoneWindow model={model.floorAsks} actions={actions?.floorAsks} />
       {/* F-OM-101 / 201: the payment plan's windows (Waive…, Open for payment, every hand act, Undo this payment…), mounted ONCE for the
           page — the GateDialogs pattern. */}
       <MoneyDialogs order={order} model={model} actions={actions} />

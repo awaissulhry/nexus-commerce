@@ -320,6 +320,8 @@ export interface OrderFilesRead {
   /** The customer's open portal tasks "upload a document" on this order (its own home: no ask command on them). */
   readonly customerAsks?: readonly CustomerAsk[]
   // ---- end F-OF-201
+  /** owr-s2-f3 (rows 6, 13): the customer's OWN asks of us (OPEN: it asks a file of us · ARRIVED: it checks our file); absent: not read. */
+  readonly fromCustomer?: readonly CustomerOwnFileAsk[]
   // ---- owr-s2-16 (owr-s2-9c #2353): where "Add a file" may land a file for Quality / Shipments (only where the reader may upload), and the
   // site of the order's live work orders when ONE (the Floor chip); absent in an older answer: no such chip. companyId null: the order's.
   readonly places?: {
@@ -733,6 +735,14 @@ export interface FileAsk {
   readonly chasedAt: string | null
   readonly answered: { readonly at: string; readonly by: { readonly kind: 'OFFICE'; readonly name: string } | { readonly kind: 'FLOOR' }; readonly fileIds: readonly string[]; readonly held: number } | null
   readonly may: { readonly answer: boolean; readonly decide: boolean; readonly change: boolean }
+}
+/** owr-s2-f3 (rows 6, 13): one of the customer's own asks of us for a file (the files read's `fromCustomer`): what, its state, when. */
+export interface CustomerOwnFileAsk {
+  readonly id: string
+  readonly what: string
+  /** OPEN (we upload it) · ARRIVED (the customer checks our file). */
+  readonly state: string
+  readonly askedAt: string
 }
 /** The customer's portal task "upload a document" on the order (PartnerTask): shown as a row with its own home only. */
 export interface CustomerAsk {

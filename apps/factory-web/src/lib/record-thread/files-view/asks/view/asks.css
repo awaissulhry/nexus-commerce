@@ -22,6 +22,9 @@
 .fw-ask-st .nds-tag, .fw-ask-due .nds-tag { display: inline-flex; align-items: center; gap: var(--nds-space-4); white-space: normal; }
 .fw-ask-act { grid-area: act; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .fw-ask-held { font-size: var(--nds-font-size-xs); color: var(--nds-text-muted); max-width: 22ch; line-height: 1.4; }
+/* owr-s2-f3 (row 34; P files.js:30 `itemPic(it, 28)`): a waiting line's row — its small picture beside its name. */
+.fw-ask-wline { flex-direction: row; align-items: center; gap: var(--nds-space-8); }
+.fw-ask-pic { width: 28px; height: 28px; flex: none; object-fit: cover; border-radius: var(--nds-radius-md); }
 @container al (max-width: 679px) {
   .fw-ask-act .nds-btn:not(.icon) { min-height: 44px; }
 }
