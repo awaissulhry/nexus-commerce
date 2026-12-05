@@ -494,6 +494,16 @@ export const orderView = output({
   /** owr-s2-f2a (finish row 5): the customer's own columns on the order and their values by line (own-columns/read.ts). */
   ownColumns: recordOwnColumns,
   // ── end owb-of1 ──
+  /**
+   * owr-buildc-f5f6s (OFFICE-ORDERS row 13): the past order of the same customer this order remakes (portal-orders/remakes.ts, the ONE
+   * rule), by its office number — only when the reader may see that order; null: none, or not seen.
+   */
+  remakeOf: output({ id: id(), number: z.string() }).nullable(),
+  /**
+   * owr-buildc-f5f6s (walk W15 "since dd/mm"): when the order was confirmed — the move on from waiting for a yes, else its making (made
+   * confirmed); null while it waits, or a cancelled order with no such move.
+   */
+  confirmedAt: instant().nullable(),
 })
 
 const one = output({ order: orderView })

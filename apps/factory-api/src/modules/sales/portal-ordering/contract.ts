@@ -361,9 +361,10 @@ const requestBody = output({
   /**
    * owr-s2-2 P4 ("Remake of order 13"): the customer's own past order this draft remakes — the order its copied lines come from
    * (sourceOrderLineId; the sheet's and the order page's ONE rule, portal-orders/remakes.ts), by the customer's own number; null: none.
-   * The office door reads it too (the office names the order by its id; the number words are the customer's).
+   * The office door reads it too (the office names the order by its id; the number words are the customer's). owr-buildc-f5f6s (row 13):
+   * + `number`, the past order's OFFICE number — the office's read only, for a reader with orders.view over that order; never the portal's.
    */
-  remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }) }).nullable().optional(),
+  remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }), number: z.string().optional() }).nullable().optional(),
   /** owr-s1-p2 (FINISH PORTAL H9): the customer's Factory designer helps with the graphics (follows it); a yes / no, never a name. */
   designerHelps: z.boolean().optional(),
   /** owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level, as its order read says it (default STATUS). */

@@ -13,6 +13,8 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { startHarness, type Answer, type Browser, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { forgetProgress } from '../portal-orders/progress'
 import { NEW_PRODUCT_NEEDS_COLOUR } from './requests'
+import { callerFor } from '../../../core/command' // owr-buildc-f5f6s (row 13): the office's read of the draft
+import { officeDraftView } from './office-drafts' // owr-buildc-f5f6s (row 13)
 
 /**
  * owr-s2-2 P4 + P13 (R5 P4, P13; prototype core.js:499 "Remake of order 13"; sheet.js:67-87 a draft's cells type) on the local stack,
@@ -142,6 +144,20 @@ describe('owr-s2-2 P4 Remake of order N', { timeout: SLOW_TEST_TIMEOUT_MS }, () 
     expect(refused.status).toBe(404)
     expect(JSON.stringify(refused.body)).not.toContain(S.so2)
     expect((await call(browsers.other, 'POST', `/portal/order-requests/${made.request.id}/remake`, { version: made.request.version, yourNumber: S.so2Seq })).status).toBe(404)
+  })
+
+  // owr-buildc-f5f6s (OFFICE-ORDERS row 13; P rec.js:110 "Remake of SEED-SO-0013"): the office names the past order by its OFFICE number.
+  it('the office\'s read of that draft adds the past order\'s office number; the portal\'s read never; another customer\'s office role: not found', async () => {
+    const made = await draft(browsers.buyer, `Remake of order ${S.so2Seq} (the office reads it)`)
+    await ok(browsers.buyer, 'POST', `/portal/order-requests/${made.request.id}/remake`, { version: made.request.version, yourNumber: S.so2Seq })
+    const office = (parties: 'all' | string[]) => callerFor(h.database, { audience: 'office', tenantId: T, actorId: newId(), requestId: newId(), grants: [{ permissions: ['orders.view', 'orders.manage'] as never, companies: 'all', sites: 'all', parties }] }) as never
+    const read = (await officeDraftView(h.app, office('all'), made.request.id)) as Json
+    expect(read.request.remakeOf).toMatchObject({ id: S.so2, number: 'SEED-SO-0002', yourNumber: { seq: S.so2Seq } })
+    const portal = await ok(browsers.buyer, 'GET', `/portal/order-requests/${made.request.id}`)
+    expect(portal.request.remakeOf).toMatchObject({ id: S.so2 })
+    expect(portal.request.remakeOf.number).toBeUndefined()
+    expect(JSON.stringify(portal)).not.toMatch(/SEED-SO-\d|SEED-RQ-\d/)
+    await expect(officeDraftView(h.app, office([world.partyId]), made.request.id)).rejects.toMatchObject({ code: 'not_found' })
   })
 })
 

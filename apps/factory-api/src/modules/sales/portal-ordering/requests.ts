@@ -65,6 +65,7 @@ import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sal
 import { requestYourNumber } from './your-number' // owr-s2-22: a sent request's "Your order n" (the ONE rule)
 // B-CP-070 (D11): who sends and who discards a draft.
 import { can } from '@nexus/factory-domain/core/permissions'
+import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions' // owr-buildc-f5f6s (row 13): the office names a seen order only
 import { PORTAL_ORDER_REQUESTS_MANAGE } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 // B-CP-072: the draft's files by part, and whether files may go up here now (the outside-upload gate, D14).
 import { draftFilesByPart } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
@@ -416,7 +417,12 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // owr-s1-f4s (G2): + the office's read of a SENT request (officeAdds, above); the customer's read of a sent request carries none.
   const materials = officeAdds ? await writer.inTenant((db) => materialsOf(db, row.partyId, writer.locale)) : []
   // owr-s2-2 P4: the customer's own past order this draft remakes (its copied lines; portal-orders/remakes.ts), this party's only.
-  const remakeOf = (await writer.inTenant((db) => remakesOf(db, row.partyId, { orderIds: [], requestIds: [row.id] }))).get(row.id) ?? null
+  const remade = (await writer.inTenant((db) => remakesOf(db, row.partyId, { orderIds: [], requestIds: [row.id] }))).get(row.id) ?? null
+  // owr-buildc-f5f6s (OFFICE-ORDERS row 13; P rec.js:110 "Remake of SEED-SO-0013"): the office's read adds the past order's OFFICE number —
+  // this customer's order only (remakesOf reads this party's rows), and only for an office reader with orders.view over it. The portal's
+  // read never carries it (the customer's own number words are its name there).
+  const pastNumber = remade && writer.door === 'office' ? await writer.inTenant((db) => db.salesOrder.findFirst({ where: { id: remade.id, partyId: row.partyId }, select: { number: true, companyId: true, partyId: true } })) : null
+  const remakeOf = remade && pastNumber && can(writer.actor, ORDERS_VIEW, { companyId: pastNumber.companyId, partyId: pastNumber.partyId }) ? { ...remade, number: pastNumber.number } : remade
   // owr-s1-p2 (FINISH PORTAL H9; P rec.js:121 + waitingOf 'help'): the customer's Factory designer follows it (the sheet's ONE rule).
   const designerHelps = (await writer.inTenant((db) => designerHelpsOf(db, [{ id: row.id, partyId: row.partyId, orderId: null, requestIds: [row.id] }]))).has(row.id)
   // owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level (Status · Progress · Gates · Quality), as on its order.

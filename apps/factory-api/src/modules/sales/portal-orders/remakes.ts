@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import type { CommandTx } from '../../../core/command' // owr-buildc-f5f6s: the order read's own client (a command's answer too)
 import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
 
 /**
@@ -19,12 +20,14 @@ export interface RemakeOf {
   readonly yourNumber: { readonly seq: number; readonly words: { readonly it: string; readonly en: string } }
 }
 
-/** The past order each of these orders and requests of the party remakes (see the file's head). */
-export async function remakesOf(client: FactoryClient, partyId: string, ids: { readonly orderIds: readonly string[]; readonly requestIds: readonly string[] }): Promise<Map<string, RemakeOf>> {
-  const out = new Map<string, RemakeOf>()
+/**
+ * owr-buildc-f5f6s (OFFICE-ORDERS row 13): the past order's id each of these orders and requests of the party remakes — the rule of the
+ * file's head without the number (the office names it by its own number, the portal by the customer's: remakesOf). Absent: none.
+ */
+export async function remakePastsOf(client: FactoryClient | CommandTx, partyId: string, ids: { readonly orderIds: readonly string[]; readonly requestIds: readonly string[] }): Promise<Map<string, string>> {
   const orderIds = [...new Set(ids.orderIds)]
   const requestIds = [...new Set(ids.requestIds)]
-  if (orderIds.length === 0 && requestIds.length === 0) return out
+  if (orderIds.length === 0 && requestIds.length === 0) return new Map()
   // The reorders: an order's requests of source REORDER, and the Draft/Sent rows' own (whatever their source: a copied line says it).
   const reorders = orderIds.length > 0 ? await client.portalOrderRequest.findMany({ where: { salesOrderId: { in: orderIds }, partyId, source: 'REORDER' }, select: { id: true, salesOrderId: true } }) : []
   const recordOfRequest = new Map<string, string>([...reorders.flatMap((row) => (row.salesOrderId ? [[row.id, row.salesOrderId] as const] : [])), ...requestIds.map((id) => [id, id] as const)])
@@ -52,6 +55,13 @@ export async function remakesOf(client: FactoryClient, partyId: string, ids: { r
     const returns = await client.returnAuthorisation.findMany({ where: { replacementOrderId: { in: unnamed }, partyId, salesOrderId: { not: null } }, select: { replacementOrderId: true, salesOrderId: true }, orderBy: [{ requestedAt: 'desc' }, { id: 'asc' }] })
     for (const row of returns) if (row.replacementOrderId && row.salesOrderId && row.salesOrderId !== row.replacementOrderId && !pastOf.has(row.replacementOrderId)) pastOf.set(row.replacementOrderId, row.salesOrderId)
   }
+  return pastOf
+}
+
+/** The past order each of these orders and requests of the party remakes (see the file's head). */
+export async function remakesOf(client: FactoryClient, partyId: string, ids: { readonly orderIds: readonly string[]; readonly requestIds: readonly string[] }): Promise<Map<string, RemakeOf>> {
+  const out = new Map<string, RemakeOf>()
+  const pastOf = await remakePastsOf(client, partyId, ids)
   const pastIds = [...new Set(pastOf.values())]
   if (pastIds.length === 0) return out
   const pasts = await client.salesOrder.findMany({ where: { id: { in: pastIds }, partyId }, select: { id: true, customerSeq: true } })
