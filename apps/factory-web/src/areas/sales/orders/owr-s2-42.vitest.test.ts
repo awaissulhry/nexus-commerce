@@ -347,6 +347,7 @@ describe('owr-s2-42 item 9 — the portal\'s bank icon is lucide Banknote, never
   })
 
   it('the Orders › Prices row of the portal menu (S1\'s yes, owr-s2-42-NAV-OK)', () => {
-    expect(read('../../../portal/shell/nav/portal-nav.ts')).toContain("{ id: 'orders.prices', label: 'nav.prices', href: '/prices', icon: Banknote, permission: 'portal.salesOrders.view', money: true, built: true }")
+    // owr-s4-f3 (pin moved; PRODUCTS row 12): the row names its red count too (`badge: 'prices'`); the icon stays lucide Banknote.
+    expect(read('../../../portal/shell/nav/portal-nav.ts')).toContain("{ id: 'orders.prices', label: 'nav.prices', href: '/prices', icon: Banknote, permission: 'portal.salesOrders.view', money: true, badge: 'prices', built: true }")
   })
 })
