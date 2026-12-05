@@ -292,6 +292,14 @@ describe('who sees what (A1 §2.6; PLT-034, PLT-035)', () => {
     expect(costKeys(sheet)).toEqual([])
     expect(sheet.inputs.materials[0]).not.toHaveProperty('standardCost')
     expect(sheet.inputs.labour[0]).not.toHaveProperty('costPerMinute')
+    // owr-b-82 (money wall): the planned efficiency divides the cost per minute — cost information: no labour line, no rate used and
+    // no labour rate carries it for Sales.
+    expect(cell.labour.lines.length).toBeGreaterThan(0)
+    expect(cell.labour.lines.every((line: Json) => !('plannedEfficiencyPct' in line))).toBe(true)
+    expect(sheet.inputs.labour.every((rate: Json) => !('plannedEfficiencyPct' in rate))).toBe(true)
+    const rates = (await ok('sales', 'GET', '/costing/rates')).rates
+    expect(rates.length).toBeGreaterThan(0)
+    expect(rates.every((rate: Json) => !('plannedEfficiencyPct' in rate) && !('costPerMinute' in rate))).toBe(true)
 
     const batch = (await ok('sales', 'POST', '/costing/cells', { styleId: jacket, revisionId: revision1, cells: [{ colourwayId: BLK, size: '52', quantity: 7 }] })).batch
     expect(batch.cells[0]).toEqual({ colourwayId: BLK, size: '52', quantity: 7, complete: true, missing: [], minutes: '122', quantityMinutes: '854' })
@@ -383,8 +391,10 @@ describe('labour rates and the overhead setting (FIN-004, FIN-005)', () => {
       ['SUBCONTRACT', null, '0.55', '100', '2026-01-01', true],
     ])
     const blind = (await ok('sales', 'GET', '/costing/rates?kind=SEWING')).rates
-    expect(blind).toEqual([expect.objectContaining({ id: sewing, workCentreKind: 'SEWING', currency: 'EUR', plannedEfficiencyPct: '80', inForce: true })])
+    expect(blind).toEqual([expect.objectContaining({ id: sewing, workCentreKind: 'SEWING', currency: 'EUR', inForce: true })])
     expect(blind[0]).not.toHaveProperty('costPerMinute')
+    // owr-b-82 (money wall): the planned efficiency is cost information too.
+    expect(blind[0]).not.toHaveProperty('plannedEfficiencyPct')
   })
 
   it("a company's own rate wins over the tenant-wide one for that company, from its first day; a later one waits for its day", async () => {

@@ -64,7 +64,8 @@ function rateView(row: RateRow, peers: readonly RateRow[], on: string): LabourRa
     workCentreKind: row.workCentreKind,
     costPerMinute: asMoney('cost', text(row.costPerMinute)),
     currency: row.currency,
-    plannedEfficiencyPct: text(row.plannedEfficiencyPct),
+    // owr-b-82 (money wall): the planned efficiency divides the cost per minute — cost information, dropped without the cost grain.
+    plannedEfficiencyPct: asMoney('cost', text(row.plannedEfficiencyPct)),
     validFrom: dayOf(row.validFrom),
     note: row.note,
     status: row.status,

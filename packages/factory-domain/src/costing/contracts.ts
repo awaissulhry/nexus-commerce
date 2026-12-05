@@ -86,7 +86,8 @@ export const labourLineView = output({
   steps: z.number().int(),
   minutes: z.string(),
   costPerMinute: money.cost(z.string().nullable()),
-  plannedEfficiencyPct: z.string().nullable(),
+  /** owr-b-82 (money wall): the planned efficiency divides the cost per minute — cost information, left out without the cost grain. */
+  plannedEfficiencyPct: money.cost(z.string().nullable()),
   amount: money.cost(z.string().nullable()),
 })
 export type LabourLineView = z.infer<typeof labourLineView>
@@ -171,7 +172,8 @@ export const labourRateUsedView = output({
   companyId: id().nullable(),
   costPerMinute: money.cost(z.string().nullable()),
   currency: z.string().nullable(),
-  plannedEfficiencyPct: z.string().nullable(),
+  /** owr-b-82 (money wall): cost information (it divides the cost per minute) — left out without the cost grain. */
+  plannedEfficiencyPct: money.cost(z.string().nullable()),
   validFrom: z.string().nullable(),
 })
 export type LabourRateUsedView = z.infer<typeof labourRateUsedView>
@@ -354,7 +356,8 @@ export const labourRateView = output({
   workCentreKind: kind(),
   costPerMinute: money.cost(z.string()),
   currency: z.string(),
-  plannedEfficiencyPct: z.string(),
+  /** owr-b-82 (money wall): cost information (it divides the cost per minute: ledger perMinuteOf) — left out without the cost grain. */
+  plannedEfficiencyPct: money.cost(z.string()),
   validFrom: businessDate(),
   note: z.string().nullable(),
   status: z.enum(LABOUR_RATE_STATUSES),

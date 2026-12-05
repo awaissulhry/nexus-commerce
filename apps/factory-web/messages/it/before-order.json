@@ -131,7 +131,7 @@
     },
     "body": {
       "askApproval": "Ogni bozza va a un approvatore; le sue righe restano bloccate finché qualcuno decide. La nota va con ognuna.",
-      "makeOrders": "L’ordine di ogni preventivo accettato si crea ora, dalla versione che il cliente ha accettato.",
+      "makeOrders": "L’ordine di ogni preventivo accettato si crea ora, dalla versione che il cliente ha accettato. Un cliente in sospeso o un numero d’ordine del cliente che arriverà dopo vanno avanti con il tuo motivo, che resta nella storia di ogni ordine.",
       "newLink": "Una mail per preventivo con il PDF con i prezzi e un nuovo link di accettazione; il link precedente si ferma.",
       "markLost": "Ogni richiesta si chiude come persa con questa nota; una richiesta dal portale lì si legge «Chiusa».",
       "askInfo": "Ogni richiesta aspetta il suo cliente: quella dal portale riceve la domanda lì («Ci serve qualcosa da voi»), le altre per e-mail al loro contatto."
@@ -157,7 +157,8 @@
       "gone": "Non si può più aprire.",
       "invalid": "Rifiutato così com’è: aprilo per vedere perché.",
       "later": "Il server è occupato: riprova i restanti fra poco.",
-      "failed": "Non è stato possibile farlo: riprova i restanti."
+      "failed": "Non è stato possibile farlo: riprova i restanti.",
+      "reasonNeeded": "In sospeso, o il suo numero d’ordine del cliente arriverà dopo: scrivi un motivo per procedere comunque, oppure aprilo."
     },
     "done": {
       "cancelled": "Annullato.",
@@ -170,6 +171,10 @@
     "field": {
       "po": "Numero d’ordine del cliente",
       "question": "La domanda"
+    },
+    "text": {
+      "anyway": "Motivo per procedere comunque",
+      "anywayHint": "Solo per un cliente in sospeso o un numero d’ordine del cliente che arriverà dopo: resta nella storia di ogni ordine (almeno 3 caratteri)."
     }
   },
   "tasks": {

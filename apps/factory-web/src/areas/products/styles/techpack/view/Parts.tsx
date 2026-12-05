@@ -14,7 +14,7 @@ import { historyDetail, historyRowsOf, historyWhat, historyWhen, historyWho } fr
 import { useProductWords } from '../../record/product-words'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { Quiet, Section, type SectionTone } from '../../../../../lib/record-sections/Kit'
-import { isCeLine } from '../../bom/materials-model'
+import { isCertifiedPart } from '../../bom/materials-model'
 import { pictureSrc } from '../../record/gallery/gallery-model'
 import { PinStage } from '../../record/gallery/view/PinStage'
 import type { TechPackView } from '../api'
@@ -338,9 +338,9 @@ function Materials({ copy }: { copy: TechPackView }) {
         const who = whoBringsWords(line)
         return {
           id: line.id,
-          // owr-s4-14c (TP-1 c; techpack.js:94 `${r.ce ? ' · CE part' : ''}`): "· CE part" after a material the CE certificate rests on (the
-          // Materials tab's own rule, bom/materials-model isCeLine).
-          cells: [<b key="m">{isCeLine({ item: line.material }, line.section) ? t('techpack.face.mats.cePart', { name: line.material.name }) : line.material.name}</b>, line.placement ?? part(line.section), `${line.qty} ${unit(line.uom)}`.trim(), ...(factory ? [<span key="w" className="fw-tf-w">{t(who.key, who.params)}</span>] : [])],
+          // owr-s4-14c (TP-1 c; techpack.js:94 `${r.ce ? ' · CE part' : ''}`): "· CE part" after a material a certificate covers as a part
+          // (owr-buildc-ce: THE mark, the line's certifiedPart — the Materials tab's and "Parts of the certificate"'s one rule).
+          cells: [<b key="m">{isCertifiedPart(line) ? t('techpack.face.mats.cePart', { name: line.material.name }) : line.material.name}</b>, line.placement ?? part(line.section), `${line.qty} ${unit(line.uom)}`.trim(), ...(factory ? [<span key="w" className="fw-tf-w">{t(who.key, who.params)}</span>] : [])],
         }
       })}
     />
@@ -561,7 +561,8 @@ function Compliance({ copy, model }: { copy: TechPackView; model: TechPackTabMod
     return words === key ? fallback : words
   }
   // owr-buildc-f12 (walk W12; prototype techpack.js:124): P's four rows — Protection class · CE certificate · CE label · Parts of the
-  // certificate — then the documents. The certificate row is left out when the copy cannot know (facts.ts ceCertificateOf).
+  // certificate — then the documents. owr-buildc-ce: the certificate row for every protective product, made to measure too (facts.ts
+  // ceCertificateOf reads Compliance's certificateStates); left out only when Compliance is not in the copy.
   const certificate = ceCertificateOf(copy, style)
   const certificateWords =
     certificate === 'WAITS' ? t('techpack.face.comp.waits') : certificate === 'IN_ORDER' ? t('techpack.face.comp.certificateOk') : certificate === 'NONE' ? t('techpack.face.comp.certificateNone') : certificate ? tp(`certStatus.${certificate}`) : null

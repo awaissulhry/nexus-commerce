@@ -249,6 +249,10 @@ describe('the checks before issue, in plain words', () => {
     expect(issueStops(archived).stops.map((problem) => problem.code)).toEqual(['PARTY_ARCHIVED'])
     expect(issueStops(archived).warnings).toEqual([])
   })
+  it('owr-s2-ov3 (BLOCKS A17): an order made without its PO number is asked again at the invoice — a warning passed with a reason', () => {
+    const split = issueStops([{ code: 'PO_NUMBER_REQUIRED', path: 'order/customerRef', message: "Order SO-7: the customer's PO number is still to follow." }])
+    expect(split).toEqual({ stops: [], warnings: [{ code: 'PO_NUMBER_REQUIRED', words: "Order SO-7: the customer's PO number is still to follow.", overridable: true }] })
+  })
   it('a TD02 never invoices more than its deposit request asks', () => {
     const problems = issueProblems(facts({ docType: 'TD02', deposit: { status: 'PAID', currency: 'EUR', amount: 100000, invoicedGross: 50000 } }))
     expect(problems.map((problem) => problem.code)).toEqual(['DEPOSIT_OVER_REQUEST'])

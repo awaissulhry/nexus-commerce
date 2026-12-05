@@ -21,9 +21,14 @@ export const quoteRecordOf = (row: QuoteListRow, prefix: string): QuoteRecord =>
 /** The states a quote is cancelled from (a closed quote is never cancelled). */
 export const CANCELLABLE_QUOTES: readonly string[] = Object.freeze(['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT'])
 
-/** An accepted quote whose order waits and may be made now (C12: its reason NOT_MADE, or the PO number typed here, C36). */
+/**
+ * An accepted quote whose order waits and may be made now (C12: its reason NOT_MADE, or the PO number typed here, C36). owr-s2-ov3
+ * (BLOCKS A16, A17): a customer on hold, or a PO number left to follow, too — passed with the reason typed in the window; only a
+ * company without its order numbering stays out.
+ */
 const orderWaits = (row: Pick<QuoteListRow, 'status' | 'order'>): boolean => row.status === 'ACCEPTED' && row.order?.state === 'WAITS'
-export const orderMakeable = (row: Pick<QuoteListRow, 'status' | 'order' | 'versionId'>): boolean => orderWaits(row) && !!row.versionId && (row.order?.reason === 'NOT_MADE' || row.order?.reason === 'PO_NUMBER_REQUIRED')
+const MAKEABLE_WAITS: readonly (string | null | undefined)[] = Object.freeze(['NOT_MADE', 'PO_NUMBER_REQUIRED', 'ACCOUNT_ON_HOLD'])
+export const orderMakeable = (row: Pick<QuoteListRow, 'status' | 'order' | 'versionId'>): boolean => orderWaits(row) && !!row.versionId && MAKEABLE_WAITS.includes(row.order?.reason)
 
 export const bo = (key: string, params?: Readonly<Record<string, string | number>>): ManyWords => ({ ns: 'before-order', key, ...(params ? { params } : {}) })
 

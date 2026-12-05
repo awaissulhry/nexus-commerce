@@ -9,7 +9,7 @@ import { decimalInput, decimalText, editText, moneyText } from '../../model'
 import type { StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
 import { moveSeq } from '../bom-model'
 import { customerHeld, depthHeld, lineRows, ready, type BomDepthActions, type BomDepthModel, type LineRow } from '../depth/model'
-import { costWriteOf, customerPicksOf, isCeLine, mainLineIdOf, onePieceWrite, qtyAt, stepOf, stepWrite, typedMaterial, unitsFor, waitWriteOf, wasteWrite, type costsOf, type LineFacts, type LineWrite } from '../materials-model'
+import { costWriteOf, customerPicksOf, isCertifiedPart, mainLineIdOf, onePieceWrite, qtyAt, stepOf, stepWrite, typedMaterial, unitsFor, waitWriteOf, wasteWrite, type costsOf, type LineFacts, type LineWrite } from '../materials-model'
 
 /**
  * owb-pd-lm15 (look match A6, prototype mat.js prodMaterialsTab "Material list") — ONE table of the revision's lines, in their grouped
@@ -130,7 +130,9 @@ export function MaterialTable({ style, bom, model, depth, depthActions, actions,
               const onePiece = qtyAt(line, base)
               const step = line.sizeDependent ? stepOf(line, sizes, base) : '0'
               const section = row.structure ? t(`section.${row.structure.section}`) : tp(`kind.${line.item.kind}`)
-              const ce = isCeLine(line, row.structure?.section ?? null)
+              // owr-buildc-ce (the lead's point 4): the "CE part" chip is THE mark — certificate coverage (isCertifiedPart), the tech
+              // pack's "Parts of the certificate" rule; the CE re-check note above keeps its broad rule (ceRecheckOf).
+              const ce = isCertifiedPart(line)
               const amount = costs?.byLine[row.id] ?? null
               return (
                 <tr key={row.id} data-line={row.id}>

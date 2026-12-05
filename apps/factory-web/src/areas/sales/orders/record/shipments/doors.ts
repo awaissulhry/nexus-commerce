@@ -1,5 +1,5 @@
 import type { Order } from '../../api'
-import { createShipmentHref, isFinal, mayCreateShipment, type OrderAbilities, type Phrase } from '../../model'
+import { createShipmentHref, isFinal, mayCreateShipment, shipToFollows, type OrderAbilities, type Phrase } from '../../model'
 import type { DeliveryRow } from './delivered/api'
 import type { ShipmentRow, WhereModel } from './where'
 import { word, wordOf, type ShipWord } from './word'
@@ -27,10 +27,16 @@ export type CreateDoor =
   | { readonly kind: 'hidden' }
   /** Opens Warehouse's New shipment in place (the container mounts it), else on Warehouse's page with this order chosen. */
   | { readonly kind: 'open'; readonly inPlace: boolean; readonly href: string }
+  /** owr-s2-ov3 (BLOCKS A18): something is ready to ship, the delivery address is still to follow — held in words. */
+  | { readonly kind: 'held'; readonly words: ShipWord }
 
-export function createDoorOf(order: Pick<Order, 'id' | 'status' | 'progress'>, can: Pick<OrderAbilities, 'createShipment' | 'shipUnreleased'>, where: Pick<WhereModel, 'allOut' | 'totals'>, prefix: string, inPlace: boolean): CreateDoor {
+export function createDoorOf(order: Pick<Order, 'id' | 'status' | 'progress' | 'shipTo'>, can: Pick<OrderAbilities, 'createShipment' | 'shipUnreleased'>, where: Pick<WhereModel, 'allOut' | 'totals'>, prefix: string, inPlace: boolean): CreateDoor {
   if (!can.createShipment) return { kind: 'hidden' }
-  if (mayCreateShipment(order, can) || beforeReleaseOpens(order, can, where)) return { kind: 'open', inPlace, href: createShipmentHref(prefix, order.id) }
+  // owr-a-f15 (W8): "Create shipment…" only when something is ready (else hidden).
+  const opens = mayCreateShipment(order, can) || beforeReleaseOpens(order, can, where)
+  // owr-s2-ov3 (BLOCKS A18): garments may ship, the delivery address is still to follow — held in words until Ship to gives it.
+  if (opens && shipToFollows(order)) return { kind: 'held', words: wordOf('orders', 'ship.create.held.shipToFollows') }
+  if (opens) return { kind: 'open', inPlace, href: createShipmentHref(prefix, order.id) }
   return { kind: 'hidden' }
 }
 

@@ -75,12 +75,23 @@ const shown = (value: string | null | undefined): string => (value === null || v
  * factory: one number when every department with a rate counts with the same, else the lowest and the highest.
  */
 export function effToday(rows: readonly DeptRate[]): { readonly same: string | null; readonly low: number | null; readonly high: number | null } {
-  const values = rows.map(rateInUse).flatMap((rate) => (rate ? [Number(rate.plannedEfficiencyPct)] : []))
+  // owr-b-82: an efficiency not in the reader's role is no number (never NaN, never 100).
+  const values = rows.map(rateInUse).flatMap((rate) => (rate && rate.plannedEfficiencyPct !== undefined ? [Number(rate.plannedEfficiencyPct)] : []))
   if (values.length === 0) return { same: null, low: null, high: null }
   const low = Math.min(...values)
   const high = Math.max(...values)
   return { same: low === high ? String(low) : null, low, high }
 }
+
+/**
+ * owr-b-82 (money wall): the planned efficiency divides the cost per minute — cost information the server leaves out for a reader without
+ * the cost grain. True: a department counts with a rate whose efficiency is not in this reader's role (the window then shows no
+ * efficiency and writes no rate: neither its cost per minute nor its efficiency is known to this reader).
+ */
+export const effHiddenOf = (rows: readonly DeptRate[]): boolean => rows.some((row) => {
+  const rate = rateInUse(row)
+  return rate !== null && rate.plannedEfficiencyPct === undefined
+})
 
 /** The overhead row in force (the company's own, else the tenant-wide one), and the company's switch (its OWN row only: none → off). */
 export function settingsInForce(settings: CostingSettings): { readonly row: SettingsRow | null; readonly oneKeeper: boolean } {
@@ -152,7 +163,8 @@ export const keeperShown = (companyId: string | null): boolean => companyId !== 
  */
 export function writesOf(rows: readonly DeptRate[], draft: RatesDraft, settings: CostingSettings, companyId: string | null, today: string): RateWrite[] {
   const writes: RateWrite[] = []
-  for (const row of rows) {
+  // owr-b-82: an efficiency not in the reader's role is never written over blind (nor 100 in its place) — no rate write at all.
+  for (const row of effHiddenOf(rows) ? [] : rows) {
     const inUse = rateInUse(row)
     const cpm = norm(draft.cpm[row.departmentId] ?? '') || inUse?.costPerMinute || ''
     const eff = norm(draft.eff) || inUse?.plannedEfficiencyPct || '100'

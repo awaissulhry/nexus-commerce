@@ -809,7 +809,8 @@
     "create": {
       "held": {
         "noRight": "Creare una spedizione richiede il diritto di spedizione del magazzino",
-        "nothing": "Nessun capo rilasciato attende la spedizione: prima la qualità rilascia i capi"
+        "nothing": "Nessun capo rilasciato attende la spedizione: prima la qualità rilascia i capi",
+        "shipToFollows": "L'indirizzo di consegna è ancora da comunicare: indicalo prima in Dati dell'ordine › Spedire a, poi la spedizione lo prende"
       }
     },
     "alsoCarries": "Porta anche {number}",
@@ -1163,7 +1164,8 @@
       "long": "La nota è al massimo di {max} caratteri",
       "same": "È già questa la nota",
       "saved": "Nota dell'ufficio salvata."
-    }
+    },
+    "shipToFollows": "Da comunicare"
   },
   "editor": {
     "add": {

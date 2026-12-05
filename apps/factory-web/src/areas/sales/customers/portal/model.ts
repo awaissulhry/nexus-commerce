@@ -74,6 +74,9 @@ export interface PortalAccessModel {
    * "Asks that wait for the customer" card. Absent: not read (the classic face, People & addresses).
    */
   waits?: WaitsModel | null
+  /** owr-s4-f3 (PRODUCTS row 14; design rec.js:249): the customer's agreed-price offers waiting for its yes — price holders only (null /
+   *  absent: no row, never 0). */
+  offers?: number | null
   /** Design cases: the drafts a dialog or the settings card starts with. */
   inviteDraft?: PartnerInviteDraft
   personDraft?: PersonDraft

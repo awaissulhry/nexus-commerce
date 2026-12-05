@@ -91,7 +91,8 @@ export function routeRatesWordsOf(input: { readonly routeDepartments: readonly s
   if (ids.size === 0) return null
   const rates = input.rows.filter((row) => ids.has(row.departmentId)).map(rateInUse)
   const cpms = rates.flatMap((rate) => (rate && rate.costPerMinute !== undefined ? [Number(rate.costPerMinute)] : []))
-  const effs = rates.flatMap((rate) => (rate ? [Number(rate.plannedEfficiencyPct)] : []))
+  // owr-b-82 (money wall): an efficiency not in the reader's role is left out of the sentence (never NaN, never 100).
+  const effs = rates.flatMap((rate) => (rate && rate.plannedEfficiencyPct !== undefined ? [Number(rate.plannedEfficiencyPct)] : []))
   const words: Words[] = []
   if (cpms.length === 0) words.push({ key: 'ratesCard.cpmNone' })
   else {

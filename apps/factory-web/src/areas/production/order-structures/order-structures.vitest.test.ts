@@ -370,8 +370,11 @@ describe('lm4c an order in work shows what it KEPT (rows R18, R19; prototype pla
     expect(orderPart(ORDER_ONE_PRINTED, 'it')).not.toMatch(/\b(order|from|fromIn|rules|rule|structures|common|error)\.[A-Za-z]/)
     // A kept rule that is no open rule now still says the when it kept.
     expect(fromWordsOf({ from: 'RULE', why: '' }, 0, 'Brand Alpha · Suit')).toEqual({ key: 'fromIn.ruleWhenOnly', params: { when: 'Brand Alpha · Suit' } })
-    // The "no team yet" note is not drawn: since #2121 a confirmed order not printed takes its structure's teams by itself.
-    expect(source('./view/Parts.tsx')).not.toMatch(/noTeamYet|Give it to that team/)
+    // owr-a-f8a (pin moved; F18 W16, the lead's yes 12-05): the "no team yet" note IS drawn — #2121's re-plan (replan.ts planSync) moves only
+    // a confirmed order whose last team came from a rule, so one confirmed before the rule keeps none (P rules.js:181) — and only from the
+    // model's teamNote (owr-a-f8a.vitest); P's "Give it to that team" is still not a door here (the Team part's Give to a team… gives it).
+    expect(source('./view/Parts.tsx')).toContain("{model.state === 'ready' && model.teamNote ? (")
+    expect(source('./view/Parts.tsx')).not.toMatch(/planTeamApply|putOrderTeams|teamNote\.give/)
   })
 
   it('the structure window\'s people chips carry the role word (the office roles\' names), never a personal field', () => {
