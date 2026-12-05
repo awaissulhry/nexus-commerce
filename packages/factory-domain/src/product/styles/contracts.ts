@@ -398,8 +398,11 @@ export const styleRow = output({
   /** The product type profile's name ("Hoodie", "Molded part"); null: none, the screen says the product type's word. */
   typeName: z.string().nullable(),
   family: z.enum(STYLE_FAMILIES),
-  /** The open orders with this product the person may see (orders.view, or orders.view.own and on them); 0 without either. */
-  openOrders: z.number().int(),
+  /**
+   * owr-s5-f5a (PRODUCTS row 7; prototype prod.js:34 + :52): every order with this product the person may see (orders.view, or
+   * orders.view.own and on them) but a cancelled or withdrawn one — Draft and Sent orders too; 0 without either right.
+   */
+  orders: z.number().int(),
   /**
    * The agreed prices: the lowest and highest price of the product on the CUSTOMER price lists in force today (EUR lists only,
    * the lists the person may see) and how many. Only with the price grain (the API drops it otherwise); null: none agreed.
@@ -586,10 +589,36 @@ export const styleOrderLine = output({
   life: z.enum(ORDER_LIFE),
 })
 export type StyleOrderLine = z.infer<typeof styleOrderLine>
+/**
+ * owr-s5-f5a (PRODUCTS row 7; prototype prod.js:34 `prodOrders`, :80, :85): one order the product is used in — every order but a
+ * cancelled or withdrawn one, a Draft or Sent order (REQUEST) too. `number` null: a draft has none yet. `pieces`: its pieces of this
+ * product. No money.
+ */
+export const styleUsedOrder = output({
+  kind: z.enum(['ORDER', 'REQUEST']),
+  id: id(),
+  number: z.string().nullable(),
+  /** The order's subject (S2's ONE rule, else the customer's reference); a Draft / Sent order's own; null: none. */
+  subject: z.string().nullable(),
+  customer: z.string().nullable(),
+  pieces: z.number().int(),
+  life: z.enum(ORDER_LIFE),
+})
+export const styleUsedView = output({
+  /** Every order the person reads with this product but a cancelled or withdrawn one. */
+  count: z.number().int(),
+  /** The newest six, by when they were made. */
+  orders: z.array(styleUsedOrder),
+})
+export type StyleUsedView = z.infer<typeof styleUsedView>
+export type StyleUsedOrder = z.infer<typeof styleUsedOrder>
+
 export const styleOrdersView = output({
   lines: z.array(styleOrderLine),
   /** Counts, no money ("total" is only the word). */
   totals: notMoney(output({ openOrders: z.number().int(), openPieces: z.number().int() })),
+  /** owr-s5-f5a (row 7): Where it is used — every order but a cancelled or withdrawn one (lines and totals stay the OPEN ones). */
+  used: styleUsedView,
 })
 export type StyleOrdersView = z.infer<typeof styleOrdersView>
 // ---- end owb-pd1 1.1

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { demoBom, demoCost, GRAINS, recordModel, StyleDesign } from '../demo/fixtures'
-import { renderView } from '../../../../lib/record-thread/parts/testing'
+import { DEMO_STYLE_ORDERS, demoBom, demoCost, GRAINS, recordModel, StyleDesign } from '../demo/fixtures'
+import { openOrderRowsOf } from '../record/product-model' // owr-s5-f5a (row 9)
+import { renderView, textOf } from '../../../../lib/record-thread/parts/testing'
 import type { BomLine } from '../api'
 import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
@@ -117,6 +118,32 @@ describe('owb-pd8b — the BOM\'s own refusals (pd3 as landed) in the Materials 
     expect(readFileSync(new URL('./depth/view/DepthDialogs.tsx', import.meta.url), 'utf8')).toContain('recordActions?.onEditLine?.(lineId, { isMain: true })')
     // owr-s4-17 (moved pin): since owr-s4-6 (#2337; prototype mat.js:49) a leather press plans `{ kind: 'bom', pick }` — the pick marks the line
     expect(tab).toContain('actions?.onEditLine?.(plan.pick.lineId, { isMain: true })')
+  })
+})
+
+// owr-s5-f5a (PRODUCTS row 9; prototype mat.js:59-60): under the material needs, up to four of the open orders the card counts, each Where
+// it is used's ONE row (picture, number · subject, life · pieces) with its door to the order's Lines.
+describe('owr-s5-f5a row 9 — Open orders need: up to four order rows', () => {
+  it('one row per open order (its lines summed), in the read\'s order, the first four; no door without the right to open orders', () => {
+    const rows = openOrderRowsOf(DEMO_STYLE_ORDERS.lines, '/w/DEMO', true)
+    expect(rows.map((row) => [row.number, row.pieces, row.life])).toEqual([
+      ['SO-2026-0141', 30, 'IN_PRODUCTION'],
+      ['SO-2026-0152', 1, 'CONFIRMED'],
+      ['SO-2026-0158', 1, 'SENT'],
+    ])
+    expect(rows[0]!.href).toBe(`/w/DEMO/sales/orders/${DEMO_STYLE_ORDERS.lines[0]!.orderId}?tab=lines`)
+    const many = Array.from({ length: 6 }, (_, index) => ({ ...DEMO_STYLE_ORDERS.lines[0]!, orderId: `00000000-0000-4000-8000-00000000000${index}`, orderNumber: `SO-T-${index}`, lineId: `00000000-0000-4000-8000-00000000010${index}` }))
+    expect(openOrderRowsOf(many, '/w/DEMO', true)).toHaveLength(4)
+    expect(openOrderRowsOf(many, '/w/DEMO', false).every((row) => row.href === null)).toBe(true)
+  })
+  it('the card draws them under the needs, as links to the order\'s Lines; the designer (no orders read) gets no card', () => {
+    const html = renderView(StyleDesign, recordModel('owner', { tab: 'bom' }), 'en')
+    const card = /<section id="pd-mat-open"[\s\S]*?<\/section>/.exec(html)?.[0] ?? ''
+    expect(textOf(card)).toContain('SO-2026-0141 · Brand Alpha')
+    expect(textOf(card)).toContain('30 pieces')
+    expect(card).toMatch(/href="\/w\/DEMO\/sales\/orders\/[^"?]+\?tab=lines"/)
+    expect(card.indexOf('fw-pd-kv')).toBeLessThan(card.indexOf('fw-pd-rows'))
+    expect(renderView(StyleDesign, recordModel('designer', { tab: 'bom' }), 'en')).not.toContain('pd-mat-open')
   })
 })
 

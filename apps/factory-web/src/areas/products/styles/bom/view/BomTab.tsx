@@ -21,6 +21,8 @@ import type { BomViewMode, StyleRecordActions, StyleRecordViewModel } from '../.
 import { NO_BOM_DEPTH, ready, type ShowMe } from '../depth/model'
 import { CheckCard } from '../depth/view/CheckCard'
 import { LockLine } from '../../record/view/LockLine'
+import { OrderLinkRows } from '../../record/view/OrderLinkRows' // owr-s5-f5a (row 9): the ONE order row of Where it is used
+import { bandPictureOf, openOrderRowsOf } from '../../record/product-model'
 import { DepthDialogs } from '../depth/view/DepthDialogs'
 import { LeatherGrades } from '../depth/view/LeatherGrades'
 import { MaterialTable } from './MaterialTable'
@@ -1060,7 +1062,16 @@ function OpenNeedSection({ bom, facts, model, actions }: { bom: BomView; facts: 
       ) : part.status === 'error' ? (
         <PartFailed part={td('mat.open.title')} problem={part.problem} onRetry={actions?.onRetryOrders} />
       ) : pieces > 0 ? (
-        <NeedTable rows={openOrdersNeedOf(bom, facts, pieces)} />
+        <>
+          <NeedTable rows={openOrdersNeedOf(bom, facts, pieces)} />
+          {/* owr-s5-f5a (PRODUCTS row 9; prototype mat.js:60 `open.orders.slice(0, 4)` → `office|order|<id>|lines`): under the needs, up
+              to four of the open orders the card counts — Where it is used's ONE row (picture, number · subject, life · pieces, → Lines). */}
+          <OrderLinkRows
+            rows={openOrderRowsOf(part.value.lines, model.prefix, model.ordersOpen === true)}
+            pictures={model.orderPictures}
+            productPicture={bandPictureOf(model.gallery?.part.status === 'ready' ? model.gallery.part.value : null)}
+          />
+        </>
       ) : null}
     </Section>
   )
