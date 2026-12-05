@@ -7,7 +7,8 @@
     "printStart": "Stampa e avvia il lavoro…",
     "ship": "Spedisci…",
     "arrived": "È arrivato in magazzino",
-    "sendOn": "Invia al cliente"
+    "sendOn": "Invia al cliente",
+    "deliver": "Il corriere dice: consegnato"
   },
   "tag": {
     "CUSTOMER_ON_HOLD": "Cliente in sospeso",
@@ -36,7 +37,6 @@
   },
   "next": {
     "title": "Prossimo passo",
-    "yours": "Il tuo passo: {act}",
     "DRAFT": "Il cliente lo sta ancora scrivendo.",
     "SENT": "Leggilo e conferma l’ordine.",
     "CONFIRMED": "Stampa e avvia il lavoro: le pagine e le schede dei cesti.",
@@ -45,7 +45,14 @@
     "SHIPPED": "Il corriere lo consegna.",
     "AT_OUR_WAREHOUSE": "Invialo al cliente.",
     "DELIVERED": "Niente altro: è consegnato.",
-    "WITHDRAWN": "Niente altro: è ritirato."
+    "WITHDRAWN": "Niente altro: è ritirato.",
+    "onHold": "L’ordine è in sospeso. Togli la sospensione nella scheda Produzione per andare avanti.",
+    "toWarehouse": "Viaggia verso il nostro magazzino.",
+    "waitsLabel": "Aspetta l’etichetta di spedizione del cliente."
+  },
+  "warehouse": {
+    "labelHere": "L’etichetta è qui. Inoltralo.",
+    "waitsAt": "Aspetta presso {place} l’etichetta del cliente."
   },
   "floor": {
     "label": "In reparto",
@@ -128,23 +135,17 @@
     "emptyChip": "Ancora nessuna modifica di questo tipo."
   },
   "notices": {
-    "title": "Il cliente dice di aver pagato",
-    "open_one": "{count} avviso ti aspetta",
-    "open_other": "{count} avvisi ti aspettano",
-    "none": "Ogni avviso ha una risposta.",
-    "info": "Il cliente dice alla fabbrica di aver pagato. Un avviso non cambia nulla del dovuto: registra il pagamento con Registra pagamento… quando è in banca.",
+    "customer": "Il cliente",
+    "says": "{customer} dice di aver pagato",
+    "ref": "rif. {ref}",
+    "check": "Controlla la banca, poi registralo. Prima non cambia nulla.",
+    "waits": "Da controllare",
+    "record": "Registralo…",
+    "notFound": "Non trovato",
+    "noRequest": "Questo passo non ha una richiesta di pagamento qui. Registra il pagamento in Finanza.",
+    "window": "{says}. Controlla prima la banca.",
     "failed": "Non è stato possibile rispondere all’avviso. Riprova.",
-    "row": "Pagato il {day} · {step}",
-    "noStep": "nessun passo indicato",
-    "state": {
-      "OPEN": "In attesa",
-      "RECORDED": "Registrato",
-      "DISMISSED": "Scartato"
-    },
-    "busy": "Salvataggio…",
-    "recorded": "Registrato",
-    "dismiss": "Scarta",
-    "thenRecord": "Registrato vuol dire che l’hai visto: registra il pagamento con Registra pagamento… (con il tuo codice)."
+    "busy": "Salvataggio…"
   },
   "money": {
     "paidTooMuch": "{amount} pagati in più: il totale dell’ordine è sceso sotto quanto pagato."
@@ -217,7 +218,9 @@
     "dates": {
       "late": "È in ritardo.",
       "promised": "Promesso per il",
-      "none": "Ancora nessuna data promessa."
+      "none": "Ancora nessuna data promessa.",
+      "left": "Uscito dalla fabbrica",
+      "lateFlag": "In ritardo"
     },
     "band": {
       "people_one": "{count} persona",
@@ -654,6 +657,8 @@
       "agreed": "Il cliente e voi siete d’accordo su questo ordine.",
       "designWaits": "Il design attende ancora l’approvazione del cliente.",
       "theirs": "Il loro ordine",
+      "design": "La loro approvazione della grafica",
+      "accepted": "Hanno accettato l’ordine modificato",
       "ours": "La nostra conferma",
       "sentBy": "Inviato da {name} · {date}",
       "sent": "{number} inviato · {date}",

@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Link2, Lock, Route, Shirt, SlidersHorizontal, Users } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Hourglass, Link2, Lock, Mail, Pause, Route, Shirt, SlidersHorizontal, Tag as PriceTag, Users, type LucideIcon } from 'lucide-react'
 import { materialWords } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s2-16b: the ONE sheet's material words (colour + picked choices)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
-import { useLocale } from '../../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { draftAsksCountOf, draftAsksYoursOf, type RequestWaitRow } from '../../record/overview/request-waits' // owr-s1-f4d: P's rows (ONE rule)
 import { Overview, OverviewCard, OverviewFlow } from '../../../../../lib/record-overview/Overview'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import type { SectionTone } from '../../../../../lib/record-sections/Kit'
@@ -81,6 +82,11 @@ export interface DraftOverviewProps {
    * order too (POST /sales/order-requests/:id/restrict; carried at Confirm). `now`: by whom and when; null: open. Absent: not read.
    */
   readonly restrict?: { readonly now: { readonly by: string; readonly at: string } | null; readonly may: boolean; readonly busy: boolean; readonly onRestrict: (restricted: boolean) => void } | null
+  /**
+   * owr-s1-f4d (F4 row 8; P rec.js:499-525): P's rows of Asks & changes (record/overview/request-waits) and the doors the page has; absent
+   * (an older caller): today's one row, "The order waits for your confirmation".
+   */
+  readonly waits?: { readonly rows: readonly RequestWaitRow[]; readonly hrefs: { readonly hold: string | null; readonly sheet: string | null; readonly files: string | null } }
 }
 
 /**
@@ -134,7 +140,7 @@ export function draftMaterialsOf(rows: readonly (Pick<ProductRow, 'colour' | 'ch
   return out
 }
 
-export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, waits, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null }: DraftOverviewProps): ReactNode {
   // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
   const frame = useRecordFrame()
   const panel = useChatPanel() // owr-s2-42 item 3
@@ -152,8 +158,12 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
   const locale = useLocale()
   const rows = productRowsOf(record.request)
   const open = stillOpenEntries(record.request.stillOpen, rows, t)
-  const waitsOnUs = confirm ? 1 : 0
-  const count = waitsOnUs + open.length
+  // owr-s1-f4d: P's rows (the page's, else today's one row) — ONE number: the card's count = Open points = the Changes tab's count.
+  const waitRows: readonly RequestWaitRow[] = waits?.rows ?? (confirm ? [{ p: 1, kind: 'CONFIRM', on: 'US', words: { ns: 'flow', key: 'lm.draft.waitsConfirm' }, door: 'confirm', mine: true }] : [])
+  const waitsOnUs = draftAsksYoursOf(waitRows)
+  const count = draftAsksCountOf(waitRows, open.length)
+  const onUs = waitRows.filter((row) => row.on === 'US')
+  const onCustomer = waitRows.filter((row) => row.on === 'BRAND')
   const day = (value: string | null) => (value ? formatDate(`${value.slice(0, 10)}T12:00:00Z`, { locale }) : null)
   const facts = [
     { label: f('lm.facts.pieces'), value: String(record.request.summary.pieces) },
@@ -213,17 +223,32 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             </>
           }
         >
-          {confirm ? (
+          {onUs.length > 0 ? (
             <div className="fw-dov-group">
               <span className="fw-dov-gh">{f('lm.draft.onUs')}</span>
-              <div className="fw-dov-row is-yours">
-                <Check size={14} aria-hidden />
-                <span className="fw-dov-grow">{f('lm.draft.waitsConfirm')}</span>
-                <Tag tone="info">{f('lm.draft.yourTurn')}</Tag>
-                <Button size="sm" variant="secondary" heldReason={confirm.held} onClick={confirm.onOpen}>
-                  {f('act.confirm')}
-                </Button>
-              </div>
+              {onUs.map((row) =>
+                row.kind === 'CONFIRM' && confirm ? (
+                  <div key={row.kind} className="fw-dov-row is-yours">
+                    <Check size={14} aria-hidden />
+                    <span className="fw-dov-grow">{f('lm.draft.waitsConfirm')}</span>
+                    <Tag tone="info">{f('lm.draft.yourTurn')}</Tag>
+                    <Button size="sm" variant="secondary" heldReason={confirm.held} onClick={confirm.onOpen}>
+                      {f('act.confirm')}
+                    </Button>
+                  </div>
+                ) : (
+                  <WaitLine key={row.kind} row={row} hrefs={{ ...(waits?.hrefs ?? { hold: null, sheet: null, files: null }), lines: linesHref }} />
+                ),
+              )}
+            </div>
+          ) : null}
+          {/* owr-s1-f4d (P rec.js:521): what waits on the customer — the lines that still wait for a mockup or the sizes · Open Files. */}
+          {onCustomer.length > 0 ? (
+            <div className="fw-dov-group">
+              <span className="fw-dov-gh">{f('owr.waiting.onCustomer', { customer: customer?.name ?? '' })}</span>
+              {onCustomer.map((row) => (
+                <WaitLine key={row.kind} row={row} hrefs={{ ...(waits?.hrefs ?? { hold: null, sheet: null, files: null }), lines: linesHref }} />
+              ))}
             </div>
           ) : null}
           {open.length > 0 ? (
@@ -369,5 +394,30 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
       </OverviewFlow>
       {written ? <OrderTextCard card={written} /> : null}
     </Overview>
+  )
+}
+
+/** owr-s1-f4d (P rec.js:499-525 waitingOf, its icons): the row's mark — on hold · the text order · the price · the lines that wait. */
+const WAIT_ICON: Readonly<Record<RequestWaitRow['kind'], LucideIcon>> = { CONFIRM: Check, CUSTOMER_HOLD: Pause, NO_PRODUCT: Mail, NO_PRICE: PriceTag, LINES_WAIT: Hourglass }
+
+/** One of P's rows: its mark, its words, "your turn" for this reader, its ONE door (only when the page has it). */
+function WaitLine({ row, hrefs }: { row: RequestWaitRow; hrefs: { readonly hold: string | null; readonly sheet: string | null; readonly files: string | null; readonly lines: string } }) {
+  const f = useFlowWords()
+  const o = useT('orders')
+  const Icon = WAIT_ICON[row.kind]
+  const said = row.words.ns === 'flow' ? f(row.words.key, row.words.params) : o(row.words.key, row.words.params)
+  const door = row.door === 'hold' ? { href: hrefs.hold, words: o('waits.door.hold') } : row.door === 'sheet' ? { href: hrefs.sheet, words: f('owr.sentLines.openSheet') } : row.door === 'lines' ? { href: hrefs.lines, words: f('lm.draft.openLines') } : row.door === 'files' ? { href: hrefs.files, words: o('waits.door.files') } : null
+  const yours = row.mine && door?.href
+  return (
+    <div className={`fw-dov-row${yours ? ' is-yours' : ''}`}>
+      <Icon size={14} aria-hidden />
+      <span className="fw-dov-grow">{said}</span>
+      {yours ? <Tag tone="info">{f('lm.draft.yourTurn')}</Tag> : null}
+      {door?.href ? (
+        <Button size="sm" variant="secondary" asChild>
+          <Link href={door.href}>{door.words}</Link>
+        </Button>
+      ) : null}
+    </div>
   )
 }

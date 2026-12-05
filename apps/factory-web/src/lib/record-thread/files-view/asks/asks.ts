@@ -38,7 +38,7 @@ export type AskRow = { readonly kind: 'ask'; readonly ask: FileAsk } | { readonl
 
 /**
  * owr-s2-f3 (row 34; P files.js:25-31 `waits`): a line of the order that still waits for a file — its picture, its name and why: the
- * sizes come later (F3a); F3b adds "no mockup yet" (the order read's `lines[].hasMockup`) and its "Attach a mockup". Drawn after the
+ * sizes come later (F3a); owr-s2-f3c (F3b) "no mockup yet" (the order read's `lines[].hasMockup`) and its "Attach a mockup". Drawn after the
  * asks, counted in the section and in the tab's answer line; the order page gives them (the order's thread window has none).
  */
 export interface AskWaitLine {
@@ -47,6 +47,8 @@ export interface AskWaitLine {
   /** The line's small picture's address; null: none. */
   readonly picture: string | null
   readonly sizesLater: boolean
+  /** owr-s2-f3c (F3b): no mockup yet (the order read's `lines[].hasMockup` false). */
+  readonly noMockup: boolean
 }
 
 export interface AsksBand {
@@ -272,7 +274,9 @@ export const reasonHeld = (reason: string, required: boolean): string | null => 
 }
 
 /** owb-of-f1c (design "one line, optional"; owb-of-f1a's server): Ask again's why is empty, or 3-500 once typed. */
-export const againWhyHeld = (reason: string): string | null => (reason.trim().length === 0 ? null : reasonHeld(reason, true))
+// owr-s4-f9 (OFFICE-ORDERS row 35; design files.js:46-49, :88 `if (!why) return false`): the why is required, 3–500 letters (the portal's own
+// Ask again asks it too). The server still takes an empty reason ("Asked again."): named, the lead's word.
+export const againWhyHeld = (reason: string): string | null => reasonHeld(reason, true)
 
 /** Why a window's send is held (a key of `file-asks`), or null. */
 export function windowHeld(window: AskWindow, ask: Pick<FileAsk, 'answered'> | null): string | null {

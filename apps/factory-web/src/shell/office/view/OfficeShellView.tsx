@@ -14,6 +14,7 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useTheme } from '../../../lib/theme/use-theme'
 import { bellWords, type BellState } from '../../../areas/home/notifications/model'
 import type { LiveState } from '../../live/bus'
+import { liveNoticeOf, type BrowserNetwork } from '../network'
 import { isWindowPage, officeCrumbs, palettePages, translateNav } from '../../nav/office-nav'
 import type { PaletteRecords } from '../../palette/palette-model'
 import { CommandPaletteView } from '../../palette/view/CommandPaletteView'
@@ -90,6 +91,8 @@ export interface OfficeShellViewModel {
   frame?: OfficeFrame
   /** B-W2b-05 (COL-077): the tab's live connection, said in the band (absent: not said, as in most design cases). */
   live?: LiveState
+  /** owr-b-86 (G528): the browser's network; offline → the live notice says "No network". Absent: online. */
+  network?: BrowserNetwork
   /** owr-b-40: a page's background read failed and the page kept what it showed: the quiet "Couldn't refresh — Retry". */
   stale?: boolean
   /** B-W2b-05 (PLT-162): the page of each area the person used last (owr-b-3: the phone person menu's area rows open there). */
@@ -247,11 +250,14 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   // B-W2b-05 (COL-077) → owr-b-3 W12 (the Owner's walk: the design's heads say nothing of the live connection): NOTHING while live updates
   // work (or connect); only when they are lost, ONE short honest notice — "Updates paused — reconnecting…" (its tip: the 30 s fallback
   // read). The same element in a list head, a record band (the slot's `status`) and a window's bar.
+  // owr-b-86 (G528): the same notice when the BROWSER has no network, in true words — nothing can be saved until it is back (every request
+  // fails at once; nothing is kept to send later).
+  const notice = liveNoticeOf(model.live, model.network)
   const paused =
-    model.live === 'offline' ? (
-      <span className="fw-live fw-live-offline" role="status" title={t('live.offline')}>
+    notice !== null ? (
+      <span className="fw-live fw-live-offline" role="status" title={t(notice === 'noNetwork' ? 'live.noNetworkTip' : 'live.offline')}>
         <span className="fw-live-dot" aria-hidden="true" />
-        <span className="fw-live-word">{t('live.paused')}</span>
+        <span className="fw-live-word">{t(notice === 'noNetwork' ? 'live.noNetwork' : 'live.paused')}</span>
       </span>
     ) : null
   // owr-b-40 (the lead's line from S4's sweep; no own design — the design's pattern, 00 §3.3 "1 change not saved — Retry"): a page's

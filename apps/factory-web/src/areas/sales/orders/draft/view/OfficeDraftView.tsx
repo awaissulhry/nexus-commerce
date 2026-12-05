@@ -11,7 +11,9 @@ import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { Combobox, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
-import { draftTitleOf, draftViewOf, productRowsOf, rowProductOf, type HeaderDraft, type HeaderField, type ProductRow } from '../../../../../lib/order-draft/model'
+import { draftTitleOf, draftViewOf, productRowsOf, rowProductOf, stillOpenEntries, type HeaderDraft, type HeaderField, type ProductRow } from '../../../../../lib/order-draft/model'
+import { draftLineWaitsOf, draftPriceToSetOf } from '../../../../../lib/order-draft/waits' // owr-s1-f4d: the request's waits (both doors)
+import { draftAsksCountOf, requestWaitsOf } from '../../record/overview/request-waits' // owr-s1-f4d: P's rows of a Draft / Sent order
 import { requestHeadOf, requestTitleOf } from '../request-title' // owr-s2-39a step 1: the band's ONE title · owr-s2-42 item 3: its number + subject
 import { sheetLineHref } from '../../list/office-sheet/sheet-link' // owr-s1-f4b (F4): "Open the sheet" names the line
 import type { DraftRecord, SavedBy } from '../../../../../lib/order-draft/schema'
@@ -344,6 +346,16 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const shownTabs: readonly RecordTab[] = model.tabs ?? ['overview', 'lines']
   const asked = params?.get('tab') ?? 'overview'
   const tab: RecordTab = (shownTabs as readonly string[]).includes(asked) ? (asked as RecordTab) : 'overview'
+  // ---- owr-s1-f4d (F4 row 8; P rec.js:499-525): P's rows of Asks & changes — ONE rule (record/overview/request-waits), ONE number: the
+  // card's count = the hero's Open points = the Changes tab's count. Each door only where the page has it.
+  const holdHref = model.customer ? `${model.prefix}/sales/customers/${encodeURIComponent(model.customer.id)}?tab=terms` : null
+  const filesHref = (shownTabs as readonly string[]).includes('files') ? `${pageHref}&tab=files` : null
+  const waitRows = requestWaitsOf(
+    { status: record.request.status, confirm: confirmable, customerOnHold: model.band?.customerOnHold === true, textOrder, priceToSet: draftPriceToSetOf(record.request), waitingLines: draftLineWaitsOf(record.request).size },
+    { write: model.writeHeld === null, doors: { hold: holdHref !== null, sheet: sheetHref !== null, files: filesHref !== null } },
+  )
+  const asksCount = draftAsksCountOf(waitRows, stillOpenEntries(record.request.stillOpen, productRowsOf(record.request), t).length)
+  // ---- end owr-s1-f4d
   const tabHrefOf = (id: RecordTab) => (id === 'overview' ? pageHref : `${pageHref}&tab=${id}`)
   const tabLabel = (id: RecordTab) => (id === 'overview' ? f('lm.draft.overview') : id === 'lines' ? f('lm.draft.lines') : f(`owr.draftTabs.${id}`))
   // owr-s2-27b (the Owner's D12 rule: ONE main button in the band, the extra acts in its More actions — on the order pages placed in Order
@@ -355,7 +367,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       <div className="fw-dov-tabs">
         <Tabs
           ariaLabel={f('lm.draft.tabs')}
-          tabs={shownTabs.map((id) => ({ id, href: id === 'lines' ? linesHref : tabHrefOf(id), label: tabLabel(id), ...(id === 'lines' ? { count: rowCount > 0 ? rowCount : null } : {}) }))}
+          tabs={shownTabs.map((id) => ({ id, href: id === 'lines' ? linesHref : tabHrefOf(id), label: tabLabel(id), ...(id === 'lines' ? { count: rowCount > 0 ? rowCount : null } : {}), ...(id === 'changes' ? { count: asksCount > 0 ? asksCount : null } : {}) /* owr-s1-f4d */ }))}
           active={tab}
           size="sm"
           overflow="scroll"
@@ -379,6 +391,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             confirm={confirmable ? { held: confirmHeld, onOpen: () => actions?.confirm?.onOpen?.() } : null}
             linesHref={linesHref}
             changesHref={(shownTabs as readonly string[]).includes('changes') ? `${pageHref}&tab=changes` : undefined /* owr-s2-16b: Asks & changes › All changes (the reader's own tab) */}
+            waits={{ rows: waitRows, hrefs: { hold: holdHref, sheet: sheetHref, files: filesHref } } /* owr-s1-f4d: P's rows */}
             people={model.band?.people ?? null /* owr-s2-16b (O14): the People card */}
             mayAddPeople={model.mayPeople === true /* owr-s2-38 step 1 (S2-17): "+ Add people" */}
             onPeopleChanged={actions?.onPeopleChanged}

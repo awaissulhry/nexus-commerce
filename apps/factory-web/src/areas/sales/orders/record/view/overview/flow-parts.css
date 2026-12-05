@@ -49,9 +49,6 @@
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
 }
-.fw-flow-next-act {
-  color: var(--nds-text-strong);
-}
 
 /* People's doors (Add people · Give the graphics to the designer): they wrap at 375 px. */
 /* owr-s2-4 step 2 (O8; prototype rec.js peopleRow .ppl): the name, and its role under it (Supervisor · Backup · Answers the customer). */

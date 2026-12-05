@@ -220,6 +220,9 @@
     "credit": "Aspetta il fido",
     "review": "Aspetta il controllo della fabbrica",
     "row": {
+      "customerHold": "Il cliente è in sospeso: guarda il blocco prima di confermare",
+      "noProduct": "Una riga non ha ancora un prodotto: leggi il testo e sceglilo",
+      "noPrice": "Una riga non ha ancora un prezzo di fabbrica",
       "ask": "Il cliente chiede: {what}",
       "cancel": "Il cliente chiede di annullare l’ordine",
       "held": "L’ordine è in pausa: {why}",
@@ -250,6 +253,7 @@
       "shipHeldBare": "La spedizione {number} è in pausa"
     },
     "door": {
+      "hold": "Apri il blocco",
       "production": "Apri Produzione",
       "money": "Apri Importi",
       "files": "Apri File",
@@ -1985,7 +1989,8 @@
   },
   "files": {
     "title": "File",
-    "openFailed": "Impossibile aprire il file: riprova."
+    "openFailed": "Impossibile aprire il file: riprova.",
+    "mockupFailed": "Il mockup non è stato aggiunto: riprova."
   },
   "band": {
     "answer": "Rispondi…",
