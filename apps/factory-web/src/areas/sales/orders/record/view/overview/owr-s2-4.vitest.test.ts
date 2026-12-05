@@ -197,7 +197,8 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
     // owr-a-f8a (pin moved; row 27, prototype rec.js:423 prodAsk): the head's Ask asks in ONE press; an open ask is its flag instead.
     expect(now).toContain("const askButton = model.flow && mayAsk && !openAsk && !asksReading ? (\n    <Button key=\"ask\" size=\"sm\" variant=\"secondary\" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.people?.onAskNow?.(f('owr.now.askText'))}>")
     const flowNow = read('../production/FlowNow.tsx')
-    expect(flowNow).toContain('<DeptStrip tiles={model.flow.departments} kind="baskets" />')
+    // owr-s2-tiles (pin moved; P rec.js:438 deptStrip `basketPic(b, 30)`): each tile with its baskets' pictures, as Overview's
+    expect(flowNow).toContain('<DeptStrip tiles={model.flow.departments.map((tile) => ({ ...tile, pictures: basketPicturesOf(baskets, tile.dept.no) }))} kind="baskets" />')
     expect(flowNow).toContain("<b>{f('owr.now.passed')}</b>")
     expect(flowNow).toContain("{f('owr.now.onIt')}")
     expect(read('../production/WorkOrdersSection.tsx')).toContain("title={flowBaskets ? f('owr.baskets.title') : t('productionTab.wo.title')}")
