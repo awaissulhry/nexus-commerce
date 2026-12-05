@@ -880,10 +880,11 @@ export const linePromisesAllowed = (order: Pick<Order, 'status'>): boolean => ['
 /** Problems of a typed promise change, as message keys (the API holds the same rules). */
 // F-OO-142 (order overview §4.3; B-OO-009): why is one of the curated reasons the customer reads — picked, never typed ("Pick why"); the
 // office's own note is optional (it never reaches the customer).
-export function promiseProblems(input: { date: string; reasonCode: string | null; today: string; current: string | null; lineIds: readonly string[]; allLines: boolean }): { date?: string; reasonCode?: string; lines?: string } {
+// owr-s4-f7 (OFFICE-ORDERS row 33): `pastWarns` — the design's window warns about a past day (promiseOddOf) instead of stopping it.
+export function promiseProblems(input: { date: string; reasonCode: string | null; today: string; current: string | null; lineIds: readonly string[]; allLines: boolean; pastWarns?: boolean }): { date?: string; reasonCode?: string; lines?: string } {
   const problems: { date?: string; reasonCode?: string; lines?: string } = {}
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) problems.date = 'promise.problem.date'
-  else if (input.date < input.today) problems.date = 'promise.problem.past'
+  else if (input.date < input.today && !input.pastWarns) problems.date = 'promise.problem.past'
   else if (input.allLines && input.date === input.current) problems.date = 'promise.problem.same'
   // F-OL-04 (ol-s1, B-OL-004): the reason is optional — none picked: the server writes its automatic words (a code typed wrong still says so).
   if (input.reasonCode !== null && input.reasonCode !== '' && !isPromiseReasonCode(input.reasonCode)) problems.reasonCode = 'promise.problem.code'
@@ -924,14 +925,29 @@ export interface PromiseInput {
   readonly reasonCode: PromiseReasonCode | null
   readonly note: string
   readonly lineIds: readonly string[] | null
+  /** owr-s4-f7 (row 33): "Save it anyway" on a past day — the kit's override (PROMISE_DAY_PAST) with the window's Why. */
+  readonly override?: { readonly reason: string; readonly codes: readonly string[] } | null
+}
+
+/** owr-s4-f7 (OFFICE-ORDERS row 33): the server's code for a promise day in the past (the override kit). */
+export const PROMISE_DAY_PAST = 'PROMISE_DAY_PAST'
+
+/**
+ * owr-s4-f7 (OFFICE-ORDERS row 33; P rec.js:478 promOdd) — a promise day the window warns about before it saves ("WARN, DON'T STOP"):
+ * 'past' before today, 'far' more than two years after today (the same day two years on is not far); null otherwise.
+ */
+export function promiseOddOf(date: string, today: string): 'past' | 'far' | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
+  if (date < today) return 'past'
+  return date > `${Number(today.slice(0, 4)) + 2}${today.slice(4)}` ? 'far' : null
 }
 
 /** The promise write's body (PUT …/promise, B-OO-009): the order's version, the day, `reasonCode` (what the customer reads) and `reason`
  * (the office's note, trimmed; empty is allowed with a code); `lineIds` only for chosen lines. */
 // F-OL-04: the code and the note go only when given (both optional since ol-s1, B-OL-004).
-export function promiseBodyOf(input: PromiseInput, version: number): { version: number; promiseDate: string; reasonCode?: PromiseReasonCode; reason?: string; lineIds?: string[] } {
+export function promiseBodyOf(input: PromiseInput, version: number): { version: number; promiseDate: string; reasonCode?: PromiseReasonCode; reason?: string; lineIds?: string[]; override?: { reason: string; codes: string[] } } {
   const note = input.note.trim()
-  return { version, promiseDate: input.date, ...(input.reasonCode ? { reasonCode: input.reasonCode } : {}), ...(note ? { reason: note } : {}), ...(input.lineIds ? { lineIds: [...input.lineIds] } : {}) }
+  return { version, promiseDate: input.date, ...(input.reasonCode ? { reasonCode: input.reasonCode } : {}), ...(note ? { reason: note } : {}), ...(input.lineIds ? { lineIds: [...input.lineIds] } : {}), ...(input.override ? { override: { reason: input.override.reason.trim(), codes: [...input.override.codes] } } : {}) /* owr-s4-f7 */ }
 }
 // ---- end F-OO-142
 

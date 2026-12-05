@@ -3,7 +3,7 @@ import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/over
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cancelBlocksOf, cancelImpact } from '@nexus/factory-domain/sales/orders/daily'
-import { followMoves, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { followMoves, promiseDayChecks, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_CLOSE, ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -117,6 +117,8 @@ export interface PromiseInput {
   readonly reason: string
   /** Only these lines get the new promise (their own date); none: the whole order. */
   readonly lineIds?: readonly string[] | undefined
+  /** owr-s4-f7 (row 33): a day in the past passes with a reason (the kit's PROMISE_DAY_PAST); absent: it is refused (409). */
+  readonly override?: OverrideInput | null | undefined
 }
 
 /** B-OO-009 (order overview N10): the promise route's body — the curated reason code and/or the office's own note. */
@@ -140,7 +142,7 @@ export async function changePromise(caller: CommandCaller, orderId: string, body
   // B-OO-009: one stored reason for the audit row, the lines' promise rows and the closed follow-ups.
   // B-OL-004 (order lines plan D2; 18 F23): neither a code nor words — the automatic words (the customer then reads no reason).
   const reason = reasonOr('promise', promiseReasonText(body.reasonCode, body.reason))
-  const change: PromiseInput = { version: body.version, promiseDate: body.promiseDate, reason, lineIds: body.lineIds }
+  const change: PromiseInput = { version: body.version, promiseDate: body.promiseDate, reason, lineIds: body.lineIds, override: body.override /* owr-s4-f7 (row 33) */ }
   await command(caller, { name: 'orders.changePromise', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const done = await changePromiseInCommand(tools, order, change)
     const followUpsClosed = await closeRefusedFollowUpsInCommand(tools, context, order, done.lineIds, reason)
@@ -171,6 +173,9 @@ export async function changePromiseInCommand(tools: CommandTools, order: Pick<Or
     const lines = await readLines(tx, order.id)
     const problems = promiseProblems({ status: locked.status, current: dayOrNull(current.promiseDate), promiseDate: body.promiseDate, reason: body.reason, lineIds, knownLineIds: lines.map((line) => line.id), today: today(tools) })
     if (problems.length > 0) throw new ValidationError('The promise date cannot change like this.', problems)
+    // owr-s4-f7 (OFFICE-ORDERS row 33): a day in the past is the kit's warning — refused (409 override/PROMISE_DAY_PAST) unless the
+    // office passes it with a reason (its audit row carries `overridden`). Every caller without an override is refused, as before.
+    await passChecks(tools, promiseDayChecks({ promiseDate: body.promiseDate, today: today(tools) }), body.override)
     const reason = body.reason.trim()
     const original = dayOrNull(current.originalPromiseDate)
     if (lineIds.length === 0) {

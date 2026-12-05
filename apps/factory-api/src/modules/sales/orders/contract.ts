@@ -797,6 +797,8 @@ export const promiseContract = defineContract({
     // ── end B-OO-009 ──
     /** Only these lines get the new promise; none: the whole order. */
     lineIds: z.array(id()).max(200).optional(),
+    /** owr-s4-f7 (OFFICE-ORDERS row 33): a day in the past passes with a reason (the kit's PROMISE_DAY_PAST); absent: a 409. */
+    override: overrideField().optional(),
   }),
   response: { 200: one },
 })

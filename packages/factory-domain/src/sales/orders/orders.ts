@@ -1,4 +1,5 @@
 import type { Issue } from '../../core/errors'
+import type { CheckResult } from '../../core/overrides' // owr-s4-f7
 import type { BusinessDate } from '../../core/time'
 import type { PartyTaxMode } from '../../parties/tax'
 import { canTransition, defineMachine, isState } from '../../state/machine'
@@ -443,8 +444,9 @@ export interface PromiseChange {
 }
 
 /**
- * What stops a promise change (SAL-206; the design's "Change promise date" dialog): a reason too long (B-OL-004: none is fine), a day from today on, a
- * different day for the whole order, lines of this order (each once). The first promise is never overwritten (the
+ * What stops a promise change (SAL-206; the design's "Change promise date" dialog): a reason too long (B-OL-004: none is fine), a
+ * different day for the whole order, lines of this order (each once). owr-s4-f7 (OFFICE-ORDERS row 33): a day in the past is no longer a
+ * stop here — it is the override kit's warning PROMISE_DAY_PAST (promiseDayChecks). The first promise is never overwritten (the
  * caller keeps originalPromiseDate; a first promise sets it). A final order and a line change after shipping started are
  * state refusals the caller makes (`promiseStateProblem`).
  */
@@ -453,7 +455,6 @@ export function promiseProblems(change: PromiseChange): Issue[] {
   // B-OO-009: the reason is the picked code and/or the office's note (portal-orders/promise `promiseReasonText`).
   // B-OL-004 (order lines plan D2): neither is fine — the API then stores amendments/reasons AUTOMATIC_REASONS.promise; typed, it fits.
   if (typeof change.reason === 'string' && change.reason.trim().length > MAX_REASON) issues.push({ path: 'body/reason', message: `At most ${MAX_REASON} characters.` })
-  if (change.promiseDate < change.today) issues.push({ path: 'body/promiseDate', message: `A new promise is a day from today (${change.today}) on.` })
   if (change.lineIds.length === 0 && change.current === change.promiseDate) issues.push({ path: 'body/promiseDate', message: `The order is already promised for ${change.promiseDate}.` })
   const seen = new Set<string>()
   change.lineIds.forEach((lineId, index) => {
@@ -462,6 +463,18 @@ export function promiseProblems(change: PromiseChange): Issue[] {
     seen.add(lineId)
   })
   return issues
+}
+
+/** owr-s4-f7 (OFFICE-ORDERS row 33): the override kit's code for a promise day in the past. */
+export const PROMISE_DAY_PAST = 'PROMISE_DAY_PAST'
+
+/**
+ * owr-s4-f7 (OFFICE-ORDERS row 33; P rec.js:425 "WARN, DON'T STOP", :484 the words; the Owner 2026-12-04: everything overridable) — a
+ * promise day before today is a WARNING the office may pass with a reason (the kit's 409 `override/PROMISE_DAY_PAST`, then the
+ * window's "Save it anyway" with its Why): the order says "Late" at once, and the customer sees the day. None from today on.
+ */
+export function promiseDayChecks(change: { readonly promiseDate: BusinessDate; readonly today: BusinessDate }): CheckResult[] {
+  return change.promiseDate < change.today ? [{ code: PROMISE_DAY_PAST, words: `${change.promiseDate} is in the past: the order says "Late" at once, and the customer sees this date.`, overridable: true }] : []
 }
 
 /** Why the order's promise (or its lines' promises) cannot change in this state; null when it can. */

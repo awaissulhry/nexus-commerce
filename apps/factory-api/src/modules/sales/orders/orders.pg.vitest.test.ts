@@ -397,8 +397,10 @@ describe('dates (SAL-206): a new promise keeps its reason (B-OL-004: none needed
     // B-OL-004 (order lines plan D2): a reason is optional now; one too long is still a 400 (nothing written).
     const tooLong = await refused('a.sales', 'PUT', `${orderUrl(order.id)}/promise`, { version: order.version, promiseDate: later, reason: 'x'.repeat(1001) }, 400)
     expect(tooLong.issues.map((issue: Json) => issue.path)).toContain('body/reason')
-    const past = await refused('a.sales', 'PUT', `${orderUrl(order.id)}/promise`, { version: order.version, promiseDate: addDays(TODAY, -1), reason: 'Leather late.' }, 400)
-    expect(past.issues).toEqual([{ path: 'body/promiseDate', message: `A new promise is a day from today (${TODAY}) on.` }])
+    // owr-s4-f7 (pin moved; OFFICE-ORDERS row 33): a day in the past is the override kit's warning — without a reason, a 409 that may
+    // be passed (`override/PROMISE_DAY_PAST`); nothing is written (the version below is still the order's).
+    const past = await refused('a.sales', 'PUT', `${orderUrl(order.id)}/promise`, { version: order.version, promiseDate: addDays(TODAY, -1), reason: 'Leather late.' }, 409)
+    expect(past.issues).toEqual([{ path: 'override/PROMISE_DAY_PAST', message: `${addDays(TODAY, -1)} is in the past: the order says "Late" at once, and the customer sees this date.` }])
     const stale = await refused('a.sales', 'PUT', `${orderUrl(order.id)}/promise`, { version: order.version + 5, promiseDate: later, reason: 'Leather late.' }, 409)
     expect(stale.issues).toEqual([{ path: 'version', message: `The current version is ${order.version}.` }])
 
@@ -442,6 +444,23 @@ describe('dates (SAL-206): a new promise keeps its reason (B-OL-004: none needed
     order = { ...order, version: blank.version }
   })
   // ── end B-OO-009 ──
+
+  // owr-s4-f7 (OFFICE-ORDERS row 33; P rec.js:425 "WARN, DON'T STOP"): "Save it anyway" — a past day passes with the window's Why as the
+  // kit's reason; its audit row carries `overridden`. A reason under 3 letters is a 400 (the kit's own field); a hard stop stays one.
+  it('owr-s4-f7: a promise day in the past is saved with a reason (the kit), its audit row says so', async () => {
+    const url = `${orderUrl(order.id)}/promise`
+    const yesterday = addDays(TODAY, -1)
+    const short = await refused('a.sales', 'PUT', url, { version: order.version, promiseDate: yesterday, override: { reason: 'no', codes: ['PROMISE_DAY_PAST'] } }, 400)
+    expect(short.issues.map((issue: Json) => issue.path).join(' ')).toContain('override')
+    const reason = 'The customer agreed this day on the phone.'
+    const saved = (await ok('a.sales', 'PUT', url, { version: order.version, promiseDate: yesterday, reason, override: { reason, codes: ['PROMISE_DAY_PAST'] } })).order
+    expect(saved).toMatchObject({ promiseDate: yesterday, version: order.version + 1 })
+    const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.changePromise' AND "recordId" = $1 ORDER BY at DESC, id DESC LIMIT 1`, [order.id])
+    expect(audit!.after).toMatchObject({ promiseDate: yesterday, overridden: { codes: ['PROMISE_DAY_PAST'], reason } })
+    // Back to a day ahead (no override needed), so the tests below meet the order as before.
+    const back = (await ok('a.sales', 'PUT', url, { version: saved.version, promiseDate: addDays(TODAY, 104) })).order
+    order = { ...order, version: back.version }
+  })
 })
 
 describe('production and shipping move the order (SAL-204: the system is their one writer)', () => {

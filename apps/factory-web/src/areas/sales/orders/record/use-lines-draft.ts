@@ -390,7 +390,8 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
     },
     // ---- Review and save ----
     onReview: () => {
-      if (!order) return
+      // owr-s4-f7 (OFFICE-ORDERS row 23): ⌘S / Ctrl+S again while Review and save is open keeps the window as it is (the words typed in it).
+      if (!order || reviewRef.current) return
       setReview({ ...REVIEW_EMPTY, key: '' })
     },
     onReviewClose: () => setReview(null),
