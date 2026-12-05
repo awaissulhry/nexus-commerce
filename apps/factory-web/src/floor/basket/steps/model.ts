@@ -47,6 +47,16 @@ export function hereIndexOf(steps: readonly BasketStep[]): number {
   return first >= 0 ? first : list.length
 }
 
+/**
+ * owr-s5-n1 (look17b L17b-N1; P/fsteps.js:63 `on`, P/core.js:39 onRoute(b): the basket's stage is its route step's department) — the
+ * basket ITSELF stands off its route: its place step (the read's `place.operationId`) is not one of its route's live (not skipped) steps.
+ * Ready to ship (no place step) is on it. Never the reader's department: the read's `here` is the phone's pick against the route (Take it
+ * here, settle 8), not where the basket stands.
+ */
+export function offRouteOf(steps: readonly BasketStep[], placeOperationId: string | null): boolean {
+  return placeOperationId !== null && !counted(steps).some((step) => step.operationId === placeOperationId)
+}
+
 /** The window's rows: every counted step and "Ready to ship". Done = ticked, "It is here", "Next". */
 export function stepRowsOf(steps: readonly BasketStep[], locale: string): StepRow[] {
   const list = counted(steps)

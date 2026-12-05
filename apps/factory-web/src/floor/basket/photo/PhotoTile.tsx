@@ -22,7 +22,7 @@ import { FloatLine, useFloatShown } from '../../frame/view/FloatLine'
 import { PHOTO_NOTE_KIND, photoHeld, photoNotePayload, photoWarningsOf, type PhotoRead } from './model'
 // owr-s5-19 step 2 (look rows W-14 (t), W-6, W-97 (1)): a floor window names the basket by its NAME ("B-0001J2"), never its card code.
 import { basketNameOf } from '../model'
-import { BASKET_NS } from '../parts'
+import { BASKET_NS, useFloorWindowLabels } from '../parts'
 import '../help/help2.css'
 
 /**
@@ -72,6 +72,8 @@ export interface PhotoWindowProps extends PhotoProps {
 export function PhotoWindow({ open, onClose, read, onChanged }: PhotoWindowProps) {
   const t = useT('floor-help2')
   const tb = useT(BASKET_NS)
+  // owr-s5-n1 (look17b L17b-2 (2)): the window's x says the floor's Close in Urdu
+  const labels = useFloorWindowLabels()
   const { api, queue, online, sessionEnded } = useFloor()
   const feedback = useConfirmFeedback()
   const [busy, setBusy] = useState(false)
@@ -169,6 +171,7 @@ export function PhotoWindow({ open, onClose, read, onChanged }: PhotoWindowProps
           size="md"
           sheet
           className="fw-floor-dialog"
+          labels={labels}
           footer={
             <FloorButton size="lg" variant="quiet" icon={<X />} onClick={close}>
               {t('window.close')}

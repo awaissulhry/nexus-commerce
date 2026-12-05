@@ -52,7 +52,8 @@
     "chooseStation": "Questo reparto ha più postazioni. Quale?",
     "noStation": "Questo reparto non ha una postazione in questo sito. Chiedi all'ufficio di aggiungerne una.",
     "offline": "Niente rete: il reparto cambia quando torna.",
-    "failed": "Il reparto non è cambiato. Riprova."
+    "failed": "Il reparto non è cambiato. Riprova.",
+    "number": "Reparto {no}:"
   },
   "page": {
     "title": "Cesto {code}",
