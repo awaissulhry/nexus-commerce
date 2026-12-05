@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useOfficeApi, useOfficeSession } from '../../lib/session/context'
 import { listFiles, listPeople } from '../api'
 import { useCustomFields } from './use-custom-fields'
@@ -20,8 +20,10 @@ type Choice = { readonly id: string; readonly name: string }
  * gives the version it read (sent with each save) and hears the version a save moved it to (it reads the record again, quietly).
  * Every other record page gives neither and behaves as before.
  * F-OO-211: `readOnly` — a reader who can change nothing on the page (the order page's read-only reader) sees the values and no Edit.
+ * owr-buildc-f6 (row 18; P rec.js:119): `empty` — what a page draws when no field applies (the order page: the design's "No custom field
+ * yet." card, always drawn); left out: nothing, as every other record page.
  */
-export function RecordCustomFields({ record, title, version, onSaved, readOnly = false }: { record: { type: string; id: string }; title: string; /* F-OO-213 */ version?: number; onSaved?: (version: number) => void; /* F-OO-211 */ readOnly?: boolean }) {
+export function RecordCustomFields({ record, title, version, onSaved, readOnly = false, empty }: { record: { type: string; id: string }; title: string; /* F-OO-213 */ version?: number; onSaved?: (version: number) => void; /* F-OO-211 */ readOnly?: boolean; /* owr-buildc-f6 (row 18) */ empty?: ReactNode }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const key = useMemo(() => ({ type: record.type, id: record.id }), [record.type, record.id])
@@ -62,7 +64,7 @@ export function RecordCustomFields({ record, title, version, onSaved, readOnly =
       section.actions.onEdit?.()
     },
   }
-  if (!section.model) return null
+  if (!section.model) return empty ?? null // owr-buildc-f6 (row 18): the page's empty card, else nothing
   // F-OO-211: read-only on this page — the values, no Edit at all (lane rule: read-only sees no moves).
   const model = readOnly ? { ...section.model, readOnly: true } : section.model
   return <CustomFieldsPanel model={model} actions={actions} />

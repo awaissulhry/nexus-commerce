@@ -52,14 +52,15 @@ describe('owb-of6 step 1: the Baskets rows (S5\'s board read, L8)', () => {
   const dept = { no: 3, tone: 'pink' as const, icon: 'shirt', name: 'Stitching', shortName: 'Stitching', id: 'dept-3' }
   // owr-s2-4 step 4 (O11, M-3; pins moved): the rows are the design's TABLE — Basket · Piece · Where it is · How far · Worker · Open — and
   // "Step k of n" names the step the basket is AT (S5's `done` counts the steps done: 2 done → Step 3 of 6), as the prototype's progB.
-  it('one row per basket: its code, where, its state, "Step k of n", late; the ready ones say Ready to ship', () => {
+  it('one row per basket: its code, where, its state, "Step k of n"; the ready ones say Ready to ship', () => {
     // owr-ord-fin1 (pin moved): + who may move ("Move or give…") and the window's opener.
     const drawn = html(createElement(BasketRows, { baskets: [{ card: { bundleId: 'b-1', code: 'BN-0001', state: 'WORKING', progress: { done: 2, total: 6 }, late: { days: 2 }, worker: null }, dept }, { card: { bundleId: 'b-2', code: 'BN-0002', state: 'READY', progress: null, late: null }, dept: null }], mayMove: false, onOpen: () => undefined }))
     expect(drawn).toContain('BN-0001')
     expect(drawn).toContain('Step 3 of 6')
     for (const head of ['Basket', 'Piece', 'Where it is', 'How far', 'Worker']) expect(drawn).toContain(`>${head}<`)
     expect(drawn).toContain('fw-flow-btable')
-    expect(drawn).toContain('Late · 2 days')
+    // owr-a-f8b (pin moved; row 29, P rec.js:452): no "Late · n days" on a row — the basket's late warning is in "From the floor"
+    expect(drawn).not.toContain('Late · 2 days')
     expect(drawn).toContain('Working')
     expect(drawn).toContain('Ready to ship')
     expect(howFarOf({ progress: { done: 9, total: 6 }, state: 'WORKING' }, false)).toEqual({ pct: 100, words: { kind: 'done', n: 6 } })
@@ -73,7 +74,9 @@ describe('owb-of6 step 1: the Baskets rows (S5\'s board read, L8)', () => {
     // owr-ord-fin1 (pin moved; P/rec.js:450-453): a row opens the office basket window, not the work order's page.
     // owr-s5-f3 (pin moved; row 19): + `shipped` — an order that went out whole says Shipped on its ready baskets
     // owr-a-f15b (pin moved; F15 W10, P rec.js:43 pieceName): + `pieceOf` — a basket's Piece is its order line's name ("Race suit 1")
-    expect(section).toContain('else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} mayMove={!!model.can.moveBaskets} onOpen={(card) => setBasket(card.bundleId)} shipped={SHIPPED_WHOLE.includes(order.status)} pieceOf={pieceOf} />')
+    // owr-a-f8b (pin moved; row 29, P ui.js:15 basketPic): + `pictureOf` — the line's garment picture; a row opens the TAB's basket window
+    expect(section).toContain('else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} mayMove={!!model.can.moveBaskets} onOpen={(card) => setBasket(card.bundleId)} shipped={SHIPPED_WHOLE.includes(order.status)} pieceOf={pieceOf} pictureOf={pictureOf} />')
+    expect(section).toContain('const setBasket = useContext(BasketWindowContext)')
     // owr-s2-4 (M-3): no basket yet: the answer says it, never "0 work orders · 0 pieces"
     expect(section).toContain('else if (model.flow?.baskets) body = null')
     expect(section.indexOf('<BasketRows')).toBeLessThan(section.indexOf('body = <Rows order={order}'))
@@ -97,7 +100,8 @@ describe('owb-of6 step 1: Rush, Print again…, Place the scan code…, Restrict
     expect(recordTabs(abilitiesOf(SALES))).toEqual(['overview', 'lines', 'production', 'changes', 'money', 'shipments', 'files'])
   })
   it('every new word in English and Italian', () => {
-    const keys = ['production.rush', 'production.printAgain', 'production.placeCode', 'baskets.label', 'baskets.ready', 'baskets.step', 'baskets.late_one', 'baskets.late_other', 'baskets.byHand', 'baskets.state.WORKING', 'baskets.state.PAUSED', 'baskets.state.WAITING', 'baskets.state.READY']
+    // owr-a-f8b (pin moved): baskets.late_* left with the row's late tag (P has none)
+    const keys = ['production.rush', 'production.printAgain', 'production.placeCode', 'baskets.label', 'baskets.ready', 'baskets.step', 'baskets.byHand', 'baskets.state.WORKING', 'baskets.state.PAUSED', 'baskets.state.WAITING', 'baskets.state.READY']
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })

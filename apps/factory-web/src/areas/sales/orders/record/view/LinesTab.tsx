@@ -33,6 +33,7 @@ import { useFlowWords } from '../flow-words' // owr-s2-f2b: "Add a line"
 import './lines/lines.css'
 import { OrderLinesTable, ownColumnsOfRecord, useLinesWords } from '../../../../../lib/order-lines' // owb-of6 step 0: S1's ONE lines table (its read face here); owr-s2-f2a: + the own columns
 import { oneTableModeOf, orderLineRowsOf } from '../lines-one/adapter'
+import { Lock } from 'lucide-react' // owr-s4-f7 (row 22): the designer's lock line
 
 /**
  * F-OL-02 (Order LINES lane, plan v2 §1; 10-design-tab; replaces F-SA-231's view mode) — Lines, the commercial truth, changed in
@@ -71,7 +72,9 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
     draft,
     reader,
     boxes,
-    readyBy: ownDatesOf(order),
+    // owr-s4-f7 (OFFICE-ORDERS row 24; P rec.js:379 the columns: no Ready by): the design face draws no Ready by column — a line's own day
+    // is on Production's dates and in the line's ⋯ "Ready-by date…".
+    readyBy: !model.flow && ownDatesOf(order),
     floors: cellFloorsOf(readOf(model.production)?.lines ?? []),
     freeze: model.depth?.freeze?.value ?? null,
     menu,
@@ -113,6 +116,9 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
     return (
       <div className="fw-lt">
         <LinesHead order={order} model={model} actions={actions} head={headOf(order, draft)} total={orderTotalOf(totals)} net={designTotalsOf(order, totals).total} basis={basis} reader={reader} held={held} busy={busy} />
+        {/* owr-s4-f7 (OFFICE-ORDERS row 22; P rec.js:327 `why`, :386 the `lock` line): the designer reads the lines — the design's info line
+            with its lock (a shipped order keeps the table's own words). */}
+        {model.flow && model.can.viewOwn && oneMode === 'confirmed' ? <Banner tone="info" icon={<Lock size={16} aria-hidden />} title={f('lm.lines.designerReads')} /> : null}
         <Card padded>
           <OrderLinesTable model={{ rows: orderLineRowsOf(order), mode: oneMode, columns: ownColumnsOfRecord(order.ownColumns) /* owr-s2-f2a (finish row 5; P rec.js:372) */, styles: [], kinds: [], prices: null, pending: false, removed: [], writeHeld: oneMode === 'confirmed' ? linesWords.t('office.mode.confirmed') : null /* owr-s2-f2a: a reader's own values read, never an input */, saving: [], columnsDoor: false, door: 'office' }} />
         </Card>

@@ -10,6 +10,7 @@ import { askAnotherTeam, getOrderTeams, type OrderTeams } from '../api'
 import { ORDER_TEAMS_NS, partModelOf, problemKeyOf } from '../model'
 import { useOfficeOrNull } from '../use-office'
 import { useGiveWindow } from '../use-give'
+import { tellOrderTeamsChanged } from '../teams-changed' // owr-a-f8b (the lead's (c)): the Order structure part reads the teams again
 import { GiveTeamsWindow } from '../view/GiveTeamsWindow'
 import { OrderTeamPartView } from '../view/OrderTeamPartView'
 
@@ -71,7 +72,14 @@ function OrderTeamContainer({ api, orderId }: { api: ApiClient; orderId: string 
     load()
   }, [load])
 
-  const give = useGiveWindow(api, { siteId: scope.siteId, sites: scope.sites.map((site) => site.id), onSaved: (answer) => setRead({ value: answer, problem: null, hidden: false }) })
+  const give = useGiveWindow(api, {
+    siteId: scope.siteId,
+    sites: scope.sites.map((site) => site.id),
+    onSaved: (answer) => {
+      setRead({ value: answer, problem: null, hidden: false })
+      tellOrderTeamsChanged(answer.orderId) // owr-a-f8b (the lead's (c) on f8a): the structure note above follows the give
+    },
+  })
 
   // owr-s3-fin2 (finish audit row 17; teams.js:152): one press asks the production manager; the page says it at once
   const sendAsk = () => {

@@ -359,19 +359,27 @@ export function fromWordsOf(line: Pick<OrderStructure['lines'][number], 'from' |
 
 /**
  * owr-a-f8a (W16; prototype rules.js:173-182 structSec `noTeam`) — "Its structure names Team Noor." A CONFIRMED order, its work not started,
- * with no team yet, whose lines' structures name teams (it was confirmed before the rule, so the rule gave it none — the API's re-plan,
- * production/structures replan.ts, moves only an order whose last team came from a rule): the names of the teams
- * those structures name, each team once, in the lines' order. null: no such case, or a read is missing (the order's head from an older
- * server, the structures without the right, the order's teams: 403 / failed) — never a guess.
+ * with no team yet, whose lines' structures name teams: the names of the teams those structures name, each team once, in the lines'
+ * order. null: no such case, or a read is missing (the order's head from an older server, the structures without the right, the order's
+ * teams: 403 / failed) — never a guess.
+ * owr-a-f8b (the lead's answer (d) on f8a) — `before`: the note's second sentence "This order was confirmed before the rule, so it has no
+ * team yet." only while that fact holds — the order NEVER had a team (the teams read's `version` 1: 1 + its rows ever written + its rows
+ * ended, factory-api order-teams/read.ts orderTeamsVersion). The server gives the structure's teams at Confirm (structures/handlers.ts
+ * structuresAtConfirm) and re-plans later only an order whose last team came from a rule (structures/replan.ts): an order that never had
+ * one was confirmed before the rule. An order whose team was taken off (version > 1) says "It has no team yet." instead.
+ * DIFFERS FROM P (named; P says "confirmed before the rule" on every such order). Left as it is (no web fact for it): the structures read
+ * names every team that still exists (factory-api structures/facts.ts structureRows), while Confirm gives only the ACTIVE teams that take
+ * orders — an order confirmed while its structure named only a closed team, or one taking no orders, still reads "before the rule"; and
+ * the few seconds between Confirm and the worker's structuresAtConfirm read the same.
  */
-export function noTeamNoteOf(read: OrderStructure, structures: readonly StructureRow[] | null, teams: { readonly rows: readonly unknown[] } | null): readonly string[] | null {
+export function noTeamNoteOf(read: OrderStructure, structures: readonly StructureRow[] | null, teams: { readonly rows: readonly unknown[]; readonly version: number } | null): { readonly teams: readonly string[]; readonly before: boolean } | null {
   if (!structures || !teams || read.order?.status !== 'CONFIRMED' || startedOf(read) || teams.rows.length > 0) return null
   const named = new Map<string, string>()
   for (const line of read.lines) {
     const row = line.structure ? structures.find((each) => each.id === line.structure?.id) : undefined
     for (const team of row?.teams ?? []) if (!named.has(team.id)) named.set(team.id, team.name)
   }
-  return named.size > 0 ? [...named.values()] : null
+  return named.size > 0 ? { teams: [...named.values()], before: teams.version === 1 } : null
 }
 
 export function orderPartOf(read: OrderStructure): OrderPartModel {

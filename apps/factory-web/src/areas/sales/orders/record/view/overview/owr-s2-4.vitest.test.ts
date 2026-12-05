@@ -168,23 +168,28 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
   const cutting = { no: 2, tone: 'blue' as const, icon: 'scissors', name: 'Cutting', shortName: 'Cutting', id: 'd2' }
   const basket = (id: string, dept: typeof stitching | typeof cutting | null, done: number, worker: string | null = null) => ({ card: { bundleId: id, code: id, progress: { done, total: 6 }, worker: worker ? { name: worker } : null }, dept })
   it('the sentence: before the yes "Not followed yet"; never on an order in production (M-3); no basket; every piece ready; the one furthest behind', () => {
-    expect(nowSentenceOf({ status: 'PENDING_APPROVAL', baskets: null, next: null })).toEqual({ kind: 'before' })
-    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: null, next: null })).toEqual({ kind: 'none' })
-    expect(nowSentenceOf({ status: 'CONFIRMED', baskets: [], next: null })).toEqual({ kind: 'noBasket' })
+    expect(nowSentenceOf({ status: 'PENDING_APPROVAL', baskets: null, locale: 'en' })).toEqual({ kind: 'before' })
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: null, locale: 'en' })).toEqual({ kind: 'none' })
+    expect(nowSentenceOf({ status: 'CONFIRMED', baskets: [], locale: 'en' })).toEqual({ kind: 'noBasket' })
     // owr-s2-16 (pin added to the design's rule, rec.js:440): an order in production with no basket says the same sentence.
-    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [], next: null })).toEqual({ kind: 'noBasket' })
-    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', null, 6)], next: null })).toEqual({ kind: 'allReady' })
-    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', stitching, 4), basket('B-2', cutting, 1)], next: 'SEWING' })).toEqual({ kind: 'lead', dept: 'Cutting', next: 'SEWING' })
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [], locale: 'en' })).toEqual({ kind: 'noBasket' })
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', null, 6)], locale: 'en' })).toEqual({ kind: 'allReady' })
+    // owr-a-f8b (pin moved; W6 part 2, P rec.js:440): the lead basket's next DEPARTMENT (S5's card `next`), never the brand stage; an older
+    // answer without it says no next; no move yet: no "since"
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [basket('B-1', stitching, 4), basket('B-2', cutting, 1)], locale: 'en' })).toEqual({ kind: 'lead', dept: 'Cutting', next: null, since: null })
   })
   it('"Ready k of n" counts the baskets past their last department; "On it:" names each worker once, never one of a ready basket', () => {
     expect(readyOfBaskets([basket('B-1', null, 6), basket('B-2', stitching, 2)])).toEqual({ ready: 1, of: 2 })
     expect(readyOfBaskets([])).toBeNull()
     expect(onItOf([basket('B-1', stitching, 2, 'Omar Esempio'), basket('B-2', cutting, 1, 'Omar Esempio'), basket('B-3', null, 6, 'Nadia Esempio')])).toEqual(['Omar Esempio'])
   })
-  it('the Baskets answer: before the yes; no basket names the lines that wait; late baskets counted', () => {
+  it('the Baskets answer: before the yes; no basket names the lines that wait; baskets with a problem wait for a decision', () => {
     expect(basketsAnswerOf({ status: 'DRAFT', baskets: [], lines: [] })).toEqual({ kind: 'before' })
     expect(basketsAnswerOf({ status: 'CONFIRMED', baskets: [], lines: ['Seed jacket · Black'] })).toEqual({ kind: 'none', lines: ['Seed jacket · Black'] })
-    expect(basketsAnswerOf({ status: 'IN_PRODUCTION', baskets: [{ card: { bundleId: 'b', late: { days: 2 } }, dept: stitching }], lines: [] })).toEqual({ kind: 'late', count: 1 })
+    // owr-a-f8b (pin moved; row 29, P rec.js:447-449): "N baskets wait for a decision." counts the floor's problems; a late basket is no
+    // answer here (its warning is in "From the floor")
+    expect(basketsAnswerOf({ status: 'IN_PRODUCTION', baskets: [{ card: { bundleId: 'b', flags: { problem: { typeCode: 'MACHINE', callId: 'call-1' } } }, dept: stitching }], lines: [] })).toEqual({ kind: 'wait', count: 1 })
+    expect(basketsAnswerOf({ status: 'IN_PRODUCTION', baskets: [{ card: { bundleId: 'b', late: { days: 2 } }, dept: stitching }], lines: [] })).toEqual({ kind: 'quiet' })
   })
   it('the tab: Production now draws FlowNow on the real page, Ask for an update is a plain head button; Baskets is the design\'s title', () => {
     const now = read('../production/NowSection.tsx')
@@ -200,7 +205,7 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
     const css = read('../production/flow-production.css')
     expect(css).toContain('.fw-pt-col { container: ptcol / inline-size; }')
     expect(css).toContain('.fw-pt-cols .fw-pt-steps-hd { display: none; }')
-    for (const key of ['owr.now.before', 'owr.now.noBasket', 'owr.now.allReady', 'owr.now.lead', 'owr.now.leadOnly', 'owr.now.passed', 'owr.now.readyWord', 'owr.now.of', 'owr.now.onIt', 'owr.now.ask', 'owr.baskets.title', 'owr.baskets.basket', 'owr.baskets.piece', 'owr.baskets.where', 'owr.baskets.howFar', 'owr.baskets.worker', 'owr.baskets.open', 'owr.baskets.stepOf', 'owr.baskets.allDone_one', 'owr.baskets.allDone_other', 'owr.baskets.before', 'owr.baskets.none_one', 'owr.baskets.none_other', 'owr.baskets.late_one', 'owr.baskets.late_other']) has(key)
+    for (const key of ['owr.now.before', 'owr.now.noBasket', 'owr.now.allReady', 'owr.now.lead', 'owr.now.leadOnly', 'owr.now.passed', 'owr.now.readyWord', 'owr.now.of', 'owr.now.onIt', 'owr.now.ask', 'owr.baskets.title', 'owr.baskets.basket', 'owr.baskets.piece', 'owr.baskets.where', 'owr.baskets.howFar', 'owr.baskets.worker', 'owr.baskets.open', 'owr.baskets.stepOf', 'owr.baskets.allDone_one', 'owr.baskets.allDone_other', 'owr.baskets.before', 'owr.baskets.none_one', 'owr.baskets.none_other', 'owr.baskets.wait_one', 'owr.baskets.wait_other' /* owr-a-f8b (pin moved): late_* → wait_* */]) has(key)
   })
 })
 
@@ -218,14 +223,16 @@ describe('owr-s2-4 step 4 (M-46): the design\'s "Change the promise" window (pro
     expect(dialogs).not.toContain('fw-promise-win')
     expect(dialogs).toContain("subtitle={f('owr.promise.sub', { number: order.number, day: order.promiseDate ? promised : f('owr.promise.notSet') })}")
     expect(dialogs).toContain('<div className="fw-promise-two">')
-    expect(dialogs).toContain("<Check size={14} aria-hidden /> {model.busy ? t('common.working') : f('owr.promise.save')}")
+    // owr-s4-f7 (pin moved; OFFICE-ORDERS row 33): after P's warning the same button says "Save it anyway".
+    expect(dialogs).toContain("<Check size={14} aria-hidden /> {model.busy ? t('common.working') : warnOn ? f('owr.promise.anyway') /* owr-s4-f7 */ : f('owr.promise.save')}")
     expect(read('../promise-window.css')).not.toMatch(/width:\s*min\(520px/)
     // owr-s2-16 (pins moved; BASE look B-10c, prototype rec.js:483): "Why (if you want)" is the design's text field — the office's own
     // note (the customer reads the server's automatic words, never it: no reason code is sent); the head is the shared window title.
     const flow = dialogs.slice(dialogs.indexOf('if (model.flow) {'), dialogs.indexOf("    <Frame title={t('promise.title'"))
     expect(flow).not.toContain('promiseReasonChoices(')
     expect(flow).toContain("<Input value={note} maxLength={PROMISE_WHY_MAX} placeholder={f('owr.promise.whyPh')}")
-    expect(dialogs).toContain("else actions?.onPromise?.({ date, reasonCode: null, note: note.trim(), lineIds: scope === 'lines' ? lineIds : null })")
+    // owr-s4-f7 (pin moved; row 33): a past day goes with the kit's override (PROMISE_DAY_PAST) and its Why; no reason code still.
+    expect(dialogs).toContain("actions?.onPromise?.({ date, reasonCode: null, note: note.trim(), lineIds: scope === 'lines' ? lineIds : null, ...(odd === 'past' ? { override: { reason: note.trim(), codes: [PROMISE_DAY_PAST] } } : {}) })")
     expect(flow).toContain('icon={CalendarDays}')
     expect(flow).toContain('tone="emerald"')
     expect(flow).not.toContain('fw-promise-tile')

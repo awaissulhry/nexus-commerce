@@ -2,9 +2,9 @@ import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
-import { promiseStateProblem, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { promiseDayChecksAt, promiseStateProblem, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
 import { SALES_REPAIRS_MANAGE } from '@nexus/factory-domain/sales/repairs/permissions'
@@ -22,6 +22,9 @@ import { createRepairInCommand } from '../repairs/create'
 import { appointmentRows, APPOINTMENT_SELECT, bookedGarmentsOf, garmentRefusal, mayOn, RESULT_RECORD, RESULT_SELECT, resultNotFound, resultOf, resultViews, sees, type Reader, type ResultRow } from './store'
 // B-W2b-F38: the fitting reminder switch of the screen's company.
 import { reminderOnFor } from '../quotes/reminder-switches'
+
+/** owr-s4-f7b: why an alteration's days do not move the promise — the new day is still past (the promise command's own rule). */
+export const stillPastWords = (days: number | null, to: BusinessDate): string => `Moved by ${days} days the promise would still be past (${to}): sales sets a new date.`
 
 /**
  * What a fitting found and the alteration loop (B-W2b-360; SAL-297 "Alteration loop after fitting"; design sales.mtm › Fittings
@@ -208,7 +211,8 @@ export async function openAlteration(caller: CommandCaller, id: string, body: Al
   else if (!from) promise = { ...promise, why: `${line.order.number} has no promise date to move.` }
   else if (!can(actorOf(context), ORDERS_MANAGE, { companyId: line.order.companyId, partyId: line.order.partyId })) promise = { ...promise, why: `Moving ${line.order.number}'s promise needs the right to work on sales orders: sales moves it to ${to}.` }
   else {
-    const held = promiseStateProblem(line.order.status as SalesOrderStatus, true) ?? (to! < businessDate(now) ? `Moved by ${row.alterationDays} days the promise would still be past (${to}): sales sets a new date.` : null)
+    // owr-s4-f7b (the lead's pick A): "past" is the promise command's OWN rule (promiseDayChecksAt), asked again inside the command below.
+    const held = promiseStateProblem(line.order.status as SalesOrderStatus, true) ?? (promiseDayChecksAt(now, to!).length > 0 ? stillPastWords(row.alterationDays, to!) : null)
     promise = held ? { ...promise, why: held } : { ...promise, moved: true }
   }
   const { result } = await command(caller, { name: 'fittings.openAlteration', idempotencyKey, input: { id, ...body }, record: { type: 'FittingResult', id: row.id, expectedVersion: body.version } }, async (tools) => {
@@ -224,6 +228,9 @@ export async function openAlteration(caller: CommandCaller, id: string, body: Al
       internalNote: body.internalNote ?? `Alteration after the fitting of ${toUtcIso(row.fittedAt)}.`,
     })
     await tools.tx.fittingResult.update({ where: { id: row.id }, data: { alterationRepairId: made.repairId, updatedAt: tools.now }, select: { id: true } })
+    // owr-s4-f7b: the command's own clock decides once more (a check just before midnight, the command just after): a day past by then
+    // is not moved — the answer says why, as above — so the promise command never refuses it (409 PROMISE_DAY_PAST).
+    if (promise.moved && line && promiseDayChecksAt(tools.now, promise.to!).length > 0) promise = { ...promise, moved: false, why: stillPastWords(row.alterationDays, promise.to!) }
     if (promise.moved && line) await changePromiseInCommand(tools, line.order, { promiseDate: promise.to!, reason: `Alteration after the fitting: ${row.alterationDays} days (${made.number}).`, lineIds: [line.id] })
     tools.audit({ recordType: RESULT_RECORD, recordId: row.id, companyId: row.companyId, before: { alterationRepairId: null }, after: { alterationRepairId: made.repairId, number: made.number, promiseMoved: promise.moved ? { from: promise.from, to: promise.to } : null } })
     tools.emit({ type: 'fitting_result.linked', subject: row.id, companyId: row.companyId, payload: { resultId: row.id, partyId: row.partyId, alterationRepairId: made.repairId, newProfileId: null } })

@@ -1,6 +1,7 @@
 'use client'
 
-import { AlertTriangle, Hourglass, Lock, MessageSquare, Send, User } from 'lucide-react'
+import { useContext } from 'react' // owr-a-f8b (row 26): the page's windows and the tab's basket window
+import { AlertTriangle, Hourglass, Lock, MessageSquare, Printer, Send, Truck, User } from 'lucide-react'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { Pencil } from 'lucide-react' // pt-sc-fx3: a step that may be picked shows it at rest (as Overview's strip)
 import { Banner, ProgressBar, type MenuItemDef } from '@nexus/ui/components'
@@ -19,6 +20,10 @@ import { tabHref } from '../../../../../_shared/record-frame/address'
 import type { Order } from '../../../api'
 import { dayInstant } from '../../../model'
 import { readOnlyOnPage } from '../../../model' // F-SC-W3: Read-only — no step is a button
+import { bandStepOf } from '../../../model' // owr-a-f8b (row 26): the band's own act decides the ONE next door
+import { WaitActsContext } from '../RequestsSection' // owr-a-f8b (row 26): Print and start the work… / Ship… open the band's windows (S2's F3a)
+import { BasketWindowContext } from './basket-window' // owr-a-f8b (row 26): "Open the problem" opens that basket's window
+import { problemBasketsOf } from '../../production/flow-now' // owr-a-f8b (row 26): the baskets that wait for a decision
 import { depthMenuItems } from '../../../depth/view/DepthBand'
 import { NAMESPACE as DEPTH } from '../../../depth/model'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
@@ -100,6 +105,30 @@ export function NowSection({ order, model, actions }: { order: Order; model: Ord
       <MessageSquare size={14} aria-hidden /> {f('owr.now.ask')}
     </Button>
   ) : null
+  // ---- owr-a-f8b (row 26; prototype rec.js:442-443, :445): ONE next door, first in the head — the band's own act by its rule (bandStepOf):
+  // "Print and start the work…" (Confirmed) through the page's windows (S2's F3a WaitActsContext, OrderRecordView mounts them); else the
+  // first basket with an open problem: "Open the problem" (PRIMARY), its basket window; else "Ship…" (Ready to ship). Print and Ship are
+  // plain: the band shows the same act filled (P's comment, rec.js:442). No page windows here (a design case): no Print / Ship door. ----
+  const waitActs = useContext(WaitActsContext)
+  const openBasket = useContext(BasketWindowContext)
+  const band = model.flow ? bandStepOf(order, model.can, readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold }), model.flow.legs ?? null) : null
+  const bandHeld = band?.held ? t(band.held.key, band.held.params?.date ? { ...band.held.params, date: formatDate(dayInstant(String(band.held.params.date)), { locale }) } : band.held.params) : model.busy ? t('held.busy') : null
+  const firstProblem = problemBasketsOf(model.flow?.baskets ?? null).find((entry) => !!entry.card.code)?.card ?? null
+  const door =
+    band && waitActs && band.kind === 'printStart' ? (
+      <Button key="door" size="sm" variant="secondary" heldReason={bandHeld} onClick={() => waitActs.onAct('printStart')}>
+        <Printer size={14} aria-hidden /> {f('act.printStart')}
+      </Button>
+    ) : firstProblem ? (
+      <Button key="door" size="sm" variant="primary" onClick={() => openBasket(firstProblem.bundleId)}>
+        <AlertTriangle size={14} aria-hidden /> {f('owr.now.openProblem')}
+      </Button>
+    ) : band && waitActs && band.kind === 'ship' ? (
+      <Button key="door" size="sm" variant="secondary" heldReason={bandHeld} onClick={() => waitActs.onAct('ship')}>
+        <Truck size={14} aria-hidden /> {f('act.ship')}
+      </Button>
+    ) : null
+  // ---- end owr-a-f8b row 26
   let body
   if (!state || state.status === 'loading') body = <PartReading rows={3} height={28} />
   else if (state.status === 'failed') body = <PartFailed part={t('productionTab.now.title')} problem={state.problem} onRetry={() => actions?.onRetryProduction?.()} />
@@ -114,7 +143,7 @@ export function NowSection({ order, model, actions }: { order: Order; model: Ord
     )
   }
   return (
-    <Section id="now" {...sectionMarkOf(model.flow, 'now')} title={t('productionTab.now.title')} asOf={model.flow ? null /* owr-s2-16: the design's head has no "Counts as of" */ : (read?.asOf ?? null)} buttons={[...(askFlag ? [askFlag] : []), ...(askButton ? [askButton] : []), ...(rush ? [rush] : [])]} more={more} info={<p>{t('productionTab.now.infoBody')}</p>}>
+    <Section id="now" {...sectionMarkOf(model.flow, 'now')} title={t('productionTab.now.title')} asOf={model.flow ? null /* owr-s2-16: the design's head has no "Counts as of" */ : (read?.asOf ?? null)} buttons={[...(door ? [door] : []), ...(askFlag ? [askFlag] : []), ...(askButton ? [askButton] : []), ...(rush ? [rush] : [])]} more={more} info={<p>{t('productionTab.now.infoBody')}</p>}>
       {body}
       {health?.dialog ? <RaiseDialog model={health} actions={actions?.health} /> : null}
     </Section>

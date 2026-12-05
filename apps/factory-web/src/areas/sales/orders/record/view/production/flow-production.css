@@ -56,8 +56,15 @@
 .fw-flow-btable-far { min-width: 140px; }
 .fw-flow-btable-far small { display: block; margin-top: var(--nds-space-2); color: var(--nds-text-muted); white-space: nowrap; }
 .fw-flow-btable-open { text-align: end; white-space: nowrap; }
+/* owr-a-f8b (row 29; P rec.js:451 basketPic(b, 30), v2.css:913 `table.wo tr.prob > td`): the Piece's picture (30 px) beside its name; a basket
+   with an open problem tinted red; "Set by hand" in the design's violet (P flag t-violet), the DS grid tone tokens (light and dark). */
+.fw-flow-btable-piece { display: inline-flex; align-items: center; gap: var(--nds-space-8); }
+.fw-flow-btable-pic { display: block; flex: none; width: 30px; height: 30px; object-fit: contain; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); border: 1px solid var(--nds-border-subtle); box-sizing: border-box; }
+.fw-flow-btable tr.is-problem > td { background: color-mix(in srgb, var(--nds-danger-soft) 40%, var(--nds-surface)); }
+.fw-flow-btable .nds-tag.fw-flow-hand { color: var(--nds-grid-tone-violet-fg); background: var(--nds-grid-tone-violet-bg); }
 /* A narrow tab (a phone): each basket a small card, its labels before the values (as the design's stacked table). */
 @container pt (max-width: 719px) {
+  .fw-flow-btable tr.is-problem { background: color-mix(in srgb, var(--nds-danger-soft) 40%, var(--nds-surface)); }
   .fw-flow-btable thead { display: none; }
   .fw-flow-btable, .fw-flow-btable tbody, .fw-flow-btable tr, .fw-flow-btable td { display: block; }
   .fw-flow-btable tr { padding: var(--nds-space-8) 0; border-bottom: 1px solid var(--nds-border-subtle); }

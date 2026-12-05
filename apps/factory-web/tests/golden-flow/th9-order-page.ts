@@ -31,8 +31,8 @@ import { MONEY_WORDS, moneyWorld, scheduleOf } from './th9-money-world'
  *      for Finance with the no as its door (the seeds give every request a made-up fingerprint, op-fx4); SEED-SO-W39-02's change
  *      refused in place with a reason and words (its yes is stale by design: the page says so and offers the no). Lane rule (Sales =
  *      no price): the acts with prices are the Owner's or Finance's; Sales keeps the no-price ones (the quantity change of step 3, D1);
- *   2  make a work order in place (the planner, the Production tab): a DRAFT of the new order; the production lane releases it
- *      (set-up: 10-work-order's flow);
+ *   2  make a work order in place (the planner, the Lines tab's More ▾ — owr-buildc-f6: Linked records draw no door on the real page): a
+ *      DRAFT of the new order; the production lane releases it (set-up: 10-work-order's flow);
  *   3  Lines changed in place (Sales, F-OL-05): Review and save (owr-s2-42: the design's window — the table Line · what / Before /
  *      After, no money for Sales) — Save changes; the toast says what each work order did (the released one waits for production, the
  *      new pieces follow now as a new DRAFT); the planner decides the waiting change on the order page;
@@ -46,7 +46,8 @@ import { MONEY_WORDS, moneyWorld, scheduleOf } from './th9-money-world'
  *   8  two customers: B's portal answers A's orders with the neutral refusal; A's pages hold nothing of B; the page at rest asks little;
  *   9  F-OO-215 (order overview lane): SEED-SO-0002's Overview, sections 1–6 — the Where card's answer (the order's life, L9), the strips and the moves
  *      row, a line's ⋯, the People rows, Next dates (Decide… when a refused date waits; Requested in its small dialog), Requests &
- *      changes whose groups add up to "Changes (N) ›" and the Changes badge, Linked records' counts = the tab badges;
+ *      changes whose groups add up to "Changes (N) ›" and the Changes badge, Linked records = the design's rows (owr-buildc-f6: Customer ›,
+ *      the Work orders row while the order has one, no Shipments row);
  *  10  F-OO-215: sections 8 and 7 — a custom value saved beside Order facts sends the order's version (B-OO-014) and the page reads the
  *      order again (the office note saved next goes through at the new version); the sheet's edit at the version read before is stale.
  *  11  F-MS-106 (set the stage by hand) — F-SC-W5 (stage control B, the Owner's pick: full control): SEED-SO-W39-02, the Owner's own
@@ -72,8 +73,8 @@ import { MONEY_WORDS, moneyWorld, scheduleOf } from './th9-money-world'
  *      save left waiting from Waiting › Still to do (Decide…, the ONE review window); a Read-only person reads the tab with no act.
  *      Step 9 also follows "Changes (N) ›" to the tab: its Waiting groups add up to the same N (ONE list).
  *  14  F-OM (order MONEY tab, T.2; L1, L3, B-OM-016, B-OM-017, B-OM-020): the tab at the end, on two orders of Brand Alpha made by the
- *      API (th9-money-world.ts) — Finance accepts the deposit short (bank charges) from its row's ⋯: it counts as paid and the band
- *      offers the planner Make work orders; the balance moved by hand says "Set by hand"; the margin shows the commission set by hand
+ *      API (th9-money-world.ts) — Finance accepts the deposit short (bank charges) from its row's ⋯: it counts as paid and the Lines'
+ *      More ▾ offers the planner Make work orders; the balance moved by hand says "Set by hand"; the margin shows the commission set by hand
  *      and the target; Accept the difference… from Price check's ⋯ → "Accepted by hand"; Undo this payment… on the other order's
  *      part payment; Sales reads words, never an amount, no money door, no Price check, no Margin; Read-only finds no act. B's buyer
  *      and A's Money: step 8 (?tab=money answers the neutral refusal).
@@ -118,10 +119,12 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const lead = (text: string) => text.split(/\{[a-zA-Z]+\}/)[0]!.trim()
 const notHere = (description: string) => test.info().annotations.push({ type: 'not here', description })
 /**
- * owr-b-76: Make work orders… on the real order page — Overview › Linked records' door (F8: when due; the same New work order dialog as
- * the band's ⋯ and the Lines' ⋯). The Work orders section draws none while the page runs on the flow's reads (owr-ord-fin1).
+ * owr-b-76 → owr-buildc-f6 (row 19; plan-BUILD-C-f5f6 "th9 move"): Make work orders… on the real order page — the Lines tab's "More for the
+ * lines" menu (the same New work order dialog as the band's ⋯ and each line's ⋯). The Work orders section draws none while the page runs on
+ * the flow's reads (owr-ord-fin1), and Linked records draw no door there any more (owr-buildc-f6).
  */
-const makeWorkOrdersDoor = (page: Page) => page.getByRole('list', { name: OD('overview.linked.title') }).getByRole('button', { name: OD('bandMenu.makeWorkOrders'), exact: true }).first()
+const linesMore = (page: Page) => page.getByRole('button', { name: OD('lines.head.more'), exact: true }).first()
+const makeWorkOrdersItem = (page: Page) => page.getByRole('menuitem', { name: OD('bandMenu.makeWorkOrders'), exact: true }).first()
 
 /** The made-up words of this stage. */
 // op-fx4: a reference of this stage's own, not Brand Alpha's fixture one: th1a-sheet (later in the run) calls P1 Brand Beta and
@@ -340,7 +343,7 @@ async function refusedToBeta(beta: PortalDesk, path: string, ofAlpha: readonly s
 
 export default defineStage({
   proves:
-    'the order page at the end: the Files tab at the end (F-OF T.2; owr-s2-13 the design’s windows): Add a file… to a line, an ask for a file uploaded, asked again, accepted and shared (the portal shows it), a file renamed and its v1 restored from Versions… in Versions and details…, a wrong file deleted with a reason in Versions and details…, Sales with the priced ask counted, Read-only with no act; the yes in place (a waiting order confirmed, a stale change refused with its reason; a yes the Owner asked is held for her); a work order made in place; edit mode’s strip says which work order follows now and which waits, Apply, the planner decides the waiting one on the order page; tracking typed, corrected and cleared ("No live tracking"); the made-elsewhere dialog with its paper DDT and its live rules; a combined shipment of two orders made in place (B-OP-047); the files viewer walk by keys; customer B never offered or shown A’s orders, A’s ids answer B’s neutral refusal; SEED-SO-0002’s Overview sections 1–8 (F-OO-215): the headline, strips and moves, a line’s ⋯, People, Next dates, Requests & changes = the Changes badge, Linked records = the tab badges, a custom value saved beside Order facts at the order’s version (the sheet’s edit at the old version stale), the office note saved after it; the Production tab at the end (F-PT T.2): the ready ask, the supervisor’s reply answering it (“Latest update”), the promise history and its door, a hold lifted from Problems & holds, Read-only with no act; the Changes tab at the end (F-OC T.2): a save with the tick asks the customer by e-mail (the FAKE mailbox), Waiting on the customer draws the revised order, the customer’s yes in its portal empties it and What changed says “Customer said yes”, the planner decides the waiting work-order change from Waiting, Read-only with no act; the Money tab at the end (F-OM T.2): a deposit accepted short (bank charges) counts as paid and the band offers Make work orders, the balance "Set by hand", the margin’s hand cost and target, a price difference accepted by hand, a part payment undone, Sales with words and no amount, Read-only with no act; the Shipments tab at the end (F-OS T.2): split into several, a garment moved and a draft merged ("Merged into …"), an order taken off a shared draft in one go, a draft that travels without a DDT and its DDT put back, tracking numbers per parcel, the expected arrival set by hand and Mark delivered on our van (the order follows), Mark delivered over carrier labels with a reason ("Set by hand"), Sales and Read-only with no door',
+    'the order page at the end: the Files tab at the end (F-OF T.2; owr-s2-13 the design’s windows): Add a file… to a line, an ask for a file uploaded, asked again, accepted and shared (the portal shows it), a file renamed and its v1 restored from Versions… in Versions and details…, a wrong file deleted with a reason in Versions and details…, Sales with the priced ask counted, Read-only with no act; the yes in place (a waiting order confirmed, a stale change refused with its reason; a yes the Owner asked is held for her); a work order made in place; edit mode’s strip says which work order follows now and which waits, Apply, the planner decides the waiting one on the order page; tracking typed, corrected and cleared ("No live tracking"); the made-elsewhere dialog with its paper DDT and its live rules; a combined shipment of two orders made in place (B-OP-047); the files viewer walk by keys; customer B never offered or shown A’s orders, A’s ids answer B’s neutral refusal; SEED-SO-0002’s Overview sections 1–8 (F-OO-215): the headline, strips and moves, a line’s ⋯, People, Next dates, Requests & changes = the Changes badge, Linked records = Customer ›, the Work orders row and no Shipments row, a custom value saved beside Order facts at the order’s version (the sheet’s edit at the old version stale), the office note saved after it; the Production tab at the end (F-PT T.2): the ready ask, the supervisor’s reply answering it (“Latest update”), the promise history and its door, a hold lifted from Problems & holds, Read-only with no act; the Changes tab at the end (F-OC T.2): a save with the tick asks the customer by e-mail (the FAKE mailbox), Waiting on the customer draws the revised order, the customer’s yes in its portal empties it and What changed says “Customer said yes”, the planner decides the waiting work-order change from Waiting, Read-only with no act; the Money tab at the end (F-OM T.2): a deposit accepted short (bank charges) counts as paid and the Lines’ More offers Make work orders, the balance "Set by hand", the margin’s hand cost and target, a price difference accepted by hand, a part payment undone, Sales with words and no amount, Read-only with no act; the Shipments tab at the end (F-OS T.2): split into several, a garment moved and a draft merged ("Merged into …"), an order taken off a shared draft in one go, a draft that travels without a DDT and its DDT put back, tracking numbers per parcel, the expected arrival set by hand and Mark delivered on our van (the order follows), Mark delivered over carrier labels with a reason ("Set by hand"), Sales and Read-only with no door',
   async run(flow: Flow) {
     const sales = await flow.desk('sales')
     const alphaId = await flow.seedId('party:P1')
@@ -446,17 +449,17 @@ export default defineStage({
       expect(((after.openApprovals ?? []) as Json[]).filter((row) => row.kind === 'SALES_ORDER_CHANGE'), 'the change’s yes is decided').toEqual([])
     })
 
-    const workOrder = await flow.step('2 · make a work order in place: the planner on Overview (Linked records’ Make work orders…) → New work order → its DRAFT; released by the production lane', async () => {
+    const workOrder = await flow.step('2 · make a work order in place: the planner on Lines (More for the lines › Make work orders…) → New work order → its DRAFT; released by the production lane', async () => {
       const planner = await flow.desk('planner')
       // owr-b-76 (END RUN 11 preflight): since owr-ord-fin1 (2b71a533b1) the real page (the flow's reads) draws no Make work orders in the
-      // Work orders section; the design's door is Overview › Linked records' "Make work orders…" (F8: when due), as the band's ⋯ (in
-      // production) and the Lines' ⋯ — the same New work order dialog.
-      await planner.go(`/sales/orders/${world.order.id}`)
-      const make = makeWorkOrdersDoor(planner.page)
-      await seen(make, 60_000)
+      // Work orders section. owr-buildc-f6 (row 19): Linked records draw no door on the real page either — the door is the Lines tab's
+      // "More for the lines" › "Make work orders…", as the band's ⋯ (in production) and each line's ⋯: the same New work order dialog.
+      await planner.go(`/sales/orders/${world.order.id}?tab=lines`)
+      const more = linesMore(planner.page)
+      await seen(more, 60_000)
       const box = dialog(planner.page)
       const created = await answerOf(planner.page, 'POST', /^\/production\/work-orders$/, async () => {
-        await press(make)
+        await chooseFromMenu(more, makeWorkOrdersItem(planner.page))
         await seen(box.getByText(PROD('new.title')).first())
         await press(box.getByRole('button', { name: PROD('new.create'), exact: true }))
       })
@@ -742,7 +745,7 @@ export default defineStage({
     })
 
     // ---- F-OO-215 (order overview lane, plan sections 1–8): SEED-SO-0002's Overview, read by Sales (orders.manage, no prices) ----------
-    await flow.step('9 · SEED-SO-0002’s Overview, sections 1–6: the headline, the strips and the moves row, a line’s ⋯, People, Next dates (Decide…, Requested), Requests & changes = the Changes badge, Linked records = the tab badges', async () => {
+    await flow.step('9 · SEED-SO-0002’s Overview, sections 1–6: the headline, the strips and the moves row, a line’s ⋯, People, Next dates (Decide…, Requested), Requests & changes = the Changes badge, Linked records = Customer ›, the Work orders row, no Shipments row', async () => {
       const { page } = sales
       await sales.go(`/sales/orders/${world.so2.id}?tab=overview`)
       await seen(page.locator('.fw-so-overview'), 60_000)
@@ -831,21 +834,22 @@ export default defineStage({
       // The walk's seed says 1 / 1 / 1 and Changes (3) on main; what this world shows is noted (behaviour is asserted above).
       test.info().annotations.push({ type: 'SEED-SO-0002 requests', description: `${heads.join(' · ') || 'none'} · Changes (${changes})` })
 
-      // 6 · Linked records: one count rule — the Work orders and Shipments rows' number is the Production / Shipments badge.
+      // 6 · Linked records (owr-buildc-f6 row 19; P rec.js:110-113): the design's rows — Customer ›; the Work orders row while the order has
+      // one (a DRAFT work order has no basket: this row is its only place on the page), its number the live work orders; no Shipments row
+      // (the Shipments tab says them).
       const linked = cardOf(page, OD('overview.linked.title'))
       await seen(linked, 60_000)
-      for (const [label, tab] of [[OD('overview.linked.workOrders'), 'production'], [OD('overview.linked.shipments'), 'shipments']] as const) {
-        const row = linked.locator('li.fw-so-ov-row').filter({ has: page.locator('.fw-so-ov-label', { hasText: label }) })
-        const badge = await badgeOf(page, tab)
-        if ((await row.count()) === 0) {
-          // None yet (the quiet line): no number on the card, and none (or 0) on the tab.
-          expect(badge ?? 0, `${label}: none on the card, none on the ${tab} tab`).toBe(0)
-          continue
-        }
-        // The row is label | value | doors: its value ("5 · 2 in work · …", a link to the tab) starts with the live count.
-        const shown = leadingNumber(await row.first().locator(':scope > *').nth(1).innerText())
-        expect(shown, `${label}: the card says a number`).not.toBeNull()
-        expect(badge, `${label}: the card's number is the ${tab} badge`).toBe(shown)
+      const linkedRow = (label: string) => linked.locator('li.fw-so-ov-row').filter({ has: page.locator('.fw-so-ov-label', { hasText: label }) })
+      await seen(linkedRow(FLOW('linked.customer')).getByRole('link').first(), 60_000)
+      await expect(linkedRow(OD('overview.linked.shipments'))).toHaveCount(0)
+      const so2Chain = ((await flow.read(page, `/sales/orders/${world.so2.id}`)).order as Json).chain as Json
+      const so2WorkOrders = (so2Chain.workOrders ?? []) as Json[]
+      const woRow = linkedRow(OD('overview.linked.workOrders'))
+      if (so2WorkOrders.length === 0) await expect(woRow).toHaveCount(0)
+      else {
+        await seen(woRow, 60_000)
+        // The row is label | value: its value ("5 · 2 in work · …", a link) starts with the live count (the cancelled ones said in words).
+        expect(leadingNumber(await woRow.first().locator(':scope > *').nth(1).innerText()), 'Work orders: the live count').toBe(so2WorkOrders.filter((row) => row.status !== 'CANCELLED').length)
       }
       await expectNothingOf(page, BRAND_BETA, world.betaNumbers, 'SEED-SO-0002 overview')
       await flow.shot(page, 'overview-so2')
@@ -1278,7 +1282,8 @@ export default defineStage({
       const theirs = page.locator('#waiting [aria-labelledby="fw-oc-g-customer"]')
       const askedRow = theirs.locator(`#about-ApprovalRequest-${asked.request.id}`)
       await seen(askedRow, 60_000)
-      await expect(askedRow).toContainText(/revised order/i)
+      // owr-s2-fx17 (END RUN 17): the office's words since F3b (P rec.js waitingOf row 10; customer-waits ACCEPT): the changed order waits.
+      await expect(askedRow).toContainText(/The changed order waits for the customer to accept it/i)
       await expect(askedRow).not.toContainText('€')
       // owb-of-f3: What changed is the base's ONE order log on the prototype's Changes tab (owb-of6 step 2: no revision rows of its own);
       // the revision that waits for the customer's yes is said in Customer's agreement — the tag and "Revision N waits for their yes".
@@ -1346,7 +1351,7 @@ export default defineStage({
     // ---- end F-OC T.2
 
     // ---- F-OM T.2 (order MONEY tab, 15-steps T.2; L1, L3, B-OM-016, B-OM-017, B-OM-020): the Money tab at the end ---------------------
-    await flow.step('14 · the Money tab: Finance accepts the deposit short (bank charges) → paid, the band offers Make work orders; the balance "Set by hand"; the margin\'s hand cost and target; Accept the difference… → "Accepted by hand"; Undo this payment… on another order; Sales reads words, no amount, no money door; Read-only sees no act', async () => {
+    await flow.step('14 · the Money tab: Finance accepts the deposit short (bank charges) → paid, the Lines’ More offers Make work orders; the balance "Set by hand"; the margin\'s hand cost and target; Accept the difference… → "Accepted by hand"; Undo this payment… on another order; Sales reads words, no amount, no money door; Read-only sees no act', async () => {
       // The world by the API (th9-money-world.ts): T-TH9-MONEY-0001 (the deposit paid short within the tolerance, the balance's day
       // moved by hand, a commission set by hand and a target, the customer's price under ours) and T-TH9-MONEY-0002 (a part payment).
       const money = await moneyWorld(flow)
@@ -1399,11 +1404,17 @@ export default defineStage({
       await flow.shot(page, 'money-difference-accepted')
 
       // The planner: Make work orders is offered, not held (the deposit never holds it: owr-s2-f15dep). owb-of-f3: the
-      // band has ONE next act now (owb-of-lm20: Confirm → Print and start → Ship). owr-b-76: the door is Linked records' (step 2's).
+      // band has ONE next act now (owb-of-lm20: Confirm → Print and start → Ship). owr-buildc-f6 (row 19): the door is the Lines tab's
+      // "More for the lines" › "Make work orders…" (step 2's), not disabled.
       const planner = await flow.desk('planner')
-      await planner.go(`/sales/orders/${money.money.id}`)
-      const make = makeWorkOrdersDoor(planner.page)
-      await seen(make, 60_000)
+      await planner.go(`/sales/orders/${money.money.id}?tab=lines`)
+      const more = linesMore(planner.page)
+      await seen(more, 60_000)
+      const make = makeWorkOrdersItem(planner.page)
+      await expect(async () => {
+        if (!(await make.isVisible())) await more.click()
+        await expect(make).toBeVisible({ timeout: 3_000 })
+      }).toPass({ timeout: 45_000 })
       await expect(make).not.toHaveAttribute('aria-disabled', 'true')
       await flow.shot(planner.page, 'money-make-work-orders')
 

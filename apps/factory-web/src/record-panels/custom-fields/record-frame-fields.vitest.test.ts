@@ -82,7 +82,8 @@ describe('F-OO-211 — the order page builds its custom fields once and Overview
   it('the container builds <RecordCustomFields> of the order ONCE, on Overview, with its version and read-only, and hands it on as customFields', () => {
     expect(container).toContain("record-panels/custom-fields/RecordCustomFields'")
     expect(container.match(/<RecordCustomFields /g)?.length).toBe(1)
-    expect(container).toContain("const customFields = value && tab === 'overview' ? <RecordCustomFields record={{ type: 'SalesOrder', id: value.id }} title={value.number} version={value.version /* F-OO-213 */} onSaved={fieldsSaved} readOnly={fieldsReadOnly} /> : null")
+    // owr-buildc-f6 (row 18, pin moved; P rec.js:119): + `empty` — the design's "No custom field yet." card, so the card is always drawn.
+    expect(container).toContain("const customFields = value && tab === 'overview' ? <RecordCustomFields record={{ type: 'SalesOrder', id: value.id }} title={value.number} version={value.version /* F-OO-213 */} onSaved={fieldsSaved} readOnly={fieldsReadOnly} empty={<NoCustomFieldCard />} /> : null")
     // Read-only by the view's own rule (no second rule for who changes nothing here).
     expect(container).toContain('const fieldsReadOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })')
     expect(container).toContain('customFields={customFields}')
@@ -126,7 +127,8 @@ describe('B-TH-280 — RecordCustomFields, the container', () => {
     // F-OO-211: read-only on the page: the same model with no Edit.
     expect(source).toContain('<CustomFieldsPanel model={model} actions={actions} />')
     expect(source).toContain('const model = readOnly ? { ...section.model, readOnly: true } : section.model')
-    expect(source).toContain('if (!section.model) return null')
+    // owr-buildc-f6 (row 18, pin moved): no section — the page's `empty` (only the order page gives one), else nothing at all.
+    expect(source).toContain('if (!section.model) return empty ?? null')
   })
 
   it('reads the people only with threads.post and the files only with files.read — and only when Edit is pressed', () => {
