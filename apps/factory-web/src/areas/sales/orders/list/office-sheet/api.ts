@@ -3,6 +3,7 @@ import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { browserAddress } from '../../../../../lib/api/browser-address' // owr-s2-40: a pair's small address through this app's /api
+import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 
 /**
  * owb-of3 — the office Orders sheet's reads and its few own writes, with the web's own zod schemas (unknown keys dropped; a field
@@ -32,7 +33,8 @@ export const sheetLineSchema = z.object({
   id: z.string(),
   seq: z.number(),
   kind: z.enum(['CATALOGUE', 'DESCRIBED', 'CUSTOM']),
-  product: z.object({ styleId: z.string(), code: z.string(), name: z.string() }).nullable(),
+  /** owr-a-f15b (F15 W10, additive): + the style's kind, the piece's name ("Race suit 1"); absent or unknown: none (the code · name as before). */
+  product: z.object({ styleId: z.string(), code: z.string(), name: z.string(), productType: z.enum(PRODUCT_TYPES).nullable().optional().catch(null) }).nullable(),
   text: z.string().nullable(),
   material: z.string().nullable(),
   sizes: z.string().nullable(),

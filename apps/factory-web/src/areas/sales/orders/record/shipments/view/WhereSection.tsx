@@ -17,6 +17,7 @@ import { barOf, filteredRows, makingWordOf, PART_LOOK, pieceRowsOf, type Part, t
 import { cellsOf, whereAnswer, type AtWarehouse, type Received, type WhereModel } from '../where'
 import { copyLinkTo, kitId, shipmentHref } from './hrefs'
 import { useShipSay } from './say'
+import { useLineLabels } from '../../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a line's name
 
 /**
  * F-OS-102 (order SHIPMENTS tab) — section 1 "Where every garment is" (#left), look-matched in owb-ss-lm1d (ship.js `shipmentsTab`
@@ -32,6 +33,7 @@ export function WhereSection({ order, model, where, atWarehouse = null, received
   const say = useShipSay()
   const search = useSearchParams()?.toString() ?? ''
   const [filter, setFilter] = useState<PieceFilter>('all')
+  const labels = useLineLabels(order.lines) // owr-a-f15b (F15 W10; P ship.js:34 → rec.js:61 lineLabel): a piece row names its line, "Race suit 1"
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   const title = t('where.title')
   const info = <p>{t('where.info')}</p>
@@ -46,7 +48,7 @@ export function WhereSection({ order, model, where, atWarehouse = null, received
     )
   }
   const parts = barOf(where, order.chain.shipments)
-  const rows = pieceRowsOf(order, where, cellsOf(order, order.chain.shipments, received, atWarehouse), atWarehouse, received)
+  const rows = pieceRowsOf(order, where, cellsOf(order, order.chain.shipments, received, atWarehouse), atWarehouse, received, labels)
   const shown = filteredRows(rows, parts.some((part) => part.part === filter) ? filter : 'all')
   const pressed: PieceFilter = parts.some((part) => part.part === filter) ? filter : 'all'
   const making = makingWordOf(order)

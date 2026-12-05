@@ -6,6 +6,7 @@ import { SHEET_FILTERS, type SheetCounts, type SheetFilter, type SheetLineRead, 
 // owr-s2-37a (S2's yes): the customer's short name is ONE rule for the sheet and the order page — lib/order-cells/customer-name.ts; the
 // sheet's places keep importing it from here (owr-s2-37b's Customer column, phone cards, List, the customer-asks window).
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name'
+import { lineLabelsOf } from '../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a piece's name
 
 /**
  * owb-of3 steps 2–4 — the office door of the ONE orders sheet, pure: its read's rows as the part's orders (the office words, every
@@ -82,9 +83,18 @@ export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate): Sh
 /** The read's department state as the part's (owb-of-wf2 W5; the portal's adapter maps it the same way). */
 const DEPARTMENT_STATE: Readonly<Record<NonNullable<SheetRowRead['departments']>[number]['state'], SheetDepartmentStep['state']>> = Object.freeze({ DONE: 'done', NOW: 'now', TO_COME: 'later' })
 
-/** A read row as the part's order (the office's: an office number on an ORDER, the request's own on a REQUEST — the read decides). */
-export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate): OrdersSheetOrder {
+/**
+ * A read row as the part's order (the office's: an office number on an ORDER, the request's own on a REQUEST — the read decides).
+ * owr-a-f15b (F15 W10; prototype sheet.js:97): with the `products` words, each piece line whose kind the read names says its name
+ * ("Race suit 1", lib/order-lines/line-label: its place among the row's lines); without them, or a line with no kind, as before.
+ */
+export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, products?: Translate): OrdersSheetOrder {
   const key = orderKeyOf(row)
+  const labels = products ? lineLabelsOf(row.lines, products) : null
+  const labelOf = (lineId: string): { label?: string } => {
+    const label = labels?.get(lineId)
+    return label ? { label } : {}
+  }
   return {
     key,
     record: { kind: row.kind, id: row.id, version: row.version },
@@ -101,7 +111,7 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate): O
     chips: newsChipsOf(row, prefix, t),
     pieces: row.pieces,
     may: { open: true, confirm: row.may.confirm, deleteDraft: row.may.deleteDraft, editLines: row.may.editLines },
-    lines: row.lines.map((line) => ({ key: lineKeyOf(key, line.id), id: line.id, seq: line.seq, kind: line.kind, product: line.product, text: line.text, material: line.material, sizes: line.sizes, sizeFileId: line.sizeFileId, pieces: line.pieces, own: line.own, asks: line.asks, pair: sheetPairOf(line.pictures) })), // owr-s2-40: + pair
+    lines: row.lines.map((line) => ({ key: lineKeyOf(key, line.id), id: line.id, seq: line.seq, kind: line.kind, product: line.product, text: line.text, material: line.material, sizes: line.sizes, sizeFileId: line.sizeFileId, pieces: line.pieces, own: line.own, asks: line.asks, pair: sheetPairOf(line.pictures), ...labelOf(line.id) })), // owr-s2-40: + pair · owr-a-f15b: + label
     // owb-of-wf2 (W5): the dots after the number — an order's route as the read says it (none: no strip); a request has none yet.
     departments: (row.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })),
   }

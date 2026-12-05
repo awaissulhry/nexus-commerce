@@ -393,7 +393,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const ids = rows.map((row) => row.id)
   const lineRows = await client.salesOrderLine.findMany({
     where: { orderId: { in: ids }, kind: { not: 'FEE' } },
-    select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, style: { select: { code: true, name: true } }, colourway: { select: { name: true } }, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } } },
+    select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, style: { select: { code: true, name: true, productType: true } }, colourway: { select: { name: true } }, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } } },
     orderBy: [{ orderId: 'asc' }, { seq: 'asc' }],
   })
   for (const line of lineRows) if (!firstStyle.has(line.orderId)) firstStyle.set(line.orderId, line.styleId)
@@ -462,7 +462,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
           id: line.id,
           seq: line.seq,
           kind,
-          product: { styleId: line.styleId, code: line.style.code, name: line.style.name },
+          product: { styleId: line.styleId, code: line.style.code, name: line.style.name, productType: line.style.productType }, // owr-a-f15b (W10): + its kind
           text: line.description,
           material: materialWords(line.colourway.name, null),
           sizes: sizesWords(line.sizes),
@@ -531,7 +531,7 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
   const addresses = await client.partyAddress.findMany({ where: { partyId: { in: parties } }, select: { id: true, partyId: true, status: true, isDefaultShipTo: true } })
   const styleIds = unique(lineRows.flatMap((line) => (line.styleId ? [line.styleId] : [])))
   const colourIds = unique(lineRows.flatMap((line) => (line.colourwayId ? [line.colourwayId] : [])))
-  const styles = new Map(styleIds.length > 0 ? (await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]) : [])
+  const styles = new Map(styleIds.length > 0 ? (await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, productType: true } })).map((row) => [row.id, row]) : [])
   const colours = new Map(colourIds.length > 0 ? (await client.colourway.findMany({ where: { id: { in: colourIds } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]) : [])
   const ownColumns = await ownColumnsOf(client, { requestIds: ids })
   for (const row of rows) {
@@ -552,7 +552,7 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
         id: line.id,
         seq: line.seq,
         kind,
-        product: style ? { styleId: style.id, code: style.code, name: style.name } : null,
+        product: style ? { styleId: style.id, code: style.code, name: style.name, productType: style.productType } : null, // owr-a-f15b (W10): + its kind
         text: line.description ?? line.garmentType,
         material: materialWords(line.colourwayId ? (colours.get(line.colourwayId) ?? null) : line.colourText, choicesOf(line.choices)),
         sizes: sizesWords(line.sizes),
