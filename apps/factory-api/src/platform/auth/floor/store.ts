@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, FactoryDatabase, FactoryScope, FloorSessionEndReason, Prisma } from '@nexus/factory-db'
+import { CREW } from '@nexus/factory-domain/auth/floor/crew'
 import { floorGrants, type FloorRole } from '@nexus/factory-domain/auth/floor/grants'
 import type { DeviceMode } from '@nexus/factory-domain/auth/floor/modes'
 import { defaultTiming, sessionState, type FloorTiming } from '@nexus/factory-domain/auth/floor/session'
@@ -92,6 +93,12 @@ export async function siteTiming(client: FactoryClient | CommandTx, siteId: stri
   ])
   const timeZone = site?.timezone ?? defaultTiming().timeZone
   return settings ? { idleMinutes: settings.idleMinutes, shiftEnds: settings.shiftEnds, timeZone } : defaultTiming(timeZone)
+}
+
+/** owr-s5-ov-c3b (BLOCKS.md C23): the site's crew size (its FloorSettings row; 4 without one): a team leader adds more with a reason. */
+export async function siteCrewSize(client: FactoryClient | CommandTx, siteId: string): Promise<number> {
+  const settings = await client.floorSettings.findUnique({ where: { id: siteId }, select: { crewMaxMembers: true } })
+  return settings?.crewMaxMembers ?? CREW.maxMembers
 }
 
 /** Whether a badge alone signs a worker in at this site (its FloorSettings row; false without one). Owner answer F1. */

@@ -1,6 +1,7 @@
 import { APPROVAL_DECISIONS, isAnswered, KIND_RULES, type ApprovalDecision, type ApprovalKind } from '@nexus/factory-domain/approvals-out/kinds'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import type { DecideForAnswer, DecideForBody, OverrideRequest, ReverseAnswer } from './api'
 
 /**
@@ -20,9 +21,18 @@ export const NAMESPACES = [NS] as const
 /** The office right both acts need (production-brand/permissions PRODUCTION_BRAND_OVERRIDE). */
 export const OVERRIDE_RIGHT = 'production.brand.override'
 
-/** The customer's own word: nobody decides it for them or reverses it (mirror of approvals-out/rules OWN_WORD_KINDS). */
+/** The customer's own word: nobody reverses it (mirror of approvals-out/rules OWN_WORD_KINDS). */
 export const OWN_WORD_KINDS: readonly ApprovalKind[] = Object.freeze(['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'PROOF'])
 export const isOwnWord = (kind: ApprovalKind): boolean => OWN_WORD_KINDS.includes(kind)
+/**
+ * owr-ov-a39a48 (BLOCKS A48): of those, nobody ever decides a concession or a signature for the customer (mirror of approvals-out/rules
+ * NEVER_DECIDED_KINDS). A revised order or a design proof the customer answered by mail or on a PDF is recorded for them: the API
+ * answers 409 `override/OWN_WORD` and the override kit's window asks why (the mail or PDF itself is not attached: left out).
+ */
+export const NEVER_DECIDED_KINDS: readonly ApprovalKind[] = Object.freeze(['CONCESSION', 'SIGNATURE'])
+export const isNeverDecided = (kind: ApprovalKind): boolean => NEVER_DECIDED_KINDS.includes(kind)
+/** The override kit's code of the customer's own word (approvals-out/rules OWN_WORD). */
+export const OWN_WORD_CODE = 'OWN_WORD'
 
 /** The limits the API checks (approvals-out/rules APPROVAL_LIMITS, OVERRIDE_LIMITS). */
 export const OVERRIDE_LIMITS = Object.freeze({ reason: 1000, answer: 4000, typedNameMin: 2, typedName: 200 })
@@ -61,7 +71,9 @@ export interface HeldContext {
 /** Why the act is held, in our words (null: it may go): the right first, then the request's own state, then the reader's scope. */
 export function overrideHeld(request: Pick<OverrideRequest, 'kind' | 'status' | 'reversed' | 'override' | 'may'>, act: OverrideAct, context: HeldContext): Phrase | null {
   if (!context.can) return { key: 'held.noRight' }
-  if (isOwnWord(request.kind)) return { key: 'held.ownWord', params: { kind: KIND_RULES[request.kind].name[context.locale] } }
+  // owr-ov-a39a48 (BLOCKS A48): a concession or a signature is never decided for them; no own-word answer is reversed.
+  if (isNeverDecided(request.kind)) return { key: 'held.ownWord', params: { kind: KIND_RULES[request.kind].name[context.locale] } }
+  if (act === 'reverse' && isOwnWord(request.kind)) return { key: 'held.ownWordReverse', params: { kind: KIND_RULES[request.kind].name[context.locale] } }
   if (request.override !== null) return { key: 'held.pending' }
   if (act === 'decide') {
     if (request.status !== 'OPEN') return { key: isAnswered(request.status) ? 'held.answered' : 'held.notOpen' }
@@ -157,8 +169,11 @@ export function reasonHeld(reason: string): Phrase | null {
   return null
 }
 
-/** The body of POST …/decide-for-party from the draft (a plain approval sends no words). */
-export function decideBodyOf(request: Pick<OverrideRequest, 'version'>, draft: DecideDraft & { readonly decision: ApprovalDecision }): DecideForBody {
+/**
+ * The body of POST …/decide-for-party from the draft (a plain approval sends no words). owr-ov-a39a48 (BLOCKS A48): sent again from
+ * the override kit's window with `override` (OWN_WORD and the reason kept in the history).
+ */
+export function decideBodyOf(request: Pick<OverrideRequest, 'version'>, draft: DecideDraft & { readonly decision: ApprovalDecision }, override: OverrideInput | null = null): DecideForBody {
   const answer = draft.answer.trim()
   return {
     version: request.version,
@@ -166,8 +181,15 @@ export function decideBodyOf(request: Pick<OverrideRequest, 'version'>, draft: D
     ...(draft.decision !== 'APPROVED' && answer !== '' ? { answer } : {}),
     typedName: draft.typedName.trim(),
     reason: draft.reason.trim(),
+    ...(override ? { override } : {}),
   }
 }
+
+/**
+ * owr-ov-a39a48 (BLOCKS A48): the warnings of the kit's window in our words — the customer's own word on a revised order or a proof
+ * (`override/OWN_WORD`) said by its key with the kind; any other warning as the API said it.
+ */
+export const anywayWarningKey = (code: string): string | null => (code === OWN_WORD_CODE ? 'anyway.ownWord' : null)
 
 // ---- a refused act, and what was done ----------------------------------------------------------------------------------------------
 

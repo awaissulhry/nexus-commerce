@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
@@ -31,7 +31,7 @@ import { facesOf, type FaceBook } from './faces'
  *   openChat   office — threads.read over the record with its wall party and the group wall (mayOnThread), the order wall (#2209),
  *              General only of a CUSTOMER/BRAND party the reader may view (parties.view), never a draft request (a draft has no
  *              office chat); portal — the record's partner view (openPartnerRecord; a group's view keeps the group wall). Out of
- *              reach = 404 "Chat not found." (never 403). A deleted group is read by its D2 readers; `write` refuses it (409 GROUP_DELETED).
+ *              reach = 404 "Chat not found." (never 403). A deleted group is out of reach for everyone (owr-s1-l48: the group wall).
  */
 
 /** A chat key as the routes take it. */
@@ -73,8 +73,6 @@ export const localeOf = (reader: ChatReader): string | null => (reader.door === 
 /** 404 "Chat not found." (S1-contract § 0). */
 export const chatNotFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
 
-/** A write on a deleted group: 409 refusal/GROUP_DELETED. */
-export const groupDeletedRefusal = (): DomainError => new DomainError('conflict', CHAT_WORDS.GROUP_DELETED.en, [{ path: 'refusal/GROUP_DELETED', message: CHAT_WORDS.GROUP_DELETED.en }])
 
 /** A route's (type, id) or a '<recordType>:<recordId>' as a chat key; anything else is not found. */
 export function chatKeyOf(type: string, id: string): ChatKey {
@@ -98,10 +96,8 @@ export interface OpenedChat {
 }
 
 /** The ONE chat's walls of an owr-s1-3 route (see the file's head). */
-export async function openChat(reader: ChatReader, key: ChatKey, mode: 'read' | 'write' = 'read'): Promise<OpenedChat> {
-  const opened = reader.door === 'office' ? await openOfficeChat(reader, key) : await openPortalChat(reader, key)
-  if (mode === 'write' && opened.group?.deletedAt) throw groupDeletedRefusal()
-  return opened
+export async function openChat(reader: ChatReader, key: ChatKey): Promise<OpenedChat> {
+  return reader.door === 'office' ? openOfficeChat(reader, key) : openPortalChat(reader, key)
 }
 
 const GROUP_ROW = { createdById: true, deletedAt: true, version: true } as const

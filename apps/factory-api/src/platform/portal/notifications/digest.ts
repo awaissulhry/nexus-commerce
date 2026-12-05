@@ -18,6 +18,7 @@ import { logPartnerDeliveries, sendPartnerMail, unsubscribeKeyFor } from './mail
 // B-TH-080 (threads plan TH-6, thread-G11): each item quotes the message we shared with the customer (never a note).
 import { partnerQuotes } from '../../email-out/digest/message-text'
 import { preferencesOf } from './settings'
+import { goneGroupIds, notOnGoneGroups } from '../../threads/chat/gone-groups' // owr-s1-l48b
 
 /**
  * The partner summaries (B-W2b-167; COL-063 "Daily summary / Weekly summary"; plan "a daily or weekly digest (a scheduler
@@ -92,7 +93,8 @@ async function digestOf(
     const sentToday = await client.emailOutbound.findFirst({ where: { recordType: 'User', recordId: input.userId, templateKey: PORTAL_MAIL_TEMPLATES.digest, createdAt: { gte: input.dayStart } }, select: { id: true } })
     if (sentToday) return null
     const rows = await client.notification.findMany({
-      where: { userId: input.userId, readAt: null, doneAt: null, createdAt: { gt: new Date(input.now.getTime() - PARTNER_DIGEST_LOOKBACK_MS), lte: input.now }, deliveries: { none: {} } },
+      // owr-s1-l48b: an item of a deleted chat group is not mailed (its door opens nothing; the row stays).
+      where: { userId: input.userId, readAt: null, doneAt: null, createdAt: { gt: new Date(input.now.getTime() - PARTNER_DIGEST_LOOKBACK_MS), lte: input.now }, deliveries: { none: {} }, AND: [notOnGoneGroups(await goneGroupIds(client))] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 500,
       select: { id: true, companyId: true, recordType: true, recordId: true, recordLabel: true, anchor: true, messageKey: true, params: true },

@@ -12,9 +12,8 @@ import type { ShipRights } from './legs/model'
  * F-OS-101 (order SHIPMENTS tab, 10-design §2, §5, §8; plan D2; 18-lead-settles L9, L10) — the tab's doors, pure: a door is HIDDEN
  * when the reader lacks its right (D2 reverses the order page's F-OP-308 for this tab) and HELD WITH WORDS only when the order's or the
  * shipment's state blocks it. Create shipment… is drawn ONCE, on the Shipments head (the band skips its copy on this tab, L10), and it
- * opens only when something is ready now (L9: released and on no shipment; until the server counts it, today's rule) — held otherwise
- * with the true words: everything shipped · still to be made or released · every released garment already on a shipment · the
- * garments that came back are not received yet. W2 adds the rows' acts here (the ⋯ by state).
+ * opens only when something is ready now (L9: released and on no shipment; until the server counts it, today's rule). owr-a-f15 (W8;
+ * prototype ship.js:153): nothing ready → no button, as P (before: a held one with its words). W2 adds the rows' acts here (the ⋯ by state).
  */
 
 /**
@@ -28,36 +27,28 @@ export type CreateDoor =
   | { readonly kind: 'hidden' }
   /** Opens Warehouse's New shipment in place (the container mounts it), else on Warehouse's page with this order chosen. */
   | { readonly kind: 'open'; readonly inPlace: boolean; readonly href: string }
+  /** owr-s2-ov3 (BLOCKS A18): something is ready to ship, the delivery address is still to follow — held in words. */
   | { readonly kind: 'held'; readonly words: ShipWord }
 
-export function createDoorOf(order: Pick<Order, 'id' | 'status' | 'progress' | 'shipTo'>, can: Pick<OrderAbilities, 'createShipment' | 'shipUnreleased'>, where: Pick<WhereModel, 'mode' | 'allOut' | 'totals' | 'stillToShip'>, prefix: string, inPlace: boolean): CreateDoor {
+export function createDoorOf(order: Pick<Order, 'id' | 'status' | 'progress' | 'shipTo'>, can: Pick<OrderAbilities, 'createShipment' | 'shipUnreleased'>, where: Pick<WhereModel, 'allOut' | 'totals'>, prefix: string, inPlace: boolean): CreateDoor {
   if (!can.createShipment) return { kind: 'hidden' }
+  // owr-a-f15 (W8): "Create shipment…" only when something is ready (else hidden).
   const opens = mayCreateShipment(order, can) || beforeReleaseOpens(order, can, where)
   // owr-s2-ov3 (BLOCKS A18): garments may ship, the delivery address is still to follow — held in words until Ship to gives it.
   if (opens && shipToFollows(order)) return { kind: 'held', words: wordOf('orders', 'ship.create.held.shipToFollows') }
   if (opens) return { kind: 'open', inPlace, href: createShipmentHref(prefix, order.id) }
-  return { kind: 'held', words: createHeldWords(order, where) }
+  return { kind: 'hidden' }
+}
 }
 
 /**
  * owr-b-68 (BLOCKS D22; the override kit): nothing released waits to ship ONLY because garments are still being made — not a final
  * order, not one waiting for its yes, not everything out — and the person may ship a batch style's garments before quality released
  * them (shipping.unreleased.override): Create shipment… opens (the same words); the window lists those garments and the API asks why
- * ("Do it anyway…"). Anyone else: held with today's true words.
+ * ("Do it anyway…"). Anyone else: no button (owr-a-f15, W8).
  */
 export function beforeReleaseOpens(order: Pick<Order, 'status'>, can: Pick<OrderAbilities, 'createShipment' | 'shipUnreleased'>, where: Pick<WhereModel, 'allOut' | 'totals'>): boolean {
   return can.createShipment === true && can.shipUnreleased === true && !isFinal(order) && order.status !== 'PENDING_APPROVAL' && !where.allOut && where.totals.making > 0
-}
-
-/** Why Create shipment… waits, in true words (P0-B1, H2-B2: never "quality releases the garments first" on a shipped order). */
-export function createHeldWords(order: Pick<Order, 'status' | 'progress'>, where: Pick<WhereModel, 'mode' | 'allOut' | 'totals' | 'stillToShip'>): ShipWord {
-  if (isFinal(order)) return wordOf('orders', 'held.final')
-  if (where.allOut) return word('ships.create.held.shipped')
-  if (where.mode === 'today') return order.progress.toShip === 0 && order.progress.shipped > 0 ? word('ships.create.held.shipped') : wordOf('orders', 'ship.create.held.nothing')
-  if (where.totals.making > 0) return word('ships.create.held.making', { count: where.totals.making })
-  if (where.totals.back > 0) return word('ships.create.held.back')
-  if (where.totals.packed + where.totals.draft + where.totals.planned > 0) return word('ships.create.held.planned')
-  return wordOf('orders', 'ship.create.held.nothing')
 }
 
 /**

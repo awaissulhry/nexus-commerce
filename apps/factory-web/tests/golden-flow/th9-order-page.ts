@@ -118,6 +118,11 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A catalogue sentence's words before its first placeholder (the key's raw text). */
 const lead = (text: string) => text.split(/\{[a-zA-Z]+\}/)[0]!.trim()
 const notHere = (description: string) => test.info().annotations.push({ type: 'not here', description })
+/**
+ * owr-b-76: Make work orders… on the real order page — Overview › Linked records' door (F8: when due; the same New work order dialog as
+ * the band's ⋯ and the Lines' ⋯). The Work orders section draws none while the page runs on the flow's reads (owr-ord-fin1).
+ */
+const makeWorkOrdersDoor = (page: Page) => page.getByRole('list', { name: OD('overview.linked.title') }).getByRole('button', { name: OD('bandMenu.makeWorkOrders'), exact: true }).first()
 
 /** The made-up words of this stage. */
 // op-fx4: a reference of this stage's own, not Brand Alpha's fixture one: th1a-sheet (later in the run) calls P1 Brand Beta and
@@ -324,6 +329,11 @@ async function buyerMayApprove(flow: Flow, office: Desk, partyId: string): Promi
 
 /** Opens an address of A's record in B's portal and waits for its neutral words; the page holds nothing of A. */
 async function refusedToBeta(beta: PortalDesk, path: string, ofAlpha: readonly string[], where: string): Promise<void> {
+  // owr-s1-th9 (END RUN 10, run 47448241924 — NOT a leak): the band's Back goes to the page this tab came from (owr-b-57 / owr-b-59:
+  // portal/shell/back.ts on the tab's own history, lib/record-frame/use-back.ts). Opened one after the other, the refused page's Back
+  // held the address B itself had typed just before — another of A's ids — and the scan below reads every link. So B's own Home first:
+  // each refused page's Back is B's own page, and the scan stays strict on everything else.
+  await beta.go('/')
   await beta.go(path)
   await seen(beta.page.getByText(PO('record.missing')).first(), 60_000)
   await expectNothingOf(beta.page, BRAND_ALPHA, ofAlpha, where)
@@ -437,11 +447,13 @@ export default defineStage({
       expect(((after.openApprovals ?? []) as Json[]).filter((row) => row.kind === 'SALES_ORDER_CHANGE'), 'the change’s yes is decided').toEqual([])
     })
 
-    const workOrder = await flow.step('2 · make a work order in place: the planner on the Production tab (Work orders’ own Make work orders) → New work order → its DRAFT; released by the production lane', async () => {
+    const workOrder = await flow.step('2 · make a work order in place: the planner on Overview (Linked records’ Make work orders…) → New work order → its DRAFT; released by the production lane', async () => {
       const planner = await flow.desk('planner')
-      await planner.go(`/sales/orders/${world.order.id}?tab=production`)
-      // F-PT-104 (T.2): the button is the Work orders section's own (#work-orders), in its head — the same words as before.
-      const make = planner.page.locator('#work-orders').getByRole('button', { name: new RegExp(`^(${escape(OD('step.makeWorkOrders'))}|${escape(lead(OD('wo.makeNext')))})`) }).first()
+      // owr-b-76 (END RUN 11 preflight): since owr-ord-fin1 (2b71a533b1) the real page (the flow's reads) draws no Make work orders in the
+      // Work orders section; the design's door is Overview › Linked records' "Make work orders…" (F8: when due), as the band's ⋯ (in
+      // production) and the Lines' ⋯ — the same New work order dialog.
+      await planner.go(`/sales/orders/${world.order.id}`)
+      const make = makeWorkOrdersDoor(planner.page)
       await seen(make, 60_000)
       const box = dialog(planner.page)
       const created = await answerOf(planner.page, 'POST', /^\/production\/work-orders$/, async () => {
@@ -451,7 +463,9 @@ export default defineStage({
       })
       const made = created.workOrder as Json
       expect(made.status).toBe('DRAFT')
-      await seen(planner.page.getByText(made.number as string).first(), 60_000)
+      // The new work order is listed in the Production tab's Work orders section.
+      await planner.go(`/sales/orders/${world.order.id}?tab=production`)
+      await seen(planner.page.locator('#work-orders').getByText(made.number as string).first(), 60_000)
       await flow.shot(planner.page, 'work-order-made')
       // Its release is the production lane's own flow (10-work-order walks it through the screens).
       byApi('the release of the work order made here (10-work-order releases one through its screens)')
@@ -604,11 +618,20 @@ export default defineStage({
       const box = dialog(page)
       await seen(box.getByText(OD('elsewhere.noNexusDdt')), 60_000)
       await seen(box.getByText(OD('elsewhere.lines')).first())
-      // One garment of the black 52 (released, on no shipment), the paper DDT as printed.
-      const more = box.getByRole('button', { name: startsWith(lead(OD('elsewhere.plus'))) }).first()
+      // One garment of the black 52 (released, on no shipment), the paper DDT as printed. owr-b-76 (END RUN 11 preflight): picked by its
+      // cell on purpose — the dialog also lists garments not released yet for the warehouse (shipping.unreleased.override, owr-b-68 D45),
+      // and a "+" on one of those makes Record ask why (409 override/SHIP_UNRELEASED): the press is a released cell's own row (below).
+      // owr-b-79 (END RUN 11): one cell's words ("SEED-JKT-02 · Black · 52") may name several cells (work orders, batches): the press is
+      // the dialog's own row — its read (the same one: `unreleased`, the cells it may record, in their order), the first released one.
+      const ready = await flow.read(page, `/shipping/ready?salesOrderId=${world.so2.id}&unreleased=1`)
+      const listed = ((ready.orders ?? []) as Json[]).filter((row) => row.salesOrderId === world.so2.id).flatMap((row) => (row.cells ?? []) as Json[]).filter((cell) => Number(cell.shippable) + Math.max(0, Number(cell.beforeRelease ?? 0)) > 0)
+      const at = listed.findIndex((cell) => Number(cell.shippable) > 0 && cell.serialTracked !== true)
+      const steppers = box.getByRole('button', { name: startsWith(lead(OD('elsewhere.plus'))) })
       // op-fx4: the garments come with the dialog's own read — wait for them, or for the words that none is free.
-      await seen(more.or(box.getByText(OD('elsewhere.noneReleased'))), 60_000)
-      if (!(await more.isVisible())) {
+      await seen(steppers.first().or(box.getByText(OD('elsewhere.noneReleased'))), 60_000)
+      const more = steppers.nth(Math.max(at, 0))
+      if (at >= 0) await expect(steppers, 'the dialog lists the cells of its own read, in its order').toHaveCount(listed.length)
+      if (at < 0 || !(await more.isVisible())) {
         notHere('the record: nothing of SEED-SO-0002 is released and on no shipment in this world')
         await page.keyboard.press('Escape')
         return
@@ -1371,10 +1394,10 @@ export default defineStage({
       await flow.shot(page, 'money-difference-accepted')
 
       // The planner: Make work orders is offered, not held (the deposit never holds it: owr-s2-f15dep). owb-of-f3: the
-      // band has ONE next act now (owb-of-lm20: Confirm → Print and start → Ship); Make work orders is the Production tab's own door.
+      // band has ONE next act now (owb-of-lm20: Confirm → Print and start → Ship). owr-b-76: the door is Linked records' (step 2's).
       const planner = await flow.desk('planner')
-      await planner.go(`/sales/orders/${money.money.id}?tab=production`)
-      const make = planner.page.locator('#work-orders').getByRole('button', { name: new RegExp(`^(${escape(OD('step.makeWorkOrders'))}|${escape(lead(OD('wo.makeNext')))})`) }).first()
+      await planner.go(`/sales/orders/${money.money.id}`)
+      const make = makeWorkOrdersDoor(planner.page)
       await seen(make, 60_000)
       await expect(make).not.toHaveAttribute('aria-disabled', 'true')
       await flow.shot(planner.page, 'money-make-work-orders')

@@ -2931,15 +2931,10 @@
       "lines": "Cambia le righe ›",
       "heldRevision": "Si apre quando la revisione {revision} è decisa.",
       "heldAny": "Si apre quando la modifica in attesa di approvazione è decisa.",
-      "floor": "In reparto: {stage} · dal {date}",
-      "floorStage": "In reparto: {stage}",
-      "floorNothing": "In reparto: ancora niente",
       "portal": "Il cliente può anche chiedere una modifica dal portale.",
       "changesUnread": "Impossibile leggere se una modifica attende l'approvazione.",
-      "noRules": "L'azienda non tiene regole di blocco: ogni parte resta aperta.",
-      "parts": "Parte per parte",
       "col": {
-        "part": "Parte",
+        "part": "Ogni parte",
         "now": "Ora",
         "next": "Dopo"
       },
@@ -2948,17 +2943,23 @@
         "needsYes": "Serve il sì del cliente",
         "cantChange": "Non si può più cambiare"
       },
-      "of": {
-        "sizes": "{count} di {total} taglie",
-        "lines": "{count} di {total} righe"
-      },
-      "customerRule": "Regola di {customer}",
-      "shipToChecked": "Controllato quando chiede il cliente",
-      "next": "Da {stage}: {word}",
-      "partsAll": "Parte per parte · tutte e {count} si possono cambiare",
-      "partsShow": "Mostra ogni parte",
-      "partsHide": "Nascondi le parti",
-      "shipped": "Spedito: {shipments}"
+      "shipped": "Spedito: {shipments}",
+      "p": {
+        "yes": "Sì.",
+        "atOnce": "La cambi subito; {tail}.",
+        "designNeedsYes": "una nuova grafica richiede l'approvazione del cliente",
+        "designFixed": "la grafica è fissata, perché è già sui pezzi",
+        "part": {
+          "lines": "Righe: pezzi, taglie, materiale",
+          "design": "Grafica",
+          "promise": "Data promessa",
+          "price": "Prezzo",
+          "delivery": "Indirizzo e modo di consegna"
+        },
+        "also": "{field}: {word}",
+        "from": "da {stage}",
+        "onPieces": "quando la grafica è sui pezzi"
+      }
     },
     "agreement": {
       "title": "Accordo del cliente",

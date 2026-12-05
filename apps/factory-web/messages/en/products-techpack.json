@@ -194,6 +194,8 @@
         "noSize": "No size is chosen",
         "noProtector": "No protector is set",
         "noSteps": "The route has no steps",
+        "noColour": "No colour is named",
+        "noSizeTable": "The size table is empty",
         "pinBare": {
           "FRONT": "Pin {n} on the front has no words",
           "BACK": "Pin {n} on the back has no words"
@@ -392,7 +394,6 @@
         "oneNoBase": "1 size. No base size yet. All in millimetres.",
         "mtm": "Made to measure. Each piece is cut to the rider’s measurements. The rider’s sheet comes with each order.",
         "none": "No size is chosen yet.",
-        "noSpec": "No size table yet.",
         "col": {
           "point": "Point",
           "base": "{size} · base",
@@ -477,7 +478,15 @@
           "state": "State"
         },
         "class": "Protection class ({standard})",
-        "classValue": "Class {class}"
+        "classValue": "Class {class}",
+        "certificate": "CE certificate",
+        "certificateOk": "In order",
+        "certificateNone": "No certificate yet",
+        "waits": "Waits for the class",
+        "label": "CE label",
+        "labelReady": "Ready",
+        "parts": "Parts of the certificate",
+        "noParts": "No material is marked"
       },
       "log": {
         "none": "No change yet.",

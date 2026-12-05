@@ -209,7 +209,7 @@ describe('F-OP-308 → F-OS-101: Create shipment… — the rule held with words
 
   // F-OS-101 (order SHIPMENTS tab; plan D2 — reverses F-OP-308 on this tab): a door the reader may not use is HIDDEN; held with words
   // only by the order's state. createShipmentHeld (above) stays the Overview's Linked records rule.
-  it('drawn on the tab: Sales sees no Create shipment… at all; the Owner on a shipped order sees it held with true words; both languages', async () => {
+  it('drawn on the tab: Sales sees no Create shipment… at all; the Owner on a shipped order neither (owr-a-f15, W8: nothing ready → no button, P ship.js:153); both languages', async () => {
     const { renderView } = await import('../../../../../lib/record-thread/parts/testing')
     const { designScreen } = await import('../fixtures')
     const view = designScreen.view as import('react').ComponentType<{ model: unknown }>
@@ -221,9 +221,9 @@ describe('F-OP-308 → F-OS-101: Create shipment… — the rule held with words
       const hidden = section(renderView(view, sales, locale))
       expect(hidden, locale).not.toContain(locale === 'en' ? 'Create shipment…' : 'Crea spedizione…')
       expect(hidden, locale).not.toContain('aria-description="Making a shipment needs')
-      const held = section(renderView(view, owner, locale))
-      expect(held, locale).toContain(locale === 'en' ? 'Create shipment…' : 'Crea spedizione…')
-      expect(held, locale).toContain(locale === 'en' ? 'aria-description="Everything is shipped."' : 'aria-description="Tutto spedito."')
+      const shipped = section(renderView(view, owner, locale))
+      expect(shipped, locale).not.toContain(locale === 'en' ? 'Create shipment' : 'Crea spedizione')
+      expect(shipped, locale).not.toContain(locale === 'en' ? 'Everything is shipped.' : 'Tutto spedito.')
     }
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)

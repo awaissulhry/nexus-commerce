@@ -17,7 +17,7 @@ import { useOfficeReach } from '../../routing/route/office'
 import { overheadRuleInForce, overheadWordsOf, problemKeyOf, refusalOf, type OverheadFacts, type Words } from '../now/model'
 import type { ReferenceLeather } from '../now/route-lines'
 import { createRate, readRates, readSettings, saveSettings, updateRate, type CostingSettings, type RateRow } from './api'
-import { deptRatesOf, draftOf, draftProblems, effToday, leatherPercentsOf, mayChangeRates, rateInUse, ratesHeldOf, ratesPressOf, writesOf, type RatesDraft } from './model'
+import { deptRatesOf, draftOf, draftProblems, effToday, leatherPercentsOf, mayChangeRates, overheadHiddenOf, rateInUse, ratesHeldOf, ratesPressOf, writesOf, type RatesDraft } from './model'
 import { RatesWindow, type RatesWindowModel } from './view/RatesWindow'
 
 /**
@@ -156,6 +156,8 @@ function Door({ api, change, companyId, onSaved, reference, fromProduct, overhea
     effToday: effToday(rows),
     products: loaded.status === 'ready' ? loaded.products : null,
     overhead: draft.overhead,
+    // owr-b-81 (money wall): the overhead percent is not in this reader's role — the window shows none and sends none.
+    overheadHidden: settings ? overheadHiddenOf(settings) : false,
     // owr-f1-b (owr-s4-15c open 2): a rule in force says itself under the field, in the rates card's words (the same fact).
     overheadRule: overheadRuleInForce(overhead) ? overheadWordsOf(overhead ?? null, 'card', (amount) => money(amount)) : null,
     reference: percents.reference,

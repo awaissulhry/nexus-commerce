@@ -370,7 +370,7 @@ export function order(status: OrderStatus = 'CONFIRMED', over: Partial<Order> & 
 
 /** The API's daily actions by state (B-W2a-30 dailyActions; the screens say their own words). */
 function dailyFor(status: OrderStatus, _shipped: boolean): Order['dailyActions'] {
-  const amend = ['CONFIRMED', 'IN_PRODUCTION', 'READY'].includes(status)
+  const amend = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY'].includes(status) // owr-ov-a39a48 (BLOCKS A39): a waiting order too
   const close = ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'].includes(status) && status !== 'SHIPPED'
   return [
     { action: 'amend', allowed: amend, held: amend ? null : 'Shipped.' },

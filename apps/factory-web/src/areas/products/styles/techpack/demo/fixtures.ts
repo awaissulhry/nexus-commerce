@@ -251,6 +251,8 @@ const BASE: TechPackFacts = {
     ],
     blockers: ['x', 'x'],
     scope: 'x',
+    // owr-buildc-f12 (W12): the shoulder protector's own certificate covers it (made-up).
+    certifiedParts: ['Protezione spalla livello 2'],
   },
   revisions: [
     { revision: 3, status: 'DRAFT', releasedAt: null, effectiveFrom: null, effectiveTo: null, changeNote: 'Ginocchiere e gomitiere livello 2; cerniera a contrasto.', releasedBy: null },

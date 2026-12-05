@@ -1,13 +1,16 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useConfirmFeedback } from '@nexus/ui/floor'
+import type { OverrideWarning } from '../../lib/window-shell/override'
 import { changePin, signIn, type Credentials, type SignInRoute } from '../api'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { isBadgeCode, newPinProblem } from '../model'
 import { fetchTabletClock } from '../tasks/clock/api'
 import { useWedgeScans } from '../tasks/scans/wedge'
+import { crewAnywayOf } from './crew-anyway'
 import { SignInView, type ChangeProblem, type SignInAction, type SignInProblem, type SignInStep } from './view/SignInView'
 import { FloorWelcome } from './Welcome'
 
@@ -21,6 +24,12 @@ import { FloorWelcome } from './Welcome'
  * member proves it is them: POST /floor/crew/switch; with nobody active POST /floor/sign-in, which re-activates them).
  * After a sign-in the welcome cards come first (Welcome.tsx), then Home. "Clock in or out" opens the kiosk (SCR-170),
  * held in words while the site's clock is closed.
+ *
+ * owr-s5-ov-c3b-web (BLOCKS C23; main's yes of 2026-12-04): a full crew stops a team leader's join with the override kit's CREW_FULL
+ * (409 `override/CREW_FULL`): BASE's floor "Do it anyway…" opens over the step, and its Add a person sends the SAME join again
+ * (`signIn(…, 'crew-join', override)`), online only. The join's credentials (badge or name, and the joiner's PIN) wait for it in ONE ref
+ * (`heldJoin`: never rendered state, storage, the queue or a log), cleared on Cancel / Esc, after the send (ok or not), when the step
+ * goes (sign-out, the session's end, Back) and on unmount. Anyone else's full crew stays the refusal, in words that name the way.
  */
 
 const problemOf = (problem: string): SignInProblem =>
@@ -51,10 +60,28 @@ function SignInScreen() {
   const [forgot, setForgot] = useState(false)
   const held = useRef<{ badgeCode?: string; workerId?: string; name?: string; pin?: string; newPin?: string }>(member ? { workerId: member.workerId, name: member.name } : {})
   const [clockOpen, setClockOpen] = useState<boolean | null>(null)
+  // owr-s5-ov-c3b-web (C23): the join a full crew stopped — its credentials in this ref only; the window's warnings (codes) in state.
+  const heldJoin = useRef<Credentials | null>(null)
+  const [anyway, setAnyway] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly busy: boolean } | null>(null)
+
+  // owr-s5-ov-c3b-web (C23, main's Q2): the kept join leaves with its step (sign-out, the session's end, Back) and with the screen.
+  useEffect(() => {
+    if (adding) return
+    heldJoin.current = null
+    setAnyway(null)
+  }, [adding])
+  useEffect(
+    () => () => {
+      heldJoin.current = null
+    },
+    [],
+  )
 
   // A chip tapped on this screen, or Add a person: the step follows.
   useEffect(() => {
     if (!crewStep) return
+    heldJoin.current = null
+    setAnyway(null)
     setProblem(null)
     if (crewStep.kind === 'switch') {
       held.current = { workerId: crewStep.workerId, name: crewStep.name }
@@ -90,6 +117,14 @@ function SignInScreen() {
     const answer = await signIn(store.api, credentials, route)
     setBusy(false)
     if (!answer.ok) {
+      // owr-s5-ov-c3b-web (C23): a team leader's join on a full crew — the window; the credentials wait in the ref for its Add a person.
+      const warnings = route === 'crew-join' && store.online ? crewAnywayOf(answer.error) : null
+      if (warnings) {
+        feedback('warning')
+        held.current.pin = undefined
+        heldJoin.current = credentials
+        return setAnyway({ warnings, busy: false })
+      }
       feedback('error')
       // A refused PIN keeps the pad (the same badge or name, a new try); a refused badge alone goes back to the scan.
       held.current.pin = undefined
@@ -108,6 +143,38 @@ function SignInScreen() {
     store.setMe(answer.value)
     // The app's gate sends the person on: the notice when due, the welcome cards, else Home.
     if (switching && from) store.completeSwitch(from, answer.value.worker.displayName)
+  }
+
+  /** owr-s5-ov-c3b-web (C23): Cancel / Esc / any close — the kept join goes, nothing is sent; the next badge is scanned. */
+  const dropJoin = () => {
+    heldJoin.current = null
+    held.current = {}
+    setAnyway(null)
+    setProblem(null)
+    setStep({ kind: 'badge' })
+  }
+
+  /** owr-s5-ov-c3b-web (C23): the window's Add a person — the SAME join again with the reason (online only); the window closes FIRST. */
+  const joinAnyway = async (override: OverrideInput) => {
+    const credentials = heldJoin.current
+    if (!credentials || !anyway || anyway.busy) return
+    if (!store.online) {
+      dropJoin()
+      return setProblem('unavailable')
+    }
+    setAnyway({ ...anyway, busy: true })
+    const answer = await signIn(store.api, credentials, 'crew-join', override)
+    heldJoin.current = null
+    held.current = {}
+    setAnyway(null)
+    if (!answer.ok) {
+      feedback('error')
+      setProblem(answer.problem === 'operatorActive' ? 'crew' : problemOf(answer.problem))
+      return setStep({ kind: 'badge' })
+    }
+    feedback('success')
+    store.crewDone(true)
+    store.setMe(answer.value)
   }
 
   // A member's badge works with the PIN pad on screen (design: "tap a chip, then badge scan or PIN").
@@ -157,6 +224,10 @@ function SignInScreen() {
         return store.cancelSwitch()
       case 'change':
         return choosePin(action.pin)
+      case 'crewAnyway':
+        return joinAnyway(action.override)
+      case 'crewAnywayClose':
+        return anyway?.busy ? undefined : dropJoin()
     }
   }
 
@@ -202,7 +273,8 @@ function SignInScreen() {
     store.setMe(answer.value)
   }
 
-  useFloorKeys({ escape: step.kind === 'pin' || step.kind === 'names' ? () => void onAction({ type: 'back' }) : null })
+  // owr-s5-ov-c3b-web (C23): while the window is open, Esc is its Cancel (the window's own), never Back.
+  useFloorKeys({ escape: !anyway && (step.kind === 'pin' || step.kind === 'names') ? () => void onAction({ type: 'back' }) : null })
 
   return (
     <SignInView
@@ -219,6 +291,7 @@ function SignInScreen() {
         forgotOpen: forgot,
         crewStep: me || member ? (crewStep?.kind ?? null) : null,
         clock: !me && anyone ? { closed: clockOpen === false } : null,
+        anyway,
       }}
       onFrame={onFrame}
       onAction={(action) => void onAction(action)}

@@ -132,13 +132,6 @@
       "warehouse": "Ancora nessuna spedizione. Le spedizioni le fa il magazzino."
     },
     "create": {
-      "held": {
-        "shipped": "Tutto spedito.",
-        "making_one": "Niente è pronto ora: {count} capo è ancora da produrre o rilasciare.",
-        "making_other": "Niente è pronto ora: {count} capi sono ancora da produrre o rilasciare.",
-        "back": "Niente è pronto ora: i capi rientrati non sono ancora ricevuti.",
-        "planned": "Niente è pronto ora: ogni capo rilasciato è già su una spedizione."
-      },
       "withCount_one": "Crea spedizione · {count} capo…",
       "withCount_other": "Crea spedizione · {count} capi…"
     },
@@ -351,7 +344,7 @@
     "status": {
       "why": "Di' perché ne sai più del vettore (almeno {min} caratteri).",
       "labelled": "Il tracciamento del vettore muove questa spedizione. Segnala solo se ne sai di più, e di' perché: viene indicata «Impostata a mano».",
-      "deliveredFinal": "La consegna è definitiva: non torna indietro. Le rate che partono dalla consegna partono da questo giorno.",
+      "deliveredFinal": "La consegna fa avanzare la spedizione: solo Annulla la consegna…, con un motivo, la riporta indietro. Le rate che partono dalla consegna partono da questo giorno.",
       "returnedThen": "I capi tornano da spedire; attendono di essere ricevuti in Magazzino.",
       "told": "Il cliente non riceve e-mail; il suo portale lo mostra subito."
     },

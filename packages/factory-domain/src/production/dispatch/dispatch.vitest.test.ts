@@ -6,7 +6,7 @@ import { lineLoad, needsReassign, plannedWhy, presenceOf, sumMinutes } from './l
 import { materialFlagOf, materialKey, operationMaterialFlag, worstMaterial } from './material'
 import { dispatchPaper } from './paper'
 import { PRODUCTION_DISPATCH_PERMISSIONS } from './permissions'
-import { assignmentKindOf, DISPATCH_REFUSALS, laneFirst, laneNumbers, laneOrderIssue, movePlan, namedCardKey, placementsOf, REST_CARD, sequenceOf, wholeCardKey, type AssignmentFacts } from './rules'
+import { assignmentKindOf, DISPATCH_REFUSALS, laneFirst, laneNumbers, laneOrderIssue, movePlan, namedCardKey, placementsOf, REST_CARD, sequenceOf, wholeCardKey, WRONG_WORK_CENTRE_CODE, wrongWorkCentreCheck, type AssignmentFacts } from './rules'
 
 const at = new Date('2026-11-17T06:00:00.000Z')
 const row = (id: string, fields: Partial<AssignmentFacts> = {}): AssignmentFacts => ({ id, version: 1, lineId: 'L1', stationId: 'S1', workOrderOperationId: 'OP', bundleIds: [], workerId: null, sequence: null, createdAt: at, ...fields })
@@ -352,5 +352,12 @@ describe('the catalogues', () => {
     expect(changed.live).toMatchObject({ permission: 'production.dispatch.view', floor: 'floor.work' })
     expect(Object.keys(changed.payload.shape).sort()).toEqual(['assignmentIds', 'change', 'lineIds', 'siteId', 'stationIds', 'workDate', 'workOrderId', 'workOrderOperationId'])
     expect(Object.keys(EVENT_CATALOGUE.get('dispatch.handover_written', 1).payload.shape)).not.toContain('text')
+  })
+})
+
+describe('owr-s5-ov-c4 (BLOCKS.md C49) — a station of another work centre', () => {
+  it('is the kit\'s warning WRONG_WORK_CENTRE in today\'s words with the station\'s code, passable with a reason', () => {
+    expect(wrongWorkCentreCheck('QC-01')).toEqual({ code: WRONG_WORK_CENTRE_CODE, words: `${DISPATCH_REFUSALS.WRONG_WORK_CENTRE.message} (QC-01)`, overridable: true })
+    expect(WRONG_WORK_CENTRE_CODE).toBe(DISPATCH_REFUSALS.WRONG_WORK_CENTRE.code)
   })
 })

@@ -51,6 +51,8 @@ const TENANT: TestTenant = { id: T, slug: NS, companies: [{ id: companyA, code: 
 const PIN = '482913'
 const leadUser = newId()
 const supervisorUser = newId()
+/** owr-s5-ov-c3b (C37): the office person who asks a correction for the worker. */
+const officeAskerUser = newId()
 
 const grant = (permissions: Permission[], companies: Grant['companies'] = 'all', sites: Grant['sites'] = 'all'): Grant => ({ permissions, companies, sites, parties: 'all' })
 const office = (grants: Grant[], actorId: string = newId()): SessionContext => ({ audience: 'office', tenantId: T, actorId, grants })
@@ -66,6 +68,10 @@ const SESSIONS: Record<string, SessionContext> = {
   /** owr-s5-ov-c3 (C37): the team leader asking on the floor — with the right to work for someone who could not, and without it. */
   leadAsks: floor(lead, ['floor.work', 'production.scan', 'production.scan.behalf']),
   leadNoBehalf: floor(lead, ['floor.work', 'production.scan']),
+  /** owr-s5-ov-c3b (C37, the office half): the office asks; without the right; behind the brand wall (another customer only). */
+  officeAsker: office([grant(['workorders.view', 'production.scan.correct'])], officeAskerUser),
+  officeNoCorrect: office([grant(['workorders.view', 'production.scan'])]),
+  officeOtherBrand: office([{ permissions: ['workorders.view', 'production.scan.correct'], companies: 'all', sites: 'all', parties: [idOf('party:another-customer')] }]),
 }
 
 type Json = Record<string, any>
@@ -433,6 +439,86 @@ describe('C37: the team leader asks a correction for the person who took the rep
     const again = await askAs('leadAsks', scanId, { override: OVERRIDE })
     expect(again.statusCode, again.body).toBe(409)
     expect(refusalOf(again.json().error)).toBe('refusal/ASKED_ALREADY')
+  })
+})
+
+// owr-s5-ov-c3b (BLOCKS.md C37, the office half): the office (production.scan.correct) asks a correction of a report for the person who
+// took it. Every office ask is on someone's behalf: the route passes NOT_YOURS with the ask's own reason (one reason box). FOUR EYES stay
+// hard: the asker never decides it, nor the one who took the scan.
+describe('owr-s5-ov-c3b (C37): the office asks a correction for the person who took the report; another person decides it', () => {
+  const ASK = { good: 1, scrap: [{ reason: 'STAIN', quantity: 1 }], reason: 'The worker is off sick: one of the two has a stain.' }
+  const officeAsk = (session: string, scanId: string, idempotencyKey = key()) =>
+    app.inject({ method: 'POST', url: '/production/scans/corrections', headers: { 'x-test-session': session, 'idempotency-key': idempotencyKey }, payload: { scanId, ...ASK } })
+  const requestRow = (id: string) =>
+    admin<Json>('SELECT "askedById", "deviceId", "stationId", "createdById", "clientRequestId", status::text AS status FROM "ScanCorrectionRequest" WHERE id = $1', [id]).then((rows) => rows[0]!)
+  const rawRequest = (scanId: string, extra: { readonly askedById?: string; readonly deviceId?: string; readonly createdById?: string; readonly clientRequestId?: string } = {}) => ({ id: newId(), siteId: siteA1, workOrderId: seed.workOrderId, bundleId: seed.bundleIds[1], workOrderOperationId: seed.operationIds.qc, scanId, goodQuantity: 1, reason: 'Made-up raw ask.', clientRequestId: `office.raw-${run}-${++serial}`, createdById: officeAskerUser, ...extra })
+  const asOffice = <Answer,>(work: (client: Parameters<Parameters<Harness['database']['withScope']>[1]>[0]) => Promise<Answer>) => h.database.withScope({ audience: 'office', tenantId: T, actorId: officeAskerUser }, work)
+
+  it('asked from the office with its own reason (NOT_YOURS passed with it): no device, worker or station, the office user its creator; a resend answers once', async () => {
+    const scanId = await reported()
+    const sent = key()
+    const answer = await officeAsk('officeAsker', scanId, sent)
+    expect(answer.statusCode, answer.body).toBe(201)
+    const request = answer.json().request
+    expect(request).toMatchObject({ status: 'PENDING', scanId, deviceId: null, stationId: null, askedOn: 'OFFICE', reason: ASK.reason })
+    const row = await requestRow(request.id)
+    expect(row).toMatchObject({ askedById: null, deviceId: null, stationId: null, createdById: officeAskerUser, status: 'PENDING' })
+    expect(row.clientRequestId).toMatch(/^office\./)
+    // Every audit row of the ask carries the override (the kit), with the ask's own reason; the work order's row says where it was asked.
+    const audit = await admin<{ recordType: string; actorId: string; after: Json }>(`SELECT "recordType", "actorId", after FROM "AuditLog" WHERE action = 'production.askScanCorrection' AND ("recordId"::text = $1 OR after ->> 'requestId' = $1) ORDER BY "recordType"`, [request.id])
+    expect(audit.map((entry) => [entry.recordType, entry.actorId])).toEqual([['ScanCorrectionRequest', officeAskerUser], ['WorkOrder', officeAskerUser]])
+    for (const entry of audit) expect(entry.after.overridden).toEqual({ codes: ['NOT_YOURS'], reason: ASK.reason })
+    expect(audit[1]!.after).toMatchObject({ onBehalf: true, askedOn: 'OFFICE', scanId })
+    const again = await officeAsk('officeAsker', scanId, sent)
+    expect(again.statusCode, again.body).toBe(200)
+    expect(again.json()).toMatchObject({ replayed: true, request: { id: request.id } })
+    expect(await admin('SELECT id FROM "ScanCorrectionRequest" WHERE "scanId" = $1', [scanId])).toHaveLength(1)
+
+    // KEEP — four eyes: the office asker decides nothing of it (in words; and the database refuses it too), nor the worker who took
+    // the scan (here a lead on the floor); another office person approves it.
+    const own = await call('officeAsker', 'POST', `/production/scans/corrections/${request.id}/approve`, {})
+    expect(own.statusCode, own.body).toBe(409)
+    expect(refusalOf(own.json().error)).toBe('refusal/SELF_APPROVAL')
+    const ownRefusal = await call('officeAsker', 'POST', `/production/scans/corrections/${request.id}/refuse`, { note: 'Made-up refusal.' })
+    expect(ownRefusal.statusCode, ownRefusal.body).toBe(409)
+    await expect(admin(`UPDATE "ScanCorrectionRequest" SET status = 'REFUSED', "decidedById" = $2, "decidedAt" = now(), "decisionNote" = 'Made-up refusal.', version = version + 1 WHERE id = $1`, [request.id, officeAskerUser])).rejects.toThrow(/four eyes/)
+    const theirs = await call('operatorAsLead', 'POST', `${LIST}/${request.id}/approve`, { version: 1 })
+    expect(theirs.statusCode, theirs.body).toBe(409)
+    expect(refusalOf(theirs.json().error)).toBe('refusal/SELF_APPROVAL')
+    const approved = await ok('supervisor', 'POST', `/production/scans/corrections/${request.id}/approve`, { note: 'Checked with the line.' }, 201)
+    expect(approved.request).toMatchObject({ status: 'APPROVED', askedOn: 'OFFICE' })
+    expect(approved.scan).toMatchObject({ kind: 'CORRECTION', correctsId: scanId, goodQuantity: 1, scrapQuantity: 1 })
+  })
+
+  it('KEEP: the right (403), the brand wall (404), one ask waiting at a time; a floor ask as before; the database asks NOT_YOURS of an office ask', async () => {
+    const [order] = await admin<{ partyId: string | null }>('SELECT "partyId" FROM "WorkOrder" WHERE id = $1', [seed.workOrderId])
+    expect(order!.partyId).not.toBeNull()
+    const scanId = await reported()
+    expect((await officeAsk('officeNoCorrect', scanId)).statusCode).toBe(403)
+    const walled = await officeAsk('officeOtherBrand', scanId)
+    expect(walled.statusCode, walled.body).toBe(404)
+    // The floor's own ask is unchanged: the worker who took it, on their device, no reason beyond the ask's.
+    const floorAsk = await askAs('operator', scanId)
+    expect(floorAsk.statusCode, floorAsk.body).toBe(201)
+    expect(floorAsk.json().request).toMatchObject({ deviceId: device, askedOn: 'FLOOR' })
+    expect(await requestRow(floorAsk.json().request.id)).toMatchObject({ askedById: operator, deviceId: device, createdById: operator })
+    const second = await officeAsk('officeAsker', scanId)
+    expect(second.statusCode, second.body).toBe(409)
+    expect(refusalOf(second.json().error)).toBe('refusal/ASKED_ALREADY')
+
+    // The database: an office ask goes in only with NOT_YOURS declared, and never names a worker or a station.
+    const fresh = await reported()
+    await expect(asOffice((client) => client.scanCorrectionRequest.create({ data: rawRequest(fresh), select: { id: true } }))).rejects.toThrow(/with a reason \(NOT_YOURS\)/)
+    await expect(
+      asOffice((client) =>
+        client.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT "factory_override_allow"(ARRAY['NOT_YOURS']::text[], 'A made-up reason') AS ok`
+          await tx.scanCorrectionRequest.create({ data: rawRequest(fresh, { askedById: operator }), select: { id: true } })
+        }),
+      ),
+    ).rejects.toThrow(/names no worker and no station/)
+    // KEEP: a floor ask that names nobody at a site that names workers is refused as before (the floor's subject rule).
+    await expect(atScan((client) => client.scanCorrectionRequest.create({ data: rawRequest(fresh, { deviceId: device, createdById: operator, clientRequestId: `raw-${run}-${++serial}` }), select: { id: true } }))).rejects.toThrow(/names the signed-in worker/)
   })
 })
 

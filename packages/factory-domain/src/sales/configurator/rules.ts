@@ -40,8 +40,8 @@ export const CONFIGURATOR_LIMITS = Object.freeze({
 export const CONFIGURATOR_LINE_CODES = ['OPTIONS_REFUSED', 'OPTIONS_MISSING', 'OPTIONS_OUTSIDE_CERTIFICATE', 'OPTIONS_NOT_PRICED'] as const
 export type ConfiguratorLineCode = (typeof CONFIGURATOR_LINE_CODES)[number]
 
-/** The order states its lines' options change in (the …_sales_pricing_w2b_guards trigger's). */
-export const ORDER_OPTION_STATES = ['CONFIRMED', 'IN_PRODUCTION', 'READY'] as const
+/** The order states its lines' options change in (the …_sales_pricing_w2b_guards trigger's; owr-ov-a39a48, BLOCKS A39: also waiting for a yes). */
+export const ORDER_OPTION_STATES = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY'] as const
 
 /** The artwork a line takes: a PDF or a picture (never an SVG: it would be served as a page). */
 export const ARTWORK_CONTENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const
@@ -201,7 +201,10 @@ export function netOfBasis(price: string, basis: 'NET' | 'GROSS', rate: string |
 /** Why an order line's options cannot change now, in words (null: they can). */
 export function orderOptionsRefusal(status: string, workOrderCells: number): Words | null {
   if (!(ORDER_OPTION_STATES as readonly string[]).includes(status)) {
-    return w(`L'ordine è ${status}: le opzioni delle righe cambiano solo mentre è confermato, in produzione o pronto.`, `The order is ${status}: its lines' options change only while it is confirmed, in production or ready.`)
+    return w(
+      `L'ordine è ${status}: le opzioni delle righe cambiano solo mentre attende un sì, è confermato, in produzione o pronto.`,
+      `The order is ${status}: its lines' options change only while it waits for a yes, is confirmed, in production or ready.`,
+    )
   }
   if (workOrderCells > 0) {
     return w(

@@ -57,6 +57,7 @@ import { isMadeToMeasure, MENU_GROUPS, RECORD_TABS, tabCountOf } from './model' 
 import { abilitiesOf, PAGE_ACT_RIGHTS, readOnlyOnPage } from './model' // F-OP-303 (walk #6)
 import { ROLES, type Role } from './_demo/fixtures' // F-OP-303
 import { BAND_LOOK_ITEMS, bandMenuFor, bandStepOf } from './model' // F-OP-311 (oo-walk #10)
+import { closeInMenuOf } from './model' // owr-a-f15 (W8)
 import { rolePermissions } from '../../../shell/design-data' // F-OP-311
 import { bandHealthOf, healthInputOf } from './record/overview/model' // F-SA-232: the band's chip
 import { waitingOnUsOf } from './record/changes/model' // F-SA-236 (F-OP-301: the customer's side is the ONE waiting list's)
@@ -459,6 +460,9 @@ describe('the band’s daily verbs, held with this app’s words', () => {
     expect(amendHeld(order('CONFIRMED'), canOf('finance'))?.key).toBe('held.noManage')
     expect(amendHeld(order('PARTLY_SHIPPED'), canOf('sales'))?.key).toBe('held.amendShipped')
     expect(amendHeld(order('CANCELLED'), canOf('sales'))?.key).toBe('held.final')
+    // owr-ov-a39a48 (BLOCKS A39, a bug): an order waiting for a yes is amended too (lower a quantity to fit the credit).
+    expect(amendHeld(order('PENDING_APPROVAL'), canOf('sales'))).toBeNull()
+    expect(amendHeld(order('PENDING_APPROVAL'), canOf('finance'))?.key).toBe('held.noManage')
   })
   it('Close remaining lines: what is left of open lines; never the only open line of an order that shipped nothing', () => {
     const partly = order('PARTLY_SHIPPED')
@@ -1735,6 +1739,29 @@ describe('F-OP-311: Read-only sees no next step and no move in the band; everyon
     expect(bandStepOf(order('CONFIRMED'), canOf('manager'), false).kind).toBe(canOf('manager').printStart ? 'printStart' : null)
     expect(bandStepOf(order('IN_PRODUCTION'), canOf('manager'), false)).toEqual({ kind: null, held: null })
     expect(bandStepOf(order('SHIPPED', { settled: true }), canOf('manager'), false)).toMatchObject({ kind: 'close', held: { key: 'held.noClose' } })
+    // owr-a-f15 (W8; P office.js officeNext: delivered → no act): a DELIVERED order has no next step in the band, for anyone.
+    for (const role of ['owner', 'finance', 'sales', 'manager'] as const) {
+      expect(bandStepOf(order('DELIVERED'), canOf(role), false), role).toEqual({ kind: null, held: null })
+      expect(bandStepOf(order('DELIVERED', { settled: true }), canOf(role), false), role).toEqual({ kind: null, held: null })
+    }
+  })
+  it('owr-a-f15 (W8; no function lost): Close order… stays in the band\'s ⋯ for a shipped-in-full order whose step is not Close, held as the step was', () => {
+    const owner = canOf('owner')
+    // Delivered: no step → the ⋯ carries Close order…, held with closeHeld's words (not settled: who may not close it unsettled waits).
+    expect(closeInMenuOf(order('DELIVERED'), bandStepOf(order('DELIVERED'), owner, false))).toBe(true)
+    expect(closeHeld(order('DELIVERED'), canOf('sales'))).toEqual({ key: 'held.notSettled' })
+    expect(closeHeld(order('DELIVERED', { settled: true }), canOf('sales'))).toBeNull()
+    // Shipped: Close order… is the main act already → not repeated in the ⋯ (as Change promise date…).
+    expect(closeInMenuOf(order('SHIPPED'), bandStepOf(order('SHIPPED'), owner, false))).toBe(false)
+    // Shipped, its step another act (a leg on its way: It arrived) → the ⋯ keeps Close order….
+    expect(closeInMenuOf(order('SHIPPED'), { kind: 'arrived' })).toBe(true)
+    // Not shipped in full: never.
+    for (const status of ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'CLOSED', 'CANCELLED'] as const) expect(closeInMenuOf(order(status), { kind: null }), status).toBe(false)
+    // The page's ⋯ `next` group draws it with today's close act and words.
+    const view = readFileSync(new URL('./record/view/OrderRecordView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("...(closeInMenuOf(order, step) ? [{ id: 'close', label: t('step.close'), disabled: !!closeHeld(order, model.can), description: held(closeHeld(order, model.can)), onSelect: () => actions?.onDialog?.({ kind: 'close' }) }] : []),")
+    const next = view.slice(view.indexOf('    next: ['), view.indexOf('    edit: ['))
+    expect(next).toContain("id: 'close'")
   })
   it('the ⋯ for Read-only keeps only the open doors and the copy that change nothing; no held move, no Cancel', () => {
     const item = (id: string, disabled = false) => ({ id, label: id, disabled })

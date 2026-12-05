@@ -430,3 +430,98 @@ describe('B-PR-30b put the customer\'s answer back', { timeout: SLOW_TEST_TIMEOU
     expect(held.error.message).toBe('The date changed again since: ask the customer about the newest one from the re-promise.')
   })
 })
+
+// ── owr-ov-a39a48 (design/finish-audit-2026-12-03 BLOCKS A48; the lead's decision 2026-12-04 12:07): the office records the customer's
+// answer on a revised order or a design proof past the OWN_WORD warning (the override kit), with a reason; a signature and a
+// concession stay refused; nothing of an own-word answer is put back; never by the person who asked (A49, four eyes).
+describe("owr-ov-a39a48 (BLOCKS A48): the customer's own word recorded past OWN_WORD", { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const OWN = { reason: 'Made-up: their buyer approved it by mail this morning.', codes: ['OWN_WORD'] }
+  /**
+   * A request of brand A as the owner asked it, planted (a proof is asked on a made-to-measure line this world has no route for; a
+   * signature and a concession on records this world does not make): dated by the world's one clock, a minute ago.
+   */
+  async function planted(kind: string, recordType: string, recordId: string): Promise<{ readonly id: string; readonly version: number }> {
+    const id = newId()
+    const at = new Date(world.h.clock.now().getTime() - 60_000)
+    await admin(
+      `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", "createdAt", "updatedAt", "createdById")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'Made-up: please approve it.', $8, $9, $9, $10)`,
+      [id, world.ids.tenantId, world.w.companyId, recordType, recordId, world.ids.a, kind, new Date(at.getTime() + 3 * 86_400_000), at, owner.id],
+    )
+    return { id, version: 1 }
+  }
+  const audits = (requestId: string) => admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'approvalsOut.decideForParty' AND "recordId" = $1`, [requestId])
+
+  it('a revised order: 409 override/OWN_WORD, a wrong code is no pass; with the reason recorded (audit overridden), the wait cleared; never put back', async () => {
+    const order = await world.addOrder(world.ids.a, 'OW1', '2026-11-07')
+    const before = (await as(owner.browser, 'GET', `/sales/orders/${order.orderId}`)).order
+    const line = before.lines[0]
+    const sizes = line.sizes.map((size: Json, index: number) => ({ size: size.size, quantity: size.quantity - (index === 0 ? 1 : 0) }))
+    const amended = await as(owner.browser, 'POST', `/sales/orders/${order.orderId}/amendments`, { version: before.version, reason: 'Made-up: one jacket less, as the buyer wrote.', askCustomer: true, lines: [{ id: line.id, sizes }] }, 201)
+    const asked = (await as(owner.browser, 'POST', '/approvals-out', { kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: amended.amendment.id, question: 'Made-up: please confirm the order as revised.', send: false }, 201)).request
+    expect(asked.may).toMatchObject({ decideForParty: false }) // the owner asked it (A49)
+    expect((await as(manager.browser, 'GET', `/approvals-out/${asked.id}`)).request.may).toMatchObject({ decideForParty: true, reverse: false })
+    const url = `/approvals-out/${asked.id}/decide-for-party`
+    const body = { version: asked.version, decision: 'APPROVED', typedName: 'Marco Manager', reason: REASON }
+
+    // The warning (after the fresh code and the request's own refusals): nothing written.
+    const warned = await stepped(manager, url, body, 409)
+    expect(warned.error.issues).toEqual([{ path: 'override/OWN_WORD', message: "A revised order is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why." }])
+    expect(pathOf(await stepped(manager, url, { ...body, override: { reason: OWN.reason, codes: ['REPLACES_WAITING'] } }, 409))).toBe('override/OWN_WORD')
+    expect(await requestRow(asked.id)).toMatchObject({ status: 'OPEN', decidedBy: null })
+    // A49 (four eyes) stays hard: the owner asked it, the override passes nothing for them.
+    expect(pathOf(await stepped(owner, url, { ...body, override: OWN }, 403))).toBe('refusal/OWN_ASK')
+
+    const done = await stepped(manager, url, { ...body, override: OWN })
+    expect(done.override).toEqual({ outcome: 'DONE', taskId: null, words: null })
+    expect(await requestRow(asked.id)).toMatchObject({ status: 'APPROVED', decidedBy: manager.id, reason: REASON, portalPerson: null, link: null })
+    expect((await audits(asked.id)).map((row) => row.after)).toEqual([expect.objectContaining({ decidedForPartyById: manager.id, overridden: { codes: ['OWN_WORD'], reason: OWN.reason } })])
+    // The revised order's wait is cleared, as the customer's own yes clears it (the record's settle).
+    expect(await one('SELECT "reapprovalNeededAt" FROM "SalesOrder" WHERE id = $1', [order.orderId])).toEqual({ reapprovalNeededAt: null })
+    // Never put back (the customer's own word), with or without a reason.
+    const row = await requestRow(asked.id)
+    const back = await stepped(manager, `/approvals-out/${asked.id}/reverse`, { version: row.version, reason: PUT_BACK }, 409)
+    expect(pathOf(back)).toBe('refusal/OWN_WORD')
+    expect(back.error.message).toBe("A revised order is the customer's own word: nobody puts their answer back.")
+    expect((await requestRow(asked.id)).reversedAt).toBeNull()
+  })
+
+  it('a signature and a concession stay refused (OWN_WORD), with the reason too', async () => {
+    for (const [kind, recordType] of [['SIGNATURE', 'RiskAssessmentVersion'], ['CONCESSION', 'NcrConcession']] as const) {
+      const request = await planted(kind, recordType, newId())
+      const refused = await stepped(manager, `/approvals-out/${request.id}/decide-for-party`, { version: request.version, decision: 'APPROVED', typedName: 'Marco Manager', reason: REASON, override: OWN }, 409)
+      expect(pathOf(refused), kind).toBe('refusal/OWN_WORD')
+      expect(await requestRow(request.id), kind).toMatchObject({ status: 'OPEN', decidedBy: null })
+    }
+  })
+
+  it("with A's switch on, the override goes with the second person's task and is passed again in their yes (a design proof)", async () => {
+    const order = await world.addOrder(world.ids.a, 'OW2', '2026-11-08')
+    const proof = await planted('PROOF', 'SalesOrderLine', order.lineId)
+    await fourEyes(true)
+    try {
+      const url = `/approvals-out/${proof.id}/decide-for-party`
+      const body = { version: proof.version, decision: 'APPROVED', typedName: 'Marco Manager', reason: REASON }
+      // The warning comes before a second person is asked.
+      expect(pathOf(await stepped(manager, url, body, 409))).toBe('override/OWN_WORD')
+      expect(await one<{ n: number }>(`SELECT count(*)::int AS n FROM "ApprovalTask" WHERE kind = 'BRAND_OVERRIDE' AND "recordId" = $1`, [proof.id])).toEqual({ n: 0 })
+      const asked = await stepped(manager, url, { ...body, override: OWN })
+      expect(asked.override).toEqual({ outcome: 'SECOND_PERSON', taskId: expect.any(String), words: SECOND_PERSON_WORDS })
+      expect(await requestRow(proof.id)).toMatchObject({ status: 'OPEN', decidedBy: null })
+      const taskId = asked.override.taskId as string
+      const task = await one<{ preview: Json; version: number }>('SELECT preview, version FROM "ApprovalTask" WHERE id = $1', [taskId])
+      expect(task.preview.changes).toEqual(expect.arrayContaining([expect.objectContaining({ field: 'overrideCodes', to: ['OWN_WORD'] }), expect.objectContaining({ field: 'overrideReason', to: OWN.reason })]))
+      // Four eyes (the lead's condition, 12-04): the person who records the customer's answer never grants it — the engine's own rule.
+      expect(pathOf(await stepped(manager, `/approvals/tasks/${taskId}/approve`, { version: task.version, comment: 'Made-up: my own.' }, 403))).toBe('refusal/OWN_REQUEST')
+      expect(await requestRow(proof.id)).toMatchObject({ status: 'OPEN', decidedBy: null })
+      // The second person's yes: decided for A as the person who asked for it; the database read the override in that command.
+      const granter = await granterOf(taskId)
+      await stepped(granter, `/approvals/tasks/${taskId}/approve`, { version: task.version, comment: 'Made-up: the mail is on the order.' })
+      expect(await requestRow(proof.id)).toMatchObject({ status: 'APPROVED', decidedBy: manager.id, reason: REASON, typedName: 'Marco Manager' })
+      expect((await audits(proof.id)).map((row) => row.after)).toEqual([expect.objectContaining({ decidedForPartyById: manager.id, grantedById: granter.id, overridden: { codes: ['OWN_WORD'], reason: OWN.reason } })])
+    } finally {
+      await fourEyes(false)
+    }
+  })
+})
+// ── end owr-ov-a39a48 ──

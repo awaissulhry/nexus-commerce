@@ -319,3 +319,33 @@ describe('owr-s4-ov7a (BLOCKS A53): "Make the next round anyway" and "Sent and d
   })
 })
 // ── end owr-s4-ov7a ──
+
+// ── owr-s4-ov7b (design/finish-audit-2026-12-03 BLOCKS A53; the override kit) ──
+describe('owr-s4-ov7b (BLOCKS A53): "Change decision…" of a decision the office recorded', () => {
+  const reason = 'The sleeves were measured on the wrong size (made up).'
+  it('the fit round goes back under review with the reason (403 without the right; its audit says why), then is decided again', async () => {
+    const round = samples.roundIds.fit
+    const view = await as(sales, 'GET', `/sales/samples/rounds/${round}/approval`)
+    expect(view.decision).toMatchObject({ decision: 'REJECTED', via: 'OFFICE' })
+    const url = `/sales/samples/rounds/${round}/change-decision`
+    await as(quality, 'POST', url, { version: view.round.version, reason }, 403)
+    const back = await as(sales, 'POST', url, { version: view.round.version, reason })
+    expect(back).toMatchObject({ round: { stage: 'UNDER_REVIEW' }, decision: null })
+    const audit = await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SampleRound' AND "recordId" = $1 AND action = 'sales.samples.changeDecision'`, [round])
+    expect(audit.after).toMatchObject({ stage: 'UNDER_REVIEW', decision: null, gatesWaiting: [], gatesKept: [], overridden: { codes: ['SAMPLE_DECISION_CHANGE'], reason } })
+    expect((await as(sales, 'POST', url, { version: back.round.version, reason }, 409)).error.message).toContain('is not decided')
+    const again = await as(sales, 'POST', `/sales/samples/rounds/${round}/decision`, { version: back.round.version, decision: 'APPROVED_WITH_COMMENTS', comments: 'Made-up: fine after the re-measure.' })
+    expect(again.decision).toMatchObject({ decision: 'APPROVED_WITH_COMMENTS', via: 'OFFICE' })
+  })
+
+  it("a swatch the office decided is undecided again with the reason; one the brand decided by link keeps its Reverse", async () => {
+    const red = await one<{ id: string; version: number }>(`SELECT id, version FROM "SampleSwatch" WHERE "styleId" = $1 AND "decidedVia" = 'OFFICE' AND "approvalRequestId" IS NULL ORDER BY "decidedAt", id LIMIT 1`, [jacket1])
+    const back = (await as(sales, 'POST', `/sales/samples/swatches/${red.id}/change-decision`, { version: red.version, reason })).swatch
+    expect(back).toMatchObject({ decision: null, decidedVia: null })
+    const audit = await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SampleSwatch' AND "recordId" = $1 AND action = 'sales.samples.swatchChangeDecision'`, [red.id])
+    expect(audit.after).toMatchObject({ decision: null, overridden: { codes: ['SAMPLE_DECISION_CHANGE'], reason } })
+    const byLink = await one<{ id: string; version: number }>(`SELECT id, version FROM "SampleSwatch" WHERE "styleId" = $1 AND "decidedVia" = 'LINK' ORDER BY "decidedAt", id LIMIT 1`, [jacket1])
+    expect((await as(sales, 'POST', `/sales/samples/swatches/${byLink.id}/change-decision`, { version: byLink.version, reason }, 409)).error.message).toContain('put the answer back with Reverse')
+  })
+})
+// ── end owr-s4-ov7b ──

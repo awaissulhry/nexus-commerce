@@ -83,6 +83,8 @@ export const routeSummaryOf = (style: Pick<ProductView, 'routeSummary'> | null):
 export interface UsedRow {
   orderId: string
   orderNumber: string
+  /** owr-s4-f11 (walk W6): the order's subject (the API's: S2's ONE rule, else the customer's reference); null: none. */
+  subject: string | null
   customer: string | null
   pieces: number
   life: StyleOrderLine['life']
@@ -92,7 +94,7 @@ export function whereUsedOf(lines: readonly StyleOrderLine[]): UsedRow[] {
   for (const line of lines) {
     const row = byOrder.get(line.orderId)
     if (row) row.pieces += line.quantity
-    else byOrder.set(line.orderId, { orderId: line.orderId, orderNumber: line.orderNumber, customer: line.customer?.name ?? null, pieces: line.quantity, life: line.life })
+    else byOrder.set(line.orderId, { orderId: line.orderId, orderNumber: line.orderNumber, subject: line.subject ?? null, customer: line.customer?.name ?? null, pieces: line.quantity, life: line.life })
   }
   return [...byOrder.values()].sort((a, b) => b.orderNumber.localeCompare(a.orderNumber))
 }

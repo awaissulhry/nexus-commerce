@@ -31,6 +31,8 @@ export interface AnywayModel {
   readonly size: string
   /** The warnings that stand (what the lead signs for). */
   readonly warnings: readonly CheckWarning[]
+  /** owr-ov-c5c6-web (BLOCKS C58): "Cut extra" — the size has nothing left; the lead signs one set more (a line in What differs). */
+  readonly extra?: boolean
   /** The thickness measured at this table (mm), when there is one: it goes with the cut. */
   readonly measuredMm: string | null
   readonly reasonCode: string | null
@@ -76,6 +78,7 @@ export function AnywayDialog({ model, send }: { model: AnywayModel | null; send:
           {model.warnings.map((warning) => (
             <li key={`${warning.kind}-${warning.code}`}>{warningWords(t, warning, { number: model.workOrderNumber, locale })}</li>
           ))}
+          {model.extra ? <li>{t('anyway.dialog.extra', { size: model.size })}</li> : null}
         </ul>
       </section>
       {model.measuredMm ? (

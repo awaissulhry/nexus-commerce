@@ -193,9 +193,12 @@ describe('a routing built through the API: cut, sew, finish, inspect (PRD-109, P
     let routing = await getRouting(jacket2, draft2)
     expect(routing).toMatchObject({ steps: [], minutes: { perGarment: '0', steps: 0 }, finalStepId: null, issues: [{ code: 'NO_STEPS', stepId: null }], editable: true })
     // The release gate (NO_STEPS): no revision is released without a routing, whatever its BOM says.
+    // owr-s4-ea (#2647, BLOCKS E1 "Release as is"; pin moved): no BOM line and no routing step may be passed with a reason, so the
+    // release answers the override kit's 409 — each stop `override/<CODE>` — and nothing is released without one.
     const refusal = await refused('companyA', 'POST', `${revisionUrl(jacket2, draft2)}/release`, { version: 1 }, 409)
-    expect(refusal).toMatchObject({ code: 'invalid_state', message: expect.stringMatching(/^The BOM and the routing are not ready to release/) })
-    expect(refusal.issues).toEqual(expect.arrayContaining([{ path: 'routing/NO_STEPS', message: 'The routing has no operation yet.' }]))
+    expect(refusal).toMatchObject({ code: 'conflict' })
+    expect(refusal.issues).toEqual(expect.arrayContaining([{ path: 'override/NO_STEPS', message: 'The routing has no operation yet.' }]))
+    expect((refusal.issues as Json[]).every((issue) => String(issue.path).startsWith('override/'))).toBe(true)
 
     routing = (await ok('companyA', 'POST', url, { version: 1, operations: [{ operationId: CUT }, { operationId: SEW, standardMinutes: '90.12345' }] }, 201)).routing
     expect(routing.revision.version).toBe(2)
@@ -323,10 +326,11 @@ describe('the release gate: a revision is released only with a routing a work or
     await admin('UPDATE "RoutingOperation" SET "standardMinutes" = 0 WHERE id = $1', [pack])
     expect((await getRouting(jacket, revision1)).issues).toEqual([{ code: 'MINUTES_NOT_POSITIVE', stepId: pack, message: 'Step 40 (SEED-PACK): its standard minutes are above 0.' }])
     const notPositive = 'Step 40 (SEED-PACK): its standard minutes are above 0.'
+    // owr-s4-ea (#2647, BLOCKS E3; pin moved): 0 minutes may be passed with a reason — the override kit's 409, `override/MINUTES_NOT_POSITIVE`.
     expect((await release(409, [{ code: 'MINUTES_NOT_POSITIVE', lineId: null, size: null, colourwayId: null, stepId: pack, message: notPositive }])).error).toMatchObject({
-      code: 'invalid_state',
-      message: 'The routing is not ready to release: 1 problem(s) to fix first.',
-      issues: [{ path: `routing/steps/${pack}`, message: 'Step 40 (SEED-PACK): its standard minutes are above 0.' }],
+      code: 'conflict',
+      message: notPositive,
+      issues: [{ path: 'override/MINUTES_NOT_POSITIVE', message: notPositive }],
     })
     expect((await patchStep(pack, { standardMinutes: '3.5' })).issues).toEqual([])
   })

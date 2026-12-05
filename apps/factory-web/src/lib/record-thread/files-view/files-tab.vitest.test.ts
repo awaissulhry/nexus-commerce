@@ -219,10 +219,23 @@ describe('F-OF-101: the body drawn — groups that flow, blocks with doors, fold
     // owr-s2-11 (M-59, walk 58; prototype dl.js fileRow — moved on purpose: a big card turning sideways at 300 px): a compact row, two per line.
     expect(css).toContain('.fw-of-body .fw-rtv-cards.fw-of-cards { grid-template-columns: repeat(2, minmax(0, 1fr));')
     // owr-s2-27 (look round 3 M-59, the pin moved): ONE low row — the 40 px tile, the words, the row's end (chip, Download, ⋯).
-    expect(css).toContain('.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto;')
+    expect(css).toContain('.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(10rem, 1fr) auto;') // owr-b-77 (F17 W5, pin moved): the name keeps 10rem
     expect(css).toContain('.fw-of-groups { container: fb / inline-size; display: flex; flex-direction: column;')
     expect(css).toContain('text-transform: uppercase;')
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b/)
+  })
+
+  // owr-b-77 (F17 W5; P dl.js fileRow — every card shows its name): the measurement sheet's tag is short (its whole sentence on hover),
+  // an "also on …" tag shortens with "…", and the name column keeps 10rem, so no tag squeezes a name away.
+  it('W5: every card keeps its name — the short body-data tag, the also-on tags truncate', () => {
+    const view = readFileSync(new URL('./view/FilesView.tsx', import.meta.url), 'utf8')
+    expect(view).toContain("{file.bodyData && <Tag tone=\"warning\" title={fileWords('sheet.recorded')}>{fileWords('sheet.recordedShort')}</Tag>}")
+    expect(view).toContain("<Tag key={`${other.type}:${other.id}`} tone=\"neutral\" truncate title={t('order.alsoOn', { record: other.label })}>")
+    for (const locale of LOCALES) {
+      const words = createTranslator(locale, messagesFor(locale, ['record-thread-files'])['record-thread-files']!)
+      expect(words('sheet.recordedShort').length, locale).toBeLessThan(20)
+      expect(words('sheet.recorded').length, locale).toBeGreaterThan(words('sheet.recordedShort').length)
+    }
   })
 })
 

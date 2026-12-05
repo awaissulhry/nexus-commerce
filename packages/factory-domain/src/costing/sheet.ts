@@ -357,7 +357,7 @@ export function cellView(cell: ExactCell): CellCostView {
         amount: costOrNullField(part.amount),
       })),
     },
-    overhead: cell.overhead === null ? null : { overheadPct: decimalText(cell.overhead.pct), base: costField(cell.overhead.base), amount: costField(cell.overhead.amount) },
+    overhead: cell.overhead === null ? null : { overheadPct: asMoney('cost', decimalText(cell.overhead.pct)), base: costField(cell.overhead.base), amount: costField(cell.overhead.amount) },
     knownTotal: costField(cell.knownTotal),
     total: costOrNullField(complete ? cell.knownTotal : null),
     waterfall: waterfallOf(cell),
@@ -412,7 +412,7 @@ export function inputsView(sheet: PreparedSheet): { materials: MaterialPriceView
       source: rule === null ? 'NONE' : 'OVERHEAD_RULE',
       ruleId: rule?.id ?? null,
       companyId: rule?.companyId ?? null,
-      overheadPct: rule === null ? null : decimalText(rule.overheadPct),
+      overheadPct: asMoney('cost', rule === null ? null : decimalText(rule.overheadPct)), // owr-b-81: cost information
       updatedAt: rule?.updatedAt ?? null,
     },
   }

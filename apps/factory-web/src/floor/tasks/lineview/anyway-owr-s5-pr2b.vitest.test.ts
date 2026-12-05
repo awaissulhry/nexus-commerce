@@ -168,7 +168,8 @@ describe('owr-s5-pr2b (C38) — the container (pins)', () => {
 
   it('the sheet closes FIRST, then the same Approve goes again with the reason; Cancel and Back send nothing', () => {
     expect(container).toContain("        setStep({ ...shown, anyway: null })\n        return void act(shown.item, { type: 'approve', override: action.override })")
-    expect(container).toContain("      case 'anywayClose':\n        if (shown.kind === 'decide') setStep({ ...shown, anyway: null })\n        return\n")
+    // owr-s5-ov-c4-web (pin moved; C45): the same Cancel closes the Reassign's sheet too (it sends nothing either).
+    expect(container).toContain("      case 'anywayClose':\n        if (shown.kind === 'decide' || shown.kind === 'reassign') setStep({ ...shown, anyway: null })\n        return\n")
     expect(container).toContain('        if (shown.anyway) return setStep({ ...shown, anyway: null })\n')
     expect(container).toContain('await approveCorrection(api, item.row, key, what.override)')
     expect(container).toContain('const key = keyFor(`${what.type}:${waitingKey(item)}`)')

@@ -154,9 +154,10 @@ describe('Dispatch: the DS board', () => {
 })
 
 describe('Dispatch: what a drop may do', () => {
-  it('holds a draft and a station that does not do the work, in words', () => {
+  it('holds a draft in words; a station that does not do the work is sent (the API asks the reason)', () => {
     expect(say(dropHeldOf(BOARD, DRAFT, { laneId: BOARD.lines[0]!.stations[0]!.id, bucketId: 'day' }))).toBe('A draft is not dispatched: release the work order first.')
-    expect(say(dropHeldOf(BOARD, NOT1, { laneId: BOARD.lines[1]!.stations[0]!.id, bucketId: 'day' }))).toBe("QC-01 does not do this operation's work.")
+    // owr-s5-ov-c4-web (pin moved; C49): another work centre's station is no longer held here — the drop goes, 409 → "Do it anyway…".
+    expect(dropHeldOf(BOARD, NOT1, { laneId: BOARD.lines[1]!.stations[0]!.id, bucketId: 'day' })).toBeNull()
     expect(dropHeldOf(BOARD, NOT1, { laneId: BOARD.lines[0]!.stations[2]!.id, bucketId: 'day' })).toBeNull()
     expect(dropHeldOf(BOARD, NOT1, { laneId: null, bucketId: null })).toBeNull()
   })
@@ -254,6 +255,12 @@ describe('Dispatch: refusals and live', () => {
     expect(refusalOf(new Error('x')).key).toBe('error.write')
     expect(needsReason(refused('OVERRIDE_REASON_NEEDED'))).toBe(true)
     expect(needsReason(refused('NOT_QUALIFIED'))).toBe(false)
+  })
+
+  it('owr-s5-ov-c4 (C45, C49): the override kit\'s override/<CODE> keeps today\'s words (never "changed since you read it")', () => {
+    const passable = (code: string) => new ApiError('conflict', 409, 'conflict', 'refused', 'req', [{ path: `override/${code}`, message: 'x' }])
+    for (const code of ['WRONG_WORK_CENTRE', 'NOT_QUALIFIED']) expect(refusalOf(passable(code)).key).toBe(`refusal.${code}`)
+    expect(needsReason(passable('NOT_QUALIFIED'))).toBe(false)
   })
 
   it('reads again on what changes the board, for this site', () => {

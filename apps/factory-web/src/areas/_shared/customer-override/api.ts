@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { APPROVAL_KINDS, APPROVAL_STATUSES, type ApprovalDecision } from '@nexus/factory-domain/approvals-out/kinds'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 
 /**
@@ -10,7 +11,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
  *   GET  /approvals-out/:requestId                    one request as the office reads it: who decided it for the customer and why,
  *                                                     its reversal, an override waiting for a second person, what the reader `may`
  *   GET  /approvals-out?recordType&recordId           the requests of one record, newest first (a gate's sample round)
- *   POST /approvals-out/:requestId/decide-for-party   {version, decision, answer?, typedName, reason} → DONE or SECOND_PERSON
+ *   POST /approvals-out/:requestId/decide-for-party   {version, decision, answer?, typedName, reason, override?} → DONE or SECOND_PERSON
  *   POST /approvals-out/:requestId/reverse            {version, reason} → what it did to the record, a new date's link ONCE
  *
  * Another customer's request answers 404 like an unknown id (the brand wall); the screens say it in neutral words. The API's
@@ -77,6 +78,8 @@ export interface DecideForBody {
   readonly typedName: string
   /** Why we decide for the customer ("Decided by us for you: …"). */
   readonly reason: string
+  /** owr-ov-a39a48 (BLOCKS A48): OWN_WORD passed with a reason (a revised order or a design proof), from the override kit's window. */
+  readonly override?: OverrideInput
 }
 
 export function decideForParty(api: ApiClient, requestId: string, body: DecideForBody, idempotencyKey: string = newIdempotencyKey()): Promise<DecideForAnswer> {

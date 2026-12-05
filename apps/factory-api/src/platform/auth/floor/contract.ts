@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { KIOSK_HOME_TESTS } from '@nexus/factory-domain/auth/floor/kiosk'
 import { FLOOR_TONES } from '@nexus/factory-domain/auth/floor/literacy'
 import { DEVICE_MODES } from '@nexus/factory-domain/auth/floor/modes'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { workerNoticeGateView } from '../../privacy/contract'
 
 /**
@@ -55,7 +55,7 @@ const crewMember = output({ workerId: id(), displayName: z.string(), locale: z.s
 export const crewView = output({
   id: id(),
   startedAt: instant(),
-  /** Workers signed in at once, at most. */
+  /** Workers signed in at once: the site's crew size (owr-s5-ov-c3b, C23: 4 by default; a team leader adds more with a reason). */
   max: z.number().int(),
   /** Who is signed in on the crew, by joining; exactly one active while someone proved it is them since the last leave. */
   members: z.array(crewMember),
@@ -134,7 +134,8 @@ export const reportDeviceStateContract = defineContract({
  * A badge code (scanned) or a worker id (picked by name), and the PIN. The PIN may be left out only with a badge, at
  * a site whose floor settings say a badge alone signs in (`badgeOnlySignIn`); a sign-in by name always needs it.
  */
-const credentials = input({ badgeCode: z.string().max(64).optional(), workerId: id().optional(), pin: pin.optional() })
+const credentialFields = { badgeCode: z.string().max(64).optional(), workerId: id().optional(), pin: pin.optional() }
+const credentials = input(credentialFields)
 export type FloorCredentials = z.infer<typeof credentials>
 
 export const signedIn = output({
@@ -192,7 +193,8 @@ const crewSignedIn = output({
   notice: workerNoticeGateView,
   crew: crewView,
 })
-export const crewJoinContract = defineContract({ body: credentials, response: { 200: crewSignedIn } })
+/** owr-s5-ov-c3b (BLOCKS.md C23): `override` — CREW_FULL passed with a reason by the team leader signed in (floor.lead at the site). */
+export const crewJoinContract = defineContract({ body: input({ ...credentialFields, override: overrideField().optional() }), response: { 200: crewSignedIn } })
 export const crewSwitchContract = defineContract({ body: credentials, response: { 200: crewSignedIn } })
 export const crewLeaveContract = defineContract({ response: { 200: output({ status: z.literal('left'), crew: crewView.nullable() }) } })
 export const crewEndContract = defineContract({ response: { 200: output({ status: z.literal('ended') }) } })
@@ -307,6 +309,8 @@ const settingsView = output({
   shiftEnds: z.array(z.string()),
   /** A badge alone signs a worker in (Owner answer F1 a); false (the default): badge and PIN. */
   badgeOnlySignIn: z.boolean(),
+  /** owr-s5-ov-c3b (BLOCKS.md C23): workers on one station tablet's crew (1–12; 4 by default); a team leader adds more with a reason. */
+  crewMaxMembers: z.number().int(),
   timeZone: z.string(),
   /** Null while the site uses the defaults. */
   version: z.number().int().nullable(),
@@ -321,6 +325,8 @@ export const putSettingsContract = defineContract({
     shiftEnds: z.array(z.string().max(5)).max(24),
     /** Left out: unchanged (false on a site's first row). */
     badgeOnlySignIn: z.boolean().optional(),
+    /** owr-s5-ov-c3b (C23): a whole number from 1 to 12 (the words: factory-domain crewSizeProblems). Left out: unchanged (4 on a first row). */
+    crewMaxMembers: z.number().int().optional(),
     version: version.optional(),
   }),
   response: { 200: settingsView },

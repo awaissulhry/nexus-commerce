@@ -222,7 +222,7 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   const options = new Map<number, EntryOptions>()
   const optionsCtx = { companyId: company.id, currency: company.currency, basis: priceBasisOf(taxMode), vatRatePct: storedVat(treatment).vatNature === null ? storedVat(treatment).vatRatePct : null }
   for (const [index, line] of typedLines.entries()) {
-    const draft = await newLineDraft(db, { companyId: company.id, taxMode, party, chain, cache, now }, line, (index + 1) * 10, `body/lines/${index}`, { price: agreed.get(String(index)) ?? null, materialValueId: leathers[index] ?? null })
+    const draft = await newLineDraft(db, { companyId: company.id, taxMode, party, chain, cache, now, override: body.override /* owr-s4-ov4c (A19; S2's yes) */ }, line, (index + 1) * 10, `body/lines/${index}`, { price: agreed.get(String(index)) ?? null, materialValueId: leathers[index] ?? null })
     if (isIssueList(draft)) {
       issues.push(...draft)
       const sizes = line.sizes.filter((size) => size.quantity > 0)
@@ -489,6 +489,7 @@ export async function makeManualOrderInCommand(tools: CommandTools, body: Manual
         // owr-s4-1 (step 1.3): where its price came from (AGREED / HAND / null: the list) and the agreed price it knew.
         priceSource: line.priceSource ?? null,
         agreedUnitPrice: line.agreedUnitPrice ?? null,
+        priceToFollow: line.priceToFollow === true, // owr-s4-ov4c (A19; S2's yes): saved with its price to follow
         ...stamp,
       },
       select: { id: true },

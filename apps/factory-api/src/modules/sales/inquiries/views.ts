@@ -19,6 +19,7 @@ import {
   declineRefusal,
   editRefusal,
   loseRefusal,
+  reopenRefusal, // owr-s2-ov1b
   messageRefusal, // B-TH-043
   orderRefusal,
   styleDraftRefusal,
@@ -368,9 +369,11 @@ export async function inquiryViewOf(db: Reader, context: OfficeContext, row: Inq
       resume: action(manage, resumeRefusal(facts), !manage),
       decline: action(manage, declineRefusal(facts, 'PRICE', null), !manage),
       lose: action(manage, loseRefusal(facts), !manage),
+      reopen: action(manage, reopenRefusal(facts), !manage), // owr-s2-ov1b (BLOCKS A1): a DECLINED / LOST request, with a reason
       quote: action(manage && can(actor, QUOTES_MANAGE, { companyId: row.companyId, ...(row.partyId ? { partyId: row.partyId } : {}) }), quoteRefusal(facts), !manage),
-      // B-TH-025: Make order — sales who keep the request and make orders there; every line must be ready (else said).
-      order: action(manage && can(actor, ORDERS_MANAGE, { companyId: row.companyId, ...(row.partyId ? { partyId: row.partyId } : {}) }), orderRefusal(facts, lines.map((line) => ({ seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, sizes: sizesOf(line.sizes) }))), !manage),
+      // B-TH-025: Make order — sales who keep the request and make orders there. owr-s2-ov1c (BLOCKS A3): it starts the request's draft
+      // order with what the request has, so a line not ready no longer holds it (only a closed request or a prospect's).
+      order: action(manage && can(actor, ORDERS_MANAGE, { companyId: row.companyId, ...(row.partyId ? { partyId: row.partyId } : {}) }), orderRefusal(facts), !manage),
       // B-TH-026: Make style draft — whoever makes styles there (the production manager too: not READ_ONLY for this one).
       styleDraft: action(can(actor, PRODUCT_STYLES_MANAGE, { companyId: row.companyId }), styleDraftRefusal(facts, row.styleIds.length)),
     },

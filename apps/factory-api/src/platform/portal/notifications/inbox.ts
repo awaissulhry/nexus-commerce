@@ -7,6 +7,7 @@ import { portalRecordPath } from '@nexus/factory-domain/portal/home/links'
 import { partnerSentence } from '@nexus/factory-domain/portal/notifications/messages'
 import { portalSessionOf, type PortalSession } from '../../auth/portal/authenticator'
 import { portalOf } from '../../auth/portal/service'
+import { goneGroupIds, notOnGoneGroups } from '../../threads/chat/gone-groups' // owr-s1-l48b
 
 /**
  * The partner person's bell (B-W2b-167, PLT-148; design portal.frame Notifications: "Newest first: what changed, on which record,
@@ -47,7 +48,8 @@ async function partyCode(request: FastifyRequest, session: PortalSession): Promi
 }
 
 async function unreadOf(request: FastifyRequest, session: PortalSession): Promise<{ unread: number; complete: boolean }> {
-  const unread = await request.withClient((client) => client.notification.count({ where: { userId: session.userId, readAt: null, doneAt: null }, take: UNREAD_MAX + 1 } as Prisma.NotificationCountArgs))
+  // owr-s1-l48b: an item of a deleted chat group is not counted (its door opens nothing; the row stays).
+  const unread = await request.withClient(async (client) => client.notification.count({ where: { AND: [{ userId: session.userId, readAt: null, doneAt: null }, notOnGoneGroups(await goneGroupIds(client))] }, take: UNREAD_MAX + 1 } as Prisma.NotificationCountArgs))
   return { unread: Math.min(unread, UNREAD_MAX), complete: unread <= UNREAD_MAX }
 }
 
@@ -55,8 +57,9 @@ export async function listMine(request: FastifyRequest, query: { readonly unread
   const session = portalSessionOf(request)
   const after = parseCursor(query.cursor)
   const keyset: Prisma.NotificationWhereInput = after ? { OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }] } : {}
-  const rows = await request.withClient((client) =>
-    client.notification.findMany({ where: { AND: [{ userId: session.userId }, query.unread ? { readAt: null } : {}, keyset] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit * 3 + 1, select: COLUMNS }),
+  // owr-s1-l48b: an item of a deleted chat group leaves the inbox (no link that opens nothing; the row stays).
+  const rows = await request.withClient(async (client) =>
+    client.notification.findMany({ where: { AND: [{ userId: session.userId }, query.unread ? { readAt: null } : {}, keyset, notOnGoneGroups(await goneGroupIds(client))] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: query.limit * 3 + 1, select: COLUMNS }),
   )
   const groups = new Map<string, Row[]>()
   for (const row of rows) {

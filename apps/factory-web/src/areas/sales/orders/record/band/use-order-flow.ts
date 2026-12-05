@@ -103,7 +103,10 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       .then((board) => {
         // owr-s2-16 (look round 2 S2-14; prototype ui.js deptStrip over usedStages): every department of the order's route, an empty one too.
         setDepartments(board.columns.map((column) => ({ dept: departmentOfAnswer(column.department, locale), count: column.baskets.length })))
-        setBaskets(basketsOf(board, locale)) // owb-of6 (L8): the Baskets rows switch to S5's read once it answers
+        // owb-of6 (L8): the Baskets rows switch to S5's read once it answers. owr-a-f15 (W1, the lead's guard): a basket at an outside step
+        // (the board's `elsewhere`) is marked, so the band's chip never calls it ready.
+        const outside = new Set(board.elsewhere.map((card) => card.bundleId))
+        setBaskets(basketsOf(board, locale).map((entry) => (entry.dept === null && outside.has(entry.card.bundleId) ? { ...entry, outside: true } : entry)))
         setBasketPeople(board.people ?? null) // owr-ord-fin1
       })
       .catch(() => {

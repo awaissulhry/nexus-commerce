@@ -328,6 +328,26 @@ export function reportDone(api: ApiClient, queue: KeepsActions, online: boolean,
   })
 }
 
+const photoNoteAnswer = z.object({ messageId: z.string().nullable().optional() }).passthrough()
+
+/**
+ * owr-ov-c5c6-web (design/finish-audit-2026-12-03 BLOCKS C64) — the Photo button's note (`production.floorNote.post`, photo/model.ts
+ * photoNotePayload) as ONE try at the office under its client id (the note's key). `override`: a work order's thread closed in the office
+ * (409 `override/THREAD_CLOSED`) passed with the reason — the same note, the same id; never queued (the queue carries no override).
+ */
+export function photoNoteTry(api: ApiClient, payload: Readonly<Record<string, unknown>>, clientEventId: string, override?: OverrideInput): Promise<TaskOutcome<z.infer<typeof photoNoteAnswer>>> {
+  const { workOrderId, ...note } = payload
+  return floorWrite(api, 'POST', `/production/floor-notes/work-orders/${seg(String(workOrderId))}`, { body: { ...note, clientEventId, ...(override ? { override } : {}) }, schema: photoNoteAnswer, idempotencyKey: clientEventId })
+}
+
+/**
+ * owr-ov-c5c6-web (C64): the Photo button's note online first — the photo went up already, so the office answers at once (a closed
+ * thread asks "Do it anyway…"); a network failure keeps the note on the phone under the SAME id, as before (floor-sync).
+ */
+export function sendPhotoNote(api: ApiClient, queue: KeepsActions, online: boolean, payload: Readonly<Record<string, unknown>>, clientEventId: string) {
+  return onlineFirst(queue, { online, kind: 'production.floorNote.post', payload, clientEventId, attempt: (id) => photoNoteTry(api, payload, id) })
+}
+
 /** A move by hand as the phone sends it (the client id is the try's, online-first.ts). */
 export type MoveBody = {
   readonly bundleIds: readonly string[]
@@ -354,6 +374,16 @@ export function moveBaskets(api: ApiClient, queue: KeepsActions, online: boolean
     attempt: (clientEventId) => floorWrite(api, 'POST', '/production/baskets/move', { body: { ...body, clientEventId }, schema: moveAnswerSchema, idempotencyKey: clientEventId }),
     ...(note ? { note: (answer: TaskOutcome<MoveAnswer>) => movedNoteOf(answer, note) } : {}),
   })
+}
+
+/**
+ * owr-s5-ov-c4-web (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C42): a move sent ONLINE ONLY, under the client id the screen made —
+ * the team leader's Ready to ship before the last report (never queued: the office would answer a kept one with a conflict). Refused with
+ * the override kit's PACK_FIRST, "Ready to ship anyway" sends the SAME body under the SAME id again with `override` (no receipt is
+ * written for a refused act, so the id is free).
+ */
+export function moveBasketsOnline(api: ApiClient, body: MoveBody, clientEventId: string, override?: OverrideInput): Promise<TaskOutcome<MoveAnswer>> {
+  return floorWrite(api, 'POST', '/production/baskets/move', { body: { ...body, clientEventId, ...(override ? { override } : {}) }, schema: moveAnswerSchema, idempotencyKey: clientEventId })
 }
 
 /** owr-s5-26 step 12: a move's note for My record — whole when every basket moved, else nothing (the row says "Moved" only). */
@@ -456,8 +486,9 @@ const assignedSchema = z.object({ assignment: z.object({ id: z.string(), version
 export type Assigned = z.infer<typeof assignedSchema>
 
 /** Give to… = today's `POST /production/dispatch/assignments`, naming the BASKET only (the server finds its step: fl4's seam). Online. */
-export function giveBasket(api: ApiClient, workerId: string, bundleId: string): Promise<TaskOutcome<Assigned>> {
-  return floorWrite(api, 'POST', '/production/dispatch/assignments', { body: { workerId, bundleIds: [bundleId] }, schema: assignedSchema })
+export function giveBasket(api: ApiClient, workerId: string, bundleId: string, override?: OverrideInput): Promise<TaskOutcome<Assigned>> {
+  // owr-s5-ov-c4-web (BLOCKS.md C45): `override` — a skill hold (NOT_QUALIFIED) passed with the team leader's reason (the same body again).
+  return floorWrite(api, 'POST', '/production/dispatch/assignments', { body: { workerId, bundleIds: [bundleId], ...(override ? { override } : {}) }, schema: assignedSchema })
 }
 
 /** Undo a give: today's reassign, back to the person who held it. */

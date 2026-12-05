@@ -107,7 +107,9 @@
     "arrived": "It arrived at the warehouse",
     "delivered": "Mark delivered",
     "planner": "The shipping person packs and sends it.",
-    "close": "Close"
+    "close": "Close",
+    "undoDelivered": "Undo delivered…",
+    "undoReturned": "Undo returned…"
   },
   "done": {
     "shipped": "{number} left.",

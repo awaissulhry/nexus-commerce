@@ -3,7 +3,7 @@ import { placeOf, stuckOf, type PlaceFacts } from '../bundles/where'
 import { DEFAULT_GUARD_SETTINGS, guardFindings, type GuardFacts } from '../guards/rules'
 import { standingKey, type ScanFact, type ScanOperation } from '../scans/rules'
 import { wipOf } from '../scans/wip'
-import { MAX_BASKETS_PER_ACT, moveDecision, noQualityLeft, routeEditDecision, stayWords, stepOfDepartment, undoDecision, type MoveBasketFacts } from './moves'
+import { isQualitySendBack, MAX_BASKETS_PER_ACT, moveDecision, noQualityLeft, PACK_FIRST_CODE, packFirstCheck, routeEditDecision, stayWords, stepOfDepartment, undoDecision, type MoveBasketFacts } from './moves'
 import { basketPlace, type MoveFact } from './place'
 import { basketRoute, type RouteEditFact } from './route'
 
@@ -52,6 +52,24 @@ describe('moveDecision', () => {
 
   it('one act takes at most 50 baskets', () => {
     expect(MAX_BASKETS_PER_ACT).toBe(50)
+  })
+})
+
+describe('owr-s5-ov-c4 — Ready to ship anyway (C42), the quality inspector sends back (C41)', () => {
+  it('C42: the kit check of the baskets not packed yet, in the stay\'s own words, passable with a reason', () => {
+    expect(packFirstCheck(['B-1', 'B-2'])).toEqual({ code: PACK_FIRST_CODE, words: 'B-1: pack it first. Packed at Packing makes it ready to ship. B-2: pack it first. Packed at Packing makes it ready to ship.', overridable: true })
+    expect(PACK_FIRST_CODE).toBe('PACK_FIRST')
+  })
+
+  it('C41: a move BACK with REDO from a quality step is the inspector\'s send back; any other reason, step or kind is not', () => {
+    const qc = { workCentreKind: 'INSPECTION' as const }
+    expect(isQualitySendBack({ kind: 'BACK', reason: 'REDO' }, qc)).toBe(true)
+    expect(isQualitySendBack({ kind: 'BACK', reason: 'MISTAKE' }, qc)).toBe(false)
+    expect(isQualitySendBack({ kind: 'BACK', reason: 'OTHER' }, qc)).toBe(false)
+    expect(isQualitySendBack({ kind: 'BACK' }, qc)).toBe(false)
+    expect(isQualitySendBack({ kind: 'BACK', reason: 'REDO' }, { workCentreKind: 'SEWING' })).toBe(false)
+    expect(isQualitySendBack({ kind: 'BACK', reason: 'REDO' }, null)).toBe(false)
+    expect(isQualitySendBack({ kind: 'FORWARD', reason: 'REDO' }, qc)).toBe(false)
   })
 })
 

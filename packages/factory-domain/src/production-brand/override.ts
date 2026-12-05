@@ -1,4 +1,5 @@
 import { APPROVAL_DECISIONS, SAMPLE_ROUND_RECORD, SAMPLE_SWATCH_RECORD, type ApprovalDecision, type ApprovalKind } from '../approvals-out/kinds'
+import { OVERRIDE_CODE, OVERRIDE_CODES_MAX, OVERRIDE_REASON, type OverrideInput } from '../core/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import { mayReverse } from '../approvals-out/rules'
 import type { Words } from '../portal/tasks/kinds'
 import { BEFORE_CUT_SAMPLE_KINDS, dayWords, type AskSampleKind, type CutStart } from '../sales/change-requests/rules'
@@ -10,8 +11,9 @@ import { BEFORE_CUT_SAMPLE_KINDS, dayWords, type AskSampleKind, type CutStart } 
  * 08-backend §4.6; lead pick L6; review fixes R-06, R-45): the factory's full control over a customer's production, pure.
  *
  *   who          production.brand.override over the order's company and customer, with step-up (the API's can() and step-up)
- *   decide for   an open approval of a kind the office may decide (approvals-out/rules mayDecideForParty: never a concession,
- *                a revised order, a signature or a proof), never by the person who asked it. With the customer's
+ *   decide for   an open approval of a kind the office may decide (approvals-out/rules mayDecideForParty: never a concession
+ *                or a signature; owr-ov-a39a48, BLOCKS A48: a revised order or a proof past the OWN_WORD warning, with a reason),
+ *                never by the person who asked it. With the customer's
  *                second-person switch on (PortalSettings.overrideFourEyes) it is not done at once: it becomes an internal
  *                BRAND_OVERRIDE approval a second person grants (never the person who asked for it); only then is it written
  *   reverse      the same switch and the same second person; and only while the record's effect can still be put back
@@ -121,11 +123,13 @@ export function reverseVerdict(facts: ReverseFacts): ReverseVerdict {
  * fingerprint covers: the second person grants exactly this, and nothing is written before the yes):
  *
  *   DECIDE_FOR  the decision (approve, approve with changes, refuse), its words, the typed name of the person who decided and
- *               why (the customer reads it)
+ *               why (the customer reads it); owr-ov-a39a48 (BLOCKS A48): the warnings passed with a reason (the override kit: a
+ *               revised order's or a proof's OWN_WORD), passed again in the second person's command — the database's guard asks
+ *               for the code in the command that writes the answer
  *   REVERSE     why the answer is put back (the customer reads it)
  */
 export type OverrideOrder =
-  | { readonly act: 'DECIDE_FOR'; readonly decision: ApprovalDecision; readonly answer: string | null; readonly typedName: string; readonly reason: string }
+  | { readonly act: 'DECIDE_FOR'; readonly decision: ApprovalDecision; readonly answer: string | null; readonly typedName: string; readonly reason: string; readonly override?: OverrideInput | null }
   | { readonly act: 'REVERSE'; readonly reason: string }
 
 /** A change as the approvals engine's preview keeps it (approvals/rules PreviewChange, no money in any of them). */
@@ -150,7 +154,20 @@ export function overrideChanges(order: OverrideOrder): OverrideChange[] {
     { field: 'answer', from: null, to: order.answer },
     { field: 'typedName', from: null, to: order.typedName },
     { field: 'reason', from: null, to: order.reason },
+    // owr-ov-a39a48 (BLOCKS A48): the warnings passed (codes) and why, on the preview the second person grants.
+    ...(order.override ? [{ field: 'overrideCodes', from: null, to: [...order.override.codes] }, { field: 'overrideReason', from: null, to: order.override.reason }] : []),
   ]
+}
+
+/** owr-ov-a39a48: the override back from a preview (null: none, or not one the kit would take). */
+function overrideFromChanges(value: (field: string) => unknown): OverrideInput | null {
+  const codes = value('overrideCodes')
+  const reason = value('overrideReason')
+  if (!Array.isArray(codes) || typeof reason !== 'string') return null
+  const named = codes.filter((code): code is string => typeof code === 'string' && OVERRIDE_CODE.test(code))
+  const words = reason.trim()
+  if (named.length === 0 || named.length !== codes.length || named.length > OVERRIDE_CODES_MAX || words.length < OVERRIDE_REASON.min || words.length > OVERRIDE_REASON.max) return null
+  return { codes: named, reason: words }
 }
 
 /** The order back from a task's preview changes (null: not one this module wrote — the yes then carries out nothing). */
@@ -168,7 +185,8 @@ export function overrideOrderOf(changes: readonly OverrideChange[]): OverrideOrd
   const decision = value('status')
   const typedName = text('typedName')
   if (typeof decision !== 'string' || !(APPROVAL_DECISIONS as readonly string[]).includes(decision) || typedName === null) return null
-  return { act: 'DECIDE_FOR', decision: decision as ApprovalDecision, answer: text('answer'), typedName, reason }
+  const override = overrideFromChanges(value) // owr-ov-a39a48 (BLOCKS A48)
+  return { act: 'DECIDE_FOR', decision: decision as ApprovalDecision, answer: text('answer'), typedName, reason, ...(override ? { override } : {}) }
 }
 
 /**

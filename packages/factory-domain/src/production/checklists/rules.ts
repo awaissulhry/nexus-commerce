@@ -1,3 +1,4 @@
+import type { CheckResult } from '../../core/overrides'
 import type { ScanRefusal } from '../scans/rules'
 
 /**
@@ -60,11 +61,16 @@ export function standingTicks<Tick extends Pick<StepTick, 'stepCode'>>(ticks: re
   return new Map(ticks.map((tick) => [tick.stepCode, tick]))
 }
 
-/** A tick as the steps read it: its step, and its photo when it carries one (OperationChecklistResult.fileId). */
-export type StepTickFact = Pick<StepTick, 'stepCode'> & { readonly fileId?: string | null }
+/** A tick as the steps read it: its step, its photo when it carries one (OperationChecklistResult.fileId), and its outcome. */
+export type StepTickFact = Pick<StepTick, 'stepCode'> & { readonly fileId?: string | null; readonly outcome?: ChecklistOutcome }
 
-/** The step is met by the tick that stands for it: any tick, but for a photo step only one with its photo. */
-export const stepMet = (step: Pick<ChecklistStep, 'photo'>, standing: StepTickFact | undefined): boolean => standing !== undefined && (step.photo !== true || (standing.fileId ?? null) !== null)
+/**
+ * The step is met by the tick that stands for it: any tick, but for a photo step only one with its photo — or, owr-ov-c5 (BLOCKS.md
+ * C33), the team leader's "No photo possible": a NOT_APPLICABLE tick on a photo step, written only with the reason and the PIN
+ * (apps/factory-api checklists/tick.ts passes NO_PHOTO; a plain tick on a photo step is refused, `photoNeededRefusal`).
+ */
+export const stepMet = (step: Pick<ChecklistStep, 'photo'>, standing: StepTickFact | undefined): boolean =>
+  standing !== undefined && (step.photo !== true || (standing.fileId ?? null) !== null || standing.outcome === 'NOT_APPLICABLE')
 
 /** The required steps the standing tick does not meet (none, or for a photo step one without its photo). */
 export function openSteps(steps: readonly ChecklistStep[], ticks: readonly StepTickFact[]): ChecklistStep[] {
@@ -90,6 +96,14 @@ export function checklistHold(open: readonly ChecklistStep[], place: { readonly 
 
 /** A plain tick on a photo step: refused, final (a photo tick is another request: the step's camera). */
 export const photoNeededRefusal = (step: Pick<ChecklistStep, 'words'>): ScanRefusal => refused('CHECKLIST_PHOTO_NEEDED', `${step.words}: this step is proved by a photo, not a tick.`, 'Take its photo with the camera on the step.', true)
+
+/**
+ * owr-ov-c5 (BLOCKS.md C33; the Owner's override rule of 12-03/04): "No photo possible" — a photo step passed without its photo, with a
+ * reason, signed by the team leader (production.scan.override, the PIN after the reason). Its tick is NOT_APPLICABLE with no photo, which
+ * meets the step (stepMet). Anyone else keeps `photoNeededRefusal`.
+ */
+export const NO_PHOTO = 'NO_PHOTO'
+export const noPhotoCheck = (step: Pick<ChecklistStep, 'words'>): CheckResult => ({ code: NO_PHOTO, words: `${step.words}: this step is proved by a photo. No photo possible? Say why; the team leader signs it.`, overridable: true })
 
 export const stepUnknownRefusal = (code: string): ScanRefusal => refused('CHECKLIST_STEP_UNKNOWN', `${code} is not a step of this operation.`, 'Open the steps of the operation again.', true)
 

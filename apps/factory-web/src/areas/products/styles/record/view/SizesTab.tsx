@@ -18,6 +18,7 @@ import { PrepacksSection } from '../prepacks/view/PrepacksSection'
 import { ProtectorsSection } from '../protectors/view/ProtectorsSection'
 import { SpecSection } from '../spec/view/SpecSection'
 import { boldFirst, SizedChips } from './SizedChips'
+import { isOneSize } from '@nexus/factory-domain/product/sheet/paper' // owr-s4-f11 (walk W10)
 import { LockLine } from './LockLine'
 
 /**
@@ -38,7 +39,8 @@ export function SizesTab({ style, model, actions }: { style: StyleView; model: S
       <LockLine style={style} model={model} actions={actions} words="sizes.lock" />
       <SizesSection style={style} model={model} actions={actions} />
       {/* owb-pd5 (step 5.0; pd4s s.2): the size table, how to measure and the protectors read with the product's own right (Sales reads them). */}
-      <SpecSection spec={model.spec} actions={actions?.spec} />
+      {/* owr-s4-f11 (walk W11; design prod.js:208 `const table = p.mtm ? '' : …`): a made-to-measure product has no size table. */}
+      {style.mtmAllowed && style.sizes.length === 0 ? null : <SpecSection spec={model.spec} actions={actions?.spec} />}
       {showRiders ? <RidersSection model={model} actions={actions} /> : null}
       <HowToSection model={model} />
       <ProtectorsSection style={style} model={model} actions={actions?.protectors} />
@@ -67,6 +69,11 @@ function SizesAnswer({ style, model, riders }: { style: StyleView; model: StyleR
       ) : style.sizes.length === 0 ? (
         <span>
           <b>{t('sizes.answer.none')}</b>
+        </span>
+      ) : style.sizes.length === 1 && isOneSize(style.sizes[0]!) ? (
+        // owr-s4-f11 (walk W10; design prod.js:243 PROD_SIZES.part = ['One size']): a one-size product says "One size." (no "ONE to ONE").
+        <span>
+          <b>{t('sizes.answer.oneSize')}</b> {pointWords}
         </span>
       ) : (
         <span>
@@ -112,13 +119,20 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
     setDraft({ ...draft, sizes, baseSize: draft.baseSize && sizes.includes(draft.baseSize) ? draft.baseSize : null })
   }
   const locked = style.matrix.generated
-  const answer = style.sizes.length > 0 ? t('sizes.answerShort', { from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]!, base: style.baseSize ?? '—' }) : t(sizesAnswerOf(style).key, sizesAnswerOf(style).params)
+  const mtm = style.mtmAllowed && style.sizes.length === 0 // owr-s4-f11 (walk W11): made to measure (techpack/facts isMadeToMeasure)
+  // owr-s4-f11 (walk W10): a one-size product answers "One size." (sizesAnswerOf), its chips say "One size" (OverviewTab's sizeWord).
+  const oneSize = style.sizes.length === 1 && isOneSize(style.sizes[0]!)
+  const sizeWord = (code: string) => (isOneSize(code) ? tp('list.oneSize') : code)
+  const answer = style.sizes.length > 0 && !oneSize ? t('sizes.answerShort', { from: style.sizes[0]!, to: style.sizes[style.sizes.length - 1]!, base: style.baseSize ?? '—' }) : t(sizesAnswerOf(style).key, sizesAnswerOf(style).params)
   // owb-pd-lm3 (look match A5, prototype prodSizesTab "Sizes"): How it is sized · Sizes · Base size as chips side by side; the scale the
   // sizes come from stays a choice while the product has no SKUs. A change of the range says first what it does to the SKUs, then Apply.
   return (
     <Section id="pd-sizes-range" icon={<Ruler />} tone="blue" count={style.sizes.length || null} title={t('sizes.title')} answer={boldFirst(may ? answer : `${answer} ${t('sizes.readOnly')}`)} info={<p>{t('sizes.info')}</p>}>
       <div className="fw-pd-szrow">
         <SizedChips style={style} model={model} actions={actions} />
+        {/* owr-s4-f11 (walk W11; design prod.js:207 `${p.mtm ? '' : …Sizes…Base size…}`): made to measure shows How it is sized only. */}
+        {mtm ? null : (
+        <>
         <div className="fw-pd-field">
           <span className="fw-pt-label" id="fw-pd-sizes-l">
             {t('sizes.sizesLabel')}
@@ -128,7 +142,7 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
             {codes.length === 0 ? <span className="fw-st-hint">{tp('range.noSizes')}</span> : null}
             {codes.map((code) => (
               <FilterChip key={code} pressed={draft.sizes.includes(code)} disabled={!may} title={may ? undefined : t('sizes.readOnly')} onClick={() => toggle(code)}>
-                {code}
+                {sizeWord(code)}
               </FilterChip>
             ))}
           </span>
@@ -141,7 +155,7 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
             <span className="fw-pd-chips fw-pd-mchips" role="group" aria-labelledby="fw-pd-base-l">
               {draft.sizes.map((code) => (
                 <FilterChip key={code} pressed={draft.baseSize === code} disabled={!may} title={may ? undefined : t('sizes.readOnly')} onClick={() => setDraft({ ...draft, baseSize: code })}>
-                  {code}
+                  {sizeWord(code)}
                 </FilterChip>
               ))}
             </span>
@@ -159,6 +173,8 @@ function SizesSection({ style, model, actions }: { style: StyleView; model: Styl
             </Select>
           </Field>
         ) : null}
+        </>
+        )}
       </div>
       {dirty && may && (
         <>

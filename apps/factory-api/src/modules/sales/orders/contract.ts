@@ -107,6 +107,8 @@ const lineView = output({
    * null: the list price. The price grain only (a seller, a designer and the floor never read it: the serializer drops it).
    */
   priceSource: money.price(z.enum(LINE_PRICE_SOURCES).nullable()),
+  /** owr-s4-ov4c (BLOCKS A19; S2's yes): saved with its price to follow — unit price 0 until a price holder sets it; not invoiced before. */
+  priceToFollow: notMoney(z.boolean()),
   netAmount: money.price(z.number().int()),
   vatRatePct: z.string(),
   vatNature: z.string().nullable(),

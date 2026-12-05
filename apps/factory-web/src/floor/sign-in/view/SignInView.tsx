@@ -1,13 +1,16 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeft, BadgeCheck, CircleAlert, CircleHelp, Clock, IdCard, Info, KeyRound, Users, X } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, CircleAlert, CircleHelp, Clock, IdCard, Info, KeyRound, UserPlus, Users, X } from 'lucide-react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { FloorButton, FloorTile, FloorTileGrid, PinPad, ScanInput, operatorInitials } from '@nexus/ui/floor'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
 import { rosterLetters } from '../../model'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
+import { FloorDoItAnyway } from '../../tasks/shared/view/FloorDoItAnyway'
 
 /**
  * SCR-021 — floor sign-in (design floor.signin; PLT-057, PLT-058, PLT-062, MES-176, MES-177, MES-182, MES-188): scan
@@ -49,6 +52,11 @@ export interface SignInViewModel {
   crewStep?: 'join' | 'switch' | null
   /** B-W2b-67: the kiosk's button ("Clock in or out"); `closed`: held, the reason in words. Null: no button. */
   clock?: { closed: boolean } | null
+  /**
+   * owr-s5-ov-c3b-web (BLOCKS C23): a team leader's join the API stopped with the kit's CREW_FULL — BASE's floor "Do it anyway…" over the
+   * step (the warnings' codes only: the person's badge and PIN never reach the view).
+   */
+  anyway?: { readonly warnings: readonly OverrideWarning[]; readonly busy?: boolean } | null
 }
 
 export type SignInAction =
@@ -62,6 +70,9 @@ export type SignInAction =
   | { type: 'change'; pin: string }
   | { type: 'cancel-switch' }
   | { type: 'clock' }
+  // owr-s5-ov-c3b-web (C23): the window's Add a person (with the reason) and its Cancel / Esc.
+  | { type: 'crewAnyway'; override: OverrideInput }
+  | { type: 'crewAnywayClose' }
 
 export interface SignInViewProps {
   model: SignInViewModel
@@ -90,7 +101,7 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
             acceptTyped={false}
             scannedLabel={() => t('signIn.badge.read')}
             hint={t('signIn.badge.scanOnly')}
-            disabled={model.busy}
+            disabled={model.busy || Boolean(model.anyway)}
             onScan={(code) => send({ type: 'badge', code })}
           />
           <div className="fw-floor-row-actions">
@@ -157,7 +168,7 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
             enteredLabel={(entered, total) => t('signIn.pin.entered', { entered, total })}
             clearLabel={t('signIn.pin.clear')}
             backLabel={t('signIn.pin.backspace')}
-            busy={model.busy}
+            busy={model.busy || Boolean(model.anyway)}
             message={model.problem ? t(`signIn.problem.${model.problem}`) : undefined}
             messageTone="danger"
             autoFocus
@@ -253,6 +264,13 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
           </div>
         </div>
       </Modal>
+      {/* owr-s5-ov-c3b-web (C23): the full crew's window — the floor's own line, the act "Add a person" (the join again with the reason). */}
+      <FloorDoItAnyway
+        open={Boolean(model.anyway)}
+        onClose={() => send({ type: 'crewAnywayClose' })}
+        warnings={(model.anyway?.warnings ?? []).map((warning) => ({ code: warning.code, words: t(`anyway.${warning.code}`) }))}
+        act={{ words: t('crew.add'), icon: <UserPlus />, busy: model.anyway?.busy ?? false, run: (override) => send({ type: 'crewAnyway', override }) }}
+      />
     </FloorFrameView>
   )
 }

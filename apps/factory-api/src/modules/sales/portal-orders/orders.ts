@@ -17,6 +17,7 @@ import { DRAFT_ROW_WORDS } from '@nexus/factory-domain/sales/portal-orders/sheet
 // B-OM-005 (order money tab M3-B6, M1-S4): a part payment shows to the customer; its still to pay by the office's one rule.
 import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { orderMoneyFactsOf } from '../orders/later-columns'
+import { lineMockupsOf } from './line-mockups' // owr-s4-f2b
 import { progressFor } from './progress'
 // owb- po1.4 (order workflow): the customer's own columns on its order (the ONE reader).
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read'
@@ -27,7 +28,6 @@ import { systemCallerOf } from '../../../platform/files/files'
 // owb-po-lms1 (web B's ask): the design state, the lines' mockups, the order it remakes, the ship way.
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
-import { contentWalledFor } from '../../../platform/files/content-wall'
 import { atWarehouseOf } from '../../shipping/warehouse-leg/portal' // S3's legs (imported)
 import { waitsForLabel } from './sheet-rows' // owr-s1-p3 (FINISH PORTAL H5): the sheet's ONE "waits for your label" rule
 import { claimsOf } from './shipments' // owr-s1-p3 (FINISH PORTAL H5): the Shipments read's claims (its own rights)
@@ -594,11 +594,7 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     // owr-s2-2 (web C's ask, P5): the oldest design approval that waits for this person — its id for the design window (this party's).
     const waitingApproval = readsApprovals ? await client.approvalRequest.findFirst({ where: { partyId, status: 'OPEN', kind: { in: ['ARTWORK', 'PROOF'] }, OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...onLines] }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) : null
     const waiting = waitingApproval ? 1 : 0
-    const artwork = lineIds.length > 0 ? await client.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: [...lineIds] }, partyId, category: 'ARTWORK', status: 'AVAILABLE', supersededAt: null, visibility: { has: 'PARTNER' }, ...(reader.seesPrices ? {} : { priced: false }) }, select: { id: true, recordId: true, originalName: true }, orderBy: [{ availableAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }] }) : []
-    const walled = artwork.length > 0 ? await contentWalledFor(client, partyId, artwork.map((file) => file.id)) : new Set<string>()
-    // owr-s2-9c (web C's ask 10:25, "Open big"): + the file itself — the customer's own, shared, past the content wall (as above).
-    const mockupOf = new Map<string, { name: string; pages: number; fileId: string }>()
-    for (const file of artwork) if (!walled.has(file.id) && !mockupOf.has(file.recordId)) mockupOf.set(file.recordId, { name: file.originalName, pages: 1, fileId: file.id })
+    const mockupOf = await lineMockupsOf(client, partyId, lineIds, reader.seesPrices) // owr-s4-f2b: the ONE rule (./line-mockups.ts)
     // owr-s2-1: the remake rule in ONE place (./remakes.ts; the sheet's rows read it too).
     const remake = (await remakesOf(client, partyId, { orderIds: [order.id], requestIds: [] })).get(order.id) ?? null
     // owr-s2-1 P4: the customer's Factory designer helps (the office sheet's rule) — only when no design waits for the person.

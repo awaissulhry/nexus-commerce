@@ -30,6 +30,11 @@ export interface StepFacts {
   readonly settled: boolean
   /** With no day: due now (a deposit) rather than later (the rest, before it ships). */
   readonly dueWithoutDay: boolean
+  /**
+   * owr-s1-money (P rec.js:626 `asked`): the step is ASKED already — a step paid with the goods' invoice (on delivery, on the invoice)
+   * once that invoice is issued: due now, LATE after its day (`due`). Absent: false (a step is due on its day).
+   */
+  readonly asked?: boolean
 }
 
 /** A step's state for the customer: paid, part paid, due (today or no day and due now), late (its day passed), later. */
@@ -38,7 +43,7 @@ export function stepStateOf(step: StepFacts, today: BusinessDate): PlanState {
   if (step.paid > 0) return 'PART_PAID'
   if (step.due === null) return step.dueWithoutDay ? 'DUE' : 'LATER'
   if (step.due < today) return 'LATE'
-  return step.due === today ? 'DUE' : 'LATER'
+  return step.due === today || step.asked === true ? 'DUE' : 'LATER'
 }
 
 export const MONEY_WORDS = Object.freeze({

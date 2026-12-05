@@ -72,6 +72,11 @@ import {
   // F-OP-130 (order page N6)
   orderCandidates,
   type OrderCandidates,
+  // owr-b-69 (BLOCKS D44, D47)
+  readUndo,
+  undoDelivered,
+  undoShipped,
+  type UndoRead,
 } from '../api'
 import { openPresigned, presignedBytes } from '../files'
 import { useCoalesced, useLive } from '../hooks'
@@ -99,6 +104,7 @@ import { legActsOf, legByShipment, shipRightsOf, type LegAct } from '../../../sa
 import { useOrderLegs } from '../../../sales/orders/record/shipments/legs/use-legs'
 import { LegBanner } from '../../../sales/orders/record/shipments/legs/view/LegBanner'
 import { handOverWarningsOf, withLegReason } from './doors'
+import { undoAsked, undoDoneKey, undoGoKey, type UndoKind } from './doors' // owr-b-69 (BLOCKS D44, D47)
 
 /**
  * `/w/<company>/warehouse/shipments/<id>` (SCR-067): loads the shipment (shipping.view; the API checks its company,
@@ -149,6 +155,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
   const [packingLists, setPackingLists] = useState<Part<PackingListVersion[]>>(PART_LOADING)
   const [evidence, setEvidence] = useState<Part<Evidence>>(PART_LOADING)
   const [voided, setVoided] = useState<Voided | null>(null)
+  const [undo, setUndo] = useState<UndoRead | null>(null) // owr-b-69 (BLOCKS D44, D47): the undo doors as the API reads them
   const [dialog, setDialog] = useState<RecordDialog | null>(null)
   const dialogRef = useRef<RecordDialog | null>(null)
   dialogRef.current = dialog
@@ -359,6 +366,18 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     [loadBackorder, loadPackingLists, loadEvidence],
   )
 
+  // owr-b-69 (BLOCKS D44, D47): the undo doors (GET …/undo) of a shipment that left, with the other parts (and again after each write). A
+  // read that fails offers no undo door (the act's own stops are the API's: it never runs on a guess).
+  const loadUndo = useCallback(
+    (value: Shipment) => {
+      if (!undoAsked(value.status)) return setUndo(null)
+      readUndo(api, value.id)
+        .then((answer) => setUndo(answer))
+        .catch(() => setUndo(null))
+    },
+    [api],
+  )
+
   const loadParts = useCallback(
     (value: Shipment) => {
       void loadDdts(value)
@@ -367,8 +386,9 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
       loadDocuments(value)
       loadReady(value)
       loadTabPart(value, tabRef.current)
+      loadUndo(value) // owr-b-69
     },
-    [loadDdts, loadLabels, loadTracking, loadDocuments, loadReady, loadTabPart],
+    [loadDdts, loadLabels, loadTracking, loadDocuments, loadReady, loadTabPart, loadUndo],
   )
 
   // fx-11 (end check): the page never goes back to an older version of its shipment (olderRead, as the purchase order since fx-10): a live
@@ -507,6 +527,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     candidates, // F-OP-130
     picked, // F-OP-130
     handOverWarnings, // owb-ss3
+    undo, // owr-b-69
   }
 
   // B-W2b-410: the parts in depth, each its own container; the cartons card lends W1's carton dialogs and writes.
@@ -645,6 +666,23 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
       },
     )
   }
+
+  /**
+   * owr-b-69 (BLOCKS D44, D47): Undo shipped… (back to packed) · Undo delivered… / Undo returned… (on its way again) — sent at once, without a
+   * reason; the API's 409 override/SHIP_UNDO or override/DELIVERY_UNDO opens "Do it anyway…" with the act's own words, whose press sends it
+   * again with the reason. A hard stop (made elsewhere, another day, an invoiced DDT, a carrier's scan, a signed day's sheet, a received
+   * return, a locked month) is the page's refusal, as any. A new key for each send.
+   */
+  const undoIt = (kind: UndoKind, override?: OverrideInput) =>
+    void write(
+      async () => {
+        const answer = kind === 'shipped' ? await undoShipped(api, shipmentId, version(), override, newIdempotencyKey()) : await undoDelivered(api, shipmentId, version(), override, newIdempotencyKey())
+        setOverrideAsk(null)
+        setNotice({ tone: 'success', words: { key: undoDoneKey(kind), params: { number: answer.shipment.number } } })
+      },
+      null,
+      { onRefused: askOverride(t(undoGoKey(kind, current.current?.status ?? null)), (next) => undoIt(kind, next)) },
+    )
 
   return (
     <>
@@ -797,6 +835,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         onCompleteEvidence: (note) => void write(async () => void setEvidence(part(await completeEvidence(api, shipmentId, evidence.value?.version ?? version(), note.trim() || null))), 'notice.evidenceComplete'),
         onReopenEvidence: (reason) => void write(async () => void setEvidence(part(await reopenEvidence(api, shipmentId, evidence.value?.version ?? version(), reason))), 'notice.evidenceReopened'),
         onEvidenceNeeded: (needed, reason) => void write(async () => void setEvidence(part(await setEvidenceNeeded(api, shipmentId, evidence.value?.version ?? version(), needed, reason))), needed ? 'notice.evidenceNeeded' : 'notice.evidenceNotNeeded'),
+        onUndo: (kind) => undoIt(kind), // owr-b-69 (BLOCKS D44, D47)
       }}
     />
     <DoItAnywayWindow

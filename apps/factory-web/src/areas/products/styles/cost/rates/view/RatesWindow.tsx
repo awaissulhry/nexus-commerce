@@ -52,6 +52,11 @@ export interface RatesWindowModel {
   /** How many open products a change moves (null: not known). */
   readonly products: number | null
   readonly overhead: string
+  /**
+   * owr-b-81 (money wall): the overhead percent in force is not in the reader's role (no cost grain: the server leaves it out) — the
+   * window then shows no overhead at all (no field, no line): never "0 %", never "No overhead yet." Absent: shown.
+   */
+  readonly overheadHidden?: boolean
   /** owr-f1-b (owr-s4-15c open 2): an overhead rule in force on the product, in the rates card's words; null / absent: none (or not known). */
   readonly overheadRule?: Words | null
   /** owr-s4-6 (C10): the reference leather (the product's main one; null: no product, the rows carry no %) and every other leather. */
@@ -195,7 +200,7 @@ export function RatesWindow({ model, actions }: { model: RatesWindowModel; actio
               ) : (
                 <p className="fw-ct-hint">{model.effToday.same !== null ? t('rates.effIs', { pct: Number(model.effToday.same) }) : differs ? t('rates.effDiffersIs', { low: model.effToday.low!, high: model.effToday.high! }) : '—'}</p>
               )}
-              {model.change ? (
+              {model.overheadHidden ? null : model.change ? (
                 <Field label={t('rates.overhead')} hint={<OverheadHint rule={model.overheadRule} />} error={problem('overhead')}>
                   <Input fieldClassName="fw-ct-in140" inputMode="numeric" maxLength={6} value={model.overhead} onChange={(event) => actions.onOverhead(event.target.value)} />
                 </Field>

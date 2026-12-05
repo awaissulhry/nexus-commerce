@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { ArrowLeft, Ban, Camera, CircleAlert, CircleCheck, ClipboardList, CloudOff, House, Layers, MapPin, RotateCcw, Ruler, ScanLine, Scissors, ShieldAlert, ShieldCheck, Undo2 } from 'lucide-react'
-import { FloorActionBar, FloorButton, FloorList, FloorListRow, QuantityPad, ScanInput, SizeButtons, type CameraScanner, type FloorActions } from '@nexus/ui/floor'
+import { FloorActionBar, FloorButton, FloorList, FloorListRow, QuantityPad, ScanInput, SizeButtons, type CameraScanner, type FloorAction, type FloorActions } from '@nexus/ui/floor'
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatNumber, formatTime } from '../../../../lib/i18n/format'
@@ -183,6 +183,11 @@ export interface CutViewModel {
   timeZone?: string
   /** B-W2b-110: the card stops on warnings no lead passed: "Cut anyway" (held with the reason) instead of "+ 1 set". */
   stopped?: { readonly held: AnywayHeld; readonly waiting: number } | null
+  /**
+   * owr-ov-c5c6-web (BLOCKS C58): a card that does not stop, a size with nothing left picked — "Cut anyway" beside the held "+ 1 set"
+   * opens the lead's pop-up for "Cut extra" (held with the reason as on a card that stops). Null or absent: not offered.
+   */
+  extra?: { readonly held: AnywayHeld; readonly waiting: number } | null
   /** B-W2b-110: "+ 1 set" waits for the photo the site asks for. */
   photoFirst?: boolean
   /** B-W2b-110: the thickness at the table (stage `measure`). */
@@ -372,9 +377,8 @@ export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
     } else if (model.stage === 'check' && model.hide && model.stopped) {
       // B-W2b-110: warnings no lead passed stop on the card. The size buttons pick the first set; the lead's signature records it.
       const sizes = model.sizes ?? []
-      const picked = sizes.find((size) => size.id === model.picked) ?? null
       const stopped = model.stopped
-      const held = anywayHeldWords(t, stopped.held, stopped.waiting, picked?.label ?? '')
+      const held = anywayHeldWords(t, stopped.held, stopped.waiting)
       actions = [
         { label: t('action.scanAnother'), icon: <ScanLine />, onPress: () => send({ type: 'back' }), variant: 'secondary' },
         { label: t('anyway.open'), icon: <ShieldAlert />, onPress: () => send({ type: 'openAnyway' }), variant: 'warning', heldReason: held },
@@ -398,7 +402,8 @@ export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
               ) : (
                 <SizeButtons
                   label={t('anyway.firstSet')}
-                  sizes={sizes.map((size) => ({ id: size.id, label: size.label, remaining: size.remaining, heldReason: size.allCut ? t('sets.allCut', { size: size.label }) : null }))}
+                  // owr-ov-c5c6-web (C58): a size with nothing left stays pickable — for the lead's "Cut anyway" ("Cut extra") only.
+                  sizes={sizes.map((size) => ({ id: size.id, label: size.label, remaining: size.remaining, heldReason: null }))}
                   value={model.picked ?? null}
                   onChange={(id) => send({ type: 'pickSize', id })}
                   remainingLabel={(count) => t('sets.remaining', { count })}
@@ -416,11 +421,13 @@ export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
       const picked = sizes.find((size) => size.id === model.picked) ?? null
       const draft = model.draft ?? []
       const setsHeld = model.photoFirst ? t('photo.heldFirst') : !picked ? t('sets.pickSize') : picked.allCut ? t('sets.allCut', { size: picked.label }) : null
-      actions = [
-        { label: t('action.hideDone'), icon: <CircleCheck />, onPress: () => send({ type: 'hideDone' }), variant: 'secondary' },
-        // The label carries its own "+" (design: "+ 1 set"): no second plus as an icon.
-        { label: t('action.addSet'), onPress: () => send({ type: 'addSet' }), heldReason: setsHeld },
-      ]
+      const hideDone: FloorAction = { label: t('action.hideDone'), icon: <CircleCheck />, onPress: () => send({ type: 'hideDone' }), variant: 'secondary' }
+      // The label carries its own "+" (design: "+ 1 set"): no second plus as an icon.
+      const addSet: FloorAction = { label: t('action.addSet'), onPress: () => send({ type: 'addSet' }), heldReason: setsHeld }
+      // owr-ov-c5c6-web (C58): a size with nothing left picked — "+ 1 set" stays held where it is; the lead's "Cut anyway" beside it.
+      actions = model.extra
+        ? [hideDone, { label: t('anyway.open'), icon: <ShieldAlert />, onPress: () => send({ type: 'openAnyway' }), variant: 'warning', heldReason: anywayHeldWords(t, model.extra.held, model.extra.waiting) }, addSet]
+        : [hideDone, addSet]
       body = (
         <div className="fw-floor-stack">
           {chip}
@@ -439,7 +446,8 @@ export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
               ) : (
                 <SizeButtons
                   label={t('sets.sizes')}
-                  sizes={sizes.map((size) => ({ id: size.id, label: size.label, remaining: size.remaining, heldReason: size.allCut ? t('sets.allCut', { size: size.label }) : null }))}
+                  // owr-ov-c5c6-web (C58): a size with nothing left stays pickable — for the lead's "Cut anyway" ("Cut extra") only.
+                  sizes={sizes.map((size) => ({ id: size.id, label: size.label, remaining: size.remaining, heldReason: null }))}
                   value={model.picked ?? null}
                   onChange={(id) => send({ type: 'pickSize', id })}
                   remainingLabel={(count) => t('sets.remaining', { count })}
@@ -700,15 +708,13 @@ export function wordsOf(t: Translate, code: string): { message: string; fix: str
   return (CUT_WORDS as readonly string[]).includes(code) ? { message: t(`refusal.${code}.message`), fix: t(`refusal.${code}.fix`) } : null
 }
 
-/** B-W2b-110: why "Cut anyway" cannot open now, in words (null: it may). */
-function anywayHeldWords(t: Translate, held: AnywayHeld, waiting: number, size: string): string | null {
+/** B-W2b-110: why "Cut anyway" cannot open now, in words (null: it may). owr-ov-c5c6-web (C58): a size all cut no longer holds it. */
+function anywayHeldWords(t: Translate, held: AnywayHeld, waiting: number): string | null {
   switch (held) {
     case null:
       return null
     case 'waiting':
       return t('anyway.held.waiting', { count: waiting })
-    case 'allCut':
-      return t('anyway.held.allCut', { size })
     default:
       return t(`anyway.held.${held}`)
   }

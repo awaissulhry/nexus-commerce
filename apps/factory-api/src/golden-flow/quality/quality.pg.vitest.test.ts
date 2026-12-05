@@ -718,7 +718,8 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     expect(planned).toMatchObject({ kind: 'FABRIC', status: 'PLANNED', garments: 1, plies: 1, number: expect.stringMatching(/^CO-\d{4}-\d{4}$/) })
     expect(planned.marker).toMatchObject({ length: '1.8000', uom: 'M', garmentsPerPly: 1 })
     const full = await ok(P.planner, 'POST', '/production/cut-orders', plan, 409)
-    expect(pathsOf(full.error)).toContain('refusal/CELL_FULL')
+    // owr-ov-c6b (pin moved; C58): a cell full is passable now ("Cut extra", production.cut.override); the planner may not: `check/`.
+    expect(pathsOf(full.error)).toContain('check/CELL_FULL')
     G.cutOrder = planned
     keep(planned.id, C().wo)
     await settle()
@@ -734,7 +735,7 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     const rolls = (await ok(P.planner, 'GET', `${base}/rolls`)).rolls as Json[]
     expect(rolls.map((roll) => roll.code ?? roll.roll?.code)).toEqual(expect.arrayContaining(['SEED-RL-0001', 'SEED-RL-0002']))
     const allocate = (body: Json, status: number) => ok(P.planner, 'POST', `${base}/lays/${G.lay.id}/rolls`, { version: G.lay.version, ...body }, status)
-    expect(pathsOf((await allocate({ rolls: [{ rollId: C().rl1, plies: 1 }, { rollId: C().rl2, plies: 1 }] }, 409)).error)).toContain('refusal/MIXED_SHADE')
+    expect(pathsOf((await allocate({ rolls: [{ rollId: C().rl1, plies: 1 }, { rollId: C().rl2, plies: 1 }] }, 409)).error)).toContain('check/MIXED_SHADE') // owr-ov-c6b (pin moved; C62): passable, not by the planner
     expect(pathsOf((await allocate({ rolls: [{ rollId: C().rl1, plies: 2 }] }, 409)).error)).toContain('refusal/LAY_FULL')
     const allocated = await allocate({ rolls: [{ rollId: C().rl1, plies: 1 }] }, 201)
     expect(allocated.allocation).toMatchObject({ layId: G.lay.id, allocated: 1 })
@@ -755,7 +756,7 @@ describe('the W2b-2 golden flow: a lot from the dock to a cut piece, a shipment 
     expect(pathsOf((await ok(T, 'POST', '/production/cut-tickets/finish', { code }, 409)).error)).toContain('refusal/PLIES_NOT_COUNTED')
     const spread = await ok(T, 'POST', `/production/lays/${G.lay.id}/spread`, {})
     expect(spread).toMatchObject({ lay: { status: 'SPREADING' }, spread: { plies: 1, rolls: 1 } })
-    expect(pathsOf((await ok(T, 'POST', `/production/lays/${G.lay.id}/rolls`, { code: 'SEED-RL-0002', plies: 1 }, 409)).error)).toContain('refusal/MIXED_SHADE')
+    expect(pathsOf((await ok(T, 'POST', `/production/lays/${G.lay.id}/rolls`, { code: 'SEED-RL-0002', plies: 1 }, 409)).error)).toContain('check/MIXED_SHADE') // owr-ov-c6b (pin moved; C62): the lead's PIN passes it, not the cutter alone
     await ok(T, 'POST', `/production/lays/${G.lay.id}/rolls`, { code: 'SEED-RL-0001' }, 201)
     const differ = await ok(T, 'POST', `/production/lays/${G.lay.id}/count`, { left: 1, right: 2 }, 409)
     expect(pathsOf(differ.error)).toContain('refusal/PLIES_DIFFER')

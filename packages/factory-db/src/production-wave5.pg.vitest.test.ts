@@ -272,3 +272,48 @@ describe("a counter-offer's yes put back (…_production_wave5_counter_guards, E
     expect(await update(office(), 'OrderChangeRequest', second.asked, ACCEPT, U.office)).toBe(1)
   })
 })
+
+// ── owr-s4-ov7b (design/finish-audit-2026-12-03 BLOCKS A53): the office's "Change decision" (…_owr_s4_ov7b_sample_change_guards) ──
+describe('owr-s4-ov7b: a decision the office recorded goes back with SAMPLE_DECISION_CHANGE (the override kit)', () => {
+  const changeAs = (codes: readonly string[], table: string, id: string, set: string, ...values: unknown[]) =>
+    as(office(), (client) =>
+      client.$transaction(async (tx) => {
+        if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], 'The office decided on the wrong sample (made-up).') AS ok`)
+        return tx.$executeRawUnsafe(`UPDATE "${table}" SET ${set} WHERE id = $1::uuid`, id, ...values)
+      }),
+    )
+  const BACK = `stage = 'UNDER_REVIEW', ${CLEARED}`
+  const WAITS = `"passedAt" = NULL, "passedById" = NULL, version = version + 1`
+  const UNDECIDED = { approvalRequestId: null, decision: null, decisionComments: null, decidedAt: null, decidedVia: null, decidedById: null }
+
+  it('a round the office decided goes back UNDER_REVIEW only with the code, nothing else with it; then its gate waits again with it', async () => {
+    const round = randomUUID()
+    const at = await serverNow()
+    expect(await copyRow('SampleRound', samples.roundIds.pp, { id: round, number: `T-SR-${round.slice(0, 8)}`, stage: 'UNDER_REVIEW', ...UNDECIDED, createdAt: at, updatedAt: at })).toBe(1)
+    const gate = randomUUID()
+    expect(await copyRow('OrderGate', samples.gateIds.other, { id: gate, salesOrderId: await newOrder(), kind: 'PP_SAMPLE', sampleRoundId: round, label: null, passedAt: null, passedById: null, overriddenAt: null, overriddenById: null, overrideReason: null })).toBe(1)
+    expect(await update(office(), 'SampleRound', round, `stage = 'DECIDED', decision = 'APPROVED', "decidedAt" = now(), "decidedVia" = 'OFFICE', "decidedById" = $2::uuid, version = version + 1`, U.office)).toBe(1)
+    expect(await update(office(), 'OrderGate', gate, `"passedAt" = now(), "passedById" = $2::uuid, version = version + 1`, U.office)).toBe(1)
+    await expect(changeAs([], 'SampleRound', round, BACK)).rejects.toThrow(ROUND_BACK)
+    await expect(changeAs(['POD_REPLACE'], 'SampleRound', round, BACK)).rejects.toThrow(ROUND_BACK)
+    await expect(changeAs(['SAMPLE_DECISION_CHANGE'], 'SampleRound', round, `${BACK}, instructions = 'Made-up: other words'`)).rejects.toThrow(ROUND_BACK)
+    expect(await changeAs(['SAMPLE_DECISION_CHANGE'], 'SampleRound', round, BACK)).toBe(1)
+    expect(await roundOf(round)).toEqual({ stage: 'UNDER_REVIEW', decision: null, dated: false })
+    await expect(changeAs([], 'OrderGate', gate, WAITS)).rejects.toThrow(GATE_BACK)
+    expect(await changeAs(['SAMPLE_DECISION_CHANGE'], 'OrderGate', gate, WAITS)).toBe(1)
+  })
+
+  it("an answer's decision (the portal) is not opened by the code; a swatch the office decided is undecided only with it", async () => {
+    const { round, request } = await askedRound()
+    expect(await answerAs(request, 'APPROVED')).toBe(1)
+    expect(await update(office(), 'SampleRound', round, `stage = 'DECIDED', ${decidedAsAnswer('APPROVED', request)}`)).toBe(1)
+    await expect(changeAs(['SAMPLE_DECISION_CHANGE'], 'SampleRound', round, BACK)).rejects.toThrow(ROUND_BACK)
+    const swatch = randomUUID()
+    expect(await copyRow('SampleSwatch', samples.swatchIds.colour, { id: swatch, sentAt: await serverNow(-60_000), ...UNDECIDED })).toBe(1)
+    expect(await update(office(), 'SampleSwatch', swatch, `decision = 'APPROVED', "decidedAt" = now(), "decidedVia" = 'OFFICE', "decidedById" = $2::uuid, version = version + 1`, U.office)).toBe(1)
+    await expect(changeAs([], 'SampleSwatch', swatch, CLEARED)).rejects.toThrow(SWATCH_BACK)
+    await expect(changeAs(['SAMPLE_DECISION_CHANGE'], 'SampleSwatch', swatch, `${CLEARED}, note = 'Made-up: other words'`)).rejects.toThrow(SWATCH_BACK)
+    expect(await changeAs(['SAMPLE_DECISION_CHANGE'], 'SampleSwatch', swatch, CLEARED)).toBe(1)
+  })
+})
+// ── end owr-s4-ov7b ──

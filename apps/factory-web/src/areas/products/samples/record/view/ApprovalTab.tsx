@@ -164,6 +164,12 @@ function Ready({
                   <Repeat size={14} aria-hidden /> {t('approval.nextRoundAnyway')}
                 </Button>
               )}
+              {/* owr-s4-ov7b (BLOCKS A53): the office's own decision goes back for a new one; an answer keeps its Reverse. */}
+              {decision && view.round.stage === 'DECIDED' && decision.via === 'OFFICE' && model.can.decide && !(view.request?.answeredAt && view.request.answeredAt === decision.at) && (
+                <Button size="sm" variant="quiet" heldReason={offline ? t('held.offline') : null} onClick={() => actions?.onChangeDecision?.()}>
+                  {t('approval.changeDecision')}
+                </Button>
+              )}
               {decision && decision.decision !== 'APPROVED' && (
                 <Button size="sm" heldReason={changeHeld} onClick={() => actions?.onDialog?.({ kind: 'change', title: '', reason: decision.comments ?? '', busy: false, notice: null })}>
                   <FilePlus2 size={14} aria-hidden /> {t('approval.raiseChange')}
@@ -270,6 +276,11 @@ function Ready({
                     {swatch.sentAt && !swatch.decision && (
                       <Button size="sm" variant="quiet" heldReason={swatchDecideHeld} onClick={() => actions?.onSwatchDecide?.(swatch)}>
                         {t('row.decide')}
+                      </Button>
+                    )}
+                    {swatch.decision && swatch.decidedVia === 'OFFICE' && !askedId && model.can.decide && (
+                      <Button size="sm" variant="quiet" heldReason={offline ? t('held.offline') : null} onClick={() => actions?.onSwatchChangeDecision?.(swatch)}>
+                        {t('approval.changeDecision')}
                       </Button>
                     )}
                     {askedId && <CustomerOverrideSlot source={{ requestId: askedId }} customer={swatch.party.name} version={swatch.version} layout="row" />}

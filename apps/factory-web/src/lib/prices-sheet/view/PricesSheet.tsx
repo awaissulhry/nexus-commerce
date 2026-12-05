@@ -122,6 +122,8 @@ export interface PricesSheetProps {
   readonly hrefOf: (order: PriceOrder, act?: HrefAct) => string
   /** owr-s4-f7 (PORTAL H11): the page acts in place on Send…, Withdraw and Ask to cancel (the portal, S2's mechanics); absent: links. */
   readonly onRowAct?: (order: PriceOrder, act: InPlaceAct) => void
+  /** owr-s4-f2b (PRODUCTS row 16): the line's picture opens its mockup in the door's file viewer; absent: a picture only. */
+  readonly onOpenMockup?: (mockup: { readonly fileId: string; readonly name: string }, returnTo: HTMLElement | null) => void
   readonly onAct: (act: PricesAct) => Promise<PricesAnswer>
 }
 
@@ -259,11 +261,13 @@ function Sheet(props: PricesSheetProps) {
   const hrefOf = useCallback((order: PriceOrder, act?: HrefAct) => propsRef.current.hrefOf(order, act), [])
   const rowActs = Boolean(props.onRowAct)
   const onRowAct = useCallback((order: PriceOrder, act: InPlaceAct) => propsRef.current.onRowAct?.(order, act), [])
+  const opensMockup = Boolean(props.onOpenMockup) // owr-s4-f2b
+  const onOpenMockup = useCallback((mockup: { readonly fileId: string; readonly name: string }, returnTo: HTMLElement | null) => propsRef.current.onOpenMockup?.(mockup, returnTo), [])
   const onKpiTab = useCallback((next: PriceTab) => propsRef.current.onTab(next), [])
 
   const context = useMemo<PricesContext>(
-    () => ({ door, t, locale, shut, totals, mayPrice: props.mayPrice, acts: props.acts, department, hrefOf, onToggle, onEqual, onBack, onDeleteDraft, ...(rowActs ? { onRowAct } : {}) }),
-    [door, t, locale, shut, totals, props.mayPrice, props.acts, department, hrefOf, onToggle, onEqual, onBack, onDeleteDraft, rowActs, onRowAct],
+    () => ({ door, t, locale, shut, totals, mayPrice: props.mayPrice, acts: props.acts, department, hrefOf, onToggle, onEqual, onBack, onDeleteDraft, ...(rowActs ? { onRowAct } : {}), ...(opensMockup ? { onOpenMockup } : {}) }),
+    [door, t, locale, shut, totals, props.mayPrice, props.acts, department, hrefOf, onToggle, onEqual, onBack, onDeleteDraft, rowActs, onRowAct, opensMockup, onOpenMockup],
   )
   useEffect(() => {
     const api = apiRef.current

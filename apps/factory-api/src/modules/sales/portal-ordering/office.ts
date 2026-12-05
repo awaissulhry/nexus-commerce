@@ -55,12 +55,14 @@ import type { ConfirmTyped, StillOpen } from '@nexus/factory-domain/sales/portal
 import { confirmHeldWords } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { materialOf } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
+import { choiceLeatherOf } from './choice-leather' // owr-b-78: an older line's leather from its material choice
 import { draftStillOpen, peopleSizesOf, shipToInUseOf } from './people'
 import { sendProblems } from './requests'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import type { CommandTools } from '../../../core/command'
 // owb- po1.5 (order workflow): the customer's own columns go with the order at Confirm.
 import { carryOwnColumns } from '../own-columns/carry'
+import { requestMadeInCommand } from '../inquiries/order' // owr-s2-ov1c (BLOCKS A3): the request a draft came from, ORDERED (or QUOTED) at Confirm
 // owr-s2-ov2a (BLOCKS A8, A9, A12 + S4's A20 / A21; the override kit): the Confirm's checks, asked in ONE 409 before anything is written.
 import { overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from '@nexus/factory-domain/sales/portal-ordering/office'
@@ -655,6 +657,15 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
   const requested = dayText(current.requestedDate)
   const customerNote = customerNoteWords(current.number, current.note) // S4-B1
   const shipTo = current.shipToAddressId ? await db.partyAddress.findFirst({ where: { id: current.shipToAddressId, partyId: current.partyId }, select: { status: true } }) : null
+  // owr-b-78 (the lead's B, 12-05): a line written before owr-b-78 keeps its leather only in its material choice — resolved here with the
+  // office's own reader, for that line's ONE style (the order's own checks follow in planManualOrder); a written leather always wins.
+  const choiceLeathers = new Map<string, string>()
+  for (const line of plan.lines) {
+    const own = line.kind === 'CATALOGUE' ? byId.get(line.requestLineId) : undefined
+    if (!own || own.materialValueId !== null) continue
+    const leather = await choiceLeatherOf(db, { styleId: line.styleId, choices: own.choices })
+    if (leather) choiceLeathers.set(line.requestLineId, leather)
+  }
   return {
     companyId: current.companyId,
     partyId: current.partyId,
@@ -668,7 +679,7 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
     // owr-s4-1: a catalogue line's leather goes with it as its option (the order line's leather IS its option row), so the
     // manual order prices it with the one price function (orders/pricing newLineDraft: AGREED, or HAND when the office typed a price).
     lines: plan.lines.map((line) => {
-      const leather = line.kind === 'CATALOGUE' ? (byId.get(line.requestLineId)?.materialValueId ?? null) : null
+      const leather = line.kind === 'CATALOGUE' ? (byId.get(line.requestLineId)?.materialValueId ?? choiceLeathers.get(line.requestLineId) ?? null) : null
       return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), unitPrice: line.unitPrice, description: line.description, note: line.note, ...(leather ? { options: [{ valueId: leather }] } : {}) }
     }),
   }
@@ -785,6 +796,11 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
     lineMap = lineMapOf(plan.lines, await tx.quoteLine.findMany({ where: { quoteVersion: { quoteId: outcome.quoteId } }, select: { id: true, seq: true }, orderBy: { seq: 'asc' } }), left)
   }
   await tx.portalOrderRequest.update({ where: { id: current.id }, data: { status: 'ACCEPTED', decidedAt: now, decidedById: actorId, salesOrderId, quoteId, version: current.version + 1 }, select: { id: true } })
+  // owr-s2-ov1c (BLOCKS A3): a draft the office started from a request (Inquiry) — that request becomes ORDERED with this order (or, the
+  // lead 12-04, QUOTED with this quote), in this command (inquiries/order.ts requestMadeInCommand; a request no longer open stays as it
+  // is and the Confirm goes on).
+  if (salesOrderId !== null) await requestMadeInCommand(tools, current.id, { as: 'ORDER', id: salesOrderId, number: made.number }, actorId)
+  else if (quoteId !== null) await requestMadeInCommand(tools, current.id, { as: 'QUOTE', id: quoteId, number: made.number }, actorId)
   // B-CP-077: + the map (ids and places only: each request line and the lines made from it) and the mapped lines' typed prices.
   const typed = [...(body.lines ?? []), ...(body.map ?? []).flatMap((entry) => entry.into.flatMap((into) => (into.unitPrice === undefined ? [] : [{ lineId: entry.lineId, styleId: into.styleId, unitPrice: into.unitPrice }])))]
   tools.audit({

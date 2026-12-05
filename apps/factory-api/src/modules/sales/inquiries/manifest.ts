@@ -27,6 +27,7 @@ export const manifest = defineManifest({
   'POST /sales/inquiries/:inquiryId/resume': manage,
   'POST /sales/inquiries/:inquiryId/decline': manage,
   'POST /sales/inquiries/:inquiryId/lost': manage,
+  'POST /sales/inquiries/:inquiryId/reopen': manage, // owr-s2-ov1b (BLOCKS A1)
   'POST /sales/inquiries/:inquiryId/quote': manage,
   // B-TH-025: Make order — also orders.manage over the request's company and customer (checked in the handler).
   'POST /sales/inquiries/:inquiryId/order': manage,

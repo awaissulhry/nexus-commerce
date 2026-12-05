@@ -63,6 +63,9 @@ describe('what an amendment may do (SAL-209)', () => {
   it('only while nothing shipped', () => {
     expect(amendStateProblem('IN_PRODUCTION')).toBeNull()
     expect(amendStateProblem('PARTLY_SHIPPED')).toMatch(/its lines no longer change/)
+    // owr-ov-a39a48 (BLOCKS A39, a bug): an order waiting for a yes is amended too (nothing of it was made or shipped).
+    expect(amendStateProblem('PENDING_APPROVAL')).toBeNull()
+    for (const status of ['CANCELLED', 'CLOSED', 'SHIPPED', 'DELIVERED'] as const) expect(amendStateProblem(status), status).toMatch(/its lines no longer change/)
   })
 
   it('no reason needed (B-OL-004); under what work orders make is allowed (B-SA-042); a line closed short is never left out (B-OP-014: one in work orders is)', () => {
@@ -85,6 +88,19 @@ describe('what an amendment may do (SAL-209)', () => {
     // B-OP-014: line 10 (in work orders) left out is closed short, not refused; line 30 (closed short already) still is.
     expect(removal.map((issue) => issue.message)).toEqual(['Line 30 is closed short: reopen it before removing it.'])
     expect(amendmentProblems({ status: 'CONFIRMED', reason: 'Customer asked.', current, lines: [{ id: 'L1' }, { id: 'L2', sizes: [{ size: '52', quantity: 4 }] }, { id: 'L3' }] })).toEqual([])
+  })
+
+  it("owr-ov-a5 (BLOCKS A40): the office's own amendment may name another colour or product for a kept line; a closed-short line never; off: as before", () => {
+    const restyled = [{ id: 'L1' }, { id: 'L2', colourwayId: 'TAN' }, { id: 'L3' }]
+    // Off (a customer's request carried out, a split, a put-back): a line keeps its style and colourway.
+    expect(amendmentProblems({ status: 'CONFIRMED', reason: 'x', current, lines: restyled }).map((issue) => issue.message)).toEqual(['A line keeps its style and colourway: remove it and add a new line for another one.'])
+    // On: the API decides (before print it is a warning passed with a reason; once work orders make it, a stop).
+    expect(amendmentProblems({ status: 'CONFIRMED', reason: 'x', current, lines: restyled, restyle: true })).toEqual([])
+    expect(amendmentProblems({ status: 'CONFIRMED', reason: 'x', current, lines: [{ id: 'L1' }, { id: 'L2' }, { id: 'L3', styleId: 'OTHER' }], restyle: true }).map((issue) => issue.message)).toEqual([
+      'This line is closed short: reopen it first.',
+    ])
+    const unit: AmendableLine[] = [{ id: 'U1', seq: 10, kind: 'MADE_TO_MEASURE', closedShort: false, sizes: [], inWorkOrders: new Map() }]
+    expect(amendmentProblems({ status: 'CONFIRMED', reason: 'x', current: unit, lines: [{ id: 'U1', colourwayId: 'TAN' }], restyle: true }).map((issue) => issue.path)).toEqual(['body/lines/0/colourwayId'])
   })
 
   // ── B-OL-004 (order lines plan D2; 18 F22) ──
