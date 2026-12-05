@@ -712,7 +712,7 @@
       "action": "Invita persone",
       "title": "Invita persone",
       "hint": "Chi sono, cosa fanno e dove. L'invito arriva per e-mail.",
-      "valid": "L'invito vale 7 giorni.",
+      "valid": "L'invito vale 72 ore.",
       "until": "Fino al (facoltativo)",
       "untilHint": "I suoi ruoli finiscono alla fine di quel giorno; lascialo vuoto per nessuna scadenza.",
       "untilNoRole": "Scegli prima un ruolo: la scadenza vale per i ruoli dell'invito.",
@@ -740,8 +740,10 @@
       "outcome": {
         "sent": "inviato",
         "already_sent": "già inviato prima",
+        "not_sent": "non inviato: nessuna e-mail è partita",
         "refused": "rifiutato"
       },
+      "notSent": "Nessuno ha ricevuto un link: ora non può partire nessuna e-mail. Resta con lo stato Invitato.",
       "done_one": "1 invito inviato.",
       "done_other": "{count} inviti inviati."
     },
@@ -769,7 +771,7 @@
       "inactive": "Inattivi"
     },
     "tileHint": {
-      "invited": "L'invito vale 7 giorni",
+      "invited": "L'invito vale 72 ore",
       "noTwoFactor": "Persone attive senza app di autenticazione",
       "suspended": "Non accedono finché non vengono riattivati",
       "deactivated": "Usciti; restano nella cronologia",
@@ -822,7 +824,7 @@
     "tableFloor": "Operatori di reparto",
     "empty": {
       "office": "Invita le persone che lavorano in ufficio",
-      "officeBody": "Ognuno riceve una e-mail con un link valido 7 giorni.",
+      "officeBody": "Ognuno riceve una e-mail con un link valido 72 ore.",
       "floor": "Aggiungi gli operatori di reparto",
       "floorBody": "Nessuna e-mail: nome, stabilimento, badge e PIN."
     },

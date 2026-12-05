@@ -197,7 +197,8 @@ export const invite = (api: ApiClient, body: { email: string; displayName: strin
   api.post('/auth/invitations', {
     body,
     idempotencyKey,
-    schema: z.object({ invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string() }), delivery: z.enum(['sent', 'already_sent']) }),
+    // owr-b-94: not_sent = the person is invited, but the mailer refused the link (no mail can go): never "sent".
+    schema: z.object({ invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string() }), delivery: z.enum(['sent', 'not_sent', 'already_sent']) }),
   })
 export const revokeInvitation = (api: ApiClient, invitationId: string) => api.post(`/auth/invitations/${encodeURIComponent(invitationId)}/revoke`, { body: {} })
 

@@ -48,7 +48,7 @@ export const designScreen = defineDesignScreen<UsersViewModel>({
     { id: 'office-tile', label: 'Tile: two-factor off', model: users({ tile: 'noTwoFactor' }), note: 'A tile is a saved filter: its chip says what filters the list.' },
     { id: 'floor', label: 'Floor workers', model: users({ audience: 'floor' }), note: 'No e-mail: a badge (only its last 4) and a PIN state; never who is on which tablet.' },
     { id: 'floor-locked', label: 'Floor: locked out', model: users({ audience: 'floor', tile: 'locked' }) },
-    { id: 'invite', label: 'Invite people', model: users({ dialog: 'invite' }), note: 'Role cards in plain words with their money sight; where they apply; the invite works for 7 days. A fresh code first.' },
+    { id: 'invite', label: 'Invite people', model: users({ dialog: 'invite' }), note: 'Role cards in plain words with their money sight; where they apply; the invite works for 72 hours. A fresh code first.' },
     {
       id: 'invite-results',
       label: 'Invite: one of three refused',
@@ -60,6 +60,12 @@ export const designScreen = defineDesignScreen<UsersViewModel>({
           { email: 'carlo.prova@example.com', outcome: 'refused', problem: 'users.invite.exists' },
         ],
       }),
+    },
+    {
+      id: 'invite-not-sent',
+      label: 'Invite: no mail can go (owr-b-94)',
+      note: 'An own server before its mail: the person is invited, but no link went. Never "sent".',
+      model: users({ dialog: 'invite', inviteResults: [{ email: 'nuovo.tre@example.com', outcome: 'not_sent' }] }),
     },
     { id: 'invite-step-up', label: 'Invite: the fresh code', model: users({ dialog: 'invite', busy: true, stepUp: { open: true, busy: false, sentence: 'stepUp.sentence.invite', problem: null } }) },
     { id: 'invite-step-up-wrong', label: 'Invite: wrong code', model: users({ dialog: 'invite', busy: true, stepUp: { open: true, busy: false, sentence: 'stepUp.sentence.invite', problem: 'stepUp.problem.wrong' } }) },
