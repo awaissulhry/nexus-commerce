@@ -16,7 +16,7 @@ import type { StyleDetail } from '../../../inquiries/api'
 import { useFlowWords } from '../../record/flow-words'
 import { requestTitleOf } from '../request-title' // owr-s2-39a step 1: the ONE title (no first line's style as the subject)
 import { cellsOf, confirmAsOf, confirmHeldOf, missingOf, openDetailsOf, productHeldOf, promiseProblemOf, sizesTextOf, textOrderOf } from '../confirm-model'
-import { sheetLineHref } from '../../list/office-sheet/sheet-link' // owr-s1-f4c: F4b's "Open the sheet" address (the cursor on the line)
+import { sheetLineHrefOf } from '../../list/office-sheet/sheet-link' // owr-s1-f4c: F4b's "Open the sheet" address (the cursor on the line); owr-s1-fx18: a draft → the sheet's Drafts
 import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
 import { YellowLine } from '../../../../../lib/record-sections/YellowLine' // owb-of7 step 4
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // owr-s2-4 step 5 (O13)
@@ -270,7 +270,7 @@ function PickProductFirst({ model, text, firstLineId, actions }: { model: Confir
   const f = useFlowWords()
   const { record } = model
   const number = record.request.number
-  const href = model.prefix !== undefined && number ? sheetLineHref(model.prefix, number, firstLineId) : null
+  const href = model.prefix !== undefined ? sheetLineHrefOf(model.prefix, { number, status: record.request.status }, firstLineId) : null
   return (
     <WindowShell
       open

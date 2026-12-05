@@ -51,19 +51,38 @@ export function WaitingSection(props: { order: Order; model: OrderRecordModel; a
   )
 }
 
+/**
+ * owr-s2-waits (look L-4; P rec.js:98 Overview's "Asks & changes" draws `waitingGroups(door, o).html`, the same rows as Changes) — the
+ * groups of the ONE waiting list as Changes › Waiting draws them, for Overview's card: its own catalogues around it. `scope` 'overview':
+ * no row or group address (#still-to-do and the rows' anchors stay Changes'); `readOnly`: the words, no door (the card's own rule).
+ */
+export function WaitingGroupsPart(props: WaitingGroupsProps) {
+  return (
+    <WithMessages namespaces={[APPROVALS_NS, RECORD_APPROVALS_NS, DEPTH, PORTAL_WAITING_NS]}>
+      <WaitingGroups {...props} />
+    </WithMessages>
+  )
+}
+
+/** "Today 10:44" / "20/11/2026 10:44" — a row's time against the read's own (walk 13). */
+function useWhen(asOf: string | null): (at: string) => string {
+  const t = useT('orders')
+  const locale = useLocale()
+  return (at: string) => {
+    const day = dayTimeOf(at, asOf, locale)
+    return day.today ? t('changesTab.today', { time: day.time }) : t('changesTab.dayTime', { date: day.date, time: day.time })
+  }
+}
+
 function Waiting({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
   const locale = useLocale()
-  const frame = useRecordFrame() // F-OC-103: Manage in the thread… opens the dock's Approvals window
   const search = useSearchParams()?.toString() ?? ''
   const waiting = orderWaitingOf(order, model, locale)
   const title = t('changesTab.waiting.title')
   const customer = (order.party ? customerNameOf(order.party) : '')
   const asOf = readOf(model.production)?.asOf ?? null
-  const when = (at: string) => {
-    const day = dayTimeOf(at, asOf, locale)
-    return day.today ? t('changesTab.today', { time: day.time }) : t('changesTab.dayTime', { date: day.date, time: day.time })
-  }
+  const when = useWhen(asOf)
   const answerWords = (answer: WaitingAnswer): string =>
     answer.kind === 'nothing'
       ? t('changesTab.waiting.nothing')
@@ -137,7 +156,6 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
   const none = [counts.onUs === 0 ? t('changesTab.waiting.noneUs') : null, counts.onCustomer === 0 ? t('changesTab.waiting.noneCustomer', { customer: customer.replace(/\.$/, '') /* walk 13: "S.r.l.." */ }) : null, counts.still === 0 ? t('changes.still.none') : null].filter(Boolean)
   // F-OC-104: the work orders of the order this reader does not reach — counted, never named (a shared work order is "a work order").
   const leftOut = readOf(model.production)?.changes?.stillToDo?.workOrdersLeftOut ?? 0
-  const rowOf = (item: WaitingItem) => <WaitingItemRow key={item.row.key} item={item} order={order} model={model} actions={actions} asOf={asOf} when={when} />
   return (
     <Section
       id="waiting"
@@ -159,48 +177,7 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
       more={model.flow ? productionDoor : stamp}
     >
       {aliases(counts.still > 0)}
-      <div className={model.flow ? 'fw-oc-groups is-flow' : 'fw-oc-groups'}>
-        {onUs.length > 0 && (
-          <div className="fw-oc-grp" role="group" aria-labelledby="fw-oc-g-us">
-            <div className="fw-oc-grp-h">
-              <h3 id="fw-oc-g-us">{model.flow ? <GroupHead words={f('owr.waiting.onUs')} count={onUs.length} /> : t('waiting.onUs', { count: onUs.length })}</h3>
-            </div>
-            {onUs.map(rowOf)}
-          </div>
-        )}
-        {onCustomer.length > 0 && (
-          <div className="fw-oc-grp" role="group" aria-labelledby="fw-oc-g-customer">
-            <div className="fw-oc-grp-h">
-              <h3 id="fw-oc-g-customer">{model.flow ? <GroupHead words={f('owr.waiting.onCustomer', { customer })} count={onCustomer.length} /> : t('waiting.onCustomer', { count: onCustomer.length, customer })}</h3>
-              {/* F-OC-103: ask, see and take back what we asked them — the dock's Approvals window (partners.approvals.ask only).
-                  owr-s2-27 (look round 3 M-48; prototype rec.js waitingGroups `.fg-h`): the design's group head is its words and count only —
-                  on the real page (the flow's face) no "Manage in the thread…" link; the chat's own Approvals door stays in the chat. */}
-              {model.can.askCustomer && frame?.openDoor && !model.flow ? (
-                <>
-                  <span className="fw-oc-sp" />
-                  <Button size="sm" variant="link" inline onClick={() => frame.openDoor?.('approve')}>
-                    {t('changesTab.waiting.manage')}
-                  </Button>
-                </>
-              ) : null}
-            </div>
-            {onCustomer.map(rowOf)}
-          </div>
-        )}
-        {/* F-OC-104: Still to do, one group per accepted change (#still-to-do lands here: the band's "Open").
-            owr-s2-f3 (P rec.js:520-523): P's own rows first (print, a lost page, how it ships, a shipment), then the accepted-change steps. */}
-        {counts.still > 0 && (
-          <div className="fw-oc-grp" role="group" aria-labelledby="fw-oc-g-still" id="still-to-do" tabIndex={-1}>
-            <div className="fw-oc-grp-h">
-              <h3 id="fw-oc-g-still">{model.flow ? <GroupHead words={f('owr.waiting.still')} count={counts.still} /> : t('overview.requests.still', { count: counts.still })}</h3>
-            </div>
-            {todo.map(rowOf)}
-            {stillGroupsOf(waiting.card.still, model.requests?.value ?? []).map((group) => (
-              <StillGroupView key={`${group.requestId ?? 'office'}:${group.revision ?? ''}:${group.since}`} group={group} order={order} model={model} actions={actions} asOf={asOf} when={when} />
-            ))}
-          </div>
-        )}
-      </div>
+      <WaitingGroups order={order} model={model} actions={actions} card={waiting.card} asOf={asOf} scope="changes" />
       {leftOut > 0 ? <p className="fw-pt-quiet">{t('changes.still.leftOut', { count: leftOut })}</p> : null}
       {none.length > 0 || (pointerLink && !model.flow) ? (
         <p className="fw-pt-quiet fw-oc-foot">
@@ -210,6 +187,78 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
         </p>
       ) : null}
     </Section>
+  )
+}
+
+interface WaitingGroupsProps {
+  readonly order: Order
+  readonly model: OrderRecordModel
+  readonly actions?: OrderRecordActions
+  readonly card: Extract<ReturnType<typeof orderWaitingOf>, { status: 'ready' }>['card']
+  readonly asOf: string | null
+  /** 'changes': THE place (#still-to-do, the rows' anchors); 'overview': the same rows on Overview's card, no address. */
+  readonly scope: 'changes' | 'overview'
+  /** Read-only on the page: the words, no door. */
+  readonly readOnly?: boolean
+}
+
+/** Waiting on us · Waiting on {customer} · Still to do — each group's head and its rows (Changes › Waiting; owr-s2-waits: Overview too). */
+function WaitingGroups({ order, model, actions, card, asOf, scope, readOnly = false }: WaitingGroupsProps) {
+  const t = useT('orders')
+  const f = useFlowWords()
+  const frame = useRecordFrame() // F-OC-103: Manage in the thread… opens the dock's Approvals window
+  const when = useWhen(asOf)
+  const customer = order.party ? customerNameOf(order.party) : ''
+  const anchors = scope === 'changes'
+  const ids = scope === 'changes' ? 'fw-oc-g' : 'fw-so-g'
+  const counts = countsOf(card)
+  const onUs = card.onUs.map((row) => waitingItemOf(row, model.can))
+  const onCustomer = card.onCustomer.map((row) => waitingItemOf(row, model.can))
+  const todo = card.todo.map((row) => waitingItemOf(row, model.can)) // owr-s2-f3: P's Still to do rows
+  const rowOf = (item: WaitingItem) => <WaitingItemRow key={item.row.key} item={item} order={order} model={model} actions={actions} asOf={asOf} when={when} anchors={anchors} readOnly={readOnly} />
+  return (
+    <div className={model.flow ? 'fw-oc-groups is-flow' : 'fw-oc-groups'}>
+      {onUs.length > 0 && (
+        <div className="fw-oc-grp" role="group" aria-labelledby={`${ids}-us`}>
+          <div className="fw-oc-grp-h">
+            <h3 id={`${ids}-us`}>{model.flow ? <GroupHead words={f('owr.waiting.onUs')} count={onUs.length} /> : t('waiting.onUs', { count: onUs.length })}</h3>
+          </div>
+          {onUs.map(rowOf)}
+        </div>
+      )}
+      {onCustomer.length > 0 && (
+        <div className="fw-oc-grp" role="group" aria-labelledby={`${ids}-customer`}>
+          <div className="fw-oc-grp-h">
+            <h3 id={`${ids}-customer`}>{model.flow ? <GroupHead words={f('owr.waiting.onCustomer', { customer })} count={onCustomer.length} /> : t('waiting.onCustomer', { count: onCustomer.length, customer })}</h3>
+            {/* F-OC-103: ask, see and take back what we asked them — the dock's Approvals window (partners.approvals.ask only).
+                owr-s2-27 (look round 3 M-48; prototype rec.js waitingGroups `.fg-h`): the design's group head is its words and count only —
+                on the real page (the flow's face) no "Manage in the thread…" link; the chat's own Approvals door stays in the chat. */}
+            {model.can.askCustomer && frame?.openDoor && !model.flow ? (
+              <>
+                <span className="fw-oc-sp" />
+                <Button size="sm" variant="link" inline onClick={() => frame.openDoor?.('approve')}>
+                  {t('changesTab.waiting.manage')}
+                </Button>
+              </>
+            ) : null}
+          </div>
+          {onCustomer.map(rowOf)}
+        </div>
+      )}
+      {/* F-OC-104: Still to do, one group per accepted change (#still-to-do lands here: the band's "Open").
+          owr-s2-f3 (P rec.js:520-523): P's own rows first (print, a lost page, how it ships, a shipment), then the accepted-change steps. */}
+      {counts.still > 0 && (
+        <div className="fw-oc-grp" role="group" aria-labelledby={`${ids}-still`} id={anchors ? 'still-to-do' : undefined} tabIndex={anchors ? -1 : undefined}>
+          <div className="fw-oc-grp-h">
+            <h3 id={`${ids}-still`}>{model.flow ? <GroupHead words={f('owr.waiting.still')} count={counts.still} /> : t('overview.requests.still', { count: counts.still })}</h3>
+          </div>
+          {todo.map(rowOf)}
+          {stillGroupsOf(card.still, model.requests?.value ?? []).map((group) => (
+            <StillGroupView key={`${group.requestId ?? 'office'}:${group.revision ?? ''}:${group.since}`} group={group} order={order} model={model} actions={actions} asOf={asOf} when={when} anchors={anchors} readOnly={readOnly} />
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -223,7 +272,7 @@ function GroupHead({ words, count }: { words: string; count: number }) {
 }
 
 // ---- F-OC-102: one row — words | detail | who + age | one door (the door only for who acts; the others read who does it) ----
-function WaitingItemRow({ item, order, model, actions, asOf, when }: { item: WaitingItem; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; asOf: string | null; when: (at: string) => string }) {
+function WaitingItemRow({ item, order, model, actions, asOf, when, anchors = true, readOnly = false }: { item: WaitingItem; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; asOf: string | null; when: (at: string) => string; anchors?: boolean; readOnly?: boolean }) {
   const t = useT('orders')
   const a = useT(APPROVALS_NS)
   const ra = useT(RECORD_APPROVALS_NS)
@@ -238,12 +287,15 @@ function WaitingItemRow({ item, order, model, actions, asOf, when }: { item: Wai
   const request = door.kind === 'answer' ? door.request : null
   // An approval we asked, as this reader may read it (partners.approvals.view: its own question), as Overview's card says it.
   const approval = row.ref?.type === 'ApprovalRequest' ? ((model.askedOfCustomer?.value ?? []).find((entry) => entry.id === row.ref!.id) ?? null) : null
+  // owr-s2-waits (look L-5; P rec.js:508-509 rows 9 / 10): on the real page the design's and the changed order's wait say the server's
+  // words (production-read: P's) — never the approval's own question, no state pill.
+  const pWords = !!model.flow && (row.p === 9 || row.p === 10)
   const words =
     door.kind === 'yes'
       ? door.task.kind === CHANGE_YES_KIND // fx8: our approval of an old change, in this tab's words
         ? t('changesTab.row.approvalChange')
         : t('changesTab.row.approval', { kind: locale === 'en' ? door.task.kindLabel.en : door.task.kindLabel.it })
-      : approval?.question ??
+      : (pWords ? null : approval?.question) ??
         rowWordsOf(row, { t, kindWords: (kind) => w.t(`parts.request.kind.${kind}`), locale, customer: (order.party ? customerNameOf(order.party) : ''), askWords: (asked) => askWordsOf(asked, { kind: w.t(`parts.request.kind.${asked.kind}`), say: t, day: w.day }), flow: fw /* owr-s2-f3 */ })
   // The detail lines: who asked and when, their words, what it meant when they asked, what the customer reads of it.
   const detail: { key: string; text: string; quote?: boolean }[] = []
@@ -273,10 +325,10 @@ function WaitingItemRow({ item, order, model, actions, asOf, when }: { item: Wai
   // ---- end F-OC-103
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   return (
-    <div className={item.mine && model.flow ? 'fw-oc-row is-mine' : 'fw-oc-row'} id={item.anchor ?? undefined} tabIndex={item.anchor ? -1 : undefined}>
+    <div className={item.mine && model.flow ? 'fw-oc-row is-mine' : 'fw-oc-row'} id={anchors ? (item.anchor ?? undefined) : undefined} tabIndex={anchors && item.anchor ? -1 : undefined}>
       <div className="fw-oc-row-h">
         <b>{words}</b>
-        {approval && <Pill tone="warning">{ra(`status.${approval.status}`)}</Pill>}
+        {approval && !pWords && <Pill tone="warning">{ra(`status.${approval.status}`)}</Pill>}
         {late !== null && <Tag tone="danger">{t('changesTab.row.late', { count: late })}</Tag>}
       </div>
       <div className="fw-oc-row-x">
@@ -292,7 +344,7 @@ function WaitingItemRow({ item, order, model, actions, asOf, when }: { item: Wai
         <RowAge since={row.since} asOf={asOf} />
       </div>
       <div className="fw-oc-row-d">
-        {item.face === 'request' ? (
+        {readOnly ? null : item.face === 'request' ? (
           <>
             {/* Answer… opens the ONE review window on this page — only for the team that answers the kind (the others read who does). */}
             {/* owr-s2-4 (M-48; prototype rec.js waitingGroups): on the real page ONE plain button per row (the page's filled button is the head's). */}
@@ -319,7 +371,7 @@ function WaitingItemRow({ item, order, model, actions, asOf, when }: { item: Wai
 // ---- end F-OC-102
 
 // ---- F-OC-104 (10-design §3; L1): Still to do — the head of each accepted change, its rows under it ----------------------------
-function StillGroupView({ group, order, model, actions, asOf, when }: { group: StillGroup; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; asOf: string | null; when: (at: string) => string }) {
+function StillGroupView({ group, order, model, actions, asOf, when, anchors = true, readOnly = false }: { group: StillGroup; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; asOf: string | null; when: (at: string) => string; anchors?: boolean; readOnly?: boolean }) {
   const t = useT('orders')
   const w = useProductionWords()
   // "Change accepted · 20/11/2026 10:40" (the customer's request it carries out) · "Revision 3 · 19/11/2026 10:40" (the office's own,
@@ -335,13 +387,13 @@ function StillGroupView({ group, order, model, actions, asOf, when }: { group: S
         <span>{head}</span>
       </div>
       {stillItemsOf(group.rows).map((item) => (
-        <StillItemRow key={`${item.row.kind}:${item.row.ref?.id ?? item.index}`} item={item} order={order} model={model} actions={actions} asOf={asOf} when={when} />
+        <StillItemRow key={`${item.row.kind}:${item.row.ref?.id ?? item.index}`} item={item} order={order} model={model} actions={actions} asOf={asOf} when={when} anchors={anchors} readOnly={readOnly} />
       ))}
     </>
   )
 }
 
-function StillItemRow({ item, order, model, actions, asOf, when }: { item: StillItem; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; asOf: string | null; when: (at: string) => string }) {
+function StillItemRow({ item, order, model, actions, asOf, when, anchors = true, readOnly = false }: { item: StillItem; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; asOf: string | null; when: (at: string) => string; anchors?: boolean; readOnly?: boolean }) {
   const t = useT('orders')
   const a = useT(APPROVALS_NS)
   const locale = useLocale()
@@ -352,7 +404,7 @@ function StillItemRow({ item, order, model, actions, asOf, when }: { item: Still
   // the customer changed line 2"); the read's words when the change itself is not read here.
   const words = stillWordsOf(row, model.orderChanges?.list?.value, order.lines, t, locale) // fx6 (walk 7): the ONE sentence
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
-  const anchor = row.ref ? `still-${row.kind}-${row.ref.id}` : undefined
+  const anchor = anchors && row.ref ? `still-${row.kind}-${row.ref.id}` : undefined
   return (
     <div className="fw-oc-row" id={anchor} tabIndex={anchor ? -1 : undefined}>
       <div className="fw-oc-row-h">
@@ -373,7 +425,7 @@ function StillItemRow({ item, order, model, actions, asOf, when }: { item: Still
         <RowAge since={row.since} asOf={asOf} />
       </div>
       <div className="fw-oc-row-d">
-        {row.kind === 'REPROMISE' ? (
+        {readOnly ? null : row.kind === 'REPROMISE' ? (
           // A new date from planning: THE path is Production › Dates & plan (accepted or declined there, with the dates and the tick).
           <Button size="sm" variant="quiet" asChild>
             <TabLink href={`${tabHref(recordHref, 'production', search)}#dates`}>{t('changesTab.still.newDates')}</TabLink>

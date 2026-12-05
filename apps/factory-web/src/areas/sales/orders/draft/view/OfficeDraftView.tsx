@@ -15,7 +15,7 @@ import { draftTitleOf, draftViewOf, productRowsOf, rowProductOf, stillOpenEntrie
 import { draftLineWaitsOf, draftPriceToSetOf } from '../../../../../lib/order-draft/waits' // owr-s1-f4d: the request's waits (both doors)
 import { draftAsksCountOf, requestWaitsOf } from '../../record/overview/request-waits' // owr-s1-f4d: P's rows of a Draft / Sent order
 import { requestHeadOf, requestTitleOf } from '../request-title' // owr-s2-39a step 1: the band's ONE title · owr-s2-42 item 3: its number + subject
-import { sheetLineHref } from '../../list/office-sheet/sheet-link' // owr-s1-f4b (F4): "Open the sheet" names the line
+import { sheetLineHrefOf } from '../../list/office-sheet/sheet-link' // owr-s1-f4b (F4): "Open the sheet" names the line; owr-s1-fx18: a draft with no number → the sheet's Drafts
 import type { DraftRecord, SavedBy } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { DraftPage } from '../../../../../lib/order-draft/view/DraftPage'
@@ -201,7 +201,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // its first line still without a product (the notice's door and the Sent lines card's).
   const headNumber = requestHeadOf(model.band, record?.request).number
   const firstText = record ? (productRowsOf(record.request).find((row) => row.style === null)?.id ?? null) : null
-  const sheetHref = headNumber ? sheetLineHref(model.prefix, headNumber, firstText) : null
+  const sheetHref = record ? sheetLineHrefOf(model.prefix, { number: headNumber, status: record.request.status }, firstText) : null
   const openSheet = sheetHref ? (
     <Button size="sm" variant="secondary" asChild>
       <Link href={sheetHref}>{f('owr.sentLines.openSheet')}</Link>

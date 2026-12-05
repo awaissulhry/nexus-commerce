@@ -63,7 +63,7 @@ describe('owr-s1-f4c: P\'s window "Pick the product first"', () => {
   })
   it('Open the sheet goes to F4b\'s address (the cursor on the line) through the hook; without the address it is held in words', () => {
     const view = read('./view/ConfirmOrderWindowView.tsx')
-    expect(view).toContain('sheetLineHref(model.prefix, number, firstLineId)')
+    expect(view).toContain('sheetLineHrefOf(model.prefix, { number, status: record.request.status }, firstLineId)') // owr-s1-fx18: + a draft → the sheet's Drafts
     expect(view).toContain("held: href ? null : f('cf.textNoSheet')")
     expect(view).toContain('onAct: () => (href ? actions?.onOpenSheet?.(href) : undefined)')
     expect(read('./use-confirm-order.ts')).toContain('router.push(href)')

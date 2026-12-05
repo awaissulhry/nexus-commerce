@@ -212,6 +212,8 @@ interface WaitingInputs {
   readonly facts?: WaitFacts | null
   readonly may?: Partial<WaitMay> | null
   // ---- end owr-s2-f3
+  /** owr-s2-waits (L-5): the approvals we asked the customer, as read (id + kind: rows 9 / 10's place); absent or null: not read. */
+  readonly asked?: readonly { readonly id: string; readonly kind: string }[] | null
 }
 
 type Blocker = Headline['waiting']['blockers'][number]
@@ -307,7 +309,8 @@ export function waitingOf(read: Pick<OrderProduction, 'headline'> | null | undef
   // ---- owr-s2-f3 (F3a): today's rows that are P's take P's words and doors (pOfBlocker); P's other rows from the page's facts. ----
   // `recordPayment` (payments.record) is P's `turn` of an "I paid" notice.
   const may: WaitMay = { ...DEFAULT_WAIT_MAY, ...(inputs.may ?? {}), recordPayment: inputs.recordPayment }
-  const all = [...rows.map((row) => pOfBlocker(row, may, row.door.kind === 'answer' ? row.door.request : null)), ...(inputs.facts ? pWaitsOf(inputs.facts, may) : [])]
+  const askedKindOf = (row: WaitingRow): string | null => (row.ref?.type === 'ApprovalRequest' ? ((inputs.asked ?? []).find((entry) => entry.id === row.ref!.id)?.kind ?? null) : null) // owr-s2-waits (L-5)
+  const all = [...rows.map((row) => pOfBlocker(row, may, row.door.kind === 'answer' ? row.door.request : null, askedKindOf(row))), ...(inputs.facts ? pWaitsOf(inputs.facts, may) : [])]
   // ---- end owr-s2-f3
   // Rows of the same start keep the read's order.
   return all.map((row, index) => ({ row, index })).sort((a, b) => byOldest(a.row, b.row) || a.index - b.index).map((entry) => entry.row)
@@ -412,6 +415,8 @@ interface WaitingPage {
   readonly files?: { readonly read: { readonly asks?: readonly FileAsk[]; readonly fromCustomer?: readonly CustomerOwnAsk[] } | null; readonly problem: string | null } | null
   readonly links?: LinksModel | null
   // ---- end owr-s2-f3
+  /** owr-s2-waits (L-5): the approvals we asked the customer (partners.approvals.view; the row of each says its kind). */
+  readonly askedOfCustomer?: { readonly value: readonly { readonly id: string; readonly kind: string }[] | null } | null
 }
 
 /** owr-s2-f3: what the order read gives P's rows (each part optional: a design case's or an older caller's order lacks it). */
@@ -476,7 +481,7 @@ export function orderWaitingOf(order: WaitingOrder, page: WaitingPage, locale: s
   if (state?.status === 'failed') return { status: 'failed', problem: state.problem }
   const read = readOf(state)
   const p = waitFactsOf(order, page, read, locale) // owr-s2-f3
-  const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, deposits: order.chain?.depositRequests ?? null, locale, facts: p.facts, may: p.may })
+  const rows = waitingOf(read, { requests: page.requests?.value ?? null, approvals: order.openApprovals, recordPayment: page.can.recordPayment, deposits: order.chain?.depositRequests ?? null, locale, facts: p.facts, may: p.may, asked: page.askedOfCustomer?.value ?? null })
   const card = waitingCardOf(rows, read) // F-OO-205: no latest change
   // F-OO-202: oldest first in each place, as in the list (no folding here: F-OO-104 groups the holds into one strip per kind).
   return { status: 'ready', rows, card, holds: rows.filter((row) => row.place === 'HOLD'), dates: rows.filter((row) => row.place === 'DATE') }
