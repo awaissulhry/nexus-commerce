@@ -607,6 +607,7 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen, onPer
               {/* owr-s2-30 (look round 5 S2-13; prototype rec.js:378 `<span class="ptag">agreed</span><span class="muted">€</span>[box]`): on the
                   design face the tag stands before the price, on its line */}
               {ctx.model.flow && line && !changed && line.priceSource ? <PriceSourceTag source={line.priceSource} inline /> : null}
+              {ctx.model.flow && line && !changed && line.priceToFollow ? <PriceToFollowTag inline /> : null /* owr-s4-ov4c (A19; S2's yes) */}
               {(lock || shipped) && !box && <Lock size={12} aria-hidden />}
               {/* owr-s2-37a step 2 (look round 6 S2-13; prototype rec.js:378 `<span class="muted">€</span>[box]`): the currency mark before the field */}
               {box && ctx.model.flow ? (
@@ -623,6 +624,7 @@ function FactCell({ column, row, card, ctx, typeable, notes, open, onOpen, onPer
             {clash ? <ClashChoice clash={clash} ctx={ctx} /> : changed && line ? <span className="fw-lt-was">{t('lines.cell.was', { value: priceText(line.unitPrice ?? null, locale) })}</span> : null}
             {/* owr-s2-16b (prototype rec.js:378): where the saved price came from — "agreed" (the customer's agreed price) or "by hand"; gone once typed */}
             {!ctx.model.flow && line && !changed && line.priceSource ? <PriceSourceTag source={line.priceSource} /> : null}
+            {!ctx.model.flow && line && !changed && line.priceToFollow ? <PriceToFollowTag /> : null /* owr-s4-ov4c (A19; S2's yes) */}
             {apart > 0 && <span className="fw-lt-sub">{t('lines.row.sizesApart', { count: apart })}</span>}
           </span>
         </td>
@@ -954,6 +956,13 @@ function MaterialCell({ row, ctx }: { row: CardRow; ctx: LinesCtx }) {
 function PriceSourceTag({ source, inline = false }: { source: 'AGREED' | 'HAND'; inline?: boolean }) {
   const f = useFlowWords()
   const tag = <Tag tone={source === 'HAND' ? 'warning' : 'neutral'}>{f(source === 'HAND' ? 'owr.lines.byHand' : 'owr.lines.agreed')}</Tag>
+  return inline ? tag : <span className="fw-lt-sub">{tag}</span>
+}
+
+/** owr-s4-ov4c (BLOCKS A19): the line was saved with its price to follow — a price holder sets it before the invoice. */
+function PriceToFollowTag({ inline = false }: { inline?: boolean }) {
+  const f = useFlowWords()
+  const tag = <Tag tone="warning">{f('owr.lines.priceToFollow')}</Tag>
   return inline ? tag : <span className="fw-lt-sub">{tag}</span>
 }
 

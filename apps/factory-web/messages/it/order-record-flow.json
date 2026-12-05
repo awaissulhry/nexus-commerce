@@ -316,6 +316,7 @@
       "notDecidedFlag": "Materiale: non deciso",
       "agreed": "concordato",
       "byHand": "a mano",
+      "priceToFollow": "prezzo da definire",
       "line": "Riga",
       "notes": "Note",
       "notesShow": "Note di {line}",
