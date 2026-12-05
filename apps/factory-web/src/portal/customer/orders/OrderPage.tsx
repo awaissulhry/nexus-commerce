@@ -43,6 +43,9 @@ import {
 import { bandProductionOf, mayAskChangeOf, orderBandOf } from './band'
 import { saveBytes, useOffline, usePortalOrderFiles } from './hooks'
 import { useFilesTabActs } from './files-tab' // owb-po-lm4
+// owr-s1-f14a (FINISH CHAT 11; P dl.js:80): the Files tab's ONE viewer — the office's hook (lib), on the customer's own files route.
+import { useOrderFileViewer } from '../../../lib/record-thread/files-view/use-order-file-viewer'
+import { orderSectionsOf, orderShownFilesOf } from '../../../lib/record-thread/files-view/model'
 import { downloadLink } from '../../../record-panels/api' // F-SA-238: a shared order file opens through the files route (the content wall)
 import {
   askRefusal,
@@ -464,6 +467,29 @@ function OrderContainer({ id }: { id: string }) {
   // owb-po-lm4: the Files tab's doors — Add a file… (on the order or one of its lines) and Download all, as the files read's `may` says.
   const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload })
   // ---- end F-SA-238
+  // ---- owr-s1-f14a (FINISH CHAT 11; P dl.js:80 `fileViewer`): a shared order file opens in the ONE viewer, as the office's — walked in the
+  // tab's order (its customer face), each file through the files' OWN route only (GET /files/:id/download: the customer's shared files,
+  // a priced one only with prices; the server's content wall), its bytes read when it is shown. A library document is not in the walk: it
+  // keeps its logged preview / download (F-SA-238).
+  const viewerFiles = useMemo(() => {
+    const read = orderFiles.model.read
+    return read ? orderShownFilesOf(orderSectionsOf(read, 'customer')).filter((file) => !file.documentWords) : null
+  }, [orderFiles.model.read])
+  const fileViewer = useOrderFileViewer({
+    files: viewerFiles,
+    open: (fileId, mode) => downloadLink(api, fileId).then(({ download: link }) => ({ mode: mode === 'preview' ? ('inline' as const) : ('download' as const), url: link.url, headers: link.headers ?? {}, expiresAt: link.expiresAt })),
+    onProblem: () => setNotice({ tone: 'danger', key: 'docs.downloadFailed' }),
+  })
+  /** The viewer's Download: the file's bytes through the files route, saved under its own name (as the Files tab saved it before). */
+  const downloadOrderFile = (fileId: string) => {
+    const file = viewerFiles?.find((entry) => entry.id === fileId)
+    if (!file) return
+    downloadLink(api, fileId)
+      .then(({ download: link }) => readFromStore({ method: 'GET', url: link.url, headers: link.headers ?? {}, expiresAt: link.expiresAt }))
+      .then((bytes) => saveBytes(file.name, bytes, file.contentType))
+      .catch(() => setNotice({ tone: 'danger', key: 'docs.downloadFailed' }))
+  }
+  // ---- end owr-s1-f14a
 
   useEffect(() => setOpenLine(lineParam), [lineParam])
   useEffect(() => {
@@ -1479,7 +1505,7 @@ function OrderContainer({ id }: { id: string }) {
         changeHeld: changeHeldWords,
         pay,
         shipments,
-        files: orderFiles.model, // F-SA-238
+        files: { ...orderFiles.model, viewer: fileViewer.model }, // F-SA-238; owr-s1-f14a: + the ONE viewer
         sheets, // owr-s2-where
         filesActs: filesActs.model, // owb-po-lm4
         fileHeld,
@@ -1555,6 +1581,13 @@ function OrderContainer({ id }: { id: string }) {
         },
         onRetryFiles: orderFiles.reload,
         onOrderMessage: (messageId: string) => chatAt({ type: 'SalesOrder', id, label: record ? orderNameOf(record.order, locale, t) : null }, messageId),
+        // owr-s1-f14a (CHAT 11): the Files tab's ONE viewer ("Show in the chat" = onOrderMessage above: this order's own chat only).
+        onViewerOpen: fileViewer.openAt,
+        onViewerIndex: fileViewer.onIndex,
+        onViewerClose: fileViewer.onClose,
+        onViewerDownload: downloadOrderFile,
+        onViewerRetry: fileViewer.onRetry,
+        onViewerOpenLocked: fileViewer.onOpenLocked,
         // ---- end F-SA-238
         onMockupBig: mockupBig.open, // owr-s2-19 step 2: the Overview's stage and a line's picture
         onDownload: download,

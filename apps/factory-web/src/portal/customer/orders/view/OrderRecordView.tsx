@@ -216,6 +216,17 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onRetryFiles?: () => void
   /** owr-s2-c6 (CHAT row 11, S1's chatAt; P dl.js:80): "Show in the chat" — the chat panel opens at the message a file came with. */
   onOrderMessage?: (messageId: string) => void
+  /**
+   * owr-s1-f14a (FINISH CHAT 11; P dl.js:80 `fileViewer`): the Files tab's ONE viewer, as the office's — opened at a shared order file (the
+   * card that opened it gets the focus back), walked, closed, Download at the click, Try again, a body-data file opened when asked. The
+   * model is `files.viewer`. Absent: a file opens as before (onOpenOrderFile).
+   */
+  onViewerOpen?: (fileId: string, opener: HTMLElement | null) => void
+  onViewerIndex?: (index: number) => void
+  onViewerClose?: () => void
+  onViewerDownload?: (fileId: string) => void
+  onViewerRetry?: (fileId: string) => void
+  onViewerOpenLocked?: (fileId: string) => void
   onDismissNotice?: () => void
   /** owb-po5.3: Asks & changes › All changes (the ONE log's window). */
   onChanges?: () => void
