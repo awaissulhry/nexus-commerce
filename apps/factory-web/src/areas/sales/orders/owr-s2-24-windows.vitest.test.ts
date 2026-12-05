@@ -173,8 +173,9 @@ describe('owr-s2-24 step 4 — the design’s 1180 (`.modal.wide.mkmodal`)', () 
   })
 
   it('Open big — the mockup (ui.js:247 mockModal): 1180 on the DS size xl (window-width.css leaves an xxl window in its own room)', () => {
-    const text = source('./record/view/overview/MockupPages.tsx')
-    const big = text.slice(text.indexOf('function BigPage('))
+    // owr-s1-f14b (pin moved): BigPage draws the ONE big page window (lib/mockup-view, the office's and the portal's), which holds the size.
+    expect(source('./record/view/overview/MockupPages.tsx')).toContain('<BigPageWindow')
+    const big = source('../../../lib/mockup-view/BigPageWindow.tsx')
     expect(big).toMatch(/size="xl"\n\s+width=\{1180\}/)
     expect(big).not.toContain('xxl')
     // window-width.css: the 1180 rule skips a full, detail or xxl window — the reason the size moved off xxl

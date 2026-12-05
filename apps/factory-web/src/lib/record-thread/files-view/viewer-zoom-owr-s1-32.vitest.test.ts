@@ -41,7 +41,8 @@ describe('owr-s1-32 — "Zoom…" in the file viewer on a line\'s design page', 
   })
   it('the files view: office only, where the host gives its window; the viewer closes first (ONE window at a time)', () => {
     const view = read('./view/FilesView.tsx')
-    expect(view).toContain('zoom: (one) => !customer && !!actions?.onViewerZoom && !!actions.viewerZoomOf?.(one.id),')
+    // owr-s1-f14b (CHAT 11): the customer face zooms too when its host gives the window (the portal's lines' design pages).
+    expect(view).toContain('zoom: (one) => !!actions?.onViewerZoom && !!actions.viewerZoomOf?.(one.id),')
     expect(view).toContain("label: t('order.zoom'),")
     expect(view).toMatch(/actions\?\.onViewerClose\?\.\(\)\n\s+actions\?\.onViewerZoom\?\.\(shown\.id\)/)
   })

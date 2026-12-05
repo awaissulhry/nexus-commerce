@@ -227,6 +227,9 @@ export interface OrderRecordActions extends QualityCardActions /* F-PR-12c: onRe
   onViewerDownload?: (fileId: string) => void
   onViewerRetry?: (fileId: string) => void
   onViewerOpenLocked?: (fileId: string) => void
+  /** owr-s1-f14b (CHAT 11; the Owner's 1A "Zoom…"): whether the file shown is one of the lines' design pages, and the big page window at it. */
+  viewerZoomOf?: (fileId: string) => boolean
+  onViewerZoom?: (fileId: string) => void
   onDismissNotice?: () => void
   /** owb-po5.3: Asks & changes › All changes (the ONE log's window). */
   onChanges?: () => void
