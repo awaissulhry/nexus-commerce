@@ -38,7 +38,7 @@ import { orderLinkCountsOf } from '@nexus/factory-domain/sales/orders/linked-cou
 import { PROMISE_REASON_CODES, PROMISE_REASON_WORDS, type PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise'
 import type { ApiIssue } from '../../../lib/api/errors'
 import type { SplitBody } from './api'
-import { lifeOfOrder, orderActOf, type LegFacts, type OrderAct } from './record/band/model' // owb-of5: the band's ONE act
+import { directShippedOf, lifeOfOrder, orderActOf, type LegFacts, type OrderAct } from './record/band/model' // owb-of5: the band's ONE act
 import { printedOnceOf } from './record/print/model' // owr-s2-39a: "Print and start the work…" only before the first print
 
 /**
@@ -132,6 +132,11 @@ export interface OrderAbilities {
    * basket window (production.baskets.move / production.baskets.route / production.dispatch.manage). Absent: the row says "Open".
    */
   moveBaskets?: boolean
+  /**
+   * owr-s2-f3 (row 5; P rec.js:507 `faskDone`, the design desk's own rule mayAnswerFloor): answer the floor's asks (production.calls.answer:
+   * the designer, the owner) — a designer's floor ask on the order's waiting list has "Done — tell the worker…". Absent: no door.
+   */
+  answerFloor?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
@@ -171,6 +176,7 @@ export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
     viewOwn: held.has('orders.view.own') && !held.has('orders.view'), // owb-of6: the designer's scope (R20)
     holdWork: held.has('workorders.hold'), // owr-s2-27 (M-46): Put on hold… only for who holds work
     moveBaskets: held.has('production.baskets.move') || held.has('production.baskets.route') || held.has('production.dispatch.manage'), // owr-ord-fin1
+    answerFloor: held.has('production.calls.answer'), // owr-s2-f3 (row 5): Done — tell the worker…
   }
 }
 
@@ -719,7 +725,7 @@ export type StepKind = 'makeWorkOrders' | 'changePromise' | 'close' | /* F-OP-12
  * owb-of5 (design plan § 5i; prototype office.js officeNext): the band's acts that open another session's window (S3's: the print,
  * the ship window, the warehouse leg) — the band mounts the window (record/band/ActWindows.tsx), never a page change.
  */
-export const BAND_ACT_KINDS = ['printStart', 'ship', 'arrived', 'sendOn'] as const
+export const BAND_ACT_KINDS = ['printStart', 'ship', 'arrived', 'sendOn', /* owr-buildc-f5 (row 12): the shipment window's Mark delivered */ 'deliver'] as const
 export type BandActKind = (typeof BAND_ACT_KINDS)[number]
 export const isBandAct = (kind: StepKind | null): kind is BandActKind => kind !== null && (BAND_ACT_KINDS as readonly string[]).includes(kind)
 
@@ -786,16 +792,17 @@ export function bandStepOf(order: Order, can: OrderAbilities, readOnly: boolean,
   // only with production.print.start: "Make work orders" became it; the deposit and the release checks are said in S3's window),
   // In production → none, Ready to ship → Ship…, a leg on its way → It arrived, at our warehouse → Send on (S3's windows).
   const life = lifeOfOrder(order, legs)
-  const act = orderActOf({ life: life.life, note: life.note, may: { print: !!can.printStart, ship: (can.createShipment || !!can.planShipping) && readyToShipOf(order.progress) > 0 }, legs, printed: printedOnceOf(order.chain) /* owr-s2-39a → owr-s2-reprint: the ONE first-print fact (chain.printedAt) */ })
+  const act = orderActOf({ life: life.life, note: life.note, may: { print: !!can.printStart, ship: (can.createShipment || !!can.planShipping) && readyToShipOf(order.progress) > 0, deliver: can.createShipment /* owr-buildc-f5 (row 12): shipping.manage */ }, legs, printed: printedOnceOf(order.chain) /* owr-s2-39a → owr-s2-reprint: the ONE first-print fact (chain.printedAt) */, delivers: directShippedOf(order.chain.shipments, legs) })
   // owr-s2-ov3 (BLOCKS A18): Ship… waits in words while the delivery address is to follow (Order facts › Ship to gives it first).
   if (act && act.act !== 'CONFIRM') return { kind: ACT_STEP[act.act], held: act.act === 'SHIP' && shipToFollows(order) ? phrase('ship.create.held.shipToFollows') : null, ...(act.shipmentId ? { shipmentId: act.shipmentId } : {}) }
-  // Shipped (not waiting at our warehouse): closing it stays the next step (today's Close order…, held until settled) until F5 gives it
-  // "The carrier says: delivered". owr-a-f15 (W8; P office.js officeNext: delivered → no act): a DELIVERED order has no next step;
+  // Shipped (not waiting at our warehouse): for a reader without shipping.manage closing it stays the next step (today's Close order…,
+  // held until settled); owr-buildc-f5 (row 12) gave shipping.manage "The carrier says: delivered" above, Close order… then in the ⋯
+  // (closeInMenuOf). owr-a-f15 (W8; P office.js officeNext: delivered → no act): a DELIVERED order has no next step;
   // Close order… stays in the band's ⋯ (closeInMenuOf).
   if (order.status === 'SHIPPED' && life.life === 'SHIPPED') return { kind: 'close', held: closeHeld(order, can) }
   return NO_STEP
 }
-const ACT_STEP: Readonly<Record<Exclude<OrderAct, 'CONFIRM'>, BandActKind>> = Object.freeze({ PRINT: 'printStart', SHIP: 'ship', ARRIVED: 'arrived', SEND_ON: 'sendOn' })
+const ACT_STEP: Readonly<Record<Exclude<OrderAct, 'CONFIRM'>, BandActKind>> = Object.freeze({ PRINT: 'printStart', SHIP: 'ship', ARRIVED: 'arrived', SEND_ON: 'sendOn', DELIVER: 'deliver' })
 /** The band's ⋯ for this reader (see bandStepOf): Read-only keeps only BAND_LOOK_ITEMS that are open, and no danger item. */
 export function bandMenuFor<T extends { readonly id: string; readonly disabled?: boolean }>(
   readOnly: boolean,

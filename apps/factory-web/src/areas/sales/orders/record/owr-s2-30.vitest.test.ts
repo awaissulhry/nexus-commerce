@@ -73,7 +73,7 @@ describe('owr-s2-30 step 3: the Sent order\'s Lines — Charges | Totals side by
   const base = kindsRecord({ seesPrices: false, request: { status: 'SENT', number: 'SEED-RQ-0001', subject: 'Made-up race kit 2027', note: null } })
   const first = base.request.lines[0]!
   const record = { ...base, request: { ...base.request, lines: [{ ...first, note: 'Made-up: logo on the left sleeve' }, ...base.request.lines.slice(1)] } }
-  const model: SentLinesModel = { record, styles: [], writeHeld: null, sentAdds: true, pending: false, saving: [], sheetHref: null, problem: null, stale: false }
+  const model: SentLinesModel = { record, styles: [], writeHeld: null, sentAdds: true, saving: [], sheetHref: null, problem: null, stale: false }
   const html = (over: Partial<SentLinesModel> = {}) => render(createElement(SentLines, { model: { ...model, ...over }, table: { onAdd: () => undefined, onRemove: () => undefined, onPieces: () => undefined } }), 'en')
 
   it('Charges | Totals: the pair\'s own two-column rule wins over the kit\'s one column, whatever order the files load in', () => {

@@ -7,7 +7,8 @@
     "printStart": "Print and start the work…",
     "ship": "Ship…",
     "arrived": "It arrived at the warehouse",
-    "sendOn": "Send on to the customer"
+    "sendOn": "Send on to the customer",
+    "deliver": "The carrier says: delivered"
   },
   "tag": {
     "CUSTOMER_ON_HOLD": "Customer on hold",
@@ -36,7 +37,6 @@
   },
   "next": {
     "title": "Next step",
-    "yours": "Your step: {act}",
     "DRAFT": "The customer still writes it.",
     "SENT": "Read it and confirm the order.",
     "CONFIRMED": "Print and start the work: the pages and the basket cards.",
@@ -45,7 +45,14 @@
     "SHIPPED": "The carrier brings it.",
     "AT_OUR_WAREHOUSE": "Send it on to the customer.",
     "DELIVERED": "Nothing more: it is delivered.",
-    "WITHDRAWN": "Nothing more: it is withdrawn."
+    "WITHDRAWN": "Nothing more: it is withdrawn.",
+    "onHold": "The order is on hold. Lift the hold on the Production tab to go on.",
+    "toWarehouse": "It travels to our warehouse.",
+    "waitsLabel": "It waits for the customer’s shipping label."
+  },
+  "warehouse": {
+    "labelHere": "The label is here. Send it on.",
+    "waitsAt": "It waits at {place} for the customer’s label."
   },
   "floor": {
     "label": "On the floor",
@@ -71,6 +78,11 @@
     "agreed": "Agreed prices {year}"
   },
   "cf": {
+    "textTitle": "Pick the product first",
+    "textWarn": "This order came as text. A line has no product yet.",
+    "textWhy": "Read the text and pick the product of each line in the sheet. The agreed price comes by itself. Then you can confirm.",
+    "sentAsText": "sent as text",
+    "textNoSheet": "This order has no number yet: find it in the orders sheet.",
     "windowTitle": "Confirm the order",
     "promised": "Promised",
     "promiseHint": "You promise this day. The customer sees it. Change it later on the order with Change promise date…",
@@ -123,25 +135,17 @@
     "emptyChip": "No change of this kind yet."
   },
   "notices": {
-    "title": "The customer says it paid",
-    "open_one": "{count} notice waits for you",
-    "open_other": "{count} notices wait for you",
-    "none": "Every notice is answered.",
-    "info": "The customer tells the factory it paid. A notice changes nothing that is owed: record the payment with Record payment… when it is in the bank.",
+    "customer": "The customer",
+    "says": "{customer} says it paid",
+    "ref": "ref {ref}",
+    "check": "Check the bank, then record it. It changes nothing before that.",
+    "waits": "Waits for a check",
+    "record": "Record it…",
+    "notFound": "Not found",
+    "noRequest": "This step has no payment request here. Record the payment in Finance.",
+    "window": "{says}. Check the bank first.",
     "failed": "The notice could not be answered. Try again.",
-    "row": "Paid on {day} · {step}",
-    "noStep": "no step named",
-    "state": {
-      "OPEN": "Waits",
-      "RECORDED": "Recorded",
-      "DISMISSED": "Dismissed"
-    },
-    "busy": "Saving…",
-    "recorded": "Recorded",
-    "dismiss": "Dismiss",
-    "thenRecord": "Recorded means you saw it: record the payment itself with Record payment… (with your code).",
-    "waiting_one": "The customer says it paid · {count}",
-    "waiting_other": "The customer says it paid · {count}"
+    "busy": "Saving…"
   },
   "money": {
     "paidTooMuch": "{amount} is paid too much: the order’s total went below what is paid."
@@ -214,7 +218,9 @@
     "dates": {
       "late": "It is late.",
       "promised": "Promised for",
-      "none": "No promised date yet."
+      "none": "No promised date yet.",
+      "left": "Left the factory",
+      "lateFlag": "Late"
     },
     "band": {
       "people_one": "{count} person",
@@ -280,6 +286,7 @@
         "pieces": "Type the number of pieces: a whole number from 1 to 99,999.",
         "sizesBad": "Write the sizes as pieces × size, for example 2 × 50: “{token}” is not.",
         "sizesNotOffered": "Size {size} is not made in this colour.",
+        "sizesNotInModel": "Size {size} is not made in this model.",
         "sizesSum": "The sizes make {sum} pieces, not {pieces}.",
         "already": "This line is on the order already: change it in the table.",
         "noList": "No list price for {customer}: someone who sees prices adds it."
@@ -642,6 +649,8 @@
       "agreed": "The customer and you agree on this order.",
       "designWaits": "The design still waits for the customer’s approval.",
       "theirs": "Their order",
+      "design": "Their approval of the design",
+      "accepted": "They accepted the changed order",
       "ours": "Our confirmation",
       "sentBy": "Sent by {name} · {date}",
       "sent": "{number} sent · {date}",
@@ -682,7 +691,6 @@
     "sentLines": {
       "asWritten": "As in the message",
       "noModel": "No model yet",
-      "pending": "Choose the model of the new line first.",
       "pickInSheet": "Pick the product in the sheet",
       "openSheet": "Open the sheet",
       "totalsInfo": "The sum of the lines and the charges."

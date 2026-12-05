@@ -30,6 +30,8 @@ import { useFlowWords } from '../flow-words'
 import { OrderPictureWindow } from '../../../../../lib/record-picture/OrderPictureWindow' // owr-s2-13 (M-59): the head's picture door
 import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27 (look round 3 M-59): the design's answer line
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-37a: the ONE rule
+import { askWaitLinesOf } from '../overview/waits' // owr-s2-f3 (row 34): the lines that still wait for a file — the waiting list's own rule
+import type { AskWaitLine } from '../../../../../lib/record-thread/files-view/asks/asks'
 
 /**
  * F-SA-237 (sales page plan N9, picks P14, R7; 10-order-page §2.7) — Files: every file of the order by where it comes from, the SAME
@@ -66,12 +68,14 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
   // picture (the flow's save: orders.manage), with its upload port (step 3).
   const [pictureOpen, setPictureOpen] = useState(false)
   const picture = model.flow?.picture.save ? model.flow.picture : null
+  // owr-s2-f3 (row 34; P files.js:25-31): the lines that still wait for a file — rows of Waiting for files, counted in the answer line.
+  const waits = askWaitLinesOf(order, model.flow?.legs)
   return (
     <WithMessages namespaces={ORDER_FILES_NS}>
       <div className="fw-pt fw-of">
-        {files.read && !files.problem && <FilesHead read={files.read} marked={model.flow} />}
+        {files.read && !files.problem && <FilesHead read={files.read} marked={model.flow} waits={waits.length} />}
         <div className={`fw-of-z${asks ? ' has-asks' : ''}`}>
-          {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} marked={model.flow} />}
+          {asks && <AsksSection read={asks.read} state={asks.state} actions={actions?.files} customer={party?.name ?? null} marked={model.flow} waits={waits} />}
           <FilesSection files={files} party={party} actions={actions?.files} zip={model.flow?.zip ?? null} onZip={actions?.flow?.onZip} onPicture={picture ? () => setPictureOpen(true) : undefined} flow={!!model.flow}>
             {/* owr-s2-13 (M-59): the windows' second line is "<number> · <subject>" (the subject the customer gave). */}
             <OrderFilesBody model={{ ...files, subject: model.flow?.subject ?? null }} party={party} actions={{ ...actions?.files, onOrderMessage: showMessage }} />
@@ -99,9 +103,11 @@ export function FilesTab({ order, model, actions }: { order: Order; model: Order
 /** F-OF-201: the kit's Section for "Waiting for files" (#asks) — its answer, [Ask for a file…], ⋯ and ONE ⓘ; the rows are the band's. */
 const asksKitId = (id: 'asks'): SectionId => id as string as SectionId
 
-function AsksSection({ read, state, actions, customer, marked }: { read: OrderFilesRead; state: AsksState; actions?: FilesViewActions | undefined; customer: string | null; /** owb-of-lm2: the real page (the flow's reads) draws the design's mark. */ marked?: unknown }) {
+function AsksSection({ read, state, actions, customer, marked, waits }: { read: OrderFilesRead; state: AsksState; actions?: FilesViewActions | undefined; customer: string | null; /** owb-of-lm2: the real page (the flow's reads) draws the design's mark. */ marked?: unknown; /** owr-s2-f3 (row 34) */ waits: readonly AskWaitLine[] }) {
   const t = useT(ASKS_NS)
-  const answer = useAsksAnswer(read, state) // fx5w (W-03): the one line
+  const answer = useAsksAnswer(read, state, waits.length) // fx5w (W-03): the one line; owr-s2-f3: none while a line waits (P)
+  // owr-s2-f3 (row 34; P files.js:33 `n: asks.length + waits.length`): on the real page the section counts its rows, the waiting lines too.
+  const count = (read.asks ?? []).filter((ask) => ask.words !== null).length + (read.customerAsks ?? []).length + waits.length
   const items: MenuItemDef[] = [{ id: 'copy-link', label: t('band.menu.copyLink'), onSelect: () => copyLinkTo('asks') }]
   const info = (
     <>
@@ -110,8 +116,8 @@ function AsksSection({ read, state, actions, customer, marked }: { read: OrderFi
     </>
   )
   return (
-    <Section id={asksKitId('asks')} {...sectionMarkOf(marked, 'asks')} title={t('band.title')} answer={answer} buttons={[<AskButton key="ask" state={state} onAsk={actions?.onAskNew} />]} more={marked ? undefined /* owr-s2-27 (M-59): the design's head is the button and the ⓘ */ : <LineMenuButton label={t('band.menu.label')} items={items} />} info={info}>
-      <AsksBody read={read} state={state} actions={actions} customer={customer} />
+    <Section id={asksKitId('asks')} {...sectionMarkOf(marked, 'asks', count || null)} title={t('band.title')} answer={answer} buttons={[<AskButton key="ask" state={state} onAsk={actions?.onAskNew} />]} more={marked ? undefined /* owr-s2-27 (M-59): the design's head is the button and the ⓘ */ : <LineMenuButton label={t('band.menu.label')} items={items} />} info={info}>
+      <AsksBody read={read} state={state} actions={actions} customer={customer} waits={waits} />
     </Section>
   )
 }
@@ -124,7 +130,7 @@ const filesKitId = (id: 'files'): SectionId => id as string as SectionId
  * order." — in the case's tone, ONE full stop (fx5w W-01). fx5w (W-06): Read-only is said once, by the page's own banner (as the
  * Shipments tab), not again here.
  */
-function FilesHead({ read, marked }: { read: OrderFilesRead; /** owb-of-lm8: the real page (the flow's reads) draws the design's answer line. */ marked?: unknown }) {
+function FilesHead({ read, marked, waits }: { read: OrderFilesRead; /** owb-of-lm8: the real page (the flow's reads) draws the design's answer line. */ marked?: unknown; /** owr-s2-f3 (row 34): the lines that still wait */ waits: number }) {
   const t = useT(FILES_VIEW_NS)
   const f = useFlowWords() // owr-s2-27: the design's answer words
   const locale = useLocale()
@@ -134,7 +140,7 @@ function FilesHead({ read, marked }: { read: OrderFilesRead; /** owb-of-lm8: the
   // owb-of-lm8 (LOOK MATCH; prototype files.js answerLine): on the real page ONE tinted answer line in the case's tone.
   // owr-s2-27 (look round 3 M-59): in the design's words and tone — "<b>1 file.</b> No file is missing." (filesAnswerOfDesign).
   if (marked) {
-    const design = filesAnswerOfDesign(read)
+    const design = filesAnswerOfDesign(read, waits)
     return (
       <AnswerLine icon={design.tone === 'red' ? <ShieldAlert aria-hidden /> : <FileText aria-hidden />} tone={design.tone}>
         <b>{`${design.bold.map((part) => f(part.key, part.params)).join(' · ')}.`}</b>

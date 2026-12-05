@@ -111,14 +111,15 @@ describe('Overview’s facts (F-SA-233)', () => {
   it('requests & changes: the ONE waiting list\'s request rows on us and on the customer (F-OP-103) and still to do — no latest amendment', () => {
     expect(waitingOf(CONFIRMED_READ, { requests: [], approvals: [], recordPayment: false, locale: 'en' })).toEqual([])
     const rows = waitingOf(CONFIRMED_READ, { requests: [], approvals: [], recordPayment: false, deposits: [DEPOSIT_OPEN, { ...DEPOSIT_OPEN, id: 'd-paid', status: 'PAID' }], locale: 'en' })
-    expect(rows).toMatchObject([{ kind: 'DEPOSIT', on: 'BRAND', place: 'REQUEST', since: '2026-10-28T15:00:00Z', ref: { type: 'DepositRequest', id: 'd-1' }, words: { kind: 'phrase', phrase: { key: 'waiting.deposit.open' } }, door: { kind: 'tab', tab: 'money', anchor: 'payments' } }])
+    // owr-s2-f3 (row 14; P rec.js:519 `toMoney`): "Open Money" (P's door) — Record a payment stays in Money.
+    expect(rows).toMatchObject([{ kind: 'DEPOSIT', on: 'BRAND', place: 'REQUEST', since: '2026-10-28T15:00:00Z', ref: { type: 'DepositRequest', id: 'd-1' }, words: { kind: 'phrase', phrase: { key: 'waiting.deposit.open' } }, door: { kind: 'go', tab: 'money', anchor: 'payments' }, p: 14 }])
     expect(waitingCardOf(rows, CONFIRMED_READ)).toMatchObject({ onUs: [], onCustomer: [{ kind: 'DEPOSIT' }], nothing: false })
     const part = waitingOf(null, { requests: [], approvals: [], recordPayment: true, deposits: [{ ...DEPOSIT_OPEN, amount: 300, paidAmount: 100 }, { ...DEPOSIT_OPEN, id: 'r-1', stepKind: 'BEFORE_SHIPPING' }], locale: 'en' })
     expect(part.map((row) => [row.kind, row.words.kind === 'phrase' ? row.words.phrase.key : null, row.door])).toEqual([
-      ['DEPOSIT', 'waiting.deposit.part', { kind: 'payment', requestId: 'd-1' }],
-      ['REST', 'waiting.rest.open', { kind: 'payment', requestId: 'r-1' }],
+      ['DEPOSIT', 'waiting.deposit.part', { kind: 'go', tab: 'money', anchor: 'payments' }],
+      ['REST', 'waiting.rest.open', { kind: 'go', tab: 'money', anchor: 'payments' }],
     ])
-    expect(waitingCardOf([], null)).toEqual({ onUs: [], onCustomer: [], still: [], nothing: true })
+    expect(waitingCardOf([], null)).toEqual({ onUs: [], onCustomer: [], todo: [], still: [], nothing: true }) // owr-s2-f3: + P's Still to do
   })
 
   it('the cards draw in both languages; the custom fields and the record chain moved to Overview', () => {
@@ -179,7 +180,9 @@ describe('F-OP-103: the ONE waiting list — every blocker and open yes is one r
     const rows = waitingOf(all, inputs)
     const [open] = byKind(rows, 'BRAND_REQUEST', 'REQUEST')
     expect(open!.door).toMatchObject({ kind: 'answer', requestId: 'r-open', request: { id: 'r-open' } })
-    expect(open!.words).toEqual({ kind: 'phrase', phrase: { key: 'band.asks' }, requestKind: 'CHANGE' })
+    // owr-s2-f3 (row 1; P rec.js:503): P's words "The customer asks: {what}" — P's first row of "Waiting on us".
+    expect(open!.words).toEqual({ kind: 'phrase', phrase: { key: 'waits.row.ask' }, requestKind: 'CHANGE' })
+    expect(open!.p).toBe(1)
     const counters = byKind(rows, 'BRAND_REQUEST', 'COUNTER')
     // An agreed or lapsed counter-offer waits on US (B4 fixes the count): its words say which.
     expect(counters.map((row) => [row.on, row.door.kind, row.words.kind === 'phrase' ? row.words.phrase.key : null])).toEqual([
@@ -203,10 +206,11 @@ describe('F-OP-103: the ONE waiting list — every blocker and open yes is one r
     const counter = waitingOf(headlineWith([blocker('APPROVAL', 'BRAND', '2026-11-13T09:00:00Z', { type: 'OrderChangeRequest', id: 'r-open' })]), inputs)[0]!
     expect(counter.door).toMatchObject({ kind: 'open', requestId: 'r-open', request: { id: 'r-open' } })
     expect(waitingOf(headlineWith([blocker('APPROVAL', 'BRAND', null, { type: 'OrderChangeRequest', id: 'r-open' })]), { ...inputs, requests: null })[0]!.door).toEqual({ kind: 'open', requestId: 'r-open', request: null })
-    // owr-s2-f15dep: the open deposit's row (from the order's requests, never a blocker) — Record the payment for who may;
-    // F-OM-104 (P0-B11): without the payment right the door lands on Money › Payments (the deposit is the plan's first step).
-    expect(byKind(waitingOf(all, { ...inputs, deposits: [DEPOSIT_OPEN] }), 'DEPOSIT')[0]!.door).toEqual({ kind: 'payment', requestId: 'd-1' })
-    expect(byKind(waitingOf(all, { ...inputs, recordPayment: false, deposits: [DEPOSIT_OPEN] }), 'DEPOSIT')[0]!.door).toEqual({ kind: 'tab', tab: 'money', anchor: 'payments' })
+    // owr-s2-f15dep: the open deposit's row (from the order's requests, never a blocker). owr-s2-f3 (row 14; P rec.js:519): "Open Money"
+    // for every reader with the Money tab (Record a payment stays in Money); without the tab (the designer) no door.
+    expect(byKind(waitingOf(all, { ...inputs, deposits: [DEPOSIT_OPEN] }), 'DEPOSIT')[0]!.door).toEqual({ kind: 'go', tab: 'money', anchor: 'payments' })
+    expect(byKind(waitingOf(all, { ...inputs, recordPayment: false, deposits: [DEPOSIT_OPEN] }), 'DEPOSIT')[0]!.door).toEqual({ kind: 'go', tab: 'money', anchor: 'payments' })
+    expect(byKind(waitingOf(all, { ...inputs, deposits: [DEPOSIT_OPEN], may: { money: false } }), 'DEPOSIT')[0]!.door).toEqual({ kind: 'none' })
     // F-OP-116: the customer's pause on a work order the reader reaches is lifted in place (F-OP-114's Lift); no ref: Production › holds.
     expect(byKind(rows, 'BRAND_PAUSE')[0]!.door).toEqual({ kind: 'lift', workOrderId: 'wo-1' })
     expect(byKind(waitingOf(headlineWith([blocker('BRAND_PAUSE', 'BRAND', null, null)]), inputs), 'BRAND_PAUSE')[0]!.door).toEqual({ kind: 'tab', tab: 'production', anchor: 'holds' })
@@ -240,7 +244,8 @@ describe('F-OP-103: the ONE waiting list — every blocker and open yes is one r
     expect(known).toEqual([...known].sort())
     expect(since.slice(-2)).toEqual([null, null])
     const card = waitingCardOf(rows, null)
-    expect(card.onUs.map((row) => [row.kind, row.sub])).toEqual([['BRAND_REQUEST', 'PROBLEM'], ['YES', null], ['BRAND_REQUEST', 'COUNTER'], ['BRAND_REQUEST', 'COUNTER'], ['BRAND_REQUEST', 'REQUEST']])
+    // owr-s2-f3 (P rec.js:527 waitingGroups): the customer's ask is P's row 1 — first; every other row after it, oldest first.
+    expect(card.onUs.map((row) => [row.kind, row.sub])).toEqual([['BRAND_REQUEST', 'REQUEST'], ['BRAND_REQUEST', 'PROBLEM'], ['YES', null], ['BRAND_REQUEST', 'COUNTER'], ['BRAND_REQUEST', 'COUNTER']])
     expect(card.onCustomer.map((row) => row.kind)).toEqual(['APPROVAL', 'PARTNER_TASK'])
     // A supplier's or a workshop's wait is a date (Next dates): in neither count.
     expect([...card.onUs, ...card.onCustomer].some((row) => row.on === 'SUPPLIER' || row.on === 'WORKSHOP')).toBe(false)
@@ -268,7 +273,8 @@ describe('F-OP-103: the ONE waiting list — every blocker and open yes is one r
         expect(said, `${locale} ${row.key}`).not.toContain('{')
       }
       const open = rows.find((row) => row.sub === 'REQUEST')!
-      expect(rowWordsOf(open, { t, kindWords: () => 'CHANGE-WORDS', locale, customer: 'Brand Alpha' })).toBe(locale === 'en' ? 'Brand Alpha asks: CHANGE-WORDS' : 'Brand Alpha chiede: CHANGE-WORDS')
+      // owr-s2-f3 (row 1; P rec.js:503): P's words "The customer asks: …".
+      expect(rowWordsOf(open, { t, kindWords: () => 'CHANGE-WORDS', locale, customer: 'Brand Alpha' })).toBe(locale === 'en' ? 'The customer asks: CHANGE-WORDS' : 'Il cliente chiede: CHANGE-WORDS')
       expect(rowWordsOf(rows.find((row) => row.kind === 'GATE')!, { t, kindWords: String, locale, customer: '' })).toBe(locale === 'en' ? 'GATE' : 'GATE (it)')
     }
   })
@@ -291,7 +297,9 @@ describe('F-OP-103: the ONE waiting list — every blocker and open yes is one r
   it('the card and its doors: each row its one door in place (the review window, the thread\'s reply, the yes, the payment, a tab link)', () => {
     const view = readFileSync(new URL('../view/RequestsSection.tsx', import.meta.url), 'utf8')
     expect(view).toContain("frame?.compose?.({ messageId: door.messageId, mode: 'reply' })")
-    expect(view).toContain("actions?.onDialog?.({ kind: 'depositPayment', requestId: door.requestId })")
+    // owr-s2-f3 (row 14; P rec.js:519): the payment steps' door is "Open Money" (P's tab door) — Record a payment stays in Money.
+    expect(view).toContain('return openTab(door.tab, door.anchor, t(`waits.door.${door.tab}`))')
+    expect(view).not.toContain("kind: 'depositPayment'")
     expect(view).toContain('<YesDoorView door={yesDoorOf(door.task, model.busy)} onYes={actions?.yes} />')
     expect(view).toContain('<TabLink href={`${tabHref(recordHref, tab, search)}${anchor ? `#${anchor}` : \'\'}`}>')
     const tab = readFileSync(new URL('../view/OverviewTab.tsx', import.meta.url), 'utf8')
@@ -964,7 +972,8 @@ describe('F-OO-202: one waiting call, each row in its place — holds to Where i
     const placed = [...keys(state.card.onUs), ...keys(state.card.onCustomer), ...keys(state.holds), ...keys(state.dates)]
     expect(new Set(placed).size, 'never twice').toBe(placed.length)
     expect([...placed].sort(), 'every row once').toEqual([...keys(state.rows)].sort())
-    expect(state.card.onUs.map((row) => [row.kind, row.place])).toEqual([['YES', 'REQUEST'], ['BRAND_REQUEST', 'REQUEST']])
+    // owr-s2-f3 (P rec.js:527): the customer's ask is P's row 1 — first in Waiting on us.
+    expect(state.card.onUs.map((row) => [row.kind, row.place])).toEqual([['BRAND_REQUEST', 'REQUEST'], ['YES', 'REQUEST']])
     expect(state.card.onCustomer.map((row) => row.kind)).toEqual(['APPROVAL'])
     // No folding here (F-OO-104 groups the holds into one strip per kind): the customer's pause on two work orders is two rows, oldest first.
     expect(state.holds.map((row) => [row.kind, row.ref?.id ?? null])).toEqual([['YES', null], ['QUALITY_HOLD', 'wo-3'], ['BRAND_PAUSE', 'wo-1'], ['BRAND_PAUSE', 'wo-2']])
@@ -1028,8 +1037,9 @@ describe('F-OO-204: request rows — the age, the words of §5.2, Open… on our
     expect(counter.door).toMatchObject({ kind: 'open', requestId: RQ_COUNTERED.id, request: { id: RQ_COUNTERED.id } })
     expect(counter.words).toEqual({ kind: 'phrase', phrase: { key: 'waiting.counterOpen' }, requestKind: 'CHANGE' })
     const want = {
-      en: ['Moto Demo S.r.l. asks: Change · line 10 · JKT-DEMO-01 · Nero · M: 40 → 36', 'Moto Demo S.r.l. agreed to your counter-offer: Change · line 10 · JKT-DEMO-01 · Nero · L: 30 → 32', 'Our counter-offer: Change · line 20 · JKT-DEMO-01 · Nero · L: 2 → 3'],
-      it: ['Moto Demo S.r.l. chiede: Modifica · riga 10 · JKT-DEMO-01 · Nero · M: 40 → 36', 'Moto Demo S.r.l. ha accettato la tua controproposta: Modifica · riga 10 · JKT-DEMO-01 · Nero · L: 30 → 32', 'La nostra controproposta: Modifica · riga 20 · JKT-DEMO-01 · Nero · L: 2 → 3'],
+      // owr-s2-f3 (row 1; P rec.js:503): the customer's ask in P's words.
+      en: ['The customer asks: Change · line 10 · JKT-DEMO-01 · Nero · M: 40 → 36', 'Moto Demo S.r.l. agreed to your counter-offer: Change · line 10 · JKT-DEMO-01 · Nero · L: 30 → 32', 'Our counter-offer: Change · line 20 · JKT-DEMO-01 · Nero · L: 2 → 3'],
+      it: ['Il cliente chiede: Modifica · riga 10 · JKT-DEMO-01 · Nero · M: 40 → 36', 'Moto Demo S.r.l. ha accettato la tua controproposta: Modifica · riga 10 · JKT-DEMO-01 · Nero · L: 30 → 32', 'La nostra controproposta: Modifica · riga 20 · JKT-DEMO-01 · Nero · L: 2 → 3'],
     } as const
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
@@ -1041,7 +1051,7 @@ describe('F-OO-204: request rows — the age, the words of §5.2, Open… on our
       const priced = { ...counter, door: { kind: 'open' as const, requestId: RQ_COUNTERED.id, request: { ...RQ_COUNTERED, counter: { ...RQ_COUNTERED.counter!, fee: 12000, priced: true } } } }
       expect(rowWordsOf(priced, say)).toBe(want[locale][2])
       // Without askWords (a reader of the list alone) the kind is said, as before.
-      expect(rowWordsOf(rows.onUs[0]!, { ...say, askWords: undefined })).toBe(locale === 'en' ? 'Moto Demo S.r.l. asks: Change' : 'Moto Demo S.r.l. chiede: Modifica')
+      expect(rowWordsOf(rows.onUs[0]!, { ...say, askWords: undefined })).toBe(locale === 'en' ? 'The customer asks: Change' : 'Il cliente chiede: Modifica')
     }
     // The customer's pause on two work orders and the quality hold are Where it is now's (one strip per kind there): no row on this card.
     expect(state.holds.map((row) => row.kind)).toEqual(['BRAND_PAUSE', 'BRAND_PAUSE', 'QUALITY_HOLD'])
@@ -1053,7 +1063,7 @@ describe('F-OO-204: request rows — the age, the words of §5.2, Open… on our
     const state = stateOf(record)
     const ask = drawRow(record, state.card.onUs[0]!)
     expect(ask).toContain('<li class="fw-so-ov-row fw-so-rq-row">')
-    expect(textOf(ask)).toContain('Moto Demo S.r.l. asks: Change · line 10 · JKT-DEMO-01 · Nero · M: 40 → 36')
+    expect(textOf(ask)).toContain('The customer asks: Change · line 10 · JKT-DEMO-01 · Nero · M: 40 → 36') // owr-s2-f3 (row 1)
     // (the attribute's spelling is React's: matched without case)
     expect(ask).toMatch(/<time class="fw-so-rq-age" datetime="2026-11-03T09:00:00Z" title="since [^"]+">15 d<\/time>/i)
     expect(ask).toMatch(new RegExp(`<a [^>]*href="[^"]*\\?tab=changes&amp;open=${RQ_ASK.id}"[^>]*>Answer…</a>`))
@@ -1178,11 +1188,12 @@ describe('F-OO-205: Requests & changes — Waiting on us · N, Waiting on <custo
     return html.slice(from, next < 0 ? undefined : next)
   }
   const WORDS = {
-    en: ['Asks & changes', 'Changes (12) ›', 'Waiting on us · 3', 'Moto Demo S.r.l. asks: Change · line 10 · JKT-DEMO-01 · Nero · M: 40 → 36', '15 d', 'Moto Demo S.r.l. agreed to your counter-offer: Change · line 10 · JKT-DEMO-01 · Nero · L: 30 → 32', 'Moto Demo S.r.l. reported a problem', 'Waiting on Moto Demo S.r.l. · 5', 'Our counter-offer: Change · line 20 · JKT-DEMO-01 · Nero · L: 2 → 3', 'Their turn', '2 more on Changes ›', 'Still to do · 4', 'WO-00021: make 54 → 0' /* fx6 (walk 4, 7): the door column says who decides */, '4 d', '1 more on Changes ›', 'Told about changes: 4 people'],
-    it: ['Richieste e modifiche', 'Modifiche (12) ›', 'Tocca a noi · 3', 'Moto Demo S.r.l. chiede: Modifica · riga 10 · JKT-DEMO-01 · Nero · M: 40 → 36', '15 g', 'Moto Demo S.r.l. ha accettato la tua controproposta: Modifica · riga 10 · JKT-DEMO-01 · Nero · L: 30 → 32', 'Moto Demo S.r.l. ha segnalato un problema', 'Tocca a Moto Demo S.r.l. · 5', 'La nostra controproposta: Modifica · riga 20 · JKT-DEMO-01 · Nero · L: 2 → 3', 'Tocca a loro', 'Altri 2 in Modifiche ›', 'Ancora da fare · 4', 'WO-00021: produci 54 → 0', '4 g', '1 altro in Modifiche ›', 'Avvisati delle modifiche: 4 persone'],
+    // owr-s2-f3 (P rec.js:98): every row is drawn — no "N more on Changes ›"; the customer's ask in P's words (row 1).
+    en: ['Asks & changes', 'Changes (12) ›', 'Waiting on us · 3', 'The customer asks: Change · line 10 · JKT-DEMO-01 · Nero · M: 40 → 36', '15 d', 'Moto Demo S.r.l. agreed to your counter-offer: Change · line 10 · JKT-DEMO-01 · Nero · L: 30 → 32', 'Moto Demo S.r.l. reported a problem', 'Waiting on Moto Demo S.r.l. · 5', 'Our counter-offer: Change · line 20 · JKT-DEMO-01 · Nero · L: 2 → 3', 'Their turn', 'Still to do · 4', 'WO-00021: make 54 → 0' /* fx6 (walk 4, 7): the door column says who decides */, '4 d', 'Told about changes: 4 people'],
+    it: ['Richieste e modifiche', 'Modifiche (12) ›', 'Tocca a noi · 3', 'Il cliente chiede: Modifica · riga 10 · JKT-DEMO-01 · Nero · M: 40 → 36', '15 g', 'Moto Demo S.r.l. ha accettato la tua controproposta: Modifica · riga 10 · JKT-DEMO-01 · Nero · L: 30 → 32', 'Moto Demo S.r.l. ha segnalato un problema', 'Tocca a Moto Demo S.r.l. · 5', 'La nostra controproposta: Modifica · riga 20 · JKT-DEMO-01 · Nero · L: 2 → 3', 'Tocca a loro', 'Ancora da fare · 4', 'WO-00021: produci 54 → 0', '4 g', 'Avvisati delle modifiche: 4 persone'],
   } as const
 
-  it('draws EN + IT: the three groups with their counts, every row on us, 3 of the customer\'s and of Still to do, then "N more on Changes ›"', () => {
+  it('draws EN + IT: the three groups with their counts and EVERY row (owr-s2-f3, P rec.js:98: no "N more on Changes ›")', () => {
     for (const locale of ['en', 'it'] as const) {
       const card = cardOf(draw('f-oo-205-requests', locale))
       const text = textOf(card)
@@ -1194,15 +1205,14 @@ describe('F-OO-205: Requests & changes — Waiting on us · N, Waiting on <custo
     }
     const card = cardOf(draw('f-oo-205-requests'))
     const text = textOf(card)
-    // Cut at 3: the task on the portal and the print proof (the customer's 4th and 5th), the collar change (the 4th step) are on Changes.
-    for (const words of ["An open task on the customer's portal", RQ_ASKED[2]!.question, 'Change the collar on DEMO-JKT-01']) expect(text, words).not.toContain(words)
-    expect(card.match(/<li class="fw-so-ov-row fw-so-rq-row">/g)).toHaveLength(3 + 3 + 3)
+    // owr-s2-f3: no cut — the task on the portal and the print proof (the customer's 4th and 5th), the collar change (the 4th step) too.
+    for (const words of ["An open task on the customer's portal", RQ_ASKED[2]!.question, 'Change the collar on DEMO-JKT-01']) expect(text, words).toContain(words)
+    expect(card.match(/<li class="fw-so-ov-row fw-so-rq-row">/g)).toHaveLength(3 + 5 + 4)
     // Every row on us has its door in place: Answer… for the change and the agreed counter-offer, Reply in the thread for the problem.
     expect(text.match(/Answer…/g)).toHaveLength(2)
     expect(text).toContain('Reply in the thread')
-    // The links: Changes, and Changes › Still to do for the cut steps.
-    expect(card).toMatch(/href="[^"]*\?tab=changes"[^>]*>2 more on Changes ›</)
-    expect(card).toMatch(/href="[^"]*\?tab=changes#still-to-do"[^>]*>1 more on Changes ›</)
+    // owr-s2-f3: no "N more on Changes ›" link (the card's head keeps its All changes / Changes (N) › door).
+    expect(text).not.toContain('more on Changes')
     // No state pill (Changes' own), no Discuss on a row, no "Latest change", and none of the order's holds (the customer's pause on
     // two work orders is Where it is now's ONE strip).
     for (const gone of ['Waiting for planning', 'Your turn', 'Latest change', 'The customer paused the work', 'A quality hold stops the work', 'A gate is not passed yet']) expect(text, gone).not.toContain(gone)
@@ -1261,7 +1271,7 @@ describe('F-OO-205: Requests & changes — Waiting on us · N, Waiting on <custo
     for (const rule of ['.fw-so-rq-groups {', '.fw-so-rq-group {', '.fw-so-rq-list {', '.fw-so-rq-age {', '.fw-so-rq-more {', '.fw-so-rq-foot {']) expect(kit.split(`\n${rule}`), rule).toHaveLength(2)
     for (const locale of LOCALES) {
       const words = messagesFor(locale, ['orders']).orders!
-      for (const key of ['requests.changesCount', 'requests.more_one', 'requests.more_other', 'requests.seeHolds', 'requests.seeDates', 'overview.requests.nothing', 'overview.requests.still', 'told.aboutChanges_one', 'told.aboutChanges_other']) expect(words[key]?.trim(), `${locale} ${key}`).toBeTruthy()
+      for (const key of ['requests.changesCount', /* owr-s2-f3: requests.more_* went (the card draws every row) */ 'requests.seeHolds', 'requests.seeDates', 'overview.requests.nothing', 'overview.requests.still', 'told.aboutChanges_one', 'told.aboutChanges_other']) expect(words[key]?.trim(), `${locale} ${key}`).toBeTruthy()
       for (const key of ['overview.requests.changes', 'overview.requests.latest']) expect(words[key], `${locale} ${key}`).toBeUndefined()
     }
   })

@@ -839,3 +839,45 @@ describe('owr-s2-9c: the mockup\'s file ("Open big") on the portal order record;
   })
 })
 // ---- end owr-s2-9c
+
+// ---- owr-s2-f3b (finish plan-S2-f3 rows 12 + 34; the lead's word 2026-12-04 Q3): the office order read's yes / no `hasMockup` is
+// for OFFICE readers only — never in a portal read, even on a line that has a ready mockup (the office would say yes there).
+describe('owr-s2-f3b: the office\'s lines[].hasMockup never reaches a portal order read (record, list)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a line with a ready, shared ARTWORK file: the portal record shows its `mockup`, and neither the record nor the list names hasMockup', async () => {
+    const so2 = await orderId('SEED-SO-0002')
+    const line = await one<{ id: string }>('SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> \'FEE\' ORDER BY seq LIMIT 1', [so2])
+    // As owr-s2-9c: the planted artwork is a copy of the files seed's file of P1 (this world holds no stored file before it).
+    if ((await admin('SELECT 1 FROM "StoredFile" WHERE id = $1', [seedUuid(NS, 'files:partner:P1')])).length === 0) await seedFiles({ db: h.database, namespace: NS })
+    const source = await one<{ id: string }>(`SELECT id FROM "StoredFile" WHERE id = $1 AND status = 'AVAILABLE' AND "partyId" = $2`, [seedUuid(NS, 'files:partner:P1'), P1])
+    const artworkId = newId()
+    const changes = { id: artworkId, companyId: companyA, recordType: 'SalesOrderLine', recordId: line.id, kind: 'PHOTO', contentType: 'image/png', originalName: 'T-F3B mockup front.png', visibility: ['OFFICE', 'PARTNER'], partyId: P1, floorSiteId: null, priced: false, seriesId: null, versionNo: 1, sourceFileId: null, supersededAt: null, thumbnailKey: null, exifStrippedAt: null, category: 'ARTWORK', status: 'AVAILABLE', storageKey: `t/${T}/c/${companyA}/2026/${newId()}` }
+    await admin('BEGIN')
+    try {
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin(`INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || $1::jsonb FROM "StoredFile" f WHERE f.id = $2::uuid))`, [JSON.stringify(changes), source.id])
+      await admin('COMMIT')
+    } catch (error) {
+      await admin('ROLLBACK')
+      throw error
+    }
+    try {
+      const record = await ok(browsers.buyer, `/portal/sales-orders/${so2}`)
+      const read = (record.lines as Json[]).find((row) => row.id === line.id)!
+      // The line HAS a mockup (the office's read would say hasMockup: true): the portal says it its own way, never by the office's key.
+      expect(read.mockup).toEqual({ name: 'T-F3B mockup front.png', pages: 1, fileId: artworkId })
+      for (const row of record.lines as Json[]) expect('hasMockup' in row).toBe(false)
+      expect('hasMockup' in record.order).toBe(false)
+      expect(JSON.stringify(record)).not.toContain('hasMockup')
+      const list = await ok(browsers.buyer, '/portal/sales-orders')
+      for (const row of list.items as Json[]) expect('hasMockup' in row).toBe(false)
+      expect(JSON.stringify(list)).not.toContain('hasMockup')
+    } finally {
+      // The cases after read the seeds as they were.
+      await admin('BEGIN')
+      await admin("SET LOCAL session_replication_role = 'replica'")
+      await admin('DELETE FROM "StoredFile" WHERE id = $1', [artworkId])
+      await admin('COMMIT')
+    }
+  })
+})
+// ---- end owr-s2-f3b

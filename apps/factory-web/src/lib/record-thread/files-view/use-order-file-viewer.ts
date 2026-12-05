@@ -73,14 +73,18 @@ export function viewerFilesOf(files: readonly OrderFile[], sources: ReadonlyMap<
  *   zoom      owr-s1-32 (the full list's row 2, the Owner's 1A 2026-12-02: the words "Zoom…", the window draws no scan code): a line's
  *             design page (the design's `e.open`, first in its foot) — the host's own big page window (S2's BigPage, on the page's print
  *             read); `zoom(file)` is the host's: only a file that IS one of the read's pages (the read answers only who prints or the
- *             order's designer). "Open the measurements…" stays out (no measurement window here).
+ *             order's designer).
+ *   measurements owr-s4-f9 (OFFICE-ORDERS row 55; dl.js:20, :80 "Open the measurements…"; the lead 12-05 pick A): a rider's measurement
+ *             file of a line — no measurement window on the order page, so the rider's measurement profile page in a new tab; `measurements`
+ *             is the host's and is given ONLY to a reader who may read measures (body measures are personal data): without it, no act.
  * A file the read does not list (null) gets none.
  */
-export type OrderViewerAct = 'zoom' | 'details' | 'money'
-export function orderViewerActsOf(file: OrderFile | null | undefined, may: { readonly details: (file: OrderFile) => boolean; readonly money: boolean; readonly zoom?: (file: OrderFile) => boolean }): OrderViewerAct[] {
+export type OrderViewerAct = 'zoom' | 'measurements' | 'details' | 'money'
+export function orderViewerActsOf(file: OrderFile | null | undefined, may: { readonly details: (file: OrderFile) => boolean; readonly money: boolean; readonly zoom?: (file: OrderFile) => boolean; readonly measurements?: (file: OrderFile) => boolean }): OrderViewerAct[] {
   if (!file) return []
   const out: OrderViewerAct[] = []
   if (may.zoom?.(file)) out.push('zoom')
+  if (may.measurements?.(file)) out.push('measurements') // owr-s4-f9 (row 55): the design's `e.open` slot for a measurement sheet
   if (may.details(file)) out.push('details')
   if (may.money && isInvoiceFile(file)) out.push('money')
   return out

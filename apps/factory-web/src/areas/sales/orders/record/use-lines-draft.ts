@@ -7,7 +7,8 @@ import { isApiError } from '../../../../lib/api/errors' // F-OC fx4: an ask that
 import { getStyle, type StyleDetail } from '../../quotes/api'
 import { getLeathers } from '../../../products/styles/api' // owr-s2-f2b: a model's leathers (the window's Material)
 import { applyAmendment, listStylesForOrder, NOTHING_FOLLOWED, previewAmendment, type AmendPreview, type Order } from '../api'
-import { ADD_LINE_EMPTY, addLineHeldOf, newLineOf, type AddLineState } from './add-line' // owr-s2-f2b (finish row 6)
+import { ADD_LINE_EMPTY, addLineHeldOf, newLineOf, styleIdOf, type AddLineState } from './add-line' // owr-s2-f2b (finish row 6) · owr-s2-addline: the model value
+import { modelValueOf } from '../../../../lib/order-lines/model' // owr-s2-addline
 import { applyPricedChange, type Freeze } from '../depth/api'
 import { frozenOffer, frozenProblemsOf, PRICED_EMPTY, pricedBodyOf } from '../depth/model'
 import { readProblem, writeProblem, type OrderAbilities } from '../model'
@@ -432,16 +433,17 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
     },
     onAddLineClose: () => setAddLine(null),
     onAddLinePick: (styleId) => {
-      if (!styleId) return setAddLine((known) => (known ? { ...known, styleId: null, style: null, leathers: null, leatherId: '', colourwayId: null } : known))
-      setAddLine((known) => (known ? { ...known, styleId, style: null, leathers: null, leatherId: '', colourwayId: null, problem: null } : known))
+      // owr-s2-addline: the state holds the Model select's value (`style:<id>`, lib/order-lines modelValueOf) — a confirmed order picks styles only.
+      if (!styleId) return setAddLine((known) => (known ? { ...known, model: '', style: null, leathers: null, leatherId: '', colourwayId: null } : known))
+      setAddLine((known) => (known ? { ...known, model: modelValueOf({ kind: 'STYLE', styleId }), style: null, leathers: null, leatherId: '', colourwayId: null, problem: null } : known))
       Promise.all([getStyle(api, styleId), getLeathers(api, styleId)])
         .then(([style, read]) => {
           setStyles((known) => ({ ...known, [style.id]: style }))
           const leathers = read.leathers.map((entry) => ({ valueId: entry.valueId, name: entry.name }))
           // P (oplus.js:47): the one leather when the model offers only one; else "Not decided yet".
-          setAddLine((known) => (known && known.styleId === styleId ? { ...known, style, leathers, leatherId: leathers.length === 1 ? leathers[0]!.valueId : '' } : known))
+          setAddLine((known) => (known && styleIdOf(known.model) === styleId ? { ...known, style, leathers, leatherId: leathers.length === 1 ? leathers[0]!.valueId : '' } : known))
         })
-        .catch((error: unknown) => setAddLine((known) => (known && known.styleId === styleId ? { ...known, leathers: [], problem: { key: readProblem(error) } } : known)))
+        .catch((error: unknown) => setAddLine((known) => (known && styleIdOf(known.model) === styleId ? { ...known, leathers: [], problem: { key: readProblem(error) } } : known)))
     },
     onAddLineField: (field, value) => setAddLine((known) => (known ? { ...known, [field]: value } : known)),
     onAddLineAdd: () => {
@@ -452,7 +454,7 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
       const row = newLineOf(open)
       if (!row) return
       // A colour no price list prices for this customer: who sees prices adds it, and Review says it (the old dialog's rule).
-      if (open.styles?.find((entry) => entry.id === open.styleId)?.colourways?.find((entry) => entry.id === row.colourwayId)?.listPriced === false) setUnlisted((known) => new Set([...known, row.colourwayId]))
+      if (open.styles?.find((entry) => entry.id === row.styleId)?.colourways?.find((entry) => entry.id === row.colourwayId)?.listPriced === false) setUnlisted((known) => new Set([...known, row.colourwayId]))
       setAddLine(null)
       addRows(open.style, [row])
     },

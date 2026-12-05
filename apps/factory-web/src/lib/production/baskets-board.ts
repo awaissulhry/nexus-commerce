@@ -30,6 +30,16 @@ export const basketCardSchema = z
     workOrderId: z.string().nullable().optional(),
     /** owr-ord-fin1 (P/rec.js:71 whereTable): the order line of its cell — the Overview's "Progress by line" finds a line's basket by it. */
     salesOrderLineId: z.string().nullable().optional(),
+    /**
+     * owr-s2-f3 (row 16; P rec.js:521; = OFFICE-ORDERS row 29): the floor's open problem on the basket (S5's board card `flags.problem`) —
+     * PAPER: "Page lost or damaged" (the order's waiting list: "The floor lost a page of B-0405: print it again"). Absent: not read.
+     */
+    flags: z
+      .object({ problem: z.object({ typeCode: z.string() }).passthrough().nullable().optional() })
+      .passthrough()
+      .nullable()
+      .optional()
+      .catch(null),
   })
   .passthrough()
 export type BasketCard = z.infer<typeof basketCardSchema>

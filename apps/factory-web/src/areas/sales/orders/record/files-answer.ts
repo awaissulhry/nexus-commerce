@@ -15,13 +15,18 @@ export interface FilesAnswer {
   readonly tail: { readonly key: string; readonly params?: Readonly<Record<string, number>> } | null
 }
 
-export function filesAnswerOfDesign(read: Pick<OrderFilesRead, 'total' | 'asks'>): FilesAnswer {
-  const open = (read.asks ?? []).filter((ask) => (ask.status === 'OPEN' || ask.status === 'ARRIVED') && ask.words !== null)
-  const check = open.filter((ask) => ask.status === 'ARRIVED').length
-  const late = open.filter((ask) => ask.status === 'OPEN' && ask.lateDays > 0).length
+/**
+ * owr-s2-f3 (row 34; P files.js:44 `open = asks.length + waits.length`): `waits` — the order's lines that still wait for a file
+ * (overview/waits.ts waitingLinesOf) — count as files that still wait: "N files still wait", the tab's yellow.
+ */
+export function filesAnswerOfDesign(read: Pick<OrderFilesRead, 'total' | 'asks'>, waits = 0): FilesAnswer {
+  const asked = (read.asks ?? []).filter((ask) => (ask.status === 'OPEN' || ask.status === 'ARRIVED') && ask.words !== null)
+  const check = asked.filter((ask) => ask.status === 'ARRIVED').length
+  const late = asked.filter((ask) => ask.status === 'OPEN' && ask.lateDays > 0).length
+  const open = asked.length + waits
   const total = read.total
-  if (total === 0 && open.length === 0) return { tone: 'emerald', bold: [{ key: 'owr.files.none' }], tail: null }
+  if (total === 0 && open === 0) return { tone: 'emerald', bold: [{ key: 'owr.files.none' }], tail: null }
   const bold = [check > 0 ? { key: 'owr.files.check', params: { count: check } } : null, late > 0 ? { key: 'owr.files.late', params: { count: late } } : null, { key: 'owr.files.count', params: { count: total } }].filter((part) => part !== null)
-  const tail = open.length > 0 ? { key: 'owr.files.waits', params: { count: open.length } } : { key: 'owr.files.complete' }
-  return { tone: late > 0 ? 'red' : check > 0 ? 'blue' : open.length > 0 ? 'yellow' : 'emerald', bold, tail }
+  const tail = open > 0 ? { key: 'owr.files.waits', params: { count: open } } : { key: 'owr.files.complete' }
+  return { tone: late > 0 ? 'red' : check > 0 ? 'blue' : open > 0 ? 'yellow' : 'emerald', bold, tail }
 }

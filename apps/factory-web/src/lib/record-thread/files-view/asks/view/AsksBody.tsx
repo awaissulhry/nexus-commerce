@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState, type Ref } from 'react'
-import { ArrowUpRight, BellRing, Check, Clock, Factory, FileQuestion, Globe, Inbox, MoreHorizontal, Plus, RotateCcw, Upload, User, Users } from 'lucide-react'
+import { ArrowUpRight, BellRing, Check, Clock, Factory, FileQuestion, Globe, Image as ImageIcon, Inbox, MoreHorizontal, Plus, RotateCcw, Shirt, Upload, User, Users } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { dayWords } from '../../day' // fx5w (W-11): the app's day words
 import { useLocale, useT } from '../../../../i18n/provider'
 import type { FileAsk, FileAskWho, OrderFilesRead } from '../../model'
-import { askDoorsOf, asksBandOf, shownRows, type AskDoor, type AskRow, type AsksState } from '../asks'
+import { askDoorsOf, asksBandOf, shownRows, type AskDoor, type AskRow, type AsksState, type AskWaitLine } from '../asks'
 import './asks.css'
 
 export const ASKS_NS = 'file-asks'
@@ -19,6 +19,8 @@ export interface AsksActions {
   readonly onAskDismiss?: () => void
   /** "Open on <work order> ›": the record's own page (null: no door). */
   readonly orderHrefOf?: (record: { readonly type: string; readonly id: string; readonly label: string }) => string | null
+  /** owr-s2-f3c (F3b; P files.js:30 "Attach a mockup"): the picked file goes on that line as its ARTWORK — given only to who may. */
+  readonly onAttachMockup?: (lineId: string, file: File) => void
 }
 
 const WHO_ICON: Readonly<Record<FileAskWho | 'CUSTOMER', typeof User>> = { PERSON: User, OFFICE_ROLE: Users, FLOOR_TEAM: Factory, FLOOR_ROLE: Factory, STEP: Factory, CUSTOMER: Globe }
@@ -33,7 +35,7 @@ const DOOR_WORD: Readonly<Record<AskDoor, string>> = { accept: 'act.accept', aga
  * the reader may not read is counted on one line, never named. Five rows, then "Show N more". The row the address names
  * (`?tab=files&ask=<id>`) is marked and brought into view. Draws the read and the band's state; fetches nothing.
  */
-export function AsksBody({ read, state, actions, customer }: { read: OrderFilesRead; state: AsksState; actions?: AsksActions | undefined; customer: string | null }) {
+export function AsksBody({ read, state, actions, customer, waits = [] }: { read: OrderFilesRead; state: AsksState; actions?: AsksActions | undefined; customer: string | null; /** owr-s2-f3 (row 34): the lines that still wait for a file (the order page's). */ waits?: readonly AskWaitLine[] }) {
   const t = useT(ASKS_NS)
   const [open, setOpen] = useState(false)
   const band = asksBandOf(read)
@@ -52,7 +54,7 @@ export function AsksBody({ read, state, actions, customer }: { read: OrderFilesR
   const { shown, more } = shownRows(band.rows, wide)
   const counted = band.counted
   // fx5w (W-03): nothing to draw below the section's one line (no row, nothing counted, no notice): no body at all.
-  if (band.rows.length === 0 && counted.priced === 0 && counted.outside === 0 && !state.notice) return null
+  if (band.rows.length === 0 && waits.length === 0 && counted.priced === 0 && counted.outside === 0 && !state.notice) return null
   return (
     <div className="fw-ask-list">
       {state.notice && (
@@ -69,10 +71,14 @@ export function AsksBody({ read, state, actions, customer }: { read: OrderFilesR
         </p>
       )}
       {/* fx5w (W-03): "Nothing is asked" is said ONCE — the section's one line under its title (useAsksAnswer); no body line. */}
-      {band.rows.length === 0 ? null : (
+      {band.rows.length === 0 && waits.length === 0 ? null : (
         <div className="fw-ask-rows" role="list">
           {shown.map((row) => (
             <AskRowView key={`${row.kind}:${row.ask.id}`} row={row} state={state} actions={actions} customer={customer} marked={row.ask.id === focus} rowRef={row.ask.id === focus ? focusRef : undefined} />
+          ))}
+          {/* owr-s2-f3 (row 34; P files.js:30 waitRows): each line that still waits for a file, after the asks. */}
+          {waits.map((line) => (
+            <WaitLineView key={`line:${line.id}`} line={line} customer={customer} onAttach={actions?.onAttachMockup ? (file) => actions.onAttachMockup?.(line.id, file) : undefined /* owr-s2-f3c */} />
           ))}
         </div>
       )}
@@ -195,6 +201,52 @@ function AskRowView({ row, state, actions, customer, marked, rowRef }: { row: As
   )
 }
 
+/**
+ * owr-s2-f3 (row 34; P files.js:30): a line that still waits for a file — its picture and name, "sizes come later · uploads it: {customer}",
+ * "Not here yet". owr-s2-f3c (F3b): "no mockup yet" first (P's order) and "Attach a mockup" (Add a file on that line, as its ARTWORK) for
+ * who may add files (the page gives `onAttach` only to them).
+ */
+function WaitLineView({ line, customer, onAttach }: { line: AskWaitLine; customer: string | null; onAttach?: ((file: File) => void) | undefined }) {
+  const t = useT(ASKS_NS)
+  const picker = useRef<HTMLInputElement>(null) // owr-s2-f3c: "Attach a mockup" picks the file (a PDF or a picture)
+  const why = [line.noMockup ? t('waits.noMockup') : null, line.sizesLater ? t('waits.sizesLater') : null].filter((part): part is string => part !== null)
+  return (
+    <div className="fw-ask-row" id={`ask-line-${line.id}`} role="listitem" tabIndex={-1}>
+      <div className="fw-ask-w fw-ask-wline">
+        {line.picture ? <img className="fw-ask-pic" src={line.picture} alt="" loading="lazy" /> : <Shirt size={20} aria-hidden />}
+        <b>{line.label}</b>
+      </div>
+      <div className="fw-ask-who">
+        <span className="fw-ask-mu">{[...why, t('waits.uploads', { who: customer ?? '' })].join(' · ')}</span>
+      </div>
+      <div className="fw-ask-due" />
+      <div className="fw-ask-st">
+        <Tag tone="warning">{t('waits.notHere')}</Tag>
+      </div>
+      <div className="fw-ask-act">
+        {line.noMockup && onAttach ? (
+          <>
+            <input
+              ref={picker}
+              type="file"
+              accept="application/pdf,image/*"
+              hidden
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0]
+                event.currentTarget.value = ''
+                if (file) onAttach(file)
+              }}
+            />
+            <Button size="sm" variant="secondary" onClick={() => picker.current?.click()}>
+              <ImageIcon size={14} aria-hidden /> {t('waits.attachMockup')}
+            </Button>
+          </>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
 /** The row's ⋯ (the DS Menu; its name says the ask), a square icon button like every ⋯ of the page. */
 function AskMenu({ what, items }: { what: string; items: MenuItemDef[] }) {
   const t = useT(ASKS_NS)
@@ -206,11 +258,12 @@ function AskMenu({ what, items }: { what: string; items: MenuItemDef[] }) {
  * asked is said here once — with the way to ask for a reader who may ("Nothing is asked. Ask anyone for a file: …"), else "Nothing is
  * asked." — and the body draws no second line.
  */
-export function useAsksAnswer(read: OrderFilesRead | null, state?: AsksState): string | null {
+export function useAsksAnswer(read: OrderFilesRead | null, state?: AsksState, /** owr-s2-f3 (row 34): lines that still wait: P says no "Nothing is asked" then. */ waits = 0): string | null {
   const t = useT(ASKS_NS)
   const band = read ? asksBandOf(read) : null
   if (!band) return null
   if (band.answer.length > 0) return band.answer.map((part) => t(part.key, part.params)).join(' · ')
+  if (waits > 0) return null
   return t(state && state.can.ask && !state.can.closed && !state.can.readOnly ? 'band.empty' : 'band.emptyRead')
 }
 

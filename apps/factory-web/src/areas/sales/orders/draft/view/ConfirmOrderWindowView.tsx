@@ -1,6 +1,6 @@
 'use client'
 
-import { CalendarDays, Check, CircleAlert, Hourglass, Shirt } from 'lucide-react'
+import { CalendarDays, Check, CircleAlert, Hourglass, Kanban, Shirt } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Tag } from '@nexus/ui/primitives'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell' // owb-of-lm10: THE window frame
@@ -15,7 +15,8 @@ import { SizeGridEditor } from '@nexus/ui/grid/size-grid/index'
 import type { StyleDetail } from '../../../inquiries/api'
 import { useFlowWords } from '../../record/flow-words'
 import { requestTitleOf } from '../request-title' // owr-s2-39a step 1: the ONE title (no first line's style as the subject)
-import { cellsOf, confirmAsOf, confirmHeldOf, missingOf, openDetailsOf, productHeldOf, promiseProblemOf, sizesTextOf } from '../confirm-model'
+import { cellsOf, confirmAsOf, confirmHeldOf, missingOf, openDetailsOf, productHeldOf, promiseProblemOf, sizesTextOf, textOrderOf } from '../confirm-model'
+import { sheetLineHref } from '../../list/office-sheet/sheet-link' // owr-s1-f4c: F4b's "Open the sheet" address (the cursor on the line)
 import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
 import { YellowLine } from '../../../../../lib/record-sections/YellowLine' // owb-of7 step 4
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // owr-s2-4 step 5 (O13)
@@ -40,6 +41,8 @@ export interface ConfirmWindowModel {
   /** owr-s2-30 (look round 5, S2-16 / M-2; prototype office.js:148 `custOf(o).name · N pieces`): the customer's short name (its trade name,
    * else its legal name: the office read's `party.name`); absent or null while not read: the pieces alone. */
   readonly customer?: string | null
+  /** owr-s1-f4c: the company's address prefix ("/w/<code>") for a text order's "Open the sheet"; absent: the act is held. */
+  readonly prefix?: string
 }
 
 /**
@@ -54,6 +57,10 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
   const f = useFlowWords()
   const copy = useSizeCopy()
   const { record, confirm } = model
+  // owr-s1-f4c (F4 row 37; prototype office.js:142-145): an order that came as text with a line still without a product opens P's own
+  // window instead — the product is picked in the sheet ("The agreed price comes by itself"), then the Confirm opens as below.
+  const textOrder = textOrderOf(record.request)
+  if (textOrder) return <PickProductFirst model={model} text={textOrder.text} firstLineId={textOrder.firstLineId} actions={actions} />
   const rows = productRowsOf(record.request)
   const quote = confirmAsOf(rows) === 'QUOTE'
   const product = productHeldOf(rows, confirm.entries)
@@ -251,5 +258,51 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
         act={{ words: anyway?.body.as === 'QUOTE' ? t('cf.goQuote') : f('lm.confirm.act'), run: (override) => actions?.onAnyway?.(override), busy: confirm.busy }}
       />
     </>
+  )
+}
+
+/**
+ * owr-s1-f4c (prototype office.js:142-145 `confirm` on a text order; ui.js modalShell: the info head): "Pick the product first" — the card
+ * (the order's picture, its number · subject, "customer · sent as text"), the warning, the customer's text, Cancel · [Open the sheet] (the act:
+ * F4b's address, the cursor on the first line without a product; the window closes and the page goes there). Nothing is confirmed here.
+ */
+function PickProductFirst({ model, text, firstLineId, actions }: { model: ConfirmWindowModel; text: string | null; firstLineId: string; actions?: ConfirmActions | undefined }) {
+  const f = useFlowWords()
+  const { record } = model
+  const number = record.request.number
+  const href = model.prefix !== undefined && number ? sheetLineHref(model.prefix, number, firstLineId) : null
+  return (
+    <WindowShell
+      open
+      size="md"
+      onClose={() => actions?.onClose?.()}
+      title={f('cf.textTitle')}
+      act={{ words: f('owr.sentLines.openSheet'), icon: <Kanban aria-hidden />, held: href ? null : f('cf.textNoSheet'), onAct: () => (href ? actions?.onOpenSheet?.(href) : undefined) }}
+    >
+      <PickProductFirstBody model={model} text={text} />
+    </WindowShell>
+  )
+}
+
+/** owr-s1-f4c: the window's body (the card, the warning, the customer's text) — drawn inside the frame above. */
+export function PickProductFirstBody({ model, text }: { model: ConfirmWindowModel; text: string | null }) {
+  const f = useFlowWords()
+  const { record } = model
+  return (
+    <div className="fw-od-dialog">
+      <div className="fw-od-cfcard">
+        <span className="fw-od-cfcard-pic" aria-hidden="true">
+          {model.picture ? <RecordPicture source="portalOrder" recordId={record.request.id} number={record.request.number ?? record.request.id} size="board" read={model.picture.read} /> : <Shirt size={26} />}
+        </span>
+        <span className="fw-od-cfcard-said">
+          <strong>{requestTitleOf(record.request, { draft: f('owr.band.draft'), newOrder: f('owr.band.newOrder') })}</strong>
+          <span className="fw-od-quiet">{[model.customer || null, f('cf.sentAsText')].filter(Boolean).join(' · ')}</span>
+        </span>
+      </div>
+      <Banner tone="warning" title={f('cf.textWarn')}>
+        {f('cf.textWhy')}
+      </Banner>
+      {text ? <p className="fw-od-cftext">{text}</p> : null}
+    </div>
   )
 }

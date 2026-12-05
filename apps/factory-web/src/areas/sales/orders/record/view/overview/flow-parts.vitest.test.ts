@@ -8,7 +8,7 @@ import { LOCALES } from '../../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../../flow-words'
 import { mayRestrict, textCardOf } from '../../band/model'
-import { NextBox, OrderTextCard, RestrictDoor } from './FlowParts'
+import { LateFlag, NextBox, nextKeyOf, OrderTextCard, RestrictDoor, WarehouseNote, WhereHero } from './FlowParts'
 
 /**
  * owb-of5 step 2 — the Overview's new parts in the section kit (design plan § 5i, § 5g): Restrict on the floor is drawn for sales
@@ -84,7 +84,68 @@ describe('owb-of5 step 2: Where it is now — the mockup, the next box, the depa
     expect(read('./LinkedCard.tsx')).toContain("<Row label={f('linked.customer')}>")
   })
   it('every new word in English and Italian', () => {
-    const keys = ['mockup.alt', 'mockup.none', 'next.title', 'next.yours', ...ORDER_LIFE.map((life) => `next.${life}`), 'floor.label', 'floor.open', 'floor.restricted', 'floor.by', 'floor.restrict', 'floor.lift', 'floor.busy', 'floor.failed', 'people.add', 'people.designer', 'text.title', 'text.lines', 'text.line', 'text.files', 'text.notice', 'linked.customer']
+    // owr-buildc-f5 (row 15): the dead "Your step: {act}" line is gone (no caller drew it); its key with it.
+    const keys = ['mockup.alt', 'mockup.none', 'next.title', ...ORDER_LIFE.map((life) => `next.${life}`), 'floor.label', 'floor.open', 'floor.restricted', 'floor.by', 'floor.restrict', 'floor.lift', 'floor.busy', 'floor.failed', 'people.add', 'people.designer', 'text.title', 'text.lines', 'text.line', 'text.files', 'text.notice', 'linked.customer']
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+// ---- owr-buildc-f5 (OFFICE-ORDERS row 15, W15) ----
+describe('owr-buildc-f5 row 15 (P rec.js:141 nextBox, :102): the next box per life, the note at our warehouse', () => {
+  it('nextKeyOf: on hold first (any life), the designer\'s print words, on its way to our warehouse, waiting for the label; else the life', () => {
+    expect(nextKeyOf('IN_PRODUCTION', false, { onHold: true })).toBe('next.onHold')
+    expect(nextKeyOf('CONFIRMED', true, { onHold: true })).toBe('next.onHold')
+    expect(nextKeyOf('CONFIRMED', true)).toBe('lm.next.salesPrints')
+    expect(nextKeyOf('SHIPPED', false, { toWarehouse: true })).toBe('next.toWarehouse')
+    expect(nextKeyOf('SHIPPED', false)).toBe('next.SHIPPED')
+    expect(nextKeyOf('AT_OUR_WAREHOUSE', false, { label: false })).toBe('next.waitsLabel')
+    expect(nextKeyOf('AT_OUR_WAREHOUSE', false, { label: true })).toBe('next.AT_OUR_WAREHOUSE')
+    // The label not read (an older leg answer): the life's own words.
+    expect(nextKeyOf('AT_OUR_WAREHOUSE', false, { label: null })).toBe('next.AT_OUR_WAREHOUSE')
+    for (const life of ORDER_LIFE) expect(nextKeyOf(life, false), life).toBe(`next.${life}`)
+  })
+  it('drawn in the design\'s words; no "Your step" line any more', () => {
+    expect(html(createElement(NextBox, { life: 'IN_PRODUCTION', next: { onHold: true } }))).toContain('The order is on hold. Lift the hold on the Production tab to go on.')
+    expect(html(createElement(NextBox, { life: 'SHIPPED', next: { toWarehouse: true } }))).toContain('It travels to our warehouse.')
+    expect(html(createElement(NextBox, { life: 'AT_OUR_WAREHOUSE', next: { label: false } }))).toContain('It waits for the customer’s shipping label.')
+    expect(html(createElement(NextBox, { life: 'AT_OUR_WAREHOUSE', next: { label: true } }))).toContain('Send it on to the customer.')
+    expect(read('./FlowParts.tsx')).not.toContain('next.yours')
+    expect(read('./flow-parts.css')).not.toContain('.fw-flow-next-act')
+  })
+  it('the note under the box at our warehouse: the label is here (info) · it waits at the place (warning) · not read → nothing', () => {
+    expect(html(createElement(WarehouseNote, { label: true, place: 'North warehouse' }))).toContain('The label is here. Send it on.')
+    expect(html(createElement(WarehouseNote, { label: false, place: 'North warehouse' }))).toContain('It waits at North warehouse for the customer’s label.')
+    expect(html(createElement(WarehouseNote, { label: false, place: null }))).toBe('')
+    expect(html(createElement(WarehouseNote, { label: null, place: 'North warehouse' }))).toBe('')
+    const hero = (life: 'AT_OUR_WAREHOUSE' | 'SHIPPED') => html(createElement(WhereHero, { orderId: 'o-1', number: 'SO-1', read: null, life, departments: null, mockup: createElement('i'), warehouse: { label: false, place: 'North warehouse' } }))
+    expect(hero('AT_OUR_WAREHOUSE')).toContain('It waits at North warehouse for the customer’s label.')
+    expect(hero('SHIPPED')).not.toContain('North warehouse')
+    expect(read('./WhereCard.tsx')).toContain('const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null }')
+  })
+  it('every new word in English and Italian', () => {
+    const keys = ['next.onHold', 'next.toWarehouse', 'next.waitsLabel', 'warehouse.labelHere', 'warehouse.waitsAt', 'lm.dates.left', 'lm.dates.lateFlag']
+    for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+    for (const locale of LOCALES) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.['next.yours'], locale).toBeUndefined()
+    expect(CATALOGUE.it[ORDER_FLOW_NS]?.['warehouse.waitsAt']).toContain('{place}')
+  })
+})
+
+describe('owr-buildc-f5 W15 (P ui.js:49 lateFlag): "Late" after the promised day while the order is late', () => {
+  it('drawn only when the order is late (daysLate > 0), red with the clock', () => {
+    expect(html(createElement(LateFlag, { daysLate: 3 }))).toContain('Late')
+    expect(html(createElement(LateFlag, { daysLate: 0 }))).toBe('')
+    expect(html(createElement(LateFlag, { daysLate: null }))).toBe('')
+    expect(html(createElement(LateFlag, { daysLate: undefined }))).toBe('')
+  })
+  it('Next dates and Dates & plan draw it inside the promised day; Dates & plan is red only while late (else emerald)', () => {
+    expect(read('./DatesCard.tsx')).toContain('<dd>{promise ? <>{day(promise.date)} <LateFlag daysLate={order.daysLate} /></> : ')
+    const section = read('../production/DatesSection.tsx')
+    expect(section).toContain("<dd>{keys.promised ? <>{day(keys.promised.date)} <LateFlag daysLate={order.daysLate} /></> : '—'}</dd>")
+    expect(section).toContain("{...(flow ? { tone: late ? ('red' as const) : ('emerald' as const) } : {})}")
+  })
+  it('row 14 (P rec.js:73): Next dates says when the first shipment left the factory', () => {
+    const card = read('./DatesCard.tsx')
+    expect(card).toContain("<dt>{f('lm.dates.left')}</dt>")
+    expect(card).toContain('<dd>{formatDayTime(leftAt, { locale })}</dd>')
   })
 })

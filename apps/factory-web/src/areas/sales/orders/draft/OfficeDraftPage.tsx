@@ -44,6 +44,8 @@ import { ADD_TERM, draftAddDoorOf, withoutAddTerm } from '../../../../lib/order-
 import { recordSchema } from '../../../../lib/order-draft/schema' // owr-s2-fl2 row 9: the columns' answer is the request's record
 import { ownColumnsPort, OwnColumnsWindow, type OwnColumn, type OwnValue } from '../../../../lib/order-lines' // owr-s2-fl2 row 9: "Add a column…"
 // ---- end owb-of5
+import { AddLineDialog } from '../record/view/lines/AddLineDialog' // owr-s2-addline: the confirmed order's ONE window, in its request mode
+import { useRequestAddLine } from './use-request-add-line' // owr-s2-addline
 
 /**
  * `/w/<co>/sales/orders/new` (no `?party=`) — the office's door to the ONE draft order (THE SIMPLE ORDER START, od-w2.1; R1–R3): the
@@ -132,9 +134,8 @@ function OfficeDraftContainer() {
   const [staleBy, setStaleBy] = useState<SavedBy | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [uploads, setUploads] = useState<UploadRow[]>([])
-  const [pending, setPending] = useState(false)
   const [saving, setSaving] = useState<string[]>([])
-  const [styles, setStyles] = useState<{ id: string; code: string; name: string; ownLabel: boolean }[] | null>(null)
+  const [styles, setStyles] = useState<{ id: string; code: string; name: string; ownLabel: boolean; status: string; brand: { id: string } | null }[] | null>(null)
   const [piecesWin, setPiecesWin] = useState<PiecesState | null>(null)
   const [optionsWin, setOptionsWin] = useState<OptionsState | null>(null)
   const [rowFilesId, setRowFilesId] = useState<string | null>(null)
@@ -254,7 +255,8 @@ function OfficeDraftContainer() {
     }
     findStyles(api, '')
       // owr-s2-f2b (the lead's fold 2026-12-03): a style with the customer's brand is "Your designs", one without is "The factory's range"
-      .then((all) => setStyles(mapStylesOf(all, partyId).map((style) => ({ id: style.id, code: style.code, name: style.name, ownLabel: !!style.brand }))))
+      // owr-s2-addline: + its status and brand (the Add a line window offers ACTIVE styles only, P oplus.js:44)
+      .then((all) => setStyles(mapStylesOf(all, partyId).map((style) => ({ id: style.id, code: style.code, name: style.name, ownLabel: !!style.brand, status: style.status, brand: style.brand ?? null }))))
       .catch(() => setStyles([]))
   }, [api, partyId, draftId])
 
@@ -428,9 +430,7 @@ function OfficeDraftContainer() {
       })
       if (!current) return null
       const kind = fields.sizing === 'MADE_TO_MEASURE' ? 'MADE_TO_MEASURE' : 'DESCRIBED'
-      const next = await write(`row:new:${JSON.stringify(fields)}`, (version, key) => port.addCustomLine(current.request.id, { version, line: { kind, ...fields } }, key), onError)
-      if (next) setPending(false)
-      return next
+      return write(`row:new:${JSON.stringify(fields)}`, (version, key) => port.addCustomLine(current.request.id, { version, line: { kind, ...fields } }, key), onError)
     }
     const current = recordRef.current
     const row = rowOf(rowId)
@@ -717,6 +717,16 @@ function OfficeDraftContainer() {
   const title = record ? requestTitleOf(requestHeadOf(band, record.request), { draft: flow('owr.band.draft'), newOrder: flow('owr.band.newOrder') }) : ''
   const thread = record ? <OfficeRecordThread docked record={{ type: 'PortalOrderRequest', id: record.request.id, companyId: null }} title={title} recordLabel={title} party={office ? { id: office.request.party.id, name: office.request.party.name } : null} partyRole="customer" /> : null
 
+  // ---- owr-s2-addline (plan-S2-addline; P core.js:705 sheetAddLine, oplus.js:112-118 laddModal): every "Add a line" of a Draft / Sent
+  // order (the Draft table's foot, the Sent answer line and foot, `?add=1`) opens THE window, which writes the line at once (P lineAdd):
+  // writeRow(null, …) — the custom-lines route, as the empty row's first pick did. "New: <kind>" from the record's garment types, its
+  // Material from the record's materials (both appear by themselves once a SENT read carries them: G2, S1's F4s).
+  const addRequest = record ? { kinds: (record.request.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] })), materials: (record.request.materials ?? []).map((material) => ({ valueId: material.id, name: material.name })) } : { kinds: [], materials: [] }
+  const addLine = useRequestAddLine({ api, styles, request: addRequest, save: (fields, onError) => writeRow(null, fields, onError), refusal: refusalWords })
+  // P's subtitle: "number · subject" (the band's ONE title; a draft names itself "Draft order · …", D7).
+  const addTitle = record ? title : requestTitleOf({ number: null, subject: header.subject.trim() || null }, { draft: flow('owr.band.draft'), newOrder: flow('owr.band.newOrder') })
+  // ---- end owr-s2-addline
+
   // ---- owr-s2-fl1 (full list row 1; S4's "+" on a DRAFT / SENT row of the Prices sheet): `?draft=<id>&add=1` opens this page's own
   // "Add a line" ONCE — on a DRAFT for who keeps it (orders.manage), on a SENT order for who may change it (the confirm right, as
   // `sentAdds` below); anything else: the page only. Then `add` leaves the address (lib/order-draft/add-door.ts).
@@ -728,9 +738,9 @@ function OfficeDraftContainer() {
     const door = draftAddDoorOf(addAsked, load === 'loading' ? 'reading' : record ? 'read' : 'failed', status === 'DRAFT' ? manages : status === 'SENT' ? (office?.may.confirm ?? manages) : false)
     if (!door) return
     addDone.current = true
-    if (door === 'open') setPending(true)
+    if (door === 'open') addLine.open() // owr-s2-addline: THE window (was the empty row)
     router.replace(withoutAddTerm(window.location.href), { scroll: false })
-  }, [addAsked, load, record, office, manages, router])
+  }, [addAsked, load, record, office, manages, router, addLine])
   // ---- end owr-s2-fl1 row 1
   const view = (
     <OfficeDraftView
@@ -751,7 +761,6 @@ function OfficeDraftContainer() {
         stale,
         staleBy,
         notice,
-        pending,
         styles,
         saving,
         uploads,
@@ -819,8 +828,7 @@ function OfficeDraftContainer() {
           onOptions: (rowId) => setOptionsWin({ rowId, topic: '', typed: '', busy: false, failed: null }),
           onFiles: (rowId) => setRowFilesId(rowId),
           onRemove: remove,
-          onAdd: () => setPending(true),
-          onDropPending: () => setPending(false),
+          onAdd: () => addLine.open(), // owr-s2-addline: THE window (was the empty row)
         },
         // owr-s2-fl2 (full list row 9): the customer's own columns on the Sent lines (the door: sentAdds); owr-s2-fl6: and a DRAFT's (draftColumns)
         ownColumns: {
@@ -888,6 +896,8 @@ function OfficeDraftContainer() {
   return (
     <>
       {view}
+      {/* owr-s2-addline: THE Add a line window in its request mode (P laddModal: "New: <kind>", "As in my message"), over the page. */}
+      {addLine.window ? <AddLineDialog subtitle={addTitle} state={addLine.window.state} held={addLine.window.held} refused={addLine.window.refused} request={addRequest} actions={addLine.actions} /> : null}
       {ownWin && record ? (
         <OwnColumnsWindow
           model={{ open: true, door: 'office', columns: ownWin.columns, used: usedIds, values: record.request.ownColumns?.values ?? {}, busy: ownWin.busy, refused: ownWin.refused, writeHeld: held }}

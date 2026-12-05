@@ -16,7 +16,7 @@ import { RePromiseNotices } from '../../links/view/OrderLinks'
 import { orderWaitingOf, readOf } from '../../overview/model'
 import { ageWordsOf, decideDialogOf, planningGateHref, refusedDatesOf } from '../../overview/dates'
 import { gateDatesOf } from '../../overview/dates' // owr-s2-16: the gates block only when the order has gates
-import { ShipSteps } from '../overview/FlowParts' // owr-s2-16: the six steps to shipping (prototype rec.js stepsLine)
+import { LateFlag, ShipSteps } from '../overview/FlowParts' // owr-s2-16: the six steps to shipping (prototype rec.js stepsLine); owr-buildc-f5 (W15): the Late flag
 import { lifeOfOrder } from '../../band/model' // owr-s2-16
 import '../overview/flow-parts.css' // owr-s2-16: the design's kv and steps chips
 import { byLineOf, onTimeOf } from '../../production/by-line'
@@ -144,10 +144,12 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
   )
   const gatesHere = gateDatesOf(read?.dates ?? null, [], model.today).rows.length > 0
   const manyLines = order.lines.filter((line) => !line.feeKind).length > 1
+  // owr-buildc-f5 (W15; P rec.js:455 `tone: late ? 'red' : 'emerald'`): the section is red only while the order is late.
+  const late = (order.daysLate ?? 0) > 0
   // ---- end owr-s2-16
 
   return (
-    <Section id="dates" {...sectionMarkOf(model.flow, 'dates')} title={t('productionTab.dates.title')} answer={flow ? flowAnswer : answer} info={<p>{t('productionTab.dates.infoBody')}</p>} buttons={model.flow && model.can.manage ? [<PromiseDoor key="promise" held={busy ?? (promiseWait ? t(promiseWait.key, promiseWait.params) : null)} onOpen={() => actions?.onDialog?.({ kind: 'promise' })} />] : []}>
+    <Section id="dates" {...sectionMarkOf(model.flow, 'dates')} {...(flow ? { tone: late ? ('red' as const) : ('emerald' as const) } : {})} title={t('productionTab.dates.title')} answer={flow ? flowAnswer : answer} info={<p>{t('productionTab.dates.infoBody')}</p>} buttons={model.flow && model.can.manage ? [<PromiseDoor key="promise" held={busy ?? (promiseWait ? t(promiseWait.key, promiseWait.params) : null)} onOpen={() => actions?.onDialog?.({ kind: 'promise' })} />] : []}>
       {flow ? (
         <>
           <dl className="fw-flow-kv">
@@ -157,7 +159,8 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
             </div>
             <div>
               <dt>{f('lm.facts.promised')}</dt>
-              <dd>{keys.promised ? day(keys.promised.date) : '—'}</dd>
+              {/* owr-buildc-f5 (W15; P rec.js:456 + ui.js:49): the promised day, then "Late" while the order is late. */}
+              <dd>{keys.promised ? <>{day(keys.promised.date)} <LateFlag daysLate={order.daysLate} /></> : '—'}</dd>
             </div>
             <div>
               <dt>{t('dates.planSays')}</dt>

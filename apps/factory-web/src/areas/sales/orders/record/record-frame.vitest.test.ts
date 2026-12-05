@@ -339,18 +339,20 @@ describe('F-OS-101 — the Shipments tab: its answer, then #left · #shipments (
 
 // ── F-SA-243 (sales page plan P5, R1; 14-change-flow §3.1, §3.4; review R-5): the order page's doors to the ONE review window ──
 describe('F-SA-243: the order page opens the same review window as Home › Approvals, and keeps Still to do', () => {
-  it('the band: "<Customer> asks: … · Answer…" (the oldest waiting on us, "1 more request"), a real link to ?open= on this page', () => {
+  // owr-s2-f3 (row 16; P rec.js:89): ONE notice — "The customer asks for 2 changes. Nothing changes before your answer." · Answer… (the
+  // oldest ask's ONE review window); the rows say each ask whole.
+  it('the notice: "The customer asks for N changes." · Answer… (the oldest), a real link to ?open= on this page; no decision banner', () => {
     for (const locale of ['en', 'it'] as const) {
       const html = draw('f-sa-243-band', locale)
       const text = textOf(html)
       expect(text).toContain(locale === 'en' ? 'asks: Change · line 10 · JKT-DEMO-01 · Nero · 50: 6 → 4' : 'chiede: Modifica · riga 10 · JKT-DEMO-01 · Nero · 50: 6 → 4') // fx6 (walk 5): each line once, its style and colour
-      expect(text).toContain(locale === 'en' ? '1 more request' : '1 altra richiesta')
+      expect(text).toContain(locale === 'en' ? 'The customer asks for 2 changes. Nothing changes before your answer.' : 'Il cliente chiede 2 modifiche. Niente cambia prima della tua risposta.')
       expect(text).toContain(locale === 'en' ? 'Answer…' : 'Rispondi…')
       expect(text).toContain(locale === 'en' ? 'Still to do · 2' : 'Ancora da fare · 2') // F-OO-205: the group's head
     }
     expect(draw('f-sa-243-band')).toMatch(/href="[^"]*\?tab=changes&amp;open=/)
-    // Only while a row asks THIS reader (Your turn / Needs a decision) the band says a step needs a decision (R-5).
-    expect(textOf(draw('f-sa-243-band'))).toMatch(/1 step needs a decision/)
+    // owr-s2-f3: the second banner (Still to do decisions) went — its rows and doors stay in Changes › Still to do.
+    expect(textOf(draw('f-sa-243-band'))).not.toMatch(/needs? a decision/)
     expect(textOf(draw('f-sa-243-nothing-mine'))).not.toMatch(/needs? a decision/)
   })
 
@@ -372,19 +374,17 @@ describe('F-SA-243: the order page opens the same review window as Home › Appr
   })
 
   it('the pure parts: the request in words, the band only for rows that ask me, rows grouped under their change, each row’s door', async () => {
-    const { askingOf, askWordsOf, decisionBandOf, stillDoorOf, stillGroupsOf } = await import('./changes/model')
+    // owr-s2-f3 (row 16): askingOf and decisionBandOf went with the band's two notices (the ONE notice counts the waiting list's asks).
+    const { askWordsOf, stillDoorOf, stillGroupsOf } = await import('./changes/model')
     const say = (key: string, params?: Record<string, string | number>) => `${key}:${JSON.stringify(params ?? {})}`
     const request = { kind: 'CHANGE' as const, wholeOrder: false, requestedDate: null, cells: [1, 2, 3, 4].map((seq) => ({ lineId: `l${seq}`, seq, style: null, colourway: null, size: 'M', before: 4, asked: 2, askedColourway: null })) }
     // fx6 (walk 5): each line once with its sizes — the kind, three lines (line + size), "…"; a date alone is the date asked.
     expect(askWordsOf(request, { kind: 'Change', say, day: String }).split(' · ')).toHaveLength(8)
     expect(askWordsOf({ kind: 'CHANGE', wholeOrder: false, requestedDate: '2026-12-22', cells: [] }, { kind: 'Change', say, day: String })).toBe('changesTab.request.date:{"date":"2026-12-22"}')
-    expect(askingOf([])).toBeNull()
     const rows = [
       { kind: 'WORK_ORDER_CHANGE', ref: { type: 'WorkOrderChange', id: 'c1', number: null }, words: { en: 'a', it: 'a' }, since: '2026-11-17T13:02:00Z', waitingOn: 'PLANNER', mayAct: false, requestId: 'r1' },
       { kind: 'REPROMISE', ref: { type: 'RePromise', id: 'p1', number: null }, words: { en: 'b', it: 'b' }, since: '2026-11-17T14:00:00Z', waitingOn: 'SALES', mayAct: true, requestId: null },
     ]
-    expect(decisionBandOf(rows)).toEqual({ count: 1, since: '2026-11-17T14:00:00Z', requestId: null })
-    expect(decisionBandOf(rows.map((row) => ({ ...row, mayAct: false })))).toBeNull()
     expect(stillGroupsOf(rows, []).map((group) => group.requestId)).toEqual(['r1', null])
     const place = { prefix: '/w/DEMO', record: '/w/DEMO/sales/orders/o1', address: (ref: { type: string; id: string }) => `/records/${ref.type}/${ref.id}` }
     expect(stillDoorOf(rows[0]!, place)).toBe('/w/DEMO/home/approvals?open=c1')
@@ -409,7 +409,9 @@ describe('F-SA-243: the order page opens the same review window as Home › Appr
 
   it('every new word in it + en (the band, Still to do, the amend review tick)', async () => {
     const { CATALOGUE, placeholdersOf } = await import('../../../../lib/i18n/messages')
-    const keys = ['band.asks', 'band.answer', 'band.answerNone', 'changesTab.request.size', 'changesTab.request.date', 'band.askLine', 'band.askWhole', 'band.moreRequests_one', 'band.moreRequests_other', 'band.decision_one', 'band.decision_other', 'band.open', /* F-OC-304: the old Still to do card's title, Open and Made extra went */ 'changes.still.since', 'changes.still.none', 'changes.still.changeOf', 'changes.still.office', 'changes.still.leftOut_one', 'changes.still.leftOut_other', 'overview.requests.still', 'amend.tell.words', 'amend.tell.hint', /* F-OP-106: the told notice names the work orders */ 'edit.done.plainTold', 'notice.amendedNotTold', 'notice.amendedNotReached']
+    // owr-s2-f3 (row 16; P rec.js:89): the ONE notice "The customer asks for N changes." (waits.notice_*) — band.asks, moreRequests_* and the
+    // second banner's decision_* / open went.
+    const keys = ['waits.notice_one', 'waits.notice_other', 'waits.noticeNothing', 'band.answer', 'band.answerNone', 'changesTab.request.size', 'changesTab.request.date', 'band.askLine', 'band.askWhole', /* F-OC-304: the old Still to do card's title, Open and Made extra went */ 'changes.still.since', 'changes.still.none', 'changes.still.changeOf', 'changes.still.office', 'changes.still.leftOut_one', 'changes.still.leftOut_other', 'overview.requests.still', 'amend.tell.words', 'amend.tell.hint', /* F-OP-106: the told notice names the work orders */ 'edit.done.plainTold', 'notice.amendedNotTold', 'notice.amendedNotReached']
     for (const key of keys) {
       expect(CATALOGUE.en.orders?.[key]?.trim(), `en ${key}`).toBeTruthy()
       expect(CATALOGUE.it.orders?.[key]?.trim(), `it ${key}`).toBeTruthy()
@@ -978,8 +980,15 @@ describe('F-OO-111 — the yes banner steps back on Overview (present on Lines; 
 
 // ---- Z02 cleanups (lead notes 7, 8; nothing unused may stay) -------------------------------------------------------------------------
 describe('Z02 cleanups — the waiting call reads the open yeses only; no date row opens Changes; the credit Check dialog holds nothing typed', () => {
-  it('orderWaitingOf takes the order\'s open yeses and its deposit requests only (the amendments left the card with F-OO-205; the deposit row: owr-s2-f15dep)', () => {
-    expectTypeOf<Parameters<typeof orderWaitingOf>[0]>().toEqualTypeOf<Pick<Order, 'openApprovals'> & { readonly chain?: Pick<Order['chain'], 'depositRequests'> }>()
+  it('orderWaitingOf takes the order\'s open yeses, its deposit requests and P\'s row facts only (the amendments left the card with F-OO-205; the deposit row: owr-s2-f15dep; owr-s2-f3: status, progress, lines, the first print, the shipments)', () => {
+    expectTypeOf<Parameters<typeof orderWaitingOf>[0]>().toEqualTypeOf<
+      Pick<Order, 'openApprovals'> & {
+        readonly chain?: Pick<Order['chain'], 'depositRequests'> & Partial<Pick<Order['chain'], 'printedAt' | 'shipments'>>
+        readonly status?: Order['status']
+        readonly progress?: Pick<Order['progress'], 'shipped' | 'ordered' | 'readyNow'>
+        readonly lines?: Order['lines']
+      }
+    >()
   })
 
   it('a Next dates wait opens Production or Money, never Changes (no DATE row makes it since W08)', () => {

@@ -182,8 +182,8 @@
   },
   "again": {
     "title": "Ask {who} again",
-    "why": "Why · optional",
-    "whyHint": "Office only · leave it empty, or 3–500 characters; the uploader reads it.",
+    "why": "Why? What must be different?",
+    "whyHint": "{who} reads these words. The file that came stays as a version.",
     "what": "The same addressee is asked again; the files that came stay on the record.",
     "go": "Ask again"
   },
@@ -206,6 +206,8 @@
   },
   "cancel": {
     "title": "Cancel the ask?",
+    "why": "Why",
+    "whyHint": "3–500 characters; it stays on the record.",
     "what": "Its tasks close as cancelled and the tablets stop showing it; a file already sent stays.",
     "keep": "Keep the ask",
     "go": "Cancel the ask"
@@ -220,5 +222,12 @@
   },
   "upload": {
     "asksPriced": "{name} asks for a file with prices."
+  },
+  "waits": {
+    "sizesLater": "sizes come later",
+    "uploads": "uploads it: {who}",
+    "notHere": "Not here yet",
+    "noMockup": "no mockup yet",
+    "attachMockup": "Attach a mockup"
   }
 }

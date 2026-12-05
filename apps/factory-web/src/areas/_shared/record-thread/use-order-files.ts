@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { uploadArtwork } from '../../sales/quotes/record/configurator/api' // owr-s2-f3c: "Attach a mockup" (the line artwork route)
 import type { ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import type { FilesViewActions } from '../../../lib/record-thread/files-view/view/FilesView'
@@ -18,6 +19,7 @@ import { uploadChoices } from '../../../record-panels/model'
 import { useFileAsks } from './use-file-asks' // F-OF-201: "Waiting for files"
 import { storeUrl } from '../../../record-panels/store'
 import { openOrderFile, readOrderFiles } from './api'
+import type { OrderFile } from '../../../lib/record-thread/files-view/model' // owr-s4-f9 (row 55)
 // F-OF-301 … F-OF-303: the acts on the order's OWN files (the order's and its lines') through the ONE acts hook the dock uses too.
 import { cardKindOf, isOrderOwn, visibilityOf } from '../../../lib/record-thread/files-view/model'
 import { useFileActs } from './use-file-acts'
@@ -60,6 +62,11 @@ export function useOrderFiles(
     readonly canDelete?: boolean
     /** After an upload, what else reads again (the dock: its record's own files); the ORDER's read is read again here (F5-B8). */
     readonly onUploaded?: () => void
+    /**
+     * owr-s2-f3c (F3b; P files.js:30): "Attach a mockup" on a line that waits for one — given only to who may (files.upload +
+     * orders.manage: the line artwork route's rights); what the page does once it is on (the order read again: `hasMockup`) or when it failed.
+     */
+    readonly attachMockup?: { readonly onDone: () => void; readonly onFailed: () => void } | null
     // ---- end F-OF-103
     // ---- F-OF-201: "Waiting for files" — the order's work orders (a floor ask lands on one), the order's state (L1), the session's rights
     // until the read's `may` lands (tasks.manage + threads.post; partners.tasks.manage), Read-only (L3), today, the ask the address names
@@ -85,6 +92,8 @@ export function useOrderFiles(
      * the page's own print read knows the file as a design page, `open` the page's big page window at it; absent: no Zoom.
      */
     readonly zoom?: { readonly has: (fileId: string) => boolean; readonly open: (fileId: string) => void }
+    /** owr-s4-f9 (row 55): the rider's measurement profile page of a line's measurement file; null: none (only for a reader who may read measures). */
+    readonly measurements?: (file: OrderFile) => string | null
   },
 ) {
   const { orderId, enabled, partyId, canShare, keep = false } = input
@@ -246,6 +255,7 @@ export function useOrderFiles(
     onViewerDownload: (fileId) => void download(fileId),
     ...(input.onMoney ? { onViewerMoney: input.onMoney } : {}), // owr-s2-41 step 2: "Open Money" in the viewer
     ...(input.zoom ? { viewerZoomOf: input.zoom.has, onViewerZoom: input.zoom.open } : {}), // owr-s1-32: "Zoom…" on a design page
+    ...(input.measurements ? { viewerMeasurementsOf: input.measurements } : {}), // owr-s4-f9 (row 55): "Open the measurements"
     // F-OP-125 (B5): a worksheet through the made-to-measure route (it records the opening on the profile), in a new tab.
     onOrderWorksheet: (sheet) => {
       void openWorksheet(api, sheet.profileId, sheet.documentId)
@@ -274,6 +284,21 @@ export function useOrderFiles(
     // ---- end F-OF-302
     // ---- F-OF-103: "Add files…" — the ONE upload window (the order or one of its lines) ----
     onOrderAdd: (files) => upload.open(files),
+    // owr-s2-f3c (F3b; P files.js:30): "Attach a mockup" — the picked file onto that line as its ARTWORK (the configurator's own upload:
+    // announced, stored, confirmed), the files and the order read again; only for who may (no door otherwise).
+    ...(input.attachMockup && orderId
+      ? {
+          onAttachMockup: (lineId: string, file: File) => {
+            const after = input.attachMockup!
+            uploadArtwork(api, { kind: 'ORDER', orderId, lineId }, file)
+              .then(() => {
+                load()
+                after.onDone()
+              })
+              .catch(() => after.onFailed())
+          },
+        }
+      : {}),
     onOrderUploadChange: upload.change,
     onOrderUploadPick: upload.pick, // owr-s2-13 (M-59): the window's own "The file"
     onOrderUploadConfirm: upload.confirm,

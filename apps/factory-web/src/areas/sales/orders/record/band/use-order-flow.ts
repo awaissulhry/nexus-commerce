@@ -20,7 +20,7 @@ import { romeToday } from '../../model'
 import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
-import { designAskBodyOf, designStateOf, designWithHelpOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { designApprovedOf, designAskBodyOf, designStateOf, designWithHelpOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
 
 /**
@@ -74,7 +74,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const [noticeAct, setNoticeAct] = useState<{ busy: string | null; problem: string | null }>({ busy: null, problem: null })
   const [zip, setZip] = useState<OrderFlowModel['zip']>({ busy: false, leftOut: null, problem: null })
   const [restrict, setRestrict] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null })
-  const [design, setDesign] = useState<{ state: DesignState | null; busy: boolean; problem: string | null }>({ state: null, busy: false, problem: null }) // owb-of7
+  const [design, setDesign] = useState<{ state: DesignState | null; approved: { name: string; at: string } | null; busy: boolean; problem: string | null }>({ state: null, approved: null, busy: false, problem: null }) // owb-of7; owr-s4-f9: + approved
 
   // S3's legs: only for a reader with shipping.view and an order that left (never asked for a draft or one in production).
   const seesShipping = permissions.includes('shipping.view')
@@ -174,10 +174,15 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   // ---- owb-of7 step 2: the design's approval — its state (the order's ARTWORK / PROOF requests, partners.approvals.view) and the send ----
   // owb-b8: the office designer on the order reads them too (readsDesignState: GET /approvals-out's order-scoped path).
   const seesApprovals = readsDesignState(permissions)
+  // owr-s2-f3 (rows 3, 4): the order whose design requests answered — "no request yet" is a fact only once read (a failed read: none).
+  const [designRead, setDesignRead] = useState<string | null>(null)
   const readDesign = useCallback(
     (id: string, signal?: AbortSignal) =>
       readRecordRequests(api, { type: 'SalesOrder', id }, signal)
-        .then((answer) => setDesign((now) => ({ ...now, state: designStateOf(answer.requests) })))
+        .then((answer) => {
+          setDesign((now) => ({ ...now, state: designStateOf(answer.requests), approved: designApprovedOf(answer.requests) })) // owr-s4-f9: + who approved
+          setDesignRead(id)
+        })
         .catch(() => undefined),
     [api],
   )
@@ -278,7 +283,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       notices: { rows: notices, busy: noticeAct.busy, problem: noticeAct.problem, may: permissions.includes('payments.record') },
       zip,
       // owr-s2-f1 (finish row 2): no approval yet and the customer's designer on it = HELP, "The designer helps".
-      design: { state: designWithHelpOf(design.state, order?.withDesigner), may: mayDesign, held: !pictureFileId ? 'design.noPicture' : null /* owr-ov-a7 (A47): a waiting request is no hold — the API warns (REPLACES_WAITING) */, busy: design.busy, problem: design.problem },
+      design: { state: designWithHelpOf(design.state, order?.withDesigner), approved: design.approved /* owr-s4-f9 (row 31) */, may: mayDesign, held: !pictureFileId ? 'design.noPicture' : null /* owr-ov-a7 (A47): a waiting request is no hold — the API warns (REPLACES_WAITING) */, busy: design.busy, problem: design.problem, reads: seesApprovals && designRead === order.id /* owr-s2-f3 (rows 3, 4) */ },
       members, // owr-s2-41 step 3
       give, // owr-s2-f1
     },

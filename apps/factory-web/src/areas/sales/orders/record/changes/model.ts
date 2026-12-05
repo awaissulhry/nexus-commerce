@@ -20,18 +20,13 @@ export function waitingOnUsOf(requests: readonly BrandRequest[]): BrandRequest[]
 
 // ---- F-SA-243 (sales page plan P5, R1; 14-change-flow §3.1, §3.4; review R-5): the order page's doors to the ONE review window ----
 /**
- * The order page opens the same review window as Home › Approvals (requests/use-request-review-door.ts), from three places — the band
- * notice "<Customer> asks: … · Answer…" (ONE banner, "N more requests"), Overview's "Waiting on us: N · Answer…" and Changes › Waiting
- * on us — and it keeps "Still to do" after each accepted change (B-SA-050's rows, computed from the records) until every row is done
- * or left as is: Overview's top 3, Changes' rows under each change, and the band notice "Change of hh:mm: 1 step needs a decision ·
- * Open" ONLY while a row is Your turn or Needs a decision for this reader (14's narrow rule, review R-5). Only this order's records.
+ * The order page opens the same review window as Home › Approvals (requests/use-request-review-door.ts), from three places — the
+ * Overview notice "The customer asks for N changes. … · Answer…", Overview's "Waiting on us: N · Answer…" and Changes › Waiting on us —
+ * and it keeps "Still to do" after each accepted change (B-SA-050's rows, computed from the records) until every row is done or left
+ * as is: Overview's card and Changes' rows under each change. owr-s2-f3 (row 16; P rec.js:89): the notice counts the ONE waiting
+ * list's asks (overview/model orderWaitingOf), and the second banner "Change of hh:mm: N steps need a decision" went (its rows and
+ * doors stay in Changes › Still to do) — askingOf, askingMe and decisionBandOf with it. Only this order's records.
  */
-
-/** The requests that wait on US (not on the customer), oldest first: the band notice names the first, counts the rest. */
-export function askingOf(requests: readonly BrandRequest[]): { readonly first: BrandRequest; readonly more: number } | null {
-  const onUs = waitingOnUsOf(requests).filter((request) => request.waitingOn === 'US')
-  return onUs.length > 0 ? { first: onUs[0]!, more: onUs.length - 1 } : null
-}
 
 type Say = (key: string, params?: Record<string, string | number>) => string
 
@@ -89,15 +84,6 @@ export interface StillRowOf {
   readonly revision?: number | null
   readonly waitsOn?: string | null
   // ---- end F-OC-104
-}
-
-/** The rows that ask THIS reader now (Your turn / Needs a decision): the only ones the band may name (R-5). */
-export const askingMe = (row: Pick<StillRowOf, 'mayAct'>): boolean => row.mayAct
-
-/** The band's "Change of hh:mm: N steps need a decision · Open": the rows asking this reader, from the oldest; null: none. */
-export function decisionBandOf(rows: readonly StillRowOf[]): { readonly count: number; readonly since: string; readonly requestId: string | null } | null {
-  const mine = rows.filter(askingMe).sort((a, b) => a.since.localeCompare(b.since))
-  return mine.length > 0 ? { count: mine.length, since: mine[0]!.since, requestId: mine[0]!.requestId } : null
 }
 
 /** One accepted change and its rows (the customer's request it carries out; null: the office's own change). */

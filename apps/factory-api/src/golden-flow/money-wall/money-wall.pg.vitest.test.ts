@@ -413,11 +413,15 @@ describe('B-CP-022 the money wall: every persona, every surface, as Sales worker
     // pricing/asks.ts seesPriceAsks), as `sampleRounds` is without its right. The list of counted keys names it, and the wall is said
     // outright: a person without prices reads NO number there; the Owner reads one.
     expect(typeof owners.priceAsks, 'the Owner reads how many prices the customer asked').toBe('number')
-    const counted = new Set(['partyId', 'groups', 'openQuotes', 'waitsOnUs', 'byKind', 'quotes', 'requests', 'portalOrders', 'drafts', 'sampleRounds', 'priceAsks', 'asOf', ...BEFORE_ORDER_GROUPS])
+    // owr-s4-f3 (#2752, PRODUCTS row 14; pin moved): + `priceOffers` — the customer's agreed-price offers waiting for its yes, the same
+    // right and grain (pricing/asks.ts openOfferCounts): the Owner reads a number, a person without prices reads null.
+    expect(typeof owners.priceOffers, 'the Owner reads how many offers wait for the customer').toBe('number')
+    const counted = new Set(['partyId', 'groups', 'openQuotes', 'waitsOnUs', 'byKind', 'quotes', 'requests', 'portalOrders', 'drafts', 'sampleRounds', 'priceAsks', 'priceOffers', 'asOf', ...BEFORE_ORDER_GROUPS])
     for (const who of noPrice()) {
       const counts = await noPriceIn(who, url)
       if (counts) for (const key of keysOf(counts)) expect(counted.has(key), `${who.key}: ${key}`).toBe(true)
       if (counts) expect(counts.priceAsks, `${who.key}: the price asks are withheld (null, never a number)`).toBeNull()
+      if (counts) expect(counts.priceOffers, `${who.key}: the price offers are withheld (null, never a number)`).toBeNull()
       const quotes = await noPriceIn(who, `/sales/quotes?partyId=${P1()}&group=LIVE&sort=urgent`)
       if (quotes) for (const row of (quotes.quotes ?? []) as Json[]) for (const key of ['netAmount', 'grossAmount', 'marginPct', 'marginFloorBreached']) expect(row, `${who.key}: ${key}`).not.toHaveProperty(key)
     }

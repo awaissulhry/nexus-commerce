@@ -28,7 +28,8 @@ export interface WaitingCounts {
   readonly still: number
 }
 
-export const countsOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | 'still'>): WaitingCounts => ({ onUs: card.onUs.length, onCustomer: card.onCustomer.length, still: card.still.length })
+// owr-s2-f3 (P rec.js:57): Still to do counts P's rows (print, a lost page, how it ships, a shipment) and the accepted-change steps.
+export const countsOf = (card: Pick<WaitingCard, 'onUs' | 'onCustomer' | 'still'> & { readonly todo?: readonly WaitingRow[] }): WaitingCounts => ({ onUs: card.onUs.length, onCustomer: card.onCustomer.length, still: (card.todo ?? []).length + card.still.length })
 
 /**
  * The section's one answer: "5 things wait: 4 on us, 1 on Seed Customer One." · only steps: "4 steps are still to do." · nothing:
@@ -77,7 +78,7 @@ export function holdsPointerOf(state: WaitingState, status: Order['status']): 'h
  *   counter    our counter-offer still open: Open… (the same window, read only); their turn
  *   asked      what we asked the customer (an approval, a task on its portal, the revised order's yes): their turn, no button
  */
-export type WaitingFace = 'request' | 'problem' | 'approval' | 'refused' | 'counter' | 'asked' | 'other'
+export type WaitingFace = 'request' | 'problem' | 'approval' | 'refused' | 'counter' | 'asked' | /* owr-s2-f3: P's own row (its ONE door, "your turn" when it is the reader's) */ 'p' | 'other'
 
 export interface WaitingItem {
   readonly row: WaitingRow
@@ -105,6 +106,9 @@ export function waitingItemOf(row: WaitingRow, can: { readonly manage: boolean }
   if (door.kind === 'refused') return { row, face: 'refused', mine: can.manage, who: { key: 'changesTab.who.salesDecides' }, anchor: rowAnchor('Amendment', door.amendmentId) }
   if (door.kind === 'open') return { row, face: 'counter', mine: false, who: { key: 'waiting.theirTurn' }, anchor: rowAnchor('OrderChangeRequest', door.requestId) }
   if (door.kind === 'their') return { row, face: 'asked', mine: false, who: { key: 'waiting.theirTurn' }, anchor: row.ref ? `about-${row.ref.type}-${row.ref.id}` : null }
+  // owr-s2-f3 (P rec.js:528 waitingGroups): P's rows — on the customer: their turn (a portal task keeps its due day); on us or still to
+  // do: "your turn" when the row's door is this reader's.
+  if (row.p !== undefined) return row.on === 'BRAND' ? { row, face: 'asked', mine: false, who: { key: 'waiting.theirTurn' }, anchor: row.ref ? `about-${row.ref.type}-${row.ref.id}` : null } : { row, face: 'p', mine: !!row.mine, who: null, anchor: null }
   return { row, face: 'other', mine: false, who: null, anchor: null }
 }
 

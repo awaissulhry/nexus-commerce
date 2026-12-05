@@ -80,10 +80,11 @@ describe('owr-s2-41 step 3 — the people on the order are the order chat\'s mem
 })
 
 describe('owr-s2-41 step 4 — RequestsSection: the customer\'s short name, the notice on Overview only (BASE 09:36; rec.js:86-87)', () => {
-  it('"<Customer> asks: …" names the short name through the ONE rule; the request\'s party name only when the order names none', () => {
+  // owr-s2-f3 (row 16; P rec.js:89): the ONE notice says "The customer asks for N changes." — it names no customer any more; the rows
+  // that do keep the short name through the ONE rule.
+  it('a waiting row names the customer by its short name through the ONE rule; never the legal name', () => {
     const section = read('./view/RequestsSection.tsx')
-    expect(section).toContain("const customer = order.party ? customerNameOf(order.party) : ''")
-    expect(section).toContain("customer: customer || asking.first.party.name,")
+    expect(section).toContain("t('waits.notice', { count: asks.length })")
     expect(section).toContain("customer: order.party ? customerNameOf(order.party) : '', // owr-s2-41 step 4")
     expect(section).not.toContain('legalName')
   })

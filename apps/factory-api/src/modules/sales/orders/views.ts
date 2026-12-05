@@ -342,6 +342,51 @@ async function artworkFilesOf(db: Reader, order: OrderRow, lines: readonly { rea
   return out
 }
 
+// ── owr-s2-f3b (finish plan-S2-f3 rows 12 + 34, the "mockup" half; prototype rec.js:511 + files.js:25-31 `noMock`; the lead's word
+// 2026-12-04 Q3: a yes / no for OFFICE readers only, never in a portal read) ──────────────────────────────────────────────────────
+type QuoteLineKey = { readonly id: string; readonly seq: number; readonly styleId: string; readonly quoteVersion: { readonly quoteId: string } }
+const quoteLineKeyOf = (row: QuoteLineKey): string => `${row.quoteVersion.quoteId}|${row.seq}|${row.styleId}`
+
+/**
+ * owr-s2-f3b: the order's lines that have a mockup — any AVAILABLE ARTWORK file of the line, or of the quote line it was made from (and
+ * that line, same seq and style, on the quote's other versions: the files artworkOf shows on the line). A yes / no, so it is read WITHOUT
+ * the reader's files.read (a reader without it would else read "every line waits for a mockup"): no file id, name or count leaves here.
+ * Only this order's own lines and its own quote's lines, of the order's company, through the reader's tenant-scoped client. Two reads for
+ * every line together (never one per line). No office reader (not an office read): none read, every line false (as `artwork`).
+ */
+async function mockupLinesOf(db: Reader, order: OrderRow, lines: readonly { readonly id: string; readonly quoteLineId: string | null }[], viewer: Actor | null): Promise<ReadonlySet<string>> {
+  const out = new Set<string>()
+  if (!viewer || lines.length === 0) return out
+  const sourceIds = [...new Set(lines.flatMap((line) => (line.quoteLineId ? [line.quoteLineId] : [])))]
+  // The quote lines the order's lines came from, with every line of their quotes (one read); the same line = same quote, seq and style.
+  const quoteLines: QuoteLineKey[] =
+    sourceIds.length > 0
+      ? await db.quoteLine.findMany({ where: { quoteVersion: { quote: { versions: { some: { lines: { some: { id: { in: sourceIds } } } } } } } }, select: { id: true, seq: true, styleId: true, quoteVersion: { select: { quoteId: true } } } })
+      : []
+  const keyOfSource = new Map(quoteLines.filter((row) => sourceIds.includes(row.id)).map((row) => [row.id, quoteLineKeyOf(row)] as const))
+  const idsOfKey = new Map<string, string[]>()
+  for (const row of quoteLines) idsOfKey.set(quoteLineKeyOf(row), [...(idsOfKey.get(quoteLineKeyOf(row)) ?? []), row.id])
+  const upstreamOf = (line: { readonly quoteLineId: string | null }): readonly string[] => {
+    const key = line.quoteLineId ? keyOfSource.get(line.quoteLineId) : undefined
+    return key ? (idsOfKey.get(key) ?? []) : []
+  }
+  const quoteLineIds = [...new Set(lines.flatMap(upstreamOf))]
+  const files = await db.storedFile.findMany({
+    where: {
+      companyId: order.companyId,
+      category: 'ARTWORK',
+      status: 'AVAILABLE',
+      OR: [{ recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }, ...(quoteLineIds.length > 0 ? [{ recordType: 'QuoteLine', recordId: { in: quoteLineIds } }] : [])],
+    },
+    select: { recordType: true, recordId: true },
+    distinct: ['recordType', 'recordId'],
+  })
+  const has = new Set(files.map((file) => `${file.recordType}|${file.recordId}`))
+  for (const line of lines) if (has.has(`SalesOrderLine|${line.id}`) || upstreamOf(line).some((id) => has.has(`QuoteLine|${id}`))) out.add(line.id)
+  return out
+}
+// ── end owr-s2-f3b ──
+
 /** B-SA-035b: the rider a made-to-measure line is made for, as the profile names itself — never a measurement. */
 export interface LineRider {
   readonly profileId: string
@@ -585,6 +630,7 @@ async function linePriceSourcesOf(db: Reader, lineIds: readonly string[]): Promi
 export async function orderView(db: Reader, order: OrderRow, today: BusinessDate, settlement: SettlementAnswer, viewer: Actor | null = null /* B-SA-034 */, office: OfficeContext | null = null /* B-OP-020 */) {
   const facts = await readOrderFacts(db, order)
   const artwork = await artworkFilesOf(db, order, facts.lines, viewer) // B-SA-035 (B-SA-035b: the files, not only how many)
+  const mockups = await mockupLinesOf(db, order, facts.lines, viewer) // owr-s2-f3b: a yes / no, not by the reader's files.read
   const riders = await ridersOf(db, facts.lines, viewer) // B-SA-035b
   // owr-s2-2 (prototype rec.js:118 Order facts › Material, leatherWord): each line's leather by name — owr-b-83 (F16, S1): the ONE reader's
   // own name read (pricing/agreed-or-list orderLineLeatherNames, moved there from here); absent: not decided yet. A name, never a price.
@@ -736,6 +782,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         artworkCount: (artwork.get(line.id) ?? []).length,
         // B-SA-035b: the artwork files themselves (the chip opens them in the thread's viewer), and a made-to-measure line's rider.
         artwork: artwork.get(line.id) ?? [],
+        hasMockup: mockups.has(line.id), // owr-s2-f3b: any AVAILABLE artwork of the line or its quote line (office only; never a portal read)
         rider: line.kind === 'MADE_TO_MEASURE' && line.measurementProfileId ? (riders.get(line.measurementProfileId) ?? null) : null,
         material: materials.get(line.id) ?? null, // owr-s2-2: the line's MATERIAL option (its leather); null: not decided yet
       }

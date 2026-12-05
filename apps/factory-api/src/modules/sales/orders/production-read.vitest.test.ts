@@ -9,6 +9,10 @@ import { BLOCKER_KINDS } from '@nexus/factory-domain/production-brand/waiting'
 import { officeBlockersOf, promiseMovesOf } from './production-read'
 import { blockerWordsOf } from './production-read' // walk #3
 import { blockerDueOf, blockerTaskOf, revisionRefusedWords, type AskedFacts } from './production-read' // B-OC-002, B-OC-004
+// owr-s2-f3b: a design or a revised order we asked says the customer-waits read's words (ONE source).
+import { askWaitWordsOf } from './production-read'
+import { CUSTOMER_WAIT_WORDS } from './customer-waits'
+import { APPROVAL_KINDS, KIND_RULES } from '@nexus/factory-domain/approvals-out/kinds'
 import type { Blocker } from '@nexus/factory-domain/production-brand/waiting'
 // B-MS-006: the headline's stage block with a stage set by hand, and the export's words for it.
 import { headlineStageOf, type HeadlineStageRow } from './production-read'
@@ -189,7 +193,8 @@ describe('walk #3: an approval we asked names what it asks (its kind), never onl
   const kinds = new Map([['a-artwork', 'ARTWORK' as const], ['a-sample', 'SAMPLE' as const]])
 
   it('says the kind in the office words, English and Italian', () => {
-    expect(blockerWordsOf(asked('a-artwork'), kinds)).toEqual({ en: "Waiting for the customer's yes: Artwork", it: 'In attesa del sì del cliente: Grafica' })
+    // owr-s2-f3b (pin moved): an ARTWORK ask says the prototype's design words now (the owr-s2-f3b describe below); a sample its kind.
+    expect(blockerWordsOf(asked('a-artwork'), kinds)).toEqual({ en: "The design waits for the customer's approval", it: "La grafica attende l'approvazione del cliente" })
     expect(blockerWordsOf(asked('a-sample'), kinds)).toEqual({ en: "Waiting for the customer's yes: Sample", it: 'In attesa del sì del cliente: Campione' })
   })
 
@@ -200,10 +205,53 @@ describe('walk #3: an approval we asked names what it asks (its kind), never onl
   })
 
   it('never the question (free text, shown only with the approvals right): the words are the kind\'s name alone', () => {
-    const words = blockerWordsOf(asked('a-artwork'), kinds)
-    expect(words.en.split(': ')).toEqual(["Waiting for the customer's yes", 'Artwork'])
+    const words = blockerWordsOf(asked('a-sample'), kinds) // owr-s2-f3b (pin moved): a kind still named by its kind's name
+    expect(words.en.split(': ')).toEqual(["Waiting for the customer's yes", 'Sample'])
   })
 })
+
+// ── owr-s2-f3b (finish plan-S2-f3 rows 9, 10; prototype rec.js:509-510): a design or a revised order we asked says the prototype's words ──
+describe('owr-s2-f3b: a design (ARTWORK, PROOF) or a revised order we asked says the prototype\'s words — ONE source with the customer-waits read', () => {
+  const asked = (id: string): Blocker => ({ kind: 'APPROVAL', since: null, ref: { type: 'ApprovalRequest', id } })
+  const kinds = new Map([['a-artwork', 'ARTWORK' as const], ['a-proof', 'PROOF' as const], ['a-revised', 'REVISED_ORDER' as const], ['a-colour', 'COLOUR' as const]])
+
+  it('ARTWORK and PROOF: "The design waits for the customer\'s approval" (it: "grafica", the office\'s word)', () => {
+    const design = { en: "The design waits for the customer's approval", it: "La grafica attende l'approvazione del cliente" }
+    expect(blockerWordsOf(asked('a-artwork'), kinds)).toEqual(design)
+    expect(blockerWordsOf(asked('a-proof'), kinds)).toEqual(design)
+    expect(askWaitWordsOf('ARTWORK')).toEqual(design)
+    expect(askWaitWordsOf('PROOF')).toEqual(design)
+  })
+
+  it('REVISED_ORDER: "The changed order waits for the customer to accept it"', () => {
+    const accept = { en: 'The changed order waits for the customer to accept it', it: "L'ordine modificato attende l'accettazione del cliente" }
+    expect(blockerWordsOf(asked('a-revised'), kinds)).toEqual(accept)
+    expect(askWaitWordsOf('REVISED_ORDER')).toEqual(accept)
+  })
+
+  it('ONE source: the very words of the customer-waits read (DESIGN, ACCEPT), never a second copy', () => {
+    expect(askWaitWordsOf('ARTWORK')).toBe(CUSTOMER_WAIT_WORDS.DESIGN)
+    expect(askWaitWordsOf('PROOF')).toBe(CUSTOMER_WAIT_WORDS.DESIGN)
+    expect(askWaitWordsOf('REVISED_ORDER')).toBe(CUSTOMER_WAIT_WORDS.ACCEPT)
+    // The office's Italian word for the design is "grafica" (the lead's word); never the portal's "disegno".
+    expect(CUSTOMER_WAIT_WORDS.DESIGN.it).toContain('grafica')
+    expect(CUSTOMER_WAIT_WORDS.DESIGN.it).not.toContain('disegno')
+  })
+
+  it('every other kind keeps walk #3\'s "Waiting for the customer\'s yes: {kind}"; the shape of the words stays { en, it }', () => {
+    expect(blockerWordsOf(asked('a-colour'), kinds)).toEqual({ en: `${BLOCKER_WORDS.APPROVAL.en}: ${KIND_RULES.COLOUR.name.en}`, it: `${BLOCKER_WORDS.APPROVAL.it}: ${KIND_RULES.COLOUR.name.it}` })
+    for (const kind of APPROVAL_KINDS) {
+      const own = askWaitWordsOf(kind)
+      if (kind === 'ARTWORK' || kind === 'PROOF' || kind === 'REVISED_ORDER') expect(own, kind).not.toBeNull()
+      else expect(own, kind).toBeNull()
+    }
+    // An open counter-offer (named by its request, not an ApprovalRequest) and a kind not read: the plain words, as before.
+    expect(blockerWordsOf({ kind: 'APPROVAL', ref: { type: 'OrderChangeRequest', id: 'a-artwork' } }, kinds)).toEqual(BLOCKER_WORDS.APPROVAL)
+    expect(blockerWordsOf(asked('a-unknown'), kinds)).toEqual(BLOCKER_WORDS.APPROVAL)
+    expect(Object.keys(blockerWordsOf(asked('a-artwork'), kinds)).sort()).toEqual(['en', 'it'])
+  })
+})
+// ── end owr-s2-f3b ──
 
 // ── B-MS-006 ──
 describe('B-MS-006: the headline reads the stage set by hand (who and the note behind the notes gate) and the row’s version', () => {
@@ -470,8 +518,9 @@ describe('B-OC-002 / B-OC-004: a refused revision by its number; when an approva
   ])
   const asked: Pick<AskedFacts, 'approvalDue' | 'tasks'> = { approvalDue: new Map<string, Date>([['a-revised', at], ['r-counter', new Date('2026-11-25T10:00:00.000Z')]]), tasks }
 
-  it('a revised order asked of the customer names its kind; a revision it said no to names its number (EN + IT), never an amount', () => {
-    expect(blockerWordsOf({ kind: 'APPROVAL', ref: { type: 'ApprovalRequest', id: 'a-revised' } }, kinds)).toEqual({ en: "Waiting for the customer's yes: Revised order", it: 'In attesa del sì del cliente: Ordine modificato' })
+  it('a revised order asked of the customer says it waits for the customer to accept it; a revision it said no to names its number (EN + IT), never an amount', () => {
+    // owr-s2-f3b (pin moved): the prototype's row 10 words (customer-waits ACCEPT), no longer "…: Revised order".
+    expect(blockerWordsOf({ kind: 'APPROVAL', ref: { type: 'ApprovalRequest', id: 'a-revised' } }, kinds)).toEqual({ en: 'The changed order waits for the customer to accept it', it: "L'ordine modificato attende l'accettazione del cliente" })
     const refused = { kind: 'REVISION_REFUSED' as const, ref: { type: 'SalesOrderAmendment', id: 'am-2' } }
     expect(blockerWordsOf(refused, kinds, new Map([['am-2', 2]]))).toEqual(revisionRefusedWords(2))
     expect(revisionRefusedWords(2)).toEqual({ en: 'The customer said no to revision 2 · decide: restore or change again', it: 'Il cliente ha detto no alla revisione 2 · decidi: ripristina o cambia di nuovo' })

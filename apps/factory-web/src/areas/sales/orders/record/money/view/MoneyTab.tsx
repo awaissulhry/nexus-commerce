@@ -9,7 +9,7 @@ import { MoneyMore } from './MoneyMore' // owr-s2-37a step 4: the tab's ONE More
 import { PaymentsSection } from './PaymentsSection'
 import { PriceCheckSection } from './PriceCheckSection' // F-CP-142 → F-OM-301: moved here, in the kit
 import { TotalsSection } from './TotalsSection'
-import { NoticesSection, PaidTooMuch } from './FlowMoney' // owb-of6 step 3: the customer's "I paid" notices, "Paid too much"
+import { PaidTooMuch } from './FlowMoney' // owb-of6 step 3: "Paid too much" (owr-s4-f9: the notices are in Payments)
 import { paidTooMuchOf } from '../../band/model'
 import { TakingOut } from './FlowMoney' // owr-s2-4 step 4 (O15)
 import './money.css'
@@ -24,7 +24,6 @@ import './money.css'
  * once by the page (MoneyDialogs, OrderRecordView).
  */
 export function MoneyTab({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
-  const notices = model.flow?.notices ?? null // owb-of6
   const over = model.can.price ? paidTooMuchOf({ total: order.grossAmount, paid: order.money?.paid }) : null // owb-of6
   return (
     <div className="fw-pt fw-om">
@@ -36,8 +35,6 @@ export function MoneyTab({ order, model, actions }: { order: Order; model: Order
       {/* owb-of6 step 3 (design § 5m): the total went below what is paid — the price grain only. */}
       {over !== null ? <PaidTooMuch over={over} currency={order.currency} /> : null}
       <PaymentsSection order={order} model={model} actions={actions} />
-      {/* owb-of6 step 3 (R37): the customer's "I paid" notices (of1) — a notice, never a payment; sales reads them in words. */}
-      {notices && notices.rows && notices.rows.length > 0 ? <NoticesSection notices={notices.rows} may={notices.may} price={model.can.price} busy={notices.busy} problem={notices.problem} onAnswer={actions?.flow?.onNotice} /> : null}
       {/* owr-s2-16 (look round 2 S2-15; prototype rec.js moneyTab secGrid): on the real page Invoices & credit notes | Price check side by
           side (a pair of the kit, one under the other in a narrow tab); a design case keeps them stacked. */}
       {model.flow && model.can.price ? (

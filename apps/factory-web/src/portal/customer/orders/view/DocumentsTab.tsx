@@ -91,7 +91,7 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
           {sentence}
         </AnswerLine>
       ) : null}
-      <Waiting asks={asks} lines={waitingLines.map((line) => ({ line, noMockup: true, sizesLater: false }))} acts={acts} actions={actions} />
+      <Waiting asks={asks} lines={waitingLines /* owr-s1-ordwait: each with what it waits for (a mockup and / or its sizes) */} acts={acts} actions={actions} />
       <Section id="files" title={page('filesTab.files.title')} icon={<FileText aria-hidden />} tone="blue" count={total || null} answer={read && total === 0 ? page('filesTab.files.empty') : undefined} buttons={doors} info={page('filesTab.files.info')}>
         {total > 0 || files.problem ? (
           <OrderFilesBody

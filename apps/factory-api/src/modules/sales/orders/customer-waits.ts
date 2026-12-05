@@ -53,9 +53,13 @@ const ENDED_STATUSES = ['CLOSED', 'CANCELLED', 'DELIVERED'] as const
 
 type Words = { readonly en: string; readonly it: string }
 
-/** Each thing's office words (en + it); the web may word the kind itself. */
+/**
+ * Each thing's office words (en + it); the web may word the kind itself.
+ * owr-s2-f3b: DESIGN and ACCEPT are also the order page's words for the same asks (production-read.ts askWaitWordsOf: ONE source), and
+ * the office's Italian word for the design is "grafica" (the lead's word 2026-12-04 Q4; the portal's own "disegno" words are lane S1's).
+ */
 export const CUSTOMER_WAIT_WORDS: Readonly<Record<Exclude<CustomerWaitKind, 'FILE_CHECK'>, Words>> = Object.freeze({
-  DESIGN: { en: "The design waits for the customer's approval", it: "Il disegno attende l'approvazione del cliente" },
+  DESIGN: { en: "The design waits for the customer's approval", it: "La grafica attende l'approvazione del cliente" }, // owr-s2-f3b: "grafica"
   ACCEPT: { en: 'The changed order waits for the customer to accept it', it: "L'ordine modificato attende l'accettazione del cliente" },
   LABEL: { en: 'The shipping label is not sent yet', it: "L'etichetta di spedizione non è ancora arrivata" },
   FILE: { en: 'The customer sends a file', it: 'Il cliente invia un file' },
