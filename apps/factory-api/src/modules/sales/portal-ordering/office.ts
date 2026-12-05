@@ -659,9 +659,15 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
   const shipTo = current.shipToAddressId ? await db.partyAddress.findFirst({ where: { id: current.shipToAddressId, partyId: current.partyId }, select: { status: true } }) : null
   // owr-b-78 (the lead's B, 12-05): a line written before owr-b-78 keeps its leather only in its material choice — resolved here with the
   // office's own reader, for that line's ONE style (the order's own checks follow in planManualOrder); a written leather always wins.
+  // owr-s1-f4s (F4): a DESCRIBED line the office gave its product carries its leather too — when it is made with that same style (taken
+  // as it is, or mapped into it); a line mapped into another style takes none of it (its leather is of its own style).
+  const ownLeatherOf = (line: (typeof plan.lines)[number]) => {
+    const own = byId.get(line.requestLineId)
+    return own && (line.kind === 'CATALOGUE' || (line.kind === 'DESCRIBED' && own.styleId === line.styleId)) ? own : undefined
+  }
   const choiceLeathers = new Map<string, string>()
   for (const line of plan.lines) {
-    const own = line.kind === 'CATALOGUE' ? byId.get(line.requestLineId) : undefined
+    const own = ownLeatherOf(line)
     if (!own || own.materialValueId !== null) continue
     const leather = await choiceLeatherOf(db, { styleId: line.styleId, choices: own.choices })
     if (leather) choiceLeathers.set(line.requestLineId, leather)
@@ -679,7 +685,7 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
     // owr-s4-1: a catalogue line's leather goes with it as its option (the order line's leather IS its option row), so the
     // manual order prices it with the one price function (orders/pricing newLineDraft: AGREED, or HAND when the office typed a price).
     lines: plan.lines.map((line) => {
-      const leather = line.kind === 'CATALOGUE' ? (byId.get(line.requestLineId)?.materialValueId ?? choiceLeathers.get(line.requestLineId) ?? null) : null
+      const leather = ownLeatherOf(line) ? (byId.get(line.requestLineId)?.materialValueId ?? choiceLeathers.get(line.requestLineId) ?? null) : null
       return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), unitPrice: line.unitPrice, description: line.description, note: line.note, ...(leather ? { options: [{ valueId: leather }] } : {}) }
     }),
   }
