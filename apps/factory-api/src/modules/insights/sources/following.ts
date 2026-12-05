@@ -9,6 +9,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { NOTIFICATION_COLUMNS, type NotificationRow } from '../../../platform/notifications/store'
 import { officeOf } from '../../../platform/tasks/tasks'
+import { goneGroupIds, notOnGoneGroups } from '../../../platform/threads/chat/gone-groups' // owr-s1-l48b
 
 /**
  * GET /home/following (B-W2b-388; COL-035; design home.today `following` "Changed since you looked — records I follow that
@@ -56,9 +57,10 @@ export const FOLLOWING_LIMITS = Object.freeze({ records: 50, rows: 500 })
 export async function following(caller: CommandCaller) {
   const context = officeOf(caller)
   const now = serverClock.now()
-  const rows = await caller.withClient((db) =>
+  const rows = await caller.withClient(async (db) =>
     db.notification.findMany({
-      where: { userId: context.actorId, category: 'FOLLOWING', doneAt: null, OR: [{ snoozedAt: null }, { snoozedUntil: { lte: now } }] },
+      // owr-s1-l48b: + never a deleted chat group's news (its door opens nothing; the row stays).
+      where: { userId: context.actorId, category: 'FOLLOWING', doneAt: null, OR: [{ snoozedAt: null }, { snoozedUntil: { lte: now } }], AND: [notOnGoneGroups(await goneGroupIds(db))] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: FOLLOWING_LIMITS.rows + 1,
       select: NOTIFICATION_COLUMNS,
