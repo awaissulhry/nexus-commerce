@@ -118,9 +118,9 @@ describe('the handover window: the note, then its voice', () => {
     const written = await ok('lead', 'POST', '/production/dispatch/handover', { lineId: A.lineL1, topics: ['PROBLEMS', 'MACHINES'], text: 'Made-up: needle 3 is broken.' })
     noteId = written.note.id
     expect(written.note.topics.map((topic: Json) => topic.topic)).toEqual(['PROBLEMS', 'MACHINES'])
-    // owr-s5-25 step 8: the seeds' own note of this line stands AHEAD of today (seed/andon's 17 November, moved on with the seeds'
-    // future); the team read shows the note of a shift that has begun — the one written here — never that one.
-    expect((await admin<{ n: number }>('SELECT count(*)::int AS n FROM "HandoverNote" WHERE "lineId" = $1 AND "shiftDate" > current_date', [A.lineL1]))[0]!.n).toBeGreaterThan(0)
+    // owr-s5-25 step 8: the seeds' own note of this line is of an EARLIER shift (seed/andon's 17 November: it happened, as written,
+    // owr-b-89); the team read shows the newest note of a shift that has begun — the one written here — never that one.
+    expect((await admin<{ n: number }>('SELECT count(*)::int AS n FROM "HandoverNote" WHERE "lineId" = $1 AND "shiftDate" < current_date', [A.lineL1]))[0]!.n).toBeGreaterThan(0)
     const read = await ok('lead', 'GET', '/production/baskets/team')
     expect(read.handover).toMatchObject({ id: noteId, topics: ['PROBLEMS', 'MACHINES'], text: 'Made-up: needle 3 is broken.', voice: null })
     // Walls: no price, no customer name, never who wrote it.

@@ -326,10 +326,13 @@ describe('the preview of the last month', () => {
     const last = (await ok('viewer', 'POST', '/quality/inspection-triggers/preview', draft)).preview
     expect(last).toMatchObject({ event: 'OPERATION_FINISHED', considered: n, fits: n, earlier: n, opened: 0, truncated: false })
     expect(last.words.en).toBe(`This rule would have created 0 inspections in the last month (${last.from} – ${last.to}): ${n} of ${n} operations finished on a bundle fit it; ${n} went to an earlier rule.`)
-    // First: it decides; the 2nd bundle at QC is its one.
+    // First: it decides; the 2nd bundle at QC is its one — and, at another operation, every 2nd seeded bundle of the last 30 days
+    // (owr-b-89: the seeds' scans of 17 Nov happened, as written: while they are in the window, sewing has two bundles).
+    const perOperation = await admin<{ n: number }>(`SELECT count(DISTINCT "bundleId")::int AS n FROM "OperationScan" WHERE "tenantId" = $1 AND kind = 'REPORT' AND "serverTime" >= now() - interval '30 days' AND "serverTime" < now() AND "workOrderOperationId" NOT IN ($2, $3) GROUP BY "workOrderOperationId"`, [A.tenant, A.opQc, A.opPack])
+    const opened = 1 + perOperation.reduce((sum, row) => sum + Math.floor(row.n / 2), 0)
     const firstPlace = (await ok('viewer', 'POST', '/quality/inspection-triggers/preview', { ...draft, position: 1 })).preview
-    expect(firstPlace).toMatchObject({ considered: n, fits: n, earlier: 0, opened: 1 })
-    expect(firstPlace.words.it).toBe(`Questa regola avrebbe creato 1 ispezione nell'ultimo mese (${firstPlace.from} – ${firstPlace.to}): ${n} su ${n} operazioni finite su un pacco le corrispondono.`)
+    expect(firstPlace).toMatchObject({ considered: n, fits: n, earlier: 0, opened })
+    expect(firstPlace.words.it).toBe(`Questa regola avrebbe creato ${opened} ${opened === 1 ? 'ispezione' : 'ispezioni'} nell'ultimo mese (${firstPlace.from} – ${firstPlace.to}): ${n} su ${n} operazioni finite su un pacco le corrispondono.`)
     // A chip that fits nothing; a refusal; a person without the right.
     expect((await ok('viewer', 'POST', '/quality/inspection-triggers/preview', { ...draft, position: 1, appliesTo: [{ kind: 'CATEGORY', value: 'GLOVES' }] })).preview).toMatchObject({ fits: 0, opened: 0 })
     expect(paths(await refused('viewer', 'POST', '/quality/inspection-triggers/preview', { ...draft, event: 'RETURN_RECEIVED' }, 400))).toEqual(['body/event'])
