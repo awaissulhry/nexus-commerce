@@ -505,7 +505,7 @@ describe('F-CP-156 — Ask the factory designer: the box, the one @ chip, held w
 
 // ---- owr-s1-7 step 7.4 (P1; prototype ui.js:136-150 `pageCount`, `railHTML`): the menu's counts, never the rail's -----------------
 describe('owr-s1-7 — the portal menu counts (P1)', () => {
-  it('Orders: the orders the reader may see; Prices: none until S4 reads it; never 0, nothing read: no count', async () => {
+  it('Orders: the orders the reader may see; Prices: the not-equal count of S4 (owr-s4-f3); never 0, nothing read: no count', async () => {
     const { menuCountOf } = await import('./model')
     expect(menuCountOf({ orders: 4, prices: null }, 'orders')).toBe(4)
     expect(menuCountOf({ orders: 4, prices: null }, 'prices')).toBeUndefined()
@@ -516,6 +516,18 @@ describe('owr-s1-7 — the portal menu counts (P1)', () => {
     expect(menuCountOf({ orders: 4, prices: 2 }, 'returns')).toBeUndefined()
     expect(menuCountOf({ orders: 4, prices: 2 }, 'prices')).toBe(2)
   })
+  // owr-s4-f3 (PRODUCTS row 12; prototype ui.js:145, :161): the Prices row names its count; the shell reads S4's count ONLY for a customer
+  // whose role sees prices (the API refuses anyone else) — without it, or on a failed read: no count at all (never 0). Source pins.
+  it('owr-s4-f3 — Prices: the row names its count; the shell reads the not-equal count only when the role sees prices', () => {
+    const nav = readFileSync(new URL('./nav/portal-nav.ts', import.meta.url), 'utf8')
+    expect(nav).toMatch(/id: 'orders\.prices'[^}]*badge: 'prices'/)
+    const shell = readFileSync(new URL('./PortalShell.tsx', import.meta.url), 'utf8')
+    expect(shell).toContain("const readsPrices = kinds.includes('CUSTOMER') && seesPrices")
+    expect(shell).toContain('fetchPricesNotEqual(api, control.signal).then(setPricesCount, () => setPricesCount(null))')
+    expect(shell).toContain('menuCounts: { orders: orderCount, prices: pricesCount }')
+    const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
+    expect(api).toContain("api.get('/portal/pricing/prices/not-equal'")
+  })
   // owr-s1-17 (look cv-P1; prototype ui.js:172 `bottomBar`: no count): moved — the bottom bar draws no task count any more either.
   it('the rail draws no count, the menu reads the menu counts, the bottom bar draws none; the shell reads the Orders count (source pins)', async () => {
     const { readFileSync } = await import('node:fs')
@@ -525,7 +537,7 @@ describe('owr-s1-7 — the portal menu counts (P1)', () => {
     expect(view).not.toMatch(/<BottomBar[\s\S]{0,600}count=\{/)
     const shell = readFileSync(new URL('./PortalShell.tsx', import.meta.url), 'utf8')
     expect(shell).toContain("const readsOrders = kinds.includes('CUSTOMER') && can.has('portal.salesOrders.view')")
-    expect(shell).toContain('menuCounts: { orders: orderCount, prices: null }')
+    expect(shell).toContain('menuCounts: { orders: orderCount, prices: pricesCount }') // owr-s4-f3 (pin moved): + Prices' red count
     const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
     // owr-s2-fl3 (moved; prototype ui.js:137 counts drafts): + drafts=true — a draft keeper's Draft orders count (the API's rule).
     expect(api).toContain("api.get('/portal/sales-orders', { query: { chip: 'ALL', limit: 1, drafts: 'true' }, schema: orderCountSchema, signal })")

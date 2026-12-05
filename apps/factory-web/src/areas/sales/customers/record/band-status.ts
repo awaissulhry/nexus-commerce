@@ -40,10 +40,11 @@ export function bandHoldMoved(change: { readonly type: string; readonly fields: 
  * customer's sent orders we have not confirmed — the page's ONE count read, its portal orders To answer), "1 ask" (yellow: the
  * customer's requests waiting on us — the Work band's "Requests to answer", the same read), "1 late" (red: its late orders — the Work
  * band's Late, the same board read). null: not read yet, or the reader has no right of it (no chip, never a guess).
- * Not drawn (no read of them on main): the design's "price asked" (the agreed prices' asks: S4's) and "problems" (open basket problems
- * per customer: read per work order only).
+ * owr-s4-f3 (PRODUCTS row 13; design rec.js:171 `ch(n.priceAsks, 'price asked', 'yellow', 'tag')`): + "1 price asked" (yellow: the customer's
+ * open agreed-price asks — the page's ONE count read's `priceAsks`, null for a reader without the price grain: no chip, never 0).
+ * Not drawn (no read of them on main): the design's "problems" (open basket problems per customer: read per work order only).
  */
-export type NeedKind = 'toConfirm' | 'asks' | 'late'
+export type NeedKind = 'toConfirm' | 'asks' | 'priceAsks' | 'late'
 export interface NeedChip {
   readonly kind: NeedKind
   readonly count: number
@@ -51,15 +52,17 @@ export interface NeedChip {
 export interface CustomerNeeds {
   readonly toConfirm: number | null
   readonly asks: number | null
+  /** owr-s4-f3 (row 13): open agreed-price asks — only for a price holder (null: none drawn). Absent: not read here. */
+  readonly priceAsks?: number | null
   readonly late: number | null
 }
-/** The design's order: to confirm · asks · (price asked) · late · (problems). */
-export const NEED_ORDER: readonly NeedKind[] = ['toConfirm', 'asks', 'late']
+/** The design's order: to confirm · asks · price asked · late · (problems). */
+export const NEED_ORDER: readonly NeedKind[] = ['toConfirm', 'asks', 'priceAsks', 'late']
 
 export function needChipsOf(needs: CustomerNeeds | null | undefined): readonly NeedChip[] {
   if (!needs) return []
   return NEED_ORDER.flatMap((kind) => {
-    const count = needs[kind]
+    const count = needs[kind] ?? null
     return count !== null && count > 0 ? [{ kind, count }] : []
   })
 }
