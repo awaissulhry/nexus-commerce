@@ -35,10 +35,11 @@ describe('the office Sent row: an active "+" that leads to its Lines tab', () =>
   })
 
   // owr-s2-27b (words moved): a Sent order's Lines tab is the order page's face now (SentLines), a draft's the draft form — both write lines.
+  // owr-s2-addline (pin moved, the lead's Q2; P sheet.js:127 → core.js:705): `&add=1` — the page opens its "Add a line" window once.
   it('a Sent order’s and a draft’s "+" open their Lines tab (where its lines are written, not the Overview that reads); a confirmed order its Lines tab', () => {
-    expect(addLinePageOf(PREFIX, SENT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-sent&tab=lines')
-    expect(addLinePageOf(PREFIX, DRAFT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-draft&tab=lines')
-    expect(addLinePageOf(PREFIX, CONFIRMED_ROW)).toBe('/w/demo/sales/orders/order-1?tab=lines')
+    expect(addLinePageOf(PREFIX, SENT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-sent&tab=lines&add=1')
+    expect(addLinePageOf(PREFIX, DRAFT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-draft&tab=lines&add=1')
+    expect(addLinePageOf(PREFIX, CONFIRMED_ROW)).toBe('/w/demo/sales/orders/order-1?tab=lines&add=1')
   })
 
   it('the held "+" and its words are gone (en + it); the part draws no held "+" any more', () => {
@@ -101,7 +102,8 @@ describe('the Sent order’s Lines tab: "Add a line" for the office (the ONE lin
     expect(draftPage).not.toContain('sentAdds')
     const sentLines = read('../../draft/view/SentLines.tsx')
     expect(sentLines).toContain('sentAdds: model.sentAdds, // owb-of-wf3 / wf5: Add a line, the cells, take-out (never the last line)')
-    expect(sentLines).toContain("heldReason={model.writeHeld ?? (model.pending ? f('owr.sentLines.pending') : null)} onClick={() => actions?.onAdd?.()}")
+    // owr-s2-addline (pin moved): no empty row any more — Add a line opens the page's window, held only for a reader.
+    expect(sentLines).toContain('heldReason={model.writeHeld} onClick={() => actions?.onAdd?.()')
     const officePage = read('../../draft/OfficeDraftPage.tsx')
     expect(officePage).toContain("sentAdds: record?.request.status === 'SENT' && (office?.may.confirm ?? manages)")
     const officeView = read('../../draft/view/OfficeDraftView.tsx')
