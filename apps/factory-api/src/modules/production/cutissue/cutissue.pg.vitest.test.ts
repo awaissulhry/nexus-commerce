@@ -559,3 +559,33 @@ describe('owr-ov-c6 (C56): a recut cut from another shade lot, passed with a rea
   })
 })
 // ── end owr-ov-c6 ──
+
+// ── owr-s5-ns-recut-s (no-stops S1; BLOCKS C56): the office names another lot from the recut options ──
+describe('owr-s5-ns-recut-s (C56): the recut options list the other lots of the material', () => {
+  it('lists the other released lots at the site (each saying if it is of the bundle\'s shade), never the bundle\'s own, another customer\'s or another site\'s', async () => {
+    const twin = await addLot('TWIN', '7731', 1) // the bundle's dye batch: no reason asked
+    const [other] = await admin<{ id: string }>(`SELECT id FROM "Party" WHERE "tenantId" = $1 AND id <> $2 ORDER BY id LIMIT 1`, [A.tenant, A.brand])
+    const owned = newId()
+    const away = newId()
+    await admin(
+      `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "ownerPartyId", "qualityStatus", "qualityDecidedAt", "requiresCrViTest", "crViLimitMgKg", "crViStatus", "crViMgKg", "crViEvidence", "crViTestedAt", "receivedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'RELEASED', now(), true, '3.000', 'PASS', '1.100', 'LOT_REPORT', '2026-10-01', '2026-10-05T08:00:00Z')`,
+      [owned, A.tenant, A.companyA, A.siteA1, A.leather, A.leatherBLK, `T-${run}-OWNED`, other!.id],
+    )
+    await admin(
+      `INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "qualityStatus", "qualityDecidedAt", "requiresCrViTest", "crViLimitMgKg", "crViStatus", "crViMgKg", "crViEvidence", "crViTestedAt", "receivedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, 'RELEASED', now(), true, '3.000', 'PASS', '1.100', 'LOT_REPORT', '2026-10-01', '2026-10-05T08:00:00Z')`,
+      [away, A.tenant, A.companyB, idOf(ns.a, 'site:B1'), A.leather, A.leatherBLK, `T-${run}-AWAY`],
+    )
+    const options = await ok('manager', 'GET', `/production/recut-tickets/options?code=${BN[0]!.code}`)
+    const listed = new Map((options.otherLots as Json[]).map((lot) => [lot.id, lot]))
+    expect(listed.get(twin)).toMatchObject({ dyeBatch: '7731', sameShade: true })
+    expect(listed.get(otherBatchLot)).toMatchObject({ dyeBatch: '9100', sameShade: false })
+    expect(listed.has(shadeLot)).toBe(false) // the bundle's own lot is in shadeLots
+    expect(listed.has(owned)).toBe(false) // another customer's leather is never used for this order
+    expect(listed.has(away)).toBe(false) // another company's site
+    expect(keysOf(options.otherLots).filter((key) => MONEY.test(key))).toEqual([])
+    // The tablet reads the same list (production.recuts); without the right nothing.
+    expect((await ok('sew1', 'GET', `/production/recut-tickets/options?code=${BN[0]!.code}`)).otherLots.map((lot: Json) => lot.id)).toEqual([...listed.keys()])
+    await refused('noRecut', 'GET', `/production/recut-tickets/options?code=${BN[0]!.code}`, undefined, 403)
+  })
+})
+// ── end owr-s5-ns-recut-s ──

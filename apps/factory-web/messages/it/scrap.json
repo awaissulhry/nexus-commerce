@@ -238,6 +238,33 @@
       "quantity": "Tra 1 e {max} capi."
     }
   },
+  "recut": {
+    "open": "Crea il buono di ritaglio",
+    "from": "Da",
+    "own": "Il lotto del fascio",
+    "same": "Stessa tonalità",
+    "other": "Altra tonalità",
+    "endBits": "Ritagli",
+    "go": "Crea il buono",
+    "made": "Buono di ritaglio {number} creato: è nell’elenco del tavolo di taglio.",
+    "madeCheck": "Buono di ritaglio {number} creato: è nell’elenco del tavolo di taglio. {words}",
+    "cell": "Colore e taglia",
+    "part": "Parte",
+    "whole": "capi interi",
+    "sets": "Serie",
+    "dyeBatch": "bagno di tintura {batch}",
+    "shade": "tonalità {shade}",
+    "readFailed": "Non è stato possibile leggere i lotti del fascio.",
+    "held": {
+      "noBundle": "Questa riga non indica un fascio: un buono di ritaglio ha bisogno del fascio in cui vanno i pezzi nuovi.",
+      "hasTicket": "Questa richiesta ha già il suo buono di ritaglio.",
+      "refused": "Ora un ritaglio di questo fascio è rifiutato: il motivo è sopra.",
+      "from": "Scegli da dove si tagliano i pezzi."
+    },
+    "anyway": {
+      "LOT_NOT_SAME_SHADE": "Il lotto {lot} è di un’altra tonalità rispetto al lotto del fascio: i pezzi nuovi potrebbero non combaciare."
+    }
+  },
   "notice": {
     "approved_one": "{count} riduzione approvata.",
     "approved_other": "{count} riduzioni approvate.",

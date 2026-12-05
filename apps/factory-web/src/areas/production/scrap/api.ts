@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { WORK_ORDER_STATUSES } from '../_shared/api'
@@ -195,4 +196,56 @@ export type Repair = z.infer<typeof repairSchema>
 /** production.scrap.view: a rework's repair at the repair station (who scanned only behind the PERFORMANCE gate). */
 export async function getRepair(api: ApiClient, reworkId: string, signal?: AbortSignal): Promise<Repair> {
   return (await api.get(`/production/repair/${encodeURIComponent(reworkId)}`, { schema: z.object({ repair: repairSchema }), signal })).repair
+}
+
+// ---- owr-s5-ns-recut-w (no-stops S1b; C56): the recut ticket of an open recut request -----------------------------------------
+
+const recutLotSchema = z.object({ id: z.string(), code: z.string(), dyeBatch: z.string().nullable(), shade: z.string().nullable() })
+
+/** GET /production/recut-tickets/options (production.recuts): the bundle, its cell, its own lots, the material's other lots, the open recut requests. */
+export const recutOptionsSchema = z.object({
+  bundle: z.object({ id: z.string(), code: z.string(), part: z.string().nullable(), status: z.enum(['ACTIVE', 'VOID']), live: z.number() }),
+  workOrder: z.object({ id: z.string(), number: z.string(), status: z.enum(WORK_ORDER_STATUSES) }),
+  cell: z.object({ id: z.string(), colourwayCode: z.string(), size: z.string() }),
+  parts: z.array(z.string()),
+  /** The bundle's own lots (its genealogy). */
+  shadeLots: z.array(recutLotSchema),
+  /** The other lots of its materials at its site; `sameShade` false: another shade, passed only with a reason (inventory.shade.override). */
+  otherLots: z.array(recutLotSchema.extend({ sameShade: z.boolean() })),
+  /** The cell's open recut requests without a ticket. */
+  replacements: z.array(z.object({ id: z.string(), quantity: z.number(), part: z.string().nullable(), reason: z.string(), createdAt: z.string() })),
+  /** Why this bundle takes no recut now (null: it may). */
+  refusal: z.object({ code: z.string(), message: z.string() }).nullable(),
+})
+export type RecutOptions = z.infer<typeof recutOptionsSchema>
+export type RecutLot = RecutOptions['shadeLots'][number]
+
+/** What a recut of this bundle can be (read when Make the recut ticket opens). */
+export function getRecutOptions(api: ApiClient, bundleId: string, signal?: AbortSignal): Promise<RecutOptions> {
+  return api.get('/production/recut-tickets/options', { query: { bundleId }, schema: recutOptionsSchema, signal })
+}
+
+export interface RecutAsk {
+  readonly replacementId: string
+  readonly bundleId: string
+  readonly part: string | null
+  readonly quantity: number
+  /** The request's own reason (the window asks none). */
+  readonly reason: string
+  readonly lotId?: string
+  readonly endBits?: true
+  /** A lot of another shade, passed with the reason of "Do it anyway…" (the server decides who may). */
+  readonly override?: OverrideInput
+}
+
+const recutMadeSchema = z.object({
+  ticket: z.object({ id: z.string(), number: z.string() }),
+  warnings: z.array(z.object({ code: z.string(), message: z.string() })),
+  replayed: z.boolean(),
+})
+export type RecutMade = z.infer<typeof recutMadeSchema>
+
+/** production.recuts: the recut ticket of an open recut request (POST /production/recut-tickets); the cutting table lists it. */
+export function makeRecutTicket(api: ApiClient, body: RecutAsk, idempotencyKey = newIdempotencyKey()): Promise<RecutMade> {
+  return api.post('/production/recut-tickets', { body, schema: recutMadeSchema, idempotencyKey })
 }
