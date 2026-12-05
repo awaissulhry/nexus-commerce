@@ -23,7 +23,7 @@ import type { OfficeDraftModel } from './view/OfficeDraftView'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const sent = (seesPrices = true) => kindsRecord({ seesPrices, request: { status: 'SENT', number: 'SEED-RQ-0001', subject: 'Made-up race kit 2027', note: 'Made-up: two more for the mechanics' } })
-const model = (over: Partial<SentLinesModel> = {}): SentLinesModel => ({ record: sent(), styles: [], writeHeld: null, sentAdds: true, pending: false, saving: [], sheetHref: '/w/SCA/sales/orders?q=SEED-RQ-0001', problem: null, stale: false, ...over })
+const model = (over: Partial<SentLinesModel> = {}): SentLinesModel => ({ record: sent(), styles: [], writeHeld: null, sentAdds: true, saving: [], sheetHref: '/w/SCA/sales/orders?q=SEED-RQ-0001', problem: null, stale: false, ...over })
 const html = (over: Partial<SentLinesModel> = {}, locale: 'en' | 'it' = 'en') => render(createElement(SentLines, { model: model(over), table: { onAdd: () => undefined, onRemove: () => undefined } }), locale)
 
 describe('the cards: ONE per kind + material, in the order of their first line (pure)', () => {
@@ -137,11 +137,13 @@ describe('the Lines tab of a SENT order (the order page’s face)', () => {
     expect(text).toContain('Sent by the customer: it reads until you confirm it or the customer takes it back.')
     expect(text).toContain('You read the lines. Prices are not part of your access.')
   })
-  it('the new line waits in the last card; Add a line is held while it waits (its words), and for a writer held', () => {
-    const out = html({ pending: true })
-    expect(out.slice(out.indexOf('id="line-group-3"'))).toContain('id="line-new"')
-    expect(out.slice(0, out.indexOf('id="line-group-3"'))).not.toContain('id="line-new"')
-    expect(out).toContain('Choose the model of the new line first.')
+  // owr-s2-addline (pin moved, was "the new line waits in the last card; Add a line is held while it waits"): Add a line opens the page's
+  // window (P core.js:705) — no empty row in any card, the button held only for a reader.
+  it('Add a line draws no empty row; the button is held only for a reader', () => {
+    const out = html()
+    expect(out).not.toContain('id="line-new"')
+    expect(out).not.toContain('Choose the model of the new line first.')
+    expect(html({ writeHeld: 'You read orders only.' })).toContain('aria-description="You read orders only."')
   })
   it('a refused write (a cell, a take-out) is said in ONE banner on top; a change made elsewhere says "Read it again" first', () => {
     const refused = html({ problem: 'Made-up: the factory refused this change.' })
@@ -162,7 +164,7 @@ describe('the Lines tab of a SENT order (the order page’s face)', () => {
     for (const words of ['Come nel messaggio', 'Scegli il prodotto nel foglio', 'Apri il foglio', 'Prezzo unitario', 'Nessun costo extra.']) expect(text, words).toContain(words)
   })
   it('every new word in English and Italian, no "⋯"', () => {
-    const keys = ['asWritten', 'noModel', 'pending', 'pickInSheet', 'openSheet', 'totalsInfo'].map((key) => `owr.sentLines.${key}`)
+    const keys = ['asWritten', 'noModel', 'pickInSheet', 'openSheet', 'totalsInfo'].map((key) => `owr.sentLines.${key}`) // owr-s2-addline: `pending` went with the empty row
     for (const locale of LOCALES)
       for (const key of keys) {
         const words = CATALOGUE[locale][ORDER_FLOW_NS]?.[key]

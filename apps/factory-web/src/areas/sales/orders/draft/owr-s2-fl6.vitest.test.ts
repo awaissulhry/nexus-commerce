@@ -28,7 +28,6 @@ function officeDraft(over: Partial<DraftPageModel> = {}): string {
     stale: false,
     notice: null,
     offlineSince: null,
-    pending: false,
     styles: [],
     saving: [],
     uploads: [],

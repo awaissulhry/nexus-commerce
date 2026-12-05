@@ -5,80 +5,90 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../../lib/i18n/provider'
-import { useLinesWords } from '../../../../../../lib/order-lines'
-import { customerNameOf } from '../../../../../../lib/order-cells/customer-name'
-import type { Order } from '../../../api'
-import { activeColourwaysOf, addLineHeldOf, colourwayOf, type AddLineState } from '../../add-line'
-import { haveLinesOf, type LinesDraft } from '../../lines-draft'
-import type { LinesTabActions } from '../../lines-tab-model'
+import { modelChoiceOf, modelValueOf, useLinesWords } from '../../../../../../lib/order-lines'
+import { activeColourwaysOf, colourwayOf, materialsOf, type AddLineRequest, type AddLineState } from '../../add-line'
 import { useFlowWords } from '../../flow-words'
+
+/** owr-s2-addline: the window's acts, door-neutral (the confirmed order's LinesTab maps F2b's onto them; the Draft / Sent page its own). */
+export interface AddLineDialogActions {
+  readonly onClose?: () => void
+  /** The Model select's value (lib/order-lines `modelValueOf`; '' = not chosen). */
+  readonly onPick?: (model: string) => void
+  readonly onField?: (field: 'leatherId' | 'colourwayId' | 'pieces' | 'sizes', value: string) => void
+  readonly onAdd?: () => void
+}
 
 /**
  * owr-s2-f2b (finish audit OFFICE-ORDERS row 6; prototype oplus.js:112-118 `laddModal`) — "Add a line": The model (Your designs · The
  * factory's range), Material ("Not decided yet" + the model's leathers; "—" when it has none) | Pieces, "Sizes — they can come later";
- * the app's one extra: Colour, only when the model has several. "Add the line" lands ONE new row in the table (Review and save writes
- * it). Left out, named: "A new design: New: <kind>", "As in my message" and "made to measure" (no app write makes such a confirmed
- * line). Draws its props; fetches nothing (the container reads: use-lines-draft.ts).
+ * the app's one extra: Colour, only when the model has several. On a confirmed order "Add the line" lands ONE new row in the table
+ * (Review and save writes it). Draws its props; fetches nothing (the containers read: use-lines-draft.ts, draft/use-request-add-line.ts).
+ *
+ * owr-s2-addline (plan-S2-addline; P core.js:705 `sheetAddLine`): ONE window for both hosts, its props neutral — `subtitle` (P's
+ * "number · subject"), `held` and `refused` in words, `request` (null: the confirmed order, as before). A Draft / Sent order (`request`)
+ * adds P's "A new design" ("New: <kind>") and "As in my message"; Material for a new design is the request's materials, "—" as in the
+ * message; Colour is optional there (the Confirm window asks it). Left out, named: P's 72 px picture, its preset model and "— or: made to
+ * measure".
  */
-export function AddLineDialog({ order, draft, state, seesPrices, actions }: { order: Order; draft: LinesDraft; state: AddLineState; seesPrices: boolean; actions?: LinesTabActions }) {
+export function AddLineDialog({ subtitle, state, held, refused, request = null, actions }: { subtitle: string; state: AddLineState; held: string | null; refused: string | null; request?: AddLineRequest | null; actions?: AddLineDialogActions }) {
   const t = useT('orders')
   const f = useFlowWords()
   const lines = useLinesWords()
-  const customer = order.party ? customerNameOf(order.party) : ''
-  const held = addLineHeldOf(state, { have: haveLinesOf(order, draft), seesPrices, customer })
   const styles = state.styles ?? []
   const own = styles.filter((style) => style.brand != null)
   const range = styles.filter((style) => style.brand == null)
-  const colours = activeColourwaysOf(state.style)
+  const choice = modelChoiceOf(state.model)
+  const colours = choice?.kind === 'STYLE' ? activeColourwaysOf(state.style) : []
+  const leathers = materialsOf(state, request)
   const reading = state.styles === null
-  const field = (name: 'leatherId' | 'colourwayId' | 'pieces' | 'sizes') => (value: string) => actions?.onAddLineField?.(name, value)
+  const field = (name: 'leatherId' | 'colourwayId' | 'pieces' | 'sizes') => (value: string) => actions?.onField?.(name, value)
+  const styleOption = (style: { id: string; code: string; name: string }) => (
+    <option key={style.id} value={modelValueOf({ kind: 'STYLE', styleId: style.id })}>
+      {style.code} · {style.name}
+    </option>
+  )
   return (
     <Modal
       open
-      onClose={() => actions?.onAddLineClose?.()}
+      onClose={() => actions?.onClose?.()}
       icon={Plus}
       tone="orange"
       title={f('lm.lines.add')}
-      subtitle={customer ? `${order.number} · ${customer}` : order.number}
+      subtitle={subtitle}
       size="md"
       footer={
         <>
           <span className="grow" />
-          <Button size="sm" onClick={() => actions?.onAddLineClose?.()}>
+          <Button size="sm" onClick={() => actions?.onClose?.()}>
             {t('common.cancel')}
           </Button>
-          <Button size="sm" variant="primary" heldReason={held ? f(held.key, held.params) : null} onClick={() => actions?.onAddLineAdd?.()}>
+          <Button size="sm" variant="primary" heldReason={held} onClick={() => actions?.onAdd?.()}>
             <Plus size={14} aria-hidden /> {f('lm.addLine.go')}
           </Button>
         </>
       }
     >
       <div className="fw-so-dialog">
-        {state.problem ? <Banner tone="danger" title={t(state.problem.key, state.problem.params)} /> : null}
+        {refused ? <Banner tone="danger" title={refused} /> : null}
         <Field label={f('lm.addLine.model')}>
-          <Select value={state.styleId ?? ''} disabled={reading} autoFocus onChange={(event) => actions?.onAddLinePick?.(event.target.value || null)}>
+          <Select value={state.model} disabled={reading} autoFocus onChange={(event) => actions?.onPick?.(event.target.value)}>
             <option value="">{reading ? f('lm.addLine.reading') : lines.t('model.choose')}</option>
-            {own.length > 0 ? (
-              <optgroup label={lines.t('model.group.own')}>
-                {own.map((style) => (
-                  <option key={style.id} value={style.id}>
-                    {style.code} · {style.name}
+            {own.length > 0 ? <optgroup label={lines.t('model.group.own')}>{own.map(styleOption)}</optgroup> : null}
+            {range.length > 0 ? <optgroup label={lines.t('model.group.range')}>{range.map(styleOption)}</optgroup> : null}
+            {/* owr-s2-addline (P oplus.js:46 modelOptions): "A new design" — "New: <kind>" — then the option "As in my message". */}
+            {request && request.kinds.length > 0 ? (
+              <optgroup label={lines.t('model.group.new')}>
+                {request.kinds.map((kind) => (
+                  <option key={kind.code} value={modelValueOf({ kind: 'NEW', garmentType: kind.code })}>
+                    {lines.t('model.new', { kind: kind.words })}
                   </option>
                 ))}
               </optgroup>
             ) : null}
-            {range.length > 0 ? (
-              <optgroup label={lines.t('model.group.range')}>
-                {range.map((style) => (
-                  <option key={style.id} value={style.id}>
-                    {style.code} · {style.name}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
+            {request ? <option value={modelValueOf({ kind: 'TEXT' })}>{lines.t('model.text')}</option> : null}
           </Select>
         </Field>
-        {state.styleId && (!state.style || state.leathers === null) && !state.problem ? (
+        {choice?.kind === 'STYLE' && (!state.style || state.leathers === null) && !refused ? (
           <p className="fw-so-hint" role="status">
             <Spinner size={12} /> {t('editor.styleReading')}
           </p>
@@ -86,7 +96,8 @@ export function AddLineDialog({ order, draft, state, seesPrices, actions }: { or
         {colours.length > 1 ? (
           <Field label={f('lm.addLine.colour')}>
             <Select value={colourwayOf(state) ?? ''} onChange={(event) => field('colourwayId')(event.target.value)}>
-              <option value="">{f('lm.addLine.colourChoose')}</option>
+              {/* owr-s2-addline: on a request the colour is optional ("Not decided yet": the Confirm window asks it). */}
+              <option value="">{request ? lines.t('material.open') : f('lm.addLine.colourChoose')}</option>
               {colours.map((colourway) => (
                 <option key={colourway.id} value={colourway.id}>
                   {colourway.code} · {colourway.name}
@@ -97,10 +108,10 @@ export function AddLineDialog({ order, draft, state, seesPrices, actions }: { or
         ) : null}
         <div className="fw-so-two">
           <Field label={f('lm.addLine.material')}>
-            {state.leathers && state.leathers.length > 0 ? (
+            {leathers.length > 0 ? (
               <Select value={state.leatherId} onChange={(event) => field('leatherId')(event.target.value)}>
                 <option value="">{lines.t('material.open')}</option>
-                {state.leathers.map((leather) => (
+                {leathers.map((leather) => (
                   <option key={leather.valueId} value={leather.valueId}>
                     {leather.name}
                   </option>
