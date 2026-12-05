@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
-import { BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Paperclip, Plus, Send, Shirt, Trash2, X } from 'lucide-react'
+import { BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Paperclip, Plus, Send, Shirt, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import type { ICellRendererParams } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
@@ -257,6 +257,27 @@ export function WhereChip({ order, department, size }: { order: OrdersSheetOrder
   const dept = now !== null ? department(now) : null
   // owr-s2-26 (look round 3, M-114): the phone card's chip is the design's full chip (`size="md"`: its 13 px mark; the card sizes it)
   return dept ? <DeptChip dept={dept} /> : <StateChip life={order.life} {...(size ? { size } : {})} />
+}
+
+/**
+ * owr-s5-f1011 (plan-S2 F11 row 40; prototype sheet.js:105 `stageChip(st, {short:true})` + `problemFlag(1)`, door `order|<id>|production`):
+ * a piece row's own place — its department's chip (none: "Ready to ship"), the red "Problem" flag, a door to the order's Production
+ * (`production:<orderKey>`; that page keeps its own wall). null: "—".
+ */
+function LinePlaceCell({ place, order, ctx }: { place: NonNullable<OrdersSheetLine['place']> | null; order: OrdersSheetOrder; ctx: SheetContext }) {
+  const { t } = ctx
+  if (!place) return <span className="fw-osh-muted">—</span>
+  const dept = place.departmentNo !== null ? ctx.department(place.departmentNo) : null
+  return (
+    <button type="button" className="fw-osh-door fw-osh-cellrow" onClick={() => ctx.onOpen(targetOf('production', order.key))} aria-label={t('part.openProduction', { number: order.number ?? t('part.noNumber') })}>
+      {dept ? <DeptChip dept={dept} /> : <StateChip life="READY_TO_SHIP" />}
+      {place.problem && (
+        <Pill tone="danger" icon={<TriangleAlert size={11} aria-hidden />}>
+          {t('part.problem')}
+        </Pill>
+      )}
+    </button>
+  )
 }
 
 /** owr-s2-3 (P14; prototype sheet.js `askc`): the asked value beside the official one — "⌛ new value"; its tip says it waits for a yes. */
@@ -520,6 +541,10 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
     case 'details':
       return <DetailChips own={line.own} t={t} />
     case 'where':
+      // owr-s5-f1011 (plan-S2 F11 row 40; prototype sheet.js:105): a line whose door gives its own place says where ITS pieces are — the
+      // department of its basket furthest behind (Ready to ship when none is at one) and a red "Problem" when a basket of it has an open
+      // floor problem (the door sends it only behind the work orders' wall), a door to the order's Production; no basket: "—".
+      if (line.place !== undefined) return <LinePlaceCell place={line.place} order={order} ctx={ctx} />
       // owr-s2-15 (look round 2, S2-4; prototype sheet.js:105): a piece of an order in the work says where it is (the order's chip, a door
       // to the order); before the print and after it left: "—".
       return pieceShowsWhere(order) ? (

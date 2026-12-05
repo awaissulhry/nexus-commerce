@@ -1,5 +1,5 @@
 import type { SheetFilter, SheetRowRead, SheetTiles } from '../../../sales/orders/list/office-sheet/api'
-import { TILES } from '../../../sales/orders/list/office-sheet/map'
+import { TILES, boardHrefOf } from '../../../sales/orders/list/office-sheet/map'
 import { departmentNoOf } from '../../../../lib/orders-sheet/rows'
 import { shortWhenOf, whoViewOf, type LatestChange } from '../../../../lib/change-log/model'
 import { departmentByNo, type Department } from '../../../../lib/department/model'
@@ -18,9 +18,13 @@ export const TODAY_NS = 'today'
 /** The sheet's address with its filter (`/sales/orders?life=…`; All is the sheet itself). */
 export const sheetHrefOf = (prefix: string, filter: SheetFilter): string => `${prefix}/sales/orders${filter === 'all' ? '' : `?life=${filter}`}`
 
-/** The six tiles as Today draws them: the sheet's own tiles and doors (one map, `office-sheet/map.ts` TILES). */
-export function todayTilesOf(tiles: SheetTiles, prefix: string): Array<{ readonly id: keyof SheetTiles; readonly count: number; readonly tone: (typeof TILES)[number]['tone']; readonly href: string; readonly filter: SheetFilter }> {
-  return TILES.map((tile) => ({ id: tile.id, count: tiles[tile.id], tone: tile.tone, filter: tile.filter, href: sheetHrefOf(prefix, tile.filter) }))
+/**
+ * The six tiles as Today draws them: the sheet's own tiles and doors (one map, `office-sheet/map.ts` TILES). owr-s5-f1011 (plan-S2 F11 row
+ * 44; prototype office.js:47 `officeKpis('today')`, the same tiles): `board` — a reader of work orders (workorders.view) — and the
+ * "Problems" tile opens the Baskets board, as on the sheet.
+ */
+export function todayTilesOf(tiles: SheetTiles, prefix: string, board = false): Array<{ readonly id: keyof SheetTiles; readonly count: number; readonly tone: (typeof TILES)[number]['tone']; readonly href: string; readonly filter: SheetFilter }> {
+  return TILES.map((tile) => ({ id: tile.id, count: tiles[tile.id], tone: tile.tone, filter: tile.filter, href: board && tile.board ? boardHrefOf(prefix) : sheetHrefOf(prefix, tile.filter) }))
 }
 
 /** "The factory now": the pieces of the orders in production in each fixed department (by the order's stage); null: none in production. */

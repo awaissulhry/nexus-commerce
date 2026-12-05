@@ -322,7 +322,7 @@ export const NUMBER_COLUMNS: ReadonlySet<SheetColumnId> = new Set<SheetColumnId>
 // ---- doors -------------------------------------------------------------------------------------------------------------------
 
 /** What a row's own buttons ask the door to do. A chip carries its own door (the door's target). */
-export type SheetAct = 'open' | 'confirm' | 'send' | 'withdraw' | 'askCancel' | 'picture' | 'addLine' | 'deleteDraft'
+export type SheetAct = 'open' | 'confirm' | 'send' | 'withdraw' | 'askCancel' | 'picture' | 'addLine' | 'deleteDraft' | 'production' /* owr-s5-f1011 (row 40): the order's Production */
 
 export const targetOf = (act: SheetAct, orderKey: string): string => `${act}:${orderKey}`
 
