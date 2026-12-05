@@ -156,7 +156,8 @@ describe('F-OC-104: Still to do', () => {
     expect(readFileSync(new URL('./waiting.ts', import.meta.url), 'utf8')).toContain('decisionSentenceOf(change, lines)')
     expect(view).toContain("<TabLink href={`${tabHref(recordHref, 'production', search)}#dates`}>{t('changesTab.still.newDates')}</TabLink>")
     expect(view).toContain('<a href="#confirmation">{t(\'changesTab.still.seeYes\')}</a>')
-    expect(view).toContain('id="still-to-do" tabIndex={-1}')
+    // owr-s2-waits (pin moved; look L-4): the group keeps #still-to-do on Changes (THE place); Overview's card draws it without the address.
+    expect(view).toContain("id={anchors ? 'still-to-do' : undefined} tabIndex={anchors ? -1 : undefined}")
     const door = readFileSync(new URL('../view/RequestsSection.tsx', import.meta.url), 'utf8')
     // fx6 (walk 4): since, never "told"; on Changes it is the who column's (heldWords={false}).
     expect(door).toContain("t('changesTab.still.waitsPlanner', { when: formatDateTime(row.since, { locale }) })")

@@ -260,14 +260,20 @@ export function pWaitsOf(facts: WaitFacts, may: WaitMay): WaitingRow[] {
  * the customer (13: "The customer sends a file", Open Files) and the payment steps (14: Open Money — Record a payment stays in Money).
  * Every other row stays as it was and is drawn after P's rows of its group (no function lost).
  */
-export function pOfBlocker(row: WaitingRow, may: WaitMay, request: { readonly kind: string } | null): WaitingRow {
+export function pOfBlocker(row: WaitingRow, may: WaitMay, request: { readonly kind: string } | null, asked: string | null = null): WaitingRow {
   // The ask as the page read it says what it asks (its kind, each size old → new: changes/model askWordsOf); not read: the API's words.
   if (row.kind === 'BRAND_REQUEST' && row.sub === 'REQUEST' && row.door.kind === 'answer') return { ...row, p: 1, words: request ? { kind: 'phrase', phrase: { key: request.kind === 'CANCEL' ? 'waits.row.cancel' : 'waits.row.ask' }, requestKind: request.kind } : row.words }
   if (row.kind === 'PARTNER_TASK' && row.task?.kind === 'UPLOAD_DOCUMENT') return { ...row, p: 13, words: words('waits.row.fileSends'), door: go(true, 'files', 'asks') }
   if (row.kind === 'DEPOSIT' || row.kind === 'REST') return { ...row, p: 14, door: go(may.money, 'money', 'payments') }
   // F3b: rows 9 and 10 — the APPROVAL blocker of an ARTWORK / PROOF ask ("The design waits for the customer’s approval") and of the
-  // REVISED_ORDER ask ("The changed order waits for the customer to accept it") keep today's row and the API's words until the server's
-  // production-read says P's words (blockerWordsOf); then they take p 9 / 10 here, with no door (P: none for the office).
+  // REVISED_ORDER ask ("The changed order waits for the customer to accept it"): production-read says P's words (blockerWordsOf, landed);
+  // owr-s2-waits (look L-5): they take P's place here — first of Waiting on {customer} — with the API's words, no door (P: none for the
+  // office). `asked`: the kind of the approval the blocker names (the page's read of what we asked, partners.approvals.view); not read:
+  // the row stays where it was (after P's rows), with the API's words.
+  if (row.kind === 'APPROVAL' && row.ref?.type === 'ApprovalRequest' && asked !== null) {
+    if (asked === 'ARTWORK' || asked === 'PROOF') return { ...row, p: 9 }
+    if (asked === 'REVISED_ORDER') return { ...row, p: 10 }
+  }
   return row
 }
 

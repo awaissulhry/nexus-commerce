@@ -1032,7 +1032,9 @@ describe('F-OO-204: request rows — the age, the words of §5.2, Open… on our
     const { record } = requestsWorld('sales', 'overview')
     const state = stateOf(record)
     expect(state.card.onUs.map((row) => [row.kind, row.sub])).toEqual([['BRAND_REQUEST', 'REQUEST'], ['BRAND_REQUEST', 'COUNTER'], ['BRAND_REQUEST', 'PROBLEM']])
-    expect(state.card.onCustomer.map((row) => [row.kind, row.door.kind])).toEqual([['APPROVAL', 'their'], ['APPROVAL', 'their'], ['APPROVAL', 'open'], ['PARTNER_TASK', 'their'], ['APPROVAL', 'their']])
+    // owr-s2-waits (pin moved; look L-5, P rec.js:508 row 9): the Artwork we asked takes P's place, first of Waiting on the customer.
+    expect(state.card.onCustomer.map((row) => [row.kind, row.door.kind])).toEqual([['APPROVAL', 'their'], ['APPROVAL', 'their'], ['APPROVAL', 'their'], ['APPROVAL', 'open'], ['PARTNER_TASK', 'their']])
+    expect(state.card.onCustomer[0]).toMatchObject({ ref: { id: RQ_ASKED[0]!.id }, p: 9 })
     const counter = state.card.onCustomer.find((row) => row.door.kind === 'open')!
     expect(counter.door).toMatchObject({ kind: 'open', requestId: RQ_COUNTERED.id, request: { id: RQ_COUNTERED.id } })
     expect(counter.words).toEqual({ kind: 'phrase', phrase: { key: 'waiting.counterOpen' }, requestKind: 'CHANGE' })
@@ -1046,7 +1048,7 @@ describe('F-OO-204: request rows — the age, the words of §5.2, Open… on our
       const p = createTranslator(locale, messagesFor(locale, ['production']).production!)
       const say = { t, kindWords: (kind: string) => p(`parts.request.kind.${kind}`), locale, customer: 'Moto Demo S.r.l.', askWords: (request: typeof RQ_ASK) => askWordsOf(request, { kind: p(`parts.request.kind.${request.kind}`), say: t, day: String }) }
       const rows = stateOf(record, locale).card
-      expect([rows.onUs[0]!, rows.onUs[1]!, rows.onCustomer[2]!].map((row) => rowWordsOf(row, say)), locale).toEqual(want[locale])
+      expect([rows.onUs[0]!, rows.onUs[1]!, rows.onCustomer.find((row) => row.door.kind === 'open')!].map((row) => rowWordsOf(row, say)), locale).toEqual(want[locale])
       // A priced counter-offer says the same words: the fee is never on the row (the review window shows it to who may see prices).
       const priced = { ...counter, door: { kind: 'open' as const, requestId: RQ_COUNTERED.id, request: { ...RQ_COUNTERED, counter: { ...RQ_COUNTERED.counter!, fee: 12000, priced: true } } } }
       expect(rowWordsOf(priced, say)).toBe(want[locale][2])
