@@ -14,7 +14,7 @@ import { seed as seedFiles } from './files'
 import { seed as seedIntegration } from './integration'
 import { seed as seedSales, type SalesSeed } from './sales'
 import { seed as seedShipping, type ShippingSeed } from './shipping'
-import { seedAt, seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedDay, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; owr-b-89: what happened stays as written
 import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with their bytes
 
 /**
@@ -60,7 +60,7 @@ const T = {
   depositSent: new Date('2026-10-29T16:06:00.000Z'),
   depositDelivered: new Date('2026-10-29T16:40:00.000Z'),
   onAccount: new Date('2026-11-10T09:00:00.000Z'),
-  td24Draft: seedAt('2026-11-25T09:00:00.000Z'),
+  td24Draft: seedHappened('2026-11-25T09:00:00.000Z'),
 } as const
 const DAY = {
   sample: new Date('2026-10-28T00:00:00.000Z'),

@@ -16,7 +16,7 @@ import {
   TransportMode,
   WorkOrderStatus,
 } from '../src/generated/prisma/enums'
-import { seedAt, seedDay } from '../src/seed-calendar'
+import { seedAt, seedDay, seedHappened } from '../src/seed-calendar' // owr-b-89: what happened never lands after the run day
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedMoney } from './money' // B-OP-046 (P16): the INVOICE series past the money seed's numbers
 import { seed as seedShipping } from './shipping'
@@ -66,25 +66,25 @@ import { seed as seedShipping } from './shipping'
  */
 
 const T = {
-  planned: seedAt('2026-11-25T12:00:00.000Z'),
-  released: seedAt('2026-11-25T12:30:00.000Z'),
-  started: seedAt('2026-11-25T13:00:00.000Z'),
-  completed: seedAt('2026-11-25T16:00:00.000Z'),
-  inspected: seedAt('2026-11-25T16:30:00.000Z'),
-  decided: seedAt('2026-11-25T16:45:00.000Z'),
-  qualityReleased: seedAt('2026-11-25T17:00:00.000Z'),
-  shipment: seedAt('2026-11-26T08:00:00.000Z'),
+  planned: seedHappened('2026-11-25T12:00:00.000Z'),
+  released: seedHappened('2026-11-25T12:30:00.000Z'),
+  started: seedHappened('2026-11-25T13:00:00.000Z'),
+  completed: seedHappened('2026-11-25T16:00:00.000Z'),
+  inspected: seedHappened('2026-11-25T16:30:00.000Z'),
+  decided: seedHappened('2026-11-25T16:45:00.000Z'),
+  qualityReleased: seedHappened('2026-11-25T17:00:00.000Z'),
+  shipment: seedHappened('2026-11-26T08:00:00.000Z'),
 } as const
 
 // ── B-OP-046 (P16): the monthly invoice's story ───────────────────────────────────────────────────────────────────────────────
-/** Its orders were typed in the seeds' week (history); their goods left in the story's days to come, as SH-0001's did. */
+/** Its orders were typed in the seeds' week (history); their goods left after it (happened: as written, as SH-0001's did). */
 const MONTHLY_T = {
   ordered: new Date('2026-11-12T09:00:00.000Z'),
-  shipment: seedAt('2026-11-26T09:00:00.000Z'),
-  packed: seedAt('2026-11-26T10:00:00.000Z'),
-  ddt: seedAt('2026-11-26T10:30:00.000Z'),
-  start: seedAt('2026-11-26T11:00:00.000Z'),
-  left: seedAt('2026-11-26T11:05:00.000Z'),
+  shipment: seedHappened('2026-11-26T09:00:00.000Z'),
+  packed: seedHappened('2026-11-26T10:00:00.000Z'),
+  ddt: seedHappened('2026-11-26T10:30:00.000Z'),
+  start: seedHappened('2026-11-26T11:00:00.000Z'),
+  left: seedHappened('2026-11-26T11:05:00.000Z'),
   // The invoice and its payment are history (the INVOICE series and the bank's days only grow older).
   issued: new Date('2026-10-31T10:00:00.000Z'),
   paid: new Date('2026-11-12T09:00:00.000Z'),

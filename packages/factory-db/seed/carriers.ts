@@ -6,7 +6,7 @@ import { seed as seedFiles } from './files'
 import { seed as seedParties } from './parties'
 import { seed as seedPrint } from './print'
 import { seed as seedShipping } from './shipping'
-import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; owr-b-89: what happened stays as written
 import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with their bytes
 
 /**
@@ -54,8 +54,8 @@ const T = {
 } as const
 const DAY = {
   closed: new Date('2026-11-11T00:00:00.000Z'),
-  /** SH-0001's day (the shipping seed's story: handed over on 24 November). */
-  sh0001: seedAt('2026-11-24T00:00:00.000Z'),
+  /** SH-0001's day (the shipping seed's story: handed over on 24 November; happened, as written). */
+  sh0001: seedHappened('2026-11-24T00:00:00.000Z'),
 } as const
 
 export interface CarriersSeed {

@@ -11,10 +11,16 @@ import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time
  *     guard's year = year of the issue date), the DDT and hold series of 2026, the September 2026 period lock, the stamp
  *     duty quarters of 2026, the accounting exports and every id keyed by a date.
  *   - The seeds' FUTURE, a seeded date after SEED_DAY (a due day, a promise, a planned slot, an appointment, an expiry,
- *     an event the story puts in the days to come), moves on by whole weeks, as few as needed so that it is still to
+ *     an event the story still waits for), moves on by whole weeks, as few as needed so that it is still to
  *     come: its distance from today is never shorter than it was on SEED_DAY (at most six days longer), and its weekday
  *     is the same. So a seeded future date never passes: a promise never turns late, a seeded scan of next Monday never
  *     becomes "today's", a certificate never expires under a test.
+ *   - What HAPPENED after SEED_DAY (owr-b-89, 2026-12-05: a piece cut, scanned or released, a shipment packed or gone, a DDT
+ *     issued, a tracking event, a document dated) is written through seedHappened / seedHappenedDay and never moves, as
+ *     history: an event the story says took place never lands after the day the seed runs. Each is on or before
+ *     HAPPENED_BY (the day this rule came in), so on every run it is past. It keeps its year (DDT 143-145/2026 stay in order
+ *     before today's DDTs) and is the same value in every database on every day (a data pack for an older database writes
+ *     the written value). A promise or a due day tied to it stays the seeds' future (seedAt / seedDay).
  *   - CALENDAR FACTS are not seed dates and are written as plain dates, never through this file: national holidays and
  *     plant closures (seed/calendar.ts), the first day of a year or a month a rate, price list, mapping or standard cost
  *     starts on (1 January 2027 …), period and quarter boundaries. A future date moved by whole weeks can land on one of
@@ -39,12 +45,18 @@ import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time
  *     await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
  * (no shift whatever the real day; its clock and the seeds stay in the story's week together).
  *
- * A new seed writes its history on or before SEED_DAY, its days to come after it through seedDay/seedAt, or a date
- * counted from the run's day (seedToday).
+ * A new seed writes its history on or before SEED_DAY, what happened after it through seedHappened / seedHappenedDay (on or
+ * before HAPPENED_BY), its days to come after it through seedDay/seedAt, or a date counted from the run's day (seedToday).
  */
 
 /** The last day of the seeds' written history (a Sunday): later seed dates are the seeds' future and follow the calendar. */
 export const SEED_DAY: BusinessDate = '2026-11-15'
+
+/**
+ * The last day a seeded time that HAPPENED may be on (owr-b-89: the day the rule came in). Every run of a seed is later, so
+ * seedHappened never writes a time after the day the seed runs.
+ */
+export const HAPPENED_BY: BusinessDate = '2026-12-04'
 
 const ZONE = 'Europe/Rome'
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -93,6 +105,26 @@ export function seedAt(instant: string | Date): Date {
   if (iso.endsWith('T00:00:00.000Z')) return new Date(`${seedDay(iso.slice(0, 10))}T00:00:00.000Z`)
   if (businessDate(at, ZONE) <= SEED_DAY) return new Date(at.getTime())
   return moved(at)
+}
+
+/**
+ * A seeded instant the story says HAPPENED (owr-b-89: cut, scanned, released, packed, shipped, issued, a tracking event, a
+ * document's date as a UTC midnight): as written, never moved, on whatever day the seed runs — so never after it. Refused
+ * after HAPPENED_BY (Europe/Rome day): such a time could be in the future of a run.
+ */
+export function seedHappened(instant: string | Date): Date {
+  const at = typeof instant === 'string' ? new Date(instant) : instant
+  if (!Number.isFinite(at.getTime())) throw new RangeError(`seedHappened: not an instant: ${String(instant)}`)
+  const day = at.toISOString().endsWith('T00:00:00.000Z') ? at.toISOString().slice(0, 10) : businessDate(at, ZONE)
+  if (day > HAPPENED_BY) throw new RangeError(`seedHappened: ${at.toISOString()} is after HAPPENED_BY (${HAPPENED_BY}): a time that happened is on or before it`)
+  return new Date(at.getTime())
+}
+
+/** A seeded calendar day, YYYY-MM-DD, of something that HAPPENED (a document's date): as written, as seedHappened. */
+export function seedHappenedDay(day: BusinessDate): BusinessDate {
+  if (!DATE.test(day)) throw new RangeError(`seedHappenedDay: not a calendar day: ${day}`)
+  if (day > HAPPENED_BY) throw new RangeError(`seedHappenedDay: ${day} is after HAPPENED_BY (${HAPPENED_BY}): a day that happened is on or before it`)
+  return day
 }
 
 /**
