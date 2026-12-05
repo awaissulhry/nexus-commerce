@@ -113,7 +113,7 @@ export interface LineGroup {
   readonly key: string
   /** The product's words: the style's name, else the line's own words. */
   readonly product: string
-  /** The material (the colourway's name), or null: "Material: not decided". */
+  /** owr-b-83 (F16, W3; prototype rec.js:378): the leather (the line's `material`), or null: "Material: not decided". */
   readonly material: string | null
   readonly lines: readonly OrderLine[]
   readonly pieces: number
@@ -124,7 +124,7 @@ export function lineGroupsOf(lines: readonly OrderLine[], words: Pick<OrderWords
   const groups = new Map<string, { product: string; material: string | null; lines: OrderLine[] }>()
   for (const line of shownLinesOf(lines)) {
     const product = line.style ? line.style.name.trim() || line.style.code : line.measurement ? words.t('look.lines.madeToMeasure') : line.description?.trim() || words.t('look.lines.inWords')
-    const material = line.colourway?.name ?? null
+    const material = line.material?.name ?? null
     const key = `${line.style?.code ?? product}|${material ?? ''}`
     const group = groups.get(key) ?? { product, material, lines: [] }
     group.lines.push(line)

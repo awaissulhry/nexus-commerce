@@ -37,6 +37,9 @@ import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 import type { ExtraPiecesView, WorkOrderPlan } from '../../api' // B-OP-013: the previews' `workOrders` (extra pieces + plan)
 import { extraChoicesOf, followedNumbers, heldWordsOf, outcomeHeld, stripWorkOrderOf, workOrderWords } from '../../daily-model'
 import { ExtraPieces } from '../../../../home/approvals/requests/view/ExtraPieces'
+// owr-s2-a40a44 (BLOCKS A44; the override kit): only its draft work orders stop the cancel → it goes on; the server's warning opens the ONE window.
+import { cancelDraftsOnly, cancelGoesOn } from '../../daily-model'
+import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
 
 /**
  * The order studio's daily dialogs (B-W2a-50; the DS ReviewChangesModal, ActionConfirm and ConfirmPhraseField spoke
@@ -271,7 +274,9 @@ export function CancelDialog({ order, model, actions }: { order: Order; model: C
   const confirmHeld = cancelConfirmHeld({ check, reason, typed, number: order.number })
   // F-OP-107 (B2): the pieces already cut of it get an outcome before the cancel, when the check says it is needed.
   const [outcome, setOutcome] = useState<ExtraOutcome | null>(null)
-  const extraHeld = check?.impact.cancellable ? outcomeHeld(check.workOrders, outcome) : null
+  // owr-s2-a40a44 (BLOCKS A44): the cancel goes on when nothing stops it, or only its draft work orders (cancelled with it, with a reason).
+  const goes = cancelGoesOn(check)
+  const extraHeld = check && goes ? outcomeHeld(check.workOrders, outcome) : null
   const held = model.busy ? t('held.busy') : confirmHeld ? t(confirmHeld.key, confirmHeld.params) : extraHeld ? heldWordsOf(extraHeld, t, locale) : null
   let body: ReactNode
   if (!part || (!check && !part.problem)) {
@@ -296,12 +301,14 @@ export function CancelDialog({ order, model, actions }: { order: Order; model: C
     const nothing = check.impact.touches.length === 0 && check.impact.leavesBehind.length === 0 && check.impact.blocks.length === 0
     body = (
       <>
-        {!check.impact.cancellable && <Banner tone="danger" title={t('cancel.blocked')} />}
+        {!goes && <Banner tone="danger" title={t('cancel.blocked')} />}
+        {/* owr-s2-a40a44 (BLOCKS A44): only its draft work orders stop it — Cancel order asks why, then cancels them with the order. */}
+        {cancelDraftsOnly(check) && <Banner tone="warning" title={t('cancel.draftsOnly')} />}
         <ImpactList title={t('cancel.stopsTitle')} items={check.impact.blocks} order={order} model={model} tone="danger" />
         <ImpactList title={t('cancel.changesTitle')} items={check.impact.touches} order={order} model={model} tone="info" />
         <ImpactList title={t('cancel.leavesTitle')} items={check.impact.leavesBehind} order={order} model={model} tone="neutral" />
         {nothing && <p className="fw-so-hint">{t('cancel.nothing')}</p>}
-        {check.impact.cancellable && (
+        {goes /* owr-s2-a40a44 */ && (
           <>
             {/* F-OP-107: what the cancel does to each work order, the extra pieces' outcome. */}
             <FollowPlan order={order} model={model} state="ready" plan={check.workOrders?.plan ?? []} extra={check.workOrders} outcome={outcome} onOutcome={setOutcome} name={`fw-so-cancel-extra-${order.id}`} />
@@ -313,15 +320,20 @@ export function CancelDialog({ order, model, actions }: { order: Order; model: C
           </>
         )}
         {/* F-OO-110 (B-OO-003): a waiting order's cancel takes back the yes asked on it (the API withdraws it in the same command). */}
-        {check.impact.cancellable && cancelTakesBackYes(order) && <p className="fw-so-hint">{t('where.cancel.yesTakenBack')}</p>}
+        {goes /* owr-s2-a40a44 */ && cancelTakesBackYes(order) && <p className="fw-so-hint">{t('where.cancel.yesTakenBack')}</p>}
         <p className="fw-so-hint">{t('cancel.reversal')}</p>
       </>
     )
   }
   return (
-    <Frame title={t('cancel.title', { number: order.number })} held={held} go={() => actions?.onCancelOrder?.(reason.trim(), typed.trim(), check?.workOrders?.extra.length ? outcome : null)} goLabel={model.busy ? t('common.working') : t('cancel.go')} onClose={close(actions)} problem={<DialogProblem model={model} />} tone="danger" size="lg" closeLabel={t('cancel.keep')}>
-      {body}
-    </Frame>
+    <>
+      <Frame title={t('cancel.title', { number: order.number })} held={held} go={() => actions?.onCancelOrder?.(reason.trim(), typed.trim(), check?.workOrders?.extra.length ? outcome : null)} goLabel={model.busy ? t('common.working') : t('cancel.go')} onClose={close(actions)} problem={<DialogProblem model={model} />} tone="danger" size="lg" closeLabel={t('cancel.keep')}>
+        {body}
+      </Frame>
+      {/* owr-s2-a40a44 (BLOCKS A44; the override kit): the server's warning (its draft work orders) — the ONE "Do it anyway…" window over
+          the dialog; its act is the cancel's own "Cancel order", sent again with the reason. Both hosts (the order page, the sheet's row). */}
+      <DoItAnywayWindow open={Boolean(model.cancelAnyway)} onClose={() => actions?.onCancelAnywayClose?.()} warnings={model.cancelAnyway?.warnings ?? []} act={{ words: t('cancel.go'), run: (override) => actions?.onCancelAnyway?.(override), busy: model.busy }} />
+    </>
   )
 }
 

@@ -8,6 +8,8 @@ import { cancelHeld, closeHeld, readyHeld, type OrderAbilities, type Phrase, typ
 import { closeNeedsReason, writeProblem } from '../../model' // F-CP-109
 import type { Part, YesActions } from '../../record/record-model'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-a40a44 (BLOCKS A44)
+import type { OverrideWarning } from '../../../../../lib/window-shell/override' // owr-s2-a40a44 (BLOCKS A44)
 
 /**
  * F-CP-108 / F-CP-109 (customer page plan C2b, D8, K2; 10-customer-page §3): the order page's OWN commands on the Orders sheet — the
@@ -169,6 +171,8 @@ export interface OrderCommandModel {
   readonly dialogProblem: Phrase | null
   /** Cancel order…: the impact check (read with the order); null otherwise. */
   readonly cancelCheck: Part<CancelCheck> | null
+  /** owr-s2-a40a44 (BLOCKS A44): the cancel answered with warnings only (its draft work orders): the ONE "Do it anyway…" window. */
+  readonly cancelAnyway?: { readonly warnings: readonly OverrideWarning[] } | null
   /** Confirm or refuse…: Refuse… is open on this yes. */
   readonly refuse: { readonly taskId: string } | null
   /** The reasons a no names, while Refuse… is open. */
@@ -186,6 +190,9 @@ export interface OrderCommandActions {
   readonly onReady?: (reason: string) => void
   readonly onCloseOrder?: (reason: string | null) => void
   readonly onCancel?: (reason: string, typed: string, extraOutcome?: ExtraOutcome | null) => void
+  /** owr-s2-a40a44 (BLOCKS A44): the window's act — the same cancel with the reason; and its Cancel (back to the dialog). */
+  readonly onCancelAnyway?: (override: OverrideInput) => void
+  readonly onCancelAnywayClose?: () => void
   readonly onRetryCheck?: () => void
   /** The yes (F-OP-101's acts: Confirm, Refuse…, the no's reasons). */
   readonly yes?: YesActions

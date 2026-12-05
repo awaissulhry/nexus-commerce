@@ -13,6 +13,7 @@ import { requestWall } from '../changes/store'
 import { contextOf, readStyle, styleScope } from '../styles/store'
 import type { Reader } from '../techpack/facts'
 import { historyOf, namesOf } from '../techpack/documents'
+import { otherCostIdsOf } from '../../costing/other-costs/ids' // owr-s5-f5 (Q7)
 
 /**
  * owr-s4-14b item 14 (SP-22 / SP-23; design prototype prod.js:114-131) — GET /product/styles/:styleId/history, a product's "What
@@ -37,9 +38,14 @@ import { historyOf, namesOf } from '../techpack/documents'
  * reads too (walk 66), so it asks the style's own read and leaves out what that right does not reach (asks, costs).
  */
 
-/** The audit rows of some records of other kinds (the asks, the costs) as the history reads them, newest first, names of office people. */
-async function auditRowsOf(db: Reader, of: readonly { recordType: string; ids: readonly string[] }[]): Promise<HistoryRow[]> {
-  const where = of.filter((entry) => entry.ids.length > 0).map((entry) => ({ recordType: entry.recordType, recordId: { in: [...entry.ids] } }))
+/**
+ * The audit rows of some records of other kinds (the asks, the costs) as the history reads them, newest first, names of office people.
+ * owr-s5-f5 (row 11): the cost log (costing/cost-log) reads its rows here too, `actions` naming only the actions it says.
+ */
+export async function auditRowsOf(db: Reader, of: readonly { recordType: string; ids: readonly string[]; actions?: readonly string[] }[]): Promise<HistoryRow[]> {
+  const where = of
+    .filter((entry) => entry.ids.length > 0 && (entry.actions === undefined || entry.actions.length > 0))
+    .map((entry) => ({ recordType: entry.recordType, recordId: { in: [...entry.ids] }, ...(entry.actions ? { action: { in: [...entry.actions] } } : {}) }))
   if (where.length === 0) return []
   const rows = await db.auditLog.findMany({
     where: { OR: where },
@@ -94,7 +100,9 @@ export async function productHistory(caller: CommandCaller, styleId: string): Pr
       // The cost sheets and other costs of the companies the reader costs for (costing.view's company scope).
       const costScope = scopeWhere(actor, COSTING_VIEW, { company: 'companyId' })
       const sheets = await db.costSheet.findMany({ where: { AND: [costScope as Prisma.CostSheetWhereInput, { styleId }] }, select: { id: true, sheetVersion: true, companyId: true } })
-      const others = await db.styleOtherCost.findMany({ where: { AND: [costScope as Prisma.StyleOtherCostWhereInput, { styleId }] }, select: { id: true, companyId: true } })
+      // owr-s5-f5 (Q7; prod.js:123 reads cost.js:126's take-out too): a taken-out other cost keeps its lines — its row is gone, its
+      // audit rows are not (costing/other-costs/ids, the ONE source with the Cost tab's last changes).
+      const others = await otherCostIdsOf(db, styleId, costScope)
       const costRows = await auditRowsOf(db, [
         { recordType: 'CostSheet', ids: sheets.map((row) => row.id) },
         { recordType: 'StyleOtherCost', ids: others.map((row) => row.id) },

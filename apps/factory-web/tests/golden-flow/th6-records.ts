@@ -389,6 +389,11 @@ export default defineStage({
       const ofAlpha = [run.order.number, run.order.id, run.quote.number, run.quote.id, run.claim.number, run.claim.id, FROM_ALPHA, CASE_TEXT, CASE_MORE, REPLY, TO_ALPHA, NOTE]
       /** Opens an address of A's record and waits for its neutral words (they name nobody); the page holds nothing of A. */
       const refused = async (who: PortalDesk, path: string, title: string, body: string, where: string) => {
+        // owr-s1-th6 (browser run on 1a993db023 — NOT a leak, as owr-s1-th9): the band's Back goes to the page this tab came from
+        // (owr-b-57 / owr-b-59, the tab's own history). Opened one after the other, a refused page's Back held the address the reader itself
+        // typed just before (another of A's ids) and the scan reads every link. So the reader's own Home first: each refused page's Back is
+        // the reader's own page, and the scan stays strict on everything else.
+        await who.go('')
         await who.go(path)
         await seen(who.page.getByText(title).first(), 60_000)
         await seen(who.page.getByText(body).first())

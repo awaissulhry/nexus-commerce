@@ -21,8 +21,11 @@ const html = (node: ReactElement): string => renderToString(createElement(I18nPr
 describe('owb-of7 step 2: the button calls approvals-out once with the order id', () => {
   it('ONE askApproval: kind ARTWORK, recordType SalesOrder, recordId the order, the picture as its file, sent; nothing while one runs', () => {
     const flow = read('./use-order-flow.ts')
-    expect(flow).toContain("askApproval(api, { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId,")
-    expect(flow).toContain('fileIds: [pictureFileId], send: true')
+    // owr-s1-f12b (pin moved): the body is the ONE builder (model designAskBodyOf), shared with the design desk; what it holds is pinned there.
+    expect(flow).toContain('askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(),')
+    const model = read('./model.ts')
+    expect(model).toContain("return { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: input.orderId,")
+    expect(model).toContain('fileIds: [input.pictureFileId], send: true')
     expect(flow).toContain('if (!orderId || !pictureFileId || design.busy || !mayDesign) return')
     expect(flow.match(/askApproval\(/g)?.length).toBe(1)
   })

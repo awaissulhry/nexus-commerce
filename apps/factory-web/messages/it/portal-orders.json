@@ -1018,7 +1018,16 @@
       "backOf": "{line}: il retro",
       "big": "Aprite in grande",
       "bigAria": "Aprite il mockup in grande",
-      "bigTitle": "Apritelo in grande"
+      "bigTitle": "Apritelo in grande",
+      "zoomBefore": "La pagina prima",
+      "zoomNext": "La pagina dopo",
+      "zoomOf": "{i} di {n}",
+      "zoomSmaller": "Più piccola",
+      "zoomBigger": "Più grande",
+      "zoomPct": "{pct}%",
+      "zoomWhole": "Pagina intera",
+      "zoomDownload": "Scaricate",
+      "zoomDownloadFailed": "Non è stato possibile scaricare il file. Riprovate."
     },
     "progress": {
       "title": "Avanzamento per riga",

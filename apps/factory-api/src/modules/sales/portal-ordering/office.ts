@@ -55,7 +55,7 @@ import type { ConfirmTyped, StillOpen } from '@nexus/factory-domain/sales/portal
 import { confirmHeldWords } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { materialOf } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
-import { choiceLeatherOf } from './choice-leather' // owr-b-78: an older line's leather from its material choice
+import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: an older line's leather from its material choice; owr-b-83 (F16, S7): its name
 import { draftStillOpen, peopleSizesOf, shipToInUseOf } from './people'
 import { sendProblems } from './requests'
 import { allocateNumber } from '../../../platform/numbering/allocate'
@@ -424,6 +424,13 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const scope = { companyId: row.companyId, partyId: row.partyId }
   // owr-s4-1: "list price now" is the line's ONE price, live (drafts and SENT requests are repriced by reading, R16 a).
   const linePrices = await caller.withClient((client) => requestLinePricesOf(client, row, day, catalogue.chain.levels, listed))
+  // owr-b-83 (F16, S7): each line's LEATHER by name, read as Confirm reads it (./choice-leather requestLineLeathersOf: the written leather,
+  // else the material choice for the line's own style); null: not decided yet. A name, never a price.
+  const leathers = await caller.withClient((client) => requestLineLeathersOf(client, lines))
+  const leatherOf = (lineId: string): { name: string } | null => {
+    const leather = leathers.get(lineId)
+    return leather ? { name: leather.name } : null
+  }
   const views = listed.map((line) => { // B-CP-005: catalogue lines
     const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, linePrices.get(line.id))
     const sizes = line.sizes.map((size) => ({ size: size.size, quantity: size.quantity }))
@@ -444,6 +451,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       /** What the catalogue says of the line today (the price change aside: the office prices again). */
       problems: lineProblems({ id: line.id, sizes, unitPriceShown: shown }, facts, false).map((problem) => ({ code: problem.code, size: problem.size, words: problem.words })),
       brandUnitPrice: ownPriceView(line), // B-CP-076: the customer's own price (price grain)
+      leather: leatherOf(line.id), // owr-b-83 (F16, S7)
     }
   })
   // ---- B-CP-075: the described and made-to-measure lines with their people; a measurement sheet is named only with
@@ -459,7 +467,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const sheetOf: SheetOf = (fileId) => (sheetNames.has(fileId) ? { id: fileId, originalName: sheetsLocked ? null : sheetNames.get(fileId)!, locked: sheetsLocked } : null)
   const sheetLines = sheetLinesOf(stored)
   // owb- po1.3 (settle 4), the office twin of the portal's view: + each custom line's material (its "Material" choice, else its colourway).
-  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, customCatalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (customCatalogue.colourways.get(line.colourwayId)?.name ?? null) : null }) }))
+  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, customCatalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (customCatalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */ }))
   // ---- end B-CP-075
   const totals = draftTotals(lines.map((line) => ({ sizes: line.sizes, unitPriceShown: priceOrNull(line.unitPriceShown), pieces: piecesOfLine(line, people) /* B-CP-075 */ })), true)
   const open = row.status === 'SENT'

@@ -38,6 +38,8 @@ import type { PromiseInput } from '../model' // F-OO-142: the promise dialog's i
 import type { NewWorkOrderModel, WorkOrdersListActions } from '../../../production/work-orders/list-model'
 import type { ProductionCan } from '../../../production/_shared/model'
 import type { JoinableRow } from './shipments/model' // F-OP-122
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-a40a44 (BLOCKS A44)
+import type { OverrideWarning } from '../../../../lib/window-shell/override' // owr-s2-a40a44 (BLOCKS A44)
 import type { AfterSalesKind, RowActId } from './shipments/doors' // F-OS-202, F-OS-303
 import type { Deliveries } from './shipments/delivered/api' // F-OS-101: the deliveries read, drawn in each Shipments row
 import type { ShipmentFacts } from './shipments/rows' // os-fx7: a row's facts beyond the order read
@@ -342,6 +344,11 @@ export interface OrderRecordModel {
   changeStyles: Record<string, StyleDetail | null | undefined>
   /** The cancel dialog's impact check: null until read. */
   cancelCheck: Part<CancelCheck> | null
+  /**
+   * owr-s2-a40a44 (BLOCKS A44; the override kit): the cancel was answered with warnings only (its draft work orders,
+   * `override/CANCEL_DRAFT_WORK_ORDERS`) — the ONE "Do it anyway…" window over the cancel dialog. Null / absent: none.
+   */
+  cancelAnyway?: { readonly warnings: readonly OverrideWarning[] } | null
   /** Close remaining lines just ran: what it closed, what work orders still make. */
   closedLines: CloseLinesAnswer | null
   /** F-OP-107: Close remaining lines' preview of the lines chosen (each work order's plan, the extra pieces); absent: not read. */
@@ -569,6 +576,9 @@ export interface OrderRecordActions {
   onCloseLines?: (lineIds: string[], reason: string, reasonCode: string, extraOutcome?: ExtraOutcome | null) => void
   onReopenLines?: (lineIds: string[], reason: string) => void
   onCancelOrder?: (reason: string, typed: string, extraOutcome?: ExtraOutcome | null) => void
+  /** owr-s2-a40a44 (BLOCKS A44): the "Do it anyway…" window's act — the same cancel sent again with the reason; and its Cancel. */
+  onCancelAnyway?: (override: OverrideInput) => void
+  onCancelAnywayClose?: () => void
   onCopyAsQuote?: () => void
   /** B-W2a-72: read the Margin tab again. */
   onRetryMargin?: () => void
@@ -620,7 +630,8 @@ export interface OrderRecordActions {
   stageHand?: { readonly onSet?: (ask: StageByHandAsk & { readonly mode: 'set' | 'change' }) => void; readonly onClear?: () => void }
   /** F-SA-230: ⋯ People — open the assign dialog or the note to the supervisor; the dialogs' own actions. */
   // F-PT-103: onAsk opens the note as a ready ask when it is handed one ("Ask for an update", its words said by the door).
-  people?: { readonly onAssign?: () => void; readonly onAsk?: (preset?: NotePreset | null) => void; readonly assign?: AssignSupervisorActions; readonly note?: NoteDialogActions }
+  // owr-a-f8a (row 27): onAskNow sends the ask in ONE press, in the words the view hands (Production now's design face).
+  people?: { readonly onAssign?: () => void; readonly onAsk?: (preset?: NotePreset | null) => void; readonly onAskNow?: (body: string) => void; readonly assign?: AssignSupervisorActions; readonly note?: NoteDialogActions }
   /** F-CP-142: the Price check card (Customer's price…, Take them over, Try again) and the ONE window's own actions. */
   priceCheck?: PriceCheckCardActions
   priceCheckDialog?: PriceCheckDialogActions

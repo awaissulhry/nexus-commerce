@@ -6,7 +6,8 @@ import { useT } from '../../../../../../lib/i18n/provider'
 import { Section } from '../../../../../../lib/record-sections/Kit'
 import type { Words } from '../../now/model'
 import { rich } from '../../now/view/rich'
-import type { KeptRow, RoughRow } from '../model'
+import { useProductWords } from '../../../record/product-words'
+import type { KeptLogModel, KeptRow, RoughRow } from '../model'
 import '../../now/cost.css'
 
 /**
@@ -30,11 +31,18 @@ export interface KeptCardModel {
   readonly rough?: RoughRow | null
   readonly money: (amount: string | null | undefined) => string
   readonly day: (iso: string) => string
+  /**
+   * owr-s5-f5 (PRODUCTS row 11; prototype cost.js:84 + :88): "The last changes of a price or a rate" — the newest five lines of the cost
+   * log under the versions (absent or null: not read — a reader without the cost grain never asks; ready and empty: nothing, as P).
+   */
+  readonly log?: KeptLogModel | null
 }
 
 export function KeptCard({ model }: { model: KeptCardModel }) {
   const t = useT('products-cost')
+  const { say } = useProductWords()
   const cell = (amount: string | null) => (amount === null ? '—' : model.money(amount))
+  const log = model.log ?? null
   return (
     <Section
       id="ct-kept"
@@ -135,6 +143,32 @@ export function KeptCard({ model }: { model: KeptCardModel }) {
               {t('kept.waiting', { version })}
             </p>
           ))}
+        </div>
+      )}
+      {/* owr-s5-f5 (PRODUCTS row 11; prototype cost.js:88 `.clog`): under the versions, the small bold head and the newest five lines of
+          the cost log — `ⓗ <b>what</b> · from → to   who · when` (the rows of What changed, versions/view/HistorySection). */}
+      {log && (log.state !== 'ready' || log.rows.length > 0) && (
+        <div className="fw-ct-body" id="ct-kept-log">
+          <p className="fw-ct-hint">
+            <b>{t('kept.log.title')}</b>
+          </p>
+          {log.state === 'reading' && <Skeleton height={48} />}
+          {log.state === 'failed' && <p className="fw-ct-hint">{t('kept.log.failed')}</p>}
+          {log.state === 'ready' && (
+            <ul className="fw-pd-reqs" aria-label={t('kept.log.title')}>
+              {log.rows.map((row) => (
+                <li key={row.key} className="fw-pd-req">
+                  <History size={14} aria-hidden />
+                  <span className="fw-pd-req-text">
+                    <span>
+                      <b>{'text' in row.what ? row.what.text : t(row.what.key, row.what.params)}</b> · {row.values}
+                    </span>
+                    <small>{[say(row.who), row.when].join(' · ')}</small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </Section>

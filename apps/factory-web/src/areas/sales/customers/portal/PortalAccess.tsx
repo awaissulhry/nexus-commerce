@@ -33,6 +33,7 @@ import { queryWithoutInvite } from './model' // F-CA-fx5 (walk W-11)
 import { PORTAL_PARTS, PortalAccessView, type PortalPart } from './view/PortalAccessView' // F-SA-274: + the parts
 import type { PortalFace } from './design' // owr-s2-10b step 2 (O9)
 import { pictureReader } from '../../../../lib/record-picture/api' // owr-s2-19 step 1: the waits' order pictures (the ONE batch read)
+import { readBeforeOrderCounts } from '../record/quotes-tab/api' // owr-s4-f3 (PRODUCTS row 14): the offers count (the page's ONE count read)
 import { ordersOfParty, readCustomerWaits, type CustomerWaitOrder } from './waits' // owr-s2-19 step 1 (O9)
 
 const SENTENCE: Readonly<Record<RowAction, string>> = {
@@ -94,6 +95,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
   const [asOf, setAsOf] = useState<string | null>(null)
   const [requests, setRequests] = useState<{ items: RequestRow[] | null; problem: string | null }>({ items: null, problem: null })
   const [waits, setWaits] = useState<{ orders: readonly CustomerWaitOrder[] | null; problem: string | null }>({ orders: null, problem: null }) // owr-s2-19
+  const [offers, setOffers] = useState<number | null>(null) // owr-s4-f3 (row 14): the agreed-price offers waiting for the customer's yes
   const pictures = useMemo(() => pictureReader(api), [api]) // owr-s2-19: the waits' order pictures
   const [selected, setSelected] = useState<string[]>([])
   const [selectedRequests, setSelectedRequests] = useState<string[]>([])
@@ -156,6 +158,13 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
       setWaits({ orders: ordersOfParty(answer, party.id), problem: null })
     } catch (error) {
       setWaits({ orders: null, problem: partnerProblem(error) })
+    }
+    // owr-s4-f3 (PRODUCTS row 14; design rec.js:245, :249): + the customer's agreed-price offers that wait for its yes — S4's count in the
+    // page's ONE count read (null for a reader without the price grain: no row, never 0; a failed read: none).
+    try {
+      setOffers((await readBeforeOrderCounts(api, party.id, null)).priceOffers ?? null)
+    } catch {
+      setOffers(null)
     }
   }, [api, party.id, readsWaits, on])
 
@@ -296,7 +305,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
         requests: { ...requests, selected: selectedRequests },
         previewing,
         limits: limits.model, // F-PR-07
-        ...(readsWaits ? { waits: { ...waits, pictures } } : {}), // owr-s2-19 step 1 (O9)
+        ...(readsWaits ? { waits: { ...waits, pictures }, offers } : {}), // owr-s2-19 step 1 (O9); owr-s4-f3: + offers
     },
     actions: {
         onRetry: () => {

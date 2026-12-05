@@ -115,7 +115,8 @@ describe('owr-s2-5 steps 2–3 — every card: Chat · Mockup · its act (protot
     const calm = html(createElement(DesignDeskView, { model: model(MINE) }))
     expect(count(calm, '>Mockup<') + count(calm, ' Mockup<')).toBeGreaterThanOrEqual(4)
     expect(calm).not.toContain('aria-controls="chat-panel"')
-    const talking = withPanel(createElement(DesignDeskView, { model: model(MINE) }))
+    // owr-s1-f12b (pin moved): the send is drawn only for a reader who may send (band/model maySendDesign) — this one may.
+    const talking = withPanel(createElement(DesignDeskView, { model: model(MINE, { maySend: true }) }))
     expect(count(talking, 'aria-controls="chat-panel"')).toBe(4)
     // the order of a card's buttons: Chat, then Mockup, then its act (the asked card: Send the design for approval)
     const card = talking.slice(talking.indexOf('id="desk-asked"'))

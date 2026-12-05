@@ -1292,6 +1292,8 @@
     "reading": "Checking what the cancellation would touch…",
     "failed": "What the cancellation would touch could not be read: {problem}",
     "blocked": "This order cannot be cancelled yet: first deal with what stops it.",
+    "draftsOnly": "Only its draft work orders stop it. Cancel order asks why, then cancels them with the order.",
+    "sharedDraft": "The order is not cancelled: a draft work order also makes another order's lines. {words}",
     "blocks": "Stops it",
     "stopsTitle": "What stops the cancellation",
     "changesTitle": "What the cancellation changes",

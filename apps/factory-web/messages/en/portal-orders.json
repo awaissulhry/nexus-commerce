@@ -1018,7 +1018,16 @@
       "backOf": "{line}: the back",
       "big": "Open big",
       "bigAria": "Open the mockup big",
-      "bigTitle": "Open it big"
+      "bigTitle": "Open it big",
+      "zoomBefore": "The page before",
+      "zoomNext": "The next page",
+      "zoomOf": "{i} of {n}",
+      "zoomSmaller": "Smaller",
+      "zoomBigger": "Bigger",
+      "zoomPct": "{pct}%",
+      "zoomWhole": "Whole page",
+      "zoomDownload": "Download",
+      "zoomDownloadFailed": "The file could not be downloaded. Try again."
     },
     "progress": {
       "title": "Progress by line",
