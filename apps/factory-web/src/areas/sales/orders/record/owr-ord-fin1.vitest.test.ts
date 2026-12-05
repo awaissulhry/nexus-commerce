@@ -143,12 +143,15 @@ describe('owr-ord-fin1 row 7: a basket row opens the office basket window (proto
     }
     walk(SRC)
     const mounting = (tag: string) => files.filter((file) => new RegExp(`<${tag}[\\s/>]`).test(readFileSync(file, 'utf8'))).map((file) => relative(SRC, file).split(sep).join('/')).sort()
-    expect(mounting('BasketWindowHost')).toEqual(['areas/production/baskets/BasketsBoardPage.tsx', 'areas/sales/orders/record/view/production/WorkOrdersSection.tsx'])
+    // owr-a-f8b (pin moved; row 26): the order page's ONE window moved up from Work orders into the Production tab's own provider
+    // (view/production/basket-window.tsx) — Production now's "Open the problem" and a Baskets row open it
+    expect(mounting('BasketWindowHost')).toEqual(['areas/production/baskets/BasketsBoardPage.tsx', 'areas/sales/orders/record/view/production/basket-window.tsx'])
     expect(mounting('BasketWindow')).toEqual(['areas/production/baskets/BasketWindowHost.tsx'])
-    const section = read('areas/sales/orders/record/view/production/WorkOrdersSection.tsx')
+    const section = read('areas/sales/orders/record/view/production/basket-window.tsx')
     expect(section).toContain('onChanged={() => actions?.flow?.onBaskets?.()}')
     expect(section).toContain('people={model.flow?.basketPeople ?? []}')
     expect(section).not.toContain('workOrderHref={(id) =>')
+    expect(read('areas/sales/orders/record/view/ProductionTab.tsx')).toContain('<BasketWindowProvider model={model} actions={actions}>')
   })
 })
 

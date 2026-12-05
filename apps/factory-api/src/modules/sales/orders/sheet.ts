@@ -8,7 +8,8 @@ import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-lin
 import { orderLifeOf, type OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { daysLate, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
-import { asksOfLines, decodeSheetCursor, encodeSheetCursor, materialWords, SHEET_LIFE_KEEPS, SHEET_LIVES, sheetLineKindOf, sheetOrder, sizesWords, type OpenChange, type SheetLife, type SheetLifeKeeps } from '@nexus/factory-domain/sales/orders-sheet/rules'
+import { asksOfLines, decodeSheetCursor, encodeSheetCursor, SHEET_LIFE_KEEPS, SHEET_LIVES, sheetLineKindOf, sheetOrder, sizesWords, type OpenChange, type SheetLife, type SheetLifeKeeps } from '@nexus/factory-domain/sales/orders-sheet/rules'
+import { sheetLeatherOf, sheetMaterialWords, type LinePlace } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s5-f1011 (rows 38, 40)
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import type { RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -25,6 +26,8 @@ import { requestDepartmentsIn } from '../portal-orders/request-departments' // o
 import { readDraftFiles, readLines, readPeople, type LineRow, type PersonRow } from '../portal-ordering/store'
 import { orderLineLeatherNames } from '../../pricing/agreed-or-list' // owr-b-83 (F16, S3): a confirmed line's leather, the ONE reader
 import { requestLineLeathersOf } from '../portal-ordering/choice-leather' // owr-b-83 (F16, S4): a Draft / Sent line's leather, as Confirm reads it
+import { styleLeatherNamesOf } from '../portal-ordering/choice-leather' // owr-s5-f1011 (row 38): the leathers a style offers, by name
+import { materialsOf } from '../portal-ordering/materials' // owr-s5-f1011 (row 38): the leathers a "New: <kind>" line may pick
 import { mayOn, officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
 import { ownOrdersOf } from './on-the-order'
 import { designerFollowed } from './designer-helps' // owr-s2-2: "With the designer" through the ONE rule
@@ -60,6 +63,11 @@ import { dayOrNull, LEFT } from './store'
  * (every tab says its count, also 0 and All). Each row says its `departments` (the portal's ONE rule; owr-s2-26: a REQUEST row too) behind the order's
  * production wall (production-read.ts orderProduction: orders.view or workorders.view over the order — orders.view.own alone needs
  * "Allow production"), and every row its `lastChange` (the order page's naming rule, views.ts lastChangeOf).
+ *
+ * owr-s5-f1011 (plan-S2 F10 rows 38-39 + F11 row 40; plan-S5-s2f10f11.md PR S): each line also says `place` (an ORDER line: the department
+ * of its basket furthest behind, behind the same production wall, the problem flag only with workorders.view over the order), `sizeFile`
+ * (its size sheet's name and version, behind the same measurements wall as `sizeFileId`) and `leather` (the leather select of a line typed
+ * as a draft's: orders.manage over a Draft or Sent order). A custom line says its leather by its bare name (the lead's Q1b).
  */
 
 type Reader = FactoryClient
@@ -254,7 +262,9 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   const pictures = await picturesOf(client, actor, page, orderFacts.firstStyle, requestFacts.firstStyle)
   // owb-of-wf2 (W5): the department bar of the ORDER rows whose production the reader may read (the order page's wall).
   const seesProduction = (row: { readonly companyId: string; readonly partyId: string }) => mayOn(context, ORDERS_VIEW, row) || mayOn(context, WORKORDERS_VIEW, row)
-  const departments = await orderDepartmentsIn(client, orderRows.filter(seesProduction).map((row) => ({ id: row.id, partyId: row.partyId, status: row.status })), serverClock.now())
+  // owr-s5-f1011 (plan-S2 F11 row 40): and each of their lines' place, out of the same basket facts (no new read).
+  const places = new Map<string, LinePlace>()
+  const departments = await orderDepartmentsIn(client, orderRows.filter(seesProduction).map((row) => ({ id: row.id, partyId: row.partyId, status: row.status })), serverClock.now(), places)
   // owr-s2-26 (look round 3, S2-4 / F; prototype ui.js deptBar `before`: every order draws its bar, grey before production): the bar of
   // the REQUEST rows (a Draft or Sent order) — the portal's ONE rule for its own Draft and Sent rows (requestDepartmentsIn: its lines'
   // route, every department TO_COME; null: no route), read per customer (each request's lines and products of ITS customer only: the
@@ -280,6 +290,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
       const promised = dayOrNull(row.promiseDate)
       const late = daysLate(row.status as SalesOrderStatus, promised, today)
       const design = orderFacts.design.get(row.id) ?? null
+      // owr-s5-f1011 (row 40, the lead's Q4): the problem flag behind the work orders' wall (the same wall as `openIssues`): false without it.
+      const seesProblems = mayOn(context, WORKORDERS_VIEW, scope)
       return {
         kind: 'ORDER',
         id: row.id,
@@ -311,7 +323,7 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
         customerOnHold,
         pieces: facts.pieces,
         may: { confirm: false, deleteDraft: false, editLines: row.status === 'CONFIRMED' && mayManage ? 'AMEND' : null },
-        lines: orderFacts.lines.get(row.id) ?? [],
+        lines: (orderFacts.lines.get(row.id) ?? []).map((line) => ({ ...line, place: placeShown(places.get(line.id), seesProblems) })), // owr-s5-f1011 (row 40)
         departments: departments.get(row.id) ?? null,
         lastChange: lastChanges.get(row.id) ?? null,
       }
@@ -360,6 +372,9 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
   })
   return { rows, pairFiles }
 }
+
+/** owr-s5-f1011 (row 40): a line's place as the reader may read it — the problem flag only behind the work orders' wall; none: null. */
+const placeShown = (place: LinePlace | undefined, seesProblems: boolean): SheetLineView['place'] => (place ? { departmentNo: place.departmentNo, problem: seesProblems && place.problem } : null)
 
 // ---- the own columns (R62) of a page's lines — read ONLY through S1's ONE reader (own-columns/read.ts ownColumnsOf: a column switched
 // off keeps its use row from USE_OFF_FROM on and is not "on" the record; a draft line taken out counts nowhere). owb-of2. ----------------
@@ -472,6 +487,9 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
           material: leathers.get(line.id)?.name ?? null, // owr-b-83 (F16, S3)
           sizes: sizesWords(line.sizes),
           sizeFileId: null,
+          sizeFile: null, // owr-s5-f1011 (row 39): no command attaches a size file to an order line
+          leather: null, // owr-s5-f1011 (row 38): a confirmed order's leather is not typed in the sheet (the lead's Q1)
+          place: null, // owr-s5-f1011 (row 40): set by rowsOf behind the production wall
           pieces: line.quantity,
           own: ownOf(columns, line.id),
           asks: asks.get(line.id) ?? [],
@@ -543,6 +561,18 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
   // leather, else its material choice for its own style: portal-ordering/choice-leather requestLineLeathersOf); none: null. A described or
   // made-to-measure line keeps the words the office types in its cell (its colour words and picked choices: office-sheet typing writes them).
   const leathers = await requestLineLeathersOf(client, lineRows.filter((line) => sheetLineKindOf(line.kind) === 'CATALOGUE'))
+  // owr-s5-f1011 (plan-S2 F10 row 38, the lead's Q1; prototype sheet.js:98 + :117): the leather select of each line the office types as a
+  // draft's (a Draft or Sent order with orders.manage over it: the row's editLines DRAFT) — its Material choice's leathers, else its
+  // product's (the leathers Confirm resolves a pick against), else for a "New: <kind>" line (no product, a garment type) the leathers the
+  // order may name (the office draft read's `materials`). Names only; read for those lines only.
+  const typed = new Set(rows.filter((row) => (row.status === 'DRAFT' || row.status === 'SENT') && can(actor, ORDERS_MANAGE, { companyId: row.companyId, partyId: row.partyId })).map((row) => row.id))
+  const typedLines = lineRows.filter((line) => typed.has(line.requestId) && sheetLineKindOf(line.kind) !== null)
+  const styleLeathers = await styleLeatherNamesOf(client, unique(typedLines.flatMap((line) => (line.styleId ? [line.styleId] : []))))
+  const isNewKind = (line: LineRow): boolean => line.styleId === null && line.garmentType !== null
+  const orderLeathers = new Map<string, string[]>()
+  for (const partyId of unique(rows.filter((row) => typedLines.some((line) => line.requestId === row.id && isNewKind(line))).map((row) => row.partyId))) {
+    orderLeathers.set(partyId, (await materialsOf(client, partyId, 'en')).map((material) => material.name))
+  }
   for (const row of rows) {
     const mine = lineRows.filter((line) => line.requestId === row.id).sort((a, b) => a.seq - b.seq)
     const roster = people.filter((person) => person.requestId === row.id)
@@ -563,9 +593,15 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
         kind,
         product: style ? { styleId: style.id, code: style.code, name: style.name, productType: style.productType } : null, // owr-a-f15b (W10): + its kind
         text: line.description ?? line.garmentType,
-        material: kind === 'CATALOGUE' ? (leathers.get(line.id)?.name ?? null) : materialWords(line.colourwayId ? (colours.get(line.colourwayId) ?? null) : line.colourText, choicesOf(line.choices)), // owr-b-83 (F16, S4)
+        // owr-b-83 (F16, S4); owr-s5-f1011 (row 38, the lead's Q1b): a custom line's leather by its bare name (sheetMaterialWords)
+        material: kind === 'CATALOGUE' ? (leathers.get(line.id)?.name ?? null) : sheetMaterialWords(line.colourwayId ? (colours.get(line.colourwayId) ?? null) : line.colourText, choicesOf(line.choices)),
         sizes: sizesWords(line.sizes),
         sizeFileId: sheet?.id ?? null,
+        sizeFile: sheet ? { id: sheet.id, name: sheet.originalName, version: sheet.version } : null, // owr-s5-f1011 (row 39, Q3): the same file, the same wall
+        leather: typed.has(row.id)
+          ? sheetLeatherOf({ choices: choicesOf(line.choices), offered: line.styleId ? (styleLeathers.get(line.styleId) ?? []) : isNewKind(line) ? (orderLeathers.get(row.partyId) ?? []) : [], written: kind === 'CATALOGUE' ? (leathers.get(line.id)?.name ?? null) : null })
+          : null, // owr-s5-f1011 (row 38)
+        place: null, // owr-s5-f1011 (row 40): a Draft or Sent order has no basket
         pieces: piecesOfLine(line, roster),
         own: ownOf(columns, line.id),
         asks: [],

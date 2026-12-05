@@ -256,6 +256,7 @@
     "teamNote": {
       "names": "Its structure names {teams}.",
       "before": "This order was confirmed before the rule, so it has no team yet.",
+      "noTeam": "It has no team yet.",
       "manager": "Only the production manager gives a team."
     }
   },

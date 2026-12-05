@@ -24,7 +24,8 @@ import { LOCAL_COOKIE_SECRET } from '../../../../env'
 
 export type Json = Record<string, any>
 
-export const OFFICE_PEOPLE = ['sales', 'priced', 'onlyP4', 'designer', 'nobody'] as const
+// owr-s5-f1011 (plan-S2 F10 / F11 PR S): + measures, p4Walls, onlyP4All (the walls of a line's place, size file and leather).
+export const OFFICE_PEOPLE = ['sales', 'priced', 'onlyP4', 'designer', 'nobody', 'measures', 'p4Walls', 'onlyP4All'] as const
 export type OfficeKey = (typeof OFFICE_PEOPLE)[number]
 
 // The office role "Factory designer" as the base left it (factory-domain auth/roles/templates.ts `designer`).
@@ -97,6 +98,12 @@ export async function officeWorld(name: string): Promise<OfficeWorld> {
     onlyP4: () => ({ audience: 'office', tenantId: tenant, actorId: people.onlyP4, grants: [grant(['orders.view', 'orders.manage', 'files.read', 'threads.read'], [ids.p4])] }),
     designer: () => ({ audience: 'office', tenantId: tenant, actorId: people.designer, grants: [grant(DESIGNER_PERMISSIONS)] }),
     nobody: () => ({ audience: 'office', tenantId: tenant, actorId: people.nobody, grants: [grant(['home.view'])] }),
+    // owr-s5-f1011: reads orders, work orders and measurements everywhere, but types no order line (no orders.manage).
+    measures: () => ({ audience: 'office', tenantId: tenant, actorId: people.measures, grants: [grant(['orders.view', 'workorders.view', 'sales.measurements.view', 'files.read', 'threads.read'])] }),
+    // owr-s5-f1011: orders everywhere, but work orders and measurements only over another customer (P4).
+    p4Walls: () => ({ audience: 'office', tenantId: tenant, actorId: people.p4Walls, grants: [grant(['orders.view', 'orders.manage', 'files.read', 'threads.read']), grant(['workorders.view', 'sales.measurements.view'], [ids.p4])] }),
+    // owr-s5-f1011: every right of the sheet's walls, limited to another customer (P4).
+    onlyP4All: () => ({ audience: 'office', tenantId: tenant, actorId: people.onlyP4All, grants: [grant(['orders.view', 'orders.manage', 'workorders.view', 'sales.measurements.view', 'files.read', 'threads.read'], [ids.p4])] }),
   }
   const app = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },

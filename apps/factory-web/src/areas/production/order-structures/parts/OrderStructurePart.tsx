@@ -10,6 +10,7 @@ import { useOfficeOrNull } from '../../teams/use-office'
 import { backToRules, getOrderStructure, getRules, getStructures, putOrderStructure, type OrderStructure, type RuleRow, type StructureRow } from '../api'
 import { noTeamNoteOf, orderDraftOf, orderHeldOf, orderPartOf, ORDER_STRUCTURES_NS, problemKeyOf, rulesOf, type OrderDraft } from '../model'
 import { getOrderTeams, type OrderTeams } from '../../teams/api' // owr-a-f8a (W16): the order's teams, for "Its structure names …"
+import { useOrderTeamsChanged } from '../../teams/teams-changed' // owr-a-f8b (the lead's (c)): a give in the Team part reads them again
 import { OrderStructurePartView } from '../view/Parts'
 import { useRuleWindow } from '../use-rule-window'
 import { OrderStructureWindow, RuleWindow } from '../view/Windows'
@@ -90,6 +91,11 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
     void readTeams(id)
   }, [api, orderId, readTeams])
   useEffect(() => load(), [load])
+  // owr-a-f8b (the lead's answer (c) on f8a): the Team part below gave the order a team — the teams are read again, so the note goes.
+  const teamsGiven = useCallback(() => {
+    void readTeams(readId.current)
+  }, [readTeams])
+  useOrderTeamsChanged(orderId, teamsGiven)
 
   const open = useMemo(() => rulesOf(rules).open, [rules])
   // owb-ss-lm4e: the order's picture in the window's head — the base's batch read (orders.view walls it; else its placeholder).
@@ -131,7 +137,7 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
   return (
     <>
       <OrderStructurePartView
-        model={{ state: read.value ? 'ready' : read.problem ? 'failed' : 'reading', problem: read.problem, part, rules: open, structures, departments, pageHref: `${prefix}/production/order-structures`, teamNote: noTeam && teams ? { teams: noTeam, manager: teams.may.give } : null }}
+        model={{ state: read.value ? 'ready' : read.problem ? 'failed' : 'reading', problem: read.problem, part, rules: open, structures, departments, pageHref: `${prefix}/production/order-structures`, teamNote: noTeam && teams ? { teams: noTeam.teams, before: noTeam.before, manager: teams.may.give } : null }}
         actions={{ onChange: openWindow, onBack: () => void back(), onRetry: load }}
       />
       <OrderStructureWindow

@@ -273,9 +273,11 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
     const [costRow] = forFinance.filter((entry) => entry.action === 'product.materials.setStandardCost')
     expect(costRow).toMatchObject({ before: { standardCost: '2.4', currency: 'EUR' }, after: { standardCost: '2.55', currency: 'EUR' }, reason: 'Price list 2027 (made up)' })
     const forMaker = await historyOf('maker', 'Item', leatherId)
-    const [hidden] = forMaker.filter((entry) => entry.action === 'product.materials.setStandardCost')
-    expect(hidden.before).toEqual({ currency: 'EUR' })
-    expect(hidden.after).toEqual({ currency: 'EUR' })
+    // owr-b-81 (pin moved; the lead's cost wall, 12-05): THAT a material's standard cost was set is cost information — the row is held whole
+    // from a person without the cost grain (platform/audit/cost-held.ts COST_HELD_ACTIONS); before, they read it with the amounts masked.
+    expect(forMaker.filter((entry) => entry.action === 'product.materials.setStandardCost')).toEqual([])
+    // No amount leaks in any row they still read (the material's other history stays theirs).
+    for (const entry of forMaker) for (const side of [entry.before, entry.after]) if (side && typeof side === 'object') expect(side, entry.action).not.toHaveProperty('standardCost')
     const [created] = forMaker.filter((entry) => entry.action === 'product.materials.create')
     expect(created.after).toMatchObject({ code: 'PL-NAP-12', currency: 'EUR' })
     expect(created.after).not.toHaveProperty('standardCost')

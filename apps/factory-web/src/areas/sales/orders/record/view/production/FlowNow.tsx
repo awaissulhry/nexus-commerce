@@ -17,10 +17,10 @@ import { healthInputOf, orderWaitingOf, readOf, say } from '../../overview/model
 import { whereStripsOf } from '../../overview/where' // owr-a-f8a (W6): Problems & holds' own count, for "Nothing stops this order."
 import { gatesOf } from '../../links/model'
 import { healthWhyOf, nowStateOf, rushFlagsOf, urgencyOf, type HealthWhy } from '../../production/now'
-import { flowWhyOf, nowSentenceOf, onItOf as onItNamesOf, passedOf, readyOfBaskets, type FlowWhy } from '../../production/flow-now'
+import { flowWhyOf, nowSentenceOf, onItOf as onItNamesOf, passedOf, problemBasketsOf, readyOfBaskets, type FlowWhy } from '../../production/flow-now'
 import { useFlowWords } from '../../flow-words'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider' // owr-s2-bgf3: the latest update's time
-import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatDayTime } from '../../../../../../lib/i18n/format' // owr-a-f8b (W6): "since 28/11", as Dates & plan
 import { asksOf } from '../../production/asks' // owr-s2-bgf3: the asks read the page holds (no new read)
 
 /**
@@ -67,7 +67,6 @@ export function useHealthWhyWords(): (entry: HealthWhy) => string {
  * office read names). Draws its model; fetches nothing.
  */
 export function FlowNow({ order, model }: { readonly order: Order; readonly model: OrderRecordModel }): ReactElement | null {
-  const w = useProductionWords()
   const f = useFlowWords()
   const t = useT('orders') // owr-a-f8a (row 28): the flags' words, the older face's own
   const locale = useLocale()
@@ -79,12 +78,15 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
   // owr-a-f8a (W6; prototype rec.js:444 the flag says the word, a muted why beside it): the health word alone (never "Late · 2 d", no
   // popover) and ONE quiet sentence of why (production/flow-now flowWhyOf), On track saying Problems & holds' own count (the same strips
   // and gates: never "Nothing stops this order." beside a section that names one).
+  // owr-a-f8b (rows 29, 30; P rec.js:412, :458): the floor's open problems — Problems & holds counts them among what stops the order.
+  const problems = problemBasketsOf(model.flow.baskets).length
   const why: FlowWhy | null = kept
     ? flowWhyOf({
         health: headline?.health?.code ?? null,
         why: healthWhyOf({ order, headline, dates: read?.dates ?? null, lines: read?.lines ?? null }),
         promise: headline?.promise.date ?? order.promiseDate ?? null,
-        stops: whereStripsOf(order, read, model.depth?.approval?.value ?? null, orderWaitingOf(order, model, locale)).strips.length + gatesOf(model.links).length,
+        stops: whereStripsOf(order, read, model.depth?.approval?.value ?? null, orderWaitingOf(order, model, locale)).strips.length + gatesOf(model.links).length + problems,
+        problems,
         floorAsks: model.floorAsks?.asks.value?.length ?? 0,
         today: model.today,
         status: order.status,
@@ -96,6 +98,8 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
         return f('owr.now.why.late', { date: formatDate(dayInstant(why.promise), { locale }) })
       case 'stops':
         return why.count > 0 ? f('owr.holds.stops', { count: why.count }) : f('owr.holds.nothing')
+      case 'problems':
+        return f('owr.now.why.problems', { count: why.count }) // owr-a-f8b (P rec.js:412): "2 problems on the floor."
       case 'floorAsks':
         return f('owr.now.why.asks', { count: why.count })
       case 'soon':
@@ -112,12 +116,15 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
   const flags = rushFlagsOf(urgencyOf(headline, read?.work ?? null), model.depth?.depth.value?.priority.level ?? headline?.urgency.officePriority.level)
   const started = order.status !== 'PENDING_APPROVAL'
   const baskets = model.flow.baskets
-  const sentence = nowSentenceOf({ status: order.status, baskets, next: headline?.stage?.next?.code ?? null })
+  const sentence = nowSentenceOf({ status: order.status, baskets, locale })
   const ready = readyOfBaskets(baskets)
   const hasBaskets = !!baskets && baskets.length > 0
   const passed = passedOf(model.flow.departments, baskets)
   const onIt = onItNamesOf(baskets)
   const latest = model.asks?.value ? asksOf(model.asks.value.issues).latest : null
+  // owr-a-f8b (W6 part 2; prototype rec.js:440 stageLine): "<b>Stitching</b> → Quality next · since 28/11." — the lead basket's next DEPARTMENT
+  // (S5's card `next`; none follows: "ready to ship"), the newest move of the order's baskets (none: no "since"); only the department bold,
+  // as P ("Every piece is ready." bold whole; "Not followed yet…" and "No basket yet…" plain). An older answer without `next`: "Stitching now."
   const said = (() => {
     switch (sentence.kind) {
       case 'before':
@@ -125,9 +132,20 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
       case 'noBasket':
         return f('owr.now.noBasket')
       case 'allReady':
-        return f('owr.now.allReady')
-      case 'lead':
-        return sentence.next ? f('owr.now.lead', { now: sentence.dept, next: w.t(`parts.stage.${sentence.next}`) }) : f('owr.now.leadOnly', { now: sentence.dept })
+        return <b>{f('owr.now.allReady')}</b>
+      case 'lead': {
+        const since = sentence.since ? ` · ${f('owr.dates.since', { date: formatDayTime(sentence.since, { locale }).slice(0, 5) })}` : ''
+        const mark = '\u0000'
+        const words = sentence.next === null ? f('owr.now.leadOnly', { now: mark }) : sentence.next.kind === 'ready' ? f('owr.now.leadReady', { now: mark, since }) : f('owr.now.lead', { now: mark, next: sentence.next.short, since })
+        const [before, after = ''] = words.split(mark)
+        return (
+          <>
+            {before}
+            <b>{sentence.dept}</b>
+            {after}
+          </>
+        )
+      }
       default:
         return null
     }
@@ -135,7 +153,7 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
   return (
     <div className="fw-pt-flownow">
       <p className="fw-pt-flownow-say">
-        {said ? <b>{said}</b> : null} {kept ? <HealthPill face="office" {...healthInputOf(order, headline, read?.dates ?? null)} daysLate={null} explain={false} /> : null}
+        {said ? <span>{said}</span> : null} {kept ? <HealthPill face="office" {...healthInputOf(order, headline, read?.dates ?? null)} daysLate={null} explain={false} /> : null}
         {whyWords ? <span className="fw-pt-sub">{whyWords}</span> : null}
       </p>
       {/* owr-s2-16 (look round 2 S2-14; prototype rec.js:443 `n ? deptStrip : ''`, `passed`): the route's departments as tiles and

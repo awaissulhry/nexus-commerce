@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useContext, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import Link from 'next/link'
 import { Factory, MessageSquarePlus } from 'lucide-react'
@@ -30,10 +30,10 @@ import { floorToldAt } from '../../told'
 import { LineMenuButton } from '../LineMenu'
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 4
-import { basketsAnswerOf } from '../../production/flow-now' // owr-s2-4 step 4
+import { basketPictureOf, basketsAnswerOf } from '../../production/flow-now' // owr-s2-4 step 4; owr-a-f8b (row 29): a basket's picture
 import { BasketRows, PrintAgainButton } from './FlowProduction' // owb-of6 step 1: the Baskets rows (S5's read), Print again…
 import { PrintAgainWindow } from '../../print/PrintAgainWindow' // owb-of6 step 1: S3's window, through the base's stub (L10)
-import { asBoardCard, BasketWindowHost } from '../../../../../production/baskets/BasketWindowHost' // owr-ord-fin1: the board's basket window
+import { BasketWindowContext } from './basket-window' // owr-a-f8b (row 26): the tab's ONE basket window (owr-ord-fin1's, moved up)
 import { printAgainShownOf } from '../../print/model' // owr-s2-30 (M-118): only after the first print
 import { PriorityRushDialog, WorkOrderDetail, type DetailEntry } from './WorkOrderDetail'
 import { useLineLabels } from '../../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a line's name
@@ -57,11 +57,13 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   const t = useT('orders')
   const f = useFlowWords() // owr-s2-4 step 4
   const [again, setAgain] = useState(false) // owb-of6: Print again… open
-  const [basket, setBasket] = useState<string | null>(null) // owr-ord-fin1: the basket whose window is open (its bundle)
+  const setBasket = useContext(BasketWindowContext) // owr-ord-fin1 → owr-a-f8b (row 26): a row opens the tab's basket window
   const locale = useLocale()
   // owr-a-f15b (F15 W10; P rec.js:43 pieceName, :449 the answer's lineLabel): a basket's Piece and a waiting line say the line's name, "Race suit 1"
   const labels = useLineLabels(order.lines)
   const pieceOf = (card: { readonly salesOrderLineId?: string | null }): string | null => (card.salesOrderLineId ? (labels.get(card.salesOrderLineId) ?? null) : null)
+  // owr-a-f8b (row 29; P ui.js:15 basketPic): its line's garment picture, else the order's (the card's)
+  const pictureOf = (card: Parameters<typeof basketPictureOf>[0]): string | null => basketPictureOf(card, order.lines)
   const state = model.production ?? null
   const read = readOf(state)
   const work = read?.work ?? null
@@ -97,7 +99,7 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   else if (state.status === 'failed') body = <PartFailed part={t('productionTab.wo.title')} problem={state.problem} onRetry={() => actions?.onRetryProduction?.()} />
   // owb-of6 step 1 (L8): S5's basket read, once it answers, is the section's rows ("Step k of n", late); until then today's work orders.
   // owr-ord-fin1 (P/rec.js:450-453): a row's code and its last button open the office basket window (the Baskets board's own).
-  else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} mayMove={!!model.can.moveBaskets} onOpen={(card) => setBasket(card.bundleId)} shipped={SHIPPED_WHOLE.includes(order.status)} pieceOf={pieceOf} />
+  else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} mayMove={!!model.can.moveBaskets} onOpen={(card) => setBasket(card.bundleId)} shipped={SHIPPED_WHOLE.includes(order.status)} pieceOf={pieceOf} pictureOf={pictureOf} />
   // owr-s2-4 step 4 (M-3; prototype rec.js productionTab › Baskets): on the real page an order with no basket says so in the answer
   // ("No basket yet. 1 line waits for a basket: …"), never "0 work orders · 0 pieces".
   else if (model.flow?.baskets) body = null
@@ -106,16 +108,13 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   else body = <ChainOnly order={order} href={workOrderHref} />
   // owr-s2-4 step 4 (O11, M-3): with S5's basket read the section is the design's "Baskets" — its count, its answer, its table.
   const flowBaskets = model.flow?.baskets ?? null
-  const openCard = basket ? asBoardCard(flowBaskets?.find((entry) => entry.card.bundleId === basket)?.card) : null // owr-ord-fin1
   const basketsAnswer = flowBaskets ? basketsAnswerOf({ status: order.status, baskets: flowBaskets, lines: order.lines.filter((line) => !line.feeKind).map((line) => labels.get(line.id) ?? [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · ')) }) : null
-  const flowAnswer = basketsAnswer ? (basketsAnswer.kind === 'before' ? f('owr.baskets.before') : basketsAnswer.kind === 'none' ? f('owr.baskets.none', { count: basketsAnswer.lines.length, lines: basketsAnswer.lines.join(' · ') }) : basketsAnswer.kind === 'late' ? f('owr.baskets.late', { count: basketsAnswer.count }) : null) : null
+  const flowAnswer = basketsAnswer ? (basketsAnswer.kind === 'before' ? f('owr.baskets.before') : basketsAnswer.kind === 'none' ? f('owr.baskets.none', { count: basketsAnswer.lines.length, lines: basketsAnswer.lines.join(' · ') }) : basketsAnswer.kind === 'wait' ? <b>{f('owr.baskets.wait', { count: basketsAnswer.count })}</b> /* owr-a-f8b (row 29; P rec.js:449): bold */ : null) : null
   return (
     <Section id="work-orders" {...sectionMarkOf(model.flow, 'work-orders')} {...(flowBaskets ? { count: flowBaskets.length || null } : {})} title={flowBaskets ? f('owr.baskets.title') : t('productionTab.wo.title')} answer={flowBaskets ? flowAnswer : answer} asOf={work && !flowBaskets ? read!.asOf : null /* owr-s2-16: the design's Baskets head has no "Counts as of" */} buttons={[...(makeButton ? [makeButton] : []), ...(printAgain ? [printAgain] : [])]} info={<p>{t('productionTab.wo.infoBody')}</p>}>
       {body}
       {/* owb-of6 step 1: S3's Print again window (the SAME codes, a reason), mounted once for the tab. */}
       <PrintAgainWindow open={again} onClose={() => setAgain(false)} companyId={order.companyId} orderId={order.id} />
-      {/* owr-ord-fin1: the basket window (Move it to, Give it to, Problem solved, Print its card and pages again…), one at a time. */}
-      {openCard ? <BasketWindowHost key={openCard.bundleId} card={openCard} people={model.flow?.basketPeople ?? []} prefix={model.prefix} onClose={() => setBasket(null)} onChanged={() => actions?.flow?.onBaskets?.()} /> : null}
       <div className="fw-pt-wo-foot">
         {uncovered > 0 && mayMake && work && (work.workOrders.length > 0 || work.mtm.length > 0) ? <p className="fw-pt-hint">{t('production.uncovered', { count: uncovered })}</p> : null}
         {work && work.workOrdersLeftOut > 0 ? <p className="fw-pt-hint">{t('overview.linked.leftOut', { count: work.workOrdersLeftOut })}</p> : null}

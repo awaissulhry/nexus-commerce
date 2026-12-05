@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ApiClient } from '../api/client'
+import { browserAddress } from '../api/browser-address' // owr-a-f8b (row 29): the card's picture, as the order lines' pictures open
 import { departmentOfAnswer, type Department } from '../department/model'
 import { departmentsAnswerSchema } from '../department/use-departments'
 
@@ -26,7 +27,6 @@ export const basketCardSchema = z
     team: z.object({ name: z.string() }).passthrough().nullable().optional(),
     progress: z.object({ done: z.number(), total: z.number() }).nullable().optional(),
     late: z.object({ days: z.number(), reason: z.string().nullable().optional(), state: z.string().nullable().optional() }).nullable().optional(),
-    byHand: z.boolean().optional(),
     workOrderId: z.string().nullable().optional(),
     /** owr-ord-fin1 (P/rec.js:71 whereTable): the order line of its cell — the Overview's "Progress by line" finds a line's basket by it. */
     salesOrderLineId: z.string().nullable().optional(),
@@ -35,11 +35,35 @@ export const basketCardSchema = z
      * PAPER: "Page lost or damaged" (the order's waiting list: "The floor lost a page of B-0405: print it again"). Absent: not read.
      */
     flags: z
-      .object({ problem: z.object({ typeCode: z.string() }).passthrough().nullable().optional() })
+      .object({
+        /** owr-a-f8b (row 30): + its help call (`callId`): "Solved" answers it (POST /production/calls/:id/solve), as the basket window does. */
+        problem: z.object({ typeCode: z.string(), callId: z.string() }).passthrough().nullable().optional(),
+      })
       .passthrough()
       .nullable()
       .optional()
       .catch(null),
+    /**
+     * owr-a-f8b (row 29; P ui.js:15 basketPic) — the ORDER's picture as the reader may see it (S5's card `picture`), opened through this
+     * app's `/api` when the store answers a path (as the order lines' pictures); the Baskets row draws its line's picture first.
+     */
+    picture: z.object({ fileId: z.string(), src: z.string().transform(browserAddress).nullable() }).nullable().optional(),
+    /** owr-a-f8b (row 29; P rec.js:36 holdFlag): its work order is on hold (S5's card `onHold`): the row's "On hold". */
+    onHold: z.boolean().nullable().optional(),
+    /**
+     * owr-a-f8b (rows 29, 30; S5's card `hand`, owr-a-f8s): its step was set by hand in the office and it still stands there — who (an
+     * office person's name; null: not named) and when. Null: not set by hand (the floor's answer: always null).
+     */
+    hand: z.object({ by: z.string().nullable(), at: z.string() }).nullable().optional(),
+    /**
+     * owr-a-f8b (W6; S5's card `next`, owr-a-f8s; P core.js:40 nextStage): the next department of ITS OWN route after the step it is at.
+     * Null: no department follows — Ready to ship next. Absent: an older answer (not said).
+     */
+    next: departmentSchema.nullable().optional(),
+    /** owr-a-f8b (W6 "since dd/mm"; S5's card `since`): when it came to the step it is at; null: nothing has moved it yet. */
+    since: z.string().nullable().optional(),
+    /** owr-a-f8b (W16 "Quality check: n of m passed."; S5's card `qualityDone`): its route's quality step passed; null: its route has none. */
+    qualityDone: z.boolean().nullable().optional(),
   })
   .passthrough()
 export type BasketCard = z.infer<typeof basketCardSchema>

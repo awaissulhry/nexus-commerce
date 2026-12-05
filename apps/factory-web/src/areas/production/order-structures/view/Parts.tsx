@@ -97,9 +97,10 @@ export interface OrderStructurePartViewModel {
   readonly pageHref: string
   /**
    * owr-a-f8a (W16; prototype rules.js:181 structSec `noTeam`): a confirmed order with no team whose structure names teams — their names
-   * (model noTeamNoteOf) and whether this reader gives a team (the order's teams read `may.give`); absent or null: no note.
+   * (model noTeamNoteOf) and whether this reader gives a team (the order's teams read `may.give`); absent or null: no note. owr-a-f8b (the
+   * lead's (d)): `before` — the order never had a team ("…confirmed before the rule…"); else "It has no team yet."
    */
-  readonly teamNote?: { readonly teams: readonly string[]; readonly manager: boolean } | null
+  readonly teamNote?: { readonly teams: readonly string[]; readonly before: boolean; readonly manager: boolean } | null
 }
 
 export function OrderStructurePartView({ model, actions }: { model: OrderStructurePartViewModel; actions?: { onChange: () => void; onBack: () => void; onRetry: () => void } }): ReactElement {
@@ -107,6 +108,7 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
   const part = model.part
   const first = part?.lines[0] ?? null
   const kept = part?.started ? t('order.kept') : ''
+  const noTeamWords = model.teamNote ? t(model.teamNote.before ? 'order.teamNote.before' : 'order.teamNote.noTeam') : '' // owr-a-f8b (the lead's (d))
   const answer = !part ? undefined : !first ? (
     t('order.noLines')
   ) : part.one ? (
@@ -203,7 +205,8 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
           below is the ask). P's "Give it to that team" is not drawn here: the Team part's "Give to a team…" gives it. */}
       {model.state === 'ready' && model.teamNote ? (
         <Banner tone="info" icon={<Users size={18} aria-hidden />} title={t('order.teamNote.names', { teams: model.teamNote.teams.join(' + ') })}>
-          {model.teamNote.manager ? t('order.teamNote.before') : `${t('order.teamNote.before')} ${t('order.teamNote.manager')}`}
+          {/* owr-a-f8b (the lead's (d); DIFFERS FROM P, named): "confirmed before the rule" only while it holds (the order never had a team). */}
+          {model.teamNote.manager ? noTeamWords : `${noTeamWords} ${t('order.teamNote.manager')}`}
         </Banner>
       ) : null}
     </Section>

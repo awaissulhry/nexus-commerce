@@ -2,9 +2,9 @@
 
 import Link from 'next/link'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
-import { Lock, Pause, Reply, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Check, Lock, Pause, Reply, Route, ShieldCheck } from 'lucide-react'
 import { Button, Tag, ToolbarButton } from '@nexus/ui/primitives'
-import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatDayTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../../../lib/records/record-links'
 import { WithMessages } from '../../../../../../record-panels/i18n'
@@ -27,6 +27,12 @@ import { RestrictDoor } from '../overview/FlowParts' // owr-s2-16: Restrict in t
 import { holdHeadOf, holdOrderMoveOf } from '../../overview/where' // owr-s2-16 (M-46): Put on hold… — the ONE Hold dialog on the domain's plan
 import { FloorAnswerWindow, FloorAskRows } from './FloorAsks' // owr-s2-9w G1: the floor's asks, Ask the customer, the answer window
 import { useFlowWords } from '../../flow-words' // owr-s2-9w G1
+// ---- owr-a-f8b (row 30, W16 part 2): the floor's basket problems ("Solved"), the steps set by hand, the quality count of the baskets
+import { problemBasketsOf, qualityOf } from '../../production/flow-now'
+import { useProblemWords } from './FlowProduction'
+import { basketNameOf } from '../../../../../../lib/production/basket-name'
+import { firstNameOf } from '../../../../../../lib/record-thread/helpers/model' // P's `personOf(by).short`: the first name
+// ---- end owr-a-f8b
 
 const NCR_NS = 'ncr'
 
@@ -69,7 +75,14 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
   const input: StripDoorsInput = { prefix: model.prefix, order, can: model.can, readOnly, busy: model.busy, approval, depthCan: model.depth?.can ?? null, work: read?.work?.workOrders ?? [], acts: model.workOrderActs?.can ?? null, credit: model.credit ?? null }
   const doors = strips.map((strip) => ({ strip, doors: stripDoorsOf(strip, input) }))
   const gates = gatesOf(model.links).length // F-SC-W4: each refusal is one more thing that stops the order
-  const stops = strips.length + gates
+  // owr-a-f8b (row 30; P rec.js:458 `stops = hold + F.probs.length`): each basket with an open problem from the floor stops it too.
+  const problemWords = useProblemWords()
+  const problems = problemBasketsOf(model.flow?.baskets ?? null)
+  const hands = (model.flow?.baskets ?? []).flatMap((entry) => (entry.card.hand ? [{ card: entry.card, hand: entry.card.hand }] : [])) // P rec.js:458 `hands`
+  const quality = qualityOf(model.flow?.baskets ?? null) // P rec.js:458 `qc` of `n`
+  const solve = model.flow?.solve ?? null
+  const orderStops = strips.length + gates // the strips and the gates: the rows of the list above the basket problems
+  const stops = strips.length + gates + problems.length
   const notes = read?.headline?.holdNotes ?? null
   const asks = model.asks ?? null
   const answers = asks?.value ? waitingAnswersOf(asks.value.issues, model.today) : null
@@ -102,10 +115,12 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
   // domain's plan, for who may hold) and "Restrict"; the body lists rows only (no empty sub-parts, no foot row). ----
   const flow = !!model.flow
   const questions = answers?.length ?? 0
+  // owr-a-f8b (W16 part 2; P rec.js:460): the answer ends "Quality check: 2 of 3 passed." — the baskets whose route has a quality step (S5's
+  // card `qualityDone`); none: no quality words. The final checks themselves stay in the body (Quality, below).
   const flowAnswer = (
     <>
       <b>{stops > 0 ? f('owr.holds.stops', { count: stops }) : f('owr.holds.nothing')}</b> {floorCount > 0 ? f('owr.floorAsk.waits', { count: floorCount }) : questions > 0 ? f('owr.holds.questions', { count: questions }) : f('owr.holds.noQuestion')}
-      {verdict ? ` ${f(`owr.holds.final.${verdict}`)}` : ''}
+      {quality ? ` ${f('owr.holds.quality', { done: quality.done, n: quality.of })}` : ''}
     </>
   )
   // owr-s2-27 (look round 3 M-46): only for who holds work, and only while it can hold something (holdHeadOf) — never a pale door.
@@ -129,7 +144,7 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
         <div className="fw-pt-now-blk">
           {!flow || stops > 0 ? <h3 className="fw-pt-h3">{t('productionTab.problems.stopsTitle')}</h3> : null}
           {!flow && stops === 0 && holds === 'read' ? <Quiet>{t('productionTab.problems.stopsNothing')}</Quiet> : null}
-          {stops > 0 || holds !== 'read' ? (
+          {orderStops > 0 || holds !== 'read' ? (
             <ul className="fw-so-strips" aria-label={t('productionTab.problems.stopsTitle')}>
               {doors.map(({ strip, doors: shown }) => (
                 <StripRow key={strip.key} strip={strip} doors={shown} order={order} model={model} actions={actions} now={now} />
@@ -137,6 +152,28 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
               <GateRows model={model.links} prefix={model.prefix} />
             </ul>
           ) : null}
+          {/* owr-a-f8b (row 30; prototype rec.js:462): each basket with an open problem — "B-0405 Machine problem" (its name in bold mono, P's
+              `<b class="mono nw">`) and "Solved" for who answers the floor's calls (production.calls.answer, the API's right; the basket
+              window's own "Problem solved"). Production now's "Open the problem" and the Baskets row open its window. */}
+          {problems.length > 0 ? (
+            <ul className="fw-pt-units">
+              {problems.map(({ card, problem }) => (
+                <li key={card.bundleId} className="fw-pt-qrow">
+                  <span className="fw-pt-qrow-b">
+                    <span className="fw-pt-inline">
+                      <AlertTriangle size={14} aria-hidden /> <b className="fw-pt-basket">{card.code ? basketNameOf(card.code) : (card.label ?? '—')}</b> {problemWords(problem.typeCode)}
+                    </span>
+                  </span>
+                  {solve?.may ? (
+                    <Button size="sm" variant="secondary" heldReason={solve.busy ? t('held.busy') : null} onClick={() => actions?.flow?.onSolve?.(problem.callId)}>
+                      <Check size={14} aria-hidden /> {f('owr.holds.solved')}
+                    </Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {solve?.problem ? <p className="fw-pt-sub" role="alert">{solve.problem === 'solve.failed' ? f('owr.holds.solveFailed') : solve.problem}</p> : null}
           {holds === 'reading' ? <PartReading rows={1} height={22} /> : null}
           {holds === 'failed' ? <PartFailed part={t('productionTab.problems.stopsTitle')} problem="problem.read.unavailable" onRetry={() => actions?.onRetryProduction?.()} /> : null}
           {notes && notes.length > 0 ? (
@@ -194,6 +231,21 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
           ) : null}
         </div>
 
+        {/* owr-a-f8b (row 30; prototype rec.js:464): each basket whose step was set by hand in the office — who (the first name) · when. */}
+        {hands.length > 0 ? (
+          <ul className="fw-pt-units">
+            {hands.map(({ card, hand }) => (
+              <li key={card.bundleId} className="fw-pt-qrow">
+                <span className="fw-pt-qrow-b">
+                  <span className="fw-pt-inline">
+                    <Route size={14} aria-hidden /> <b className="fw-pt-basket">{card.code ? basketNameOf(card.code) : (card.label ?? '—')}</b> {f('owr.holds.handRow')}
+                  </span>
+                </span>
+                <span className="fw-pt-sub">{[hand.by ? firstNameOf(hand.by) : null, formatDayTime(hand.at, { locale }).slice(0, 5)].filter(Boolean).join(' · ')}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {/* owr-s2-16: Restricted said as a row (its door is the head's Restrict). */}
         {flow && model.flow?.restrict.now ? (
           <p className="fw-pt-inline">

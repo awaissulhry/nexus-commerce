@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronRight, Clock, Printer, ScanLine } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Clock, Pause, Printer, ScanLine } from 'lucide-react'
 import { ProgressBar } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { howFarOf } from '../../production/flow-now' // owr-s2-4 step 4
@@ -10,6 +10,23 @@ import type { BasketCard } from '../../../../../../lib/production/baskets-board'
 import { useFlowWords } from '../../flow-words'
 import './flow-production.css'
 import { basketNameOf } from '../../../../../../lib/production/basket-name'
+import { formatDayTime } from '../../../../../../lib/i18n/format' // owr-a-f8b (row 29): "Moved by Sam Rossi, 28/11 14:05"
+import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { problemKindOf, TODAY_NS } from '../../../../../home/today/orders-now/model' // owr-a-f8b: the floor's problem words (P core.js:69-75)
+
+/**
+ * owr-a-f8b (rows 29, 30; P core.js:69-75 PROBLEMS) — a basket's open problem in the page's words: P's five kinds are Today's words exactly
+ * (`today` orders.problemKind.*: Material missing · Damaged piece · Design not clear · Machine problem · Page lost or damaged); a kind this
+ * web does not know says "Problem".
+ */
+export function useProblemWords(): (typeCode: string) => string {
+  const f = useFlowWords()
+  const today = useT(TODAY_NS)
+  return (typeCode) => {
+    const kind = problemKindOf(typeCode)
+    return kind ? today(`orders.problemKind.${kind}`) : f('owr.baskets.problem')
+  }
+}
 
 /**
  * owb-of6 step 1 (design plan § 5k; prototype rec.js productionTab) — the Production tab's new doors and the basket rows, drawn in
@@ -59,11 +76,14 @@ export const basketStateKeyOf = (state: string | null | undefined): string | nul
 
 /**
  * owr-s2-4 step 4 (O11, M-3; prototype rec.js productionTab › Baskets) — the design's Baskets TABLE: Basket · Piece · Where it is · How far
- * (a bar and "Step k of n" / "All n steps done") · Worker · Open. Where it is: the department chip (or Ready to ship), Working / Paused /
- * Waiting, late, "Set by hand". Worker: the name S5's office read gives, else "—". No price.
+ * (a bar and "Step k of n" / "All n steps done") · Worker · Open. Worker: the name S5's office read gives, else "—". No price.
  * owr-ord-fin1 (P/rec.js:450-453, office.js:173-179): the code and the row's last button open the office basket window (Move it to, Give
  * it to, Problem solved, Print its card and pages again…) — the Baskets board's own (production/baskets/BasketWindowHost), never the
  * work order's page; the button says "Move or give…" for who may move or give a basket, "Open" for the others.
+ * owr-a-f8b (row 29; P rec.js:451-452) — Piece: the line's garment picture (30 px; `pictureOf`, else the card's; none: no image) and its
+ * name. Where it is: the department chip (or Ready to ship) · "On hold" (its work order is on hold; P holdFlag) · Working / Paused /
+ * Waiting · the red problem flag in P's words · "Set by hand" (S5's card `hand`; its hint "Moved by Sam Rossi, 28/11 14:05"). A row with a
+ * problem is tinted (P `tr.prob`). No "late" tag (P has none): a basket's late warning is in "From the floor".
  */
 export function BasketRows({
   baskets,
@@ -71,6 +91,7 @@ export function BasketRows({
   onOpen,
   shipped = false,
   pieceOf,
+  pictureOf,
 }: {
   readonly baskets: readonly { readonly card: BasketCard; readonly dept: Department | null }[]
   /** owr-ord-fin1: who may move or give a basket ("Move or give…"; else "Open"). */
@@ -84,8 +105,12 @@ export function BasketRows({
    * the card's `salesOrderLineId`; null or absent: the card's own label, as before.
    */
   readonly pieceOf?: (card: BasketCard) => string | null
+  /** owr-a-f8b (row 29; P ui.js:15 basketPic): the basket's picture (its line's); null or absent: the card's own picture, else none. */
+  readonly pictureOf?: (card: BasketCard) => string | null
 }) {
   const f = useFlowWords()
+  const locale = useLocale()
+  const problemWords = useProblemWords()
   const openWords = mayMove ? f('owr.baskets.moveOrGive') : f('owr.baskets.open')
   return (
     <div className="fw-flow-btable-wrap">
@@ -106,8 +131,10 @@ export function BasketRows({
           {baskets.map(({ card, dept }) => {
             const state = basketStateKeyOf(card.state)
             const far = howFarOf(card, dept === null)
+            const picture = pictureOf?.(card) ?? card.picture?.src ?? null
+            const problem = card.flags?.problem ?? null
             return (
-              <tr key={card.bundleId}>
+              <tr key={card.bundleId} className={problem ? 'is-problem' : undefined}>
                 <td className="fw-flow-btable-code">
                   {card.code ? (
                     <Button size="sm" variant="link" inline className="fw-flow-btable-codebtn" onClick={() => onOpen(card)}>
@@ -118,13 +145,31 @@ export function BasketRows({
                     '—'
                   )}
                 </td>
-                <td data-label={f('owr.baskets.piece')}>{pieceOf?.(card) ?? card.label ?? '—'}</td>
+                <td data-label={f('owr.baskets.piece')}>
+                  <span className="fw-flow-btable-piece">
+                    {picture ? <img className="fw-flow-btable-pic" src={picture} alt="" width={30} height={30} loading="lazy" /> : null}
+                    <span>{pieceOf?.(card) ?? card.label ?? '—'}</span>
+                  </span>
+                </td>
                 <td data-label={f('owr.baskets.where')}>
                   <span className="fw-flow-btable-where">
                     {dept ? <DeptChip dept={dept} /> : <Tag tone="success">{f(shipped ? 'owr.baskets.shipped' : 'baskets.ready')}</Tag>}
+                    {card.onHold && !shipped ? (
+                      <Tag tone="warning">
+                        <Pause size={12} aria-hidden /> {f('owr.baskets.onHold')}
+                      </Tag>
+                    ) : null}
                     {dept && state ? <Tag tone={card.state?.toUpperCase() === 'WORKING' ? 'info' : card.state?.toUpperCase() === 'PAUSED' ? 'warning' : 'neutral'}>{f(state)}</Tag> : null}
-                    {card.late ? <Tag tone="danger">{f('baskets.late', { count: card.late.days, days: card.late.days })}</Tag> : null}
-                    {card.byHand ? <Tag tone="neutral">{f('baskets.byHand')}</Tag> : null}
+                    {problem ? (
+                      <Tag tone="danger">
+                        <AlertTriangle size={12} aria-hidden /> {problemWords(problem.typeCode)}
+                      </Tag>
+                    ) : null}
+                    {card.hand ? (
+                      <Tag className="fw-flow-hand" title={card.hand.by ? f('owr.baskets.handHint', { who: card.hand.by, at: formatDayTime(card.hand.at, { locale }) }) : f('owr.baskets.handHintNoName', { at: formatDayTime(card.hand.at, { locale }) })}>
+                        {f('baskets.byHand')}
+                      </Tag>
+                    ) : null}
                   </span>
                 </td>
                 <td data-label={f('owr.baskets.howFar')} className="fw-flow-btable-far">

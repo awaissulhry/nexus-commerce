@@ -41,7 +41,13 @@ export function pageOf(prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>
  * owr-s2-addline (the lead's Q2; P sheet.js:127 → core.js:705 `sheetAddLine` opens the window): `&add=1` — the page opens its "Add a line"
  * window once (the order page's lines-add-door, the draft page's add-door: each by its own right, else the tab only).
  */
-export const addLinePageOf = (prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>): string => (record.kind === 'ORDER' ? `${pageOf(prefix, record, 'lines')}&add=1` : `${pageOf(prefix, record)}&tab=lines&add=1`)
+export const addLinePageOf = (prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>): string => `${linesPageOf(prefix, record)}&add=1`
+
+/**
+ * owr-s2-fx17 (END RUN 17): the order's Lines tab as a plain VIEW link (the product page's "Open orders need" and "Where it is used") — never
+ * the Add a line window: only the "+" doors carry `&add=1` (addLinePageOf above).
+ */
+export const linesPageOf = (prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>): string => (record.kind === 'ORDER' ? pageOf(prefix, record, 'lines') : `${pageOf(prefix, record)}&tab=lines`)
 
 /** The office's own window targets (the part hands them back through `onOpen`). */
 export type OfficeWindow = 'asks' | 'print' | 'printAgain' | 'ship'
