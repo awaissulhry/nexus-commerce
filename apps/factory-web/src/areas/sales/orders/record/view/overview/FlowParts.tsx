@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, Check, CheckCheck, Clock, Factory, FileText, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, Truck, Users } from 'lucide-react'
+import { ArrowRight, Check, CheckCheck, Clock, Factory, FileText, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, SlidersHorizontal, Truck, Users } from 'lucide-react'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -19,6 +19,8 @@ import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
 import { MockSheet, MockStage } from '../../../../../../lib/mockup-view/MockupView' // owr-s2-where: the shared stage
 import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owr-ord-fin1: a basket's worker (as Production › On it)
 import type { DesignState, TextCard } from '../../band/model'
+import { DeptChip } from '../../../../../../lib/department/view/DeptChip' // owr-buildc-f6 (row 25): a line's department
+import type { LineWhere } from '../../overview/lines-progress' // owr-buildc-f6 (row 25): where each line is
 import './flow-parts.css'
 
 /**
@@ -203,8 +205,10 @@ export function CardInfo({ title, children }: { readonly title: string; readonly
  * owb-of-lm2 (LOOK MATCH; prototype rec.js whereTable compact) — "Progress by line" inside "Where it is now" while the order is not in
  * production: one row a line — its picture, its name and pieces, and where it is (Not started · Waits for the print · the order's life).
  * owr-s2-where (prototype rec.js:61 `qline('slate', 'hourglass', …)`, v2.css:73 `.chip.line`): a waiting place is the design's line chip.
+ * owr-buildc-f6 (row 25; P rec.js:48-51 pieceWhere): each line its own place when the page gives one (`where`, lines-progress whereNowOf:
+ * "2 of 3 shipped", Shipped, its department, Ready, In production); none, or the life (`kind: 'life'`): the order's life chip as before.
  */
-export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { readonly id: string; readonly name: string; readonly pieces: number; readonly picture: string | null }[]; readonly life: OrderLife; readonly onAll?: ReactNode }) {
+export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { readonly id: string; readonly name: string; readonly pieces: number; readonly picture: string | null; /** owr-buildc-f6 (row 25): this line's own place; absent: the order's life. */ readonly where?: LineWhere | null }[]; readonly life: OrderLife; readonly onAll?: ReactNode }) {
   const f = useFlowWords()
   if (lines.length === 0) return null
   const where =
@@ -227,9 +231,37 @@ export function LinesWhere({ lines, life, onAll }: { readonly lines: readonly { 
         <span className="fw-flow-lw-grow" />
         {onAll}
       </div>
-      <LinesTable rows={lines.map((line) => ({ ...line, where }))} />
+      <LinesTable rows={lines.map((line) => ({ ...line, where: line.where && line.where.kind !== 'life' ? <LineWhereChip where={line.where} life={life} /> : where }))} />
     </div>
   )
+}
+
+/**
+ * Where a line's pieces are, as the design's chips say it (rec.js:48-51 pieceWhere; ui.js stageChip, lifeChip). owr-buildc-f6 (row 25): moved
+ * here from FlowProgressCard — "Progress by line" and "Where it is now"'s lines draw the ONE chip.
+ */
+export function LineWhereChip({ where, life }: { readonly where: LineWhere; readonly life: OrderLife }) {
+  const f = useFlowWords()
+  const cells = useCellWords()
+  switch (where.kind) {
+    case 'dept':
+      return <DeptChip dept={where.dept} />
+    case 'ready':
+      return <Tag tone="success">{f('baskets.ready')}</Tag>
+    case 'shipped':
+      return <StateChip life="SHIPPED" />
+    case 'partlyShipped':
+      // P: qline('emerald', 'truck', 'k of n shipped') — the design's line chip in its emerald.
+      return (
+        <Tag tone="neutral" className="fw-flow-lw-chip is-emerald">
+          <Truck size={13} aria-hidden /> {cells.life('note.PARTLY_SHIPPED', { shipped: where.shipped, total: where.total })}
+        </Tag>
+      )
+    case 'making':
+      return <StateChip life="IN_PRODUCTION" />
+    case 'life':
+      return <StateChip life={life} />
+  }
 }
 
 /** owr-ord-fin1: one row of the lines' table — its picture, its name and pieces, where it is; with `more` its basket and its worker. */
@@ -321,6 +353,15 @@ export function WarehouseNote({ label, place }: { readonly label: boolean | null
   if (label === true) return <Banner tone="info" icon={<Check size={18} aria-hidden />} title={f('warehouse.labelHere')} />
   if (label === false && place) return <Banner tone="warning" icon={<Hourglass size={18} aria-hidden />} title={f('warehouse.waitsAt', { place })} />
   return null
+}
+
+/**
+ * owr-buildc-f6 (row 18; P rec.js:119 `custom`): the design's "Custom fields" card while no custom field applies — its mark, "No custom field
+ * yet." and its ⓘ. The Draft / Sent page draws it; the confirmed page hands it to RecordCustomFields as its `empty` card (always drawn).
+ */
+export function NoCustomFieldCard() {
+  const f = useFlowWords()
+  return <OverviewCard icon={<SlidersHorizontal aria-hidden />} tone="slate" title={f('owr.custom.title')} answer={f('owr.custom.none')} aside={<CardInfo title={f('owr.custom.title')}>{f('owr.info.custom')}</CardInfo>} />
 }
 
 /** owr-buildc-f5 (W15; P ui.js:49 lateFlag): the red "Late" flag after the promised day while the order is late (the order read's daysLate). */

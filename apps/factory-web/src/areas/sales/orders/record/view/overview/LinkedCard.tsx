@@ -10,6 +10,7 @@ import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { Order } from '../../../api'
 import { dayInstant, readOnlyOnPage, type Phrase } from '../../../model' // F-OO-207: Read-only sees no door (the band's own rule)
 import { linkedRowsOf, type LinkCount, type LinkedDoor, type LinkedQuiet, type LinkedRow } from '../../overview/linked'
+import { designLinkedOf } from '../../overview/linked' // owr-buildc-f6 (row 19): what the real page keeps
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { useSearchParams } from 'next/navigation'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
@@ -33,6 +34,14 @@ import { customerNameOf } from '../../../../../../lib/order-cells/customer-name'
  * Read-only: the same rows, no door.
  * F-CO-K2: drawn with the shared overview kit's ONE list (`RowList`, `Row` — its doors cell always drawn here, empty when no record is
  * due — and `QuietLine`); "None yet", "… ›" and "Could not be read" are the kit's words.
+ * owr-buildc-f6 (row 19; prototype rec.js:110-113; the lead's rule: keep only an ONLY door): on the real page (the flow's reads) the card
+ * is the design's — Customer ›, Deliver directly to, Agreed prices <year> › — and the head counts the rows drawn (as P's `links.length`).
+ * Of the rows the builder kept only those with no other door on the page stay (overview/linked.ts designLinkedOf): the Work orders row
+ * while the order has one (its door gone), and the orders of the same quote, the ONE quiet line (the lead's D3 A). Gone, each with its own
+ * door elsewhere: Shipments (the Shipments tab), Invoices (Money › Invoices & credit notes), Complaints · Returns (Shipments › Complaints
+ * & returns), the quote and where the order came from (the band's ⋯, Changes › Agreement), the deposit (the Money tab), Make work
+ * orders… (Lines' More ▾, each line's ⋯, the band's ⋯) and Create shipment… (the band, the Shipments tab). P's "Remake of …" row is
+ * owr-buildc-f5f6s's (row 13). The older face (a design case without the flow) keeps today's rows.
  */
 export function LinkedCard({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const t = useT('orders')
@@ -58,15 +67,19 @@ export function LinkedCard({ order, model, actions }: { order: Order; model: Ord
   const f = useFlowWords() // owb-of5
   // owr-s2-7 (prototype rec.js:113 `n:links.length`): the head's count holds the Deliver directly and Agreed prices rows too.
   const bookRows = (model.deliverTo ? 1 : 0) + (model.can.price && model.can.pricelists ? 1 : 0)
+  // owr-buildc-f6 (row 19): the real page draws the design's rows and, of the builder's, only those with no other door on the page (the
+  // Work orders row, no door; the orders of the same quote); its head counts every row drawn (Customer too, as P).
+  const design = !!model.flow
+  const { rows, quiet } = design ? designLinkedOf(view) : view
   return (
-    <OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const, count: view.rows.length + bookRows, aside: <CardInfo title={t('overview.linked.title')}>{f('owr.info.linked')}</CardInfo> } : {}) /* owb-of-lm2 (prototype rec.js "Linked records"); owr-s2-16: its ⓘ */}>
+    <OverviewCard title={t('overview.linked.title')} {...(model.flow ? { icon: <Link2 aria-hidden />, tone: 'violet' as const, count: rows.length + (order.party ? 1 : 0) + bookRows, aside: <CardInfo title={t('overview.linked.title')}>{f('owr.info.linked')}</CardInfo> } : {}) /* owb-of-lm2 (prototype rec.js "Linked records"); owr-s2-16: its ⓘ */}>
       <RowList label={t('overview.linked.title')}>
-        {view.rows.map((row) =>
+        {rows.map((row) =>
           row.held ? (
             // F-OP-306 (walk #21): a list held for this reader says the Money tab's own sentence, alone (no label, no number).
             <QuietLine key={row.kind}>{t(row.held.key)}</QuietLine>
           ) : (
-            <Row key={row.kind} label={label(row.kind)} doors={row.door ? <DoorView door={row.door} model={model} actions={actions} /> : null}>
+            <Row key={row.kind} label={label(row.kind)} doors={design ? undefined : row.door ? <DoorView door={row.door} model={model} actions={actions} /> : null /* owr-buildc-f6: the real page's rows have no door */}>
               <RowValue row={row} />
             </Row>
           ),
@@ -96,10 +109,10 @@ export function LinkedCard({ order, model, actions }: { order: Order; model: Ord
             </Link>
           </Row>
         ) : null}
-        {view.none.length > 0 && <QuietLine>{words.none(view.none.map(label).join(' · '))}</QuietLine>}
-        {view.quiet.length > 0 && (
+        {!design && view.none.length > 0 && <QuietLine>{words.none(view.none.map(label).join(' · '))}</QuietLine>}
+        {quiet.length > 0 && (
           <QuietLine>
-            {view.quiet.map((part, index) => (
+            {quiet.map((part, index) => (
               <Fragment key={`${part.kind}-${index}`}>
                 {index > 0 ? ' · ' : null}
                 <QuietPart part={part} />

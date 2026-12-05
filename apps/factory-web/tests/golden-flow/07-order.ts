@@ -5,7 +5,6 @@ import { defineStage } from './_harness/stages'
 import { words } from './_harness/words'
 
 const O = words('orders')
-const RO = words('record-overview') // F-CO-K2: the shared overview kit's own words (its rows: "{label}: {value}")
 const FW = words('order-record-flow') // owr-s2-36 / -37a: the design face's Lines words (the sizes run, the pieces)
 
 export default defineStage({
@@ -21,14 +20,12 @@ export default defineStage({
       await page.getByRole('button', { name: order.number, exact: true }).first().click()
       await page.waitForURL(new RegExp(`/sales/orders/${order.id}`))
       await expect(page.getByText('Confirmed').first()).toBeVisible()
-      // F-SA-232 / F-SA-233 (sales page plan): the order opens on Overview; the deposit's state reads in its Linked records (the
-      // record chain left Lines, its words went). F-OO-207: a paid deposit is said on the card's quiet line ("Deposit: Paid ›"), by its
-      // whole words (a row may name a deposit invoice too).
-      const linked = page.getByRole('list', { name: O('overview.linked.title') })
-      await expect(linked.getByRole('listitem').filter({ hasText: RO('row.labelled', { label: O('overview.linked.deposit'), value: O('gate.state.PAID') }) })).toBeVisible()
-      // owb-of-lm22 (after owb-of-lm2, #2141: the band holds the prototype's parts only): the quote the order comes from is read in
-      // Linked records' quiet line ("Quote: QT-… v1 ›"), where a person reads it now.
-      await expect(page.getByText(new RegExp(`${RO('row.labelled', { label: O('overview.linked.quote'), value: flow.state.quote.number }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)).first()).toBeVisible()
+      // F-SA-232 / F-SA-233 (sales page plan): the order opens on Overview. owr-buildc-f6 (row 19; P rec.js:110-113): Linked records
+      // are the design's rows now — the deposit is read on the Money tab (next step) and the quote the order comes from in Changes ›
+      // Agreement "Their order" ("Accepted quote QT-… v1"), where a person reads them now.
+      await sales.go(`/sales/orders/${order.id}?tab=changes`)
+      const agreement = page.locator('#confirmation')
+      await expect(agreement.getByText(new RegExp(`^${O('changesTab.agreement.accepted', { quote: flow.state.quote.number }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)).first()).toBeVisible({ timeout: 60_000 })
       // F-SA-230: the lines, per colour and size, are the Lines tab's. F-OL-06 → owr-s2-36 / owr-s2-37a (the design face; prototype rec.js
       // linesTab): one table per style, ONE row per colour — its sizes as ONE run "50 2 · 52 4 · 54 2" on the button that opens the sizes
       // window (Sales changes them there), its pieces counted from the sizes. F1 (S2's local run): it looked for a box per size.
@@ -46,8 +43,10 @@ export default defineStage({
       await flow.shot(page, 'order-studio')
     })
 
-    await flow.step('the money tab: the TD02 in the chain, delivered; no cost for sales', async () => {
+    await flow.step('the money tab: the deposit paid, the TD02 in the chain, delivered; no cost for sales', async () => {
       await sales.go(`/sales/orders/${order.id}?tab=money`)
+      // owr-buildc-f6 (row 19; moved from Overview › Linked records' quiet line): the deposit's row on Money › Payments says Paid.
+      await expect(page.locator(`[id="about-DepositRequest-${flow.state.deposit.depositId}"]`).getByText(O('moneyTab.plan.pill.PAID'), { exact: true }).first()).toBeVisible({ timeout: 60_000 })
       await expect(page.getByText(flow.state.td02.number).first()).toBeVisible()
       await expect(page.getByText('Cost', { exact: true })).toHaveCount(0)
       const read = (await flow.read(page, `/sales/orders/${order.id}`)).order

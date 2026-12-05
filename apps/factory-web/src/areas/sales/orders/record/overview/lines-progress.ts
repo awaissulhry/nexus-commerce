@@ -3,6 +3,7 @@ import type { BasketCard } from '../../../../../lib/production/baskets-board'
 import type { Order } from '../../api'
 import type { LineLabels } from '../../../../../lib/order-lines/line-label' // owr-a-f15b (W10)
 import { basketNameOf } from '../../../../../lib/production/basket-name' // owr-a-f8b (W9): the basket's name, "B-0405"
+import type { OrderLife, OrderLifeAnswer } from '@nexus/factory-domain/sales/order-life' // owr-buildc-f6 (row 25)
 
 /**
  * owr-ord-fin1 (prototype rec.js:103 `progress` + rec.js:71 whereTable, rec.js:48-51 pieceWhere, rec.js:38 qworker) — the Overview's
@@ -26,6 +27,8 @@ export type LineWhere =
   | { readonly kind: 'life' }
   | { readonly kind: 'dept'; readonly dept: Department }
   | { readonly kind: 'ready' }
+  /** owr-buildc-f6 (row 25): a line not shipped of a partly shipped order, no basket read, its pieces not all released: In production. */
+  | { readonly kind: 'making' }
 
 export interface LineProgressRow {
   readonly id: string
@@ -54,12 +57,40 @@ export const lineNameOf = (line: Pick<Line, 'style' | 'description' | 'kind' | '
 export function lineWhereOf(line: Pick<Line, 'progress'>, baskets: Baskets): LineWhere {
   const total = Math.max(0, line.progress.ordered - line.progress.closedShort)
   if (line.progress.shipped > 0) return line.progress.shipped >= total ? { kind: 'shipped' } : { kind: 'partlyShipped', shipped: line.progress.shipped, total }
-  if (baskets.length === 0) return { kind: 'life' }
+  return basketsWhereOf(baskets) ?? { kind: 'life' }
+}
+
+/**
+ * owr-buildc-f6 (W17; the lead's row-4 rule, factored out of lineWhereOf so "Progress by line", "Where it is now" and Shipments › the piece
+ * rows say ONE place): where a line's baskets are — the department of its basket furthest behind (the fewest steps done), or Ready to ship
+ * when none is left at a department; null: no basket.
+ */
+export function basketsWhereOf(baskets: Baskets): { readonly kind: 'dept'; readonly dept: Department } | { readonly kind: 'ready' } | null {
+  if (baskets.length === 0) return null
   const open = baskets.filter((entry) => entry.dept !== null)
   if (open.length === 0) return { kind: 'ready' }
   const done = (entry: (typeof open)[number]) => entry.card.progress?.done ?? 0
   const lead = open.reduce((a, b) => (done(b) < done(a) ? b : a))
   return { kind: 'dept', dept: lead.dept! }
+}
+
+/** owr-buildc-f6 (row 25; P rec.js:48 `left`): the lives of an order that left the factory — shipped in full, at our warehouse, delivered. */
+const LEFT: readonly OrderLife[] = ['SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED']
+
+/**
+ * owr-buildc-f6 (row 25; P rec.js:48-51 pieceWhere, rec.js:71 whereTable compact; the lead's row-4 rule) — where a line is in "Where it is
+ * now"'s lines (the order not in production): an order that LEFT (shipped in full, at our warehouse, delivered) → null, every line wears
+ * the order's life chip (P `left`); else lineWhereOf on the line's own baskets ("2 of 3 shipped", Shipped, its department, Ready), and
+ * with no basket the order's life chip (kind `life`: Waits for the print, Ready to ship …). A partly shipped order is Shipped in the base's
+ * nine words, so a line of it with nothing shipped and no basket read says what its own figures say — Ready to ship when quality released
+ * every piece still to ship, else In production — never "Shipped" (P: the order's life there is production or ready).
+ */
+export function whereNowOf(line: Pick<Line, 'id' | 'progress'>, baskets: Baskets | null | undefined, life: OrderLifeAnswer): LineWhere | null {
+  const partly = life.note?.kind === 'PARTLY_SHIPPED'
+  if (LEFT.includes(life.life) && !partly) return null
+  const where = lineWhereOf(line, (baskets ?? []).filter((entry) => entry.card.salesOrderLineId === line.id))
+  if (where.kind !== 'life' || !partly) return where
+  return line.progress.released >= Math.max(0, line.progress.ordered - line.progress.closedShort) ? { kind: 'ready' } : { kind: 'making' }
 }
 
 /**
