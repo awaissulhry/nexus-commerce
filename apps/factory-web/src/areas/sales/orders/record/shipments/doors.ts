@@ -39,7 +39,6 @@ export function createDoorOf(order: Pick<Order, 'id' | 'status' | 'progress' | '
   if (opens) return { kind: 'open', inPlace, href: createShipmentHref(prefix, order.id) }
   return { kind: 'hidden' }
 }
-}
 
 /**
  * owr-b-68 (BLOCKS D22; the override kit): nothing released waits to ship ONLY because garments are still being made — not a final
