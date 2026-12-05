@@ -189,7 +189,8 @@ describe('owr-s2-4 step 4 (O11, M-3): Production now and Baskets as the design s
   it('the tab: Production now draws FlowNow on the real page, Ask for an update is a plain head button; Baskets is the design\'s title', () => {
     const now = read('../production/NowSection.tsx')
     expect(now).toContain('else if (model.flow) body = <FlowNow order={order} model={model} />')
-    expect(now).toContain("const askButton = model.flow && mayAsk ? (\n    <Button key=\"ask\" size=\"sm\" variant=\"secondary\" onClick={ask}>")
+    // owr-a-f8a (pin moved; row 27, prototype rec.js:423 prodAsk): the head's Ask asks in ONE press; an open ask is its flag instead.
+    expect(now).toContain("const askButton = model.flow && mayAsk && !openAsk && !asksReading ? (\n    <Button key=\"ask\" size=\"sm\" variant=\"secondary\" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.people?.onAskNow?.(f('owr.now.askText'))}>")
     const flowNow = read('../production/FlowNow.tsx')
     expect(flowNow).toContain('<DeptStrip tiles={model.flow.departments} kind="baskets" />')
     expect(flowNow).toContain("<b>{f('owr.now.passed')}</b>")
