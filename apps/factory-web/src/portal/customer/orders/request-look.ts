@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
-import type { DraftFile, DraftRecord } from '../../../lib/order-draft/schema'
+import type { DraftRecord } from '../../../lib/order-draft/schema'
 import { draftLineWaitsOf, draftPriceToSetOf, openableDraftFile } from '../../../lib/order-draft/waits' // owr-s1-f4d: both doors
 import { portalFilesRead, type OrderFilesRead } from '../../../lib/record-thread/files-view/model'
 import { fileNameOf, type OrderLine, type PortalFileAsk } from './api'
