@@ -245,14 +245,15 @@ const HEALTH_TONE: Readonly<Record<HealthState, Tone>> = Object.freeze({ LATE: '
 /**
  * Two signals, one chip (industry trap 2): the worse of the computed health and a person's raise to At risk. The office
  * also gets the person's note (drawn "Office only"); the customer the chip and the curated reason, never the note.
+ * owr-a-f8d: `short` — the plain "Late", never "Late · N d" (P ui.js:49 lateFlag: the order band); the days stay in its why.
  */
-export function healthView(face: Face, input: HealthInput): HealthView | 'unknown' {
+export function healthView(face: Face, input: HealthInput, short = false): HealthView | 'unknown' {
   if (input.computed === undefined) return 'unknown'
   const raised = input.raised ? 'AT_RISK' : null
   const candidates = [input.computed, raised].filter((state): state is HealthState => state !== null)
   const state = candidates.length === 0 ? null : candidates.reduce((worst, next) => (HEALTH_RANK[next] < HEALTH_RANK[worst] ? next : worst))
   if (state === null) return { state: null, words: phrase('parts.health.none'), tone: 'neutral', reason: null, note: null }
-  const words = state === 'LATE' && input.daysLate && input.daysLate > 0 ? phrase('parts.health.lateBy', { count: input.daysLate }) : phrase(`parts.health.${state}`)
+  const words = state === 'LATE' && !short && input.daysLate && input.daysLate > 0 ? phrase('parts.health.lateBy', { count: input.daysLate }) : phrase(`parts.health.${state}`)
   const note = face === 'office' && input.raised?.note ? { text: input.raised.note, by: input.raised.by ?? null, at: input.raised.at ?? null } : null
   return { state, words, tone: HEALTH_TONE[state], reason: input.raised?.reason ?? null, note }
 }

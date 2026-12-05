@@ -141,7 +141,9 @@ describe('the order on RecordFrame', () => {
   it('F-SA-230: the band — the health chip only when Late (never "On track"), no "Late N days" banner; Made to measure on an MTM order', () => {
     const late = draw('dates')
     const band = late.slice(0, late.indexOf('class="fw-rcf-body"'))
-    expect(textOf(band)).toMatch(/Late · \d+ d/)
+    // owr-a-f8d (P ui.js:49 lateFlag, rec.js:81): the band says "Late", no days.
+    expect(textOf(band)).toMatch(/\bLate\b/)
+    expect(textOf(band)).not.toMatch(/Late · \d+ d/)
     expect(readFileSync(new URL('./view/OrderRecordView.tsx', import.meta.url), 'utf8')).not.toContain("'record.late'")
     expect(textOf(draw('sales-lines'))).not.toMatch(/Late · \d+ d|On track/)
   })

@@ -1,6 +1,5 @@
 import type { PiecesColourway } from '../../../../../lib/production/model'
 import type { Order } from '../../api'
-import { daysUntil } from '../../model' // F-OO-121: a late line's days
 import { groupMadeToMeasure, unitsOf } from '../../mtm-groups'
 import type { Dates, OrderProduction, ProductionLine } from './api'
 import type { MtmGroupRead, Quality } from './api' // F-OO-126
@@ -111,17 +110,15 @@ export type LinePill =
   | { readonly kind: 'notInWorkOrders' }
   | { readonly kind: 'inWork'; readonly done: number; readonly total: number }
   | { readonly kind: 'madeExtra'; readonly sizes: readonly MadeExtraSize[] }
-  | { readonly kind: 'late'; readonly days: number | null }
+  | { readonly kind: 'late' }
 
 /** The line cell shows two pills at most; the line's window shows every one. */
 export const LINE_PILLS_SHOWN = 2
 
 export interface LinePillInput {
-  readonly order: Pick<Order, 'lines' | 'promiseDate'>
+  readonly order: Pick<Order, 'lines'>
   /** The production read (null: not read yet — no pill it would give is claimed). */
   readonly read: Pick<OrderProduction, 'lines' | 'work' | 'dates'> | null
-  /** Today in the site's zone (YYYY-MM-DD): the days a late line is past its promise. */
-  readonly today: string
 }
 
 /** The sizes of a row made beyond what they want, in the read's size order (a made-to-measure unit: its count alone). */
@@ -139,7 +136,8 @@ export const madeExtraSizesText = (sizes: readonly MadeExtraSize[], sizeWords: (
 /**
  * A row's pills, in their order — closed short (the order read's own line), on hold (a held work order makes one of its cells), not
  * in work orders yet or only some of its pieces (not said for a line closed short: its pill says it), made extra (per size), late
- * (the finish forecast says LATE; the days past the line's own promise, else the order's). `cap` = how many the place shows.
+ * (the finish forecast says LATE). owr-a-f8d (P ui.js:49 lateFlag, the line table's whereTable): plain "Late", no days — P shows no
+ * days for a late order or line. `cap` = how many the place shows.
  */
 export function linePillsOf(row: LineRow, input: LinePillInput, cap: number = LINE_PILLS_SHOWN): LinePill[] {
   const own = input.order.lines.filter((line) => row.lineIds.includes(line.id))
@@ -153,8 +151,7 @@ export function linePillsOf(row: LineRow, input: LinePillInput, cap: number = LI
   const extra = madeExtraSizesOf(row, input.read?.lines ?? [])
   if (extra.length > 0) pills.push({ kind: 'madeExtra', sizes: extra })
   if ((input.read?.dates?.forecast ?? []).some((entry) => row.lineIds.includes(entry.lineId) && entry.risk === 'LATE')) {
-    const promise = own.find((line) => line.promiseDate)?.promiseDate ?? input.order.promiseDate
-    pills.push({ kind: 'late', days: promise ? Math.max(0, -daysUntil(promise, input.today)) : null })
+    pills.push({ kind: 'late' })
   }
   return pills.slice(0, cap)
 }

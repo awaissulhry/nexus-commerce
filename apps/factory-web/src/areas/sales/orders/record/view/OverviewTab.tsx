@@ -110,7 +110,9 @@ export function BandHealth({ order, model }: { order: Order; model: OrderRecordM
   const read = readOf(model.production)
   const input = healthInputOf(order, read?.headline ?? null, read?.dates ?? null)
   if (!bandHealthOf(input)) return null
-  return <HealthPill face="office" {...input} />
+  // owr-a-f8d (P ui.js:49 lateFlag, rec.js:81): the band says "Late", never "Late · N d" — P shows no days for a late order. The chip's
+  // short form: its why (the popover) still says the dates and the days.
+  return <HealthPill face="office" {...input} short />
 }
 
 /** "Urgent (customer)" in the band when the customer marked it (read only). */

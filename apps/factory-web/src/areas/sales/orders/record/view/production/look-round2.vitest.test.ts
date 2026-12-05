@@ -40,7 +40,8 @@ describe('Production now (prototype rec.js:440-443)', () => {
     expect(now).toContain('{hasBaskets && model.flow.departments && model.flow.departments.length > 0 ? <DeptStrip')
     expect(now).toContain('const passed = passedOf(model.flow.departments, baskets)')
     expect(now).not.toContain('productionTab.now.step.')
-    expect(read('../../band/use-order-flow.ts')).toContain('setDepartments(board.columns.map((column) => ({ dept: departmentOfAnswer(column.department, locale), count: column.baskets.length })))')
+    // owr-s2-tiles (pin moved; P core.js:50 orderStages): only the order's routes' departments — the board beside the line routes
+    expect(read('../../band/use-order-flow.ts')).toContain('setDepartments(routeTilesOf(board, routes ? new Set(routes.lines.flatMap((line) => line.steps.map((step) => step.departmentId))) : null, locale))')
     expect(read('./NowSection.tsx')).toContain('asOf={model.flow ? null')
     expect(read('./WorkOrdersSection.tsx')).toContain('asOf={work && !flowBaskets ? read!.asOf : null')
     // owr-a-f8a (pin moved; row 28, prototype rec.js:445): Rush is a toggle — "Rush…" (its reason window) / "Rush: on".

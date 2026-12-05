@@ -412,6 +412,7 @@
       "howFar": "How far",
       "worker": "Worker",
       "someone": "Someone is on it",
+      "pieceOfN": "{name} · piece {k} of {n}",
       "shipped": "Shipped",
       "onHold": "On hold",
       "problem": "Problem",
@@ -630,6 +631,7 @@
       "SHIPPED": "Shipped"
     },
     "restrictShort": "Restrict",
+    "liftShort": "Open to the department",
     "holds": {
       "nothing": "Nothing stops this order.",
       "stops_one": "{count} thing stops this order.",

@@ -3,6 +3,7 @@
 import { useRef, type ReactNode } from 'react'
 import Link from 'next/link' // owr-buildc-f5f6s (row 13): the written card's "Remake of …" flag is a door
 import { ArrowRight, Check, CheckCheck, Clock, Factory, FileText, Hourglass, Image as ImageIcon, Lock, Mail, Plus, Send, Shirt, SlidersHorizontal, Truck, Undo2, Users } from 'lucide-react'
+import { ChevronRight, Tag as PriceTag, type LucideIcon } from 'lucide-react' // owr-buildc-lk1: the ONE Linked records row (LinkRow)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -14,6 +15,8 @@ import type { Department } from '../../../../../../lib/department/model'
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview'
 import type { SectionTone } from '../../../../../../lib/record-sections/Kit' // owb-of-lm2
 import { InfoTip } from '../../../../../../lib/record-sections/Kit' // owr-s2-16: the card's ONE ⓘ
+import { TabLink } from '../../../../../../lib/tab-link/TabLink' // owr-buildc-lk1: a Linked row to one of the order's own tabs
+import { todayIn } from '../../../../../../lib/order-draft/model' // owr-buildc-lk1: the agreed prices' year (both pages)
 import { useFlowWords } from '../../flow-words'
 import { useCellWords } from '../../../../../../lib/order-cells/words' // owb-of-lm2: the nine words of a life (L9)
 import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
@@ -416,11 +419,11 @@ export function LateFlag({ daysLate }: { readonly daysLate: number | null | unde
  * owr-s2-16 (look round 2 S2-12, S2-14; prototype rec.js:117 Order facts head, rec.js Problems & holds head): Restrict on the floor / Open
  * it to the department as a head button (outlined, its icon). Drawn only for who may (orders.manage, not closed); held while it saves.
  */
-export function RestrictDoor({ restricted, busy, onRestrict, short = false }: { readonly restricted: boolean; readonly busy: boolean; readonly onRestrict?: (restricted: boolean) => void; /** Problems & holds: the design's one word "Restrict". */ readonly short?: boolean }) {
+export function RestrictDoor({ restricted, busy, onRestrict, short = false }: { readonly restricted: boolean; readonly busy: boolean; readonly onRestrict?: (restricted: boolean) => void; /** Problems & holds: the design's short words "Restrict" / "Open to the department" (rec.js:461; owr-a-f8d). */ readonly short?: boolean }) {
   const f = useFlowWords()
   return (
     <Button size="sm" variant="secondary" heldReason={busy ? f('floor.busy') : null} onClick={() => onRestrict?.(!restricted)}>
-      {restricted ? <Users size={14} aria-hidden /> : <Lock size={14} aria-hidden />} {restricted ? f('floor.lift') : short ? f('owr.restrictShort') : f('floor.restrict')}
+      {restricted ? <Users size={14} aria-hidden /> : <Lock size={14} aria-hidden />} {restricted ? (short ? f('owr.liftShort') : f('floor.lift')) : short ? f('owr.restrictShort') : f('floor.restrict')}
     </Button>
   )
 }
@@ -472,6 +475,55 @@ const NUMBER_MARK = '\u0001'
 export function remakeOfWordsOf(f: Translate): { readonly lead: string; readonly tail: string } {
   const [lead = '', tail = ''] = f('linked.remakeOf', { number: NUMBER_MARK }).split(NUMBER_MARK)
   return { lead: lead.trim(), tail: tail.trim() }
+}
+
+/**
+ * owr-buildc-lk1 (the last walk, look/BUILD-C.md difference 1; P rec.js:110-112 `.linkrow`): ONE Linked records row for both order pages —
+ * the Draft / Sent page and the confirmed page's flow face: the icon, the words with the record in bold, › when it opens a page. `href`: a
+ * door (a Link; `tab`: one of the order's own tabs, TabLink, no prefetch); none: a plain row (Deliver directly to). `sub`: P's small second
+ * line. Its look: flow-parts.css `.fw-flow-link` (the Draft page's own rows before, moved here).
+ */
+export function LinkRow({ icon: Icon, href, tab = false, sub, children }: { icon: LucideIcon; href?: string | null; tab?: boolean; sub?: ReactNode; children: ReactNode }): ReactNode {
+  const body = (
+    <>
+      <Icon size={14} aria-hidden />
+      <span className="fw-flow-link-grow">
+        {children}
+        {sub ? <small>{sub}</small> : null}
+      </span>
+      {href ? <ChevronRight size={14} aria-hidden /> : null}
+    </>
+  )
+  if (!href) return <div className="fw-flow-link">{body}</div>
+  return tab ? (
+    <TabLink className="fw-flow-link" href={href}>
+      {body}
+    </TabLink>
+  ) : (
+    <Link className="fw-flow-link" href={href}>
+      {body}
+    </Link>
+  )
+}
+
+/** owr-buildc-lk1 (P rec.js:110): "Remake of <b>number</b> ›" — the order this one remakes, the FIRST row on both pages (row 13). */
+export function RemakeLinkRow({ remake, words }: { remake: RemakeLink; words: { readonly lead: string; readonly tail: string } }): ReactNode {
+  return (
+    <LinkRow icon={Undo2} href={remake.href}>
+      {words.lead} <b>{remake.number}</b>
+      {words.tail ? ` ${words.tail}` : null}
+    </LinkRow>
+  )
+}
+
+/** owr-buildc-lk1 (P rec.js:112): "Agreed prices <year> ›" — Finance's Agreed prices page, both pages (the caller checks the price grain). */
+export function AgreedPricesLinkRow({ prefix }: { prefix: string }): ReactNode {
+  const f = useFlowWords()
+  return (
+    <LinkRow icon={PriceTag} href={`${prefix}/finance/agreed-prices`}>
+      {f('linked.agreed', { year: todayIn().slice(0, 4) })}
+    </LinkRow>
+  )
 }
 
 /**

@@ -7,6 +7,4 @@
 .fw-dov-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--nds-space-10) var(--nds-space-18); margin: 0; }
 .fw-dov-kv dt { font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--nds-text-2); }
 .fw-dov-kv dd { margin: var(--nds-space-2) 0 0; font-weight: var(--nds-font-weight-semibold); overflow-wrap: anywhere; }
-.fw-dov-link { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); border: 1px solid var(--nds-border-subtle); color: var(--nds-text); text-decoration: none; }
-.fw-dov-link:hover, .fw-dov-link:focus-visible { border-color: var(--nds-border); }
 .fw-dov-tabs { margin-bottom: var(--nds-space-12); }

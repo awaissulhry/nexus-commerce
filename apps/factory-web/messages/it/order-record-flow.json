@@ -412,6 +412,7 @@
       "howFar": "A che punto",
       "worker": "Operaio",
       "someone": "Qualcuno ci lavora",
+      "pieceOfN": "{name} · pezzo {k} di {n}",
       "shipped": "Spedito",
       "onHold": "In sospeso",
       "problem": "Problema",
@@ -630,6 +631,7 @@
       "SHIPPED": "Spedito"
     },
     "restrictShort": "Riserva",
+    "liftShort": "Apri al reparto",
     "holds": {
       "nothing": "Niente ferma questo ordine.",
       "stops_one": "{count} cosa ferma questo ordine.",

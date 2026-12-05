@@ -10,9 +10,9 @@ import { orderPicturePath, orderPictureSaver, pictureReader } from '../../../../
 import { officeOrderPictureUpload } from '../../../../../lib/record-picture/upload-ports' // owr-s2-13 (step 3)
 import { pictureKindOf, type PictureChoice } from '../../../../../lib/record-picture/order-picture'
 import { orderFilesOf, type OrderFilesRead } from '../../../../../lib/record-thread/files-view/model'
-import { basketsOf, readOrderBaskets } from '../../../../../lib/production/baskets-board'
+import { basketsOf, readOrderBaskets, routeTilesOf } from '../../../../../lib/production/baskets-board'
+import { readLineRoutes } from '../../../../products/styles/routing/line/api' // owr-s2-tiles: the order's routes (the Production tab's own read)
 import { solveCall } from '../../../../production/baskets/api' // owr-a-f8b (row 30): the basket window's own "Problem solved" call
-import { departmentOfAnswer } from '../../../../../lib/department/model' // owr-s2-16: the route's departments, an empty one too
 import { orderLogPath, orderLogReader } from '../../../../../lib/change-log/api'
 import { askApproval, readRecordRequests } from '../../../../../record-panels/approvals/api' // owb-of7: the design's approval
 import type { Locale } from '../../../../../lib/i18n/locales'
@@ -103,10 +103,12 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   useEffect(() => {
     if (!orderId || !status || !FLOOR_STATUSES.has(status)) return setDepartments(null)
     const abort = new AbortController()
-    readOrderBaskets(api, orderId, abort.signal)
-      .then((board) => {
-        // owr-s2-16 (look round 2 S2-14; prototype ui.js deptStrip over usedStages): every department of the order's route, an empty one too.
-        setDepartments(board.columns.map((column) => ({ dept: departmentOfAnswer(column.department, locale), count: column.baskets.length })))
+    // owr-s2-tiles (BUILD-A's Production walk; P rec.js:438 deptStrip over orderStages): the board names the six and every route in use;
+    // the order's line routes keep only ITS departments (no route read: every column, as before).
+    Promise.all([readOrderBaskets(api, orderId, abort.signal), readLineRoutes(api, orderId, abort.signal).catch(() => null)])
+      .then(([board, routes]) => {
+        // owr-s2-16 (look round 2 S2-14): every department of the order's routes, an empty one too.
+        setDepartments(routeTilesOf(board, routes ? new Set(routes.lines.flatMap((line) => line.steps.map((step) => step.departmentId))) : null, locale))
         // owb-of6 (L8): the Baskets rows switch to S5's read once it answers. owr-a-f15 (W1): a basket at an outside step comes marked
         // `outside` (basketsOf, owr-a-f15b), so the band's chip never calls it ready.
         setBaskets(basketsOf(board, locale))

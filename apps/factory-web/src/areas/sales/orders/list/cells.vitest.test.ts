@@ -606,7 +606,7 @@ describe('F-CW-102: the row\'s chips', () => {
     expect(html).toContain('nds-pill info fw-sheet-st')
     expect(html).toContain('lucide-scissors') // the group's mark (In production), never colour alone
     expect(html).toContain('nds-tag warning fw-sheet-stop')
-    expect(textOfHtml(html)).toBe("Sewing Late · 3 d Waits for the customer's new yes Sewn 152 of 244 · 24 ready now")
+    expect(textOfHtml(html)).toBe("Sewing Late Waits for the customer's new yes Sewn 152 of 244 · 24 ready now")
     // The pieces stay in the cell's tooltip (when three chips need two lines the pieces line gives way: the row keeps its height).
     expect(html).toContain('title="Sewn 152 of 244 · 24 ready now"')
     // pg-w1: the chips' rules moved verbatim to the shared cells' css (lib/order-cells/order-cells.css).
@@ -617,7 +617,7 @@ describe('F-CW-102: the row\'s chips', () => {
     // Dense (beside the dock): the chip's head stays whole, its tail and its mark go to its tooltip.
     const keeper = row({ daysLate: 3, progress: { inWork: 200, cut: 180, sewn: 152, finished: 24, ordered: 244 } }, { health: 'LATE', readyNow: 24, waitingOn: 'BRAND', since: '2026-11-20T10:00:00Z' })
     const dense = await where(keeper, { prefix: '/w/DEMO', dense: true })
-    expect(textOfHtml(dense)).toBe('Sewing Late · 3 d Waiting on customer Sewn 152 of 244 · 24 ready now')
+    expect(textOfHtml(dense)).toBe('Sewing Late Waiting on customer Sewn 152 of 244 · 24 ready now')
     expect(dense).toContain('title="Waiting on customer · 3 d"')
     expect(dense).toContain('class="fw-sheet-wi is-dense"')
     // owr-s2-f15dep: an open, overdue or extra deposit draws no chip 3 (the Deposit column says it).
@@ -662,7 +662,7 @@ describe('F-CW-102: the row\'s chips', () => {
     const late = row({ daysLate: 3, reaccept: true, progress: { inWork: 200, cut: 180, sewn: 152, finished: 24, ordered: 244 } }, { health: 'LATE', readyNow: 24 })
     const chips = await where(late, { prefix: '/w/DEMO', half: 'chips' })
     expect(chips).toContain('class="fw-sheet-wi is-card"')
-    expect(textOfHtml(chips)).toBe("Sewing Late · 3 d Waits for the customer's new yes")
+    expect(textOfHtml(chips)).toBe("Sewing Late Waits for the customer's new yes")
     const pieces = await where(late, { half: 'pieces' })
     expect(pieces).toContain('class="fw-sheet-wi-pcs is-wrap"')
     expect(textOfHtml(pieces)).toBe('Sewn 152 of 244 · 24 ready now')

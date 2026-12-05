@@ -170,7 +170,8 @@ describe('owr-ord-fin1 row 9: the Baskets head has no "Make work orders" on the 
   it('the same dialog stays in the band\'s ⋯ (in production) and each line\'s ⋯ (the older face: the Lines\' ⋯ too)', () => {
     expect(read('areas/sales/orders/record/view/production/WorkOrdersSection.tsx')).toContain('const showMake = !model.flow && mayMake && model.can.makeWorkOrders')
     expect(read('areas/sales/orders/record/line-moves.ts')).toContain("push('make', 'pieces', held, target.lineIds, short?.lineId ?? open[0]?.id ?? first)")
-    expect(read('areas/sales/orders/record/view/overview/LinkedCard.tsx')).toContain('doors={design ? undefined : row.door ?')
+    // owr-buildc-lk1 (pin moved): the real page draws the ONE Linked row (no door cell); only the older face's list has the builder's doors.
+    expect(read('areas/sales/orders/record/view/overview/LinkedCard.tsx')).toContain('doors={row.door ? <DoorView door={row.door} model={model} actions={actions} /> : null}')
     expect(read('areas/sales/orders/record/view/OrderRecordView.tsx')).toContain("...(makeInMenu(order, linesNotInProduction(order)) ? [{ id: 'make', label: t('bandMenu.makeWorkOrders')")
     expect(read('areas/sales/orders/record/view/lines/LinesHead.tsx')).toContain("items.push({ id: 'make', label: t('bandMenu.makeWorkOrders')")
   })

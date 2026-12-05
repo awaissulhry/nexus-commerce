@@ -82,7 +82,7 @@ function usePillWords(): (pill: LinePill) => string {
         // B-OO-015: one wording with the API's — "Size 48: 1 more than ordered (cut or planned to cut)".
         return t('progress.madeExtra', { sizes: madeExtraSizesText(pill.sizes, (size, count) => t('progress.extraSize', { size, count })) })
       case 'late':
-        return pill.days ? w.t('parts.health.lateBy', { count: pill.days }) : w.t('parts.health.LATE')
+        return w.t('parts.health.LATE') // owr-a-f8d (P ui.js:49 lateFlag): "Late", no days
     }
   }
 }
@@ -152,7 +152,7 @@ export function ProgressCard({ order, model, actions }: { order: Order; model: O
   const nameOf = (row: LineRow) => `${row.style?.code ?? '—'} · ${row.colourway?.name ?? row.colourway?.code ?? '—'}`
   // F-OO-121: "Line 10" (made to measure: its units) — no stage word per line.
   const subOf = (row: LineRow) => (row.mtm ? t('mtm.units', { count: row.mtm.units }) : t('overview.lineNoStage', { seq: row.seq }))
-  const pillInput = { order, read, today: model.today }
+  const pillInput = { order, read }
   const columns = [t('overview.col.line'), ...LINE_COLUMNS.map((column) => w.t(`parts.pieces.stages.${COLUMN_STAGE[column]}`)), ...(moves.shown ? [t('wo.col.acts')] : [])]
   const open = model.overviewLine ? (rows.find((row) => row.id === model.overviewLine) ?? null) : null
   return (

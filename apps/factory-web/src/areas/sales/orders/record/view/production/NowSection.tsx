@@ -249,7 +249,8 @@ function HealthBlock({ order, model, recordHref, search, day, onAsk }: { order: 
     <div className="fw-pt-now-blk fw-pt-now-health">
       <span className="fw-pt-label">{t('productionTab.now.healthLabel')}</span>
       <span className="fw-pt-inline">
-        <HealthPill face="office" {...healthInputOf(order, headline, read?.dates ?? null)} explain={false} />
+        {/* owr-a-f8d (P rec.js:411 healthOf): "Late", no days — as FlowNow and the band */}
+        <HealthPill face="office" {...healthInputOf(order, headline, read?.dates ?? null)} daysLate={null} explain={false} />
         {headline?.waiting ? <WaitingOnPill face="office" who={headline.waiting.on} since={headline.waiting.since} /> : null}
       </span>
       {why ? <p className="fw-pt-why">{whyWords(why)}</p> : null}

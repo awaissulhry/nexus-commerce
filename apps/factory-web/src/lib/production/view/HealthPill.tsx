@@ -13,6 +13,8 @@ export interface HealthPillProps extends HealthInput {
   loading?: boolean
   /** Office: the chip opens its "why" (plan, promise and a person's note); false draws the chip alone (a dense cell). */
   explain?: boolean
+  /** owr-a-f8d: the chip says "Late", not "Late · N d" (the order band, as P); its why still says the days. */
+  short?: boolean
 }
 
 const ICON: Readonly<Record<HealthState, ReactNode>> = {
@@ -29,7 +31,7 @@ const ICON: Readonly<Record<HealthState, ReactNode>> = {
  * sent to the customer). Customer: the chip and the curated reason only, never the note. No plan: "—". The DS success pill
  * is blue: the word "On track" carries it.
  */
-export function HealthPill({ face, loading, explain = true, ...input }: HealthPillProps) {
+export function HealthPill({ face, loading, explain = true, short = false, ...input }: HealthPillProps) {
   const w = useProductionWords()
   if (loading) {
     return (
@@ -38,7 +40,7 @@ export function HealthPill({ face, loading, explain = true, ...input }: HealthPi
       </span>
     )
   }
-  const view = healthView(face, input)
+  const view = healthView(face, input, short)
   if (view === 'unknown' || view.state === null) {
     return (
       <span className="fw-prp-unknown">

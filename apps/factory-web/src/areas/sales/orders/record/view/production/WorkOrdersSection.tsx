@@ -1,6 +1,6 @@
 'use client'
 
-import { useContext, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useContext, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import Link from 'next/link'
 import { Factory, MessageSquarePlus } from 'lucide-react'
@@ -30,7 +30,7 @@ import { floorToldAt } from '../../told'
 import { LineMenuButton } from '../LineMenu'
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 4
-import { basketPictureOf, basketsAnswerOf } from '../../production/flow-now' // owr-s2-4 step 4; owr-a-f8b (row 29): a basket's picture
+import { basketPictureOf, basketsAnswerOf, piecePlacesOf } from '../../production/flow-now' // owr-s2-4 step 4; owr-a-f8b (row 29): a basket's picture; owr-a-f8d: its place on its line
 import { BasketRows, PrintAgainButton } from './FlowProduction' // owb-of6 step 1: the Baskets rows (S5's read), Print again…
 import { PrintAgainWindow } from '../../print/PrintAgainWindow' // owb-of6 step 1: S3's window, through the base's stub (L10)
 import { BasketWindowContext } from './basket-window' // owr-a-f8b (row 26): the tab's ONE basket window (owr-ord-fin1's, moved up)
@@ -61,7 +61,13 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   const locale = useLocale()
   // owr-a-f15b (F15 W10; P rec.js:43 pieceName, :449 the answer's lineLabel): a basket's Piece and a waiting line say the line's name, "Race suit 1"
   const labels = useLineLabels(order.lines)
-  const pieceOf = (card: { readonly salesOrderLineId?: string | null }): string | null => (card.salesOrderLineId ? (labels.get(card.salesOrderLineId) ?? null) : null)
+  // owr-a-f8d (walk row 8; P rec.js:43): two or more baskets of one line say their place, "Jacket 1 · piece 1 of 2", never the same name twice
+  const places = useMemo(() => piecePlacesOf((model.flow?.baskets ?? []).map((row) => row.card)), [model.flow?.baskets])
+  const pieceOf = (card: { readonly bundleId: string; readonly salesOrderLineId?: string | null }): string | null => {
+    const name = card.salesOrderLineId ? (labels.get(card.salesOrderLineId) ?? null) : null
+    const place = name ? places.get(card.bundleId) : undefined
+    return name && place ? f('owr.baskets.pieceOfN', { name, k: place.k, n: place.n }) : name
+  }
   // owr-a-f8b (row 29; P ui.js:15 basketPic): its line's garment picture, else the order's (the card's)
   const pictureOf = (card: Parameters<typeof basketPictureOf>[0]): string | null => basketPictureOf(card, order.lines)
   const state = model.production ?? null
