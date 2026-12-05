@@ -193,13 +193,42 @@ describe('as Sales worker: an order without a price key is priced from the list;
     await ok('owner', 'PATCH', `/sales/price-lists/${seeded.customerListId}`, { version: list.version, baseListId: null })
     const unpriced = { styleId: JKT02, colourwayId: JKT02_RED, sizes: grid([['52', 3]]) }
     const answer = await call('sales', 'POST', '/sales/orders/manual', manual('PO-CP012-4', [listed, unpriced]))
-    expect(answer.status, JSON.stringify(answer.body)).toBe(400)
-    expect(answer.body.error.issues).toContainEqual(expect.objectContaining({ path: 'body/lines/1/unitPrice', message: 'No price list prices this style in this colourway for the customer: type its unit price.' }))
+    // owr-s4-ov4c (BLOCKS A19; pin moved: it was 400 `body/lines/1/unitPrice`): the override kit's 409 — type its price, or save the
+    // line with its price to follow (the window asks why).
+    expect(answer.status, JSON.stringify(answer.body)).toBe(409)
+    expect(answer.body.error.issues).toEqual([expect.objectContaining({ path: 'override/PRICE_TO_FOLLOW', message: expect.stringMatching(/^No price list prices SEED-JKT-02 in .+ for this customer: type its unit price, or save the line with its price to follow/) })])
     expect(await ordersOf('PO-CP012-4')).toEqual([])
     // Sales cannot type it (the grain filter), the Owner does.
     expect(await refused('sales', 'POST', '/sales/orders/manual', manual('PO-CP012-4', [listed, { ...unpriced, unitPrice: '400' }]), 403)).toEqual(['lines/1/unitPrice'])
     const priced = (await ok('owner', 'POST', '/sales/orders/manual', manual('PO-CP012-4', [listed, { ...unpriced, unitPrice: '400' }]), 201)).order
     expect((await orderLines(priced.id)).map((line) => line.unitPrice)).toEqual(['420.000000', '400.000000'])
+  })
+
+  // owr-s4-ov4c (BLOCKS A19 "Price to follow"; the override kit): Sales saves the line with its price to follow and a reason; the
+  // Owner sets its price later on Prices; the mark goes with it.
+  it('Sales saves the unpriced line with its price to follow (a reason, the audit), the Owner sets its price later and the mark goes', async () => {
+    const unpriced = { styleId: JKT02, colourwayId: JKT02_RED, sizes: grid([['52', 3]]) }
+    const override = { reason: 'The owner agrees the price with the customer tomorrow (made-up).', codes: ['PRICE_TO_FOLLOW'] }
+    // A reason too short: the kit refuses it as today (nothing written).
+    expect((await call('sales', 'POST', '/sales/orders/manual', { ...manual('PO-CP012-5', [listed, unpriced]), override: { ...override, reason: 'no' } })).status).toBe(400)
+    expect(await ordersOf('PO-CP012-5')).toEqual([])
+    const made = (await ok('sales', 'POST', '/sales/orders/manual', { ...manual('PO-CP012-5', [listed, unpriced]), override }, 201)).order
+    const lines = await admin<{ id: string; seq: number; unitPrice: string; netAmount: number; priceToFollow: boolean; priceSource: string | null }>(`SELECT id, seq, "unitPrice"::text AS "unitPrice", "netAmount", "priceToFollow", "priceSource"::text AS "priceSource" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [made.id])
+    expect(lines.map(({ id: _id, ...line }) => line)).toEqual([
+      { seq: 10, unitPrice: '420.000000', netAmount: 168_000, priceToFollow: false, priceSource: null },
+      { seq: 20, unitPrice: '0.000000', netAmount: 0, priceToFollow: true, priceSource: null },
+    ])
+    // The audit row of the act says what was passed and why.
+    const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordType" = 'SalesOrder' AND "recordId" = $2 ORDER BY "at" LIMIT 1`, [T, made.id])
+    expect(audit!.after.overridden).toEqual({ codes: ['PRICE_TO_FOLLOW'], reason: override.reason })
+    // Everybody who reads the order reads the mark (not a price); Sales still reads no price.
+    const read = await ok('sales', 'GET', `/sales/orders/${made.id}`)
+    expect((read.order.lines as Json[]).map((line) => line.priceToFollow)).toEqual([false, true])
+    expect(keysOf(read.order.lines[1]).filter((name) => PRICE_KEYS.includes(name))).toEqual([])
+    // The Owner sets its price on Prices: the line is priced (by hand) and the mark goes.
+    const version = (await admin<{ version: number }>(`SELECT version FROM "SalesOrderLine" WHERE id = $1`, [lines[1]!.id]))[0]!.version
+    await ok('owner', 'PUT', `/pricing/prices/lines/${lines[1]!.id}`, { orderId: made.id, version, price: '400' })
+    expect((await admin(`SELECT "unitPrice"::text AS "unitPrice", "netAmount", "priceToFollow", "priceSource"::text AS "priceSource" FROM "SalesOrderLine" WHERE id = $1`, [lines[1]!.id]))[0]).toEqual({ unitPrice: '400.000000', netAmount: 120_000, priceToFollow: false, priceSource: 'HAND' })
   })
 })
 

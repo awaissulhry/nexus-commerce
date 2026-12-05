@@ -32,7 +32,7 @@ import { orderDepartmentsIn, orderDepartmentsOf, type OrderDepartment } from '..
 import { basketFacts } from '../production/baskets/board-store' // owr-s4-f6: each line's slowest basket (S5's facts)
 import { lineMockupsOf } from '../sales/portal-orders/line-mockups' // owr-s4-f2b
 import { linePicturesFor } from '../sales/portal-orders/line-pictures'
-import { shareLevelOf } from '../sales/portal-orders/store' // owr-s4-20d: the customer's share level (S2's ONE read of it)
+import { orderSubjects, shareLevelOf } from '../sales/portal-orders/store' // owr-s4-20d: the customer's share level (S2's ONE read of it); owr-s4-f11: S2's ONE subject rule
 import { systemCallerOf } from '../../platform/files/files'
 import { factsOfLine, readCatalogue } from '../sales/portal-ordering/catalogue'
 import { catalogueLines, readLines, type LineRow } from '../sales/portal-ordering/store'
@@ -157,6 +157,10 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
     orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
     take: 500,
   })
+  // owr-s4-f11 (walk W7; prototype sheet.js the order's subject "Race suits 2027"): an order's subject is S2's ONE rule (portal-orders
+  // store orderSubjects: the subject of the Draft/Sent order it was confirmed from — the office orders sheet's and the portal's), else
+  // the customer's reference as before (a request row says its own subject, else its reference, the same way).
+  const subjects = await orderSubjects(db as FactoryClient /* it reads portalOrderRequest only: a transaction client reads it the same */, orders.map((order) => order.id))
   const lines = await readLines(db, requests.map((request) => request.id))
   const orderLines = orders.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { orderId: { in: orders.map((order) => order.id) } }, select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
   const goods = orderLines.filter(isGoodsLine)
@@ -240,7 +244,7 @@ export async function buildPriceOrders(db: Reader, scope: PricesScope, day: Busi
       number: scope.door === 'portal' ? (ownNumber?.words[scope.locale] ?? '') : order.number,
       officeNumber: order.number,
       yourNumber: scope.door === 'portal' ? ownNumber : null, // owr-s4-16: the same words the portal's `number` carries
-      subject: order.customerRef?.trim() || '',
+      subject: subjects.get(order.id)?.subject?.trim() || order.customerRef?.trim() || '', // owr-s4-f11 (W7)
       life: order.status,
       version: order.version,
       customer: customerOf(order.partyId),

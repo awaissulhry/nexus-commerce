@@ -10,6 +10,8 @@ import { firstPieceAt, firstPieceHolds, firstPieceLifted, firstPieceMessageFor, 
 import { causeOperations, KNOWN_REFUSALS as SCAN_REFUSALS, NO_COUNTS, reportPayload, withCause, type BundleCard } from '../scans/model'
 import {
   approveHeld,
+  concessionWarningsOf,
+  criticalFailed,
   checkWords,
   colourHeld,
   cuttingDecision,
@@ -154,6 +156,32 @@ describe('first piece: the plan', () => {
     expect(approveHeld({ checks, results: [{ code: 'A', sampleIndex: 1, outcome: 'PASS', value: null }, { code: 'B', sampleIndex: 1, outcome: 'PASS', value: '1' }], blockers: [] })).toBeNull()
     expect(approveHeld({ checks, results: [{ code: 'A', sampleIndex: 1, outcome: 'FAIL', value: null }], blockers: ['B'] })).toEqual({ key: 'critical', code: 'A' })
     expect(approveHeld({ checks: [], results: [], blockers: [] })).toBeNull()
+  })
+  // owr-ov-c54web (BLOCKS C54; owr-ov-c5b's server): a failed critical point passed "with concession" by a holder of quality.inprocess.override.
+  it('owr-ov-c54web: a holder is not held by a failed critical point (Approve asks why); a required check left holds everyone', () => {
+    const checks = [check('A', 'PASS_FAIL', { checkClass: 'CRITICAL' }), check('B', 'MEASUREMENT'), check('O', 'PASS_FAIL', { mandatory: false })]
+    const failedA = [{ code: 'A', sampleIndex: 1, outcome: 'FAIL' as const, value: null }]
+    expect(criticalFailed({ checks, results: failedA })).toBe('A')
+    expect(criticalFailed({ checks, results: [{ code: 'A', sampleIndex: 1, outcome: 'PASS', value: null }] })).toBeNull()
+    // B answered: only the critical failure stands — held for others, open for the holder.
+    const answered = [...failedA, { code: 'B', sampleIndex: 1, outcome: 'PASS' as const, value: '1' }]
+    expect(approveHeld({ checks, results: answered, blockers: [] })).toEqual({ key: 'critical', code: 'A' })
+    expect(approveHeld({ checks, results: answered, blockers: [] }, true)).toBeNull()
+    // B left unanswered: never passed, with the right or without.
+    expect(approveHeld({ checks, results: failedA, blockers: ['B'] }, true)).toEqual({ key: 'left', count: 1 })
+  })
+  it('owr-ov-c54web: the decide\'s 409 opens the window only when every warning is CRITICAL_FAILED', () => {
+    const warning = { code: 'CRITICAL_FAILED', words: 'Critical check A (Safety seam) failed: the check passes only with concession. Say why.' }
+    expect(concessionWarningsOf({ kind: 'conflict', message: null, warnings: [warning] })).toEqual([warning])
+    expect(concessionWarningsOf({ kind: 'conflict', message: null, warnings: [warning, { code: 'OTHER', words: 'x' }] })).toBeNull()
+    expect(concessionWarningsOf({ kind: 'conflict', message: null })).toBeNull()
+    expect(concessionWarningsOf({ kind: 'refused', code: 'PLAN_RESULTS', message: 'Critical check A failed: the check cannot pass (QHS-002).', fix: null })).toBeNull()
+  })
+  it('owr-ov-c54web: says the concession in both languages, the check named', () => {
+    for (const words of [en, it_]) {
+      expect(words.fp.concede).toContain('{check}')
+      expect(words.anyway.CRITICAL_FAILED).toContain('{check}')
+    }
   })
   it('signs one piece: approved with nothing wrong, rejected with one defect per failed check', () => {
     expect(firstPieceDecision('APPROVED', [])).toEqual({ outcome: 'APPROVED', pieces: 1, defectivePieces: 0, defects: 0 })

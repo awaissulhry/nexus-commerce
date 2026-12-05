@@ -46,8 +46,8 @@ import { chatRefusal, OFFICE_DOOR, type RefusedDoor } from './refusals'
  *                                            the buyer its own group only before the factory wrote in it; `version`
  *
  * Out of reach = 404 "Chat not found." (another customer's group, a group outside D2 a: the group wall inside mayOnThread, the group's
- * partner view on the portal); a customer the office may not reach = 404 "Customer not found.". A write on a deleted group: 409
- * GROUP_DELETED. Every act writes one audit row (`threads.chatGroup.create` / `.change` / `.delete`), never a person's words beyond the
+ * partner view on the portal); a customer the office may not reach = 404 "Customer not found.". A deleted group is not found (owr-s1-l48:
+ * the group wall); a change racing its delete: 409 GROUP_DELETED. Every act writes one audit row (`threads.chatGroup.create` / `.change` / `.delete`), never a person's words beyond the
  * group's own name. The portal writes in the person's own scope (the partner role makes, renames and marks its party's groups and adds
  * their people; the guards of …_owr_chat_rest_guards hold the same), never in an office preview.
  */
@@ -271,7 +271,6 @@ export async function createPortalGroup(request: FastifyRequest, body: GroupInpu
 // ---- change a group ------------------------------------------------------------------------------------------------------------
 
 async function changeGroup(caller: CommandCaller, group: OpenedGroup, actor: Actor, you: string, body: GroupChange, door: RefusedDoor, idempotencyKey?: string): Promise<number> {
-  if (group.deleted) throw chatRefusal('GROUP_DELETED', door)
   if (!mayRenameGroup(actor, group.scope, { createdById: group.createdById, deleted: group.deleted }, you)) throw chatRefusal('NOT_YOUR_GROUP', door)
   if (body.name === undefined && body.tone === undefined && body.icon === undefined && body.photoFileId === undefined) {
     throw new ValidationError('Change at least one thing of the group.', [{ path: 'body', message: 'Send a name, a tone, an icon or a picture.' }])
@@ -322,7 +321,6 @@ async function factoryWroteIn(db: Reader, groupId: string): Promise<boolean> {
 }
 
 async function deleteGroup(caller: CommandCaller, group: OpenedGroup, actor: Actor, you: string, version: number, wrote: boolean, door: RefusedDoor, idempotencyKey?: string): Promise<void> {
-  if (group.deleted) throw chatRefusal('GROUP_DELETED', door)
   const answer = groupDeleteAnswer(actor, group.scope, { createdById: group.createdById, deleted: group.deleted }, you, wrote)
   if (answer !== 'YES') throw chatRefusal(answer, door)
   await command(caller, { name: 'threads.chatGroup.delete', idempotencyKey, input: { groupId: group.id, version }, record: { type: 'ChatGroup', id: group.id, expectedVersion: version } }, async (tools) => {

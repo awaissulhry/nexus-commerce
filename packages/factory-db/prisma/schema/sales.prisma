@@ -867,6 +867,11 @@ model SalesOrderLine {
   /// @grain price
   agreedUnitPrice      Decimal?      @db.Decimal(18, 6)
   // ── end owr-b-1
+  /// owr-s4-ov4c (BLOCKS A19 "Price to follow"): the office saved the line without a price (no list prices it, or the person may
+  /// not type one), with a reason (the override kit, PRICE_TO_FOLLOW): unitPrice and netAmount 0 until a price holder sets its
+  /// price, which clears the mark. The invoice refuses a marked line (factory_invoice_line_guard). Set only on a new line.
+  /// @not-money a flag that the price is still to come, not a price
+  priceToFollow        Boolean       @default(false)
   /// @grain price
   netAmount            Int
   vatRatePct           Decimal       @db.Decimal(5, 2)

@@ -219,6 +219,12 @@ const compliance = output({
   documents: z.array(documentStatus),
   blockers: z.array(z.string()),
   scope: z.string(),
+  /**
+   * owr-buildc-f12 (walk W12; prototype techpack.js:124 "Parts of the certificate"): the names of the revision's materials a certificate
+   * covers as a part (an ACTIVE item coverage whose certificate is neither DRAFT nor WITHDRAWN), sorted, each once; empty: none is
+   * marked. In the section, so behind its right (compliance.certificates.view); names only.
+   */
+  certifiedParts: z.array(z.string()),
 })
 const revisionLog = output({
   revision: z.number().int(),

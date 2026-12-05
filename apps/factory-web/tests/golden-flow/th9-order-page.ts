@@ -329,6 +329,11 @@ async function buyerMayApprove(flow: Flow, office: Desk, partyId: string): Promi
 
 /** Opens an address of A's record in B's portal and waits for its neutral words; the page holds nothing of A. */
 async function refusedToBeta(beta: PortalDesk, path: string, ofAlpha: readonly string[], where: string): Promise<void> {
+  // owr-s1-th9 (END RUN 10, run 47448241924 — NOT a leak): the band's Back goes to the page this tab came from (owr-b-57 / owr-b-59:
+  // portal/shell/back.ts on the tab's own history, lib/record-frame/use-back.ts). Opened one after the other, the refused page's Back
+  // held the address B itself had typed just before — another of A's ids — and the scan below reads every link. So B's own Home first:
+  // each refused page's Back is B's own page, and the scan stays strict on everything else.
+  await beta.go('/')
   await beta.go(path)
   await seen(beta.page.getByText(PO('record.missing')).first(), 60_000)
   await expectNothingOf(beta.page, BRAND_ALPHA, ofAlpha, where)

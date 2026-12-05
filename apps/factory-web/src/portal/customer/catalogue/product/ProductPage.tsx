@@ -124,7 +124,8 @@ function ProductContainer({ styleId }: { styleId: string }) {
   usePortalBand(
     allowed
       ? {
-          title: page?.name ?? words.t('detail.reading'),
+          // owr-s4-f11 (walk W14): a product not offered (or a failed read) never keeps "Reading the product…" — the band says what the page says.
+          title: page?.name ?? (state === 'missing' ? tp('state.missing') : state === 'error' ? tp('state.failed') : words.t('detail.reading')),
           back: { href: `${frame.prefix}/catalogue`, label: tp('list.title') },
           face: page
             ? {

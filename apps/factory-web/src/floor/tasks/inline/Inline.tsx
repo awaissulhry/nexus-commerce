@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback, type FeedbackKind } from '@nexus/ui/floor'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-c54web (C54)
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLiveChanges } from '../../../record-panels/live'
 import { zxingCamera } from '../../camera'
@@ -19,6 +20,8 @@ import { decideCheck, fetchCheck, fetchChecks, fetchDefects, fetchDhu, fetchRovi
 import {
   approveHeld,
   colourHeld,
+  concessionWarningsOf,
+  criticalFailed,
   cuttingDecision,
   cuttingDraftOf,
   eolFailDecision,
@@ -69,6 +72,8 @@ export function FloorInline() {
   const { api, me, device, online, queue, queueSnapshot, sessionEnded, locale } = store
   const permissions = useMemo(() => new Set(me?.permissions ?? []), [me?.permissions])
   const mayRecord = permissions.has('quality.inprocess.record') && permissions.has('quality.inprocess.view')
+  // owr-ov-c54web (BLOCKS C54): a failed critical point passed "with concession", with a reason (the floor inspector; not the team leader).
+  const mayConcede = permissions.has('quality.inprocess.override')
   const line = me?.line ?? device?.line ?? null
   const deviceId = me?.device.id ?? device?.device.id ?? null
 
@@ -80,6 +85,8 @@ export function FloorInline() {
   const [done, setDone] = useState<Done | null>(null)
   const [notice, setNotice] = useState<TaskProblem | null>(null)
   const signKey = useRef<string>(newIdempotencyKey())
+  // owr-ov-c54web (C54): the concession's reason once given in "Do it anyway…"; every decide sends it until the first piece is decided.
+  const concession = useRef<OverrideInput | null>(null)
   const acting = useRef(false)
   const shown = useRef(step)
   shown.current = step
@@ -293,14 +300,16 @@ export function FloorInline() {
     once(async () => {
       setNotice(null)
       setStep({ kind: 'fpSign', record, outcome, busy: true })
-      const signed = await decideCheck(api, record.id, { version: record.version, ...firstPieceDecision(outcome, record.results) }, signKey.current)
+      const signed = await decideCheck(api, record.id, { version: record.version, ...firstPieceDecision(outcome, record.results), ...(concession.current ? { override: concession.current } : {}) }, signKey.current)
       if (signed.ok) {
         signKey.current = newIdempotencyKey()
+        concession.current = null
         feedback(outcome === 'APPROVED' ? 'success' : 'warning')
         setStep({ kind: 'fpDone', record: signed.value })
         return
       }
       if (signed.problem.kind === 'stepUp') return setStep({ kind: 'fpSign', record, outcome })
+      concession.current = null // owr-ov-c54web (C54): a refusal ends the concession; Approve asks again
       refused(signed.problem)
       signKey.current = newIdempotencyKey()
       if (signed.problem.kind === 'refused' || signed.problem.kind === 'conflict') {
@@ -308,6 +317,36 @@ export function FloorInline() {
         return setStep({ kind: 'fpSign', record: fresh.ok ? fresh.value : record, outcome })
       }
       setStep({ kind: 'fpSign', record, outcome })
+    })
+
+  /**
+   * owr-ov-c54web (design/finish-audit-2026-12-03 BLOCKS C54; owr-ov-c5b's server): Approve over a failed critical point, by a person who
+   * may pass it "with concession". Sent first, before the PIN: the API asks the reason (409 `override/CRITICAL_FAILED`) → the floor's
+   * "Do it anyway…" over the checks; its Approve (`concede`) sends again with the reason, and the PIN follows as today (403 stepUp → the
+   * PIN step → the same decide with the reason). Anything else is today's refusal.
+   */
+  const approveAnyway = (record: CheckRecord) =>
+    once(async () => {
+      setNotice(null)
+      concession.current = null
+      signKey.current = newIdempotencyKey()
+      setStep({ kind: 'fpChecks', record, measuring: null, value: null, choice: null, busy: true })
+      const tried = await decideCheck(api, record.id, { version: record.version, ...firstPieceDecision('APPROVED', record.results) }, signKey.current)
+      if (tried.ok) {
+        signKey.current = newIdempotencyKey()
+        feedback('success')
+        return setStep({ kind: 'fpDone', record: tried.value })
+      }
+      if (tried.problem.kind === 'stepUp') return setStep({ kind: 'fpSign', record, outcome: 'APPROVED' })
+      const warnings = concessionWarningsOf(tried.problem)
+      if (warnings) {
+        feedback('warning')
+        return setStep({ kind: 'fpChecks', record, measuring: null, value: null, choice: null, busy: false, anyway: { warnings } })
+      }
+      refused(tried.problem)
+      signKey.current = newIdempotencyKey()
+      const fresh = tried.problem.kind === 'refused' || tried.problem.kind === 'conflict' ? await fetchCheck(api, record.id) : null
+      setStep({ kind: 'fpChecks', record: fresh?.ok ? fresh.value : record, measuring: null, value: null, choice: null, busy: false })
     })
 
   const onPin = async (pin: string) => {
@@ -465,6 +504,7 @@ export function FloorInline() {
         setStep({ kind: 'kinds', open: null })
         return void loadOpen()
       case 'fpSign':
+        concession.current = null // owr-ov-c54web (C54): Back drops the concession's reason; Approve asks again
         return setStep({ kind: 'fpChecks', record: now.record, measuring: null, value: null, choice: null })
       case 'cutting':
         return setStep({ kind: 'scan', check: 'CUTTING' })
@@ -529,10 +569,24 @@ export function FloorInline() {
       }
       case 'sign': {
         if (now.kind !== 'fpChecks' || !online) return
-        if (action.outcome === 'APPROVED' && approveHeld(now.record)) return feedback('warning')
+        if (action.outcome === 'APPROVED' && approveHeld(now.record, mayConcede)) return feedback('warning')
+        // owr-ov-c54web (C54): over a failed critical point the API asks the reason first, then the PIN.
+        if (action.outcome === 'APPROVED' && mayConcede && criticalFailed(now.record)) return void approveAnyway(now.record)
         signKey.current = newIdempotencyKey()
+        concession.current = null
         return setStep({ kind: 'fpSign', record: now.record, outcome: action.outcome })
       }
+      // owr-ov-c54web (C54): the window's Approve keeps the reason and sends the decide again (the PIN follows); Cancel drops it.
+      case 'concede': {
+        if (now.kind !== 'fpChecks' || !now.anyway || !online) return
+        concession.current = action.override
+        setStep({ ...now, anyway: { ...now.anyway, busy: true } })
+        return void decide(now.record, 'APPROVED')
+      }
+      case 'concedeClose':
+        if (now.kind !== 'fpChecks' || now.anyway?.busy) return
+        concession.current = null
+        return setStep({ ...now, anyway: null })
       case 'pin':
         return void onPin(action.pin)
       case 'cuttingPieces':
@@ -609,7 +663,7 @@ export function FloorInline() {
 
   return (
     <InlineView
-      model={{ frame, online, step, line: line ? { code: line.code, name: line.name } : null, dhu: dhu?.value ?? null, dhuAsOf: dhu?.asOf ?? null, done: doneLine, notice, signer: me.worker.displayName, boardKept: BOARD.get('line') !== null }}
+      model={{ frame, online, step, line: line ? { code: line.code, name: line.name } : null, dhu: dhu?.value ?? null, dhuAsOf: dhu?.asOf ?? null, done: doneLine, notice, signer: me.worker.displayName, mayConcede /* owr-ov-c54web (C54) */, boardKept: BOARD.get('line') !== null }}
       onFrame={onFrame}
       onAction={onAction}
       camera={zxingCamera}

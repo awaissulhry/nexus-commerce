@@ -9,6 +9,7 @@ import type { CommandCaller } from '../../core/command'
 import { workingTimeFor, type CalendarOwner } from '../../platform/calendars/service'
 import { asDay, dayOf, partyNames } from './sources/common'
 import { scopeFilterOf, viewerOf } from './viewer'
+import { goneGroupIds, notOnGoneGroupsOrNone } from '../../platform/threads/chat/gone-groups' // owr-s1-l48b
 
 /**
  * GET /home/coming-up (B-W2a-20 API for B-W2a-40; design home.today `coming-up`; rules factory-domain insights/coming-up):
@@ -41,7 +42,8 @@ export async function comingUp(caller: CommandCaller, query: { readonly companyI
       if (matchesScope(item.scope, filter)) items.push(item)
     }
     if (kinds.includes('TASK')) {
-      const tasks = await db.task.findMany({ where: { assigneeId: viewer.personId, status: 'OPEN', dueDate: window }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], take: COMING_LIMIT + 1, select: { id: true, title: true, dueDate: true, companyId: true, siteId: true, partyId: true } })
+      // owr-s1-l48b: + never a task of a deleted chat group (its door opens nothing; the row stays).
+      const tasks = await db.task.findMany({ where: { assigneeId: viewer.personId, status: 'OPEN', dueDate: window, AND: [notOnGoneGroupsOrNone(await goneGroupIds(db))] }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], take: COMING_LIMIT + 1, select: { id: true, title: true, dueDate: true, companyId: true, siteId: true, partyId: true } })
       complete.TASK = tasks.length <= COMING_LIMIT
       for (const task of tasks.slice(0, COMING_LIMIT)) {
         add({ kind: 'TASK', date: dayOf(task.dueDate!), record: { type: 'Task', id: task.id, label: task.title }, scope: { companyId: task.companyId, siteId: task.siteId, partyId: task.partyId }, words: personalPhrase('COMING.TASK', { title: task.title }) })

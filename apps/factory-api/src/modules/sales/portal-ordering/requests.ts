@@ -43,6 +43,7 @@ import { portalOf } from '../../../platform/auth/portal/service'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { portalReader } from '../portal-orders/access'
 import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
+import { choiceLeatherOf } from './choice-leather' // owr-b-78: the line's leather from its material choice
 // owr-s4-1 (S4's price swap, S2's yes 2026-11-30): a line's price is the ONE price function's (its leather, the pieces of its key).
 import { requestLinePricesOf } from '../../pricing/portal'
 // od-s s.2 (order start, 13-backend § 2): every draft command takes ONE writer (the portal's session, or an office person over the
@@ -1030,6 +1031,12 @@ export async function changeLine(
     const ofLine = writer.stampsPrices ? (await writer.inTenant((db) => requestLinePricesOf(db, row, today(writer.app), catalogue.chain.levels, all))).get(line.id) : undefined
     price = writer.stampsPrices ? (factsOfLine(catalogue, next.styleId, next.colourwayId, ofLine)?.priceNow ?? null) : null
   }
+  // owr-b-78 (the lead's B, 12-05 — a data bug: the customer's leather picked as a choice was dropped at Confirm): the line's leather
+  // (materialValueId, the ONE truth its price and the Confirm read) follows its material choice — this style's MATERIAL value of that name,
+  // or none — and goes with a product change in the SAME update below (the leather trigger never sees an old leather on a new style).
+  // Only for a style the customer may order today (the catalogue just read), through the tenant reader for that ONE style; an id back only
+  // (choice-leather.ts). Untouched (undefined) when neither the choices nor the product change.
+  const leather = body.choices === undefined && !productChanged ? undefined : factsOf(catalogue, next.styleId, next.colourwayId)?.sold === true ? await writer.inTenant((db) => choiceLeatherOf(db, { styleId: next.styleId, choices: body.choices !== undefined ? body.choices : line.choices })) : null
   await onEdit(writer, { draft: 'portalOrdering.changeLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
     const { tx, now } = tools
     const current = await ownLine(tx, row, lineId)
@@ -1043,7 +1050,7 @@ export async function changeLine(
     // owr-s2-2 P13: a new product — the line names it, and it is no longer a copy of a past order line.
     const product = productChanged ? { styleId: next.styleId, sourceOrderLineId: null } : {}
     const shown = sent ? {} : { unitPriceShown: price } // owb-of-wf5: never on a sent line (the database refuses it too)
-    await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { colourwayId: next.colourwayId, note: blankToNull(next.note), ...shown, ...product, ...own, ...sizing, version: { increment: 1 } }, select: { id: true } })
+    await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { colourwayId: next.colourwayId, note: blankToNull(next.note), ...shown, ...product, ...own, ...sizing, ...(leather !== undefined ? { materialValueId: leather } : {}) /* owr-b-78 */, version: { increment: 1 } }, select: { id: true } })
     await writeChoices(tx, lineId, body.choices) // od-s s.4
     tools.audit({
       recordType: 'PortalOrderRequest',

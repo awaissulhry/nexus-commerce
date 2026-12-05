@@ -9,7 +9,7 @@ import { useT } from '../../../../../lib/i18n/provider'
 import { isApiError } from '../../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import type { Translate } from '../../../../../lib/i18n/messages'
-import type { OrdersSheetOrder, SheetColumnId, SheetCommit, SheetCommitAnswer } from '../../../../../lib/orders-sheet/model'
+import type { OrdersSheetLine, OrdersSheetOrder, SheetColumnId, SheetCommit, SheetCommitAnswer, SheetProductPick } from '../../../../../lib/orders-sheet/model'
 import { lastChangeOf, parseTarget } from '../../../../../lib/orders-sheet/rows'
 import { pictureReader } from '../../../../../lib/record-picture/api'
 import type { SheetPictures } from '../../../../../lib/orders-sheet/pictures'
@@ -21,7 +21,10 @@ import { afterConfirmed, confirmRunOf, receiptOf, receiptSays, type CatalogueCon
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { isSheetFilter, readSheet, restrictOrder, type SheetCounts, type SheetFilter, type SheetRowRead, type SheetTiles } from './api'
 import { restrictRequest } from '../../draft/api' // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order
-import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, orderKeyOf, pageOf, patchRow, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
+import { SHEET_CELL_PARAM } from './sheet-link' // owr-s1-f4b
+import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, focusLineOf, orderKeyOf, pageOf, patchRow, pickedProductOf, pickedStyleOf, productPickOf, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
+import { findStyles, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
+import { mapStylesOf } from '../../../inquiries/catalogue-model'
 import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
 
 /**
@@ -48,6 +51,8 @@ export type OfficeWindowState =
   | { readonly kind: 'designer'; readonly rows: readonly SheetRowRead[]; readonly skipped: number } /* owb-of4: Give to the designer */
 
 export interface OfficeSheetModel {
+  /** owr-s1-f4b (F4; P sheetGo): the sheet row key of the line "Open the sheet" named (its product cell takes the cursor); null: none. */
+  readonly focusLine: string | null
   readonly prefix: string
   readonly companyId: string
   readonly manage: boolean
@@ -95,6 +100,8 @@ export interface OfficeSheetActions {
   onConfirmed(): void
   /** THE Confirm window closed (after a confirm: nothing; else the run stops and leaves the rest for later). */
   onConfirmClose(): void
+  /** owr-s1-f4a (F4 row 10): a line's product list (a text order's line on a Draft or Sent request); null: the cell types as before. */
+  productPick(line: OrdersSheetLine, order: OrdersSheetOrder): SheetProductPick | null
   /** owr-s2-15 (C-O6): `countOf` — how many of the selected the act takes (the band says "· n"; none: held, greyed, with why). */
   readonly bulk: ReadonlyArray<{ id: string; words: string; icon: string; primary?: boolean; run(keys: readonly string[]): void; countOf?(keys: readonly string[]): number }>
 }
@@ -250,7 +257,9 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         if (route.kind === 'header') record = await port.header(route.requestId, { version: row.version, ...route.body }, newIdempotencyKey())
         else if (route.kind === 'line') record = await port.changeLine(route.requestId, route.lineId, { version: row.version, sizes: route.body.sizes }, newIdempotencyKey())
         else record = await port.changeCustomLine(route.requestId, route.lineId, { version: row.version, ...route.body }, newIdempotencyKey())
-        const saved = patchRow(row, line?.id ?? null, commit.column, commit.value, record.request.version)
+        // owr-s1-f4a: a product picked — the line names the product the saved request names; else the typed value as before.
+        const product = line && commit.column === 'what' && pickedStyleOf(commit.value) !== null ? pickedProductOf(record, line.id) : undefined
+        const saved = line && product !== undefined ? { ...row, version: record.request.version, lines: row.lines.map((entry) => (entry.id === line.id ? { ...entry, product } : entry)) } : patchRow(row, line?.id ?? null, commit.column, commit.value, record.request.version)
         setRows((current) => current?.map((entry) => (orderKeyOf(entry) === commit.orderKey ? saved : entry)) ?? current)
         return { kind: 'SAVED' }
       } catch (error) {
@@ -258,6 +267,31 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       }
     },
     [port, t],
+  )
+
+  // ---- owr-s1-f4a (F4 row 10; prototype sheet.js:118): the product cell of a text order's line ----------------------------------------
+  // The styles are read once, when a line that may take one is shown (the draft page's list, findStyles); each customer's are its own and
+  // the range (mapStylesOf, one rule with the draft page and the Confirm window). The server checks the customer's catalogue again.
+  const [styles, setStyles] = useState<readonly StyleOption[] | null>(null)
+  const wantsStyles = (rows ?? []).some((row) => row.kind === 'REQUEST' && row.may.editLines === 'DRAFT' && row.lines.some((line) => line.kind !== 'CATALOGUE'))
+  useEffect(() => {
+    if (!wantsStyles || styles !== null) return
+    let live = true
+    findStyles(api, '')
+      .then((all) => live && setStyles(all))
+      .catch(() => live && setStyles([]))
+    return () => {
+      live = false
+    }
+  }, [api, wantsStyles, styles])
+  const productPick = useCallback(
+    (line: OrdersSheetLine, order: OrdersSheetOrder): SheetProductPick | null => {
+      const row = (rowsRef.current ?? []).find((entry) => orderKeyOf(entry) === order.key) ?? null
+      const read = row?.lines.find((entry) => entry.id === line.id) ?? null
+      const own = row && styles ? mapStylesOf(styles, row.party.id).map((style) => ({ id: style.id, code: style.code, name: style.name })) : null
+      return productPickOf(row, read, own, t('office.productPick'))
+    },
+    [styles, t],
   )
 
   // ---- doors ---------------------------------------------------------------------------------------------------------------------
@@ -443,7 +477,10 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   // owr-s2-15 (look round 2, S2-4 foot; prototype sheet.js:162): "last change" = the newest change of the rows read (each row's own
   // `lastChange.at`) or a live change seen since.
   const newest = useMemo(() => lastChangeOf([lastChange, ...(rows ?? []).map((row) => row.lastChange?.at)]), [lastChange, rows])
-  const model: OfficeSheetModel = { prefix, companyId, manage, filter, q, view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange: newest, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
+  // owr-s1-f4b (F4; P app.js:96 sheetGo): "Open the sheet" names a line — its product cell takes the cursor once the rows hold it.
+  const cellLine = params?.get(SHEET_CELL_PARAM) ?? null
+  const focusLine = useMemo(() => focusLineOf(rows, cellLine), [rows, cellLine])
+  const model: OfficeSheetModel = { focusLine, prefix, companyId, manage, filter, q, view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange: newest, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
   const actions: OfficeSheetActions = {
     onFilter: (next) => go({ life: next }),
     onSearch: (words) => go({ q: words }),
@@ -463,6 +500,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     onDismissNotice: () => setNotice(null),
     onConfirmed,
     onConfirmClose,
+    productPick, // owr-s1-f4a
     bulk,
   }
   return { model, actions }

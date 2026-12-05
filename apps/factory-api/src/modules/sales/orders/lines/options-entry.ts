@@ -76,7 +76,8 @@ export async function planEntryOptions(
     return six(next.lt(0) ? new Dec(0) : next)
   }
   return {
-    draft: { ...draft, unitPrice: plus(draft.unitPrice), sizes: draft.sizes.map((size) => (size.unitPrice === null ? size : { ...size, unitPrice: plus(size.unitPrice) })) },
+    // owr-s4-ov4c (A19): a line with its price to follow stays at 0 (the options are kept; the price holder's price holds them).
+    draft: draft.priceToFollow ? draft : { ...draft, unitPrice: plus(draft.unitPrice), sizes: draft.sizes.map((size) => (size.unitPrice === null ? size : { ...size, unitPrice: plus(size.unitPrice) })) },
     options: { rows, addsNet },
   }
 }

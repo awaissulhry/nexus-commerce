@@ -71,6 +71,8 @@ const SESSIONS: Record<string, SessionContext> = {
   operator: floor(A.operator, ['floor.work', 'production.scan']),
   // B-W2b-GF5 (G361): the seeded operator (SEED-WO-0001's scans and cut log name them) at a bench with the inspector's rights.
   makerBench: floor(A.operator, ['floor.work', ...RECORD, 'production.scan']),
+  // owr-ov-c5b (C54): the quality inspector who may pass a failed critical point "with concession".
+  concede: office(A.member, [...RECORD, 'quality.inprocess.override', 'production.boards.view', 'production.scan']),
 }
 /** A caller as a request is one: its client follows `factoryContext`, so the tenant's system view (Object.create) reads as the system. */
 const callerAs = (session: string): CommandCaller => ({
@@ -306,5 +308,44 @@ describe('nobody decides a first piece of a work order they made (G361)', () => 
     expect((await admin<{ status: string }>(`SELECT status::text FROM "InProcessCheck" WHERE id = $1`, [opened.id]))[0]!.status).toBe('OPEN')
     const decided = (await decideCheck(callerAs('bench'), opened.id, { version: opened.version, outcome: 'APPROVED', pieces: 1 }, { sign: () => undefined, idempotencyKey: idem() })).check
     expect(decided).toMatchObject({ status: 'DECIDED', outcome: 'APPROVED' })
+  })
+})
+
+// ── owr-ov-c5b (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C54; the Owner's override rule of 12-03/04): an in-process check passes
+// "with concession" over a failed CRITICAL point, with a reason; a mandatory point left unanswered never; the final inspection is untouched.
+describe('owr-ov-c5b: a critical failure passed with concession (C54)', () => {
+  const REASON = 'The seam was re-sewn and checked again by the line lead; the run goes on.'
+  // A roving check of the line on the IN_LINE plan in force (INL-FIRST: its critical SAFETY seam check), decided GREEN.
+  const decide = (session: string, check: Json, extra: Json = {}) => decideCheck(callerAs(session), check.id, { version: check.version, outcome: 'GREEN', pieces: 3, ...extra }, { sign: () => undefined, idempotencyKey: idem() })
+  /** The database's own rule, alone: the check DECIDED GREEN by hand (rolled back either way), with or without the kit's CRITICAL_FAILED. */
+  const byHand = (checkId: string, allow: boolean) =>
+    admin(`DO $$ BEGIN
+      ${allow ? `PERFORM "factory_override_allow"(ARRAY['CRITICAL_FAILED'], 'A concession by hand in a test.');` : ''}
+      UPDATE "InProcessCheck" SET status = 'DECIDED', outcome = 'GREEN', pieces = 3, "decidedAt" = now(), "inspectorUserId" = '${A.member}' WHERE id = '${checkId}';
+      RAISE EXCEPTION 'passed-and-rolled-back';
+    END $$`)
+  let check: Json
+
+  it('a mandatory point with no result is never passed, with a reason or without', async () => {
+    check = (await ok('concede', 'POST', '/quality/inprocess/checks', { kind: 'ROVING', lineId: A.line, workOrderId: A.wo1, workOrderOperationId: ops.sew }, 201)).check
+    expect(check).toMatchObject({ status: 'OPEN', plan: { code: 'INL-FIRST' }, blockers: ['SEAM'] })
+    await expect(decide('concede', check, { override: { reason: REASON, codes: ['CRITICAL_FAILED'] } })).rejects.toMatchObject({ issues: [expect.objectContaining({ path: 'refusal/PLAN_RESULTS' }), expect.anything()] })
+  })
+
+  it('a failed critical point: refused in words without the right; the kit asks the reason with it; the database holds it without the code', async () => {
+    check = (await ok('quality', 'PUT', `/quality/inprocess/checks/${check.id}/results`, { version: check.version, results: [{ code: 'SEAM', outcome: 'FAIL' }] })).check
+    await expect(decide('quality', check, { override: { reason: REASON, codes: ['CRITICAL_FAILED'] } })).rejects.toMatchObject({ issues: [expect.objectContaining({ path: 'refusal/PLAN_RESULTS' }), expect.anything()] })
+    await expect(decide('concede', check)).rejects.toMatchObject({ code: 'conflict', issues: [{ path: 'override/CRITICAL_FAILED', message: expect.stringMatching(/^Critical check SEAM \(.+\) failed: the check passes only with concession\. Say why\.$/) }] })
+    await expect(byHand(check.id, false)).rejects.toThrow(/critical check SEAM failed/)
+    await expect(byHand(check.id, true)).rejects.toThrow(/passed-and-rolled-back/)
+    expect((await admin<{ status: string }>(`SELECT status::text FROM "InProcessCheck" WHERE id = $1`, [check.id]))[0]!.status).toBe('OPEN')
+  })
+
+  it('with the reason: GREEN with concession; the failed point stays on the check; the audit row keeps the reason', async () => {
+    const decided = (await decide('concede', check, { override: { reason: REASON, codes: ['CRITICAL_FAILED'] } })).check
+    expect(decided).toMatchObject({ status: 'DECIDED', outcome: 'GREEN', results: [expect.objectContaining({ code: 'SEAM', outcome: 'FAIL' })] })
+    const [audit] = await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE "recordId" = $1 AND after->>'status' = 'DECIDED'`, [check.id])
+    expect(audit!.after).toMatchObject({ outcome: 'GREEN', overridden: { codes: ['CRITICAL_FAILED'], reason: REASON } })
+    expect(audit!.reason).toBe(REASON)
   })
 })

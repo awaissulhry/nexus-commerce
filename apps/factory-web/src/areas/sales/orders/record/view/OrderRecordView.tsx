@@ -17,7 +17,7 @@ import type { Order } from '../../api'
 import { amendHeld, closeLinesHeld, copyHeld, reopenHeld } from '../../daily-model'
 import { splitHeld } from '../../model' // F-OP-111
 import { DOCK_DEFAULTS } from '../../model' // F-SA-263
-import { cancelHeld, dayInstant, depositStateOf, groupedMenu, isFinal, isMadeToMeasure, promiseHeld, readyHeld, recordTabs, tabCountOf, type MenuGroup } from '../../model'
+import { cancelHeld, closeHeld, closeInMenuOf, dayInstant, depositStateOf, groupedMenu, isFinal, isMadeToMeasure, promiseHeld, readyHeld, recordTabs, tabCountOf, type MenuGroup } from '../../model'
 import { ChangesTab } from '../changes/view/ChangesTab'
 import type { OrderRecordActions, OrderRecordModel } from '../record-model'
 import { OrderDialogs } from './Dialogs'
@@ -86,7 +86,7 @@ import { CardState } from '../../../../../lib/record-overview/Overview'
 // ---- end F-CO-K1
 // ---- owb-of5 step 1 (design plan § 5i "ONE frame"): back that says where it goes · the picture · "number · subject" · ONE state chip (the
 // base's StateChip on the order's life, L9) · tags · People · ONE main act (S3's windows by the base's stubs) ----
-import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
+import { BandStateChip } from '../band/view/BandStateChip' // owr-a-f15 (W1): in production, the department of the basket furthest behind
 import { useBackPlace } from '../../../../../lib/record-frame/use-back'
 import { useRememberPlace } from '../../../../../lib/record-frame/place-names'
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s1-14 (look r23): the band's People opens the chat info
@@ -412,6 +412,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
         ...(createDoor?.kind === 'warehouse' && !shipmentsTab /* F-OS-101 (L10) */ ? [{ id: 'ship', label: t('action.createShipment'), href: createDoor.href }] : []),
         // F-OP-123 (order page N5): Record a shipment made elsewhere… (held with its words: the order's state, the rights).
         ...(model.elsewhere ? [{ id: 'elsewhere', label: t('elsewhere.title'), disabled: !!model.elsewhere.held, description: held(model.elsewhere.held), onSelect: () => actions?.onRecordElsewhere?.() }] : []),
+        // owr-a-f15 (W8; no function lost): Close order… for a shipped-in-full order whose main act is not Close (a delivered one has none, as P).
+        ...(closeInMenuOf(order, step) ? [{ id: 'close', label: t('step.close'), disabled: !!closeHeld(order, model.can), description: held(closeHeld(order, model.can)), onSelect: () => actions?.onDialog?.({ kind: 'close' }) }] : []),
     ],
     edit: [
         ...(!isFinal(order) && model.can.manage
@@ -506,7 +508,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
             </span>
           ),
           // owb-of5 (L9): ONE state chip — the order's life in the nine words (the base's StateChip), never a second word map.
-          status: <StateChip life={life.life} note={life.note} />,
+          status: <BandStateChip life={life} baskets={model.flow?.baskets ?? null} />,
           ...(model.flow
             ? {
                 picture: (

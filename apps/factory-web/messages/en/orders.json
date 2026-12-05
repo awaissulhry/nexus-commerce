@@ -2929,15 +2929,10 @@
       "lines": "Change the lines ›",
       "heldRevision": "Opens once revision {revision} is decided.",
       "heldAny": "Opens once the change that waits for approval is decided.",
-      "floor": "On the floor: {stage} · since {date}",
-      "floorStage": "On the floor: {stage}",
-      "floorNothing": "On the floor: nothing yet",
       "portal": "The customer can also ask for a change in the portal.",
       "changesUnread": "Couldn't read whether a change waits for approval.",
-      "noRules": "The company keeps no freeze rule: every part stays open.",
-      "parts": "Each part",
       "col": {
-        "part": "Part",
+        "part": "Each part",
         "now": "Now",
         "next": "Next"
       },
@@ -2946,17 +2941,23 @@
         "needsYes": "Needs the customer's yes",
         "cantChange": "Can't change any more"
       },
-      "of": {
-        "sizes": "{count} of {total} sizes",
-        "lines": "{count} of {total} lines"
-      },
-      "customerRule": "Rule of {customer}",
-      "shipToChecked": "Checked when the customer asks",
-      "next": "From {stage}: {word}",
-      "partsAll": "Each part · all {count} can change",
-      "partsShow": "Show each part",
-      "partsHide": "Hide the parts",
-      "shipped": "Shipped: {shipments}"
+      "shipped": "Shipped: {shipments}",
+      "p": {
+        "yes": "Yes.",
+        "atOnce": "You change it at once; {tail}.",
+        "designNeedsYes": "a new design needs the customer's approval",
+        "designFixed": "the design is fixed, because it is on the pieces already",
+        "part": {
+          "lines": "Lines: pieces, sizes, material",
+          "design": "Design",
+          "promise": "Promised date",
+          "price": "Price",
+          "delivery": "Delivery address and way"
+        },
+        "also": "{field}: {word}",
+        "from": "from {stage}",
+        "onPieces": "when the design is on the pieces"
+      }
     },
     "agreement": {
       "title": "Customer's agreement",

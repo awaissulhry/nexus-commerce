@@ -571,6 +571,8 @@ export type MeasurementSheetState = (typeof MEASUREMENT_SHEET_STATES)[number]
 export const styleOrderLine = output({
   orderId: id(),
   orderNumber: z.string(),
+  /** owr-s4-f11 (walk W6; prototype prod.js:80): the order's subject (S2's ONE rule, else the customer's reference); null: none. */
+  subject: z.string().nullable().optional(),
   customer: output({ id: id(), code: z.string(), name: z.string() }).nullable(),
   lineId: id(),
   /** The pieces the line still wants (its quantity less what was closed short). */

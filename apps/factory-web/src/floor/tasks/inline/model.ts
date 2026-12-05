@@ -17,6 +17,8 @@
 
 // B-W2b-115: lifted to the floor tasks' shared plan-check rules (Incoming inspection answers the same checks); re-exported here.
 import { wayOf } from '../shared/plan-checks'
+import type { OverrideWarning } from '../../../lib/window-shell/override' // owr-ov-c54web (C54)
+import type { TaskProblem } from '../shared/task-api' // owr-ov-c54web (C54)
 export { checkWords, measuredOutcome, valueText, verdictOf, wayOf, type CheckWay } from '../shared/plan-checks'
 
 export const IN_PROCESS_KINDS = ['FIRST_PIECE', 'CUTTING', 'ROVING', 'END_OF_LINE'] as const
@@ -218,13 +220,32 @@ export function withResult(results: readonly ResultFacts[], answer: { readonly c
   }))
 }
 
-/** What holds Approve: a mandatory check unanswered (the API's blockers), a critical check failed, or null. Reject is never held. */
-export function approveHeld(record: { readonly blockers: readonly string[]; readonly checks: readonly PlanCheckFacts[]; readonly results: readonly ResultFacts[] }): { readonly key: 'left'; readonly count: number } | { readonly key: 'critical'; readonly code: string } | null {
-  const critical = record.checks.find((check) => check.checkClass === 'CRITICAL' && record.results.some((result) => result.code === check.code && result.outcome === 'FAIL'))
-  if (critical) return { key: 'critical', code: critical.code }
+/** The code of the CRITICAL check of the plan that failed, or null. */
+export function criticalFailed(record: { readonly checks: readonly PlanCheckFacts[]; readonly results: readonly ResultFacts[] }): string | null {
+  return record.checks.find((check) => check.checkClass === 'CRITICAL' && record.results.some((result) => result.code === check.code && result.outcome === 'FAIL'))?.code ?? null
+}
+
+/**
+ * What holds Approve: a mandatory check unanswered (the API's blockers), a critical check failed, or null. Reject is never held.
+ * owr-ov-c54web (design/finish-audit-2026-12-03 BLOCKS C54; owr-ov-c5b's server): a person who may pass a failed critical point "with
+ * concession" (quality.inprocess.override: `mayConcede`) is not held by it — Approve sends, the API asks the reason (409
+ * `override/CRITICAL_FAILED`), then the PIN as today. A mandatory check left unanswered holds everyone (it is never passed).
+ */
+export function approveHeld(record: { readonly blockers: readonly string[]; readonly checks: readonly PlanCheckFacts[]; readonly results: readonly ResultFacts[] }, mayConcede = false): { readonly key: 'left'; readonly count: number } | { readonly key: 'critical'; readonly code: string } | null {
+  const critical = criticalFailed(record)
+  if (critical && !mayConcede) return { key: 'critical', code: critical }
   const left = record.checks.filter((check) => check.mandatory && wayOf(check) !== 'read' && resultOf(record.results, check.code) === null).length
   if (left > 0 || record.blockers.length > 0) return { key: 'left', count: Math.max(left, record.blockers.length) }
   return null
+}
+
+/**
+ * owr-ov-c54web (C54): the decide's refusal is the kit's concession question (409, every issue `override/CRITICAL_FAILED`): its warnings
+ * for the floor's "Do it anyway…"; null for anything else (a refusal as before).
+ */
+export function concessionWarningsOf(problem: TaskProblem): readonly OverrideWarning[] | null {
+  const warnings = problem.kind === 'refused' || problem.kind === 'conflict' ? problem.warnings : undefined
+  return warnings && warnings.length > 0 && warnings.every((warning) => warning.code === 'CRITICAL_FAILED') ? warnings : null
 }
 
 /** The first-piece decision as signed: one piece looked at; a rejection names it wrong with one defect per failed check (at least one). */

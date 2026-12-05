@@ -16,7 +16,7 @@ import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' /
 import { isMeasurementSheet } from '@nexus/factory-domain/files/measurements' // owb-b8
 import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions' // owb-b8
 import type { FactoryClient } from '@nexus/factory-db'
-import { command, type CommandTools, type CommandTx } from '../../core/command'
+import { command, requestHash, type CommandSpec, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../core/context'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
@@ -282,7 +282,14 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   const partyId = record.partyId!
   if (body.partyId && body.partyId !== partyId) throw fail([{ path: 'body/partyId', message: 'Not the partner of this record.' }], 'Not the partner of this record.')
   // owr-ov-a7 (BLOCKS A47): one of the same kind waits — the warning comes before anything is prepared (the files' copies, the link).
-  const waitingNow = await request.withClient((client) => client.approvalRequest.count({ where: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, status: 'OPEN' } }))
+  // owr-s2-mounts (end run 10, reacceptance.pg B-OC-001 4): a REPEAT of an ask already made is no new ask — the command below answers
+  // it from its receipt (oc-fx3) — so the request it made, OPEN now, never warns it here. A repeat = the receipt of this key holds the
+  // SAME request hash (core/command.ts requestHash: the command, the caller, the input); the key reused by another person or for
+  // another ask still meets the warning (and then the command's own "key reused" refusal).
+  const askSpec: CommandSpec = { name: 'partners.approvals.ask', idempotencyKey, input: { ...body } }
+  const receipt = idempotencyKey === undefined ? null : await request.withClient((client) => client.idempotencyReceipt.findFirst({ where: { scope: askSpec.name, key: idempotencyKey }, select: { requestHash: true } }))
+  const repeat = receipt !== null && receipt.requestHash === requestHash(askSpec, context)
+  const waitingNow = repeat ? 0 : await request.withClient((client) => client.approvalRequest.count({ where: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, status: 'OPEN' } }))
   const warned = overrideOutcome(waitingNow > 0 ? [replacesWaitingCheck(body.kind, waitingNow)] : [], body.override)
   if (warned.refused.length > 0) throw new OverrideNeededError(warned.refused)
 
@@ -336,7 +343,7 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
     // oc-fx3 (order changes end check 1): the input is what makes a repeat "the same request" — the body as sent, never the ids
     // minted above for this call (a fresh request id each time made every retry with the same Idempotency-Key a 409); a repeat
     // answers from its receipt, with the first ask's request id (`result.requestId`) and no link.
-    { name: 'partners.approvals.ask', idempotencyKey, input: { ...body } },
+    askSpec,
     async (tools) => {
       const { tx, now: at } = tools
       const again = await adapter.read(tx, body.recordId, body.kind, { partyId, now: at })

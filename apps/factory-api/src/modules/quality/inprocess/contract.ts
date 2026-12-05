@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { CHARGE_SOURCES, IN_PROCESS_KINDS, IN_PROCESS_OUTCOMES, IN_PROCESS_STATUSES, LIMITS, RESULT_OUTCOMES } from '@nexus/factory-domain/quality/inprocess/rules'
 
 /**
@@ -132,7 +132,11 @@ export const resultsContract = defineContract({
 
 export const decideContract = defineContract({
   params,
-  body: decision.extend({ version: version(), note: note() }),
+  /**
+   * owr-ov-c5b (BLOCKS.md C54): `override` — a passing outcome while a CRITICAL point of the plan failed, "with concession": the kit's
+   * 409 `override/CRITICAL_FAILED` asks the reason (quality.inprocess.override; anyone else: refusal/PLAN_RESULTS), before the PIN.
+   */
+  body: decision.extend({ version: version(), note: note(), override: overrideField().optional() }),
   response: checkAnswer,
 })
 

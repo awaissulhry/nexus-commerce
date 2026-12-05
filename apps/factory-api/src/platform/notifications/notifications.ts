@@ -19,6 +19,7 @@ import { command, type CommandCaller } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { latestPerRecord, NOTIFICATION_COLUMNS, ownNotifications, type NotificationRow } from './store'
+import { goneGroupIds, notOnGoneGroups } from '../threads/chat/gone-groups' // owr-s1-l48b
 
 /**
  * The person's own notifications (B-W2a-20; PLT-138; design home.notifications, the shell's bell): office only, each
@@ -76,8 +77,9 @@ function parseCursor(cursor: string | undefined): { at: Date; id: string } | nul
 async function rowsIn(caller: CommandCaller, context: OfficeContext, tab: NotificationTab, state: NotificationState, extra: Prisma.NotificationWhereInput, take: number, after: { at: Date; id: string } | null, now: Date) {
   const categories = [...TAB_CATEGORIES[tab]]
   const keyset: Prisma.NotificationWhereInput = after ? { OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }] } : {}
-  const base: Prisma.NotificationWhereInput = { AND: [{ userId: context.actorId, category: { in: categories } }, extra, keyset] }
   return caller.withClient(async (client) => {
+    // owr-s1-l48b: an item of a deleted chat group leaves the lists and the counts (its door opens nothing; the row stays).
+    const base: Prisma.NotificationWhereInput = { AND: [{ userId: context.actorId, category: { in: categories } }, extra, keyset, notOnGoneGroups(await goneGroupIds(client))] }
     const order = [{ createdAt: 'desc' as const }, { id: 'desc' as const }]
     let sure: Prisma.NotificationWhereInput
     let maybe: Prisma.NotificationWhereInput | null

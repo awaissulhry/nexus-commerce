@@ -1,0 +1,378 @@
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import type { FactoryDatabase } from '@nexus/factory-db'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { businessDate } from '@nexus/factory-domain/core/time'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedAgreedPrices, type AgreedPricesSeed } from '../../../../../../packages/factory-db/seed/agreed-prices'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
+import { useAbuseGuard } from '../../../platform/abuse/guard'
+import { usePortalOptions } from '../../../platform/auth/portal/service'
+import { freshGuard, mailedCode, portalBrowser } from '../../../platform/auth/portal/testing/portal'
+import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
+
+/**
+ * owr-b-78 (the lead, 12-05 — a data bug: a Draft / Sent line's leather picked as a choice was dropped at Confirm) on the local stack,
+ * through the real app: the customer's portal by the real sign-in by code (P1's Buyer, and its Designer without the price grain), the
+ * office as an Owner of the ready-made roles signed in through the app (its can() and grain filter). Every factory-db seed (the brand
+ * SEED-C1 = P1; the Leather group Cowhide · Kangaroo, takes MATERIAL, offered by SEED-JKT-01 and SEED-JKT-02: seed/agreed-prices.ts);
+ * SEED-JKT-01 made active (as pricing/confirm.pg: a DRAFT style is in no catalogue); P1's agreed price of THIS year for SEED-JKT-01 in
+ * Cowhide, 405.00 from 1 piece (the seed's grid is next year's; the list prices the jacket higher); and a second MATERIAL group offered
+ * by SEED-JKT-02 only, "Made-up hides": Kangaroo again and Suede. What it checks: the ONE resolver (choice-leather.ts choiceLeatherOf),
+ * the line's leather written with its choices or product (requests.ts changeLine, both doors), the older line's leather at Confirm
+ * (office.ts orderBodyOf) and the database's last word (…_owr_b78_request_line_leather_guards). Every name, number and address is made
+ * up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/portal-ordering/choice-leather`. Written, not run (the Owner's rule:
+ * checks at the end).
+ *
+ *   - "  cowhide " picked on a catalogue line: its leather is Cowhide (trimmed, any case); the line's price is the agreed one (portal
+ *     priceNow, PRICE_CHANGED until today's prices are taken; the office's listPriceNow); Send; Confirm: the order line carries the
+ *     MATERIAL option Cowhide, AGREED at the agreed price, no surcharge
+ *   - a name two MATERIAL values of the style share: no leather (never a guess); a unique name on the same style: its leather
+ *   - a name only another style offers: no leather; an Italian topic and name (nameI18n): its leather
+ *   - the office's own draft: the office starts it, picks the leather on its line (PUT …/lines/:lineId with choices), Confirm keeps it
+ *   - choices: null clears the leather; a change without choices or product leaves it as it is
+ *   - an older SENT line (no leather written, the guards off): Confirm takes its choice's leather; a written leather wins over its choice
+ *   - the Designer (no price grain): reads the leather's word, no price key at all; the Buyer reads the agreed price
+ *   - on a SENT request the office changes a line's product and colour: no trigger error, the line's leather is the new style's of its
+ *     choice's name, or none; the customer never changes a sent line's leather (her portal 409, her database runtime refused)
+ */
+
+type Json = Record<string, any>
+const SEED_DIR = fileURLToPath(new URL('../../../../../../packages/factory-db/seed', import.meta.url))
+const NS = 'owr-b78-choice-leather'
+const T = seedUuid(NS, 'tenant')
+const companyA = seedUuid(NS, 'company:A')
+const P1 = seedUuid(NS, 'party:P1')
+const TENANT: TestTenant = { id: T, slug: NS, companies: [{ id: companyA, code: 'SCA' }] }
+const sid = (key: string): string => seedUuid(NS, `owr-b78:${key}`)
+/** The second MATERIAL group, offered by SEED-JKT-02 only: a Kangaroo of its own (the name the Leather group has too) and Suede. */
+const HIDES = { group: sid('option-group:HIDES'), kangaroo: sid('option-value:HIDES:KANGAROO'), suede: sid('option-value:HIDES:SUEDE'), offer: sid('style-option:JKT-02:HIDES') }
+/** P1's agreed price of this year for SEED-JKT-01 in Cowhide (from 1 piece). */
+const AGREED = 405
+const thisYear = Number.parseInt(businessDate(new Date()).slice(0, 4), 10)
+/** The money keys of the draft's record: gone, never null-but-present, without the price grain (portal-ordering.pg's). */
+const RECORD_PRICE_KEYS = /"(unitPriceShown|priceNow|amount|net|brandUnitPrice|draftValueAmount)":/
+
+let h: Harness
+let seeded: AgreedPricesSeed
+const people = { buyer: 'bea.buyer@choice-leather.example.com', designer: 'dora.designer@choice-leather.example.com' }
+type Who = keyof typeof people | 'owner'
+const browsers = {} as Record<Who, Browser>
+let buyerId: string
+let ownerId: string
+const S = { jkt01: '', blk01: '', red01: '', jkt02: '', blk02: '', red02: '', size01: '' }
+
+const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
+const one = async <R = Json>(sql: string, values: unknown[] = []): Promise<R> => (await admin<R>(sql, values))[0]!
+let serial = 0
+const call = (who: Who, method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown): Promise<Answer> =>
+  browsers[who].send(method, url, method === 'GET' ? undefined : (body ?? {}), method === 'GET' ? {} : { headers: { 'idempotency-key': `owr-b78-key-${++serial}` } })
+async function ok(who: Who, method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, status = 200): Promise<Json> {
+  const answer = await call(who, method, url, body)
+  expect(answer.status, `${who} ${method} ${url}: ${JSON.stringify(answer.body)}`).toBe(status)
+  return answer.body as Json
+}
+const base = (id: string) => `/portal/order-requests/${id}`
+const door = (id: string) => `/sales/order-requests/${id}`
+const lineIn = (answer: Json, lineId: string): Json => (answer.request.lines as Json[]).find((line) => line.id === lineId)!
+/** The line's leather as stored (PortalOrderRequestLine.materialValueId). */
+const leatherOf = async (lineId: string): Promise<string | null> => (await one<{ leather: string | null }>('SELECT "materialValueId" AS leather FROM "PortalOrderRequestLine" WHERE id = $1', [lineId])).leather
+/** A row's material choice (names only): `picked` among `options`. */
+const leatherChoice = (picked: string, options: string[], topic = 'Leather') => [{ topic, options, picked }]
+
+async function partnerPerson(email: string, partyId: string, roleKeys: string[]): Promise<string> {
+  const id = newId()
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, async (client) => {
+    await client.user.create({ data: { id, email, displayName: email.split('@')[0]!, locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId, partnerKind: 'CUSTOMER' }, select: { id: true } })
+    for (const key of roleKeys) {
+      const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: T, key } }, select: { id: true } })
+      await client.roleAssignment.create({ data: { id: newId(), userId: id, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
+    }
+  })
+  return id
+}
+
+async function signedIn(email: string): Promise<Browser> {
+  const browser = await portalBrowser(h)
+  h.clock.advance(61_000)
+  expect((await browser.post('/portal/signin/start', { tenant: NS, company: 'SCA', email })).status).toBe(200)
+  await h.auth.settled()
+  const answer = await browser.post('/portal/signin/code', { tenant: NS, company: 'SCA', email, code: mailedCode(h, email)!.code })
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+  const terms = await browser.get('/portal/terms?locale=en')
+  expect((await browser.post('/portal/first-visit', { noticeId: terms.body.notice.id, noticeLocale: terms.body.notice.locale, sha256: terms.body.notice.sha256 })).status).toBe(200)
+  return browser
+}
+
+let refs = 0
+/**
+ * A draft of P1 started in the portal by `who` (with its PO number: SEED-C1's terms ask one on every order, od-fx4) with catalogue
+ * lines of 2 pieces each: its id, its version, its line ids (in the order asked) and the price each was shown when added.
+ */
+async function draftWith(who: Who, subject: string, lines: { readonly styleId: string; readonly colourwayId: string; readonly size: string }[]): Promise<{ id: string; version: number; lineIds: string[]; shown: (string | null | undefined)[] }> {
+  const made = await ok(who, 'POST', '/portal/order-requests', { source: 'PICKER', subject, customerRef: `PO-B78-${++refs}` }, 201)
+  const added = await ok(who, 'POST', `${base(made.request.id)}/lines`, { version: made.request.version, lines: lines.map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: [{ size: line.size, quantity: 2 }] })) })
+  const rows = lines.map((line) => (added.request.lines as Json[]).find((row) => row.style.id === line.styleId && row.colourway.id === line.colourwayId)!)
+  return { id: made.request.id, version: added.request.version, lineIds: rows.map((row) => row.id as string), shown: rows.map((row) => row.unitPriceShown as string | null | undefined) }
+}
+
+/** Today's prices taken (a leather moves a line's price: PRICE_CHANGED holds a Send), then sent by the Buyer: the request's version. */
+async function sendAsBuyer(requestId: string, version: number): Promise<number> {
+  const priced = await ok('buyer', 'POST', `${base(requestId)}/prices`, { version })
+  const sent = await ok('buyer', 'POST', `${base(requestId)}/send`, { version: priced.request.version })
+  expect(sent.request.status).toBe('SENT')
+  return sent.request.version as number
+}
+
+/** The order a request became: its lines in order, with their MATERIAL options (value ids) and those options' surcharges. */
+const orderLinesOf = (requestId: string) =>
+  admin<{ seq: number; styleId: string; colourwayId: string; unitPrice: string; priceSource: string | null; agreedUnitPrice: string | null; leathers: string[] | null; surcharges: (string | null)[] | null }>(
+    `SELECT l.seq, l."styleId", l."colourwayId", l."unitPrice"::text AS "unitPrice", l."priceSource"::text AS "priceSource", l."agreedUnitPrice"::text AS "agreedUnitPrice",
+            (SELECT array_agg(o."valueId"::text ORDER BY o."valueId") FROM "SalesOrderLineOption" o JOIN "OptionGroup" g ON g."tenantId" = o."tenantId" AND g.id = o."groupId" WHERE o."lineId" = l.id AND g.takes::text = 'MATERIAL') AS leathers,
+            (SELECT array_agg(o."surchargeAmount"::text ORDER BY o."valueId") FROM "SalesOrderLineOption" o JOIN "OptionGroup" g ON g."tenantId" = o."tenantId" AND g.id = o."groupId" WHERE o."lineId" = l.id AND g.takes::text = 'MATERIAL') AS surcharges
+       FROM "SalesOrderLine" l JOIN "PortalOrderRequest" r ON r."salesOrderId" = l."orderId"
+      WHERE r.id = $1 ORDER BY l.seq`,
+    [requestId],
+  )
+
+/** A SENT line is frozen: an older line's state is put in place with the guards off (as pricing/confirm.pg). */
+async function withGuardsOff(work: () => Promise<unknown>): Promise<void> {
+  await h.db.admin.query('BEGIN')
+  try {
+    await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+    await work()
+    await h.db.admin.query('COMMIT')
+  } catch (error) {
+    await h.db.admin.query('ROLLBACK')
+    throw error
+  }
+}
+
+const asPartner = <R>(work: (client: any) => Promise<R>) => h.database.withScope({ audience: 'partner', tenantId: T, actorId: buyerId, partyId: P1 } as never, work)
+
+beforeAll(async () => {
+  h = await startHarness('owr_b78_leather') // a test database label holds at most 20 characters
+  h.clock.set(new Date())
+  usePortalOptions({ answerFloorMs: 0 })
+  for (const file of readdirSync(SEED_DIR).filter((name) => name.endsWith('.ts')).sort()) {
+    const module = (await import(pathToFileURL(join(SEED_DIR, file)).href)) as { seed: (context: { db: FactoryDatabase; namespace: string }) => Promise<unknown> }
+    await module.seed({ db: h.database, namespace: NS })
+  }
+  seeded = await seedAgreedPrices({ db: h.database, namespace: NS }) // idempotent: the ids of the Leather group and the jackets
+  const actorId = newId()
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId }, async (client) => {
+    await applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId })
+    await client.portalSettings.upsert({ where: { id: P1 }, create: { id: P1, partyId: P1, portalOn: true }, update: { portalOn: true }, select: { id: true } })
+  })
+  await admin('UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1', [T])
+  freshGuard(h)
+  buyerId = await partnerPerson(people.buyer, P1, ['customer-buyer'])
+  await partnerPerson(people.designer, P1, ['customer-designer'])
+  for (const who of Object.keys(people) as (keyof typeof people)[]) browsers[who] = await signedIn(people[who])
+  // The office: an Owner of the ready-made roles (orders.manage and the price grain), signed in through the app.
+  const owner = await addUser(h, TENANT, { email: 'olga.owner@choice-leather.example.com', role: 'owner' })
+  ownerId = owner.id
+  browsers.owner = new Browser(h.app)
+  expect((await browsers.owner.signIn(NS, owner.email, owner.password)).status).toBe(200)
+  await enrolTotp(h, browsers.owner)
+
+  S.jkt01 = seeded.styles.jkt01
+  S.jkt02 = seeded.styles.jkt02
+  S.blk01 = seedUuid(NS, 'product:colourway:JKT-01:BLK')
+  S.red01 = seedUuid(NS, 'product:colourway:JKT-01:RED')
+  S.blk02 = (await one<{ id: string }>(`SELECT id FROM "Colourway" WHERE "tenantId" = $1 AND "styleId" = $2 AND code = 'BLK'`, [T, S.jkt02])).id
+  S.red02 = (await one<{ id: string }>(`SELECT id FROM "Colourway" WHERE "tenantId" = $1 AND "styleId" = $2 AND code = 'RED'`, [T, S.jkt02])).id
+  // A second MATERIAL group of SEED-JKT-02 only (as the agreed prices seed writes the Leather group): "Kangaroo" twice on that style,
+  // "Suede" on no other style.
+  await h.database.withScope({ audience: 'office', tenantId: T, actorId: ownerId }, async (client) => {
+    await client.optionGroup.create({ data: { id: HIDES.group, code: 'OWR-B78-HIDES', name: 'Made-up hides', nameI18n: { it: 'Pelli inventate', en: 'Made-up hides' }, description: 'Made-up hides of one jacket only.', kind: 'SINGLE', minPicks: 0, maxPicks: 1, takes: 'MATERIAL', createdById: ownerId }, select: { id: true } })
+    await client.optionValue.create({ data: { id: HIDES.kangaroo, groupId: HIDES.group, code: 'B78-KANGAROO', name: 'Kangaroo', nameI18n: { it: 'Canguro', en: 'Kangaroo' }, seq: 1, createdById: ownerId }, select: { id: true } })
+    await client.optionValue.create({ data: { id: HIDES.suede, groupId: HIDES.group, code: 'B78-SUEDE', name: 'Suede', nameI18n: { it: 'Camoscio', en: 'Suede' }, seq: 2, createdById: ownerId }, select: { id: true } })
+    await client.styleOptionGroup.create({ data: { id: HIDES.offer, styleId: S.jkt02, groupId: HIDES.group, seq: 91, status: 'ACTIVE', createdById: ownerId }, select: { id: true } })
+  })
+  // P1's agreed price of THIS year (the seed's grid is next year's), as pricing/confirm.pg: SEED-JKT-01 in Cowhide, 405.00 from 1 piece.
+  const step = newId()
+  await admin(`INSERT INTO "AgreedPriceStep" (id, "tenantId", "partyId", year, "fromQty", seq, version, "createdById") VALUES ($1, $2, $3, $4, 1, 0, 1, $5)`, [step, T, P1, thisYear, ownerId])
+  await admin(
+    `INSERT INTO "AgreedPrice" (id, "tenantId", "companyId", "partyId", year, "styleId", "materialValueId", "stepId", "unitPrice", currency, state, "offeredAt", "offeredById", "agreedAt", "agreedById", version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 405.00, 'EUR', 'AGREED', now() - interval '1 hour', $9, now(), $9, 1)`,
+    [newId(), T, companyA, P1, thisYear, S.jkt01, seeded.leather.cow, step, ownerId],
+  )
+  // pricing/confirm.pg F1: the seed keeps SEED-JKT-01 a DRAFT style, which no customer's catalogue offers: the office makes it active.
+  await admin(`UPDATE "Style" SET status = 'ACTIVE', version = version + 1 WHERE id = $1`, [S.jkt01])
+  S.size01 = (await admin<{ size: string }>(`SELECT DISTINCT size FROM "Variant" WHERE "styleId" = $1 AND "colourwayId" = ANY($2::uuid[]) AND status = 'ACTIVE' GROUP BY size HAVING count(DISTINCT "colourwayId") = 2 ORDER BY size`, [S.jkt01, [S.blk01, S.red01]]))[0]!.size
+  // The sign-ins moved the harness clock ahead of the real one: back just behind it (a decision is never before its send).
+  h.clock.set(new Date(Date.now() - 2_000))
+}, 900_000)
+
+beforeEach(() => {
+  freshGuard(h)
+})
+
+afterAll(async () => {
+  useAbuseGuard(undefined)
+  usePortalOptions({})
+  await h?.close()
+})
+
+describe('owr-b-78: a catalogue line\'s leather follows its material choice, to Confirm', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('"  cowhide " picked: the line\'s leather is Cowhide, its price the agreed one (portal and office reads); Send; Confirm carries the MATERIAL option Cowhide, AGREED', async () => {
+    const draft = await draftWith('buyer', 'Made-up jackets in cowhide', [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }])
+    const [lineId] = draft.lineIds as [string]
+    const list = Number(draft.shown[0])
+    expect(list, 'the list price is not the agreed one').not.toBe(AGREED)
+    expect(await leatherOf(lineId)).toBeNull()
+    // The pick, padded and in lower case: the contract trims it, the resolver ignores case.
+    const picked = await ok('buyer', 'PUT', `${base(draft.id)}/lines/${lineId}`, { version: draft.version, choices: leatherChoice('  cowhide ', ['cowhide ', 'Kangaroo']) })
+    expect(await leatherOf(lineId)).toBe(seeded.leather.cow)
+    const line = lineIn(picked, lineId)
+    expect(line.choices).toEqual([{ topic: 'Leather', options: ['cowhide', 'Kangaroo'], picked: 'cowhide' }])
+    // The one price function reads the leather: today's price is the agreed one, the price shown waits for "take today's prices".
+    expect(Number(line.priceNow)).toBe(AGREED)
+    expect(Number(line.unitPriceShown)).toBe(list)
+    expect((line.problems as Json[]).map((problem) => problem.code)).toContain('PRICE_CHANGED')
+    const version = await sendAsBuyer(draft.id, picked.request.version)
+    // The office's read of the SENT request: the line's price now is the agreed one for its leather.
+    const view = await ok('owner', 'GET', door(draft.id))
+    expect(Number(lineIn(view, lineId).listPriceNow)).toBe(AGREED)
+    // Confirm (accept as an ORDER): the order line's leather is its MATERIAL option, priced AGREED, the option adding nothing.
+    const accepted = await ok('owner', 'POST', `${door(draft.id)}/accept`, { version, as: 'ORDER' })
+    expect(accepted.request.status).toBe('ACCEPTED')
+    const lines = await orderLinesOf(draft.id)
+    expect(lines.map((row) => [row.styleId, row.colourwayId, row.leathers, row.priceSource])).toEqual([[S.jkt01, S.blk01, [seeded.leather.cow], 'AGREED']])
+    expect([Number(lines[0]!.unitPrice), Number(lines[0]!.agreedUnitPrice)]).toEqual([AGREED, AGREED])
+    expect(lines[0]!.surcharges).toEqual([null])
+  })
+
+  it('a name two MATERIAL values of the style share is no leather (never a guess); a name it offers once is', async () => {
+    const draft = await draftWith('buyer', 'Made-up jackets, which kangaroo', [{ styleId: S.jkt02, colourwayId: S.blk02, size: '50' }])
+    const [lineId] = draft.lineIds as [string]
+    const url = `${base(draft.id)}/lines/${lineId}`
+    const cow = await ok('buyer', 'PUT', url, { version: draft.version, choices: leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']) })
+    expect(await leatherOf(lineId)).toBe(seeded.leather.cow)
+    // SEED-JKT-02 offers the Leather group's Kangaroo and the hides' Kangaroo: two values of that name, so none.
+    await ok('buyer', 'PUT', url, { version: cow.request.version, choices: leatherChoice('Kangaroo', ['Cowhide', 'Kangaroo']) })
+    expect(await leatherOf(lineId)).toBeNull()
+  })
+
+  it('a name only ANOTHER style offers is no leather; an Italian topic and name (the value\'s nameI18n) is its leather', async () => {
+    const draft = await draftWith('buyer', 'Made-up jackets, a leather of another jacket', [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }])
+    const [lineId] = draft.lineIds as [string]
+    const url = `${base(draft.id)}/lines/${lineId}`
+    // "Pelle: Vacchetta" (Cowhide's Italian name), on the line's own style.
+    const italian = await ok('buyer', 'PUT', url, { version: draft.version, choices: leatherChoice('Vacchetta', ['Vacchetta', 'Canguro'], 'Pelle') })
+    expect(await leatherOf(lineId)).toBe(seeded.leather.cow)
+    // "Material: Suede": a MATERIAL value of SEED-JKT-02 only (the customer orders that jacket too, but not on this line).
+    await ok('buyer', 'PUT', url, { version: italian.request.version, choices: leatherChoice('Suede', ['Suede', 'Cowhide'], 'Material') })
+    expect(await leatherOf(lineId)).toBeNull()
+  })
+
+  it('the office\'s own draft: started by the office, the leather picked by the office on its line, kept through Confirm', async () => {
+    const started = await ok('owner', 'POST', '/sales/order-requests', { companyId: companyA, partyId: P1, subject: 'Made-up office draft in cowhide', customerRef: `PO-B78-${++refs}` }, 201)
+    const id = started.request.id as string
+    // The office door adds described and made-to-measure rows only (office-drafts.ts: office Pick styles is not this round): the
+    // customer's portal adds the catalogue row to the draft the office started (ONE draft, both doors).
+    const added = await ok('buyer', 'POST', `${base(id)}/lines`, { version: started.request.version, lines: [{ styleId: S.jkt01, colourwayId: S.blk01, sizes: [{ size: S.size01, quantity: 2 }] }] })
+    const lineId = (added.request.lines as Json[]).find((line) => line.style.id === S.jkt01)!.id as string
+    expect(await leatherOf(lineId)).toBeNull()
+    // The office's Draft page: PUT …/lines/:lineId with the row's choices.
+    const picked = await ok('owner', 'PUT', `${door(id)}/lines/${lineId}`, { version: added.request.version, choices: leatherChoice('Cowhide', ['Kangaroo', 'Cowhide'], 'Material') })
+    expect(await leatherOf(lineId)).toBe(seeded.leather.cow)
+    expect(Number(lineIn(picked, lineId).priceNow)).toBe(AGREED)
+    // Confirm of the draft (send + accept in one command).
+    const confirmed = await ok('owner', 'POST', `${door(id)}/confirm`, { version: picked.request.version, as: 'ORDER' })
+    expect(confirmed.request.status).toBe('ACCEPTED')
+    const lines = await orderLinesOf(id)
+    expect(lines.map((row) => [row.styleId, row.leathers, row.priceSource])).toEqual([[S.jkt01, [seeded.leather.cow], 'AGREED']])
+    expect(Number(lines[0]!.unitPrice)).toBe(AGREED)
+  })
+
+  it('choices: null clears the leather; a change without choices or product leaves it as it is', async () => {
+    const draft = await draftWith('buyer', 'Made-up jackets, leather cleared', [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }])
+    const [lineId] = draft.lineIds as [string]
+    const url = `${base(draft.id)}/lines/${lineId}`
+    let answer = await ok('buyer', 'PUT', url, { version: draft.version, choices: leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']) })
+    expect(await leatherOf(lineId)).toBe(seeded.leather.cow)
+    answer = await ok('buyer', 'PUT', url, { version: answer.request.version, note: 'Made-up: long sleeves, please.' })
+    expect(await leatherOf(lineId)).toBe(seeded.leather.cow)
+    answer = await ok('buyer', 'PUT', url, { version: answer.request.version, choices: null })
+    expect(await one(`SELECT "materialValueId" AS leather, choices FROM "PortalOrderRequestLine" WHERE id = $1`, [lineId])).toEqual({ leather: null, choices: null })
+    expect(lineIn(answer, lineId).choices).toBeNull()
+    // No leather: the list price again.
+    expect(Number(lineIn(answer, lineId).priceNow)).toBe(Number(draft.shown[0]))
+  })
+
+  it('an older SENT line (no leather written) takes its choice\'s leather at Confirm; a written leather wins over its choice', async () => {
+    const draft = await draftWith('buyer', 'Made-up older lines', [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }, { styleId: S.jkt01, colourwayId: S.red01, size: S.size01 }])
+    const [older, written] = draft.lineIds as [string, string]
+    const cowhide = leatherChoice('Cowhide', ['Cowhide', 'Kangaroo'])
+    let answer = await ok('buyer', 'PUT', `${base(draft.id)}/lines/${older}`, { version: draft.version, choices: cowhide })
+    answer = await ok('buyer', 'PUT', `${base(draft.id)}/lines/${written}`, { version: answer.request.version, choices: cowhide })
+    const version = await sendAsBuyer(draft.id, answer.request.version)
+    // A line written before owr-b-78 kept its leather only in its choice; the other line's written leather (Kangaroo) differs from its
+    // choice (Cowhide).
+    await withGuardsOff(async () => {
+      await h.db.admin.query(`UPDATE "PortalOrderRequestLine" SET "materialValueId" = NULL WHERE id = $1`, [older])
+      await h.db.admin.query(`UPDATE "PortalOrderRequestLine" SET "materialValueId" = $1 WHERE id = $2`, [seeded.leather.kangaroo, written])
+    })
+    expect([await leatherOf(older), await leatherOf(written)]).toEqual([null, seeded.leather.kangaroo])
+    await ok('owner', 'POST', `${door(draft.id)}/accept`, { version, as: 'ORDER' })
+    const lines = await orderLinesOf(draft.id)
+    // Cowhide (its choice) priced AGREED; Kangaroo (written) has no agreed price: the list (no price source).
+    expect(lines.map((row) => [row.colourwayId, row.leathers, row.priceSource])).toEqual([
+      [S.blk01, [seeded.leather.cow], 'AGREED'],
+      [S.red01, [seeded.leather.kangaroo], null],
+    ])
+    expect(Number(lines[0]!.unitPrice)).toBe(AGREED)
+  })
+
+  it('the Designer (no price grain) reads the leather\'s word and no price key at all; the Buyer reads the agreed price', async () => {
+    const draft = await draftWith('designer', 'Made-up designer draft in cowhide', [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }])
+    const [lineId] = draft.lineIds as [string]
+    const noPrice = (body: Json) => {
+      for (const line of body.request.lines as Json[]) for (const key of ['unitPriceShown', 'priceNow', 'amount', 'brandUnitPrice']) expect(line, key).not.toHaveProperty(key)
+      expect(body.request.summary).not.toHaveProperty('net')
+      expect(body.seesPrices).toBe(false)
+      expect(JSON.stringify(body)).not.toMatch(RECORD_PRICE_KEYS)
+    }
+    const picked = await ok('designer', 'PUT', `${base(draft.id)}/lines/${lineId}`, { version: draft.version, choices: leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']) })
+    noPrice(picked)
+    expect(lineIn(picked, lineId)).toMatchObject({ material: 'Cowhide', choices: [{ topic: 'Leather', options: ['Cowhide', 'Kangaroo'], picked: 'Cowhide' }] })
+    const read = await ok('designer', 'GET', base(draft.id))
+    noPrice(read)
+    expect(lineIn(read, lineId).material).toBe('Cowhide')
+    // Written: the leather, and no price shown (the Designer never had one to see; the pick stamped none).
+    expect(await one(`SELECT "materialValueId" AS leather, "unitPriceShown" AS shown FROM "PortalOrderRequestLine" WHERE id = $1`, [lineId])).toEqual({ leather: seeded.leather.cow, shown: null })
+    // The Buyer (the price grain) reads the same draft: today's price is the agreed one for the leather.
+    expect(Number(lineIn(await ok('buyer', 'GET', base(draft.id)), lineId).priceNow)).toBe(AGREED)
+  })
+
+  it('on a SENT request the office changes a line\'s product and colour: no trigger error, the new style\'s leather of its choice\'s name or none; the customer never changes a sent line\'s leather', async () => {
+    const draft = await draftWith('buyer', 'Made-up sent jackets, new product', [{ styleId: S.jkt02, colourwayId: S.blk02, size: '50' }, { styleId: S.jkt02, colourwayId: S.red02, size: '50' }])
+    const [suede, kangaroo] = draft.lineIds as [string, string]
+    let answer = await ok('buyer', 'PUT', `${base(draft.id)}/lines/${suede}`, { version: draft.version, choices: leatherChoice('Suede', ['Suede', 'Cowhide']) })
+    answer = await ok('buyer', 'PUT', `${base(draft.id)}/lines/${kangaroo}`, { version: answer.request.version, choices: leatherChoice('Kangaroo', ['Kangaroo', 'Cowhide']) })
+    // On SEED-JKT-02: Suede is the hides' value; Kangaroo is two values there, so none.
+    expect([await leatherOf(suede), await leatherOf(kangaroo)]).toEqual([HIDES.suede, null])
+    const version = await sendAsBuyer(draft.id, answer.request.version)
+    const lineRow = (lineId: string) => one(`SELECT "styleId", "colourwayId", "materialValueId" AS leather FROM "PortalOrderRequestLine" WHERE id = $1`, [lineId])
+    // The office: SEED-JKT-01 in black (its own size run) — it offers no Suede: no leather, in the SAME update as the product.
+    const first = await ok('owner', 'PUT', `${door(draft.id)}/lines/${suede}`, { version, styleId: S.jkt01, colourwayId: S.blk01, sizes: [{ size: S.size01, quantity: 2 }] })
+    expect(first.request.status).toBe('SENT')
+    expect(await lineRow(suede)).toEqual({ styleId: S.jkt01, colourwayId: S.blk01, leather: null })
+    // SEED-JKT-01 in red: Kangaroo is ONE value there (the Leather group's): that leather.
+    const second = await ok('owner', 'PUT', `${door(draft.id)}/lines/${kangaroo}`, { version: first.request.version, styleId: S.jkt01, colourwayId: S.red01, sizes: [{ size: S.size01, quantity: 2 }] })
+    expect(second.request.status).toBe('SENT')
+    expect(await lineRow(kangaroo)).toEqual({ styleId: S.jkt01, colourwayId: S.red01, leather: seeded.leather.kangaroo })
+    // The customer: her portal changes no sent line (409), its leather neither; her database runtime is refused by the line guard.
+    const refused = await call('buyer', 'PUT', `${base(draft.id)}/lines/${kangaroo}`, { version: second.request.version, choices: leatherChoice('Cowhide', ['Kangaroo', 'Cowhide']) })
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409)
+    await expect(asPartner((client) => client.portalOrderRequestLine.update({ where: { id: kangaroo }, data: { materialValueId: seeded.leather.cow, version: { increment: 1 } }, select: { id: true } }))).rejects.toThrow(/change only while it is a DRAFT/)
+    expect(await leatherOf(kangaroo)).toBe(seeded.leather.kangaroo)
+    expect((await one<{ status: string }>(`SELECT status::text AS status FROM "PortalOrderRequest" WHERE id = $1`, [draft.id])).status).toBe('SENT')
+  })
+})
