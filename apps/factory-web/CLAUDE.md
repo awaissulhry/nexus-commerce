@@ -76,7 +76,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   layout) knows the device (`GET /floor/device`) and the operator (`GET /floor/me`), speaks the operator's language
   (else the one picked on the screen, else the tenant's; both catalogues come from the layout), runs the idle sign-out
   and the frame's pop-ups, and sends each state to its screen (no device → enrol; nobody → sign-in; a PIN to choose →
-  sign-in; just signed in → the notice when due, else Home). Rules without a screen in `floor/model.ts` (mode from the
+  sign-in; just signed in → the notice when due, else Home; owr-s5-n2: a page load of any other floor page with the notice due → the
+  notice, once per load, `gate.ts noticeOnLoad`). Rules without a screen in `floor/model.ts` (mode from the
   work centre, tiles = mode AND permission, only built pages open; `homeTiles` = every tile, the scan router reads it,
   `tilePage` = what one page shows, B-W2b-73: more than six, a More tile) and `floor/scan/scan-model.ts` (the scan router);
   calls in `floor/api.ts`. A step that builds a floor page sets its tile `built` in `TILE_RULES`.
