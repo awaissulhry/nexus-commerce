@@ -13,6 +13,7 @@ import { Combobox, useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { draftTitleOf, draftViewOf, productRowsOf, rowProductOf, type HeaderDraft, type HeaderField, type ProductRow } from '../../../../../lib/order-draft/model'
 import { requestHeadOf, requestTitleOf } from '../request-title' // owr-s2-39a step 1: the band's ONE title · owr-s2-42 item 3: its number + subject
+import { sheetLineHref } from '../../list/office-sheet/sheet-link' // owr-s1-f4b (F4): "Open the sheet" names the line
 import type { DraftRecord, SavedBy } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { DraftPage } from '../../../../../lib/order-draft/view/DraftPage'
@@ -193,6 +194,16 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
 
   // owb-of5 step 2: an order that came as text (the customer's words, a line in its own words) and a line still without a product.
   const textOrder = !!record && textCardOf(record.request) !== null && productRowsOf(record.request).some((row) => row.style === null)
+  // owr-s1-f4b (F4 rows 10 + 17; prototype rec.js:92 + app.js:96 sheetGo): "Open the sheet" — the office sheet with this order, the cursor on
+  // its first line still without a product (the notice's door and the Sent lines card's).
+  const headNumber = requestHeadOf(model.band, record?.request).number
+  const firstText = record ? (productRowsOf(record.request).find((row) => row.style === null)?.id ?? null) : null
+  const sheetHref = headNumber ? sheetLineHref(model.prefix, headNumber, firstText) : null
+  const openSheet = sheetHref ? (
+    <Button size="sm" variant="secondary" asChild>
+      <Link href={sheetHref}>{f('owr.sentLines.openSheet')}</Link>
+    </Button>
+  ) : null
   const page = (
     <DraftPage
       kind="office"
@@ -249,7 +260,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
           </Card>
         ) : textOrder ? (
           // owb-of5 step 2 (design § 5g; prototype rec.js notice): ONE notice — an order that came as text: read it, pick each line's product, then confirm.
-          <Banner tone="info" title={f('text.notice')} />
+          <Banner tone="info" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} />
         ) : null,
         continueSlot: start ? (
           <ContinueDrafts
@@ -305,7 +316,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
           sentAdds: model.sentAdds === true,
           pending: model.pending,
           saving: model.saving,
-          sheetHref: number ? `${model.prefix}/sales/orders?q=${encodeURIComponent(number)}` : null,
+          sheetHref, // owr-s1-f4b: the cursor on the first line without a product
           problem: model.problem,
           stale: model.stale,
           staleBy: model.staleBy,
@@ -360,7 +371,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         <DraftTab tab={tab} open={model.band?.open.count ?? 0} files={[...(record.request.files?.logos ?? []), ...(record.request.files?.references ?? []), ...(record.request.files?.sheets ?? [])].filter((file) => file.originalName !== null).map((file) => ({ id: file.id, name: file.originalName! }))} />
       ) : (
         <>
-          {textOrder ? <Banner tone="info" title={f('text.notice')} /> : null}
+          {textOrder ? <Banner tone="info" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} /> : null}
           <DraftOverview
             record={record}
             life={life.life}

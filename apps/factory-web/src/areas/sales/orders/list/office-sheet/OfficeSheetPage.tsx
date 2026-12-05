@@ -192,6 +192,8 @@ function Page() {
               </>
             }
             onCommit={actions.onCommit}
+            productPick={actions.productPick} // owr-s1-f4a (F4 row 10): a text order's line picks its product
+            focusLine={model.focusLine} // owr-s1-f4b: "Open the sheet" — the cursor on that line's product cell
             onOpen={actions.onOpen}
             onNewOrder={model.manage ? actions.onNewOrder : undefined}
             bulk={actions.bulk}
