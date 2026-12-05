@@ -1565,6 +1565,17 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
   const styleAsked = body.styleId !== undefined || body.colourwayId !== undefined
   const issues = checkCustomLine(next, catalogue, mtm, 'body').filter((issue) => (styleAsked || !/\/(styleId|colourwayId)$/.test(issue.path)) && (body.garmentType !== undefined || !issue.path.endsWith('/garmentType')))
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
+  // owr-s1-f4s (F4, owr-b-78 parity; the lead 12-05): a described line given its product (the office's sheet, the Lines tab) keeps its
+  // leather — the new style's MATERIAL value of its material choice's name, or none — in the SAME update as the product, through b-78's
+  // ONE resolver (choice-leather.ts) and only for a style of the customer's catalogue today. Untouched when neither the choices nor the
+  // style change; no style: none.
+  const styleChanged = body.styleId !== undefined && body.styleId !== line.styleId
+  const leather =
+    body.choices === undefined && !styleChanged
+      ? undefined
+      : next.styleId !== null && catalogue.styles.has(next.styleId)
+        ? await writer.inTenant((db) => choiceLeatherOf(db, { styleId: next.styleId, choices: body.choices !== undefined ? body.choices : line.choices }))
+        : null
   await onEdit(writer, { draft: 'portalOrdering.changeCustomLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
     const { tx, now } = tools
     const current = await ownCustomLine(tx, row, lineId)
@@ -1577,7 +1588,7 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
     }
     const data = customLineData(next)
     const own = body.brandUnitPrice !== undefined ? { brandUnitPrice: body.brandUnitPrice } : {} // B-CP-076: absent keeps it, null clears it
-    await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { kind: next.kind /* od-s s.4 */, ...data, ...own, version: { increment: 1 } }, select: { id: true } })
+    await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { kind: next.kind /* od-s s.4 */, ...data, ...own, ...(leather !== undefined ? { materialValueId: leather } /* owr-s1-f4s */ : {}), version: { increment: 1 } }, select: { id: true } })
     await writeChoices(tx, lineId, body.choices) // od-s s.4: absent keeps them, null or [] clears them
     tools.audit({
       recordType: 'PortalOrderRequest',
