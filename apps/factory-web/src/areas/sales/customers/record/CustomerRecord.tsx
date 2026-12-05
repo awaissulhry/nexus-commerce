@@ -298,7 +298,8 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   // on every tab (no new read): the sent portal orders to confirm (the ONE count read), the requests to answer and the late orders (the
   // Work band's own reads, the same numbers). Each null until read or without its right (no chip).
   const countOf = (tile: ReturnType<typeof tileOf>): number | null => (tile.status === 'ready' ? tile.count : null)
-  const needs: CustomerNeeds = { toConfirm: pageCounts.counts?.byKind.portalOrders?.TO_ANSWER ?? null, asks: countOf(tileOf('requests', work.reads)), late: countOf(tileOf('late', work.reads)) }
+  // owr-s4-f3 (row 13): + the open agreed-price asks — the same count read's `priceAsks` (null without the price grain: no chip).
+  const needs: CustomerNeeds = { toConfirm: pageCounts.counts?.byKind.portalOrders?.TO_ANSWER ?? null, asks: countOf(tileOf('requests', work.reads)), priceAsks: pageCounts.counts?.priceAsks ?? null, late: countOf(tileOf('late', work.reads)) }
   return (
     <>
       {windows /* F-SA-278 */}

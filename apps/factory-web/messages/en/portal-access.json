@@ -680,6 +680,8 @@
       "title": "Asks that wait for the customer",
       "info": "Things the customer must answer or send. The same list as “Waiting on the customer” on each order.",
       "none": "Nothing waits for the customer.",
+      "offers_one": "{count} new price waits for the customer to accept",
+      "offers_other": "{count} new prices wait for the customer to accept",
       "things_one": "{count} thing",
       "things_other": "{count} things",
       "open": "Open {record}"

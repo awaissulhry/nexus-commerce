@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ChevronRight, Eye, Factory, Hourglass, Plus, Users } from 'lucide-react'
+import { ChevronRight, Eye, Factory, Hourglass, Plus, Users, Tag as PriceTag } from 'lucide-react'
 import { Button, FilterChip, Pill } from '@nexus/ui/primitives'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { PartFailed, PartReading, Section } from '../../../../../lib/record-sections/Kit'
@@ -155,7 +155,9 @@ function AsksCard({ model, actions }: { model: PortalAccessModel; actions?: Port
   const locale = useLocale()
   const waits = model.waits ?? null
   const orders = waits?.orders ?? null
-  const count = orders ? waitsCountOf(orders) : null
+  // owr-s4-f3 (PRODUCTS row 14; design rec.js:249 `n:(nWaits + offers) || null`): the offers that wait for the customer's yes count too.
+  const offers = model.offers ?? 0
+  const count = orders ? (waitsCountOf(orders) ?? 0) + offers || null : offers || null
   return (
     <Section
       id="portal-asks"
@@ -164,7 +166,7 @@ function AsksCard({ model, actions }: { model: PortalAccessModel; actions?: Port
       title={t('design.asks.title')}
       count={count}
       info={<p>{t('design.asks.info')}</p>}
-      answer={orders && orders.length === 0 && !waits?.problem ? t('design.asks.none') : undefined}
+      answer={orders && orders.length === 0 && offers === 0 && !waits?.problem ? t('design.asks.none') : undefined}
     >
       {waits?.problem ? (
         <PartFailed part={t('design.asks.title')} problem={t(waits.problem)} onRetry={() => actions?.onRetryWaits?.()} />
@@ -187,6 +189,14 @@ function AsksCard({ model, actions }: { model: PortalAccessModel; actions?: Port
             </li>
           ))}
         </ul>
+      ) : null}
+      {/* owr-s4-f3 (PRODUCTS row 14; design rec.js:249 `<div class="reqrow">${ic('tag')}…${plural(offers, 'new price')} … for the customer to
+          accept</div>`): the agreed-price offers that wait for the customer's yes (a price holder's read only). */}
+      {offers > 0 && !waits?.problem ? (
+        <p className="fw-pa-d-row">
+          <PriceTag size={16} aria-hidden />
+          <span className="fw-pa-d-grow">{t('design.asks.offers', { count: offers })}</span>
+        </p>
       ) : null}
     </Section>
   )
