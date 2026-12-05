@@ -319,7 +319,7 @@ const row = (n: number, code: string, name: string, extra: Partial<ProductRow>):
   // owb-pd4 (pd1 shape): the list row's extras — made up.
   typeName: null,
   family: extra.brand ? 'FOR_CUSTOMER' : 'OUR_RANGE',
-  openOrders: n % 4,
+  orders: n % 4, // owr-s5-f5a (row 7)
   agreedRange: asMoney('price', n % 3 === 0 ? null : { low: String(240 + n * 10), high: String(300 + n * 15), count: 1 + (n % 3), currency: 'EUR' as const }),
   marginPct: asMoney('margin', n % 3 === 0 ? null : String(30 + n)),
   marginFrom: asMoney('margin', n % 3 === 0 ? null : n % 2 === 0 ? ('KIND' as const) : ('KEPT' as const)),
@@ -826,6 +826,19 @@ export const DEMO_STYLE_ORDERS: StyleOrders = {
     { orderId: uid('5555', 3), orderNumber: 'SO-2026-0158', customer: { id: uid('4444', 9), code: 'BR-BETA', name: 'Brand Beta' }, lineId: uid('5556', 4), quantity: 1, sizes: null, revision: 3, measurement: 'MISSING', life: 'SENT' },
   ],
   totals: { openOrders: 3, openPieces: 32 },
+  // owr-s5-f5a (PRODUCTS row 7; prod.js:34 `prodOrders`): Where it is used — every order but a cancelled or withdrawn one, newest first:
+  // a customer's Draft order (no number yet), the three open ones, a delivered one; seven in all (one more than the six shown).
+  used: {
+    count: 7,
+    orders: [
+      { kind: 'REQUEST', id: uid('5557', 1), number: null, subject: 'Race suits 2027', customer: 'Brand Beta', pieces: 4, life: 'DRAFT' },
+      { kind: 'ORDER', id: uid('5555', 3), number: 'SO-2026-0158', subject: null, customer: 'Brand Beta', pieces: 1, life: 'SENT' },
+      { kind: 'ORDER', id: uid('5555', 2), number: 'SO-2026-0152', subject: 'Rider measurements', customer: 'Brand Beta', pieces: 1, life: 'CONFIRMED' },
+      { kind: 'ORDER', id: uid('5555', 1), number: 'SO-2026-0141', subject: 'Team jackets', customer: 'Brand Alpha', pieces: 30, life: 'IN_PRODUCTION' },
+      { kind: 'ORDER', id: uid('5555', 4), number: 'SO-2026-0127', subject: null, customer: 'Brand Alpha', pieces: 12, life: 'DELIVERED' },
+      { kind: 'ORDER', id: uid('5555', 5), number: 'SO-2026-0119', subject: 'Spring range', customer: 'Brand Alpha', pieces: 8, life: 'DELIVERED' },
+    ],
+  },
 }
 
 // ---- materials of the BOM (their colours fill the colour grid) ---------------------------------------------------------
