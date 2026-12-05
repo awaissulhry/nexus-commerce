@@ -89,6 +89,22 @@ export const basketCard = basketRow.extend({
    * or the name is given; the floor never (it names per its scan subject).
    */
   workerHidden: z.boolean(),
+  /**
+   * owr-a-f8s (F8 row 30 "its step was set by hand · who · time"; P core.js:582, fsteps.js:105): its step was set by hand in the office —
+   * its newest move that counts is an office person's (a later floor move, or the Undo of that move, clears it). `by`: that office
+   * person's name (an office account's display name; null: not named) — for the OFFICE reader only, never a worker's name. Null: not set
+   * by hand; on the floor's board always (the floor names no office person: "Office").
+   */
+  hand: output({ by: z.string().nullable(), at: instant() }).nullable(),
+  /**
+   * owr-a-f8s (W6 "‹here› → ‹next› next"; P core.js:40 nextStage): the next department of ITS OWN route after the step it is at (a step
+   * skipped for it is not on its route; the same department again is passed over). Null: Ready to ship next, or it stands there.
+   */
+  next: departmentLook.nullable(),
+  /** owr-a-f8s (W6 "since dd/mm"): when it came to the step it is at (the hand move or the report that put it there); null: nothing moved it yet. */
+  since: instant().nullable(),
+  /** owr-a-f8s (W16 "Quality check: n of m passed."): its route's quality step (INSPECTION) passed: true; not yet: false; null: its route has none. */
+  qualityDone: z.boolean().nullable(),
 })
 
 export const boardContract = defineContract({

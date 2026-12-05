@@ -86,6 +86,8 @@ const SESSIONS: Record<string, SessionContext> = {
   otherCustomerFloor: { ...floorAt(A.phone, A.operator, ['floor.work', 'production.scan']), grants: [{ permissions: ['floor.work', 'production.scan'], companies: [A.companyA], sites: [A.siteA1], parties: [idOf('party:P2')] }] } as unknown as SessionContext,
   // owr-s4-32 (21A): the office person who marks a product picture's side in Gallery › Picture details (the picture PATCH).
   productMaker: office(['product.styles.view', 'product.styles.manage', 'files.read', 'files.upload']),
+  // owr-a-f8s: an office person with a User row (a made-up name) who reads the board and moves baskets by hand from the office.
+  mover: { audience: 'office', tenantId: A.tenant, actorId: idOf('actor:f8s-mover'), grants: [{ permissions: ['workorders.view', 'production.bundles.view', 'production.baskets.move', 'production.baskets.route'], companies: 'all', sites: 'all', parties: 'all' }] } as unknown as SessionContext,
 }
 
 type Json = Record<string, any>
@@ -1360,3 +1362,149 @@ describe('owr-f1-wall2 — the work order\'s floor uploads complete only a file 
   }
 })
 // ---- end owr-f1-wall2
+
+// ---- owr-a-f8s (F8 row 30, F18 W6 + W16; S5's OK of 12-05): the board card's hand, next, since and qualityDone ---------------------
+/**
+ * The office order page's Production tab reads S5's board (GET /production/baskets/board) with four more facts of the same pair: `hand`
+ * (its step was set by hand in the office, who · when — P core.js:582 sets it for an office move only, fsteps.js:105 a floor move clears
+ * it), `next` (the next department of ITS OWN route), `since` (when it came to the step it is at) and `qualityDone` (its route's quality
+ * step passed). S5's rules: `hand.by` only in the OFFICE reader's answer (the floor's board carries no `hand` and never an office
+ * person's name) and never a worker's name; the PERFORMANCE worker gate is untouched (`hand` never reads a worker).
+ */
+describe('owr-a-f8s — the board card: who set its step by hand, its next department, since when, its quality step', () => {
+  const cut = idOf('production:WO-0001:operation:10')
+  const pack = idOf('production:WO-0001:operation:40')
+  const moverId = idOf('actor:f8s-mover')
+  const MOVER = 'Made-up Office Mover'
+  let cid = 0
+  const clientId = () => `f8s-${run}-${String(++cid).padStart(4, '0')}`
+  let made = 0
+  const cardsOf = (board: Json): Json[] => [...board.columns.flatMap((column: Json) => column.baskets), ...board.readyToShip, ...board.elsewhere]
+  const boardOf = (session: 'mover' | 'lead'): Promise<Json> => ok(session, 'GET', session === 'lead' ? '/production/baskets/board?scope=floor' : '/production/baskets/board')
+  /** The basket's card on the office board (mover) or on the team leader's whole-floor board (lead). */
+  async function cardOf(session: 'mover' | 'lead', bundleId: string): Promise<Json> {
+    const card = cardsOf(await boardOf(session)).find((one) => one.bundleId === bundleId)
+    expect(card, `${session} ${bundleId}`).toBeTruthy()
+    return card!
+  }
+  /** A made-up basket of WO-0001's first cell, waiting at its first step (cut), nothing reported, never moved. */
+  async function basket(): Promise<{ readonly id: string; readonly code: string }> {
+    const cell = (await admin<{ cell: string }>('SELECT "workOrderSizeId"::text AS cell FROM "Bundle" WHERE id = $1', [A.bundle1]))[0]!.cell
+    const id = newId()
+    const code = `F8S-BN-${++made}-${run}`.toUpperCase()
+    await admin(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, 2, now(), now())`, [id, A.tenant, A.siteA1, A.wo1, cell, code])
+    return { id, code }
+  }
+  async function move(session: 'mover' | 'lead', bundleId: string, toOperationId: string): Promise<Json> {
+    const sent = await ok(session, 'POST', '/production/baskets/move', { bundleIds: [bundleId], toOperationId, kind: 'FORWARD', clientEventId: clientId() }, 201)
+    expect(sent).toMatchObject({ moved: 1 })
+    return sent
+  }
+  /** The basket's newest move (not an UNDO row) as stored: when, and who made it. */
+  const newestMove = async (bundleId: string) =>
+    (await admin<{ serverTime: Date; userId: string | null; deviceId: string | null; workerId: string | null }>(`SELECT "serverTime", "userId", "deviceId", "workerId" FROM "BasketMove" WHERE "bundleId" = $1 AND kind <> 'UNDO' ORDER BY "serverTime" DESC, id DESC LIMIT 1`, [bundleId]))[0]!
+  const ms = (iso: string | null): number | null => (iso === null ? null : new Date(iso).getTime())
+  /** Each step's department on WO-0001's route, as the basket read names it. */
+  let departmentOf: Map<string, string | null>
+
+  beforeAll(async () => {
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, "updatedAt") VALUES ($1, $2, $3, $4, 'ACTIVE', now())`, [moverId, A.tenant, `f8s-mover-${run}@example.test`, MOVER])
+    // The phone stands in no department (earlier cases picked one); the team leader who moves on the floor acknowledged the information
+    // notice too (A1 names workers; the seeds: the operator only) — as owr-s5-24's cases above.
+    await replica('UPDATE "FloorSession" SET "departmentId" = NULL, "stationId" = NULL WHERE id = $1', [A.phoneSession])
+    await admin(
+      'INSERT INTO "WorkerNoticeAck" (id, "tenantId", "siteId", "workerId", "noticeId", "noticeVersion", locale, "noticeSha256", channel, "deviceId", "deviceTime", "serverTime") SELECT gen_random_uuid(), a."tenantId", a."siteId", $1, a."noticeId", a."noticeVersion", a.locale, a."noticeSha256", a.channel, a."deviceId", a."deviceTime", a."serverTime" FROM "WorkerNoticeAck" a WHERE a."workerId" = $2 AND NOT EXISTS (SELECT 1 FROM "WorkerNoticeAck" b WHERE b."workerId" = $1)',
+      [A.lead, A.operator],
+    )
+    const read = await ok('mover', 'GET', `/production/baskets/${A.bundle1}`)
+    departmentOf = new Map((read.route.steps as Json[]).map((step) => [step.operationId, step.department?.id ?? null]))
+  })
+
+  it('row 30: an office move → `hand` { by: the office person, at: the move } and `since` the same; the floor board has none; a floor move clears it', async () => {
+    const b = await basket()
+    expect(await cardOf('mover', b.id)).toMatchObject({ hand: null, since: null })
+    await move('mover', b.id, A.qc)
+    const office = await newestMove(b.id)
+    expect(office).toMatchObject({ userId: moverId, deviceId: null, workerId: null })
+    const card = await cardOf('mover', b.id)
+    expect(card.hand).toEqual({ by: MOVER, at: expect.any(String) })
+    expect(ms(card.hand.at)).toBe(office.serverTime.getTime())
+    expect(ms(card.since)).toBe(office.serverTime.getTime())
+    // S5's rule 1: the floor's board carries no `hand` — and the office person's name nowhere in it.
+    expect((await cardOf('lead', b.id)).hand).toBeNull()
+    expect(JSON.stringify(await boardOf('lead'))).not.toContain(MOVER)
+    // A floor move (the team leader's: a named worker at A1, on the leader's tablet): no hand, and never the worker's name in its place.
+    await move('lead', b.id, pack)
+    const floor = await newestMove(b.id)
+    expect(floor.deviceId).not.toBeNull()
+    const after = await cardOf('mover', b.id)
+    expect(after.hand).toBeNull()
+    expect(ms(after.since)).toBe(floor.serverTime.getTime())
+  })
+
+  it('row 30: the Undo of the office move takes its hand away (an UNDO and the move it undoes count for nothing): no hand, no since', async () => {
+    const b = await basket()
+    const sent = await move('mover', b.id, A.sew)
+    expect((await cardOf('mover', b.id)).hand).toMatchObject({ by: MOVER })
+    await ok('mover', 'POST', `/production/baskets/moves/${sent.groupId}/undo`, { clientEventId: clientId() }, 201)
+    expect(await cardOf('mover', b.id)).toMatchObject({ hand: null, since: null, step: { operationId: cut } })
+  })
+
+  it('S5\'s rules 1 + 2: `hand.by` is never a worker\'s name on the office board; the floor board carries no hand on any card', async () => {
+    const b = await basket()
+    await move('mover', b.id, A.sew)
+    const workers = new Set((await admin<{ name: string }>('SELECT "displayName" AS name FROM "Worker" WHERE "tenantId" = $1', [A.tenant])).map((row) => row.name))
+    const hands = cardsOf(await boardOf('mover')).flatMap((card) => (card.hand ? [card.hand] : []))
+    expect(hands.map((hand) => hand.by)).toContain(MOVER)
+    for (const hand of hands) expect(workers.has(hand.by), hand.by).toBe(false)
+    const floor = cardsOf(await boardOf('lead'))
+    expect(floor.map((card) => card.bundleId)).toContain(b.id)
+    expect(floor.every((card) => card.hand === null)).toBe(true)
+  })
+
+  it('W6: `next` is the next department of ITS OWN route — a route that skips Stitching names Quality after Cutting; at its last step: none', async () => {
+    expect(departmentOf.get(A.sew)).toBeTruthy()
+    expect(departmentOf.get(A.qc)).toBeTruthy()
+    expect(departmentOf.get(A.sew)).not.toBe(departmentOf.get(A.qc))
+    const plain = await basket()
+    const skips = await basket()
+    expect(await ok('mover', 'POST', '/production/baskets/route', { bundleIds: [skips.id], edits: [{ kind: 'SKIP', operationId: A.sew }], reason: 'NOT_NEEDED' })).toMatchObject({ changed: 1 })
+    const [p, s] = [await cardOf('mover', plain.id), await cardOf('mover', skips.id)]
+    expect(p.step.department.id).toBe(departmentOf.get(cut))
+    expect(s.step.department.id).toBe(departmentOf.get(cut))
+    expect(p.next.id).toBe(departmentOf.get(A.sew))
+    expect(s.next.id).toBe(departmentOf.get(A.qc))
+    // The column's shape; the floor reads the same department (no name in it).
+    expect(Object.keys(s.next).sort()).toEqual(['icon', 'id', 'name', 'nameI18n', 'number', 'shortName', 'tone'])
+    expect((await cardOf('lead', skips.id)).next.id).toBe(departmentOf.get(A.qc))
+    // At its last step no department follows (Ready to ship next).
+    await move('mover', plain.id, pack)
+    expect((await cardOf('mover', plain.id)).next).toBeNull()
+  })
+
+  it('W6: `since` — null before anything moved it; then the report that walked it on (a scan at Cutting)', async () => {
+    const b = await basket()
+    expect((await cardOf('mover', b.id)).since).toBeNull()
+    const clientScanId = clientId()
+    const sent = await app.inject({ method: 'POST', url: '/production/scans', headers: { 'x-test-session': 'worker', 'idempotency-key': clientScanId }, payload: { code: b.code, good: 2, clientScanId, workOrderOperationId: cut } })
+    expect(sent.statusCode, sent.body).toBe(201)
+    const report = (await admin<{ serverTime: Date }>(`SELECT "serverTime" FROM "OperationScan" WHERE "bundleId" = $1 AND kind = 'REPORT' ORDER BY "serverTime" DESC LIMIT 1`, [b.id]))[0]!
+    const card = await cardOf('mover', b.id)
+    expect(card).toMatchObject({ step: { operationId: A.sew }, hand: null })
+    expect(ms(card.since)).toBe(report.serverTime.getTime())
+  })
+
+  it('W16: `qualityDone` — false before its quality step, true past it, null when its own route has none (the floor reads the same)', async () => {
+    const before = await basket()
+    const past = await basket()
+    const none = await basket()
+    await move('mover', past.id, pack)
+    expect(await ok('mover', 'POST', '/production/baskets/route', { bundleIds: [none.id], edits: [{ kind: 'SKIP', operationId: A.qc }], reason: 'NOT_NEEDED' })).toMatchObject({ changed: 1, warnings: ['NO_QUALITY_LEFT'] })
+    for (const session of ['mover', 'lead'] as const) {
+      expect((await cardOf(session, before.id)).qualityDone, session).toBe(false)
+      expect((await cardOf(session, past.id)).qualityDone, session).toBe(true)
+      expect((await cardOf(session, none.id)).qualityDone, session).toBeNull()
+    }
+  })
+})
+// ---- end owr-a-f8s

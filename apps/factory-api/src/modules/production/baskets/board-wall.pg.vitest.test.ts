@@ -631,6 +631,8 @@ describe('owr-s5-f3 — an order\'s read shows the baskets of its finished work;
       expect(ready, 'bundle 1 stands at Ready to ship on its order').toBeDefined()
       expect(ready!.progress.done).toBe(ready!.progress.total)
       expect(ready!.worker ?? null).toBeNull()
+      // owr-a-f8s: finished work stands at Ready to ship by the finished work — set by no hand, no department next, its quality step passed.
+      expect(ready).toMatchObject({ hand: null, next: null, qualityDone: true })
       expect(cardsOf(order).filter((card) => card.bundleId === A.bundle1)).toHaveLength(1)
 
       expect(cardsOf(await ok('everyCustomer', 'GET', '/production/baskets/board')).some((card) => card.bundleId === A.bundle1)).toBe(false)
@@ -647,5 +649,22 @@ describe('owr-s5-f3 — an order\'s read shows the baskets of its finished work;
       if (card.workerHidden) expect(card.worker).toBeNull()
     }
     expect(cardsOf(await ok('lead', 'GET', '/production/baskets/board?scope=floor')).every((card) => card.workerHidden === false)).toBe(true)
+  })
+})
+
+// owr-a-f8s (F8 row 30, F18 W6 + W16; S5's rule 3): four more facts on every card — additive; the walls above hold for them too.
+describe('owr-a-f8s — every card says hand, next, since and qualityDone; the floor board names no office person', () => {
+  it('the office and the floor boards carry the four on every card; the floor\'s `hand` is always null; still no price key', async () => {
+    for (const who of ['everyCustomer', 'onlyP1', 'lead'] as const) {
+      const board = await ok(who, 'GET', who === 'lead' ? '/production/baskets/board?scope=floor' : '/production/baskets/board')
+      const cards = cardsOf(board)
+      expect(cards.length, who).toBeGreaterThan(0)
+      for (const card of cards) {
+        expect(Object.keys(card), card.bundleId).toEqual(expect.arrayContaining(['hand', 'next', 'since', 'qualityDone']))
+        expect(card.qualityDone === null || typeof card.qualityDone === 'boolean').toBe(true)
+        if (who === 'lead') expect(card.hand, card.bundleId).toBeNull()
+      }
+      expect(pathsOf(board).filter((path) => PRICE_KEYS.test(path.split('.').at(-1)!) && !STEP_COUNT.test(path))).toEqual([])
+    }
   })
 })

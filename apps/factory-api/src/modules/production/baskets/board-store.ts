@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { FLOOR_PROBLEM_CODES, minutesOpen, type LateReason, type LateState } from '@nexus/factory-domain/production/baskets/signals'
-import { basketPlace, type MoveFact } from '@nexus/factory-domain/production/baskets/place'
-import { basketRoute, type RouteEditFact } from '@nexus/factory-domain/production/baskets/route'
+import { basketPlace, lastMove, type MoveFact } from '@nexus/factory-domain/production/baskets/place'
+import { basketRoute, type RouteEditFact, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { departmentOfStep, stepStates, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { SCAN_KINDS, scannedOperations, standingKey, standingScans, type ScanFact, type ScanKind } from '@nexus/factory-domain/production/scans/rules'
@@ -28,6 +28,10 @@ import { basketMaterialsFor, basketTeamsOf, basketWordsFor, designChangedOf, ord
  *
  * owb-fl-lm11 (S5 LM round 3; LF look/S5.md rows 26, 28): and what it is made of (`material`: store basketMaterialsFor — its cell's
  * colourway's name, as the order page says a line's Material; null: it names nothing).
+ *
+ * owr-a-f8s (F8 row 30, F18 W6 + W16; S5's OK of 12-05): and four facts of the same pair, no new read but the move's who — `hand` (its
+ * step was set by hand in the office: the office user's id, never a name here), `next` (the next department of ITS route), `since`
+ * (when it came to the step it is at) and `qualityDone` (its route's quality step passed). See BasketFact.
  */
 
 export const BASKETS_MAX = 600
@@ -103,6 +107,32 @@ export interface BasketFact {
   readonly restricted: boolean
   /** owr-s5-6 (F5): its work order is on hold (the rows' ONE "On hold" chip in the place of the state). */
   readonly onHold: boolean
+  /**
+   * owr-a-f8s (F8 row 30 "its step was set by hand · who · time"; P core.js:582 `b.hand` set only by an office move, fsteps.js:105 a floor
+   * move clears it): its place is a hand move's (`how` MOVE) and its newest move that counts (place.ts lastMove: an UNDO and the move it
+   * undoes count for nothing) was made in the office — no floor device, no worker, an office user. The user's ID and the move's time
+   * only: who may read the name is the route's (board.ts: the office reader alone). Null: no move counts, the newest was made on the
+   * floor, or its work is finished (it stands at Ready to ship by the finished work, not by a move).
+   */
+  readonly hand: { readonly userId: string; readonly at: Date } | null
+  /**
+   * owr-a-f8s (W6 "‹here› → ‹next› next"; P core.js:40 nextStage): the department of the first step of ITS OWN route after the step it is
+   * at that stands in another department (a step skipped for it is not on its route; a step of no department — outside — is passed
+   * over). Null: no department follows (Ready to ship next), or it stands at Ready to ship.
+   */
+  readonly next: BoardDepartment | null
+  /**
+   * owr-a-f8s (W6 "since dd/mm"): when it came to the step it is at — the newest of its newest hand move that counts (`how` MOVE) and the
+   * standing reports that walked it there (of the steps before its place, from the move's step on: those newer than the move). Null:
+   * nothing has moved it yet (it stands at its first step since it was printed; P: no "since" before a basket moves).
+   */
+  readonly since: Date | null
+  /**
+   * owr-a-f8s (W16 "Quality check: n of m passed."; P rec.js:458 passedB(b, Quality)): its route has a quality step (a scanned INSPECTION
+   * step, production/baskets/moves noQualityStep's rule) and it is past every one (each DONE, or Ready to ship): true; not yet: false.
+   * Null: its own route has no quality step.
+   */
+  readonly qualityDone: boolean | null
 }
 
 const asWords = (value: Prisma.JsonValue | null): Record<string, string> =>
@@ -180,6 +210,27 @@ export async function liveBasketIds(db: Reader, where: Prisma.BundleWhereInput):
   return (await db.bundle.findMany({ where: liveBaskets(where), orderBy: OLDEST_FIRST, take: BASKETS_MAX, select: { id: true } })).map((row) => row.id)
 }
 
+/** owr-a-f8s: a hand move as the board reads it — the pair's fact and who made it (`hand`: an office user, no device, no worker). */
+type BoardMove = MoveFact & { readonly userId: string | null; readonly deviceId: string | null; readonly workerId: string | null }
+
+/**
+ * owr-a-f8s (W6): when the basket came to its place (BasketFact `since`). `order`: its route's scanned steps in route order; `at`: its
+ * place's index there (order.length: Ready to ship). With a hand move deciding the place: from the step that move put it at (basketPlace
+ * with no report — the anchor's first scanned step), the reports NEWER than the move walked it on (place.ts: one at the move's moment is
+ * older); with none: every report before the place did.
+ */
+function sinceOf(route: readonly (OperationRow & RouteMarks)[], order: readonly OperationRow[], at: number, standing: ReadonlyMap<string, { readonly serverTime: Date }>, bundleId: string, moves: readonly BoardMove[], how: 'SCANS' | 'MOVE'): Date | null {
+  const move = how === 'MOVE' ? lastMove(moves) : null
+  const entry = move ? basketPlace(route, new Map(), bundleId, moves).operationId : null
+  const from = move === null ? 0 : entry === null ? order.length : Math.max(0, order.findIndex((operation) => operation.id === entry))
+  const times = order.slice(from, at).flatMap((operation) => {
+    const report = standing.get(standingKey(bundleId, operation.id))
+    return report && (move === null || report.serverTime.getTime() > move.serverTime.getTime()) ? [report.serverTime.getTime()] : []
+  })
+  if (move) times.push(move.serverTime.getTime())
+  return times.length === 0 ? null : new Date(Math.max(...times))
+}
+
 /** A team row's look as the cards draw it. */
 const teamLookOf = (team: { readonly id: string; readonly name: string; readonly pictureKind: unknown; readonly pictureIcon: string | null; readonly pictureColour: string | null }): BasketTeamLook => ({ id: team.id, name: team.name, pictureKind: team.pictureKind as string, pictureIcon: team.pictureIcon, pictureColour: team.pictureColour })
 
@@ -203,7 +254,8 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
   const departmentOf = await stepDepartments(db, operationsOf, departments)
 
   const edits = groupBy(await db.basketRouteEdit.findMany({ where: { bundleId: { in: bundleIds } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { bundleId: true, kind: true, operationId: true } }), (row) => row.bundleId)
-  const moves = groupBy(await db.basketMove.findMany({ where: { bundleId: { in: bundleIds } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { id: true, bundleId: true, kind: true, fromOperationId: true, toOperationId: true, undoesId: true, serverTime: true } }), (row) => row.bundleId)
+  // owr-a-f8s: + who made each move (userId, deviceId, workerId) for `hand` — an id here; the name is the route's to give.
+  const moves = groupBy(await db.basketMove.findMany({ where: { bundleId: { in: bundleIds } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { id: true, bundleId: true, kind: true, fromOperationId: true, toOperationId: true, undoesId: true, serverTime: true, userId: true, deviceId: true, workerId: true } }), (row) => row.bundleId)
   const scans = await db.operationScan.findMany({ where: { bundleId: { in: bundleIds } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: SCAN })
   const counts = scans.filter((scan) => (SCAN_KINDS as readonly string[]).includes(scan.kind)) as unknown as (ScanFact & { kind: ScanKind })[]
   const standing = standingScans(counts)
@@ -233,7 +285,8 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
   const facts = bundles.map((bundle): BasketFact => {
     const operations = operationsOf.get(bundle.workOrderId) ?? []
     const route = basketRoute(operations, (edits.get(bundle.id) ?? []) as RouteEditFact[])
-    const place = basketPlace(route, standing, bundle.id, (moves.get(bundle.id) ?? []) as MoveFact[])
+    const basketMoves = (moves.get(bundle.id) ?? []) as BoardMove[]
+    const place = basketPlace(route, standing, bundle.id, basketMoves)
     const steps = stepStates(route, place)
     const scanned = steps.filter((step) => step.state !== 'SKIPPED')
     // owr-s5-f3 (row 19): a basket of finished work stands at Ready to ship, every step done, nobody on it (FINISHED_WORK above).
@@ -254,6 +307,12 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
     const late = lates.find((row) => row.workOrderId === bundle.workOrderId && (row.bundleId === null || row.bundleId === bundle.id)) ?? null
     const problem = problems.find((row) => row.bundleId === bundle.id) ?? null
     const last = scannedOperations(route).at(-1) ?? null
+    // owr-a-f8s: its route's scanned steps and where its place stands among them (Ready to ship: past the last).
+    const order = scannedOperations(route)
+    const at = operationId === null ? order.length : order.findIndex((operation) => operation.id === operationId)
+    const newest = lastMove(basketMoves)
+    const hand = !done && place.how === 'MOVE' && newest !== null && newest.deviceId === null && newest.workerId === null && newest.userId !== null ? { userId: newest.userId, at: newest.serverTime } : null
+    const qualityIds = new Set(order.filter((operation) => operation.workCentreKind === 'INSPECTION').map((operation) => operation.id))
     return {
       bundleId: bundle.id,
       code: bundle.code,
@@ -286,6 +345,10 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       material: materials.get(bundle.id) ?? null,
       restricted: bundle.workOrderSize.salesOrderLine?.order.floorRestricted ?? false,
       onHold: bundle.workOrder.status === 'ON_HOLD',
+      hand,
+      next: operationId === null || at < 0 ? null : (order.slice(at + 1).map((operation) => departmentOf.get(operation.id) ?? null).find((look): look is BoardDepartment => look !== null && look.id !== department?.id) ?? null),
+      since: sinceOf(route, order, at < 0 ? 0 : at, standing, bundle.id, basketMoves, place.how),
+      qualityDone: qualityIds.size === 0 ? null : done || steps.every((step) => !qualityIds.has(step.operationId) || step.state === 'DONE'),
     }
   })
   return { facts, departments, more }
