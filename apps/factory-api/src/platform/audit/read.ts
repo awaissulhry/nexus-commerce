@@ -2,6 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { reachesEveryParty, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains' // B-CP-025
+import { COST_HELD_ACTION_PREFIXES, COST_HELD_ACTIONS, COST_HELD_RECORDS, seesCostChanges } from './cost-held' // owr-b-81
 import { fileRecordScope, reachesFileRecord } from '../files/record-scope'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
@@ -35,8 +36,8 @@ export interface AuditHistoryQuery {
  * record. One record's history is read through the record itself (auditHistoryScope).
  */
 export function auditScope(actor: Actor): Prisma.AuditLogWhereInput {
-  if (reachesEveryParty(actor, AUDIT_READ)) return priceHeld(actor, scopeWhere(actor, AUDIT_READ, AUDIT_SCOPE_COLUMNS) as Prisma.AuditLogWhereInput) // B-CP-025
-  return priceHeld(actor, scopeWhere(actor, AUDIT_READ, { ...AUDIT_SCOPE_COLUMNS, party: 'partyId' }) as Prisma.AuditLogWhereInput) // B-CP-025
+  if (reachesEveryParty(actor, AUDIT_READ)) return moneyHeld(actor, scopeWhere(actor, AUDIT_READ, AUDIT_SCOPE_COLUMNS) as Prisma.AuditLogWhereInput) // B-CP-025, owr-b-81
+  return moneyHeld(actor, scopeWhere(actor, AUDIT_READ, { ...AUDIT_SCOPE_COLUMNS, party: 'partyId' }) as Prisma.AuditLogWhereInput) // B-CP-025, owr-b-81
 }
 
 /**
@@ -46,7 +47,7 @@ export function auditScope(actor: Actor): Prisma.AuditLogWhereInput {
  * record of its company); a record it does not reach, or an unknown one, shows only the rows the log shows it (auditScope).
  */
 async function auditHistoryScope(client: FactoryClient, actor: Actor, recordType: string, recordId: string): Promise<Prisma.AuditLogWhereInput> {
-  const wide = priceHeld(actor, scopeWhere(actor, AUDIT_READ, AUDIT_SCOPE_COLUMNS) as Prisma.AuditLogWhereInput) // B-CP-025
+  const wide = moneyHeld(actor, scopeWhere(actor, AUDIT_READ, AUDIT_SCOPE_COLUMNS) as Prisma.AuditLogWhereInput) // B-CP-025, owr-b-81
   if (reachesEveryParty(actor, AUDIT_READ)) return wide
   if (!isUuid(recordId) || !actor.tenantId) return auditScope(actor)
   // B-CP-025: an order's customer's prices are one history whose record id is the order: it is read through the order.
@@ -70,6 +71,20 @@ function priceHeld(actor: Actor, scope: Prisma.AuditLogWhereInput): Prisma.Audit
   return heldGrains(actor).has('price') ? scope : { AND: [scope, { recordType: { notIn: [...PRICE_HELD_RECORDS] } }] }
 }
 // ── end B-CP-025 ──
+
+// ── owr-b-81 (the lead's wall check, 12-05): the cost records and cost actions, behind the cost grain (./cost-held), as prices are ──
+/** The scope, less the cost-held records and actions for a person without the cost grain (action and recordType are never null). */
+function costHeld(actor: Actor, scope: Prisma.AuditLogWhereInput): Prisma.AuditLogWhereInput {
+  if (seesCostChanges(actor)) return scope
+  const prefixes = COST_HELD_ACTION_PREFIXES.map((prefix): Prisma.AuditLogWhereInput => ({ NOT: { action: { startsWith: prefix } } }))
+  return { AND: [scope, { recordType: { notIn: [...COST_HELD_RECORDS] } }, { action: { notIn: [...COST_HELD_ACTIONS] } }, ...prefixes] }
+}
+
+/** Both money walls on one scope: every audit read goes through auditScope or auditHistoryScope, which call this. */
+function moneyHeld(actor: Actor, scope: Prisma.AuditLogWhereInput): Prisma.AuditLogWhereInput {
+  return costHeld(actor, priceHeld(actor, scope))
+}
+// ── end owr-b-81 ──
 
 export async function readAuditHistory(client: FactoryClient, actor: Actor, query: AuditHistoryQuery): Promise<AuditEntryView[]> {
   const scope = await auditHistoryScope(client, actor, query.recordType, query.recordId) // fix-pr-8

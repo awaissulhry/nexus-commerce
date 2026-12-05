@@ -219,15 +219,24 @@ const RATES: LabourRate[] = [
   rate(5, 'INSPECTION', '0.40', '100', null),
 ]
 
-const overheadRow = (id: string, companyId: string | null, pct: string) => ({ id, companyId, overheadPct: pct, overheadFromTenant: false, version: 1, updatedAt: at(1) })
+const overheadRow = (id: string, companyId: string | null, pct: string) => ({ id, companyId, overheadPct: pct as Money<'cost', string>, overheadFromTenant: false, version: 1, updatedAt: at(1) })
 
 export const COSTING: CostingDefaults = {
   rates: RATES,
   settings: { tenant: overheadRow(uid('2397', 1), null, '10'), company: overheadRow(uid('2397', 2), COMPANY_ID, '12'), inForce: uid('2397', 2) },
 }
 
-/** The same values as a role without the cost grain reads them (the server drops the cost per minute). */
-export const COSTING_NO_GRAIN: CostingDefaults = { ...COSTING, rates: RATES.map(({ costPerMinute: _drop, ...rest }) => rest as LabourRate) }
+/** The same values as a role without the cost grain reads them (the server drops the cost per minute and, owr-b-81, the overhead percent). */
+const withoutPct = (row: CostingDefaults['settings']['tenant']): CostingDefaults['settings']['tenant'] => {
+  if (row === null) return null
+  const { overheadPct: _drop, ...rest } = row
+  return rest
+}
+export const COSTING_NO_GRAIN: CostingDefaults = {
+  ...COSTING,
+  rates: RATES.map(({ costPerMinute: _drop, ...rest }) => rest as LabourRate),
+  settings: { ...COSTING.settings, tenant: withoutPct(COSTING.settings.tenant), company: withoutPct(COSTING.settings.company) },
+}
 
 // ---- who changed what ---------------------------------------------------------------------------------------------------
 

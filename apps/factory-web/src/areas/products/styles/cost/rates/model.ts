@@ -90,12 +90,32 @@ export function settingsInForce(settings: CostingSettings): { readonly row: Sett
   return { row, oneKeeper }
 }
 
+/**
+ * owr-b-81 (money wall): the overhead percent is cost information — the server leaves it out for a reader without the cost grain. True:
+ * a row is in force and its percent is not in this reader's role (the window then shows no overhead and sends none; never "0 %", never
+ * "no overhead").
+ */
+export function overheadHiddenOf(settings: CostingSettings): boolean {
+  const { row } = settingsInForce(settings)
+  return row !== null && row.overheadPct === undefined
+}
+
+/**
+ * owr-b-81: the switch's write sends the company's own overhead back as it is; without the cost grain that percent is not known, so the
+ * switch cannot be saved honestly (a company row that follows the whole factory's overhead sends 0 and stays savable).
+ */
+export const keeperBlindOf = (settings: CostingSettings): boolean => {
+  const own = settings.settings.company
+  return own !== null && own.overheadFromTenant !== true && own.overheadPct === undefined
+}
+
 /** The draft the window opens with: each department's cost of one minute today, the efficiency, the overhead and the switch as they are. */
 export function draftOf(settings: CostingSettings, rows: readonly DeptRate[] = []): RatesDraft {
   const { row, oneKeeper } = settingsInForce(settings)
   const cpm: Record<string, string> = {}
   for (const entry of rows) cpm[entry.departmentId] = shown(rateInUse(entry)?.costPerMinute)
-  return { cpm, eff: effToday(rows).same ?? '', overhead: row ? String(Number(row.overheadPct)) : '', oneKeeper, reason: '' }
+  // owr-b-81: an overhead not in the reader's role opens empty (never "NaN", never 0).
+  return { cpm, eff: effToday(rows).same ?? '', overhead: shown(row?.overheadPct), oneKeeper, reason: '' }
 }
 
 /** Every field the window refuses, in words (the field's own; the cursor goes to the first). The prototype's limits (crLim). */
@@ -145,7 +165,8 @@ export function writesOf(rows: readonly DeptRate[], draft: RatesDraft, settings:
   const { row, oneKeeper } = settingsInForce(settings)
   const own = settings.settings.company
   const overhead = norm(draft.overhead)
-  const overheadChanged = overhead !== '' && (row === null || Number(overhead) !== Number(row.overheadPct))
+  // owr-b-81: an overhead not in the reader's role is never written over blind.
+  const overheadChanged = overhead !== '' && !overheadHiddenOf(settings) && (row === null || Number(overhead) !== Number(row.overheadPct))
   const keeperChanged = keeperShown(companyId) && draft.oneKeeper !== oneKeeper
   const keeper = keeperChanged ? { oneKeeperAllowed: draft.oneKeeper, reason: draft.reason.trim() } : {}
   // The overhead's write lands on the company's own row: when it is the row in force, or when none is (a new company row).
@@ -153,11 +174,13 @@ export function writesOf(rows: readonly DeptRate[], draft: RatesDraft, settings:
   if (overheadChanged) {
     writes.push({ kind: 'settings', body: { companyId: row ? row.companyId : companyId, overheadPct: overhead, ...(row ? { version: row.version } : {}), ...(overheadOnOwn ? keeper : {}) } })
   }
-  if (keeperChanged && !overheadOnOwn && companyId !== null) {
+  // owr-b-81: the company's own overhead not in the reader's role cannot be sent back as it is — no write (keeperHeldOf says why).
+  const ownOverhead = own === null || own.overheadFromTenant ? '0' : own.overheadPct
+  if (keeperChanged && !overheadOnOwn && companyId !== null && ownOverhead !== undefined) {
     writes.push({
       kind: 'settings',
       body: own
-        ? { companyId, overheadPct: own.overheadFromTenant ? '0' : own.overheadPct, ...(own.overheadFromTenant ? { overheadFromTenant: true } : {}), version: own.version, ...keeper }
+        ? { companyId, overheadPct: ownOverhead, ...(own.overheadFromTenant ? { overheadFromTenant: true } : {}), version: own.version, ...keeper }
         : { companyId, overheadPct: '0', overheadFromTenant: true, ...keeper },
     })
   }
@@ -199,6 +222,8 @@ export function keeperWrites(settings: CostingSettings, companyId: string | null
 export function keeperHeldOf(settings: CostingSettings, on: boolean, reason: string, busy: boolean): string | null {
   if (busy) return 'costing.keeper.held.busy'
   if (on === settingsInForce(settings).oneKeeper) return 'costing.keeper.held.same'
+  // owr-b-81: the write must send the company's own overhead back, and its percent is not in this reader's role.
+  if (keeperBlindOf(settings)) return 'costing.keeper.held.hidden'
   if (!reason.trim()) return 'costing.keeper.held.reason'
   return null
 }
