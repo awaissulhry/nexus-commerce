@@ -59,6 +59,7 @@ import {
   type SheetRow,
 } from '../rows'
 import { IdentityCell, ValueCell, type SheetContext } from './SheetCells'
+import { DayCellEditor } from './DayCellEditor' // owr-s5-f1011 (row 38): "Wanted for" picks a day
 import { SheetCards } from './SheetCards'
 import { BulkBand } from './BulkBand'
 import '../orders-sheet.css'
@@ -106,6 +107,19 @@ function Sheet(props: OrdersSheetProps) {
     const editor = selectEditor(pick.options.map((option) => ({ value: option.value, label: option.label })))
     return { component: editor.cellEditor, params: { ...editor.cellEditorParams, placeholder: pick.placeholder }, popup: true, popupPosition: 'under' as const }
   }, [])
+  // owr-s5-f1011 (plan-S2 F10 row 38; prototype sheet.js:98 + :117): a line's material cell whose door gives its leathers picks from "Not
+  // decided yet" (value '') + them — the DS select panel; every other material cell types as before.
+  const leatherEditorOf = useCallback(
+    (params: { data?: SheetRow }) => {
+      const leather = params.data?.kind === 'C' ? params.data.line?.leather : undefined
+      if (!leather) return { component: 'agTextCellEditor' }
+      const editor = selectEditor(leather.options.map((name) => ({ value: name, label: name })), t('part.notDecided'))
+      return { component: editor.cellEditor, params: editor.cellEditorParams, popup: true, popupPosition: 'under' as const }
+    },
+    [t],
+  )
+  // owr-s5-f1011 (row 38; prototype sheet.js:69, :80, :120): "Wanted for" picks its day (both doors), in a popup under the cell.
+  const dayEditorOf = useCallback(() => ({ component: DayCellEditor, params: { label: t('part.col.wanted') }, popup: true, popupPosition: 'under' as const }), [t])
   const apiRef = useRef<GridApi<SheetRow> | null>(null)
   const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
 
@@ -138,7 +152,10 @@ function Sheet(props: OrdersSheetProps) {
     void propsRef.current.onNewOrder?.({ column, value: '' })
   }, [])
 
-  const context = useMemo<SheetContext>(() => ({ kind, withNew, shut, totals, t, locale, department, onToggle, onOpen, onNewOrder: onNewOrderAt }), [kind, withNew, shut, totals, t, locale, department, onToggle, onOpen, onNewOrderAt])
+  // owr-s5-f1011 (row 39): a size file picked with a line's paperclip goes to the door (none: no paperclip is drawn).
+  const sizeFileOf = props.onSizeFile
+  const onSizeFile = useMemo(() => (sizeFileOf ? (lineKey: string, file: File) => propsRef.current.onSizeFile?.(lineKey, file) : undefined), [sizeFileOf])
+  const context = useMemo<SheetContext>(() => ({ kind, withNew, shut, totals, t, locale, department, onToggle, onOpen, onNewOrder: onNewOrderAt, ...(onSizeFile ? { onSizeFile } : {}) }), [kind, withNew, shut, totals, t, locale, department, onToggle, onOpen, onNewOrderAt, onSizeFile])
   // The cells read the context again when it changes (AG re-reads it only when told).
   useEffect(() => {
     const api = apiRef.current
@@ -215,6 +232,9 @@ function Sheet(props: OrdersSheetProps) {
       // owr-s1-f4a (F4 row 10; prototype sheet.js:118): a line's product cell the door gives a product list picks from it (the DS select
       // panel, no "clear" row: the placeholder is the line as written); every other cell types as before.
       ...(id === 'what' ? { cellEditorSelector: productEditorOf } : {}),
+      // owr-s5-f1011 (row 38): the leather select on a line's material, the day picker on "Wanted for".
+      ...(id === 'material' ? { cellEditorSelector: leatherEditorOf } : {}),
+      ...(id === 'wanted' ? { cellEditorSelector: dayEditorOf } : {}),
       cellRenderer: ValueCell,
       cellRendererParams: { sheetColumn: id },
       tooltipValueGetter: (params) => {
@@ -264,7 +284,7 @@ function Sheet(props: OrdersSheetProps) {
     // no group tint, no step in, no 2 px group edge on a name (was the grid kit's group classes on every name); the strip's bands
     // keep their tone (its 2 px line under each band: shell/base.css).
     return bands
-  }, [columns, kind, t, withNew, props.extraColumns, productEditorOf])
+  }, [columns, kind, t, withNew, props.extraColumns, productEditorOf, leatherEditorOf, dayEditorOf])
 
   const rowSelection = useMemo(
     () =>

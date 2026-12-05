@@ -17,15 +17,17 @@ describe('owb-of3 step 3 — L2: where a typed cell goes, per row kind', () => {
   it('a Draft’s catalogue line takes its sizes; its colour, pieces and product are the order page’s', () => {
     const line = lineOf(DRAFT_ROW, 1)
     expect(commitRouteOf(DRAFT_ROW, line, 'sizes', '48 × 2 · 50 × 3')).toEqual({ kind: 'line', requestId: 'req-draft', lineId: 'line-1', body: { sizes: [{ size: '48', quantity: 2 }, { size: '50', quantity: 3 }] } })
-    expect(commitRouteOf(DRAFT_ROW, line, 'material', 'Kangaroo')).toEqual({ kind: 'refused', why: 'catalogueMaterial' })
+    // owr-s5-f1011 (pin moved; row 38): a catalogue line's material is its leather select now — with no list from the read it reads only.
+    expect(commitRouteOf(DRAFT_ROW, line, 'material', 'Kangaroo')).toEqual({ kind: 'refused', why: 'readOnly' })
     expect(commitRouteOf(DRAFT_ROW, line, 'pieces', '9')).toEqual({ kind: 'refused', why: 'cataloguePieces' })
     expect(commitRouteOf(DRAFT_ROW, line, 'sizes', 'big ones')).toEqual({ kind: 'refused', why: 'sizes' })
   })
 
-  it('a Draft’s described line takes its words, material, pieces and sizes as a custom line', () => {
+  it('a Draft’s described line takes its words, pieces and sizes as a custom line', () => {
     const line = lineOf(DRAFT_ROW, 2)
     expect(commitRouteOf(DRAFT_ROW, line, 'what', 'A rain jacket, hood')).toEqual({ kind: 'customLine', requestId: 'req-draft', lineId: 'line-2', body: { description: 'A rain jacket, hood' } })
-    expect(commitRouteOf(DRAFT_ROW, line, 'material', 'Nylon')).toEqual({ kind: 'customLine', requestId: 'req-draft', lineId: 'line-2', body: { colourText: 'Nylon' } })
+    // owr-s5-f1011 (pin moved; row 38): no free colour words any more — the material is the leather select (none in the read: reads only).
+    expect(commitRouteOf(DRAFT_ROW, line, 'material', 'Nylon')).toEqual({ kind: 'refused', why: 'readOnly' })
     expect(commitRouteOf(DRAFT_ROW, line, 'pieces', '6')).toEqual({ kind: 'customLine', requestId: 'req-draft', lineId: 'line-2', body: { quantity: 6 } })
     expect(commitRouteOf(DRAFT_ROW, line, 'sizes', 'M:2 L:4')).toMatchObject({ kind: 'customLine', body: { sizes: [{ size: 'M', quantity: 2 }, { size: 'L', quantity: 4 }] } })
   })

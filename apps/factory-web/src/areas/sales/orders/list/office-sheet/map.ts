@@ -7,6 +7,9 @@ import { SHEET_FILTERS, type SheetCounts, type SheetFilter, type SheetLineRead, 
 // sheet's places keep importing it from here (owr-s2-37b's Customer column, phone cards, List, the customer-asks window).
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name'
 import { lineLabelsOf } from '../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a piece's name
+import { CHOICE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/choices' // owr-s5-f1011 (row 38): a choice holds 2 to 6 options
+import { isMaterialTopic, MATERIAL_TOPIC } from '@nexus/factory-domain/sales/portal-ordering/line-moves' // owr-s5-f1011 (row 38)
+import type { DraftChoice } from '../../../../../lib/order-draft/schema' // owr-s5-f1011 (row 38)
 
 /**
  * owb-of3 steps 2–4 — the office door of the ONE orders sheet, pure: its read's rows as the part's orders (the office words, every
@@ -19,6 +22,11 @@ export const NS = 'orders-sheet'
 
 export const orderKeyOf = (row: Pick<SheetRowRead, 'kind' | 'id'>): string => `${row.kind}:${row.id}`
 export const lineKeyOf = (orderKey: string, lineId: string): string => `${orderKey}/${lineId}`
+/** owr-s5-f1011 (rows 39, 41): a line's key read back (`<orderKey>/<lineId>`: the ids hold no "/"); null: not a line's key. */
+export function lineKeyParts(lineKey: string): { readonly orderKey: string; readonly lineId: string } | null {
+  const at = lineKey.lastIndexOf('/')
+  return at <= 0 || at === lineKey.length - 1 ? null : { orderKey: lineKey.slice(0, at), lineId: lineKey.slice(at + 1) }
+}
 
 // ---- owr-s1-f4b (F4 rows 10 + 17; prototype app.js:96 sheetGo): "Open the sheet" (the address: ./sheet-link.ts) ----------------------
 /** The sheet row key of the line the address names, once the rows hold it (null: not named, or not among the rows). */
@@ -96,13 +104,18 @@ const DEPARTMENT_STATE: Readonly<Record<NonNullable<SheetRowRead['departments']>
  * owr-a-f15b (F15 W10; prototype sheet.js:97): with the `products` words, each piece line whose kind the read names says its name
  * ("Race suit 1", lib/order-lines/line-label: its place among the row's lines); without them, or a line with no kind, as before.
  */
-export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, products?: Translate): OrdersSheetOrder {
+export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, products?: Translate, uploads = false): OrdersSheetOrder {
   const key = orderKeyOf(row)
   const labels = products ? lineLabelsOf(row.lines, products) : null
   const labelOf = (lineId: string): { label?: string } => {
     const label = labels?.get(lineId)
     return label ? { label } : {}
   }
+  // owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41): the line's leather select and size file as the read gives them; the paperclip and × for a
+  // reader who types the order as a draft's (a Draft or Sent order: orders.manage, the read's editLines DRAFT) and holds files.upload
+  // (`uploads`; the server checks both again over the order's customer); every line's picture a door to its mockup (`mockup`).
+  const attachSize = uploads && row.kind === 'REQUEST' && row.may.editLines === 'DRAFT'
+  const cellsOf = (line: SheetLineRead) => ({ ...(line.leather !== undefined ? { leather: line.leather } : {}), ...(line.sizeFile ? { sizeFile: line.sizeFile } : {}), ...(attachSize ? { attachSize: true } : {}), mockup: true })
   return {
     key,
     record: { kind: row.kind, id: row.id, version: row.version },
@@ -119,7 +132,7 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, pr
     chips: newsChipsOf(row, prefix, t),
     pieces: row.pieces,
     may: { open: true, confirm: row.may.confirm, deleteDraft: row.may.deleteDraft, editLines: row.may.editLines },
-    lines: row.lines.map((line) => ({ key: lineKeyOf(key, line.id), id: line.id, seq: line.seq, kind: line.kind, product: line.product, text: line.text, material: line.material, sizes: line.sizes, sizeFileId: line.sizeFileId, pieces: line.pieces, own: line.own, asks: line.asks, pair: sheetPairOf(line.pictures), ...labelOf(line.id) })), // owr-s2-40: + pair · owr-a-f15b: + label
+    lines: row.lines.map((line) => ({ key: lineKeyOf(key, line.id), id: line.id, seq: line.seq, kind: line.kind, product: line.product, text: line.text, material: line.material, sizes: line.sizes, sizeFileId: line.sizeFileId, pieces: line.pieces, own: line.own, asks: line.asks, pair: sheetPairOf(line.pictures), ...labelOf(line.id), ...cellsOf(line) })), // owr-s2-40: + pair · owr-a-f15b: + label · owr-s5-f1011: + leather, sizeFile, attachSize, mockup
     // owb-of-wf2 (W5): the dots after the number — an order's route as the read says it (none: no strip); a request has none yet.
     departments: (row.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })),
   }
@@ -219,13 +232,15 @@ export { customerNameOf }
 export type CommitRoute =
   | { readonly kind: 'header'; readonly requestId: string; readonly body: { readonly subject: string | null } | { readonly requestedDate: string | null } }
   | { readonly kind: 'line'; readonly requestId: string; readonly lineId: string; readonly body: { readonly sizes: Array<{ size: string; quantity: number }> } }
-  | { readonly kind: 'customLine'; readonly requestId: string; readonly lineId: string; readonly body: { readonly description: string | null } | { readonly colourText: string | null } | { readonly quantity: number } | { readonly sizes: Array<{ size: string; quantity: number }> } | { readonly styleId: string } /* owr-s1-f4a */ }
+  | { readonly kind: 'customLine'; readonly requestId: string; readonly lineId: string; readonly body: { readonly description: string | null } | { readonly quantity: number } | { readonly sizes: Array<{ size: string; quantity: number }> } | { readonly styleId: string } /* owr-s1-f4a */ }
+  /** owr-s5-f1011 (row 38): a leather picked in the line's select (null: Not decided yet), among the leathers the read gave. */
+  | { readonly kind: 'leather'; readonly requestId: string; readonly lineId: string; readonly catalogue: boolean; readonly options: readonly string[]; readonly picked: string | null }
   | { readonly kind: 'review'; readonly orderId: string; readonly lineId: string; readonly sizes: Readonly<Record<string, number>> }
-  | { readonly kind: 'refused'; readonly why: 'readOnly' | 'sizes' | 'catalogueMaterial' | 'cataloguePieces' | 'catalogueProduct' }
+  | { readonly kind: 'refused'; readonly why: 'readOnly' | 'sizes' | 'cataloguePieces' | 'catalogueProduct' }
 
 /**
  * L2 per row kind: a DRAFT saves in place (the subject and the wanted day; a catalogue line's sizes; a described or custom line's
- * words, material, pieces and sizes — a catalogue line's colour and pieces are the order page's); owb-of-wf5 (the Owner 2026-11-30
+ * words, pieces and sizes — a catalogue line's colour and pieces are the order page's; owr-s5-f1011: any line's leather, picked); owb-of-wf5 (the Owner 2026-11-30
  * "Follow the design": prototype core.js:496 canEditOrder, sheet.js `can`) a SENT order the same, for the office with orders.manage
  * (the server's `may.editLines` DRAFT; was: read only, "Confirm it first"); a CONFIRMED order (AMEND) stages ONE change of a line's
  * sizes for the Review and save window; later, or without the right: read only.
@@ -243,13 +258,22 @@ export function commitRouteOf(row: SheetRowRead, line: SheetLineRead | null, col
       if (sizes === null) return { kind: 'refused', why: 'sizes' }
       return line.kind === 'CATALOGUE' ? { kind: 'line', requestId: row.id, lineId: line.id, body: { sizes } } : { kind: 'customLine', requestId: row.id, lineId: line.id, body: { sizes } }
     }
-    if (line.kind === 'CATALOGUE') return { kind: 'refused', why: column === 'material' ? 'catalogueMaterial' : column === 'pieces' ? 'cataloguePieces' : 'catalogueProduct' }
+    // owr-s5-f1011 (plan-S2 F10 row 38, the lead's Q1; prototype sheet.js:98 + :117): the material cell is the line's leather select — a
+    // leather of the read's list, or '' = Not decided yet — written as the line's Material choice (any kind of line); a line with no list
+    // reads only (was: free colour words on a custom line, refused on a catalogue line).
+    if (column === 'material') {
+      const leather = line.leather
+      if (!leather) return { kind: 'refused', why: 'readOnly' }
+      const picked = value.trim()
+      if (picked !== '' && !leather.options.includes(picked)) return { kind: 'refused', why: 'readOnly' }
+      return { kind: 'leather', requestId: row.id, lineId: line.id, catalogue: line.kind === 'CATALOGUE', options: leather.options, picked: picked === '' ? null : picked }
+    }
+    if (line.kind === 'CATALOGUE') return { kind: 'refused', why: column === 'pieces' ? 'cataloguePieces' : 'catalogueProduct' }
     // owr-s1-f4a (F4 row 10; prototype sheet.js:118): a product picked in the cell (the office's text order) — the line takes that style
     // through the custom line's own change (a Sent line too: SENT_LINE_CHANGED); its colour is decided later (Confirm, Lines).
     const picked = pickedStyleOf(value)
     if (column === 'what' && picked !== null) return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { styleId: picked } }
     if (column === 'what') return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { description: value.trim() === '' ? null : value.trim() } }
-    if (column === 'material') return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { colourText: value.trim() === '' ? null : value.trim() } }
     if (column === 'pieces') return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { quantity: Number(value) } }
     return { kind: 'refused', why: 'readOnly' }
   }
@@ -260,6 +284,29 @@ export function commitRouteOf(row: SheetRowRead, line: SheetLineRead | null, col
   }
   return { kind: 'refused', why: 'readOnly' }
 }
+
+// ---- owr-s5-f1011 (plan-S2 F10 row 38): the line's Material choice after a leather is picked ----------------------------------------
+/**
+ * The line's choices with its Material choice set to the leathers and the one picked (null: Not decided yet) — the line's own material
+ * choice (its topic kept) replaced, else a new MATERIAL_TOPIC choice after the others. A choice holds at most six options (CHOICE_LIMITS):
+ * more keep the picked one (as the Add a line window, record/add-line.ts materialChoiceOf). `choices` replaces the line's WHOLE list on the
+ * server, so the caller reads the line's choices first.
+ */
+export function leatherChoicesOf(choices: readonly DraftChoice[] | null | undefined, options: readonly string[], picked: string | null): DraftChoice[] {
+  const all = choices ?? []
+  const at = all.findIndex((choice) => isMaterialTopic(choice.topic))
+  const names = [...new Set(options.map((name) => name.trim()).filter((name) => name !== ''))]
+  const max = CHOICE_LIMITS.optionsMax
+  const kept = names.length <= max ? names : picked !== null ? [...names.filter((name) => name !== picked).slice(0, max - 1), picked] : names.slice(0, max)
+  const choice: DraftChoice = { topic: at >= 0 ? all[at]!.topic : MATERIAL_TOPIC, options: kept, picked }
+  return at >= 0 ? all.map((entry, index) => (index === at ? choice : entry)) : [...all, choice]
+}
+
+/** The row after a leather was saved: the line's select picks it and its material says the saved words (the next read brings the server's). */
+export function patchLeather(row: SheetRowRead, lineId: string, picked: string | null, material: string | null, version: number): SheetRowRead {
+  return { ...row, version, lines: row.lines.map((line) => (line.id === lineId ? { ...line, material, ...(line.leather ? { leather: { ...line.leather, picked } } : {}) } : line)) }
+}
+// ---- end owr-s5-f1011
 
 // ---- owr-s1-f4a (F4 row 10; prototype sheet.js:97, :118 + core.js:696 sheetSetLine): the product cell of a text order's line --------
 /** The value of a product picked in the cell: `style:<id>`. */
@@ -312,7 +359,6 @@ export function patchRow(row: SheetRowRead, lineId: string | null, column: Sheet
   const lines = row.lines.map((line) => {
     if (line.id !== lineId) return line
     if (column === 'what') return { ...line, text: value.trim() === '' ? null : value.trim() }
-    if (column === 'material') return { ...line, material: value.trim() === '' ? null : value.trim() }
     if (column === 'pieces') return { ...line, pieces: Number(value) }
     if (column === 'sizes') {
       const sizes = sizesFromText(value) ?? []

@@ -30,6 +30,7 @@ import { PickCustomerWindow } from './windows/PickCustomerWindow'
 import { ReviewChangeWindow } from './windows/ReviewChangeWindow'
 import { SheetPictureWindow } from './windows/SheetPictureWindow'
 import { GiveDesignerWindow } from './windows/GiveDesignerWindow' // owb-of4
+import { LineMockupWindow } from './windows/LineMockupWindow' // owr-s5-f1011 (row 41): a piece's picture opens its mockup
 import { ConfirmOrderWindow } from '../../draft/ConfirmOrderWindow' // owb-of4 (lead): THE Confirm window for bulk Confirm
 import './office-sheet.css'
 
@@ -194,6 +195,7 @@ function Page() {
             onCommit={actions.onCommit}
             productPick={actions.productPick} // owr-s1-f4a (F4 row 10): a text order's line picks its product
             focusLine={model.focusLine} // owr-s1-f4b: "Open the sheet" — the cursor on that line's product cell
+            onSizeFile={actions.onSizeFile} // owr-s5-f1011 (row 39): a line's paperclip attaches a size file
             onOpen={actions.onOpen}
             onNewOrder={model.manage ? actions.onNewOrder : undefined}
             bulk={actions.bulk}
@@ -235,6 +237,7 @@ function Page() {
       {shown?.kind === 'review' && <ReviewChangeWindow row={shown.row} lineId={shown.lineId} sizes={shown.sizes} onClose={close} onDone={done} /* owr-s2-42 item 4: the order page’s ONE window */ />}
       {shown?.kind === 'picture' && <SheetPictureWindow row={shown.row} pictures={model.pictures} onClose={close} onDone={done} />}
       {shown?.kind === 'designer' && <GiveDesignerWindow rows={shown.rows} skipped={shown.skipped} onClose={close} onDone={done} />}
+      {shown?.kind === 'mockup' && <LineMockupWindow key={`${shown.orderId}/${shown.lineId}`} orderId={shown.orderId} lineId={shown.lineId} onClose={close} onFallback={() => actions.onMockupFallback(shown.orderKey)} />}
       {model.confirmWindow && <ConfirmOrderWindow key={model.confirmWindow.requestId} open requestId={model.confirmWindow.requestId} onClose={actions.onConfirmClose} onConfirmed={() => actions.onConfirmed()} />}
       {shown?.kind === 'print' && <PrintStartWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
       {shown?.kind === 'printAgain' && <PrintAgainWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
