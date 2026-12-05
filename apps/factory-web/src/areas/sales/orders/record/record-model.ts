@@ -103,7 +103,7 @@ export type LinesDialog = { kind: 'closeLines'; lineIds?: readonly string[] } | 
 // F-OM-201 / 202: + the plan's hand windows (one act of the money plan on a row, or the head's) and Undo this payment….
 export type MoneyDialog =
   | { kind: 'depositLink'; requestId: string }
-  | { kind: 'depositPayment'; requestId: string }
+  | { kind: 'depositPayment'; requestId: string; /** owr-s4-f9 (row 32): opened by a notice's "Record it…" — filled from it; saved → the notice is answered RECORDED. */ noticeId?: string }
   | { kind: 'sdiSend'; invoiceId: string }
   | { kind: 'moneyPlan'; act: MoneyPlanAct; stepId: string | null; requestId: string | null }
   | { kind: 'undoPayment'; requestId: string; paymentId: string }

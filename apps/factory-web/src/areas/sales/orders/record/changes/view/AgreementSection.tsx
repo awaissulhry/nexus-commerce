@@ -16,7 +16,7 @@ import { ConfirmationCard } from '../../../confirmation/view/ConfirmationCard'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { revisionToAskOf } from '../../revised-order-ask'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OC-101 (L6): the Production kit, in place
-import { AGREEMENT_TONE, agreementOf, SIGNED_TONE, signedCheckOf, type AgreementState } from '../agreement'
+import { acceptedChangeOf, AGREEMENT_TONE, agreementOf, SIGNED_TONE, signedCheckOf, type AgreementState } from '../agreement'
 import './changes.css'
 import { SendDesignDoor } from '../../view/overview/FlowParts' // owb-of7 step 2; owr-s2-16b: its bare button in the head
 import { askAcceptanceDoorOf } from '../ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
@@ -198,6 +198,7 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
   const t = useT('orders')
   const f = useFlowWords()
   const locale = useLocale()
+  const accepted = acceptedChangeOf(model.depth?.changes?.value ?? null) // owr-s4-f9 (row 31): the customer's yes to the changed order
   const flow = model.flow!
   const designWaits = flow.design.state === 'WAITS'
   const confirmed = order.status !== 'PENDING_APPROVAL' && order.status !== 'CANCELLED'
@@ -247,6 +248,20 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
           <dt>{f('owr.agree.theirs')}</dt>
           <dd>{theirs}</dd>
         </div>
+        {/* owr-s4-f9 (OFFICE-ORDERS row 31; design rec.js:583): their approval of the design and their yes to the changed order — who · when,
+            each only when it happened. */}
+        {flow.design.approved ? (
+          <div>
+            <dt>{f('owr.agree.design')}</dt>
+            <dd>{`${flow.design.approved.name} · ${formatDayTime(flow.design.approved.at, { locale })}`}</dd>
+          </div>
+        ) : null}
+        {accepted ? (
+          <div>
+            <dt>{f('owr.agree.accepted')}</dt>
+            <dd>{accepted.name ? `${accepted.name} · ${formatDayTime(accepted.at, { locale })}` : formatDayTime(accepted.at, { locale })}</dd>
+          </div>
+        ) : null}
         <div>
           <dt>{f('owr.agree.ours')}</dt>
           <dd>{ours}</dd>

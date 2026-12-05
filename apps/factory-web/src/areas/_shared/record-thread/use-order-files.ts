@@ -18,6 +18,7 @@ import { uploadChoices } from '../../../record-panels/model'
 import { useFileAsks } from './use-file-asks' // F-OF-201: "Waiting for files"
 import { storeUrl } from '../../../record-panels/store'
 import { openOrderFile, readOrderFiles } from './api'
+import type { OrderFile } from '../../../lib/record-thread/files-view/model' // owr-s4-f9 (row 55)
 // F-OF-301 … F-OF-303: the acts on the order's OWN files (the order's and its lines') through the ONE acts hook the dock uses too.
 import { cardKindOf, isOrderOwn, visibilityOf } from '../../../lib/record-thread/files-view/model'
 import { useFileActs } from './use-file-acts'
@@ -85,6 +86,8 @@ export function useOrderFiles(
      * the page's own print read knows the file as a design page, `open` the page's big page window at it; absent: no Zoom.
      */
     readonly zoom?: { readonly has: (fileId: string) => boolean; readonly open: (fileId: string) => void }
+    /** owr-s4-f9 (row 55): the rider's measurement profile page of a line's measurement file; null: none (only for a reader who may read measures). */
+    readonly measurements?: (file: OrderFile) => string | null
   },
 ) {
   const { orderId, enabled, partyId, canShare, keep = false } = input
@@ -246,6 +249,7 @@ export function useOrderFiles(
     onViewerDownload: (fileId) => void download(fileId),
     ...(input.onMoney ? { onViewerMoney: input.onMoney } : {}), // owr-s2-41 step 2: "Open Money" in the viewer
     ...(input.zoom ? { viewerZoomOf: input.zoom.has, onViewerZoom: input.zoom.open } : {}), // owr-s1-32: "Zoom…" on a design page
+    ...(input.measurements ? { viewerMeasurementsOf: input.measurements } : {}), // owr-s4-f9 (row 55): "Open the measurements"
     // F-OP-125 (B5): a worksheet through the made-to-measure route (it records the opening on the profile), in a new tab.
     onOrderWorksheet: (sheet) => {
       void openWorksheet(api, sheet.profileId, sheet.documentId)

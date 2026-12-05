@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link' // F-OF-101: a block's door "Open on … ›" is a real link
-import { AudioLines, BadgeCheck, ChevronDown, ChevronUp, Copy, Download, FileText, FolderOpen, Image as ImageIcon, Landmark, Lock, LockOpen, Paperclip, MoreHorizontal, Plus, Receipt, Share2, ShieldAlert, ShieldOff, SlidersHorizontal, Trash2, Users, Expand } from 'lucide-react'
+import { AudioLines, BadgeCheck, ChevronDown, ChevronUp, Copy, Download, FileText, FolderOpen, Image as ImageIcon, Landmark, Lock, LockOpen, Paperclip, MoreHorizontal, Plus, Receipt, Share2, ShieldAlert, ShieldOff, SlidersHorizontal, Trash2, Users, Expand, Ruler } from 'lucide-react'
 import { Banner, Disclosure, EmptyState, Field } from '@nexus/ui/components'
 import { BulkActionBar } from '@nexus/ui/patterns'
 import { Button, Checkbox, RadioCard, Select, Skeleton, Tag } from '@nexus/ui/primitives'
@@ -123,6 +123,8 @@ export interface FilesViewActions extends /* F-OF-303: the file windows (use-fil
   viewerZoomOf?: (fileId: string) => boolean
   /** owr-s1-32: the host's big page window at that design page (the viewer closes first: ONE window at a time). */
   onViewerZoom?: (fileId: string) => void
+  /** owr-s4-f9 (row 55; dl.js:80 "Open the measurements…"): the rider's measurement profile page of the file's line (a new tab); null: no act. The host gives it only to a reader who may read measures. */
+  viewerMeasurementsOf?: (file: OrderFile) => string | null
   onOrderMessage?: (messageId: string) => void
   onOrderSelect?: (fileIds: readonly string[]) => void
   /** F-OF-303 (L7): Download N · "Who can see N…" (it replaced "Share N own") · Delete N… (D4). */
@@ -746,9 +748,21 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
       // owr-s1-32: "Zoom…" on a line's design page — office only, where the host gives its big page window.
       // owr-s1-f14b (CHAT 11): the host's own big page window on either face — the office's, and the portal's on its lines' design pages.
       zoom: (one) => !!actions?.onViewerZoom && !!actions.viewerZoomOf?.(one.id),
+      // owr-s4-f9 (row 55): a rider's measurement file — only where the host names its profile page (a reader who may read measures).
+      measurements: (one) => !!actions?.viewerMeasurementsOf?.(one),
     })
     return acts.map((act): FileViewerAction =>
-      act === 'zoom'
+      act === 'measurements'
+        ? {
+            key: 'measurements',
+            label: t('order.measurements'),
+            icon: Ruler,
+            onPress: () => {
+              const href = file ? actions?.viewerMeasurementsOf?.(file) : null
+              if (href) window.open(href, '_blank', 'noopener')
+            },
+          }
+        : act === 'zoom'
         ? {
             key: 'zoom',
             label: t('order.zoom'),

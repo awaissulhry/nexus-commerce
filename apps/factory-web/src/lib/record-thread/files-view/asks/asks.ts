@@ -272,7 +272,9 @@ export const reasonHeld = (reason: string, required: boolean): string | null => 
 }
 
 /** owb-of-f1c (design "one line, optional"; owb-of-f1a's server): Ask again's why is empty, or 3-500 once typed. */
-export const againWhyHeld = (reason: string): string | null => (reason.trim().length === 0 ? null : reasonHeld(reason, true))
+// owr-s4-f9 (OFFICE-ORDERS row 35; design files.js:46-49, :88 `if (!why) return false`): the why is required, 3–500 letters (the portal's own
+// Ask again asks it too). The server still takes an empty reason ("Asked again."): named, the lead's word.
+export const againWhyHeld = (reason: string): string | null => reasonHeld(reason, true)
 
 /** Why a window's send is held (a key of `file-asks`), or null. */
 export function windowHeld(window: AskWindow, ask: Pick<FileAsk, 'answered'> | null): string | null {
