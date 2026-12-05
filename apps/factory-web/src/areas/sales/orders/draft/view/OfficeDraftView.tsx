@@ -31,7 +31,7 @@ import type { ScaleOption, StyleDetail } from '../../../inquiries/api'
 import type { StyleDraftDraft } from '../../../inquiries/model'
 import type { DraftRow } from '../../../customers/record/drafts/api'
 import type { ConfirmAnswer, OfficeRead } from '../api'
-import { cardAsksOf } from '../confirm-model'
+import { cardAsksOf, textOrderOf } from '../confirm-model'
 // ---- owb-of5 step 1 (L3; design § 5i): the order band on the Draft / Sent page — Back that says where it goes, the picture, "number ·
 // subject", ONE state chip (the base's StateChip, L9), ONE main button Confirm the order… ----
 import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
@@ -46,7 +46,7 @@ import { BandPeople, BandPicture, BandTags, useBackWords } from '../../record/ba
 import { RequestPeople } from './RequestPeople' // owr-s2-4 step 5 (O14)
 import { DraftTab } from './DraftTab' // owr-s2-4 (C-O7)
 import type { RecordTab } from '../../model' // owr-s2-4 (C-O7)
-import { bandTagsOf, textCardOf } from '../../record/band/model'
+import { bandTagsOf } from '../../record/band/model'
 import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
 import { ConfirmOrderWindowView } from './ConfirmOrderWindowView'
 import { useFlowWords } from '../../record/flow-words'
@@ -193,7 +193,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   }
 
   // owb-of5 step 2: an order that came as text (the customer's words, a line in its own words) and a line still without a product.
-  const textOrder = !!record && textCardOf(record.request) !== null && productRowsOf(record.request).some((row) => row.style === null)
+  const textOrder = !!record && textOrderOf(record.request) !== null // owr-s1-f4c: the ONE text-order rule (confirm-model), shared with the Confirm window
   // owr-s1-f4b (F4 rows 10 + 17; prototype rec.js:92 + app.js:96 sheetGo): "Open the sheet" — the office sheet with this order, the cursor on
   // its first line still without a product (the notice's door and the Sent lines card's).
   const headNumber = requestHeadOf(model.band, record?.request).number
@@ -608,7 +608,7 @@ function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?
         />
       ) : null}
       {/* owb-of5 step 4: THE Confirm window (the same one the sheet and Incoming open through ConfirmOrderWindow). */}
-      {model.confirm ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, details: model.details, styles: model.styles, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */ }} actions={actions?.confirm} /> : null}
+      {model.confirm ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, details: model.details, styles: model.styles, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */, prefix: model.prefix /* owr-s1-f4c */ }} actions={actions?.confirm} /> : null}
       {model.styleWin ? (
         <StyleDraftDialog
           model={{
