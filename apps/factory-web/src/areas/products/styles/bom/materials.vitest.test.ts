@@ -8,7 +8,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { writeProblem } from '../problems'
 import { abilitiesOf } from '../model'
-import { BOM_REFUSALS, bomRefusalOf, ceMarkShown, ceMarksOf, ceRecheckOf, chosenLeatherNamesOf, costsOf, costWriteOf, customerPicksOf, customerSent, isCeLine, leatherChipsHeld, leatherChipsOf, leatherPick, leatherPress, leathersWord, lineFactsOf, longestWaits, mainLineIdOf, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, productLeathersOf, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, waitWriteOf, wasteWrite } from './materials-model'
+import { BOM_REFUSALS, bomRefusalOf, ceMarkShown, ceMarksOf, ceRecheckOf, chosenLeatherNamesOf, costsOf, costWriteOf, customerPicksOf, customerSent, isCertifiedPart, leatherChipsHeld, leatherChipsOf, leatherPick, leatherPress, leathersWord, lineFactsOf, longestWaits, mainLineIdOf, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, productLeathersOf, restsOnCertificate, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, waitWriteOf, wasteWrite } from './materials-model'
 
 /**
  * owb-pd5 steps 5.1 + 5.2 (design § 5zc "Materials"; prototype mat.js needQ, openNeed, lineCost) — the Materials tab's rules (written,
@@ -141,9 +141,48 @@ describe('step 5.2 — CE: check the certificate again', () => {
       const facts = lineFactsOf(bom, null, null).map((fact) => (fact.id === lining.id ? { ...fact, sentBy: 'Brand Alpha' } : fact))
       expect(ceRecheckOf(bom, facts, bom)).toBeNull()
     }
-    expect(isCeLine({ item: { kind: 'LABEL', code: 'ETI-CE', name: 'CE label' } }, null)).toBe(true)
-    expect(isCeLine({ item: { kind: 'LABEL', code: 'ETI-CURA', name: 'Care label' } }, null)).toBe(false)
-    expect(isCeLine({ item: { kind: 'TEXTILE', code: 'X', name: 'X' } }, 'PROTECTION')).toBe(true)
+    // owr-buildc-ce (pin moved): the warning's broad rule is restsOnCertificate (it was isCeLine; the same rule, renamed)
+    expect(restsOnCertificate({ item: { kind: 'LABEL', code: 'ETI-CE', name: 'CE label' } }, null)).toBe(true)
+    expect(restsOnCertificate({ item: { kind: 'LABEL', code: 'ETI-CURA', name: 'Care label' } }, null)).toBe(false)
+    expect(restsOnCertificate({ item: { kind: 'TEXTILE', code: 'X', name: 'X' } }, 'PROTECTION')).toBe(true)
+  })
+})
+
+describe('owr-buildc-ce — the "CE part" MARK is certificate coverage; the CE re-check WARNING keeps the broad rule', () => {
+  const covered = (line: BomLine, certifiedPart: boolean): BomLine => ({ ...line, certifiedPart })
+  const protector = covered(lineOf('PROT-SPAL-L2'), false)
+  const lining = covered(lineOf('FOD-MESH'), true)
+
+  it('the mark: only the server\'s certifiedPart — a covered material that is not a protector gets it, an uncovered protector does not', () => {
+    expect(isCertifiedPart(lining)).toBe(true)
+    expect(lining.item.kind).toBe('LINING')
+    expect(restsOnCertificate(lining, 'LINING')).toBe(false)
+    expect(isCertifiedPart(protector)).toBe(false)
+    expect(isCertifiedPart({})).toBe(false)
+    expect(isCertifiedPart({ certifiedPart: undefined })).toBe(false)
+  })
+
+  it('REQUIRED: an uncovered protector (certifiedPart false, kind PROTECTOR) still makes the re-check warn — taken out, and sent by the customer', () => {
+    const released = { lines: bom.lines.map((line) => (line.id === protector.id ? protector : line)) }
+    const draft = { lines: released.lines.filter((line) => line.id !== protector.id) }
+    expect(ceRecheckOf(draft, lineFactsOf(draft, null, null), released)?.takenOut.map((line) => line.code)).toEqual(['PROT-SPAL-L2'])
+    const facts = lineFactsOf(released, null, null).map((fact) => (fact.id === protector.id ? { ...fact, sentBy: 'Brand Alpha' } : fact))
+    expect(ceRecheckOf(released, facts, released)?.customerSends.map((line) => line.code)).toEqual(['PROT-SPAL-L2'])
+    // a CE label no certificate covers warns as well
+    const label: BomLine = { ...covered(lineOf('ETI-CURA'), false), id: '0190f0e2-4444-7000-8000-000000000999', item: { ...lineOf('ETI-CURA').item, id: '0190f0e2-4400-7000-8000-000000000999', code: 'ETI-CE', name: 'Etichetta CE (demo)' } }
+    const withLabel = { lines: [...released.lines, label] }
+    expect(ceRecheckOf(released, lineFactsOf(released, null, null), withLabel)?.takenOut.map((line) => line.code)).toEqual(['ETI-CE'])
+  })
+
+  it('the Materials table draws its chip from the mark; the warning\'s users read the broad rule, no one reads an old isCeLine', () => {
+    const table = readFileSync(new URL('./view/MaterialTable.tsx', import.meta.url), 'utf8')
+    expect(table).toContain('const ce = isCertifiedPart(line)')
+    expect(table).not.toContain('restsOnCertificate')
+    const model = readFileSync(new URL('./materials-model.ts', import.meta.url), 'utf8')
+    expect(model).not.toMatch(/\bisCeLine\b/)
+    expect(model.match(/restsOnCertificate\(line, /g)?.length).toBe(2)
+    // the demo BOM: the two certified protectors carry the mark, the rest does not
+    expect(bom.lines.filter(isCertifiedPart).map((line) => line.item.code)).toEqual(['PROT-SPAL-L2', 'PROT-GOM-L2'])
   })
 })
 

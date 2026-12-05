@@ -154,6 +154,18 @@ describe('owr-b-5a sample band 1 — the need chips after the status (the base l
     expect(needChipsOf({ toConfirm: null, asks: null, late: null })).toEqual([])
     expect(needChipsOf(null)).toEqual([])
   })
+  // owr-s4-f3 (PRODUCTS row 13; design rec.js:171 `ch(n.priceAsks, 'price asked', 'yellow', 'tag')`): + "n price asked" after the asks — only
+  // a price holder's count read carries it (null / absent: no chip, never 0).
+  it('owr-s4-f3 — "n price asked": after the asks, yellow with the tag; null or absent (no price grain): no chip', () => {
+    expect(needChipsOf({ toConfirm: 1, asks: 1, priceAsks: 2, late: 1 }).map((chip) => chip.kind)).toEqual(['toConfirm', 'asks', 'priceAsks', 'late'])
+    expect(needChipsOf({ toConfirm: 0, asks: 0, priceAsks: 1, late: 0 })).toEqual([{ kind: 'priceAsks', count: 1 }])
+    expect(needChipsOf({ toConfirm: 0, asks: 0, priceAsks: null, late: 0 })).toEqual([])
+    expect(needChipsOf({ toConfirm: 0, asks: 0, late: 0 })).toEqual([])
+    const parts = readFileSync(new URL('./view/CustomerBandParts.tsx', import.meta.url), 'utf8')
+    expect(parts).toContain("priceAsks: { tone: 'warning', icon: <TagIcon size={12} aria-hidden /> }")
+    const page = readFileSync(new URL('./CustomerRecord.tsx', import.meta.url), 'utf8')
+    expect(page).toContain('priceAsks: pageCounts.counts?.priceAsks ?? null')
+  })
 
   it('drawn as tags after the ONE status pill, before Chat: Active · 2 to confirm · 1 ask · 3 late · Chat · New order (it: da confermare)', () => {
     const band = bandOf(page('band-needs').html)
@@ -172,7 +184,8 @@ describe('owr-b-5a sample band 1 — the need chips after the status (the base l
 
   it('the numbers come from reads the page already holds (no new read): the ONE count read and the Work band\'s own reads', () => {
     const container = readFileSync(new URL('./CustomerRecord.tsx', import.meta.url), 'utf8')
-    expect(container).toContain("const needs: CustomerNeeds = { toConfirm: pageCounts.counts?.byKind.portalOrders?.TO_ANSWER ?? null, asks: countOf(tileOf('requests', work.reads)), late: countOf(tileOf('late', work.reads)) }")
+    // owr-s4-f3 (pin moved): + priceAsks, the same ONE count read's (null without the price grain).
+    expect(container).toContain("const needs: CustomerNeeds = { toConfirm: pageCounts.counts?.byKind.portalOrders?.TO_ANSWER ?? null, asks: countOf(tileOf('requests', work.reads)), priceAsks: pageCounts.counts?.priceAsks ?? null, late: countOf(tileOf('late', work.reads)) }")
   })
 })
 
@@ -223,9 +236,9 @@ describe('owr-b-12 (12.2; BASE look B-7) — the band\'s chips as the design\'s 
     }
     expect(CSS).not.toMatch(/#[0-9a-f]{3,6}\b/i) // tokens only
   })
-  it('NOT built (no read on main): the design\'s "N price asked" and "N problem(s)" chips', () => {
+  // owr-s4-f3 (pin moved): "N price asked" is built (above); "N problem(s)" still has no read on main.
+  it('NOT built (no read on main): the design\'s "N problem(s)" chip', () => {
     const parts = readFileSync(new URL('./view/CustomerBandParts.tsx', import.meta.url), 'utf8')
-    expect(parts).not.toContain('priceAsk')
     expect(parts).not.toContain('problems')
   })
 })

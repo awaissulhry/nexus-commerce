@@ -4,7 +4,8 @@ import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client
 /**
  * owb-pd5b step 5.4 (S4; design plan § 5zh "The factory's rates"; brief owb-pd-server.md pd2 step 2.5, pd3 step 3.2) — the calls of the
  * rates window, with this web's own zod (Finance's pages keep their contracts; a new field never breaks this window):
- *   GET  /costing/rates            the labour rates (costing.view; the cost per minute only with the cost grain) — pd2 adds `departmentId`
+ *   GET  /costing/rates            the labour rates (costing.view; the cost per minute and, owr-b-82, the planned efficiency only with
+ *                                  the cost grain) — pd2 adds `departmentId`
  *   POST /costing/rates            a new rate (costing.rates.manage), with `departmentId` for one department (it wins over its kind's)
  *   PATCH /costing/rates/:rateId   a correction under its version
  *   GET/PUT /costing/settings      the overhead in force (owr-b-81: its percent only with the cost grain), and (pd3) the company switch
@@ -22,7 +23,8 @@ export const rateRow = z.object({
   /** Absent without the cost grain. */
   costPerMinute: z.string().optional(),
   currency: z.string(),
-  plannedEfficiencyPct: z.string(),
+  /** owr-b-82 (money wall): the planned efficiency divides the cost per minute — absent without the cost grain, as it. */
+  plannedEfficiencyPct: z.string().optional(),
   validFrom: z.string(),
   status: z.string(),
   inForce: z.boolean(),

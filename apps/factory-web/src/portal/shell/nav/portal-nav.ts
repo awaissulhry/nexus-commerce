@@ -124,7 +124,8 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
       // (`/prices`, `/agreed-prices`) are placed; owr-s4-4 and owr-s4-3 build the pages, lead 68 flips `built` at their land.
       // owr-s4-4 built it and flipped `built` in the same PR (lead 68's nav flip rule, 2026-11-30).
       // owr-s2-42 item 9 (S1's yes 2026-12-01 23:03, build/scratch/owr-s2/owr-s2-42-NAV-OK): the design's `bank` icon = lucide Banknote.
-      { id: 'orders.prices', label: 'nav.prices', href: '/prices', icon: Banknote, permission: 'portal.salesOrders.view', money: true, built: true },
+      // owr-s4-f3 (PRODUCTS row 12; prototype ui.js:145, :161): + its red count of the lines not equal (shell/model.ts menuCountOf `prices`).
+      { id: 'orders.prices', label: 'nav.prices', href: '/prices', icon: Banknote, permission: 'portal.salesOrders.view', money: true, badge: 'prices', built: true },
       // owr-s4-3 built it; `built` flipped at owr-s4-2's land (lead 68's nav flip, 2026-11-30).
       { id: 'orders.agreedPrices', label: 'nav.agreedPrices', href: '/agreed-prices', icon: Tag, permission: 'portal.salesOrders.view', money: true, built: true },
       // B-W2b-194: New order & reorder (SCR-185). F-CP-152: the draft order's start for who keeps drafts, the request like an

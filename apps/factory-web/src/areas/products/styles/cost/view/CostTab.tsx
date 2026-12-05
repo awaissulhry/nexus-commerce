@@ -233,11 +233,13 @@ function SheetCard({ cell, money }: { cell: CostCell; money: Money }) {
                 t(`department.${line.workCentreKind}`),
                 minutesText(line.minutes, locale),
                 money(line.costPerMinute) ?? '·',
-                line.plannedEfficiencyPct ? `${decimalText(line.plannedEfficiencyPct, locale)} %` : '—',
+                // owr-b-82 (money wall): the planned efficiency left out without the cost grain is "·", as the cost per minute beside it
+                // ("—" stays for a step with no rate)
+                line.plannedEfficiencyPct === undefined ? '·' : line.plannedEfficiencyPct ? `${decimalText(line.plannedEfficiencyPct, locale)} %` : '—',
                 <span key="a" className="fw-st-inline fw-st-nowrap">
                   {money(line.amount) ?? '·'}
                   <How label={t(`department.${line.workCentreKind}`)}>
-                    <p>{t('cost.howLabour', { minutes: minutesText(line.minutes, locale), rate: money(line.costPerMinute) ?? '·', efficiency: line.plannedEfficiencyPct ?? '—', amount: money(line.amount) ?? '·' })}</p>
+                    <p>{t('cost.howLabour', { minutes: minutesText(line.minutes, locale), rate: money(line.costPerMinute) ?? '·', efficiency: line.plannedEfficiencyPct === undefined ? '·' : (line.plannedEfficiencyPct ?? '—'), amount: money(line.amount) ?? '·' })}</p>
                   </How>
                 </span>,
               ],
@@ -369,7 +371,8 @@ function RatesCard({ sheet, money }: { sheet: CostSheetView; money: Money }) {
               t(`department.${rate.workCentreKind}`),
               minutesText(rate.minutes, locale),
               rate.source === 'NONE' ? <span className="fw-st-danger">{t('cost.rates.none')}</span> : (money(rate.costPerMinute) ?? '·'),
-              rate.plannedEfficiencyPct ? `${decimalText(rate.plannedEfficiencyPct, locale)} %` : '—',
+              // owr-b-82 (money wall): left out without the cost grain — "·", as the cost per minute beside it; "—" stays for no rate
+              rate.plannedEfficiencyPct === undefined ? '·' : rate.plannedEfficiencyPct ? `${decimalText(rate.plannedEfficiencyPct, locale)} %` : '—',
               rate.validFrom ? formatDate(`${rate.validFrom}T12:00:00Z`, { locale }) : '—',
             ],
           }))}

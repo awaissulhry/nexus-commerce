@@ -159,6 +159,8 @@
         "toConfirm": "{count} to confirm",
         "asks_one": "{count} ask",
         "asks_other": "{count} asks",
+        "priceAsks_one": "{count} price asked",
+        "priceAsks_other": "{count} prices asked",
         "late": "{count} late"
       },
       "addTask": "Add task for {customer}…",

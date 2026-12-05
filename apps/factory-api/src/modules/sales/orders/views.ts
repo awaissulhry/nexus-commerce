@@ -606,7 +606,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const priceSources = await linePriceSourcesOf(db, facts.lines.map((line) => line.id)) // owr-s2-16b
   const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true, legalName: true, tradeName: true } }) // owr-s2-30: + tradeName
   const styleIds = [...new Set(facts.lines.map((line) => line.styleId))]
-  const styles = new Map((styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true } }) : []).map((row) => [row.id, row]))
+  const styles = new Map((styleIds.length > 0 ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true, productType: true } }) : []).map((row) => [row.id, row]))
   const colourwayIds = [...new Set(facts.lines.map((line) => line.colourwayId))]
   const colourways = new Map((colourwayIds.length > 0 ? await db.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, code: true, name: true } }) : []).map((row) => [row.id, row]))
   const revisionIds = [...new Set(facts.lines.flatMap((line) => (line.styleRevisionId ? [line.styleRevisionId] : [])))]
@@ -669,7 +669,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     taxMode: order.taxMode,
     priceBasis: priceBasisOf(order.taxMode),
     billTo: order.billTo as Record<string, unknown>,
-    shipTo: order.shipTo as Record<string, unknown>,
+    shipTo: order.shipTo as Record<string, unknown> | null, // owr-s2-ov3 (BLOCKS A18): null — the delivery address is to follow
     // B-OO-013: the Incoterm, its place and ship complete, read only (the office's Order facts; the portal's read has none).
     incoterm: order.incoterm,
     incotermPlace: order.incotermPlace,
@@ -712,7 +712,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         feeKind: line.feeKind, // owr-s2-9b (G3)
         quoteLineId: line.quoteLineId,
         styleId: line.styleId,
-        style: style ? { code: style.code, name: style.name } : null,
+        style: style ? { code: style.code, name: style.name, productType: style.productType } : null, // owr-a-f15b (W10): + the style's kind
         styleRevisionId: line.styleRevisionId,
         styleRevision: revision ? { revision: revision.revision, status: revision.status } : null,
         colourwayId: line.colourwayId,

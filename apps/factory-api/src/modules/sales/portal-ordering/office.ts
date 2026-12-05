@@ -15,7 +15,7 @@ import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { command, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
-import { makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
+import { kitCheckOf, makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
 import { assertMay, assertSees, officeContextOf } from '../orders/access'
 // owb- po2.4 (S2's ask; plan.md § 5 D R20): the designer reads the Draft and Sent orders it is on — S2's ONE rule, imported.
 import { ownOrdersOf } from '../orders/on-the-order'
@@ -64,7 +64,7 @@ import type { CommandTools } from '../../../core/command'
 import { carryOwnColumns } from '../own-columns/carry'
 import { requestMadeInCommand } from '../inquiries/order' // owr-s2-ov1c (BLOCKS A3): the request a draft came from, ORDERED (or QUOTED) at Confirm
 // owr-s2-ov2a (BLOCKS A8, A9, A12 + S4's A20 / A21; the override kit): the Confirm's checks, asked in ONE 409 before anything is written.
-import { OVERRIDE_ISSUE, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { isIssueList } from '@nexus/factory-domain/sales/quotes/quotes'
 import { passChecks } from '../../../platform/overrides/overrides'
@@ -659,9 +659,15 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
   const shipTo = current.shipToAddressId ? await db.partyAddress.findFirst({ where: { id: current.shipToAddressId, partyId: current.partyId }, select: { status: true } }) : null
   // owr-b-78 (the lead's B, 12-05): a line written before owr-b-78 keeps its leather only in its material choice — resolved here with the
   // office's own reader, for that line's ONE style (the order's own checks follow in planManualOrder); a written leather always wins.
+  // owr-s1-f4s (F4): a DESCRIBED line the office gave its product carries its leather too — when it is made with that same style (taken
+  // as it is, or mapped into it); a line mapped into another style takes none of it (its leather is of its own style).
+  const ownLeatherOf = (line: (typeof plan.lines)[number]) => {
+    const own = byId.get(line.requestLineId)
+    return own && (line.kind === 'CATALOGUE' || (line.kind === 'DESCRIBED' && own.styleId === line.styleId)) ? own : undefined
+  }
   const choiceLeathers = new Map<string, string>()
   for (const line of plan.lines) {
-    const own = line.kind === 'CATALOGUE' ? byId.get(line.requestLineId) : undefined
+    const own = ownLeatherOf(line)
     if (!own || own.materialValueId !== null) continue
     const leather = await choiceLeatherOf(db, { styleId: line.styleId, choices: own.choices })
     if (leather) choiceLeathers.set(line.requestLineId, leather)
@@ -679,7 +685,7 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
     // owr-s4-1: a catalogue line's leather goes with it as its option (the order line's leather IS its option row), so the
     // manual order prices it with the one price function (orders/pricing newLineDraft: AGREED, or HAND when the office typed a price).
     lines: plan.lines.map((line) => {
-      const leather = line.kind === 'CATALOGUE' ? (byId.get(line.requestLineId)?.materialValueId ?? choiceLeathers.get(line.requestLineId) ?? null) : null
+      const leather = ownLeatherOf(line) ? (byId.get(line.requestLineId)?.materialValueId ?? choiceLeathers.get(line.requestLineId) ?? null) : null
       return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), unitPrice: line.unitPrice, description: line.description, note: line.note, ...(leather ? { options: [{ valueId: leather }] } : {}) }
     }),
   }
@@ -897,9 +903,17 @@ async function passConfirmChecks(tools: CommandTools, current: RequestRow, body:
   const { read, plan, mtm } = await acceptPlanIn(tx, current, body, true)
   if (mtm) checks.push(mtm)
   // The order's own stops while nothing hard stops the Confirm (TOO_MANY_LINES refuses as it is; the rest is asked once it is fixed).
+  // owr-s2-ov3 (BLOCKS A15–A18, A11's address): with the person's rights — the customer blocked or archived, on hold, its PO number
+  // and "Address later" (no delivery address on the draft nor a default one) — each `override/<CODE>`, or `check/<CODE>` (named in
+  // the same 409, never passed) for one who may not lift it.
   if (body.as === 'ORDER' && checks.every((check) => check.overridable)) {
-    const order = await planManualOrder(tx, await orderBodyOf(tx, current, plan, read, body, now), now, null)
-    if (isIssueList(order)) for (const issue of order) if (issue.path.startsWith(OVERRIDE_ISSUE)) checks.push({ code: issue.path.slice(OVERRIDE_ISSUE.length), words: issue.message, overridable: true })
+    const order = await planManualOrder(tx, await orderBodyOf(tx, current, plan, read, body, now), now, null, tools.context)
+    if (isIssueList(order)) {
+      for (const issue of order) {
+        const check = kitCheckOf(issue)
+        if (check) checks.push(check)
+      }
+    }
   }
   await passChecks(tools, oneByCode(checks), body.override)
 }
@@ -920,12 +934,17 @@ function typedByBody(lines: readonly LineRow[], people: readonly PersonRow[], bo
   return out
 }
 
-/** The Confirm's hold, before anything is written (and again inside its command): 409 in words when the order still lacks something. */
+/**
+ * The Confirm's hold, before anything is written (and again inside its command): 409 in words when the order still lacks something.
+ * owr-s2-ov3 (BLOCKS A11's address, A18): an ORDER is no longer held for its delivery address — "Address later" is the order's own
+ * warning (ADDRESS_LATER, asked in the Confirm's ONE 409: passConfirmChecks); its style, colour and pieces by size still hold it.
+ */
 async function confirmHold(db: Reader, row: RequestRow, body: AcceptBody): Promise<void> {
   const lines = await readLines(db, [row.id])
   const people = await readPeople(db, [row.id])
   const address = row.shipToAddressId === null ? await db.partyAddress.findFirst({ where: { partyId: row.partyId, status: 'ACTIVE', isDefaultShipTo: true, kinds: { has: 'SHIP_TO' } }, select: { id: true, status: true, isDefaultShipTo: true } }) : await db.partyAddress.findFirst({ where: { id: row.shipToAddressId, partyId: row.partyId }, select: { id: true, status: true, isDefaultShipTo: true } })
-  const open = draftStillOpen(lines, people, row, shipToInUseOf(row, address ? [address] : []), businessDate(serverClock.now()), typedByBody(lines, people, body))
+  const draft = draftStillOpen(lines, people, row, shipToInUseOf(row, address ? [address] : []), businessDate(serverClock.now()), typedByBody(lines, people, body))
+  const open = body.as === 'ORDER' ? { ...draft, items: draft.items.filter((item) => item.kind !== 'SHIP_TO') } : draft
   const words = confirmHeldWords(open, lines.length)
   if (words) throw new DomainError('conflict', words.en, [{ path: 'refusal/CONFIRM_HELD', message: words.en }, ...open.items.filter((item) => item.state === 'MISSING').map((item) => ({ path: item.seq === null ? `stillOpen/${item.kind}` : `stillOpen/lines/${item.seq}/${item.kind}`, message: words.en }))])
 }
@@ -934,8 +953,8 @@ async function confirmHold(db: Reader, row: RequestRow, body: AcceptBody): Promi
  * POST /sales/order-requests/:requestId/confirm — ONE command as the office person: the request locked at its version; if it is
  * still a DRAFT, the Send's checks (only what holds a Send: an invalid value, never a missing one), its number (PORTAL_REQUEST),
  * DRAFT → SENT (sent by the office person, audited `byOffice`, portal_order_request.sent); then the accept, as acceptRequest's
- * (`acceptInCommand`). Held (409, in words) while, after the body, a row still has no style, colour or pieces by size, or no
- * delivery address is in use; an open choice never holds it (its words go to the order line). orders.manage over the company and the
+ * (`acceptInCommand`). Held (409, in words) while, after the body, a row still has no style, colour or pieces by size, or (a QUOTE;
+ * owr-s2-ov3: an ORDER asks "Address later" instead) no delivery address is in use; an open choice never holds it (its words go to the order line). orders.manage over the company and the
  * customer (quotes.manage too for a quote).
  * owr-s2-ov2a (BLOCKS A8, A9, A12): the Send's checks and a made-to-measure row as an ORDER are warnings, asked with the order's own
  * stops in ONE 409 before anything is written (passConfirmChecks; TOO_MANY_LINES stays a hard stop); a wanted day that has passed is

@@ -16,7 +16,7 @@ import { PARTIES_BLOCK, PARTIES_MANAGE, PARTIES_VIEW } from '@nexus/factory-doma
 import { changeParty, newParty, partyMachine, reasonProblems, type PartyField, type PartyFields, type PartyPatch, type PartyStatus } from '@nexus/factory-domain/parties/rules'
 import { checkTaxIdentity, compactTaxNumber, identityAt, type TaxIdentityFields } from '@nexus/factory-domain/parties/tax'
 import { viesStanding } from '@nexus/factory-domain/parties/vies'
-import { command, type CommandCaller, type CommandTx } from '../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { assertRequiredDocuments } from '../../platform/files/required/check'
 import { approveOnActivation, assertSupplierRoleKept } from '../purchasing/suppliers-depth/parties-hooks'
 import { actorOf } from '../../core/context'
@@ -395,6 +395,24 @@ export async function moveParty(caller: CommandCaller, partyId: string, move: Pa
     },
   )
   return result
+}
+
+/**
+ * owr-s2-ov3 (design/finish-audit-2026-12-03 BLOCKS A15; the override kit): an ARCHIVED customer made ACTIVE again inside another
+ * command — the office's order for it, its PARTY_ARCHIVED passed with a reason by one who may reactivate it (parties.manage: the
+ * order's plan asked it, sales/orders/order-stops). As `reactivate` above: the documents its company's rules need before a party is
+ * active (a BLOCK rule not met refuses in words; the WARN ones in the audit row), the audit row (`parties.reactivate`) and
+ * party.status_changed. Not archived (any more): nothing.
+ */
+export async function reactivateInCommand(tools: CommandTools, partyId: string): Promise<void> {
+  const { tx } = tools
+  const row = await tx.party.findUnique({ where: { id: partyId }, select: { id: true, code: true, companyId: true, status: true, version: true } })
+  if (!row || row.status !== 'ARCHIVED') return
+  const documents = await assertRequiredDocuments(tools, { recordType: 'Party', recordId: partyId, toStatus: 'ACTIVE' })
+  const { count } = await tx.party.updateMany({ where: { id: partyId, version: row.version, status: 'ARCHIVED' }, data: { status: MOVES.reactivate.to, version: row.version + 1 } })
+  if (count !== 1) throw new ConflictError('The customer changed meanwhile: read it again.')
+  tools.audit({ action: MOVES.reactivate.name, recordType: 'Party', recordId: partyId, companyId: row.companyId, before: { status: 'ARCHIVED' }, after: { status: MOVES.reactivate.to, ...(documents && documents.sentences.length > 0 ? { documentWarnings: documents.sentences } : {}) } })
+  tools.emit({ type: 'party.status_changed', subject: partyId, companyId: row.companyId, payload: { partyId, code: row.code, from: 'ARCHIVED', status: MOVES.reactivate.to } })
 }
 
 export type { PartyRowData }

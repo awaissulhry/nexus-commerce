@@ -205,6 +205,14 @@ describe('NC-1: each number is what its page shows by default (one rule)', () =>
     else expect(answer.pricesNotEqual).toBe(s4)
   })
 
+  // owr-s4-f3 (PRODUCTS row 12): the stub is filled — S4's ONE count (pricing/prices officeNotEqualCountFor). A price holder with
+  // pricelists.view reads a number; without the price grain or without pricelists.view: undefined (no badge, never a 0).
+  it('owr-s4-f3 — officePricesNotEqualCount is S4\'s count: a number for a price holder, nothing without the grain or the page right', async () => {
+    expect(typeof (await officePricesNotEqualCount(callerOf('ownerWithGrains')))).toBe('number')
+    expect(await officePricesNotEqualCount(callerOf('priceListsOnly'))).toBeUndefined()
+    expect(await officePricesNotEqualCount(callerOf('priceGrainOnly'))).toBeUndefined()
+  })
+
   it('no screen company and two companies reached: no Order structures key (the page asks for one company too); the rest stays', async () => {
     const answer = await counts('ownerNoCompany', T.siteA1)
     expect(answer).not.toHaveProperty('orderStructures')

@@ -330,7 +330,7 @@ export const orderRecordSchema = z.object({
     promiseMoved: z.boolean(),
     currency: z.string(),
     language: z.string(),
-    shipTo: z.record(z.string(), z.unknown()),
+    shipTo: z.record(z.string(), z.unknown()).nullable(), // owr-s2-ov3 (BLOCKS A18): null — the delivery address is still to follow
     paymentTerms: z.string().nullable(),
     noWithdrawal: z.boolean(),
     depositRequired: z.boolean(),

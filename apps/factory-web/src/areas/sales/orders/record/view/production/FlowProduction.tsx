@@ -66,6 +66,7 @@ export function BasketRows({
   mayMove,
   onOpen,
   shipped = false,
+  pieceOf,
 }: {
   readonly baskets: readonly { readonly card: BasketCard; readonly dept: Department | null }[]
   /** owr-ord-fin1: who may move or give a basket ("Move or give…"; else "Open"). */
@@ -74,6 +75,11 @@ export function BasketRows({
   readonly onOpen: (card: BasketCard) => void
   /** owr-s5-f3 (row 19; P rec.js productionTab `b.shipped ? lifeChip({ life:'shipped' })`): the order went out whole — a ready basket says Shipped. */
   readonly shipped?: boolean
+  /**
+   * owr-a-f15b (F15 W10; P rec.js:43 pieceName → :61 lineLabel): the Piece of a basket — the name of its order line ("Race suit 1"), found by
+   * the card's `salesOrderLineId`; null or absent: the card's own label, as before.
+   */
+  readonly pieceOf?: (card: BasketCard) => string | null
 }) {
   const f = useFlowWords()
   const openWords = mayMove ? f('owr.baskets.moveOrGive') : f('owr.baskets.open')
@@ -108,7 +114,7 @@ export function BasketRows({
                     '—'
                   )}
                 </td>
-                <td data-label={f('owr.baskets.piece')}>{card.label ?? '—'}</td>
+                <td data-label={f('owr.baskets.piece')}>{pieceOf?.(card) ?? card.label ?? '—'}</td>
                 <td data-label={f('owr.baskets.where')}>
                   <span className="fw-flow-btable-where">
                     {dept ? <DeptChip dept={dept} /> : <Tag tone="success">{f(shipped ? 'owr.baskets.shipped' : 'baskets.ready')}</Tag>}

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CheckCheck, Clock, Factory, Flag, Hourglass, Mail, MessageSquare, Package, Printer, Truck, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, CheckCheck, Clock, Factory, Flag, Hourglass, Mail, MessageSquare, Package, Printer, Tag, Truck, type LucideIcon } from 'lucide-react'
 import type { PartyWorkBand, PartyWorkGroup } from '../../../parties/_shared/api'
 import type { DepartmentTone } from '../../../../lib/department/model'
 import type { Translate } from '../../../../lib/i18n/messages'
@@ -112,7 +112,8 @@ export interface LeanChip {
  * Needs us as the design (needChips: "n to confirm" blue mail · "n asks" yellow swap · "n late" red clock), then what the design has no
  * chip for and the office still uses, in the same count-first words: waiting for a yes, to reply, the customer's urgent orders, our Top
  * / High, last the quiet "waiting for deposit" (it waits on the customer). Zero makes no chip; a part without its right is absent.
- * No "price asked" (Sales reads no price) and no "problem" chip (the list read has no floor problem per customer).
+ * owr-s4-f3: + "n price asked" for a price holder (the read leaves it out for anyone else: Sales reads no price); no "problem" chip (the
+ * list read has no floor problem per customer).
  */
 export function leanNeedsChipsOf(work: CustomerWork): LeanChip[] {
   const chips: LeanChip[] = []
@@ -122,6 +123,8 @@ export function leanNeedsChipsOf(work: CustomerWork): LeanChip[] {
   add(work.beforeOrder?.toAnswer, { id: 'toAnswer', ns: 'parties', key: 'customers.band.need.toConfirm', tone: 'blue', icon: Mail, door: { kind: 'quotes', group: 'TO_ANSWER' } })
   add(work.waitsForYes, { id: 'waitsForYes', ns: 'customers-list', key: 'lean.needs.waitsForYes', tone: 'blue', icon: Mail, door: { kind: 'waitsForYes' } })
   add(work.requests.open, { id: 'requests', ns: 'parties', key: 'customers.band.need.asks', tone: 'yellow', icon: ArrowLeftRight, door: { kind: 'requests', firstId: work.requests.firstId } })
+  // owr-s4-f3 (PRODUCTS row 13; design rec.js:171 `ch(n.priceAsks, 'price asked', 'yellow', 'tag')`): only a price holder's read carries it.
+  add(work.beforeOrder?.priceAsks, { id: 'priceAsks', ns: 'parties', key: 'customers.band.need.priceAsks', tone: 'yellow', icon: Tag, door: { kind: 'priceAsks' } })
   add(work.replies, { id: 'replies', ns: 'customers-list', key: 'lean.needs.replies', tone: 'yellow', icon: MessageSquare, door: { kind: 'replies' } })
   add(work.late, { id: 'late', ns: 'parties', key: 'customers.band.need.late', tone: 'red', icon: Clock, door: { kind: 'late' } })
   add(work.customerUrgent.count, { id: 'customerUrgent', ns: 'customers-list', key: 'lean.needs.urgent', tone: 'orange', icon: Flag, door: { kind: 'customerUrgent' } })

@@ -4,7 +4,7 @@ import { PORTAL_ASK_MAX } from '@nexus/factory-domain/product/changes/portal-ask
 import type { Locale } from '../../../../lib/i18n/locales'
 import { SHEET_LABEL, sheetFootOf, sheetRowsOf, type SheetValue, type SheetWords } from '../../../../lib/product-sheet/sheet-words'
 import type { StyleDetail } from '../api'
-import { isPpe, pictureSrc, sizeMatrix, styleName } from '../model'
+import { isPpe, pictureSrc, styleName } from '../model'
 // owr-s4-20c (look round 4 SP-5 / W67 b): an order's ONE name in the customer's sheets — its subject, else its PO (S2's rule, read only).
 import { rowTitleOf } from '../../orders/sheet/model'
 // owr-s2-fl3 (plan row 8): a draft row opens the draft (New order's own address).
@@ -36,7 +36,7 @@ export interface PortalProductPage {
    *  Protection row and the sheet's PROTECTION only for these, as the customer's sheet PDF (factory-domain product/sheet isProtective). */
   protective: boolean
   /** owr-s4-14b: `list` = the sizes in the range's order (the Sizes card's chips, design prod.js:76 portal `.szb`). */
-  sizes: { range: string; list: string[]; base: string | null; matrix: ReturnType<typeof sizeMatrix> }
+  sizes: { range: string; list: string[]; base: string | null }
   /** owr-s4-14b (item 10; design prod.js:81 "Materials"): the material names of the Sizes read (as the sheet PDF prints them); null: that read
    *  is not there (the row is not drawn — never a "Not chosen yet" the page does not know). */
   materials: string[] | null
@@ -60,6 +60,9 @@ export interface PortalProductPage {
   picture: string | null
   /** The size table, how to measure and the protectors; null: the read failed or is not there yet (the page says so). */
   measures: PortalMeasures | null
+  /** owr-s4-f4 (PRODUCTS row 5; design prod.js:211 "Your measurement sheets"): the customer's own made-to-measure lines of this product,
+   *  each "here" or "waits", opening its order's Files tab; none for a product in sizes or a person who does not read the orders. */
+  sheets: Array<{ orderId: string; number: string | null; piece: number; state: 'FILE' | 'TYPED' | 'MISSING'; href: string }>
   // ---- owb-pd-lm18 (look match A9, prototype prodBody portal "Design"): the sheet page ----
   /**
    * owr-s4-20c (look round 4 SP-5 / W67 d: the page's sheet ≠ the PDF its "Download the sheet" gives — another name, TYPE "Jacket" against
@@ -254,7 +257,7 @@ export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrde
     type: style.productType,
     ppe: style.ppe,
     protective: (PROTECTIVE_TYPES as readonly string[]).includes(style.productType) || isPpe(style.ppe.category),
-    sizes: { range: style.range, list: [...style.sizes], base: style.baseSize, matrix: sizeMatrix(style) },
+    sizes: { range: style.range, list: [...style.sizes], base: style.baseSize },
     materials: sizes ? (sizes.materials ?? null) : null,
     // owr-s4-33 (plan row 13, 4A): the customer's AGREED prices only (design prod.js:82 "Your price"); none agreed: "No agreed price yet."
     price: detail.seesPrices ? { currency: detail.currency, agreed: style.agreed ?? null } : null,
@@ -273,6 +276,7 @@ export function portalProductOf(detail: StyleDetail, orders: readonly PortalOrde
     orderCount: orders === null ? null : orderCountOf(style.orders, keptOrders(orders)),
     picture: pictureOf(sizes),
     measures: sizes ? measuresOf(sizes) : null,
+    sheets: (sizes?.sheets ?? []).map((row) => ({ ...row, href: `${prefix}/orders/${encodeURIComponent(row.orderId)}?tab=files` })), // owr-s4-f4
     sheet: portalSheetOf(detail, sizes, locale),
   }
 }

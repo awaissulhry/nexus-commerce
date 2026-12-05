@@ -14,6 +14,8 @@ import { StaleVersionError, type CommandCaller, type CommandTools, type CommandT
 import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { contextOf, mayWrite } from '../materials/store'
+// owr-buildc-ce (the lead's point 4): THE one "CE part" rule (certificate coverage), the tech pack's too.
+import { certifiedItemIds } from '../../compliance/certificates/certified-items'
 import { readOperations, readSteps, type OperationFacts, type StepRecord } from '../routing/read'
 // B-W2b-95: a line a pattern piece names is not removed, nor turned into a material its graded pieces cannot take.
 import { assertNoPiecesUse, assertPiecesFollowMaterial } from '../pieces/guards'
@@ -267,6 +269,8 @@ export interface LoadedBom {
   readonly suppliers: ReadonlyMap<string, { id: string; code: string; name: string }>
   /** owb-pd3: each material's wait in calendar days (null: none known); absent: not read. */
   readonly leadTimes?: ReadonlyMap<string, number | null>
+  /** owr-buildc-ce (the lead's point 4): the lines' materials a certificate covers as a part (compliance certifiedItemIds, the ONE rule). */
+  readonly certified: ReadonlySet<string>
 }
 
 /**
@@ -306,11 +310,13 @@ export async function loadBom(client: FactoryClient | CommandTx, style: BomStyle
   const steps = await readSteps(client, revision.id)
   const routingOperations = await readOperations(client, steps.map((step) => step.operationId))
   const leadTimes = await leadTimesOf(client, lines.map((line) => line.itemId)) // owb-pd3
+  const certified = await certifiedItemIds(client, lines.map((line) => line.itemId)) // owr-buildc-ce
   return {
     style,
     revision,
     lines,
     leadTimes,
+    certified,
     steps,
     routingOperations,
     materials,
@@ -446,6 +452,8 @@ export function bomViewOf(loaded: LoadedBom): BomView {
       // owb-pd3 step 3.3: the main material and the material's wait.
       isMain: line.isMain === true,
       leadTimeDays: loaded.leadTimes ? (loaded.leadTimes.get(line.itemId) ?? null) : null,
+      // owr-buildc-ce (the lead's point 4, decision 1 A): a CE part by certificate coverage — a yes / no for every BOM reader.
+      certifiedPart: loaded.certified.has(line.itemId),
       version: line.version,
       createdAt: toUtcIso(line.createdAt),
       updatedAt: toUtcIso(line.updatedAt),

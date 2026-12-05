@@ -78,6 +78,12 @@ export const beforeOrderCountsAnswer = beforeOrderCounts.extend({
    * made before it says nothing.
    */
   priceAsks: notMoney(maybe().optional()),
+  /**
+   * owr-s4-f3 (PRODUCTS row 14; design rec.js:245, :249 "n new prices wait for the customer to accept"): the customer's agreed-price
+   * OFFERS that wait for its yes (apps/factory-api modules/pricing asks.ts openOfferCounts); null without pricelists.view AND the price
+   * grain (left out, never 0). A count: notMoney. Optional: an older answer says nothing.
+   */
+  priceOffers: notMoney(maybe().optional()),
   asOf: instant(),
 })
 export type BeforeOrderCountsAnswer = z.output<typeof beforeOrderCountsAnswer>

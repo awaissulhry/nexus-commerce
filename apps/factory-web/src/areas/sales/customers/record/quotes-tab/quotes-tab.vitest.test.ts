@@ -330,8 +330,10 @@ describe('cq T: the tab\'s gallery', () => {
     expect(of('win-cancel').quotes.many!.plan.runs).toHaveLength(2)
     expect(of('win-cancel').quotes.many!.plan.notOn.map((one) => one.why.key)).toEqual(['acts.why.quoteClosed'])
     const orders = of('win-make-orders').quotes.many!
-    expect(orders.plan.runs.map((one) => !!one.field)).toEqual([true, false])
-    expect(orders.plan.notOn.map((one) => one.why.key)).toEqual(['list.where.orderWaits.ACCOUNT_ON_HOLD', 'acts.why.hasOrder'])
+    // owr-s2-ov3 (BLOCKS A16): the account on hold is made too, with the one reason typed for the ticked quotes.
+    expect(orders.plan.runs.map((one) => !!one.field)).toEqual([true, false, false])
+    expect(orders.plan.notOn.map((one) => one.why.key)).toEqual(['acts.why.hasOrder'])
+    expect(orders.text).toMatchObject({ required: false, label: { key: 'acts.text.anyway' } })
     expect(of('win-mark-lost').incoming.many!.plan.notOn.map((one) => one.why.key)).toEqual(['acts.why.portalOwn'])
     expect(of('win-ask-about').incoming.many!.plan.notOn.map((one) => one.why.key)).toEqual(['acts.why.askedAlready'])
     expect(of('win-receipt').quotes.many!.receipt).toEqual({ done: 1, left: 1, rest: [expect.any(String)] })
