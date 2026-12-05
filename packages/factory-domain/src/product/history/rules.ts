@@ -41,6 +41,8 @@ export const HISTORY_CODES = [
   'LOGO_PUT_BACK',
   'TECH_PACK_PDF',
   'COMPLIANCE',
+  // owr-s5-f5 (row 8; prototype mat.js:75 `mlog(p, 'CE certificate', 'Check again', 'Checked')`): "It is checked" on Materials.
+  'CE_CHECKED',
   'CHANGE_ASKED',
   'CHANGE_DONE',
   'CHANGE_REJECTED',
@@ -101,7 +103,7 @@ const text = (value: unknown): string | null => (typeof value === 'string' && va
 const sizesText = (value: unknown): string | null => (Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string').join(' · ') || null : null)
 const numbers = (value: unknown): number[] => (Array.isArray(value) ? value.filter((entry): entry is number => typeof entry === 'number') : [])
 /** A marked money value of an audit row (`{ $money, value }`, money/marked markMoney) or a plain one, as a decimal string. */
-const amountText = (value: unknown): string | null => {
+export const amountText = (value: unknown): string | null => { // owr-s5-f5: the cost log (costing/cost-log/rules) reads it too
   const marked = record(value)
   return marked && '$money' in marked ? text(marked['value']) : text(value)
 }
@@ -181,6 +183,9 @@ export function productLinesOf(row: HistoryRow, revisionOf: (revisionId: string)
   if (/^product\.styles\.(addSizes|reorderSizes|updateSize)$/.test(action) || action.startsWith('product.measures.') || action.startsWith('product.mtm') || action.startsWith('product.grading.')) return [line(row, 'SIZES_CHANGED')]
   if (/^product\.styles\.(addColourway|updateColourway|generateSkus|updateSku)$/.test(action) || action.startsWith('product.colours.')) return [line(row, 'COLOURWAYS')]
   if (action === 'product.leathers.set') return [line(row, 'LEATHERS')]
+  // owr-s5-f5 (row 8): "It is checked" — "CE certificate · Check again → Checked" (the web says both values in words), before the
+  // material list's own rule (the action is the BOM module's).
+  if (action === 'product.bom.ceChecked') return [line(row, 'CE_CHECKED', { from: 'CHECK_AGAIN', to: 'CHECKED' })]
   if (action.startsWith('product.bom') || action.startsWith('product.bomLines.') || action.startsWith('product.bomStructure.')) return [line(row, 'MATERIALS')]
   if (action.startsWith('product.routing.') || action.startsWith('product.minutes') || action.startsWith('product.routes')) return [line(row, 'ROUTE')]
   if (action.startsWith('product.protectors.')) return [line(row, 'PROTECTORS')]

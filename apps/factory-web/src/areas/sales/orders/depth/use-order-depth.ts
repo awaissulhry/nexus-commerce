@@ -105,6 +105,8 @@ export interface OrderDepthModel {
 export interface OrderDepthActions {
   onDialog?: (dialog: DepthDialog | null) => void
   onPriority?: () => void
+  /** owr-a-f8a (row 28): set the priority in ONE press, no window — only a level that needs no reason (Rush off: back to Normal). */
+  onPriorityLevel?: (level: Exclude<PriorityLevel, 'URGENT'>) => void
   onSeason?: () => void
   onAsk?: () => void
   onWithdraw?: () => void
@@ -283,6 +285,15 @@ export function useOrderDepth(input: { api: ApiClient; session: OfficeSession; o
         await setPriority(api, order.id, { version: version(), ...priorityBody(now.level, now.reason) }, key)
         input.onReload()
       }, { key: 'notice.priority', params: { level: now.level } })
+    },
+    // owr-a-f8a (row 28; prototype rec.js:424 prodRush, one press): Production now's Rush, pressed while on — the same write as the
+    // window's, with no reason (the domain asks one only for URGENT).
+    onPriorityLevel: (level) => {
+      if (!order) return
+      void write(async (key) => {
+        await setPriority(api, order.id, { version: version(), ...priorityBody(level, '') }, key)
+        input.onReload()
+      }, { key: 'notice.priority', params: { level } })
     },
     onSeason: () => {
       const now = dialogRef.current

@@ -19,7 +19,7 @@ import { partyFacts } from '../facts'
 import { assertMay, invoiceDetail, officeContextOf, readInvoice, type InvoiceDetail } from '../store'
 import { orderTermsSource } from '../terms'
 import { lockInvoicing } from './locks'
-import { depositInvoicesOf, freightBilledOf, freightOf, invoicedOf, orderPrices, presetsOf, readDdts, shippedOf, type DdtRow } from './store'
+import { depositInvoicesOf, freightBilledOf, freightOf, invoicedOf, orderPrices, presetsOf, readDdts, refusePriceToFollow /* owr-s4-ov4c */, shippedOf, type DdtRow } from './store'
 // owb- (order workflow, S3 ss1): what invoicing may bill of a shipment through our warehouse.
 import { BILLABLE_DDT } from '../../shipping/warehouse-leg/invoice-filter'
 // B-W2b-330 (SAL-181): the orders' fees, invoiced once.
@@ -192,6 +192,7 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
   }
   const leavesVatArea = outside.length > 0
   const prices = await orderPrices(tx, left.map((row) => row.salesOrderLineId))
+  refusePriceToFollow(prices) // owr-s4-ov4c (A19): a line whose price is to follow waits for its price
   const sources: DraftSource[] = left.map((row) => {
     const ddt = billed.find((entry) => entry.id === row.ddtId)!
     return { ddtId: row.ddtId, ddtNumber: ddt.number, ddtDate: ddt.date, salesOrderLineId: row.salesOrderLineId, size: row.size, quantity: row.toInvoice }

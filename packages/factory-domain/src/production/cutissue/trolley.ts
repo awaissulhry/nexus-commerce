@@ -1,3 +1,4 @@
+import type { CheckResult } from '../../core/overrides'
 import type { Language } from '../../inventory/rolls/rolls'
 import { orderStop, type RecutWorkOrder } from '../rework/recut'
 import { pendingWords, type SecondaryKind } from './secondary'
@@ -15,7 +16,8 @@ import { pendingWords, type SecondaryKind } from './secondary'
  *   unload   a bundle taken off while the trolley is loading (a wrong scan).
  *   send     LOADING → SENT, with one bundle at least ("Send 12 bundles to Line 2"); the line may change until then.
  *   receive  at the line, the trolley's label scanned: SENT → RECEIVED; each bundle received, but those named missing (a
- *            difference, kept in words on the trolley). A tablet at a station of another line is refused.
+ *            difference, kept in words on the trolley). A tablet at a station of another line is refused; owr-s5-ov-c3b (BLOCKS.md
+ *            C63): a team leader there receives it anyway with a reason ("Receive here"): the trolley is re-routed to their line.
  *   cancel   LOADING → CANCELLED with the reason (the bundles are free again).
  *
  * One trolley label is on one open issue at a time (LOADING or SENT), and a bundle on one open trolley at a time: the API's rules
@@ -141,12 +143,26 @@ export function sendRefusal(issue: OpenIssue | null, code: string): TrolleyRefus
   return null
 }
 
-/** Why the trolley is not received at this line (null: it is). `here` is the tablet's line (null: the office, or a tablet on no line). */
-export function receiveRefusal(issue: OpenIssue | null, code: string, trolleyLine: { readonly id: string; readonly code: string } | null, here: { readonly id: string; readonly code: string } | null): TrolleyRefusal | null {
+/**
+ * Why the trolley is not received at this line (null: it is). `here` is the tablet's line (null: the office, or a tablet on no line).
+ * owr-s5-ov-c3b (BLOCKS.md C63): `lead` — a team leader (floor.lead) is not refused OTHER_LINE here: the API asks it as a warning
+ * (otherLineCheck), passed with a reason, after every other check. Left out: refused OTHER_LINE as before.
+ */
+export function receiveRefusal(issue: OpenIssue | null, code: string, trolleyLine: { readonly id: string; readonly code: string } | null, here: { readonly id: string; readonly code: string } | null, options: { readonly lead?: boolean | undefined } = {}): TrolleyRefusal | null {
   if (!issue) return { code: 'NO_OPEN_TROLLEY', message: `Trolley ${code} is not on its way to a line.` }
   if (issue.status !== 'SENT') return { code: 'TROLLEY_NOT_SENT', message: `Trolley ${code} is still being loaded: it is received once it was sent.` }
-  if (here && trolleyLine && here.id !== trolleyLine.id) return { code: 'OTHER_LINE', message: `Trolley ${code} goes to line ${trolleyLine.code}; this tablet is at line ${here.code}.` }
+  if (here && trolleyLine && here.id !== trolleyLine.id && options.lead !== true) return { code: 'OTHER_LINE', message: `Trolley ${code} goes to line ${trolleyLine.code}; this tablet is at line ${here.code}.` }
   return null
+}
+
+/**
+ * owr-s5-ov-c3b (BLOCKS.md C63; the Owner 2026-12-04: everything overridable): "Receive here" — a team leader at another line receives
+ * the trolley there with a reason, and the trolley is re-routed: its line becomes this one (the CutIssue guard lets the line change at
+ * the receipt only with this code). Null: no other line (the trolley's own line, the office, a tablet on no line).
+ */
+export function otherLineCheck(code: string, trolleyLine: { readonly id: string; readonly code: string } | null, here: { readonly id: string; readonly code: string } | null): CheckResult | null {
+  if (!here || !trolleyLine || here.id === trolleyLine.id) return null
+  return { code: 'OTHER_LINE', words: `Trolley ${code} goes to line ${trolleyLine.code}; this tablet is at line ${here.code}. Receive it here? It moves to line ${here.code}.`, overridable: true }
 }
 
 /** Why a bundle is not taken off (null: it is). */

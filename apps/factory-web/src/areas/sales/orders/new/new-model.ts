@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { onlyOverridable, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov2a: the override kit
+import { CHECK_ISSUE, onlyOverridable, OVERRIDE_ISSUE, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov2a: the override kit; owr-s2-ov3: its stops' words
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { PartyDetail, StyleDetail } from '../../quotes/api'
 import type { ManualOrderBody, ManualPreview } from '../api'
@@ -143,6 +143,16 @@ export function confirmHeld(input: { can: Pick<OrderAbilities, 'manage'>; draft:
   if (input.preview.phase === 'failed') return { key: 'newOrder.held.previewFailed' }
   if (input.preview.value && !input.preview.value.ok && !onlyOverridable(input.preview.value.problems)) return { key: 'newOrder.held.problems' }
   return null
+}
+
+/**
+ * owr-s2-ov3 (BLOCKS A15–A18, with S4's A20 / A21): the preview's problems split — the override kit's stops (`override/<CODE>` is
+ * asked with a reason when the order is confirmed, `check/<CODE>` may not be passed by this person) are said in the API's own words
+ * (each once: a blocked or archived customer, a hold, a PO number or a delivery address to follow, a minimum); the rest by their place.
+ */
+export function previewStopsOf(problems: ManualPreview['problems']): { readonly stops: string[]; readonly rest: ManualPreview['problems'] } {
+  const kit = (path: string) => (path.startsWith(OVERRIDE_ISSUE) || path.startsWith(CHECK_ISSUE)) && !path.endsWith('/')
+  return { stops: [...new Set(problems.filter((problem) => kit(problem.path)).map((problem) => problem.message))], rest: problems.filter((problem) => !kit(problem.path)) }
 }
 
 export interface NewOrderPreview {

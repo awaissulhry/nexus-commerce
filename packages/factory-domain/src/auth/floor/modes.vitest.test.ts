@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CREW, CREW_LOOK, crewEndOf, crewLeaveOf, crewMemberState, crewOrder, crewPlanFor, type CrewMemberFacts } from './crew'
+import { CREW, CREW_LOOK, crewEndOf, crewFullCheck, crewLeaveOf, crewMemberState, crewOrder, crewPlanFor, crewSizeProblems, type CrewMemberFacts } from './crew'
 import { KIOSK_STEPS, kioskApplies, kioskCheck } from './kiosk'
 import { choiceProblems, LOW_LITERACY, speechLang, tilePages } from './literacy'
 import { DEVICE_MODES, deviceModeProblems, isDeviceMode, MODE_RULES, shownLineOf, signInRefusal, type ModeFacts } from './modes'
@@ -142,6 +142,20 @@ describe('crew mode on one station tablet (PLT-059)', () => {
     expect(crewPlanFor(three, 'w4')).toEqual({ kind: 'join' })
     expect(CREW.maxMembers).toBe(4)
     expect(crewPlanFor([...three, member('m4', 'w4', -5)], 'w5')).toEqual({ kind: 'full' })
+  })
+
+  it('owr-s5-ov-c3b (C23): the crew size is the site\'s (1–12); a team leader adds one more with a reason, anyone else reads the way', () => {
+    const four = [member('m1', 'w1', -30), member('m2', 'w2', -20), member('m3', 'w3', -10), member('m4', 'w4', -5)]
+    expect(crewPlanFor(four, 'w5', 5)).toEqual({ kind: 'join' })
+    expect(crewPlanFor(four, 'w5', 4)).toEqual({ kind: 'full' })
+    expect(crewPlanFor(four, 'w2', 1)).toEqual({ kind: 'activate', memberId: 'm2' })
+    expect(crewSizeProblems(1)).toEqual([])
+    expect(crewSizeProblems(12)).toEqual([])
+    for (const wrong of [0, 13, 4.5, Number.NaN]) expect(crewSizeProblems(wrong)).toEqual([{ path: 'crewMaxMembers', message: 'Expected a whole number of people from 1 to 12.' }])
+    expect(crewFullCheck(4, true)).toMatchObject({ code: 'CREW_FULL', overridable: true })
+    const plain = crewFullCheck(4, false)
+    expect(plain).toMatchObject({ code: 'CREW_FULL', overridable: false })
+    expect(plain.words).toContain('The crew is full (4). A team leader adds one more from the crew strip')
   })
 
   it('orders the chips by joining, and ends a crew at its last member\'s leaving', () => {

@@ -228,3 +228,13 @@
   border-radius: 2px;
   box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.2);
 }
+
+/* owr-s1-f14b (the lead's A, 2026-12-05): the ONE big page window (BigPageWindow.tsx: the office's Overview + Zoom…, the portal's Zoom…),
+   moved as they were from areas/sales/orders/record/view/overview/flow-parts.css (owr-s2-16). */
+.fw-mkv-bigscroll { max-height: 64vh; overflow: auto; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); padding: var(--nds-space-10); }
+.fw-mkv-bigpage { min-width: 100%; margin: 0 auto; }
+.fw-mkv-bigfoot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); width: 100%; }
+.fw-mkv-bigstep, .fw-mkv-bigzoom { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.fw-mkv-bigzoom { margin-left: auto; flex-wrap: wrap; }
+.fw-mkv-bigof, .fw-mkv-bigpct { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-bold); font-variant-numeric: tabular-nums; }
+.fw-mkv-bigpct { min-width: 44px; text-align: center; }

@@ -252,7 +252,12 @@
     "keptSince": "Tenuta da quando è iniziato il lavoro.",
     "always": "Sempre per questo cliente?",
     "makeRule": "Crea una regola per {name}…",
-    "startedBefore": "Questo ordine è iniziato prima delle regole."
+    "startedBefore": "Questo ordine è iniziato prima delle regole.",
+    "teamNote": {
+      "names": "La sua struttura indica {teams}.",
+      "before": "Questo ordine è stato confermato prima della regola, quindi non ha ancora una squadra.",
+      "manager": "Solo il responsabile di produzione assegna una squadra."
+    }
   },
   "from": {
     "rule": "Da una regola",

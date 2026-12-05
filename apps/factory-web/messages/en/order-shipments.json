@@ -132,13 +132,6 @@
       "warehouse": "No shipment yet. The warehouse makes shipments."
     },
     "create": {
-      "held": {
-        "shipped": "Everything is shipped.",
-        "making_one": "Nothing is ready now: {count} garment is still to be made or released.",
-        "making_other": "Nothing is ready now: {count} garments are still to be made or released.",
-        "back": "Nothing is ready now: the garments that came back are not received yet.",
-        "planned": "Nothing is ready now: every released garment is on a shipment already."
-      },
       "withCount_one": "Create shipment · {count} piece…",
       "withCount_other": "Create shipment · {count} pieces…"
     },
@@ -351,7 +344,7 @@
     "status": {
       "why": "Say why you know better than the carrier (at least {min} characters).",
       "labelled": "The carrier's tracking moves this shipment. Mark it only if you know better, and say why: it is tagged “Set by hand”.",
-      "deliveredFinal": "Delivered is final: it never goes back. Payment steps that start on delivery start from this day.",
+      "deliveredFinal": "Delivered moves the shipment on: only Undo delivered…, with a reason, takes it back. Payment steps that start on delivery start from this day.",
       "returnedThen": "The garments count as still to ship again; they wait to be received in Warehouse.",
       "told": "The customer is not e-mailed; their portal shows it at once."
     },

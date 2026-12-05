@@ -36,6 +36,7 @@ import { orderIdsOfShipments } from '../../shipping/shipments/orders-of' // B-OP
 import { designerHelpsOf } from '../orders/designer-helps'
 import { linePairsFor } from './line-pictures'
 import { remakesOf } from './remakes'
+import { orderLineLeatherNames } from '../../pricing/agreed-or-list' // owr-b-83 (F16, S6): a line's leather, the ONE reader
 // owr-s2-23 (S4's ask): the list rows' picture by the ONE order picture rule (POST /portal/sales-orders/pictures).
 import { orderPictures } from './pictures'
 import {
@@ -440,6 +441,10 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     // ── B-OM-005: what is paid on each of its deposit requests, and the order's still to pay — the customer's own order (the
     // partner read found it), read in the tenant's scope, with the price grain only ──
     money: reader.seesPrices ? await portalMoneyOf(client, order, read.deposits.map((row) => row.id)) : null,
+    // owr-b-83 (F16, S6; prototype rec.js:118 / :372 / :378): each goods line's LEATHER by name — the ONE reader the office's order page and
+    // the price read (pricing/agreed-or-list orderLineLeatherNames). The partner role cannot read option values: read here, in the tenant's
+    // scope, for the order's own lines only (the partner read above found them). The name only, never its id; never a price.
+    leathers: await orderLineLeatherNames(client, read.lines.filter((line) => line.kind !== 'FEE').map((line) => line.id)),
   }))
   // owb-po-lms1: each goods line's small picture — read in the tenant's scope after the partner read found the order, through the
   // content wall (portalLinePictureFiles); the small previews presigned as the system (the change rules' way, B-SA-046d).
@@ -480,6 +485,11 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
     promiseDate,
   })
   const seqOf = new Map(read.lines.map((line) => [line.id, line.seq]))
+  /** owr-b-83 (F16, S6): a goods line's leather by name only (its option id stays with the office). */
+  const materialOf = (lineId: string): { name: string } | null => {
+    const leather = tenant.leathers.get(lineId)
+    return leather ? { name: leather.name } : null
+  }
   const progress = progressOfLines(read.lines, read.shipped)
   const profiles = new Map(read.profiles.map((row) => [row.id, row]))
   const lines = read.lines.map((line) => {
@@ -497,6 +507,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       kind: line.kind,
       style: style ? { code: style.code, name: style.name } : null,
       colourway: colourway ? { code: colourway.code, name: colourway.name } : null,
+      material: materialOf(line.id), // owr-b-83 (F16, S6): null = not decided yet
       description: line.description,
       measurement: profile ? { riderName: profile.riderName, revision: profile.revision } : null,
       baseSize: line.baseSize,
@@ -540,7 +551,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       promiseMoved: originalPromiseDate !== null && promiseDate !== originalPromiseDate,
       currency: order.currency,
       language: order.language,
-      shipTo: order.shipTo as Record<string, unknown>,
+      shipTo: order.shipTo as Record<string, unknown> | null, // owr-s2-ov3 (BLOCKS A18): null — the delivery address is to follow
       paymentTerms: order.paymentTerms,
       noWithdrawal: order.noWithdrawal,
       depositRequired: order.depositRequired,

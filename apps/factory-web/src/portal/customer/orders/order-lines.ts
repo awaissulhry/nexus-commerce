@@ -31,7 +31,7 @@ function runOf(sizes: OrderRecord['lines'][number]['sizes']): string | null {
   return named.length > 0 ? named.map((size) => `${size.size} × ${size.ordered}`).join(' · ') : null
 }
 
-/** owr-s2-31: the Material select's value for the line's material now (the order read names a colourway, not its id). */
+/** owr-s2-31: the Colour select's value for the line's colour now (the order read names a colourway, not its id). */
 export const MATERIAL_NOW = 'now'
 
 /**
@@ -41,8 +41,11 @@ export const MATERIAL_NOW = 'now'
 function materialOf(line: OrderRecord['lines'][number], rules: Pick<ChangeRules, 'lines'> | null | undefined): LineRow['material'] {
   const others = rules?.lines.find((entry) => entry.lineId === line.id)?.colourways ?? []
   const words = line.colourway?.name ?? null
-  if (others.length === 0) return { how: 'NONE', words, value: '', options: [], topic: null }
-  return { how: 'COLOURWAY', words, value: words !== null ? MATERIAL_NOW : '', options: [...(words !== null ? [{ value: MATERIAL_NOW, words }] : []), ...others.map((other) => ({ value: other.id, words: other.name }))], topic: null }
+  // owr-b-83 (F16, W4; prototype rec.js:372): Material is the line's LEATHER, read only ("Not decided yet" while none); the select of other
+  // colourways is a COLOUR ask (the change request has no leather: WHAT-DIFFERS § B) — the table labels it "Colour".
+  const leather = line.material === undefined ? {} : { leather: line.material?.name ?? null }
+  if (others.length === 0) return { how: 'NONE', words, value: '', options: [], topic: null, ...leather }
+  return { how: 'COLOURWAY', words, value: words !== null ? MATERIAL_NOW : '', options: [...(words !== null ? [{ value: MATERIAL_NOW, words }] : []), ...others.map((other) => ({ value: other.id, words: other.name }))], topic: null, ...leather }
 }
 
 /** The order's lines as the table's rows (a charge line is not a row). owr-s2-31: `rules` — the change rules' read (Material's choices). */
@@ -173,7 +176,8 @@ export function asksInOrder(asks: LineAsks): LineAsk[] {
 
 /**
  * The asks in the note of the Ask window, one line each ("Line 2: 12 pieces (now 10)"), in the reader's words. owr-s2-31: + a size run
- * ("Line 2: sizes 50 × 3 (now 50 × 2)") and another material ("Line 2: material Red (now Black)") when the host words them (`more`).
+ * ("Line 2: sizes 50 × 3 (now 50 × 2)") and another colour ("Line 2: colour Red (now Black)"; owr-b-83 F16: it changes the colour, never the
+ * leather) when the host words them (`more`).
  */
 export function askNoteOf(
   asks: LineAsks,

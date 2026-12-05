@@ -16,9 +16,13 @@ import { companyPrefix } from '../../../lib/session/session'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useLiveBus } from '../../../shell/live/use-live'
 import { isStepUpCancelled, runWithStepUp, StepUpCancelled } from '../../admin/shared/step-up'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48): the override kit
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { decideForParty, readOverrideRequest, readRecordRequests, reverseAnswer, stepUpWith, type OverrideRequest } from './api'
 import {
   actOf,
+  anywayWarningKey,
   decideBodyOf,
   decideDraftHeld,
   decisionsFor,
@@ -64,6 +68,9 @@ import './customer-override.css'
  *                  the typed name; for a reversal what it does to the record and why (the customer reads it). Send asks a fresh
  *                  code (step-up) when the API wants one, then sends once with one Idempotency-Key
  *   what happened  done, or asked of a second person (its task); what the reversal did; a new date's link ONCE
+ *   own word       owr-ov-a39a48 (BLOCKS A48): a revised order or a design proof the customer answered by mail or on a PDF — the
+ *                  API's 409 `override/OWN_WORD` opens the override kit's "Do it anyway…" window (a reason kept in the history);
+ *                  its button sends the decision again with it. A concession and a signature stay held (the customer's own word)
  *
  * The API decides everything again (its refusals said from their codes). Another customer's request reads as nothing here
  * (404 → the part draws nothing): never "another customer's" (PW-04, PW-09 web side).
@@ -138,6 +145,8 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
   const [outcome, setOutcome] = useState<OverrideOutcome | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
   const [stepUp, setStepUp] = useState<StepUpState>(STEP_UP_CLOSED)
+  // owr-ov-a39a48 (BLOCKS A48): the warnings the decision stopped on (the override kit's window), else null.
+  const [anyway, setAnyway] = useState<readonly OverrideWarning[] | null>(null)
   const waiting = useRef<{ resolve: () => void; reject: (error: unknown) => void } | null>(null)
   const turn = useRef(0)
   const shown = read.status === 'ready' ? read.request : null
@@ -205,6 +214,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
 
   // ---- the acts ----
   const finish = (done: OverrideOutcome, request: OverrideRequest) => {
+    setAnyway(null)
     setDialog(null)
     setOutcome(done)
     setCopied(null)
@@ -218,7 +228,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
     setDialog((now) => (now ? { ...now, problem: problem.phrase, fields: problem.fields } : now))
     if (problem.reload) void load()
   }
-  const sendDecide = async () => {
+  const sendDecide = async (override: OverrideInput | null = null) => {
     const current = dialogRef.current
     const request = shownRef.current
     if (!current || current.act !== 'decide' || !request || busy) return
@@ -227,9 +237,16 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
     setBusy(true)
     const key = newIdempotencyKey()
     try {
-      const answer = await runWithStepUp(() => decideForParty(api, request.id, decideBodyOf(request, { ...current.draft, decision }), key), askForCode)
+      const answer = await runWithStepUp(() => decideForParty(api, request.id, decideBodyOf(request, { ...current.draft, decision }, override), key), askForCode)
       finish(outcomeOfDecide(answer), answer.request)
     } catch (error) {
+      // owr-ov-a39a48 (BLOCKS A48): the customer's own word — the kit's window asks why, then the decision goes again with it.
+      const warnings = override ? null : overrideWarningsOf(error)
+      if (warnings) {
+        setAnyway(warnings)
+        return
+      }
+      setAnyway(null)
       refused(error)
     } finally {
       setBusy(false)
@@ -252,6 +269,7 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
   }
   const openAct = (act: OverrideAct) => {
     setOutcome(null)
+    setAnyway(null)
     setDialog(act === 'decide' ? { act: 'decide', draft: emptyDecideDraft(host.typedName), problem: null, fields: {} } : { act: 'reverse', reason: '', problem: null, fields: {} })
   }
   const copyLink = (link: string) => {
@@ -285,9 +303,14 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
       {act === 'decide' ? <Gavel size={13} aria-hidden /> : <Undo2 size={13} aria-hidden />} {t(act === 'decide' ? 'act.decide' : 'act.reverse', { customer })}
     </Button>
   ) : null
+  // owr-ov-a39a48 (BLOCKS A48): the warnings in our words (the customer's own word with its kind; any other as the API said it).
+  const anywayWarnings = (anyway ?? []).map((warning) => {
+    const key = anywayWarningKey(warning.code)
+    return key ? { code: warning.code, words: t(key, { customer, kind: KIND_RULES[request.kind].name[locale] }) } : warning
+  })
   const dialogs = (
     <>
-      {dialog?.act === 'decide' && (
+      {dialog?.act === 'decide' && anyway === null && (
         <DecideDialog
           request={request}
           customer={customer}
@@ -297,6 +320,9 @@ function Part({ source, customer, version, layout = 'block', host }: CustomerOve
           onSend={() => void sendDecide()}
           onClose={() => setDialog(null)}
         />
+      )}
+      {dialog?.act === 'decide' && anyway !== null && (
+        <DoItAnywayWindow open onClose={() => setAnyway(null)} warnings={anywayWarnings} act={{ words: t('decide.go', { customer }), run: (override) => void sendDecide(override), busy }} />
       )}
       {dialog?.act === 'reverse' && (
         <ReverseDialog

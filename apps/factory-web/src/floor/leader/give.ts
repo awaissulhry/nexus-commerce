@@ -1,6 +1,10 @@
+import { SKILL_HOLD_CODE } from '@nexus/factory-domain/people/skills/qualification'
 import type { DepartmentTone } from '../../lib/department/model'
+import type { OverrideWarning } from '../../lib/window-shell/override'
 import type { BasketTeam, TeamPerson } from '../basket/api'
 import { basketNameOf } from '../basket/model'
+import { anywayWarningsOf, knownWords } from '../tasks/shared/anyway'
+import type { TaskProblem } from '../tasks/shared/task-api'
 import { deptOfBasket, holdersOf, rowLookOf } from './model'
 import type { GivePerson } from './view/GiveWindowView'
 import type { RowLook } from './view/parts'
@@ -43,3 +47,10 @@ export function giveBasketsOf(team: BasketTeam, personKey: string, locale = 'en'
 export function holderOf(team: BasketTeam, bundleId: string): TeamPerson | null {
   return team.people.find((person) => person.holds?.bundleId === bundleId) ?? null
 }
+
+/**
+ * owr-s5-ov-c4-web (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C45; P/fsteps.js:149-151 ftoModal, P/fplus.js:168 fgive): a give
+ * refused because the person lacks a skill (the override kit's NOT_QUALIFIED: a hold of a skill alone, production.dispatch.manage may pass
+ * it) — its line in the floor's words (`anyway.NOT_QUALIFIED`); null: no window (an authorisation, any other refusal: as before).
+ */
+export const giveWarningsOf = (problem: TaskProblem, say: (key: string) => string): OverrideWarning[] | null => anywayWarningsOf(problem, knownWords([SKILL_HOLD_CODE], say))

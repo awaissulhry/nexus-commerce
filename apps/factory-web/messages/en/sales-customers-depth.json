@@ -129,7 +129,7 @@
   },
   "po": {
     "title": "Customer PO number",
-    "hint": "When it is required, an order with that company is refused when it is made without the customer’s PO number.",
+    "hint": "When it is required, an order with that company made without the customer’s PO number asks for a reason first, and its invoice asks for the number again.",
     "required": "Required with {company}",
     "saved_one": "The PO number rule was saved for {count} company.",
     "saved_other": "The PO number rule was saved for {count} companies."

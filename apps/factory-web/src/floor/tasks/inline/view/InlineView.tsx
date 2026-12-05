@@ -14,7 +14,10 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-c54web (C54)
+import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { TaskProblem } from '../../shared/task-api'
+import { FloorDoItAnyway } from '../../shared/view/FloorDoItAnyway' // owr-ov-c54web (C54)
 import { ListFooter, ProblemState, TaskCard, TaskLine, Ticks, type PinProblem, type TickState } from '../../shared/view/TaskParts'
 import { MeasureStep as SharedMeasureStep } from '../../shared/view/MeasureStep'
 import { tilesOf, type PickerReason } from '../../reasons/model'
@@ -25,6 +28,7 @@ import {
   approveHeld,
   checkWords,
   colourHeld,
+  criticalFailed,
   isKnownRefusal,
   kindHeld,
   KIND_ORDER,
@@ -75,7 +79,16 @@ export type InlineStep =
   | { readonly kind: 'scan'; readonly check: ScanKind; readonly wrong?: { readonly why: 'notBundle' | 'notFound' | 'notOnTablet' | 'otherFactory' | 'typo'; readonly code: string } | null }
   | { readonly kind: 'loading'; readonly code: string }
   | { readonly kind: 'fpOperation'; readonly card: BundleCard }
-  | { readonly kind: 'fpChecks'; readonly record: CheckRecord; readonly measuring: string | null; readonly value: number | null; readonly choice: string | null; readonly busy?: boolean }
+  | {
+      readonly kind: 'fpChecks'
+      readonly record: CheckRecord
+      readonly measuring: string | null
+      readonly value: number | null
+      readonly choice: string | null
+      readonly busy?: boolean
+      /** owr-ov-c54web (C54): the API asks the concession's reason — the floor's "Do it anyway…" over the checks. */
+      readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly busy?: boolean } | null
+    }
   | { readonly kind: 'fpSign'; readonly record: CheckRecord; readonly outcome: 'APPROVED' | 'REJECTED'; readonly busy?: boolean; readonly pin?: PinProblem }
   | { readonly kind: 'fpDone'; readonly record: CheckRecord }
   | { readonly kind: 'cutting'; readonly card: BundleCard; readonly draft: CuttingDraft; readonly defects: DefectList; readonly busy?: boolean }
@@ -111,6 +124,11 @@ export interface InlineViewModel {
   readonly notice?: TaskProblem | null
   /** The signer's name (the person signed in on the tablet). */
   readonly signer?: string
+  /**
+   * owr-ov-c54web (BLOCKS C54): the person may pass a failed critical point "with concession" (quality.inprocess.override): Approve is not
+   * held by it — it sends, the API asks the reason ("Do it anyway…"), then the PIN as today. Absent: false.
+   */
+  readonly mayConcede?: boolean
   /** This tablet read the roving board in this visit (Roving opens offline from it). */
   readonly boardKept?: boolean
   readonly timeZone?: string
@@ -118,6 +136,9 @@ export interface InlineViewModel {
 
 export type InlineAction =
   | { type: 'kind'; kind: InlineKind }
+  // owr-ov-c54web (C54): the "Do it anyway…" window's Approve (with the reason) and its Cancel.
+  | { type: 'concede'; override: OverrideInput }
+  | { type: 'concedeClose' }
   | { type: 'openRow'; id: string }
   | { type: 'scan'; code: string }
   | { type: 'back' }
@@ -339,8 +360,11 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
 
     case 'fpChecks': {
       const { record } = step
-      const held = approveHeld(record)
+      const held = approveHeld(record, model.mayConcede === true)
       const heldWords = !online ? t('kindHeld.online') : step.busy ? t('busy') : held ? (held.key === 'critical' ? t('fp.held.critical', { check: checkName(record, held.code, locale) }) : t('fp.held.left', { count: held.count })) : null
+      // owr-ov-c54web (C54): who may pass a failed critical point reads it on the screen (honest), and Approve asks why.
+      const critical = model.mayConcede === true && !held ? criticalFailed(record) : null
+      const concedeWords = critical ? t('fp.concede', { check: checkName(record, critical, locale) }) : null
       // Approve is the main action; Reject sits under the checks (three actions broke words in half at 1024).
       actions = [back, { label: t('fp.approve'), icon: <ShieldCheck />, onPress: () => send({ type: 'sign', outcome: 'APPROVED' }), heldReason: heldWords, id: 'approve' }]
       if (step.measuring) {
@@ -360,10 +384,22 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
               {heldWords}
             </TaskLine>
           ) : null}
+          {concedeWords && !heldWords ? (
+            <TaskLine tone="warning" icon={<CircleAlert />}>
+              {concedeWords}
+            </TaskLine>
+          ) : null}
           <FloorButton size="lg" block variant="danger" icon={<ShieldX />} heldReason={!online ? t('kindHeld.online') : step.busy ? t('busy') : null} onClick={() => send({ type: 'sign', outcome: 'REJECTED' })}>
             {t('fp.reject')}
           </FloorButton>
           <Notice notice={model.notice ?? null} refusal={refusal} t={shared} />
+          {/* owr-ov-c54web (C54): the kit's floor window — the line in this screen's words, its act Approve itself (the PIN follows). */}
+          <FloorDoItAnyway
+            open={Boolean(step.anyway)}
+            onClose={() => send({ type: 'concedeClose' })}
+            warnings={(step.anyway?.warnings ?? []).map((warning) => (warning.code === 'CRITICAL_FAILED' ? { code: warning.code, words: t('anyway.CRITICAL_FAILED', { check: checkName(record, criticalFailed(record) ?? '', locale) }) } : warning))}
+            act={{ words: t('fp.approve'), icon: <ShieldCheck />, busy: step.anyway?.busy ?? false, run: (override) => send({ type: 'concede', override }) }}
+          />
         </>
       )
       break

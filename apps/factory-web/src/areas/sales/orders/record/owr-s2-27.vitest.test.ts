@@ -171,7 +171,7 @@ describe('owr-s2-27 step 4: the Files tab as the design — its answer line, its
     // "on the order" is the group head's: no chip for it; another source is said in the quiet line.
     expect(view).toContain("!customer && source.key !== 'order.source.order' ? t(source.key, source.params) : null")
     const css = read('../../../../lib/record-thread/files-view/view/files-tab.css')
-    expect(css).toContain('.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto;')
+    expect(css).toContain('.fw-of-card-in { display: grid; grid-template-columns: 40px minmax(10rem, 1fr) auto;') // owr-b-77 (F17 W5, pin moved): the name keeps 10rem
     expect(css).toContain('.fw-of-card .fw-of-card-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis;')
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgba?\(/)
   })

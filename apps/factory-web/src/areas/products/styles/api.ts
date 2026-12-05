@@ -339,6 +339,14 @@ export function getBom(api: ApiClient, styleId: string, revisionId: string): Pro
   return api.get(`${revisionPath(styleId, revisionId)}/bom`, { schema: oneBom }).then((answer) => answer.bom)
 }
 
+/**
+ * owr-s5-f5 (PRODUCTS row 8; prototype mat.js:75 `prodCeOk`): "It is checked" — the CE marks of the draft a person checked
+ * (compliance.certificates.manage); the answer says them back (the BOM's `ceChecked`).
+ */
+export function markCeChecked(api: ApiClient, styleId: string, revisionId: string, marks: readonly string[]): Promise<string[]> {
+  return api.request('POST', `${revisionPath(styleId, revisionId)}/ce-checked`, { body: { marks: [...marks] }, schema: z.object({ ceChecked: z.array(z.string()) }), ...key() }).then((answer) => answer.ceChecked)
+}
+
 export interface BomLineInput {
   itemId?: string
   placement?: string | null

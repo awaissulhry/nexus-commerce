@@ -177,8 +177,9 @@ export type Operators = z.infer<typeof operators>
 export type Operator = Operators['operators'][number]
 
 export const readOperators = (api: ApiClient, assignmentId: string): Promise<TaskOutcome<Operators>> => floorRead(api, '/production/dispatch/operators', { query: { assignmentId }, schema: operators })
-export const reassign = (api: ApiClient, row: Pick<ReassignRow, 'assignmentId' | 'version'>, workerId: string, overrideReason: string | null, key: string) =>
-  floorWrite(api, 'POST', `/production/dispatch/assignments/${seg(row.assignmentId)}/reassign`, { body: { version: row.version, workerId, ...(overrideReason ? { overrideReason } : {}) }, schema: anything, idempotencyKey: key })
+/** owr-s5-ov-c4-web (BLOCKS.md C45): `override` — a skill hold (NOT_QUALIFIED) passed with the lead's reason (the same body, the same key). */
+export const reassign = (api: ApiClient, row: Pick<ReassignRow, 'assignmentId' | 'version'>, workerId: string, overrideReason: string | null, key: string, override?: OverrideInput) =>
+  floorWrite(api, 'POST', `/production/dispatch/assignments/${seg(row.assignmentId)}/reassign`, { body: { version: row.version, workerId, ...(overrideReason ? { overrideReason } : {}), ...(override ? { override } : {}) }, schema: anything, idempotencyKey: key })
 
 // ---- the handover note ----------------------------------------------------------------------------------------------------
 

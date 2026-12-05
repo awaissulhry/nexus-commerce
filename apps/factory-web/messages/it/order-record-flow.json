@@ -316,6 +316,7 @@
       "notDecidedFlag": "Materiale: non deciso",
       "agreed": "concordato",
       "byHand": "a mano",
+      "priceToFollow": "prezzo da definire",
       "line": "Riga",
       "notes": "Note",
       "notesShow": "Note di {line}",
@@ -372,7 +373,18 @@
       "latestNoName": "Ultimo aggiornamento dal reparto · {at}",
       "ask": "Chiedi un aggiornamento",
       "readyWord": "Pronti",
-      "of": "di {n}"
+      "of": "di {n}",
+      "asked": "Aggiornamento chiesto · {at}",
+      "askedHint": "Il reparto non ha ancora risposto. Una richiesta aperta alla volta.",
+      "askText": "Per favore, inviate un aggiornamento su questo ordine.",
+      "rushOn": "Urgente: attivo",
+      "why": {
+        "late": "Era promesso per il {date}.",
+        "asks_one": "{count} richiesta dal reparto aspetta.",
+        "asks_other": "{count} richieste dal reparto aspettano.",
+        "soon_one": "Promesso tra {count} giorno.",
+        "soon_other": "Promesso tra {count} giorni."
+      }
     },
     "baskets": {
       "title": "Cesti",
@@ -446,7 +458,41 @@
       "receivedOne": "Ricevuto",
       "takeOut": "Togli questo pagamento",
       "aPayment": "Un pagamento",
-      "paymentOf": "Il pagamento {what}"
+      "paymentOf": "Il pagamento {what}",
+      "kv": {
+        "price": "Prezzo",
+        "invoice": "Fattura",
+        "paid": "Pagato",
+        "still": "Ancora da pagare",
+        "set": "Fissato",
+        "issued": "Emessa",
+        "notYet": "Non ancora",
+        "paidIs": {
+          "nothing": "Ancora niente",
+          "part": "Una parte",
+          "all": "Tutto"
+        },
+        "stillIs": {
+          "nothing": "Niente",
+          "part": "Una parte",
+          "all": "Tutto"
+        }
+      },
+      "rest": {
+        "ON_INVOICE": "Saldo alla fattura",
+        "BEFORE_SHIPPING": "Saldo prima della spedizione",
+        "ON_DELIVERY": "Saldo alla consegna"
+      },
+      "due": {
+        "received": "Ricevuto per intero",
+        "depositNow": "Da pagare con l’ordine: ora",
+        "depositAsked": "Richiesto quando l’ordine è confermato",
+        "terms": "Scadenza: {terms}",
+        "termsNow": "Da pagare ora: {terms}",
+        "beforeShipNow": "Da pagare ora, prima della spedizione",
+        "beforeShip": "Da pagare prima della spedizione",
+        "beforeShipAbout": "Da pagare prima della spedizione · verso il {date}"
+      }
     },
     "confirm": {
       "promiseNoteHead": "Prometti questo giorno. Il cliente lo vede.",
@@ -600,7 +646,6 @@
       "sentBy": "Inviato da {name} · {date}",
       "sent": "{number} inviato · {date}",
       "notYet": "Non ancora confermato",
-      "sentVersion": "Versione {version} inviata · {date}",
       "confirmed": "Confermato"
     },
     "peopleCard": "Persone",

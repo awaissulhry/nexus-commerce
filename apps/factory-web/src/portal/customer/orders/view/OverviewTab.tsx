@@ -116,7 +116,8 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const gates = dateRows.filter((row) => row.id.startsWith('gate-') || row.id.startsWith('approval-'))
   const late = bandHealthOf(production?.health ?? null)?.computed === 'LATE' && order.status !== 'DELIVERED' && order.status !== 'CANCELLED'
   const pay = paySentenceOf(record, words)
-  const materials = [...new Set(lines.map((line) => line.colourway?.name ?? t('look.facts.notDecided')))]
+  // owr-b-83 (F16, W2; prototype rec.js:118 `leatherWord(i, 'Not decided yet')`): Order facts › Material = the lines' leathers, never a colour.
+  const materials = [...new Set(lines.map((line) => line.material?.name ?? t('look.facts.notDecided')))]
   const shipTo = shipToWords(order.shipTo)
 
   return (
@@ -241,6 +242,7 @@ function paySentenceOf(record: OrderRecord, words: OrderWords): { readonly total
 
 /** The delivery place in one short line: its name and its town (the address is the order's; nothing of an office note). */
 function shipToWords(shipTo: OrderRecord['order']['shipTo']): string | null {
+  if (!shipTo) return null // owr-s2-ov3 (BLOCKS A18): the delivery address is still to follow
   const text = (key: string) => (typeof shipTo[key] === 'string' && (shipTo[key] as string).trim() ? (shipTo[key] as string).trim() : null)
   const parts = [text('name'), text('city')].filter((part): part is string => part !== null)
   return parts.length > 0 ? parts.join(' · ') : null

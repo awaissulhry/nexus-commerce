@@ -159,6 +159,8 @@
         "toConfirm": "{count} da confermare",
         "asks_one": "{count} richiesta",
         "asks_other": "{count} richieste",
+        "priceAsks_one": "{count} prezzo chiesto",
+        "priceAsks_other": "{count} prezzi chiesti",
         "late": "{count} in ritardo"
       },
       "addTask": "Aggiungi attività per {customer}…",

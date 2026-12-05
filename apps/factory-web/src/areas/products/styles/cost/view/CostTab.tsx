@@ -103,7 +103,8 @@ function SheetInDepth({ style, model, actions }: { style: StyleView; model: Styl
           { label: t('cost.strip.total', { colourway: colourway?.code ?? '', size: at.size }), value: money(cell.total) ?? t('cost.notInRole'), hint: cell.complete ? t('cost.strip.complete') : t('cost.strip.incomplete', { count: cell.missing.length }) },
           { label: t('cost.strip.material'), value: money(cell.material.amount) ?? t('cost.notInRole'), hint: cell.material.complete ? undefined : t('cost.partial') },
           { label: t('cost.strip.labour'), value: money(cell.labour.amount) ?? t('cost.notInRole'), hint: t('routing.minutes', { minutes: minutesText(cell.minutes, locale) }) },
-          { label: t('cost.strip.overhead'), value: cell.overhead ? (money(cell.overhead.amount) ?? t('cost.notInRole')) : t('cost.noOverhead'), hint: cell.overhead ? t('cost.overheadPct', { pct: decimalText(cell.overhead.overheadPct, locale) }) : undefined },
+          // owr-b-81 (money wall): the overhead percent is cost information — without the cost grain it is left out, and so is its hint.
+          { label: t('cost.strip.overhead'), value: cell.overhead ? (money(cell.overhead.amount) ?? t('cost.notInRole')) : t('cost.noOverhead'), hint: cell.overhead?.overheadPct !== undefined ? t('cost.overheadPct', { pct: decimalText(cell.overhead.overheadPct, locale) }) : undefined },
           ...(model.costCompare
             ? [
                 {
@@ -232,11 +233,13 @@ function SheetCard({ cell, money }: { cell: CostCell; money: Money }) {
                 t(`department.${line.workCentreKind}`),
                 minutesText(line.minutes, locale),
                 money(line.costPerMinute) ?? '·',
-                line.plannedEfficiencyPct ? `${decimalText(line.plannedEfficiencyPct, locale)} %` : '—',
+                // owr-b-82 (money wall): the planned efficiency left out without the cost grain is "·", as the cost per minute beside it
+                // ("—" stays for a step with no rate)
+                line.plannedEfficiencyPct === undefined ? '·' : line.plannedEfficiencyPct ? `${decimalText(line.plannedEfficiencyPct, locale)} %` : '—',
                 <span key="a" className="fw-st-inline fw-st-nowrap">
                   {money(line.amount) ?? '·'}
                   <How label={t(`department.${line.workCentreKind}`)}>
-                    <p>{t('cost.howLabour', { minutes: minutesText(line.minutes, locale), rate: money(line.costPerMinute) ?? '·', efficiency: line.plannedEfficiencyPct ?? '—', amount: money(line.amount) ?? '·' })}</p>
+                    <p>{t('cost.howLabour', { minutes: minutesText(line.minutes, locale), rate: money(line.costPerMinute) ?? '·', efficiency: line.plannedEfficiencyPct === undefined ? '·' : (line.plannedEfficiencyPct ?? '—'), amount: money(line.amount) ?? '·' })}</p>
                   </How>
                 </span>,
               ],
@@ -245,9 +248,10 @@ function SheetCard({ cell, money }: { cell: CostCell; money: Money }) {
         </SheetStep>
         {cell.overhead && (
           <div className="fw-st-sheetrow fw-st-sheetrow-flat">
-            <span>{t('cost.sheet.overhead', { pct: decimalText(cell.overhead.overheadPct, locale) })}</span>
+            {/* owr-b-81 (money wall): without the cost grain the percent is left out — "Overhead" alone, and "·" in its formula, as its base */}
+            <span>{cell.overhead.overheadPct === undefined ? t('cost.strip.overhead') : t('cost.sheet.overhead', { pct: decimalText(cell.overhead.overheadPct, locale) })}</span>
             <How label={t('cost.strip.overhead')}>
-              <p>{t('cost.howOverhead', { base: money(cell.overhead.base) ?? '·', pct: decimalText(cell.overhead.overheadPct, locale), amount: money(cell.overhead.amount) ?? '·' })}</p>
+              <p>{t('cost.howOverhead', { base: money(cell.overhead.base) ?? '·', pct: cell.overhead.overheadPct === undefined ? '·' : decimalText(cell.overhead.overheadPct, locale), amount: money(cell.overhead.amount) ?? '·' })}</p>
             </How>
             <span className="fw-st-grow" />
             {bar(amountOf(cell.overhead.amount))}
@@ -367,7 +371,8 @@ function RatesCard({ sheet, money }: { sheet: CostSheetView; money: Money }) {
               t(`department.${rate.workCentreKind}`),
               minutesText(rate.minutes, locale),
               rate.source === 'NONE' ? <span className="fw-st-danger">{t('cost.rates.none')}</span> : (money(rate.costPerMinute) ?? '·'),
-              rate.plannedEfficiencyPct ? `${decimalText(rate.plannedEfficiencyPct, locale)} %` : '—',
+              // owr-b-82 (money wall): left out without the cost grain — "·", as the cost per minute beside it; "—" stays for no rate
+              rate.plannedEfficiencyPct === undefined ? '·' : rate.plannedEfficiencyPct ? `${decimalText(rate.plannedEfficiencyPct, locale)} %` : '—',
               rate.validFrom ? formatDate(`${rate.validFrom}T12:00:00Z`, { locale }) : '—',
             ],
           }))}
@@ -376,7 +381,8 @@ function RatesCard({ sheet, money }: { sheet: CostSheetView; money: Money }) {
           dense
           labelCase="sentence"
           items={[
-            { label: t('cost.rates.overhead'), value: overhead.source === 'NONE' ? t('cost.noOverhead') : t('cost.overheadPct', { pct: decimalText(overhead.overheadPct ?? '0', locale) }) },
+            // owr-b-81 (money wall): the percent left out without the cost grain says so — never "0 %".
+            { label: t('cost.rates.overhead'), value: overhead.source === 'NONE' ? t('cost.noOverhead') : overhead.overheadPct === undefined ? t('cost.notInRole') : t('cost.overheadPct', { pct: decimalText(overhead.overheadPct, locale) }) },
             { label: t('cost.rates.company'), value: sheet.companyId ? t('cost.rates.companyOwn') : t('cost.rates.tenantWide') },
           ]}
         />

@@ -6,6 +6,7 @@ import {
   addLineBody,
   bomDiffView,
   bomView,
+  ceCheckedBody,
   compareQuery,
   copyRevisionBody,
   obsoleteBody,
@@ -32,6 +33,8 @@ export const setSizesContract = defineContract({ params: line, body: setSizesBod
 export const setColoursContract = defineContract({ params: line, body: setColoursBody, response: one })
 export const copyRevisionContract = defineContract({ params: revision, body: copyRevisionBody, response: { 201: output({ bom: bomView }) } })
 export const compareContract = defineContract({ params: input({ styleId: id() }), querystring: compareQuery, response: { 200: output({ diff: bomDiffView }) } })
+/** owr-s5-f5 (row 8): "It is checked" — the marks checked on a draft; the answer says them back (the BOM's `ceChecked`). */
+export const ceCheckedContract = defineContract({ params: revision, body: ceCheckedBody, response: { 200: output({ ceChecked: z.array(z.string()) }) } })
 /** W2a (PRD-090): the BOM as a file: csv or xlsx (the import's columns, numbers in `numberFormat`, Italian by default) or pdf (in `language`). */
 export const exportContract = defineContract({
   params: revision,

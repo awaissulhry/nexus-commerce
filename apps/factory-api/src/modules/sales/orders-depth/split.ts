@@ -168,7 +168,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
           language: fresh.language,
           taxMode: fresh.taxMode,
           billTo: fresh.billTo as Prisma.InputJsonValue,
-          shipTo: shipTo as Prisma.InputJsonValue,
+          shipTo: (shipTo ?? {}) as Prisma.InputJsonValue, // owr-s2-ov3 (BLOCKS A18): to follow → JSON null just below
           incoterm: header.incoterm,
           incotermPlace: header.incotermPlace,
           shipComplete: header.shipComplete,
@@ -192,6 +192,9 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
         },
         select: { id: true },
       })
+      // owr-s2-ov3 (BLOCKS A18): the order's delivery address is still to follow and the part names none — so is the part's (JSON null;
+      // factory-db exports Prisma's types, not its runtime JsonNull: written in SQL, as a JSON column is cleared elsewhere).
+      if (shipTo === null) await tx.$executeRaw`UPDATE "SalesOrder" SET "shipTo" = 'null'::jsonb WHERE "id" = ${id}::uuid`
       for (const [lineIndex, line] of priced.lines.entries()) {
         const source = byId.get(planned[lineIndex]!.lineId)!
         const lineId = newId()

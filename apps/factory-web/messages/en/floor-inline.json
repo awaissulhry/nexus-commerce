@@ -99,7 +99,8 @@
       "NOT_APPLICABLE": "Does not apply"
     },
     "toMeasure": "To measure",
-    "office": "{check}: answered in the office (no typing on the floor)."
+    "office": "{check}: answered in the office (no typing on the floor).",
+    "concede": "A critical check failed: {check}. Approve only with concession: you say why, then your PIN."
   },
   "sign": {
     "approveTitle": "Approve the first piece",
@@ -302,5 +303,8 @@
     "GREEN": "green",
     "AMBER": "amber",
     "RED": "red"
+  },
+  "anyway": {
+    "CRITICAL_FAILED": "A critical check failed: {check}. This first piece passes only with concession."
   }
 }

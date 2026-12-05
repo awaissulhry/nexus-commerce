@@ -17,6 +17,8 @@ export const manifest = defineManifest({
   'POST /production/scans/batch': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
   'POST /production/scans/mine/refusals/:refusalId/discard': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
   'GET /production/scans/corrections': { audiences: ['office'], permission: 'production.scan.correct', scope: 'record' },
+  // owr-s5-ov-c3b (BLOCKS.md C37): the office asks a correction for the person who took the report (another person decides it).
+  'POST /production/scans/corrections': { audiences: ['office'], permission: 'production.scan.correct', scope: 'record' },
   'GET /production/scans/corrections/:requestId': { audiences: ['office'], permission: 'production.scan.correct', scope: 'record' },
   'POST /production/scans/corrections/:requestId/approve': { audiences: ['office'], permission: 'production.scan.correct', scope: 'record' },
   'POST /production/scans/corrections/:requestId/refuse': { audiences: ['office'], permission: 'production.scan.correct', scope: 'record' },

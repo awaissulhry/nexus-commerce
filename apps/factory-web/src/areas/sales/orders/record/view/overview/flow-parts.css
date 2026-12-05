@@ -189,13 +189,6 @@
 .fw-mkv-qr svg { display: block; width: 100%; height: 100%; }
 /* owr-s2-16 (look round 2 S2-11; prototype ui.js mockModal, v2.css .mkmodal): "Open big" — the page whole (it scrolls when zoomed), the foot
    ‹ i of n › on the left, − zoom + · Whole page · Download on the right. The window's own size is the DS xxl (the frame is BASE's). */
-.fw-mkv-bigscroll { max-height: 64vh; overflow: auto; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); padding: var(--nds-space-10); }
-.fw-mkv-bigpage { min-width: 100%; margin: 0 auto; }
-.fw-mkv-bigfoot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); width: 100%; }
-.fw-mkv-bigstep, .fw-mkv-bigzoom { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
-.fw-mkv-bigzoom { margin-left: auto; flex-wrap: wrap; }
-.fw-mkv-bigof, .fw-mkv-bigpct { font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-bold); font-variant-numeric: tabular-nums; }
-.fw-mkv-bigpct { min-width: 44px; text-align: center; }
 
 /* owr-s2-16 (look round 2 S2-12; prototype v2.css:883 .kv, v2.css:914-915 .steps2, q-order.css:82): a card's facts in two columns with
    capital labels; the six steps to shipping as chips, two rows of three; a card's ⓘ. Tokens only (light and dark). */

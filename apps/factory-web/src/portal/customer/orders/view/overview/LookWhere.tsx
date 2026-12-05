@@ -198,7 +198,7 @@ function MockViewer({ lines, sheets, onPicture, onOpenBig }: { lines: readonly O
         <MockCap
           tile={line.mockup ? <FileTag name={line.mockup.name} /> : null}
           name={line.mockup ? line.mockup.name : name}
-          sub={line.mockup ? t('look.mock.a4') : (line.colourway?.name ?? t('look.lines.noMaterial'))}
+          sub={line.mockup ? t('look.mock.a4') : (line.material?.name ?? t('look.lines.noMaterial')) /* owr-b-83 (F16): the leather, never the colour */}
           end={lines.length > 1 ? <Pill tone="neutral">{t('look.mock.of', { at: index + 1, count: lines.length })}</Pill> : null}
         />
       ) : (

@@ -12,6 +12,19 @@ import { PPE_CATEGORIES, PRODUCT_TYPES } from '@nexus/factory-domain/product/sty
 
 export const PROTECTOR_ZONE_LEVELS = ['LEVEL_2', 'LEVEL_1', 'NONE'] as const
 
+/**
+ * owr-s4-f4 (PRODUCTS row 5; prototype prod.js:205, :211 "Your measurement sheets"): a made-to-measure product's open order lines of
+ * THIS customer — each with the order's own number ("Your order 7"; null: none yet), the line's piece number in its order and whether
+ * the rider's sheet is here (a file, or typed) or still waits. Only for a person who may read the customer's orders; empty for a
+ * product in sizes. Never another customer's line, a file name, a measurement or a price.
+ */
+export const measurementSheetRow = output({
+  orderId: id(),
+  number: z.string().nullable(),
+  piece: z.number().int(),
+  state: z.enum(['FILE', 'TYPED', 'MISSING']),
+})
+
 export const catalogueSizesView = output({
   /** The product's main picture: its small preview (~320 px, the stripped copy), presigned for 60 seconds; null: none it may see. */
   picture: output({ fileId: id(), url: z.string() }).nullable(),
@@ -32,6 +45,8 @@ export const catalogueSizesView = output({
    * (factory-domain product/sheet/paper sheetFactsOf, door portal) — and its two pictures' files (the PDF's Front and Back, walled for this
    * customer; null: an empty tile). Never a code, a revision, a customer's name (only `yours`) or a price.
    */
+  /** owr-s4-f4 (row 5): the customer's own measurement sheets of a made-to-measure product (see measurementSheetRow); absent: an older answer. */
+  sheets: z.array(measurementSheetRow).optional(),
   sheet: output({
     /** The product's name as the customer reads it (the PDF's title and file name). */
     name: z.string(),
@@ -53,6 +68,7 @@ export const catalogueSizesView = output({
   }),
 })
 export type CatalogueSizesView = z.infer<typeof catalogueSizesView>
+
 
 /** GET /portal/catalogue/:styleId/sizes (the customer's portal session). */
 export const catalogueSizesContract = defineContract({

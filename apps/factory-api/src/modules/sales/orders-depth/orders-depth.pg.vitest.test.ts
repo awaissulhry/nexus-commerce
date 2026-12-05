@@ -656,3 +656,45 @@ describe('import orders from a sheet (SAL-215)', () => {
     expect(batch.after).toMatchObject({ applied: 3, skipped: 0, overriddenRows: [after[0]!.rowNumber, after[1]!.rowNumber, after[3]!.rowNumber] })
   })
 })
+
+// ── owr-ov-a39a48 (design/finish-audit-2026-12-03 BLOCKS A39, a bug): an order waiting for a yes is amended ──
+describe('owr-ov-a39a48 (BLOCKS A39): an order waiting for a yes is amended; the yes asked on the old order is asked again', () => {
+  it('a quantity lowered while it waits (nothing made or shipped); the request asked before is STALE at the yes; asked again, the yes confirms it', async () => {
+    const rule = await one<{ version: number }>(`SELECT version FROM "ApprovalRule" WHERE id = $1`, [ruleId])
+    await ok('owner', 'PUT', `/approvals/rules/${ruleId}`, { version: rule.version, active: true })
+    try {
+      const made = (await ok('owner', 'POST', '/sales/orders/manual', typed('PO-A39-W1'), 201)).order
+      expect(made.status).toBe('PENDING_APPROVAL')
+      const [asked] = await tasksOf(made.id)
+      expect(asked).toMatchObject({ status: 'PENDING' })
+      const order = (await ok('owner', 'GET', `/sales/orders/${made.id}`)).order
+      // The record's "Amend order" is open while it waits (the API's daily action).
+      expect(order.dailyActions.find((entry: Json) => entry.action === 'amend')).toMatchObject({ allowed: true, held: null })
+      const before = await orderRow(made.id)
+      const line = order.lines[0]
+      const sizes = line.sizes.map((size: Json, index: number) => ({ size: size.size, quantity: size.quantity - (index === 0 ? 1 : 0) }))
+      const amended = await ok('owner', 'POST', `/sales/orders/${made.id}/amendments`, { version: order.version, reason: 'Made-up: one jacket less, to fit the credit.', lines: order.lines.map((entry: Json) => (entry.id === line.id ? { id: entry.id, sizes } : { id: entry.id })) }, 201)
+      expect(amended.amendment).toMatchObject({ revision: 1 })
+      const after = await orderRow(made.id)
+      expect(after.status).toBe('PENDING_APPROVAL')
+      expect(Number(after.netAmount)).toBeLessThan(Number(before.netAmount))
+      expect(await one(`SELECT sum(quantity)::int AS n FROM "SalesOrderLine" WHERE "orderId" = $1`, [made.id])).toEqual({ n: 7 })
+      // The request was asked on the order as it was: Finance's yes finds it changed (STALE, committed) and confirms nothing.
+      const stale = await call('finance', 'POST', `/approvals/tasks/${asked!.id}/approve`, { version: asked!.version })
+      expect(stale.statusCode, stale.body).toBe(409)
+      expect((stale.json() as Json).error.issues.map((issue: Json) => issue.path)).toEqual(['refusal/STALE'])
+      expect((await tasksOf(made.id)).map((task) => task.status)).toEqual(['STALE'])
+      expect((await orderRow(made.id)).status).toBe('PENDING_APPROVAL')
+      // Asked again on the new order's facts: the yes lets it go on.
+      const again = await ok('sales2', 'POST', `/sales/orders/${made.id}/approval`, { note: 'Made-up: one less, the credit fits.' }, 201)
+      const pending = (await tasksOf(made.id)).find((task) => task.id === again.taskId)!
+      expect(pending).toMatchObject({ status: 'PENDING' })
+      await ok('finance', 'POST', `/approvals/tasks/${pending.id}/approve`, { version: pending.version })
+      expect((await orderRow(made.id)).status).toBe('CONFIRMED')
+    } finally {
+      const now = await one<{ version: number }>(`SELECT version FROM "ApprovalRule" WHERE id = $1`, [ruleId])
+      await ok('owner', 'PUT', `/approvals/rules/${ruleId}`, { version: now.version, active: false })
+    }
+  })
+})
+// ── end owr-ov-a39a48 ──

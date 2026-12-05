@@ -89,6 +89,13 @@ describe('where a product is used: its open order lines (owb-pd1 1.1)', () => {
     }
     expect(mine.map((line: Json) => line.sizes).sort()).toEqual(['50 × 1 · 52 × 2 · 54 × 1', '50 × 2 · 52 × 4 · 54 × 2'])
     expect(mine.map((line: Json) => line.quantity).sort()).toEqual([4, 8])
+    // owr-s4-f11 (walk W6; prototype prod.js:80 "number · subject"): the order's subject — S2's ONE rule (the subject of the Draft/Sent
+    // order it was confirmed from), else the customer's reference; the same on both lines of the order.
+    const [expected] = await admin<{ subject: string | null }>(
+      `SELECT COALESCE(NULLIF(btrim((SELECT r.subject FROM "PortalOrderRequest" r WHERE r."salesOrderId" = o.id ORDER BY r."decidedAt" DESC NULLS LAST, r.id LIMIT 1)), ''), NULLIF(btrim(o."customerRef"), '')) AS subject FROM "SalesOrder" o WHERE o.id = $1`,
+      [orderA],
+    )
+    expect(mine.map((line: Json) => line.subject)).toEqual([expected!.subject, expected!.subject])
     expect(answer.totals.openOrders).toBeGreaterThanOrEqual(1)
     expect(answer.totals.openPieces).toBeGreaterThanOrEqual(12)
   })

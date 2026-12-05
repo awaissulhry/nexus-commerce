@@ -16,7 +16,8 @@ import { OfficeCard, OfficeEmpty, OfficeFlag, OfficeTiles, RowCard, RowCards, ty
 import { PlaceScanCodeWindow } from '../../../sales/orders/record/print/PlaceScanCodeWindow'
 import { PrintStartWindow } from '../../../sales/orders/record/print/PrintStartWindow'
 import type { DeskRead } from '../api'
-import { changeAsked, departmentWordsOf, deskAnchorOf, deskAskOf, deskChatOf, deskHrefOf, deskMockupOf, deskTilesOf, floorAskOfDeskRow, floorListsOf, floorSubOf, placedOf, waitsForApproval, type DeskAskCode, type DeskMockup, type DeskSection, type DeskTileKey } from '../model'
+import { useCellWords } from '../../../../lib/order-cells/words' // owr-s1-f12a: a card's state in the nine words
+import { changeAsked, deskJobSubOf, departmentWordsOf, deskAnchorOf, deskAskOf, deskChatOf, deskHrefOf, deskMockupOf, deskTilesOf, floorAskOfDeskRow, floorListsOf, floorSubOf, placedOf, waitsForApproval, type DeskAskCode, type DeskMockup, type DeskSection, type DeskTileKey } from '../model'
 // owr-s5-f1 (FLOOR finish audit row 1; P fplus.js:176-180): the order page's own doors and window for a floor ask passed to the customer.
 import { floorAskDoorOf, type FloorAnswering } from '../../../sales/orders/record/production/floor-asks'
 import { FloorAnswerWindow } from '../../../sales/orders/record/view/production/FloorAsks'
@@ -110,6 +111,7 @@ const ASK_ICON: Readonly<Record<DeskAskCode, LucideIcon>> = { ASK_LOGO: ImageIco
 export function DesignDeskView({ model, actions }: { model: DesignDeskModel; actions?: DesignDeskActions }) {
   const t = useT(DESK_NS)
   const f = useFlowWords() // owr-s5-f1: the order page's words of its two doors
+  const cells = useCellWords() // owr-s1-f12a: the nine words of an order's state
   const locale = useLocale()
   const when = (value: string) => formatDateTime(value, { locale })
   if (model.read.status === 'loading') return <Skeleton height={120} />
@@ -178,6 +180,8 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
     return null
   }
   const subjectOf = (subject: string | null) => subject ?? t('asked.noSubject')
+  // owr-s1-f12a (OFFICE-ORDERS 45; P office.js:81): a design card says "customer · N pieces · state" (an older answer: its former line).
+  const jobWords = { pieces: (count: number) => t('pieces', { count }), life: (life: string) => cells.life(`life.${life}`) }
   const changes = read.approvals.filter((row) => changeAsked(row.state))
   const waiting = read.approvals.filter((row) => waitsForApproval(row.state))
   const orderHref = (orderId: string) => `${model.prefix}/sales/orders/${encodeURIComponent(orderId)}`
@@ -271,7 +275,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                 picture={picture(row.id, row.number ?? t('asked.newOrder'), row.kind === 'ORDER' ? 'order' : 'portalOrder')}
                 href={deskHrefOf(model.prefix, row)}
                 title={`${row.number ?? t('asked.newOrder')} · ${subjectOf(row.subject)}`}
-                sub={`${row.party.name} · ${t(`why.${row.why}`)} · ${t('since', { date: when(row.since) })}`}
+                sub={deskJobSubOf(row, jobWords) ?? `${row.party.name} · ${t(`why.${row.why}`)} · ${t('since', { date: when(row.since) })}`}
                 chip={
                   <OfficeFlag tone="pink" icon={ImageIcon}>
                     {t('design.help')}
@@ -289,7 +293,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                 picture={picture(row.orderId, row.number)}
                 href={orderHref(row.orderId)}
                 title={`${row.number} · ${subjectOf(row.subject)}`}
-                sub={`${t(`kind.${row.kind}`)} · ${t('sent', { date: when(row.sentAt) })}`}
+                sub={deskJobSubOf(row, jobWords) ?? `${t(`kind.${row.kind}`)} · ${t('sent', { date: when(row.sentAt) })}`}
                 chip={
                   <OfficeFlag tone="orange" icon={ArrowLeftRight}>
                     {t('design.change')}
@@ -316,7 +320,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                 picture={picture(row.orderId, row.number)}
                 href={`${orderHref(row.orderId)}?tab=changes#confirmation`}
                 title={`${row.number} · ${subjectOf(row.subject)}`}
-                sub={`${t(`kind.${row.kind}`)} · ${t('sent', { date: when(row.sentAt) })}`}
+                sub={deskJobSubOf(row, jobWords) ?? `${t(`kind.${row.kind}`)} · ${t('sent', { date: when(row.sentAt) })}`}
                 chip={
                   <OfficeFlag tone="blue" icon={Hourglass}>
                     {t('design.waiting')}

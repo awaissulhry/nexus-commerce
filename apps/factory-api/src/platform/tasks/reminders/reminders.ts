@@ -31,6 +31,7 @@ import { mayOnThread, resolveRecord } from '../../threads/records'
 import { officeOf } from '../tasks'
 // B-TH-096 (threads plan TH-9, N16): a reminder on a message I shared with the customer is a follow-up that stops on their answer.
 import { isFollowUp, stopAnsweredFollowUps } from '../../threads/follow-ups'
+import { goneGroupIds, notOnGoneGroups } from '../../threads/chat/gone-groups' // owr-s1-l48b
 
 /**
  * Remind me about this (B-W2b-388; COL-041; design shell.panels popup remind-me, side panel "Reminders I set", home.tasks
@@ -115,7 +116,8 @@ export async function listReminders(caller: CommandCaller, query: { readonly vie
   const now = serverClock.now()
   const record: Prisma.ReminderWhereInput = query.recordType && query.recordId ? { recordType: query.recordType, recordId: query.recordId } : {}
   return caller.withClient(async (db) => {
-    const mine: Prisma.ReminderWhereInput = { userId: context.actorId, ...record }
+    // owr-s1-l48b: a reminder on a deleted chat group leaves the lists and the counts (its door opens nothing; the row stays).
+    const mine: Prisma.ReminderWhereInput = { userId: context.actorId, ...record, AND: [notOnGoneGroups(await goneGroupIds(db))] }
     const rows = await db.reminder.findMany({
       where: { AND: [mine, viewWhere(query.view)] },
       orderBy: query.view === 'DONE' ? [{ doneAt: 'desc' }, { id: 'asc' }] : [{ cameBackAt: { sort: 'desc', nulls: 'last' } }, { remindAt: { sort: 'asc', nulls: 'last' } }, { since: 'asc' }, { id: 'asc' }],

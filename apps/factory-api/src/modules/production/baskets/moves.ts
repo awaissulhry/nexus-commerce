@@ -2,15 +2,18 @@ import type { z } from 'zod'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { badEventRefusal, type SyncRefusal } from '@nexus/factory-domain/floor-sync/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { parseInstant } from '@nexus/factory-domain/core/time'
-import { moveDecision, stayWords, undoDecision, type MoveKind, type MoveReason } from '@nexus/factory-domain/production/baskets/moves'
+import { isQualitySendBack, moveDecision, packFirstCheck, QUALITY_SEND_BACK_REASON, stayWords, undoDecision, type MoveDecision, type MoveKind, type MoveReason } from '@nexus/factory-domain/production/baskets/moves'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
+import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext, type OfficeContext } from '../../../core/context'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { basketHoldsOnScan } from '../../quality/holds/checks'
 // owr-s5-c15-fold (BLOCKS.md C12, C13): a passed basket moves, the act declaring its passes.
 import { declarePasses } from './pass-declare'
@@ -37,6 +40,15 @@ import { moveBody, undoQueuedBody } from './contract'
  *                                                   to where it came from): the mover's own while nobody moved the basket
  *                                                   since needs production.baskets.move; another person's production.baskets.route
  *
+ * owr-s5-ov-c4 (design/finish-audit-2026-12-03/BLOCKS.md § 2 rows C41, C42; the Owner's override rule of 12-03/04):
+ *   C41  the quality inspector's "Not good: send back to ‹step›" (P floor.js:69, fplus.js:126, core.js:586): a move BACK with REDO by who
+ *        moves baskets and records the inspections (the floor inspector; no new right), of baskets that stand at a quality step
+ *        (INSPECTION), else 403 as before. Its audit says `by: 'QUALITY'`; the team leader is told: production.basket_sent_back (ids
+ *        only, one per work order). No For-you line: P draws none.
+ *   C42  "Ready to ship anyway": Ready to ship before the last step is reported (PACK_FIRST) is the override kit's warning for who holds
+ *        production.baskets.route — the WHOLE act answers 409 `override/PACK_FIRST` (nothing moves) until a reason names it; then those
+ *        baskets go to Ready to ship too and every audit row carries `overridden`. Anyone else: the stay, as before.
+ *
  * ONE command each, in the scans' lock order (the work order, then each basket), keyed `<device>.<clientEventId>` on the floor
  * (the queue's kinds production.baskets.move / moveUndo replay it unchanged). A move writes a BasketMove row and NEVER a scan,
  * a pay line (EarningsEntry) or a cost entry; the database's G5 trigger keeps the steps of the basket's own work order. The
@@ -53,6 +65,8 @@ export interface MoveInput {
   readonly note?: string | undefined
   readonly clientEventId: string
   readonly occurredAt?: string | undefined
+  /** owr-s5-ov-c4 (C42): PACK_FIRST passed with a reason ("Ready to ship anyway"). */
+  readonly override?: OverrideInput | undefined
 }
 
 export interface MoveAnswer {
@@ -119,8 +133,12 @@ async function basketNow(tools: CommandTools, bundleId: string, operations: read
 export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?: string): Promise<MoveAnswer & { readonly replayed: boolean }> {
   const context = floorOrOffice(caller)
   const actor = actorOf(context)
-  const right = input.kind === 'BACK' ? PRODUCTION_BASKETS_ROUTE : PRODUCTION_BASKETS_MOVE
-  if (!holds(actor, right)) throw new ForbiddenError(input.kind === 'BACK' ? 'Moving a basket back is the team leader’s.' : 'Moving a basket by hand needs the right to move baskets.')
+  const leads = holds(actor, PRODUCTION_BASKETS_ROUTE)
+  // owr-s5-ov-c4 (C41): the quality inspector's send back (REDO) — each basket at a quality step, checked in the command.
+  const byQuality = input.kind === 'BACK' && !leads && input.reason === QUALITY_SEND_BACK_REASON && holds(actor, PRODUCTION_BASKETS_MOVE) && holds(actor, QUALITY_INSPECTIONS_RECORD)
+  const backWords = 'Moving a basket back is the team leader’s.'
+  const right = input.kind === 'BACK' && !byQuality ? PRODUCTION_BASKETS_ROUTE : PRODUCTION_BASKETS_MOVE
+  if (!holds(actor, right)) throw new ForbiddenError(input.kind === 'BACK' ? backWords : 'Moving a basket by hand needs the right to move baskets.')
   if (input.kind === 'BACK' && !input.reason) throw new ValidationError('Say why the basket goes back.', [{ path: 'body/reason', message: 'A move back gives its reason: REDO, MISTAKE or OTHER.' }])
   const note = input.note?.trim() || null
   if (input.reason === 'OTHER' && !note) throw new ValidationError('Say in a few words why.', [{ path: 'body/note', message: 'OTHER needs a few words.' }])
@@ -131,6 +149,11 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
     const groupId = newId()
     const moved: { bundleId: string; to: string | null }[] = []
     const stays: string[] = []
+    // owr-s5-ov-c4 (C42): the baskets Ready to ship before their last report, for who may pass it; passed when the override names it.
+    const packFirst: string[] = []
+    const packFirstPassed = leads && overrideOutcome([packFirstCheck([])], input.override).refused.length === 0
+    // owr-s5-ov-c4 (C41): the baskets the quality inspector sent back, per work order (the team leader is told).
+    const sentBack = new Map<string, string[]>()
     const operationsOf = new Map<string, OperationRow[]>()
     for (const workOrderId of [...workOrders.keys()].sort()) {
       await scanWorkOrderLock(tools.tx, context.tenantId, workOrderId)
@@ -150,7 +173,15 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
         continue
       }
       const now = await basketNow(tools, row.id, operationsOf.get(row.workOrderId)!)
-      const decision = moveDecision(input.kind, { bundleId: row.id, route: now.route, place: now.place, standing: now.standing }, input.toOperationId)
+      // owr-s5-ov-c4 (C41): the inspector sends back only from a quality step; anywhere else the move back stays the team leader's.
+      if (byQuality && !isQualitySendBack(input, now.route.find((step) => step.id === now.place.operationId) ?? null)) throw new ForbiddenError(backWords)
+      let decision: MoveDecision = moveDecision(input.kind, { bundleId: row.id, route: now.route, place: now.place, standing: now.standing }, input.toOperationId)
+      // owr-s5-ov-c4 (C42): "Ready to ship anyway" — PACK_FIRST is the team leader's warning (the act waits for the reason, below).
+      if (!decision.ok && decision.stay === 'PACK_FIRST' && leads) {
+        packFirst.push(row.code)
+        if (!packFirstPassed) continue
+        decision = { ok: true, from: now.place.operationId, to: null }
+      }
       if (!decision.ok) {
         stays.push(stayWords(decision.stay, row.code))
         continue
@@ -179,12 +210,20 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
         },
         select: { id: true },
       })
-      const after = { bundleId: row.id, code: row.code, kind: input.kind, from: decision.from, to: decision.to, reason: input.reason ?? null, groupId, workerId: mover.workerId }
+      const after = { bundleId: row.id, code: row.code, kind: input.kind, from: decision.from, to: decision.to, reason: input.reason ?? null, groupId, workerId: mover.workerId, ...(byQuality ? { by: 'QUALITY' } : {}) }
       tools.audit({ action: 'production.baskets.move', recordType: 'BasketMove', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, after, ...(note ? { reason: note } : {}) })
       // The office's "Changed on the floor" on the order (never the customer's: not in the log's customer ALLOW-list).
       const salesOrderId = orders.get(row.workOrderSizeId)
       if (salesOrderId) tools.audit({ action: 'production.baskets.move', recordType: 'SalesOrder', recordId: salesOrderId, companyId: workOrder.companyId, siteId: workOrder.siteId, after })
       moved.push({ bundleId: row.id, to: decision.to })
+      if (byQuality) sentBack.set(row.workOrderId, [...(sentBack.get(row.workOrderId) ?? []), row.id])
+    }
+    // owr-s5-ov-c4 (C42): without a reason naming it, the whole act is refused (409 override/PACK_FIRST): nothing of it is written.
+    if (packFirst.length > 0) await passChecks(tools, [packFirstCheck(packFirst)], input.override)
+    // owr-s5-ov-c4 (C41): the team leader is told — the phones of the site and the office's live lists hear it (ids only).
+    for (const [workOrderId, bundleIds] of sentBack) {
+      const workOrder = workOrders.get(workOrderId)!
+      tools.emit({ type: 'production.basket_sent_back', subject: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, payload: { workOrderId: workOrder.id, partyId: workOrder.partyId, groupId, bundleIds } })
     }
     if (moved.length === 0) auditUnchanged(tools, 'production.baskets.move', rows.map((row) => ({ id: row.id, companyId: workOrders.get(row.workOrderId)!.companyId, siteId: workOrders.get(row.workOrderId)!.siteId })), { kind: input.kind, to: input.toOperationId, groupId, stayWords: stays })
     return { groupId, moved: moved.length, stay: stays.length, stayWords: stays, baskets: moved }

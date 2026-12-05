@@ -324,10 +324,12 @@ describe('the picks travel: to the order and the work order (CF1:03)', () => {
     const [line] = await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND "quoteLineId" = $2`, [orderId, gridLineId])
     orderLineId = line!.id
     if (made.order.status !== 'CONFIRMED') {
-      // A yes it waits for (credit, a rule): its options come with the yes.
-      expect(await valueCodes('SalesOrderLineOption', orderLineId)).toEqual([])
+      // A yes it waits for (credit, a rule). owr-ov-a39a48 (BLOCKS A39): its options come with it at its making (they change while
+      // it waits); the yes finds them there and copies nothing again.
+      expect(made.order.status).toBe('PENDING_APPROVAL')
+      expect(await valueCodes('SalesOrderLineOption', orderLineId)).toEqual(['FRONT', 'NAME', 'NONE'])
       await forced(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [orderId])
-      expect(await carryOptionsAfterYes(system(), orderId)).toEqual({ lines: 1 })
+      expect(await carryOptionsAfterYes(system(), orderId)).toEqual({ lines: 0 })
     }
     expect(await valueCodes('SalesOrderLineOption', orderLineId)).toEqual(['FRONT', 'NAME', 'NONE'])
     // B-CP-011: the surcharges are the owner's read (the sales role reads none).
@@ -399,5 +401,28 @@ describe('the picks travel: to the order and the work order (CF1:03)', () => {
     expect((await valueCodes('SalesOrderLineOption', seeded.order.lineId)).length).toBe(3)
     const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'orders.configureLine' ORDER BY at DESC LIMIT 1`, [seeded.order.orderId])
     expect(audit!.after.overridden).toEqual({ codes: ['OPTIONS_REFUSED'], reason: anyway.reason })
+  })
+
+  // owr-ov-a39a48 (BLOCKS A39, a bug): an order waiting for a yes changes its lines' options too (nothing made or shipped); a partly
+  // shipped one still never. (The states are forced: nothing moves INTO PENDING_APPROVAL after an order's making.)
+  it('owr-ov-a39a48 (BLOCKS A39): a waiting order changes its line’s options; a partly shipped one is held in words', async () => {
+    const url = `${o(seeded.order.orderId, seeded.order.lineId)}/options`
+    try {
+      await forced(`UPDATE "SalesOrder" SET status = 'PENDING_APPROVAL' WHERE id = $1`, [seeded.order.orderId])
+      const view = await ok('owner', 'GET', `${o(seeded.order.orderId, seeded.order.lineId)}/configurator`)
+      expect(view.document).toMatchObject({ kind: 'ORDER', status: 'PENDING_APPROVAL' })
+      expect(view.may).toMatchObject({ configure: true, held: null })
+      // The full perforation off again (the A41 case's special request), the price kept.
+      const picks = [{ valueId: options.valueIds.armourStd }, { valueId: options.valueIds.linerYes }]
+      const saved = await ok('owner', 'PUT', url, { version: view.document.version, picks, keepPrice: true })
+      expect(saved.line.chosen.map((row: Json) => row.valueId).sort()).toEqual([options.valueIds.armourStd, options.valueIds.linerYes].sort())
+      expect((await valueCodes('SalesOrderLineOption', seeded.order.lineId)).length).toBe(2)
+      await forced(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [seeded.order.orderId])
+      const held = await ok('owner', 'GET', `${o(seeded.order.orderId, seeded.order.lineId)}/configurator`)
+      expect(held.may.configure).toBe(false)
+      expect(held.may.held.en).toBe("The order is PARTLY_SHIPPED: its lines' options change only while it waits for a yes, is confirmed, in production or ready.")
+    } finally {
+      await forced(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [seeded.order.orderId])
+    }
   })
 })

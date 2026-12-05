@@ -72,6 +72,8 @@ const SESSIONS: Record<string, SessionContext> = {
   otherOnLeadTablet: floor(tablets.sew2, secondLead, OPERATOR),
   office: { audience: 'office', tenantId: T, actorId: newId(), grants: [grant(['workorders.view', 'threads.read', 'files.read', 'production.labour.view'])] },
   manager: { audience: 'office', tenantId: T, actorId: newId(), grants: [grant(['workorders.view', 'production.extraops.add'])] },
+  // owr-ov-c5 (C64): the office person who closes the work order's thread.
+  closer: { audience: 'office', tenantId: T, actorId: newId(), grants: [grant(['workorders.view', 'threads.read', 'threads.manage'])] },
 }
 
 type Json = Record<string, any>
@@ -439,6 +441,31 @@ describe('a comment or a photo from the floor (MES-101, COL-017)', () => {
     })
     return answer
   }
+
+  // owr-ov-c5 (BLOCKS.md C64; the Owner's override rule of 12-03/04): a thread closed in the office no longer stops a note from the floor.
+  it('owr-ov-c5: a thread closed in the office — the reason first; with it the note posts, opens the thread again and the office is told', async () => {
+    const reason = 'The office must see this scuff before the jacket is packed.'
+    const thread = (await ok('closer', 'GET', `/threads/WorkOrder/${wo}`)).thread
+    await ok('closer', 'PUT', `/threads/WorkOrder/${wo}/status`, { status: 'CLOSED', version: thread.version })
+    const statusOf = async () => (await admin<{ status: string; version: number }>('SELECT status::text AS status, version FROM "Thread" WHERE id = $1', [thread.id]))[0]
+    const body = note({ tileCode: 'DAMAGED', note: 'Made-up scuff on the left sleeve.' })
+    const held = await no('op', 'POST', base(), body, 409)
+    expect(held.issues).toEqual([{ path: 'override/THREAD_CLOSED', message: "This work order's thread is closed in the office. Post anyway: the note opens it again and the office is told." }])
+    const closed = (await statusOf())!
+    expect(closed.status).toBe('CLOSED')
+    const posted = await ok('op', 'POST', base(), { ...body, override: { reason, codes: ['THREAD_CLOSED'] } }, 201)
+    expect(await statusOf()).toEqual({ status: 'OPEN', version: closed.version + 1 })
+    const [opened] = await admin('SELECT after, reason FROM "AuditLog" WHERE "recordId" = $1 AND action = $2', [thread.id, 'threads.reopenedByFloorNote'])
+    expect(opened).toMatchObject({ after: { status: 'OPEN', by: 'FLOOR', workOrderId: wo, messageId: posted.messageId, overridden: { codes: ['THREAD_CLOSED'], reason } }, reason })
+    const [noted] = await admin('SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = $2 AND after->>\'messageId\' = $3', [wo, 'production.postFloorNote', posted.messageId])
+    expect(noted!.after).toMatchObject({ tileCode: 'DAMAGED', workerId: operator, overridden: { codes: ['THREAD_CLOSED'], reason } })
+    const told = await outbox('production.floor_thread_reopened', wo)
+    expect(told.at(-1)!.payload).toMatchObject({ workOrderId: wo, number: 'SEED-WO-0001', siteId: siteA1, threadId: thread.id, messageId: posted.messageId })
+    expect(JSON.stringify(told.at(-1)!.payload)).not.toContain(reason)
+    // An open thread takes a note with no reason, as before; the office reads the note there.
+    expect((await ok('op', 'POST', base(), note(), 201)).threadId).toBe(thread.id)
+    expect((await ok('office', 'GET', `/threads/WorkOrder/${wo}`)).messages.some((row: Json) => row.id === posted.messageId)).toBe(true)
+  })
 })
 
 describe('an unplanned operation (MES-086)', () => {

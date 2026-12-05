@@ -36,6 +36,7 @@ import {
   putLeathers,
   generateSkus,
   getBom,
+  markCeChecked, // owr-s5-f5 (row 8)
   getCompliance,
   getTypeChanges,
   getCostSheet,
@@ -1049,6 +1050,15 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
               setMaterials((current) => ({ ...current, [answer.id]: answer }))
               if (revisionId && can.costView) loadCost(revisionId)
             }, { key: 'notice.materialCostSaved', tone: 'success', params: { name: materials[material.id]?.name ?? '' } }),
+          // owr-s5-f5 (PRODUCTS row 8; prototype mat.js:75 `prodCeOk`: no toast): "It is checked" — the flag goes once the BOM holds the
+          // marks checked (the answer's; the BOM read sends them too).
+          onCeChecked: (marks) =>
+            run(async () => {
+              if (!revisionId) return
+              const checked = await markCeChecked(api, styleId, revisionId, marks)
+              const current = bomRef.current
+              if (current && current.revision.id === revisionId) setBomValue({ ...current, ceChecked: checked })
+            }),
           // owr-s4-6 (C9): the product's leathers, all at once; the cost of each leather follows (the cost read again).
           onLeathers: (itemIds) =>
             run(async () => {

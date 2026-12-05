@@ -95,11 +95,15 @@ describe('the portal card: each line’s own design page on the stage (its `mock
     expect(two).toMatch(/class="fw-mk-th" aria-pressed="true"/)
   })
 
-  it('the page’s read is the files’ own route, on the Overview only (no new reader)', () => {
+  // owr-s1-fx15 (end run 10 row 15): owr-s1-p1 (#2677, PORTAL H4) draws the same pages in the design window too.
+  // owr-s1-f14b (CHAT 11): + while "Zoom…" shows a line's page (the same read, no new reader).
+  it('the page’s read is the files’ own route, on the Overview, in the design window and in Zoom… only (no new reader)', () => {
     const hook = read('../../portal/customer/orders/mockup-sheets.ts')
     expect(hook).toContain('downloadLink(api, fileId)')
     expect(hook).not.toMatch(/api\.(post|put|patch|delete)\(/)
-    expect(read('../../portal/customer/orders/OrderPage.tsx')).toContain("useMockupSheets(api, tab === 'overview' && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : [])")
+    expect(read('../../portal/customer/orders/OrderPage.tsx')).toContain(
+      "useMockupSheets(api, (tab === 'overview' || dialog?.kind === 'design' || zoomAt !== null) /* owr-s1-p1: the design window draws them too; owr-s1-f14b: and Zoom… */ && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : [])",
+    )
   })
 })
 

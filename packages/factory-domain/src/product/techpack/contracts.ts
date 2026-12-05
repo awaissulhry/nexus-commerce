@@ -103,6 +103,11 @@ const bomLine = output({
   note: z.string().nullable().optional(),
   supplierParty: ref.nullable().optional(),
   alternateMaterials: z.array(alternateRef).optional(),
+  /**
+   * owr-buildc-ce (the lead's point 4, decision 1 A): a certificate covers the material as a part — the BOM line view's `certifiedPart`,
+   * the ONE rule of "Parts of the certificate". Every reader of the copy gets it: a yes / no only, never the certificate.
+   */
+  certifiedPart: z.boolean(),
 })
 const bomSection = output({ section: z.string(), lines: z.array(bomLine) })
 
@@ -219,6 +224,18 @@ const compliance = output({
   documents: z.array(documentStatus),
   blockers: z.array(z.string()),
   scope: z.string(),
+  /**
+   * owr-buildc-f12 (walk W12; prototype techpack.js:124 "Parts of the certificate"): the names of the revision's materials a certificate
+   * covers as a part (an ACTIVE item coverage whose certificate is neither DRAFT nor WITHDRAWN), sorted, each once; empty: none is
+   * marked. In the section, so behind its right (compliance.certificates.view); names only.
+   */
+  certifiedParts: z.array(z.string()),
+  /**
+   * owr-buildc-ce (the lead's point 1): the states of the certificates on the style's ACTIVE coverages (CertificateCoverage.styleId =
+   * the style, any colourway or size — the rows the release gate reads), each once, sorted; empty: no certificate covers the style. So a
+   * made-to-measure product (no size) or one without a colourway still has its CE certificate row. States only: no number, no body.
+   */
+  certificateStates: z.array(z.string()),
 })
 const revisionLog = output({
   revision: z.number().int(),

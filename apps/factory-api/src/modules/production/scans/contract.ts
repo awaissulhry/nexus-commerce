@@ -78,6 +78,8 @@ const request = output({
   reason: z.string(),
   stationId: id().nullable(),
   deviceId: id().nullable(),
+  /** owr-s5-ov-c3b (C37): where it was asked — on a floor device, or in the office for the person who took the report (no device). */
+  askedOn: z.enum(['FLOOR', 'OFFICE']),
   clientRequestId: z.string(),
   deviceTime: instant().nullable(),
   serverTime: instant(),
@@ -251,6 +253,16 @@ export const undoContract = defineContract({
   params: scanParams,
   body: input({ ...timed }),
   response: { 200: scanAnswer, 201: scanAnswer },
+})
+
+/**
+ * owr-s5-ov-c3b (BLOCKS.md C37): the office asks a correction of a report for the person who took it (production.scan.correct). Every
+ * office ask is on that person's behalf: the route passes NOT_YOURS with the ask's own `reason` (the override kit; one reason box), so
+ * the body has no `override`. Another person decides it (four eyes). Idempotency-Key: a resend is answered (200), never asked twice.
+ */
+export const officeAskContract = defineContract({
+  body: input({ scanId: id(), ...askBody }),
+  response: { 200: requestAnswer, 201: requestAnswer },
 })
 
 export const askContract = defineContract({

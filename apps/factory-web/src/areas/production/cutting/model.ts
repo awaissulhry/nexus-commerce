@@ -244,12 +244,15 @@ const REFUSALS: Readonly<Record<string, string>> = {
   LOT_NOT_AVAILABLE: 'problem.alloc.hide',
 }
 
-/** A refused write in this app's words: the rule the API named (`refusal/<CODE>`, also a line's), else by its kind. */
+/**
+ * A refused write in this app's words: the rule the API named (`refusal/<CODE>`, also a line's), else by its kind. owr-ov-c5c6-web (lane
+ * BUILD-C): a stop this person may not pass is the override kit's `check/<CODE>` (since owr-ov-c6): the same words.
+ */
 export function writeProblem(error: unknown): Phrase {
   if (!isApiError(error)) return phrase('problem.write')
   for (const issue of error.issues) {
     const path = issuePath(issue)
-    const code = /(?:^|\/)refusal\/([A-Z_]+)$/.exec(path)?.[1] ?? null
+    const code = /(?:^|\/)(?:refusal|check)\/([A-Z_]+)$/.exec(path)?.[1] ?? null
     if (code && REFUSALS[code]) return phrase(REFUSALS[code]!)
     if (/(?:^|\/|\.)lines[./]\d+[./]hideId$/.test(path)) return phrase('problem.alloc.hide')
   }

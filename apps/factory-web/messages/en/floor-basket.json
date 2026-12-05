@@ -357,11 +357,14 @@
     "TAKE_OVER_OTHER_TEAM": "This basket is another team’s.",
     "TAKE_OVER_RUNNING": "Someone works on it now: it is paused for them first.",
     "OTHER_RUNNING": "You are working on another basket: it is paused first.",
+    "NOT_QUALIFIED": "This person is not set up for this step yet.",
     "act": {
       "pass": "Work on it anyway",
       "runOn": "Run on",
       "takeOver": "Take over",
-      "takeOverRunning": "Pause for them and take over"
+      "takeOverRunning": "Pause for them and take over",
+      "readyToShip": "Ready to ship anyway",
+      "give": "Give it to {name}"
     }
   }
 }

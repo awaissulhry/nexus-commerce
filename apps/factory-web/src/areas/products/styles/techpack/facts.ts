@@ -2,7 +2,7 @@ import { TECH_PACK_SECTIONS, type TechPackAudience, type TechPackSection } from 
 import type { StyleView } from '../api'
 import type { StyleTab } from '../model'
 import type { StylePdf, TechPackView } from './api'
-import { lacksLeather } from '@nexus/factory-domain/product/sheet/paper'
+import { isOneSize, lacksLeather } from '@nexus/factory-domain/product/sheet/paper'
 
 /**
  * owr-s4-7 (round 38, prototype techpack.js techFacts / prodTechTab) — the Tech pack tab's facts, pure: what ONE reader's copy says, part by
@@ -112,6 +112,14 @@ const heldOf = (view: Pick<TechPackView, 'sections'>, section: TechPackSection):
 
 /** "No CE class is chosen" → Compliance (one gap, many parts). */
 const noCe: Gap = { words: { key: 'techpack.face.gap.noCe' }, go: { tab: 'compliance' } }
+/** owr-buildc-f12 (W13): "No colour is named" → Overview & variants (where the colours are named; prototype cols `go('overview')`). */
+const noColour: Gap = { words: { key: 'techpack.face.gap.noColour' }, go: { tab: 'overview' } }
+/** owr-buildc-f12 (W13): "The size table is empty" → Sizes & measurements (prototype sizes `go('sizes')`). */
+const noSizeTable: Gap = { words: { key: 'techpack.face.gap.noSizeTable' }, go: { tab: 'sizes' } }
+
+type CopyColourway = NonNullable<TechPackView['colourways']>[number]
+/** Does a colourway name a colour — its own, or one a used colour line takes (the swatches 5 · Colours draws)? */
+export const namesColour = (colourway: Pick<CopyColourway, 'colour' | 'colours'>): boolean => colourway.colour !== null || colourway.colours.some((entry) => entry.used && entry.colour !== null)
 
 /** The words of a logo row's gap from its facts (not the server's English sentence): "Logo B (Number plate) has no place and no size". */
 export function logoGap(row: { letter: string; name: string | null; place: unknown; widthMm: number | null; heightMm: number | null }): Words | null {
@@ -163,19 +171,25 @@ export function techFacts(view: TechPackView, style: StyleFacts): TechFacts {
         if (lines.length === 0) miss.push({ words: { key: 'techpack.face.gap.bomEmpty' }, go: { tab: 'bom' } })
         // owr-s4-15b (look SP-7 / TP-5, ONE rule): the gap is the release gate's leather check (factory-domain sheet/paper lacksLeather).
         if (lacksLeather(style, leathersOf(view))) miss.push({ words: { key: 'techpack.face.gap.noMaterial' }, go: { tab: 'bom' } })
-        const answer: Words = lines.length === 0 ? { key: 'techpack.face.mats.empty' } : style.baseSize ? { key: 'techpack.face.mats.answer', params: { count: lines.length, base: style.baseSize } } : { key: 'techpack.face.mats.answerNoBase', params: { count: lines.length } }
+        const answer: Words = lines.length === 0 ? { key: 'techpack.face.mats.empty' } : style.baseSize && !isOneSize(style.baseSize) /* owr-s4-f11 (walk W10): a one-size product has no "base size ONE" */ ? { key: 'techpack.face.mats.answer', params: { count: lines.length, base: style.baseSize } } : { key: 'techpack.face.mats.answerNoBase', params: { count: lines.length } }
         return { ...base, count: lines.length || null, answer, miss }
       }
       case 'COLOURWAYS': {
         const colourways = (view.colourways ?? []).filter((entry) => entry.status === 'ACTIVE')
-        return { ...base, count: colourways.length > 1 ? colourways.length : null, answer: colourways.length === 0 ? { key: 'techpack.face.cols.none' } : colourways.length === 1 ? { key: 'techpack.face.cols.one' } : { key: 'techpack.face.cols.many', params: { count: colourways.length } } }
+        // owr-buildc-f12 (walk W13, decision A — the honest count): a colourway that names no colour is a "Missing:" line → Overview
+        // (prototype go('overview')), so "Complete: n of 11" and the gap lines agree (it was a quiet "No colour is named yet.").
+        const miss: Gap[] = colourways.some((entry) => !namesColour(entry)) ? [noColour] : []
+        return { ...base, count: colourways.length > 1 ? colourways.length : null, answer: colourways.length === 0 ? { key: 'techpack.face.cols.none' } : colourways.length === 1 ? { key: 'techpack.face.cols.one' } : { key: 'techpack.face.cols.many', params: { count: colourways.length } }, miss }
       }
       case 'SIZE_SPEC': {
-        if (mtm) return { ...base, count: view.sizeSpec?.points.length || null, answer: { key: 'techpack.face.sizes.mtm' } }
+        // owr-buildc-f12 (walk W13, decision A): sizes (or made to measure) and no size table is a "Missing:" line → Sizes (it was a quiet
+        // "No size table yet.").
+        const noTable: Gap[] = (view.sizeSpec?.points.length ?? 0) === 0 ? [noSizeTable] : []
+        if (mtm) return { ...base, count: view.sizeSpec?.points.length || null, answer: { key: 'techpack.face.sizes.mtm' }, miss: noTable }
         const sizes = style.sizes
         if (sizes.length === 0) return { ...base, answer: { key: 'techpack.face.sizes.none' }, miss: [{ words: { key: 'techpack.face.gap.noSize' }, go: { tab: 'sizes' } }] }
         const params = { count: sizes.length, from: sizes[0]!, to: sizes[sizes.length - 1]!, base: style.baseSize ?? '' }
-        return { ...base, count: sizes.length, answer: { key: sizes.length === 1 ? (style.baseSize ? 'techpack.face.sizes.one' : 'techpack.face.sizes.oneNoBase') : style.baseSize ? 'techpack.face.sizes.many' : 'techpack.face.sizes.manyNoBase', params } }
+        return { ...base, count: sizes.length, answer: { key: sizes.length === 1 ? (style.baseSize ? 'techpack.face.sizes.one' : 'techpack.face.sizes.oneNoBase') : style.baseSize ? 'techpack.face.sizes.many' : 'techpack.face.sizes.manyNoBase', params }, miss: noTable }
       }
       case 'CONSTRUCTION': {
         const steps = view.construction?.steps ?? []
@@ -224,6 +238,29 @@ export function techFacts(view: TechPackView, style: StyleFacts): TechFacts {
     }
   }
   return { parts, gaps, done: parts.filter((part) => part.miss.length === 0).length, total: parts.length }
+}
+
+// ---- owr-buildc-f12 (walk W12): 10 · Compliance, the CE certificate (prototype techpack.js:124) -------------------------------------
+
+/** The CE certificate row's state: P's "Waits for the class" and "In order", "No certificate yet", or the best certificate's own state. */
+export type CeCertificate = 'WAITS' | 'IN_ORDER' | 'NONE' | 'SUSPENDED' | 'EXPIRED' | 'WITHDRAWN' | 'DRAFT'
+/** Without a VALID one, the best certificate's state first (the lead's order). */
+const CE_NEXT_BEST = ['SUSPENDED', 'EXPIRED', 'WITHDRAWN', 'DRAFT'] as const
+
+/**
+ * The CE certificate in the copy's own facts: no class → "Waits for the class"; a VALID certificate of the style → "In order"; else the
+ * best one's state; none → "No certificate yet". owr-buildc-ce (the lead's point 1): read from Compliance's `certificateStates` — the
+ * states of the certificates on the style's ACTIVE coverages, any colourway or size (the rows the release gate reads) — so a
+ * made-to-measure product, or one without a colourway, has the row too: never null when Compliance is in the copy. null only when
+ * Compliance is not in the copy (not asked, or not the reader's right). P's "Check it again: a part of the certificate changed" is never
+ * said (no such fact).
+ */
+export function ceCertificateOf(copy: Pick<TechPackView, 'compliance'>, style: Pick<StyleView, 'ppeClass'>): CeCertificate | null {
+  if (!style.ppeClass) return 'WAITS'
+  if (!copy.compliance) return null
+  const states = copy.compliance.certificateStates
+  if (states.includes('VALID')) return 'IN_ORDER'
+  return CE_NEXT_BEST.find((state) => states.includes(state)) ?? 'NONE'
 }
 
 /** The minutes for one piece (the Factory's copy with the routing right; null: not in this copy — a workshop, a customer, no right). */

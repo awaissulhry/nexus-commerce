@@ -293,7 +293,20 @@
     "rough": "Rough standard",
     "roughWhy": "the rough standard of a {kind}",
     "notInForce": "No kept version counts today, and its kind has no rough standard (Products › Settings › Types).",
-    "notInForceRough": "No kept version counts today. The orders count with the **rough standard of a {kind}: {amount}**."
+    "notInForceRough": "No kept version counts today. The orders count with the **rough standard of a {kind}: {amount}**.",
+    "log": {
+      "title": "The last changes of a price or a rate (only people with the cost right see them)",
+      "failed": "The last changes could not be read.",
+      "rate": "{department}: one minute",
+      "code": {
+        "MATERIAL_COST": "A material",
+        "STANDARD_COST": "Standard cost",
+        "OTHER_COST": "Another cost",
+        "RATE": "One minute",
+        "EFFICIENCY": "Planned efficiency",
+        "OVERHEAD": "Overhead"
+      }
+    }
   },
   "size": {
     "title": "By size",

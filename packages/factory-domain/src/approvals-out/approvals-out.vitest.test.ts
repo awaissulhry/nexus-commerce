@@ -10,7 +10,7 @@ import { answeredLate, answerHeld, approvalLinkExpiresAt, REPLACES_WAITING, repl
 // B-PR-24
 import { grantProblem, OVERRIDE_TASK_KIND, overridePlan, REVERSE_EFFECTS, reverseVerdict, type ReverseFacts } from '../production-brand/override'
 import { APPROVAL_TASK_KINDS } from '../approvals/rules'
-import { decidedForPartyWords, decideForPartyProblems, mayDecideForParty, mayReverse, OVERRIDE_LIMITS, OWN_WORD_KINDS, reversedWords, reverseProblems } from './rules'
+import { decidedForPartyWords, decideForChecks, decideForPartyProblems, mayDecideForParty, mayReverse, NEVER_DECIDED_KINDS, OVERRIDE_LIMITS, OWN_WORD, OWN_WORD_KINDS, reversedWords, reverseProblems } from './rules' // owr-ov-a39a48: + decideForChecks, NEVER_DECIDED_KINDS, OWN_WORD
 // B-PR-30a / B-PR-30b
 import { decidedForPartyPageWords, decideForRefusal, OVERRIDE_REFUSALS, reverseRefusal, withReversalWords } from './rules'
 import { ANSWER_NOT_ON_RECORD_WORDS, overrideChanges, overrideGrantProblem, overrideOrderOf } from '../production-brand/override'
@@ -162,17 +162,26 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
     expect(askProblems({ kind: 'COUNTER_OFFER', recordType: 'OrderChangeRequest', question: 'Our counter-offer.', dueAt: dueAtFor('COUNTER_OFFER', null, NOW), fileCount: 0 }, NOW)).toEqual([])
   })
 
-  it('wall (pure): a concession, a revised order, a signature or a proof is never decided for a party, nor its answer put back', () => {
+  it('wall (pure): a concession or a signature is never decided for a party; no own-word answer is put back (owr-ov-a39a48: a revised order or a proof past OWN_WORD)', () => {
     expect(OWN_WORD_KINDS).toEqual(['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'PROOF'])
+    expect(NEVER_DECIDED_KINDS).toEqual(['CONCESSION', 'SIGNATURE'])
     for (const kind of APPROVAL_KINDS) {
       const own = (OWN_WORD_KINDS as readonly ApprovalKind[]).includes(kind)
-      expect(mayDecideForParty(kind), kind).toBe(!own)
+      const never = (NEVER_DECIDED_KINDS as readonly ApprovalKind[]).includes(kind)
+      expect(mayDecideForParty(kind), kind).toBe(!never)
       expect(mayReverse(kind), kind).toBe(!own)
+      // owr-ov-a39a48 (BLOCKS A48): the OWN_WORD warning on a revised order and a proof only (passed with a reason, the override kit).
+      expect(decideForChecks(kind).map((check) => [check.code, check.overridable]), kind).toEqual(own && !never ? [[OWN_WORD, true]] : [])
       if (!own) continue
-      expect(decideForPartyProblems({ kind, status: 'OPEN', askedById: ASKER }, decided, OTHER)[0]?.message, kind).toMatch(/own word/)
+      if (never) expect(decideForPartyProblems({ kind, status: 'OPEN', askedById: ASKER }, decided, OTHER)[0]?.message, kind).toMatch(/own word: nobody decides it for them/)
+      else expect(decideForPartyProblems({ kind, status: 'OPEN', askedById: ASKER }, decided, OTHER), kind).toEqual([])
       expect(reverseProblems({ kind, status: 'APPROVED', reversedAt: null }, 'A reason.')[0]?.message, kind).toMatch(/own word/)
       expect(reverseVerdict({ kind, recordType: KIND_RULES[kind].recordTypes[0]!, cut: null, passedGate: false, applied: false })).toMatchObject({ possible: false, code: 'OWN_WORD' })
     }
+    expect(decideForChecks('PROOF')[0]!.words).toBe("A design proof is the customer's own word: record only the answer they gave you themselves (by mail, on a PDF), and say why.")
+    expect(reverseProblems({ kind: 'PROOF', status: 'APPROVED', reversedAt: null }, 'A reason.')[0]?.message).toBe("A design proof is the customer's own word: nobody puts their answer back.")
+    // A49 (four eyes) stays a refusal on an own-word kind too.
+    expect(decideForRefusal({ kind: 'REVISED_ORDER', status: 'OPEN', askedById: ASKER }, ASKER)?.code).toBe('OWN_ASK')
   })
 
   it('decide for the party: an open request, never by the person who asked it, with why and a typed name', () => {
@@ -247,7 +256,8 @@ describe('decide for the party and put its answer back (B-PR-30a, B-PR-30b)', ()
   it('each refusal has its code and the same words as the problems', () => {
     expect(OVERRIDE_REFUSALS).toEqual(['OWN_WORD', 'NOT_OPEN', 'ANSWERED', 'OWN_ASK', 'NOT_ANSWERED', 'REVERSED'])
     for (const kind of OWN_WORD_KINDS) {
-      expect(decideForRefusal({ kind, status: 'OPEN', askedById: ASKER }, OTHER)?.code, kind).toBe('OWN_WORD')
+      // owr-ov-a39a48 (BLOCKS A48): a revised order or a proof is decided past the OWN_WORD warning (decideForChecks), no refusal.
+      expect(decideForRefusal({ kind, status: 'OPEN', askedById: ASKER }, OTHER)?.code ?? null, kind).toBe((NEVER_DECIDED_KINDS as readonly string[]).includes(kind) ? 'OWN_WORD' : null)
       expect(reverseRefusal({ kind, status: 'APPROVED', reversedAt: null })?.code, kind).toBe('OWN_WORD')
     }
     expect(decideForRefusal({ kind: 'SAMPLE', status: 'OPEN', askedById: ASKER }, OTHER)).toBeNull()
@@ -287,6 +297,14 @@ describe('decide for the party and put its answer back (B-PR-30a, B-PR-30b)', ()
     expect(overrideOrderOf(overrideChanges({ ...decide, reason: '  ' }))).toBeNull()
     expect(overrideOrderOf(overrideChanges(decide).map((change) => (change.field === 'status' ? { ...change, to: 'WITHDRAWN' } : change)))).toBeNull()
     expect(overrideOrderOf(overrideChanges({ ...decide, answer: null }))).toEqual({ ...decide, answer: null })
+    // owr-ov-a39a48 (BLOCKS A48): the OWN_WORD override rides the preview too (the yes passes it again); a broken one carries none.
+    const own = { ...decide, override: { codes: ['OWN_WORD'], reason: 'Approved by mail (made-up).' } }
+    expect(overrideChanges(own).map((change) => change.field)).toEqual(['act', 'status', 'answer', 'typedName', 'reason', 'overrideCodes', 'overrideReason'])
+    expect(overrideOrderOf(overrideChanges(own))).toEqual(own)
+    const broken = (field: string, to: unknown) => overrideChanges(own).map((change) => (change.field === field ? { ...change, to } : change))
+    for (const [field, to] of [['overrideCodes', ['own word']], ['overrideCodes', []], ['overrideCodes', 'OWN_WORD'], ['overrideReason', 'ok'], ['overrideReason', null]] as const) {
+      expect(overrideOrderOf(broken(field, to)), `${field} ${JSON.stringify(to)}`).toEqual(decide)
+    }
   })
 
   it('a second person is never the one who asked for the override, nor the one who asked the customer', () => {

@@ -27,6 +27,7 @@ import {
   lineRefusal,
   lineWarnings,
   nextTrolleyStep,
+  otherLineCheck,
   receiveRefusal,
   sendRefusal,
   sendWords,
@@ -233,6 +234,12 @@ describe('cut issue to sewing (MES-048): bundles onto a trolley, to a line, conf
     expect(receiveRefusal({ ...loading, status: 'SENT' }, 'T-3', line2, null)).toBeNull()
     expect(receiveRefusal({ ...loading, status: 'SENT' }, 'T-3', line2, { id: 'l1', code: 'L1' })).toEqual({ code: 'OTHER_LINE', message: 'Trolley T-3 goes to line L2; this tablet is at line L1.' })
     expect(receiveRefusal(loading, 'T-3', line2, null)?.code).toBe('TROLLEY_NOT_SENT')
+    // owr-s5-ov-c3b (C63): a team leader at another line is asked a reason instead ("Receive here": the trolley moves to their line).
+    expect(receiveRefusal({ ...loading, status: 'SENT' }, 'T-3', line2, { id: 'l1', code: 'L1' }, { lead: true })).toBeNull()
+    expect(receiveRefusal(loading, 'T-3', line2, { id: 'l1', code: 'L1' }, { lead: true })?.code).toBe('TROLLEY_NOT_SENT')
+    expect(otherLineCheck('T-3', line2, { id: 'l1', code: 'L1' })).toEqual({ code: 'OTHER_LINE', words: 'Trolley T-3 goes to line L2; this tablet is at line L1. Receive it here? It moves to line L1.', overridable: true })
+    expect(otherLineCheck('T-3', line2, line2)).toBeNull()
+    expect(otherLineCheck('T-3', line2, null)).toBeNull()
     expect(unloadRefusal(loading, 'T-3', 'BN-1', false)?.code).toBe('NOT_ON_TROLLEY')
     expect(unloadRefusal({ ...loading, status: 'SENT' }, 'T-3', 'BN-1', true)?.code).toBe('TROLLEY_NOT_LOADING')
     expect(unloadRefusal(loading, 'T-3', 'BN-1', true)).toBeNull()

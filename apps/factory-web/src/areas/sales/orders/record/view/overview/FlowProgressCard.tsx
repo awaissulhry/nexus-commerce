@@ -15,6 +15,7 @@ import type { Order } from '../../../api'
 import { lifeOfOrder } from '../../band/model'
 import { useFlowWords } from '../../flow-words'
 import { linesProgressOf, type LineWhere } from '../../overview/lines-progress'
+import { useLineLabels } from '../../../../../../lib/order-lines/line-label' // owr-a-f15b (W10)
 import type { OrderRecordModel } from '../../record-model'
 import { CardInfo, LinesTable } from './FlowParts'
 import './flow-parts.css'
@@ -31,8 +32,9 @@ export function FlowProgressCard({ order, model }: { readonly order: Order; read
   const t = useT('orders')
   const f = useFlowWords()
   const search = useSearchParams()?.toString() ?? ''
+  const labels = useLineLabels(order.lines) // owr-a-f15b (F15 W10; P rec.js:72): each row's name, "Race suit 1"
   if (!model.flow) return null
-  const progress = linesProgressOf(order.lines, model.flow.baskets)
+  const progress = linesProgressOf(order.lines, model.flow.baskets, labels)
   const life = lifeOfOrder(order, model.flow.legs).life
   return (
     <OverviewCard

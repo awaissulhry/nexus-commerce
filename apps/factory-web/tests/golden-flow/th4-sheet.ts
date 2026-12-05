@@ -3,7 +3,7 @@ import { inflateRawSync } from 'node:zlib'
 import { expect, test, type Page } from '@playwright/test'
 import { BRAND_ALPHA, BRAND_BETA, type BrandFixture } from '../../src/lib/testing/two-brands'
 import { brandMarkersIn, expectNothingOf, pageWords } from './_harness/brand-scan'
-import { COMPANY, seen, type Desk, type Flow, type Person } from './_harness/flow'
+import { COMPANY, gotoSettled, reloadSettled, seen, type Desk, type Flow, type Person } from './_harness/flow'
 import { defineStage } from './_harness/stages'
 import { answerOf } from './_harness/ui'
 import { ensureBrand, signInToPortal, type PortalDesk } from './_harness/two-brands'
@@ -88,7 +88,7 @@ async function ownerDesk(flow: Flow): Promise<Desk> {
   flow.onClose(() => context.close())
   const page = await context.newPage()
   page.on('pageerror', (error) => flow.problems.push(`${flow.stage} owner: page error: ${error.message}`))
-  const desk: Desk = { person, context, page, go: async (path) => void (await page.goto(`/w/${COMPANY}${path}`)) }
+  const desk: Desk = { person, context, page, go: async (path) => void (await gotoSettled(page, `/w/${COMPANY}${path}`)) }
   await flow.signIn(desk)
   return desk
 }
@@ -409,7 +409,7 @@ export default defineStage({
       expect(await subject()).toBe(DRAFT.other)
       await flow.shot(page, 'cell-stale')
       // 3. Read again: the typing saves.
-      await page.reload()
+      await reloadSettled(page)
       await sheetRead(sales, `/sales/orders?life=drafts&party=${alphaId}`)
       await typeInCell(page, key, 'what', DRAFT.again)
       await seen(saveWords(S('part.save.saved')), 60_000)

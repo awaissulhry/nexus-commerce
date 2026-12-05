@@ -2,7 +2,7 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { ChevronRight, Pencil, Plus, Search, SlidersVertical, Undo2 } from 'lucide-react'
+import { ChevronRight, Pencil, Plus, Search, SlidersVertical, Undo2, Users } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import type { Department } from '../../../../lib/department/model'
@@ -95,6 +95,11 @@ export interface OrderStructurePartViewModel {
   readonly departments?: readonly Department[] | undefined
   /** Order structures' address. */
   readonly pageHref: string
+  /**
+   * owr-a-f8a (W16; prototype rules.js:181 structSec `noTeam`): a confirmed order with no team whose structure names teams — their names
+   * (model noTeamNoteOf) and whether this reader gives a team (the order's teams read `may.give`); absent or null: no note.
+   */
+  readonly teamNote?: { readonly teams: readonly string[]; readonly manager: boolean } | null
 }
 
 export function OrderStructurePartView({ model, actions }: { model: OrderStructurePartViewModel; actions?: { onChange: () => void; onBack: () => void; onRetry: () => void } }): ReactElement {
@@ -193,6 +198,14 @@ export function OrderStructurePartView({ model, actions }: { model: OrderStructu
           ))}
         </ul>
       )}
+      {/* owr-a-f8a (W16; prototype rules.js:181): "Its structure names Team Noor. This order was confirmed before the rule, so it has no team
+          yet." — who does not give a team reads who does (P's fixed name "Ask Otto." is left out: the Team part's own "Ask for another team"
+          below is the ask). P's "Give it to that team" is not drawn here: the Team part's "Give to a team…" gives it. */}
+      {model.state === 'ready' && model.teamNote ? (
+        <Banner tone="info" icon={<Users size={18} aria-hidden />} title={t('order.teamNote.names', { teams: model.teamNote.teams.join(' + ') })}>
+          {model.teamNote.manager ? t('order.teamNote.before') : `${t('order.teamNote.before')} ${t('order.teamNote.manager')}`}
+        </Banner>
+      ) : null}
     </Section>
   )
 }

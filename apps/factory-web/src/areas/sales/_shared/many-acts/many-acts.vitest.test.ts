@@ -171,9 +171,10 @@ describe('F-CQ-202 / F-CQ-203: each loop says why it does not run on a record (C
     const act = quoteActOf('makeOrders', api, [waits('NOT_MADE')], day)
     expect(act.notOn(waits('NOT_MADE'))).toBeNull()
     expect(act.notOn(waits('PO_NUMBER_REQUIRED'))).toBeNull()
-    expect(act.field?.(waits('PO_NUMBER_REQUIRED'))).toMatchObject({ required: true })
+    // owr-s2-ov3 (BLOCKS A16, A17): the PO number may be left to follow (with the reason); a customer on hold is made with the reason.
+    expect(act.field?.(waits('PO_NUMBER_REQUIRED'))).toMatchObject({ required: false })
     expect(act.field?.(waits('NOT_MADE'))).toBeNull()
-    expect(act.notOn(waits('ACCOUNT_ON_HOLD'))).toEqual({ ns: 'sales', key: 'list.where.orderWaits.ACCOUNT_ON_HOLD' })
+    expect(act.notOn(waits('ACCOUNT_ON_HOLD'))).toBeNull()
     expect(act.notOn(waits('NO_SALES_ORDER_SERIES'))).toEqual({ ns: 'sales', key: 'list.where.orderWaits.NO_SALES_ORDER_SERIES' })
     expect(act.notOn(quote({ status: 'SENT' }))?.key).toBe('acts.why.notAccepted')
     expect(act.notOn({ ...waits('NOT_MADE'), versionId: null })?.key).toBe('acts.why.readAgain')
@@ -216,7 +217,8 @@ describe('F-CQ-201 … 203: the words in both languages (no key left, every plac
         ...['askApproval', 'makeOrders', 'newLink', 'markLost', 'askAbout', 'askAboutAny'].map((key) => `acts.label.${key}`),
         ...['notOpen', 'notDraft', 'noWait', 'notSent', 'notRequest', 'notAskable', 'tooMany', 'text', 'long', 'field'].map((key) => `acts.held.${key}`),
         ...['askApproval', 'makeOrders', 'newLink', 'markLost', 'askInfo'].flatMap((key) => [`acts.title.${key}`, `acts.go.${key}`, `acts.body.${key}`]),
-        ...['quoteClosed', 'firmOffer', 'waitingAlready', 'approvedAlready', 'notDraft', 'approvalRefused', 'notAccepted', 'hasOrder', 'readAgain', 'notSent', 'mailFailed', 'portalOwn', 'closed', 'askPortal', 'askedAlready', 'state', 'forbidden', 'gone', 'invalid', 'later', 'failed'].map((key) => `acts.why.${key}`),
+        ...['quoteClosed', 'firmOffer', 'waitingAlready', 'approvedAlready', 'notDraft', 'approvalRefused', 'notAccepted', 'hasOrder', 'readAgain', 'notSent', 'mailFailed', 'portalOwn', 'closed', 'askPortal', 'askedAlready', 'state', 'forbidden', 'gone', 'invalid', 'later', 'failed', 'reasonNeeded' /* owr-s2-ov3 */].map((key) => `acts.why.${key}`),
+        'acts.text.anyway', 'acts.text.anywayHint', // owr-s2-ov3
         ...['cancelled', 'asked', 'orderMade', 'linkSent', 'lost', 'askedInfo'].map((key) => `acts.done.${key}`),
         'acts.portalOne', 'acts.noAct', 'acts.more', 'acts.moreLabel', 'acts.close', 'acts.back', 'acts.records', 'acts.notOnWhy', 'acts.field.po', 'acts.field.question',
         ...['quote', 'request'].flatMap((noun) => ['title', 'assigneeHint', 'supervisor', 'noSupervisor', 'where', 'held.none', 'held.tooMany', 'made', 'due'].map((key) => `tasks.${noun}.${key}`)),

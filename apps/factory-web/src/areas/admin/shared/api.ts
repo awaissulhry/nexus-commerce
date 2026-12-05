@@ -314,11 +314,14 @@ export const editDevice = (api: ApiClient, deviceId: string, body: { version: nu
 export const revokeDevice = (api: ApiClient, deviceId: string, body: { version?: number; reason?: string }) =>
   api.post(`/auth/floor/devices/${encodeURIComponent(deviceId)}/revoke`, { body, schema: deviceSchema })
 
-/** platform/auth/floor settingsView; `badgeOnlySignIn` (#888, Owner answer F1): a badge alone starts work at the site. */
-const floorSettings = z.object({ siteId: z.string(), idleMinutes: z.number(), shiftEnds: z.array(z.string()), badgeOnlySignIn: z.boolean(), timeZone: z.string(), version: z.number().nullable() })
+/**
+ * platform/auth/floor settingsView; `badgeOnlySignIn` (#888, Owner answer F1): a badge alone starts work at the site.
+ * owr-s5-ov-c3b-web (BLOCKS C23): `crewMaxMembers` — the people on one station tablet (1–12, 4 by default; owr-s5-ov-c3b's API).
+ */
+const floorSettings = z.object({ siteId: z.string(), idleMinutes: z.number(), shiftEnds: z.array(z.string()), badgeOnlySignIn: z.boolean(), crewMaxMembers: z.number().int().optional(), timeZone: z.string(), version: z.number().nullable() })
 export type FloorSettings = z.infer<typeof floorSettings>
 export const getFloorSettings = (api: ApiClient, siteId: string) => api.get(`/auth/floor/sites/${encodeURIComponent(siteId)}/settings`, { schema: floorSettings })
-export const putFloorSettings = (api: ApiClient, siteId: string, body: { idleMinutes: number; shiftEnds: string[]; badgeOnlySignIn?: boolean; version?: number }) =>
+export const putFloorSettings = (api: ApiClient, siteId: string, body: { idleMinutes: number; shiftEnds: string[]; badgeOnlySignIn?: boolean; crewMaxMembers?: number; version?: number }) =>
   api.request('PUT', `/auth/floor/sites/${encodeURIComponent(siteId)}/settings`, { body, schema: floorSettings })
 
 export const WORKER_STATUSES = ['ACTIVE', 'INACTIVE'] as const

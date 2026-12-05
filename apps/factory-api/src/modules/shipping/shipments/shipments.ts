@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3 (BLOCKS A18)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -495,6 +496,9 @@ export async function createShipment(caller: CommandCaller, body: CreateShipment
     // (OrderDeliverTo; the only thing of its book the factory reads): the goods go there, unless the office names another address.
     const direct = body.shipToAddressId ? null : await openDeliveryOfOrder(client, order.id)
     const customerShipTo = direct ? shipToOfDelivery(direct) : order.shipTo
+    // owr-s2-ov3 (BLOCKS A18): the order was made with its delivery address to follow (shipTo JSON null) and the shipment names none:
+    // refused in words, the address chosen here (to our warehouse first, the leg's own words ask for the customer's address).
+    if (customerShipTo === null && !body.shipToAddressId && body.destination?.kind !== 'OUR_WAREHOUSE') throw new ValidationError(ORDER_STOP_WORDS.shipToFollows, [{ path: 'body/shipToAddressId', message: ORDER_STOP_WORDS.shipToFollows }])
     // owb- (S3 ss1): to our warehouse first — its address, after the warehouse and the customer's address are checked.
     const toWarehouse = body.destination?.kind === 'OUR_WAREHOUSE'
       ? await warehouseDestinationOf(client, { warehouseSiteId: body.destination.siteId, companyId: order.companyId, fromSiteId: siteId, customerShipTo, shipToAddressId: body.shipToAddressId })

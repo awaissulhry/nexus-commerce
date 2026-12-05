@@ -78,6 +78,11 @@ export interface StyleAbilities {
    * designer: the orders she is on) — the open-order counts are then said as hers, never "no open order has this product".
    */
   ordersAll?: boolean
+  /**
+   * owr-s5-f5 (PRODUCTS row 8; prototype mat.js:48 + :75, the owner's "It is checked"): say the CE certificate is checked again on the
+   * Materials tab (compliance.certificates.manage: the owner and the quality inspector).
+   */
+  ceCheck?: boolean
 }
 
 export function abilitiesOf(permissions: readonly string[]): StyleAbilities {
@@ -112,6 +117,7 @@ export function abilitiesOf(permissions: readonly string[]): StyleAbilities {
     materialsManage: has('product.materials.manage'), // owr-s4-6 (C6)
     materialsCost: has('product.materials.cost'), // owr-s4-6 (C6)
     ordersAll: has('orders.view'), // owr-s4-14b (W80)
+    ceCheck: has('compliance.certificates.manage'), // owr-s5-f5 (row 8)
   }
 }
 

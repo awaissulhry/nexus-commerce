@@ -14,7 +14,7 @@ import { chatKeyOf, chatReaderOf, openChat } from './chat-reader'
  * `fw/floor/tasks/machine/view/MediaParts.tsx` VoiceCapture, max 120 s):
  *
  *   POST /chat/threads/:recordType/:recordId/voice   files.upload + may write on the chat (threads.post over it, with every wall of
- *                                                    the read: 404 "Chat not found." when it is out of reach; a deleted group 409)
+ *                                                    the read: 404 "Chat not found." when it is out of reach, a deleted group too)
  *
  * ONE voice file announced on the chat's record (kind AUDIO: the six sounds and 10 MiB of the files module, KIND_RULES.AUDIO), then
  * today's `POST /files/:fileId/complete`, then the note (audience OFFICE) or the reply (PARTNER) with `attachments: [id]`. `PARTNER`:
@@ -50,7 +50,7 @@ export async function announceVoice(request: CommandCaller, record: { readonly t
   if (reader.door !== 'office') throw new ForbiddenError()
   const key = chatKeyOf(record.type, record.id)
   if (!voiceLengthFits(body.durationSeconds)) throw voiceTooLong('office', 'en')
-  const opened = await openChat(reader, key, 'write')
+  const opened = await openChat(reader, key)
   if (!mayOnThread(reader.actor, THREADS_POST, key.type, opened.scope)) throw new ForbiddenError()
   const shared = body.audience === 'PARTNER'
   if (shared && (!mayShare(key.type) || opened.partyId === null)) {

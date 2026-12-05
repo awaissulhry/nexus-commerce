@@ -1,13 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { WithMessages } from '../../../record-panels/i18n'
 import * as PrintAgainSlot from '../../sales/orders/record/print/PrintAgainWindow'
-import { cardSchema, giveBasket, moveBasket, readBasket, solveCall, type BasketRead, type BoardCard, type MoveReason } from './api'
-import { BASKETS_NAMESPACE, BASKETS_NAMESPACES, printAgainReady, type MoveTarget } from './model'
+import { cardSchema, giveBasket, moveBasket, readBasket, solveCall, type BasketRead, type BoardCard, type MoveBody, type MoveReason } from './api'
+import { basketAnywayWords, BASKETS_NAMESPACE, BASKETS_NAMESPACES, printAgainReady, type MoveTarget } from './model'
 import { BasketWindow } from './view/BasketWindow'
 
 /**
@@ -18,7 +22,16 @@ import { BasketWindow } from './view/BasketWindow'
  * the base's slot, shown only once that slot is built), the QR of its code (the `qrcode` library, loaded only when a window opens).
  * Mounted per basket (`key` = the basket): a new basket starts with no move pending and no message. After a change the host's list reads
  * again (`onChanged`) and the window reads its basket again.
+ * owr-s5-ov-c4-web (design/finish-audit-2026-12-03/BLOCKS.md § 2 rows C42, C45; main's yes of 2026-12-04): a move or a give the API
+ * stops with the override kit's warnings (409, every issue `override/…`: PACK_FIRST — "Ready to ship anyway" for who holds the route right;
+ * NOT_QUALIFIED — a skill hold on "Give it to") opens the ONE "Do it anyway…" window over this one (as Print again stacks); its act closes
+ * it first, then sends the SAME act (same body, same client id / key) with `override`. Cancel sends nothing.
  */
+
+/** owr-s5-ov-c4-web: the act "Do it anyway…" holds, as it was sent. */
+type HeldAct =
+  | { readonly act: 'move'; readonly body: MoveBody; readonly clientEventId: string; readonly warnings: readonly OverrideWarning[] }
+  | { readonly act: 'give'; readonly workerId: string; readonly key: string; readonly warnings: readonly OverrideWarning[] }
 
 const { PrintAgainWindow } = PrintAgainSlot
 const PRINT_AGAIN_READY = printAgainReady(PrintAgainSlot as unknown as Readonly<Record<string, unknown>>)
@@ -71,6 +84,7 @@ function Host({ card, people, prefix, onClose, onChanged }: BasketWindowHostProp
   const [done, setDone] = useState<string | null>(null)
   const [printAgain, setPrintAgain] = useState<string | null>(null)
   const [qr, setQr] = useState<{ readonly code: string; readonly src: string } | null>(null)
+  const [anyway, setAnyway] = useState<HeldAct | null>(null)
 
   const code = card.code
   const loadBasket = useCallback(() => {
@@ -94,7 +108,8 @@ function Host({ card, people, prefix, onClose, onChanged }: BasketWindowHostProp
     }
   }, [code, qr?.code])
 
-  const run = async (work: () => Promise<unknown>, doneWords: string) => {
+  /** One act at a time. owr-s5-ov-c4-web: `held` — the act's warnings the person may pass open "Do it anyway…" (else the refusal, as before). */
+  const run = async (work: () => Promise<unknown>, doneWords: string, held?: (warnings: OverrideWarning[]) => HeldAct) => {
     if (busy) return
     setBusy(true)
     setProblem(null)
@@ -106,20 +121,39 @@ function Host({ card, people, prefix, onClose, onChanged }: BasketWindowHostProp
       onChanged()
       loadBasket()
     } catch (error) {
-      setProblem(refusalWords(error, t('window.failed')))
+      const warnings = held ? overrideWarningsOf(error) : null
+      if (held && warnings) setAnyway(held(basketAnywayWords(warnings, t)))
+      else setProblem(refusalWords(error, t('window.failed')))
     } finally {
       setBusy(false)
     }
   }
 
+  /** The move (a new client id, or the held one again with the override); a move that moved nothing says why. */
+  const sendMove = (body: MoveBody, again: { readonly clientEventId: string; readonly override?: OverrideInput }) =>
+    moveBasket(api, body, again).then((answer) => {
+      if (answer.moved === 0) throw new StayedError(answer.stayWords?.[0] ?? t('window.stayed'))
+    })
+
   const move = (target: MoveTarget, reason?: MoveReason) => {
     if (target.kind === 'BACK' && !reason) return setBackTo(target)
-    void run(
-      () => moveBasket(api, { bundleIds: [card.bundleId], toOperationId: target.operationId, kind: target.kind, ...(reason ? { reason } : {}) }).then((answer) => {
-        if (answer.moved === 0) throw new StayedError(answer.stayWords?.[0] ?? t('window.stayed'))
-      }),
-      t('window.moved'),
-    )
+    const body: MoveBody = { bundleIds: [card.bundleId], toOperationId: target.operationId, kind: target.kind, ...(reason ? { reason } : {}) }
+    const clientEventId = newIdempotencyKey()
+    void run(() => sendMove(body, { clientEventId }), t('window.moved'), (warnings) => ({ act: 'move', body, clientEventId, warnings }))
+  }
+
+  const give = (workerId: string) => {
+    const key = newIdempotencyKey()
+    void run(() => giveBasket(api, workerId, card.bundleId, { key }), t('window.given'), (warnings) => ({ act: 'give', workerId, key, warnings }))
+  }
+
+  /** owr-s5-ov-c4-web: "Do it anyway…"'s act — the window closes FIRST, then the same act goes again with the reason. */
+  const sendAnyway = (override: OverrideInput) => {
+    const held = anyway
+    if (!held) return
+    setAnyway(null)
+    if (held.act === 'move') void run(() => sendMove(held.body, { clientEventId: held.clientEventId, override }), t('window.moved'))
+    else void run(() => giveBasket(api, held.workerId, card.bundleId, { key: held.key, override }), t('window.given'))
   }
 
   const perms = session.permissions
@@ -145,11 +179,17 @@ function Host({ card, people, prefix, onClose, onChanged }: BasketWindowHostProp
           onMove: (target) => move(target),
           onReason: (reason) => (backTo ? move(backTo, reason) : undefined),
           onSolve: () => (problemCall ? void run(() => solveCall(api, problemCall), t('window.solvedDone')) : undefined),
-          onGive: (workerId) => void run(() => giveBasket(api, workerId, card.bundleId), t('window.given')),
+          onGive: (workerId) => give(workerId),
           onPrintAgain: () => (orderId ? setPrintAgain(orderId) : undefined),
         }}
       />
       {printAgain && session.company ? <PrintAgainWindow open onClose={() => setPrintAgain(null)} companyId={session.company.id} orderId={printAgain} /> : null}
+      <DoItAnywayWindow
+        open={anyway !== null}
+        onClose={() => setAnyway(null)}
+        warnings={anyway?.warnings ?? []}
+        act={{ words: anyway?.act === 'give' ? t('window.giveAnyway', { person: people.find((person) => person.workerId === anyway.workerId)?.name ?? '' }) : t('window.readyAnyway'), run: sendAnyway, busy }}
+      />
     </>
   )
 }

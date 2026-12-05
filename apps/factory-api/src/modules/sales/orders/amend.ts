@@ -50,6 +50,8 @@ import { moveShipTo, shipToProblem } from '../change-requests/office'
 // B-CP-024 (customer page plan C3; review G5): a removed line takes the customer's price with it.
 import { removeBrandPricesOfLines } from '../brand-prices/store'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-b2 (B45); owr-ov-a5 (A40): + CheckResult
+import { passPlanOverrides, planRefusal } from '../../../platform/overrides/overrides' // owr-s4-ov4c (A19)
+import { PRICE_TO_FOLLOW } from './pricing' // owr-s4-ov4c (A19)
 
 /**
  * Order amendments (B-W2a-30; SAL-209, SAL-217; the design's "Amend order" → "Review amendment" → Changes tab). A
@@ -387,7 +389,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   for (const [index, input] of inputs.entries()) {
     const at = `body/lines/${index}`
     if (input.id === undefined) {
-      const draft = await newLineDraft(db, { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now }, { styleId: input.styleId!, colourwayId: input.colourwayId!, sizes: input.sizes ?? [], unitPrice: input.unitPrice, description: input.description, note: input.note }, nextSeq, at, { price: agreed.get(`new:${index}`) ?? null, materialValueId: leatherOfFresh.get(index) ?? null })
+      const draft = await newLineDraft(db, { companyId: order.companyId, taxMode: order.taxMode, party, chain, cache, now, override: body.override /* owr-s4-ov4c (A19) */ }, { styleId: input.styleId!, colourwayId: input.colourwayId!, sizes: input.sizes ?? [], unitPrice: input.unitPrice, description: input.description, note: input.note }, nextSeq, at, { price: agreed.get(`new:${index}`) ?? null, materialValueId: leatherOfFresh.get(index) ?? null })
       nextSeq += 10
       if (isIssueList(draft)) {
         issues.push(...draft)
@@ -496,6 +498,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       unitCost,
       costAmount: sameSizes ? line.costAmount : scaledCost(unitCost, pieces, order.currency),
       changed: !sameSizes || priceText(unitPrice) !== priceText(line.unitPrice.toString()) || description !== line.description || note !== line.note,
+      ...(line.priceToFollow ? (input.unitPrice === undefined || input.unitPrice === null ? { priceToFollow: true } : { priceToFollow: false, changed: true }) : {}), // owr-s4-ov4c (A19): a typed price ends "to follow"
     })
   }
   // B-W2b-303 (SO1:02): a new or changed line outside the released scope, or another customer's private-label style, is refused.
@@ -582,7 +585,10 @@ export function diffView(diff: AmendmentDiff) {
   }
 }
 
-const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The order cannot be amended like this.', issues)
+/** owr-s4-ov4c (A19): the stops the amendment's plan lets pass (the plan's new lines; passed in the command, see apply). */
+const PASSED_IN_PLAN: ReadonlySet<string> = new Set([PRICE_TO_FOLLOW])
+// owr-s4-ov4c (A19): every problem `override/<CODE>` (a new line's price to follow; S4's A20 stops) → the kit's 409; else as before.
+const invalid = (issues: Issue[]): Error => planRefusal(issues, (all) => new ValidationError(all.length === 1 ? all[0]!.message : 'The order cannot be amended like this.', all))
 
 /**
  * orders.manage: the review of an amendment before it is applied (nothing written). Problems come back as `problems`
@@ -713,6 +719,7 @@ export async function amendInCommand(
     if (plan.length === 1 && plan[0]!.path === 'body') throw new InvalidStateError(plan[0]!.message)
     throw invalid(plan)
   }
+  await passPlanOverrides(tools, body.override, PASSED_IN_PLAN) // owr-s4-ov4c (A19): a new line's price to follow, in the audit and the database
   // B-SA-042 (R1): pieces already cut beyond the new figures are extra pieces; "keep and charge the customer" makes the amendment
   // a priced change (its fee: each extra piece at its size's price). The outcome is checked when the gap is proposed.
   let priced = options.priced ?? null
@@ -740,6 +747,7 @@ export async function amendInCommand(
     if (line.id !== null) {
       finalIds[index] = line.id
       if (!line.changed && plan.before.lines.find((entry) => entry.id === line.id)!.netAmount === line.netAmount) continue
+      if (line.priceToFollow !== true && facts.lines.find((entry) => entry.id === line.id)?.priceToFollow) await tx.salesOrderLine.update({ where: { id: line.id }, data: { priceToFollow: false }, select: { id: true } }) // owr-s4-ov4c (A19): its price is typed now (or it took another product's price, A40) — the mark goes first (the guard: a marked line stays at 0)
       // owr-s4-2: a price typed on the Prices sheet (HAND) or taken back to the agreed price (AGREED) says so on the line.
       const priceFrom = body.linePrices?.[line.id]
       // owr-ov-a5 (BLOCKS A40): a line whose colour or product changed in place takes its new style, revision, colourway, cost and
@@ -782,6 +790,7 @@ export async function amendInCommand(
         // owr-s4-1 (step 1.3): a new line says where its price came from and keeps the agreed price it knew.
         priceSource: line.priceSource ?? null,
         agreedUnitPrice: line.agreedUnitPrice ?? null,
+        priceToFollow: line.priceToFollow === true, // owr-s4-ov4c (A19): a new line saved with its price to follow
         createdAt: now,
         updatedAt: now,
         createdById: actorId,

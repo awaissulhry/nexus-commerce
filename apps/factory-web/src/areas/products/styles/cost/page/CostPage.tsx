@@ -13,8 +13,8 @@ import { useOfficeReach } from '../../routing/route/office'
 import { CS_NS } from '../versions/model'
 import { useCostSheets } from '../versions/use-cost-sheets'
 import { readVersion, type ComponentsView, type VersionRecord } from '../versions/api'
-import { keptAnswerOf, keptRowsOf, keptVersionsOf, roughRowOf, waitingOf } from '../kept/model'
-import { addOtherCost, changeOtherCost, keepCost, readLeatherCosts, readOtherCosts, readPriceAgainstCost, removeOtherCost, type LeatherCosts, type OtherCostRow, type PriceAgainstCost } from '../now/api'
+import { keptAnswerOf, keptLogOf, keptRowsOf, keptVersionsOf, roughRowOf, waitingOf } from '../kept/model'
+import { addOtherCost, changeOtherCost, keepCost, readCostLog, readLeatherCosts, readOtherCosts, readPriceAgainstCost, removeOtherCost, type CostLogLine, type LeatherCosts, type OtherCostRow, type PriceAgainstCost } from '../now/api'
 import { leatherChipsOf, leatherStandardOf, priceInLeatherOf } from '../now/leathers'
 import { addRefusalOf, amountOf, EMPTY_OTHER, isOtherCostLine, kindOf, otherRefusalOf, rowChangeOf, type OtherDraft } from '../now/other'
 import { costOfOne, costSizeOf, howOf, keepCostNowOf, keepDoneOf, keepHeldOf, keepsAlone, kindWord, linesOfPart, nowReadOf, overheadOf, priceAgainstCostOpen, problemKeyOf, refusalOf, roughOf, topLineOf, type Kept, type Words } from '../now/model'
@@ -97,6 +97,9 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
   // (the rates card's one sentence). owr-s4-15c (SP-15 b): the card's overhead is the live cost's (overheadOf), not the settings'.
   const [deptRows, setDeptRows] = useState<readonly DepartmentAnswer[]>([])
   const [rateRows, setRateRows] = useState<RateRow[] | null>(null)
+  // owr-s5-f5 (PRODUCTS row 11; prototype cost.js:84 + :88): the last changes of a price or a rate — read only with the cost grain (the
+  // server sends no line without it), again after every write of this tab (`again()`: Keep, an other cost, the rates saved).
+  const [logRead, setLogRead] = useState<{ status: 'loading' | 'failed' | 'ready'; lines?: CostLogLine[] | null }>({ status: 'loading' })
 
   useEffect(() => {
     if (!revisionId || !pricesOpen) return
@@ -109,6 +112,18 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     )
     return () => control.abort()
   }, [api, style.id, revisionId, round, pricesOpen])
+
+  useEffect(() => {
+    if (!model.grains.cost) return
+    const control = new AbortController()
+    readCostLog(api, style.id, control.signal).then(
+      (lines) => setLogRead({ status: 'ready', lines }),
+      () => {
+        if (!control.signal.aborted) setLogRead({ status: 'failed' })
+      },
+    )
+    return () => control.abort()
+  }, [api, style.id, round, model.grains.cost])
 
   useEffect(() => {
     if (!model.grains.cost) return
@@ -419,6 +434,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       waiting: versionRows ? waitingOf(versionRows) : [],
       money,
       day,
+      log: model.grains.cost ? keptLogOf(logRead, locale) : null, // owr-s5-f5 (row 11)
     },
     other: model.grains.cost
       ? {

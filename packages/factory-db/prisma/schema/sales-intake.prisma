@@ -215,6 +215,8 @@ model Inquiry {
   // TH-1b (B-TH-009): the delivery address asked, of the inquiry's own party (Restrict, as above).
   shipTo   PartyAddress? @relation("InquiryShipTo", fields: [tenantId, partyId, shipToAddressId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   lines    InquiryLine[]
+  // owr-s2-ov1c (BLOCKS A3): the office's draft order started from it ("Make order"; PortalOrderRequest.inquiryId), at most one.
+  orderDraft PortalOrderRequest? @relation("PortalOrderRequestInquiry")
 
   @@unique([tenantId, companyId, number])
   // TH-1b (B-TH-104): each customer's own running number, once per company and customer.

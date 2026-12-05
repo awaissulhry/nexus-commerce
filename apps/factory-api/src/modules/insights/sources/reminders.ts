@@ -1,6 +1,7 @@
 import type { AttentionCandidate } from '@nexus/factory-domain/insights/attention'
 import { personalPhrase } from '@nexus/factory-domain/insights/personal'
 import { capped, SOURCE_LIMIT, type Source } from './common'
+import { goneGroupIds, notOnGoneGroups } from '../../../platform/threads/chat/gone-groups' // owr-s1-l48b
 
 /**
  * REMINDER (B-W2b-388; COL-041; design home.today needs-me "reminders that came back (W2b)"): my reminders that came back — their
@@ -10,9 +11,10 @@ import { capped, SOURCE_LIMIT, type Source } from './common'
  * opens at the message. The condition holds the moment it came back, so a reminder put off and back again is a new row.
  */
 export const reminders: Source = async ({ caller, viewer }) => {
-  const rows = await caller.withClient((db) =>
+  const rows = await caller.withClient(async (db) =>
     db.reminder.findMany({
-      where: { userId: viewer.personId, doneAt: null, cameBackAt: { not: null } },
+      // owr-s1-l48b: + never a reminder on a deleted chat group (its door opens nothing; the row stays).
+      where: { userId: viewer.personId, doneAt: null, cameBackAt: { not: null }, AND: [notOnGoneGroups(await goneGroupIds(db))] },
       orderBy: [{ cameBackAt: 'desc' }, { id: 'asc' }],
       take: SOURCE_LIMIT + 1,
       select: { id: true, companyId: true, recordType: true, recordId: true, recordLabel: true, messageId: true, kind: true, note: true, cameBackAt: true },

@@ -116,6 +116,30 @@ export function readOtherCosts(api: ApiClient, styleId: string, companyId: strin
   return api.get(otherUrl(styleId), { query: { companyId: companyId ?? undefined }, schema: otherCostsAnswer, signal }).then((answer) => answer.otherCosts)
 }
 
+// ---- owr-s5-f5 (PRODUCTS row 11; prototype cost.js:84 + :88): the last changes of a price or a rate -------------------------------
+
+export const COST_LOG_CODES = ['MATERIAL_COST', 'STANDARD_COST', 'OTHER_COST', 'RATE', 'EFFICIENCY', 'OVERHEAD'] as const
+export const costLogLine = z.object({
+  /** A code this web does not know yet is not drawn. */
+  code: z.string(),
+  subject: z.string().nullable(),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  currency: z.string().nullable(),
+  at: z.string(),
+  source: z.enum(['OFFICE', 'FLOOR', 'CUSTOMER', 'SYSTEM']),
+  by: z.string().nullable(),
+})
+export type CostLogLine = z.infer<typeof costLogLine>
+
+/**
+ * `GET /costing/styles/:styleId/cost-log` (costing.view; the lines only with the cost grain, a money.cost field): the newest five, newest
+ * first. null: the answer has no lines (a reader without the grain — the page does not ask then).
+ */
+export function readCostLog(api: ApiClient, styleId: string, signal?: AbortSignal): Promise<CostLogLine[] | null> {
+  return api.get(`/costing/styles/${enc(styleId)}/cost-log`, { schema: z.object({ lines: z.array(costLogLine).optional() }), signal }).then((answer) => answer.lines ?? null)
+}
+
 export interface NewOtherCost {
   readonly name: string
   readonly category: OtherCostKind

@@ -160,7 +160,6 @@
   },
   "held": {
     "draft": "A draft is not dispatched: release the work order first.",
-    "workCentre": "{station} does not do this operation's work.",
     "readOnly": "You can look at this board, not change it.",
     "past": "A day that is over stays as it was.",
     "offline": "Offline: nothing can be moved until the connection is back.",
@@ -288,6 +287,9 @@
     "NOT_QUALIFIED": "Not qualified for this work: the site's rule holds it.",
     "NOT_AUTHORISED": "Not authorised for this machine: this is never overridden.",
     "OVERRIDE_REASON_NEEDED": "This needs a reason to go on."
+  },
+  "anyway": {
+    "move": "Move it"
   },
   "keys": {
     "title": "Keyboard shortcuts",

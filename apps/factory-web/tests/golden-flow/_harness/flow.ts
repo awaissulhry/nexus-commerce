@@ -55,6 +55,39 @@ const NAMES: Record<PersonKey, string> = {
 export const TENANT = 'golden'
 export const COMPANY = 'SCA'
 
+/**
+ * owr-b-74 (END RUN 10 row 9, stage 06b-deposit: `page.goto: net::ERR_ABORTED`): a window closed just before (its act, Done, ×,
+ * Escape) takes its own history entry away a moment later — our own Back (lib/window-shell/back-closes.ts, owr-b-60/66). A page.goto
+ * started before that Back lands is cancelled by it. Wait (at most 3 s) until a closed window's entry is gone; never while a window
+ * is still open (its entry is then the page's on purpose). On the look copy: 6 of 6 loads right after a close aborted, 0 of 7 after
+ * this wait.
+ */
+export async function closedWindowSettled(page: Page): Promise<void> {
+  await page
+    .waitForFunction(
+      () => {
+        const state = history.state as Record<string, unknown> | null
+        return !(state && typeof state === 'object' && 'fwWindow' in state) || document.querySelector('[role="dialog"]') !== null
+      },
+      undefined,
+      { timeout: 3_000 },
+    )
+    .catch(() => undefined)
+}
+
+/**
+ * owr-b-80 (END RUN 12, th8-dock: `page.reload: net::ERR_ABORTED`): the flow's ONE way to load or reload a page — after a closed window's
+ * own Back has landed (closedWindowSettled, owr-b-74), so that Back never cancels it. Every stage and harness load goes through these two.
+ */
+export async function gotoSettled(page: Page, url: string): Promise<void> {
+  await closedWindowSettled(page)
+  await page.goto(url)
+}
+export async function reloadSettled(page: Page): Promise<void> {
+  await closedWindowSettled(page)
+  await page.reload()
+}
+
 export interface Person {
   readonly key: PersonKey
   readonly id: string
@@ -194,7 +227,7 @@ export class Flow {
       context,
       page,
       go: async (path) => {
-        await page.goto(`/w/${COMPANY}${path}`)
+        await gotoSettled(page, `/w/${COMPANY}${path}`)
       },
     }
     await this.signIn(desk)
@@ -205,7 +238,7 @@ export class Flow {
   async signIn(desk: Desk): Promise<void> {
     const t = words('auth')
     const { page, person } = desk
-    await page.goto('/sign-in')
+    await gotoSettled(page, '/sign-in')
     await page.getByLabel(t('signIn.company'), { exact: true }).fill(TENANT)
     await page.getByLabel(t('signIn.email'), { exact: true }).fill(person.email)
     await page.getByLabel(t('signIn.password'), { exact: true }).fill(person.password)
@@ -240,7 +273,7 @@ export class Flow {
   async visitor(name: string, url: string): Promise<Visitor> {
     const context = await this.newContext(`link-${name}-${this.visitors.size + 1}`, 'link', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
     const page = await context.newPage()
-    await page.goto(url.replace(/^https?:\/\/[^/]+/, this.web))
+    await gotoSettled(page, url.replace(/^https?:\/\/[^/]+/, this.web))
     const visitor = { name, context, page }
     this.visitors.set(`${name}-${this.visitors.size + 1}`, visitor)
     return visitor

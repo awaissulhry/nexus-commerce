@@ -290,7 +290,8 @@ describe('crew mode on one station tablet (PLT-059)', { timeout: 60_000 }, () =>
     expect((await station.browser.post('/floor/crew/join', { workerId: people[3]!.id, pin: PIN })).status).toBe(200)
     const full = await station.browser.post('/floor/crew/join', { badgeCode: people[4]!.badgeCode, pin: PIN })
     expect(full.status).toBe(409)
-    expect(full.body.error.message).toContain('Four people')
+    // owr-s5-ov-c3b (pin moved; C23): the words name the site's crew size and the way (a team leader adds one more).
+    expect(full.body.error.message).toContain('The crew is full (4). A team leader adds one more from the crew strip')
     // "Switch operator" to a member activates them; no session ended.
     expect((await station.browser.post('/floor/switch', { badgeCode: people[0]!.badgeCode, pin: PIN })).status).toBe(200)
     const rows = await crewRows(station.deviceId)
@@ -395,5 +396,101 @@ describe('crew mode on one station tablet (PLT-059)', { timeout: 60_000 }, () =>
     const row = await listed(station.deviceId)
     expect(row.inUse).toBe(true)
     expect(JSON.stringify(row)).not.toMatch(/Quinto|Rita/)
+  })
+})
+
+describe('owr-s5-ov-c3b (BLOCKS.md C23): the crew size is a site setting; a team leader adds one more with a reason', { timeout: 120_000 }, () => {
+  const REASON = 'Made-up rush order: a fifth pair of hands on this line'
+  const settingsUrl = () => `/auth/floor/sites/${site.id}/settings`
+  const putSize = (crewMaxMembers?: unknown) => office.send('PUT', settingsUrl(), { idleMinutes: 10, shiftEnds: [], ...(crewMaxMembers === undefined ? {} : { crewMaxMembers }) })
+  const join = (device: Tablet, who: TestWorker, body: Record<string, unknown> = {}) => device.browser.post('/floor/crew/join', { badgeCode: who.badgeCode, pin: PIN, ...body })
+  const openCrewOf = async (deviceId: string) => (await admin('SELECT id::text FROM "CrewSession" WHERE "deviceId" = $1::uuid AND "endedAt" IS NULL', [deviceId]))[0]!.id as string
+  const inCrew = async (deviceId: string) => (await crewRows(deviceId)).filter((row) => row.leftAt === null && row.crewEndedAt === null).length
+
+  it('the setting: 4 without a row, a whole number from 1 to 12; a PUT that leaves it out keeps it', async () => {
+    expect((await office.get(settingsUrl())).body).toMatchObject({ crewMaxMembers: 4 })
+    for (const wrong of [0, 13]) {
+      const refused = await putSize(wrong)
+      expect(refused.status, JSON.stringify(refused.body)).toBe(400)
+      expect(refused.body.error.issues).toEqual([{ path: 'crewMaxMembers', message: 'Expected a whole number of people from 1 to 12.' }])
+    }
+    expect((await putSize(4.5)).status).toBe(400)
+    try {
+      expect((await putSize(6)).body).toMatchObject({ crewMaxMembers: 6 })
+      expect((await putSize()).body).toMatchObject({ crewMaxMembers: 6 })
+      const [audit] = await admin(`SELECT before, after FROM "AuditLog" WHERE "recordType" = 'FloorSettings' AND "recordId"::text = $1 ORDER BY at DESC, id DESC LIMIT 1`, [site.id])
+      expect(audit).toMatchObject({ before: { crewMaxMembers: 6 }, after: { crewMaxMembers: 6 } })
+    } finally {
+      expect((await putSize(4)).status).toBe(200)
+    }
+  })
+
+  it('a full crew: a worker reads the way (check/CREW_FULL, even with a reason); the team leader is asked why, then adds the 5th; the database holds the same', async () => {
+    const lead = await worker('Made-up Crew Lead', ['team_leader'])
+    const [ada, ben, cleo, dino, ezio] = [await worker('Made-up Ada'), await worker('Made-up Ben'), await worker('Made-up Cleo'), await worker('Made-up Dino'), await worker('Made-up Ezio')]
+    const station = await tablet({ stationId: site.loneStationId })
+    expect((await signIn(station, lead)).status).toBe(200)
+    for (const who of [ada, ben, cleo]) expect((await join(station, who)).status).toBe(200)
+    expect(await inCrew(station.deviceId)).toBe(4)
+
+    // Cleo (an operator) is the one signed in now: a full crew is refused in words that name the way, with or without a reason.
+    const plain = await join(station, dino)
+    expect(plain.status).toBe(409)
+    expect(plain.body.error.issues).toEqual([{ path: 'check/CREW_FULL', message: expect.stringContaining('The crew is full (4). A team leader adds one more from the crew strip') }])
+    const pushed = await join(station, dino, { override: { reason: REASON, codes: ['CREW_FULL'] } })
+    expect(pushed.status).toBe(409)
+    expect(pushed.body.error.issues[0].path).toBe('check/CREW_FULL')
+    // "Switch operator" on a full crew: a 409 whose words name the way (never a dead end; main's answer 4).
+    const switched = await station.browser.post('/floor/switch', { badgeCode: dino.badgeCode, pin: PIN })
+    expect(switched.status).toBe(409)
+    expect(switched.body.error.message).toContain('A team leader adds one more from the crew strip')
+    expect(await inCrew(station.deviceId)).toBe(4)
+
+    // The team leader proves it is them: the 5th is a warning (override/CREW_FULL), then joins with a reason.
+    expect((await station.browser.post('/floor/crew/switch', { workerId: lead.id, pin: PIN })).status).toBe(200)
+    const warned = await join(station, dino)
+    expect(warned.status).toBe(409)
+    expect(warned.body.error.issues).toEqual([{ path: 'override/CREW_FULL', message: expect.stringContaining('add one more person with a reason') }])
+    const joined = await join(station, dino, { override: { reason: REASON, codes: ['CREW_FULL'] } })
+    expect(joined.status, JSON.stringify(joined.body)).toBe(200)
+    expect(joined.body).toMatchObject({ worker: { id: dino.id }, crew: { max: 4 } })
+    expect(joined.body.crew.members).toHaveLength(5)
+    const audit = await admin(`SELECT after FROM "AuditLog" WHERE action = 'floor.crewJoin' AND "recordType" = 'CrewMember' AND after ->> 'workerId' = $1`, [dino.id])
+    expect(audit.map((row) => row.after.overridden)).toEqual([{ codes: ['CREW_FULL'], reason: REASON }])
+
+    // The database: a raw 6th member in the floor's scope is refused; with the code declared in the same transaction it goes in.
+    const crewId = await openCrewOf(station.deviceId)
+    const employeeId = (await admin('SELECT "employeeId"::text FROM "Worker" WHERE id = $1::uuid', [ezio.id]))[0]!.employeeId as string | null
+    const sixth = () => ({ id: newId(), siteId: site.id, crewSessionId: crewId, workerId: ezio.id, employeeId, active: false, joinedAt: h.clock.now(), createdAt: h.clock.now(), updatedAt: h.clock.now(), createdById: lead.id })
+    const scope = { audience: 'floor' as const, tenantId: alpha.id, actorId: lead.id, siteId: site.id }
+    await expect(h.database.withScope(scope, (client) => client.crewMember.create({ data: sixth(), select: { id: true } }))).rejects.toThrow(/holds 5 workers already/)
+    await h.database.withScope(scope, (client) =>
+      client.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "factory_override_allow"(ARRAY['CREW_FULL']::text[], ${REASON}) AS ok`
+        await tx.crewMember.create({ data: sixth(), select: { id: true } })
+      }),
+    )
+    expect(await inCrew(station.deviceId)).toBe(6)
+  })
+
+  it('a site set to 5: the 5th joins with no reason (an operator adds them); the 6th is the full crew of 5', async () => {
+    const people = [await worker('Made-up Fia'), await worker('Made-up Gio'), await worker('Made-up Ivo B'), await worker('Made-up Lea'), await worker('Made-up Max'), await worker('Made-up Nora')]
+    expect((await putSize(5)).status).toBe(200)
+    try {
+      const station = await tablet({ stationId: site.loneStationId })
+      expect((await signIn(station, people[0]!)).status).toBe(200)
+      for (const who of people.slice(1, 4)) expect((await join(station, who)).status).toBe(200)
+      const fifth = await join(station, people[4]!)
+      expect(fifth.status, JSON.stringify(fifth.body)).toBe(200)
+      expect(fifth.body.crew).toMatchObject({ max: 5 })
+      expect(fifth.body.crew.members).toHaveLength(5)
+      expect((await station.browser.get('/floor/crew')).body.crew).toMatchObject({ max: 5 })
+      expect((await me(station)).body.crew).toMatchObject({ max: 5 })
+      const sixth = await join(station, people[5]!)
+      expect(sixth.status).toBe(409)
+      expect(sixth.body.error.issues).toEqual([{ path: 'check/CREW_FULL', message: expect.stringContaining('The crew is full (5).') }])
+    } finally {
+      expect((await putSize(4)).status).toBe(200)
+    }
   })
 })

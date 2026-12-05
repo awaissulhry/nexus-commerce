@@ -128,6 +128,26 @@ describe('the rows', () => {
     expect(rows[3]!.title).toEqual({ key: 'line.titleNoProduct', params: { seq: 4 } })
   })
 
+  // owr-a-f15b (F15 W10; P prod.js:284 `lineLabel(it, i)`): the order page gives each line's name — the title says it ("Race suit 1"); a line
+  // it does not name, and a page that gives none, keep "1 · DEMO-JKT-01 Demo jacket" / "4 · No product yet"
+  it('the order page\'s line names: given for a line, its title; none given, the title as before', () => {
+    const labels = new Map([['line-1', 'Jacket 1'], ['line-3', 'Race suit 3']])
+    const rows = lineRowsOf(answer(), looks, fixed, unknown, labels)
+    expect(rows.map((row) => row.title)).toEqual([
+      { key: 'line.label', params: { label: 'Jacket 1' } },
+      { key: 'line.title', params: { seq: 2, product: 'DEMO-JKT-01 Demo jacket' } },
+      { key: 'line.label', params: { label: 'Race suit 3' } },
+      { key: 'line.titleNoProduct', params: { seq: 4 } },
+    ])
+    expect(lineRowsOf(answer(), looks, fixed, unknown).map((row) => row.title.key)).toEqual(['line.title', 'line.title', 'line.title', 'line.titleNoProduct'])
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['products-route']?.['line.label'], locale).toBe('{label}')
+    const html = render(createElement(LineRoutesView, { model: { state: 'ready', problem: null, answer: answerOfLines(answer()), rows, busyLine: null, exceptionHeld: null, actProblem: null }, actions: { onPick: () => undefined, onException: () => undefined, onBack: () => undefined, onRetry: () => undefined } }))
+    const text = textOf(html)
+    for (const part of ['Jacket 1', 'Race suit 3', '2 · DEMO-JKT-01 Demo jacket']) expect(text, part).toContain(part)
+    expect(text).not.toContain('1 · DEMO-JKT-01 Demo jacket')
+    expect(html).toContain('aria-label="The model of Jacket 1"')
+  })
+
   it('a department no list names is "Department n", never a crash', () => {
     const odd = answer({ lines: [{ ...answer().lines[0]!, steps: [{ departmentId: 'gone', number: 40, minutes: null }] }] })
     expect(lineRowsOf(odd, looks, fixed, unknown)[0]!.route[0]!.shortName).toBe('Department 40')

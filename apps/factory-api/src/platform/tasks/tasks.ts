@@ -47,6 +47,7 @@ import { mayOnThread, resolveRecord } from '../threads/records'
 // B-SA-071: "Each order's supervisor" — the production supervisor of a sales order or a work order (the one resolver), else the
 // record's customer's default.
 import { customerDefaultsOf, supervisorOf } from '../../modules/production/supervisor/resolver'
+import { goneGroupIds, notOnGoneGroupsOrNone, onGoneGroup } from '../threads/chat/gone-groups' // owr-s1-l48b
 
 /**
  * Tasks on any record (B-W2a-20; COL-037; design home.tasks "My tasks", shell.panels popup task-new and side panel
@@ -233,6 +234,7 @@ export type TaskView = ReturnType<typeof taskView>
 async function readVisible(client: Client, context: OfficeContext, id: string): Promise<TaskRow> {
   const row = await client.task.findUnique({ where: { id }, select: TASK_COLUMNS })
   if (!row || accessOf(actorOf(context), context.actorId, row).relation === null) throw new NotFoundError(NOT_FOUND)
+  if (await onGoneGroup(client, row)) throw new NotFoundError(NOT_FOUND) // owr-s1-l48b: a task of a deleted chat group is not there
   return row
 }
 
@@ -316,7 +318,8 @@ export async function listTasks(caller: CommandCaller, query: ListQuery) {
     const text = query.q?.trim()
     const rows = (
       await client.task.findMany({
-        where: { AND: [where, text ? { title: { contains: text, mode: 'insensitive' } } : {}] },
+        // owr-s1-l48b: a task of a deleted chat group leaves every list (its door opens nothing; the row stays).
+        where: { AND: [where, text ? { title: { contains: text, mode: 'insensitive' } } : {}, notOnGoneGroupsOrNone(await goneGroupIds(client))] },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: query.scope === 'PARTY' ? PARTY_LIST_LIMIT : LIST_LIMIT, // B-SA-072
         select: TASK_COLUMNS,
@@ -490,7 +493,7 @@ async function lockForChange(tools: CommandTools, context: OfficeContext, id: st
   await tools.tx.$queryRaw`SELECT id FROM "Task" WHERE id = ${id}::uuid FOR UPDATE`
   const row = await tools.tx.task.findUnique({ where: { id }, select: TASK_COLUMNS })
   const access = row ? accessOf(actorOf(context), context.actorId, row) : null
-  if (!row || !access || access.relation === null) throw new NotFoundError(NOT_FOUND)
+  if (!row || !access || access.relation === null || (await onGoneGroup(tools.tx, row)) /* owr-s1-l48b */) throw new NotFoundError(NOT_FOUND)
   if (!access.canChange) throw new ForbiddenError('You may see this task but not change it.')
   if (row.version !== version) throw new StaleVersionError('Task', id, row.version, version)
   return row

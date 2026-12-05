@@ -18,7 +18,8 @@ import { sentenceOf, useShipSay } from './say'
  * answer above its sections, drawn as the prototype's answer line: a card tinted by where the order stands (every piece left: green ·
  * partly: blue · ready, not shipped, or a problem: yellow · nothing yet: grey), a truck tile, the lead in bold ("**Partly shipped · 2 of 7
  * garments have left.**") and the rest after it, and at its right the tab's ONE **Create shipment · 12 pieces…** (moved here from the
- * Shipments section, as the prototype; held with its true words, hidden without the plan right) and — owb-ss-lm1d — the drafts this
+ * Shipments section, as the prototype; hidden without the plan right; owr-a-f15 (W8; ship.js:153): no button when nothing is ready, as
+ * P — never a held one) and — owb-ss-lm1d — the drafts this
  * order may join ("Add to SH-…", F-OP-122). Under the sentence, once for the whole
  * tab, "Read-only: …" for a reader who changes nothing on the page. Draws its model (shipments/head.ts, doors.ts); reads nothing.
  */
@@ -63,9 +64,10 @@ export function ShipmentsHead({ order, model, actions, where, legs }: { order: O
           </Button>
         )
       ) : null}
+      {/* owr-s2-ov3 (BLOCKS A18): ready, the delivery address still to follow — the door says why it waits. */}
       {create.kind === 'held' ? (
         <Button size="sm" heldReason={say(create.words)}>
-          <Plus size={14} aria-hidden /> {o('step.createShipment')}
+          <Plus size={14} aria-hidden /> {words}
         </Button>
       ) : null}
       {/* F-OP-122 → owb-ss-lm1d (ship.js: "Add to SH-…" beside Create shipment): the customer's DRAFTs this order may join (shipping.manage). */}

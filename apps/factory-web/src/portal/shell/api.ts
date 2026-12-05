@@ -252,3 +252,9 @@ export const fetchTerms = (api: ApiClient, locale: string, signal?: AbortSignal)
 const orderCountSchema = z.object({ count: z.number() })
 export const fetchOrderCount = (api: ApiClient, signal?: AbortSignal): Promise<number> =>
   api.get('/portal/sales-orders', { query: { chip: 'ALL', limit: 1, drafts: 'true' }, schema: orderCountSchema, signal }).then((answer) => answer.count)
+
+// owr-s4-f3 (PRODUCTS row 12; prototype ui.js:145, :161 `pageCount('prices')`): the menu's Prices row carries the red count of the lines
+// not equal — S4's ONE count (GET /portal/pricing/prices/not-equal: the Prices sheet's own build and compare; 403 without the price grain).
+const notEqualSchema = z.object({ notEqual: z.number() })
+export const fetchPricesNotEqual = (api: ApiClient, signal?: AbortSignal): Promise<number> =>
+  api.get('/portal/pricing/prices/not-equal', { schema: notEqualSchema, signal }).then((answer) => answer.notEqual)

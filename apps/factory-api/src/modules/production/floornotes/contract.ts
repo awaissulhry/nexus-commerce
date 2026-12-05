@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { FILE_ASK_KINDS } from '@nexus/factory-domain/files/asks' // B-OF-034
 import { FLOOR_NOTE_LIMITS, FLOOR_NOTE_TILE_CODES } from '@nexus/factory-domain/production/floornotes/rules'
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
@@ -59,6 +59,11 @@ export const noteBody = input({
   // ask no longer open, or not this tablet's, leaves the ask as it is and the note posts as any note. Also on the offline queue
   // (production.floorNote.post parses this body), though a photo itself goes up only online.
   askId: id().optional(),
+  /**
+   * owr-ov-c5 (BLOCKS.md C64): "Post anyway" when the work order's thread is closed in the office — the kit's 409 `override/THREAD_CLOSED`
+   * asks it; with the reason (codes ['THREAD_CLOSED']) the note opens the thread again and the office is told.
+   */
+  override: overrideField().optional(),
 })
 
 // B-OF-034: + the ask the note named, and whether its photo answered it (false: it was closed meanwhile, or not this tablet's).

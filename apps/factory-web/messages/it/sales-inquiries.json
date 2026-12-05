@@ -293,8 +293,6 @@
     "QUOTE_TAKEN": "Questo preventivo è già stato creato da un’altra richiesta",
     "MAIL_NOT_WAITING": "Solo una mail già letta (in Posta da smistare o in una conversazione) diventa una richiesta",
     "READ_ONLY": "Il tuo ruolo legge le richieste; le gestisce l’ufficio vendite",
-    "NO_LINES": "{number} non indica ancora cosa produrre: aggiungi prima le righe (modello, variante colore, taglie)",
-    "LINES_NOT_READY": "{number} ha righe non pronte per un ordine: ognuna vuole un modello, la sua variante colore e i pezzi per taglia (crea prima la bozza del modello)",
     "STYLE_DRAFTS_FULL": "{number} ha già il numero massimo di bozze di modello per una richiesta",
     "NOT_PROSPECT": "{number} è già del suo cliente",
     "PROSPECT_ERASED": "I dati del potenziale cliente di {number} sono stati cancellati: abbinala invece a un cliente",
@@ -302,6 +300,7 @@
     "MATCH_FOUND": "Il potenziale cliente di {number} potrebbe essere già un cliente: usalo, oppure conferma un nuovo cliente",
     "CODE_TAKEN": "Questo codice è già di un altro soggetto: scegline un altro",
     "SENDS_NOTHING": "“Non è un ordine” chiude {number} senza scrivere al cliente (legge “Chiusa”): scegli un altro motivo per inviare un messaggio",
+    "NOT_CLOSED": "{number} è aperta: non c'è niente da riaprire",
     "other": "La fabbrica ha rifiutato questa modifica"
   },
   "problem": {
@@ -374,10 +373,8 @@
     "openQuote": "Apri {quote}",
     "askInfoPortal": "Chiesto a {customer} nel portale: {number} aspetta la risposta (Servono informazioni); riprende quando risponde",
     "askInfoMail": "Chiesto a {customer} per e-mail: {number} aspetta la risposta (Servono informazioni); riprende quando risponde",
-    "orderConfirmed": "{order} creato da {number} e confermato",
-    "orderCredit": "{order} creato da {number}: è in attesa di approvazione — il cliente supera il fido o ha un blocco del credito",
-    "orderApproval": "{order} creato da {number}: è in attesa di approvazione — una regola di approvazione degli ordini chiede prima un sì",
-    "openOrder": "Apri {order}",
+    "draftStarted": "Bozza d'ordine creata da {number}",
+    "openDraft": "Apri la bozza d'ordine",
     "filesCarried_one": "{count} file della richiesta è andato con l'ordine",
     "filesCarried_other": "{count} file della richiesta sono andati con l'ordine",
     "fileNotCarried": "{name} non è stato copiato: {reason}",
@@ -390,7 +387,8 @@
     "mailJoined": "L'e-mail da cui è arrivata si è unita alla sua conversazione",
     "openCustomer": "Apri {customer}",
     "task": "A {customer} è stato chiesto: {kind} (nel suo portale)",
-    "taskDue": "A {customer} è stato chiesto: {kind}, entro il {due} (nel suo portale)"
+    "taskDue": "A {customer} è stato chiesto: {kind}, entro il {due} (nel suo portale)",
+    "reopened": "{number} è di nuovo aperta"
   },
   "closed": {
     "quoted": "Preventivata come {quote} il {when}",
@@ -825,7 +823,9 @@
       "task": "Chiedi a {customer}…",
       "taskHint": "Un documento, una risposta o le misure, entro una data: un compito nel suo portale",
       "notAnOrder": "Non un ordine",
-      "notAnOrderHint": "Spam, un indirizzo sbagliato, l'e-mail di un fornitore: chiusa senza contare come rifiutata; non si invia nulla"
+      "notAnOrderHint": "Spam, un indirizzo sbagliato, l'e-mail di un fornitore: chiusa senza contare come rifiutata; non si invia nulla",
+      "reopen": "Riapri…",
+      "reopenGo": "Riapri"
     },
     "held": {
       "prospect": "Crea prima il cliente: per rispondere serve la scheda del cliente"
@@ -869,17 +869,6 @@
     "ARCHIVED": "Archiviato"
   },
   "order": {
-    "title": "Crea ordine",
-    "go": "Crea ordine",
-    "customer": "Cliente",
-    "contact": "Contatto",
-    "promise": "Data promessa",
-    "promiseHint": "La data voluta, se è ancora avanti; cambiala se serve",
-    "customerRef": "Il loro ordine (PO)",
-    "customerRefHint": "Obbligatorio quando le condizioni del cliente lo chiedono",
-    "lines_one": "{count} riga va nell'ordine",
-    "lines_other": "{count} righe vanno nell'ordine",
-    "linesLabel": "Le righe dell'ordine",
     "col": {
       "n": "Riga",
       "style": "Modello · variante colore",
@@ -889,14 +878,8 @@
     "pricePlaceholder": "Listino",
     "priceHint": "Vuoto: il prezzo di listino del cliente. Il prezzo mostrato al cliente è già compilato.",
     "priceHidden": "Prezzi: il listino del cliente (il tuo ruolo non vede i prezzi).",
-    "files_one": "{count} file della richiesta",
-    "files_other": "{count} file della richiesta",
-    "carry": "Copia i file della richiesta nell'ordine (condivisi come ora)",
-    "noFiles": "La richiesta non ha file.",
-    "checks": "L'ordine passa i controlli normali: cliente bloccato, il suo PO quando le condizioni lo chiedono, quantità minime, acconto, fido e regole di approvazione. Risulta Confermato oppure In attesa di approvazione — la conferma dice quale.",
-    "closes": "La richiesta si chiude come Ordinata e nomina l'ordine.",
-    "badPrice": "Riga {n}: il prezzo non è un numero",
-    "poRequired": "Le condizioni di questo cliente chiedono il loro numero d'ordine (PO) su ogni ordine: scrivilo qui."
+    "started": "Bozza d'ordine creata da {number}, con le sue righe, il suo messaggio e i suoi file. Conferma l'ordine quando è pronto.",
+    "again": "{number} ha già la sua bozza d'ordine: eccola."
   },
   "styleDraft": {
     "title": "Crea bozza di modello",
@@ -926,7 +909,7 @@
     "files_one": "{count} file da copiare",
     "files_other": "{count} file da copiare",
     "noFiles": "La richiesta non ha file.",
-    "released": "Un modello ha bisogno di una versione rilasciata e di una variante colore attiva prima che un ordine lo prenda: Crea ordine resta in attesa finché le righe della richiesta non lo nominano.",
+    "released": "Un modello ha bisogno di una versione rilasciata e di una variante colore attiva prima che un ordine lo prenda: fino ad allora Crea ordine mette la sua riga nella bozza d'ordine a parole, come nel messaggio.",
     "stays": "La richiesta resta aperta (In lavorazione) e nomina la bozza.",
     "held": {
       "code": "Scrivi un codice modello: da 1 a 24 lettere maiuscole o cifre",

@@ -18,6 +18,7 @@ import { PARTY_SCOPE } from '../../parties/store'
 import { usePartyWork, type PartyWork, type PartyWorkFacts } from '../../parties/work'
 import { beforeOrderCountsByParty } from '../before-order/counts' // B-CL-009 (cq's one rule for "to answer" / "open quotes")
 import type { BeforeOrderCounts } from '@nexus/factory-domain/sales/before-order/contracts' // B-CL-009
+import { openPriceAskCounts, seesPriceAsks } from '../../pricing/asks' // owr-s4-f3 (PRODUCTS row 13): S4's ONE count of open price asks
 import { brandRequestWhere } from '../../production/brand-requests/read'
 import { officeContextOf } from './access'
 import { customerUrgencyWhere } from './customer-urgency'
@@ -198,13 +199,15 @@ export interface CustomerWorkRow {
 export interface BeforeOrderPart {
   readonly toAnswer?: number
   readonly openQuotes?: number
+  /** owr-s4-f3 (row 13; design rec.js:171): the customer's open agreed-price asks — only for a price holder (absent: no chip, never 0). */
+  readonly priceAsks?: number
 }
 
 /** B-CL-009: cq's counts of one customer as the list's two parts — a null part (no right) is left out. */
-export function beforeOrderPartOf(counts: BeforeOrderCounts | undefined): BeforeOrderPart {
+export function beforeOrderPartOf(counts: BeforeOrderCounts | undefined, priceAsks: number | null = null /* owr-s4-f3 */): BeforeOrderPart {
   const toAnswer = counts?.groups.TO_ANSWER ?? null
   const openQuotes = counts?.openQuotes ?? null
-  return { ...(toAnswer !== null ? { toAnswer } : {}), ...(openQuotes !== null ? { openQuotes } : {}) }
+  return { ...(toAnswer !== null ? { toAnswer } : {}), ...(openQuotes !== null ? { openQuotes } : {}), ...(priceAsks !== null ? { priceAsks } : {}) }
 }
 
 export interface CustomersWorkAnswer {
@@ -259,6 +262,9 @@ export async function customersWork(caller: CommandCaller, query: { readonly par
     )
     // R8 (B-CL-009): cq's before-order counts — the reached ids only (an unreached id would come back with 0s).
     const before = await beforeOrderCountsByParty(client, actor, reached)
+    // owr-s4-f3 (PRODUCTS row 13): S4's open price asks of the reached customers — pricelists.view over each and the price grain (a
+    // wish is a price); without the grain none is read and the part stays absent (the before-order counts' own rule, owr-s4-1).
+    const priceAsks = seesPriceAsks(actor) ? await openPriceAskCounts(client, actor, reached) : null
     // R9 (owr-s2-21; design P/rec.js:263, the list's "On hold" chip): the reached customers with a hold in force the reader may read —
     // of every company, or of a company where it reads the customer (parties.view: the holds read's rule, parties/holds holdsOf). The
     // reached ids only (the brand wall); a yes/no, never the reason or the words.
@@ -287,7 +293,7 @@ export async function customersWork(caller: CommandCaller, query: { readonly par
           nextPromise: next ? dayOf(next) : null,
           lastOrderDate: counted?._max.orderDate ? dayOf(counted._max.orderDate) : null,
           newestOrder: newest.get(partyId) ?? null,
-          beforeOrder: beforeOrderPartOf(before.get(partyId)), // B-CL-009
+          beforeOrder: beforeOrderPartOf(before.get(partyId), priceAsks?.get(partyId) ?? null), // B-CL-009; owr-s4-f3: + price asks
           onHold: held.has(partyId), // owr-s2-21
         }
       })

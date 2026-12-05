@@ -630,7 +630,8 @@ export interface OrderRecordActions {
   stageHand?: { readonly onSet?: (ask: StageByHandAsk & { readonly mode: 'set' | 'change' }) => void; readonly onClear?: () => void }
   /** F-SA-230: ⋯ People — open the assign dialog or the note to the supervisor; the dialogs' own actions. */
   // F-PT-103: onAsk opens the note as a ready ask when it is handed one ("Ask for an update", its words said by the door).
-  people?: { readonly onAssign?: () => void; readonly onAsk?: (preset?: NotePreset | null) => void; readonly assign?: AssignSupervisorActions; readonly note?: NoteDialogActions }
+  // owr-a-f8a (row 27): onAskNow sends the ask in ONE press, in the words the view hands (Production now's design face).
+  people?: { readonly onAssign?: () => void; readonly onAsk?: (preset?: NotePreset | null) => void; readonly onAskNow?: (body: string) => void; readonly assign?: AssignSupervisorActions; readonly note?: NoteDialogActions }
   /** F-CP-142: the Price check card (Customer's price…, Take them over, Try again) and the ONE window's own actions. */
   priceCheck?: PriceCheckCardActions
   priceCheckDialog?: PriceCheckDialogActions

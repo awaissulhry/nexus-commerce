@@ -72,6 +72,12 @@ export interface LineMaterial {
   readonly options: readonly { readonly value: string; readonly words: string }[]
   /** CHOICE: the option's topic as the line holds it ("Material", "Leather"). */
   readonly topic: string | null
+  /**
+   * owr-b-83 (F16; prototype rec.js:372, sheet.js:98): the line's LEATHER by name, as the server reads it (the price's and Confirm's leather);
+   * null: not decided yet. Given (a catalogue or confirmed line, not a CHOICE): the Material cell shows it, read only — and a colourway select
+   * the line keeps (COLOURWAY) is labelled "Colour", since it changes the colour, never the leather. Absent: the cell is as before.
+   */
+  readonly leather?: string | null
 }
 
 /** How the line's pieces are given (the Sizes cell says it; the Pieces cell takes a typed total only for TOTAL / NONE). */
@@ -157,6 +163,15 @@ const MATERIAL_TOPIC = /^(material|materiale|materials|materiali|leather|pelle)$
 /** The line's "Material" option (od- choices): the first whose topic names a material. */
 export const materialChoiceOf = (choices: readonly DraftChoice[] | null | undefined): DraftChoice | null => (choices ?? []).find((choice) => MATERIAL_TOPIC.test(choice.topic.trim())) ?? null
 
+/**
+ * owr-b-83 (F16): a CATALOGUE line's Material is its leather (the server's `leather`, read as Confirm reads it), shown read only; its
+ * colourway select stays, labelled "Colour". A line that holds its own Material option (CHOICE) picks its material there and keeps it; an
+ * older answer without `leather`: as before. A custom line never takes it (its Material is the customer's words, settle 4).
+ */
+function withLeather(material: LineMaterial, leather: { readonly name: string } | null | undefined): LineMaterial {
+  return leather === undefined || material.how === 'CHOICE' ? material : { ...material, leather: leather?.name ?? null }
+}
+
 function materialOf(input: { colourway: { id: string; name: string } | null; colours: readonly { id: string; name: string }[] | null; choices: readonly DraftChoice[] | null | undefined; serverWords?: string | null }): LineMaterial {
   if (input.colours && input.colours.length > 0) {
     return { how: 'COLOURWAY', words: input.colourway?.name ?? input.serverWords ?? null, value: input.colourway?.id ?? '', options: input.colours.map((colour) => ({ value: colour.id, words: colour.name })), topic: null }
@@ -168,7 +183,7 @@ function materialOf(input: { colourway: { id: string; name: string } | null; col
 
 /** The draft record as the table reads it: the server's newer fields (owb-po1) read as optional. */
 type DraftForLines = Pick<DraftRequest, 'lines' | 'files'> &
-  Partial<Pick<DraftRequest, 'customLines'>> & {
+  Partial<Pick<DraftRequest, 'customLines' | 'note'>> & {
     readonly ownColumns?: RecordOwnColumns
     readonly removedLines?: readonly RemovedLine[]
   }
@@ -177,7 +192,7 @@ type DraftForLines = Pick<DraftRequest, 'lines' | 'files'> &
 const pictureOf = (line: { readonly picture?: { readonly small: { readonly url: string } | null } | null }): { url: string } | null => (line.picture?.small ? { url: line.picture.small.url } : null)
 
 /** The rows of a draft, in ONE order by seq (catalogue and the customer's own lines together; a row never jumps under the cursor). */
-export function lineRowsOfDraft(request: DraftForLines, options: { readonly styles?: readonly ModelStyle[]; readonly kinds?: readonly NewDesignKind[] } = {}): LineRow[] {
+export function lineRowsOfDraft(request: DraftForLines, options: { readonly styles?: readonly ModelStyle[]; readonly kinds?: readonly NewDesignKind[]; /** owr-s1-f4: the office's door — a wordless text line may point to the message (pointsToMessage). */ readonly toMessage?: boolean } = {}): LineRow[] {
   const styles = options.styles ?? []
   const kinds = options.kinds ?? []
   const own = request.ownColumns ?? NO_OWN_COLUMNS
@@ -197,19 +212,23 @@ export function lineRowsOfDraft(request: DraftForLines, options: { readonly styl
       id: line.id,
       seq: line.seq,
       model: { kind: kindOfStyle(line.style.id), value: modelValueOf({ kind: 'STYLE', styleId: line.style.id }), words: line.style.name.trim() || line.style.code, styleId: line.style.id, garmentType: null, fixed: true },
-      material: materialOf({ colourway: line.colourway, colours: line.colours, choices: line.choices, serverWords: (line as { material?: string | null }).material ?? null }),
+      material: withLeather(materialOf({ colourway: line.colourway, colours: line.colours, choices: line.choices, serverWords: (line as { material?: string | null }).material ?? null }), line.leather),
       sizes: { mode: line.sizing === 'MADE_TO_MEASURE' ? 'MTM' : run !== '' ? 'SIZES' : 'NONE', run: run !== '' ? run : null, people: 0 },
       pieces: { count: line.pieces > 0 ? line.pieces : null, typed: false },
       ...valuesOf(line.id),
       picture: pictureOf(line),
     })
   }
+  // owr-s1-f4: the customer's message (the order's words), for pointsToMessage — on the office's door only (the customer's own table keeps
+  // P's "Choose the model…" for a line it has not chosen, portal.js:81).
+  const hasMessage = options.toMessage === true && !!request.note?.trim()
   for (const line of linesInOrder(request.customLines ?? [])) {
     const garment = line.garmentType?.code ?? null
     const kind: LineModelKind = line.style ? (kindOfStyle(line.style.id) ?? 'OWN') : garment ? 'NEW' : 'TEXT'
     const choice: ModelChoice = line.style ? { kind: 'STYLE', styleId: line.style.id } : garment ? { kind: 'NEW', garmentType: garment } : { kind: 'TEXT' }
-    // A line in the customer's words with nothing chosen yet reads "Choose the model…" (nothing is chosen for you).
-    const chosen = line.style !== null || garment !== null || (line.description !== null && line.description.trim() !== '')
+    // A line in the customer's words with nothing chosen yet reads "Choose the model…" (nothing is chosen for you) — unless it points to the
+    // order's message (owr-s1-f4, pointsToMessage): then it reads "As in my message".
+    const chosen = line.style !== null || garment !== null || (line.description !== null && line.description.trim() !== '') || pointsToMessage(line, hasMessage)
     const style = line.style ? styles.find((entry) => entry.id === line.style!.id) : undefined
     const run = line.sizes.map((row) => `${row.quantity} × ${row.size}`).join(' · ')
     const hasSheet = sheets.some((file) => file.lineId === line.id)
@@ -234,6 +253,16 @@ export function lineRowsOfDraft(request: DraftForLines, options: { readonly styl
     })
   }
   return rows.sort((a, b) => a.seq - b.seq)
+}
+
+/**
+ * owr-s1-f4 (the lead's A, 2026-12-05; prototype oplus.js:50 modelWord, portal.js:81): a line in the customer's words with no words of its
+ * own, no product and no new-design kind POINTS to the order's message — it reads "As in my message" — when the order has the customer's
+ * message; with no message there is nothing to point to and it reads "Choose the model…". It never claims a pick: a wordless described line
+ * is stored the same either way (no schema). The office's Add a line window (S2) and the Lines table read it the same.
+ */
+export function pointsToMessage(line: { readonly style: unknown; readonly garmentType?: { readonly code: string } | null; readonly description: string | null }, hasMessage: boolean): boolean {
+  return hasMessage && line.style === null && !line.garmentType && !(line.description ?? '').trim()
 }
 
 /** A new line takes the model and the material of the line above (design § 5zi B); the first line takes nothing ("Choose the model…"). */

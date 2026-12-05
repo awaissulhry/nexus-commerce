@@ -109,6 +109,7 @@ beforeAll(async () => {
   office('noMeasurements', 'sales', 'all', ['sales.measurements.view']) // F-CA-S4: parties.view, no measurements right
   office('noParties', 'sales', 'all', ['parties.view']) // F-CA-S5: no parties.view
   office('noQuotes', 'sales', 'all', ['quotes.view']) // F-CT-S4: parties.view, no quotes.view
+  office('noHold', 'sales', 'all', ['parties.hold']) // owr-s2-ov3 (BLOCKS A16): orders.manage, not the right to lift a hold
   for (const [key, actorId] of Object.entries(ACTORS)) await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [actorId, A.tenant, `w2b290-${key}-${run}@example.com`, `Made-up ${key}`])
   const colourway = await one<{ id: string; size: string }>(`SELECT c.id, (s.sizes)[1] AS size FROM "Colourway" c JOIN "Style" s ON s.id = c."styleId" WHERE c."tenantId" = $1 AND c."styleId" = (SELECT "styleIds"[1] FROM "CustomerRequirement" WHERE "tenantId" = $1 AND "supersedesId" IS NOT NULL) ORDER BY c."createdAt", c.id LIMIT 1`, [A.tenant])
   LINE.colourwayId = colourway.id
@@ -226,26 +227,44 @@ describe('account on hold (SAL-023)', () => {
     expect(await outbox('party.hold_placed')).toEqual([expect.objectContaining({ partyId: A.p1, holdId, companyId: A.companyA, reason: 'CREDIT' })])
   })
 
-  it('warns on the quote; refuses a typed order in words; a running order still plans its shipment; the order of an accepted quote waits', async () => {
+  it('warns on the quote; a typed order asks why (the kit); a running order still plans its shipment; the order of an accepted quote waits', async () => {
     const { quote } = await ok('sales', 'GET', `/sales/quotes/${q2.id}`)
     expect(quote.issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'ACCOUNT_ON_HOLD', severity: 'WARNING', message: expect.stringContaining('SEED-C1 is on hold (credit: Two invoices overdue by 60 days.)') })]))
     // B-CP-011: a typed line with its unit price is the Owner's (Sales sends no price).
-    const preview = await no('owner', 'POST', '/sales/orders/manual/preview', { companyId: A.companyA, partyId: A.p1, customerRef: 'PO-290-1', lines: manualLine() }, 409)
-    expect(preview.message).toContain('New orders wait until it is released')
+    // owr-s2-ov3 (BLOCKS A16; pin moved: the preview was a 409): the hold is the preview's problem now — the kit's warning, its words as before.
+    const preview = await ok('owner', 'POST', '/sales/orders/manual/preview', { companyId: A.companyA, partyId: A.p1, customerRef: 'PO-290-1', lines: manualLine() })
+    const hold = preview.problems.find((problem: Json) => problem.path === 'override/ACCOUNT_ON_HOLD')
+    expect(hold.message).toContain('New orders wait until it is released')
     // owr-s2-21 (pin moved: a new shipment was refused, "Shipments wait until it is released") — the Owner, 2026-11-30 13:02: a hold stops
     // only new orders and the office's Confirm; a running order goes on and ships.
     const planned = await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: so1.id, siteId: A.siteA1 }, 201)
     expect(planned.shipment).toMatchObject({ status: 'DRAFT', salesOrderId: so1.id })
-    expect(preview.message).toContain('Running orders go on.')
-    expect(preview.message).not.toMatch(/shipment/i)
+    expect(hold.message).toContain('Running orders go on.')
+    expect(hold.message).not.toMatch(/shipment/i)
     // SEED-Q-0002 accepted (test data, past its guards): its order is not made while the hold is in force.
     const accepted = await one<{ billTo: Json; shipTo: Json }>(`SELECT v."billTo", v."shipTo" FROM "QuoteVersion" v JOIN "Quote" q ON q.id = v."quoteId" WHERE q."tenantId" = $1 AND q.number = 'SEED-Q-0001'`, [A.tenant])
     await force(`UPDATE "QuoteVersion" SET status = 'ACCEPTED', "billTo" = $2, "shipTo" = $3 WHERE id = $1`, [q2.versionId, accepted.billTo, accepted.shipTo])
     await force(`UPDATE "Quote" SET status = 'ACCEPTED' WHERE id = $1`, [q2.id])
+    // owr-s2-ov3 (BLOCKS A16, A17; pin moved: `party/hold`): ONE 409 naming both stops of the press; without parties.hold the hold is a
+    // hard stop (`check/…`) even with a reason naming it; nothing is made.
     const held = await no('sales', 'POST', '/sales/orders', { quoteVersionId: q2.versionId }, 409)
-    expect(paths(held)).toEqual(['party/hold'])
+    expect(paths(held)).toEqual(['override/ACCOUNT_ON_HOLD', 'override/PO_NUMBER_REQUIRED'])
+    const hard = await no('noHold', 'POST', '/sales/orders', { quoteVersionId: q2.versionId, override: { reason: 'The customer paid by phone', codes: ['ACCOUNT_ON_HOLD', 'PO_NUMBER_REQUIRED'] } }, 409)
+    expect(paths(hard)).toEqual(['check/ACCOUNT_ON_HOLD'])
     const { holds } = await ok('sales', 'GET', `/parties/${A.p1}/holds`)
     expect(holds.ordersWaiting).toEqual([expect.objectContaining({ number: 'SEED-Q-0002', quoteVersionId: q2.versionId })])
+  })
+
+  it('owr-s2-ov3 (BLOCKS A16): a typed order for a held customer is made with a reason — the hold stays, the audit row says why', async () => {
+    const body = { companyId: A.companyA, partyId: A.p1, customerRef: 'PO-290-OV3', lines: manualLine() }
+    const asked = await no('owner', 'POST', '/sales/orders/manual', body, 409)
+    expect(paths(asked)).toEqual(['override/ACCOUNT_ON_HOLD'])
+    const override = { reason: 'Rush order agreed with finance', codes: ['ACCOUNT_ON_HOLD'] }
+    const { order } = await ok('owner', 'POST', '/sales/orders/manual', { ...body, override }, 201)
+    expect(order).toMatchObject({ partyId: A.p1, customerRef: 'PO-290-OV3' })
+    const [audit] = await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE action = 'orders.makeManual' AND "recordId" = $1`, [order.id])
+    expect(audit).toMatchObject({ after: { overridden: override }, reason: override.reason })
+    expect((await ok('sales', 'GET', `/parties/${A.p1}/holds`)).holds.onHold).toBe(true)
   })
 
   // F-CT-S4 (customer terms lane, S4): why each accepted quote waits for its order.
@@ -279,9 +298,10 @@ describe('account on hold (SAL-023)', () => {
     const waiting = (await ok('sales', 'GET', `/parties/${A.p1}/holds`)).holds
     expect(waiting.ordersWaiting).toEqual([expect.objectContaining({ number: 'SEED-Q-0002', waitsFor: 'PO_NUMBER_REQUIRED' })])
     expect(waiting.ordersWaitingCount).toEqual({ onHold: 0, poNumber: 1, other: 0 })
-    // SEED-C1 with company A needs its PO number (SAL-013): the quote had none.
-    const missing = await no('sales', 'POST', '/sales/orders', { quoteVersionId: q2.versionId }, 400)
-    expect(paths(missing)).toEqual(['body/customerRef'])
+    // SEED-C1 with company A needs its PO number (SAL-013): the quote had none. owr-s2-ov3 (BLOCKS A17; pin moved: a 400 at
+    // `body/customerRef`): the kit's warning, passed with a reason (made without it) or answered with the number.
+    const missing = await no('sales', 'POST', '/sales/orders', { quoteVersionId: q2.versionId }, 409)
+    expect(paths(missing)).toEqual(['override/PO_NUMBER_REQUIRED'])
     expect(missing.message).toContain("needs its purchase order number on every order with")
     const made = await ok('sales', 'POST', '/sales/orders', { quoteVersionId: q2.versionId, customerRef: 'PO-290-77' }, 201)
     expect(made.order).toMatchObject({ customerRef: 'PO-290-77', partyId: A.p1 })
@@ -289,12 +309,18 @@ describe('account on hold (SAL-023)', () => {
     expect((await ok('sales', 'GET', `/parties/${A.p1}/holds`)).holds).toMatchObject({ ordersWaiting: [], ordersWaitingCount: { onHold: 0, poNumber: 0, other: 0 } })
   })
 
-  it('a typed order without the PO number is refused at confirm, with it taken', async () => {
+  it('a typed order without the PO number asks why at confirm (owr-s2-ov3 A17), with it taken', async () => {
     // B-CP-011: the lines carry a unit price: the Owner types them; Sales sending a price is refused (the money wall).
+    // owr-s2-ov3 (BLOCKS A17; pin moved: `body/customerRef`): the kit's warning — the order is made without it with a reason.
     const preview = await ok('owner', 'POST', '/sales/orders/manual/preview', { companyId: A.companyA, partyId: A.p1, lines: manualLine() })
-    expect(preview.problems.map((problem: Json) => problem.path)).toContain('body/customerRef')
+    expect(preview.problems.map((problem: Json) => problem.path)).toContain('override/PO_NUMBER_REQUIRED')
     const withRef = await ok('owner', 'POST', '/sales/orders/manual/preview', { companyId: A.companyA, partyId: A.p1, customerRef: 'PO-290-2', lines: manualLine() })
-    expect(withRef.problems.map((problem: Json) => problem.path)).not.toContain('body/customerRef')
+    expect(withRef.problems.map((problem: Json) => problem.path)).not.toContain('override/PO_NUMBER_REQUIRED')
+    const override = { reason: 'The PO follows by e-mail', codes: ['PO_NUMBER_REQUIRED'] }
+    const { order } = await ok('owner', 'POST', '/sales/orders/manual', { companyId: A.companyA, partyId: A.p1, lines: manualLine(), override }, 201)
+    expect(order.customerRef).toBeNull()
+    const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.makeManual' AND "recordId" = $1`, [order.id])
+    expect(audit!.after).toMatchObject({ overridden: override })
     const priced = await no('sales', 'POST', '/sales/orders/manual/preview', { companyId: A.companyA, partyId: A.p1, customerRef: 'PO-290-2', lines: manualLine() }, 403)
     expect(priced.message).toBe('This request sends money fields you may not see.')
   })
@@ -736,3 +762,45 @@ describe('the usage read of a customer (ca-s S.5)', () => {
   })
 })
 // ── F-CA-S5 end ──
+
+// owr-s2-ov3 (design/finish-audit-2026-12-03 BLOCKS A15; the override kit): a blocked or archived customer's typed order asks why — one
+// who may lift a block (parties.block) passes it and the block stays; one who may reactivate (parties.manage) passes an archive and the
+// customer is made active again in the same command (its own audit row and event). Last in the file: P1 ends ACTIVE as it began.
+describe('owr-s2-ov3: an order for a blocked or archived customer, with a reason (BLOCKS A15)', () => {
+  const body = () => ({ companyId: A.companyA, partyId: A.p1, customerRef: 'PO-OV3-A15', lines: manualLine() })
+  const codesOf = (error: Json): string[] => paths(error).map((path) => path.slice(path.indexOf('/') + 1))
+
+  it('blocked: the 409 names PARTY_BLOCKED; without parties.block it is a hard stop; with the reason the order is made, the block stays', async () => {
+    const { party } = await ok('finance', 'GET', `/parties/${A.p1}`)
+    await ok('finance', 'POST', `/parties/${A.p1}/block`, { version: party.version, reason: 'Made-up: a disputed delivery.' })
+    const asked = await no('owner', 'POST', '/sales/orders/manual', body(), 409)
+    expect(paths(asked)).toContain('override/PARTY_BLOCKED')
+    expect(asked.message).toBe(`${party.legalName} is blocked: no order is taken from it until it is active again.`)
+    // Sales may not lift a block: its preview says it as a stop it cannot pass (the price is the list's: no price key).
+    const seen = await ok('sales', 'POST', '/sales/orders/manual/preview', { ...body(), lines: [{ styleId: jacketStyleId, colourwayId: LINE.colourwayId, sizes: [{ size: LINE.size, quantity: 1 }] }] })
+    expect(seen.problems.map((problem: Json) => problem.path)).toContain('check/PARTY_BLOCKED')
+    const override = { reason: 'Made-up: paid in advance, finance agrees', codes: codesOf(asked) }
+    const { order } = await ok('owner', 'POST', '/sales/orders/manual', { ...body(), override }, 201)
+    expect(order.partyId).toBe(A.p1)
+    expect((await ok('finance', 'GET', `/parties/${A.p1}`)).party.status).toBe('BLOCKED')
+    const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.makeManual' AND "recordId" = $1`, [order.id])
+    expect(audit!.after).toMatchObject({ overridden: override })
+  })
+
+  it('archived: with the reason the customer is made active again in the same step (its audit row, its event), then the order', async () => {
+    const blocked = (await ok('finance', 'GET', `/parties/${A.p1}`)).party
+    const unblocked = (await ok('finance', 'POST', `/parties/${A.p1}/unblock`, { version: blocked.version })).party
+    await ok('finance', 'POST', `/parties/${A.p1}/archive`, { version: unblocked.version })
+    const asked = await no('owner', 'POST', '/sales/orders/manual', body(), 409)
+    expect(paths(asked)).toContain('override/PARTY_ARCHIVED')
+    expect(asked.message).toBe(`${blocked.legalName} is archived: no order is taken from it until it is active again. Going on makes it active again.`)
+    expect((await ok('finance', 'GET', `/parties/${A.p1}`)).party.status).toBe('ARCHIVED')
+    const override = { reason: 'Made-up: the customer is back for the new season', codes: codesOf(asked) }
+    const { order } = await ok('owner', 'POST', '/sales/orders/manual', { ...body(), override }, 201)
+    expect(order.partyId).toBe(A.p1)
+    expect((await ok('finance', 'GET', `/parties/${A.p1}`)).party.status).toBe('ACTIVE')
+    const [reactivated] = await admin<{ after: Json; reason: string | null }>(`SELECT after, reason FROM "AuditLog" WHERE action = 'parties.reactivate' AND "recordId" = $1 ORDER BY at DESC LIMIT 1`, [A.p1])
+    expect(reactivated).toMatchObject({ after: { status: 'ACTIVE', overridden: override }, reason: override.reason })
+    expect(await outbox('party.status_changed')).toEqual(expect.arrayContaining([expect.objectContaining({ partyId: A.p1, from: 'ARCHIVED', status: 'ACTIVE' })]))
+  })
+})

@@ -64,7 +64,8 @@ function rateView(row: RateRow, peers: readonly RateRow[], on: string): LabourRa
     workCentreKind: row.workCentreKind,
     costPerMinute: asMoney('cost', text(row.costPerMinute)),
     currency: row.currency,
-    plannedEfficiencyPct: text(row.plannedEfficiencyPct),
+    // owr-b-82 (money wall): the planned efficiency divides the cost per minute — cost information, dropped without the cost grain.
+    plannedEfficiencyPct: asMoney('cost', text(row.plannedEfficiencyPct)),
     validFrom: dayOf(row.validFrom),
     note: row.note,
     status: row.status,
@@ -269,7 +270,8 @@ export async function archiveRate(caller: CommandCaller, rateId: string, body: A
 
 // ---- costing settings ---------------------------------------------------------------------------------------------------
 
-const settingsView = (row: SettingsRow): CostingSettingsView => ({ id: row.id, companyId: row.companyId, overheadPct: text(row.overheadPct), overheadFromTenant: row.overheadFromTenant, oneKeeperAllowed: row.oneKeeperAllowed /* owb-pd3 */, version: row.version, updatedAt: toUtcIso(row.updatedAt) })
+// owr-b-81 (money wall): the overhead percent is cost information (money.cost): the serializer drops it for a reader without the cost grain.
+const settingsView = (row: SettingsRow): CostingSettingsView => ({ id: row.id, companyId: row.companyId, overheadPct: asMoney('cost', text(row.overheadPct)), overheadFromTenant: row.overheadFromTenant, oneKeeperAllowed: row.oneKeeperAllowed /* owb-pd3 */, version: row.version, updatedAt: toUtcIso(row.updatedAt) })
 
 /** The tenant-wide settings, a company's when asked, and which of them a cost sheet for that company uses. */
 export async function getSettings(caller: CommandCaller, query: SettingsQuery): Promise<SettingsListView> {
