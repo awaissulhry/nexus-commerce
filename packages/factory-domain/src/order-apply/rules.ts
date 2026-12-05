@@ -295,9 +295,25 @@ export const CHANGE_WORDS = {
   title: (number: string | null): Words => (number ? { en: `Work order change · ${number}`, it: `Modifica dell'ordine di lavoro · ${number}` } : { en: 'Work order change · new work order', it: "Modifica dell'ordine di lavoro · nuovo ordine di lavoro" }),
   /** What a change does, per cell: "M 40 → 36". */
   cells: (cells: readonly Pick<ChangeCell, 'size' | 'from' | 'to'>[]): string => cells.map((cell) => `${cell.size} ${cell.from} → ${cell.to}`).join(', '),
-  extraOutcome: (outcome: ExtraOutcome, customer: string): Words =>
-    outcome === 'CHARGE' ? { en: 'Keep and charge the customer', it: 'Tieni e addebita al cliente' } : outcome === 'LEFTOVER' ? { en: `Keep as leftover for ${customer}`, it: `Tieni come rimanenza di ${customer}` } : { en: 'Scrap', it: 'Scarta' },
+  /**
+   * owr-s1-s7-2 (no-stops S7; honest until B3, a leftover's home and a charge's invoice): each outcome says what really happens.
+   * LEFTOVER keeps its code but no code acts on it yet: the pieces stay on their work order and production decides. SCRAP stops
+   * their work orders (production/work-order-changes apply.ts: a work order left with only these cut pieces is cancelled).
+   * `customer` stays for B3 ("Keep as leftover for {customer}").
+   */
+  extraOutcome: (outcome: ExtraOutcome, _customer: string, pieces?: number): Words =>
+    outcome === 'CHARGE'
+      ? { en: 'Keep and charge the customer', it: 'Tieni e addebita al cliente' }
+      : outcome === 'LEFTOVER'
+        ? pieces === undefined
+          ? { en: 'Leave the cut pieces to production', it: 'Lascia i pezzi tagliati alla produzione' }
+          : pieces === 1
+            ? { en: 'Leave the 1 cut piece to production', it: 'Lascia il 1 pezzo tagliato alla produzione' }
+            : { en: `Leave the ${pieces} cut pieces to production`, it: `Lascia i ${pieces} pezzi tagliati alla produzione` }
+        : { en: 'Scrap them: stop their work orders', it: 'Scartali: ferma i loro ordini di lavoro' },
   extra: (count: number, size: string): Words => ({ en: `Extra pieces: ${count} ${size} already cut`, it: `Pezzi in più: ${count} ${size} già tagliati` }),
+  /** owr-s1-s7-2 (no-stops S7): a work order cancelled with its cut pieces scrapped (the cancel's reason, after the change's own). */
+  scrapped: (count: number): Words => (count === 1 ? { en: '1 cut piece scrapped', it: '1 pezzo tagliato scartato' } : { en: `${count} cut pieces scrapped`, it: `${count} pezzi tagliati scartati` }),
   /** Round 4: Accept stays held until what happens to the extra pieces is chosen. op-fx3: one piece is said in the singular (the
    *  catalogue's own orders `edit.held.extra_one` words: "the 1 extra piece" / "del 1 pezzo in più"). */
   chooseExtra: (count: number): Words =>

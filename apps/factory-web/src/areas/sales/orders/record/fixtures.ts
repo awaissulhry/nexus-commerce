@@ -1,5 +1,6 @@
 import { createElement, Fragment, useState, type ReactNode } from 'react'
 import { CHANGE_WORDS } from '@nexus/factory-domain/order-apply/rules' // op-fx1: the preview's own words
+import { outcomeOptionsOf } from '@nexus/factory-domain/sales/change-requests/apply-plan' // owr-s1-s7-2: the preview's own outcomes
 import { Building2, Eye, Lock, ShoppingBag } from 'lucide-react' // F-OP-217: the dock's segments
 import { defineDesignScreen, type DesignCase } from '../../../../lib/design/design-screen'
 import type { OpenApproval, Order, OrderLine } from '../api' // F-OP-101: OpenApproval
@@ -712,7 +713,7 @@ const redPlan = (releasedFollows: boolean): WorkOrderPlan[] => [
   { kind: 'LOWER_TO_ORDER', workOrderId: WORK_ORDERS[1]!.id, number: 'WO-00022', status: 'RELEASED', route: 'LOWER_RELEASED', cells: [{ lineId: LINE_RED, size: '52', from: 2, to: 1, cut: 0 }], extra: 0, appliesNow: releasedFollows, held: releasedFollows ? null : RELEASED_WAITS, reprint: true },
   { kind: 'LOWER_TO_ORDER', workOrderId: DRAFT_WO_ID, number: 'WO-00023', status: 'DRAFT', route: 'SET_DRAFT_CELLS', cells: [{ lineId: LINE_RED, size: '54', from: 2, to: 1, cut: 0 }], extra: 0, appliesNow: true, held: null, reprint: false },
 ]
-const redPreview = (releasedFollows: boolean): AmendPreview => ({ ...AMEND_PREVIEW, diff: RED_DIFF, workOrders: { extra: [], needsOutcome: false, words: null, plan: redPlan(releasedFollows) } })
+const redPreview = (releasedFollows: boolean): AmendPreview => ({ ...AMEND_PREVIEW, diff: RED_DIFF, workOrders: { extra: [], needsOutcome: false, words: null, outcomes: [], plan: redPlan(releasedFollows) } })
 const OUTCOME_PREVIEW: AmendPreview = {
   ...AMEND_PREVIEW,
   ok: false,
@@ -730,6 +731,8 @@ const OUTCOME_PREVIEW: AmendPreview = {
     extra: [{ workOrderSizeId: '0190f0e2-9191-7000-8000-0000000021c1', salesOrderLineId: LINE_BLK, size: '50', count: 1, words: { en: '1 piece of 50 is already cut', it: '1 pezzo della 50 è già tagliato' } }],
     needsOutcome: true,
     words: CHANGE_WORDS.chooseExtra(1), // op-fx1: the API's own words of this view (work-order-plan.ts), as every fixture is an answer it gives
+    // owr-s1-s7-2: its outcomes for the Owner — an amendment carries a charge; WO-00021 still makes its 2, so SCRAP is held.
+    outcomes: outcomeOptionsOf({ customer: 'Seed Racing', seesPrices: true, pieces: 1, charges: true, scrap: 'OTHER' }),
     plan: [{ kind: 'LOWER_TO_ORDER', workOrderId: WORK_ORDERS[0]!.id, number: 'WO-00021', status: 'IN_PROGRESS', route: 'LOWER_RELEASED', cells: [{ lineId: LINE_BLK, size: '50', from: 2, to: 2, cut: 2 }], extra: 1, appliesNow: true, held: null, reprint: true }],
   },
 }
@@ -781,7 +784,7 @@ const F_OP_129: DesignCase<RecordCase>[] = [
   // ---- F-OL-05: the Review window's production part (was the edit strip): each work order follows now or waits for production ----
   { id: 'lines-review-wo-sales', label: 'Lines · Sales · Review and save: WO-00023 (a draft) follows now; WO-00022 is released — it waits for production, decided on this page', model: base('sales', asSales(production), { linesTab: tabWith(fewerRed(asSales(production)), { review: reviewOf(redPreview(false)) }) }) }, // B-CP-011
   { id: 'lines-review-wo-owner', label: 'Lines · Owner · Review and save: both work orders follow in the click (R-4); WO-00022\'s work sheet is printed again', model: base('owner', production, { linesTab: tabWith(fewerRed(production), { review: reviewOf(redPreview(true)) }) }) },
-  { id: 'lines-review-outcome', label: 'Lines · Owner · Review and save under cut: 1 piece of 50 is already cut — "Keep for this customer" picked for you', model: base('owner', production, { linesTab: tabWith(fewerBlack50(production), { review: reviewOf(OUTCOME_PREVIEW, { extraOutcome: 'LEFTOVER' }) }) }) },
+  { id: 'lines-review-outcome', label: 'Lines · Owner · Review and save under cut: 1 piece of 50 is already cut — "Leave the cut pieces to production" picked for you', model: base('owner', production, { linesTab: tabWith(fewerBlack50(production), { review: reviewOf(OUTCOME_PREVIEW, { extraOutcome: 'LEFTOVER' }) }) }) },
   { id: 'lines-review-outcome-none', label: 'Lines · Owner · Review and save under cut, nothing picked yet: Save changes held until its outcome is picked', model: base('owner', production, { linesTab: tabWith(fewerBlack50(production), { review: reviewOf(OUTCOME_PREVIEW) }) }) },
   { id: 'f-op-129-ship-tracking', label: 'F-OP-129 · Owner · Shipments: "BRT, booked by hand" with its typed number, No live tracking and Track ›; GLS labels with their parcel numbers (typing held: labels bought)', model: base('owner', withShipments([TYPED_ROW, LABELLED_ROW]), { tab: 'shipments' }) },
   { id: 'f-op-129-ship-tracking-sales', label: 'F-OP-129 → F-OS-101 · Sales · Shipments: the typed number read only, no door (D2: hidden without the right, never held)', model: base('sales', withShipments([{ ...TYPED_ROW, mayTypeTracking: { allowed: false, code: 'NO_RIGHT', why: null } }]), { tab: 'shipments' }) },

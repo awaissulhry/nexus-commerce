@@ -8,6 +8,7 @@ import { LINE_CHANGES } from '@nexus/factory-domain/sales/amendments/amendments'
 import { EXTRA_OUTCOMES, WORK_ORDER_CHANGE_KINDS } from '@nexus/factory-domain/order-apply/rules'
 // B-OP-013: the previews' plan of the work orders.
 import { APPLY_ROUTES } from '@nexus/factory-domain/order-apply/plan'
+import { OUTCOME_NEEDS } from '@nexus/factory-domain/sales/change-requests/apply-plan' // owr-s1-s7-2
 import { IMPACT_CODES } from '@nexus/factory-domain/sales/orders/daily'
 import { MAX_REASON, SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { MILESTONE_KINDS, MILESTONE_STATUSES } from '@nexus/factory-domain/sales/orders/schedule'
@@ -208,7 +209,14 @@ export const workOrderPlanView = output({
 })
 
 /** A preview's work orders: the extra pieces (as before) and the plan of each work order. */
-export const workOrderPreviewView = extraPiecesView.extend({ plan: z.array(workOrderPlanView) })
+export const workOrderPreviewView = extraPiecesView.extend({
+  /**
+   * owr-s1-s7-2 (no-stops S7): the three outcomes for this reader, in the window's order, each offered as acting only where it acts
+   * (factory-domain outcomeOptionsOf: held with `needsWords`, never hidden); none when nothing is cut beyond the new figures.
+   */
+  outcomes: z.array(output({ outcome: z.enum(EXTRA_OUTCOMES), words, needs: z.enum(OUTCOME_NEEDS).nullable(), needsWords: words.nullable(), mayChoose: z.boolean() })),
+  plan: z.array(workOrderPlanView),
+})
 // ── end B-OP-013 ──
 
 export const diffView = output({

@@ -36,6 +36,9 @@ import { decideInCommand } from './decide'
  * for a new DRAFT), so an office change of the order carries its work orders along in its own command (B-OP-012, ./auto.ts).
  */
 
+/** owr-s1-s7-2: a work order's cancel reason, at most as long as its own Cancel takes (work-orders cancelContract). */
+const MAX_MOVE_REASON = 500
+
 /** The answer of an apply: the change as it is now, the work order it changed or made, and a reprint mark. */
 export interface ApplyAnswer {
   readonly workOrderId: string
@@ -191,7 +194,10 @@ export async function applyChangeInCommand(tools: CommandTools, context: OfficeC
     const cut = await cutOf(tools, context.tenantId, asked)
     if (cut > 0 && target.kind === 'MADE_TO_MEASURE') refuseChange('UNIT_CUT', CHANGE_WORDS.unitCut(target.number))
     // Every size to 0: nothing cut, the work order is cancelled; something cut stays (Lower to the order keeps it).
+    // owr-s1-s7-2 (no-stops S7): unless SCRAP was chosen for those cut pieces — the work order is cancelled with them (as its own
+    // "Cancel anyway"), the reason saying so; what it still holds of its leather goes back from the floor (owr-s1-s7-1).
     if (cut === 0) await moveInCommand(tools, workOrderId, 'CANCELLED', waiting.reason)
+    else if (waiting.extraOutcome === 'SCRAP') await moveInCommand(tools, workOrderId, 'CANCELLED', `${waiting.reason} · ${CHANGE_WORDS.scrapped(cut).en}`.slice(0, MAX_MOVE_REASON))
     else reprint = await lower()
   } else if (to === 'SET_DRAFT_CELLS') {
     await setCellsInCommand(tools, context, workOrderId, asked.map((cell) => ({ salesOrderLineId: cell.salesOrderLineId, size: cell.size, quantity: cell.to })), right)

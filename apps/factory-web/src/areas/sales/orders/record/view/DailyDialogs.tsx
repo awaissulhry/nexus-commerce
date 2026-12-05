@@ -61,7 +61,7 @@ const close = (actions?: Pick<OrderRecordActions, 'onDialog'> /* F-CP-108: type 
  * production — decide on this page") and the extra pieces' picker. Not read (a design case, or the read failed): said so, and the
  * change still applies at once — its work orders follow by the same rules.
  */
-function FollowPlan({ order, model, state, plan, extra, outcome, onOutcome, name }: { order: Order; model: Pick<OrderRecordModel, 'can'> /* F-CP-108: type only */; state: 'none' | 'reading' | 'failed' | 'ready'; plan: readonly WorkOrderPlan[]; extra: ExtraPiecesView | null; outcome: ExtraOutcome | null; onOutcome: (outcome: ExtraOutcome) => void; name: string }) {
+function FollowPlan({ order, state, plan, extra, outcome, onOutcome, name }: { order: Order; /* owr-s1-s7-2: the outcomes are the server's for this reader (no `model.can` read here) */ state: 'none' | 'reading' | 'failed' | 'ready'; plan: readonly WorkOrderPlan[]; extra: ExtraPiecesView | null; outcome: ExtraOutcome | null; onOutcome: (outcome: ExtraOutcome) => void; name: string }) {
   const t = useT('orders')
   const locale = useLocale()
   return (
@@ -79,12 +79,12 @@ function FollowPlan({ order, model, state, plan, extra, outcome, onOutcome, name
           <ul className="fw-so-list">
             {plan.map((entry, index) => {
               const wo = stripWorkOrderOf(entry, index)
-              return <li key={wo.key}>{workOrderWords(wo, t, locale)}</li>
+              return <li key={wo.key}>{workOrderWords(wo, t, locale, outcome) /* owr-s1-s7-2 */}</li>
             })}
           </ul>
         </>
       )}
-      {state === 'ready' && extra && extra.extra.length > 0 && <ExtraPieces name={name} {...extraChoicesOf(extra, order, model.can.price)} chosen={outcome} onChoose={onOutcome} />}
+      {state === 'ready' && extra && extra.extra.length > 0 && <ExtraPieces name={name} {...extraChoicesOf(extra, order) /* owr-s1-s7-2: the server's outcomes for this reader */} chosen={outcome} onChoose={onOutcome} />}
     </section>
   )
 }
@@ -166,7 +166,7 @@ export function CloseLinesDialog({ order, model, actions }: { order: Order; mode
       {chosen.length > 0 && <p className="fw-so-hint">{t('closeLines.pieces', { count: pieces })}</p>}
       {/* F-OP-107: what happens to each work order once the preview is read; until then (or when it is not), what work orders still make. */}
       {stillMade > 0 && planState !== 'ready' && <Banner tone="warning" title={t('closeLines.inWorkOrders', { count: stillMade })} />}
-      {chosen.length > 0 && <FollowPlan order={order} model={model} state={planState} plan={preview?.workOrders?.plan ?? []} extra={preview?.workOrders ?? null} outcome={outcome} onOutcome={setOutcome} name={`fw-so-close-extra-${order.id}`} />}
+      {chosen.length > 0 && <FollowPlan order={order} state={planState} plan={preview?.workOrders?.plan ?? []} extra={preview?.workOrders ?? null} outcome={outcome} onOutcome={setOutcome} name={`fw-so-close-extra-${order.id}`} />}
       {/* F-OL-04 (ol-s1, B-OL-004): the reason is optional — none: the server's automatic words. */}
       <Field label={`${t('closeLines.reasonCode')} · ${t('lineMenu.optional')}`} hint={model.cancelReasons === null || model.cancelReasons === undefined ? t('closeLines.reasonCodeNone') : undefined}>
         <Select value={reasonCode} disabled={!model.cancelReasons || model.cancelReasons.length === 0} onChange={(event) => setReasonCode(event.target.value)} aria-label={t('closeLines.reasonCode')}>
@@ -311,7 +311,7 @@ export function CancelDialog({ order, model, actions }: { order: Order; model: C
         {goes /* owr-s2-a40a44 */ && (
           <>
             {/* F-OP-107: what the cancel does to each work order, the extra pieces' outcome. */}
-            <FollowPlan order={order} model={model} state="ready" plan={check.workOrders?.plan ?? []} extra={check.workOrders} outcome={outcome} onOutcome={setOutcome} name={`fw-so-cancel-extra-${order.id}`} />
+            <FollowPlan order={order} state="ready" plan={check.workOrders?.plan ?? []} extra={check.workOrders} outcome={outcome} onOutcome={setOutcome} name={`fw-so-cancel-extra-${order.id}`} />
             <Field label={t('cancel.reason')} hint={t('cancel.reasonHint')}>
               <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} maxLength={1000} />
             </Field>

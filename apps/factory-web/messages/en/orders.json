@@ -1143,6 +1143,8 @@
       "wo": {
         "change": "{number} {before} → {after}",
         "cancel": "{number} cancelled",
+        "keepsCut_one": "{number} keeps its {count} piece already cut",
+        "keepsCut_other": "{number} keeps its {count} pieces already cut",
         "new": "A new work order: {after} pieces",
         "someone": "A work order",
         "now": "follows now",

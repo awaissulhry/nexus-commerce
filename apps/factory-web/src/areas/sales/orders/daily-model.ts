@@ -18,7 +18,6 @@ import type { Followed, FollowRoute, WorkOrderPlan } from './api' // F-OP-106
 // F-OP-107 (B2): the extra pieces' outcomes, in the review window's words (factory-domain's).
 import type { ExtraPiecesView } from './api'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
-import { outcomeOptionsOf } from '@nexus/factory-domain/sales/change-requests/apply-plan'
 import type { ExtraChoice, ExtraPiece } from '../../home/approvals/requests/view/ExtraPieces' // the picker's props (types only)
 import { isFinal, type OrderAbilities, type Phrase, type Tone } from './model'
 // B-W2b-374: a new line's options.
@@ -322,6 +321,8 @@ export interface StripWorkOrder {
   readonly reprint: boolean
   /** The order's lines its cells make (F-OP-109: "WO-0311 loses this line"); none when the preview does not say. */
   readonly lineIds: readonly string[]
+  /** owr-s1-s7-2: the pieces already cut of its cells (a cancel keeps them unless SCRAP is picked). */
+  readonly cut: number
 }
 
 /** A work order of the preview's plan as the strip says it. */
@@ -329,7 +330,8 @@ export function stripWorkOrderOf(plan: WorkOrderPlan, index: number): StripWorkO
   const before = plan.cells.reduce((sum, cell) => sum + cell.from, 0)
   const after = plan.cells.reduce((sum, cell) => sum + cell.to, 0)
   const lineIds = [...new Set(plan.cells.map((cell) => cell.lineId))]
-  return { key: plan.workOrderId ?? `new-${index}`, number: plan.number, route: plan.route, before, after, now: plan.appliesNow, held: plan.appliesNow ? null : plan.held, reprint: plan.reprint, lineIds }
+  const cut = plan.cells.reduce((sum, cell) => sum + cell.cut, 0)
+  return { key: plan.workOrderId ?? `new-${index}`, number: plan.number, route: plan.route, before, after, now: plan.appliesNow, held: plan.appliesNow ? null : plan.held, reprint: plan.reprint, lineIds, cut }
 }
 
 /** Words of a hold: a phrase of this app, or the API's own words (F-OP-107: "Choose what happens to the 4 extra pieces"). */
@@ -347,23 +349,30 @@ export function outcomeHeld(extra: ExtraPiecesView | null, chosen: ExtraOutcome 
 }
 
 /**
- * The picker of an office change: its pieces by order line, and the three outcomes in the review window's order and words
- * (factory-domain outcomeOptionsOf) — charging the customer needs the price grain (held, said why); none is picked for the reader.
+ * The picker of an office change: its pieces by order line, and the three outcomes in the review window's order and words.
+ * owr-s1-s7-2 (no-stops S7): the server's own (the preview's `outcomes`, factory-domain outcomeOptionsOf for this reader): each is
+ * offered as acting only where it acts — a charge no invoice carries, a scrap that cannot stop its work order, or a charge without
+ * the price grain is held with its words, never hidden; none is picked for the reader.
  */
-export function extraChoicesOf(view: ExtraPiecesView, order: Pick<Order, 'lines' | 'party'>, seesPrices: boolean): { readonly pieces: ExtraPiece[]; readonly outcomes: ExtraChoice[] } {
+export function extraChoicesOf(view: ExtraPiecesView, order: Pick<Order, 'lines'>): { readonly pieces: ExtraPiece[]; readonly outcomes: ExtraChoice[] } {
   return {
     pieces: view.extra.map((piece) => ({ key: piece.workOrderSizeId, line: order.lines.find((line) => line.id === piece.salesOrderLineId)?.seq ?? 0, words: piece.words })),
-    outcomes: outcomeOptionsOf({ customer: order.party?.legalName ?? '', seesPrices }).map((option) => ({ outcome: option.outcome, words: option.words, held: option.mayChoose ? null : option.needsWords })),
+    outcomes: view.outcomes.map((option) => ({ outcome: option.outcome, words: option.words, held: option.mayChoose ? null : option.needsWords })),
   }
 }
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
 const saidIn = (words: { readonly it: string; readonly en: string }, locale: 'it' | 'en'): string => (locale === 'it' ? words.it : words.en)
 
-/** One work order in words (the strip, Close remaining lines, Cancel): "WO-0311 40 → 28 · follows now" / "… · waits for production — decide on this page". */
-export function workOrderWords(wo: StripWorkOrder, t: Translate, locale: 'it' | 'en'): string {
+/**
+ * One work order in words (the strip, Close remaining lines, Cancel): "WO-0311 40 → 28 · follows now" / "… · waits for production —
+ * decide on this page". owr-s1-s7-2 (no-stops S7): a work order whose cells all go to 0 is cancelled only when nothing of it is cut,
+ * or when SCRAP is picked for its cut pieces (`outcome`); else it keeps them (the apply lowers it to the cut) and says so.
+ */
+export function workOrderWords(wo: StripWorkOrder, t: Translate, locale: 'it' | 'en', outcome: ExtraOutcome | null = null): string {
   const number = wo.number ?? t('edit.strip.wo.someone')
-  const what = wo.route === 'NEW_DRAFT' ? t('edit.strip.wo.new', { after: wo.after }) : wo.route === 'CANCEL_WORK_ORDER' ? t('edit.strip.wo.cancel', { number }) : t('edit.strip.wo.change', { number, before: wo.before, after: wo.after })
+  const keepsCut = wo.route === 'CANCEL_WORK_ORDER' && wo.cut > 0 && outcome !== 'SCRAP'
+  const what = wo.route === 'NEW_DRAFT' ? t('edit.strip.wo.new', { after: wo.after }) : keepsCut ? t('edit.strip.wo.keepsCut', { number, count: wo.cut }) : wo.route === 'CANCEL_WORK_ORDER' ? t('edit.strip.wo.cancel', { number }) : t('edit.strip.wo.change', { number, before: wo.before, after: wo.after })
   return [what, t(wo.now ? 'edit.strip.wo.now' : 'edit.strip.wo.waits'), ...(wo.held ? [saidIn(wo.held, locale)] : []), ...(wo.reprint ? [t('edit.strip.wo.reprint')] : [])].join(' · ')
 }
 // ---- end F-OP-107 (the picker)

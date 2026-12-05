@@ -443,7 +443,10 @@ describe('F-SA-241: the window’s new parts from the apply plan — On the floo
   it('Accept waits on the plan in order: the change not possible as it stands, then the extra pieces unpicked, then an outcome not this reader’s', () => {
     expect(planHeld(PLAN, NO_CHOICES)).toEqual({ words: PLAN.extra.words })
     expect(planHeld(PLAN, { extraOutcome: 'LEFTOVER', stops: [] })).toBeNull()
-    expect(planHeld(PLAN, { extraOutcome: 'SCRAP', stops: [] })).toBeNull()
+    // owr-s1-s7-2 (no-stops S7): the work order still makes the 36, so SCRAP cannot stop it — held with its words, never hidden.
+    expect(planHeld(PLAN, { extraOutcome: 'SCRAP', stops: [] })).toEqual({ words: { en: 'Their work order still makes other pieces: it cannot stop', it: 'Il loro ordine di lavoro fa ancora altri pezzi: non può fermarsi' } })
+    const stops = { ...PLAN, extra: { ...PLAN.extra, outcomes: PLAN.extra.outcomes.map((option) => (option.outcome === 'SCRAP' ? { ...option, needs: null, needsWords: null, mayChoose: true } : option)) } }
+    expect(planHeld(stops, { extraOutcome: 'SCRAP', stops: [] })).toBeNull()
     const noPrice = { ...PLAN, extra: { ...PLAN.extra, outcomes: PLAN.extra.outcomes.map((option) => (option.outcome === 'CHARGE' ? { ...option, mayChoose: false } : option)) } }
     expect(planHeld(noPrice, { extraOutcome: 'CHARGE', stops: [] })).toEqual({ words: noPrice.extra.outcomes[0]!.needsWords })
     // A colourway already cut (the record's own preview, F-SA-242) is said before the extra pieces.

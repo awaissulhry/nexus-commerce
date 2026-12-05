@@ -133,7 +133,7 @@ describe('the window: cells before → after, what is cut and bundled, the extra
     // The extra piece (cut beyond the new figure) and the outcome chosen at Accept.
     expect(en).toContain('Extra pieces')
     expect(en).toContain('Extra pieces: 1 50 already cut')
-    expect(en).toContain('What happens to them: Keep as leftover for Brand Alpha')
+    expect(en).toContain('What happens to them: Leave the 1 cut piece to production') // owr-s1-s7-2: what really happens
     // The lay it touches: a leather lay still planned follows the work order down.
     expect(en).toContain('The lay it touches')
     expect(en).toContain('CO-DEMO-0006 · planned: follows the work order down · 52')
@@ -150,7 +150,7 @@ describe('the window: cells before → after, what is cut and bundled, the extra
     expect(html).toContain('/w/DEMO/sales/orders/')
     expect(html).toContain(`/w/DEMO/production/cutting/orders/${LAY_FOLLOWS.cutOrder.id}`)
     const it_ = windowOf(draw('f-sa-245-lower', 'it'))
-    for (const word of ["Modifica dell'ordine di lavoro · WO-DEMO-0142", 'Già tagliati e in fasci', 'Pezzi in più', 'Tieni come rimanenza di Brand Alpha', 'Il piazzamento che tocca', "Riduci all'ordine", 'Lascia così…']) expect(it_).toContain(word)
+    for (const word of ["Modifica dell'ordine di lavoro · WO-DEMO-0142", 'Già tagliati e in fasci', 'Pezzi in più', 'Lascia il 1 pezzo tagliato alla produzione', 'Il piazzamento che tocca', "Riduci all'ordine", 'Lascia così…']) expect(it_).toContain(word)
   })
 
   it('"Re-plan the lay first": a fabric lay fixed for the size holds more — Apply held, said once, with a door to the lay', () => {
@@ -259,7 +259,9 @@ describe('the model: the cells, the route, the lay, held with the reason before 
     const everyCell = change({ cells: WORK_ORDER.cells.map((cell) => ({ salesOrderLineId: cell.salesOrderLineId!, lineSeq: cell.lineSeq, size: cell.size, from: cell.quantity, to: 0, workOrderSizeId: cell.id })) })
     expect(routeOf(everyCell, WORK_ORDER)).toEqual({ route: 'CANCEL_WORK_ORDER' })
     expect(applyLabelOf(change(), 'LOWER_RELEASED')).toBe('workOrderChange.apply.LOWER_TO_ORDER')
-    expect(applyLabelOf(change(), 'CANCEL_WORK_ORDER')).toBe('workOrderChange.apply.CANCEL_WORK_ORDER')
+    // owr-s1-s7-2: a cut piece kept (LEFTOVER) — the apply lowers it to the cut; nothing cut, or SCRAP, cancels it.
+    expect(applyLabelOf(change(), 'CANCEL_WORK_ORDER')).toBe('workOrderChange.apply.LOWER_TO_ORDER')
+    expect(applyLabelOf(change({ extra: [] }), 'CANCEL_WORK_ORDER')).toBe('workOrderChange.apply.CANCEL_WORK_ORDER')
     expect(applyLabelOf(change({ kind: 'MAKE_MORE', workOrder: null }), 'NEW_DRAFT')).toBe('workOrderChange.apply.NEW_DRAFT')
     expect(applyLabelOf(change({ kind: 'MAKE_MORE' }), 'SET_DRAFT_CELLS')).toBe('workOrderChange.apply.MAKE_MORE')
     expect(routeOf(change({ kind: 'MAKE_MORE' }), WORK_ORDER)).toEqual({ refusal: 'NOT_A_DRAFT' })
@@ -330,7 +332,9 @@ describe('the model: the cells, the route, the lay, held with the reason before 
   })
 
   it('the outcome of the extra pieces in words; none chosen: production decides', () => {
-    expect(outcomeWordsOf(change(), 'Brand Alpha')).toEqual(CHANGE_WORDS.extraOutcome('LEFTOVER', 'Brand Alpha'))
+    // owr-s1-s7-2 (no-stops S7): LEFTOVER says what happens, with the pieces counted; no customer's name (no leftover is kept yet).
+    expect(outcomeWordsOf(change(), 'Brand Alpha')).toEqual(CHANGE_WORDS.extraOutcome('LEFTOVER', 'Brand Alpha', 1))
+    expect(outcomeWordsOf(change(), 'Brand Alpha')?.en).toBe('Leave the 1 cut piece to production')
     expect(outcomeWordsOf(change({ extraOutcome: 'CHARGE' }), null)?.en).toBe('Keep and charge the customer')
     expect(outcomeWordsOf(change({ extraOutcome: null }), 'Brand Alpha')).toBeNull()
   })
@@ -484,5 +488,23 @@ describe('the words: every refusal and every held reason in both languages, the 
       expect(CATALOGUE[locale]['production-work-orders']!['changes.notice_one']).toContain('{cells}')
       expect(CATALOGUE[locale]['production-work-orders']!['changes.notice_other']).toContain('{count}')
     }
+  })
+})
+
+// owr-s1-s7-2 (no-stops S7): Apply cancels a work order whose cells all go to 0 only when nothing of it is cut, or with SCRAP chosen.
+describe('owr-s1-s7-2: the Apply button and "What Apply does" say what the apply really does with pieces cut', () => {
+  it('cut pieces kept: Lower to the order + KEEPS_CUT; SCRAP: Cancel the work order + SCRAP; nothing cut: as before', async () => {
+    const { applyLabelOf, doesKeyOf, WOC } = await import('./model')
+    const kept = change()
+    expect(kept.extra.length).toBeGreaterThan(0)
+    expect(applyLabelOf(kept, 'CANCEL_WORK_ORDER')).toBe(`${WOC}.apply.LOWER_TO_ORDER`)
+    expect(doesKeyOf(kept, 'CANCEL_WORK_ORDER')).toBe(`${WOC}.does.KEEPS_CUT`)
+    const scrap = change({ extraOutcome: 'SCRAP' })
+    expect(applyLabelOf(scrap, 'CANCEL_WORK_ORDER')).toBe(`${WOC}.apply.CANCEL_WORK_ORDER`)
+    expect(doesKeyOf(scrap, 'CANCEL_WORK_ORDER')).toBe(`${WOC}.does.SCRAP`)
+    const nothingCut = change({ extra: [], extraOutcome: null })
+    expect(applyLabelOf(nothingCut, 'CANCEL_WORK_ORDER')).toBe(`${WOC}.apply.CANCEL_WORK_ORDER`)
+    expect(doesKeyOf(nothingCut, 'CANCEL_WORK_ORDER')).toBe(`${WOC}.does.CANCEL_WORK_ORDER`)
+    expect(doesKeyOf(kept, 'LOWER_RELEASED')).toBe(`${WOC}.does.LOWER_RELEASED`)
   })
 })

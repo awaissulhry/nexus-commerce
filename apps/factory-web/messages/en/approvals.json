@@ -477,6 +477,8 @@
       "LOWER_RELEASED": "Lowers the released work order to the order, never below what is already cut; a planned leather lay follows it down. Print the traveller again afterwards.",
       "SET_DRAFT_CELLS": "Sets the draft's sizes to the new figures.",
       "CANCEL_WORK_ORDER": "Cancels the work order: the order no longer needs any of it. Pieces already cut stay as they are.",
+      "KEEPS_CUT": "Lowers the work order to the pieces already cut: they stay on it, and production decides what to do with them. Nothing more is made of it.",
+      "SCRAP": "Cancels the work order with its pieces already cut, scrapped as chosen. What it still holds of its leather goes back from the floor (Return unused).",
       "NEW_DRAFT": "Makes a new draft work order with these sizes.",
       "unknown": "It is checked against the work order as it is now.",
       "proposal": "A proposal is not an approval: whoever manages this work order may apply it, the person who proposed it too."

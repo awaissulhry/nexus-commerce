@@ -1143,6 +1143,8 @@
       "wo": {
         "change": "{number} {before} → {after}",
         "cancel": "{number} annullato",
+        "keepsCut_one": "{number} tiene il suo {count} pezzo già tagliato",
+        "keepsCut_other": "{number} tiene i suoi {count} pezzi già tagliati",
         "new": "Un nuovo ordine di lavoro: {after} capi",
         "someone": "Un ordine di lavoro",
         "now": "segue subito",

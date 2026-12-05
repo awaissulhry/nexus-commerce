@@ -210,7 +210,7 @@ export async function previewCloseLines(caller: CommandCaller, orderId: string, 
       problems: [] as Issue[],
       closed: plan.close.map((line) => ({ lineId: line.id, seq: line.seq, closedShortQuantity: line.closedShortQuantity })),
       stillInWorkOrders: stillInWorkOrdersOf(facts, closedIds),
-      workOrders: await workOrderPreviewOf(client, context, order, planned, { requireOutcome: false, outcomeChosen: Boolean(body.extraOutcome) }),
+      workOrders: await workOrderPreviewOf(client, context, order, planned, { requireOutcome: false, outcomeChosen: Boolean(body.extraOutcome), /* owr-s1-s7-2: lines closed short ship nothing more */ charges: false }),
     }
   })
 }
