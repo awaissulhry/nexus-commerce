@@ -462,9 +462,13 @@ export default defineStage({
       })
       const made = created.workOrder as Json
       expect(made.status).toBe('DRAFT')
-      // The new work order is listed in the Production tab's Work orders section.
-      await planner.go(`/sales/orders/${world.order.id}?tab=production`)
-      await seen(planner.page.locator('#work-orders').getByText(made.number as string).first(), 60_000)
+      // owr-b-87 (END RUN 16, run 47485824568): since owr-a-f8a (9d079bebb9; the lead's pick 5) a CONFIRMED order's Production tab is the
+      // design's Baskets ("No basket yet. 1 line waits for a basket: …"): a DRAFT work order has no basket and is not listed there. The order
+      // page counts it in Overview › Linked records' Work orders row ("1 draft"); its own page names its number.
+      await planner.go(`/sales/orders/${world.order.id}`)
+      await seen(planner.page.getByRole('list', { name: OD('overview.linked.title') }).getByText(OD('linked.wo.draft', { count: 1 })).first(), 60_000)
+      await planner.go(`/production/work-orders/${made.id}`)
+      await seen(planner.page.getByText(made.number as string).first(), 60_000)
       await flow.shot(planner.page, 'work-order-made')
       // Its release is the production lane's own flow (10-work-order walks it through the screens).
       byApi('the release of the work order made here (10-work-order releases one through its screens)')
