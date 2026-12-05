@@ -1450,6 +1450,22 @@ describe('owr-a-f8s — the board card: who set its step by hand, its next depar
     expect(await cardOf('mover', b.id)).toMatchObject({ hand: null, since: null, step: { operationId: cut } })
   })
 
+  // The lead 12-05 (honest UI; DIFFERS FROM P, whose done() keeps `b.hand`): a floor Done newer than the office move walks the basket on —
+  // its step is then the scan's, so `hand` is null; `since` is that scan's time.
+  it('row 30: an office move, then a floor Done that walks the basket on → no hand (its step is the scan\'s); since = that scan', async () => {
+    const b = await basket()
+    await move('mover', b.id, A.sew)
+    expect(await cardOf('mover', b.id)).toMatchObject({ hand: { by: MOVER }, step: { operationId: A.sew } })
+    const clientScanId = clientId()
+    const done = await app.inject({ method: 'POST', url: '/production/scans', headers: { 'x-test-session': 'worker', 'idempotency-key': clientScanId }, payload: { code: b.code, good: 2, clientScanId, workOrderOperationId: A.sew } })
+    expect(done.statusCode, done.body).toBe(201)
+    const report = (await admin<{ serverTime: Date }>(`SELECT "serverTime" FROM "OperationScan" WHERE "bundleId" = $1 AND kind = 'REPORT' ORDER BY "serverTime" DESC LIMIT 1`, [b.id]))[0]!
+    expect(report.serverTime.getTime()).toBeGreaterThan((await newestMove(b.id)).serverTime.getTime())
+    const card = await cardOf('mover', b.id)
+    expect(card).toMatchObject({ hand: null, step: { operationId: A.qc } })
+    expect(ms(card.since)).toBe(report.serverTime.getTime())
+  })
+
   it('S5\'s rules 1 + 2: `hand.by` is never a worker\'s name on the office board; the floor board carries no hand on any card', async () => {
     const b = await basket()
     await move('mover', b.id, A.sew)

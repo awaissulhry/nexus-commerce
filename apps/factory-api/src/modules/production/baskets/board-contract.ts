@@ -91,7 +91,8 @@ export const basketCard = basketRow.extend({
   workerHidden: z.boolean(),
   /**
    * owr-a-f8s (F8 row 30 "its step was set by hand · who · time"; P core.js:582, fsteps.js:105): its step was set by hand in the office —
-   * its newest move that counts is an office person's (a later floor move, or the Undo of that move, clears it). `by`: that office
+   * its newest move that counts is an office person's and the basket still stands where it put it (a later floor move, a floor Done that
+   * walks it on — unlike P, which keeps it — or the Undo of that move clears it). `by`: that office
    * person's name (an office account's display name; null: not named) — for the OFFICE reader only, never a worker's name. Null: not set
    * by hand; on the floor's board always (the floor names no office person: "Office").
    */

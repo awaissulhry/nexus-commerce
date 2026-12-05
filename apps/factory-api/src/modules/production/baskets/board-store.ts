@@ -110,9 +110,12 @@ export interface BasketFact {
   /**
    * owr-a-f8s (F8 row 30 "its step was set by hand · who · time"; P core.js:582 `b.hand` set only by an office move, fsteps.js:105 a floor
    * move clears it): its place is a hand move's (`how` MOVE) and its newest move that counts (place.ts lastMove: an UNDO and the move it
-   * undoes count for nothing) was made in the office — no floor device, no worker, an office user. The user's ID and the move's time
-   * only: who may read the name is the route's (board.ts: the office reader alone). Null: no move counts, the newest was made on the
-   * floor, or its work is finished (it stands at Ready to ship by the finished work, not by a move).
+   * undoes count for nothing) was made in the office — no floor device, no worker, an office user — AND the basket still stands where
+   * that move put it (its place is the move's own step: basketPlace with no report). The user's ID and the move's time only: who may
+   * read the name is the route's (board.ts: the office reader alone). Null: no move counts, the newest was made on the floor, a report
+   * newer than the move walked it on, or its work is finished (it stands at Ready to ship by the finished work, not by a move).
+   * DIFFERS FROM P (the lead 12-05, honest UI: a fact is said only while it holds): P keeps `b.hand` after a floor Done (core.js done()
+   * does not clear it); here a floor Done that walks the basket on clears it — its step is then the scan's, not the hand's.
    */
   readonly hand: { readonly userId: string; readonly at: Date } | null
   /**
@@ -311,7 +314,9 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
     const order = scannedOperations(route)
     const at = operationId === null ? order.length : order.findIndex((operation) => operation.id === operationId)
     const newest = lastMove(basketMoves)
-    const hand = !done && place.how === 'MOVE' && newest !== null && newest.deviceId === null && newest.workerId === null && newest.userId !== null ? { userId: newest.userId, at: newest.serverTime } : null
+    // The step the newest move put it at (no report counted): `hand` holds only while it still stands there (a newer report walks it on).
+    const stillThere = newest !== null && basketPlace(route, new Map(), bundle.id, basketMoves).operationId === place.operationId
+    const hand = !done && place.how === 'MOVE' && stillThere && newest !== null && newest.deviceId === null && newest.workerId === null && newest.userId !== null ? { userId: newest.userId, at: newest.serverTime } : null
     const qualityIds = new Set(order.filter((operation) => operation.workCentreKind === 'INSPECTION').map((operation) => operation.id))
     return {
       bundleId: bundle.id,
