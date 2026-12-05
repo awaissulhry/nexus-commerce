@@ -11,13 +11,14 @@ import {
   PROPOSE_ACTION,
   proposalWords,
   reasonChoices,
+  lineDateFollows, // owr-s4-f7b
   REPROMISE_REFUSALS,
   repromiseProblems,
   type ProposalSize,
 } from '@nexus/factory-domain/planning/promise-keep/repromise'
 import { PLANNING_PROMISE_MANAGE, PLANNING_PROMISE_VIEW } from '@nexus/factory-domain/planning/promise/permissions'
 import { currentPromiseOf, dayWords, promiseAskProblems, promisePlanOf, promiseRowWords, type PromiseAsk } from '@nexus/factory-domain/planning/promise/rules'
-import { LINE_CHANGE_STATUSES, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { events as taskEvents } from '@nexus/factory-domain/tasks/events'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -600,7 +601,9 @@ export async function acceptRepromise(caller: CommandCaller, proposalId: string,
     }, null)
     const status = (await tx.salesOrder.findUniqueOrThrow({ where: { id: line.orderId }, select: { status: true } })).status as SalesOrderStatus
     let followed: BusinessDate | null = null
-    if (lineDate !== null && lineDate !== typed && lineDate >= today && LINE_CHANGE_STATUSES.includes(status)) {
+    // owr-s4-f7b (the lead's pick A): "past" is the promise command's OWN rule on its clock (lineDateFollows), not the site's day — a
+    // site west of Rome in its evening no longer passes here and then meets the command's 409 PROMISE_DAY_PAST.
+    if (lineDate !== null && lineDateFollows({ lineDate, typed, status, now: tools.now })) {
       await changePromiseInCommand(tools, { id: line.orderId, number: line.order.number, companyId: line.companyId }, { promiseDate: lineDate, reason: `${fresh.reasonCode}: re-promise accepted`, lineIds: [line.id] }, { history: false })
       followed = lineDate
     }

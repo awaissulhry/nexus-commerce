@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { linePlaceOf, type LinePlace } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s5-f1011 (row 40): a line's place
 import { basketFacts, type BasketFact } from '../../production/baskets/board-store'
 import { lineRouteFacts } from '../../product/line-routes/facts'
 import type { PortalReader } from './access'
@@ -25,6 +26,9 @@ import type { PortalReader } from './access'
  * owb-of-wf2 (walk fix W5): the ONE rule, `orderDepartmentsIn`, read with a client for orders the caller has already walled; the
  * portal asks it through `orderDepartmentsOf` (its party's orders, in the tenant's scope as the person), the office's orders sheet
  * (orders/sheet.ts) for the ORDER rows of its page behind the order's production wall.
+ *
+ * owr-s5-f1011 (plan-S2 F11 row 40; prototype sheet.js:105): the office sheet also asks each line's place out of the SAME basket facts
+ * (an optional out-map; no new read; the portal's callers pass none and read as before) — see linePlacesInto.
  */
 
 export type DepartmentState = 'DONE' | 'NOW' | 'TO_COME'
@@ -66,11 +70,25 @@ export interface DepartmentOrder {
 }
 
 /**
+ * owr-s5-f1011 (row 40; the lead's Q4: the basket's open floor problem): each order line's place out of its order's baskets (factory-domain
+ * orders-sheet linePlaceOf: the department of the basket furthest behind, and whether any has an open floor problem), into `places` by
+ * the line's id. A line with no basket gets none. Numbers and a yes / no only: never a worker, a team or a basket.
+ */
+function linePlacesInto(baskets: readonly BasketFact[], places: Map<string, LinePlace>): void {
+  const byLine = new Map<string, BasketFact[]>()
+  for (const basket of baskets) if (basket.salesOrderLineId) byLine.set(basket.salesOrderLineId, [...(byLine.get(basket.salesOrderLineId) ?? []), basket])
+  for (const [lineId, mine] of byLine) {
+    const place = linePlaceOf(mine.map((basket) => ({ departmentNo: basket.department?.number ?? null, done: basket.progress.done, problem: basket.problem !== null })))
+    if (place) places.set(lineId, place)
+  }
+}
+
+/**
  * owb-of-wf2: the department bar of each of these orders (see the file's head), read with `client` — the orders are the caller's,
  * already walled (the portal: its party's; the office sheet: the rows of its page). Baskets and work orders of each order's own
- * customer only.
+ * customer only. owr-s5-f1011 (row 40): with `places`, each of their lines' place too (linePlacesInto), from the same facts.
  */
-export async function orderDepartmentsIn(client: FactoryClient, orders: readonly DepartmentOrder[], now: Date): Promise<Map<string, OrderDepartment[] | null>> {
+export async function orderDepartmentsIn(client: FactoryClient, orders: readonly DepartmentOrder[], now: Date, places?: Map<string, LinePlace>): Promise<Map<string, OrderDepartment[] | null>> {
   const out = new Map<string, OrderDepartment[] | null>()
   if (orders.length === 0) return out
   const going = orders.filter((order) => !NO_BAR.has(order.status))
@@ -87,6 +105,7 @@ export async function orderDepartmentsIn(client: FactoryClient, orders: readonly
       for (const basket of baskets) if (basket.department) numberOf.set(basket.department.id, basket.department.number)
       const route = mergedRoute(baskets.map((basket) => basket.routeDepartmentIds)).filter((id) => numberOf.has(id))
       out.set(order.id, route.length > 0 ? route.map((id) => ({ no: numberOf.get(id)!, state: stateOf(id, baskets) })) : null)
+      if (places) linePlacesInto(baskets, places) // owr-s5-f1011 (row 40)
       continue
     }
     // No basket: the route of its lines by department number (outside work left out), its state from its work orders.

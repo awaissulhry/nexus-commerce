@@ -60,6 +60,28 @@ export async function requestLineLeathersOf(
   return out
 }
 
+/**
+ * owr-s5-f1011 (plan-S2 F10 row 38, the lead's Q1; prototype sheet.js:117 — the leather select): the leathers each of these styles offers,
+ * by NAME — the list `choiceLeatherOf` matches a pick against (the style's ACTIVE offered MATERIAL groups and their ACTIVE values), each
+ * once, in the offers' and the values' order. Read only for styles the caller already reached through its own walled lines (the office
+ * sheet: the lines of the requests it lists); names only — never a value id, a material cost or a surcharge.
+ */
+export async function styleLeatherNamesOf(db: Reader, styleIds: readonly string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>()
+  if (styleIds.length === 0) return out
+  const offered = await db.styleOptionGroup.findMany({
+    where: { styleId: { in: [...new Set(styleIds)] }, status: 'ACTIVE', group: { is: { takes: 'MATERIAL', status: 'ACTIVE' } } },
+    orderBy: [{ seq: 'asc' }, { id: 'asc' }],
+    select: { styleId: true, group: { select: { values: { where: { status: 'ACTIVE' }, orderBy: [{ seq: 'asc' }, { name: 'asc' }], select: { name: true } } } } },
+  })
+  for (const row of offered) {
+    const names = out.get(row.styleId) ?? []
+    for (const value of row.group.values) if (!names.includes(value.name.trim())) names.push(value.name.trim())
+    out.set(row.styleId, names)
+  }
+  return out
+}
+
 /** The picked word of the line's material choice (the first material topic with a pick); null: none picked. */
 export function pickedLeatherWord(choices: unknown): string | null {
   const chosen = (choicesOf(choices) ?? []).find((choice) => isMaterialTopic(choice.topic) && choice.picked !== null && choice.picked.trim() !== '')

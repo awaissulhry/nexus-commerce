@@ -1,6 +1,6 @@
 import type { Issue } from '../../core/errors'
 import type { CheckResult } from '../../core/overrides' // owr-s4-f7
-import type { BusinessDate } from '../../core/time'
+import { businessDate, type BusinessDate } from '../../core/time'
 import type { PartyTaxMode } from '../../parties/tax'
 import { canTransition, defineMachine, isState } from '../../state/machine'
 import { Dec, ZERO, type Decimal } from '../../tax/decimal'
@@ -475,6 +475,16 @@ export const PROMISE_DAY_PAST = 'PROMISE_DAY_PAST'
  */
 export function promiseDayChecks(change: { readonly promiseDate: BusinessDate; readonly today: BusinessDate }): CheckResult[] {
   return change.promiseDate < change.today ? [{ code: PROMISE_DAY_PAST, words: `${change.promiseDate} is in the past: the order says "Late" at once, and the customer sees this date.`, overridable: true }] : []
+}
+
+/**
+ * owr-s4-f7b (the lead's pick A, 2026-12-05): THE rule of "past" for a promise day, on a clock — the order's business day (Europe/Rome:
+ * the promise command's own), never a site's day. The promise command asks it, and every caller of the command asks it BEFORE it calls
+ * (fittings' alteration, re-promise's line date), so ONE rule decides everywhere: a site west of Rome in its evening (already the next
+ * day in Rome) cannot pass a caller's check and then meet the command's 409.
+ */
+export function promiseDayChecksAt(now: Date, promiseDate: BusinessDate): CheckResult[] {
+  return promiseDayChecks({ promiseDate, today: businessDate(now) })
 }
 
 /** Why the order's promise (or its lines' promises) cannot change in this state; null when it can. */
