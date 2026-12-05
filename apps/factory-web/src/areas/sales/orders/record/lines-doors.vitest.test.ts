@@ -8,7 +8,7 @@ import type { DesignScreen } from '../../../../lib/design/design-screen'
 import { EMPTY_HISTORY } from './lines-draft'
 import { base, designScreen } from './fixtures'
 import { requestedBodyOf, requestedProblem, type OrderRecordModel } from './record-model'
-import { AddLineDialog } from './view/lines/AddLineDialog' // owr-s2-f2b
+import { ConfirmedAddLine } from './view/LinesTab' // owr-s2-f2b · owr-s2-addline (pin moved): the confirmed order's host of THE window
 import { CustomerRefDialog, ShipToDialog } from './view/OrderFactsDialogs'
 
 // The DS Modal draws into a portal once hydrated, never on the server: here it draws in place.
@@ -39,7 +39,7 @@ describe('owr-s2-f2b (finish row 6): Add a line — the prototype\'s window (P o
   const sales = caseOf('lines-add-line-sales')
   const draw = (record: OrderRecordModel, seesPrices: boolean, locale: (typeof LOCALES)[number] = 'en') => {
     const order = (record.order as { value: typeof value }).value
-    return render(createElement(AddLineDialog, { order, draft: EMPTY_HISTORY.draft, state: record.linesTab!.addLine!, seesPrices }), locale)
+    return render(createElement(ConfirmedAddLine, { order, subject: record.flow?.subject ?? null, draft: EMPTY_HISTORY.draft, state: record.linesTab!.addLine!, seesPrices }), locale)
   }
 
   it('the window: Add a line · the model with Your designs and The factory\'s range · Colour · Material | Pieces · Sizes — they can come later', () => {

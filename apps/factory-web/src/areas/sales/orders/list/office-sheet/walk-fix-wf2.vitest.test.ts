@@ -135,9 +135,10 @@ describe('W5 — the department dots after the number, and the "+"', () => {
   })
 
   // owb-of-wf3 (moved pin): was "a draft to its own page" (its Overview, which only reads) — its Lines tab, where "Add a line" is.
+  // owr-s2-addline (pin moved, the lead's Q2): + `&add=1` — the page opens its "Add a line" window (P sheet.js:127 → core.js:705).
   it('the "+" leads a draft to its Lines tab and a confirmed order to its Lines tab', () => {
-    expect(addLinePageOf(PREFIX, DRAFT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-draft&tab=lines')
-    expect(addLinePageOf(PREFIX, CONFIRMED_ROW)).toBe('/w/demo/sales/orders/order-1?tab=lines')
+    expect(addLinePageOf(PREFIX, DRAFT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-draft&tab=lines&add=1')
+    expect(addLinePageOf(PREFIX, CONFIRMED_ROW)).toBe('/w/demo/sales/orders/order-1?tab=lines&add=1')
     expect(hook).toContain('router.push(addLinePageOf(prefix, row))')
   })
 })

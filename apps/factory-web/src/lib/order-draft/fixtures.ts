@@ -59,7 +59,6 @@ function caseOf(door: DraftDoor, over: Partial<DraftPageModel> = {}): SharedCase
       stale: false,
       notice: null,
       offlineSince: null,
-      pending: false,
       styles: [{ id: '0194f0e2-1940-7000-8000-000000000001', code: 'JKT-100', name: 'Giacca Corsa Esempio' }],
       saving: [],
       uploads: [],
@@ -82,7 +81,6 @@ export const designScreen = defineDesignScreen<SharedCase>({
     { id: 'office', label: 'In the office’s voice: "The customer’s message", Confirm asks it', model: caseOf('office') },
     { id: 'start-portal', label: 'Before the first save: the mail, nothing required, "Saves when you type"', model: caseOf('portal', { draft: null }) },
     { id: 'start-office', label: 'The office before the first save (the host puts the customer above it)', model: caseOf('office', { draft: null }) },
-    { id: 'add-product', label: 'An empty row "Add a product" drew: saved on its first input', model: caseOf('portal', { pending: true }) },
     { id: 'stale', label: 'Changed elsewhere: by the factory (portal), never a worker’s name', model: caseOf('portal', { stale: true, staleBy: { who: 'FACTORY', name: null } }) },
   ],
 })

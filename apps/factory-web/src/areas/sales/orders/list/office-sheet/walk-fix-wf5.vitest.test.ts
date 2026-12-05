@@ -128,7 +128,7 @@ describe('the hosts', () => {
 describe('the office order page of a SENT order: no dead head field anywhere — the draft page is a Draft’s and the portal’s', () => {
   const page = (door: 'office' | 'portal', status: 'SENT' | 'DRAFT') => {
     const record = kindsRecord({ request: { status, subject: 'Made-up race kit 2027', note: 'Made-up: two more for the mechanics' } })
-    const model: DraftPageModel = { draft: draftViewOf(record), today: TODAY, header: headerDraftOf(record.request), headerErrors: {}, save: { kind: 'idle' }, writeHeld: null, addAddressHeld: null, problem: null, stale: false, notice: null, offlineSince: null, pending: false, styles: [], saving: [], uploads: [], keys: [] }
+    const model: DraftPageModel = { draft: draftViewOf(record), today: TODAY, header: headerDraftOf(record.request), headerErrors: {}, save: { kind: 'idle' }, writeHeld: null, addAddressHeld: null, problem: null, stale: false, notice: null, offlineSince: null, styles: [], saving: [], uploads: [], keys: [] }
     return renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [DRAFT_NS, 'ds-words']) }, createElement(DraftPage, { kind: door, model })))
   }
 

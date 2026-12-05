@@ -17,6 +17,4 @@ export interface ProductsTableActions {
   onFiles?: (rowId: string) => void
   onRemove?: (rowId: string) => void
   onAdd?: () => void
-  /** The empty row "Add a line" drew goes (nothing was saved). */
-  onDropPending?: () => void
 }

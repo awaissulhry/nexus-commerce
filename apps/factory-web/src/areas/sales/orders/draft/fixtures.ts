@@ -71,7 +71,6 @@ function model(over: Partial<OfficeDraftModel> = {}): OfficeDraftModel {
     stale: false,
     staleBy: null,
     notice: null,
-    pending: false,
     styles: [{ id: '0194f0e2-1940-7000-8000-000000000001', code: 'JKT-100', name: 'Giacca Corsa Esempio' }],
     saving: [],
     uploads: [],

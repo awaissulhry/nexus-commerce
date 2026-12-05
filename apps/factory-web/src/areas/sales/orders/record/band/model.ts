@@ -20,11 +20,12 @@ import type { PaymentNotice } from './api'
  *   Ready to ship       → Ship…                        (shipping.manage or shipping.plan, with pieces ready; S3's window)
  *   Shipped · a leg on its way to our warehouse → It arrived     (the leg's own `may.arrived`; S3's window)
  *   At our warehouse    → Send on to the customer      (the leg's own `may.sendOn`; S3's window)
+ *   Shipped (in full, straight to the customer) → The carrier says: delivered   (shipping.manage; the shipment window's Mark delivered)
  *
  * An act this reader may not do is not drawn (the section kit's rule: a button you may not use is not drawn).
  */
 
-export const ORDER_ACTS = ['CONFIRM', 'PRINT', 'SHIP', 'ARRIVED', 'SEND_ON'] as const
+export const ORDER_ACTS = ['CONFIRM', 'PRINT', 'SHIP', 'ARRIVED', 'SEND_ON', /* owr-buildc-f5 (row 12) */ 'DELIVER'] as const
 export type OrderAct = (typeof ORDER_ACTS)[number]
 
 /** A warehouse leg as S3's read gives it (`GET /shipping/warehouse-legs?salesOrderId=`, owb-ss1 Shape). */
@@ -35,13 +36,20 @@ export interface LegFacts {
   readonly may: { readonly arrived: boolean; readonly sendOn: boolean }
   /** owr-s2-f3 (row 11): the customer's shipping label came (true) or not yet (false); absent: not read (an older answer). */
   readonly label?: boolean
+  /** owr-buildc-f5 (row 15; P rec.js:102): the warehouse's name, where it waits for the label; absent: not read (an older answer). */
+  readonly place?: string
 }
 
 export interface ActInput {
   readonly life: OrderLife
   readonly note?: LifeNote | null
-  /** What this reader may do: confirm (orders.manage), print (production.print.start), ship (a shipping right AND pieces ready). */
-  readonly may: { readonly confirm?: boolean; readonly print?: boolean; readonly ship?: boolean }
+  /**
+   * What this reader may do: confirm (orders.manage), print (production.print.start), ship (a shipping right AND pieces ready), deliver
+   * (owr-buildc-f5: shipping.manage — the Warehouse's own status event).
+   */
+  readonly may: { readonly confirm?: boolean; readonly print?: boolean; readonly ship?: boolean; readonly deliver?: boolean }
+  /** owr-buildc-f5 (row 12): a shipment that left straight to the customer and is not delivered yet (directShippedOf); absent or null: none. */
+  readonly delivers?: string | null
   /** The order's warehouse legs (S3's read); absent or null: none read. */
   readonly legs?: readonly LegFacts[] | null
   /** owr-s2-39a → owr-s2-reprint: the order was printed once (print/model.ts printedOnceOf — its FIRST print exists); absent: not printed. */
@@ -72,7 +80,11 @@ export function orderActOf(input: ActInput): ActAnswer | null {
       const leg = legs.find((entry) => entry.state === 'ON_THE_WAY' && entry.may.arrived)
       if (leg) return { act: 'ARRIVED', shipmentId: leg.shipmentId }
       // Partly shipped with pieces ready: the rest ships.
-      return input.note?.kind === 'PARTLY_SHIPPED' && input.may.ship ? { act: 'SHIP' } : null
+      if (input.note?.kind === 'PARTLY_SHIPPED') return input.may.ship ? { act: 'SHIP' } : null
+      // owr-buildc-f5 (row 12; P office.js:71 + ship.js:120 `deliver`): shipped in full, nothing on its way to our warehouse → "The carrier
+      // says: delivered" on ONE shipment that left (the lead's D2 A: one press, one shipment; the act stays while another is left).
+      if (legs.some((entry) => entry.state === 'ON_THE_WAY')) return null
+      return input.may.deliver && input.delivers ? { act: 'DELIVER', shipmentId: input.delivers } : null
     }
     case 'AT_OUR_WAREHOUSE': {
       const leg = legs.find((entry) => entry.state === 'AT_OUR_WAREHOUSE' && entry.may.sendOn)
@@ -83,6 +95,34 @@ export function orderActOf(input: ActInput): ActAnswer | null {
     case 'WITHDRAWN':
       return null
   }
+}
+
+/**
+ * owr-buildc-f5 (row 12; P ship.js:120 `deliver`: the order's shipments that left, not to our warehouse): the first shipment of the order
+ * that left (SHIPPED) and is not a leg to our warehouse. Null while the legs are not read (a shipment to our warehouse is never told
+ * "delivered" by the carrier's word here: the warehouse says It arrived).
+ */
+export function directShippedOf(shipments: readonly { readonly id: string; readonly status: string }[], legs: readonly LegFacts[] | null): string | null {
+  if (legs === null) return null
+  const toWarehouse = new Set(legs.map((leg) => leg.shipmentId))
+  return shipments.find((shipment) => shipment.status === 'SHIPPED' && !toWarehouse.has(shipment.id))?.id ?? null
+}
+
+/**
+ * owr-buildc-f5 (row 11; P office.js:62 officeNext): the designer's ONE main act — "Send the design for approval" while the design is with
+ * the designer (HELP) or the customer asked a change (CHANGE), for who may send it (maySendDesign). Else the band's own step.
+ */
+export const designerSendsOf = (can: { readonly viewOwn?: boolean }, design: Pick<OrderFlowModel['design'], 'state' | 'may'> | null | undefined): boolean =>
+  !!can.viewOwn && !!design?.may && (design.state === 'HELP' || design.state === 'CHANGE')
+
+/**
+ * owr-buildc-f5 (row 15; P rec.js:141 nextBox, :102 the note at our warehouse): what the next box and its note read of the legs — the
+ * order travels to our warehouse (a leg on its way), and at our warehouse whether the customer's label came and where it waits.
+ */
+export function warehouseFactsOf(legs: readonly LegFacts[] | null | undefined): { readonly toWarehouse: boolean; readonly here: { readonly label: boolean | null; readonly place: string | null } | null } {
+  const list = legs ?? []
+  const here = list.find((leg) => leg.state === 'AT_OUR_WAREHOUSE') ?? null
+  return { toWarehouse: list.some((leg) => leg.state === 'ON_THE_WAY'), here: here ? { label: here.label ?? null, place: here.place ?? null } : null }
 }
 
 /** A sales order's life from what the office reads: its status, its pieces and S3's legs (a leg arrived and not sent on). */
@@ -202,6 +242,8 @@ export interface OrderFlowModel {
    */
   readonly design: {
     readonly state: DesignState | null
+    /** owr-s4-f9 (OFFICE-ORDERS row 31; design rec.js:583 "Their approval of the design"): who approved the latest design and when; null: not approved. */
+    readonly approved?: { readonly name: string; readonly at: string } | null
     readonly may: boolean
     readonly held: string | null
     readonly busy: boolean
@@ -236,6 +278,16 @@ export interface OrderFlowActions {
 }
 
 /** owb-of7 step 2: the design's state from the order's approval requests — the latest ARTWORK or PROOF one (withdrawn, expired: none). */
+/**
+ * owr-s4-f9 (OFFICE-ORDERS row 31; design rec.js:583 `des ? ['Their approval of the design', `${nm(des)} · ${fmtT(des.t)}`]`): the latest
+ * ARTWORK / PROOF request of the order (designStateOf's own pick), when it is APPROVED with its answer — who said yes (the typed name) and
+ * when; anything else (none, waiting, changes asked, refused): null, no row.
+ */
+export function designApprovedOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string; readonly answer?: { readonly at: string; readonly typedName: string } | null }[] | null | undefined): { readonly name: string; readonly at: string } | null {
+  const latest = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+  return latest && latest.status === 'APPROVED' && latest.answer ? { name: latest.answer.typedName, at: latest.answer.at } : null
+}
+
 export function designStateOf(requests: readonly { readonly kind: string; readonly status: string; readonly createdAt: string }[] | null | undefined): DesignState | null {
   const latest = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK' || request.kind === 'PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
   if (!latest) return null

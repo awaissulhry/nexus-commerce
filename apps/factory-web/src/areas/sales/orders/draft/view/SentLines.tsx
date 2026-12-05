@@ -37,8 +37,6 @@ export interface SentLinesModel {
   readonly writeHeld: string | null
   /** The office changes this sent order's lines (owb-of-wf3 / wf5: the confirmed order's right). */
   readonly sentAdds: boolean
-  /** "Add a line" drew a row that is not saved yet. */
-  readonly pending: boolean
   readonly saving: readonly string[]
   /** The orders sheet at this order ("Open the sheet" on a card of lines in the customer's words); null: no number to find it by. */
   readonly sheetHref: string | null
@@ -141,7 +139,7 @@ export function SentLines({ model, table, ownColumns, dialogs = null, onReload, 
         tone="orange"
         doors={
           model.sentAdds ? (
-            <Button size="sm" variant="secondary" heldReason={model.writeHeld ?? (model.pending ? f('owr.sentLines.pending') : null)} onClick={() => actions?.onAdd?.()}>
+            <Button size="sm" variant="secondary" heldReason={model.writeHeld} onClick={() => actions?.onAdd?.() /* owr-s2-addline: opens THE Add a line window (the page's) */}>
               <Plus size={14} aria-hidden /> {f('lm.lines.add')}
             </Button>
           ) : null
@@ -166,7 +164,7 @@ export function SentLines({ model, table, ownColumns, dialogs = null, onReload, 
           styles,
           kinds,
           prices,
-          pending: model.pending,
+          pending: false, // owr-s2-addline: "Add a line" opens the window (no empty row)
           removed: [],
           writeHeld: model.writeHeld,
           saving: model.saving,

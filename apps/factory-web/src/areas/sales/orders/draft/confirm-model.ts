@@ -1,4 +1,5 @@
-import { rowLabelOf, stillOpenEntries, type ProductRow, type StillOpenEntry } from '../../../../lib/order-draft/model'
+import { productRowsOf, rowLabelOf, stillOpenEntries, type ProductRow, type StillOpenEntry } from '../../../../lib/order-draft/model'
+import { textCardOf, type WrittenRequest } from '../../../../lib/order-draft/written'
 import type { StillOpen } from '../../../../lib/order-draft/schema'
 import type { Translate } from '../../../../lib/i18n/messages'
 import type { ConfirmBody } from './api'
@@ -180,4 +181,18 @@ export function productHeldOf(rows: readonly ProductRow[], entries: Readonly<Rec
 export function openDetailsOf(stillOpen: StillOpen | undefined, rows: readonly ProductRow[], t: Translate): StillOpenEntry[] {
   if (!stillOpen) return []
   return stillOpenEntries({ ...stillOpen, items: stillOpen.items.filter((item) => !item.confirmNeeds) }, rows, t)
+}
+
+/**
+ * owr-s1-f4c (F4 row 37; prototype office.js:142 `confirm` on an order with a text item, rec.js:92 the text-order notice): an order that
+ * came as TEXT (the customer's words: textCardOf) with a line still without a product. The ONE rule of the Draft / Sent page's notice
+ * and of the Confirm window: such an order opens P's "Pick the product first" window instead of the Confirm (the product is picked in
+ * the sheet). `firstLineId`: the first row without a product (the sheet's cursor); `text`: the customer's text (null: none written).
+ * Null: not a text order, or every line names its product.
+ */
+export function textOrderOf(request: Parameters<typeof productRowsOf>[0] & WrittenRequest): { readonly firstLineId: string; readonly text: string | null } | null {
+  const card = textCardOf(request)
+  if (!card) return null
+  const first = productRowsOf(request).find((row) => row.style === null)
+  return first ? { firstLineId: first.id, text: card.text } : null
 }

@@ -47,6 +47,17 @@ export function revisionYesOf(changes: Pick<Changes, 'reapprovalNeededAt' | 'cha
   return latest ? { change: latest, since: changes.reapprovalNeededAt } : null
 }
 
+/**
+ * owr-s4-f9 (OFFICE-ORDERS row 31; design rec.js:583 `acc && acc.state === 'accepted' ? ['They accepted the changed order', …]`): the newest
+ * change that asked the customer's yes (any decision but NOT_NEEDED; revisionYesOf answers only while the order still waits), when the
+ * customer ACCEPTED it — who (the typed name; '' when the read names none) and when; else null, no row.
+ */
+export function acceptedChangeOf(changes: Pick<Changes, 'changes'> | null | undefined): { readonly name: string; readonly at: string } | null {
+  const asked = [...(changes?.changes ?? [])].filter((change) => change.customer.decision !== 'NOT_NEEDED').sort((a, b) => b.revision - a.revision)[0]
+  const customer = asked?.customer
+  return customer && customer.decision === 'ACCEPTED' && customer.answeredAt ? { name: customer.by ?? '', at: customer.answeredAt } : null
+}
+
 export function agreementOf(input: { readonly status: Order['status']; readonly changes: Pick<Changes, 'reapprovalNeededAt' | 'changes'> | null; readonly confirmation: Confirmation | null }): AgreementState {
   if (input.status === 'CANCELLED') return { kind: 'cancelled' }
   if (input.status === 'PENDING_APPROVAL') return { kind: 'afterApproval' }

@@ -56,7 +56,6 @@ function page(door: 'portal' | 'office', over: Partial<DraftPageModel> = {}, loc
     stale: false,
     notice: null,
     offlineSince: null,
-    pending: false,
     styles: [],
     saving: [],
     uploads: [],

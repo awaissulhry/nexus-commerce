@@ -540,6 +540,8 @@
   },
   "live": {
     "paused": "Updates paused — reconnecting…",
+    "noNetwork": "No network — nothing can be saved until it is back",
+    "noNetworkTip": "Nothing reads or saves until the network is back.",
     "offline": "Not live: reading again every 30 s",
     "stale": "Couldn't refresh",
     "staleTip": "What you see is the last read that answered; your typing is kept. Retry reads the page again.",

@@ -4,20 +4,20 @@ import { Menu, type MenuItemDef } from '@nexus/ui/components' // F-OO-145: a gat
 import { CalendarDays } from 'lucide-react' // owb-of-lm2
 import { useFlowWords } from '../../flow-words' // owb-of-lm2
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
-import { formatDate } from '../../../../../../lib/i18n/format'
+import { formatDate, formatDayTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { Order } from '../../../api'
 import { dayInstant, promiseHeld, readOnlyOnPage, type Phrase } from '../../../model' // F-OP-104: promiseHeld; F-OO-141: Read-only sees no moves (the band's rule)
 import { amendHeld } from '../../../daily-model' // F-OP-104
 import { NAMESPACE as DEPTH } from '../../../depth/model'
 import { readOf } from '../../overview/model'
-import { planSaysOf, planTagged, planWarns, promiseRowOf, type PlanSays } from '../../overview/dates' // walk #11: planTagged
+import { leftAtOf, planSaysOf, planTagged, planWarns, promiseRowOf, type PlanSays } from '../../overview/dates' // walk #11: planTagged; owr-buildc-f5 (row 14): leftAtOf
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { useSearchParams } from 'next/navigation'
 import { tabHref } from '../../../../../_shared/record-frame/address'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import './dates.css' // F-OO-141: the card's own rows
-import { CardInfo, ShipSteps } from './FlowParts' // owr-s2-16: the card's ⓘ, the six steps to shipping
+import { CardInfo, LateFlag, ShipSteps } from './FlowParts' // owr-s2-16: the card's ⓘ, the six steps to shipping; owr-buildc-f5 (W15): the Late flag
 import { lifeOfOrder } from '../../band/model' // owr-s2-16: the order's life (the steps to shipping)
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's
 // ---- F-OO-143: the new date the customer refused (the ONE waiting list's DATE row) and Decide… (the ONE promise dialog) ----
@@ -130,6 +130,7 @@ function Dates({ order, model, actions, waiting }: { order: Order; model: OrderR
   const waitRows = waitDatesOf(dateRows, read?.dates ?? null, { numberOf, today: model.today })
   const waitValue = (row: WaitDate): string => [row.kind === 'MATERIAL_SHORT' ? t('dates.waitsOnSupplier') : null, row.workOrders.length > 0 ? row.workOrders.join(', ') : null, age(row.age)].filter(Boolean).join(' · ') || '—'
   // ---- end F-OO-146
+  const leftAt = leftAtOf(order.chain.shipments) // owr-buildc-f5 (row 14)
   const planWords = (value: PlanSays): string => {
     if (value.kind === 'none') return t('dates.planNone')
     if (value.kind === 'plain') return day(value.date)
@@ -167,8 +168,16 @@ function Dates({ order, model, actions, waiting }: { order: Order; model: OrderR
             </div>
             <div>
               <dt>{f('lm.facts.promised')}</dt>
-              <dd>{promise ? day(promise.date) : <span className="fw-so-hint">{f('lm.draft.promisedLater')}</span>}</dd>
+              {/* owr-buildc-f5 (W15; P rec.js:73 + ui.js:49): the promised day, then "Late" while the order is late. */}
+              <dd>{promise ? <>{day(promise.date)} <LateFlag daysLate={order.daysLate} /></> : <span className="fw-so-hint">{f('lm.draft.promisedLater')}</span>}</dd>
             </div>
+            {/* owr-buildc-f5 (row 14; P rec.js:73): once a shipment left, when the first one left the factory (dd/mm hh:mm). */}
+            {leftAt ? (
+              <div>
+                <dt>{f('lm.dates.left')}</dt>
+                <dd>{formatDayTime(leftAt, { locale })}</dd>
+              </div>
+            ) : null}
           </dl>
           {refused.length > 0 ? (
             <ul className="fw-so-dates-rows" aria-label={t('doors.ownDates')}>

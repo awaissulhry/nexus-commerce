@@ -279,3 +279,35 @@ describe('owr-s2-1 walls', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     for (const row of sheet.items) for (const entry of row.departments ?? []) expect(Object.keys(entry).sort()).toEqual(['no', 'state'])
   })
 })
+
+// owr-s1-ordwait (FINISH PORTAL H5 + H6 on the ORDER; the lead 12-05): each line of the portal order read says the pieces whose sizes
+// come later (S2's ONE rule, factory-domain sizes-to-follow) and — ONLY to a reader who sees prices — S4's "price to follow" mark. Runs
+// last in this file: it plants the two facts on a size-grid line of SEED-SO-0002 (the database's rules off, as above).
+describe('owr-s1-ordwait the order line\'s piecesToFollow and priceToFollow', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the buyer (prices) reads both; the Designer (no prices) reads the pieces only; another customer gets nothing of A\'s lines', async () => {
+    const line = await one<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'SIZE_GRID' ORDER BY seq LIMIT 1`, [A.so])
+    await planted([
+      { sql: `UPDATE "SalesOrderLine" SET quantity = (SELECT COALESCE(SUM(quantity), 0) FROM "SalesOrderLineSize" WHERE "lineId" = $1) + 3, "priceToFollow" = true WHERE id = $1`, values: [line.id] },
+    ])
+    forgetProgress()
+    const buyer = await ok(browsers.buyer, 'GET', `/portal/sales-orders/${A.so}`)
+    expect(buyer.seesPrices).toBe(true)
+    const mine = (buyer.lines as Json[]).find((entry) => entry.id === line.id)!
+    expect(mine.piecesToFollow).toBe(3)
+    expect(mine.priceToFollow).toBe(true)
+    for (const other of (buyer.lines as Json[]).filter((entry) => entry.id !== line.id)) {
+      expect(other.priceToFollow).toBe(false)
+      expect(other.piecesToFollow).toBe(0)
+    }
+    const designer = await ok(browsers.designer, 'GET', `/portal/sales-orders/${A.so}`)
+    expect(designer.seesPrices).toBe(false)
+    const seen = (designer.lines as Json[]).find((entry) => entry.id === line.id)!
+    expect(seen.piecesToFollow).toBe(3)
+    expect('priceToFollow' in seen).toBe(false)
+    for (const entry of designer.lines as Json[]) expect('priceToFollow' in entry).toBe(false)
+    // WALL: another customer's buyer opens A's order: refused, and nothing of A's line is in the answer.
+    const refused = await call(browsers.other, 'GET', `/portal/sales-orders/${A.so}`)
+    expect(refused.status).not.toBe(200)
+    expect(JSON.stringify(refused.body ?? {})).not.toContain(line.id)
+  })
+})
