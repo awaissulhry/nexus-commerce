@@ -49,6 +49,8 @@ export interface WaitLine {
   readonly kind: string
   readonly sizes: readonly { readonly size: string | null }[]
   readonly closedShort?: unknown
+  /** owr-s2-f3c (F3b): the order read's yes / no (office readers); absent: an older read — no "no mockup" then. */
+  readonly hasMockup?: boolean | undefined
 }
 
 /** A shipment as row 18 reads it (the order read's chain). */
@@ -158,16 +160,21 @@ const rowOf = (row: RowIn): WaitingRow => ({
 const LEFT: ReadonlySet<OrderLife> = new Set<OrderLife>(['SHIPPED', 'AT_OUR_WAREHOUSE', 'DELIVERED', 'WITHDRAWN'])
 
 /** Row 12 (the sizes half): a size-grid line whose sizes come later — the order read names no size on it (`sizes: [{ size: null }]`). */
+/** owr-s2-f3c (F3b): the lines a mockup is made for — the garments (P files.js:25 reads its items: never a fee, freight or plant line). */
+const GARMENT_KINDS: ReadonlySet<string> = new Set(['SIZE_GRID', 'MADE_TO_MEASURE'])
+/** owr-s2-f3c (F3b; P files.js:25 "no mockup yet"): a garment line the order read says has no mockup (one closed short waits for nothing). */
+export const noMockupOf = (line: WaitLine): boolean => line.hasMockup === false && GARMENT_KINDS.has(line.kind) && !line.closedShort
+
 export const sizesLaterOf = (line: WaitLine): boolean => line.kind === 'SIZE_GRID' && !line.closedShort && line.sizes.length > 0 && line.sizes.every((size) => size.size === null)
 
 /**
- * The lines that wait for a file (P files.js:25 `waits`): F3a — the sizes come later. F3b: + no mockup yet (the order read's
+ * The lines that wait for a file (P files.js:25 `waits`): F3a — the sizes come later; owr-s2-f3c (F3b) — + no mockup yet (the order read's
  * `lines[].hasMockup`, office readers only). Not once the order left the factory.
  */
 export function waitingLinesOf(facts: Pick<WaitFacts, 'lines' | 'life'>): readonly WaitLine[] {
   if (!facts.lines || (facts.life && LEFT.has(facts.life))) return []
-  // F3b: `|| line.hasMockup === false` — the mockup half, once the order read sends it.
-  return facts.lines.filter(sizesLaterOf)
+  // owr-s2-f3c (F3b): the mockup half — a line the order read says has no mockup (false; absent says nothing).
+  return facts.lines.filter((line) => sizesLaterOf(line) || noMockupOf(line))
 }
 
 /**
@@ -178,7 +185,7 @@ export function askWaitLinesOf(order: Pick<Order, 'lines' | 'status' | 'progress
   const life = lifeOfOrder(order, legs ?? null).life
   return waitingLinesOf({ lines: order.lines, life }).map((line) => {
     const full = order.lines.find((entry) => entry.id === line.id)!
-    return { id: line.id, label: lineNameOf(full), picture: full.picture?.small?.url ?? null, sizesLater: sizesLaterOf(line) }
+    return { id: line.id, label: lineNameOf(full), picture: full.picture?.small?.url ?? null, sizesLater: sizesLaterOf(line), noMockup: noMockupOf(line) /* owr-s2-f3c */ }
   })
 }
 

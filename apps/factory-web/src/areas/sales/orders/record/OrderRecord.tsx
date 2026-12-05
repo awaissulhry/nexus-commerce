@@ -623,6 +623,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     companyId: order.status === 'ready' ? order.value.companyId : null,
     lines: order.status === 'ready' ? order.value.lines.map((line) => ({ id: line.id, seq: line.seq, what: [line.style?.code, line.colourway?.name].filter(Boolean).join(' ') || null })) : [],
     canUpload: session.permissions.includes('files.upload'),
+    // owr-s2-f3c (F3b; P files.js:30): "Attach a mockup" on a waiting line — the line artwork route's rights; the order read again after.
+    attachMockup: session.permissions.includes('files.upload') && session.permissions.includes('orders.manage') ? { onDone: () => void load(), onFailed: () => setNotice({ tone: 'danger', words: { key: 'files.mockupFailed' } }) } : null,
     canDelete: session.permissions.includes('files.delete'),
     // F-OF-201: "Waiting for files" — a floor ask lands on one of the order's live work orders; a closed or cancelled order holds a new ask
     // (L1); the session's rights until the read's `may` lands; Read-only acts nothing (L3); the company's day

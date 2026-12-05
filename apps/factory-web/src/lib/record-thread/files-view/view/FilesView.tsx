@@ -147,6 +147,8 @@ export interface FilesViewActions extends /* F-OF-303: the file windows (use-fil
   // ---- F-OF-201 … F-OF-203 ("Waiting for files"): the band's doors and windows (use-file-asks) ----
   onAskNew?: () => void
   onAskDoor?: (askId: string, door: AskDoor) => void
+  /** owr-s2-f3c (F3b; P files.js:30): "Attach a mockup" on a waiting line — the picked file goes on that line as its ARTWORK (who may). */
+  onAttachMockup?: (lineId: string, file: File) => void
   onAskWindow?: (next: AskWindow) => void
   onAskSubmit?: () => void
   onAskClose?: () => void

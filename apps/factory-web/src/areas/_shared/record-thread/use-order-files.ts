@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { uploadArtwork } from '../../sales/quotes/record/configurator/api' // owr-s2-f3c: "Attach a mockup" (the line artwork route)
 import type { ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import type { FilesViewActions } from '../../../lib/record-thread/files-view/view/FilesView'
@@ -60,6 +61,11 @@ export function useOrderFiles(
     readonly canDelete?: boolean
     /** After an upload, what else reads again (the dock: its record's own files); the ORDER's read is read again here (F5-B8). */
     readonly onUploaded?: () => void
+    /**
+     * owr-s2-f3c (F3b; P files.js:30): "Attach a mockup" on a line that waits for one — given only to who may (files.upload +
+     * orders.manage: the line artwork route's rights); what the page does once it is on (the order read again: `hasMockup`) or when it failed.
+     */
+    readonly attachMockup?: { readonly onDone: () => void; readonly onFailed: () => void } | null
     // ---- end F-OF-103
     // ---- F-OF-201: "Waiting for files" — the order's work orders (a floor ask lands on one), the order's state (L1), the session's rights
     // until the read's `may` lands (tasks.manage + threads.post; partners.tasks.manage), Read-only (L3), today, the ask the address names
@@ -274,6 +280,21 @@ export function useOrderFiles(
     // ---- end F-OF-302
     // ---- F-OF-103: "Add files…" — the ONE upload window (the order or one of its lines) ----
     onOrderAdd: (files) => upload.open(files),
+    // owr-s2-f3c (F3b; P files.js:30): "Attach a mockup" — the picked file onto that line as its ARTWORK (the configurator's own upload:
+    // announced, stored, confirmed), the files and the order read again; only for who may (no door otherwise).
+    ...(input.attachMockup && orderId
+      ? {
+          onAttachMockup: (lineId: string, file: File) => {
+            const after = input.attachMockup!
+            uploadArtwork(api, { kind: 'ORDER', orderId, lineId }, file)
+              .then(() => {
+                load()
+                after.onDone()
+              })
+              .catch(() => after.onFailed())
+          },
+        }
+      : {}),
     onOrderUploadChange: upload.change,
     onOrderUploadPick: upload.pick, // owr-s2-13 (M-59): the window's own "The file"
     onOrderUploadConfirm: upload.confirm,

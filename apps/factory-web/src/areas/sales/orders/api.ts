@@ -551,6 +551,9 @@ export const orderLineSchema = z.object({
   // line's rider, only with sales.measurements.view (null otherwise): name, garment type, revision — never a measurement.
   artwork: z.array(z.object({ fileId: z.string(), name: z.string(), contentType: z.string(), sizeBytes: z.number() })).optional(),
   rider: z.object({ profileId: z.string(), name: z.string(), garmentType: z.string(), revision: z.number() }).nullable().optional(),
+  // owr-s2-f3c (F3b's web read): the line has a mockup (an available ARTWORK file of the line or its quote line) — a yes / no for office
+  // readers only (the order read's lines[].hasMockup); absent: an older read (no row says "no mockup" then).
+  hasMockup: z.boolean().optional(),
   // F-OL-01: a charge line's kind (DEVELOPMENT, SAMPLE, TOOLING; not money) for the Lines tab's Charges block; absent: not read.
   feeKind: z.string().nullable().optional(),
   // owr-s2-16b: the line's material (owr-s2-2: its chosen MATERIAL option, id + name; null: not decided yet) and — for price holders only

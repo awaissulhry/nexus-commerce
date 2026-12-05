@@ -224,6 +224,8 @@
   "waits": {
     "sizesLater": "sizes come later",
     "uploads": "uploads it: {who}",
-    "notHere": "Not here yet"
+    "notHere": "Not here yet",
+    "noMockup": "no mockup yet",
+    "attachMockup": "Attach a mockup"
   }
 }
