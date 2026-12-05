@@ -280,7 +280,6 @@
       "pieces": "Pieces",
       "sizes": "Sizes — they can come later",
       "sizesPh": "For example: 2 × 50, 1 × 52",
-      "sizesHint": "Pieces × size. Left empty: you type the sizes in the new line in the table.",
       "go": "Add the line",
       "held": {
         "model": "Choose the model.",
@@ -334,6 +333,9 @@
       "notesHide": "Hide the notes of {line}",
       "materialOpen": "The material of {line}: {material}. Change it in the line’s options",
       "mtm": "made to measure",
+      "sizesLater": "Sizes come later",
+      "mockup": "Mockup: {name}",
+      "noMockup": "No mockup yet",
       "piecesOpen": "The pieces of {line}: counted from the sizes. Change the sizes"
     },
     "mock": {
@@ -655,7 +657,10 @@
       "onUs": "Waiting on us",
       "onCustomer": "Waiting on {customer}",
       "still": "Still to do",
-      "production": "Production"
+      "production": "Production",
+      "head_one": "{count} thing waits:",
+      "head_other": "{count} things wait:",
+      "partStill": "{count} still to do"
     },
     "agree": {
       "tag": {

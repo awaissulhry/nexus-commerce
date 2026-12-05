@@ -238,7 +238,8 @@ describe('owr-s2-4 step 4 (M-46): the design\'s "Change the promise" window (pro
     expect(flow).toContain('tone="emerald"')
     expect(flow).not.toContain('fw-promise-tile')
     // the window opens calm: no red line before a date is typed or Save is pressed, the main button solid
-    expect(flow).toContain("error={touched && problems.date ? t(problems.date) : undefined}")
+    // owr-s4-f7c (pin moved; P rec.js promiseSet): the same day closes the window, so the date never says "It is the promise already".
+    expect(flow).toContain("error={touched && problems.date && !sameDay /* owr-s4-f7c: P never says it */ ? t(problems.date) : undefined}")
     expect(flow).toContain("heldReason={model.busy ? t('held.busy') : null} onClick={flowGo}")
     for (const key of ['owr.promise.door', 'owr.promise.title', 'owr.promise.sub', 'owr.promise.notSet', 'owr.promise.date', 'owr.promise.why', 'owr.promise.whyPh', 'owr.promise.sees', 'owr.promise.save']) has(key)
   })

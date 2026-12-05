@@ -120,4 +120,6 @@
 .fw-oc-groups.is-flow .fw-oc-row-m > :not(.fw-oc-turn) { display: none; }
 .fw-oc-groups.is-flow .fw-oc-row-d { margin: 0; flex-wrap: nowrap; }
 .fw-oc-groups.is-flow .fw-oc-row-d > .nds-btn { min-height: 0; flex: none; }
+/* owr-s2-waits2 (look L-6; P v2.css:884 `.reqrow > .ic`): the row's icon, 15 px, the row's quiet colour; the older face draws none. */
+.fw-oc-groups.is-flow .fw-oc-row-ic { width: 15px; height: 15px; flex: none; color: var(--nds-text-2); }
 .fw-oc-turn { display: inline-flex; align-items: center; padding: 1px var(--nds-space-8); border-radius: var(--nds-radius-pill); background: var(--nds-primary-soft); color: var(--nds-primary); border: 1px solid var(--nds-primary); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }

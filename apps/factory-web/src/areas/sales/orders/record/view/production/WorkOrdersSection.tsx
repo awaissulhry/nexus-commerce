@@ -80,8 +80,9 @@ export function WorkOrdersSection({ order, model, actions }: { order: Order; mod
   const makeWait = makeHeldOf(model.can)
   const make = model.makeWorkOrders ?? null
   // owr-ord-fin1 (P/rec.js:443, :448: before the print the ONE door is the band's "Print and start the work…"; the Baskets head has only
-  // "Print again…"): on the real page (the flow's reads) no Make work orders here — it stays in the Lines' More ▾, each line's ⋯ and the
-  // band's ⋯ (in production), the same dialog (owr-buildc-f6 row 19: no longer in Linked records); the older face keeps it.
+  // "Print again…"): on the real page (the flow's reads) no Make work orders here — it stays in each line's ⋯ and the
+  // band's ⋯ (in production), the same dialog (owr-buildc-f6 row 19: no longer in Linked records; owr-s4-f7c: no longer in the Lines'
+  // More ▾); the older face keeps it.
   const showMake = !model.flow && mayMake && model.can.makeWorkOrders && (uncovered > 0 || (!!work && work.workOrders.length === 0 && work.mtm.length === 0))
   const makeLabel = make?.next ? t('wo.makeNext', { style: make.next.code }) : t('step.makeWorkOrders')
   const makeButton = showMake ? (

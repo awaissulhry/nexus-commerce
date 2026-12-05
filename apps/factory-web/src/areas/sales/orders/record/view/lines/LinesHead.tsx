@@ -1,6 +1,6 @@
 'use client'
 
-import { ChevronDown, Eye, Lock, MoreHorizontal, PencilLine, Plus } from 'lucide-react'
+import { Eye, Lock, MoreHorizontal, PencilLine, Plus } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -14,7 +14,7 @@ import type { LinesHead as HeadFigures, LinesReader, TaxBasis, TotalRow } from '
 import { makeHeldOf } from '../../production'
 import { addLineShown } from '../../add-line' // owr-s2-f2b W7: ONE rule for every Add a line door
 import { LinesAnswer } from './LinesLook' // owb-of-lm4: the design's answer line
-import { useFlowWords } from '../../flow-words' // owr-s2-39a step 6: "More ▾"
+import { useFlowWords } from '../../flow-words' // owr-s2-39a step 6 (owr-s4-f7c: the older face's Add a style words)
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 
 /** The "Add a style" button's id (the key n focuses it). */
@@ -65,9 +65,10 @@ export function LinesHead({ order, model, actions, head, total, net = null, basi
           onAdd={() => actions?.linesTab?.onAddLineOpen?.()}
           columns={actions?.ownColumns ? { count: order.ownColumns?.used.length ?? 0, onOpen: actions.ownColumns.onColumns } : null /* owr-s2-f2a (finish row 5) */}
           total={reader.prices && net !== null ? money(net, order.currency, locale) : null}
-          // owr-s2-39a step 6 (look round 7 S2-13: no "⋯" in the answer line; the Owner's D12): the tab's acts the design has no place for
-          // (Close lines with fewer pieces…, Reopen…, Make work orders…) in ONE "More ▾", as the Money tab's.
-          more={showMore ? <Menu align="right" label={<>{f('lm.band.more')} <ChevronDown size={14} aria-hidden /></>} triggerProps={{ 'aria-label': t('lines.head.more') }} items={items} /> : null}
+          // owr-s4-f7c (the last walk, the lead's word: keep "More ▾" only if its acts live nowhere else): no More ▾ here — P's Lines head
+          // has none, and each act has its door on the design face: Close lines with fewer pieces… and Reopen… in the Overview's More ▾
+          // (the band's ⋯) and each line's ⋯; Make work orders… in each line's ⋯ and the band's ⋯ in production — before the print the
+          // ONE door is the band's "Print and start the work…" (P rec.js:443, :448). The older face keeps its ⋯ (below).
         />
         {reader.writes && held && held.key !== 'held.noManage' && (
           <p className="fw-lt-quiet">
