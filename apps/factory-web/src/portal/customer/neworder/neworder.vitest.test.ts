@@ -7,11 +7,11 @@ import { REORDER_NOTICES as DOMAIN_NOTICES } from '@nexus/factory-domain/sales/p
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { filtersOf, orderHeld, ppeKey, sizeMatrix, styleName, typeKey } from '../catalogue/model'
+import { filtersOf, orderHeld, ppeKey, styleName, typeKey } from '../catalogue/model'
 import { designScreen as catalogueScreen } from '../catalogue/fixtures'
 import { pickerLineCount, pickerStyles } from './view/Dialogs'
 import { LIMITS, NOTICE_CODES, PROBLEM_CODES, SOURCES, STATUSES } from './api'
-import { ADDRESSES, catalogueRead, draftRecord, lineOf, pastOrder, styleDetail, STYLES } from './design-data'
+import { ADDRESSES, catalogueRead, draftRecord, lineOf, pastOrder, STYLES } from './design-data'
 // F-CP-150: the draft order page.
 import { LINE_TROUSERS } from './design-data'
 import { closedOf, draftBannerOf, draftDiscardHeld, draftSendHeld, draftStateOf, draftTitleOf, linesInOrder, mayOf, noSendOf, whoMayOrder } from './model'
@@ -237,11 +237,7 @@ describe('the catalogue', () => {
     expect(orderHeld({ mayOrder: false, preview: false, offline: false })).toBe('held.mayNotOrder')
     expect(orderHeld({ mayOrder: true, preview: true, offline: false })).toBe('held.preview')
   })
-  it('the detail’s size table marks what each colour offers', () => {
-    const matrix = sizeMatrix(styleDetail().style)
-    expect(matrix.sizes).toEqual(['46', '48', '50', '52', '54', '56'])
-    expect(matrix.rows[1]!.offered).toEqual([false, true, true, true, true, false])
-  })
+  // owr-s4-f4 (PRODUCTS row 6; design prod.js:207): the product page's colour × size table is gone (the Sizes card draws the size chips), so its model went too.
   it('the picker narrows on the page and counts the lines it would add', () => {
     expect(pickerStyles(catalogueRead(), 'touring', null, null, 'en').map((style) => style.code)).toEqual(['TRS-200'])
     expect(pickerStyles(catalogueRead(), '', 'GLOVES', null, 'it').map((style) => style.code)).toEqual(['GLV-300'])
