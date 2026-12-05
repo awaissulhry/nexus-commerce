@@ -94,8 +94,8 @@ import { MONEY_WORDS, moneyWorld, scheduleOf } from './th9-money-world'
  *      card's ⋯ without Rename…. Step 7 (the viewer walk) is unchanged.
  * Not here, said in the report: cut pieces (the floor's flow: the extra-pieces outcome is held by the design case
  * lines-review-outcome, B-OP-071 O1 and the unit tests of F-OP-107), the record of a shipment made elsewhere whose garments are
- * released after the day it left (B-OP-071 O4 records one; owr-b-92: the seeds' releases are past, step 5 records), and the invoices
- * of a shared shipment that left (B-OP-045).
+ * released after the day it left (B-OP-071 O4 records one; owr-b-92: the seeds' releases are past, step 5 proves Record free and
+ * leaves it unpressed — its garment is step 6's), and the invoices of a shared shipment that left (B-OP-045).
  */
 
 const OD = words('orders')
@@ -666,9 +666,10 @@ export default defineStage({
         return
       }
       await expect(record, 'free: the garments were released on or before the day it left').toBeEnabled()
-      await answerOf(page, 'POST', /^\/shipping\/shipments\/elsewhere$/, () => press(record), /^201$/)
-      await seen(page.getByText(OD('elsewhere.chip', { ddt: PAPER_DDT })).first(), 60_000)
-      await flow.settle()
+      // Not pressed: the one released garment of SEED-SO-0002 on no shipment is the one step 6 joins to SEED-SO-0003's combined
+      // shipment ("Also carries" on both) — recorded here, step 6 has nothing of SEED-SO-0002 to add (owr-b-92's run: it timed out).
+      notHere('the record itself: B-OP-071 O4 records one; here Record is proven free and left unpressed — its garment is step 6’s')
+      await page.keyboard.press('Escape')
     })
 
     await flow.step('6 · a combined shipment of two orders (B-OP-047): SEED-SO-0002 added in place, "Also carries" on both; B’s orders never offered', async () => {
