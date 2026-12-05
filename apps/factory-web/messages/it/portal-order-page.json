@@ -36,6 +36,7 @@
       "sentence": {
         "ask": "**Sì, con una richiesta.** Voi chiedete; la fabbrica dice sì o no.",
         "left": "**No.** È uscito dalla fabbrica. Una modifica ora è un reso.",
+        "partly": "**In parte.** Ciò che è partito è un reso; per il resto, scrivi alla fabbrica nella chat.",
         "free": "**Sì, liberamente.** Cambiate l’ordine finché la fabbrica non lo conferma."
       },
       "next": {

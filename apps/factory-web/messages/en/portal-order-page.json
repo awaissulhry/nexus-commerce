@@ -36,6 +36,7 @@
       "sentence": {
         "ask": "**Yes, by an ask.** You ask; the factory says yes or no.",
         "left": "**No.** It left the factory. A change now is a return.",
+        "partly": "**Partly.** What left the factory is a return; for the rest, write to the factory in the chat.",
         "free": "**Yes, freely.** You change the order until the factory confirms it."
       },
       "next": {
