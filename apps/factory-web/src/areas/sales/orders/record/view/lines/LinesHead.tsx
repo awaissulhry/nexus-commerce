@@ -1,6 +1,6 @@
 'use client'
 
-import { Eye, Lock, MoreHorizontal, PencilLine, Plus } from 'lucide-react'
+import { ChevronDown, Eye, Lock, MoreHorizontal, PencilLine, Plus } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../../lib/i18n/format'
@@ -10,11 +10,11 @@ import type { Order } from '../../../api'
 import { closeLinesHeld, reopenHeld } from '../../../daily-model'
 import { dayInstant, isFinal, promiseHeld, type Phrase } from '../../../model'
 import { MAKE_STATUSES } from '../../line-moves'
-import type { LinesHead as HeadFigures, LinesReader, TaxBasis, TotalRow } from '../../lines-table'
+import { headMoreShown, type LinesHead as HeadFigures, type LinesReader, type TaxBasis, type TotalRow } from '../../lines-table'
 import { makeHeldOf } from '../../production'
 import { addLineShown } from '../../add-line' // owr-s2-f2b W7: ONE rule for every Add a line door
 import { LinesAnswer } from './LinesLook' // owb-of-lm4: the design's answer line
-import { useFlowWords } from '../../flow-words' // owr-s2-39a step 6 (owr-s4-f7c: the older face's Add a style words)
+import { useFlowWords } from '../../flow-words' // owr-s2-39a step 6: "More ▾" (owr-s4-f7c-more: a reader on the read table)
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 
 /** The "Add a style" button's id (the key n focuses it). */
@@ -65,10 +65,12 @@ export function LinesHead({ order, model, actions, head, total, net = null, basi
           onAdd={() => actions?.linesTab?.onAddLineOpen?.()}
           columns={actions?.ownColumns ? { count: order.ownColumns?.used.length ?? 0, onOpen: actions.ownColumns.onColumns } : null /* owr-s2-f2a (finish row 5) */}
           total={reader.prices && net !== null ? money(net, order.currency, locale) : null}
-          // owr-s4-f7c (the last walk, the lead's word: keep "More ▾" only if its acts live nowhere else): no More ▾ here — P's Lines head
-          // has none, and each act has its door on the design face: Close lines with fewer pieces… and Reopen… in the Overview's More ▾
-          // (the band's ⋯) and each line's ⋯; Make work orders… in each line's ⋯ and the band's ⋯ in production — before the print the
-          // ONE door is the band's "Print and start the work…" (P rec.js:443, :448). The older face keeps its ⋯ (below).
+          // owr-s4-f7c → owr-s4-f7c-more (the lead's rule: keep "More ▾" only if its acts live nowhere else; pick A: no function may be
+          // lost): P's Lines head has none. Who changes lines gets no More: each line's ⋯ has Close lines with fewer pieces…, Reopen… and
+          // Make work orders…, and the band's ⋯ Close / Reopen (Make work orders in production). A reader on the READ table (who may not
+          // change lines, oneTableModeOf: no line ⋯ there) keeps it for the acts they have: the planner's Make work orders… on a confirmed
+          // order, its only door on the page (the band's ⋯ offers it in production only). Close / Reopen need orders.manage = the editor.
+          more={showMore && headMoreShown(reader) ? <Menu align="right" label={<>{f('lm.band.more')} <ChevronDown size={14} aria-hidden /></>} triggerProps={{ 'aria-label': t('lines.head.more') }} items={items} /> : null}
         />
         {reader.writes && held && held.key !== 'held.noManage' && (
           <p className="fw-lt-quiet">
