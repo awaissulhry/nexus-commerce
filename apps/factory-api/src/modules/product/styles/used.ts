@@ -55,7 +55,7 @@ export async function usedCounts(client: Reader, reach: UsedReach, styleIds: rea
  * draft has none yet), its subject (an order: S2's ONE rule, the Draft/Sent order it came from, else the customer's reference — the
  * open lines' own rule; a request: its own subject, else its reference), its customer, its pieces of this style and its life word.
  */
-export async function usedOrdersOf(client: Reader, reach: UsedReach, styleId: string): Promise<StyleUsedView> {
+export async function usedOrdersOf(client: FactoryClient, reach: UsedReach, styleId: string): Promise<StyleUsedView> {
   const orderIds = await client.salesOrderLine.groupBy({ by: ['orderId'], where: orderLinesWhere(reach, styleId) })
   const requestIds = await client.portalOrderRequestLine.findMany({ where: requestLinesWhere(reach, styleId), select: { requestId: true }, distinct: ['requestId'] })
   const count = orderIds.length + requestIds.length
