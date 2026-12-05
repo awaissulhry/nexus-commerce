@@ -1,23 +1,19 @@
 'use client'
 
-import { Columns3, List, Truck } from 'lucide-react'
+import { Columns3, List } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
-import { Button, Tag } from '@nexus/ui/primitives'
-import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
-import { DeptChip } from '../../../../../../lib/department/view/DeptChip'
+import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../../../lib/i18n/provider'
-import { StateChip } from '../../../../../../lib/order-cells/view/StateChip'
-import { useCellWords } from '../../../../../../lib/order-cells/words'
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { tabHref } from '../../../../../_shared/record-frame/address'
 import type { Order } from '../../../api'
 import { lifeOfOrder } from '../../band/model'
 import { useFlowWords } from '../../flow-words'
-import { linesProgressOf, type LineWhere } from '../../overview/lines-progress'
+import { linesProgressOf } from '../../overview/lines-progress'
 import { useLineLabels } from '../../../../../../lib/order-lines/line-label' // owr-a-f15b (W10)
 import type { OrderRecordModel } from '../../record-model'
-import { CardInfo, LinesTable } from './FlowParts'
+import { CardInfo, LineWhereChip, LinesTable } from './FlowParts' // owr-buildc-f6 (row 25): LineWhereChip moved to FlowParts
 import './flow-parts.css'
 
 /**
@@ -59,27 +55,4 @@ export function FlowProgressCard({ order, model }: { readonly order: Order; read
       </div>
     </OverviewCard>
   )
-}
-
-/** Where a line's pieces are, as the design's chips say it (rec.js:48-51 pieceWhere; ui.js stageChip, lifeChip). */
-function LineWhereChip({ where, life }: { readonly where: LineWhere; readonly life: OrderLife }) {
-  const f = useFlowWords()
-  const cells = useCellWords()
-  switch (where.kind) {
-    case 'dept':
-      return <DeptChip dept={where.dept} />
-    case 'ready':
-      return <Tag tone="success">{f('baskets.ready')}</Tag>
-    case 'shipped':
-      return <StateChip life="SHIPPED" />
-    case 'partlyShipped':
-      // P: qline('emerald', 'truck', 'k of n shipped') — the design's line chip in its emerald.
-      return (
-        <Tag tone="neutral" className="fw-flow-lw-chip is-emerald">
-          <Truck size={13} aria-hidden /> {cells.life('note.PARTLY_SHIPPED', { shipped: where.shipped, total: where.total })}
-        </Tag>
-      )
-    case 'life':
-      return <StateChip life={life} />
-  }
 }

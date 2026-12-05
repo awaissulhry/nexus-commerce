@@ -6,6 +6,10 @@ import { madeElsewhereChip } from './elsewhere/model'
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-39a step 2: the customer's short name (the ONE rule)
 import { goodsOf, type AtWarehouse, type Received, type ShipmentRow, type WhereModel } from './where'
 import type { LineLabels } from '../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a line's name
+import type { BasketCard } from '../../../../../lib/production/baskets-board' // owr-buildc-f6 (W17): the order's baskets
+import type { Department } from '../../../../../lib/department/model'
+import { basketNameOf } from '../../../../../lib/production/basket-name'
+import { basketsWhereOf } from '../overview/lines-progress' // owr-buildc-f6 (W17): the ONE rule of the basket furthest behind (the lead's row 4)
 
 /**
  * owb-ss-lm1d (look match, ship.js `shipmentsTab`; the S3 lead's yes 2026-11-28: "the full copy … nothing is lost") — the order's
@@ -136,6 +140,44 @@ export function pieceRowsOf(order: Pick<Order, 'lines' | 'chain'>, where: Pick<W
   for (const cell of cells) push(cell.lineId, cell.size, cell.buckets.closed, 'closed', null, null)
   return out
 }
+
+// ---- owr-buildc-f6 (W17; P ship.js:25-28 whereChip, ship.js:157 the basket id): what S5's baskets add to a piece row ---------------------
+
+/** The order's baskets as the page reads them (S5's board: the card names its order line; `outside`: at an outside step, never ready). */
+type RowBaskets = readonly { readonly card: BasketCard; readonly dept: Department | null; readonly outside?: boolean }[] | null | undefined
+
+export interface RowBasketFacts {
+  /** A row still in work: the department of the line's basket furthest behind (the lead's row-4 rule); null: today's chip. */
+  readonly dept: Department | null
+  /** The baskets' names ("B-0405") after the label; empty: none said. */
+  readonly names: readonly string[]
+}
+
+/**
+ * owr-buildc-f6 (W17; P ship.js:25-28 whereChip, ship.js:157) — per piece row, what the order's baskets say: a row in work ("making") of a
+ * line with a basket at a department wears that department (lines-progress basketsWhereOf: the basket furthest behind); the baskets'
+ * names follow the label only when the row is the line's ONLY row of its place (in work: its baskets at a department; ready: its ready
+ * baskets) — a board card names no size, so on a line split over sizes no basket is given to a row. No basket (before the print, a chain
+ * order, a reader the board refuses) or only an outside step: nothing (today's chip). Shipped, delivered, at our warehouse, packed and
+ * draft rows: nothing. Keyed by the row's key.
+ */
+export function rowBasketsOf(rows: readonly Pick<PieceRow, 'key' | 'lineId' | 'part'>[], baskets: RowBaskets): ReadonlyMap<string, RowBasketFacts> {
+  const out = new Map<string, RowBasketFacts>()
+  if (!baskets || baskets.length === 0) return out
+  const only = (row: Pick<PieceRow, 'lineId' | 'part'>) => rows.filter((other) => other.lineId === row.lineId && other.part === row.part).length === 1
+  for (const row of rows) {
+    if (row.part !== 'making' && row.part !== 'ready') continue
+    const mine = baskets.filter((entry) => entry.card.salesOrderLineId === row.lineId)
+    const atDept = mine.filter((entry) => entry.dept !== null)
+    const lead = row.part === 'making' ? basketsWhereOf(atDept) : null
+    const named = row.part === 'making' ? atDept : mine.filter((entry) => entry.dept === null && entry.outside !== true)
+    const names = only(row) ? named.flatMap((entry) => (entry.card.code ? [basketNameOf(entry.card.code)] : [])) : []
+    const dept = lead?.kind === 'dept' ? lead.dept : null
+    if (dept || names.length > 0) out.set(row.key, { dept, names })
+  }
+  return out
+}
+// ---- end owr-buildc-f6 (W17)
 
 /** The chip's filter: Ordered (every row) or one part. */
 export type PieceFilter = 'all' | Part

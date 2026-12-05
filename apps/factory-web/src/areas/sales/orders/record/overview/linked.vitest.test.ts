@@ -80,7 +80,8 @@ describe('F-OO-207: Linked records — one row per kind through the ONE count ru
     const view = linkedRowsOf(input(MIXED))
     const counts = orderLinkCountsOf(MIXED.chain)
     const wo = rowOf(view, 'workOrders')!
-    expect(wo).toMatchObject({ state: 'ready', count: counts.workOrders.live, href: `${PREFIX}/sales/orders/${MIXED.id}?tab=production` })
+    // owr-buildc-f6 (pin moved; the lead's A): MIXED holds a DRAFT work order (WO-00023) and the owner reads work orders — the row opens its page.
+    expect(wo).toMatchObject({ state: 'ready', count: counts.workOrders.live, href: `${PREFIX}/production/work-orders/0190f0e2-9191-7000-8000-000000000023` })
     expect(wo.count).toBe(5)
     expect(wo.parts).toEqual([
       { key: 'linked.wo.inWork', params: { count: 2 } },
@@ -120,7 +121,8 @@ describe('F-OO-207: Linked records — one row per kind through the ONE count ru
     // One list (a reader's landmark: the golden flow finds it by name), each row the shared card row.
     expect(html).toContain('<ul class="fw-so-ov-list" aria-label="Linked records">') // F-CO-K2: the kit's ONE list, named
     expect(html.match(/<li class="fw-so-ov-row">/g)?.length).toBeGreaterThanOrEqual(3)
-    expect(html).toMatch(/<a [^>]*href="\/w\/[^"]*\?tab=production"[^>]*>5 · 2 in work/)
+    // owr-buildc-f6 (pin moved; the lead's A): the first DRAFT work order's own page (MIXED's WO-00023).
+    expect(html).toMatch(/<a [^>]*href="\/w\/[^"]*\/production\/work-orders\/0190f0e2-9191-7000-8000-000000000023"[^>]*>5 · 2 in work/)
     // The dashed count chips went (no is-plain, no countbtn).
     expect(html).not.toContain('fw-so-countbtn')
   })
@@ -256,7 +258,9 @@ describe('F-OP-104: Overview doors — linked records keep the dock\'s scope', (
   // F-OO-207: rewritten on the new rows (each value a link through tabHref).
   it('linked records: the order\'s own tabs through tabHref — the dock\'s scope kept, the narrow view\'s terms dropped', () => {
     const view = linkedRowsOf(input(MIXED, { complaints: 1, search: 'tab=overview&thread=all&open=r1' }))
-    expect(rowOf(view, 'workOrders')!.href).toBe(`${PREFIX}/sales/orders/${MIXED.id}?tab=production&thread=all`)
+    // owr-buildc-f6 (pin moved; the lead's A): MIXED's DRAFT work order opens its own page (no tab); without a draft the Production tab keeps the scope.
+    const noDraft = { ...MIXED, chain: { ...MIXED.chain, workOrders: MIXED.chain.workOrders.filter((row) => row.status !== 'DRAFT') } }
+    expect(rowOf(linkedRowsOf(input(noDraft, { search: 'tab=overview&thread=all&open=r1' })), 'workOrders')!.href).toBe(`${PREFIX}/sales/orders/${MIXED.id}?tab=production&thread=all`)
     expect(rowOf(view, 'complaints')!.href).toBe(`${PREFIX}/sales/orders/${MIXED.id}?tab=shipments&thread=all`)
     expect(rowOf(view, 'invoices')!.href).toBe(`${PREFIX}/sales/orders/${MIXED.id}?tab=money&thread=all#invoices`)
     // F-OM-104 (P0-B11): the deposit's door lands on Money › Payments, the dock's scope kept.

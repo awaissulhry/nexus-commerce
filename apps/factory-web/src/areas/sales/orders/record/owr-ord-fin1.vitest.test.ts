@@ -27,8 +27,8 @@ import { WorkOrdersSection } from './view/production/WorkOrdersSection'
  *          All lines — no stage counts
  *   row 7  Production › Baskets (rec.js:450-453): the code and "Move or give…" / "Open" open the office basket window (office.js:173-179),
  *          the Baskets board's own — never the work order's page
- *   row 9  the Baskets head has only "Print again…" (rec.js:443, :448): no "Make work orders" on the real page (it stays in Linked
- *          records, the band's ⋯ and the Lines' ⋯)
+ *   row 9  the Baskets head has only "Print again…" (rec.js:443, :448): no "Make work orders" on the real page (it stays in the Lines'
+ *          More ▾, each line's ⋯ and the band's ⋯ — owr-buildc-f6 row 19: no longer in Linked records on the real page)
  */
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -162,9 +162,11 @@ describe('owr-ord-fin1 row 9: the Baskets head has no "Make work orders" on the 
     const older = textOf(render(createElement(WorkOrdersSection, { order: value, model: owner(null) }), 'en'))
     expect(older).toContain('Make work orders')
   })
-  it('the same dialog stays in Linked records, the band\'s ⋯ (in production) and the Lines\' ⋯', () => {
+  // owr-buildc-f6 (row 19, pin moved): the real page's Linked records draw no door — the make door is the Lines' More ▾, the band's ⋯ and each line's ⋯.
+  it('the same dialog stays in the Lines\' More ▾, the band\'s ⋯ (in production) and each line\'s ⋯', () => {
     expect(read('areas/sales/orders/record/view/production/WorkOrdersSection.tsx')).toContain('const showMake = !model.flow && mayMake && model.can.makeWorkOrders')
-    expect(read('areas/sales/orders/record/view/overview/LinkedCard.tsx')).toContain('onClick={() => actions?.makeWorkOrders?.onOpen?.()}')
+    expect(read('areas/sales/orders/record/line-moves.ts')).toContain("push('make', 'pieces', held, target.lineIds, short?.lineId ?? open[0]?.id ?? first)")
+    expect(read('areas/sales/orders/record/view/overview/LinkedCard.tsx')).toContain('doors={design ? undefined : row.door ?')
     expect(read('areas/sales/orders/record/view/OrderRecordView.tsx')).toContain("...(makeInMenu(order, linesNotInProduction(order)) ? [{ id: 'make', label: t('bandMenu.makeWorkOrders')")
     expect(read('areas/sales/orders/record/view/lines/LinesHead.tsx')).toContain("items.push({ id: 'make', label: t('bandMenu.makeWorkOrders')")
   })
