@@ -15,6 +15,11 @@ import { smallAddresses, type PresignFile } from '../images/small-pictures'
 import { loadSpec, specViewOf } from '../measures/store'
 import { materialsOf, portalSheetOf, type SheetRead } from '../sheet/sheet'
 import type { CatalogueSizesView } from './contract'
+import { can } from '@nexus/factory-domain/core/permissions' // owr-s4-f4
+import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions' // owr-s4-f4
+import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers' // owr-s4-f4
+import { measurementOf } from '../styles/orders' // owr-s4-f4: the office's ONE rule of a rider's sheet (FILE · TYPED · MISSING)
+import { OPEN_ORDER } from '../styles/order-reach' // owr-s4-f4: the office's open orders (Where it is used, Riders' sheets)
 
 /**
  * owb-pd4s s.3 (S4 products; design order-workflow-2026-11-25 § 5q "Customer": "the size table of the range, its own measurement
@@ -71,6 +76,8 @@ export interface PortalSizesInput {
   readonly styleId: string
   /** The person's language (it, en …); a point's name in it when the library has one. */
   readonly locale: string | null
+  /** owr-s4-f4 (row 5): the person may read the customer's orders (portal.salesOrders.view): its measurement sheets come too. */
+  readonly readsOrders?: boolean
 }
 
 /** The answer without its picture's address, and the picture's file to presign (null: none). */
@@ -107,6 +114,36 @@ async function pictureFileOf(db: FactoryClient, partyId: string, styleId: string
   return walled.has(file.id) ? null : file
 }
 
+/**
+ * owr-s4-f4 (PRODUCTS row 5; prototype prod.js:205 `os.filter((o) => !portal || o.cust === …)`, :211): the customer's OWN open order
+ * lines of a made-to-measure style and whether each rider's sheet is here. WALL: this read runs in the tenant's scope, so every query
+ * names the session's party itself (the line's and its order's) — another customer's line never comes back. The state is the office's
+ * ONE rule (product/styles/orders measurementOf: a MEASUREMENTS file on the line, else a typed profile, else missing).
+ */
+export async function measurementSheetsOf(db: FactoryClient, input: { readonly partyId: string; readonly styleId: string; readonly locale: string | null | undefined }): Promise<NonNullable<CatalogueSizesView['sheets']>> {
+  const lines = await db.salesOrderLine.findMany({
+    where: { partyId: input.partyId, styleId: input.styleId, kind: 'MADE_TO_MEASURE', order: { is: { AND: [{ partyId: input.partyId }, OPEN_ORDER] } } },
+    select: { id: true, orderId: true, kind: true, measurementProfileId: true, order: { select: { customerSeq: true } } },
+    orderBy: [{ order: { orderDate: 'desc' } }, { orderId: 'asc' }, { seq: 'asc' }],
+    take: 100,
+  })
+  if (lines.length === 0) return []
+  const orderIds = [...new Set(lines.map((line) => line.orderId))]
+  // The piece number: the line's place among its order's goods lines (the Prices sheet's "Piece n", never the stored 10, 20 …).
+  const siblings = await db.salesOrderLine.findMany({ where: { partyId: input.partyId, orderId: { in: orderIds }, kind: { not: 'FEE' } }, select: { id: true, orderId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+  const pieceOf = new Map<string, number>()
+  for (const orderId of orderIds) siblings.filter((row) => row.orderId === orderId).forEach((row, at) => pieceOf.set(row.id, at + 1))
+  const files = await db.storedFile.findMany({ where: { recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) }, category: 'MEASUREMENTS', status: 'AVAILABLE', supersededAt: null }, select: { recordId: true }, distinct: ['recordId'] })
+  const withFile = new Set(files.map((file) => file.recordId))
+  const language = (input.locale ?? '').slice(0, 2).toLowerCase() === 'it' ? 'it' : 'en'
+  return lines.map((line) => ({
+    orderId: line.orderId,
+    number: customerNumberOf('ORDER', line.order.customerSeq)?.words[language] ?? null,
+    piece: pieceOf.get(line.id) ?? 1,
+    state: measurementOf(line.kind, withFile.has(line.id), line.measurementProfileId) ?? 'MISSING',
+  }))
+}
+
 /** The Sizes of one style for one customer on a day; null when its catalogue does not offer the style (the route's 404). */
 export async function portalSizesFor(db: FactoryClient, input: PortalSizesInput): Promise<PortalSizesRead | null> {
   const catalogue = await readCatalogue(db, { companyId: input.companyId, partyId: input.partyId, day: input.day, styleIds: [input.styleId] })
@@ -115,7 +152,10 @@ export async function portalSizesFor(db: FactoryClient, input: PortalSizesInput)
   const style = await db.style.findUnique({ where: { id: input.styleId }, select: { ...STYLE_COLUMNS, productType: true, mtmAllowed: true } })
   if (!style) return null
   const pictureFile = await pictureFileOf(db, input.partyId, style.id)
-  const base = { mode: style.mtmAllowed && style.sizes.length === 0 ? ('MADE_TO_MEASURE' as const) : ('SIZES' as const), sizes: [...style.sizes], baseSize: style.baseSize }
+  const mode = style.mtmAllowed && style.sizes.length === 0 ? ('MADE_TO_MEASURE' as const) : ('SIZES' as const)
+  // owr-s4-f4 (row 5): a made-to-measure product's own sheets, for a person who reads the orders (none for a product in sizes).
+  const sheets = mode === 'MADE_TO_MEASURE' && input.readsOrders === true ? await measurementSheetsOf(db, { partyId: input.partyId, styleId: style.id, locale: input.locale }) : []
+  const base = { mode, sizes: [...style.sizes], baseSize: style.baseSize, sheets }
   // owr-s4-20c: the customer's sheet PDF's own read (the same revision the catalogue names).
   const sheet = sheetAnswerOf(await portalSheetOf(db, { companyId: input.companyId, partyId: input.partyId, offered, locale: input.locale }))
   const revision = offered.revisionNow === null ? null : await db.styleRevision.findFirst({ where: { styleId: style.id, revision: offered.revisionNow, status: 'RELEASED' }, select: REVISION_COLUMNS })
@@ -140,7 +180,8 @@ export async function catalogueSizes(app: FastifyInstance, request: FastifyReque
   const reader = portalReader(app, request)
   if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
   const day = businessDate(appClock(app).now())
-  const read = await reader.inTenant((db) => portalSizesFor(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleId, locale: reader.session.person.locale }))
+  const readsOrders = can(reader.actor, PORTAL_SALES_ORDERS_VIEW, { companyId: reader.session.company.id, partyId: reader.session.partyId }) // owr-s4-f4
+  const read = await reader.inTenant((db) => portalSizesFor(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleId, locale: reader.session.person.locale, readsOrders }))
   // Not in the customer's catalogue: the same answer as a style that does not exist.
   if (!read) throw new NotFoundError('Style not found.')
   // The store is called after the read, as the tenant's system (the partner role holds no store account).
