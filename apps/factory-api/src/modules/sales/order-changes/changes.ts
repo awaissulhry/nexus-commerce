@@ -120,7 +120,7 @@ export async function previewPricedChange(caller: CommandCaller, orderId: string
     }
     // B-OP-013: the extra pieces and what each work order will do (in the same click or waiting, and why); Apply stays held until
     // the extra pieces' outcome is chosen (the command refuses it otherwise).
-    const workOrders = await workOrderPreviewOf(client, context, order, await plannedGap(client, context.tenantId, order, plan, facts.lines), { requireOutcome: true, outcomeChosen: Boolean(body.extraOutcome) })
+    const workOrders = await workOrderPreviewOf(client, context, order, await plannedGap(client, context.tenantId, order, plan, facts.lines), { requireOutcome: true, outcomeChosen: Boolean(body.extraOutcome), /* owr-s1-s7-2: an amendment carries a charge */ charges: true })
     return {
       ok: problems.length === 0 && !workOrders.needsOutcome,
       problems,

@@ -197,7 +197,7 @@ export function ReviewSave({ order, subject = null, draft, review, seesPrices, f
         {offer === 'blocked' && !passable && <Banner tone="danger" title={t('review.blocked')} />}
         {passable && <Banner tone="warning" title={t('review.anyway')} />}
         {priced && <Banner tone="warning" title={t('review.priced')} />}
-        {preview?.workOrders && preview.workOrders.extra.length > 0 && <ExtraPieces name={`fw-lt-extra-${order.id}`} {...extraChoicesOf(preview.workOrders, order, seesPrices)} chosen={review.extraOutcome} onChoose={actions?.onReviewOutcome} />}
+        {preview?.workOrders && preview.workOrders.extra.length > 0 && <ExtraPieces name={`fw-lt-extra-${order.id}`} {...extraChoicesOf(preview.workOrders, order)} chosen={review.extraOutcome} onChoose={actions?.onReviewOutcome} />}
         {priced && seesPrices && (
           <Field label={t('review.fee')} hint={t('review.feeHint', { currency: order.currency })} error={feeProblem(review.fee) ? t('review.held.fee') : undefined}>
             <Input value={review.fee} inputMode="decimal" placeholder="0,00" autoComplete="off" onChange={(event) => actions?.onReviewFee?.(event.target.value)} />

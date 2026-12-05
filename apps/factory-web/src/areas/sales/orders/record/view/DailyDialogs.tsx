@@ -79,12 +79,12 @@ function FollowPlan({ order, model, state, plan, extra, outcome, onOutcome, name
           <ul className="fw-so-list">
             {plan.map((entry, index) => {
               const wo = stripWorkOrderOf(entry, index)
-              return <li key={wo.key}>{workOrderWords(wo, t, locale)}</li>
+              return <li key={wo.key}>{workOrderWords(wo, t, locale, outcome) /* owr-s1-s7-2 */}</li>
             })}
           </ul>
         </>
       )}
-      {state === 'ready' && extra && extra.extra.length > 0 && <ExtraPieces name={name} {...extraChoicesOf(extra, order, model.can.price)} chosen={outcome} onChoose={onOutcome} />}
+      {state === 'ready' && extra && extra.extra.length > 0 && <ExtraPieces name={name} {...extraChoicesOf(extra, order) /* owr-s1-s7-2: the server's outcomes for this reader */} chosen={outcome} onChoose={onOutcome} />}
     </section>
   )
 }

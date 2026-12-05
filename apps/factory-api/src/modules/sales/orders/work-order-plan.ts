@@ -1,8 +1,10 @@
-import { workOrderPlanOf, type PlanOrder, type PlanWorkOrder, type WorkOrderPlanRow } from '@nexus/factory-domain/order-apply/plan'
+import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
+import { scrapFactOf, workOrderPlanOf, type PlanOrder, type WorkOrderPlanRow } from '@nexus/factory-domain/order-apply/plan'
+import { outcomeOptionsOf } from '@nexus/factory-domain/sales/change-requests/apply-plan'
 import { CHANGE_WORDS, extraOf, type PlannedChange, type WorkCell } from '@nexus/factory-domain/order-apply/rules'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { gapOf, raisesOf, storedGapLines, workCellsOf, type GapLine } from '../../production/work-order-changes/propose'
-import { cellsOf, CHANGE_COLUMNS, WORK_ORDER_COLUMNS } from '../../production/work-order-changes/read'
+import { cellsOf, CHANGE_COLUMNS, planWorkOrdersOf } from '../../production/work-order-changes/read'
 import type { Reader } from './store'
 
 /**
@@ -62,10 +64,7 @@ export async function plannedChangesOf(
 /** The plan rows of `changes` for the reader: their work orders and every cell of each read once; `cells` give what is cut. */
 export async function workOrderPlanFor(db: Reader, context: OfficeContext, order: PlanOrder, changes: readonly PlannedChange[], cells?: readonly WorkCell[]): Promise<WorkOrderPlanRow[]> {
   if (changes.length === 0) return []
-  const ids = [...new Set(changes.flatMap((change) => (change.workOrderId ? [change.workOrderId] : [])))]
-  const rows = ids.length > 0 ? await db.workOrder.findMany({ where: { id: { in: ids } }, select: WORK_ORDER_COLUMNS }) : []
-  const every = ids.length > 0 ? await db.workOrderSize.findMany({ where: { workOrderId: { in: ids } }, select: { id: true, workOrderId: true } }) : []
-  const workOrders = new Map<string, PlanWorkOrder>(rows.map((row) => [row.id, { ...row, cellIds: every.filter((cell) => cell.workOrderId === row.id).map((cell) => cell.id) }]))
+  const workOrders = await planWorkOrdersOf(db, changes)
   const read = cells ?? (await workCellsOf(db, context.tenantId, [...new Set(changes.flatMap((change) => change.cells.map((cell) => cell.salesOrderLineId)))]))
   return workOrderPlanOf(changes, workOrders, actorOf(context), order, new Map(read.map((cell) => [cell.cellId, cell.cut])))
 }
@@ -73,15 +72,29 @@ export async function workOrderPlanFor(db: Reader, context: OfficeContext, order
 /**
  * The work orders' part of a preview (the answer's `workOrders`): the extra pieces the changes leave with their words, whether the
  * change stays held until their outcome is chosen (`requireOutcome`: an amendment, a priced change; a close or a cancel leaves them
- * to production when none is chosen), and the plan rows.
+ * to production when none is chosen), and the plan rows. owr-s1-s7-2 (no-stops S7): and the three outcomes for this reader, each
+ * offered as acting only where it acts (factory-domain outcomeOptionsOf): `charges` — an amendment carries a charge (a close or a
+ * cancel does not: nothing of it ships); SCRAP by what it does to the work orders (scrapFactOf).
  */
-export async function workOrderPreviewOf(db: Reader, context: OfficeContext, order: PlanOrder, planned: { readonly changes: readonly PlannedChange[]; readonly cells: readonly WorkCell[] }, options: { readonly requireOutcome: boolean; readonly outcomeChosen: boolean }) {
+export async function workOrderPreviewOf(db: Reader, context: OfficeContext, order: PlanOrder, planned: { readonly changes: readonly PlannedChange[]; readonly cells: readonly WorkCell[] }, options: { readonly requireOutcome: boolean; readonly outcomeChosen: boolean; /* owr-s1-s7-2 */ readonly charges: boolean }) {
   const extra = extraOf(planned.changes)
   const pieces = extra.reduce((sum, entry) => sum + entry.count, 0)
   return {
     extra: extra.map((entry) => ({ ...entry, words: CHANGE_WORDS.extra(entry.count, entry.size) })),
     needsOutcome: options.requireOutcome && pieces > 0 && !options.outcomeChosen,
     words: pieces > 0 ? CHANGE_WORDS.chooseExtra(pieces) : null,
+    // owr-s1-s7-2: none when nothing is cut beyond the new figures.
+    outcomes: pieces > 0 ? await extraOutcomesFor(db, context, order, planned.changes, { pieces, charges: options.charges }) : [],
     plan: await workOrderPlanFor(db, context, order, planned.changes, planned.cells),
   }
+}
+
+/**
+ * owr-s1-s7-2 (no-stops S7): the three outcomes of the changes' extra pieces for this reader (factory-domain outcomeOptionsOf): the
+ * customer's name, the price grain, whether a charge is carried (`charges`) and what SCRAP does to the work orders (scrapFactOf).
+ */
+export async function extraOutcomesFor(db: Reader, context: OfficeContext, order: PlanOrder, changes: readonly Pick<PlannedChange, 'kind' | 'workOrderId' | 'cells' | 'extra'>[], facts: { readonly pieces: number; readonly charges: boolean }) {
+  const party = order.partyId ? await db.party.findUnique({ where: { id: order.partyId }, select: { legalName: true, tradeName: true } }) : null
+  const scrap = scrapFactOf(changes, await planWorkOrdersOf(db, changes))
+  return outcomeOptionsOf({ customer: party ? (party.tradeName ?? party.legalName) : '', seesPrices: heldGrains(actorOf(context)).has('price'), pieces: facts.pieces, charges: facts.charges, scrap })
 }

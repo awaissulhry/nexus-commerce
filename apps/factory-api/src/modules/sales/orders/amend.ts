@@ -632,7 +632,7 @@ export async function previewAmendment(caller: CommandCaller, orderId: string, b
     // B-OP-013: and what each work order will do — in the same click or waiting, and why (the command's own rule).
     const context = officeContextOf(caller)
     const gap = await plannedGap(client, context.tenantId, order, plan, facts.lines)
-    const workOrders = await workOrderPreviewOf(client, context, order, gap, { requireOutcome: true, outcomeChosen: Boolean(body.extraOutcome) })
+    const workOrders = await workOrderPreviewOf(client, context, order, gap, { requireOutcome: true, outcomeChosen: Boolean(body.extraOutcome), /* owr-s1-s7-2: an amendment carries a charge */ charges: true })
     // B-OL-005: B-SA-042's CHARGE charges the extra pieces as a fee (each at its size's price), as the apply does.
     const chargeFee = body.extraOutcome === 'CHARGE' ? chargeFeeOf(extraOfPlanned(gap.changes), pricesOf(plan.after)) : null
     const money = { netBefore: plan.diff.netBefore, netAfter: plan.diff.netAfter, feeAmount: feeMinorOf(chargeFee, order.currency) }

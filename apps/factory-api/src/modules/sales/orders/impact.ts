@@ -89,7 +89,7 @@ export async function cancelCheck(caller: CommandCaller, orderId: string) {
       version: order.version,
       impact: impactView(cancelImpact(cancelFacts)),
       leatherCut: cancelFacts.workOrders.filter((row) => row.cutHides > 0).map((row) => ({ workOrderId: row.id, number: row.number, hides: row.cutHides, area: row.cutArea })),
-      workOrders: await workOrderPreviewOf(client, context, order, planned, { requireOutcome: false, outcomeChosen: false }),
+      workOrders: await workOrderPreviewOf(client, context, order, planned, { requireOutcome: false, outcomeChosen: false, /* owr-s1-s7-2: nothing of a cancelled order ships */ charges: false }),
     }
   })
 }

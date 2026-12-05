@@ -9,7 +9,8 @@ import type { PickBody } from '../quotes/record/configurator/api'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 // F-OP-106: how a work order follows an office change, and the change's kind (factory-domain order-apply: B-OP-012 / B-OP-013).
 import { APPLY_ROUTES } from '@nexus/factory-domain/order-apply/plan'
-import { WORK_ORDER_CHANGE_KINDS, type ApplyRoute } from '@nexus/factory-domain/order-apply/rules'
+import { EXTRA_OUTCOMES, WORK_ORDER_CHANGE_KINDS, type ApplyRoute } from '@nexus/factory-domain/order-apply/rules'
+import { OUTCOME_NEEDS } from '@nexus/factory-domain/sales/change-requests/apply-plan' // owr-s1-s7-2
 import type { PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise' // F-OO-142
 import { styleRowSchema } from '../quotes/api' // F-OL-01: the style search of one order (Add a style)
 import type { AcceptShortWhy } from '@nexus/factory-domain/sales/orders/money-plan' // F-OM-201 (S2 #1855)
@@ -1118,6 +1119,11 @@ export const extraPiecesSchema = z.object({
   extra: z.array(z.object({ workOrderSizeId: z.string(), salesOrderLineId: z.string(), size: z.string(), count: z.number(), words: saidWords })),
   needsOutcome: z.boolean(),
   words: saidWords.nullable(),
+  /**
+   * owr-s1-s7-2 (no-stops S7; daily-contract workOrderPreviewView): the three outcomes for this reader, each offered as acting only
+   * where it acts (held with `needsWords`, never hidden). An answer that has none (an older one): [].
+   */
+  outcomes: z.array(z.object({ outcome: z.enum(EXTRA_OUTCOMES), words: saidWords, needs: z.enum(OUTCOME_NEEDS).nullable(), needsWords: saidWords.nullable(), mayChoose: z.boolean() })).default([]),
 })
 export type ExtraPiecesView = z.infer<typeof extraPiecesSchema>
 /** How a work order follows an office change (B-OP-012's routes, factory-domain APPLY_ROUTES). */
