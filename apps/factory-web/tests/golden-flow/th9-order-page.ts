@@ -93,8 +93,9 @@ import { MONEY_WORDS, moneyWorld, scheduleOf } from './th9-money-world'
  *      (why; the whole document); Sales reads the rows with the priced ask counted, never named; Read-only finds no Add, no Ask, and a
  *      card's ⋯ without Rename…. Step 7 (the viewer walk) is unchanged.
  * Not here, said in the report: cut pieces (the floor's flow: the extra-pieces outcome is held by the design case
- * lines-review-outcome, B-OP-071 O1 and the unit tests of F-OP-107), the record of a shipment made elsewhere whose garments the seeds
- * date in the story's days ahead (B-OP-071 O4 records one), and the invoices of a shared shipment that left (B-OP-045).
+ * lines-review-outcome, B-OP-071 O1 and the unit tests of F-OP-107), the record of a shipment made elsewhere whose garments are
+ * released after the day it left (B-OP-071 O4 records one; owr-b-92: the seeds' releases are past, step 5 proves Record free and
+ * leaves it unpressed — its garment is step 6's), and the invoices of a shared shipment that left (B-OP-045).
  */
 
 const OD = words('orders')
@@ -647,22 +648,28 @@ export default defineStage({
       // op-fx4: a carrier booked by hand is named (else Record is held for the empty field, whatever the dates say).
       await box.getByRole('textbox', { name: OD('ship.col.carrier'), exact: true }).fill('Made-up Courier')
       await flow.shot(page, 'elsewhere-dialog')
-      // The seeds date their releases in the story's days ahead: the live rule says so and holds Record ("Not before the garments
-      // were released"). A world whose garments were released before today records it (B-OP-071 O4 does, behind a hold too).
+      // owr-b-92: the dialog draws the earliest day the goods may have left under Left on ("Not before the garments were released
+      // (<day>)", the field's hint) whenever the preview knows it, and holds Record only while Left on is BEFORE that day (the same
+      // words as the field's rule). Since owr-b-89 the seeds' releases happened as written (20 Nov), so they are past: compare the
+      // hint's day with Left on — the dialog's default, today, untouched here. Released on or before it: Record is free and records.
       const record = box.getByRole('button', { name: startsWith(lead(OD('elsewhere.record_one'))) }).first()
       const beforeRelease = box.getByText(startsWith(lead(OD('elsewhere.beforeRelease')))).first()
       await expect(record).toBeVisible()
       // op-fx4: the rule comes with the dialog's preview ("Checking what the shipment would say…"): wait for it, or for Record free.
       await seen(beforeRelease.or(box.getByRole('button', { name: startsWith(lead(OD('elsewhere.record_one'))), disabled: false })), 60_000)
-      if (await beforeRelease.isVisible().catch(() => false)) {
+      const floor = /(\d{2})\/(\d{2})\/(\d{4})/.exec((await beforeRelease.isVisible().catch(() => false)) ? ((await beforeRelease.textContent()) ?? '') : '')
+      const releasedOn = floor ? `${floor[3]}-${floor[2]}-${floor[1]}` : null
+      if (releasedOn !== null && releasedOn > day()) {
         await expect(record, 'held while the garments are released after the day it left').toBeDisabled()
-        notHere('the record itself: the seeds’ garments are released in the story’s days ahead (B-OP-071 O4 records one)')
+        notHere(`the record itself: the garments are released on ${releasedOn}, after the day it left (today) in this world (B-OP-071 O4 records one)`)
         await page.keyboard.press('Escape')
         return
       }
-      await answerOf(page, 'POST', /^\/shipping\/shipments\/elsewhere$/, () => press(record), /^201$/)
-      await seen(page.getByText(OD('elsewhere.chip', { ddt: PAPER_DDT })).first(), 60_000)
-      await flow.settle()
+      await expect(record, 'free: the garments were released on or before the day it left').toBeEnabled()
+      // Not pressed: the one released garment of SEED-SO-0002 on no shipment is the one step 6 joins to SEED-SO-0003's combined
+      // shipment ("Also carries" on both) — recorded here, step 6 has nothing of SEED-SO-0002 to add (owr-b-92's run: it timed out).
+      notHere('the record itself: B-OP-071 O4 records one; here Record is proven free and left unpressed — its garment is step 6’s')
+      await page.keyboard.press('Escape')
     })
 
     await flow.step('6 · a combined shipment of two orders (B-OP-047): SEED-SO-0002 added in place, "Also carries" on both; B’s orders never offered', async () => {
