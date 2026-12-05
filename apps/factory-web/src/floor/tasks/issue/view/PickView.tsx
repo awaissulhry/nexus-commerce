@@ -263,7 +263,7 @@ export function PickView({ model, onAction, onFrame, camera }: PickViewProps) {
               { label: t('list.fact.batch'), value: list.workOrder.batchNumber ?? '—' },
               { label: t('list.fact.due'), value: list.workOrder.dueDate ? formatDate(`${list.workOrder.dueDate}T12:00:00Z`, place) : '—' },
             ]}
-            flags={!list.workOrder.issuable ? <TaskLine tone="danger" icon={<CircleAlert />}>{t('list.notOpen', { status: statusOf(list.workOrder.status) })}</TaskLine> : null}
+            flags={!list.workOrder.issuable ? <TaskLine tone="danger" icon={<CircleAlert />}>{/* owr-s1-s7-1 (no-stops S7): a cancelled one still gives back what it holds */ list.workOrder.status === 'CANCELLED' ? t('list.cancelledReturn') : t('list.notOpen', { status: statusOf(list.workOrder.status) })}</TaskLine> : null}
           />
           {model.last?.kind === 'issued' ? (
             <div className="fw-pick-result" role="status">

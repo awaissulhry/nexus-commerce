@@ -270,7 +270,7 @@ async function releasedWorkOrder(lineId: string): Promise<Json> {
   return released.workOrder
 }
 
-const WO: Record<'main' | 'race1' | 'race2' | 'undo' | 'cancel1' | 'cancel2' | 'cancel3', Json> = {} as never
+const WO: Record<'main' | 'race1' | 'race2' | 'undo' | 'cancel1' | 'cancel2' | 'cancel3' | /* owr-s1-s7-1 */ 'cancel4', Json> = {} as never
 
 beforeAll(async () => {
   db = await migratedDatabase('pick_issue')
@@ -341,6 +341,7 @@ beforeAll(async () => {
   WO.cancel1 = await releasedWorkOrder(second)
   WO.cancel2 = await releasedWorkOrder(second)
   WO.cancel3 = await releasedWorkOrder(second)
+  WO.cancel4 = await releasedWorkOrder(second) // owr-s1-s7-1
 }, 300_000)
 
 afterAll(async () => {
@@ -701,6 +702,34 @@ describe('a cancel and an issue at once take turns on the work order\'s issue lo
     if (issue.statusCode === 409) expect(refusalOf(issue.json().error)).toBe('refusal/WORK_ORDER_NOT_OPEN')
     const moves = await admin(`SELECT count(*)::int AS n FROM "StockMove" WHERE "workOrderId" = $1`, [WO.cancel3.id])
     expect(moves).toEqual([{ n: issue.statusCode === 201 ? 1 : 0 }])
+  })
+
+  // owr-s1-s7-1 (no-stops S7, B1): after a cancel, the floor gives back what the work order still holds — Return unused only.
+  it('the floor finds a cancelled work order by its scanned number while it holds stock, returns it, issues nothing, then finds it no more', async () => {
+    const issued = await issueTo(WO.cancel4.id, { hideId: hides.H09!.id })
+    expect(issued.statusCode, issued.body).toBe(201)
+    const done = await cancel(WO.cancel4.id)
+    expect(done.statusCode, done.body).toBe(200)
+    // Not in the site's list: found only by its number, and its pick list says it is not open.
+    const { workOrders } = await ok('floor', 'GET', '/inventory/picking/work-orders')
+    expect((workOrders as Json[]).map((row) => row.id)).not.toContain(WO.cancel4.id)
+    const found = await ok('floor', 'GET', `/inventory/picking/work-orders?number=${WO.cancel4.number}`)
+    expect(found.workOrders).toEqual([expect.objectContaining({ id: WO.cancel4.id, number: WO.cancel4.number, status: 'CANCELLED' })])
+    const list = await ok('floor', 'GET', `/inventory/picking/work-orders/${WO.cancel4.id}`)
+    expect(list.workOrder).toEqual(expect.objectContaining({ status: 'CANCELLED', issuable: false }))
+    // Another site's and company's floor never finds it, even while it holds stock (the wall).
+    expect((await ok('floorB1', 'GET', `/inventory/picking/work-orders?number=${WO.cancel4.number}`)).workOrders).toEqual([])
+    // Nothing is issued to it.
+    const again = await issueTo(WO.cancel4.id, { hideId: hides.H10!.id })
+    expect(again.statusCode, again.body).toBe(409)
+    expect(refusalOf(again.json().error)).toBe('refusal/WORK_ORDER_NOT_OPEN')
+    // What it holds goes back to stock from the floor.
+    const back = await call('floor', 'POST', `/inventory/picking/work-orders/${WO.cancel4.id}/return`, { hideId: hides.H09!.id, quantity: '55', toLocationId: A.bin }, freshKey())
+    expect(back.statusCode, back.body).toBe(201)
+    expect(back.json().return.hideState).toBe('FULL')
+    expect(await onHand(A.bin, { hideId: hides.H09!.id })).toBe('55.0000')
+    // Nothing more comes back: its number finds nothing (the floor's Scan anything takes the code, as for any other code).
+    expect((await ok('floor', 'GET', `/inventory/picking/work-orders?number=${WO.cancel4.number}`)).workOrders).toEqual([])
   })
 })
 
