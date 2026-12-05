@@ -1278,7 +1278,8 @@ export default defineStage({
       const theirs = page.locator('#waiting [aria-labelledby="fw-oc-g-customer"]')
       const askedRow = theirs.locator(`#about-ApprovalRequest-${asked.request.id}`)
       await seen(askedRow, 60_000)
-      await expect(askedRow).toContainText(/revised order/i)
+      // owr-s2-fx17 (END RUN 17): the office's words since F3b (P rec.js waitingOf row 10; customer-waits ACCEPT): the changed order waits.
+      await expect(askedRow).toContainText(/The changed order waits for the customer to accept it/i)
       await expect(askedRow).not.toContainText('€')
       // owb-of-f3: What changed is the base's ONE order log on the prototype's Changes tab (owb-of6 step 2: no revision rows of its own);
       // the revision that waits for the customer's yes is said in Customer's agreement — the tag and "Revision N waits for their yes".
