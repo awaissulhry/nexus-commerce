@@ -18,13 +18,17 @@ import { basketNameOf } from '../../../../../../lib/production/basket-name'
  * (L8: until it answers, the section keeps today's work-order rows). A door this reader may not use is not drawn (the host decides).
  */
 
-/** Rush… — the order's priority URGENT through today's dialog (the band's ⋯ Set priority… opens the same one). */
-export function RushButton({ onRush }: { readonly onRush: () => void }) {
+/**
+ * Rush — a toggle on the order's priority URGENT (L4). owr-a-f8a (row 28; prototype rec.js:445 `aria-pressed`, "Rush" / "Rush: on"): off it
+ * says "Rush…" and opens today's dialog on URGENT (the band's ⋯ Set priority… opens the same one: the domain asks why the order is urgent —
+ * so the "…" of a window, P's own rule); on it says "Rush: on" and one press sets it back. `held`: why it waits (a write on its way).
+ */
+export function RushButton({ on, held, onRush }: { readonly on: boolean; readonly held?: string | null; readonly onRush: () => void }) {
   const f = useFlowWords()
   return (
-    <Button key="rush" size="sm" variant="secondary" onClick={onRush}>
+    <Button key="rush" size="sm" variant="secondary" aria-pressed={on} heldReason={held ?? null} onClick={onRush}>
       {/* owr-s2-16 (prototype rec.js:443): the design's outlined Rush with its clock */}
-      <Clock size={14} aria-hidden /> {f('production.rush')}
+      <Clock size={14} aria-hidden /> {on ? f('owr.now.rushOn') : f('production.rush')}
     </Button>
   )
 }

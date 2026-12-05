@@ -6,9 +6,9 @@ import { Pencil } from 'lucide-react' // pt-sc-fx3: a step that may be picked sh
 import { Banner, ProgressBar, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useSearchParams } from 'next/navigation'
-import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatDayTime } from '../../../../../../lib/i18n/format' // owr-a-f8a: "Update asked · 28/11 14:05"
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
-import { healthStateOf, markActsOf } from '../../../../../../lib/production/health/model'
+import { markActsOf } from '../../../../../../lib/production/health/model'
 import { RaiseDialog } from '../../../../../../lib/production/health/view/HealthCard'
 import { HealthPill } from '../../../../../../lib/production/view/HealthPill'
 import { stageSteps, type PlainStage, type StageStripInput } from '../../../../../../lib/production/model'
@@ -16,7 +16,6 @@ import { WaitingOnPill } from '../../../../../../lib/production/view/WaitingOnPi
 import { useProductionWords } from '../../../../../../lib/production/words'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { tabHref } from '../../../../../_shared/record-frame/address'
-import type { BrandHealth } from '@nexus/factory-domain/production-brand/health'
 import type { Order } from '../../../api'
 import { dayInstant } from '../../../model'
 import { readOnlyOnPage } from '../../../model' // F-SC-W3: Read-only — no step is a button
@@ -28,12 +27,12 @@ import { handRowOf, headlineOf, stageStripOf, stagesShown } from '../../overview
 import { handDoorOf, stagePicksHeldOf, stagePicksOf, type StagePick } from '../../overview/where' // F-SC-W3: the steps open the stage dialog
 import { useSayHand } from '../overview/StageByHandDialog' // F-SC-W3: the door's held words, as on Overview
 import { askPresetOf, askStarterOf, asksOf, onItOf } from '../../production/asks'
-import { healthWhyOf, nextStepOf, nowStateOf, piecesOf, placeAnchorOf, urgencyOf, type HealthWhy } from '../../production/now'
+import { healthWhyOf, nextStepOf, nowStateOf, piecesOf, placeAnchorOf, urgencyOf } from '../../production/now'
 import { ShowInThreadDoor } from '../Discuss'
 import { LineMenuButton } from '../LineMenu'
 import { PartFailed, PartReading, Quiet, Section } from '../../../../../../lib/record-sections/Kit'
 import { RushButton } from './FlowProduction' // owb-of6 step 1: Rush (L4)
-import { FlowNow } from './FlowNow' // owr-s2-4 step 4 (O11, M-3)
+import { FlowNow, useHealthWhyWords } from './FlowNow' // owr-s2-4 step 4 (O11, M-3); owr-a-f8a: the why words
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 4
 
 /**
@@ -75,13 +74,29 @@ export function NowSection({ order, model, actions }: { order: Order; model: Ord
   const more = items.length > 0 ? <LineMenuButton label={t('productionTab.more', { section: t('productionTab.now.title') })} items={items} /> : null
   // owb-of6 step 1 (L4; design § 5k "Rush"): today's priority dialog opened on URGENT — drawn only where Set priority… may act (the
   // depth's own rule: orders.manage, the order not final); never for the designer or a reader.
+  // owr-a-f8a (row 28; prototype rec.js:424 prodRush, :445; the lead's pick 1): a toggle on that lever — on while the order's priority is
+  // URGENT (the depth's read, as Set priority… reads it); off → the dialog on URGENT (its reason), on → ONE press back to Normal.
   const priorityItem = depthMenuItems(order, model.depth, actions?.depth, d).find((item) => item.id === 'depth-priority')
-  const rush = priorityItem && !priorityItem.disabled && stateNow !== 'after' ? <RushButton key="rush" onRush={() => actions?.depth?.onDialog?.({ kind: 'priority', level: 'URGENT', reason: '' })} /> : null
+  const rushOn = model.depth?.depth.value?.priority.level === 'URGENT'
+  const rush = priorityItem && !priorityItem.disabled && stateNow !== 'after' ? <RushButton key="rush" on={rushOn} held={model.depth?.busy ? t('held.busy') : null} onRush={() => (rushOn ? actions?.depth?.onPriorityLevel?.('NORMAL') : actions?.depth?.onDialog?.({ kind: 'priority', level: 'URGENT', reason: '' }))} /> : null
 
   // owr-s2-4 step 4 (O11, M-3; prototype rec.js productionTab "Production now"): on the real page the design's body — ONE sentence + the
   // health word, the department tiles, "Passed:", "On it:" — and "Ask for an update" as a plain button in the head (one ask at a time).
-  const askButton = model.flow && mayAsk ? (
-    <Button key="ask" size="sm" variant="secondary" onClick={ask}>
+  // owr-a-f8a (row 27; prototype rec.js:419-423 upAskOf / prodAsk, :445): ONE open ask at a time — the newest open office ask of the
+  // order's issues (production/asks asksOf, the read the page holds) is the blue flag "Update asked · 28/11 14:05" with the design's hint
+  // (for every office reader); else "Ask for an update" asks in ONE press (the band's onAskNow, the design's words in the page's
+  // language). While the asks are read no door is drawn (never a second ask over one not read yet); a failed read keeps the door. The
+  // note dialog (a text of one's own) stays in the band's ⋯ and on Overview's People card.
+  const asksRead = model.asks ?? null
+  const openAsk = asksRead?.value ? asksOf(asksRead.value.issues).open : null
+  const asksReading = !!asksRead && !asksRead.value && !asksRead.problem
+  const askFlag = model.flow && openAsk && stateNow !== 'after' ? (
+    <Tag key="asked" tone="info" title={f('owr.now.askedHint')}>
+      <MessageSquare size={12} aria-hidden /> {f('owr.now.asked', { at: formatDayTime(openAsk.at, { locale }) })}
+    </Tag>
+  ) : null
+  const askButton = model.flow && mayAsk && !openAsk && !asksReading ? (
+    <Button key="ask" size="sm" variant="secondary" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions?.people?.onAskNow?.(f('owr.now.askText'))}>
       <MessageSquare size={14} aria-hidden /> {f('owr.now.ask')}
     </Button>
   ) : null
@@ -99,7 +114,7 @@ export function NowSection({ order, model, actions }: { order: Order; model: Ord
     )
   }
   return (
-    <Section id="now" {...sectionMarkOf(model.flow, 'now')} title={t('productionTab.now.title')} asOf={model.flow ? null /* owr-s2-16: the design's head has no "Counts as of" */ : (read?.asOf ?? null)} buttons={[...(askButton ? [askButton] : []), ...(rush ? [rush] : [])]} more={more} info={<p>{t('productionTab.now.infoBody')}</p>}>
+    <Section id="now" {...sectionMarkOf(model.flow, 'now')} title={t('productionTab.now.title')} asOf={model.flow ? null /* owr-s2-16: the design's head has no "Counts as of" */ : (read?.asOf ?? null)} buttons={[...(askFlag ? [askFlag] : []), ...(askButton ? [askButton] : []), ...(rush ? [rush] : [])]} more={more} info={<p>{t('productionTab.now.infoBody')}</p>}>
       {body}
       {health?.dialog ? <RaiseDialog model={health} actions={actions?.health} /> : null}
     </Section>
@@ -189,7 +204,6 @@ function StageBlock({ order, model, actions, recordHref, search, day }: { order:
 function HealthBlock({ order, model, recordHref, search, day, onAsk }: { order: Order; model: OrderRecordModel; recordHref: string; search: string; day: (value: string) => string; onAsk: (() => void) | null }) {
   const t = useT('orders')
   const w = useProductionWords()
-  const d = useT(DEPTH)
   const locale = useLocale()
   const read = readOf(model.production)
   const headline = read?.headline ?? null
@@ -200,29 +214,7 @@ function HealthBlock({ order, model, recordHref, search, day, onAsk }: { order: 
   const raise = health?.raise ?? null
   const supervisor = read?.people?.supervisor?.name ?? null
   const problem = model.health?.problem && !model.health.dialog ? model.health.problem : null
-  const whyWords = (entry: HealthWhy): string => {
-    switch (entry.kind) {
-      case 'late':
-        return t('productionTab.now.why.late', { promise: day(entry.promise), count: entry.open })
-      case 'lineLate':
-        return t('productionTab.now.why.lineLate', { line: entry.line, finish: day(entry.finish), count: entry.days, promise: day(entry.promise) })
-      case 'lineNoDate':
-        return t('productionTab.now.why.lineNoDate', { line: entry.line, promise: day(entry.promise) })
-      case 'gateLate':
-        return t('productionTab.now.why.gateLate', { gate: entry.gate.label ?? d(`gate.${entry.gate.kind ?? 'OTHER'}`), target: day(entry.target), promise: day(entry.promise) })
-      case 'marked': {
-        const state = healthStateOf((entry.computed as BrandHealth | null) ?? null)
-        const params = { day: entry.at ? formatDate(entry.at, { locale }) : '—', reason: say(entry.reason, locale), health: state ? w.t(`parts.health.${state}`) : w.t('parts.health.none') }
-        return entry.by ? t('productionTab.now.why.marked', { name: entry.by, ...params }) : t('productionTab.now.why.markedNoName', params)
-      }
-      case 'noDate':
-        return t('productionTab.now.why.noDate')
-      case 'onTrack':
-        return entry.days === 0 ? t('productionTab.now.why.onTrackOnDay', { finish: day(entry.finish) }) : t('productionTab.now.why.onTrack', { finish: day(entry.finish), count: entry.days, promise: day(entry.promise) })
-      case 'fromDates':
-        return entry.plan ? w.t('parts.health.fromDates', { plan: day(entry.plan), promise: day(entry.promise) }) : w.t('parts.health.fromDatesNoPlan', { promise: day(entry.promise) })
-    }
-  }
+  const whyWords = useHealthWhyWords() // owr-a-f8a: the ONE why builder, shared with the design face (FlowNow)
   const place = next?.kind === 'blocker' ? placeAnchorOf(next.place) : null
   return (
     <div className="fw-pt-now-blk fw-pt-now-health">

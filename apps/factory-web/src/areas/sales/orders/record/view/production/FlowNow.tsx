@@ -1,19 +1,63 @@
 'use client'
 
 import type { ReactElement } from 'react'
+import { Clock } from 'lucide-react' // owr-a-f8a (row 28): the flags' clock (P rec.js:446)
+import { Tag } from '@nexus/ui/primitives'
 import { useProductionWords } from '../../../../../../lib/production/words'
 import { HealthPill } from '../../../../../../lib/production/view/HealthPill'
+import { healthStateOf } from '../../../../../../lib/production/health/model'
+import type { BrandHealth } from '@nexus/factory-domain/production-brand/health'
 import { DeptStrip } from '../../../../../../lib/department/view/DeptStrip'
 import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar'
 import type { Order } from '../../../api'
+import { dayInstant } from '../../../model'
+import { NAMESPACE as DEPTH } from '../../../depth/model'
 import type { OrderRecordModel } from '../../record-model'
-import { healthInputOf, readOf } from '../../overview/model'
-import { nowStateOf } from '../../production/now'
-import { nowSentenceOf, onItOf as onItNamesOf, passedOf, readyOfBaskets } from '../../production/flow-now'
+import { healthInputOf, orderWaitingOf, readOf, say } from '../../overview/model'
+import { whereStripsOf } from '../../overview/where' // owr-a-f8a (W6): Problems & holds' own count, for "Nothing stops this order."
+import { gatesOf } from '../../links/model'
+import { healthWhyOf, nowStateOf, rushFlagsOf, urgencyOf, type HealthWhy } from '../../production/now'
+import { flowWhyOf, nowSentenceOf, onItOf as onItNamesOf, passedOf, readyOfBaskets, type FlowWhy } from '../../production/flow-now'
 import { useFlowWords } from '../../flow-words'
-import { useLocale } from '../../../../../../lib/i18n/provider' // owr-s2-bgf3: the latest update's time
-import { formatDateTime } from '../../../../../../lib/i18n/format'
+import { useLocale, useT } from '../../../../../../lib/i18n/provider' // owr-s2-bgf3: the latest update's time
+import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
 import { asksOf } from '../../production/asks' // owr-s2-bgf3: the asks read the page holds (no new read)
+
+/**
+ * The production read's why in the page's words (production/now healthWhyOf: the late pieces, a line planned after the promise or with no
+ * date, a gate past its day, a person's mark, on track by the plan, the plan beside the promise) — the ONE sentence builder of both faces
+ * of Production now (the older face's health block; owr-a-f8a: the design face's quiet why).
+ */
+export function useHealthWhyWords(): (entry: HealthWhy) => string {
+  const t = useT('orders')
+  const w = useProductionWords()
+  const d = useT(DEPTH)
+  const locale = useLocale()
+  const day = (value: string) => formatDate(dayInstant(value), { locale })
+  return (entry) => {
+    switch (entry.kind) {
+      case 'late':
+        return t('productionTab.now.why.late', { promise: day(entry.promise), count: entry.open })
+      case 'lineLate':
+        return t('productionTab.now.why.lineLate', { line: entry.line, finish: day(entry.finish), count: entry.days, promise: day(entry.promise) })
+      case 'lineNoDate':
+        return t('productionTab.now.why.lineNoDate', { line: entry.line, promise: day(entry.promise) })
+      case 'gateLate':
+        return t('productionTab.now.why.gateLate', { gate: entry.gate.label ?? d(`gate.${entry.gate.kind ?? 'OTHER'}`), target: day(entry.target), promise: day(entry.promise) })
+      case 'marked': {
+        const state = healthStateOf((entry.computed as BrandHealth | null) ?? null)
+        const params = { day: entry.at ? formatDate(entry.at, { locale }) : '—', reason: say(entry.reason, locale), health: state ? w.t(`parts.health.${state}`) : w.t('parts.health.none') }
+        return entry.by ? t('productionTab.now.why.marked', { name: entry.by, ...params }) : t('productionTab.now.why.markedNoName', params)
+      }
+      case 'noDate':
+        return t('productionTab.now.why.noDate')
+      case 'onTrack':
+        return entry.days === 0 ? t('productionTab.now.why.onTrackOnDay', { finish: day(entry.finish) }) : t('productionTab.now.why.onTrack', { finish: day(entry.finish), count: entry.days, promise: day(entry.promise) })
+      case 'fromDates':
+        return entry.plan ? w.t('parts.health.fromDates', { plan: day(entry.plan), promise: day(entry.promise) }) : w.t('parts.health.fromDatesNoPlan', { promise: day(entry.promise) })
+    }
+  }
+}
 
 /**
  * owr-s2-4 step 4 (O11; prototype rec.js productionTab "Production now") — the design's body of Production now, on the real page: ONE
@@ -25,11 +69,48 @@ import { asksOf } from '../../production/asks' // owr-s2-bgf3: the asks read the
 export function FlowNow({ order, model }: { readonly order: Order; readonly model: OrderRecordModel }): ReactElement | null {
   const w = useProductionWords()
   const f = useFlowWords()
+  const t = useT('orders') // owr-a-f8a (row 28): the flags' words, the older face's own
   const locale = useLocale()
+  const readWhy = useHealthWhyWords() // owr-a-f8a (W6)
   if (!model.flow) return null
   const read = readOf(model.production)
   const headline = read?.headline ?? null
   const kept = nowStateOf(order, headline) === 'kept'
+  // owr-a-f8a (W6; prototype rec.js:444 the flag says the word, a muted why beside it): the health word alone (never "Late · 2 d", no
+  // popover) and ONE quiet sentence of why (production/flow-now flowWhyOf), On track saying Problems & holds' own count (the same strips
+  // and gates: never "Nothing stops this order." beside a section that names one).
+  const why: FlowWhy | null = kept
+    ? flowWhyOf({
+        health: headline?.health?.code ?? null,
+        why: healthWhyOf({ order, headline, dates: read?.dates ?? null, lines: read?.lines ?? null }),
+        promise: headline?.promise.date ?? order.promiseDate ?? null,
+        stops: whereStripsOf(order, read, model.depth?.approval?.value ?? null, orderWaitingOf(order, model, locale)).strips.length + gatesOf(model.links).length,
+        floorAsks: model.floorAsks?.asks.value?.length ?? 0,
+        today: model.today,
+        status: order.status,
+      })
+    : null
+  const whyWords = (() => {
+    switch (why?.kind) {
+      case 'promised':
+        return f('owr.now.why.late', { date: formatDate(dayInstant(why.promise), { locale }) })
+      case 'stops':
+        return why.count > 0 ? f('owr.holds.stops', { count: why.count }) : f('owr.holds.nothing')
+      case 'floorAsks':
+        return f('owr.now.why.asks', { count: why.count })
+      case 'soon':
+        return f('owr.now.why.soon', { count: why.days })
+      case 'read':
+        return readWhy(why.why)
+      default:
+        return null
+    }
+  })()
+  // owr-a-f8a (row 28; prototype rec.js:446): "Urgent (customer)" and "Rush (factory)" under the sentence, red with their clock — on a
+  // started order (P: `started`; before the yes the order waits), from the production read's urgency and the order's priority level (the
+  // Rush toggle's lever: the depth's read, as Set priority… reads it, else the production read's own).
+  const flags = rushFlagsOf(urgencyOf(headline, read?.work ?? null), model.depth?.depth.value?.priority.level ?? headline?.urgency.officePriority.level)
+  const started = order.status !== 'PENDING_APPROVAL'
   const baskets = model.flow.baskets
   const sentence = nowSentenceOf({ status: order.status, baskets, next: headline?.stage?.next?.code ?? null })
   const ready = readyOfBaskets(baskets)
@@ -54,7 +135,8 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
   return (
     <div className="fw-pt-flownow">
       <p className="fw-pt-flownow-say">
-        {said ? <b>{said}</b> : null} {kept ? <HealthPill face="office" {...healthInputOf(order, headline, read?.dates ?? null)} /> : null}
+        {said ? <b>{said}</b> : null} {kept ? <HealthPill face="office" {...healthInputOf(order, headline, read?.dates ?? null)} daysLate={null} explain={false} /> : null}
+        {whyWords ? <span className="fw-pt-sub">{whyWords}</span> : null}
       </p>
       {/* owr-s2-16 (look round 2 S2-14; prototype rec.js:443 `n ? deptStrip : ''`, `passed`): the route's departments as tiles and
           "Passed:" per department + "Ready k of n" — only once the order has baskets (no basket: the sentence says it). */}
@@ -75,6 +157,20 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
             </span>
           ) : null}
         </p>
+      ) : null}
+      {started && (flags.customer || flags.rush) ? (
+        <span className="fw-pt-inline" aria-label={t('productionTab.now.urgencyLabel')}>
+          {flags.customer ? (
+            <Tag tone="danger">
+              <Clock size={12} aria-hidden /> {t('productionTab.now.urgentCustomer')}
+            </Tag>
+          ) : null}
+          {flags.rush ? (
+            <Tag tone="danger">
+              <Clock size={12} aria-hidden /> {t('productionTab.now.rush')}
+            </Tag>
+          ) : null}
+        </span>
       ) : null}
       {onIt.length > 0 ? (
         <p className="fw-pt-onit">

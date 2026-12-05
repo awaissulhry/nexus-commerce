@@ -883,7 +883,7 @@ export const customersWorkContract = defineContract({
           // ── B-CL-009 (settle T19): the Quotes & incoming lane's ONE rule (GET /sales/before-order/counts' numbers); a part the reader
           // holds no right of is absent, never 0 ──
           /** "to answer" (requests NEW / ASSIGNED + portal orders SENT) and "open quotes" (DRAFT, PENDING_APPROVAL, APPROVED, SENT). */
-          beforeOrder: output({ toAnswer: z.number().int().optional(), openQuotes: z.number().int().optional() }),
+          beforeOrder: output({ toAnswer: z.number().int().optional(), openQuotes: z.number().int().optional(), /* owr-s4-f3 (row 13): price holders only; a count */ priceAsks: notMoney(z.number().int().optional()) }),
           // ── end B-CL-009 ──
           /**
            * owr-s2-21 (design P/rec.js:263, the list's red "On hold" chip): a hold of the customer is in force that the reader may read —

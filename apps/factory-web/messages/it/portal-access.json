@@ -680,6 +680,8 @@
       "title": "Richieste che aspettano il cliente",
       "info": "Ciò che il cliente deve rispondere o inviare. La stessa lista di “Tocca al cliente” su ogni ordine.",
       "none": "Niente aspetta il cliente.",
+      "offers_one": "{count} nuovo prezzo attende che il cliente lo accetti",
+      "offers_other": "{count} nuovi prezzi attendono che il cliente li accetti",
       "things_one": "{count} cosa",
       "things_other": "{count} cose",
       "open": "Apri {record}"

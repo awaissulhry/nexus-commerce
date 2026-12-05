@@ -173,3 +173,12 @@ export function urgencyOf(headline: Headline | null | undefined, work: OrderProd
   const priority = headline.urgency.officePriority.level !== 'NORMAL' ? headline.urgency.officePriority.words : null
   return { customer: headline.urgency.customer?.code === 'URGENT', rush, priority }
 }
+
+/**
+ * owr-a-f8a (row 28; prototype rec.js:424 prodRush, :446 the flags under Production now) — the two red flags of the design's face:
+ * "Urgent (customer)" (the customer's own urgency) and "Rush (factory)" — our rush: the office priority URGENT (the Rush toggle's lever,
+ * L4; `level`: the order's priority level as last read) or a rush on one of its work orders. Never one word "Urgent" for both (B3).
+ */
+export function rushFlagsOf(urgency: UrgencyView | null, level: string | null | undefined): { readonly customer: boolean; readonly rush: boolean } {
+  return { customer: !!urgency?.customer, rush: level === 'URGENT' || !!urgency?.rush }
+}

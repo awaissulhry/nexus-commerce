@@ -22,7 +22,8 @@ const basket = (id: string, at: typeof pattern | null) => ({ card: { bundleId: i
 describe('Production now (prototype rec.js:440-443)', () => {
   it('an order in production with no basket says "No basket yet. Print and start the work…"', () => {
     expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [], next: null })).toEqual({ kind: 'noBasket' })
-    expect(nowSentenceOf({ status: 'READY', baskets: [], next: null })).toEqual({ kind: 'noBasket' })
+    // owr-a-f8a (pin moved; W6): a READY order with no basket is never told to print and start — every piece is ready.
+    expect(nowSentenceOf({ status: 'READY', baskets: [], next: null })).toEqual({ kind: 'allReady' })
   })
   it('Passed: per department of the route — a basket in a later column, or ready, passed it; none without baskets', () => {
     const tiles = [pattern, cutting, stitching].map((one) => ({ dept: one }))
@@ -42,7 +43,8 @@ describe('Production now (prototype rec.js:440-443)', () => {
     expect(read('../../band/use-order-flow.ts')).toContain('setDepartments(board.columns.map((column) => ({ dept: departmentOfAnswer(column.department, locale), count: column.baskets.length })))')
     expect(read('./NowSection.tsx')).toContain('asOf={model.flow ? null')
     expect(read('./WorkOrdersSection.tsx')).toContain('asOf={work && !flowBaskets ? read!.asOf : null')
-    expect(read('./FlowProduction.tsx')).toContain('<Clock size={14} aria-hidden /> {f(\'production.rush\')}')
+    // owr-a-f8a (pin moved; row 28, prototype rec.js:445): Rush is a toggle — "Rush…" (its reason window) / "Rush: on".
+    expect(read('./FlowProduction.tsx')).toContain("<Clock size={14} aria-hidden /> {on ? f('owr.now.rushOn') : f('production.rush')}")
   })
 })
 

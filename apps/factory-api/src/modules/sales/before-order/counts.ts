@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { BEFORE_ORDER_PARTIES_MAX, type BeforeOrderCounts, type BeforeOrderCountsAnswer, type BeforeOrderCountsQuery } from '@nexus/factory-domain/sales/before-order/contracts'
 import { beforeOrderGroupsOf, openQuotesOf, portalGroupCounts, quoteGroupCounts, requestGroupCounts, waitsOnUsOf, type StatusCounts } from '@nexus/factory-domain/sales/before-order/groups'
@@ -20,7 +20,7 @@ import { contextOf } from '../../parties/store'
 import type { Reader } from '../credit/reading'
 import { openSampleRoundsWhere } from '../customer-360/glance'
 // owr-s4-1 (step 1.4): the customer's open price asks ("n prices asked"), with their own walls.
-import { openPriceAskCounts, seesPriceAsks } from '../../pricing/asks'
+import { openOfferCounts, openPriceAskCounts, seesPriceAsks } from '../../pricing/asks'
 
 /**
  * B-CQ-002 (customer page › Quotes & incoming, settle L11; 13-backend ★, §1): one customer's records before an order, counted per
@@ -159,6 +159,8 @@ export async function readBeforeOrderCounts(caller: CommandCaller, query: Before
     const sampleRounds = grantsFor(actor, SALES_SAMPLES_VIEW).length > 0 ? await client.sampleRound.count({ where: openSampleRoundsWhere(actor, party.id, query.companyId ?? null) }) : null
     // owr-s4-1: the open price asks — pricelists.view over the customer and the price grain (a wish is a price), else left out.
     const priceAsks = seesPriceAsks(actor) ? ((await openPriceAskCounts(client, actor, [party.id])).get(party.id) ?? 0) : null
-    return { partyId: party.id, ...counts, sampleRounds, priceAsks, asOf: toUtcIso(serverClock.now()) }
+    // owr-s4-f3 (PRODUCTS row 14): the agreed-price offers that wait for the customer's yes — the same right and grain, else left out.
+    const priceOffers = seesPriceAsks(actor) ? ((await openOfferCounts(client, actor, [party.id], businessDate(serverClock.now()))).get(party.id) ?? 0) : null
+    return { partyId: party.id, ...counts, sampleRounds, priceAsks, priceOffers, asOf: toUtcIso(serverClock.now()) }
   })
 }
