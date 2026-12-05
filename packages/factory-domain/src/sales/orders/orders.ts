@@ -5,6 +5,7 @@ import { canTransition, defineMachine, isState } from '../../state/machine'
 import { Dec, ZERO, type Decimal } from '../../tax/decimal'
 import type { PriceBasis } from '../../tax/vat-summary'
 import { priceBasisOf, type SalesFeeKind, type SalesLineKind } from '../quotes/quotes'
+import { piecesToFollow } from './sizes-to-follow' // owr-s2-ov2b
 
 /**
  * A sales order's life (B-W1-25; SAL-200, SAL-203, SAL-204, SAL-206, SAL-214; plan A1 §2.5 "Sales order", PLAN §4.7
@@ -251,7 +252,7 @@ export interface PieceCount {
 export interface ProgressLine {
   readonly id: string
   readonly seq: number
-  /** The line's pieces (a made-to-measure unit: 1). */
+  /** The line's pieces (a made-to-measure unit: 1). owr-s2-ov2b: its count — above its size rows while its sizes are still to follow. */
   readonly quantity: number
   /** Its size grid as ordered; empty for a made-to-measure unit. */
   readonly sizes: readonly { readonly size: string; readonly quantity: number }[]
@@ -329,7 +330,9 @@ function add(rows: Progress[]): Progress {
  * totals per line and for the order; how much left (ALL when every size shipped as ordered, PARTLY when anything left);
  * whether quality released everything. A made-to-measure line (no size rows) counts every piece of its line. A line
  * closed short (B-W2a-30) counts as done: its sizes' remaining pieces are `closedShort`, nothing of it is to ship; ALL
- * then means every size shipped or closed, and something shipped.
+ * then means every size shipped or closed, and something shipped. owr-s2-ov2b (BLOCKS A11, A13): a line whose count is above its
+ * size rows (its sizes still to follow) has a row of size null for the pieces without a size — never made, released or shipped
+ * (a cell names a size of the line), so the order is neither READY nor SHIPPED before its sizes come and are made.
  */
 export function orderProgress(facts: ProgressFacts): OrderProgress {
   const sizeless = new Set(facts.lines.filter((line) => line.sizes.length === 0).map((line) => line.id))
@@ -350,6 +353,8 @@ export function orderProgress(facts: ProgressFacts): OrderProgress {
   const rows: ProgressRow[] = []
   for (const line of [...facts.lines].sort((a, b) => a.seq - b.seq)) {
     const sizes = line.sizes.length > 0 ? line.sizes.map((entry) => ({ size: entry.size as string | null, ordered: entry.quantity })) : [{ size: null, ordered: line.quantity }]
+    const toFollow = line.sizes.length > 0 ? piecesToFollow(line) : 0 // owr-s2-ov2b: the pieces whose sizes follow
+    if (toFollow > 0) sizes.push({ size: null, ordered: toFollow })
     for (const entry of sizes) {
       const key = keyFor(line.id, entry.size)
       const out = shipped.get(key) ?? 0

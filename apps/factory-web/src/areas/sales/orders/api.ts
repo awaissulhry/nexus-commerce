@@ -997,6 +997,8 @@ export interface NewLineInput {
   unitPrice?: string | null
   /** B-W2b-374 (XF3:02): the options chosen with the line (their surcharges join its price). */
   options?: PickBody[]
+  /** owr-s2-ov2b (BLOCKS A11, A13): the typed New order only — the line's pieces when its sizes follow (above the pieces of `sizes`). */
+  pieces?: number
 }
 
 export interface ManualOrderBody {

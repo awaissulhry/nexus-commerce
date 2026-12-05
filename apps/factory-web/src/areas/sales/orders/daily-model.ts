@@ -149,11 +149,18 @@ export interface DraftLine {
   options?: PickBody[]
   /** F-OP-109: the line's description and its note for production (no prices), as typed in edit mode; absent: not edited here. */
   text?: { readonly description: string; readonly note: string }
+  /**
+   * owr-s2-ov2b (BLOCKS A11, A13 "Sizes to follow"): the typed New order's line pieces while its sizes follow (its sizes none or some);
+   * absent: "Sizes to follow" is off and its sizes are its pieces.
+   */
+  pieces?: number
 }
 
 export const newKey = (styleId: string, colourwayId: string): string => `new:${styleId}:${colourwayId}`
 
-export const piecesOf = (line: Pick<DraftLine, 'sizes'>): number => Object.values(line.sizes).reduce((sum, value) => sum + (value > 0 ? value : 0), 0)
+const sizedOf = (line: Pick<DraftLine, 'sizes'>): number => Object.values(line.sizes).reduce((sum, value) => sum + (value > 0 ? value : 0), 0)
+/** A line's pieces: its sizes', or (owr-s2-ov2b) its pieces typed while its sizes follow when that is more. */
+export const piecesOf = (line: Pick<DraftLine, 'sizes' | 'pieces'>): number => Math.max(sizedOf(line), line.pieces ?? 0)
 
 /** Draft lines grouped by style, in the order the first line of each style appears. */
 export function draftGroups(lines: readonly DraftLine[]): { styleId: string; lines: DraftLine[] }[] {
@@ -251,13 +258,16 @@ export function changeOf(line: DraftLine, order: Pick<Order, 'lines'> | null): D
   return null
 }
 
-/** What a typed order sends: its lines with pieces (an empty price: the customer's list price). */
+/**
+ * What a typed order sends: its lines with pieces (an empty price: the customer's list price). owr-s2-ov2b: a line whose pieces are more
+ * than its sizes' goes with them (`pieces`): its sizes follow (the server asks "Line N: sizes come later" with a reason).
+ */
 export function manualLines(lines: readonly DraftLine[]): NewLineInput[] {
   return lines
     .filter((line) => piecesOf(line) > 0)
     .map((line) => {
       const price = parsePrice(line.price)
-      return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: sizeInputs(line), ...(price !== null ? { unitPrice: price } : {}), ...(line.options?.length ? { options: line.options } : {}) }
+      return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: sizeInputs(line), ...(price !== null ? { unitPrice: price } : {}), ...(line.options?.length ? { options: line.options } : {}), ...(piecesOf(line) > sizedOf(line) ? { pieces: piecesOf(line) } : {}) }
     })
 }
 

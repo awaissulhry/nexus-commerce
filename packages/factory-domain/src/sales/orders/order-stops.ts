@@ -17,11 +17,13 @@ import { ORDERS_MANAGE } from './permissions'
  *                                                                   again (a warning: "Order N: the customer's PO number is still to follow")
  *   ADDRESS_LATER       A18  no delivery address (none chosen, no    orders.manage: the order's delivery address follows (its shipTo is
  *                       A11  default one)                          JSON null; the bill-to stays the customer's); the shipment asks for one
+ *   SIZES_TO_FOLLOW     A11  a line with its count and not every     orders.manage (owr-s2-ov2b): the line keeps its count with the sizes
+ *                       A13  size (./sizes-to-follow.ts)              known so far; the rest follow (the amendment adds them)
  *
  * The office's typed order, its preview, the office Confirm of a customer's order and the order of an accepted quote (ACCOUNT_ON_HOLD,
  * PO_NUMBER_REQUIRED) say them. The import, an inquiry, a replacement and a remake send no override: they refuse as before. Pure.
  */
-export const ORDER_STOP_CODES = ['PARTY_BLOCKED', 'PARTY_ARCHIVED', 'ACCOUNT_ON_HOLD', 'PO_NUMBER_REQUIRED', 'ADDRESS_LATER'] as const
+export const ORDER_STOP_CODES = ['PARTY_BLOCKED', 'PARTY_ARCHIVED', 'ACCOUNT_ON_HOLD', 'PO_NUMBER_REQUIRED', 'ADDRESS_LATER', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */] as const
 export type OrderStopCode = (typeof ORDER_STOP_CODES)[number]
 
 /** The codes an order's command passes after its plan (apps/factory-api platform/overrides passPlanOverrides). */
@@ -34,6 +36,7 @@ export const ORDER_STOP_RIGHTS: Readonly<Record<OrderStopCode, Permission>> = Ob
   ACCOUNT_ON_HOLD: PARTIES_HOLD,
   PO_NUMBER_REQUIRED: ORDERS_MANAGE,
   ADDRESS_LATER: ORDERS_MANAGE,
+  SIZES_TO_FOLLOW: ORDERS_MANAGE, // owr-s2-ov2b (BLOCKS A11, A13)
 })
 
 /** Whether the person may pass a stop (the API asks their rights over the customer and the company). */

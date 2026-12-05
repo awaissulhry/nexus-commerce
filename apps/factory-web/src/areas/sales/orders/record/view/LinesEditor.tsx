@@ -205,8 +205,23 @@ function StyleCard({ styleId, lines, model, actions }: { styleId: string; lines:
           {names.colour}
           {/* B-W2b-374 (XF3:02): a new line takes its options when it is made. */}
           {!line.lineId && model.newLineOptions?.(line)}
+          {/* owr-s2-ov2b (BLOCKS A11, A13): a new line may keep its pieces with none or some of its sizes — the rest follow. */}
+          {!line.lineId && (
+            <Checkbox checked={line.pieces !== undefined} onChange={(event) => actions?.onSizesToFollow?.(line.key, event.target.checked ? piecesOf(line) : null)} label={t('editor.toFollow')} />
+          )}
         </span>,
-        String(piecesOf(line)),
+        !line.lineId && line.pieces !== undefined ? (
+          <Input
+            key="n"
+            size="sm"
+            inputMode="numeric"
+            aria-label={t('editor.toFollowPieces', { colour: names.colour })}
+            value={String(line.pieces)}
+            onChange={(event) => actions?.onSizesToFollow?.(line.key, /^\d{1,5}$/.test(event.target.value.trim()) ? Number(event.target.value.trim()) : 0)}
+          />
+        ) : (
+          String(piecesOf(line))
+        ),
         ...(model.price
           ? [
               <Input

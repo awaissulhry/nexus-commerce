@@ -1195,6 +1195,8 @@
     "gridCaption": "Pezzi di {style} per colore e taglia",
     "pricesOf": "Prezzi di {style}",
     "priceOf": "Prezzo unitario di {colour}",
+    "toFollow": "Taglie in arrivo",
+    "toFollowPieces": "Pezzi di {colour}: le taglie arrivano dopo",
     "priceKept": "Come accettato",
     "priceList": "Listino: {price}",
     "priceListUnknown": "Prezzo di listino del cliente",

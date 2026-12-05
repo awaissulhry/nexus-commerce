@@ -75,6 +75,7 @@ const line = (over: Partial<OrderLineFacts> = {}): OrderLineFacts => ({
     { size: '50', quantity: 2 },
     { size: '52', quantity: 4 },
   ],
+  quantity: 6, // owr-s2-ov2b: the line's count (its size rows' pieces)
   onWorkOrders: { '52': 3 },
   ...over,
 })
