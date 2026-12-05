@@ -863,7 +863,6 @@ export async function portalChatThreads(client: FactoryClient, caller: PartnerCa
       const key = `${thread.recordType}:${thread.recordId}`
       if (!opened.has(key)) return false
       if (thread.recordType === 'PortalOrderRequest') return withoutOrder.has(thread.recordId)
-      if (thread.recordType === 'ChatGroup') return opened.get(key) !== 'DELETED'
       return true
     }),
     capped,

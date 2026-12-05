@@ -194,7 +194,8 @@ describe('chat groups (owr-s1-2 step 1)', { timeout: SLOW_TEST_TIMEOUT_MS }, () 
     expect((await groupRow(made.portal))!.deletedAt).toBeNull()
   })
 
-  it('a deleted group leaves both lists; a member still reads it; PATCH, a post and a new note are refused; its messages stay', async () => {
+  // owr-s1-l48 (P chat.js:227 "go away for everyone"): the portal's own doors answer as for a group that never existed.
+  it('a deleted group leaves both lists; nobody opens it any more (as a group that never existed); its messages and its history stay', async () => {
     // A new group of the buyer, with a post of its own (no factory word yet): the buyer may delete it.
     const answer = await buyer.send('POST', '/portal/chat/groups', { name: 'Made-up Short-lived', people: [world.people.viewer.id] })
     const gone = answer.body.group.key.recordId as string
@@ -207,17 +208,25 @@ describe('chat groups (owr-s1-2 step 1)', { timeout: SLOW_TEST_TIMEOUT_MS }, () 
     const portalKeys = ((await buyer.get('/portal/chat/conversations?tab=GROUPS&limit=50')).body.rows as Json[]).map((row) => row.key.recordId)
     expect(portalKeys).not.toContain(gone)
     expect((await officeConversations(asOwner(), { tab: 'GROUPS', limit: 50 })).rows.map((row) => row.key.recordId)).not.toContain(gone)
-    // A member (the viewer) still reads it by its id; the buyer's post and change are refused (409 GROUP_DELETED).
-    const read = await viewer.get(`/portal/threads/ChatGroup/${gone}`)
-    expect(read.status, JSON.stringify(read.body)).toBe(200)
-    expect(JSON.stringify(read.body)).toContain('a first word')
+    // Its member (the viewer) and its maker (the buyer) open it no more: each portal door answers as for an id that never existed.
+    const never = newId()
+    const same = (answer: { status: number; body: any }) => ({ status: answer.status, code: answer.body?.error?.code ?? null, words: answer.body?.error?.message ?? null })
+    for (const reader of [viewer, buyer]) {
+      const read = await reader.get(`/portal/threads/ChatGroup/${gone}`)
+      expect(same(read)).toEqual(same(await reader.get(`/portal/threads/ChatGroup/${never}`)))
+      expect(read.status).toBe(404)
+      expect(JSON.stringify(read.body)).not.toContain('a first word')
+    }
     const post = await buyer.send('POST', `/portal/threads/ChatGroup/${gone}/messages`, { body: 'Made-up: one more?' })
-    expect(post.status).toBe(409)
-    expect(post.body.error.issues).toEqual([expect.objectContaining({ path: 'refusal/GROUP_DELETED' })])
+    expect(same(post)).toEqual(same(await buyer.send('POST', `/portal/threads/ChatGroup/${never}/messages`, { body: 'Made-up: one more?' })))
+    expect(post.status).toBe(404)
     const patch = await buyer.send('PATCH', `/portal/chat/groups/${gone}`, { version: 2, name: 'Made-up back' })
-    expect(patch.status).toBe(409)
-    // The office: a new note is refused (the group wall refuses a write on a deleted group).
-    await expect(postNote(asOwner(), { type: 'ChatGroup', id: gone }, { body: 'Made-up: a note.' })).rejects.toThrow()
+    expect(same(patch)).toEqual(same(await buyer.send('PATCH', `/portal/chat/groups/${never}`, { version: 2, name: 'Made-up back' })))
+    expect(patch.status).toBe(404)
+    const again = await buyer.send('DELETE', `/portal/chat/groups/${gone}?version=2`, undefined)
+    expect(same(again)).toEqual(same(await buyer.send('DELETE', `/portal/chat/groups/${never}?version=2`, undefined)))
+    // The office: a new note finds no group either.
+    await expect(postNote(asOwner(), { type: 'ChatGroup', id: gone }, { body: 'Made-up: a note.' })).rejects.toThrow('not found')
     expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1`, [gone]))[0]!.n).toBe(messages)
     expect(await auditsOf(gone, 'threads.chatGroup.delete')).toBe(1)
   })
