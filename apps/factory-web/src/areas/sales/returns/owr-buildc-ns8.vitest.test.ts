@@ -56,6 +56,8 @@ describe('owr-buildc-ns8: the customer’s ask is authorised or rejected on the 
     const record = read('./record/RmaRecord.tsx')
     expect(record).toContain('await authoriseReturn(api, current, dialogKey.current)')
     expect(record).toContain('await rejectReturn(api, current, dialog.reason.trim(), dialogKey.current)')
+    // owr-buildc-ns3b (the wave 1 look): each act reads the return again at once — Authorise → "Receive goods" without a reload
+    expect(record).toContain("const after = async (words: Words, href?: string) => {\n    setReceipt({ tone: 'success', words, ...(href ? { href } : {}) })\n    await load()")
     const dialogs = read('./record/view/RmaDialogs.tsx')
     expect(dialogs).toContain('<SimpleDialog model={model} actions={actions} title="authorise.title" body="authorise.body" submit="authorise.submit" />')
     expect(dialogs).toContain('noteLabel="reject.reason" noteRequired')
