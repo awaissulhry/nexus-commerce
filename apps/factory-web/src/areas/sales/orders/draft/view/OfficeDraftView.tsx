@@ -85,7 +85,6 @@ export interface OfficeDraftModel {
   stale: boolean
   staleBy: SavedBy | null
   notice: string | null
-  pending: boolean
   styles: readonly { id: string; code: string; name: string }[] | null
   saving: readonly string[]
   uploads: readonly UploadRow[]
@@ -220,7 +219,6 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
         staleBy: model.staleBy,
         notice: model.notice ? { lines: [model.notice], undo: false } : null,
         offlineSince: null,
-        pending: model.pending,
         styles: model.styles,
         saving: model.saving,
         uploads: model.uploads,
@@ -314,7 +312,6 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
           styles: model.styles,
           writeHeld,
           sentAdds: model.sentAdds === true,
-          pending: model.pending,
           saving: model.saving,
           sheetHref, // owr-s1-f4b: the cursor on the first line without a product
           problem: model.problem,

@@ -254,6 +254,9 @@ export const requestSchema = z.object({
   // once sent; absent from an older answer: none, and made to measure open — the default).
   customLines: z.array(customLineSchema).optional(),
   madeToMeasure: madeToMeasureSchema.nullable().optional(),
+  /** owr-s2-addline (the server's owr-s2-9 `materials`): the leathers a "New: <kind>" line may pick, names only, A → Z; absent: an older
+   * answer, or a SENT read before it carries them (G2) — then none. The office's Add a line window offers them. */
+  materials: z.array(z.object({ id: z.string(), name: z.string() })).optional().catch(undefined),
   // ---- od- (THE SIMPLE ORDER START R1, 13-backend § 3 + addendum R2): the mail's subject (the draft's title), who saved last (the
   // portal reads "the factory" for any office save — never a worker's name), what is still open (information only; the server's
   // `stillOpenOf`, no price item), and — portal only — whether the factory works on the design (a yes/no, never a style id).
