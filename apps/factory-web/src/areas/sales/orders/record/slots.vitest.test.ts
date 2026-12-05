@@ -100,7 +100,9 @@ describe('owb-b5 w5.5: the slot stubs', () => {
     expect(at('OrderStructurePart')).toBeGreaterThan(at('MaterialsSection'))
     expect(at('OrderTeamPart')).toBeGreaterThan(at('OrderStructurePart'))
     expect(at('RouteOfEachLinePart')).toBeGreaterThan(at('OrderTeamPart'))
-    for (const name of ['FromTheFloorPart', 'OrderStructurePart', 'OrderTeamPart', 'RouteOfEachLinePart']) expect(tab, name).toContain(`<${name} companyId={order.companyId} orderId={order.id} />`)
+    for (const name of ['FromTheFloorPart', 'OrderStructurePart', 'OrderTeamPart']) expect(tab, name).toContain(`<${name} companyId={order.companyId} orderId={order.id} />`)
+    // owr-a-f15b (pin moved; F15 W10, P prod.js:284 lineLabel): + the order page's line names ("Race suit 1"), an optional prop of S4's part
+    expect(tab).toContain('<RouteOfEachLinePart companyId={order.companyId} orderId={order.id} lineLabels={lineLabels} />')
   })
 
   it('the customer page: "How its orders are handled" last on Terms & requirements, with the company the page works in', () => {

@@ -1,6 +1,7 @@
 import type { Department } from '../../../../../lib/department/model'
 import type { BasketCard } from '../../../../../lib/production/baskets-board'
 import type { Order } from '../../api'
+import type { LineLabels } from '../../../../../lib/order-lines/line-label' // owr-a-f15b (W10)
 
 /**
  * owr-ord-fin1 (prototype rec.js:103 `progress` + rec.js:71 whereTable, rec.js:48-51 pieceWhere, rec.js:38 qworker) — the Overview's
@@ -59,13 +60,17 @@ export function lineWhereOf(line: Pick<Line, 'progress'>, baskets: Baskets): Lin
   return { kind: 'dept', dept: lead.dept! }
 }
 
-/** The card's rows and its answer's numbers: every goods line (a fee line is no piece), its baskets found by the card's order line. */
-export function linesProgressOf(lines: readonly Line[], baskets: Baskets | null | undefined): LinesProgress {
+/**
+ * The card's rows and its answer's numbers: every goods line (a fee line is no piece), its baskets found by the card's order line.
+ * owr-a-f15b (F15 W10; P rec.js:72 `lineLabel(it, i)`): a row's name is the line's label ("Race suit 1", lib/order-lines/line-label) when
+ * `labels` names it; else the words it said before (the style's name · the colourway's).
+ */
+export function linesProgressOf(lines: readonly Line[], baskets: Baskets | null | undefined, labels?: LineLabels): LinesProgress {
   const goods = lines.filter((line) => !line.feeKind)
   const rows = goods.map((line): LineProgressRow => {
     const mine = (baskets ?? []).filter((entry) => entry.card.salesOrderLineId === line.id)
     const first = mine[0]?.card ?? null
-    return { id: line.id, name: lineNameOf(line), pieces: line.quantity, picture: line.picture?.small?.url ?? null, where: lineWhereOf(line, mine), basket: first?.code ?? null, worker: first?.worker?.name ?? null }
+    return { id: line.id, name: labels?.get(line.id) ?? lineNameOf(line), pieces: line.quantity, picture: line.picture?.small?.url ?? null, where: lineWhereOf(line, mine), basket: first?.code ?? null, worker: first?.worker?.name ?? null }
   })
   return { rows, lines: rows.length, pieces: goods.reduce((sum, line) => sum + line.quantity, 0) }
 }

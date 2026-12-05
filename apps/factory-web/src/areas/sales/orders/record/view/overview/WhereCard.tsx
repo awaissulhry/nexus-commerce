@@ -56,6 +56,7 @@ import { useCellWords } from '../../../../../../lib/order-cells/words'
 import { recordTabs } from '../../../model'
 import { changesBadgeOf } from '../../overview/model'
 import { useFlowWords } from '../../flow-words'
+import { useLineLabels } from '../../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a line's name
 
 /** owb-of-lm2 (prototype ui.js lifeTone): the tone of "Where it is now" by the order's life (in production: the department's own). */
 const LIFE_TONE: Record<OrderLife, SectionTone> = { DRAFT: 'slate', SENT: 'blue', CONFIRMED: 'emerald', IN_PRODUCTION: 'orange', READY_TO_SHIP: 'emerald', SHIPPED: 'emerald', AT_OUR_WAREHOUSE: 'slate', DELIVERED: 'emerald', WITHDRAWN: 'red' }
@@ -194,6 +195,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   const sayHand = useSayHand()
   const f = useFlowWords()
   const cells = useCellWords() // the nine words of a life (L9)
+  const labels = useLineLabels(order.lines) // owr-a-f15b (F15 W10; P rec.js:72 lineLabel): each line's name, "Race suit 1"
   const { loading, state, words, strip, hand, handDoor, stepPicks, onPick } = x
   if (!model.flow) return null
   const life = lifeOfOrder(order, model.flow.legs)
@@ -214,7 +216,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
     { label: f('lm.facts.promised'), value: order.promiseDate ? formatDate(order.promiseDate, { locale }) : '—' },
     { label: f('lm.facts.open'), value: open === null ? '—' : String(open) },
   ]
-  const lines = order.lines.filter((line) => !line.feeKind).map((line) => ({ id: line.id, name: [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null }))
+  const lines = order.lines.filter((line) => !line.feeKind).map((line) => ({ id: line.id, name: labels.get(line.id) ?? [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null }))
   const showStages = Boolean(stepPicks) || Boolean(hand) || (handDoor?.kind === 'set' && !handDoor.held)
   return (
     <OverviewCard

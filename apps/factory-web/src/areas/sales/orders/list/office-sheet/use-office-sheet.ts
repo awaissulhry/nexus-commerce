@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import type { Tone } from '@nexus/ui/primitives'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { companyPrefix } from '../../../../../lib/session/session'
-import { useT } from '../../../../../lib/i18n/provider'
+import { useLocale, useReader, useT } from '../../../../../lib/i18n/provider' // owr-a-f15b: + useLocale, useReader
+import { kindWordsFor } from '../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a piece's name
 import { isApiError } from '../../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
 import type { Translate } from '../../../../../lib/i18n/messages'
@@ -136,6 +137,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const router = useRouter()
   const params = useSearchParams()
   const t = useT(NS)
+  const locale = useLocale() // owr-a-f15b (W10)
+  const reader = useReader() // owr-a-f15b (W10)
   const prefix = companyPrefix(session.company?.code ?? '')
   const companyId = session.company?.id ?? session.companies[0]?.id ?? ''
   const manage = session.permissions.includes('orders.manage')
@@ -471,7 +474,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     [manage, t, runConfirm, openDesigner, runRestrict, runExport],
   )
 
-  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t)), [rows, prefix, t])
+  const products = useMemo(() => kindWordsFor(locale, reader), [locale, reader]) // owr-a-f15b (W10): the kinds' words, a piece's name
+  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products)), [rows, prefix, t, products])
   const pictures = useMemo<SheetPictures>(() => ({ read: pictureReader(api), sourceOf: (record) => (record.kind === 'ORDER' ? 'order' : 'portalOrder') }), [api])
 
   // owr-s2-15 (look round 2, S2-4 foot; prototype sheet.js:162): "last change" = the newest change of the rows read (each row's own

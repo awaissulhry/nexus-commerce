@@ -13,6 +13,7 @@ import { WORK_ORDER_CHANGE_KINDS, type ApplyRoute } from '@nexus/factory-domain/
 import type { PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise' // F-OO-142
 import { styleRowSchema } from '../quotes/api' // F-OL-01: the style search of one order (Add a style)
 import type { AcceptShortWhy } from '@nexus/factory-domain/sales/orders/money-plan' // F-OM-201 (S2 #1855)
+import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 
 /**
  * Every call of the sales order screens (SCR-038 list and board, SCR-039 the order studio), with the answer's shape
@@ -511,7 +512,8 @@ export const orderLineSchema = z.object({
   seq: z.number(),
   kind: z.string(),
   styleId: z.string(),
-  style: z.object({ code: z.string(), name: z.string() }).nullable(),
+  /** owr-a-f15b (F15 W10, additive): + the style's kind, the line's name on the page ("Race suit 1"); absent or unknown: none (the old words). */
+  style: z.object({ code: z.string(), name: z.string(), productType: z.enum(PRODUCT_TYPES).nullable().optional().catch(null) }).nullable(),
   styleRevisionId: z.string().nullable(),
   styleRevision: z.object({ revision: z.number(), status: z.string() }).nullable(),
   colourwayId: z.string(),
