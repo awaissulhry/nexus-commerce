@@ -27,6 +27,13 @@ import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf,
 import { findStyles, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
 import { mapStylesOf } from '../../../inquiries/catalogue-model'
 import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
+// owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41): the leather write, the size file (attach, open, take out), the line's mockup.
+import { leatherChoicesOf, lineKeyParts, patchLeather } from './map'
+import { attachSizeFile } from './size-file'
+import { previewLink } from '../../../../../record-panels/files/api'
+import { browserAddress } from '../../../../../lib/api/browser-address'
+import { StoreError } from '../../../../../record-panels/store'
+import { sheetMaterialWords } from '@nexus/factory-domain/sales/orders-sheet/rules'
 
 /**
  * owb-of3 steps 3–4 — the office Orders sheet's state: its read (`GET /sales/orders/sheet`, the filter and the search in the address:
@@ -50,6 +57,7 @@ export type OfficeWindowState =
   | { readonly kind: 'picture'; readonly row: SheetRowRead }
   | { readonly kind: 'print' | 'printAgain' | 'ship'; readonly orderId: string }
   | { readonly kind: 'designer'; readonly rows: readonly SheetRowRead[]; readonly skipped: number } /* owb-of4: Give to the designer */
+  | { readonly kind: 'mockup'; readonly orderKey: string; readonly orderId: string; readonly lineId: string } /* owr-s5-f1011 (row 41) */
 
 export interface OfficeSheetModel {
   /** owr-s1-f4b (F4; P sheetGo): the sheet row key of the line "Open the sheet" named (its product cell takes the cursor); null: none. */
@@ -103,6 +111,10 @@ export interface OfficeSheetActions {
   onConfirmClose(): void
   /** owr-s1-f4a (F4 row 10): a line's product list (a text order's line on a Draft or Sent request); null: the cell types as before. */
   productPick(line: OrdersSheetLine, order: OrdersSheetOrder): SheetProductPick | null
+  /** owr-s5-f1011 (row 39): a size file picked with a line's paperclip — attached to that line, then the sheet reads again. */
+  onSizeFile(lineKey: string, file: File): void
+  /** owr-s5-f1011 (row 41): the mockup window found no page it may show — the order's own page opens instead. */
+  onMockupFallback(orderKey: string): void
   /** owr-s2-15 (C-O6): `countOf` — how many of the selected the act takes (the band says "· n"; none: held, greyed, with why). */
   readonly bulk: ReadonlyArray<{ id: string; words: string; icon: string; primary?: boolean; run(keys: readonly string[]): void; countOf?(keys: readonly string[]): number }>
 }
@@ -257,6 +269,26 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       }
       try {
         let record: DraftRecord
+        // owr-s5-f1011 (plan-S2 F10 row 38): a leather picked — the line's Material choice set among its leathers. `choices` replaces the
+        // line's WHOLE list, so the line's choices are read first (the office draft read); the sheet's version guards the write.
+        if (route.kind === 'leather') {
+          const read = await port.read(route.requestId)
+          const found = route.catalogue ? read.request.lines.find((entry) => entry.id === route.lineId) : (read.request.customLines ?? []).find((entry) => entry.id === route.lineId)
+          if (!found) return { kind: 'REFUSED', words: t('office.refused.gone') }
+          const choices = leatherChoicesOf(found.choices, route.options, route.picked)
+          record = route.catalogue
+            ? await port.changeLine(route.requestId, route.lineId, { version: row.version, choices }, newIdempotencyKey())
+            : await port.changeCustomLine(route.requestId, route.lineId, { version: row.version, choices }, newIdempotencyKey())
+          // The material's words as the sheet's read says them (a catalogue line: its leather; a custom line: its colour · its leather).
+          const custom = route.catalogue ? null : ((record.request.customLines ?? []).find((entry) => entry.id === route.lineId) ?? null)
+          const material = route.catalogue
+            ? (record.request.lines.find((entry) => entry.id === route.lineId)?.leather?.name ?? null)
+            : custom
+              ? sheetMaterialWords(custom.colourway?.name ?? custom.colourText, custom.choices ?? null)
+              : null
+          setRows((current) => current?.map((entry) => (orderKeyOf(entry) === commit.orderKey ? patchLeather(row, route.lineId, route.picked, material, record.request.version) : entry)) ?? current)
+          return { kind: 'SAVED' }
+        }
         if (route.kind === 'header') record = await port.header(route.requestId, { version: row.version, ...route.body }, newIdempotencyKey())
         else if (route.kind === 'line') record = await port.changeLine(route.requestId, route.lineId, { version: row.version, sizes: route.body.sizes }, newIdempotencyKey())
         else record = await port.changeCustomLine(route.requestId, route.lineId, { version: row.version, ...route.body }, newIdempotencyKey())
@@ -299,11 +331,75 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
 
   // ---- doors ---------------------------------------------------------------------------------------------------------------------
   const rowOf = useCallback((key: string) => (rowsRef.current ?? []).find((row) => orderKeyOf(row) === key) ?? null, [])
+  // ---- owr-s5-f1011 (plan-S2 F10 rows 39, 41): a line's mockup, its size file opened or taken out, a size file attached ---------------------
+  const lineOf = useCallback(
+    (lineKey: string) => {
+      const parts = lineKeyParts(lineKey)
+      const row = parts ? rowOf(parts.orderKey) : null
+      const line = row?.lines.find((entry) => entry.id === parts?.lineId) ?? null
+      return row && line ? { row, line } : null
+    },
+    [rowOf],
+  )
+  const openLine = useCallback(
+    (act: 'mockup' | 'sizeFile' | 'removeSize', lineKey: string) => {
+      const found = lineOf(lineKey)
+      if (!found) return
+      const { row, line } = found
+      if (act === 'mockup') {
+        // Row 41 (prototype sheet.js:128): an order's line opens its design page; a Draft or Sent order has none per line: its page.
+        if (row.kind === 'ORDER') setShown({ kind: 'mockup', orderKey: orderKeyOf(row), orderId: row.id, lineId: line.id })
+        else router.push(pageOf(prefix, row))
+        return
+      }
+      const file = line.sizeFile
+      if (!file) return
+      if (act === 'sizeFile') {
+        // Row 39: the file opens through its preview address (files.read and the measurements wall: the server's; each opening audited).
+        void previewLink(api, file.id)
+          .then(({ preview }) => window.open(browserAddress(preview.url), '_blank', 'noopener'))
+          .catch((error: unknown) => setNotice({ tone: 'warning', words: refusalWordsOf(error, t) }))
+        return
+      }
+      // Row 39 (prototype sheet.js:100 × "Take the file out"): by the file's version; the sheet reads again.
+      if (row.kind !== 'REQUEST') return
+      void port
+        .removeFile(row.id, file.id, file.version, newIdempotencyKey())
+        .then(() => load(null))
+        .catch((error: unknown) => setNotice({ tone: 'warning', words: refusalWordsOf(error, t) }))
+    },
+    [lineOf, router, prefix, api, port, load, t],
+  )
+  const onSizeFile = useCallback(
+    (lineKey: string, file: File) => {
+      const found = lineOf(lineKey)
+      if (!found || found.row.kind !== 'REQUEST') return
+      setNotice(null)
+      void attachSizeFile(port, found.row.id, found.line.id, file)
+        .then(() => load(null))
+        .catch((error: unknown) => setNotice({ tone: 'warning', words: error instanceof StoreError ? t('office.refused.failed') : refusalWordsOf(error, t) }))
+    },
+    [lineOf, port, load, t],
+  )
+  const onMockupFallback = useCallback(
+    (orderKey: string) => {
+      setShown(null)
+      const row = rowOf(orderKey)
+      if (row) router.push(pageOf(prefix, row))
+    },
+    [rowOf, router, prefix],
+  )
+  // ---- end owr-s5-f1011
   const onOpen = useCallback(
     (target: string) => {
       const { act, key } = parseTarget(target)
       if (act === 'page') {
         router.push(key)
+        return
+      }
+      // owr-s5-f1011 (rows 39, 41): a line's own doors (the key is the line's).
+      if (act === 'mockup' || act === 'sizeFile' || act === 'removeSize') {
+        openLine(act, key)
         return
       }
       const row = rowOf(key)
@@ -340,7 +436,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
           return
       }
     },
-    [router, prefix, rowOf, manage],
+    [router, prefix, rowOf, manage, openLine],
   )
   const onNewOrder = useCallback(
     async (seed: { column: SheetColumnId; value: string }) => {
@@ -475,7 +571,9 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   )
 
   const products = useMemo(() => kindWordsFor(locale, reader), [locale, reader]) // owr-a-f15b (W10): the kinds' words, a piece's name
-  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products)), [rows, prefix, t, products])
+  // owr-s5-f1011 (row 39): the paperclip and × for a person with files.upload (the server checks it over the order's customer).
+  const uploads = session.permissions.includes('files.upload')
+  const orders = useMemo(() => (rows ?? []).map((row) => sheetOrderOf(row, prefix, t, products, uploads)), [rows, prefix, t, products, uploads])
   const pictures = useMemo<SheetPictures>(() => ({ read: pictureReader(api), sourceOf: (record) => (record.kind === 'ORDER' ? 'order' : 'portalOrder') }), [api])
 
   // owr-s2-15 (look round 2, S2-4 foot; prototype sheet.js:162): "last change" = the newest change of the rows read (each row's own
@@ -505,6 +603,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     onConfirmed,
     onConfirmClose,
     productPick, // owr-s1-f4a
+    onSizeFile, // owr-s5-f1011 (row 39)
+    onMockupFallback, // owr-s5-f1011 (row 41)
     bulk,
   }
   return { model, actions }

@@ -626,7 +626,8 @@
     "line": {
       "of": "Pezzo {seq} di {count}",
       "picture": "L’immagine del pezzo {seq}",
-      "noPicture": "Ancora nessuna immagine del pezzo {seq}"
+      "noPicture": "Ancora nessuna immagine del pezzo {seq}",
+      "openMockup": "Apri il mockup"
     },
     "noNumber": "Bozza",
     "lines": {
@@ -670,9 +671,13 @@
     "promisedLater": "La fabbrica promette un giorno quando conferma l’ordine",
     "onHold": "In sospeso",
     "notDecided": "Non ancora deciso",
+    "otherWords": "Altro…",
     "pickProduct": "Prima scegli il prodotto",
     "asText": "Come testo",
     "sizeFile": "File delle taglie",
+    "sizeFileAttach": "Allega un file delle taglie (Excel o PDF) invece di scrivere",
+    "sizeFileRemove": "Togli il file",
+    "sizeFileOpen": "Apri {name}",
     "comeLater": "Arrivano dopo",
     "empty": "Nessun ordine qui.",
     "cards": {

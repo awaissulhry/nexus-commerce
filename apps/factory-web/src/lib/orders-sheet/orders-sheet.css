@@ -591,3 +591,34 @@
   outline: 2px solid var(--nds-primary);
   outline-offset: 1px;
 }
+/* ---- owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41) --------------------------------------------------------------------------------
+   Row 38: the "Wanted for" day picker in its popup under the cell (view/DayCellEditor.tsx). */
+.fw-osh-dayeditor {
+  padding: var(--nds-space-6);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+/* Row 41 (prototype sheet.js:128): the piece's picture as the door "Open the mockup" — the picture itself, no frame of its own. */
+.fw-osh-mockbtn {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nds-radius-sm);
+  background: none;
+  cursor: pointer;
+}
+.fw-osh-mockbtn:focus-visible {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: 2px;
+}
+/* Row 39 (prototype sheet.js:99-101): the size file's chip and its ×, or the typed sizes and the paperclip, in one cell row. */
+.fw-osh-sizefile {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+/* ---- end owr-s5-f1011 */

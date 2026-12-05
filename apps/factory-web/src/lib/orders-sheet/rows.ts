@@ -73,6 +73,9 @@ export function mayType(row: SheetRow, column: SheetColumnId, kind: SheetKind, w
   if ((row.kind !== 'P' && row.kind !== 'C') || !row.order) return false
   const mode = row.order.may.editLines
   if (!mode || row.order.life === 'WITHDRAWN') return false
+  // owr-s5-f1011 (row 38; prototype sheet.js:98): a CATALOGUE line whose door says it has no leather to pick (`leather: null`) reads its
+  // material only; any other line without a list keeps its free words (its colour words, as before).
+  if (row.kind === 'C' && column === 'material' && row.line?.leather === null && row.line.kind === 'CATALOGUE') return false
   return TYPEABLE[mode][row.kind].includes(column)
 }
 
@@ -100,7 +103,9 @@ export function cellValueOf(row: SheetRow, column: SheetColumnId): string {
   }
   if (!line) return ''
   if (column === 'what') return line.text ?? (line.product ? `${line.product.code} ${line.product.name}`.trim() : '')
-  if (column === 'material') return line.material ?? ''
+  // owr-s5-f1011 (row 38): a leather select holds the picked leather ('' = not decided yet), not the material's words — but a line that
+  // takes words too (not a catalogue line) and has none picked holds its words, so its select reads true (the words as its current value).
+  if (column === 'material') return line.leather ? (line.leather.picked ?? (takesWords(line) ? (line.material ?? '') : '')) : (line.material ?? '')
   if (column === 'sizes') return line.sizes ?? ''
   if (column === 'pieces') return String(line.pieces)
   return ''
@@ -320,6 +325,23 @@ export const NUMBER_COLUMNS: ReadonlySet<SheetColumnId> = new Set<SheetColumnId>
 export type SheetAct = 'open' | 'confirm' | 'send' | 'withdraw' | 'askCancel' | 'picture' | 'addLine' | 'deleteDraft'
 
 export const targetOf = (act: SheetAct, orderKey: string): string => `${act}:${orderKey}`
+
+/**
+ * owr-s5-f1011 (rows 39, 41): what a line's own buttons ask the door — open its mockup (the picture), open its size file (the chip), take
+ * the size file out (×). The key is the line's (`<orderKey>/<lineId>`).
+ */
+export type SheetLineAct = 'mockup' | 'sizeFile' | 'removeSize'
+
+export const lineTargetOf = (act: SheetLineAct, lineKey: string): string => `${act}:${lineKey}`
+
+/**
+ * owr-s5-f1011 (row 38, the lead's addition to P's select): a line that is not a catalogue line may also take words that are not in its
+ * leather list — the select's last option "Other…" opens the cell for typing them (the door writes them as the line's colour words).
+ */
+export const takesWords = (line: Pick<OrdersSheetLine, 'kind'>): boolean => line.kind !== 'CATALOGUE'
+
+/** The value of the leather select's "Other…" option (never a leather's name): the part opens the cell for words instead of writing it. */
+export const OTHER_WORDS = '__other_words__'
 
 /** A target as `act` + the order's key (split at the first colon: a key may hold more). */
 export function parseTarget(target: string): { readonly act: string; readonly key: string } {

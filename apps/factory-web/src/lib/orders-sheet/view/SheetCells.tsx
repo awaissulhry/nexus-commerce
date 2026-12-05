@@ -1,7 +1,7 @@
 'use client'
 
-import { memo, useEffect, useState } from 'react'
-import { BarChart3, Camera, Check, ChevronDown, ChevronRight, Hourglass, Plus, Send, Shirt, Trash2, X } from 'lucide-react'
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react'
+import { BarChart3, Camera, Check, ChevronDown, ChevronRight, FileText, Hourglass, Paperclip, Plus, Send, Shirt, Trash2, X } from 'lucide-react'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import type { ICellRendererParams } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
@@ -16,8 +16,10 @@ import { useSheetPictures } from '../pictures'
 import { DeptDots } from './DeptDots'
 import { PairPicture } from './PairPicture' // owr-s2-40 (D3 a): the front + back pair
 import { sheetIconOf } from '../icons'
-import type { OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
+import type { OrdersSheetLine, OrdersSheetOrder, SheetChip, SheetColumnId, SheetKind, SheetOwnValue } from '../model'
 import { addLineOf, askOf, detailsOf, mainActOf, materialsOf, orderOwnOf, ownWordsOf, pieceShowsWhere, sideActOf, targetOf, workNowOf, type SheetAct, type SheetRow } from '../rows'
+import { lineTargetOf } from '../rows' // owr-s5-f1011 (rows 39, 41): a line's own doors
+import { ACCEPT } from '../../order-draft/view/files' // owr-s5-f1011 (row 39): what a size file may be (the draft page's own list)
 
 /** What every cell of the sheet reads (AG's grid context, set again when it changes). */
 export interface SheetContext {
@@ -31,6 +33,8 @@ export interface SheetContext {
   readonly onToggle: (orderKey: string) => void
   readonly onOpen: (target: string) => void
   readonly onNewOrder: (column: SheetColumnId) => void
+  /** owr-s5-f1011 (row 39): a size file picked with a line's paperclip; absent: no paperclip. */
+  readonly onSizeFile?: (lineKey: string, file: File) => void
 }
 
 type CellParams = ICellRendererParams<SheetRow, unknown, SheetContext> & { readonly column?: { getColId(): string } }
@@ -77,11 +81,13 @@ export const IdentityCell = memo(function IdentityCell(params: CellParams) {
         {/* owr-s2-15 (look round 2, S2-4; prototype sheet.js:128): C · the piece's picture · "Piece n of m" — every piece row has its
             picture place (no picture yet: the calm mark), and no product code (the code is the Subject · product cell's) */}
         {/* owr-s2-40 (D3 a; prototype sheet.js:128 the piece's page: its front + back): the line's pair; none: its one picture as before */}
-        <PairPicture
-          pair={line?.pair}
-          words={{ both: t('part.pair.line', { seq: row.index + 1 }), front: t('part.pair.lineFront', { seq: row.index + 1 }) }}
-          fallback={<LinePicture url={line?.picture?.url ?? null} alt={t('part.line.picture', { seq: row.index + 1 })} none={t('part.line.noPicture', { seq: row.index + 1 })} />}
-        />
+        <MockupDoor line={line} words={t('part.line.openMockup')} onOpen={ctx.onOpen}>
+          <PairPicture
+            pair={line?.pair}
+            words={{ both: t('part.pair.line', { seq: row.index + 1 }), front: t('part.pair.lineFront', { seq: row.index + 1 }) }}
+            fallback={<LinePicture url={line?.picture?.url ?? null} alt={t('part.line.picture', { seq: row.index + 1 })} none={t('part.line.noPicture', { seq: row.index + 1 })} />}
+          />
+        </MockupDoor>
         <span className="fw-osh-muted">{t('part.line.of', { seq: row.index + 1, count: order.lines.length })}</span>
       </span>
     )
@@ -155,6 +161,64 @@ export function OrderPictureButton({ order, number, onOpen, t, size = 'cell' }: 
         <Camera size={size === 'phone' ? 14 : 10} />
       </span>
     </button>
+  )
+}
+
+/**
+ * owr-s5-f1011 (plan-S2 F10 row 41; prototype sheet.js:128 — the piece's picture is a button, "Open the mockup"): a line whose door says
+ * `mockup` draws its picture as that door (`mockup:<lineKey>`; the door opens the line's design page, or the order's page); else the
+ * picture alone, as before.
+ */
+function MockupDoor({ line, words, onOpen, children }: { line: OrdersSheetLine | null | undefined; words: string; onOpen: (target: string) => void; children: ReactNode }) {
+  if (!line?.mockup) return <>{children}</>
+  return (
+    <button type="button" className="fw-osh-mockbtn" onClick={() => onOpen(lineTargetOf('mockup', line.key))} aria-label={words} title={words}>
+      {children}
+    </button>
+  )
+}
+
+/**
+ * owr-s5-f1011 (plan-S2 F10 row 39; prototype sheet.js:99-101): a line's size file — with one, a chip with its name that opens it
+ * (`sizeFile:<lineKey>`) and, for a reader who may (`attachSize`), × "Take the file out" (`removeSize:<lineKey>`); without one, for that
+ * reader, a paperclip "Attach a size file (Excel or PDF) instead of typing" after the sizes (the draft page's own file types). A door
+ * that gives none of these draws the cell as before.
+ */
+function SizeFileParts({ line, t, onOpen, onSizeFile }: { line: OrdersSheetLine; t: Translate; onOpen: (target: string) => void; onSizeFile: ((lineKey: string, file: File) => void) | undefined }) {
+  const input = useRef<HTMLInputElement>(null)
+  if (line.sizeFile) {
+    const file = line.sizeFile
+    return (
+      <span className="fw-osh-sizefile">
+        <Pill tone="neutral" icon={<FileText size={11} aria-hidden />} title={t('part.sizeFileOpen', { name: file.name })} aria-label={t('part.sizeFileOpen', { name: file.name })} onClick={() => onOpen(lineTargetOf('sizeFile', line.key))}>
+          {file.name}
+        </Pill>
+        {line.attachSize && (
+          <Button size="sm" variant="quiet" aria-label={t('part.sizeFileRemove')} title={t('part.sizeFileRemove')} onClick={() => onOpen(lineTargetOf('removeSize', line.key))}>
+            <X size={14} aria-hidden />
+          </Button>
+        )}
+      </span>
+    )
+  }
+  if (!line.attachSize || !onSizeFile) return null
+  return (
+    <>
+      <Button size="sm" variant="quiet" aria-label={t('part.sizeFileAttach')} title={t('part.sizeFileAttach')} onClick={() => input.current?.click()}>
+        <Paperclip size={14} aria-hidden />
+      </Button>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        accept={ACCEPT.SHEET}
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) onSizeFile(line.key, file)
+        }}
+      />
+    </>
   )
 }
 
@@ -421,6 +485,15 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
         </span>
       )
     case 'sizes':
+      // owr-s5-f1011 (row 39): the size file's chip (and ×) when the door names it; else the sizes, and the paperclip for a reader who may.
+      if (line.sizeFile) {
+        return (
+          <span className="fw-osh-cellrow">
+            <SizeFileParts line={line} t={t} onOpen={ctx.onOpen} onSizeFile={ctx.onSizeFile} />
+            {askMark}
+          </span>
+        )
+      }
       return (
         <span className="fw-osh-cellrow">
           {line.sizeFileId ? (
@@ -433,6 +506,7 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
               {t('part.comeLater')}
             </span>
           )}
+          {!line.sizeFileId && <SizeFileParts line={line} t={t} onOpen={ctx.onOpen} onSizeFile={ctx.onSizeFile} />}
           {askMark}
         </span>
       )

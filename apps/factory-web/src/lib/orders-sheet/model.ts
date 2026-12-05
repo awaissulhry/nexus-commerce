@@ -81,6 +81,25 @@ export interface OrdersSheetLine {
    * product's code · name, or the customer's words).
    */
   label?: string | null
+  // ---- owr-s5-f1011 (plan-S2 F10 rows 38, 39, 41 + F11 row 40; additive, every one optional: a door that gives none draws as before) ----
+  /**
+   * Row 38 (prototype sheet.js:98 + :117): the leather select of a line the door types as a draft's — the leathers it may pick and the one
+   * picked (null: not decided yet); the material cell then picks from "Not decided yet" + them. null: the material cell reads only (a text
+   * line, a product with one leather or none). Absent: the cell as before.
+   */
+  leather?: { readonly options: readonly string[]; readonly picked: string | null } | null
+  /** Row 39 (prototype sheet.js:100): the line's size file, its name and version — a chip that opens it. Absent or null: as before. */
+  sizeFile?: { readonly id: string; readonly name: string; readonly version: number } | null
+  /** Row 39 (prototype sheet.js:99-101): the reader may attach a size file (the paperclip) and take it out (×). Absent: neither. */
+  attachSize?: boolean
+  /** Row 41 (prototype sheet.js:128): the line's picture is a door "Open the mockup" (`mockup:<lineKey>`). Absent: the picture only. */
+  mockup?: boolean
+  /**
+   * Row 40 (prototype sheet.js:105): where the line's pieces are — the department of its basket furthest behind (null: Ready to ship) and an
+   * open floor problem on one. null: none (no basket); absent: the order's chip as before.
+   */
+  place?: { readonly departmentNo: number | null; readonly problem: boolean } | null
+  // ---- end owr-s5-f1011
 }
 
 /**
@@ -199,6 +218,11 @@ export interface OrdersSheetProps {
    * sheet" from an order that came as text). Each new key is focused once; absent or null: nothing.
    */
   focusLine?: string | null
+  /**
+   * owr-s5-f1011 (row 39; prototype sheet.js:99-101): a size file a person picked with a line's paperclip (shown where the line says
+   * `attachSize`) — the door attaches it. Absent: no paperclip anywhere.
+   */
+  onSizeFile?: (lineKey: string, file: File) => void
 }
 
 /** owr-s1-f4a: the product list of one line's product cell (its placeholder: the line as it is, nothing picked). */

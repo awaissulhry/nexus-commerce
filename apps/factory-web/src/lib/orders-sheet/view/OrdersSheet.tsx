@@ -39,6 +39,7 @@ import {
   IDENTITY_WIDTH,
   NEW_ROW_TYPEABLE,
   NUMBER_COLUMNS,
+  OTHER_WORDS,
   SHEET_KEYS,
   SHEET_NS,
   TOTALS_ROW,
@@ -52,6 +53,7 @@ import {
   pickable,
   saveStateOf,
   sheetRowsOf,
+  takesWords,
   targetOf,
   totalsOf,
   type SaveState,
@@ -59,6 +61,7 @@ import {
   type SheetRow,
 } from '../rows'
 import { IdentityCell, ValueCell, type SheetContext } from './SheetCells'
+import { DayCellEditor } from './DayCellEditor' // owr-s5-f1011 (row 38): "Wanted for" picks a day
 import { SheetCards } from './SheetCards'
 import { BulkBand } from './BulkBand'
 import '../orders-sheet.css'
@@ -106,6 +109,38 @@ function Sheet(props: OrdersSheetProps) {
     const editor = selectEditor(pick.options.map((option) => ({ value: option.value, label: option.label })))
     return { component: editor.cellEditor, params: { ...editor.cellEditorParams, placeholder: pick.placeholder }, popup: true, popupPosition: 'under' as const }
   }, [])
+  // owr-s5-f1011 (plan-S2 F10 row 38; prototype sheet.js:98 + :117): a line's material cell whose door gives its leathers picks from "Not
+  // decided yet" (value '') + them — the DS select panel; every other material cell types as before. The lead's addition: a line that takes
+  // words too (not a catalogue line) has a last option "Other…" — it opens the same cell for typing (`wordsKey`: that one edit types).
+  const wordsKey = useRef<string | null>(null)
+  const leatherEditorOf = useCallback(
+    (params: { data?: SheetRow }) => {
+      const row = params.data
+      const line = row?.kind === 'C' ? row.line : null
+      const leather = line?.leather
+      if (!row || !line || !leather) return { component: 'agTextCellEditor' }
+      if (wordsKey.current === row.key) {
+        wordsKey.current = null
+        return { component: 'agTextCellEditor' }
+      }
+      const other = takesWords(line) ? [{ value: OTHER_WORDS, label: t('part.otherWords') }] : []
+      const editor = selectEditor([...leather.options.map((name) => ({ value: name, label: name })), ...other], t('part.notDecided'))
+      return { component: editor.cellEditor, params: editor.cellEditorParams, popup: true, popupPosition: 'under' as const }
+    },
+    [t],
+  )
+  /** "Other…" picked: the same cell opens again for typing (the select's edit has ended; AG starts the next one). */
+  const typeWords = useCallback((rowKey: string) => {
+    wordsKey.current = rowKey
+    setTimeout(() => {
+      const api = apiRef.current
+      const node = api && !api.isDestroyed() ? api.getRowNode(rowKey) : null
+      if (api && node && node.rowIndex !== null) api.startEditingCell({ rowIndex: node.rowIndex, colKey: 'material' })
+      else wordsKey.current = null
+    }, 0)
+  }, [])
+  // owr-s5-f1011 (row 38; prototype sheet.js:69, :80, :120): "Wanted for" picks its day (both doors), in a popup under the cell.
+  const dayEditorOf = useCallback(() => ({ component: DayCellEditor, params: { label: t('part.col.wanted') }, popup: true, popupPosition: 'under' as const }), [t])
   const apiRef = useRef<GridApi<SheetRow> | null>(null)
   const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
 
@@ -138,7 +173,10 @@ function Sheet(props: OrdersSheetProps) {
     void propsRef.current.onNewOrder?.({ column, value: '' })
   }, [])
 
-  const context = useMemo<SheetContext>(() => ({ kind, withNew, shut, totals, t, locale, department, onToggle, onOpen, onNewOrder: onNewOrderAt }), [kind, withNew, shut, totals, t, locale, department, onToggle, onOpen, onNewOrderAt])
+  // owr-s5-f1011 (row 39): a size file picked with a line's paperclip goes to the door (none: no paperclip is drawn).
+  const sizeFileOf = props.onSizeFile
+  const onSizeFile = useMemo(() => (sizeFileOf ? (lineKey: string, file: File) => propsRef.current.onSizeFile?.(lineKey, file) : undefined), [sizeFileOf])
+  const context = useMemo<SheetContext>(() => ({ kind, withNew, shut, totals, t, locale, department, onToggle, onOpen, onNewOrder: onNewOrderAt, ...(onSizeFile ? { onSizeFile } : {}) }), [kind, withNew, shut, totals, t, locale, department, onToggle, onOpen, onNewOrderAt, onSizeFile])
   // The cells read the context again when it changes (AG re-reads it only when told).
   useEffect(() => {
     const api = apiRef.current
@@ -151,6 +189,11 @@ function Sheet(props: OrdersSheetProps) {
   const commit = useCallback(
     async (row: SheetRow, column: SheetColumnId, raw: string) => {
       const current = propsRef.current
+      // owr-s5-f1011 (row 38): "Other…" writes nothing — it opens the cell for the words.
+      if (column === 'material' && raw === OTHER_WORDS && row.kind === 'C') {
+        typeWords(row.key)
+        return
+      }
       const plan = commitOf(row, column, raw, current.kind, !!current.onNewOrder)
       if (plan.kind === 'none') return
       if (plan.kind === 'refused') {
@@ -169,7 +212,7 @@ function Sheet(props: OrdersSheetProps) {
         setSave({ kind: 'refused', words: t('part.refused.failed') })
       }
     },
-    [t],
+    [t, typeWords],
   )
   const onCellEditRequest = useCallback(
     (event: { data?: SheetRow; column?: { getColId(): string }; newValue?: unknown }) => {
@@ -215,6 +258,9 @@ function Sheet(props: OrdersSheetProps) {
       // owr-s1-f4a (F4 row 10; prototype sheet.js:118): a line's product cell the door gives a product list picks from it (the DS select
       // panel, no "clear" row: the placeholder is the line as written); every other cell types as before.
       ...(id === 'what' ? { cellEditorSelector: productEditorOf } : {}),
+      // owr-s5-f1011 (row 38): the leather select on a line's material, the day picker on "Wanted for".
+      ...(id === 'material' ? { cellEditorSelector: leatherEditorOf } : {}),
+      ...(id === 'wanted' ? { cellEditorSelector: dayEditorOf } : {}),
       cellRenderer: ValueCell,
       cellRendererParams: { sheetColumn: id },
       tooltipValueGetter: (params) => {
@@ -264,7 +310,7 @@ function Sheet(props: OrdersSheetProps) {
     // no group tint, no step in, no 2 px group edge on a name (was the grid kit's group classes on every name); the strip's bands
     // keep their tone (its 2 px line under each band: shell/base.css).
     return bands
-  }, [columns, kind, t, withNew, props.extraColumns, productEditorOf])
+  }, [columns, kind, t, withNew, props.extraColumns, productEditorOf, leatherEditorOf, dayEditorOf])
 
   const rowSelection = useMemo(
     () =>

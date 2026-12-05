@@ -626,7 +626,8 @@
     "line": {
       "of": "Piece {seq} of {count}",
       "picture": "The picture of piece {seq}",
-      "noPicture": "No picture of piece {seq} yet"
+      "noPicture": "No picture of piece {seq} yet",
+      "openMockup": "Open the mockup"
     },
     "noNumber": "Draft",
     "lines": {
@@ -670,9 +671,13 @@
     "promisedLater": "The factory promises a day when it confirms the order",
     "onHold": "On hold",
     "notDecided": "Not decided yet",
+    "otherWords": "Other…",
     "pickProduct": "Pick the product first",
     "asText": "As text",
     "sizeFile": "Size file",
+    "sizeFileAttach": "Attach a size file (Excel or PDF) instead of typing",
+    "sizeFileRemove": "Take the file out",
+    "sizeFileOpen": "Open {name}",
     "comeLater": "Come later",
     "empty": "No order here.",
     "cards": {
