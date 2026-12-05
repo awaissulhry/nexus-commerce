@@ -57,6 +57,28 @@ const sheetLine = output({
   asks: z.array(output({ requestId: id(), column: z.enum(SHEET_ASK_COLUMNS), from: z.string(), to: z.string() })),
   /** owr-s2-40 (D3 a): the line's front + back pair in its colour (`sheetPair`); null: none marked, or a line naming no product. */
   pictures: sheetPair.nullable().optional(),
+  // ---- owr-s5-f1011 (plan-S2 F10 rows 38-39 + F11 row 40; plan-S5-s2f10f11.md PR S) — ADDITIVE
+  /**
+   * Row 40 (prototype sheet.js:105; the lead's Q4): where an ORDER line's pieces are — the department NUMBER of its basket furthest behind
+   * (null: every one Ready to ship) and whether a basket of the line has an open floor problem (factory-domain orders-sheet linePlaceOf,
+   * out of the same basket facts as `departments`). Behind the same production wall as `departments`; `problem` only for a reader with
+   * workorders.view over the order (false otherwise). null: a REQUEST line, a line with no live basket, or a reader the wall keeps out.
+   * Never a worker, a team or a basket.
+   */
+  place: output({ departmentNo: z.number().int().nullable(), problem: z.boolean() }).nullable().optional(),
+  /**
+   * Row 39 (the lead's Q3): the line's size sheet beside `sizeFileId` — the same file, its name and its version (the "Take the file out"
+   * version) — under the same wall: only to a reader of measurements over the customer (sales.measurements.view; body data). null: none.
+   */
+  sizeFile: output({ id: id(), name: z.string(), version: z.number().int() }).nullable().optional(),
+  /**
+   * Row 38 (prototype sheet.js:98 + :117; the lead's Q1): the leather select of a line the office types as a draft's (a Draft or Sent order
+   * with orders.manage: the row's `may.editLines` DRAFT) — the leathers it may pick (its Material choice's, else its product's, else for a
+   * "New: <kind>" line the ones the order may name) and the one picked (null: not decided yet). null: fewer than two leathers, a text
+   * line, a confirmed order's line, or a reader who does not type it. Names only, never a price.
+   */
+  leather: output({ options: z.array(z.string()), picked: z.string().nullable() }).nullable().optional(),
+  // ---- end owr-s5-f1011
 })
 
 const sheetRow = output({

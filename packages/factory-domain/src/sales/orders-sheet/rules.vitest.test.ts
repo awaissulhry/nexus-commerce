@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asksOfLines, decodeSheetCursor, encodeSheetCursor, materialWords, SHEET_LIFE_KEEPS, sheetLineKindOf, sheetOrder, sizesWords, type AskedLine } from './rules'
+import { asksOfLines, decodeSheetCursor, encodeSheetCursor, linePlaceOf, materialWords, SHEET_LIFE_KEEPS, sheetLeatherOf, sheetLineKindOf, sheetMaterialWords, sheetOrder, sizesWords, type AskedLine } from './rules'
 
 /** owb-of1 (order workflow, plan.md § 5b, § 5c): the orders sheet's pure rules. */
 
@@ -68,5 +68,46 @@ describe('the cursor', () => {
   it('orders newest change first, then the greater id', () => {
     const rows = [{ at: 1, id: A }, { at: 2, id: A }, { at: 2, id: B }]
     expect([...rows].sort(sheetOrder)).toEqual([{ at: 2, id: B }, { at: 2, id: A }, { at: 1, id: A }])
+  })
+})
+
+// ---- owr-s5-f1011 (plan-S2 F10 row 38 + F11 row 40) -------------------------------------------------------------------------------
+describe('owr-s5-f1011 row 40: linePlaceOf — where a line\'s pieces are', () => {
+  it('the department of the basket furthest behind (the fewest steps done; the first on a tie), a basket at Ready to ship aside', () => {
+    expect(linePlaceOf([{ departmentNo: 4, done: 3, problem: false }, { departmentNo: 2, done: 1, problem: false }, { departmentNo: null, done: 5, problem: false }])).toEqual({ departmentNo: 2, problem: false })
+    expect(linePlaceOf([{ departmentNo: 3, done: 2, problem: false }, { departmentNo: 5, done: 2, problem: false }])).toEqual({ departmentNo: 3, problem: false })
+  })
+
+  it('every basket at Ready to ship: no department; a problem on ANY basket of the line flags it (also one at Ready to ship)', () => {
+    expect(linePlaceOf([{ departmentNo: null, done: 4, problem: false }, { departmentNo: null, done: 4, problem: false }])).toEqual({ departmentNo: null, problem: false })
+    expect(linePlaceOf([{ departmentNo: 2, done: 1, problem: false }, { departmentNo: null, done: 4, problem: true }])).toEqual({ departmentNo: 2, problem: true })
+  })
+
+  it('no basket: null (the sheet says "—")', () => {
+    expect(linePlaceOf([])).toBeNull()
+  })
+})
+
+describe('owr-s5-f1011 row 38: the leather select and the words of a custom line', () => {
+  it('the line\'s own Material choice first: its options and its pick (a Leather topic too), whatever is offered', () => {
+    expect(sheetLeatherOf({ choices: [{ topic: 'Lining', options: ['Mesh', 'Silk'], picked: 'Mesh' }, { topic: 'Material', options: ['Kangaroo', 'Cowhide'], picked: 'Cowhide' }], offered: ['Suede', 'Nubuck'], written: null })).toEqual({ options: ['Kangaroo', 'Cowhide'], picked: 'Cowhide' })
+    expect(sheetLeatherOf({ choices: [{ topic: 'Leather', options: ['Kangaroo', 'Cowhide'], picked: null }], offered: [], written: 'Kangaroo' })).toEqual({ options: ['Kangaroo', 'Cowhide'], picked: null })
+  })
+
+  it('no choice: the offered leathers, each once; the written leather picked in the list\'s spelling, one not in the list not picked', () => {
+    expect(sheetLeatherOf({ choices: null, offered: ['Cowhide', ' Kangaroo ', 'Cowhide'], written: 'kangaroo' })).toEqual({ options: ['Cowhide', 'Kangaroo'], picked: 'Kangaroo' })
+    expect(sheetLeatherOf({ choices: null, offered: ['Cowhide', 'Kangaroo'], written: 'Suede' })).toEqual({ options: ['Cowhide', 'Kangaroo'], picked: null })
+  })
+
+  it('fewer than two leathers: null (a text line, a product with one leather or none)', () => {
+    expect(sheetLeatherOf({ choices: null, offered: [], written: null })).toBeNull()
+    expect(sheetLeatherOf({ choices: null, offered: ['Cowhide', ' '], written: 'Cowhide' })).toBeNull()
+  })
+
+  it('Q1b: a custom line says its leather by the bare name, every other pick with its topic; the draft page\'s words stay', () => {
+    expect(sheetMaterialWords('Red', [{ topic: 'Material', picked: 'Kangaroo' }, { topic: 'Lining', picked: 'Mesh' }, { topic: 'Collar', picked: null }])).toBe('Red · Kangaroo · Lining: Mesh')
+    expect(sheetMaterialWords(null, [{ topic: 'Material', picked: 'Kangaroo' }])).toBe('Kangaroo')
+    expect(sheetMaterialWords(' ', null)).toBeNull()
+    expect(materialWords(null, [{ topic: 'Material', picked: 'Kangaroo' }])).toBe('Material: Kangaroo')
   })
 })
