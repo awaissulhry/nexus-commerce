@@ -285,6 +285,10 @@
         "MADE_TO_MEASURE": "Made to measure",
         "IN_SIZES": "In sizes"
       },
+      "ce": {
+        "CHECK_AGAIN": "Check again",
+        "CHECKED": "Checked"
+      },
       "code": {
         "PRODUCT_MADE": "Product",
         "PRODUCT_CHANGED": "Product changed",
@@ -312,6 +316,7 @@
         "LOGO_PUT_BACK": "Logo put back",
         "TECH_PACK_PDF": "Tech pack PDF",
         "COMPLIANCE": "Compliance changed",
+        "CE_CHECKED": "CE certificate",
         "CHANGE_ASKED": "Change asked",
         "CHANGE_DONE": "Change asked",
         "CHANGE_REJECTED": "Change asked",

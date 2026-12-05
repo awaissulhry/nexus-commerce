@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChartColumn, CircleAlert, CircleX, Clock, Download, Layers3, List, MoreHorizontal, Search, ShieldAlert, ShoppingBag, Tag as TagIcon, Upload } from 'lucide-react'
+import { ChartColumn, Check, CircleAlert, CircleX, Clock, Download, Layers3, List, MoreHorizontal, Search, ShieldAlert, ShoppingBag, Tag as TagIcon, Upload } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, Menu } from '@nexus/ui/components'
-import { Button, FilterChip, Input, Kbd, RadioCard, SegmentedControl, Select, Spinner, Toggle } from '@nexus/ui/primitives'
+import { Button, FilterChip, Input, Kbd, RadioCard, SegmentedControl, Select, Spinner, Tag, Toggle } from '@nexus/ui/primitives'
 import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -13,7 +13,7 @@ import { SheetImportDialog } from '../../import/view/SheetImportDialog'
 import { decimalInput, decimalText, draftOf, editableRevision, editText, isRoutingIssue, issueWords, mayEditDraftParts, moneyText, nextRevisionNumber, revisionInView, stepLabel } from '../../model'
 // ---- owb-pd5 (steps 5.1, 5.2): the Materials tab in the section kit ----
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
-import { bomRefusalOf, ceRecheckOf, chosenLeatherNamesOf, costsOf, customerSent, isMainLine, leatherChipsHeld, leatherChipsOf, leatherPress, leathersWord, lineFactsOf, longestWaits, mainOf, productLeathersOf, openOrdersNeedOf, orderNeedOf, piecesOf, topLineOf, unitsFor, type CeRecheck, type LineFacts, type MaterialsTop, type NeedRow } from '../materials-model'
+import { bomRefusalOf, ceMarkShown, ceMarksOf, ceRecheckOf, chosenLeatherNamesOf, costsOf, customerSent, isMainLine, leatherChipsHeld, leatherChipsOf, leatherPress, leathersWord, lineFactsOf, longestWaits, mainOf, productLeathersOf, openOrdersNeedOf, orderNeedOf, piecesOf, topLineOf, unitsFor, type LineFacts, type MaterialsTop, type NeedRow } from '../materials-model'
 // ---- end owb-pd5
 import type { BomViewMode, StyleRecordActions, StyleRecordViewModel } from '../../record/record-model'
 // B-W2b-241: the BOM in depth (sections and group rows, the sub-assembly tree, alternates, customer-supplied and option
@@ -124,6 +124,9 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
   // product, as the design's head (mat.js:47 `prot ? …`).
   const top = topLineOf(facts, costs?.piece ?? null, isProtective(style) ? chosenLeatherNamesOf(model.leathers?.status === 'ready' ? model.leathers.value : null) : null)
   const ce = revision.status === 'DRAFT' ? ceRecheckOf(bom, facts, model.releasedBom?.status === 'ready' ? model.releasedBom.value : null) : null
+  // owr-s5-f5 (PRODUCTS row 8; prototype mat.js:47-48): the flag shows while a mark of the re-check is not checked yet (the BOM's
+  // `ceChecked`: the newest "It is checked"); its marks are what "It is checked" sends.
+  const ceMarks = ce && ceMarkShown(ce, bom.ceChecked) ? ceMarksOf(ce) : null
   // owb-pd-lm15: Each size up only for a product made in sizes (the prototype's `sized`, mat.js:37 `!p.mtm && sizes > 1`). owr-s4-14b
   // (look SP-8): "made to measure" is a product with NO size range (the sheet's rule, factory-domain sheet/paper `madeToMeasure`); a
   // product in sizes that may ALSO be made to measure (mtmAllowed) keeps the column — on a draft as on a released revision.
@@ -174,12 +177,10 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
   return (
     <div className="fw-pt fw-pd-mat">
       {/* owb-pd5 (step 5.1): the top line — lines, the leather, what the customer sends, the longest wait, one piece's cost (cost grain). */}
-      <MaterialsAnswer top={top} currency={costs?.currency ?? null} draft={revision.status === 'DRAFT'} />
+      <MaterialsAnswer top={top} currency={costs?.currency ?? null} draft={revision.status === 'DRAFT'} ceMarks={ceMarks} mayCheck={model.can.ceCheck === true} onChecked={actions?.onCeChecked} />
       {/* owb-pd-lm7 (A6, prototype matLock): ONE quiet line for a released revision, and the way to the draft or the next revision.
           owr-s4-14b (look SP-8; prototype prod.js:73): who types a cost reads "… A cost can change at any time." (no start sentence). */}
       <LockLine style={style} model={model} actions={actions} words={costOpen ? 'mat.lockCost' : 'mat.lock'} start={!costOpen} />
-      {/* owb-pd5 (step 5.2): "CE: check the certificate again" with today's Tell Compliance (on the Compliance tab). */}
-      {ce ? <CeSection ce={ce} model={model} styleId={style.id} /> : null}
       {revision.status === 'DRAFT' && structure ? (
         <CheckCard structure={structure} depth={ready(depth.depth)} bom={bom} routing={routing} onShowMe={showTarget} />
       ) : (
@@ -769,15 +770,40 @@ function RemoveLineDialog({ bom, model, actions, lineId }: { bom: BomView; model
 // ---- owb-pd5 (steps 5.1, 5.2; design § 5zc, prototype mat.js prodMaterialsTab) — the Materials tab's sections ---------------------
 
 /** The top line: how many lines, the leather, what the customer sends, the longest wait and (cost grain) one piece's material cost. */
-function MaterialsAnswer({ top, currency, draft }: { top: MaterialsTop; currency: string | null; draft: boolean }) {
+function MaterialsAnswer({ top, currency, draft, ceMarks, mayCheck, onChecked }: { top: MaterialsTop; currency: string | null; draft: boolean; ceMarks: readonly string[] | null; mayCheck: boolean; onChecked?: (marks: readonly string[]) => Promise<boolean> }) {
   const td = useT('products-bom-depth')
   const locale = useLocale()
+  const [checking, setChecking] = useState(false)
   // owb-pd-lm7 + lm15 (A6, prototype matHead): "6 material lines · Cowhide · 1 line from the customer · longest wait 21 days · materials
   // € 124 a piece." — the count, the days and the amount bold. owr-s4-14b (look SP-7; prototype mat.js:47): the product's leathers
   // ("Kangaroo or Cowhide"), the ones Main material presses; none on a draft → "the leather is not chosen yet" in bold, as the design —
   // the same fact as the card's "No leather is chosen yet" (a released revision says nothing of it, as its card).
+  // owr-s5-f5 (PRODUCTS row 8; prototype mat.js:47-48): a CE mark not checked yet turns the line yellow and ends it with the flag
+  // "CE: check the certificate again" and — for who may (prodCeOk: the owner; here compliance.certificates.manage) — "It is checked".
+  // (Was owb-pd5 5.2's own section with a link to the Compliance tab, which the tab strip opens too.)
+  const doors = ceMarks ? (
+    <>
+      <Tag tone="warning" className="fw-pd-things">
+        <ShieldAlert size={13} aria-hidden /> {td('mat.ce.title')}
+      </Tag>
+      {mayCheck ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={checking}
+          onClick={() => {
+            if (!onChecked) return
+            setChecking(true)
+            void onChecked(ceMarks).finally(() => setChecking(false))
+          }}
+        >
+          <Check size={14} aria-hidden /> {td('mat.ce.checked')}
+        </Button>
+      ) : null}
+    </>
+  ) : undefined
   return (
-    <AnswerLine icon={<Layers3 size={16} />} tone="blue">
+    <AnswerLine icon={<Layers3 size={16} />} tone={ceMarks ? 'yellow' : 'blue'} doors={doors}>
       <b>{td('mat.top.lines', { count: top.lines })}</b>
       {top.leathers === null ? (
         ''
@@ -809,46 +835,6 @@ function MaterialsAnswer({ top, currency, draft }: { top: MaterialsTop; currency
   )
 }
 
-/** 5.2: a protection or CE label material taken out, or set to "the customer sends it" — check the certificate again (today's Tell Compliance). */
-function CeSection({ ce, model, styleId }: { ce: CeRecheck; model: StyleRecordViewModel; styleId: string }) {
-  const td = useT('products-bom-depth')
-  const held = !model.can.complianceView ? td('mat.ce.heldCompliance') : !model.can.tellCompliance ? td('mat.ce.heldTask') : null
-  const href = `${model.prefix}/products/styles/${encodeURIComponent(styleId)}?tab=compliance${model.revisionId ? `&rev=${model.revisionId}` : ''}`
-  return (
-    <Section
-      id="pd-mat-ce"
-      icon={<ShieldAlert />}
-      tone="yellow"
-      title={td('mat.ce.title')}
-      answer={td('mat.ce.answer')}
-      info={<p>{td('mat.ce.info')}</p>}
-      buttons={[
-        held ? (
-          <Button key="tell" size="sm" variant="primary" heldReason={held}>
-            {td('mat.ce.tell')}
-          </Button>
-        ) : (
-          <Button key="tell" size="sm" variant="primary" asChild>
-            <a href={href}>{td('mat.ce.tell')}</a>
-          </Button>
-        ),
-      ]}
-    >
-      <ul className="fw-st-list">
-        {ce.takenOut.map((line) => (
-          <li key={`out:${line.code}`}>
-            <ShieldAlert size={13} aria-hidden /> {td('mat.ce.takenOut', { code: line.code, name: line.name })}
-          </li>
-        ))}
-        {ce.customerSends.map((line) => (
-          <li key={`cust:${line.code}`}>
-            <ShieldAlert size={13} aria-hidden /> {td('mat.ce.customerSends', { code: line.code, name: line.name, customer: line.sentBy || td('mat.customer') })}
-          </li>
-        ))}
-      </ul>
-    </Section>
-  )
-}
 
 /**
  * Main material: the line the customer's leather choice hangs on — it cannot be taken out (pd3 `isMain`). owb-pd-lm15 (A6, prototype

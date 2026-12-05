@@ -319,13 +319,7 @@
     "customer": "The customer sends it",
     "ce": {
       "title": "CE: check the certificate again",
-      "answer": "A part the CE certificate rests on changed in this draft.",
-      "info": "A protector or the CE label taken out, or now sent by the customer, can change the certified type. Compliance checks it with the notified body before the release.",
-      "tell": "Tell Compliance…",
-      "heldCompliance": "Your role does not read the certificates: ask Compliance or the owner.",
-      "heldTask": "Telling Compliance makes a task: your role cannot make tasks.",
-      "takenOut": "{code} {name} is taken out (the released revision has it).",
-      "customerSends": "{code} {name} is now sent by {customer}."
+      "checked": "It is checked"
     },
     "main": {
       "title": "Main material",
