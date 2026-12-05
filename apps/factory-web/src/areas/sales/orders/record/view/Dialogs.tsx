@@ -25,6 +25,7 @@ import { followUpOf } from '../overview/dates' // F-OO-143: the promise dialog o
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-41 step 5: the customer's short name, the ONE rule
 // F-OO-142 (order overview §4.3; B-OO-009): the reason list — what the customer reads, in Italian and English; the office's own note.
 import { isPromiseReasonCode, promiseReasonChoices, promiseReasonPreview } from '../../model'
+import { PROMISE_DAY_PAST, promiseOddOf } from '../../model' // owr-s4-f7 (row 33): warn, don't stop
 import { languageName } from '../../../../_shared/reasons/model'
 
 // ---- F-CP-108 (customer page plan C2b; lane agreement (a), the order lead's yes): TYPE ONLY — Mark ready, Close order (and the Cancel
@@ -43,6 +44,8 @@ export type MoneyDialogActions = Pick<OrderRecordActions, 'onDialog' | 'onSendLi
 
 /** owr-s2-16 (prototype rec.js:483 `maxlength="200"`): the promise window's "Why (if you want)" — the office's own note. */
 export const PROMISE_WHY_MAX = 200
+/** owr-s4-f7 (row 33): a past day's Why is the override kit's reason — at least 3 letters (OVERRIDE_REASON.min). */
+export const PROMISE_ANYWAY_WHY_MIN = 3
 
 /**
  * The order studio's dialogs: Change promise date (the order or chosen lines, the reason; the first promise never
@@ -180,7 +183,8 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
   const [tried, setTried] = useState(false) // owr-s2-16: Save pressed with something to fix (the design's window opens calm)
   // F-PT-201 (B9): a charge line (FEE) has no date: it is never offered as a line to promise.
   const promiseLines = order.lines.filter((line) => line.kind !== 'FEE')
-  const problems = promiseProblems({ date, reasonCode, today: model.today, current: order.promiseDate, lineIds, allLines: scope === 'order' })
+  // owr-s4-f7 (OFFICE-ORDERS row 33): on the design face a past day warns (it is no problem here): promiseOddOf below.
+  const problems = promiseProblems({ date, reasonCode, today: model.today, current: order.promiseDate, lineIds, allLines: scope === 'order', pastWarns: !!model.flow })
   const firstProblem = problems.date ?? problems.lines ?? problems.reasonCode ?? null
   const held = model.busy ? t('held.busy') : firstProblem ? t(firstProblem) : null
   // F-OL-04: the reason is optional (none picked: the server's automatic words).
@@ -200,10 +204,21 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
   // server's automatic words, never these (F-OO-142's wall) —, and the window opens calm: no red line, the main button solid; a press
   // with nothing to save says why under the date (a date typed says it at once).
   const touched = tried || date !== (order.promiseDate ?? '')
+  // owr-s4-f7 (OFFICE-ORDERS row 33; P rec.js:425 "WARN, DON'T STOP", :484-485): a day in the past, or more than two years away, shows a
+  // yellow line first; the second press ("Save it anyway") saves it. The lead's pick A: a PAST day needs the Why (3 letters or more) in
+  // the same window — it goes as the kit's override reason (PROMISE_DAY_PAST); a far day is a warning of the window only.
+  const odd = promiseOddOf(date, model.today)
+  const [warned, setWarned] = useState<string | null>(null)
+  const warnOn = odd !== null && warned === date
+  const whyNeeded = warnOn && odd === 'past'
+  const whyHeld = whyNeeded && note.trim().length < PROMISE_ANYWAY_WHY_MIN
   const flowGo = () => {
-    if (firstProblem) setTried(true)
-    else actions?.onPromise?.({ date, reasonCode: null, note: note.trim(), lineIds: scope === 'lines' ? lineIds : null })
+    if (firstProblem) return setTried(true)
+    if (odd && warned !== date) return setWarned(date)
+    if (whyHeld) return setTried(true)
+    actions?.onPromise?.({ date, reasonCode: null, note: note.trim(), lineIds: scope === 'lines' ? lineIds : null, ...(odd === 'past' ? { override: { reason: note.trim(), codes: [PROMISE_DAY_PAST] } } : {}) })
   }
+  const oddDay = odd && /^\d{4}-\d{2}-\d{2}$/.test(date) ? formatDate(dayInstant(date), { locale }) : ''
   if (model.flow) {
     return (
       <Modal
@@ -222,7 +237,7 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
               {t('common.cancel')}
             </Button>
             <Button size="sm" variant="primary" heldReason={model.busy ? t('held.busy') : null} onClick={flowGo} aria-keyshortcuts="Meta+Enter Control+Enter">
-              <Check size={14} aria-hidden /> {model.busy ? t('common.working') : f('owr.promise.save')}
+              <Check size={14} aria-hidden /> {model.busy ? t('common.working') : warnOn ? f('owr.promise.anyway') /* owr-s4-f7 */ : f('owr.promise.save')}
             </Button>
           </>
         }
@@ -253,13 +268,20 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
           )}
           <div className="fw-promise-two">
             <Field label={f('owr.promise.date')} error={touched && problems.date ? t(problems.date) : undefined}>
-              <DateField value={date} onChange={setDate} min={model.today} locale={INTL_LOCALE[locale]} ariaLabel={f('owr.promise.date')} />
+              {/* owr-s4-f7 (row 33): no `min` — a past day warns first (P rec.js:425), it is not hidden from the calendar. */}
+              <DateField value={date} onChange={setDate} locale={INTL_LOCALE[locale]} ariaLabel={f('owr.promise.date')} />
             </Field>
-            <Field label={f('owr.promise.why')}>
+            <Field label={whyNeeded ? f('owr.promise.whyNeeded') : f('owr.promise.why')} required={whyNeeded} error={tried && whyHeld ? f('owr.promise.whyHeld') : undefined}>
               {/* owr-s2-39a step 3 (look round 7 M-46; P/app.js:70 a new window focuses its first field, a date skipped): "Why" has the focus. */}
               <Input value={note} maxLength={PROMISE_WHY_MAX} placeholder={f('owr.promise.whyPh')} onChange={(event) => setNote(event.target.value)} data-autofocus="true" />
             </Field>
           </div>
+          {/* owr-s4-f7 (row 33; P rec.js:484): the yellow line — its day, what follows, "save it anyway". */}
+          {warnOn ? (
+            <Banner tone="warning" title={f(odd === 'past' ? 'owr.promise.pastTitle' : 'owr.promise.farTitle', { day: oddDay })}>
+              {f(odd === 'past' ? 'owr.promise.pastBody' : 'owr.promise.farBody')}
+            </Banner>
+          ) : null}
           <p className="fw-so-hint">{f('owr.promise.sees')}</p>
         </form>
       </Modal>

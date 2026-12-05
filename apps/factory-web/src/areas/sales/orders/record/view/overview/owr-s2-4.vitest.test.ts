@@ -218,14 +218,16 @@ describe('owr-s2-4 step 4 (M-46): the design\'s "Change the promise" window (pro
     expect(dialogs).not.toContain('fw-promise-win')
     expect(dialogs).toContain("subtitle={f('owr.promise.sub', { number: order.number, day: order.promiseDate ? promised : f('owr.promise.notSet') })}")
     expect(dialogs).toContain('<div className="fw-promise-two">')
-    expect(dialogs).toContain("<Check size={14} aria-hidden /> {model.busy ? t('common.working') : f('owr.promise.save')}")
+    // owr-s4-f7 (pin moved; OFFICE-ORDERS row 33): after P's warning the same button says "Save it anyway".
+    expect(dialogs).toContain("<Check size={14} aria-hidden /> {model.busy ? t('common.working') : warnOn ? f('owr.promise.anyway') /* owr-s4-f7 */ : f('owr.promise.save')}")
     expect(read('../promise-window.css')).not.toMatch(/width:\s*min\(520px/)
     // owr-s2-16 (pins moved; BASE look B-10c, prototype rec.js:483): "Why (if you want)" is the design's text field — the office's own
     // note (the customer reads the server's automatic words, never it: no reason code is sent); the head is the shared window title.
     const flow = dialogs.slice(dialogs.indexOf('if (model.flow) {'), dialogs.indexOf("    <Frame title={t('promise.title'"))
     expect(flow).not.toContain('promiseReasonChoices(')
     expect(flow).toContain("<Input value={note} maxLength={PROMISE_WHY_MAX} placeholder={f('owr.promise.whyPh')}")
-    expect(dialogs).toContain("else actions?.onPromise?.({ date, reasonCode: null, note: note.trim(), lineIds: scope === 'lines' ? lineIds : null })")
+    // owr-s4-f7 (pin moved; row 33): a past day goes with the kit's override (PROMISE_DAY_PAST) and its Why; no reason code still.
+    expect(dialogs).toContain("actions?.onPromise?.({ date, reasonCode: null, note: note.trim(), lineIds: scope === 'lines' ? lineIds : null, ...(odd === 'past' ? { override: { reason: note.trim(), codes: [PROMISE_DAY_PAST] } } : {}) })")
     expect(flow).toContain('icon={CalendarDays}')
     expect(flow).toContain('tone="emerald"')
     expect(flow).not.toContain('fw-promise-tile')

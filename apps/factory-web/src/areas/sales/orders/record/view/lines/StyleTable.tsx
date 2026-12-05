@@ -224,10 +224,11 @@ export function StyleTable({ card, first, ctx }: { card: StyleCardModel; first: 
           {card.rows.map((row, index) => (
             <Row key={row.key} row={row} card={card} columns={columns} ctx={ctx} style={style} below={(size) => boxBelow(index, size, 1)} above={(size) => boxBelow(index, size, -1)} onPerSize={() => setPerSize(row.key)} />
           ))}
-          <Foot card={card} columns={columns} ctx={ctx} first={first} />
+          {/* owr-s4-f7 (OFFICE-ORDERS row 24; P rec.js:379 no table foot): the design face has no totals row — the Totals card says them. */}
+          {model.flow ? null : <Foot card={card} columns={columns} ctx={ctx} first={first} />}
         </table>
       </StackBox>
-      {ctx.boxes && <CardFoot card={card} ctx={ctx} style={style} />}
+      {ctx.boxes && <CardFoot card={card} ctx={ctx} style={style} first={first} />}
     </Card>
   )
 }
@@ -271,15 +272,27 @@ function StackBox({ min, children }: { min: number; children: ReactNode }) {
   )
 }
 
-/** Under the table, for who changes lines: Add a colour, and Add a size when the style has sizes not on the order yet. */
-function CardFoot({ card, ctx, style }: { card: StyleCardModel; ctx: LinesCtx; style: StyleDetail | null | undefined }) {
+/**
+ * Under the table, for who changes lines: Add a colour, and Add a size when the style has sizes not on the order yet. owr-s4-f7
+ * (OFFICE-ORDERS row 24; P rec.js:369-379 no card foot; the lead's Q1: only the parts with another door go): on the design face
+ * "+ Add a colour" goes (Add a line adds a new colour of a model on the order); "+ Add a size" stays (the only door to a size not on the
+ * order yet); the first card's keys tip moves here from the table foot (the Owner's rule: the keys in ONE info icon in the table's foot).
+ */
+function CardFoot({ card, ctx, style, first }: { card: StyleCardModel; ctx: LinesCtx; style: StyleDetail | null | undefined; first: boolean }) {
   const t = useT('orders')
   const more = (style?.sizes ?? []).filter((size) => !card.sizes.includes(size))
+  const design = !!ctx.model.flow
+  const keys = design && first ? <InfoTip tip={`${t('lines.keys')}: ${t('lines.keysList')}`} /> : null
+  if (design && keys === null && more.length === 0) return null
   return (
     <div className="fw-lt-card-foot">
-      <Button size="sm" variant="quiet" onClick={() => ctx.actions?.linesTab?.onAddColourOpen?.(card.styleId)}>
-        <Plus size={13} aria-hidden /> {t('lines.addColour')}
-      </Button>
+      {design ? (
+        keys
+      ) : (
+        <Button size="sm" variant="quiet" onClick={() => ctx.actions?.linesTab?.onAddColourOpen?.(card.styleId)}>
+          <Plus size={13} aria-hidden /> {t('lines.addColour')}
+        </Button>
+      )}
       {more.length > 0 && (
         <Menu
           label={
@@ -336,7 +349,9 @@ function CardHead({ card, ctx }: { card: StyleCardModel; ctx: LinesCtx }) {
       {card.leaves && <Tag tone="danger">{t('lines.leaves')}</Tag>}
       {card.fresh && <Tag tone="info">{t('lines.row.new')}</Tag>}
       <span className="fw-lt-grow" />
-      {artwork.count > 0 &&
+      {/* owr-s4-f7 (OFFICE-ORDERS row 24; P rec.js:376 the card head: name · material · pieces): no artwork chip on the design face —
+          the line's ⋯ "Options and artwork…" is its door. */}
+      {!model.flow && artwork.count > 0 &&
         (frame?.openFiles && artwork.files.length > 0 ? (
           <Button size="sm" variant="quiet" title={t('lines.artworkOpen')} onClick={(event) => frame.openFiles?.({ files: artwork.files.map((file) => ({ id: file.fileId, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes })), fileId: artwork.files[0]!.fileId, returnTo: event.currentTarget })}>
             <FileImage size={13} aria-hidden /> {t('lines.artwork', { count: artwork.count })}

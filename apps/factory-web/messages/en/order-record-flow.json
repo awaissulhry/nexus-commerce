@@ -226,6 +226,7 @@
     },
     "lines": {
       "add": "Add a line",
+      "designerReads": "You read the lines. Sales changes them.",
       "promised": "promised",
       "noPromise": "no promised date yet",
       "noCharge": "No extra charge.",
@@ -424,7 +425,14 @@
       "why": "Why (if you want)",
       "sees": "The customer sees the new date at once. The history keeps the old one.",
       "save": "Save the promise",
-      "whyPh": "For example: the leather came late"
+      "whyPh": "For example: the leather came late",
+      "anyway": "Save it anyway",
+      "whyNeeded": "Why",
+      "whyHeld": "Write why: at least 3 characters.",
+      "pastTitle": "{day} is in the past.",
+      "pastBody": "The order will say “Late” at once, and the customer sees this date. Write why, then save it anyway.",
+      "farTitle": "{day} is more than two years away.",
+      "farBody": "The customer sees this date. Check it, or save it anyway."
     },
     "money": {
       "takingOut": "Taking out the payment…",

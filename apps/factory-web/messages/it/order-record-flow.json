@@ -226,6 +226,7 @@
     },
     "lines": {
       "add": "Aggiungi una riga",
+      "designerReads": "Tu leggi le righe. Le modificano le vendite.",
       "promised": "promesso il",
       "noPromise": "ancora nessuna data promessa",
       "noCharge": "Nessun costo extra.",
@@ -424,7 +425,14 @@
       "why": "Perché (se vuoi)",
       "sees": "Il cliente vede subito la nuova data. La cronologia tiene quella vecchia.",
       "save": "Salva la promessa",
-      "whyPh": "Per esempio: la pelle è arrivata in ritardo"
+      "whyPh": "Per esempio: la pelle è arrivata in ritardo",
+      "anyway": "Salvala comunque",
+      "whyNeeded": "Perché",
+      "whyHeld": "Scrivi perché: almeno 3 caratteri.",
+      "pastTitle": "{day} è nel passato.",
+      "pastBody": "L’ordine dirà subito “In ritardo”, e il cliente vede questa data. Scrivi perché, poi salvala comunque.",
+      "farTitle": "{day} è a più di due anni da oggi.",
+      "farBody": "Il cliente vede questa data. Controllala, o salvala comunque."
     },
     "money": {
       "takingOut": "Il pagamento viene tolto…",
