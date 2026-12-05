@@ -39,6 +39,7 @@ import {
   IDENTITY_WIDTH,
   NEW_ROW_TYPEABLE,
   NUMBER_COLUMNS,
+  OTHER_WORDS,
   SHEET_KEYS,
   SHEET_NS,
   TOTALS_ROW,
@@ -52,6 +53,7 @@ import {
   pickable,
   saveStateOf,
   sheetRowsOf,
+  takesWords,
   targetOf,
   totalsOf,
   type SaveState,
@@ -108,16 +110,35 @@ function Sheet(props: OrdersSheetProps) {
     return { component: editor.cellEditor, params: { ...editor.cellEditorParams, placeholder: pick.placeholder }, popup: true, popupPosition: 'under' as const }
   }, [])
   // owr-s5-f1011 (plan-S2 F10 row 38; prototype sheet.js:98 + :117): a line's material cell whose door gives its leathers picks from "Not
-  // decided yet" (value '') + them — the DS select panel; every other material cell types as before.
+  // decided yet" (value '') + them — the DS select panel; every other material cell types as before. The lead's addition: a line that takes
+  // words too (not a catalogue line) has a last option "Other…" — it opens the same cell for typing (`wordsKey`: that one edit types).
+  const wordsKey = useRef<string | null>(null)
   const leatherEditorOf = useCallback(
     (params: { data?: SheetRow }) => {
-      const leather = params.data?.kind === 'C' ? params.data.line?.leather : undefined
-      if (!leather) return { component: 'agTextCellEditor' }
-      const editor = selectEditor(leather.options.map((name) => ({ value: name, label: name })), t('part.notDecided'))
+      const row = params.data
+      const line = row?.kind === 'C' ? row.line : null
+      const leather = line?.leather
+      if (!row || !line || !leather) return { component: 'agTextCellEditor' }
+      if (wordsKey.current === row.key) {
+        wordsKey.current = null
+        return { component: 'agTextCellEditor' }
+      }
+      const other = takesWords(line) ? [{ value: OTHER_WORDS, label: t('part.otherWords') }] : []
+      const editor = selectEditor([...leather.options.map((name) => ({ value: name, label: name })), ...other], t('part.notDecided'))
       return { component: editor.cellEditor, params: editor.cellEditorParams, popup: true, popupPosition: 'under' as const }
     },
     [t],
   )
+  /** "Other…" picked: the same cell opens again for typing (the select's edit has ended; AG starts the next one). */
+  const typeWords = useCallback((rowKey: string) => {
+    wordsKey.current = rowKey
+    setTimeout(() => {
+      const api = apiRef.current
+      const node = api && !api.isDestroyed() ? api.getRowNode(rowKey) : null
+      if (api && node && node.rowIndex !== null) api.startEditingCell({ rowIndex: node.rowIndex, colKey: 'material' })
+      else wordsKey.current = null
+    }, 0)
+  }, [])
   // owr-s5-f1011 (row 38; prototype sheet.js:69, :80, :120): "Wanted for" picks its day (both doors), in a popup under the cell.
   const dayEditorOf = useCallback(() => ({ component: DayCellEditor, params: { label: t('part.col.wanted') }, popup: true, popupPosition: 'under' as const }), [t])
   const apiRef = useRef<GridApi<SheetRow> | null>(null)
@@ -168,6 +189,11 @@ function Sheet(props: OrdersSheetProps) {
   const commit = useCallback(
     async (row: SheetRow, column: SheetColumnId, raw: string) => {
       const current = propsRef.current
+      // owr-s5-f1011 (row 38): "Other…" writes nothing — it opens the cell for the words.
+      if (column === 'material' && raw === OTHER_WORDS && row.kind === 'C') {
+        typeWords(row.key)
+        return
+      }
       const plan = commitOf(row, column, raw, current.kind, !!current.onNewOrder)
       if (plan.kind === 'none') return
       if (plan.kind === 'refused') {
@@ -186,7 +212,7 @@ function Sheet(props: OrdersSheetProps) {
         setSave({ kind: 'refused', words: t('part.refused.failed') })
       }
     },
-    [t],
+    [t, typeWords],
   )
   const onCellEditRequest = useCallback(
     (event: { data?: SheetRow; column?: { getColId(): string }; newValue?: unknown }) => {

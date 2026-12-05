@@ -7,7 +7,7 @@ import { I18nProvider, ReaderProvider } from '../../../../../lib/i18n/provider'
 import { fixedDepartments } from '../../../../../lib/department/model'
 import { departmentWordsFor } from '../../../../../lib/department/words'
 import { line as partLine, order as partOrder } from '../../../../../lib/orders-sheet/fixtures'
-import { cellValueOf, commitOf, heldWhyOf, lineTargetOf, mayType, parseTarget } from '../../../../../lib/orders-sheet/rows'
+import { OTHER_WORDS, cellValueOf, commitOf, heldWhyOf, lineTargetOf, mayType, parseTarget, takesWords } from '../../../../../lib/orders-sheet/rows'
 import { IdentityCell, ValueCell, type SheetContext } from '../../../../../lib/orders-sheet/view/SheetCells'
 import { DayCellEditor, pickerDayOf } from '../../../../../lib/orders-sheet/view/DayCellEditor'
 import type { OrderDraftPort } from '../../../../../lib/order-draft/api-port'
@@ -43,7 +43,9 @@ describe('row 38 — the leather select: the read, the part, the route', () => {
     expect(sheetLineSchema.parse({ ...readLine(1), leather: 'Kangaroo', sizeFile: 7 })).toMatchObject({ leather: undefined, sizeFile: undefined })
   })
 
-  it('the part: a line with a leather list types its material and holds the picked leather; `leather: null` reads only; absent: as before', () => {
+  // owr-s5-f1011 (pin moved; row 38 — the lead: a line without a list keeps its free words): `leather: null` reads only on a CATALOGUE line;
+  // a custom line without a list types its colour words as before; a custom line with a list holds its words when nothing is picked.
+  it('the part: a line with a leather list types its material and holds the picked leather; a catalogue line with `leather: null` reads only; absent: as before', () => {
     const order = partOrder('REQUEST:r-1', { life: 'DRAFT', record: { kind: 'REQUEST', id: 'r-1', version: 2 }, may: { open: true, deleteDraft: false, editLines: 'DRAFT' } })
     const withList = { key: 'k', kind: 'C' as const, order, line: partLine(order.key, 1, { material: 'Made-up Cowhide', leather: LEATHER }), index: 0 }
     expect(mayType(withList, 'material', 'office', false)).toBe(true)
@@ -52,6 +54,12 @@ describe('row 38 — the leather select: the read, the part, the route', () => {
     const none = { ...withList, line: partLine(order.key, 1, { leather: null }) }
     expect(mayType(none, 'material', 'office', false)).toBe(false)
     expect(heldWhyOf(none, 'material', 'office')).toBe('readOnly')
+    const words = { ...withList, line: partLine(order.key, 1, { kind: 'DESCRIBED', product: null, text: 'Made-up gloves', material: 'Red', leather: null }) }
+    expect(mayType(words, 'material', 'office', false)).toBe(true)
+    expect(cellValueOf(words, 'material')).toBe('Red')
+    // a custom line WITH a list and nothing picked: its words are the select's value (it reads true); a catalogue line: undecided
+    expect(cellValueOf({ ...withList, line: partLine(order.key, 1, { kind: 'CUSTOM', product: null, material: 'Red', leather: { options: LEATHER.options, picked: null } }) }, 'material')).toBe('Red')
+    expect([takesWords({ kind: 'CUSTOM' }), takesWords({ kind: 'DESCRIBED' }), takesWords({ kind: 'CATALOGUE' })]).toEqual([true, true, false])
     // the portal (S1) gives no leather: its material cell types as before
     expect(mayType({ ...withList, line: partLine(order.key, 1) }, 'material', 'portal', false)).toBe(true)
     // picking the leather it holds, or "Not decided yet" on an undecided line, writes nothing
@@ -59,14 +67,30 @@ describe('row 38 — the leather select: the read, the part, the route', () => {
     expect(commitOf(withList, 'material', 'Made-up Kangaroo', 'office', false)).toMatchObject({ kind: 'commit', commit: { column: 'material', value: 'Made-up Kangaroo' } })
   })
 
-  it('the route: a leather of the list (or "Not decided yet") on any line kind; a name not in the list, or no list, reads only', () => {
+  // owr-s5-f1011 (pin moved; row 38 — the lead): words not in the list ("Other…") are a custom line's colour words; a line without a list keeps
+  // today's rule (a custom line's free colour words, a catalogue line refused in words).
+  it('the route: a listed leather (or "Not decided yet") = the choice; "Other…" words on a custom line = its colour words; a catalogue line: listed only', () => {
     const catalogue = readLine(1, { leather: LEATHER })
     const custom = readLine(2, { kind: 'CUSTOM', product: null, text: 'A made-up suit', leather: { options: LEATHER.options, picked: null } })
     const row = readRow({ ...DRAFT_ROW, lines: [catalogue, custom] })
     expect(commitRouteOf(row, catalogue, 'material', 'Made-up Kangaroo')).toEqual({ kind: 'leather', requestId: 'req-draft', lineId: 'line-1', catalogue: true, options: LEATHER.options, picked: 'Made-up Kangaroo' })
+    expect(commitRouteOf(row, custom, 'material', 'Made-up Cowhide')).toEqual({ kind: 'leather', requestId: 'req-draft', lineId: 'line-2', catalogue: false, options: LEATHER.options, picked: 'Made-up Cowhide' })
     expect(commitRouteOf(row, custom, 'material', '')).toEqual({ kind: 'leather', requestId: 'req-draft', lineId: 'line-2', catalogue: false, options: LEATHER.options, picked: null })
+    expect(commitRouteOf(row, custom, 'material', ' Red suede ')).toEqual({ kind: 'customLine', requestId: 'req-draft', lineId: 'line-2', body: { colourText: 'Red suede' } })
     expect(commitRouteOf(row, catalogue, 'material', 'Ostrich')).toEqual({ kind: 'refused', why: 'readOnly' })
-    expect(commitRouteOf(row, readLine(3, { leather: null }), 'material', 'Made-up Kangaroo')).toEqual({ kind: 'refused', why: 'readOnly' })
+    // no list: today's rule
+    expect(commitRouteOf(row, readLine(3, { leather: null }), 'material', 'Made-up Kangaroo')).toEqual({ kind: 'refused', why: 'catalogueMaterial' })
+    expect(commitRouteOf(row, readLine(4, { kind: 'DESCRIBED', product: null, text: 'Made-up gloves', leather: null }), 'material', 'Nylon')).toEqual({ kind: 'customLine', requestId: 'req-draft', lineId: 'line-4', body: { colourText: 'Nylon' } })
+  })
+
+  it('the select: "Other…" last on a line that takes words, never on a catalogue line; picking it opens the cell for typing and writes nothing', () => {
+    const sheet = read('../../../../../lib/orders-sheet/view/OrdersSheet.tsx')
+    expect(sheet).toContain("const other = takesWords(line) ? [{ value: OTHER_WORDS, label: t('part.otherWords') }] : []")
+    expect(sheet).toContain("selectEditor([...leather.options.map((name) => ({ value: name, label: name })), ...other], t('part.notDecided'))")
+    expect(sheet).toContain("if (column === 'material' && raw === OTHER_WORDS && row.kind === 'C') {\n        typeWords(row.key)\n        return\n      }")
+    expect(sheet).toContain("api.startEditingCell({ rowIndex: node.rowIndex, colKey: 'material' })")
+    expect(LEATHER.options).not.toContain(OTHER_WORDS)
+    expect([t('part.otherWords'), tIt('part.otherWords')]).toEqual(['Other…', 'Altro…'])
   })
 
   it('the write: the line’s own Material choice replaced (its topic kept), else one added; at most six options, the picked one kept', () => {
@@ -108,7 +132,6 @@ describe('row 38 — "Wanted for" picks a day (both doors)', () => {
     const sheet = read('../../../../../lib/orders-sheet/view/OrdersSheet.tsx')
     expect(sheet).toContain("...(id === 'wanted' ? { cellEditorSelector: dayEditorOf } : {}),")
     expect(sheet).toContain("...(id === 'material' ? { cellEditorSelector: leatherEditorOf } : {}),")
-    expect(sheet).toContain("selectEditor(leather.options.map((name) => ({ value: name, label: name })), t('part.notDecided'))")
   })
 })
 

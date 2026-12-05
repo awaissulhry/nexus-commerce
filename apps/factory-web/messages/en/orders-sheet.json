@@ -671,6 +671,7 @@
     "promisedLater": "The factory promises a day when it confirms the order",
     "onHold": "On hold",
     "notDecided": "Not decided yet",
+    "otherWords": "Other…",
     "pickProduct": "Pick the product first",
     "asText": "As text",
     "sizeFile": "Size file",
@@ -809,6 +810,7 @@
       "failed": "It could not be saved. Try again.",
       "readOnly": "This cell cannot be changed here. Open the order.",
       "sizes": "Type the sizes as size:pieces, for example 48:2 50:3.",
+      "catalogueMaterial": "A catalogue line takes its colour on the order page.",
       "cataloguePieces": "A catalogue line’s pieces come from its sizes: type the sizes.",
       "catalogueProduct": "A catalogue line’s product is picked on the order page."
     },
