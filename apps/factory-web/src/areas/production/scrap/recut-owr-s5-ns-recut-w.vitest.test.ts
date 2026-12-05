@@ -87,6 +87,25 @@ describe('owr-s5-ns-recut-w — Make the recut ticket', () => {
     for (const index of [3, 1]) expect(recutButton(render(openedAt(ROWS[index]!.id), 'en'), label), `row ${index + 1}`).toBeNull()
   })
 
+  // owr-s5-ns-recut-link (look finding 1): a request that has its ticket shows the ticket's number (a link to the work order's Cutting &
+  // bundles tab, for who may open it), never the button that would open a held window.
+  it('names the ticket of a request that has one — a link with workorders.view, the number alone without — and offers no button', () => {
+    const base = caseOf('item')
+    const row = ROWS[0]!
+    const recut = row.replacements.find((replacement) => replacement.kind === 'RECUT' && replacement.status === 'OPEN')!
+    const withTicket = { ...row, replacements: row.replacements.map((replacement) => (replacement.id === recut.id ? { ...replacement, ticket: { id: ID, number: 'CTA-2026-00042' } } : replacement)) }
+    const items = (base.model.rows.items ?? []).map((item) => (item.id === row.id ? withTicket : item))
+    const at = (workOrders: boolean) => ({ ...base, model: { ...base.model, rows: { ...base.model.rows, items }, can: { ...base.model.can, workOrders } } })
+    const linked = render(at(true), 'en')
+    expect(recutButton(linked, words('en')('recut.open'))).toBeNull()
+    expect(linked).toContain(`href="${base.model.prefix}/production/work-orders/${row.workOrder.id}?tab=cutting"`)
+    expect(linked).toContain('Recut ticket CTA-2026-00042')
+    const plain = render(at(false), 'en')
+    expect(plain).toContain('Recut ticket CTA-2026-00042')
+    expect(plain).not.toContain('?tab=cutting')
+    expect(render(at(true), 'it')).toContain('Buono di ritaglio CTA-2026-00042')
+  })
+
   it('offers From in order: the bundle’s own lots, the other lots of its shade, end bits, then another shade (marked)', () => {
     expect(recutChoices(RECUT_OPTIONS).map((choice) => [choice.kind, choice.lot?.code ?? null])).toEqual([
       ['own', own.code],
