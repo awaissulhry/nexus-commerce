@@ -300,7 +300,8 @@ describe('owr-s3-17: a failed "Put more on this shipment" read is kept, never tu
   it('the container: the two reads go through `answered` with the Warehouse\'s read words; no failure is swallowed into an empty list', () => {
     expect(container).toContain('? Promise.all([answered(readyToShip(api, { salesOrderId: shipment.salesOrderId, together: true }), readProblem), answered(readMoveTargets(api, shipmentId), readProblem)]).then(([ready, targets]) => moreReadOf(ready, targets))')
     expect(container).toContain(': Promise.resolve(MORE_NOT_ASKED),')
-    expect(container).toContain('ready: more.ready, targets: more.targets, moreFailed: more.failed })')
+    // owr-s2-collect: the collection's read follows, kept the same way
+    expect(container).toContain('ready: more.ready, targets: more.targets, moreFailed: more.failed, collection: collection ? valueOf(collection) : null, collectionFailed: collection ? failedOf(collection) : null })')
     expect(container).not.toContain('.catch(() => [] as ReadyOrder[])')
     expect(container).not.toMatch(/readyToShip\([^\n]*\.catch\(/)
     expect(container).not.toMatch(/readMoveTargets\([^\n]*\.catch\(/)
