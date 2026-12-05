@@ -341,7 +341,7 @@ beforeAll(async () => {
   WO.cancel1 = await releasedWorkOrder(second)
   WO.cancel2 = await releasedWorkOrder(second)
   WO.cancel3 = await releasedWorkOrder(second)
-  WO.cancel4 = await releasedWorkOrder(second) // owr-s1-s7-1
+  WO.cancel4 = await releasedWorkOrder(await salesOrder(1, '3')) // owr-s1-s7-1: its own order (the second one is used up)
 }, 300_000)
 
 afterAll(async () => {
