@@ -2,14 +2,15 @@ import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import type { Locale } from '../../../lib/i18n/locales'
-import type { DraftFile, DraftRecord } from '../../../lib/order-draft/schema'
+import type { DraftRecord } from '../../../lib/order-draft/schema'
+import { draftLineWaitsOf, draftPriceToSetOf, openableDraftFile } from '../../../lib/order-draft/waits' // owr-s1-f4d: both doors
 import { portalFilesRead, type OrderFilesRead } from '../../../lib/record-thread/files-view/model'
 import { fileNameOf, type OrderLine, type PortalFileAsk } from './api'
 import type { PortalFilesSide } from './files-tab'
 import { lifeSteps, type LifeStepModel } from './overview/look'
 import type { Where } from './shipments-where'
 import type { WaitRow } from './view/overview/LookCards'
-import { waitsForMockup, type WaitingLine } from './line-waits' // owr-s1-p4 (FINISH PORTAL H5 + H6 on a Draft / Sent order)
+import type { WaitingLine } from './line-waits' // owr-s1-p4 (FINISH PORTAL H5 + H6 on a Draft / Sent order)
 
 /**
  * owr-portal-fb (PORTAL.md H7 · H8 · L31; prototype rec.js:83-138 `orderBody('portal', o)` for a Draft / Sent order, files.js:23-45
@@ -26,7 +27,8 @@ const sizeRowsOf = (sizes: readonly { readonly size: string; readonly quantity: 
   sizes.filter((row) => row.quantity > 0).map((row) => ({ size: row.size, ordered: row.quantity, shipped: 0, open: row.quantity, closedShort: 0 }))
 
 /** A file the customer may open: in the store, named (a request's own files are never locked for its own party). */
-const openable = (file: DraftFile): file is DraftFile & { readonly originalName: string } => file.status === 'AVAILABLE' && !file.locked && file.originalName !== null
+// owr-s1-f4d: the file rule and the request's waits live in lib/order-draft/waits.ts (both doors read them).
+const openable = openableDraftFile
 
 /** A line's design file: its newest mockup (a LOGO on the line, the New order window's "Attach a mockup"), as the order line's `mockup`. */
 function mockupsOf(files: DraftRecord['request']['files']): Map<string, NonNullable<OrderLine['mockup']>> {
@@ -129,18 +131,15 @@ export function requestWaitRowsOf(input: { readonly status: DraftRecord['request
  * still-open SIZING or PIECES of that line, or a person of it measured later). The lines as requestLinesOf draws them.
  */
 export function requestWaitingLinesOf(record: DraftRecord, lines: readonly OrderLine[]): WaitingLine[] {
-  const later = new Set((record.request.stillOpen?.items ?? []).filter((item) => (item.kind === 'SIZING' || item.kind === 'PIECES') && item.lineId !== null).map((item) => item.lineId!))
-  for (const line of record.request.customLines ?? []) if (line.people.some((person) => person.measureBy === 'LATER')) later.add(line.id)
+  const waits = draftLineWaitsOf(record.request) // owr-s1-f4d: the ONE rule (lib/order-draft/waits.ts)
   return lines.flatMap((line) => {
-    const noMockup = waitsForMockup(line)
-    const sizesLater = later.has(line.id)
-    return noMockup || sizesLater ? [{ line, noMockup, sizesLater }] : []
+    const wait = waits.get(line.id)
+    return wait ? [{ line, noMockup: wait.noMockup, sizesLater: wait.sizesLater }] : []
   })
 }
 
 /** "The factory still sets a price" (P/rec.js:517): a line that names a product (not one in the customer's own words) with no price yet. */
-export const requestPriceToSet = (record: DraftRecord): boolean =>
-  record.request.lines.some((line) => line.priceNow === null) || (record.request.customLines ?? []).some((line) => line.kind !== 'DESCRIBED' && line.priceNow === null)
+export const requestPriceToSet = (record: DraftRecord): boolean => draftPriceToSetOf(record.request) // owr-s1-f4d: the ONE rule (lib/order-draft/waits.ts)
 
 // ── Shipments ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** Where every garment is, before the factory confirms: every piece "Not started" (P/rec.js pieceWhere for draft / sent). */
