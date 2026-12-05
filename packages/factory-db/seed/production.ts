@@ -32,7 +32,7 @@ import { seed as seedFloorAuth } from './floor-auth'
 import { seed as seedInventory, type InventorySeed } from './inventory'
 import { seedWorkerNotice } from './privacy'
 import { seedDepartmentOfKind } from './product' // owb-b1: the department of a seeded route step
-import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; owr-b-89: what happened stays as written
 
 /**
  * The production seed, per tenant of seed/_core.ts: the golden flow's stages 10-work-order, 11a-issue, 11b-cut and
@@ -84,15 +84,15 @@ const T = {
   ordered: new Date('2026-11-12T08:00:00.000Z'),
   planned: new Date('2026-11-15T08:00:00.000Z'),
   woReleased: new Date('2026-11-15T10:00:00.000Z'),
-  issued: seedAt('2026-11-16T07:30:00.000Z'),
-  cut: seedAt('2026-11-16T09:00:00.000Z'),
-  bundled: seedAt('2026-11-16T10:00:00.000Z'),
-  reprinted: seedAt('2026-11-16T10:20:00.000Z'),
-  scanned: seedAt('2026-11-17T08:00:00.000Z'),
-  undone: seedAt('2026-11-17T08:00:20.000Z'),
-  rescanned: seedAt('2026-11-17T09:30:00.000Z'),
-  asked: seedAt('2026-11-17T10:00:00.000Z'),
-  refused: seedAt('2026-11-17T10:30:00.000Z'),
+  issued: seedHappened('2026-11-16T07:30:00.000Z'),
+  cut: seedHappened('2026-11-16T09:00:00.000Z'),
+  bundled: seedHappened('2026-11-16T10:00:00.000Z'),
+  reprinted: seedHappened('2026-11-16T10:20:00.000Z'),
+  scanned: seedHappened('2026-11-17T08:00:00.000Z'),
+  undone: seedHappened('2026-11-17T08:00:20.000Z'),
+  rescanned: seedHappened('2026-11-17T09:30:00.000Z'),
+  asked: seedHappened('2026-11-17T10:00:00.000Z'),
+  refused: seedHappened('2026-11-17T10:30:00.000Z'),
   // B-W2b-74: in the past too, as `cutLogged` (a bundle-operation's rows are ordered by serverTime, so a scan a local run
   // makes today must sort after these).
   overLimit: new Date('2026-10-30T10:00:00.000Z'),

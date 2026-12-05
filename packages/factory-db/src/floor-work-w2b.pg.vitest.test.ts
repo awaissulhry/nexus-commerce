@@ -10,7 +10,7 @@ import { FLOOR_ROLE, OFFICE_ROLE, PARTNER_ROLE, RUNTIME_LOGIN } from './roles'
 import { seedUuid } from './seeding'
 import { migratedDatabase, type MigratedDatabase } from './testing/database'
 import { loadOwnership, loadSchema } from './tools'
-import { seedDay, seedIso } from './seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedDay, seedHappened, seedIso } from './seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; owr-b-89: what happened stays as written
 
 /**
  * W2b schema wave 7/7 (floor work, B-W2b-12) beyond the generated isolation tests, on a database built from the
@@ -492,13 +492,13 @@ describe('help calls and their routing (MES-142…148)', () => {
   it('Sent → Seen → On the way → Solved, forward only, each time once; solved and cancelled are final', async () => {
     const open = andon.callIds[1]
     await expect(run(asLead(), `UPDATE "HelpCall" SET status = 'SEEN' WHERE id = $1::uuid`, open)).rejects.toThrow(/each state with its time/)
-    // The seeded call was sent at 13:05 Rome on 17 Nov.
-    expect(await run(asLead(), `UPDATE "HelpCall" SET status = 'SEEN', "seenAt" = '${seedIso('2026-11-17T12:07:00Z')}', "seenById" = $2::uuid WHERE id = $1::uuid`, open, lead())).toBe(1)
-    await expect(run(asLead(), `UPDATE "HelpCall" SET "seenAt" = '${seedIso('2026-11-17T12:08:00Z')}' WHERE id = $1::uuid`, open)).rejects.toThrow(/set once/)
+    // The seeded call was sent at 13:05 Rome on 17 Nov (owr-b-89: it happened, as written).
+    expect(await run(asLead(), `UPDATE "HelpCall" SET status = 'SEEN', "seenAt" = '${seedHappened('2026-11-17T12:07:00Z').toISOString()}', "seenById" = $2::uuid WHERE id = $1::uuid`, open, lead())).toBe(1)
+    await expect(run(asLead(), `UPDATE "HelpCall" SET "seenAt" = '${seedHappened('2026-11-17T12:08:00Z').toISOString()}' WHERE id = $1::uuid`, open)).rejects.toThrow(/set once/)
     await expect(run(asLead(), `UPDATE "HelpCall" SET "workerId" = $2::uuid WHERE id = $1::uuid`, open, operator())).rejects.toThrow(/never change/)
-    await expect(run(asLead(), `UPDATE "HelpCall" SET status = 'SOLVED', "solvedAt" = '${seedIso('2026-11-17T12:06:00Z')}' WHERE id = $1::uuid`, open)).rejects.toThrow(/each time after the one before/)
-    expect(await run(asLead(), `UPDATE "HelpCall" SET status = 'SOLVED', "solvedAt" = '${seedIso('2026-11-17T12:30:00Z')}', "solvedById" = $2::uuid, "resolutionCode" = 'TIGHTENED' WHERE id = $1::uuid`, open, lead())).toBe(1)
-    await expect(run(asLead(), `UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = '${seedIso('2026-11-17T12:31:00Z')}' WHERE id = $1::uuid`, open)).rejects.toThrow(/it is final/)
+    await expect(run(asLead(), `UPDATE "HelpCall" SET status = 'SOLVED', "solvedAt" = '${seedHappened('2026-11-17T12:06:00Z').toISOString()}' WHERE id = $1::uuid`, open)).rejects.toThrow(/each time after the one before/)
+    expect(await run(asLead(), `UPDATE "HelpCall" SET status = 'SOLVED', "solvedAt" = '${seedHappened('2026-11-17T12:30:00Z').toISOString()}', "solvedById" = $2::uuid, "resolutionCode" = 'TIGHTENED' WHERE id = $1::uuid`, open, lead())).toBe(1)
+    await expect(run(asLead(), `UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = '${seedHappened('2026-11-17T12:31:00Z').toISOString()}' WHERE id = $1::uuid`, open)).rejects.toThrow(/it is final/)
     // What it led to is named once, even after it was solved.
     expect(await run(office(), `UPDATE "HelpCall" SET "outcomeRecordType" = 'MaintenanceJob', "outcomeRecordId" = $2::uuid WHERE id = $1::uuid`, open, randomUUID())).toBe(1)
     await expect(run(office(), `UPDATE "HelpCall" SET "outcomeRecordId" = $2::uuid WHERE id = $1::uuid`, open, randomUUID())).rejects.toThrow(/set once/)

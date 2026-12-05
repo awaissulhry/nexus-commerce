@@ -818,7 +818,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
   made-up fiscal identity (`_core.ts`): never a real company's Partita IVA.
 - Seed dates follow the calendar (B-W2b-F53, `src/seed-calendar.ts`): a seed date on or before `SEED_DAY` (2026-11-15) is
   history and never moves; a later one is the seeds' future and goes through `seedDay` / `seedAt`, which move it on by
-  whole weeks so it is still to come on the day the seed runs (same weekday, never nearer than written). Holidays,
+  whole weeks so it is still to come on the day the seed runs (same weekday, never nearer than written). What HAPPENED
+  after `SEED_DAY` (cut, scanned, released, packed, shipped, a DDT issued, a tracking event: owr-b-89) goes through
+  `seedHappened` / `seedHappenedDay`: as written, never moved, on or before `HAPPENED_BY` (2026-12-04), so never after the
+  run day; a test names such a time through the same functions. Holidays,
   closures and other calendar facts are plain dates; a record that must hold in today's year uses `seedYear()`. A test
   that names a seeded future date names it through the same functions (`@nexus/factory-db/testing`); a test file that
   fixes its clock on a day of the seeds' story calls `seedsAsWritten()` in a `vi.hoisted` before the seeds load.
