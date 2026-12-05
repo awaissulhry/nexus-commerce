@@ -220,6 +220,9 @@
     "credit": "Waits for credit",
     "review": "Waits for the factory review",
     "row": {
+      "customerHold": "The customer is on hold: look at the hold before you confirm",
+      "noProduct": "A line has no product yet: read the text and pick it",
+      "noPrice": "A line has no factory price yet",
       "ask": "The customer asks: {what}",
       "cancel": "The customer asks to cancel the order",
       "held": "The order is on hold: {why}",
@@ -250,6 +253,7 @@
       "shipHeldBare": "Shipment {number} is on hold"
     },
     "door": {
+      "hold": "Open the hold",
       "production": "Open Production",
       "money": "Open Money",
       "files": "Open Files",
