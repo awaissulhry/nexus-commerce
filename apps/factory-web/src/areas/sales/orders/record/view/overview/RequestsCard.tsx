@@ -21,6 +21,7 @@ import { useSearchParams } from 'next/navigation'
 import { tabHref } from '../../../../../_shared/record-frame/address'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { CardInfo } from './FlowParts' // owr-s2-16: the card's ⓘ
+import { WaitingGroupsPart } from '../../changes/view/WaitingSection' // owr-s2-waits (look L-4): the real page's card draws Changes' own rows
 import { OverviewCard } from '../../../../../../lib/record-overview/Overview' // F-CO-K1: the card's frame is the shared overview kit's
 // ---- F-CO-K2: the groups and their rows are the kit's parts (their look comes with them: the card has no stylesheet of its own) ----
 import { Group, GroupRow, Groups } from '../../../../../../lib/record-overview/Overview'
@@ -98,6 +99,11 @@ export function RequestsCard({ order, model, actions, waiting }: { order: Order;
             <p className="fw-so-hint">{[waiting.holds.length > 0 ? t('requests.seeHolds') : null, waiting.dates.length > 0 ? t('requests.seeDates') : null].filter(Boolean).join(' · ')}</p>
           )}
         </div>
+      ) : model.flow ? (
+        // owr-s2-waits (look L-4; P rec.js:98 the card draws `waitingGroups(door, o).html`, Changes' own rows): on the real page the same
+        // groups and rows as Changes › Waiting — the heads in capitals with their count, each row a box with its ONE door, "your turn" on
+        // ours; no age column. Read-only: the words, no door.
+        <WaitingGroupsPart order={order} model={model} actions={actions} card={card} asOf={asOf} scope="overview" readOnly={readOnly} />
       ) : (
         <Groups>
           {card.onUs.length > 0 && <Group title={t('waiting.onUs', { count: card.onUs.length })}>{card.onUs.map(rowOf)}</Group>}
