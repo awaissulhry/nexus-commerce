@@ -3,6 +3,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { FILES_DELETE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { OFFICE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { SENT_LINE_CHANGED_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owr-s5-f1011 (row 39): a Sent order's size file
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -18,6 +19,7 @@ import { commandOn } from '../../../platform/portal/tasks/clock'
 import { partnerUploader } from '../../../platform/threads/partner/service'
 import type { DraftWriter } from './writer' // od-s s.2: the portal's session or the office person
 import { discardDraft, draftChanged, draftFileView, ownDraft, requestView } from './requests'
+import { editableRequest } from './requests' // owr-s5-f1011 (row 39): a SENT request for the office, as its other Sent line writes
 import { DRAFT_FILE_COLUMNS, draftFilesWhere, readAllLines, readLines, type RequestRow } from './store'
 import { markEdited } from './store' // B-CP-075: who saved the draft
 import type { CommandTools } from '../../../core/command'
@@ -50,6 +52,15 @@ import { staleDraftError } from './requests'
  * od-s s.2 (Owner yes 1a): the office uploads onto a customer's draft through its twins under /sales/order-requests/:id/files with
  * files.upload over the draft's company and customer (instead of portal.upload); the outside-upload gate stays the same; the row is
  * the same system write over the draft's company and party.
+ *
+ * owr-s5-f1011 (plan-S2 F11 row 39, the lead's Q2; prototype sheet.js:99-101 + core.js:744 sizeFile — the office fills a Sent order's
+ * sizes): the OFFICE also attaches a LINE's size sheet to a SENT request and takes it out again (announce, complete, remove), with the
+ * same rights (orders.manage + files.upload over its company and customer; the outside-upload gate as ever). Anything else on a SENT
+ * request — a logo, a reference, a sheet on the order itself, the "Logo" toggle — stays a draft's (409 in words), and the customer's
+ * portal keeps DRAFT only. On a SENT request the change is that of its other Sent line writes (requests.ts onEdit): ONE command at the
+ * request still SENT, its audit row SENT_LINE_CHANGED_ACTION (the customer's log: "Line changed" by the factory, P logs "Sizes · piece
+ * n"), portal_order_request.draft_changed, no "saved by" (the database keeps a sent request's head as it was). A sheet that measures
+ * people of the order stays (their roster is frozen once sent: the person guard): 409 in words.
  */
 
 export interface DraftFileBody {
@@ -65,15 +76,26 @@ export interface DraftFileBody {
  * The draft as the person may change its files now: their party's DRAFT, not a preview, with the upload capability. od-s s.2: the
  * office person with files.upload over the draft's company and customer.
  */
-async function filePlace(writer: DraftWriter, requestId: string): Promise<RequestRow> {
+async function filePlace(writer: DraftWriter, requestId: string, sentSheet = false): Promise<RequestRow> {
   if (writer.preview) throw new ForbiddenError('A preview of the portal sends no file.')
-  const row = await ownDraft(writer, requestId)
+  // owr-s5-f1011 (row 39): with `sentSheet` the office reaches a SENT request too (editableRequest; the portal: DRAFT only, as ownDraft).
+  const row = sentSheet ? await editableRequest(writer, requestId) : await ownDraft(writer, requestId)
   const scope = { companyId: row.companyId, partyId: row.partyId }
   if (!can(writer.actor, writer.door === 'office' ? FILES_UPLOAD : PORTAL_UPLOAD, scope)) {
     const words = writer.door === 'office' ? OFFICE_DRAFT_WORDS.NO_UPLOAD.en : portalUploadWords('NO_UPLOAD', writer.locale)
     throw new DomainError('forbidden', words, [{ path: 'refusal/NO_UPLOAD', message: words }])
   }
   return row
+}
+
+/**
+ * owr-s5-f1011 (row 39): on a SENT request the office files a LINE's size sheet and nothing else — a logo, a reference or a sheet on the
+ * order itself: 409 in words (the draft's closed files). A draft: anything, as ever.
+ */
+function sentSheetOnly(row: RequestRow, file: { readonly sheet: boolean; readonly lineId: string | null }): void {
+  if (row.status !== 'SENT' || (file.sheet && file.lineId !== null)) return
+  const words = OFFICE_DRAFT_WORDS.FILES_CLOSED.en
+  throw new DomainError('conflict', words, [{ path: 'refusal/FILES_CLOSED', message: words }])
 }
 
 /** The files module's caller for the draft: the tenant's system over the draft's company and party only (both doors). */
@@ -94,10 +116,14 @@ async function draftFile(uploader: CommandCaller, row: RequestRow, fileId: strin
  */
 async function recordOnDraft(writer: DraftWriter, row: RequestRow, name: `${string}.${string}`, idempotencyKey: string | undefined, after: Record<string, unknown>, also?: (tools: CommandTools) => Promise<Record<string, unknown>>): Promise<void> {
   const editorId = writer.userId // B-CP-075: the person who saves (a link context has no actor id); od-s s.2: or the office person
-  await commandOn(writer.app, writer.request, { name, idempotencyKey: idempotencyKey ? `${idempotencyKey}:draft` : undefined, input: { requestId: row.id, ...after } }, async (tools) => {
+  // owr-s5-f1011 (row 39): the office's size sheet on a SENT request is a Sent line write (requests.ts onEdit): its action, the request
+  // still SENT inside the command, no "saved by" (the head of a sent request stays as it was: …_owb_wf5_sent_edit_guards).
+  const sent = row.status === 'SENT'
+  await commandOn(writer.app, writer.request, { name: sent ? SENT_LINE_CHANGED_ACTION : name, idempotencyKey: idempotencyKey ? `${idempotencyKey}:draft` : undefined, input: { requestId: row.id, ...after } }, async (tools) => {
+    if (sent && (await readRequest(tools.tx, row.id))?.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.NOT_SENT.en)
     const more = also ? await also(tools) : {}
     tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, after: { ...after, ...more } })
-    await markEdited(tools.tx, row.id, editorId, tools.now) // B-CP-075
+    if (!sent) await markEdited(tools.tx, row.id, editorId, tools.now) // B-CP-075
     draftChanged(tools, row)
     return null
   })
@@ -113,12 +139,13 @@ async function sheetPeopleLater(tools: CommandTools, row: RequestRow, fileId: st
 /** POST /portal/order-requests/:requestId/files */
 export async function announceDraftFile(files: FilesRuntime, writer: DraftWriter, requestId: string, body: DraftFileBody, idempotencyKey?: string) {
   assertOutsideUploadsOpen()
-  const row = await filePlace(writer, requestId)
+  const row = await filePlace(writer, requestId, true) // owr-s5-f1011 (row 39)
   const uploader = uploaderOf(writer, row)
   const lines = await uploader.withClient((client) => readLines(client, [row.id]))
   // W-CP-3: a line of this draft only (another draft's, another customer's: not found, as a wrong id).
   const lineId = body.lineId ?? null
   if (lineId !== null && !lines.some((line) => line.id === lineId)) throw new NotFoundError('Line not found.')
+  sentSheetOnly(row, { sheet: body.part === 'SHEET', lineId }) // owr-s5-f1011 (row 39)
   const held = await uploader.withClient((client) => client.storedFile.count({ where: { AND: [draftFilesWhere([row.id], lines.map((line) => line.id)), { partyId: row.partyId }] } }))
   if (held >= DRAFT_FILES_MAX) {
     const words = draftFileWords('TOO_MANY_FILES', writer.locale)
@@ -151,9 +178,10 @@ export async function announceDraftFile(files: FilesRuntime, writer: DraftWriter
 
 /** POST /portal/order-requests/:requestId/files/:fileId/complete */
 export async function completeDraftFile(files: FilesRuntime, writer: DraftWriter, requestId: string, fileId: string, idempotencyKey?: string) {
-  const row = await filePlace(writer, requestId)
+  const row = await filePlace(writer, requestId, true) // owr-s5-f1011 (row 39)
   const uploader = uploaderOf(writer, row)
   const { file, lineId } = await draftFile(uploader, row, fileId)
+  sentSheetOnly(row, { sheet: file.category === DRAFT_FILE_CATEGORY.SHEET, lineId }) // owr-s5-f1011 (row 39)
   await completeUpload(files, uploader, fileId, idempotencyKey)
   await recordOnDraft(writer, row, 'portalOrdering.addDraftFile', idempotencyKey, { fileId, lineId, part: draftFilePartOf(file.category) })
   const done = await uploader.withClient((client) => client.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: DRAFT_FILE_COLUMNS }))
@@ -162,12 +190,19 @@ export async function completeDraftFile(files: FilesRuntime, writer: DraftWriter
 
 /** DELETE /portal/order-requests/:requestId/files/:fileId?version= : the file out of the draft; the draft as the customer reads it. */
 export async function removeDraftFile(files: FilesRuntime, writer: DraftWriter, requestId: string, fileId: string, version: number, idempotencyKey?: string) {
-  const row = await filePlace(writer, requestId)
+  const row = await filePlace(writer, requestId, true) // owr-s5-f1011 (row 39)
   const remover = uploaderOf(writer, row, [FILES_DELETE])
-  const { lineId } = await draftFile(remover, row, fileId)
+  const { file, lineId } = await draftFile(remover, row, fileId)
+  // owr-s5-f1011 (row 39): on a SENT request a line's size sheet only, and never one that measures people of the order (before the
+  // file goes: the roster of a sent order is frozen, so its people could not be set back to "later").
+  sentSheetOnly(row, { sheet: file.category === DRAFT_FILE_CATEGORY.SHEET, lineId })
+  if (row.status === 'SENT' && (await writer.scoped((client) => client.portalOrderRequestPerson.count({ where: { requestId: row.id, measurementFileId: fileId } }))) > 0) {
+    const words = OFFICE_DRAFT_WORDS.SENT_SHEET_PEOPLE.en
+    throw new DomainError('conflict', words, [{ path: 'refusal/SENT_SHEET_PEOPLE', message: words }])
+  }
   await deleteFile(files, remover, fileId, { version, reason: `Taken out of the draft order by ${writer.door === 'office' ? 'the factory' : 'the customer'}.` }, idempotencyKey)
-  await recordOnDraft(writer, row, 'portalOrdering.removeDraftFile', idempotencyKey, { fileId, lineId, removed: true }, (tools) => sheetPeopleLater(tools, row, fileId)) // B-CP-075
-  return requestView(writer, await ownDraft(writer, requestId))
+  await recordOnDraft(writer, row, 'portalOrdering.removeDraftFile', idempotencyKey, { fileId, lineId, removed: true }, row.status === 'SENT' ? undefined : (tools) => sheetPeopleLater(tools, row, fileId)) // B-CP-075
+  return requestView(writer, await editableRequest(writer, requestId)) // owr-s5-f1011: a SENT request for the office (the portal: ownDraft's rule)
 }
 
 // ---- od-ts t.6 (the Owner's picture: a "Logo" toggle on each attachment) -----------------------------------------------------

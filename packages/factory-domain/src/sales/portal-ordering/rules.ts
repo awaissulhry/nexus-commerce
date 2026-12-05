@@ -478,6 +478,10 @@ export const OFFICE_DRAFT_WORDS = Object.freeze({
   /** Never the last line (prototype oplus.js lineRemove 'last', app.js: its words). */
   SENT_LAST_LINE: { it: 'Un ordine tiene una riga. Ritira l’ordine per fermarlo.', en: 'An order keeps one line. Withdraw the order to stop it.' },
   // ---- end owb-of-wf5
+  // ---- owr-s5-f1011 (plan-S2 F11 row 39, the lead's Q2: the office takes a size file out of a SENT order; apps/factory-api draft-files.ts)
+  /** A sheet that measures people of the order: their roster stays as it was sent (the person guard), so the sheet stays too. */
+  SENT_SHEET_PEOPLE: { it: 'Questo file misura persone dell’ordine: su un ordine inviato resta.', en: 'This file measures people of the order: on a sent order it stays.' },
+  // ---- end owr-s5-f1011
 })
 // ---- end od-s s.2
 

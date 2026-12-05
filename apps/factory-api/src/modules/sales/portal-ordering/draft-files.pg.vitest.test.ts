@@ -7,9 +7,13 @@ import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { DRAFT_FILE_WORDS, DRAFT_FILES_MAX } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
+import { SENT_LINE_CHANGED_ACTION } from '@nexus/factory-domain/sales/order-log/faces' // owr-s5-f1011
+import { OFFICE_DRAFT_WORDS } from '@nexus/factory-domain/sales/portal-ordering/rules' // owr-s5-f1011
 import { PORTAL_UPLOAD_WORDS } from '@nexus/factory-domain/threads/partner/uploads'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { callerFor } from '../../../core/command'
+import { withContextClient, type RequestContext } from '../../../core/context' // owr-s5-f1011: an office person as a request
+import { processFiles } from '../../../platform/files/service' // owr-s5-f1011
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
@@ -18,6 +22,7 @@ import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/aut
 import { startHarness, type Answer, type Browser, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { useScanner } from '../../../platform/files/scan/service'
 import { listOfficeRequests, officeRequestView } from './office'
+import { officeAnnounceFile, officeCompleteFile, officeRemoveFile } from './office-drafts' // owr-s5-f1011
 
 /**
  * B-CP-072 (customer page plan C5, 12 §2 parts 2–4; D14 — the virus scanner's spend O7 NOT approved; walls W-CP-1, W-CP-3) on the
@@ -32,6 +37,9 @@ import { listOfficeRequests, officeRequestView } from './office'
  *   - refused in words: no upload capability, a sent request; on staging without the scanner the announce answers the e-mail
  *     sentence (503) and the draft read says it before a file is dropped;
  *   - a line taken out and a discarded draft take their files with them.
+ *   - owr-s5-f1011 (plan-S2 F11 row 39, the lead's Q2): the OFFICE attaches a line's size sheet to a SENT order and takes it out (a Sent
+ *     line write: still SENT, no "saved by", SENT_LINE_CHANGED_ACTION); the portal still 409; a logo or an order-level sheet on a SENT
+ *     order 409 in words; an office person of another customer 404, without files.upload 403; a sheet measuring people stays (409).
  * Every name and figure is made up. Run with `node scripts/factory/run-pg-tests.mjs modules/sales/portal-ordering/draft-files`.
  */
 
@@ -65,6 +73,25 @@ async function ok(who: Who, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: st
   return answer.body as Json
 }
 const issuesOf = (answer: Answer): Json[] => answer.body?.error?.issues ?? []
+/** owr-s5-f1011: an office person as a request — `withClient` reads ITS context (the files module's system caller is made from it). */
+const officeRequest = (permissions: string[], parties: 'all' | string[] = 'all'): never =>
+  ({
+    id: newId(),
+    factoryContext: { audience: 'office', tenantId: T, actorId: ADA, requestId: newId(), grants: [{ permissions: permissions as Permission[], companies: 'all', sites: 'all', parties }] } as RequestContext,
+    withClient(work: Parameters<typeof withContextClient>[2]) {
+      return withContextClient(h.database, (this as { factoryContext: RequestContext }).factoryContext, work)
+    },
+  }) as never
+/** owr-s5-f1011: a thrown error's code and words (null: nothing thrown). */
+async function thrown(work: Promise<unknown>): Promise<{ kind: string; message: string } | null> {
+  try {
+    await work
+    return null
+  } catch (error) {
+    const domain = error as { code?: string; message: string }
+    return { kind: domain.code ?? 'error', message: domain.message }
+  }
+}
 const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 const pdf = (text: string): Buffer => Buffer.from(`%PDF-1.4\n% made-up file of the CP-072 test: ${text}\n%%EOF\n`)
 const png = (text: string): Buffer => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(`made-up picture: ${text}`)])
@@ -285,6 +312,56 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
     await ok('aBuyer', 'POST', `/portal/order-requests/${draft.id}/send`, { version: priced.request.version })
     const late = await call('aBuyer', 'POST', `/portal/order-requests/${draft.id}/files`, meta('LOGO', 'made-up-late.png', 'image/png', png('late')))
     expect(late.status).toBe(409)
+  })
+
+  // owr-s5-f1011 (plan-S2 F11 row 39, the lead's Q2; P sheet.js:99-101, core.js:744 sizeFile — the office fills a Sent order's sizes).
+  it('owr-s5-f1011: the OFFICE attaches a line\'s size sheet to a SENT order and takes it out — a Sent line write; the portal still 409; the walls hold', async () => {
+    const draft = await draftWithLine()
+    const read = await ok('aBuyer', 'GET', `/portal/order-requests/${draft.id}`)
+    const priced = await ok('aBuyer', 'POST', `/portal/order-requests/${draft.id}/prices`, { version: read.request.version })
+    await ok('aBuyer', 'POST', `/portal/order-requests/${draft.id}/send`, { version: priced.request.version })
+    const head = async () => (await admin<{ status: string; editedBy: string | null; editedAt: string | null }>(`SELECT status::text AS status, "lastEditedById" AS "editedBy", "lastEditedAt"::text AS "editedAt" FROM "PortalOrderRequest" WHERE id = $1`, [draft.id]))[0]!
+    const sent = await head()
+    expect(sent.status).toBe('SENT')
+    const bytes = pdf('sent sizes')
+    const sheet = (name: string, lineId?: string) => meta('SHEET', name, 'application/pdf', bytes, lineId) as never
+    // The customer's portal keeps DRAFT only: a size sheet on its SENT order is 409, as before.
+    expect((await call('aBuyer', 'POST', `/portal/order-requests/${draft.id}/files`, sheet('made-up-late-sizes.pdf', draft.lineId))).status).toBe(409)
+    const office = officeRequest(['orders.view', 'orders.manage', 'files.upload', 'files.read'])
+    // Anything but a LINE's size sheet stays a draft's: a logo, a sheet on the order itself (409 in words).
+    expect(await thrown(officeAnnounceFile(processFiles(), h.app, office, draft.id, meta('LOGO', 'made-up-late.png', 'image/png', png('late')) as never))).toEqual({ kind: 'conflict', message: OFFICE_DRAFT_WORDS.FILES_CLOSED.en })
+    expect(await thrown(officeAnnounceFile(processFiles(), h.app, office, draft.id, sheet('made-up-order-sizes.pdf')))).toEqual({ kind: 'conflict', message: OFFICE_DRAFT_WORDS.FILES_CLOSED.en })
+    // BRAND WALL: an office person limited to customer B finds no such order (as a wrong id); without files.upload: 403 in words.
+    expect((await thrown(officeAnnounceFile(processFiles(), h.app, officeRequest(['orders.view', 'orders.manage', 'files.upload'], [partyB]), draft.id, sheet('made-up-b.pdf', draft.lineId))))?.kind).toBe('not_found')
+    expect(await thrown(officeAnnounceFile(processFiles(), h.app, officeRequest(['orders.view', 'orders.manage']), draft.id, sheet('made-up-no-right.pdf', draft.lineId)))).toEqual({ kind: 'forbidden', message: OFFICE_DRAFT_WORDS.NO_UPLOAD.en })
+    expect(await admin('SELECT id FROM "StoredFile" WHERE "tenantId" = $1 AND "recordId" = ANY($2::uuid[])', [T, [draft.id, draft.lineId]])).toEqual([])
+    // The office: a line's size sheet announced, its bytes, completed — on the SENT order.
+    const told = async () => (await admin(`SELECT 1 FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'portal_order_request.draft_changed' AND subject = $2`, [T, draft.id])).length
+    const toldBefore = await told()
+    const announced = (await officeAnnounceFile(processFiles(), h.app, office, draft.id, sheet('made-up-sent-sizes.pdf', draft.lineId), `owr-s5-f1011-${newId()}`)) as Json
+    const put = await h.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
+    expect(put.statusCode, put.body).toBeLessThan(300)
+    const done = ((await officeCompleteFile(processFiles(), h.app, office, draft.id, announced.file.id, `owr-s5-f1011-${newId()}`)) as Json).file
+    expect(done).toMatchObject({ id: announced.file.id, status: 'AVAILABLE', lineId: draft.lineId })
+    expect(await admin('SELECT "recordType", "recordId", category::text AS category FROM "StoredFile" WHERE id = $1', [done.id])).toEqual([{ recordType: 'PortalOrderRequestLine', recordId: draft.lineId, category: 'MEASUREMENTS' }])
+    // A Sent line write: still SENT, no "saved by" moved, the audit row SENT_LINE_CHANGED_ACTION by the office person, its pages told.
+    expect(await head()).toEqual(sent)
+    const audits = async () => admin<{ actorId: string; after: Json }>(`SELECT "actorId", after FROM "AuditLog" WHERE "tenantId" = $1 AND action = $2 AND "recordId" = $3 ORDER BY at, id`, [T, SENT_LINE_CHANGED_ACTION, draft.id])
+    expect((await audits()).map((row) => [row.actorId, row.after.fileId, row.after.lineId, row.after.part])).toEqual([[ADA, done.id, draft.lineId, 'SHEET']])
+    expect(await told()).toBeGreaterThan(toldBefore)
+    // A sheet that measures a person of the order stays (the roster of a sent order is frozen): 409 in words, the file still there.
+    const person = newId()
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; INSERT INTO "PortalOrderRequestPerson" (id, "tenantId", "partyId", "requestId", "lineId", seq, name, "measureBy", "measurementFileId") VALUES ('${person}', '${T}', '${partyA}', '${draft.id}', '${draft.lineId}', 1, 'Made-up rider', 'SHEET', '${done.id}'); COMMIT;`)
+    expect(await thrown(officeRemoveFile(processFiles(), h.app, office, draft.id, done.id, done.version))).toEqual({ kind: 'conflict', message: OFFICE_DRAFT_WORDS.SENT_SHEET_PEOPLE.en })
+    expect((await admin<{ status: string }>('SELECT status::text AS status FROM "StoredFile" WHERE id = $1', [done.id]))[0]!.status).toBe('AVAILABLE')
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "PortalOrderRequestPerson" WHERE id = '${person}'; COMMIT;`)
+    // Taken out by its version: DELETED, a second Sent line write; the order still SENT, nobody "saved" it.
+    await officeRemoveFile(processFiles(), h.app, office, draft.id, done.id, done.version, `owr-s5-f1011-${newId()}`)
+    expect((await admin<{ status: string }>('SELECT status::text AS status FROM "StoredFile" WHERE id = $1', [done.id]))[0]!.status).toBe('DELETED')
+    expect((await audits()).map((row) => [row.after.fileId, row.after.removed ?? false])).toEqual([[done.id, false], [done.id, true]])
+    expect(await head()).toEqual(sent)
+    // The customer's portal still files nothing on its SENT order (the office's door only).
+    expect((await call('aBuyer', 'POST', `/portal/order-requests/${draft.id}/files`, sheet('made-up-later-sizes.pdf', draft.lineId))).status).toBe(409)
   })
 
   // owb- po1.3 (pin moved): "Take out" is a soft remove — the line keeps its files (hidden while it is out, back with "Put it back");
