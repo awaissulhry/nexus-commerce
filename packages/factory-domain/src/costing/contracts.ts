@@ -127,8 +127,8 @@ export const cellCostView = output({
     amount: money.cost(z.string()),
     lines: z.array(labourLineView),
   }),
-  /** null: no overhead rule is set. */
-  overhead: output({ overheadPct: z.string(), base: money.cost(z.string()), amount: money.cost(z.string()) }).nullable(),
+  /** null: no overhead rule is set. owr-b-81 (money wall): the overhead percent is cost information — `money.cost`, as its base and amount. */
+  overhead: output({ overheadPct: money.cost(z.string()), base: money.cost(z.string()), amount: money.cost(z.string()) }).nullable(),
   /** What the known inputs add up to (the whole cost when complete). */
   knownTotal: money.cost(z.string()),
   /** The cost per garment; null unless complete. */
@@ -181,7 +181,8 @@ export const overheadUsedView = output({
   source: z.enum(['OVERHEAD_RULE', 'NONE']),
   ruleId: id().nullable(),
   companyId: id().nullable(),
-  overheadPct: z.string().nullable(),
+  /** owr-b-81 (money wall): the overhead percent is cost information — left out for a reader without the cost grain. */
+  overheadPct: money.cost(z.string().nullable()),
   updatedAt: instant().nullable(),
 })
 export type OverheadUsedView = z.infer<typeof overheadUsedView>
@@ -409,8 +410,8 @@ export type ArchiveRateBody = z.output<typeof archiveRateBody>
 export const costingSettingsView = output({
   id: id(),
   companyId: id().nullable(),
-  /** Percent on material + labour. */
-  overheadPct: z.string(),
+  /** Percent on material + labour. owr-b-81 (money wall): cost information — left out for a reader without the cost grain. */
+  overheadPct: money.cost(z.string()),
   /**
    * B-W2b-22 (Z9:02): a company's row that holds its costing method only and follows the tenant-wide overhead (its own
    * overheadPct is then 0 and not read). Always false on the tenant-wide row.

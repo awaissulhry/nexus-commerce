@@ -280,7 +280,13 @@ describe('who sees what (A1 §2.6; PLT-034, PLT-035)', () => {
     expect(cell).toMatchObject({ complete: true, minutes: '122' })
     expect(cell.material.lines[0]).toMatchObject({ code: 'SEED-LEA-100', qty: '45', baseQuantity: '50.4' })
     expect(cell.waterfall.map((step: Json) => step.step)).toEqual(['MATERIAL', 'MATERIAL', 'LABOUR', 'LABOUR', 'LABOUR', 'LABOUR', 'OVERHEAD'])
-    expect(cell.overhead).toEqual({ overheadPct: '10' })
+    // owr-b-81 (money wall): the overhead percent is cost information too — the overhead keeps no figure at all.
+    expect(cell.overhead).toEqual({})
+    expect(sheet.inputs.overhead).toMatchObject({ source: 'OVERHEAD_RULE', ruleId: tenant })
+    expect(sheet.inputs.overhead).not.toHaveProperty('overheadPct')
+    const settings = await settingsOf('sales')
+    expect(settings).toMatchObject({ tenant: { id: tenant }, inForce: tenant })
+    expect(settings.tenant).not.toHaveProperty('overheadPct')
     // Not one money-looking key, nor an overhead base, anywhere in the answer (computedAt is a time).
     const costKeys = (value: unknown) => keysOf(value).filter((key) => (MONEY_NAME.test(key) && key !== 'computedAt') || key === 'base')
     expect(costKeys(sheet)).toEqual([])

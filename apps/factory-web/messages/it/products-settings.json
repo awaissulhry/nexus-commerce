@@ -195,7 +195,7 @@
     "overheadPct": "{percent} % su materiale e manodopera",
     "noOverhead": "Nessuna spesa generale impostata",
     "noRates": "Nessuna tariffa di manodopera è in vigore: un foglio costi non conta la manodopera finché l’amministrazione non ne imposta una.",
-    "noGrain": "Il costo al minuto si mostra solo ai ruoli che vedono i costi.",
+    "noGrain": "Il costo al minuto e le spese generali si mostrano solo ai ruoli che vedono i costi.",
     "where": "Cambiali nelle Impostazioni amministrazione: una modifica lì raggiunge ogni foglio costi.",
     "whereNoRight": "Si cambiano nelle Impostazioni amministrazione, a cura del contabile o del titolare.",
     "keeper": {
@@ -206,6 +206,7 @@
       "save": "Salva l'interruttore",
       "held": {
         "same": "Ancora non è cambiato nulla.",
+        "hidden": "Le spese generali non sono nel tuo ruolo: questo interruttore lo salva chi ha un ruolo che vede i costi.",
         "reason": "Scrivi perché cambia l'interruttore.",
         "busy": "In corso…"
       }

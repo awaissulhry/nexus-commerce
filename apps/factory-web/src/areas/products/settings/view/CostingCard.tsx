@@ -19,9 +19,9 @@ import '../../styles/cost/now/cost.css'
 
 /**
  * psettings.costing — Costing defaults (one home: Finance settings): the labour rates in force per department (cost per
- * minute and planned efficiency) and the overhead, read only, and the way to Finance settings. The cost per minute is the
- * cost grain: "Not in your role" without money.cost (the server drops it too). Without costing.view the card says where the
- * values live and who reads them; nothing here is changed.
+ * minute and planned efficiency) and the overhead, read only, and the way to Finance settings. The cost per minute and (owr-b-81)
+ * the overhead percent are the cost grain: "Not in your role" without money.cost (the server drops them too). Without costing.view
+ * the card says where the values live and who reads them; nothing here is changed.
  * owb-pd5b step 5.4: "The factory's rates…" opens the same window as the product's Cost tab (costing.view and the cost grain, as that
  * tab; its fields change only with costing.rates.manage). owr-s4-6 (C8): the company's switch "One person may keep a cost" lives here
  * now, with its why and a reason for a change — shown only with costing.rates.manage (the write of PUT /costing/settings).
@@ -65,7 +65,8 @@ export function CostingCard({ model, actions }: { model: ProductSettingsModel; a
       })),
       {
         label: t('costing.overhead'),
-        value: overhead ? t('costing.overheadPct', { percent: decimalText(overhead.overheadPct, locale) }) : t('costing.noOverhead'),
+        // owr-b-81 (money wall): the overhead percent is cost information — "Not in your role" without money.cost, as the cost per minute.
+        value: !overhead ? t('costing.noOverhead') : overhead.overheadPct === undefined || !model.can.cost ? t('costing.notInRole') : t('costing.overheadPct', { percent: decimalText(overhead.overheadPct, locale) }),
         hint: overhead ? (overhead.companyId === null ? t('costing.everyCompany') : t('costing.thisCompany')) : undefined,
       },
     ]
