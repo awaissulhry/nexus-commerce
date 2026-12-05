@@ -7,7 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { linkMany, listProjects } from '../api'
 import { projectHref, projectsCan, readProblem, writeProblem } from '../model'
-import { bulkBody, choicesOf, resultOf, submitHeld, type AddToKind, type AddToProjectActions, type AddToProjectModel, type AddToRecord } from './model'
+import { choicesOf, pickedChoiceOf, pressOf, resultOf, typedSearchOf, type AddToKind, type AddToProjectActions, type AddToProjectModel, type AddToRecord, type ProjectChoice } from './model'
 
 /**
  * B-TH-251 — the container of "Add to project" for a list (Styles, Samples & prototypes): `open(records)` reads the open projects of
@@ -33,6 +33,8 @@ export function useAddToProject(kind: AddToKind, offline: boolean): AddToProject
   const manage = useMemo(() => projectsCan(session.permissions).manage, [session.permissions])
   const [model, setModel] = useState<AddToProjectModel | null>(null)
   const key = useRef<string | null>(null)
+  /** owr-b-85: the project as it was picked, for a press while the list reloads (a search typed just before it). */
+  const pickedChoice = useRef<ProjectChoice | null>(null)
   const readSeq = useRef(0)
   const readAbort = useRef<AbortController | null>(null)
 
@@ -42,7 +44,7 @@ export function useAddToProject(kind: AddToKind, offline: boolean): AddToProject
       const controller = new AbortController()
       readAbort.current = controller
       const seq = ++readSeq.current
-      setModel((now) => (now ? { ...now, q, projects: { status: 'loading' } } : now))
+      setModel((now) => (now ? typedSearchOf(now, q) : now)) // owr-b-85: the pick kept while the list reloads
       const query = { companyId, q, sort: 'TARGET' as const, limit: 50 }
       Promise.all([listProjects(api, { ...query, view: 'ACTIVE' }, controller.signal), listProjects(api, { ...query, view: 'ON_HOLD' }, controller.signal)])
         .then(([active, onHold]) => {
@@ -62,6 +64,7 @@ export function useAddToProject(kind: AddToKind, offline: boolean): AddToProject
     (records: readonly AddToRecord[]) => {
       if (records.length === 0) return
       key.current = null
+      pickedChoice.current = null
       setModel({ kind, records, q: '', projects: { status: 'loading' }, picked: null, note: '', busy: false, problem: null, result: null, offline })
       readProjects('')
     },
@@ -70,13 +73,15 @@ export function useAddToProject(kind: AddToKind, offline: boolean): AddToProject
 
   const submit = useCallback(async () => {
     const now = model
-    if (!now || now.busy || now.result || submitHeld({ ...now, offline }) || !now.picked || now.projects.status !== 'ready') return
-    const project = now.projects.items.find((item) => item.id === now.picked)
-    if (!project) return
+    if (!now) return
+    // owr-b-85: a press while the list reloads (a search typed just before it) sends to the project picked — never dropped without a word.
+    const press = pressOf(now, pickedChoice.current, offline)
+    if (!press) return
+    const { project } = press
     setModel({ ...now, busy: true, problem: null })
     key.current ??= newIdempotencyKey()
     try {
-      const answer = await linkMany(api, project.id, bulkBody(now.kind, now.records, now.note), key.current)
+      const answer = await linkMany(api, project.id, press.body, key.current)
       key.current = null
       setModel((current) => (current ? { ...current, busy: false, result: resultOf(answer, current.records, { number: project.number, name: project.name, href: projectHref(prefix, project.id) }) } : current))
     } catch (error) {
@@ -92,6 +97,7 @@ export function useAddToProject(kind: AddToKind, offline: boolean): AddToProject
     onQuery: (q) => readProjects(q),
     onPick: (projectId) => {
       key.current = null
+      pickedChoice.current = model ? pickedChoiceOf(model, projectId) : null
       setModel((now) => (now ? { ...now, picked: projectId, problem: null } : now))
     },
     onNote: (note) => setModel((now) => (now ? { ...now, note } : now)),
