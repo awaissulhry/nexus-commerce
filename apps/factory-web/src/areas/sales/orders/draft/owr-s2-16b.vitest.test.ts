@@ -30,7 +30,9 @@ describe('the cards in the design\'s order, each with ONE ⓘ', () => {
     const at = ['Asks &amp; changes', '>People<', 'Next dates', 'Linked records', 'Order facts', 'Custom fields'].map((words) => out.indexOf(words))
     expect(at.every((value) => value > -1), JSON.stringify(at)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
-    expect(read('./view/DraftOverview.tsx').match(/<CardInfo title=/g)?.length).toBe(6)
+    // owr-buildc-f6 (row 18, pin moved): the Custom fields card is the ONE shared NoCustomFieldCard (FlowParts), its ⓘ in it — 5 here + that one.
+    expect(read('./view/DraftOverview.tsx').match(/<CardInfo title=/g)?.length).toBe(5)
+    expect(read('./view/DraftOverview.tsx')).toContain('<NoCustomFieldCard />')
   })
   it('Asks & changes: "All changes" to the Changes tab; none without the tab', () => {
     const out = html(createElement(DraftOverview, { ...base, changesHref: '/w/SCA/sales/orders/new?draft=x&tab=changes' }))

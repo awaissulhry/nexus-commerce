@@ -14,6 +14,9 @@ import type { Order } from '../../../api'
 import type { OrderRecordModel } from '../../record-model'
 import { LineMenuButton } from '../../view/LineMenu'
 import { barOf, filteredRows, makingWordOf, PART_LOOK, pieceRowsOf, type Part, type PieceFilter, type PieceRow } from '../look'
+import { rowBasketsOf, type RowBasketFacts } from '../look' // owr-buildc-f6 (W17): the baskets' department and names per row
+import { DeptChip } from '../../../../../../lib/department/view/DeptChip' // owr-buildc-f6 (W17)
+import type { Department } from '../../../../../../lib/department/model'
 import { cellsOf, whereAnswer, type AtWarehouse, type Received, type WhereModel } from '../where'
 import { copyLinkTo, kitId, shipmentHref } from './hrefs'
 import { useShipSay } from './say'
@@ -52,6 +55,9 @@ export function WhereSection({ order, model, where, atWarehouse = null, received
   const shown = filteredRows(rows, parts.some((part) => part.part === filter) ? filter : 'all')
   const pressed: PieceFilter = parts.some((part) => part.part === filter) ? filter : 'all'
   const making = makingWordOf(order)
+  // owr-buildc-f6 (W17; P ship.js:25-28, :157): a row in work says its line's department, and the basket names where a row is the line's
+  // only one of its place (S5's baskets the page reads; none: today's chip).
+  const baskets = rowBasketsOf(rows, model.flow?.baskets)
   const partWord = (part: Part): string => t(part === 'making' ? `where.part.${making}` : `where.part.${part}`)
   return (
     <Section id={kitId('left')} title={title} answer={answer} info={info} more={more} icon={<MapPin />} tone="blue" count={where.ordered} /* owb-ss-lm1e: ship.js sec(pin, blue, n = ordered) */>
@@ -83,7 +89,7 @@ export function WhereSection({ order, model, where, atWarehouse = null, received
               <span role="columnheader">{t('where.col.parcel')}</span>
             </div>
             {shown.length > 0 ? (
-              shown.map((row) => <PieceRowView key={row.key} row={row} order={order} model={model} partWord={partWord} />)
+              shown.map((row) => <PieceRowView key={row.key} row={row} order={order} model={model} partWord={partWord} baskets={baskets.get(row.key) ?? null} />)
             ) : (
               <div className="fw-os-pr" role="row">
                 <span role="cell" className="fw-os-mu">
@@ -99,7 +105,8 @@ export function WhereSection({ order, model, where, atWarehouse = null, received
 }
 
 /** The chip of a piece in "Where it is": the SAME chip as the order's status for that place; a place only a shipment has is a line chip. */
-function WhereChip({ part, order, partWord }: { part: Part; order: Order; partWord: (part: Part) => string }): ReactElement {
+function WhereChip({ part, order, partWord, dept = null }: { part: Part; order: Order; partWord: (part: Part) => string; /** owr-buildc-f6 (W17): a row in work — its line's department. */ dept?: Department | null }): ReactElement {
+  if (part === 'making' && dept) return <DeptChip dept={dept} /> // owr-buildc-f6 (W17; P ship.js:28 stageChip(basket.stage, short))
   if (part === 'delivered') return <StateChip life="DELIVERED" />
   if (part === 'shipped') return <StateChip life="SHIPPED" />
   if (part === 'atWarehouse') return <StateChip life="AT_OUR_WAREHOUSE" />
@@ -111,7 +118,7 @@ function WhereChip({ part, order, partWord }: { part: Part; order: Order; partWo
   return <StateChip chip={{ words: partWord(part), tone: 'neutral', mark: CircleSlash, line: true }} />
 }
 
-function PieceRowView({ row, order, model, partWord }: { row: PieceRow; order: Order; model: OrderRecordModel; partWord: (part: Part) => string }) {
+function PieceRowView({ row, order, model, partWord, baskets = null }: { row: PieceRow; order: Order; model: OrderRecordModel; partWord: (part: Part) => string; /** owr-buildc-f6 (W17) */ baskets?: RowBasketFacts | null }) {
   const t = useT('order-shipments')
   const label = row.size ? `${row.label} · ${row.size}` : row.label
   return (
@@ -123,9 +130,16 @@ function PieceRowView({ row, order, model, partWord }: { row: PieceRow; order: O
       <span role="cell" className="fw-os-pn">
         <b>{label}</b>
         {row.pieces > 1 ? <span className="fw-os-mu"> · {t('where.pieces', { count: row.pieces })}</span> : null}
+        {/* owr-buildc-f6 (W17; P ship.js:157 the basket id, mono, small, quiet): the row's baskets by name. */}
+        {baskets && baskets.names.length > 0 ? (
+          <>
+            {' '}
+            <span className="fw-os-mu fw-os-code">{baskets.names.join(' · ')}</span>
+          </>
+        ) : null}
       </span>
       <span role="cell" data-l={t('where.col.where')}>
-        <WhereChip part={row.part} order={order} partWord={partWord} />
+        <WhereChip part={row.part} order={order} partWord={partWord} dept={baskets?.dept ?? null} />
       </span>
       <span role="cell" data-l={t('where.col.shipment')}>
         {row.shipment ? (
