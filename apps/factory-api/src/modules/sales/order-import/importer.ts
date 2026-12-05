@@ -6,7 +6,7 @@ import { isPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import type { CheckRow, ImportAdapter } from '../../../platform/imports/registry'
-import { makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
+import { kitCheckOf, makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
 import { seasonByCode } from '../seasons/store'
 
 /**
@@ -39,6 +39,9 @@ interface PassedOrder {
   readonly order: ImportOrder
   readonly body: ManualOrderBody
 }
+/** owr-s2-ov3: the plan's stops that are the customer's (said on its column). */
+const CUSTOMER_STOPS: ReadonlySet<string> = new Set(['PARTY_BLOCKED', 'PARTY_ARCHIVED', 'ACCOUNT_ON_HOLD'])
+
 /** owr-b-67 (A7): the warning's code — an order of the customer with this PO number is there already. */
 export const ORDER_PO_USED = 'ORDER_PO_USED'
 const PASSED = new WeakMap<object, PassedOrder[]>()
@@ -123,11 +126,17 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
       internalNote: `Imported from a sheet (order ${order.reference}).`,
       lines,
     }
-    // The office's own judgement of the whole order (planManualOrder): its problems on the order's rows.
+    // The office's own judgement of the whole order (planManualOrder): its problems on the order's rows. owr-s2-ov3 (BLOCKS A15, A16):
+    // a blocked, archived or held customer is a problem of the plan now (the kit's; the import sends no override: it still refuses), said
+    // on the customer column of every row of the order as before.
     try {
       const plan = await planManualOrder(client, body, now, null)
       if (Array.isArray(plan)) {
         for (const issue of plan as Issue[]) {
+          if (CUSTOMER_STOPS.has(kitCheckOf(issue)?.code ?? '')) {
+            all({ column: 'customer', message: issue.message })
+            continue
+          }
           const lineAt = /^body\/lines\/(\d+)/.exec(issue.path)
           const targets = lineAt ? order.lines[Number(lineAt[1])]!.sizes.map((size) => indexOf.get(size.rowNumber)!) : at
           targets.forEach((index) => answers[index]!.push({ message: issue.message }))

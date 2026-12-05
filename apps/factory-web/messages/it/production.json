@@ -150,6 +150,8 @@
     "sizeOpen": "{size} ×{open}",
     "mtmUnit": "Capo su misura, taglia base {size}: si fa con un ordine di produzione tutto suo (selezionarlo lascia solo lui)",
     "lineFull": "Niente di aperto: già su ordini di produzione",
+    "sizesToFollow_one": "{count} pezzo con la taglia ancora da ricevere",
+    "sizesToFollow_other": "{count} pezzi con le taglie ancora da ricevere",
     "sizes": "Pezzi per variante e taglia",
     "over": "Al massimo {open}: il resto è su altri ordini",
     "due": "Data di consegna",

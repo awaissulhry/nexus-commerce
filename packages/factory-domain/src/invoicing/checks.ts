@@ -29,8 +29,10 @@ import { documentCurrencyProblem } from './language-currency/language-currency'
  * owr-ov-d1 (BLOCKS D54; the Owner 2026-12-04: "everything should be able to be overridden"): the problems that are WARNINGS of
  * the override kit, not stops — a blocked customer. Goods that left must be invoiced on time, and a credit note is owed
  * anyway: the invoice (or credit note) is issued with the person's reason (`override/PARTY_BLOCKED`, in the audit row).
+ * owr-s2-ov3 (BLOCKS A17): PO_NUMBER_REQUIRED — an order of the invoice was made without the PO number its customer's terms want
+ * (passed with a reason then): "Order N: the customer's PO number is still to follow", asked again here.
  */
-export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED'])
+export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED'])
 
 /** owr-ov-d1 (BLOCKS D54): the problems of an issue, split — the warnings the override kit passes, and the stops. */
 export function issueStops<Problem extends IssueProblem>(problems: readonly Problem[]): { readonly stops: Problem[]; readonly warnings: CheckResult[] } {

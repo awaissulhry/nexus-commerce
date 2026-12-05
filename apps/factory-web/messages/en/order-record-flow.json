@@ -374,7 +374,18 @@
       "latestNoName": "Latest update from the floor · {at}",
       "ask": "Ask for an update",
       "readyWord": "Ready",
-      "of": "of {n}"
+      "of": "of {n}",
+      "asked": "Update asked · {at}",
+      "askedHint": "The floor did not answer yet. One ask is open at a time.",
+      "askText": "Please send an update on this order.",
+      "rushOn": "Rush: on",
+      "why": {
+        "late": "It was promised for {date}.",
+        "asks_one": "{count} ask from the floor waits.",
+        "asks_other": "{count} asks from the floor wait.",
+        "soon_one": "Promised in {count} day.",
+        "soon_other": "Promised in {count} days."
+      }
     },
     "baskets": {
       "title": "Baskets",

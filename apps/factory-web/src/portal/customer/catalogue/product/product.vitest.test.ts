@@ -281,6 +281,53 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
   })
   const html = (over: Partial<ProductPageModel> = {}, read: PortalProductSizes | null = sizesRead(), locale: 'it' | 'en' = 'en') => render(createElement(ProductPageView, { model: model(over, read) }), locale)
 
+  // owr-s4-f4 (PRODUCTS rows 5 + 6; prototype prod.js:206-216, door portal): the Sizes card is a chip per size, the base one "50 · base" (no
+  // colour × size table); made to measure: no chip, "n points come with each order. n sheets still wait.", no size table, and "Your
+  // measurement sheets" — the customer's own lines, here / waits, each opening its order's Files.
+  it('owr-s4-f4 — Sizes: chips with the base; made to measure: points, the customer\'s own sheets (here / waits → Files), no size table', () => {
+    const sized = textOf(html({ tab: 'sizes' }))
+    expect(sized).toContain('50 · base')
+    expect(sized).not.toContain('Sizes and colours')
+    const mtm = sizesRead({
+      mode: 'MADE_TO_MEASURE',
+      sizes: [],
+      baseSize: null,
+      points: [
+        { code: 'CH', name: 'Chest', howTo: 'Around the chest.', values: {} },
+        { code: 'WA', name: 'Waist', howTo: null, values: {} },
+      ],
+      sheets: [
+        { orderId: 'o-7', number: 'Your order 7', piece: 2, state: 'MISSING' },
+        { orderId: 'o-8', number: 'Your order 8', piece: 1, state: 'FILE' },
+      ],
+    })
+    const page = html({ tab: 'sizes' }, mtm)
+    const text = textOf(page)
+    expect(text).toContain('Made to measure. 2 points come with each order. 1 sheet still waits.')
+    expect(text).toContain('Your measurement sheets')
+    expect(text).toContain('1 sheet is not here yet.')
+    expect(text).toMatch(/Your order 7 · \S+ 2/)
+    expect(text).toContain('Not here yet')
+    expect(text).toContain('A file is here')
+    expect(text).toContain('Waits')
+    expect(text).toContain('Here')
+    expect(page).toContain(`href="${PREFIX}/orders/o-7?tab=files"`)
+    expect(text).not.toContain('Size table')
+    expect(text).not.toContain('50 · base')
+    // A product in sizes has no sheets card.
+    expect(sized).not.toContain('Your measurement sheets')
+  })
+
+  // owr-s4-f4b (the lead 12-05; walk F4a): a design the factory works on reads its Sizes too (the API answers the customer's own design
+  // through the catalogue's own wall), then stops: no tech pack, asks or orders for it (owr-s4-f8).
+  it('owr-s4-f4b — the page reads the Sizes before it stops for a design the factory works on', () => {
+    const container = readFileSync(new URL('./ProductPage.tsx', import.meta.url), 'utf8')
+    const sizesAt = container.indexOf('fetchProductSizes(api, styleId, signal)')
+    const stopAt = container.indexOf('if (next.style.worksOnIt) return')
+    expect(sizesAt).toBeGreaterThan(0)
+    expect(stopAt).toBeGreaterThan(sizesAt)
+  })
+
   it('the tabs stand ON the page, under the band (prod.js:112 recTabs), each a link; the band holds none', () => {
     const page = html()
     expect(page).toMatch(/class="fw-pt fw-pprod"><div class="nds-tabs-scroller"/)
@@ -317,8 +364,8 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     expect(textOf(page)).not.toContain('Sizes 46–56.')
     expect(textOf(page)).not.toContain('Base size 50')
     expect(html({}, sizesRead({ mode: 'MADE_TO_MEASURE', sizes: [] }))).toContain('<b>Made to measure.</b> Each piece is cut to the rider’s measurements.')
-    expect(sizesAnswerOf({ sizes: { range: '', list: [], base: null, matrix: { sizes: [], rows: [] } }, measures: null })).toEqual({ kind: 'none' })
-    expect(sizesAnswerOf({ sizes: { range: 'M', list: ['M'], base: 'M', matrix: { sizes: [], rows: [] } }, measures: null })).toEqual({ kind: 'one', size: 'M', base: 'M' })
+    expect(sizesAnswerOf({ sizes: { range: '', list: [], base: null }, measures: null })).toEqual({ kind: 'none' })
+    expect(sizesAnswerOf({ sizes: { range: 'M', list: ['M'], base: 'M' }, measures: null })).toEqual({ kind: 'one', size: 'M', base: 'M' })
     expect(html({}, sizesRead(), 'it')).toContain('<b>Da 46 a 56.</b> La taglia base è 50.')
   })
 

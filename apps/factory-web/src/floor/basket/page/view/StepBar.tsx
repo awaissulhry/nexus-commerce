@@ -2,10 +2,9 @@
 
 import { ArrowRight, ChevronRight, Package, Route } from 'lucide-react'
 import { departmentToneClass } from '../../../../lib/department/model'
-import { useDepartmentWords } from '../../../../lib/department/words'
 import { useT } from '../../../../lib/i18n/provider'
 import type { StepBarModel, StepBarStep } from '../../model'
-import { BASKET_NS, Flag } from '../../parts'
+import { BASKET_NS, Flag, useDeptNumberWords } from '../../parts'
 import '../../../../lib/department/department.css'
 import '../../basket.css'
 
@@ -68,14 +67,15 @@ export function StepBar({ bar, code, onChange }: { readonly bar: StepBarModel; r
 
 /** One step of the line: its number in a disc (a box for "Ready to ship") and its ONE short name; `now` fills the disc in its colour. */
 function StepDisc({ step, ready, now = false }: { readonly step: StepBarStep | null; readonly ready: string; readonly now?: boolean }) {
-  const t = useDepartmentWords()
+  // owr-s5-n1 (look17b L17b-2 (2)): the hidden "Department 4:" in the floor's language (Urdu: the floor's word)
+  const numberWords = useDeptNumberWords()
   const tone = step?.dept ? departmentToneClass(step.dept.tone) : departmentToneClass(step ? 'slate' : 'emerald')
   return (
     <span className={`fw-bk-sb-step ${tone}`} data-now={now || undefined} title={step?.dept && step.dept.name !== step.dept.shortName ? step.dept.name : undefined}>
       <span className="fw-bk-sb-dn" aria-hidden="true">
         {step?.dept ? step.dept.no : step ? <span className="fw-bk-sb-dot" /> : <Package />}
       </span>
-      {step?.dept ? <span className="nds-vh">{t('chip.number', { no: step.dept.no })}</span> : null}
+      {step?.dept ? <span className="nds-vh">{numberWords(step.dept.no)}</span> : null}
       <span className="fw-bk-sb-w">{step ? (step.dept ? step.dept.shortName : step.name) : ready}</span>
     </span>
   )

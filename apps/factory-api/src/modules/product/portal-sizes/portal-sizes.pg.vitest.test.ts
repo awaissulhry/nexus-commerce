@@ -16,7 +16,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { sheetFactsOf, sheetPaper, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
 import { materialsOf, portalSheetFor } from '../sheet/sheet'
-import { millimetres, portalSizesFor, protectorZones, sheetAnswerOf } from './sizes'
+import { measurementSheetsOf, millimetres, portalSizesFor, protectorZones, sheetAnswerOf } from './sizes'
 import { ordersWith } from '../../sales/portal-ordering/catalogue-pictures'
 
 /**
@@ -118,8 +118,12 @@ describe('the pure parts', () => {
 })
 
 describe('GET /portal/catalogue/:styleId/sizes (portalSizesFor)', () => {
-  it('nothing for a style the catalogue does not offer: a DRAFT style, and customer B for customer A\'s design (brand wall)', async () => {
-    expect(await read(P1, jkt01)).toBeNull()
+  // owr-s4-f4b (pin moved; the lead 12-05): the customer's OWN design the catalogue does not offer yet (a DRAFT of its label) reads its
+  // Sizes through the catalogue's own wall (ownDesignsOf); WALL: another customer gets nothing (the route's 404) for it, draft or active.
+  it('a DRAFT style: its own customer reads its Sizes (own design), customer B never (brand wall); an unknown id nothing', async () => {
+    const own = await read(P1, jkt01)
+    expect(own?.answer).toMatchObject({ mode: 'SIZES', sizes: ['50', '52', '54'], baseSize: '52', points: [], protectors: [], sheets: [] })
+    expect(await read(P3, jkt01)).toBeNull()
     await admin(`UPDATE "Style" SET status = 'ACTIVE', version = version + 1 WHERE id = $1`, [jkt01])
     // SEED-JKT-01 is P1's own label: another customer gets the route's 404 (null), never a number of it.
     expect(await read(P3, jkt01)).toBeNull()
@@ -131,7 +135,8 @@ describe('GET /portal/catalogue/:styleId/sizes (portalSizesFor)', () => {
     const before = await read(P1, jkt01)
     // owr-s4-14b (item 10): no released revision → no material name either.
     // owr-s4-20c (moved pin): + `sheet`, the customer's sheet PDF's own read (no released revision: its facts with no material).
-    expect(before!.answer).toEqual({ mode: 'SIZES', sizes: ['50', '52', '54'], baseSize: '52', points: [], protectors: [], materials: [], sheet: sheetAnswerOf((await pdfRead(P1, jkt01))!) })
+    // owr-s4-f4 (pin moved): + `sheets` — a product in sizes has none (row 5's card is for a made-to-measure product only).
+    expect(before!.answer).toEqual({ mode: 'SIZES', sizes: ['50', '52', '54'], baseSize: '52', sheets: [], points: [], protectors: [], materials: [], sheet: sheetAnswerOf((await pdfRead(P1, jkt01))!) })
 
     // Released (as only time does it here): its live spec in millimetres, how to measure, its protectors.
     await replica(`UPDATE "StyleRevision" SET status = 'RELEASED', "releasedAt" = now(), "releasedById" = $2 WHERE id = $1`, [sizes.jacket.revisionId, user])
@@ -361,5 +366,51 @@ describe('owr-s4-20c — the Sizes read\'s `sheet` IS the customer\'s sheet PDF'
     } finally {
       await admin(`UPDATE "Style" SET "nameI18n" = $2::jsonb, version = version + 1 WHERE id = $1`, [jkt01, style!.nameI18n === null ? null : JSON.stringify(style!.nameI18n)])
     }
+  })
+})
+
+// owr-s4-f4 (PRODUCTS row 5; prototype prod.js:205, :211 "Your measurement sheets"): a made-to-measure product's own open order lines of the
+// customer and whether each rider's sheet is here. WALL (the lead 12-05): this read runs in the tenant's scope, so it names the party itself —
+// another customer reads none of them. Planted with every trigger off (set-up only) and taken back.
+describe('owr-s4-f4 — the customer\'s own measurement sheets (row 5)', () => {
+  const sheetsFor = (partyId: string) => database.withScope({ audience: 'office', tenantId: tenant, actorId: user }, (client) => measurementSheetsOf(client, { partyId, styleId: jkt01, locale: 'en' }))
+  it('lists only this customer\'s made-to-measure lines of the product, open orders only, each "here" or "waits"; another customer sees none', async () => {
+    const [source] = await admin<{ id: string; orderId: string }>(
+      `SELECT l.id, l."orderId" FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE l."styleId" = $1 AND l."partyId" = $2 AND l.kind::text = 'SIZE_GRID' AND o.status::text NOT IN ('CANCELLED', 'CLOSED', 'DELIVERED') ORDER BY o."orderDate" DESC, l.seq LIMIT 1`,
+      [jkt01, P1],
+    )
+    expect(source, 'a P1 order line of SEED-JKT-01').toBeDefined()
+    const before = await sheetsFor(P1)
+    const unit = { waits: newId(), here: newId() }
+    const copy = `INSERT INTO "SalesOrderLine" SELECT * FROM jsonb_populate_record(NULL::"SalesOrderLine", (SELECT to_jsonb(r) || $1::jsonb FROM "SalesOrderLine" r WHERE r.id = $2))`
+    const file = newId()
+    try {
+      await replica(copy, [JSON.stringify({ id: unit.waits, seq: 980, kind: 'MADE_TO_MEASURE', quantity: 1, measurementProfileId: null, quoteLineId: null, closedShortQuantity: null }), source!.id])
+      await replica(copy, [JSON.stringify({ id: unit.here, seq: 990, kind: 'MADE_TO_MEASURE', quantity: 1, measurementProfileId: null, quoteLineId: null, closedShortQuantity: null }), source!.id])
+      // The rider's sheet of the second unit is here as a file (a MEASUREMENTS file on the line).
+      await replica(
+        `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "partyId", "recordType", "recordId", kind, category, status, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", "createdAt", "updatedAt")
+         VALUES ($1, $2, $3, $4, 'SalesOrderLine', $5, 'ATTACHMENT', 'MEASUREMENTS', 'AVAILABLE', 'made-up rider.pdf', 'application/pdf', 1, repeat('0', 64), $6, $7, now(), now())`,
+        [file, tenant, companyA, P1, unit.here, newId(), `test/${file}`],
+      )
+      const mine = (await sheetsFor(P1)).filter((row) => row.orderId === source!.orderId)
+      expect(mine.map((row) => row.state).sort()).toEqual(['FILE', 'MISSING'])
+      for (const row of mine) expect(Object.keys(row).sort()).toEqual(['number', 'orderId', 'piece', 'state'])
+      expect(new Set(mine.map((row) => row.piece)).size).toBe(2)
+      // WALL: customer B (P3) reads none of P1's lines.
+      expect(await sheetsFor(P3)).toEqual([])
+      // A gone order is left out.
+      const [order] = await admin<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [source!.orderId])
+      await replica(`UPDATE "SalesOrder" SET status = 'CANCELLED' WHERE id = $1`, [source!.orderId])
+      try {
+        expect((await sheetsFor(P1)).filter((row) => row.orderId === source!.orderId)).toEqual([])
+      } finally {
+        await replica(`UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1`, [source!.orderId, order!.status])
+      }
+    } finally {
+      await replica(`DELETE FROM "StoredFile" WHERE id = $1`, [file])
+      await replica(`DELETE FROM "SalesOrderLine" WHERE id = ANY($1::uuid[])`, [[unit.waits, unit.here]])
+    }
+    expect(await sheetsFor(P1)).toEqual(before)
   })
 })

@@ -30,8 +30,8 @@ import { languageName } from '../../../../_shared/reasons/model'
 // ---- F-CP-108 (customer page plan C2b; lane agreement (a), the order lead's yes): TYPE ONLY — Mark ready, Close order (and the Cancel
 // in DailyDialogs) are exported with the narrow part of the record's model and actions they read, so the Orders sheet's row mounts
 // THESE dialogs in place (never a copy). The record passes its whole model and actions, as before: nothing here changes what they do.
-export type CommandDialogModel = Pick<OrderRecordModel, 'busy' | 'draft' | 'can' | 'dialogProblem' | 'cancelCheck' | 'prefix'>
-export type CommandDialogActions = Pick<OrderRecordActions, 'onDialog' | 'onReady' | 'onClose' | 'onCancelOrder' | 'onRetryPart'>
+export type CommandDialogModel = Pick<OrderRecordModel, 'busy' | 'draft' | 'can' | 'dialogProblem' | 'cancelCheck' | 'prefix' | 'cancelAnyway' /* owr-s2-a40a44 (BLOCKS A44) */>
+export type CommandDialogActions = Pick<OrderRecordActions, 'onDialog' | 'onReady' | 'onClose' | 'onCancelOrder' | 'onRetryPart' | 'onCancelAnyway' | 'onCancelAnywayClose' /* owr-s2-a40a44 (BLOCKS A44) */>
 // ---- end F-CP-108
 // ---- F-CM-k2 (customer MONEY tab, 13-backend §4.1; the F-CP-108 way): TYPE ONLY — the money windows (Send the page…, Record a payment…,
 // Send to SDI… here; Money's own in money/view/MoneyDialogs.tsx) read only these parts of the record's model and actions, so the money

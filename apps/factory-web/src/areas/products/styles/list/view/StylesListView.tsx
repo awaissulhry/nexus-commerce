@@ -155,7 +155,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       if (!words) return <span className="fw-st-hint">—</span>
       return words.key === 'list.protection.noClass' ? <Pill tone="warning">{say(words)}</Pill> : <span className="fw-st-small">{say(words)}</span>
     }
-    const OrdersCell = ({ data }: ICellRendererParams<ProductRow>) => (data ? <span className="fw-st-right">{data.openOrders ? data.openOrders : '—'}</span> : null)
+    const OrdersCell = ({ data }: ICellRendererParams<ProductRow>) => (data ? <span className="fw-st-right">{data.orders ? data.orders : '—'}</span> : null)
     const PriceCell = ({ data }: ICellRendererParams<ProductRow>) => {
       if (!data) return null
       const text = agreedText(data.agreedRange ?? null, locale)
@@ -190,7 +190,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       revision: { colId: 'revision', headerName: t('list.col.revision'), field: 'revisionState', minWidth: 120, flex: 0.8, cellRenderer: RevisionCell },
       sizes: { colId: 'sizes', headerName: t('list.col.sizes'), field: 'baseSize', cellDataType: false, minWidth: 135, flex: 0.9, cellRenderer: SizesCell, ...WRAP },
       protection: { colId: 'protection', headerName: t('list.col.protection'), field: 'ppeClass', cellDataType: false, minWidth: 100, flex: 0.6, cellRenderer: ProtectionCell },
-      orders: { colId: 'orders', headerName: t('list.col.orders'), field: 'openOrders', cellDataType: false, minWidth: 74, flex: 0.4, type: 'rightAligned', cellRenderer: OrdersCell },
+      orders: { colId: 'orders', headerName: t('list.col.orders'), field: 'orders' /* owr-s5-f5a (row 7): every order but a cancelled or withdrawn one */, cellDataType: false, minWidth: 74, flex: 0.4, type: 'rightAligned', cellRenderer: OrdersCell },
       price: { colId: 'price', headerName: t('list.col.agreed'), field: 'id', cellDataType: false, minWidth: 120, flex: 0.9, type: 'rightAligned', sortable: false, cellRenderer: PriceCell },
       margin: { colId: 'margin', headerName: t('list.col.margin'), field: 'id', cellDataType: false, minWidth: 74, flex: 0.5, type: 'rightAligned', sortable: false, cellRenderer: MarginCell },
     }

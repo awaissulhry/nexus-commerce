@@ -77,7 +77,7 @@ export interface StyleQuery {
 }
 
 // ---- owb-pd4 (step 4.1; S4 settle 1): the Products list's row — pd1 (#2054) put its extras in the contract (typeName, family,
-// openOrders, agreedRange: price grain, marginPct + marginFrom: margin grain); the list reads them under the product's name.
+// orders (owr-s5-f5a: was openOrders), agreedRange: price grain, marginPct + marginFrom: margin grain); the list reads them under the product's name.
 export type ProductRow = StyleRow
 // ---- end owb-pd4
 
@@ -123,6 +123,8 @@ export function getStyle(api: ApiClient, styleId: string): Promise<ProductView> 
 export const styleOrdersAnswer = styleOrdersView
 export type StyleOrders = StyleOrdersView
 export type StyleOrderLine = StyleOrders['lines'][number]
+/** owr-s5-f5a (PRODUCTS row 7): Where it is used — every order but a cancelled or withdrawn one (the read's `used`). */
+export type StyleUsed = StyleOrders['used']
 
 export function listStyleOrders(api: ApiClient, styleId: string, signal?: AbortSignal): Promise<StyleOrders> {
   return api.get(`${stylePath(styleId)}/orders`, { schema: styleOrdersAnswer, signal })
@@ -337,6 +339,14 @@ export function findOperations(api: ApiClient, q: string, kind: string | null, c
 
 export function getBom(api: ApiClient, styleId: string, revisionId: string): Promise<BomView> {
   return api.get(`${revisionPath(styleId, revisionId)}/bom`, { schema: oneBom }).then((answer) => answer.bom)
+}
+
+/**
+ * owr-s5-f5 (PRODUCTS row 8; prototype mat.js:75 `prodCeOk`): "It is checked" — the CE marks of the draft a person checked
+ * (compliance.certificates.manage); the answer says them back (the BOM's `ceChecked`).
+ */
+export function markCeChecked(api: ApiClient, styleId: string, revisionId: string, marks: readonly string[]): Promise<string[]> {
+  return api.request('POST', `${revisionPath(styleId, revisionId)}/ce-checked`, { body: { marks: [...marks] }, schema: z.object({ ceChecked: z.array(z.string()) }), ...key() }).then((answer) => answer.ceChecked)
 }
 
 export interface BomLineInput {

@@ -391,6 +391,7 @@
     "doneQuote": "Confirmed as quote {number}.",
     "fromDraft": "As in the draft",
     "fromPeople": "From the {count} people",
+    "sizesLater": "The {count} pieces asked: their sizes may come later.",
     "go": "Confirm order…",
     "goQuote": "Confirm as a quote",
     "heldRow": "Row {seq} still needs {list}: type it here, or ask the customer in the thread.",

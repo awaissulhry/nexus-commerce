@@ -120,11 +120,15 @@ export function requestChatOf(request: { readonly id: string; readonly status: s
 /** owr-s2-38 step 1: the thread's follower count MOVED (not its first report): the People card's list is read again. */
 export const followersMovedOf = (before: number | null, now: number | null): boolean => before !== null && now !== null && before !== now
 
-/** owr-s2-16b (prototype rec.js:118 Material, the ONE sheet's words): each row's material once (its colour, then each picked choice); null: not decided yet. */
-export function draftMaterialsOf(rows: readonly Pick<ProductRow, 'colour' | 'choices'>[]): (string | null)[] {
+/**
+ * owr-s2-16b (prototype rec.js:118 Material, the ONE sheet's words): each row's material once (its colour, then each picked choice); null:
+ * not decided yet. owr-b-83 (F16, W6): a catalogue row's material is its LEATHER (the server's, as Confirm reads it), never its colour; a
+ * row in the customer's own words keeps its words.
+ */
+export function draftMaterialsOf(rows: readonly (Pick<ProductRow, 'colour' | 'choices'> & Partial<Pick<ProductRow, 'catalogue' | 'leather'>>)[]): (string | null)[] {
   const out: (string | null)[] = []
   for (const row of rows) {
-    const words = materialWords(row.colour, row.choices)
+    const words = row.catalogue && row.leather !== undefined ? row.leather : materialWords(row.colour, row.choices)
     if (!out.includes(words)) out.push(words)
   }
   return out

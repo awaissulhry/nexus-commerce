@@ -106,16 +106,9 @@
     }
   },
   "sizes": {
-    "title": "Sizes and colours",
-    "answer_one": "{count} size.",
-    "answer_other": "{count} sizes.",
     "noRange": "No sizes yet",
     "base": "Base size {size}",
-    "info": "The sizes of the range and which colour comes in which size. Nothing to type here.",
-    "colour": "Colour",
     "baseColumn": "{size} (base)",
-    "offered": "Yes",
-    "notOffered": "No",
     "measure": {
       "title": "Size table and how to measure",
       "answer": "Not here yet.",
@@ -126,9 +119,7 @@
       "title": "Size table",
       "answer": "The finished measurements of each size, in millimetres.",
       "point": "Point",
-      "info": "From the product's released revision. Nothing to type here.",
-      "mtm": "Made to measure: each piece is cut to the rider's own measurements.",
-      "mtmHow": "Send the rider's measurements with each order line; how to measure is below."
+      "info": "From the product's released revision. Nothing to type here."
     },
     "howTo": {
       "title": "How to measure",
@@ -142,6 +133,27 @@
         "LEVEL_2": "Level 2",
         "LEVEL_1": "Level 1",
         "NONE": "None"
+      }
+    },
+    "chipBase": "{size} · base",
+    "mtmPoints_one": "{count} point comes with each order.",
+    "mtmPoints_other": "{count} points come with each order.",
+    "sheetsWait_one": "{count} sheet still waits.",
+    "sheetsWait_other": "{count} sheets still wait.",
+    "sheets": {
+      "title": "Your measurement sheets",
+      "info": "A product that is made to measure has no size table. The rider’s sheet comes with each order: a file, or typed.",
+      "none": "No order uses this product yet.",
+      "waiting_one": "{count} sheet is not here yet.",
+      "waiting_other": "{count} sheets are not here yet.",
+      "allHere": "Every sheet is here.",
+      "noNumber": "Your order",
+      "here": "Here",
+      "waits": "Waits",
+      "state": {
+        "FILE": "A file is here",
+        "TYPED": "Typed, one page",
+        "MISSING": "Not here yet"
       }
     }
   },

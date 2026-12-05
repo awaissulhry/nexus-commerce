@@ -5,6 +5,7 @@ import type { RowAct } from './doors'
 import { madeElsewhereChip } from './elsewhere/model'
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-39a step 2: the customer's short name (the ONE rule)
 import { goodsOf, type AtWarehouse, type Received, type ShipmentRow, type WhereModel } from './where'
+import type { LineLabels } from '../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a line's name
 
 /**
  * owb-ss-lm1d (look match, ship.js `shipmentsTab`; the S3 lead's yes 2026-11-28: "the full copy … nothing is lost") — the order's
@@ -68,7 +69,7 @@ export const makingWordOf = (order: Pick<Order, 'status'>): 'making' | 'waits' =
 export interface PieceRow {
   readonly key: string
   readonly lineId: string
-  /** "DEMO-JKT-01 · Nero" (a made-to-measure line: its style alone). */
+  /** owr-a-f15b (F15 W10): the line's name, "Race suit 1" (lib/order-lines/line-label); a line whose kind is not known: "DEMO-JKT-01 · Nero" (a made-to-measure line: its style alone). */
   readonly label: string
   readonly size: string | null
   readonly pieces: number
@@ -98,13 +99,13 @@ function partOfShipment(row: ShipmentRow, atWarehouse: AtWarehouse | null, recei
  * number"), then what is ready, still to make, or closed short (the section's counted cells). The prototype's rows are one basket
  * each; here a row is a size of a colour line with its pieces ("· 4 pieces").
  */
-export function pieceRowsOf(order: Pick<Order, 'lines' | 'chain'>, where: Pick<WhereModel, 'mode' | 'split'>, cells: readonly { readonly lineId: string; readonly size: string | null; readonly buckets: Readonly<Record<'ready' | 'making' | 'closed' | 'planned', number>> }[], atWarehouse: AtWarehouse | null, received: Received | null): PieceRow[] {
+export function pieceRowsOf(order: Pick<Order, 'lines' | 'chain'>, where: Pick<WhereModel, 'mode' | 'split'>, cells: readonly { readonly lineId: string; readonly size: string | null; readonly buckets: Readonly<Record<'ready' | 'making' | 'closed' | 'planned', number>> }[], atWarehouse: AtWarehouse | null, received: Received | null, labels?: LineLabels): PieceRow[] {
   const lines = new Map(goodsOf(order).map((line) => [line.id, line]))
   const out: PieceRow[] = []
   const push = (lineId: string, size: string | null, pieces: number, part: Part, shipment: PieceRow['shipment'], parcel: PieceRow['parcel']) => {
     const line = lines.get(lineId)
     if (!line || pieces <= 0) return
-    out.push({ key: `${part}:${shipment?.id ?? '-'}:${parcel?.seq ?? '-'}:${lineId}:${size ?? '-'}`, lineId, label: labelOf(line), size, pieces, part, shipment, parcel, picture: line.picture?.small ?? null })
+    out.push({ key: `${part}:${shipment?.id ?? '-'}:${parcel?.seq ?? '-'}:${lineId}:${size ?? '-'}`, lineId, label: labels?.get(lineId) ?? labelOf(line), size, pieces, part, shipment, parcel, picture: line.picture?.small ?? null })
   }
   for (const row of order.chain.shipments) {
     if (row.status === 'CANCELLED' || !row.contents) continue

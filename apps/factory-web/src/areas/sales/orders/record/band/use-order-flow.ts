@@ -20,7 +20,7 @@ import { romeToday } from '../../model'
 import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
-import { designDueOf, designStateOf, designWithHelpOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { designAskBodyOf, designStateOf, designWithHelpOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
 
 /**
@@ -36,8 +36,11 @@ export interface DesignOverride {
 
 /** The statuses whose orders may have a leg at our warehouse (S3's warehouse way): the legs are read only then. */
 const LEG_STATUSES = new Set<string>(['SHIPPED', 'PARTLY_SHIPPED', 'CLOSED'])
-/** The statuses whose orders have baskets on the floor (S5's board). */
-const FLOOR_STATUSES = new Set<string>(['IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'])
+/**
+ * The statuses whose orders have baskets on the floor (S5's board). owr-a-f8a (W6; the lead's pick 5): a CONFIRMED order too — before the
+ * print the board answers none ("No basket yet. Print and start the work…"), a printed order still Confirmed shows its baskets.
+ */
+const FLOOR_STATUSES = new Set<string>(['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'])
 
 /** The files of the order that may be its picture: an image or a PDF everybody on the order may see (never body data). */
 export function pictureChoicesOf(read: OrderFilesRead | null | undefined): PictureChoice[] {
@@ -103,10 +106,9 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       .then((board) => {
         // owr-s2-16 (look round 2 S2-14; prototype ui.js deptStrip over usedStages): every department of the order's route, an empty one too.
         setDepartments(board.columns.map((column) => ({ dept: departmentOfAnswer(column.department, locale), count: column.baskets.length })))
-        // owb-of6 (L8): the Baskets rows switch to S5's read once it answers. owr-a-f15 (W1, the lead's guard): a basket at an outside step
-        // (the board's `elsewhere`) is marked, so the band's chip never calls it ready.
-        const outside = new Set(board.elsewhere.map((card) => card.bundleId))
-        setBaskets(basketsOf(board, locale).map((entry) => (entry.dept === null && outside.has(entry.card.bundleId) ? { ...entry, outside: true } : entry)))
+        // owb-of6 (L8): the Baskets rows switch to S5's read once it answers. owr-a-f15 (W1): a basket at an outside step comes marked
+        // `outside` (basketsOf, owr-a-f15b), so the band's chip never calls it ready.
+        setBaskets(basketsOf(board, locale))
         setBasketPeople(board.people ?? null) // owr-ord-fin1
       })
       .catch(() => {
@@ -197,7 +199,8 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     if (!orderId || !pictureFileId || design.busy || !mayDesign) return
     setDesign((now) => ({ ...now, busy: true, problem: null }))
     const say = flowWordsFor(language as Locale, 'outside')
-    askApproval(api, { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId, question: say('design.question', { number: number ?? '' }), dueAt: designDueOf(romeToday()), fileIds: [pictureFileId], send: true, language, ...(override ? { override } : {}) })
+    // owr-s1-f12b: the ONE body (band/model designAskBodyOf), shared with the design desk.
+    askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: (n) => say('design.question', { number: n }) }), ...(override ? { override } : {}) })
       .then(() => {
         setDesignWarnings(null)
         setDesign((now) => ({ ...now, busy: false, state: 'WAITS' }))

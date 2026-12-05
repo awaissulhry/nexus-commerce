@@ -15,7 +15,7 @@ import type { CallGroup } from '../api'
 import { askIcon, askToIcon, problemIcon } from '../icons'
 // owr-s5-19 step 2 (look row W-6; P/floor.js floorModal 'problem' "Problem · B-0405"): the window names the basket by its NAME.
 import { basketNameOf } from '../../model'
-import { BASKET_NS } from '../../parts'
+import { BASKET_NS, useFloorWindowLabels } from '../../parts'
 import { problemWordsOf } from '../../refusal'
 import { ASK_TO_TONE, askTilesFor, isAskCode, mediaHeld, VOICE_ASK, type AskTo, type HelpTile } from '../model'
 import { useFloorPhotoWords } from '../../photo/words'
@@ -104,6 +104,8 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
   const machine = useT('floor-machine')
   // owr-s5-39 step 7 (look S5-8): the Problem's photo speaks the floor's language too (photo/words.ts)
   const photoWords = useFloorPhotoWords()
+  // owr-s5-n1 (look17b L17b-2 (2)): the Problem / Ask window's x says the floor's Close in Urdu
+  const labels = useFloorWindowLabels()
   const { group, step } = model
   const ask = group === 'ASK'
   const wordOf = (code: string) => t(isAskCode(code) ? `ask.code.${code}` : `problem.code.${code}`)
@@ -271,6 +273,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
       size="md"
       sheet
       className="fw-floor-dialog"
+      labels={labels}
       footer={
         again ? (
           <FloorButton size="lg" variant="secondary" onClick={() => onAction({ type: 'again' })}>

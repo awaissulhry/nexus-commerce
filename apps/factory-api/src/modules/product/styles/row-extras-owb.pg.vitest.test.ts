@@ -118,12 +118,39 @@ afterAll(async () => {
 }, 60_000)
 
 describe('what the Products list adds (owb-pd1 1.2)', () => {
-  it('says the type and family and counts the open orders the person may see', async () => {
+  it('says the type and family and counts the orders the person may see', async () => {
     const row = await rowOf('everything')
     expect(row).toMatchObject({ typeName: null, family: 'FOR_CUSTOMER' })
-    expect(row.openOrders).toBeGreaterThanOrEqual(1)
+    // owr-s5-f5a (pin moved; row 7; prod.js:34 + :52): `orders`, every order but a cancelled or withdrawn one (was `openOrders`).
+    expect(row.orders).toBeGreaterThanOrEqual(1)
+    expect('openOrders' in row).toBe(false)
     // Without an orders right: no order is counted.
-    expect((await rowOf('plain')).openOrders).toBe(0)
+    expect((await rowOf('plain')).orders).toBe(0)
+  })
+
+  it('owr-s5-f5a (row 7): the list counts what Where it is used counts — a Draft order of the product too', async () => {
+    const used = async () => (await ok('everything', `/product/styles/${jacket}/orders`)).used.count
+    const start = (await rowOf('everything')).orders
+    expect(start).toBe(await used())
+    const [order] = await admin<{ companyId: string; partyId: string }>(`SELECT o."companyId", o."partyId" FROM "SalesOrder" o JOIN "SalesOrderLine" l ON l."orderId" = o.id WHERE l."styleId" = $1 LIMIT 1`, [jacket])
+    const request = newId()
+    const line = newId()
+    await db.admin.query('BEGIN')
+    await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+    await db.admin.query(`INSERT INTO "PortalOrderRequest" (id, "tenantId", "companyId", "partyId", currency, status, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 'EUR', 'DRAFT', now(), now())`, [request, tenant, order!.companyId, order!.partyId])
+    await db.admin.query(`INSERT INTO "PortalOrderRequestLine" (id, "tenantId", "partyId", "requestId", seq, "styleId", kind, quantity, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 1, $5, 'DESCRIBED', 2, now(), now())`, [line, tenant, order!.partyId, request, jacket])
+    await db.admin.query('COMMIT')
+    try {
+      const after = await rowOf('everything')
+      expect(after.orders).toBe(await used())
+      expect(after.orders).toBe(start + 1)
+    } finally {
+      await db.admin.query('BEGIN')
+      await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await db.admin.query('DELETE FROM "PortalOrderRequestLine" WHERE id = $1', [line])
+      await db.admin.query('DELETE FROM "PortalOrderRequest" WHERE id = $1', [request])
+      await db.admin.query('COMMIT')
+    }
   })
 
   it('gives the agreed price range only with the price grain — agreed prices only, never the customer\'s list (owr-s4-12)', async () => {

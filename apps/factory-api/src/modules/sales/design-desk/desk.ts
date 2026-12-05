@@ -4,6 +4,7 @@ import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { orderLifeOf } from '@nexus/factory-domain/sales/order-life' // owr-s1-f12a: the card's state, the nine words' ONE rule
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -16,6 +17,8 @@ import { ORDER_RECORD, ownOrdersOf, REQUEST_RECORD } from '../orders/on-the-orde
 import { mayRelay } from '../orders/floor-asks' // owr-s5-f1: the order page's own "who passes a question to the customer"
 import type { DesignDeskView } from './contract'
 import { basketNameOfCode } from '../../production/baskets/name'
+import { readLines, readPeople } from '../portal-ordering/store' // owr-s1-f12a: a Draft / Sent order's pieces, as its own read counts them
+import { piecesOfLine } from '../portal-ordering/people'
 
 /**
  * owb-of2 step 4 (order workflow, plan.md § 5f "Design desk", R20; LF shared-asks: S5 00:36 openDesignerAsks, S3 07:43 placedOf):
@@ -61,18 +64,21 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const own = await ownOrdersOf(client, context)
     const orders = await client.salesOrder.findMany({
       where: { AND: [seenOrdersWhere(context, own), { status: { in: [...DESK_ORDER_STATUSES] } }] },
-      select: { id: true, number: true, companyId: true, partyId: true, status: true, createdAt: true, pictureFileId: true, party: { select: { code: true, legalName: true } }, portalOrderRequests: { select: { subject: true }, orderBy: { createdAt: 'asc' }, take: 1 } },
+      select: { id: true, number: true, companyId: true, partyId: true, status: true, createdAt: true, pictureFileId: true, language: true /* owr-s1-f12b */, party: { select: { code: true, legalName: true } }, portalOrderRequests: { select: { subject: true }, orderBy: { createdAt: 'asc' }, take: 1 } },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       take: SEEN_MAX,
     })
     const requests = await client.portalOrderRequest.findMany({
       where: { AND: [seenRequestsWhere(context, own), { status: { in: ['DRAFT', 'SENT'] } }] },
-      select: { id: true, number: true, partyId: true, createdAt: true, subject: true, pictureFileId: true, party: { select: { code: true, legalName: true } } },
+      select: { id: true, number: true, partyId: true, status: true /* owr-s1-f12a */, createdAt: true, subject: true, pictureFileId: true, party: { select: { code: true, legalName: true } } },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       take: SEEN_MAX,
     })
     const orderIds = orders.map((order) => order.id)
-    const lines = orderIds.length > 0 ? await client.salesOrderLine.findMany({ where: { orderId: { in: orderIds }, kind: { not: 'FEE' } }, select: { id: true, orderId: true, styleId: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] }) : []
+    const lines = orderIds.length > 0 ? await client.salesOrderLine.findMany({ where: { orderId: { in: orderIds }, kind: { not: 'FEE' } }, select: { id: true, orderId: true, styleId: true, quantity: true /* owr-s1-f12a */ }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] }) : []
+    // owr-s1-f12a (OFFICE-ORDERS 45; P office.js:81 "customer · N pieces · state"): an order's pieces (its lines, the charges not).
+    const orderPieces = new Map<string, number>()
+    for (const line of lines) orderPieces.set(line.orderId, (orderPieces.get(line.orderId) ?? 0) + line.quantity)
 
     // ---- (a) asked ----
     const designersOf = new Map<string, string[]>()
@@ -110,6 +116,12 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         if (line.styleId && !firstStyle.has(line.requestId)) firstStyle.set(line.requestId, line.styleId)
       }
     }
+    // owr-s1-f12a: a Draft / Sent order's pieces as its own read counts them (sizes, a total, its people: piecesOfLine).
+    const requestPieces = new Map<string, number>()
+    if (askedRequestIds.length > 0) {
+      const [requestLines, people] = await Promise.all([readLines(client, askedRequestIds), readPeople(client, askedRequestIds)])
+      for (const line of requestLines) requestPieces.set(line.requestId, (requestPieces.get(line.requestId) ?? 0) + piecesOfLine(line, people))
+    }
     const records = askedRows.map(([id, row]) => {
       const order = row.kind === 'ORDER' ? orders.find((entry) => entry.id === id) : undefined
       const request = row.kind === 'REQUEST' ? requests.find((entry) => entry.id === id) : undefined
@@ -129,6 +141,9 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         })
       : []
     const orderOf = new Map(orders.map((order) => [order.id, order]))
+    // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): what "Send the design for approval" sends at once from an order's card — the order's
+    // own picture (the mockup the customer approves) and its language; null: no picture yet (the card holds the send, as the order page).
+    const sendOf = (order: { readonly pictureFileId: string | null; readonly language: string }) => (order.pictureFileId ? { pictureFileId: order.pictureFileId, language: order.language === 'en' ? ('en' as const) : ('it' as const) } : null)
 
     // ---- (c) the scan codes: the confirmed orders not printed yet, "n of m placed" through S3's placedOf (one call) ----
     const unprinted = orders.filter((order) => order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')
@@ -181,13 +196,19 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
           why: record.row.why,
           since: toUtcIso(record.row.since),
           picture: pictures.get(record.id) ?? null,
+          // owr-s1-f12a (P office.js:81): the card's "N pieces · state" — office only (the desk is an office page), no money.
+          pieces: record.order ? (orderPieces.get(record.id) ?? 0) : (requestPieces.get(record.id) ?? 0),
+          life: record.order ? orderLifeOf({ order: { status: record.order.status } }).life : orderLifeOf({ request: { status: record.request!.status } }).life,
+          send: record.order ? sendOf(record.order) : null, // owr-s1-f12b: an order only (a request has no design approval)
         }]
       }),
       approvals: approvals.flatMap((approval) => {
         const orderId = approval.recordType === 'SalesOrder' ? approval.recordId : orderOfLine.get(approval.recordId)
         const order = orderId ? orderOf.get(orderId) : undefined
         if (!order) return []
-        return [{ approvalId: approval.id, orderId: order.id, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status }]
+        return [{ approvalId: approval.id, orderId: order.id, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
+          // owr-s1-f12a (P office.js:81): the card's "customer · N pieces · state", as the asked cards.
+          party: { code: order.party.code, name: order.party.legalName }, pieces: orderPieces.get(order.id) ?? 0, life: orderLifeOf({ order: { status: order.status } }).life, send: sendOf(order) /* owr-s1-f12b */ }]
       }),
       codes,
       floor,

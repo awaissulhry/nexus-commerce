@@ -20,6 +20,7 @@ import {
   fetchTasks,
   fetchUnread,
   fetchOrderCount,
+  fetchPricesNotEqual, // owr-s4-f3
   markRead,
   markTaskDone,
   refreshSession,
@@ -145,7 +146,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
   // owb-po5.1: the band's order picture reads through the frame's batch reader (POST /portal/sales-orders/pictures).
   const pictures = useMemo(() => pictureReader(api), [api])
   // owr-s1-7 step 7.4 (P1): the menu's Orders count — the orders the reader may see (a customer with the orders right); a failed read:
-  // no count, never 0. Prices' red count waits for S4's read (owr-s4-2): none until then.
+  // no count, never 0. (owr-s4-f3: Prices' red count below, once My access says the role sees prices.)
   const [orderCount, setOrderCount] = useState<number | null>(null)
   const readsOrders = kinds.includes('CUSTOMER') && can.has('portal.salesOrders.view')
   useEffect(() => {
@@ -273,6 +274,19 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
   // owb-po4.1: money rows (Prices, Agreed prices, Payments) only once My access says the role sees prices (fails closed until then).
   const seesPrices = access?.role?.seesPrices === true
   const nav = useMemo(() => portalNavFor({ can: (permission) => can.has(permission), kinds, prices: seesPrices }), [can, kinds, seesPrices])
+  // owr-s4-f3 (PRODUCTS row 12; prototype ui.js:145, :161): the menu's Prices red count — the lines not equal — read ONLY for a customer
+  // whose role sees prices (the API refuses anyone else); without it, or on a failed read: no count at all, never 0.
+  const [pricesCount, setPricesCount] = useState<number | null>(null)
+  const readsPrices = kinds.includes('CUSTOMER') && seesPrices
+  useEffect(() => {
+    if (!readsPrices) {
+      setPricesCount(null)
+      return
+    }
+    const control = new AbortController()
+    fetchPricesNotEqual(api, control.signal).then(setPricesCount, () => setPricesCount(null))
+    return () => control.abort()
+  }, [api, readsPrices])
   // owb-po-lm5: on a phone the bottom bar has no More — the places it held are rows of the person menu (the view draws them).
   const phone = usePhoneWidth()
   const phonePlaces = useMemo(() => (phone ? phoneBarOf(nav).moved : []), [phone, nav])
@@ -694,7 +708,7 @@ export function PortalShell({ me, branding, children }: PortalShellProps) {
                 nav,
                 path,
                 prefix,
-                menuCounts: { orders: orderCount, prices: null },
+                menuCounts: { orders: orderCount, prices: pricesCount }, // owr-s4-f3: Prices' red count
                 bell: unread,
                 notice,
                 band,

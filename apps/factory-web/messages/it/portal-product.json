@@ -106,16 +106,9 @@
     }
   },
   "sizes": {
-    "title": "Taglie e colori",
-    "answer_one": "{count} taglia.",
-    "answer_other": "{count} taglie.",
     "noRange": "Ancora nessuna taglia",
     "base": "Taglia base {size}",
-    "info": "Le taglie della gamma e quale colore c'è in quale taglia. Qui non c'è niente da scrivere.",
-    "colour": "Colore",
     "baseColumn": "{size} (base)",
-    "offered": "Sì",
-    "notOffered": "No",
     "measure": {
       "title": "Tabella taglie e come misurare",
       "answer": "Non ancora qui.",
@@ -126,9 +119,7 @@
       "title": "Tabella taglie",
       "answer": "Le misure finite di ogni taglia, in millimetri.",
       "point": "Punto",
-      "info": "Dalla revisione rilasciata del prodotto. Qui non c'è niente da scrivere.",
-      "mtm": "Su misura: ogni pezzo si taglia sulle misure del pilota.",
-      "mtmHow": "Mandate le misure del pilota con ogni riga d'ordine; come misurare è qui sotto."
+      "info": "Dalla revisione rilasciata del prodotto. Qui non c'è niente da scrivere."
     },
     "howTo": {
       "title": "Come misurare",
@@ -142,6 +133,27 @@
         "LEVEL_2": "Livello 2",
         "LEVEL_1": "Livello 1",
         "NONE": "Nessuna"
+      }
+    },
+    "chipBase": "{size} · base",
+    "mtmPoints_one": "{count} punto arriva con ogni ordine.",
+    "mtmPoints_other": "{count} punti arrivano con ogni ordine.",
+    "sheetsWait_one": "{count} scheda è ancora attesa.",
+    "sheetsWait_other": "{count} schede sono ancora attese.",
+    "sheets": {
+      "title": "Le vostre schede misure",
+      "info": "Un prodotto su misura non ha la tabella taglie. La scheda del pilota arriva con ogni ordine: un file, o scritta.",
+      "none": "Nessun ordine usa ancora questo prodotto.",
+      "waiting_one": "{count} scheda non è ancora arrivata.",
+      "waiting_other": "{count} schede non sono ancora arrivate.",
+      "allHere": "Tutte le schede sono arrivate.",
+      "noNumber": "Il vostro ordine",
+      "here": "Arrivata",
+      "waits": "Attesa",
+      "state": {
+        "FILE": "Il file è arrivato",
+        "TYPED": "Scritta, una pagina",
+        "MISSING": "Non ancora arrivata"
       }
     }
   },

@@ -41,9 +41,9 @@
   "overview": {
     "answer": {
       "noRevision": "No revision yet.",
-      "inOrders_one": "It is in {count} open order.",
-      "inOrders_other": "It is in {count} open orders.",
-      "noOrders": "No open order uses it yet."
+      "inOrders_one": "It is in {count} order.",
+      "inOrders_other": "It is in {count} orders.",
+      "noOrders": "No order uses it yet."
     },
     "design": {
       "title": "Design",
@@ -87,15 +87,16 @@
       "info": "The departments this product goes through. The production manager sets the route on the Route tab."
     },
     "used": {
+      "draft": "Draft",
       "title": "Where it is used",
-      "none": "No open order uses it yet.",
-      "info": "The open orders with this product: delivered, closed and cancelled orders are left out.",
+      "none": "No order uses it yet.",
+      "info": "The orders that have this product.",
       "noCustomer": "No customer",
       "more_one": "And {count} more order.",
       "more_other": "And {count} more orders.",
       "pieces_one": "{count} piece",
       "pieces_other": "{count} pieces",
-      "noneOwn": "No open order of yours uses it yet."
+      "noneOwn": "No order of yours uses it yet."
     },
     "variants": {
       "title": "Variants and markets",
@@ -285,6 +286,10 @@
         "MADE_TO_MEASURE": "Made to measure",
         "IN_SIZES": "In sizes"
       },
+      "ce": {
+        "CHECK_AGAIN": "Check again",
+        "CHECKED": "Checked"
+      },
       "code": {
         "PRODUCT_MADE": "Product",
         "PRODUCT_CHANGED": "Product changed",
@@ -312,6 +317,7 @@
         "LOGO_PUT_BACK": "Logo put back",
         "TECH_PACK_PDF": "Tech pack PDF",
         "COMPLIANCE": "Compliance changed",
+        "CE_CHECKED": "CE certificate",
         "CHANGE_ASKED": "Change asked",
         "CHANGE_DONE": "Change asked",
         "CHANGE_REJECTED": "Change asked",

@@ -349,7 +349,8 @@ export async function overheadInForce(caller: CommandCaller, query: InForceQuery
       // The tenant-wide row is keyed by the tenant's id; a company's by the company's (rates.ts getSettings).
       const own = settings.filter((row) => (row.companyId === null ? row.id === tenantOf(context) : row.id === query.companyId))
       const picked = pickOverhead(own.map((row) => ({ id: row.id, companyId: row.companyId, overheadPct: text(row.overheadPct), updatedAt: null })), query.companyId)
-      fallback = picked && { settingsId: picked.id, overheadPct: picked.overheadPct }
+      // owr-b-81 (money wall): the percent is cost information (money.cost): dropped for a reader without the cost grain.
+      fallback = picked && { settingsId: picked.id, overheadPct: asMoney('cost', picked.overheadPct) }
     }
     return {
       companyId: query.companyId,

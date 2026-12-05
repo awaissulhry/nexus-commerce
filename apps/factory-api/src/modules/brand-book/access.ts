@@ -22,7 +22,8 @@ import { appClock, commandOn } from '../../platform/portal/tasks/clock'
  *                   refused here too, in words).
  *   the gate        the brand accepted the processing agreement in force (BrandBookAgreement, BOOK_AGREEMENT.textVersion): every
  *                   book route but the agreement's own two answers 409 with the issue `refusal/BOOK_NOT_ACCEPTED` until then
- *                   (plan/S3-book-contract.md § 0).
+ *                   (plan/S3-book-contract.md § 0) — owr-b-84: but the order page's read GET /portal/brand-book/for-order, which
+ *                   answers the state (`open: false`, nothing of the book read) on every load.
  *   money           only with the price grain of the person's role (Buyer, Finance, Admin; never the customer's Designer): the
  *                   contracts mark every amount `money.price` (the API drops it), and the money routes refuse in words.
  *   bookWrite       ONE transaction in the partner scope for a write of the book: the change, then its line in the brand's OWN

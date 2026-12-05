@@ -11,6 +11,8 @@ import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { contextOf } from '../parties/store'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
+import type { BusinessDate } from '@nexus/factory-domain/core/time' // owr-s4-f3
+import { yearOfDay } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price' // owr-s4-f3: the agreed prices' year rule
 
 /**
  * A customer's price asks (owr-s4-1 step 1.4; reader 6 of the S4 server brief; design rec.js "Incoming & price asks" › Price asks,
@@ -46,6 +48,23 @@ export async function openPriceAskCounts(db: Reader, actor: Actor, partyIds: rea
   const scope = scopeWhere(actor, PRICE_LISTS_VIEW, { party: 'partyId' })
   if (scope === NO_ROWS) return out
   const rows = await db.agreedPriceAsk.groupBy({ by: ['partyId'], where: { AND: [scope as Prisma.AgreedPriceAskWhereInput, { partyId: { in: ids }, ...OPEN_ASK }] }, _count: { _all: true } })
+  for (const row of rows) out.set(row.partyId, row._count._all)
+  return out
+}
+
+/**
+ * owr-s4-f3 (PRODUCTS row 14; design rec.js:245 `offers = money ? plistOf(c).rows…filter((x) => x.state === 'offer').length : 0`): the
+ * agreed-price OFFERS of each customer that wait for the customer's yes — its cells in state OFFER of the year that holds on `day` or a
+ * later one (an offer for next year waits too); asked ids, out of reach: 0. Only for a reader who sees the asks (pricelists.view and the
+ * price grain: seesPriceAsks); for anyone else every count is 0 and the callers leave the part out (never a 0 shown).
+ */
+export async function openOfferCounts(db: Reader, actor: Actor, partyIds: readonly string[], day: BusinessDate): Promise<Map<string, number>> {
+  const out = new Map<string, number>(partyIds.map((partyId) => [partyId, 0]))
+  const ids = [...new Set(partyIds.filter((partyId) => isUuid(partyId)))]
+  if (ids.length === 0 || !seesPriceAsks(actor)) return out
+  const scope = scopeWhere(actor, PRICE_LISTS_VIEW, { company: 'companyId', party: 'partyId' })
+  if (scope === NO_ROWS) return out
+  const rows = await db.agreedPrice.groupBy({ by: ['partyId'], where: { AND: [scope as Prisma.AgreedPriceWhereInput, { partyId: { in: ids }, state: 'OFFER', year: { gte: yearOfDay(day) } }] }, _count: { _all: true } })
   for (const row of rows) out.set(row.partyId, row._count._all)
   return out
 }

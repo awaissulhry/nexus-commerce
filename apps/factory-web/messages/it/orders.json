@@ -809,7 +809,8 @@
     "create": {
       "held": {
         "noRight": "Creare una spedizione richiede il diritto di spedizione del magazzino",
-        "nothing": "Nessun capo rilasciato attende la spedizione: prima la qualità rilascia i capi"
+        "nothing": "Nessun capo rilasciato attende la spedizione: prima la qualità rilascia i capi",
+        "shipToFollows": "L'indirizzo di consegna è ancora da comunicare: indicalo prima in Dati dell'ordine › Spedire a, poi la spedizione lo prende"
       }
     },
     "alsoCarries": "Porta anche {number}",
@@ -1163,7 +1164,8 @@
       "long": "La nota è al massimo di {max} caratteri",
       "same": "È già questa la nota",
       "saved": "Nota dell'ufficio salvata."
-    }
+    },
+    "shipToFollows": "Da comunicare"
   },
   "editor": {
     "add": {
@@ -1193,6 +1195,8 @@
     "gridCaption": "Pezzi di {style} per colore e taglia",
     "pricesOf": "Prezzi di {style}",
     "priceOf": "Prezzo unitario di {colour}",
+    "toFollow": "Taglie in arrivo",
+    "toFollowPieces": "Pezzi di {colour}: le taglie arrivano dopo",
     "priceKept": "Come accettato",
     "priceList": "Listino: {price}",
     "priceListUnknown": "Prezzo di listino del cliente",
@@ -1288,6 +1292,8 @@
     "reading": "Verifica di cosa toccherebbe l'annullamento…",
     "failed": "Non è stato possibile leggere cosa toccherebbe l'annullamento: {problem}",
     "blocked": "Questo ordine non si può ancora annullare: prima sistema ciò che lo blocca.",
+    "draftsOnly": "Lo bloccano solo i suoi ordini di lavoro in bozza. Annulla ordine ti chiede il motivo, poi li annulla insieme all'ordine.",
+    "sharedDraft": "L'ordine non viene annullato: un ordine di lavoro in bozza fa anche righe di un altro ordine. {words}",
     "blocks": "Blocca",
     "stopsTitle": "Cosa blocca l'annullamento",
     "changesTitle": "Cosa cambia l'annullamento",

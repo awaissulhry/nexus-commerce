@@ -52,7 +52,8 @@
     "chooseStation": "This department has several stations. Which one?",
     "noStation": "This department has no station at this site. Ask the office to add one.",
     "offline": "No network: the department changes when it is back.",
-    "failed": "The department did not change. Try again."
+    "failed": "The department did not change. Try again.",
+    "number": "Department {no}:"
   },
   "page": {
     "title": "Basket {code}",

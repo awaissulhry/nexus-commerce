@@ -1,5 +1,9 @@
 import { costOfOne, kindWord, type Kept, type Rough, type Words } from '../now/model'
 import type { VersionRecord, VersionRow } from '../versions/api'
+import { formatMoney, formatNumber } from '../../../../../lib/i18n/format'
+import type { Locale } from '../../../../../lib/i18n/locales'
+import { historyWhen, historyWho, type HistoryWords } from '../../versions/history-model'
+import { COST_LOG_CODES, type CostLogLine } from '../now/api'
 
 /**
  * owb-pd-lm6 (S4 look match; prototype cost.js prodCostTab › kept, vrow) — "Standard cost, kept": each kept version of the product's
@@ -84,4 +88,58 @@ export const roughRowOf = (rough: Rough | null, kept: Kept | null): RoughRow | n
 /** Versions sent for approval that wait for their yes (Keep with four eyes): their numbers. */
 export function waitingOf(rows: readonly VersionRow[]): number[] {
   return rows.filter((row) => row.approvedAt === null && row.approval !== null && row.approval.status === 'PENDING').map((row) => row.sheetVersion)
+}
+
+// ---- owr-s5-f5 (PRODUCTS row 11; prototype cost.js:84 + :88): "The last changes of a price or a rate" under the versions -------------
+
+/** P cost.js:84 `.slice(-5)`: the newest five (the read sends no more). */
+export const KEPT_LOG_SHOWN = 5
+
+/** One row as the design draws it: `ⓗ <b>what</b> · from → to   who · when`. */
+export interface KeptLogRow {
+  readonly key: string
+  /** A material's, an other cost's name (data), else the card's own words (products-cost `kept.log.*`). */
+  readonly what: Words | { readonly text: string }
+  readonly values: string
+  /** Who, through the history's ONE allow-list (products-overview `versions.history.who.*` or a name). */
+  readonly who: HistoryWords
+  readonly when: string
+}
+
+export interface KeptLogModel {
+  readonly state: 'reading' | 'failed' | 'ready'
+  readonly rows: readonly KeptLogRow[]
+}
+
+const PERCENT = new Set(['EFFICIENCY', 'OVERHEAD'])
+/** A material's price per unit and a cost of one minute can be below a cent (0.012): up to four places; the rest in cents. */
+const FINE = new Set(['MATERIAL_COST', 'RATE'])
+
+function valueOf(line: CostLogLine, value: string | null, locale: Locale): string {
+  if (value === null || !Number.isFinite(Number(value))) return '—'
+  if (PERCENT.has(line.code)) return `${formatNumber(Number(value), locale, { maximumFractionDigits: 2 })} %`
+  if (!line.currency) return formatNumber(Number(value), locale, { maximumFractionDigits: 4 })
+  return formatMoney(Number(value), line.currency, locale, FINE.has(line.code) ? { maximumFractionDigits: 4 } : undefined)
+}
+
+function whatOf(line: CostLogLine): KeptLogRow['what'] {
+  if ((line.code === 'MATERIAL_COST' || line.code === 'OTHER_COST') && line.subject) return { text: line.subject }
+  if (line.code === 'RATE' && line.subject) return { key: 'kept.log.rate', params: { department: line.subject } }
+  return { key: `kept.log.code.${line.code}` }
+}
+
+/** The log's rows: newest first (as read), at most KEPT_LOG_SHOWN; a code this web does not know is left out. */
+export function keptLogRowsOf(lines: readonly CostLogLine[], locale: Locale): KeptLogRow[] {
+  return lines
+    .filter((line) => (COST_LOG_CODES as readonly string[]).includes(line.code))
+    .slice(0, KEPT_LOG_SHOWN)
+    .map((line, index) => ({ key: `${index}:${line.at}`, what: whatOf(line), values: `${valueOf(line, line.from, locale)} → ${valueOf(line, line.to, locale)}`, who: historyWho(line), when: historyWhen(line.at, locale) }))
+}
+
+/** The card's log part from its read (null: not asked — no cost grain). */
+export function keptLogOf(read: { readonly status: 'loading' | 'failed' | 'ready'; readonly lines?: readonly CostLogLine[] | null } | null, locale: Locale): KeptLogModel | null {
+  if (!read) return null
+  if (read.status === 'loading') return { state: 'reading', rows: [] }
+  if (read.status === 'failed') return { state: 'failed', rows: [] }
+  return { state: 'ready', rows: keptLogRowsOf(read.lines ?? [], locale) }
 }

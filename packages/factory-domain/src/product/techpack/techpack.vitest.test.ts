@@ -37,6 +37,7 @@ const LINE: BomLineFacts = {
   note: 'Cut from the back of the hide',
   supplierParty: { code: 'SEED-SUP-1', name: 'Tannery Uno Srl' },
   alternateMaterials: [{ priority: 1, material: { code: 'SEED-LTH-110', name: 'Goat 1.1 mm' }, allowedWhen: 'WITH_APPROVAL' }],
+  certifiedPart: false,
 }
 
 const PROTECTOR: BomLineFacts = {
@@ -57,6 +58,8 @@ const PROTECTOR: BomLineFacts = {
   note: null,
   supplierParty: null,
   alternateMaterials: [],
+  // owr-buildc-ce: its own certificate covers it as a part (made-up).
+  certifiedPart: true,
 }
 
 const FACTS: TechPackFacts = {
@@ -134,7 +137,7 @@ const FACTS: TechPackFacts = {
     certificates: [],
     tests: [{ test: 'SEAM_STRENGTH', name: 'Main back seam', standardClause: null, frequency: 'YEARLY', dueOn: '2027-01-15', result: 'PASS', testedOn: '2026-10-01', reportNumber: 'SEED-LAB-1', hasReport: true, resultNote: null, testedBy: 'Lab person' }],
   },
-  compliance: { words: 'Category II PPE', classification: { category: 'CATEGORY_II', standard: 'EN 17092-4:2020', ppeClass: 'A' }, documentsRequired: true, documents: [], blockers: [], scope: 'every colourway and size', certifiedParts: ['Shoulder protector'] },
+  compliance: { words: 'Category II PPE', classification: { category: 'CATEGORY_II', standard: 'EN 17092-4:2020', ppeClass: 'A' }, documentsRequired: true, documents: [], blockers: [], scope: 'every colourway and size', certifiedParts: ['Shoulder protector'], certificateStates: ['DRAFT', 'VALID'] },
   revisions: [{ revision: 1, status: 'RELEASED', releasedAt: '2026-10-01T09:00:00.000Z', effectiveFrom: '2026-10-01', effectiveTo: null, changeNote: 'First release', releasedBy: 'Office person' }],
   versions: [{ id: '01900000-0000-7000-8000-000000000201', version: 1, audience: 'INTERNAL', language: 'it', code: '00000000G1', createdAt: '2026-11-01T10:00:00.000Z', createdBy: 'Office person' }],
 }
@@ -232,6 +235,18 @@ describe('the audiences (PRD-133; owr-s4-7s: NO reader gets a price or a cost)',
     expect(view.compliance!.certifiedParts).not.toBe(FACTS.compliance!.certifiedParts)
     expect(viewFor('INTERNAL', { COMPLIANCE: 'Not in your access.' }).compliance).toBeNull()
     expect(techPackViewOf(FACTS, { audience: 'INTERNAL', language: 'en', sections: orderedSections(['BOM']), notAllowed: {} }).compliance).toBeNull()
+  })
+
+  it('owr-buildc-ce (points 1 and 4): the certificate states travel in Compliance (states only, a copy); every reader gets each line\'s CE part flag, a yes / no', () => {
+    for (const audience of ['INTERNAL', 'BRAND'] as const) expect(viewFor(audience).compliance!.certificateStates).toEqual(['DRAFT', 'VALID'])
+    expect(viewFor('INTERNAL').compliance!.certificateStates).not.toBe(FACTS.compliance!.certificateStates)
+    expect(viewFor('INTERNAL', { COMPLIANCE: 'Not in your access.' }).compliance).toBeNull()
+    for (const audience of ['INTERNAL', 'BRAND', 'SUBCONTRACTOR'] as const) {
+      const view = viewFor(audience)
+      const lines = (view.bom?.sections ?? []).flatMap((section) => section.lines)
+      expect(lines.find((line) => line.material.code === 'SEED-PRO-300')?.certifiedPart, audience).toBe(true)
+      expect(lines.find((line) => line.material.code === 'SEED-LTH-100')?.certifiedPart, audience).toBe(false)
+    }
   })
 
   it('fingerprints what a copy says: the same view the same text, money and stored versions left out, another audience another text', () => {

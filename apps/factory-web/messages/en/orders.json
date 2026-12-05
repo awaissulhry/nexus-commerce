@@ -809,7 +809,8 @@
     "create": {
       "held": {
         "noRight": "Making a shipment needs the warehouse's shipping right",
-        "nothing": "No released garment waits to ship: quality releases the garments first"
+        "nothing": "No released garment waits to ship: quality releases the garments first",
+        "shipToFollows": "The delivery address is still to follow: give it under Order facts › Ship to first, then the shipment takes it"
       }
     },
     "alsoCarries": "Also carries {number}",
@@ -1163,7 +1164,8 @@
       "long": "The note is at most {max} characters",
       "same": "It is the note already",
       "saved": "Office note saved."
-    }
+    },
+    "shipToFollows": "To follow"
   },
   "editor": {
     "add": {
@@ -1193,6 +1195,8 @@
     "gridCaption": "Pieces of {style} by colour and size",
     "pricesOf": "Prices of {style}",
     "priceOf": "Unit price of {colour}",
+    "toFollow": "Sizes to follow",
+    "toFollowPieces": "Pieces of {colour}: their sizes follow",
     "priceKept": "As accepted",
     "priceList": "List: {price}",
     "priceListUnknown": "Customer's list price",
@@ -1288,6 +1292,8 @@
     "reading": "Checking what the cancellation would touch…",
     "failed": "What the cancellation would touch could not be read: {problem}",
     "blocked": "This order cannot be cancelled yet: first deal with what stops it.",
+    "draftsOnly": "Only its draft work orders stop it. Cancel order asks why, then cancels them with the order.",
+    "sharedDraft": "The order is not cancelled: a draft work order also makes another order's lines. {words}",
     "blocks": "Stops it",
     "stopsTitle": "What stops the cancellation",
     "changesTitle": "What the cancellation changes",

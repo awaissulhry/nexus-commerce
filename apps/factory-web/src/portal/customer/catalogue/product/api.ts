@@ -56,6 +56,8 @@ const sizesAnswer = z.object({
    * (api product/sheet portalSheetOf) — and its Front / Back files (null: an empty tile). No code, no revision, no customer's name. Absent:
    * an older answer (the page then builds the same facts from its own reads, through the same facts function).
    */
+  /** owr-s4-f4 (PRODUCTS row 5): the customer's own measurement sheets of a made-to-measure product; absent: an older answer (none). */
+  sheets: z.array(z.object({ orderId: z.string(), number: z.string().nullable(), piece: z.number().int(), state: z.enum(['FILE', 'TYPED', 'MISSING']) })).optional(),
   sheet: z
     .object({
       name: z.string(),

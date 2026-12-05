@@ -7,7 +7,8 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../../lib/record-thread/parts/testing'
 import { demoRecord, demoRows } from '../versions/demo/fixtures'
-import { KEPT_SHOWN, keptAnswerOf, keptRowsOf, keptVersionsOf, roughRowOf, waitingOf } from './model'
+import { KEPT_LOG_SHOWN, KEPT_SHOWN, keptAnswerOf, keptLogOf, keptLogRowsOf, keptRowsOf, keptVersionsOf, roughRowOf, waitingOf } from './model'
+import type { CostLogLine } from '../now/api'
 import { KeptCard, type KeptCardModel } from './view/KeptCard'
 
 /**
@@ -177,6 +178,69 @@ describe('owr-s4-20b — on a phone each kept version is a small card (SP-15 g)'
     // the PC table keeps its columns and its width
     expect(sheet).toContain('.fw-ct-kept {\n  min-width: 46rem;\n}')
     expect(sheet).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i)
+  })
+})
+
+// owr-s5-f5 (PRODUCTS row 11; prototype cost.js:84 + :88): "The last changes of a price or a rate" under the versions.
+describe('owr-s5-f5 row 11 — the last changes of a price or a rate', () => {
+  const line = (over: Partial<CostLogLine> & Pick<CostLogLine, 'code'>): CostLogLine => ({ subject: null, from: null, to: null, currency: null, at: '2026-11-20T08:00:00.000Z', source: 'OFFICE', by: 'Olivia Owner', ...over })
+  const LINES: CostLogLine[] = [
+    line({ code: 'OVERHEAD', from: '60', to: '55', at: '2026-11-25T08:00:00.000Z' }),
+    line({ code: 'EFFICIENCY', from: '70', to: '75', at: '2026-11-24T08:00:00.000Z' }),
+    line({ code: 'RATE', subject: 'Cutting', from: '0.08', to: '0.085', currency: 'EUR', at: '2026-11-23T08:00:00.000Z' }),
+    line({ code: 'OTHER_COST', subject: 'Freight to the port', from: '16', to: null, currency: 'EUR', at: '2026-11-22T08:00:00.000Z', source: 'FLOOR', by: null }),
+    line({ code: 'MATERIAL_COST', subject: 'Cowhide 1.2 mm', from: '3.2', to: '3.5', currency: 'EUR', at: '2026-11-21T08:00:00.000Z' }),
+    line({ code: 'STANDARD_COST', from: '170', to: '182.4', currency: 'EUR', at: '2026-11-20T08:00:00.000Z', by: null }),
+  ]
+
+  it('each line as P: the bold words, from → to (money, a percent, "—" for nothing), who through the allow-list; the newest five', () => {
+    const rows = keptLogRowsOf(LINES, 'en')
+    expect(rows).toHaveLength(KEPT_LOG_SHOWN)
+    expect(rows.map((row) => row.what)).toEqual([
+      { key: 'kept.log.code.OVERHEAD' },
+      { key: 'kept.log.code.EFFICIENCY' },
+      { key: 'kept.log.rate', params: { department: 'Cutting' } },
+      { text: 'Freight to the port' },
+      { text: 'Cowhide 1.2 mm' },
+    ])
+    expect(rows[0]!.values).toBe('60 % → 55 %')
+    expect(rows[2]!.values).toContain('0.085')
+    expect(rows[3]!.values).toMatch(/16.* → —$/)
+    expect(rows[3]!.who).toEqual({ key: 'versions.history.who.FLOOR' })
+    expect(rows[4]!.who).toEqual({ text: 'Olivia Owner' })
+    expect(keptLogRowsOf([line({ code: 'SOMETHING_NEW', to: '1' })], 'en')).toEqual([])
+  })
+
+  it('the part follows its read: reading, failed, ready; none asked without the cost grain', () => {
+    expect(keptLogOf(null, 'en')).toBeNull()
+    expect(keptLogOf({ status: 'loading' }, 'en')).toEqual({ state: 'reading', rows: [] })
+    expect(keptLogOf({ status: 'failed' }, 'en')).toEqual({ state: 'failed', rows: [] })
+    expect(keptLogOf({ status: 'ready', lines: null }, 'en')).toEqual({ state: 'ready', rows: [] })
+  })
+
+  const base: KeptCardModel = { state: 'ready', answer: { key: 'kept.none' }, rows: [], waiting: [], money, day: () => '20 Nov 2026' }
+  it('the card draws the small head and the rows under the versions; nothing when there is no line or no log', () => {
+    const html = render(createElement(KeptCard, { model: { ...base, log: keptLogOf({ status: 'ready', lines: LINES }, 'en') } }))
+    const text = textOf(html)
+    expect(text).toContain('The last changes of a price or a rate (only people with the cost right see them)')
+    for (const part of ['Overhead', 'Planned efficiency', 'Cutting: one minute', 'Freight to the port', 'Cowhide 1.2 mm', 'Olivia Owner', 'Floor']) expect(text, part).toContain(part)
+    expect(text).not.toContain('Standard cost ·')
+    expect(textOf(render(createElement(KeptCard, { model: { ...base, log: keptLogOf({ status: 'ready', lines: [] }, 'en') } })))).not.toContain('The last changes')
+    expect(textOf(render(createElement(KeptCard, { model: base })))).not.toContain('The last changes')
+    expect(textOf(render(createElement(KeptCard, { model: { ...base, log: { state: 'failed', rows: [] } } })))).toContain('The last changes could not be read.')
+  })
+
+  it('Italian: the honest head (who has the cost right), the codes', () => {
+    const it = words('it')
+    expect(it['kept.log.title']).toBe('Le ultime modifiche di un prezzo o di una tariffa (le vedono solo le persone con il diritto sui costi)')
+    for (const code of ['MATERIAL_COST', 'STANDARD_COST', 'OTHER_COST', 'RATE', 'EFFICIENCY', 'OVERHEAD']) for (const locale of LOCALES) expect(words(locale)[`kept.log.code.${code}`], `${locale} ${code}`).toBeTruthy()
+  })
+
+  it('the page reads it only with the cost grain, again after every write of the tab (`round`)', () => {
+    const page = readFileSync(join(HERE, '../page/CostPage.tsx'), 'utf8')
+    expect(page).toContain('readCostLog(api, style.id, control.signal)')
+    expect(page).toContain('}, [api, style.id, round, model.grains.cost])')
+    expect(page).toContain('log: model.grains.cost ? keptLogOf(logRead, locale) : null')
   })
 })
 

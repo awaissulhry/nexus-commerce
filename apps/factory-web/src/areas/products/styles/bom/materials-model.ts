@@ -186,33 +186,59 @@ export function costsOf(sheet: CostSheetView | null, grains: Pick<Grains, 'cost'
 
 // ---- 5.2: the CE re-check ---------------------------------------------------------------------------------------------------------
 
-/** A line the CE certificate rests on: a protection line (its section or its material kind) or the CE label line. */
-export function isCeLine(line: { readonly item: { readonly kind: string; readonly code: string; readonly name: string } }, section: string | null): boolean {
+/**
+ * THE MARK (owr-buildc-ce, the lead's point 4: ONE "CE part" rule = certificate coverage): a certificate covers the line's material as a
+ * part — the server's `certifiedPart` (factory-api compliance/certificates certifiedItemIds: an ACTIVE item coverage whose certificate
+ * is neither DRAFT nor WITHDRAWN), the same rule as the tech pack's "Parts of the certificate". It draws "· CE part" (the Materials table,
+ * the tech pack's Materials part) and nothing else. Absent (an older answer) → no mark, never a guess.
+ */
+export const isCertifiedPart = (line: { readonly certifiedPart?: boolean | undefined }): boolean => line.certifiedPart === true
+
+/**
+ * THE WARNING'S RULE (owr-buildc-ce, the lead's decision 2 B — kept on purpose, NOT the mark): a line the CE certificate rests on — a
+ * protection line (its section or its material kind) or the CE label line — whether or not a certificate covers it yet. Only
+ * `ceRecheckOf` ("CE: check the certificate again") reads it: a protection line that is not covered, or a CE label, is exactly when the
+ * certificate must be checked again, so a PPE warning is never lost (law, safety). Never use it for the mark (isCertifiedPart).
+ */
+export function restsOnCertificate(line: { readonly item: { readonly kind: string; readonly code: string; readonly name: string } }, section: string | null): boolean {
   if (section === 'PROTECTION' || line.item.kind === 'PROTECTOR') return true
   return line.item.kind === 'LABEL' && /\bCE\b/i.test(`${line.item.code} ${line.item.name}`)
 }
 
 export interface CeRecheck {
-  /** Protection or CE label materials of the released revision the draft no longer has. */
-  takenOut: Array<{ code: string; name: string }>
-  /** Protection or CE label lines of the draft the customer sends. */
-  customerSends: Array<{ code: string; name: string; sentBy: string }>
+  /** Protection or CE label materials of the released revision the draft no longer has (owr-s5-f5: key `out:<material id>`). */
+  takenOut: Array<{ key: string; code: string; name: string }>
+  /** Protection or CE label lines of the draft the customer sends (owr-s5-f5: key `cust:<line id>`). */
+  customerSends: Array<{ key: string; code: string; name: string; sentBy: string }>
 }
 
 /**
  * "CE: check the certificate again" (design § 5zc): the draft takes a protection or CE label material out against the released
  * revision, or sets one to "the customer sends it". Null: nothing to check (or no draft, or nothing released to compare with for
- * the first case).
+ * the first case). owr-buildc-ce (decision 2 B): on the broad rule `restsOnCertificate`, never the mark's — an uncovered protector
+ * still warns.
  */
 export function ceRecheckOf(draft: Pick<BomView, 'lines'>, facts: readonly LineFacts[], released: Pick<BomView, 'lines'> | null): CeRecheck | null {
   const sectionOf = (id: string) => facts.find((fact) => fact.id === id)?.section ?? null
   const kept = new Set(draft.lines.map((line) => line.item.id))
-  const takenOut = (released?.lines ?? []).filter((line) => isCeLine(line, null) && !kept.has(line.item.id)).map((line) => ({ code: line.item.code, name: line.item.name }))
+  const takenOut = (released?.lines ?? []).filter((line) => restsOnCertificate(line, null) && !kept.has(line.item.id)).map((line) => ({ key: `out:${line.item.id}`, code: line.item.code, name: line.item.name }))
   const customerSends = draft.lines.flatMap((line) => {
     const sentBy = facts.find((fact) => fact.id === line.id)?.sentBy ?? null
-    return sentBy !== null && isCeLine(line, sectionOf(line.id)) ? [{ code: line.item.code, name: line.item.name, sentBy }] : []
+    return sentBy !== null && restsOnCertificate(line, sectionOf(line.id)) ? [{ key: `cust:${line.id}`, code: line.item.code, name: line.item.name, sentBy }] : []
   })
   return takenOut.length || customerSends.length ? { takenOut, customerSends } : null
+}
+
+/**
+ * owr-s5-f5 (PRODUCTS row 8; prototype mat.js:47-48 + :75 `prodCeOk`): the marks of a re-check — what "It is checked" sends — and
+ * whether the flag shows: a mark nobody checked yet (the BOM's `ceChecked`: the newest check's marks; null: never checked). A mark
+ * checked once stays checked; a new one (another line taken out, another line the customer sends) shows the flag again.
+ */
+export const ceMarksOf = (ce: CeRecheck): string[] => [...ce.takenOut.map((line) => line.key), ...ce.customerSends.map((line) => line.key)]
+export function ceMarkShown(ce: CeRecheck | null, checked: readonly string[] | null | undefined): boolean {
+  if (!ce) return false
+  const done = new Set(checked ?? [])
+  return ceMarksOf(ce).some((mark) => !done.has(mark))
 }
 
 // ---- owb-pd-lm15 (look match A6, prototype mat.js prodMaterialsTab "Material list"): the fields typed in the list ------------------

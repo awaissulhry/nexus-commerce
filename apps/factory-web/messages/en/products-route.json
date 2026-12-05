@@ -270,6 +270,7 @@
     },
     "title": "{seq} · {product}",
     "titleNoProduct": "{seq} · No product yet",
+    "label": "{label}",
     "why": "why: {reason}",
     "whenBy": "{by}, {date}",
     "when": "{date}",

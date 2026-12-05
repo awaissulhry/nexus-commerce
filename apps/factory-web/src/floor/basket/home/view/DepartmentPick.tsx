@@ -6,9 +6,9 @@ import { departmentIconOf } from '../../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../../lib/department/model'
 import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import { Modal } from '../../../../lib/i18n/ds-parts'
-import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
+import { FloorWords, useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useT } from '../../../../lib/i18n/provider'
-import { BASKET_NS } from '../../parts'
+import { BASKET_NS, useFloorWindowLabels } from '../../parts'
 import '../../basket.css'
 import './home.css'
 
@@ -37,6 +37,11 @@ export interface DepartmentPickModel {
   /** owr-s5-16 (look W-4; P/floor.js:128): a team leader reads "This phone stands in one department. Tap to change it."; a worker (absent
    *  or false) "The office sets the department of this device. Here you can tap, to test each department." */
   readonly leader?: boolean
+  /**
+   * owr-s5-n1 (look17b L17b-2 (1); P/floor.js:127): on an Urdu floor, by department id, its English short name — the tile's small line
+   * under "2 · کٹنگ" (basket/model deptEnglishOf). Absent, or a department not in it: one line, as before.
+   */
+  readonly english?: Readonly<Record<string, string>>
 }
 
 export type DepartmentPickAction = { readonly type: 'pickOpen' } | { readonly type: 'pickClose' } | { readonly type: 'pick'; readonly departmentId: string } | { readonly type: 'station'; readonly stationId: string }
@@ -59,9 +64,11 @@ export function DepartmentPickWindow({ model, onAction }: { readonly model: Depa
   const tb = useT(BASKET_NS)
   // owr-s5-40 step 2 (P/floor.js:128 `FW('deptNote')`): the window's line on two lines on an Urdu floor
   const fw = useFloorWords(BASKET_NS)
+  // owr-s5-n1 (look17b L17b-2 (2)): the window's x says the floor's Close in Urdu
+  const labels = useFloorWindowLabels()
   const picking = model.stations !== null && model.stations.length > 0
   return (
-    <Modal open={model.open} onClose={() => onAction({ type: 'pickClose' })} title={tb('dept.title')} size="sm" sheet className="fw-floor-dialog">
+    <Modal open={model.open} onClose={() => onAction({ type: 'pickClose' })} title={tb('dept.title')} size="sm" sheet className="fw-floor-dialog" labels={labels}>
       <div className="fw-floor-dialog-body">
         <p className="fw-floor-dialog-line fw-floor-muted fw-dpick-note">{picking ? fw('dept.chooseStation') : fw(model.leader ? 'dept.note' : 'dept.noteWorker')}</p>
         {picking ? (
@@ -114,8 +121,17 @@ export function DepartmentTiles({ model, onAction }: { readonly model: Departmen
             {Icon ? <Icon className="fw-dpick-icon" aria-hidden="true" /> : null}
             {/* owr-s5-39 step 4 (look S5-9 (2); P/floor.js:128 `<bdi>${s.n}</bdi> · ${s.ur}`): the number and the name each isolated, so right
                 to left reads "2 · کٹنگ" and never tangles a wrapped English name with the number ("Patch & · 3 print") */}
+            {/* owr-s5-n1 (look17b L17b-2 (1); P/floor.js:127 `FL({ en: s.short, ur: '<bdi>n</bdi> · ' + s.ur })`): in Urdu the English short
+                name stands small under it (the floor's two-line words); one line where there is none */}
             <span className="fw-dpick-name">
-              <bdi>{dept.no}</bdi> · <bdi>{dept.shortName}</bdi>
+              <FloorWords
+                words={
+                  <>
+                    <bdi>{dept.no}</bdi> · <bdi>{dept.shortName}</bdi>
+                  </>
+                }
+                english={dept.id ? model.english?.[dept.id] : null}
+              />
             </span>
             {on ? (
               <span className="fw-dpick-on" aria-hidden="true">

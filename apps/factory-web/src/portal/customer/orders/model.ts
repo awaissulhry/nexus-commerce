@@ -182,8 +182,9 @@ export function promiseOf(order: Pick<OrderRecord['order'], 'promiseDate' | 'ori
 }
 
 // ── order facts ──────────────────────────────────────────────────────────────────────────────────────────────────────
-/** The delivery address as agreed, line by line (the order's snapshot; unknown keys left out). */
-export function shipToLines(shipTo: Readonly<Record<string, unknown>>): string[] {
+/** The delivery address as agreed, line by line (the order's snapshot; unknown keys left out); none while it is to follow (owr-s2-ov3, BLOCKS A18). */
+export function shipToLines(shipTo: Readonly<Record<string, unknown>> | null): string[] {
+  if (!shipTo) return []
   const text = (key: string) => (typeof shipTo[key] === 'string' && (shipTo[key] as string).trim() !== '' ? (shipTo[key] as string).trim() : null)
   const place = [text('postalCode'), text('city'), text('province') ? `(${text('province')})` : null].filter(Boolean).join(' ')
   return [text('name'), text('line1'), text('line2'), place || null, text('country'), text('contactName')].filter((line): line is string => line !== null)

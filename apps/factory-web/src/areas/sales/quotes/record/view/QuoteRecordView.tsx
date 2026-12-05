@@ -358,7 +358,8 @@ function ReadyRecord({ quote, model, actions, thread, fields, sendActions, proof
               tone="warning"
               title={t(`record.orderWaits.${orderWaits.reason}`)}
               action={
-                orderWaits.reason === 'NOT_MADE' ? (
+                // owr-s2-ov3 (BLOCKS A16, A17): on hold or without its PO number the office makes it too — the press asks why ("Do it anyway…").
+                orderWaits.reason !== 'NO_SALES_ORDER_SERIES' ? (
                   <Button size="sm" variant="primary" heldReason={makeHeld} onClick={() => actions?.onMakeOrder?.()}>
                     {t('record.makeOrder')}
                   </Button>

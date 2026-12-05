@@ -159,3 +159,23 @@ describe('GET /product/styles/:styleId/history — the lines', () => {
     for (const person of body.people) expect(typeof person.name).toBe('string')
   })
 })
+
+// owr-s5-f5 (PRODUCTS row 11, Q7; prod.js:123 reads cost.js:126 `clog(p, c.name, eur(c.amt), '—')`): costing.removeOtherCost deletes the
+// row — its add and its take-out still are the owner's lines (costing/other-costs/ids: the ONE source with the Cost tab's last changes).
+describe('owr-s5-f5 (Q7) — a taken-out other cost keeps its lines', () => {
+  it('its row is gone; its add and its take-out show for the owner, newest first, with the amounts — never for Sam', async () => {
+    const costId = newId()
+    await audit('2026-10-22T08:00:00.000Z', 'costing.addOtherCost', { recordType: 'StyleOtherCost', recordId: costId, after: { styleId: jacket, name: 'Freight to the port', category: 'FREIGHT', amount: { $money: 'cost', value: '16' } } })
+    await audit('2026-10-23T08:00:00.000Z', 'costing.removeOtherCost', { recordType: 'StyleOtherCost', recordId: costId, before: { name: 'Freight to the port', category: 'FREIGHT', amount: { $money: 'cost', value: '16' } } })
+    expect(await admin('SELECT 1 FROM "StyleOtherCost" WHERE id = $1', [costId])).toEqual([])
+    const otto = (await get('otto', `/product/styles/${jacket}/history`)).json() as Json
+    const freight = otto.costLines.filter((line: Json) => line.code === 'OTHER_COST')
+    expect(freight.map((line: Json) => [line.subject, line.from, line.to, line.by])).toEqual([
+      ['Freight to the port', '16', null, 'Olivia Owner'],
+      ['Freight to the port', null, '16', 'Olivia Owner'],
+    ])
+    const sam = await get('sam', `/product/styles/${jacket}/history`)
+    expect(sam.statusCode, sam.body).toBe(200)
+    expect(sam.body).not.toContain('Freight')
+  })
+})

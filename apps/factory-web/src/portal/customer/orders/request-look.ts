@@ -57,11 +57,15 @@ export function requestLinesOf(record: DraftRecord, locale: Locale): OrderLine[]
     mockup: mockups.get(id) ?? null,
     pictures: null,
   })
+  // owr-b-83 (F16, W6; prototype rec.js:118): a catalogue line's Material is its LEATHER (the server's `leather`, read as Confirm reads it;
+  // null: not decided yet); an older answer without it keeps today's words. A line in the customer's own words keeps its words (settle 4).
+  const named = (words: { readonly name: string } | null): { name: string } | null => (words ? { name: words.name } : null)
   const catalogue = request.lines.map((line): OrderLine => ({
     ...common(line.id, line.seq, line.pieces),
     kind: 'SIZE_GRID',
     style: { code: line.style.code, name: line.style.name },
     colourway: material(line.colourway, line.material),
+    material: line.leather !== undefined ? named(line.leather) : named(material(line.colourway, line.material)),
     description: null,
     sizes: sizeRowsOf(line.sizes),
     picture: line.picture ?? null,
@@ -71,6 +75,7 @@ export function requestLinesOf(record: DraftRecord, locale: Locale): OrderLine[]
     kind: line.kind === 'MADE_TO_MEASURE' ? 'MADE_TO_MEASURE' : 'SIZE_GRID',
     style: line.style ? { code: line.style.code, name: line.style.name } : null,
     colourway: material(line.colourway, line.material ?? line.colourText),
+    material: named(material(line.colourway, line.material ?? line.colourText)),
     description: line.description?.trim() || line.garmentType?.words[locale] || null,
     sizes: sizeRowsOf(line.sizes),
     picture: line.picture ?? null,
@@ -78,8 +83,8 @@ export function requestLinesOf(record: DraftRecord, locale: Locale): OrderLine[]
   return [...catalogue, ...own].sort((a, b) => a.seq - b.seq)
 }
 
-/** Order facts › Material: each line's material once ("Not decided yet" for a line without one). */
-export const requestMaterialsOf = (lines: readonly OrderLine[], notDecided: string): string[] => [...new Set(lines.map((line) => line.colourway?.name ?? notDecided))]
+/** Order facts › Material: each line's material once — owr-b-83 (F16): a catalogue line's leather — ("Not decided yet" for a line without one). */
+export const requestMaterialsOf = (lines: readonly OrderLine[], notDecided: string): string[] => [...new Set(lines.map((line) => line.material?.name ?? notDecided))]
 
 /** Order facts › Delivery: the chosen delivery address, its name and town; null: none chosen yet. */
 export function requestDeliveryOf(record: DraftRecord): string | null {

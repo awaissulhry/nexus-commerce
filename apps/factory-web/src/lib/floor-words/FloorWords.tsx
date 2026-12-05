@@ -13,8 +13,10 @@ import './floor-words.css'
  * (packages/ui is frozen), sized in `em` so it fits the floor's 48 / 56 / 64 px controls.
  * owr-s5-40 step 1 (main's yes, 2026-12-02): the small English line is hidden from a screen reader — it reads the ONE word of the floor's
  * language, never the two (a control's name stays one word, as its aria-label).
+ * owr-s5-n1 (look17b L17b-2 (1); P/floor.js:127 `FL({ en, ur: '<bdi>n</bdi> · ur' })`): `words` may be marked up (the department window's
+ * number and name, each isolated) — the Urdu line as given, its English word under it.
  */
-export function FloorWords({ words, english }: { readonly words: string; readonly english?: string | null }) {
+export function FloorWords({ words, english }: { readonly words: ReactNode; readonly english?: string | null }) {
   if (!english || english === words) return <>{words}</>
   return (
     <span className="fw-fwords">

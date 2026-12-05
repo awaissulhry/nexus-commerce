@@ -21,6 +21,7 @@ import { AnswerLine, rich, Row, RowGroup, Section } from './sections'
 // F-SA-238: the order's shared files, grouped like the office's Files tab — the SAME body (lib/record-thread files-view), its customer face.
 import { OrderFilesBody } from '../../../../lib/record-thread/files-view/view/FilesView'
 import { orderFilesOf } from '../../../../lib/record-thread/files-view/model'
+import { fileOpenOf } from '../file-open' // owr-s1-f14a: a shared file in the ONE viewer, a library document as before
 import './order-tabs.css'
 
 /**
@@ -99,10 +100,24 @@ function FilesBody({ model, actions }: { model: OrderRecordViewModel; actions?: 
             actions={{
               onRetry: actions?.onRetryFiles,
               onOrderMessage: actions?.onOrderMessage, // owr-s2-c6: "Show in the chat" on a file that came with a message
-              onOrderOpen: (fileId) => {
+              onOrderOpen: (fileId, mode, opener) => {
                 const file = read ? orderFilesOf(read).find((entry) => entry.id === fileId) : undefined
-                if (file) actions?.onOpenOrderFile?.({ fileId, name: file.name, contentType: file.contentType, library: library.has(fileId) })
+                if (!file) return
+                // owr-s1-f14a (CHAT 11; P dl.js:80): a shared order file opens in the ONE viewer, its card's Download saves it; a library
+                // document as before (F-SA-238).
+                const way = fileOpenOf({ library: library.has(fileId), mode, viewer: !!actions?.onViewerOpen, save: !!actions?.onViewerDownload })
+                if (way === 'viewer') actions?.onViewerOpen?.(fileId, opener ?? null)
+                else if (way === 'save') actions?.onViewerDownload?.(fileId)
+                else actions?.onOpenOrderFile?.({ fileId, name: file.name, contentType: file.contentType, library: library.has(fileId) })
               },
+              // owr-s1-f14a: the ONE viewer's own acts (the body draws it from `files.viewer`).
+              onViewerIndex: actions?.onViewerIndex,
+              onViewerClose: actions?.onViewerClose,
+              onViewerDownload: actions?.onViewerDownload,
+              onViewerRetry: actions?.onViewerRetry,
+              onViewerOpenLocked: actions?.onViewerOpenLocked,
+              viewerZoomOf: actions?.viewerZoomOf, // owr-s1-f14b: "Zoom…" on a line's design page
+              onViewerZoom: actions?.onViewerZoom,
             }}
           />
         ) : null}

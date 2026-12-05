@@ -19,6 +19,8 @@ import { asDay, hasOrderSeries, lockOrder, readLines, readOrder, type LineRecord
 import { treatmentOfStored } from '../quotes/store'
 // B-CP-024 (customer page plan C3; review G5): the customer's prices follow the lines that move.
 import { carryBrandPricesOnSplit, type SplitCarry } from '../brand-prices/store'
+// owr-s2-ov2b (BLOCKS A11, A13): a line's pieces still to follow stay on the order split, never dropped.
+import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 
 /**
  * Several orders from one quote (B-W2b-303; SAL-201 "splitting one quote into several orders"; plan "Several orders from one
@@ -35,7 +37,9 @@ import { carryBrandPricesOnSplit, type SplitCarry } from '../brand-prices/store'
  *      the accepted version's deposit stays with the first order), audit and sales_order.created
  *   3. the order keeps the rest: W2a's amendment (orders/amend.ts amendInCommand, its next revision with both snapshots, its
  *      totals, its OPEN payment steps made again; a line left with nothing is removed only when nothing refers to it), without
- *      a re-acceptance (the customer's whole stays the same), then sales_order.split
+ *      a re-acceptance (the customer's whole stays the same), then sales_order.split. owr-s2-ov2b (BLOCKS A11, A13): a line whose
+ *      sizes are still to follow moves only sizes; its pieces to follow stay on this order (the amendment's `keptCounts`), with no
+ *      size row when every known size moved — never dropped
  *   B-CP-024: between 2 and 3, the customer's prices follow the lines (brand-prices/store.ts carryBrandPricesOnSplit): a unit price
  *      moves with a whole line or is copied to a part of one; a line total of a line that moved or changed, and the order's own
  *      total, are removed (the customer gives them again); each audited under OrderBrandPrice
@@ -107,7 +111,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
     const lines = await readLines(tx, order.id)
     const facts = await sourceOf(tools, lines)
     const plan = planSplit(
-      lines.map((line) => ({ id: line.id, seq: line.seq, kind: line.kind, closedShort: line.closedShortQuantity !== null, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), hasDeliveries: facts.deliveries.some((row) => row.lineId === line.id), hasOptions: facts.options.has(line.id) })),
+      lines.map((line) => ({ id: line.id, seq: line.seq, kind: line.kind, closedShort: line.closedShortQuantity !== null, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), hasDeliveries: facts.deliveries.some((row) => row.lineId === line.id), hasOptions: facts.options.has(line.id), toFollow: piecesToFollow(line) /* owr-s2-ov2b */ })),
       body.parts.map((part) => ({ lines: part.lines })),
     )
     if (Array.isArray(plan)) throw invalid(plan)
@@ -168,7 +172,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
           language: fresh.language,
           taxMode: fresh.taxMode,
           billTo: fresh.billTo as Prisma.InputJsonValue,
-          shipTo: shipTo as Prisma.InputJsonValue,
+          shipTo: (shipTo ?? {}) as Prisma.InputJsonValue, // owr-s2-ov3 (BLOCKS A18): to follow → JSON null just below
           incoterm: header.incoterm,
           incotermPlace: header.incotermPlace,
           shipComplete: header.shipComplete,
@@ -192,6 +196,9 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
         },
         select: { id: true },
       })
+      // owr-s2-ov3 (BLOCKS A18): the order's delivery address is still to follow and the part names none — so is the part's (JSON null;
+      // factory-db exports Prisma's types, not its runtime JsonNull: written in SQL, as a JSON column is cleared elsewhere).
+      if (shipTo === null) await tx.$executeRaw`UPDATE "SalesOrder" SET "shipTo" = 'null'::jsonb WHERE "id" = ${id}::uuid`
       for (const [lineIndex, line] of priced.lines.entries()) {
         const source = byId.get(planned[lineIndex]!.lineId)!
         const lineId = newId()
@@ -254,6 +261,14 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
     // 3. the order keeps the rest (W2a's amendment, no re-acceptance).
     const remaining = (plan as SplitPlan).remaining
     const touched = new Set((plan as SplitPlan).parts.flatMap((part) => part.map((entry) => entry.lineId)))
+    // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow, some of its sizes moved, keeps its sizes left and every piece to follow.
+    const keptCounts = Object.fromEntries(
+      lines.flatMap((line) => {
+        const toFollow = piecesToFollow(line)
+        const kept = remaining.get(line.id) ?? []
+        return touched.has(line.id) && toFollow > 0 ? [[line.id, { pieces: kept.reduce((sum, size) => sum + size.quantity, 0) + toFollow, noSizes: kept.length === 0 }] as const] : []
+      }),
+    )
     const amendment = await amendInCommand(
       tools,
       context.tenantId,
@@ -261,8 +276,10 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
       {
         version: locked.version,
         reason: reason ?? `Split: parts moved to ${made.map((entry) => entry.number).join(', ')}.`,
-        // A line no part names stays as it is; a line some sizes left keeps the rest.
-        lines: lines.filter((line) => remaining.has(line.id)).map((line) => (touched.has(line.id) ? { id: line.id, sizes: remaining.get(line.id)!.map((size) => ({ size: size.size, quantity: size.quantity })) } : { id: line.id })),
+        // A line no part names stays as it is; a line some sizes left keeps the rest (owr-s2-ov2b: one that kept only its pieces to follow
+        // is named alone, `keptCounts` drops its size rows).
+        lines: lines.filter((line) => remaining.has(line.id)).map((line) => (touched.has(line.id) && !keptCounts[line.id]?.noSizes ? { id: line.id, sizes: remaining.get(line.id)!.map((size) => ({ size: size.size, quantity: size.quantity })) } : { id: line.id })),
+        ...(Object.keys(keptCounts).length > 0 ? { keptCounts } : {}),
       },
       // B-SA-042: a split changes nothing the customer ordered (its parts move to new orders): it proposes no work-order change.
       { reacceptance: false, workOrders: 'later' },

@@ -374,7 +374,18 @@
       "latestNoName": "Ultimo aggiornamento dal reparto · {at}",
       "ask": "Chiedi un aggiornamento",
       "readyWord": "Pronti",
-      "of": "di {n}"
+      "of": "di {n}",
+      "asked": "Aggiornamento chiesto · {at}",
+      "askedHint": "Il reparto non ha ancora risposto. Una richiesta aperta alla volta.",
+      "askText": "Per favore, inviate un aggiornamento su questo ordine.",
+      "rushOn": "Urgente: attivo",
+      "why": {
+        "late": "Era promesso per il {date}.",
+        "asks_one": "{count} richiesta dal reparto aspetta.",
+        "asks_other": "{count} richieste dal reparto aspettano.",
+        "soon_one": "Promesso tra {count} giorno.",
+        "soon_other": "Promesso tra {count} giorni."
+      }
     },
     "baskets": {
       "title": "Cesti",

@@ -7,9 +7,9 @@ import { DeptChip } from '../../../../lib/department/view/DeptChip'
 import type { RowPicture } from '../../../../lib/record-picture/model'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { Modal } from '../../../../lib/i18n/ds-parts'
-import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
+import { FloorWords, useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import { useT } from '../../../../lib/i18n/provider'
-import { BASKET_NS, StepDot } from '../../parts'
+import { BASKET_NS, StepDot, useFloorWindowLabels } from '../../parts'
 import { RouteEditorFoot, RouteEditorView, type RouteEditorAction, type RouteEditorModel } from '../../route/view/RouteEditorView'
 import { BACK_WHY, READY_KEY, type BackWhy, type Choice, type ManyRow, type StepRow } from '../model'
 // owr-s5-17 (look row W-82 (4)): a basket's shown name is "B-0001J1" (the paper's), never its card code.
@@ -83,6 +83,11 @@ export interface StepsWindowModel {
   /** The result screen's lines (after a move of many with some staying, a route saved with a warning). */
   readonly done: readonly string[]
   readonly busy: boolean
+  /**
+   * owr-s5-n1 (look17b L17b-2 (1); P/fsteps.js:30 sNameL): on an Urdu floor, by department id, its English short name — a row's small
+   * line under its Urdu name (basket/model deptEnglishOf). Absent, or a department not in it: one line, as before.
+   */
+  readonly english?: Readonly<Record<string, string>>
 }
 
 export type StepsWindowAction =
@@ -97,8 +102,10 @@ export type StepsWindowAction =
   | { readonly type: 'edit'; readonly action: RouteEditorAction }
 
 export function StepsWindowView({ model, onAction }: { readonly model: StepsWindowModel; readonly onAction: (action: StepsWindowAction) => void }) {
+  // owr-s5-n1 (look17b L17b-2 (2)): the window's x says the floor's Close in Urdu
+  const labels = useFloorWindowLabels()
   return (
-    <Modal open={model.open} onClose={() => onAction({ type: 'close' })} title={model.title} size="md" sheet className="fw-floor-dialog" footer={<StepsFoot model={model} onAction={onAction} />}>
+    <Modal open={model.open} onClose={() => onAction({ type: 'close' })} title={model.title} size="md" sheet className="fw-floor-dialog" labels={labels} footer={<StepsFoot model={model} onAction={onAction} />}>
       <StepsBody model={model} onAction={onAction} />
     </Modal>
   )
@@ -164,7 +171,7 @@ export function StepsBody({ model, onAction }: { readonly model: StepsWindowMode
         </p>
       ) : null}
       {model.state === 'ready' && model.mode === 'steps' && model.one ? <OneRows model={model} rows={model.one.rows} offRoute={model.one.offRoute} onAction={onAction} /> : null}
-      {model.state === 'ready' && model.mode === 'steps' && model.many ? <ManyRows many={model.many} busy={model.busy} onAction={onAction} /> : null}
+      {model.state === 'ready' && model.mode === 'steps' && model.many ? <ManyRows many={model.many} busy={model.busy} english={model.english} onAction={onAction} /> : null}
       {model.state === 'ready' && model.mode === 'why' && model.whyTo ? <WhyBack to={model.whyTo} busy={model.busy} onAction={onAction} /> : null}
       {model.state === 'ready' && model.mode === 'route' && model.route ? <RouteEditorView model={model.route} onAction={(action) => onAction({ type: 'edit', action })} /> : null}
       {model.mode === 'done'
@@ -202,10 +209,26 @@ function StepsHeadRow({ head }: { readonly head: StepsHead }) {
   )
 }
 
-/** A row's words: the department's ONE short name (its long name the hint), a step's own name, or "Ready to ship". */
-function RowWords({ dept, name, ready }: { readonly dept: Department | null; readonly name: string; readonly ready: boolean }) {
-  const tb = useT(BASKET_NS)
-  return <span className="fw-bk-sr-w">{ready ? tb('state.READY') : dept ? <span title={dept.name !== dept.shortName ? dept.name : undefined}>{dept.shortName}</span> : <bdi>{name}</bdi>}</span>
+/**
+ * A row's words: the department's ONE short name (its long name the hint), a step's own name, or "Ready to ship". owr-s5-n1 (look17b
+ * L17b-2 (1); P/fsteps.js:30 sNameL: "a ROW or a TILE of a window says it in two languages"): on an Urdu floor the Urdu name over its small
+ * English short name (`english`), "Ready to ship" over "Ready to ship" — the floor's two-line words; one line in Italian and English.
+ */
+function RowWords({ dept, name, ready, english }: { readonly dept: Department | null; readonly name: string; readonly ready: boolean; readonly english?: Readonly<Record<string, string>> }) {
+  const fw = useFloorWords(BASKET_NS)
+  return (
+    <span className="fw-bk-sr-w">
+      {ready ? (
+        fw('state.READY')
+      ) : dept ? (
+        <span title={dept.name !== dept.shortName ? dept.name : undefined}>
+          <FloorWords words={dept.shortName} english={dept.id ? english?.[dept.id] : null} />
+        </span>
+      ) : (
+        <bdi>{name}</bdi>
+      )}
+    </span>
+  )
 }
 
 /** The tone class of a row (its department's colour; Ready to ship emerald). */
@@ -213,6 +236,7 @@ const rowTone = (dept: Department | null, ready: boolean): string => departmentT
 
 function OneRows({ model, rows, offRoute, onAction }: { readonly model: StepsWindowModel; readonly rows: readonly StepRow[]; readonly offRoute: boolean; readonly onAction: (action: StepsWindowAction) => void }) {
   const tb = useT(BASKET_NS)
+  const english = model.english
   const held = model.busy ? tb('homePage.loading') : null
   return (
     <>
@@ -230,7 +254,7 @@ function OneRows({ model, rows, offRoute, onAction }: { readonly model: StepsWin
             return (
               <li key={row.key} className={`fw-bk-srow is-now ${rowTone(row.dept, ready)}`} aria-current="step">
                 <StepDot dept={row.dept} ready={ready} />
-                <RowWords dept={row.dept} name={row.name} ready={ready} />
+                <RowWords dept={row.dept} name={row.name} ready={ready} english={english} />
                 <span className="fw-bk-chip">
                   <MapPin aria-hidden="true" />
                   {tb('steps.itIsHere')}
@@ -242,7 +266,7 @@ function OneRows({ model, rows, offRoute, onAction }: { readonly model: StepsWin
             <li key={row.key}>
               <button type="button" className={`fw-bk-srow ${rowTone(row.dept, ready)}`} data-state={row.state} aria-disabled={held ? true : undefined} aria-description={held ?? undefined} onClick={held ? undefined : () => onAction({ type: 'row', key: row.key })}>
                 <StepDot dept={row.dept} ready={ready} done={row.state === 'done'} />
-                <RowWords dept={row.dept} name={row.name} ready={ready} />
+                <RowWords dept={row.dept} name={row.name} ready={ready} english={english} />
                 {row.state === 'next' ? <span className="fw-bk-chip">{tb('steps.next')}</span> : null}
                 {row.state === 'done' ? (
                   <span className="fw-bk-sr-b">
@@ -266,7 +290,7 @@ function OneRows({ model, rows, offRoute, onAction }: { readonly model: StepsWin
  * filled in its department's colour with "n here" — it is where they are (no button: a tap there moves nothing), as one basket's
  * "It is here".
  */
-function ManyRows({ many, busy, onAction }: { readonly many: NonNullable<StepsWindowModel['many']>; readonly busy: boolean; readonly onAction: (action: StepsWindowAction) => void }) {
+function ManyRows({ many, busy, english, onAction }: { readonly many: NonNullable<StepsWindowModel['many']>; readonly busy: boolean; readonly english?: Readonly<Record<string, string>>; readonly onAction: (action: StepsWindowAction) => void }) {
   const tb = useT(BASKET_NS)
   const piecesWord = usePiecesWord()
   const held = busy ? tb('homePage.loading') : many.chosen === 0 ? tb('steps.pickFirst') : null
@@ -324,7 +348,7 @@ function ManyRows({ many, busy, onAction }: { readonly many: NonNullable<StepsWi
             return (
               <li key={row.key} className={`fw-bk-srow is-now ${rowTone(row.dept, ready)}`} aria-current="step">
                 <StepDot dept={row.dept} ready={ready} />
-                <RowWords dept={row.dept} name={row.name} ready={ready} />
+                <RowWords dept={row.dept} name={row.name} ready={ready} english={english} />
                 <span className="fw-bk-chip" data-tone="dept">
                   {tb('steps.hereCount', { count: row.here })}
                 </span>
@@ -335,7 +359,7 @@ function ManyRows({ many, busy, onAction }: { readonly many: NonNullable<StepsWi
             <li key={row.key}>
               <button type="button" className={`fw-bk-srow ${rowTone(row.dept, ready)}`} aria-disabled={held ? true : undefined} aria-description={held ?? undefined} onClick={held ? undefined : () => onAction({ type: 'row', key: row.key })}>
                 <StepDot dept={row.dept} ready={ready} />
-                <RowWords dept={row.dept} name={row.name} ready={ready} />
+                <RowWords dept={row.dept} name={row.name} ready={ready} english={english} />
                 {row.here > 0 ? (
                   <span className="fw-bk-chip" data-tone="dept">
                     {tb('steps.hereCount', { count: row.here })}

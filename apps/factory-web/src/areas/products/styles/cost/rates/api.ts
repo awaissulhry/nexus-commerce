@@ -4,10 +4,12 @@ import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client
 /**
  * owb-pd5b step 5.4 (S4; design plan § 5zh "The factory's rates"; brief owb-pd-server.md pd2 step 2.5, pd3 step 3.2) — the calls of the
  * rates window, with this web's own zod (Finance's pages keep their contracts; a new field never breaks this window):
- *   GET  /costing/rates            the labour rates (costing.view; the cost per minute only with the cost grain) — pd2 adds `departmentId`
+ *   GET  /costing/rates            the labour rates (costing.view; the cost per minute and, owr-b-82, the planned efficiency only with
+ *                                  the cost grain) — pd2 adds `departmentId`
  *   POST /costing/rates            a new rate (costing.rates.manage), with `departmentId` for one department (it wins over its kind's)
  *   PATCH /costing/rates/:rateId   a correction under its version
- *   GET/PUT /costing/settings      the overhead in force, and (pd3) the company switch `oneKeeperAllowed` ("one person may keep a cost"):
+ *   GET/PUT /costing/settings      the overhead in force (owr-b-81: its percent only with the cost grain), and (pd3) the company switch
+ *                                  `oneKeeperAllowed` ("one person may keep a cost"):
  *                                  on the company's OWN row only (owb-pd8b: the server refuses it on the whole factory's row, 400)
  * owr-s4-6 (C10): the leathers' % reads their own prices (materials/api listMaterials, kind LEATHER), not the leather bases.
  */
@@ -21,7 +23,8 @@ export const rateRow = z.object({
   /** Absent without the cost grain. */
   costPerMinute: z.string().optional(),
   currency: z.string(),
-  plannedEfficiencyPct: z.string(),
+  /** owr-b-82 (money wall): the planned efficiency divides the cost per minute — absent without the cost grain, as it. */
+  plannedEfficiencyPct: z.string().optional(),
   validFrom: z.string(),
   status: z.string(),
   inForce: z.boolean(),
@@ -37,7 +40,8 @@ export function readRates(api: ApiClient, companyId: string | null, signal?: Abo
 const settingsRow = z.object({
   id: z.string(),
   companyId: z.string().nullable(),
-  overheadPct: z.string(),
+  /** owr-b-81 (money wall): the overhead percent is cost information — absent without the cost grain (the server drops it). */
+  overheadPct: z.string().optional(),
   overheadFromTenant: z.boolean().optional(),
   /** pd3: "one person may keep a cost" (default false: four eyes) — a company's own row only. */
   oneKeeperAllowed: z.boolean().optional(),
