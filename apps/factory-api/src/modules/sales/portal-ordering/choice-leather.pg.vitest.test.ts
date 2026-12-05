@@ -376,3 +376,39 @@ describe('owr-b-78: a catalogue line\'s leather follows its material choice, to 
     expect((await one<{ status: string }>(`SELECT status::text AS status FROM "PortalOrderRequest" WHERE id = $1`, [draft.id])).status).toBe('SENT')
   })
 })
+
+// ---- owr-s1-f4s (F4, b-78 parity; the lead 2026-12-05): a TEXT line (DESCRIBED) given its product by the office keeps its leather.
+describe('owr-s1-f4s: a described line given a product keeps its leather choice through Confirm', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  /** A text order of P1 sent by the Buyer: one described line with a leather choice; its id, version and line id. */
+  async function sentTextOrder(subject: string, choice: ReturnType<typeof leatherChoice>): Promise<{ id: string; version: number; lineId: string }> {
+    const made = await ok('buyer', 'POST', '/portal/order-requests', { subject, customerRef: `PO-B78-${++refs}` }, 201)
+    const row = await ok('buyer', 'POST', `${base(made.request.id)}/custom-lines`, { version: made.request.version, line: { kind: 'DESCRIBED', description: `${subject}: as in our message`, quantity: 2, choices: choice } })
+    const lineId = row.request.customLines[0].id as string
+    const sent = await ok('buyer', 'POST', `${base(made.request.id)}/send`, { version: row.request.version })
+    expect(sent.request.status).toBe('SENT')
+    return { id: made.request.id as string, version: sent.request.version as number, lineId }
+  }
+  const lineRow = (lineId: string) => one(`SELECT kind::text AS kind, "styleId", "materialValueId" AS leather FROM "PortalOrderRequestLine" WHERE id = $1`, [lineId])
+
+  it('"Cowhide" chosen on a text line: the office picks SEED-JKT-01 in black (custom-lines) → its leather is Cowhide in the same update; Confirm carries the MATERIAL option Cowhide', async () => {
+    const order = await sentTextOrder('Made-up text order in cowhide', leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']))
+    expect(await lineRow(order.lineId)).toEqual({ kind: 'DESCRIBED', styleId: null, leather: null }) // no product: no leather
+    const picked = await ok('owner', 'PUT', `${door(order.id)}/custom-lines/${order.lineId}`, { version: order.version, styleId: S.jkt01, colourwayId: S.blk01, quantity: 2, sizes: [{ size: S.size01, quantity: 2 }] })
+    expect(picked.request.status).toBe('SENT')
+    expect(await lineRow(order.lineId)).toEqual({ kind: 'DESCRIBED', styleId: S.jkt01, leather: seeded.leather.cow })
+    await ok('owner', 'POST', `${door(order.id)}/accept`, { version: picked.request.version, as: 'ORDER' })
+    const lines = await orderLinesOf(order.id)
+    expect(lines.map((row) => [row.styleId, row.colourwayId, row.leathers])).toEqual([[S.jkt01, S.blk01, [seeded.leather.cow]]])
+  })
+
+  it('a leather the new style does not offer gives none: "Suede" is SEED-JKT-02\'s (its leather), then SEED-JKT-01 (none, in the same update); Confirm carries no leather', async () => {
+    const order = await sentTextOrder('Made-up text order in suede', leatherChoice('Suede', ['Suede', 'Cowhide']))
+    const first = await ok('owner', 'PUT', `${door(order.id)}/custom-lines/${order.lineId}`, { version: order.version, styleId: S.jkt02, colourwayId: S.blk02, quantity: 2, sizes: [{ size: '50', quantity: 2 }] })
+    expect(await lineRow(order.lineId)).toEqual({ kind: 'DESCRIBED', styleId: S.jkt02, leather: HIDES.suede })
+    const second = await ok('owner', 'PUT', `${door(order.id)}/custom-lines/${order.lineId}`, { version: first.request.version, styleId: S.jkt01, colourwayId: S.blk01, quantity: 2, sizes: [{ size: S.size01, quantity: 2 }] })
+    expect(await lineRow(order.lineId)).toEqual({ kind: 'DESCRIBED', styleId: S.jkt01, leather: null })
+    await ok('owner', 'POST', `${door(order.id)}/accept`, { version: second.request.version, as: 'ORDER' })
+    const lines = await orderLinesOf(order.id)
+    expect(lines.map((row) => [row.styleId, row.colourwayId, row.leathers])).toEqual([[S.jkt01, S.blk01, null]])
+  })
+})
