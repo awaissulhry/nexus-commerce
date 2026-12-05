@@ -712,7 +712,7 @@
       "action": "Invite people",
       "title": "Invite people",
       "hint": "Who they are, what they do and where. The invite comes by e-mail.",
-      "valid": "The invite works for 7 days.",
+      "valid": "The invite works for 72 hours.",
       "until": "Until (optional)",
       "untilHint": "Their roles end at the end of that day; leave it empty for no end.",
       "untilNoRole": "Pick a role first: the end applies to the roles of the invite.",
@@ -740,8 +740,10 @@
       "outcome": {
         "sent": "sent",
         "already_sent": "already sent before",
+        "not_sent": "not sent: no mail went out",
         "refused": "refused"
       },
+      "notSent": "Nobody got a link: no mail can go out now. They stay Invited.",
       "done_one": "1 invitation sent.",
       "done_other": "{count} invitations sent."
     },
@@ -769,7 +771,7 @@
       "inactive": "Inactive"
     },
     "tileHint": {
-      "invited": "The invite works for 7 days",
+      "invited": "The invite works for 72 hours",
       "noTwoFactor": "Active office people without an authenticator",
       "suspended": "Cannot sign in until reactivated",
       "deactivated": "Left; kept on history",
@@ -822,7 +824,7 @@
     "tableFloor": "Floor workers",
     "empty": {
       "office": "Invite the people who work in the office",
-      "officeBody": "Each gets an e-mail with a link that works for 7 days.",
+      "officeBody": "Each gets an e-mail with a link that works for 72 hours.",
       "floor": "Add the floor workers",
       "floorBody": "No e-mail needed: a name, a site, a badge and a PIN."
     },

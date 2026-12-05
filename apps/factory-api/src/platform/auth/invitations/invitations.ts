@@ -115,7 +115,7 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   const { invitation } = outcome.result
   // A repeat answers from the receipt: the first request already mailed the link, and this token was never stored.
   if (outcome.replayed) return { invitation, delivery: 'already_sent' as const }
-  await auth.deliver(
+  const handed = await auth.deliver(
     {
       kind: 'invitation',
       tenantId: context.tenantId,
@@ -127,7 +127,8 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
     },
     request.log,
   )
-  return { invitation, delivery: 'sent' as const }
+  // owr-b-94 (no-stops § 2): the mailer refused it (no verified sending identity, or it failed): the answer says so.
+  return { invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) }
 }
 
 export async function revokeInvitation(auth: OfficeAuth, request: FastifyRequest, invitationId: string) {

@@ -44,10 +44,14 @@ export type UsersDialog = 'invite' | 'add-worker'
 
 export interface InviteResult {
   email: string
-  outcome: 'sent' | 'already_sent' | 'refused'
+  /** owr-b-94: not_sent = invited, but no mail went (the mailer refused it): the person got no link. */
+  outcome: 'sent' | 'already_sent' | 'not_sent' | 'refused'
   /** A refusal in words (a message key). */
   problem?: string
 }
+
+/** owr-b-94: the link reached the mail (now, or by the first try of the same request). */
+export const inviteWent = (result: Pick<InviteResult, 'outcome'>): boolean => result.outcome === 'sent' || result.outcome === 'already_sent'
 
 export interface UsersViewModel {
   prefix: string
