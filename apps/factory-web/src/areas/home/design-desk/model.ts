@@ -109,3 +109,11 @@ export const deskMockupOf = (prefix: string, row: { readonly kind: 'ORDER' | 'RE
 
 /** O5 (Chat): the record a card's Chat opens the office chat panel at (lib/record-frame chat-panel: the order frame's own record). */
 export const deskChatOf = (row: { readonly kind: 'ORDER' | 'REQUEST'; readonly id: string }, label: string): { readonly type: 'SalesOrder' | 'PortalOrderRequest'; readonly id: string; readonly label: string } => ({ type: row.kind === 'ORDER' ? 'SalesOrder' : 'PortalOrderRequest', id: row.id, label })
+
+// ---- owr-s1-f12a (OFFICE-ORDERS 45; prototype office.js:81 `custOf(o).name · plural(piecesOf(o), 'piece') · LIFE_WORD[o.life]`) ----------------
+/** A design card's sub-line: "customer · N pieces · state"; null when the read does not say them (an older answer: the card's former line). */
+export function deskJobSubOf(row: { readonly party?: { readonly name: string } | null; readonly pieces?: number | undefined; readonly life?: string | undefined }, words: { readonly pieces: (count: number) => string; readonly life: (life: string) => string }): string | null {
+  if (!row.party || row.pieces === undefined || row.life === undefined) return null
+  return `${row.party.name} · ${words.pieces(row.pieces)} · ${words.life(row.life)}`
+}
+// ---- end owr-s1-f12a
