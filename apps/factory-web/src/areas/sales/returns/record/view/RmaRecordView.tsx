@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { MoreHorizontal, PackageCheck, Wrench } from 'lucide-react'
+import { Check, MoreHorizontal, PackageCheck, Wrench } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
@@ -15,6 +15,7 @@ import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import type { ReturnLine } from '../../api'
 import {
+  askedForByCustomer, // owr-buildc-ns8
   creditsBlind, // F-CP-160
   decisionDraftProblems,
   effectOf,
@@ -27,6 +28,7 @@ import {
   PICKABLE_DISPOSITIONS,
   receiptDraftOf,
   repairHref,
+  requestedStep, // owr-buildc-ns8
   returnHref,
   returnStep,
   rmaCounts,
@@ -101,7 +103,13 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
   }, [])
 
   const menuItem = (id: string, label: string, reason: string | null, onSelect: () => void): MenuItemDef => ({ id, label, onSelect, disabled: !!reason, description: reason ?? undefined })
+  // owr-buildc-ns8 (no-stops S8): a return the customer asked for waits for our yes — Authorise is the band's primary and Reject… the
+  // first of ⋯, only while REQUESTED (every other step says "Authorise or reject the return first" till then).
+  const asked = askedForByCustomer(rma)
+  const askedWords = asked ? requestedStep(can, model.offline) : null
+  const askedHeld = askedWords ? say(t, askedWords) : null
   const moreItems: MenuItemDef[] = [
+    ...(asked ? [menuItem('reject', t('action.reject'), askedHeld, () => actions?.onDialog?.({ kind: 'reject', reason: '' }))] : []),
     menuItem('close', t('action.close'), held('close'), () => actions?.onCloseOpen?.()),
     menuItem('cancel', t('action.cancel'), held('cancel'), () => actions?.onDialog?.({ kind: 'cancel', reason: '' })),
     { id: 'sep-depth', separator: true } as MenuItemDef,
@@ -140,7 +148,12 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
           status: <ReturnStatusPill status={rma.status} flag />,
           // owr-b-22a (brief owr-b-22 B2, B3): ONE pill, no other chip — its order (a link) and their reference are no state: they moved to
           // the facts below (Order / invoice).
-          primary: (
+          primary: asked ? (
+            // owr-buildc-ns8: while the customer's ask waits for our yes, the band's ONE primary is Authorise (Receive goods follows it).
+            <Button size="sm" variant="primary" heldReason={askedHeld} onClick={() => actions?.onDialog?.({ kind: 'authorise' })}>
+              <Check size={14} aria-hidden /> {t('action.authorise')}
+            </Button>
+          ) : (
             <Button size="sm" variant="primary" heldReason={held('receive')} aria-keyshortcuts="r" onClick={() => actions?.onDialog?.({ kind: 'receive', draft: receiptDraftOf(rma) })}>
               <PackageCheck size={14} aria-hidden /> {t('action.receive')}
             </Button>

@@ -12,6 +12,8 @@ import { RecordProblem, RecordSkeleton } from '../../../quality/_shared/parts'
 import {
   addReturnLines,
   cancelReturn,
+  authoriseReturn, // owr-buildc-ns8
+  rejectReturn, // owr-buildc-ns8
   changeReturnLine,
   createRepair,
   decideReturn,
@@ -340,6 +342,17 @@ function Container({ returnId }: { returnId: string }) {
           await cancelReturn(api, current, dialog.reason.trim())
           setDialog(null)
           await after({ key: 'done.cancelled', params: { number: current.number } })
+          break
+        // owr-buildc-ns8 (no-stops S8): the customer's ask, authorised or rejected (ONE key per window: a repeat sends it once).
+        case 'authorise':
+          await authoriseReturn(api, current, dialogKey.current)
+          setDialog(null)
+          await after({ key: 'done.authorised', params: { number: current.number } })
+          break
+        case 'reject':
+          await rejectReturn(api, current, dialog.reason.trim(), dialogKey.current)
+          setDialog(null)
+          await after({ key: 'done.rejected', params: { number: current.number } })
           break
         case 'decide':
           break

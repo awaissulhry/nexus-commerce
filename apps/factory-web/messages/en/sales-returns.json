@@ -2,7 +2,9 @@
   "action": {
     "cancel": "Cancel the return…",
     "close": "Close…",
-    "receive": "Receive goods"
+    "receive": "Receive goods",
+    "authorise": "Authorise",
+    "reject": "Reject…"
   },
   "cancel": {
     "body": "Before the goods arrive a return can be cancelled. It changes no more after.",
@@ -228,7 +230,9 @@
     "shipped": "Sent back with DDT {number}.",
     "shippedWarning": "Sent back with DDT {number}: tell the customer in writing that the protective garment went back unrepaired and unchecked.",
     "workOrder": "Repair work order {number} made: release it in Production.",
-    "repairScrapped": "{number}: the garment is scrapped. Tell the customer in writing: after the repair it no longer protects, so it is not returned."
+    "repairScrapped": "{number}: the garment is scrapped. Tell the customer in writing: after the repair it no longer protects, so it is not returned.",
+    "authorised": "{number} is authorised.",
+    "rejected": "{number} is rejected."
   },
   "effect": {
     "credit": "A credit",
@@ -1080,5 +1084,16 @@
   },
   "moneyWall": {
     "blindPrice": "It changes a price you cannot see: someone who sees prices does it."
+  },
+  "authorise": {
+    "title": "Authorise return {number}",
+    "body": "The customer asked for this return. Once authorised, the customer’s pages show it, and the goods can be received.",
+    "submit": "Authorise"
+  },
+  "reject": {
+    "title": "Reject return {number}",
+    "body": "The return closes as rejected. The customer reads your reason.",
+    "reason": "Why (the customer reads it)",
+    "submit": "Reject the return"
   }
 }
