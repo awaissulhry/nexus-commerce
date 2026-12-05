@@ -1,0 +1,124 @@
+import { readFileSync } from 'node:fs'
+import { createElement, type ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { createTranslator, messagesFor } from '../../../../../lib/i18n/messages'
+import { I18nProvider, ReaderProvider } from '../../../../../lib/i18n/provider'
+import { fixedDepartments } from '../../../../../lib/department/model'
+import { departmentWordsFor } from '../../../../../lib/department/words'
+import { line as partLine, order as partOrder } from '../../../../../lib/orders-sheet/fixtures'
+import { targetOf } from '../../../../../lib/orders-sheet/rows'
+import { ValueCell, type SheetContext } from '../../../../../lib/orders-sheet/view/SheetCells'
+import { todayTilesOf } from '../../../../home/today/orders-now/model'
+import { NO_NEWS, TILES as TILE_COUNTS, readLine, readRow } from './fixtures'
+import { sheetLineSchema } from './api'
+import { TILES, boardHrefOf, newsChipsOf, sheetOrderOf, tilesOf } from './map'
+
+/**
+ * owr-s5-f1011 PR W2 (plan-S2 F11 rows 40, 43, 44; plan-S5-s2f10f11.md; prototype sheet.js:15, :18, :105, office.js:24, :47) — the office
+ * sheet's doors: a piece row says where ITS pieces are (PR S's `place`: the department of its basket furthest behind, the red "Problem"
+ * only where the read sends it) and opens the order's Production; "n new" / "With the designer" open the order's chat in the ONE panel
+ * (a Draft: its page); the "Problems" tile opens the Baskets board for a reader of work orders, on the sheet and on Today. Made-up data.
+ */
+
+const t = createTranslator('en', messagesFor('en', ['orders-sheet'])['orders-sheet']!)
+const tIt = createTranslator('it', messagesFor('it', ['orders-sheet'])['orders-sheet']!)
+const depts = new Map(fixedDepartments(departmentWordsFor('en')).map((dept) => [dept.no, dept]))
+const noop = () => undefined
+const ctx: SheetContext = { kind: 'office', withNew: false, shut: new Set(), totals: { orders: 0, lines: 0, pieces: 0, selected: false }, t, locale: 'en', department: (no) => depts.get(no) ?? null, onToggle: noop, onOpen: noop, onNewOrder: noop }
+const draw = (element: ReactElement) => renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['orders-sheet', 'department', 'record-picture', 'order-life']) }, createElement(ReaderProvider, { reader: 'office' }, element)))
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+const PREFIX = '/w/demo'
+
+describe('row 40 — a piece row says where its own pieces are, and opens the order’s Production', () => {
+  const order = partOrder('ORDER:o-1', { life: 'IN_PRODUCTION', number: 'SO-2026-0101' })
+  const where = (line: ReturnType<typeof partLine>) => draw(createElement(ValueCell, { data: { key: line.key, kind: 'C', order: { ...order, lines: [line] }, line, index: 0 }, context: ctx, sheetColumn: 'where' } as never))
+  const dept = depts.get(3)!
+
+  it('the read takes `place` (additive: absent or another shape reads as none); the door maps it as it came', () => {
+    expect(sheetLineSchema.parse({ ...readLine(1), place: { departmentNo: 3, problem: true } }).place).toEqual({ departmentNo: 3, problem: true })
+    expect(sheetLineSchema.parse({ ...readLine(1), place: null }).place).toBeNull()
+    expect(sheetLineSchema.parse(readLine(1)).place).toBeUndefined()
+    expect(sheetLineSchema.parse({ ...readLine(1), place: 'Sewing' }).place).toBeUndefined()
+    const row = readRow({ life: 'IN_PRODUCTION', lines: [readLine(1, { place: { departmentNo: 3, problem: false } }), readLine(2, { place: null }), readLine(3)] })
+    expect(sheetOrderOf(row, PREFIX, t).lines.map((line) => line.place)).toEqual([{ departmentNo: 3, problem: false }, null, undefined])
+  })
+
+  it('its department’s chip and, where the read says so, the red "Problem"; a door to Production with the order’s number', () => {
+    const html = where(partLine(order.key, 1, { place: { departmentNo: 3, problem: true } }))
+    expect(html).toContain(`data-dept="${dept.no}"`)
+    expect(html).toContain('>Problem<')
+    expect(html).toContain('aria-label="Open the production of SO-2026-0101"')
+    expect(where(partLine(order.key, 1, { place: { departmentNo: 3, problem: false } }))).not.toContain('>Problem<')
+    expect(targetOf('production', order.key)).toBe('production:ORDER:o-1')
+  })
+
+  it('no department (every basket Ready to ship): "Ready to ship"; no basket: "—"; absent: the order’s chip as before', () => {
+    expect(where(partLine(order.key, 1, { place: { departmentNo: null, problem: false } }))).toContain('Ready to ship')
+    const none = where(partLine(order.key, 1, { place: null }))
+    expect(none).toContain('—')
+    expect(none).not.toContain('<button')
+    expect(where(partLine(order.key, 1))).toContain('aria-label="Open SO-2026-0101"')
+  })
+
+  it('the office opens the order’s Production tab (that page keeps its own wall)', () => {
+    expect(read('./use-office-sheet.ts')).toContain("case 'production':\n          // owr-s5-f1011 (row 40; prototype sheet.js:105 door `order|<id>|production`): a piece's place opens the order's Production (its wall).\n          router.push(pageOf(prefix, row, 'production'))")
+  })
+})
+
+describe('row 43 — "n new" and "With the designer" open the order’s chat', () => {
+  const doorOf = (row: ReturnType<typeof readRow>, words: string) => newsChipsOf(row, PREFIX, t).find((chip) => chip.words === words)
+  it('an ORDER and a Sent order: the chat window door and the chat hints; the chip words stay', () => {
+    for (const row of [readRow({ news: { ...NO_NEWS, unread: 2, withDesigner: true } }), readRow({ kind: 'REQUEST', id: 'req-sent', life: 'SENT', number: 'RQ-0007', news: { ...NO_NEWS, unread: 1, withDesigner: true } })]) {
+      const key = `${row.kind}:${row.id}`
+      const fresh = doorOf(row, t('office.chip.new', { count: row.news.unread }))
+      expect(fresh).toMatchObject({ door: { kind: 'window', target: `chat:${key}` }, hint: t('office.chip.newChatHint', { count: row.news.unread }) })
+      expect(doorOf(row, 'With the designer')).toMatchObject({ door: { kind: 'window', target: `chat:${key}` }, hint: 'The designer works on the graphics: open the chat' })
+    }
+  })
+
+  it('a Draft has no chat yet: the page door and the hints as before', () => {
+    const draft = readRow({ kind: 'REQUEST', id: 'req-draft', life: 'DRAFT', number: null, news: { ...NO_NEWS, unread: 1, withDesigner: true } })
+    expect(doorOf(draft, '1 new')).toMatchObject({ door: { kind: 'page', target: 'page:/w/demo/sales/orders/new?draft=req-draft' }, hint: 'A new message: open the order' })
+    expect(doorOf(draft, 'With the designer')).toMatchObject({ door: { kind: 'page' }, hint: 'The designer works on the graphics' })
+  })
+
+  it('the office opens the ONE chat panel at the order (the design desk’s record), else — no panel — the order’s page', () => {
+    const hook = read('./use-office-sheet.ts')
+    expect(hook).toContain('const chatPanel = useChatPanel()')
+    expect(hook).toContain("if (chatPanel && (row.kind === 'ORDER' || row.life === 'SENT')) chatPanel.open(deskChatOf(row, row.number ?? t('part.noNumber')))")
+    expect(hook).toContain('else router.push(pageOf(prefix, row))')
+  })
+})
+
+describe('row 44 — the "Problems" tile opens the Baskets board for a reader of work orders (the sheet and Today)', () => {
+  it('the sheet’s tiles: only "Problems" takes the board, and only when the board is given', () => {
+    expect(TILES.filter((tile) => tile.board).map((tile) => tile.id)).toEqual(['problems'])
+    expect(boardHrefOf(PREFIX)).toBe('/w/demo/production/baskets')
+    const withBoard = tilesOf(TILE_COUNTS, t, noop, boardHrefOf(PREFIX))
+    expect(withBoard.map((tile) => tile.href ?? null)).toEqual([null, null, null, '/w/demo/production/baskets', null, null])
+    expect(tilesOf(TILE_COUNTS, t, noop).every((tile) => tile.href === undefined)).toBe(true)
+    const page = read('./OfficeSheetPage.tsx')
+    expect(page).toContain("tilesOf(model.tiles, t, actions.onFilter, session.permissions.includes('workorders.view') ? boardHrefOf(model.prefix) : null)")
+  })
+
+  it('Today: the same — "Problems" to the board for a reader of work orders, every other tile (and anyone else) its filter', () => {
+    expect(todayTilesOf(TILE_COUNTS, PREFIX, true).map((tile) => [tile.id, tile.href])).toEqual([
+      ['incoming', '/w/demo/sales/orders?life=incoming'],
+      ['waitingForPrint', '/w/demo/sales/orders?life=confirmed'],
+      ['inProduction', '/w/demo/sales/orders?life=production'],
+      ['problems', '/w/demo/production/baskets'],
+      ['late', '/w/demo/sales/orders?life=production'],
+      ['readyToShip', '/w/demo/sales/orders?life=ready'],
+    ])
+    expect(todayTilesOf(TILE_COUNTS, PREFIX).find((tile) => tile.id === 'problems')!.href).toBe('/w/demo/sales/orders?life=production')
+    expect(read('../../../../home/today/orders-now/OrdersNow.tsx')).toContain("todayTilesOf(first.value.tiles, prefix, session.permissions.includes('workorders.view')")
+  })
+})
+
+describe('the words (en + it)', () => {
+  it('say the new hints and the place in both languages', () => {
+    expect([t('office.chip.newChatHint', { count: 1 }), t('office.chip.newChatHint', { count: 3 }), t('office.chip.withDesignerChatHint'), t('part.problem'), t('part.openProduction', { number: 'SO-1' })]).toEqual(['A new message: open the chat', '3 new messages: open the chat', 'The designer works on the graphics: open the chat', 'Problem', 'Open the production of SO-1'])
+    expect([tIt('office.chip.newChatHint', { count: 1 }), tIt('office.chip.newChatHint', { count: 3 }), tIt('office.chip.withDesignerChatHint'), tIt('part.problem'), tIt('part.openProduction', { number: 'SO-1' })]).toEqual(['Un nuovo messaggio: apri la chat', '3 nuovi messaggi: apri la chat', 'Il grafico lavora sulla grafica: apri la chat', 'Problema', 'Apri la produzione di SO-1'])
+  })
+})

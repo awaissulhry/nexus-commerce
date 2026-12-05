@@ -10,18 +10,20 @@ const PREFIX = '/w/demo'
 const chipsOf = (news: Partial<SheetNews>, over: Parameters<typeof readRow>[0] = {}) => newsChipsOf(readRow({ ...over, news: { ...NO_NEWS, ...news } }), PREFIX, t)
 
 describe('owb-of3 step 2 — each "Waits · news" fact is its chip, and each chip a door', () => {
-  it('"n new" opens the order', () => {
-    expect(chipsOf({ unread: 2 })).toEqual([expect.objectContaining({ words: '2 new', tone: 'info', icon: 'message-circle', door: { kind: 'page', target: 'page:/w/demo/sales/orders/order-1' } })])
+  // owr-s5-f1011 (pin moved; row 43; prototype sheet.js:15 `chatOpen`): "n new" opens the order's chat (the host: the ONE chat panel, else the page).
+  it('"n new" opens the order’s chat', () => {
+    expect(chipsOf({ unread: 2 })).toEqual([expect.objectContaining({ words: '2 new', tone: 'info', icon: 'message-circle', door: { kind: 'window', target: 'chat:ORDER:order-1' } })])
   })
 
   it('Remake of … opens the order it is a remake of', () => {
     expect(chipsOf({ remakeOf: { id: 'order-9', number: 'SO-2026-0009' } })[0]).toMatchObject({ words: 'Remake of SO-2026-0009', door: { kind: 'page', target: 'page:/w/demo/sales/orders/order-9' } })
   })
 
-  it('Sent as text and With the designer open the order; a draft or sent order opens today’s draft page (L3)', () => {
+  // owr-s5-f1011 (pin moved; row 43; prototype sheet.js:18 `chatOpen`): With the designer opens the Sent order's chat; Sent as text its page.
+  it('Sent as text opens the order (a draft or sent order: today’s draft page, L3); With the designer its chat', () => {
     const chips = newsChipsOf(readRow({ kind: 'REQUEST', id: 'req-1', life: 'SENT', news: { ...NO_NEWS, sentAsText: true, withDesigner: true } }), PREFIX, t)
     expect(chips.map((chip) => chip.words)).toEqual(['Sent as text', 'With the designer'])
-    for (const chip of chips) expect(chip.door).toEqual({ kind: 'page', target: 'page:/w/demo/sales/orders/new?draft=req-1' })
+    expect(chips.map((chip) => chip.door)).toEqual([{ kind: 'page', target: 'page:/w/demo/sales/orders/new?draft=req-1' }, { kind: 'window', target: 'chat:REQUEST:req-1' }])
   })
 
   it('the next act is a window: Confirm · Print and start… · Print again · Ship', () => {

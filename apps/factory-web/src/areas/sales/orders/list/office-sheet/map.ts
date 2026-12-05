@@ -57,8 +57,8 @@ export const addLinePageOf = (prefix: string, record: Pick<SheetRowRead, 'kind' 
  */
 export const linesPageOf = (prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>): string => (record.kind === 'ORDER' ? pageOf(prefix, record, 'lines') : `${pageOf(prefix, record)}&tab=lines`)
 
-/** The office's own window targets (the part hands them back through `onOpen`). */
-export type OfficeWindow = 'asks' | 'print' | 'printAgain' | 'ship'
+/** The office's own window targets (the part hands them back through `onOpen`). owr-s5-f1011 (row 43): + chat, the ONE chat panel. */
+export type OfficeWindow = 'asks' | 'print' | 'printAgain' | 'ship' | 'chat'
 
 const page = (path: string): SheetChip['door'] => ({ kind: 'page', target: `page:${path}` })
 const windowDoor = (act: OfficeWindow | 'confirm', key: string): SheetChip['door'] => ({ kind: 'window', target: `${act}:${key}` })
@@ -74,10 +74,14 @@ export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate): Sh
   const home = page(pageOf(prefix, row))
   const out: SheetChip[] = []
   const add = (tone: GridTone, icon: string, words: string, door: SheetChip['door'], hint?: string) => out.push({ tone, icon, words, door, ...(hint ? { hint } : {}) })
-  if (news.unread > 0) add('info', 'message-circle', t('office.chip.new', { count: news.unread }), home, t('office.chip.newHint', { count: news.unread }))
+  // owr-s5-f1011 (plan-S2 F11 row 43; prototype sheet.js:15, :18 `chatOpen`): "n new" and "With the designer" open the order's chat — an
+  // ORDER's or a Sent order's (a Draft has no chat yet: its page, as before); the host opens the ONE chat panel, or the page without one.
+  const chat = row.kind === 'ORDER' || row.life === 'SENT'
+  const talk = chat ? windowDoor('chat', key) : home
+  if (news.unread > 0) add('info', 'message-circle', t('office.chip.new', { count: news.unread }), talk, chat ? t('office.chip.newChatHint', { count: news.unread }) : t('office.chip.newHint', { count: news.unread }))
   if (news.remakeOf) add('neutral', 'undo-2', t('office.chip.remakeOf', { number: news.remakeOf.number }), page(pageOf(prefix, { kind: 'ORDER', id: news.remakeOf.id })), t('office.chip.remakeOfHint'))
   if (news.sentAsText) add('info', 'mail', t('office.chip.sentAsText'), home, t('office.chip.sentAsTextHint'))
-  if (news.withDesigner) add('info', 'image', t('office.chip.withDesigner'), home, t('office.chip.withDesignerHint'))
+  if (news.withDesigner) add('info', 'image', t('office.chip.withDesigner'), talk, chat ? t('office.chip.withDesignerChatHint') : t('office.chip.withDesignerHint'))
   if (news.next === 'CONFIRM') add('info', 'check', t('office.chip.confirm'), windowDoor('confirm', key), t('office.chip.confirmHint'))
   if (news.next === 'PRINT') add('neutral', 'printer', t('office.chip.print'), windowDoor('print', key), t('office.chip.printHint'))
   if (news.next === 'PRINT_AGAIN') add('danger', 'printer', t('office.chip.printAgain'), windowDoor('printAgain', key), t('office.chip.printAgainHint'))
@@ -115,7 +119,8 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, pr
   // reader who types the order as a draft's (a Draft or Sent order: orders.manage, the read's editLines DRAFT) and holds files.upload
   // (`uploads`; the server checks both again over the order's customer); every line's picture a door to its mockup (`mockup`).
   const attachSize = uploads && row.kind === 'REQUEST' && row.may.editLines === 'DRAFT'
-  const cellsOf = (line: SheetLineRead) => ({ ...(line.leather !== undefined ? { leather: line.leather } : {}), ...(line.sizeFile ? { sizeFile: line.sizeFile } : {}), ...(attachSize ? { attachSize: true } : {}), mockup: true })
+  // owr-s5-f1011 (F11 row 40): + the line's own place as the read gives it (an ORDER line's; null: no basket — absent: the order's chip).
+  const cellsOf = (line: SheetLineRead) => ({ ...(line.leather !== undefined ? { leather: line.leather } : {}), ...(line.sizeFile ? { sizeFile: line.sizeFile } : {}), ...(attachSize ? { attachSize: true } : {}), mockup: true, ...(line.place !== undefined ? { place: line.place } : {}) })
   return {
     key,
     record: { kind: row.kind, id: row.id, version: row.version },
@@ -145,12 +150,16 @@ export const OFFICE_COLUMNS: readonly SheetColumnId[] = Object.freeze(['what', '
 
 export type TileId = keyof SheetTiles
 
-/** The six tiles (`officeKpis`): each one's tone and the sheet filter it opens. */
-export const TILES: ReadonlyArray<{ readonly id: TileId; readonly tone: GridTone; readonly filter: SheetFilter }> = Object.freeze([
+/**
+ * The six tiles (`officeKpis`): each one's tone and the sheet filter it opens. owr-s5-f1011 (plan-S2 F11 row 44; prototype office.js:24
+ * `office|board!`, and the same tiles on Today, office.js:47): `board` — for a reader of work orders (workorders.view, the Baskets board's
+ * own right) the tile opens the Baskets board instead (boardHrefOf); anyone else: the filter, as before.
+ */
+export const TILES: ReadonlyArray<{ readonly id: TileId; readonly tone: GridTone; readonly filter: SheetFilter; readonly board?: true }> = Object.freeze([
   { id: 'incoming', tone: 'info', filter: 'incoming' },
   { id: 'waitingForPrint', tone: 'neutral', filter: 'confirmed' },
   { id: 'inProduction', tone: 'warning', filter: 'production' },
-  { id: 'problems', tone: 'danger', filter: 'production' },
+  { id: 'problems', tone: 'danger', filter: 'production', board: true },
   { id: 'late', tone: 'danger', filter: 'production' },
   { id: 'readyToShip', tone: 'success', filter: 'ready' },
 ])
@@ -174,9 +183,13 @@ export function filtersOf(counts: SheetCounts | null, t: Translate): Array<{ id:
 /** owb-of-lm1 (LOOK MATCH, prototype office.js O_FILTERS): each tab's count chip tone. */
 export const FILTER_TONE: Readonly<Partial<Record<SheetFilter, SheetTabTone>>> = Object.freeze({ drafts: 'slate', incoming: 'blue', confirmed: 'emerald', production: 'orange', ready: 'emerald', shipped: 'slate', delivered: 'emerald' })
 
-export function tilesOf(tiles: SheetTiles | null, t: Translate, onPick: (filter: SheetFilter) => void): Array<{ id: string; words: string; count: number; tone: GridTone; onPick(): void }> {
+/** owr-s5-f1011 (row 44): the Baskets board (Production › Baskets, its nav right workorders.view). */
+export const boardHrefOf = (prefix: string): string => `${prefix}/production/baskets`
+
+/** The tiles as the sheet draws them; owr-s5-f1011 (row 44): `board` (the board's address, for a reader of work orders) — a board tile opens it. */
+export function tilesOf(tiles: SheetTiles | null, t: Translate, onPick: (filter: SheetFilter) => void, board: string | null = null): Array<{ id: string; words: string; count: number; tone: GridTone; onPick(): void; href?: string }> {
   if (!tiles) return []
-  return TILES.map((tile) => ({ id: tile.id, words: t(`office.tile.${tile.id}`), count: tiles[tile.id], tone: tile.tone, onPick: () => onPick(tile.filter) }))
+  return TILES.map((tile) => ({ id: tile.id, words: t(`office.tile.${tile.id}`), count: tiles[tile.id], tone: tile.tone, onPick: () => onPick(tile.filter), ...(tile.board && board ? { href: board } : {}) }))
 }
 
 // ---- the bulk acts' plans: each skips what it cannot do and says how many ---------------------------------------------------------

@@ -34,6 +34,8 @@ import { previewLink } from '../../../../../record-panels/files/api'
 import { browserAddress } from '../../../../../lib/api/browser-address'
 import { StoreError } from '../../../../../record-panels/store'
 import { sheetMaterialWords } from '@nexus/factory-domain/sales/orders-sheet/rules'
+import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s5-f1011 (row 43): the office's ONE chat panel
+import { deskChatOf } from '../../../../home/design-desk/model' // owr-s5-f1011 (row 43): the record a chat opens at (the design desk's rule)
 
 /**
  * owb-of3 steps 3–4 — the office Orders sheet's state: its read (`GET /sales/orders/sheet`, the filter and the search in the address:
@@ -331,6 +333,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
 
   // ---- doors ---------------------------------------------------------------------------------------------------------------------
   const rowOf = useCallback((key: string) => (rowsRef.current ?? []).find((row) => orderKeyOf(row) === key) ?? null, [])
+  // owr-s5-f1011 (plan-S2 F11 row 43): the office's ONE chat panel; none for a reader without threads.read (its host gives no context).
+  const chatPanel = useChatPanel()
   // ---- owr-s5-f1011 (plan-S2 F10 rows 39, 41): a line's mockup, its size file opened or taken out, a size file attached ---------------------
   const lineOf = useCallback(
     (lineKey: string) => {
@@ -432,11 +436,21 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
         case 'ship':
           if (row.kind === 'ORDER') setShown({ kind: act as 'print' | 'printAgain' | 'ship', orderId: row.id })
           return
+        case 'production':
+          // owr-s5-f1011 (row 40; prototype sheet.js:105 door `order|<id>|production`): a piece's place opens the order's Production (its wall).
+          router.push(pageOf(prefix, row, 'production'))
+          return
+        case 'chat':
+          // owr-s5-f1011 (row 43; prototype sheet.js:15, :18 `chatOpen`): "n new" / "With the designer" open the order's chat in the ONE panel
+          // (the design desk's way, deskChatOf); no panel (no threads.read): the order's page. The thread read keeps its wall (404 out of reach).
+          if (chatPanel && (row.kind === 'ORDER' || row.life === 'SENT')) chatPanel.open(deskChatOf(row, row.number ?? t('part.noNumber')))
+          else router.push(pageOf(prefix, row))
+          return
         default:
           return
       }
     },
-    [router, prefix, rowOf, manage, openLine],
+    [router, prefix, rowOf, manage, openLine, chatPanel, t],
   )
   const onNewOrder = useCallback(
     async (seed: { column: SheetColumnId; value: string }) => {

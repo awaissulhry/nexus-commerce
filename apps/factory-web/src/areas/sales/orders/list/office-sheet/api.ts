@@ -49,6 +49,12 @@ export const sheetLineSchema = z.object({
   leather: z.object({ options: z.array(z.string()), picked: z.string().nullable() }).nullable().optional().catch(undefined),
   /** Row 39: the line's size file — the same file as `sizeFileId`, its name and version (the measurements wall is the server's). */
   sizeFile: z.object({ id: z.string(), name: z.string(), version: z.number() }).nullable().optional().catch(undefined),
+  /**
+   * owr-s5-f1011 (plan-S2 F11 row 40; the server's PR S field, additive): where an ORDER line's pieces are — its basket furthest behind's
+   * department number (null: Ready to ship) and an open floor problem (sent only behind the work orders' wall); null: no basket (and every
+   * REQUEST line). Absent (an older answer) or another shape: none — the order's chip as before.
+   */
+  place: z.object({ departmentNo: z.number().nullable(), problem: z.boolean() }).nullable().optional().catch(undefined),
 })
 export type SheetLineRead = z.infer<typeof sheetLineSchema>
 

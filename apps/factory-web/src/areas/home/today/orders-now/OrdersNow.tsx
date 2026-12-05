@@ -187,7 +187,7 @@ function Now() {
         ) : first.status === 'ready' ? (
           <OfficeTiles
             label={t('orders.tiles')}
-            tiles={todayTilesOf(first.value.tiles, prefix).map((tile) => ({ key: tile.id, count: tile.count, label: sheet(`office.tile.${tile.id}`), icon: TILE_LOOK[tile.id].icon, tone: TILE_LOOK[tile.id].tone, href: tile.href, title: t('orders.tileDoor', { tile: sheet(`office.tile.${tile.id}`) }) }))}
+            tiles={todayTilesOf(first.value.tiles, prefix, session.permissions.includes('workorders.view') /* owr-s5-f1011 (row 44): Problems → the Baskets board */).map((tile) => ({ key: tile.id, count: tile.count, label: sheet(`office.tile.${tile.id}`), icon: TILE_LOOK[tile.id].icon, tone: TILE_LOOK[tile.id].tone, href: tile.href, title: t('orders.tileDoor', { tile: sheet(`office.tile.${tile.id}`) }) }))}
           />
         ) : (
           <p className="fw-onow-quiet">{t('orders.reading')}</p>

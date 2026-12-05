@@ -19,7 +19,7 @@ import { PrintStartWindow } from '../../record/print/PrintStartWindow'
 import { PrintAgainWindow } from '../../record/print/PrintAgainWindow'
 import { ShipWholeOrderWindow } from '../../record/shipments/ShipWholeOrderWindow'
 import { isSheetFilter } from './api'
-import { NS, OFFICE_COLUMNS, TILES, filtersOf, tilesOf } from './map'
+import { NS, OFFICE_COLUMNS, TILES, boardHrefOf, filtersOf, tilesOf } from './map'
 import { TILE_LOOK } from './tile-look'
 import { OfficeTiles } from '../../../../../lib/orders-sheet/view/OfficeCards'
 import { useOfficeSheet } from './use-office-sheet'
@@ -114,10 +114,13 @@ function Page() {
       {model.tiles && (
         <OfficeTiles
           label={t('part.filters')}
-          tiles={tilesOf(model.tiles, t, actions.onFilter).map((tile) => {
+          // owr-s5-f1011 (plan-S2 F11 row 44; prototype office.js:24 `office|board!`): "Problems" opens the Baskets board for a reader of
+          // work orders (workorders.view, the board's own right); anyone else: its filter, as before.
+          tiles={tilesOf(model.tiles, t, actions.onFilter, session.permissions.includes('workorders.view') ? boardHrefOf(model.prefix) : null).map((tile) => {
             const id = tile.id as keyof typeof TILE_LOOK
             const filter = TILES.find((item) => item.id === id)?.filter
-            return { key: tile.id, count: tile.count, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, onClick: tile.onPick, pressed: PRESSES.has(id) && filter === model.filter }
+            const door = tile.href ? { href: tile.href } : { onClick: tile.onPick, pressed: PRESSES.has(id) && filter === model.filter }
+            return { key: tile.id, count: tile.count, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, ...door }
           })}
         />
       )}
