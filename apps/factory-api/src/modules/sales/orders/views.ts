@@ -54,7 +54,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
 import { orderMoneyFactsOf } from './later-columns'
 // owr-s2-2 (web B's ask, Order facts › Material): a line's material through S4's ONE reader of an order line's leather.
-import { orderLineLeathers } from '../../pricing/agreed-or-list'
+import { orderLineLeatherNames } from '../../pricing/agreed-or-list'
 import { designerFollowed } from './designer-helps' // owr-s2-f1 (finish rows 2, 3): the order's "withDesigner"
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read' // owr-s2-f2a (finish row 5): the customer's own columns on the order
 
@@ -570,22 +570,6 @@ function shipmentRowAdditions(
 // ── end B-OS-001 ──
 
 /**
- * owr-s2-2 (web B's ask; prototype rec.js:118 Order facts › Material, leatherWord): each line's material — its chosen option of a MATERIAL
- * group (S4's pricing/agreed-or-list orderLineLeathers, the ONE reader) with the option value's name; absent: not decided yet. A name,
- * never a price.
- */
-async function lineMaterialsOf(db: Reader, lineIds: readonly string[]): Promise<Map<string, { valueId: string; name: string }>> {
-  const out = new Map<string, { valueId: string; name: string }>()
-  if (lineIds.length === 0) return out
-  const leathers = await orderLineLeathers(db, lineIds)
-  const valueIds = [...new Set([...leathers.values()].filter((id): id is string => id !== null))]
-  if (valueIds.length === 0) return out
-  const names = new Map((await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, name: true } })).map((value) => [value.id, value.name]))
-  for (const [lineId, valueId] of leathers) if (valueId !== null && names.has(valueId)) out.set(lineId, { valueId, name: names.get(valueId)! })
-  return out
-}
-
-/**
  * owr-s2-16b (web B's ask, shared-asks 2026-11-30 12:20; prototype rec.js:68 / :378 the "agreed" · "by hand" tag): where each line's unit
  * price came from — the line's own `priceSource` (AGREED · HAND; absent: the list price). Only a price holder reads it: the contract marks
  * the field money.price, so the serializer drops it for everyone else.
@@ -602,7 +586,9 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
   const facts = await readOrderFacts(db, order)
   const artwork = await artworkFilesOf(db, order, facts.lines, viewer) // B-SA-035 (B-SA-035b: the files, not only how many)
   const riders = await ridersOf(db, facts.lines, viewer) // B-SA-035b
-  const materials = await lineMaterialsOf(db, facts.lines.map((line) => line.id)) // owr-s2-2
+  // owr-s2-2 (prototype rec.js:118 Order facts › Material, leatherWord): each line's leather by name — owr-b-83 (F16, S1): the ONE reader's
+  // own name read (pricing/agreed-or-list orderLineLeatherNames, moved there from here); absent: not decided yet. A name, never a price.
+  const materials = await orderLineLeatherNames(db, facts.lines.map((line) => line.id))
   const priceSources = await linePriceSourcesOf(db, facts.lines.map((line) => line.id)) // owr-s2-16b
   const party = await db.party.findUnique({ where: { id: order.partyId }, select: { code: true, legalName: true, tradeName: true } }) // owr-s2-30: + tradeName
   const styleIds = [...new Set(facts.lines.map((line) => line.styleId))]

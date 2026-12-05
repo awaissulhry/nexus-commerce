@@ -43,7 +43,7 @@ import { portalOf } from '../../../platform/auth/portal/service'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { portalReader } from '../portal-orders/access'
 import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
-import { choiceLeatherOf } from './choice-leather' // owr-b-78: the line's leather from its material choice
+import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: the line's leather from its material choice; owr-b-83 (F16, S7): its name
 // owr-s4-1 (S4's price swap, S2's yes 2026-11-30): a line's price is the ONE price function's (its leather, the pieces of its key).
 import { requestLinePricesOf } from '../../pricing/portal'
 // od-s s.2 (order start, 13-backend § 2): every draft command takes ONE writer (the portal's session, or an office person over the
@@ -375,7 +375,15 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const addresses = await shipToAddresses(writer)
   // owr-s4-1: each line's price from the one price function — drafts and SENT requests read it live (R16 a).
   const linePrices = await writer.inTenant((db) => requestLinePricesOf(db, row, day, catalogue.chain.levels, listed))
-  const views = listed.map((line) => lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices, linePrices.get(line.id)))
+  // owr-b-83 (F16, S7): each line's LEATHER by name, read as Confirm reads it (its written leather, else its material choice for its own
+  // style: ./choice-leather requestLineLeathersOf) — in the tenant's scope (the partner role cannot read option values), for this request's
+  // own lines only (read above). `material` stays as it was (settle 4: the choice, else the colourway); a name only, never its id.
+  const leathers = await writer.inTenant((db) => requestLineLeathersOf(db, lines))
+  const leatherOf = (lineId: string): { name: string } | null => {
+    const leather = leathers.get(lineId)
+    return leather ? { name: leather.name } : null
+  }
+  const views = listed.map((line) => ({ ...lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices, linePrices.get(line.id)), leather: leatherOf(line.id) }))
   const linePictures = await linePicturesOf(writer, row.partyId, [...listed, ...custom]) // owb-po-lms2
   // owr-s2-1 P11 c (D3 a): each line's front + back pair in its colour, by the same walls (both doors read the same).
   const linePairs = await linePairsFor((work) => writer.inTenant(work), linePictureCaller(writer.request)(writer.tenantId), row.partyId, [...listed, ...custom])
@@ -400,7 +408,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
     const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, customPrices.get(line.id))
     return facts?.priceNow ? priceShown(facts.priceNow) : null
   }
-  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), priceNow: asMoney('price', customPriceNow(line)) }))
+  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', customPriceNow(line)) }))
   const fileView = (file: Parameters<typeof draftFileView>[0]) => draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS')
   // owb- po1.3: a draft's lines taken out, to put back (a sent or decided request lists none: its lines are frozen).
   const removedLines = draft ? await removedLinesOf(writer, row) : []

@@ -116,7 +116,8 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
   const gates = dateRows.filter((row) => row.id.startsWith('gate-') || row.id.startsWith('approval-'))
   const late = bandHealthOf(production?.health ?? null)?.computed === 'LATE' && order.status !== 'DELIVERED' && order.status !== 'CANCELLED'
   const pay = paySentenceOf(record, words)
-  const materials = [...new Set(lines.map((line) => line.colourway?.name ?? t('look.facts.notDecided')))]
+  // owr-b-83 (F16, W2; prototype rec.js:118 `leatherWord(i, 'Not decided yet')`): Order facts › Material = the lines' leathers, never a colour.
+  const materials = [...new Set(lines.map((line) => line.material?.name ?? t('look.facts.notDecided')))]
   const shipTo = shipToWords(order.shipTo)
 
   return (

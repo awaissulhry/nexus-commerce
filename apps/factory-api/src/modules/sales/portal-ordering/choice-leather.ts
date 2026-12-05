@@ -24,6 +24,42 @@ export async function choiceLeatherOf(db: Reader, input: { readonly styleId: str
   return ids.size === 1 ? [...ids][0]! : null
 }
 
+/**
+ * owr-b-83 (F16, S2): each Draft / Sent line's leather by NAME, read exactly as Confirm reads it (./office.ts orderBodyOf): the line's
+ * written leather (`materialValueId`, the ONE truth its price reads), else its material choice resolved by `choiceLeatherOf` for its own
+ * style — so the price, the sheet, Confirm and the shown leather never disagree. Absent: not decided yet ("Not decided yet").
+ *
+ * Walls: the reads select StyleOptionGroup / OptionValue (the office's and the floor's roles) — a portal caller passes its tenant-level
+ * reader (`writer.inTenant`, the portal sheet's tenant block) and only the party's OWN lines its partner read found. It gives back the
+ * value's id and name only (a portal answer names the leather, never its id) — never a price. The names in ONE read.
+ */
+export async function requestLineLeathersOf(
+  db: Reader,
+  lines: readonly { readonly id: string; readonly styleId: string | null; readonly materialValueId: string | null; readonly choices: unknown }[],
+): Promise<Map<string, { valueId: string; name: string }>> {
+  const valueOf = new Map<string, string>()
+  // Confirm's fallback, once per style and picked word (a request often repeats a product with the same leather).
+  const resolved = new Map<string, string | null>()
+  for (const line of lines) {
+    if (line.materialValueId !== null) {
+      valueOf.set(line.id, line.materialValueId)
+      continue
+    }
+    const picked = pickedLeatherWord(line.choices)
+    if (!line.styleId || picked === null) continue
+    const key = `${line.styleId}|${picked.toLocaleLowerCase('en')}`
+    if (!resolved.has(key)) resolved.set(key, await choiceLeatherOf(db, { styleId: line.styleId, choices: line.choices }))
+    const valueId = resolved.get(key)
+    if (valueId) valueOf.set(line.id, valueId)
+  }
+  const out = new Map<string, { valueId: string; name: string }>()
+  const valueIds = [...new Set(valueOf.values())]
+  if (valueIds.length === 0) return out
+  const names = new Map((await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, name: true } })).map((value) => [value.id, value.name]))
+  for (const [lineId, valueId] of valueOf) if (names.has(valueId)) out.set(lineId, { valueId, name: names.get(valueId)! })
+  return out
+}
+
 /** The picked word of the line's material choice (the first material topic with a pick); null: none picked. */
 export function pickedLeatherWord(choices: unknown): string | null {
   const chosen = (choicesOf(choices) ?? []).find((choice) => isMaterialTopic(choice.topic) && choice.picked !== null && choice.picked.trim() !== '')

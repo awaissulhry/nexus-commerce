@@ -64,6 +64,10 @@
     "aria": "The material of line {seq}",
     "open": "Not decided yet"
   },
+  "colour": {
+    "label": "Colour",
+    "aria": "The colour of line {seq}"
+  },
   "pieces": {
     "aria": "The pieces of line {seq}",
     "refused": "Pieces: type a whole number from 1 to 100,000, or leave it empty.",
