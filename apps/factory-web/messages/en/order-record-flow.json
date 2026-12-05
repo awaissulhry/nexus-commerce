@@ -135,23 +135,17 @@
     "emptyChip": "No change of this kind yet."
   },
   "notices": {
-    "title": "The customer says it paid",
-    "open_one": "{count} notice waits for you",
-    "open_other": "{count} notices wait for you",
-    "none": "Every notice is answered.",
-    "info": "The customer tells the factory it paid. A notice changes nothing that is owed: record the payment with Record payment… when it is in the bank.",
+    "customer": "The customer",
+    "says": "{customer} says it paid",
+    "ref": "ref {ref}",
+    "check": "Check the bank, then record it. It changes nothing before that.",
+    "waits": "Waits for a check",
+    "record": "Record it…",
+    "notFound": "Not found",
+    "noRequest": "This step has no payment request here. Record the payment in Finance.",
+    "window": "{says}. Check the bank first.",
     "failed": "The notice could not be answered. Try again.",
-    "row": "Paid on {day} · {step}",
-    "noStep": "no step named",
-    "state": {
-      "OPEN": "Waits",
-      "RECORDED": "Recorded",
-      "DISMISSED": "Dismissed"
-    },
-    "busy": "Saving…",
-    "recorded": "Recorded",
-    "dismiss": "Dismiss",
-    "thenRecord": "Recorded means you saw it: record the payment itself with Record payment… (with your code)."
+    "busy": "Saving…"
   },
   "money": {
     "paidTooMuch": "{amount} is paid too much: the order’s total went below what is paid."
@@ -655,6 +649,8 @@
       "agreed": "The customer and you agree on this order.",
       "designWaits": "The design still waits for the customer’s approval.",
       "theirs": "Their order",
+      "design": "Their approval of the design",
+      "accepted": "They accepted the changed order",
       "ours": "Our confirmation",
       "sentBy": "Sent by {name} · {date}",
       "sent": "{number} sent · {date}",

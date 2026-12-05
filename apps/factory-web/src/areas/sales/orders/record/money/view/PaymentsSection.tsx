@@ -14,10 +14,11 @@ import { LineMenuButton } from '../../view/LineMenu'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OM-101 (L6): the Production kit, in place
 import { PAYMENTS_ALIASES } from '../layout'
 import { planHistoryHref, planOf, type EarlierRow, type PlanModel } from '../plan'
-import { designPlanOf, wordsRowsOf } from '../pay-rows' // owr-s2-37a step 4: the design face's rows and the head's ask; owr-b-77 (F17 W14): + a row in words
+import { designPlanOf, noticeRowOf, wordsRowsOf } from '../pay-rows' // owr-s2-37a step 4: the design face's rows and the head's ask; owr-b-77 (F17 W14): + a row in words
 import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a step 4: "Ask <customer> for the payment" (the ONE rule)
 import { stillToPayOf } from '../totals'
 import { Fold } from './parts' // F-CM-k1: the shared fold
+import { NoticesGroup } from './FlowMoney' // owr-s4-f9 (row 32): the notices inside Payments
 import { PaymentsReceived, PlanRowView } from './PlanRow' // owr-s2-39a step 5: "Payments received" on the design face
 import { lineOf, useSay, type Say } from './say'
 import { formatNumber } from '../../../../../../lib/i18n/format' // owr-s2-16b
@@ -63,6 +64,7 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
   const ask = design?.ask ?? null
   // owr-b-77 (F17 W14; P rec.js:622, rec.js:664): a reader without the price grain reads the rest step's name and each row's due line in P's
   // words (pay-rows.ts wordsRowsOf); the head counts the steps for every reader (P rec.js:672 `n:P.steps.length`).
+  const notices = model.flow?.notices ?? null // owr-s4-f9 (row 32): the customer's "I paid" notices (the design face only)
   const plain = design && !model.can.price ? wordsRowsOf(rows, { order, schedule: part.value }) : null
   const busy = model.busy || model.scheduleSteps?.busy ? t('schedule.verbs.held.busy') : null
   const askButton =
@@ -80,6 +82,26 @@ export function PaymentsSection({ order, model, actions }: { order: Order; model
             <PlanRowView key={row.anchor} row={row} order={order} model={model} actions={actions} say={say} final={plan.final} plain={plain?.get(row.anchor) ?? null} />
           ))}
         </div>
+      ) : null}
+      {/* owr-s4-f9 (OFFICE-ORDERS row 32; P rec.js:674): "<customer> says it paid" — the open notices, between the steps and the payments. */}
+      {design && notices?.rows ? (
+        <NoticesGroup
+          notices={notices.rows}
+          customer={order.party ? customerNameOf(order.party) : ''}
+          may={notices.may}
+          price={model.can.price}
+          busy={notices.busy}
+          problem={notices.problem}
+          recordOf={(notice) => {
+            // "Record it…" = the notice's step's own Record a payment… (its hold kept), filled from the notice.
+            const row = noticeRowOf(notice, rows)
+            const act = row ? ([row.act, ...row.more].find((one) => one?.id === 'record') ?? null) : null
+            const request = row?.request ?? null
+            if (!act || !request) return null
+            return { held: act.held ? say(act.held) : busy, onPress: () => actions?.onDialog?.({ kind: 'depositPayment', requestId: request.id, noticeId: notice.id }) }
+          }}
+          onNotFound={(noticeId) => actions?.flow?.onNotice?.(noticeId, 'DISMISSED')}
+        />
       ) : null}
       {design ? <PaymentsReceived rows={rows} model={model} actions={actions} /> : null}
       {plan.earlier.length > 0 ? <EarlierSteps rows={plan.earlier} say={say} currency={order.currency} /> : null}

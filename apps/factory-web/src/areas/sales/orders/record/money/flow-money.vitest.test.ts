@@ -8,7 +8,7 @@ import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { paymentNoticeSchema, type PaymentNotice } from '../band/api'
 import { openNoticesOf, paidTooMuchOf } from '../band/model'
 import { ORDER_FLOW_NS } from '../flow-words'
-import { NoticesSection, PaidTooMuch } from './view/FlowMoney'
+import { PaidTooMuch } from './view/FlowMoney'
 
 /**
  * owb-of6 step 3 — the Money tab (design plan § 5m; R36, R37): the customer's "I paid" notices (a notice, never a payment) with
@@ -20,21 +20,9 @@ const html = (node: ReactElement): string => renderToString(createElement(I18nPr
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const notice = (over: Partial<PaymentNotice> = {}): PaymentNotice => ({ id: 'n-1', version: 1, step: { id: 's-1', words: 'Deposit 30 %' }, paidOn: '2026-11-27', method: 'Bank transfer', note: null, fileId: null, currency: 'EUR', state: 'OPEN', at: '2026-11-27T10:00:00Z', ...over })
 
-describe('owb-of6 step 3: sales — no amount anywhere, no button', () => {
-  it('sales reads the notice in words: no amount (even when one is sent), no Recorded / Dismiss', () => {
-    const drawn = html(createElement(NoticesSection, { notices: [notice({ amount: 32400 })], may: false, price: false, busy: null, problem: null }))
-    expect(drawn).toContain('Deposit 30 %')
-    expect(drawn).not.toContain('324')
-    expect(drawn).not.toContain('€')
-    expect(drawn).not.toContain('>Recorded<')
-    expect(drawn).not.toContain('Dismiss')
-  })
-  it('payments.record with the price grain: the amount and the two answers; a RECORDED notice says how to record the payment itself', () => {
-    const drawn = html(createElement(NoticesSection, { notices: [notice({ amount: 32400 }), notice({ id: 'n-2', state: 'RECORDED' })], may: true, price: true, busy: null, problem: null }))
-    expect(drawn).toContain('324')
-    expect(drawn).toContain('Dismiss')
-    expect(drawn).toContain('Record payment…')
-  })
+describe('owb-of6 step 3: the notice read', () => {
+  // owr-s4-f9 (pins moved; OFFICE-ORDERS row 32): the notices are a group INSIDE Payments now (NoticesGroup: Record it… · Not found; no
+  // amount and no button without the grain / payments.record) — its pins live in ../owr-s4-f9.vitest.test.ts.
   it('the read answers the amount only as an optional field (the price grain); the schema keeps it optional', () => {
     expect(paymentNoticeSchema.safeParse(notice()).success).toBe(true)
     expect(paymentNoticeSchema.safeParse({ ...notice(), amount: 100 }).success).toBe(true)
@@ -59,7 +47,8 @@ describe('owb-of6 step 3: a notice → a Waiting entry; Paid too much', () => {
     expect(read('./view/MoneyTab.tsx')).toContain('const over = model.can.price ? paidTooMuchOf(')
   })
   it('every new word in English and Italian', () => {
-    const keys = ['notices.title', 'notices.open_one', 'notices.open_other', 'notices.none', 'notices.info', 'notices.failed', 'notices.row', 'notices.noStep', 'notices.state.OPEN', 'notices.state.RECORDED', 'notices.state.DISMISSED', 'notices.busy', 'notices.recorded', 'notices.dismiss', 'notices.thenRecord', /* owr-s2-f3: notices.waiting_* went with the separate group */ 'money.paidTooMuch']
+    // owr-s4-f9 (row 32): the notice words are P's now (NoticesGroup) — pinned in ../owr-s4-f9.vitest.test.ts.
+    const keys = ['notices.failed', 'notices.busy', /* owr-s2-f3: notices.waiting_* went with the separate group */ 'money.paidTooMuch']
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })

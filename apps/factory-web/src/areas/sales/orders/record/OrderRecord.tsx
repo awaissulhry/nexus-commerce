@@ -111,6 +111,8 @@ import { stillRowsOf } from './changes/model'
 import { WhoWasToldDialog } from './WhoWasTold'
 import { useOrderFlow } from './band/use-order-flow' // owb-of5: the design band's legs, picture, request and strip
 import { useOrderOwnColumns } from './use-own-columns' // owr-s2-f2a (finish row 5)
+import type { OrderFile } from '../../../../lib/record-thread/files-view/model' // owr-s4-f9 (row 55)
+import { measurementsHrefOf } from './viewer-measurements' // owr-s4-f9 (row 55): the rider's measurement profile page
 
 /**
  * `/w/<company>/sales/orders/<id>` (SCR-039): loads the order (orders.view; the API checks its company and customer),
@@ -643,6 +645,10 @@ function RecordContainer({ orderId }: { orderId: string }) {
     // owr-s1-32 (the full list's row 2, the Owner's 1A; prototype dl.js:80 `e.open`): "Zoom…" on a file that IS a line's design page of the
     // page's print read (who prints, or the order's designer: the read answers only them) — the big page window at it.
     zoom: { has: (fileId) => mockupPages.pages.some((page) => page.fileId === fileId), open: setZoomAt },
+    // owr-s4-f9 (OFFICE-ORDERS row 55; dl.js:80 "Open the measurements…"; the lead's pick A): a rider's measurement file of a line opens the
+    // rider's measurement profile page in a new tab — ONLY for a reader who may read measures (sales.measurements.view: body measures are
+    // personal data); anyone else gets no act. The line's `rider` comes with that right only.
+    ...(can.measurements ? { measurements: (file: OrderFile) => measurementsHrefOf(file, { mayReadMeasures: can.measurements, prefix, lines: order.status === 'ready' ? order.value.lines : null }) } : {}),
   })
   // ---- end F-SA-237
   // ---- F-OF-301 (13-backend §7 rows 2-3): the files in depth on the order page — Versions… (Restore inside, two pictures side by side)

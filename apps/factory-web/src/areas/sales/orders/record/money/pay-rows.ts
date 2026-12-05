@@ -110,3 +110,12 @@ export function wordsRowsOf(rows: readonly PlanRow[], read: { readonly order: Pi
   }
   return words
 }
+
+/**
+ * owr-s4-f9 (OFFICE-ORDERS row 32): the plan row a customer's "I paid" notice names — its step (a milestone) or its payment request (the
+ * read's `step.id` is the one or the other); null: none (no step named, or a step not on this plan).
+ */
+export function noticeRowOf<Row extends Pick<PlanRow, 'step' | 'request'>>(notice: { readonly step: { readonly id: string } | null }, rows: readonly Row[]): Row | null {
+  const id = notice.step?.id
+  return id ? (rows.find((row) => row.step?.id === id || row.request?.id === id) ?? null) : null
+}
