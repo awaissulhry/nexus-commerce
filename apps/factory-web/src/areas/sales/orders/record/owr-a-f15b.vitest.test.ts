@@ -86,10 +86,10 @@ describe('a basket at an outside step is never ready (basketsOf · Production no
 
   it('only outside (and ready) baskets: no "Every piece is ready." — no sentence; Ready counts only the ready one', () => {
     const baskets = basketsOf(board, 'en')
-    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets, next: null })).toEqual({ kind: 'none' })
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets, locale: 'en' })).toEqual({ kind: 'none' })
     expect(readyOfBaskets(baskets)).toEqual({ ready: 1, of: 2 })
     // every basket ready: as before
     const ready = basketsOf({ ...board, elsewhere: [] } as unknown as OrderBasketsBoard, 'en')
-    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: ready, next: null })).toEqual({ kind: 'allReady' })
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: ready, locale: 'en' })).toEqual({ kind: 'allReady' })
   })
 })

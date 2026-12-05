@@ -100,8 +100,6 @@
     "label": "I cesti di questo ordine",
     "ready": "Pronto da spedire",
     "step": "Passo {done} di {total}",
-    "late_one": "In ritardo · {days} giorno",
-    "late_other": "In ritardo · {days} giorni",
     "byHand": "Impostato a mano",
     "state": {
       "WORKING": "In lavorazione",
@@ -363,8 +361,9 @@
       "before": "Non ancora seguito: la produzione parte quando l'ordine è confermato.",
       "noBasket": "Ancora nessun cesto. Stampa e avvia il lavoro: le pagine e le schede dei cesti.",
       "allReady": "Ogni pezzo è pronto.",
-      "lead": "{now} → poi {next}.",
+      "lead": "{now} → poi {next}{since}.",
       "leadOnly": "Ora in {now}.",
+      "leadReady": "{now} → poi pronto da spedire{since}.",
       "passed": "Passati:",
       "onIt": "Ci lavora:",
       "latest": "Ultimo aggiornamento dal reparto · {by} · {at}",
@@ -376,8 +375,11 @@
       "askedHint": "Il reparto non ha ancora risposto. Una richiesta aperta alla volta.",
       "askText": "Per favore, inviate un aggiornamento su questo ordine.",
       "rushOn": "Urgente: attivo",
+      "openProblem": "Apri il problema",
       "why": {
         "late": "Era promesso per il {date}.",
+        "problems_one": "{count} problema in reparto.",
+        "problems_other": "{count} problemi in reparto.",
         "asks_one": "{count} richiesta dal reparto aspetta.",
         "asks_other": "{count} richieste dal reparto aspettano.",
         "soon_one": "Promesso tra {count} giorno.",
@@ -393,6 +395,10 @@
       "worker": "Operaio",
       "someone": "Qualcuno ci lavora",
       "shipped": "Spedito",
+      "onHold": "In sospeso",
+      "problem": "Problema",
+      "handHint": "Spostato da {who}, {at}",
+      "handHintNoName": "Spostato a mano, {at}",
       "open": "Apri",
       "stepOf": "Passo {k} di {n}",
       "allDone_one": "{n} passo fatto",
@@ -400,8 +406,8 @@
       "before": "Non ancora seguito.",
       "none_one": "Ancora nessun cesto. {count} riga aspetta un cesto: {lines}.",
       "none_other": "Ancora nessun cesto. {count} righe aspettano un cesto: {lines}.",
-      "late_one": "{count} cesto è in ritardo.",
-      "late_other": "{count} cesti sono in ritardo.",
+      "wait_one": "{count} cesto aspetta una decisione.",
+      "wait_other": "{count} cesti aspettano una decisione.",
       "moveOrGive": "Sposta o assegna…"
     },
     "progress": {
@@ -606,13 +612,12 @@
       "noQuestion": "Nessuna domanda aspetta una risposta.",
       "questions_one": "{count} domanda aspetta una risposta.",
       "questions_other": "{count} domande aspettano una risposta.",
-      "final": {
-        "PASSED": "Controllo qualità: superato.",
-        "FAILED": "Controllo qualità: non superato.",
-        "WAITING": "Controllo qualità: in attesa."
-      },
+      "quality": "Controllo qualità: {done} di {n} superati.",
       "put": "Metti in pausa…",
-      "restricted": "Riservato: in reparto lo vede solo un operaio nominato."
+      "restricted": "Riservato: in reparto lo vede solo un operaio nominato.",
+      "solved": "Risolto",
+      "solveFailed": "Non è stato possibile segnare il problema come risolto. Riprova.",
+      "handRow": "il suo passo è stato impostato a mano"
     },
     "dates": {
       "promised": "Promesso per il",

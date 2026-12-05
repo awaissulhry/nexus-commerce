@@ -1,5 +1,5 @@
 import type { BasketCard } from '../../../../../lib/production/baskets-board'
-import type { Department } from '../../../../../lib/department/model'
+import { departmentOfAnswer, type Department } from '../../../../../lib/department/model' // owr-a-f8b (W6): the next department's short name
 import { daysBetween, type HealthWhy } from './now' // owr-a-f8a (W6): the production read's own why, beside P's
 
 /**
@@ -21,34 +21,62 @@ const BEFORE: readonly string[] = ['DRAFT', 'PENDING_APPROVAL']
  */
 const PAST_WORK: readonly string[] = ['READY', 'PARTLY_SHIPPED']
 
+/**
+ * owr-a-f8b (W6 part 2; P rec.js:440 `nextStage(leadB) === READY ? 'ready to ship' : STG(…).short`): what follows the lead basket — the next
+ * DEPARTMENT of its own route (S5's card `next`, its short name), Ready to ship (the card's `next` null: no department follows), or not
+ * said (null: an older answer sends no `next`).
+ */
+export type NextOfLead = { readonly kind: 'dept'; readonly short: string } | { readonly kind: 'ready' } | null
+
 export type NowSentence =
   | { readonly kind: 'before' }
   | { readonly kind: 'noBasket' }
   | { readonly kind: 'allReady' }
-  | { readonly kind: 'lead'; readonly dept: string; readonly next: string | null }
+  | { readonly kind: 'lead'; readonly dept: string; readonly next: NextOfLead; readonly since: string | null }
   | { readonly kind: 'none' }
 
 /**
  * The sentence of Production now: before the yes "Not followed yet"; confirmed with no basket "No basket yet. Print and start the work";
  * every basket ready "Every piece is ready."; else the department of the basket furthest behind (the least of its steps done) → the next
- * stage the production read names. Baskets not read (null): no sentence (never "Not followed yet" on an order in production, M-3).
+ * department of THAT basket's route (owr-a-f8b, W6 part 2: S5's card `next`, never the brand stage) · since the newest move of the order's
+ * baskets (the newest card `since`; none: no "since"). Baskets not read (null): no sentence (never "Not followed yet" on an order in
+ * production, M-3). `locale` names the next department (its short name in the page's language, as the board's columns).
  */
-export function nowSentenceOf(input: { readonly status: string; readonly baskets: Baskets; readonly next: string | null }): NowSentence {
+export function nowSentenceOf(input: { readonly status: string; readonly baskets: Baskets; readonly locale: string }): NowSentence {
   if (BEFORE.includes(input.status)) return { kind: 'before' }
   if (input.baskets === null) return { kind: 'none' }
   // owr-s2-16 (look round 2 S2-14; prototype rec.js:440 `!n ? 'No basket yet. Print and start the work…'`): any started order with no basket.
   // owr-a-f8a (W6): not one past the work — a READY order with none: every piece is ready (its status says so); part of it shipped: no
   // sentence (what is left may still be made; the board names nothing).
   if (input.baskets.length === 0) return input.status === 'READY' ? { kind: 'allReady' } : PAST_WORK.includes(input.status) ? { kind: 'none' } : { kind: 'noBasket' }
-  const lead = leadOf(input.baskets)
+  const lead = leadEntryOf(input.baskets)
   // owr-a-f15b (F15): baskets only at an outside step (leadOf: nothing to say) — never "Every piece is ready.": no sentence.
   if (!lead) return { kind: 'none' }
   if (lead.kind === 'ready') return { kind: 'allReady' }
-  return { kind: 'lead', dept: lead.dept.shortName, next: input.next }
+  const next = lead.entry.card.next
+  return { kind: 'lead', dept: lead.entry.dept.shortName, next: next === undefined ? null : next === null ? { kind: 'ready' } : { kind: 'dept', short: departmentOfAnswer(next, input.locale).shortName }, since: newestSinceOf(input.baskets) }
+}
+
+/** owr-a-f8b (W6 part 2; P rec.js:439 `since` = the newest basket move of the order): the newest card `since` of the order's baskets; none: null. */
+export function newestSinceOf(baskets: NonNullable<Baskets>): string | null {
+  return baskets.reduce<string | null>((newest, entry) => (entry.card.since && (newest === null || Date.parse(entry.card.since) > Date.parse(newest)) ? entry.card.since : newest), null)
 }
 
 /** Where the order is: the department of its basket furthest behind, or every basket past its last department (ready). */
 export type BasketLead = { readonly kind: 'dept'; readonly dept: Department } | { readonly kind: 'ready' }
+
+type OpenBasket = { readonly card: BasketCard; readonly dept: Department }
+
+/** The basket furthest behind itself (its card: what follows it, W6), or ready, or nothing to say — leadOf's ONE rule. */
+function leadEntryOf(baskets: Baskets): { readonly kind: 'dept'; readonly entry: OpenBasket } | { readonly kind: 'ready' } | null {
+  if (!baskets || baskets.length === 0) return null
+  const open = baskets.filter((entry): entry is OpenBasket => entry.dept !== null)
+  // owr-a-f15 (the lead's guard): a basket at an outside step is not ready — with no department basket open, nothing is said (the chip
+  // keeps "In production"; Production now keeps today's sentence until F15 PR 2).
+  if (open.length === 0) return baskets.some((entry) => entry.outside === true) ? null : { kind: 'ready' }
+  const share = (entry: OpenBasket) => (entry.card.progress && entry.card.progress.total > 0 ? entry.card.progress.done / entry.card.progress.total : 0)
+  return { kind: 'dept', entry: open.reduce((a, b) => (share(b) < share(a) ? b : a)) }
+}
 
 /**
  * owr-a-f15 (W1; prototype core.js:361-366 whereOf "the basket that is least far decides the word") — the ONE rule of the basket furthest
@@ -56,13 +84,8 @@ export type BasketLead = { readonly kind: 'dept'; readonly dept: Department } | 
  * done (none counted: 0); no open basket → ready; baskets not read (null) or none → null (nothing to say).
  */
 export function leadOf(baskets: Baskets): BasketLead | null {
-  if (!baskets || baskets.length === 0) return null
-  const open = baskets.filter((entry): entry is { readonly card: BasketCard; readonly dept: Department } => entry.dept !== null)
-  // owr-a-f15 (the lead's guard): a basket at an outside step is not ready — with no department basket open, nothing is said (the chip
-  // keeps "In production"; Production now keeps today's sentence until F15 PR 2).
-  if (open.length === 0) return baskets.some((entry) => entry.outside === true) ? null : { kind: 'ready' }
-  const share = (entry: (typeof open)[number]) => (entry.card.progress && entry.card.progress.total > 0 ? entry.card.progress.done / entry.card.progress.total : 0)
-  return { kind: 'dept', dept: open.reduce((a, b) => (share(b) < share(a) ? b : a)).dept }
+  const lead = leadEntryOf(baskets)
+  return lead?.kind === 'dept' ? { kind: 'dept', dept: lead.entry.dept } : lead
 }
 
 /**
@@ -99,16 +122,51 @@ export function howFarOf(card: Pick<BasketCard, 'progress' | 'state'>, ready: bo
 
 /**
  * The Baskets section's answer (prototype productionTab › Baskets): before the yes "Not followed yet."; no basket "No basket yet. n lines
- * wait for a basket: …" (the lines named); baskets late "n baskets wait for a decision"-like words for the late ones; else none.
+ * wait for a basket: …" (the lines named); owr-a-f8b (row 29; P rec.js:447-449 `wait`): baskets with a problem "N baskets wait for a
+ * decision." (bold); else none. A basket's late warning is no answer here (P has none): it stays in "From the floor" (S5's part, its Will
+ * be late rows with The date holds / Change the promise…).
  */
-export type BasketsAnswer = { readonly kind: 'before' } | { readonly kind: 'none'; readonly lines: readonly string[] } | { readonly kind: 'late'; readonly count: number } | { readonly kind: 'quiet' }
+export type BasketsAnswer = { readonly kind: 'before' } | { readonly kind: 'none'; readonly lines: readonly string[] } | { readonly kind: 'wait'; readonly count: number } | { readonly kind: 'quiet' }
 
 export function basketsAnswerOf(input: { readonly status: string; readonly baskets: NonNullable<Baskets>; readonly lines: readonly string[] }): BasketsAnswer {
   if (BEFORE.includes(input.status)) return { kind: 'before' }
   // owr-a-f8a (W6): an order past the work with no basket: no line "waits for a basket".
   if (input.baskets.length === 0) return PAST_WORK.includes(input.status) ? { kind: 'quiet' } : { kind: 'none', lines: input.lines }
-  const late = input.baskets.filter((entry) => !!entry.card.late).length
-  return late > 0 ? { kind: 'late', count: late } : { kind: 'quiet' }
+  const wait = problemBasketsOf(input.baskets).length
+  return wait > 0 ? { kind: 'wait', count: wait } : { kind: 'quiet' }
+}
+
+/**
+ * owr-a-f8b (rows 26, 29, 30, W6; P rec.js:47 `probs = bs.filter((b) => b.problem && !b.shipped)`) — the baskets that wait for a decision: an
+ * open problem from the floor (S5's card `flags.problem`) on a basket not ready to ship, in the board's order. ONE rule for Production
+ * now's "Open the problem" (the first), the Baskets answer, the rows of Problems & holds and what stops the order. None read: [].
+ */
+export function problemBasketsOf(baskets: Baskets): { readonly card: BasketCard; readonly problem: BasketProblem }[] {
+  return (baskets ?? []).flatMap((entry) => {
+    const problem = entry.card.flags?.problem ?? null
+    return problem && (entry.dept !== null || entry.outside === true) ? [{ card: entry.card, problem }] : []
+  })
+}
+
+/** owr-a-f8b: a basket's open problem as S5's card says it (its kind, its help call). */
+export type BasketProblem = NonNullable<NonNullable<BasketCard['flags']>['problem']>
+
+/**
+ * owr-a-f8b (W16 part 2; P rec.js:458-460 `qc` of `n`): "Quality check: {done} of {n} passed." — of the baskets whose route has a quality step
+ * (S5's card `qualityDone` not null), how many passed it; none such (or not read): null (no sentence).
+ */
+export function qualityOf(baskets: Baskets): { readonly done: number; readonly of: number } | null {
+  const checked = (baskets ?? []).filter((entry) => entry.card.qualityDone === true || entry.card.qualityDone === false)
+  return checked.length > 0 ? { done: checked.filter((entry) => entry.card.qualityDone === true).length, of: checked.length } : null
+}
+
+/**
+ * owr-a-f8b (row 29; P ui.js:15 basketPic → the LINE's garment picture): a basket's picture — its order line's (the order read's small
+ * preview, by the card's `salesOrderLineId`), else the order's picture S5's card carries; none: null (no image).
+ */
+export function basketPictureOf(card: Pick<BasketCard, 'salesOrderLineId' | 'picture'>, lines: readonly { readonly id: string; readonly picture?: { readonly small: { readonly url: string } | null } | null }[]): string | null {
+  const line = card.salesOrderLineId ? lines.find((entry) => entry.id === card.salesOrderLineId) : undefined
+  return line?.picture?.small?.url ?? card.picture?.src ?? null
 }
 
 /**
@@ -118,15 +176,17 @@ export function basketsAnswerOf(input: { readonly status: string; readonly baske
  *   On track   Problems & holds' own answer, the same count: "Nothing stops this order." (P) / "1 thing stops this order."
  *   At risk    the production read's own why — a person's mark, a line planned after the promise, one with no date, a gate past its
  *              day (production/now healthWhyOf: what the word was computed from); only where it names none (its plain "plan · promise"
- *              line) P's: the floor's asks that wait ("1 ask from the floor waits."), then the promise in 3 days or less ("Promised in 2
- *              days.", not for an order already READY); else that plain line
+ *              line) P's: owr-a-f8b — the floor's open problems ("2 problems on the floor.", problemBasketsOf), then the floor's asks that
+ *              wait ("1 ask from the floor waits."), then the promise in 3 days or less ("Promised in 2 days.", not for an order already
+ *              READY); else that plain line
  *   No date    the read's own sentence ("No promise date given yet.")
- * `why` is healthWhyOf's answer; `today` and `promise` are days (YYYY-MM-DD). P's "N problems on the floor." waits for the board's typed
- * problem (S2's F3a; owr-a-f8b).
+ * `why` is healthWhyOf's answer; `today` and `promise` are days (YYYY-MM-DD); `stops` counts the basket problems too (Problems & holds'
+ * own count, owr-a-f8b).
  */
 export type FlowWhy =
   | { readonly kind: 'promised'; readonly promise: string }
   | { readonly kind: 'stops'; readonly count: number }
+  | { readonly kind: 'problems'; readonly count: number }
   | { readonly kind: 'floorAsks'; readonly count: number }
   | { readonly kind: 'soon'; readonly days: number }
   | { readonly kind: 'read'; readonly why: HealthWhy }
@@ -134,7 +194,7 @@ export type FlowWhy =
 /** P's "at risk" days: a promise this close (or closer) is said. */
 const SOON_DAYS = 3
 
-export function flowWhyOf(input: { readonly health: string | null; readonly why: HealthWhy | null; readonly promise: string | null; readonly stops: number; readonly floorAsks: number; readonly today: string; readonly status: string }): FlowWhy | null {
+export function flowWhyOf(input: { readonly health: string | null; readonly why: HealthWhy | null; readonly promise: string | null; readonly stops: number; readonly problems: number; readonly floorAsks: number; readonly today: string; readonly status: string }): FlowWhy | null {
   const read: FlowWhy | null = input.why ? { kind: 'read', why: input.why } : null
   switch (input.health) {
     case 'LATE':
@@ -143,6 +203,8 @@ export function flowWhyOf(input: { readonly health: string | null; readonly why:
       return { kind: 'stops', count: input.stops }
     case 'AT_RISK': {
       if (input.why && input.why.kind !== 'fromDates') return read
+      // owr-a-f8b (P rec.js:412 `F.probs.length` before the asks): the floor's open problems ("2 problems on the floor.").
+      if (input.problems > 0) return { kind: 'problems', count: input.problems }
       if (input.floorAsks > 0) return { kind: 'floorAsks', count: input.floorAsks }
       const days = input.promise && input.status !== 'READY' ? daysBetween(input.today, input.promise) : null
       if (days !== null && days <= SOON_DAYS) return { kind: 'soon', days: Math.max(0, days) }

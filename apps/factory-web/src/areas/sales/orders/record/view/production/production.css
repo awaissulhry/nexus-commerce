@@ -204,6 +204,8 @@
 /* fx5 #14: a final check's row keeps one shape (its Discuss door at the end); the detail's plan and materials lines sit together. */
 .fw-pt-qrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--nds-space-8); align-items: start; }
 .fw-pt-qrow-b { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+/* owr-a-f8b (row 30; P rec.js:462, :464 `b.mono.nw`): a basket's name in a Problems & holds row — mono, bold, one line. */
+.fw-pt-basket, .fw-pt-qrow .fw-pt-basket { font-family: var(--nds-font-mono); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
 .fw-pt-dt-lines { display: flex; flex-direction: column; gap: var(--nds-space-4); }
 .fw-pt-dt-lines > p { margin: 0; }
 

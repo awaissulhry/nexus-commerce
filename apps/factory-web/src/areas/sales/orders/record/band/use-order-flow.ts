@@ -11,6 +11,7 @@ import { officeOrderPictureUpload } from '../../../../../lib/record-picture/uplo
 import { pictureKindOf, type PictureChoice } from '../../../../../lib/record-picture/order-picture'
 import { orderFilesOf, type OrderFilesRead } from '../../../../../lib/record-thread/files-view/model'
 import { basketsOf, readOrderBaskets } from '../../../../../lib/production/baskets-board'
+import { solveCall } from '../../../../production/baskets/api' // owr-a-f8b (row 30): the basket window's own "Problem solved" call
 import { departmentOfAnswer } from '../../../../../lib/department/model' // owr-s2-16: the route's departments, an empty one too
 import { orderLogPath, orderLogReader } from '../../../../../lib/change-log/api'
 import { askApproval, readRecordRequests } from '../../../../../record-panels/approvals/api' // owb-of7: the design's approval
@@ -119,6 +120,23 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     return () => abort.abort()
   }, [api, orderId, status, locale, basketsRead])
   const onBaskets = useCallback(() => setBasketsRead((count) => count + 1), []) // owr-ord-fin1
+  // owr-a-f8b (row 30; P rec.js:462 "Solved"; the lead's pick 3): Problems & holds answers a basket's floor problem — the basket window's own
+  // call (POST /production/calls/:id/solve), only for who answers the floor's calls; then the baskets are read again.
+  const maySolve = permissions.includes('production.calls.answer')
+  const [solve, setSolve] = useState<{ busy: string | null; problem: string | null }>({ busy: null, problem: null })
+  const onSolve = useCallback(
+    (callId: string) => {
+      if (!maySolve || solve.busy) return
+      setSolve({ busy: callId, problem: null })
+      solveCall(api, callId)
+        .then(() => {
+          setSolve({ busy: null, problem: null })
+          onBaskets()
+        })
+        .catch((error: unknown) => setSolve({ busy: null, problem: isApiError(error) && error.message ? error.message : 'solve.failed' }))
+    },
+    [api, maySolve, solve.busy, onBaskets],
+  )
 
   // ---- owb-of6 step 3: the customer's "I paid" notices (of1; before it lands the read fails and nothing is shown) ----
   const readNotices = useCallback(
@@ -279,6 +297,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       departments,
       baskets,
       basketPeople, // owr-ord-fin1
+      solve: { may: maySolve, busy: solve.busy, problem: solve.problem }, // owr-a-f8b (row 30)
       log,
       notices: { rows: notices, busy: noticeAct.busy, problem: noticeAct.problem, may: permissions.includes('payments.record') },
       zip,
@@ -287,7 +306,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       members, // owr-s2-41 step 3
       give, // owr-s2-f1
     },
-    actions: { onPictureSaved: onReload, onRestrict, onNotice, onZip, onSendDesign, onGiveDesigner, onBaskets /* owr-ord-fin1 */ },
+    actions: { onPictureSaved: onReload, onRestrict, onNotice, onZip, onSendDesign, onGiveDesigner, onBaskets /* owr-ord-fin1 */, onSolve /* owr-a-f8b */ },
     designOverride, // owr-ov-a7 (A47)
   }
 }

@@ -183,6 +183,11 @@ export interface OrderFlowModel {
    * read's `people`); absent or null: none (the window draws no "Give it to").
    */
   readonly basketPeople?: readonly { readonly workerId: string; readonly name: string }[] | null
+  /**
+   * owr-a-f8b (row 30; P rec.js:462 "Solved"): a floor problem of a basket answered from Problems & holds — drawn only for who answers the
+   * floor's calls (`production.calls.answer`, the API's right; the lead's pick 3), the call being solved, its refusal in words. Absent: none.
+   */
+  readonly solve?: { readonly may: boolean; readonly busy: string | null; readonly problem: string | null }
   /** The ONE order log's read port (Changes › What changed; the base's `GET /sales/orders/:id/log`). */
   readonly log: ReadOrderLog | null
   /** The customer's "I paid" notices (of1): the rows (null before read or before of1), the one being answered, a refusal, who may answer. */
@@ -226,6 +231,8 @@ export interface OrderFlowActions {
   onGiveDesigner?: () => void
   /** owr-ord-fin1: read the order's baskets again (the basket window moved, gave or solved one). */
   onBaskets?: () => void
+  /** owr-a-f8b (row 30): "Solved" — the basket's open problem answered (its help call), then the baskets read again. */
+  onSolve?: (callId: string) => void
 }
 
 /** owb-of7 step 2: the design's state from the order's approval requests — the latest ARTWORK or PROOF one (withdrawn, expired: none). */

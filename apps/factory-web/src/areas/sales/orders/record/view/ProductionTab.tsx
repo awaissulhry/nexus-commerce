@@ -10,6 +10,8 @@ import { DatesSection } from './production/DatesSection' // F-PT-201 … 204: Da
 import { ProblemsSection } from './production/ProblemsSection' // F-PT-301 / 302: holds, what waits for an answer, quality
 import { MakeToSection } from './production/MakeToSection' // F-PT-401 / 402: our pattern and the customer's tech pack
 import { MaterialsSection } from './production/MaterialsSection' // F-PT-303: the customer's goods and what we buy, missing first
+import { BasketWindowProvider } from './production/basket-window' // owr-a-f8b (row 26): the tab's ONE basket window
+import { TODAY_NS } from '../../../../home/today/orders-now/model' // owr-a-f8b (rows 29, 30): the floor's problem words (P core.js:69-75)
 import './production/production.css'
 // ---- end F-PT-101
 // ---- owb-b5 (w5.5): the slots other sessions fill (each draws nothing until its owner fills its own file)
@@ -33,41 +35,44 @@ const WORK_ORDERS_NS = 'production-work-orders'
 export function ProductionTab({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
   const lineLabels = useLineLabels(order.lines) // owr-a-f15b (F15 W10; P prod.js:284 lineLabel): Route of each line names a line "Race suit 1"
   return (
-    <WithMessages namespaces={[WORK_ORDERS_NS, 'production' /* F-SA-235 · F-PT-102: the health's and the stages' words */, 'stock' /* fx5 #12: the unit words */]}>
-      <div className="fw-pt">
-        <NowSection order={order} model={model} actions={actions} />
-        <WorkOrdersSection order={order} model={model} actions={actions} />
-        {/* owb-b5 (w5.5; design rec.js productionTab): From the floor, right after the baskets. */}
-        <FromTheFloorPart companyId={order.companyId} orderId={order.id} />
-        {model.flow ? (
-          // owb-of-lm8 (LOOK MATCH; prototype rec.js productionTab): on the real page two columns, each from the top — Problems & holds
-          // over Dates & plan | What we make it to over Materials (one column under 900 px of the tab, in that order).
-          <div className="fw-pt-pairs fw-pt-cols">
-            <div className="fw-pt-col">
-              <ProblemsSection order={order} model={model} actions={actions} />
+    <WithMessages namespaces={[WORK_ORDERS_NS, 'production' /* F-SA-235 · F-PT-102: the health's and the stages' words */, 'stock' /* fx5 #12: the unit words */, TODAY_NS /* owr-a-f8b: Today's problem words, the same as P's */]}>
+      {/* owr-a-f8b (row 26; P rec.js:443, :450): Production now, Baskets and Problems & holds open the SAME basket window. */}
+      <BasketWindowProvider model={model} actions={actions}>
+        <div className="fw-pt">
+          <NowSection order={order} model={model} actions={actions} />
+          <WorkOrdersSection order={order} model={model} actions={actions} />
+          {/* owb-b5 (w5.5; design rec.js productionTab): From the floor, right after the baskets. */}
+          <FromTheFloorPart companyId={order.companyId} orderId={order.id} />
+          {model.flow ? (
+            // owb-of-lm8 (LOOK MATCH; prototype rec.js productionTab): on the real page two columns, each from the top — Problems & holds
+            // over Dates & plan | What we make it to over Materials (one column under 900 px of the tab, in that order).
+            <div className="fw-pt-pairs fw-pt-cols">
+              <div className="fw-pt-col">
+                <ProblemsSection order={order} model={model} actions={actions} />
+                <DatesSection order={order} model={model} actions={actions} />
+              </div>
+              <div className="fw-pt-col">
+                <MakeToSection order={order} model={model} actions={actions} />
+                <MaterialsSection order={order} model={model} actions={actions} />
+              </div>
+            </div>
+          ) : (
+            <>
               <DatesSection order={order} model={model} actions={actions} />
-            </div>
-            <div className="fw-pt-col">
-              <MakeToSection order={order} model={model} actions={actions} />
+              {/* F-PT-101 (L10): Problems & holds and What we make it to, a pair by the tab's room. */}
+              <div className="fw-pt-pairs">
+                <ProblemsSection order={order} model={model} actions={actions} />
+                <MakeToSection order={order} model={model} actions={actions} />
+              </div>
               <MaterialsSection order={order} model={model} actions={actions} />
-            </div>
-          </div>
-        ) : (
-          <>
-            <DatesSection order={order} model={model} actions={actions} />
-            {/* F-PT-101 (L10): Problems & holds and What we make it to, a pair by the tab's room. */}
-            <div className="fw-pt-pairs">
-              <ProblemsSection order={order} model={model} actions={actions} />
-              <MakeToSection order={order} model={model} actions={actions} />
-            </div>
-            <MaterialsSection order={order} model={model} actions={actions} />
-          </>
-        )}
-        {/* owb-b5 (w5.5; design rec.js orderBody › production): Order structure · Team · Route of each line, after the tab's sections. */}
-        <OrderStructurePart companyId={order.companyId} orderId={order.id} />
-        <OrderTeamPart companyId={order.companyId} orderId={order.id} />
-        <RouteOfEachLinePart companyId={order.companyId} orderId={order.id} lineLabels={lineLabels} />
-      </div>
+            </>
+          )}
+          {/* owb-b5 (w5.5; design rec.js orderBody › production): Order structure · Team · Route of each line, after the tab's sections. */}
+          <OrderStructurePart companyId={order.companyId} orderId={order.id} />
+          <OrderTeamPart companyId={order.companyId} orderId={order.id} />
+          <RouteOfEachLinePart companyId={order.companyId} orderId={order.id} lineLabels={lineLabels} />
+        </div>
+      </BasketWindowProvider>
     </WithMessages>
   )
 }
