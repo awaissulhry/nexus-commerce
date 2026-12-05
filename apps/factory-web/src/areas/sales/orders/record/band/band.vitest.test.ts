@@ -157,6 +157,15 @@ describe('owr-a-f15 (W1; prototype ui.js:33-37 lifeChip0): the band chip of an o
     expect(bandChipOf(inProduction, [])).toEqual({ kind: 'life', life: 'IN_PRODUCTION', note: null })
   })
 
+  it("the lead's guard (owr-a-f15): a basket at an outside step is never ready — In production, never Ready to ship", () => {
+    const outside = { ...basket('B-9', null, 3), outside: true }
+    expect(leadOf([outside])).toBeNull()
+    expect(leadOf([outside, basket('B-1', null, 6)])).toBeNull()
+    expect(bandChipOf(inProduction, [outside, basket('B-1', null, 6)])).toEqual({ kind: 'life', life: 'IN_PRODUCTION', note: null })
+    // a department basket still leads, the outside one beside it
+    expect(bandChipOf(inProduction, [outside, basket('B-2', patch, 1)])).toEqual({ kind: 'dept', dept: patch })
+  })
+
   it('any other life: today\'s life chip, unchanged, even with baskets read', () => {
     const baskets = [basket('B-1', patch, 1)]
     for (const life of ORDER_LIFE.filter((entry) => entry !== 'IN_PRODUCTION')) expect(bandChipOf({ life, note: null }, baskets), life).toEqual({ kind: 'life', life, note: null })

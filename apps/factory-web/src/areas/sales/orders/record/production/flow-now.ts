@@ -6,7 +6,11 @@ import type { Department } from '../../../../../lib/department/model'
  * from a record: S5's baskets (their department, "Step k of n", the worker the office read names), the production read's next stage.
  */
 
-export type Baskets = readonly { readonly card: BasketCard; readonly dept: Department | null }[] | null
+/**
+ * The order's baskets with their department (null: past the last department, or at an outside step). owr-a-f15 (W1, the lead's guard):
+ * `outside` marks a basket at an outside step (S5's board `elsewhere`), which is never "ready".
+ */
+export type Baskets = readonly { readonly card: BasketCard; readonly dept: Department | null; readonly outside?: boolean }[] | null
 
 /** Statuses before the factory's yes: production is not followed yet. */
 const BEFORE: readonly string[] = ['DRAFT', 'PENDING_APPROVAL']
@@ -44,7 +48,9 @@ export type BasketLead = { readonly kind: 'dept'; readonly dept: Department } | 
 export function leadOf(baskets: Baskets): BasketLead | null {
   if (!baskets || baskets.length === 0) return null
   const open = baskets.filter((entry): entry is { readonly card: BasketCard; readonly dept: Department } => entry.dept !== null)
-  if (open.length === 0) return { kind: 'ready' }
+  // owr-a-f15 (the lead's guard): a basket at an outside step is not ready — with no department basket open, nothing is said (the chip
+  // keeps "In production"; Production now keeps today's sentence until F15 PR 2).
+  if (open.length === 0) return baskets.some((entry) => entry.outside === true) ? null : { kind: 'ready' }
   const share = (entry: (typeof open)[number]) => (entry.card.progress && entry.card.progress.total > 0 ? entry.card.progress.done / entry.card.progress.total : 0)
   return { kind: 'dept', dept: open.reduce((a, b) => (share(b) < share(a) ? b : a)).dept }
 }
