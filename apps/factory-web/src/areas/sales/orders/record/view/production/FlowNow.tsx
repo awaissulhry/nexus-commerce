@@ -8,6 +8,7 @@ import { HealthPill } from '../../../../../../lib/production/view/HealthPill'
 import { healthStateOf } from '../../../../../../lib/production/health/model'
 import type { BrandHealth } from '@nexus/factory-domain/production-brand/health'
 import { DeptStrip } from '../../../../../../lib/department/view/DeptStrip'
+import { basketPicturesOf } from '../basket-pictures' // owr-s2-tiles (P rec.js:438 deptStrip `basketPic(b, 30)`): the tiles' basket pictures, as Overview
 import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar'
 import type { Order } from '../../../api'
 import { dayInstant } from '../../../model'
@@ -157,8 +158,9 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
         {whyWords ? <span className="fw-pt-sub">{whyWords}</span> : null}
       </p>
       {/* owr-s2-16 (look round 2 S2-14; prototype rec.js:443 `n ? deptStrip : ''`, `passed`): the route's departments as tiles and
-          "Passed:" per department + "Ready k of n" — only once the order has baskets (no basket: the sentence says it). */}
-      {hasBaskets && model.flow.departments && model.flow.departments.length > 0 ? <DeptStrip tiles={model.flow.departments} kind="baskets" /> : null}
+          "Passed:" per department + "Ready k of n" — only once the order has baskets (no basket: the sentence says it). owr-s2-tiles: only the
+          order's own routes' departments (use-order-flow routeTilesOf), each with its baskets' pictures (P `basketPic(b, 30)`). */}
+      {hasBaskets && model.flow.departments && model.flow.departments.length > 0 ? <DeptStrip tiles={model.flow.departments.map((tile) => ({ ...tile, pictures: basketPicturesOf(baskets, tile.dept.no) }))} kind="baskets" /> : null}
       {passed ? (
         <p className="fw-pt-passed">
           <b>{f('owr.now.passed')}</b>{' '}
