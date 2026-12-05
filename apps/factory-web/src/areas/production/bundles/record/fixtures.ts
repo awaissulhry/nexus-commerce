@@ -6,13 +6,14 @@ import { bundlesCanAs } from '../fixtures'
 import type { ReprintRun } from '../list-model'
 import type { BundleTab } from '../model'
 import type { BundleRecordModel } from './record-model'
+import { draftOf, type AskState } from './ask-model'
 import { BundleRecordView } from './view/BundleRecordView'
 
 /**
  * SCR-259-record — the Bundle record (design production.bundles rec:Bundle) with made-up data only: Progress (done · here ·
  * not reached), Scans with and without a worker's name, Quality with the genealogy tree, Ticket with its replaced
  * codes, print history and coupons, Void bundle (and why it is held), Reprint, and the loading, error, not-found and
- * no-permission states.
+ * no-permission states. owr-a-ns6: Ask a correction… of a report (the window, a refusal, the notice).
  */
 
 const uid = (block: string, n: number) => `0190f0e2-${block}-7000-8000-${String(n).padStart(12, '0')}`
@@ -68,6 +69,15 @@ const SCANS: RecordScan[] = [
 const NAMED = SCANS.map((entry) => ({ ...entry, worker: { id: uid('1515', 1), name: 'Bea Esempio' } }))
 const HIDDEN = SCANS.map((entry) => ({ ...entry, workerHidden: true }))
 
+// owr-a-ns6 (no-stops S6): "Ask a correction…" of the standing correction (#3): one scrap line, the reasons read, made-up words.
+const ASK_REASONS = [
+  { kind: 'SCRAP' as const, code: 'CUCITURA', label: { it: 'Cucitura storta', en: 'Crooked seam' }, sortOrder: 1 },
+  { kind: 'SCRAP' as const, code: 'STRAPPO', label: { it: 'Strappo', en: 'Tear' }, sortOrder: 2 },
+  { kind: 'REWORK' as const, code: 'RIFARE', label: { it: 'Da ricucire', en: 'Sew again' }, sortOrder: 1 },
+]
+const ASKED = { ...SCANS[2]!, defects: [{ kind: 'SCRAP' as const, reason: 'CUCITURA', quantity: 1, causedAtOperationId: null }] }
+const ASK: AskState = { scan: ASKED, draft: { ...draftOf(ASKED), good: 10, scrap: [], why: 'Il capo scartato era buono: rivisto con il capo reparto.' }, reasons: { value: ASK_REASONS, problem: false }, busy: false, problem: null }
+
 const REPRINT: ReprintRun = { rows: [{ id: RECORD.bundle.id, code: RECORD.bundle.code }], printers: { value: { printers: [], defaultPrinterId: null }, problem: null }, running: false, done: false, results: {} }
 
 const base = (tab: BundleTab, over: Partial<BundleRecordModel> = {}): BundleRecordModel => ({ prefix: PREFIX, can: bundlesCanAs('manager'), tab, bundle: { status: 'ready', value: RECORD }, scans: { value: SCANS, problem: null }, notice: null, voiding: null, reprint: null, ...over })
@@ -90,6 +100,9 @@ export const designScreen = defineDesignScreen<BundleRecordModel>({
     { id: 'scans-loading', label: 'Scans: reading', model: base('scans', { scans: { value: null, problem: null } }) },
     { id: 'scans-error', label: 'Scans: the read failed', model: base('scans', { scans: { value: null, problem: 'error.offline' } }) },
     { id: 'scans-no-right', label: 'Scans: no workorders.view', model: base('scans', { scans: null, can: { ...bundlesCanAs('reader'), workOrders: false } }) },
+    { id: 'scans-ask', label: 'owr-a-ns6: Ask a correction… of a report — new counts, its lines and why; another person decides it', model: base('scans', { asking: ASK }) },
+    { id: 'scans-ask-refused', label: 'owr-a-ns6: the ask refused — one waits for a decision already, in words', model: base('scans', { asking: { ...ASK, problem: { key: 'scans.ask.refusal.ASKED_ALREADY' } } }) },
+    { id: 'scans-asked', label: 'owr-a-ns6: the ask sent — the notice; the report stays as it is', model: base('scans', { notice: { tone: 'success', words: { key: 'scans.ask.done' } } }) },
     { id: 'quality', label: 'Quality: holds, rework and the genealogy tree', model: base('quality') },
     { id: 'quality-none', label: 'Quality: nothing held', model: base('quality', { bundle: { status: 'ready', value: quiet } }) },
     { id: 'ticket', label: 'Ticket: the label, replaced codes, reprints, print history, coupons', model: base('ticket') },

@@ -9,16 +9,19 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { getTicketPrinters } from '../../_shared/api'
 import { useCoalesced, useLive } from '../../_shared/hooks'
 import { readProblem, writeProblem } from '../../_shared/model'
-import { bundleScans, getBundle, reprintTicket, voidBundle, type RecordScan } from '../api'
+import { askCorrection, bundleScans, getBundle, reprintTicket, scanReasons, voidBundle, type RecordScan, type ScanReason } from '../api'
 import type { Part, ReprintRun } from '../list-model'
 import { bundlesCanOf, bundleTabOf, BUNDLES_NAMESPACES, isBundleChange } from '../model'
 import type { BundleRecordModel, LoadedBundle } from './record-model'
+import { askBody, askFailure, askProblem, draftOf, type AskState } from './ask-model'
 import { BundleRecordView } from './view/BundleRecordView'
 
 /**
  * `/w/<company>/production/bundles/<id>?tab=progress|scans|quality|ticket` (SCR-259-record): the bundle (production.bundles.view),
  * its scans when the Scans tab is open (workorders.view), Void bundle and Reprint ticket (production.bundles), each with
  * its own Idempotency-Key per dialog. Live: this bundle's work order moving reads it again.
+ * owr-a-ns6 (no-stops S6): "Ask a correction…" of a report (production.scan.correct) — the reasons read once, one key per window,
+ * `POST /production/scans/corrections`, then the Scans read again and the notice; another person decides the ask (four eyes).
  */
 export function BundleRecord({ bundleId }: { bundleId: string }) {
   return (
@@ -43,6 +46,10 @@ function Container({ bundleId }: { bundleId: string }) {
   const [reprint, setReprint] = useState<ReprintRun | null>(null)
   const voidKey = useRef(newIdempotencyKey())
   const reprintKey = useRef(newIdempotencyKey())
+  // owr-a-ns6 (no-stops S6): the open ask, its key (one per window: a resend is answered, never asked twice) and the reasons, read once.
+  const [asking, setAsking] = useState<AskState | null>(null)
+  const askKey = useRef(newIdempotencyKey())
+  const reasons = useRef<readonly ScanReason[] | null>(null)
   const value = bundle.status === 'ready' ? bundle.value : null
   const workOrderId = value?.workOrder.id ?? null
 
@@ -81,7 +88,7 @@ function Container({ bundleId }: { bundleId: string }) {
     () => void load(),
   )
 
-  const model: BundleRecordModel = { prefix, can, tab, bundle, scans: can.workOrders ? scans : null, notice, voiding, reprint }
+  const model: BundleRecordModel = { prefix, can, tab, bundle, scans: can.workOrders ? scans : null, notice, voiding, reprint, asking }
 
   return (
     <BundleRecordView
@@ -132,6 +139,31 @@ function Container({ bundleId }: { bundleId: string }) {
               const words = writeProblem(error, 'bundle')
               setReprint({ ...run, running: false, done: true, results: { [bundleId]: { state: 'failed', words: { ...words, key: `production:${words.key}` } } } })
             })
+        },
+        onAskOpen: (scan) => {
+          askKey.current = newIdempotencyKey()
+          setAsking({ scan, draft: draftOf(scan), reasons: { value: reasons.current, problem: false }, busy: false, problem: null })
+          if (reasons.current) return
+          scanReasons(api)
+            .then((rows) => {
+              reasons.current = rows
+              setAsking((current) => (current ? { ...current, reasons: { value: rows, problem: false } } : current))
+            })
+            .catch(() => setAsking((current) => (current ? { ...current, reasons: { value: null, problem: true } } : current)))
+        },
+        onAskDraft: (draft) => setAsking((current) => (current && !current.busy ? { ...current, draft, problem: null } : current)),
+        onAskClose: () => setAsking((current) => (current?.busy ? current : null)),
+        onAsk: () => {
+          if (!asking || asking.busy || askProblem(asking.scan, asking.draft)) return
+          const sent = asking
+          setAsking({ ...sent, busy: true, problem: null })
+          askCorrection(api, askBody(sent.scan, sent.draft), askKey.current)
+            .then(() => {
+              setAsking(null)
+              setNotice({ tone: 'success', words: { key: 'scans.ask.done' } })
+              readScans()
+            })
+            .catch((error: unknown) => setAsking((current) => (current ? { ...current, busy: false, problem: askFailure(error) } : current)))
         },
       }}
     />

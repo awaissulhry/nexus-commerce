@@ -258,3 +258,15 @@
   background: none;
   stroke-width: 2;
 }
+
+/* owr-s2-collect (no-stops § 1 S4): the customer collection's three parts under the expected arrival — side by side while the window
+   is wide, one under the other at 375 px (the room's own width). */
+.fw-sw-collect {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-sw-collect > .fw-sw-small { grid-column: 1 / -1; margin: 0; }
+/* the plate is kept in capitals: typed in any case, shown in capitals while typed */
+.fw-sw .nds-field.fw-sw-plate input { text-transform: uppercase; }
