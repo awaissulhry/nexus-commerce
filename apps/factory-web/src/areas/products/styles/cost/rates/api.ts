@@ -7,7 +7,8 @@ import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client
  *   GET  /costing/rates            the labour rates (costing.view; the cost per minute only with the cost grain) — pd2 adds `departmentId`
  *   POST /costing/rates            a new rate (costing.rates.manage), with `departmentId` for one department (it wins over its kind's)
  *   PATCH /costing/rates/:rateId   a correction under its version
- *   GET/PUT /costing/settings      the overhead in force, and (pd3) the company switch `oneKeeperAllowed` ("one person may keep a cost"):
+ *   GET/PUT /costing/settings      the overhead in force (owr-b-81: its percent only with the cost grain), and (pd3) the company switch
+ *                                  `oneKeeperAllowed` ("one person may keep a cost"):
  *                                  on the company's OWN row only (owb-pd8b: the server refuses it on the whole factory's row, 400)
  * owr-s4-6 (C10): the leathers' % reads their own prices (materials/api listMaterials, kind LEATHER), not the leather bases.
  */
@@ -37,7 +38,8 @@ export function readRates(api: ApiClient, companyId: string | null, signal?: Abo
 const settingsRow = z.object({
   id: z.string(),
   companyId: z.string().nullable(),
-  overheadPct: z.string(),
+  /** owr-b-81 (money wall): the overhead percent is cost information — absent without the cost grain (the server drops it). */
+  overheadPct: z.string().optional(),
   overheadFromTenant: z.boolean().optional(),
   /** pd3: "one person may keep a cost" (default false: four eyes) — a company's own row only. */
   oneKeeperAllowed: z.boolean().optional(),

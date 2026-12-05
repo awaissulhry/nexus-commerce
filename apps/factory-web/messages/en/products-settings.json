@@ -195,7 +195,7 @@
     "overheadPct": "{percent} % on material and labour",
     "noOverhead": "No overhead set",
     "noRates": "No labour rate is in force yet: a cost sheet counts no labour until Finance sets one.",
-    "noGrain": "The cost per minute is shown only to roles that see costs.",
+    "noGrain": "The cost per minute and the overhead are shown only to roles that see costs.",
     "where": "Change them in Finance settings: a change there reaches every cost sheet.",
     "whereNoRight": "They are changed in Finance settings, by the accountant or the owner.",
     "keeper": {
@@ -206,6 +206,7 @@
       "save": "Save the switch",
       "held": {
         "same": "Nothing changed yet.",
+        "hidden": "The overhead is not in your role: this switch is saved by someone whose role sees costs.",
         "reason": "Say why the switch changes.",
         "busy": "Working on it…"
       }
