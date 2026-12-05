@@ -69,3 +69,14 @@
 /* ── the tab: owr-s2-11 (M-59; prototype files.js filesTab — moved on purpose: the asks stood beside the files from 1200 px) — "Waiting
    for files" ABOVE "Files", both full width, at every size ── */
 .fw-of-z { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
+
+/* owr-s2-waits2 (look L-8; P files.js:30 `reqrow payrow`, v2.css:884 `.reqrow`, q-order.css:91): a line that waits for a file — ONE soft box,
+   its picture, its name over its words, "Not here yet", the button at the right (it keeps the right edge when it falls to a second line). */
+.fw-ask-wait { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); min-width: 0; font-size: var(--nds-font-size-sm); scroll-margin-top: var(--nds-space-24); }
+.fw-ask-wait:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
+.fw-ask-wait > svg { flex: none; color: var(--nds-text-2); }
+.fw-ask-wait-g { flex: 1 1 200px; display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.fw-ask-wait-g b { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); overflow-wrap: anywhere; }
+.fw-ask-wait-g small { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); overflow-wrap: anywhere; }
+.fw-ask-wait-act { display: flex; margin-left: auto; }
+.fw-ask-wait-act:empty { display: none; }

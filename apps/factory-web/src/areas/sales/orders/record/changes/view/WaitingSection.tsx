@@ -21,6 +21,8 @@ import { orderWaitingOf, readOf, rowWordsOf } from '../../overview/model'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OC-101 (L6): the Production kit, in place
 import { SectionCount } from '../../../../../../lib/record-sections/Kit' // owr-s2-16: a group's count chip
 import { Factory } from 'lucide-react' // owr-s2-16: the head's Production door
+import { ArrowLeftRight, Banknote, Check, File, Hourglass, Image as ImageIcon, Package, Pause, Pencil, Printer, Tag as TagIcon, TriangleAlert, Truck, Undo2, UserCheck, type LucideIcon } from 'lucide-react' // owr-s2-waits2 (L-6): P's row icons
+import { waitIconOf, type WaitIcon } from '../../overview/waits' // owr-s2-waits2 (L-6)
 import { useFlowWords } from '../../flow-words' // owr-s2-16
 import { AnswerDoor, RowAge, StillDoorView, WaitingDoorView } from '../../view/RequestsSection' // the rows' doors, shared with Overview
 import { dayTimeOf, WAITING_ALIASES } from '../layout'
@@ -153,7 +155,8 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
   const todo = waiting.card.todo.map((row) => waitingItemOf(row, model.can)) // owr-s2-f3: P's Still to do rows
   const mine = mineCountOf([...onUs, ...onCustomer, ...todo], waiting.card.still)
   // The groups with nothing in them: one quiet line at the foot (never an empty box), then L4's pointer.
-  const none = [counts.onUs === 0 ? t('changesTab.waiting.noneUs') : null, counts.onCustomer === 0 ? t('changesTab.waiting.noneCustomer', { customer: customer.replace(/\.$/, '') /* walk 13: "S.r.l.." */ }) : null, counts.still === 0 ? t('changes.still.none') : null].filter(Boolean)
+  // owr-s2-waits2 (look L-6; P rec.js waitingGroups): the real page draws no line for an empty group.
+  const none = model.flow ? [] : [counts.onUs === 0 ? t('changesTab.waiting.noneUs') : null, counts.onCustomer === 0 ? t('changesTab.waiting.noneCustomer', { customer: customer.replace(/\.$/, '') /* walk 13: "S.r.l.." */ }) : null, counts.still === 0 ? t('changes.still.none') : null].filter(Boolean)
   // F-OC-104: the work orders of the order this reader does not reach — counted, never named (a shared work order is "a work order").
   const leftOut = readOf(model.production)?.changes?.stillToDo?.workOrdersLeftOut ?? 0
   return (
@@ -162,16 +165,31 @@ function Waiting({ order, model, actions }: { order: Order; model: OrderRecordMo
       {...sectionMarkOf(model.flow, 'waiting')}
       title={title}
       answer={
+        model.flow ? (
+          // owr-s2-waits2 (look L-6; P rec.js:590): "<b>5 things wait:</b> 1 on us, 3 on Seed Racing, 1 still to do · <b>1 is your turn</b>."
+          <>
+            <b>{f('owr.waiting.head', { count: counts.onUs + counts.onCustomer + counts.still })}</b>{' '}
+            {[counts.onUs > 0 ? t('changesTab.waiting.partUs', { count: counts.onUs }) : null, counts.onCustomer > 0 ? t('changesTab.waiting.partCustomer', { count: counts.onCustomer, customer }) : null, counts.still > 0 ? f('owr.waiting.partStill', { count: counts.still }) : null].filter(Boolean).join(', ')}
+            {mine > 0 ? (
+              <>
+                {' · '}
+                <b>{t('changesTab.waiting.mine', { count: mine })}</b>
+              </>
+            ) : null}
+            .
+          </>
+        ) : (
         <>
           {answerWords(answer)}
           {mine > 0 ? (
             <>
               {' '}
               {/* owr-s2-16 (look round 2 M-48; prototype rec.js waitingGroups): "1 is your turn." in bold words, not a chip. */}
-              {model.flow ? <b>{t('changesTab.waiting.mine', { count: mine })}.</b> : <Tag tone="warning">{t('changesTab.waiting.mine', { count: mine })}</Tag>}
+              <Tag tone="warning">{t('changesTab.waiting.mine', { count: mine })}</Tag>
             </>
           ) : null}
         </>
+        )
       }
       info={info}
       more={model.flow ? productionDoor : stamp}
@@ -271,6 +289,13 @@ function GroupHead({ words, count }: { words: string; count: number }) {
   )
 }
 
+/** owr-s2-waits2 (look L-6; P rec.js:498-526 `add(side, icon, …)`, v2.css:884 `.reqrow > .ic` 15 px): P's icon of a row, by P's name. */
+const WAIT_ICONS: Readonly<Record<WaitIcon, LucideIcon>> = { swap: ArrowLeftRight, pause: Pause, image: ImageIcon, pencil: Pencil, usercheck: UserCheck, file: File, bank: Banknote, alert: TriangleAlert, undo: Undo2, hourglass: Hourglass, printer: Printer, truck: Truck, package: Package, tag: TagIcon, check: Check }
+function RowIcon({ icon }: { icon: WaitIcon }) {
+  const Icon = WAIT_ICONS[icon]
+  return <Icon className="fw-oc-row-ic" aria-hidden />
+}
+
 // ---- F-OC-102: one row — words | detail | who + age | one door (the door only for who acts; the others read who does it) ----
 function WaitingItemRow({ item, order, model, actions, asOf, when, anchors = true, readOnly = false }: { item: WaitingItem; order: Order; model: OrderRecordModel; actions?: OrderRecordActions; asOf: string | null; when: (at: string) => string; anchors?: boolean; readOnly?: boolean }) {
   const t = useT('orders')
@@ -326,6 +351,7 @@ function WaitingItemRow({ item, order, model, actions, asOf, when, anchors = tru
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   return (
     <div className={item.mine && model.flow ? 'fw-oc-row is-mine' : 'fw-oc-row'} id={anchors ? (item.anchor ?? undefined) : undefined} tabIndex={anchors && item.anchor ? -1 : undefined}>
+      {model.flow ? <RowIcon icon={waitIconOf(row)} /> : null}
       <div className="fw-oc-row-h">
         <b>{words}</b>
         {approval && !pWords && <Pill tone="warning">{ra(`status.${approval.status}`)}</Pill>}
@@ -339,7 +365,8 @@ function WaitingItemRow({ item, order, model, actions, asOf, when, anchors = tru
         ))}
       </div>
       <div className="fw-oc-row-m">
-        {item.mine ? model.flow ? <span className="fw-oc-turn">{a('customerRequest.next.state.yourTurn')}</span> : <Tag tone="warning">{a('customerRequest.next.state.yourTurn')}</Tag> : null}
+        {/* owr-s2-waits2 (L-6; P waitingGroups `your turn`): the real page says P's word, lower case. */}
+        {item.mine ? model.flow ? <span className="fw-oc-turn">{t('waits.yourTurn')}</span> : <Tag tone="warning">{a('customerRequest.next.state.yourTurn')}</Tag> : null}
         {item.who && <span>{t(item.who.key, item.who.params)}</span>}
         <RowAge since={row.since} asOf={asOf} />
       </div>
@@ -407,6 +434,7 @@ function StillItemRow({ item, order, model, actions, asOf, when, anchors = true,
   const anchor = anchors && row.ref ? `still-${row.kind}-${row.ref.id}` : undefined
   return (
     <div className="fw-oc-row" id={anchor} tabIndex={anchor ? -1 : undefined}>
+      {model.flow ? <RowIcon icon="hourglass" /> : null /* owr-s2-waits2 (L-6): an accepted change's step has no P row: P's waiting icon */}
       <div className="fw-oc-row-h">
         <b>{words}</b>
       </div>

@@ -11,7 +11,7 @@ import { waitsForMe } from '../../../../home/approvals/requests/model' // F-OP-1
 // F-OO-202: ONE place per waiting row, decided by the domain (B-OO-011) — the web stamps it, never a second map
 import { BLOCKER_KINDS, ORDER_YES_KINDS, placeOf, YES_PLACE, type BlockerKind, type BlockerPlace, type OrderYesKind } from '@nexus/factory-domain/production-brand/waiting'
 // ---- owr-s2-f3 (F3a): P's rows of "What waits" (./waits.ts) and the page's facts they come from ----
-import { byP, DEFAULT_WAIT_MAY, pOfBlocker, pWaitsOf, type CustomerOwnAsk, type WaitFacts, type WaitMay } from './waits'
+import { byP, DEFAULT_WAIT_MAY, pOfBlocker, pWaitsOf, type CustomerOwnAsk, type WaitFacts, type WaitIcon, type WaitMay } from './waits'
 import { recordTabs, type OrderAbilities } from '../../model'
 import { lifeOfOrder, type OrderFlowModel } from '../band/model'
 import { printAgainShownOf } from '../print/model'
@@ -143,7 +143,7 @@ export type WaitingDoor =
   // ---- end F-OC-102
   // ---- owr-s2-f3 (P rec.js:498-532): P's doors — ONE plain button each, drawn only for who may (`none`: nothing drawn) ----
   /** "Open Production" · "Open Money" · "Open Files" · "Open Shipments" (P's tab doors; owr-s2-f3 row 14: Record a payment stays in Money). */
-  | { readonly kind: 'go'; readonly tab: 'production' | 'money' | 'files' | 'shipments'; readonly anchor: string | null }
+  | { readonly kind: 'go'; readonly tab: 'production' | 'money' | 'files' | 'shipments' | 'lines'; readonly anchor: string | null }
   /** The page's own windows: Send the design for approval · Print and start the work… · Print again… · Ship…. */
   | { readonly kind: 'act'; readonly act: WaitAct }
   /** A designer's floor ask: "Done — tell the worker…" (the design desk's answer, production.calls.answer). */
@@ -192,6 +192,8 @@ export interface WaitingRow {
   /** Your turn: the row's door is this reader's (P waitingGroups `mine`). */
   readonly mine?: boolean
   // ---- end owr-s2-f3
+  /** owr-s2-waits2 (L-6): P's icon of the row (./waits.ts waitIconOf reads it; absent: by its kind). */
+  readonly icon?: WaitIcon
 }
 
 const HOLD_KINDS: ReadonlySet<string> = new Set(['BRAND_PAUSE', 'QUALITY_HOLD', 'NO_MOVE', 'NONCONFORMANCE', 'RELEASE_CHECK', 'SUBCONTRACT', 'CUSTOMER_MATERIAL'])
@@ -408,7 +410,7 @@ export type WaitingState =
 interface WaitingPage {
   readonly production?: ProductionState | null
   readonly requests?: { readonly value: readonly BrandRequest[] | null } | null
-  readonly can: { readonly recordPayment: boolean } & Partial<Pick<OrderAbilities, 'manage' | 'margin' | 'viewOwn' | 'viewWorkOrders' | 'holdWork' | 'printStart' | 'createShipment' | 'planShipping' | 'answerFloor'>>
+  readonly can: { readonly recordPayment: boolean } & Partial<Pick<OrderAbilities, 'manage' | 'margin' | 'price' | 'viewOwn' | 'viewWorkOrders' | 'holdWork' | 'printStart' | 'createShipment' | 'planShipping' | 'answerFloor'>>
   // ---- owr-s2-f3: the page's other reads P's rows come from (absent or not read: no row of theirs) ----
   readonly flow?: Pick<OrderFlowModel, 'legs' | 'design' | 'notices' | 'baskets'> | null
   readonly floorAsks?: { readonly asks: { readonly value: readonly FloorAsk[] | null } } | null
@@ -466,6 +468,8 @@ function waitFactsOf(order: WaitingOrder, page: WaitingPage, read: OrderProducti
     holdWork: !!can.holdWork,
     sendDesign: !!flow?.design.may,
     answerFloor: !!can.answerFloor,
+    prices: !!can.price, // owr-s2-waits2 (L-7)
+    setPrice: !!can.price && !!can.manage, // owr-s2-waits2 (L-7): P's `turn` otto
     manage: !!can.manage,
     print: !!can.printStart,
     printAgain: !!order.status && printAgainShownOf({ status: order.status, printedAt: order.chain?.printedAt ?? null }, !!can.printStart),

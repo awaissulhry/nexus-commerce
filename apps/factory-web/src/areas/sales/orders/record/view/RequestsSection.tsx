@@ -238,7 +238,7 @@ export function WaitingDoorView({ door, order, model, actions, here, readOnly = 
   // owr-s2-f3 (P rec.js:498-526): P's doors — ONE plain button each ("Open Production", "Open Files" …), drawn only for who may.
   const f = useFlowWords()
   const acts = useContext(WaitActsContext)
-  const openTab = (tab: 'production' | 'money' | 'files' | 'shipments', anchor: string | null, words: string) => (
+  const openTab = (tab: 'production' | 'money' | 'files' | 'shipments' | 'lines', anchor: string | null, words: string) => (
     <Button size="sm" variant="secondary" asChild>
       <TabLink href={`${tabHref(recordHref, tab, search)}${anchor ? `#${anchor}` : ''}`}>{words}</TabLink>
     </Button>
