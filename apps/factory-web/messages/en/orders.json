@@ -1195,6 +1195,8 @@
     "gridCaption": "Pieces of {style} by colour and size",
     "pricesOf": "Prices of {style}",
     "priceOf": "Unit price of {colour}",
+    "toFollow": "Sizes to follow",
+    "toFollowPieces": "Pieces of {colour}: their sizes follow",
     "priceKept": "As accepted",
     "priceList": "List: {price}",
     "priceListUnknown": "Customer's list price",

@@ -638,6 +638,8 @@ export interface OrderRecordActions {
 export interface EditorActions {
   onCells?: (styleId: string, next: Record<string, Record<string, number>>) => void
   onPrice?: (key: string, text: string) => void
+  /** owr-s2-ov2b (BLOCKS A11, A13): a typed line's "Sizes to follow" — its pieces (null: off, its sizes are its pieces again). */
+  onSizesToFollow?: (key: string, pieces: number | null) => void
   onComposerQuery?: (query: string) => void
   onComposerPick?: (styleId: string | null) => void
   onComposerToggle?: (colourwayId: string) => void

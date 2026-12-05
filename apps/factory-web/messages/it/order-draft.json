@@ -391,6 +391,7 @@
     "doneQuote": "Confermata come preventivo {number}.",
     "fromDraft": "Come nella bozza",
     "fromPeople": "Dalle {count} persone",
+    "sizesLater": "I {count} pezzi richiesti: le taglie possono arrivare dopo.",
     "go": "Conferma ordine…",
     "goQuote": "Conferma come preventivo",
     "heldRow": "Alla riga {seq} mancano ancora {list}: scrivili qui o chiedili al cliente nella conversazione.",

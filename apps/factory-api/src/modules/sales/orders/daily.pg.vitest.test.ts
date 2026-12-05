@@ -1034,3 +1034,77 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     expect(await statuses()).toEqual(before)
   })
 })
+
+// ── owr-s2-ov2b (design/finish-audit-2026-12-03 BLOCKS A11, A13 "Sizes to follow"; P office.js:149 "Line N: sizes come later") ──
+// The typed New order's line may keep its pieces with none or some of its sizes (`pieces`): SIZES_TO_FOLLOW, the order's own warning,
+// passed with a reason (orders.manage); the count is priced at the line's price. The amendment carries the count and takes the sizes
+// later: sizes up to the count keep it, more raise it.
+describe('owr-s2-ov2b: a typed line with its pieces and its sizes to follow; the amendment adds the sizes later', () => {
+  const words = 'Line 1: sizes come later.'
+  // P1's list: 420.00 for SEED-JKT-01 black; 10 pieces, 2 of size 50 known.
+  const TO_FOLLOW = { companyId: companyA, partyId: P1, customerRef: 'PO-OV2B-1', promiseDate: PROMISE, lines: [{ styleId: JKT01, colourwayId: JKT01_BLK, sizes: grid([['50', 2]]), pieces: 10 }] }
+  let order: Json
+  const lineOf = async (id: string) => one<{ pieces: number; net: number; sizes: Json[] | null }>(`SELECT l.quantity AS pieces, l."netAmount"::int AS net, (SELECT json_agg(json_build_object('size', s.size, 'quantity', s.quantity) ORDER BY s.size) FROM "SalesOrderLineSize" s WHERE s."lineId" = l.id) AS sizes FROM "SalesOrderLine" l WHERE l."orderId" = $1`, [id])
+
+  it('the preview names the warning; Confirm asks why (409), a reason makes it: the count, the known size, priced at the count, in the audit', async () => {
+    const preview = await ok('sales', 'POST', '/sales/orders/manual/preview', TO_FOLLOW)
+    expect(preview).toMatchObject({ ok: false, order: null, problems: [{ path: 'override/SIZES_TO_FOLLOW', message: words }] })
+    const asked = await refused('sales', 'POST', '/sales/orders/manual', TO_FOLLOW, 409)
+    expect(asked.issues).toEqual([{ path: 'override/SIZES_TO_FOLLOW', message: words }])
+    // Pieces under its sizes, and a line with neither sizes nor pieces: refused in words (a line has at least one piece).
+    const under = await refused('sales', 'POST', '/sales/orders/manual', { ...TO_FOLLOW, lines: [{ ...TO_FOLLOW.lines[0]!, pieces: 1 }] }, 400)
+    expect(under.issues).toEqual([{ path: 'body/lines/0/pieces', message: 'At least the pieces of its sizes (2).' }])
+    const empty = await refused('sales', 'POST', '/sales/orders/manual', { ...TO_FOLLOW, lines: [{ styleId: JKT01, colourwayId: JKT01_BLK, sizes: [] }] }, 400)
+    expect(empty.issues.map((issue: Json) => issue.path)).toEqual(['body/lines/0/sizes'])
+    const reason = 'Made-up: the team sends its sizes on Monday'
+    order = (await ok('sales', 'POST', '/sales/orders/manual', { ...TO_FOLLOW, override: { reason, codes: ['SIZES_TO_FOLLOW'] } }, 201)).order
+    expect(order.lines.map((line: Json) => [line.seq, line.quantity, line.sizes.map((size: Json) => [size.size, size.quantity])])).toEqual([[10, 10, [['50', 2]]]])
+    expect(await lineOf(order.id)).toEqual({ pieces: 10, net: 420_000, sizes: [{ size: '50', quantity: 2 }] })
+    expect(await one('SELECT "netAmount"::int AS net FROM "SalesOrder" WHERE id = $1', [order.id])).toEqual({ net: 420_000 })
+    const audit = await one(`SELECT after FROM "AuditLog" WHERE action = 'orders.makeManual' AND "recordId" = $1`, [order.id])
+    expect(audit.after).toMatchObject({ lines: 1, pieces: 10, sizesToFollow: [{ seq: 10, pieces: 8 }], overridden: { codes: ['SIZES_TO_FOLLOW'], reason } })
+    // The order's read counts the count: 10 to ship, 8 of them still without a size.
+    expect((await recordOf(order.id)).progress).toMatchObject({ ordered: 10, toShip: 10 })
+  })
+
+  it('an amendment that leaves the line as it is keeps its count and its money (never the 2 of its size row)', async () => {
+    const applied = await ok('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: (await recordOf(order.id)).version, customerRef: 'PO-OV2B-2' }, 201)
+    expect(applied.order.customerRef).toBe('PO-OV2B-2')
+    expect(await lineOf(order.id)).toEqual({ pieces: 10, net: 420_000, sizes: [{ size: '50', quantity: 2 }] })
+  })
+
+  it('the sizes added later up to the count keep it (the rest still follow, the money the same); more raise it', async () => {
+    const [line] = (await recordOf(order.id)).lines
+    const some = { version: (await recordOf(order.id)).version, lines: [{ id: line.id, sizes: grid([['50', 4], ['52', 3]]) }] }
+    const preview = await ok('owner', 'POST', `${orderUrl(order.id)}/amendments/preview`, some)
+    expect(preview).toMatchObject({ ok: true, amountChanges: false })
+    expect(preview.diff.lines.map((entry: Json) => [entry.piecesBefore, entry.piecesAfter])).toEqual([[10, 10]])
+    await ok('sales', 'POST', `${orderUrl(order.id)}/amendments`, some, 201)
+    expect(await lineOf(order.id)).toEqual({ pieces: 10, net: 420_000, sizes: [{ size: '50', quantity: 4 }, { size: '52', quantity: 3 }] })
+    // 12 sizes for a count of 10: the line asks 12 now, priced again (12 × 420.00).
+    const more = { version: (await recordOf(order.id)).version, askCustomer: false, lines: [{ id: line.id, sizes: grid([['50', 6], ['52', 6]]) }] }
+    await ok('sales', 'POST', `${orderUrl(order.id)}/amendments`, more, 201)
+    expect(await lineOf(order.id)).toEqual({ pieces: 12, net: 504_000, sizes: [{ size: '50', quantity: 6 }, { size: '52', quantity: 6 }] })
+    // Its sizes are its pieces now: a size lowered lowers it, as on any line.
+    const fewer = { version: (await recordOf(order.id)).version, lines: [{ id: line.id, sizes: grid([['50', 6], ['52', 4]]) }] }
+    await ok('sales', 'POST', `${orderUrl(order.id)}/amendments`, fewer, 201)
+    expect(await lineOf(order.id)).toMatchObject({ pieces: 10, net: 420_000 })
+  })
+
+  it('a split moves sizes only: the pieces still to follow stay on the order split — with no size row when every known size moved', async () => {
+    const reason = 'Made-up: the team sends its sizes on Monday'
+    const make = async (ref: string) => (await ok('sales', 'POST', '/sales/orders/manual', { ...TO_FOLLOW, customerRef: ref, lines: [{ ...TO_FOLLOW.lines[0]!, sizes: grid([['50', 2], ['52', 1]]) }], override: { reason, codes: ['SIZES_TO_FOLLOW'] } }, 201)).order
+    // 10 pieces, 3 known (50 × 2, 52 × 1), 7 to follow: the two 50s move to a new order; the 52 and the 7 stay.
+    const some = await make('PO-OV2B-SPLIT-1')
+    const split = await ok('sales', 'POST', `${orderUrl(some.id)}/split`, { version: some.version, parts: [{ lines: [{ lineId: some.lines[0].id, sizes: grid([['50', 2]]) }] }] }, 201)
+    expect(await lineOf(some.id)).toEqual({ pieces: 8, net: 336_000, sizes: [{ size: '52', quantity: 1 }] })
+    expect(await lineOf(split.orders[0].id)).toEqual({ pieces: 2, net: 84_000, sizes: [{ size: '50', quantity: 2 }] })
+    // Every known size moves: the line stays with its 7 pieces to follow and no size row (never dropped, never moved).
+    const all = await make('PO-OV2B-SPLIT-2')
+    const moved = await ok('sales', 'POST', `${orderUrl(all.id)}/split`, { version: all.version, parts: [{ lines: [{ lineId: all.lines[0].id, sizes: grid([['50', 2], ['52', 1]]) }] }] }, 201)
+    expect(await lineOf(all.id)).toEqual({ pieces: 7, net: 294_000, sizes: null })
+    expect(await lineOf(moved.orders[0].id)).toEqual({ pieces: 3, net: 126_000, sizes: [{ size: '50', quantity: 2 }, { size: '52', quantity: 1 }] })
+    expect((await recordOf(all.id)).progress).toMatchObject({ ordered: 7, toShip: 7 })
+  })
+})
+// ── end owr-s2-ov2b ──

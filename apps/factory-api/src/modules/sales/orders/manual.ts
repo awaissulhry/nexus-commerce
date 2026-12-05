@@ -28,6 +28,8 @@ import { LINE_PASSABLE } from '../line-checks/overrides' // owr-s4-ov4a (A21)
 import { NOBODY_PASSES, ORDER_PASSABLE, ORDER_STOP_WORDS, orderStopCheck } from '@nexus/factory-domain/sales/orders/order-stops'
 import { reactivateInCommand } from '../../parties/parties'
 import { orderStopMayOf } from './order-stops'
+// owr-s2-ov2b (BLOCKS A11, A13): a line with its count and not every size — "Sizes to follow", passed with a reason.
+import { SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import { chainForQuote } from '../quotes/list-price'
 // B-W2b-325: the line rules (minimum order quantities).
 import { orderLineProblems } from '../line-checks/documents'
@@ -79,7 +81,9 @@ export interface ManualUnit {
  *              passed with a reason by who may lift them (an archived customer is made active again in the command; the
  *              delivery address then follows: shipTo JSON null); the invoice address stays needed
  *   lines      as for a quote line (orders/pricing.ts): style and active colourway of the company, sizes offered, the
- *              customer's list price unless a price (or a discount off it) is typed, costed from today's sheet
+ *              customer's list price unless a price (or a discount off it) is typed, costed from today's sheet. owr-s2-ov2b
+ *              (BLOCKS A11, A13): a line with its pieces (`pieces`) and none or some of its sizes keeps its count, the rest of
+ *              its sizes to follow — SIZES_TO_FOLLOW ("Line N: sizes come later"), passed with a reason (orders.manage)
  *   made       numbered from the company's SALES_ORDER series, CONFIRMED (quoteVersionId null), the deposit request
  *              (named on the order, no quote) when a deposit is asked: production waits for it (depositRequired); the
  *              payment schedule (SAL-216; a before-shipping step with its day gets its own deposit request, B-W2a-F2);
@@ -205,13 +209,19 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   // owr-s4-1 (step 1.3; R16 a, R19 a): the ONE price function — each line's leather (its pick of a MATERIAL group) and the pieces of
   // ALL lines of one product + leather pick the customer's agreed (or offered) price; the chain above stays the fallback.
   const typedLines = body.lines.slice(0, MAX_QUOTE_LINES)
+  // owr-s2-ov2b (BLOCKS A11, A13): a line's pieces (its count) and the pieces of its sizes; above them, its sizes follow — the kit's
+  // warning naming those lines by place, passed with a reason by who makes the order (orders.manage).
+  const sized = (line: NewLineInput): number => line.sizes.reduce((total, size) => total + (size.quantity > 0 ? size.quantity : 0), 0)
+  const countOf = (line: NewLineInput): number => Math.max(line.pieces ?? 0, sized(line))
+  const toFollow = typedLines.flatMap((line, index) => ((line.pieces ?? 0) > sized(line) ? [index + 1] : []))
+  if (toFollow.length > 0) issues.push(...planStopIssues([orderStopCheck('SIZES_TO_FOLLOW', SIZES_TO_FOLLOW_WORDS.confirm(toFollow), may)], body.override))
   const leathers = await leathersOfPicks(db, typedLines.map((line) => line.options))
   const agreed = await agreedOrListPrices(db, {
     companyId: company.id,
     partyId: party.row.id,
     day: today,
     chain: chain.levels,
-    lines: typedLines.map((line, index) => ({ id: String(index), styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: leathers[index] ?? null, pieces: line.sizes.reduce((total, size) => total + size.quantity, 0) })),
+    lines: typedLines.map((line, index) => ({ id: String(index), styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: leathers[index] ?? null, pieces: countOf(line) /* owr-s2-ov2b: its count */ })),
   })
   const cache: SheetCache = new Map()
   const drafts: LineDraft[] = []
@@ -226,7 +236,7 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
     if (isIssueList(draft)) {
       issues.push(...draft)
       const sizes = line.sizes.filter((size) => size.quantity > 0)
-      if (onlyOverridable(draft)) heldByStops.push({ id: null, seq: (index + 1) * 10, styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: null, quantity: sizes.reduce((sum, size) => sum + size.quantity, 0), optionItemIds: [], sizes: sizes.map((size) => size.size) })
+      if (onlyOverridable(draft)) heldByStops.push({ id: null, seq: (index + 1) * 10, styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: null, quantity: countOf(line) /* owr-s2-ov2b */, optionItemIds: [], sizes: sizes.map((size) => size.size) })
       continue
     }
     const entry = await planEntryOptions(db, optionsCtx, draft, line.options, `body/lines/${index}/options`)
@@ -240,7 +250,7 @@ export async function planManualOrder(db: Reader, body: ManualOrderBody, now: Da
   // beside the other problems once every line reads).
   // B-W2b-294 (SAL-147; QT1:01, QT1:02): the customer, the delivery country and each line's sizes for the customer and product
   // rules (another customer's private-label style or a cell outside the released scope is refused too).
-  const counted: LineCheckLine[] = [...drafts.map((line) => ({ id: null, seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: line.styleRevisionId, quantity: line.kind === 'MADE_TO_MEASURE' ? 1 : line.sizes.reduce((sum, size) => sum + size.quantity, 0), optionItemIds: [], sizes: line.sizes.filter((size) => size.quantity > 0).map((size) => size.size) })), ...heldByStops].sort((a, b) => a.seq - b.seq) // owr-s2-ov2a: + heldByStops
+  const counted: LineCheckLine[] = [...drafts.map((line) => ({ id: null, seq: line.seq, styleId: line.styleId, colourwayId: line.colourwayId, styleRevisionId: line.styleRevisionId, quantity: line.kind === 'MADE_TO_MEASURE' ? 1 : (line.pieces ?? line.sizes.reduce((sum, size) => sum + size.quantity, 0)) /* owr-s2-ov2b: its count */, optionItemIds: [], sizes: line.sizes.filter((size) => size.quantity > 0).map((size) => size.size) })), ...heldByStops].sort((a, b) => a.seq - b.seq) // owr-s2-ov2a: + heldByStops
   if (counted.length > 0 && counted.length === body.lines.length) issues.push(...(await orderLineProblems(db, { companyId: company.id, priceListId: chain.lists[0]?.id ?? null, currency: company.currency, partyId: party.row.id, shipToCountry: snapshots.shipTo?.country ?? null, lines: counted }, body.override /* owr-s4-ov4a (A21) */)))
   if (issues.length > 0) return issues
   const priced = priceLines(priceBasisOf(taxMode), company.currency, treatment, drafts)
@@ -559,6 +569,8 @@ export async function makeManualOrderInCommand(tools: CommandTools, body: Manual
       milestoneIds: steps,
       lines: plan.priced.lines.length,
       pieces: plan.priced.lines.reduce((sum, line) => sum + line.quantity, 0),
+      // owr-s2-ov2b (BLOCKS A11, A13): the lines whose sizes follow — their place and the pieces still without a size.
+      ...(plan.priced.lines.some((line) => line.pieces) ? { sizesToFollow: plan.priced.lines.filter((line) => line.pieces).map((line) => ({ seq: line.seq, pieces: line.quantity - line.sizes.reduce((sum, size) => sum + size.quantity, 0) })) } : {}),
       netAmount: markMoney('price', plan.priced.netAmount),
       grossAmount: markMoney('price', plan.priced.grossAmount),
       costAmount: markMoney('cost', plan.priced.costAmount),

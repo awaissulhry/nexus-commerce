@@ -228,7 +228,11 @@ export function piecesOfLine(draft: LinesDraft, line: Pick<OrderLine, 'id' | 'si
   const edit = draft.lines[line.id]
   if (!edit?.sizes) return line.quantity
   const sizes = { ...baseSizesOf(line), ...edit.sizes }
-  return Object.values(sizes).reduce((sum, pieces) => sum + pieces, 0)
+  const sized = Object.values(sizes).reduce((sum, pieces) => sum + pieces, 0)
+  // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow (its count above its size rows) keeps its count — the amendment's rule
+  // (apps/factory-api orders/amendments/sizes-to-follow): sizes up to the count fill it, more raise it.
+  const stored = Object.values(baseSizesOf(line)).reduce((sum, pieces) => sum + pieces, 0)
+  return line.quantity > stored ? Math.max(line.quantity, sized) : sized
 }
 
 export const piecesOfNew = (line: Pick<NewLine, 'sizes'>): number => Object.values(line.sizes).reduce((sum, pieces) => sum + (pieces > 0 ? pieces : 0), 0)

@@ -69,6 +69,9 @@ import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } fr
 import { isIssueList } from '@nexus/factory-domain/sales/quotes/quotes'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { targetStopIssues } from '../line-checks/target-overrides'
+// owr-s2-ov2b (BLOCKS A11, A13): a row with its count and not every size is an order line whose sizes follow (SIZES_TO_FOLLOW).
+import { countedRow, countOfRow } from '@nexus/factory-domain/sales/portal-ordering/office'
+import { SIZES_TO_FOLLOW, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 
 /**
  * The office's side of portal order requests (B-W2b-190, SAL-074; design home.approvals, sales.orders "the request waits
@@ -612,11 +615,12 @@ function acceptMapOf(lines: readonly LineRow[], people: readonly PersonRow[]): {
  * own (`body.lines`); a row mapped into ONE style line takes it there unless that line has its own; a row made into several lines
  * keeps the body's (one typed price per made line is the window's). `carried`: what it took (the accept's audit, the price grain).
  */
-function handPricesOf(read: readonly LineRow[], facts: readonly AcceptLineFacts[], body: AcceptBody): { readonly lines: { lineId: string; unitPrice: string }[]; readonly map: readonly AcceptMapEntry[]; readonly carried: { lineId: string; unitPrice: string }[] } {
+function handPricesOf(read: readonly LineRow[], facts: readonly AcceptLineFacts[], body: AcceptBody, sizesToFollow: boolean /* owr-s2-ov2b */): { readonly lines: { lineId: string; unitPrice: string }[]; readonly map: readonly AcceptMapEntry[]; readonly carried: { lineId: string; unitPrice: string }[] } {
   const handOf = new Map(read.flatMap((line) => (line.handUnitPrice === null ? [] : [[line.id, priceText(line.handUnitPrice.toString())] as const])))
   const mapped = new Set((body.map ?? []).map((entry) => entry.lineId))
   const typed = new Set((body.lines ?? []).map((entry) => entry.lineId))
-  const lines = facts.filter((line) => handOf.has(line.id) && !mapped.has(line.id) && !typed.has(line.id) && completeLine(line)).map((line) => ({ lineId: line.id, unitPrice: handOf.get(line.id)! }))
+  // owr-s2-ov2b: a counted row taken as it is (its sizes to follow) takes our typed price too.
+  const lines = facts.filter((line) => handOf.has(line.id) && !mapped.has(line.id) && !typed.has(line.id) && (completeLine(line) || (sizesToFollow && countedRow(line)))).map((line) => ({ lineId: line.id, unitPrice: handOf.get(line.id)! }))
   const carried = [...lines]
   const map = (body.map ?? []).map((entry) => {
     const price = handOf.get(entry.lineId)
@@ -632,19 +636,24 @@ const customerNoteWords = (number: string | null, note: string | null): string |
 
 /** owr-s2-ov2a (A12): a made-to-measure row may be made an order — its MTM_AS_ORDER passed with a reason (the Confirm asks it first). */
 const mtmAsOrderPassed = (body: AcceptBody): boolean => overrideOutcome([{ code: MTM_AS_ORDER, words: MTM_AS_ORDER, overridable: true }], body.override).refused.length === 0
+/** owr-s2-ov2b (BLOCKS A11, A13): a row with its count may be an order line whose sizes follow — its SIZES_TO_FOLLOW passed with a reason. */
+const sizesToFollowPassed = (body: AcceptBody): boolean => overrideOutcome([{ code: SIZES_TO_FOLLOW, words: SIZES_TO_FOLLOW, overridable: true }], body.override).refused.length === 0
 
 /**
  * The accept's plan from the request's lines as they are now (a sent request's lines never change; read inside the command), every
  * kind by the map; an order takes our typed prices (owb-of-wf4). owr-s2-ov2a: moved out of acceptInCommand as it was, for the Confirm's
  * checks too. A12: an ORDER's made-to-measure rows (`mtm`, the check) are made into lines by their people's base sizes when its
  * MTM_AS_ORDER passed, or while the Confirm asks (`asking`: its ONE 409 names the code with the order's own stops); else held as before.
+ * owr-s2-ov2b (BLOCKS A11, A13): the same for a row with its count and not every size — an order line whose sizes follow, its
+ * SIZES_TO_FOLLOW passed or asked (the order's own stop: orders/manual planManualOrder names it, the Confirm's 409 by the request's lines).
  */
 async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, asking: boolean) {
   const read = await readLines(db, [current.id])
   const facts = acceptFactsOf(read, await readPeople(db, [current.id]))
-  const hand = body.as === 'ORDER' ? handPricesOf(read, facts, body) : { lines: [], map: body.map ?? [], carried: [] } // owb-of-wf4: an order takes our typed prices
+  const sizesToFollow = asking || sizesToFollowPassed(body) // owr-s2-ov2b
+  const hand = body.as === 'ORDER' ? handPricesOf(read, facts, body, sizesToFollow) : { lines: [], map: body.map ?? [], carried: [] } // owb-of-wf4: an order takes our typed prices
   const mtm = body.as === 'ORDER' ? mtmAsOrderCheck(facts) : null
-  const plan = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)) })
+  const plan = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)), sizesToFollow })
   return { read, hand, plan, mtm }
 }
 
@@ -686,7 +695,8 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
     // manual order prices it with the one price function (orders/pricing newLineDraft: AGREED, or HAND when the office typed a price).
     lines: plan.lines.map((line) => {
       const leather = ownLeatherOf(line) ? (byId.get(line.requestLineId)?.materialValueId ?? choiceLeathers.get(line.requestLineId) ?? null) : null
-      return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), unitPrice: line.unitPrice, description: line.description, note: line.note, ...(leather ? { options: [{ valueId: leather }] } : {}) }
+      // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow goes with its count (`pieces`) and the sizes known so far.
+      return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), ...(line.pieces !== undefined ? { pieces: line.pieces } : {}), unitPrice: line.unitPrice, description: line.description, note: line.note, ...(leather ? { options: [{ valueId: leather }] } : {}) }
     }),
   }
 }
@@ -847,7 +857,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
   const problem = decisionProblem(row.status as RequestStatus)
   if (problem) throw new InvalidStateError(problem)
   // B-CP-077: the lines and their map judged first (400 / 409 in words, nothing written); again inside the command.
-  planOf({ number: row.number, as: body.as, lines: acceptFactsOf(await caller.withClient((client) => readLines(client, [row.id])), await caller.withClient((client) => readPeople(client, [row.id]))), map: body.map ?? [], prices: body.lines ?? [], madeToMeasureOrder: mtmAsOrderPassed(body) /* owr-s2-ov2a (A12) */ })
+  planOf({ number: row.number, as: body.as, lines: acceptFactsOf(await caller.withClient((client) => readLines(client, [row.id])), await caller.withClient((client) => readPeople(client, [row.id]))), map: body.map ?? [], prices: body.lines ?? [], madeToMeasureOrder: mtmAsOrderPassed(body) /* owr-s2-ov2a (A12) */, sizesToFollow: sizesToFollowPassed(body) /* owr-s2-ov2b */ })
   const { result } = await runCommand(caller, { name: 'portalOrdering.accept', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const current = await lockRequest(tools.tx, requestId, body.version)
     const again = decisionProblem(current.status as RequestStatus)
@@ -908,10 +918,12 @@ async function passConfirmChecks(tools: CommandTools, current: RequestRow, body:
   // the same 409, never passed) for one who may not lift it.
   if (body.as === 'ORDER' && checks.every((check) => check.overridable)) {
     const order = await planManualOrder(tx, await orderBodyOf(tx, current, plan, read, body, now), now, null, tools.context)
+    // owr-s2-ov2b (BLOCKS A11, A13): "Sizes to follow" names the request's own lines ("Line 2: sizes come later"), not the order's places.
+    const toFollow = [...new Set(plan.lines.filter((line) => line.pieces !== undefined).map((line) => line.requestSeq))]
     if (isIssueList(order)) {
       for (const issue of order) {
         const check = kitCheckOf(issue)
-        if (check) checks.push(check)
+        if (check) checks.push(check.code === SIZES_TO_FOLLOW ? { ...check, words: SIZES_TO_FOLLOW_WORDS.confirm(toFollow) } : check)
       }
     }
   }
@@ -944,7 +956,10 @@ async function confirmHold(db: Reader, row: RequestRow, body: AcceptBody): Promi
   const people = await readPeople(db, [row.id])
   const address = row.shipToAddressId === null ? await db.partyAddress.findFirst({ where: { partyId: row.partyId, status: 'ACTIVE', isDefaultShipTo: true, kinds: { has: 'SHIP_TO' } }, select: { id: true, status: true, isDefaultShipTo: true } }) : await db.partyAddress.findFirst({ where: { id: row.shipToAddressId, partyId: row.partyId }, select: { id: true, status: true, isDefaultShipTo: true } })
   const draft = draftStillOpen(lines, people, row, shipToInUseOf(row, address ? [address] : []), businessDate(serverClock.now()), typedByBody(lines, people, body))
-  const open = body.as === 'ORDER' ? { ...draft, items: draft.items.filter((item) => item.kind !== 'SHIP_TO') } : draft
+  // owr-s2-ov2b (BLOCKS A11, A13): nor for the pieces by size of a row with its count (its people, or its total) — "Sizes to follow"
+  // is the order's warning (SIZES_TO_FOLLOW, asked in the Confirm's ONE 409); a row with no count at all stays held (a line has a piece).
+  const counted = new Set(acceptFactsOf(lines, people).filter((line) => countOfRow(line) !== null).map((line) => line.seq))
+  const open = body.as === 'ORDER' ? { ...draft, items: draft.items.filter((item) => item.kind !== 'SHIP_TO' && !(item.kind === 'PIECES' && item.seq !== null && counted.has(item.seq))) } : draft
   const words = confirmHeldWords(open, lines.length)
   if (words) throw new DomainError('conflict', words.en, [{ path: 'refusal/CONFIRM_HELD', message: words.en }, ...open.items.filter((item) => item.state === 'MISSING').map((item) => ({ path: item.seq === null ? `stillOpen/${item.kind}` : `stillOpen/lines/${item.seq}/${item.kind}`, message: words.en }))])
 }
@@ -953,7 +968,8 @@ async function confirmHold(db: Reader, row: RequestRow, body: AcceptBody): Promi
  * POST /sales/order-requests/:requestId/confirm — ONE command as the office person: the request locked at its version; if it is
  * still a DRAFT, the Send's checks (only what holds a Send: an invalid value, never a missing one), its number (PORTAL_REQUEST),
  * DRAFT → SENT (sent by the office person, audited `byOffice`, portal_order_request.sent); then the accept, as acceptRequest's
- * (`acceptInCommand`). Held (409, in words) while, after the body, a row still has no style, colour or pieces by size, or (a QUOTE;
+ * (`acceptInCommand`). Held (409, in words) while, after the body, a row still has no style, colour or pieces by size (owr-s2-ov2b, an
+ * ORDER: pieces by size only for a row with no count — one with its count asks "Sizes to follow" in the ONE 409), or (a QUOTE;
  * owr-s2-ov3: an ORDER asks "Address later" instead) no delivery address is in use; an open choice never holds it (its words go to the order line). orders.manage over the company and the
  * customer (quotes.manage too for a quote).
  * owr-s2-ov2a (BLOCKS A8, A9, A12): the Send's checks and a made-to-measure row as an ORDER are warnings, asked with the order's own
@@ -967,7 +983,7 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, b
   if (body.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.')
   if (row.status !== 'DRAFT' && row.status !== 'SENT') throw new InvalidStateError(decisionProblem(row.status as RequestStatus) ?? 'This request is no longer open.')
   await caller.withClient((client) => confirmHold(client, row, body))
-  planOf({ number: row.number, as: body.as, lines: acceptFactsOf(await caller.withClient((client) => readLines(client, [row.id])), await caller.withClient((client) => readPeople(client, [row.id]))), map: body.map ?? [], prices: body.lines ?? [], madeToMeasureOrder: true /* owr-s2-ov2a (A12): asked in the command's ONE 409 */ })
+  planOf({ number: row.number, as: body.as, lines: acceptFactsOf(await caller.withClient((client) => readLines(client, [row.id])), await caller.withClient((client) => readPeople(client, [row.id]))), map: body.map ?? [], prices: body.lines ?? [], madeToMeasureOrder: true /* owr-s2-ov2a (A12): asked in the command's ONE 409 */, sizesToFollow: true /* owr-s2-ov2b: so is SIZES_TO_FOLLOW */ })
   const { result } = await runCommand(caller, { name: 'portalOrdering.confirm', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const { tx, now } = tools
     let current = await lockRequest(tx, requestId, body.version)

@@ -325,6 +325,8 @@ export const openLinesContract = defineContract({
           sizes: z.array(output({ size: z.string(), ordered: z.number().int(), onWorkOrders: z.number().int(), open: z.number().int() })),
           /** F-OP-306 (order page walk #8): the style's size range, in its scale's order — the dialog's size columns read in it. */
           styleSizes: z.array(z.string()),
+          /** owr-s2-ov2b (BLOCKS A11, A13): the line's pieces whose sizes are still to follow (no cell is made of them yet); 0: none. */
+          sizesToFollow: z.number().int(),
         }),
       ),
     }),

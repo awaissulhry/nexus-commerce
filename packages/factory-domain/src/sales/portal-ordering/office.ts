@@ -182,6 +182,11 @@ export interface PlannedLine {
   readonly note: string | null
   /** Where its problems are said: `request/lines/<seq>` (a catalogue line) or `body/map/<i>/into/<j>` (the office's map). */
   readonly at: string
+  /**
+   * owr-s2-ov2b (BLOCKS A11, A13 "Sizes to follow"): the line's count when not every size is known — above the pieces of `sizes` (the
+   * sizes known so far: its people's, or none for a total); absent: its sizes are its pieces.
+   */
+  readonly pieces?: number | undefined
 }
 
 export type AcceptPlan =
@@ -207,6 +212,19 @@ export const catalogueLineNote = (line: Pick<AcceptLineFacts, 'note' | 'choices'
 /** od-s s.4: a row that names its style, its colourway and its pieces by size becomes a line as it is (no map needed). */
 export const completeLine = (line: Pick<AcceptLineFacts, 'styleId' | 'colourwayId' | 'sizes' | 'byPerson' | 'peopleSizes'>): boolean =>
   line.styleId !== null && line.colourwayId !== null && (line.sizes.length > 0 || (line.byPerson && line.peopleSizes.length > 0 && line.peopleSizes.every((size) => size !== null)))
+
+/**
+ * owr-s2-ov2b (BLOCKS A11, A13): the count of a row without its size rows — its people (by person), else its total; null: none (people
+ * only in a measurement sheet, or no total), and the row stays held for its pieces (a line has at least one piece).
+ */
+export function countOfRow(line: Pick<AcceptLineFacts, 'byPerson' | 'peopleSizes' | 'quantity'>): number | null {
+  if (line.byPerson) return line.peopleSizes.length > 0 ? line.peopleSizes.length : null
+  return line.quantity !== null && line.quantity > 0 ? line.quantity : null
+}
+
+/** owr-s2-ov2b: a row with its style, its colourway and its count but not every size — an order line whose sizes follow (SIZES_TO_FOLLOW). */
+export const countedRow = (line: Pick<AcceptLineFacts, 'styleId' | 'colourwayId' | 'sizes' | 'byPerson' | 'peopleSizes' | 'quantity'>): boolean =>
+  line.styleId !== null && line.colourwayId !== null && !completeLine(line) && line.sizes.length === 0 && countOfRow(line) !== null
 
 /** The pieces a request line asked (null: not known — people only in a measurement sheet). */
 function askedPieces(line: AcceptLineFacts): number | null {
@@ -240,12 +258,21 @@ export function acceptPlanOf(input: {
    * the request. Else it holds an ORDER as before.
    */
   readonly madeToMeasureOrder?: boolean | undefined
+  /**
+   * owr-s2-ov2b (BLOCKS A11, A13): true — an ORDER takes a row with its count and not every size (its SIZES_TO_FOLLOW passed with a
+   * reason, or asked in the office Confirm's ONE 409): a line of the sizes known so far (a by-person row's people with a size; a
+   * total's none) and its count (`pieces`). Else such a row is held, or refused, as before. Never a QUOTE.
+   */
+  readonly sizesToFollow?: boolean | undefined
 }): AcceptPlan {
   const issues: Issue[] = []
   const byId = new Map(input.lines.map((line) => [line.id, line]))
   const isCustom = (line: AcceptLineFacts): boolean => line.kind !== 'CATALOGUE'
   // od-s s.4 (addendum R3): a catalogue row may be left without its colour or pieces; the office maps it then.
   const mappable = (line: AcceptLineFacts): boolean => isCustom(line) || !completeLine(line)
+  // owr-s2-ov2b: an ORDER takes a counted row as it is when its sizes may follow.
+  const toFollow = input.as === 'ORDER' && input.sizesToFollow === true
+  const takenAsIs = (line: AcceptLineFacts): boolean => completeLine(line) || (toFollow && countedRow(line))
   const mapped = new Map<string, { readonly entry: AcceptMapEntry; readonly index: number }>()
   input.map.forEach((entry, index) => {
     const at = `body/map/${index}`
@@ -266,7 +293,7 @@ export function acceptPlanOf(input: {
     const line = byId.get(entry.lineId)
     if (!line) issues.push({ path: `body/lines/${index}/lineId`, message: ACCEPT_WORDS.notALine })
     // od-s s.4: a row taken as it is (complete, not mapped) takes its typed price here; a mapped one on its style line.
-    else if (mapped.has(line.id) || !completeLine(line)) issues.push({ path: `body/lines/${index}/lineId`, message: ACCEPT_WORDS.priceOnMap(line.seq) })
+    else if (mapped.has(line.id) || !takenAsIs(line)) issues.push({ path: `body/lines/${index}/lineId`, message: ACCEPT_WORDS.priceOnMap(line.seq) }) // owr-s2-ov2b: takenAsIs
   })
   if (issues.length > 0) return { kind: 'INVALID', words: issues[0]!.message, issues }
 
@@ -280,12 +307,12 @@ export function acceptPlanOf(input: {
   }
   // od-s s.4: a row that is not complete needs its map (a described or made-to-measure one in the earlier words; a catalogue one
   // whose colour or pieces wait in its own).
-  const unmapped = ordered.filter((line) => isCustom(line) && !completeLine(line) && !mapped.has(line.id)).map((line) => line.seq)
+  const unmapped = ordered.filter((line) => isCustom(line) && !takenAsIs(line) && !mapped.has(line.id)).map((line) => line.seq) // owr-s2-ov2b: takenAsIs
   if (unmapped.length > 0) {
     const words = ACCEPT_WORDS.unmapped(unmapped)
     return { kind: 'HELD', words, issues: unmapped.map((seq) => ({ path: `request/lines/${seq}`, message: words })) }
   }
-  const incomplete = ordered.filter((line) => !isCustom(line) && !completeLine(line) && !mapped.has(line.id)).map((line) => line.seq)
+  const incomplete = ordered.filter((line) => !isCustom(line) && !takenAsIs(line) && !mapped.has(line.id)).map((line) => line.seq) // owr-s2-ov2b
   if (incomplete.length > 0) {
     const words = ACCEPT_WORDS.incomplete(incomplete)
     return { kind: 'HELD', words, issues: incomplete.map((seq) => ({ path: `request/lines/${seq}`, message: words })) }
@@ -299,7 +326,9 @@ export function acceptPlanOf(input: {
     // its open choices as words.
     if (!mapped.has(line.id)) {
       const sizes = line.sizes.length > 0 ? line.sizes : sizesOfPeople(line.peopleSizes)
-      planned.push({ requestLineId: line.id, requestSeq: line.seq, kind: line.kind, styleId: line.styleId!, colourwayId: line.colourwayId!, sizes, unitPrice: prices.get(line.id), description: null, note: isCustom(line) ? mappedLineNote(input.number, line) : catalogueLineNote(line), at: `request/lines/${line.seq}` })
+      // owr-s2-ov2b: a counted row taken as it is keeps its count (the sizes known so far are its size rows).
+      const pieces = completeLine(line) ? undefined : (countOfRow(line) ?? undefined)
+      planned.push({ requestLineId: line.id, requestSeq: line.seq, kind: line.kind, styleId: line.styleId!, colourwayId: line.colourwayId!, sizes, unitPrice: prices.get(line.id), description: null, note: isCustom(line) ? mappedLineNote(input.number, line) : catalogueLineNote(line), at: `request/lines/${line.seq}`, ...(pieces !== undefined ? { pieces } : {}) })
       continue
     }
     const { entry, index } = mapped.get(line.id)!
@@ -307,17 +336,26 @@ export function acceptPlanOf(input: {
     entry.into.forEach((into, place) => {
       const at = `body/map/${index}/into/${place}`
       let sizes: readonly SizeRowLike[] | null = into.sizes && into.sizes.length > 0 ? into.sizes.map((row) => ({ size: row.size.trim(), quantity: row.quantity })) : null
+      let pieces: number | undefined // owr-s2-ov2b: the count, when the sizes follow
       if (sizes === null) {
         if (entry.into.length > 1) issues.push({ path: `${at}/sizes`, message: ACCEPT_WORDS.sizesOfEach(line.seq) })
         else if (line.sizes.length > 0) sizes = line.sizes
         else if (line.byPerson) {
           const without = line.peopleSizes.filter((size) => size === null).length
           if (line.peopleSizes.length > 0 && without === 0) sizes = sizesOfPeople(line.peopleSizes)
-          else issues.push({ path: `${at}/sizes`, message: line.peopleSizes.length === 0 ? ACCEPT_WORDS.sizesInSheet(line.seq) : ACCEPT_WORDS.sizesOfPeople(line.seq, without, line.peopleSizes.length) })
+          // owr-s2-ov2b (A11): the people with a size are the size rows, the people the count; the rest follow.
+          else if (toFollow && line.peopleSizes.length > 0) {
+            sizes = sizesOfPeople(line.peopleSizes)
+            pieces = line.peopleSizes.length
+          } else issues.push({ path: `${at}/sizes`, message: line.peopleSizes.length === 0 ? ACCEPT_WORDS.sizesInSheet(line.seq) : ACCEPT_WORDS.sizesOfPeople(line.seq, without, line.peopleSizes.length) })
+        } else if (toFollow && line.quantity !== null && line.quantity > 0) {
+          // owr-s2-ov2b (A13): a total, every size to follow.
+          sizes = []
+          pieces = line.quantity
         } else issues.push({ path: `${at}/sizes`, message: ACCEPT_WORDS.sizesOfTotal(line.seq, line.quantity ?? 0) })
       }
       if (sizes === null) return
-      made += sizes.reduce((total, row) => total + row.quantity, 0)
+      made += pieces ?? sizes.reduce((total, row) => total + row.quantity, 0)
       planned.push({
         requestLineId: line.id,
         requestSeq: line.seq,
@@ -329,6 +367,7 @@ export function acceptPlanOf(input: {
         description: trimmedOrNull(into.description),
         note: trimmedOrNull(into.note) ?? (isCustom(line) ? mappedLineNote(input.number, line) : catalogueLineNote(line)),
         at,
+        ...(pieces !== undefined ? { pieces } : {}), // owr-s2-ov2b
       })
     })
     const asked = askedPieces(line)
