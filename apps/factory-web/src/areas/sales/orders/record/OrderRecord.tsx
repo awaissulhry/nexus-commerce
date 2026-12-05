@@ -94,6 +94,9 @@ import { storeUrl } from '../../../../record-panels/store'
 import { filesReadOnly, orderFilesOf } from '../../../../lib/record-thread/files-view/model'
 // ---- end F-OF-301
 import { orderFileHrefOf } from '../../../_shared/record-thread/order-file-href' // F-OF-101: a block's door "Open on … ›"
+// owr-s2-mounts (BLOCKS A47, owr-ov-a7's state): a design request still waits → the ONE "Do it anyway…" window, in the flow's words
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
+import { useFlowWords } from './flow-words'
 import { OrderDock } from './dock/OrderDock' // F-SA-262: the dock's pick of ONE conversation
 import { aboutPlace } from './dock/discuss' // F-SA-266: "Show on the page" — a message about a part of the order jumps back to its row
 import { narrowNow, tabAddress } from '../../../_shared/record-frame/address' // F-OP-210: the in-page moves keep the dock's scope
@@ -650,6 +653,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // came from, S5's baskets per department) and Restrict on the floor; the order is read again after a picture save or a restrict.
   const flow = useOrderFlow({ api, order: order.status === 'ready' ? order.value : null, permissions: session.permissions, files: orderRead, onReload: () => void load() })
   claimSubject.current = flow.model?.subject ?? null // owr-s2-33 (W-14f)
+  const flowWords = useFlowWords() // owr-s2-mounts (A47): the design window's act, "Send the design for approval"
   // ---- end owb-of5
   const depthFiles = useMemo(() => (orderRead ? orderFilesOf(orderRead).filter((file) => file.version !== undefined).map((file) => ({ id: file.id, originalName: file.name, contentType: file.contentType, version: file.version! })) : null), [orderRead])
   // fx3w: `fileDepth` (the page's `depth` is the orders in depth, B-W2b-323).
@@ -977,6 +981,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
     {toldOpen && readyId && <WhoWasToldDialog orderId={readyId} messageId={toldOpen} onClose={() => setToldOpen(null)} />}
     {/* F-OF-301: Versions… of the order's own files — the page's ONE depth window. */}
     <DepthDialogs depth={fileDepth.model} actions={fileDepth.actions} />
+    {/* owr-s2-mounts (BLOCKS A47): the customer already has a design to approve (409 override/REPLACES_WAITING) — sent again with a
+        reason, the new one replaces the waiting one in the same step (use-order-flow.ts onSendDesign). */}
+    <DoItAnywayWindow open={flow.designOverride.warnings !== null} onClose={flow.designOverride.onClose} warnings={flow.designOverride.warnings ?? []} act={{ words: flowWords('design.send'), run: flow.designOverride.onSend, busy: flow.model?.design.busy ?? false }} />
     </CustomerOverrideProvider>
   )
 }

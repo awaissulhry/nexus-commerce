@@ -4,6 +4,7 @@ import { stateOf } from '@nexus/factory-domain/notifications/rules'
 import { daysUntil } from '@nexus/factory-domain/tasks/rules'
 import { latestPerRecord } from '../../../platform/notifications/store'
 import { capped, dayOf, SOURCE_LIMIT, type Source } from './common'
+import { goneGroupIds, notOnGoneGroups, notOnGoneGroupsOrNone } from '../../../platform/threads/chat/gone-groups' // owr-s1-l48b
 
 /**
  * Today's own rows (B-W2a-20; design home.today needs-me "tasks due or overdue (W2a) · @mentions (W2a)"), read only when
@@ -17,9 +18,10 @@ import { capped, dayOf, SOURCE_LIMIT, type Source } from './common'
 
 /** TASK_DUE: one row per task of mine due today or overdue. */
 export const taskDue: Source = async ({ caller, viewer }) => {
-  const rows = await caller.withClient((db) =>
+  const rows = await caller.withClient(async (db) =>
     db.task.findMany({
-      where: { assigneeId: viewer.personId, status: 'OPEN', dueDate: { lte: new Date(`${viewer.today}T00:00:00.000Z`) }, OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: viewer.now } }] },
+      // owr-s1-l48b: + never a task of a deleted chat group (its door opens nothing; the row stays).
+      where: { assigneeId: viewer.personId, status: 'OPEN', dueDate: { lte: new Date(`${viewer.today}T00:00:00.000Z`) }, OR: [{ snoozedUntil: null }, { snoozedUntil: { lte: viewer.now } }], AND: [notOnGoneGroupsOrNone(await goneGroupIds(db))] },
       orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
       take: SOURCE_LIMIT + 1,
       select: { id: true, title: true, companyId: true, siteId: true, partyId: true, recordType: true, recordLabel: true, dueDate: true, dueTime: true, assignedAt: true, createdAt: true },
@@ -49,7 +51,8 @@ export const taskDue: Source = async ({ caller, viewer }) => {
 export const mentioned: Source = async ({ caller, viewer }) => {
   const { rows, names, latest } = await caller.withClient(async (db) => {
     const found = await db.notification.findMany({
-      where: { userId: viewer.personId, category: 'MENTION', doneAt: null, OR: [{ snoozedAt: null }, { snoozedUntil: { lte: viewer.now } }, { snoozedUntil: null }] },
+      // owr-s1-l48b: + never a mention in a deleted chat group (its door opens nothing; the row stays).
+      where: { userId: viewer.personId, category: 'MENTION', doneAt: null, OR: [{ snoozedAt: null }, { snoozedUntil: { lte: viewer.now } }, { snoozedUntil: null }], AND: [notOnGoneGroups(await goneGroupIds(db))] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: SOURCE_LIMIT + 1,
       select: { id: true, companyId: true, recordType: true, recordId: true, recordLabel: true, actorId: true, createdAt: true, snoozedAt: true, snoozedUntil: true, doneAt: true },

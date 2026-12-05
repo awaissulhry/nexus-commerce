@@ -718,3 +718,36 @@ describe('owr-s4-20a — look round 4 (K9 add-row button, K12 shut card, K13 edg
     expect(grid).toContain('<GridFooterStrip>')
   })
 })
+
+describe('owr-buildc-f12 — the add row’s pickers (walk W18; prototype sheet.js:257)', () => {
+  const css = readFileSync(new URL('./agreed-grid.css', import.meta.url), 'utf8')
+  const ruleOf = (selector: string): string => {
+    const at = css.indexOf(`${selector} {`)
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at))
+  }
+
+  it('the product picker carries its own class and the picked product’s whole name as its title; the material picker none of it', () => {
+    const long: AgreedSheet = { ...EMPTY_SHEET, choices: [{ styleId: 'st-long', product: 'Seed leather jacket with a long name', materialValueId: 'mv-cowhide', material: 'Cowhide' }] }
+    const html = productCell(context('office', OFFICE, long), rowOf(long, 0))
+    expect(html).toContain('class="fw-agr-pick fw-agr-pick-product"')
+    expect(html).toContain('title="Seed leather jacket with a long name"')
+    expect(html.match(/fw-agr-pick-product/g)?.length).toBe(1)
+    // the second product picked: its name is the title
+    const second = productCell(context('office', OFFICE, EMPTY_SHEET, { pick: { styleId: 'st-jacket', materialValueId: 'mv-cowhide' } }), rowOf(EMPTY_SHEET, 0))
+    expect(second).toContain('title="Jacket"')
+    // nothing to pick: the words of "—" stay its title (K9)
+    const none = productCell(context('office', OFFICE, { ...EMPTY_SHEET, choices: [] }), rowOf({ ...EMPTY_SHEET, choices: [] }, 0))
+    expect(none).toContain('title="No product to add."')
+  })
+
+  it('never half and half: the product picker takes the room left (flex 1 1 auto), the material picker keeps its own width (at most half the row)', () => {
+    // owr-buildc-f12 (pin moved; W18): was `.fw-agr-add .nds-select { flex: 1 1 0; }` for both pickers
+    const both = ruleOf('.fw-agr-add .nds-select')
+    expect(both).toContain('flex: none;')
+    expect(both).toContain('max-width: 50%;')
+    expect(both).not.toContain('flex: 1 1 0;')
+    const product = ruleOf('.fw-agr-add .nds-select:has(> .fw-agr-pick-product)')
+    expect(product).toContain('flex: 1 1 auto;')
+    expect(product).toContain('max-width: none;')
+  })
+})

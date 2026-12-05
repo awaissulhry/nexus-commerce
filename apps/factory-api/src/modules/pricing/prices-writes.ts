@@ -256,7 +256,7 @@ async function writeRequestLinePrice(caller: CommandCaller, found: RequestLineFo
 /** The goods lines of an order as an amendment keeps them. */
 async function orderLineFor(caller: CommandCaller, orderId: string, lineId: string) {
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
-  const lines = await caller.withClient((client) => client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: { seq: 'asc' } }))
+  const lines = await caller.withClient((client) => client.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true, kind: true, styleId: true, colourwayId: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, priceToFollow: true /* owr-s4-ov4c */, version: true }, orderBy: { seq: 'asc' } }))
   const goods = lines.filter(isGoodsLine)
   const line = goods.find((entry) => entry.id === lineId)
   if (!line) throw new NotFoundError('Sales order line not found.')
@@ -321,10 +321,12 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
   }
   const found = await orderLineFor(caller, body.orderId, lineId)
   assertLineVersion(found, body.version)
-  if (samePrice(found.line.unitPrice.toString(), price) && found.line.priceSource === 'HAND') return { line: await officeLineView(caller, body.orderId, lineId) }
+  // owr-s4-ov4c (A19): a line with its price to follow takes the typed price through the amendment, even 0 (the mark goes).
+  const same = !found.line.priceToFollow && samePrice(found.line.unitPrice.toString(), price)
+  if (same && found.line.priceSource === 'HAND') return { line: await officeLineView(caller, body.orderId, lineId) }
   // HAND keeps the agreed price it knew: the line's own, else the customer's agreed price now (if any).
   const agreed = found.line.agreedUnitPrice === null ? await liveAgreedOf(caller, found) : priceText(found.line.agreedUnitPrice.toString())
-  if (samePrice(found.line.unitPrice.toString(), price)) await setLineSource(caller, found, { version: body.version, priceSource: 'HAND', agreedUnitPrice: agreed }, idempotencyKey)
+  if (same) await setLineSource(caller, found, { version: body.version, priceSource: 'HAND', agreedUnitPrice: agreed }, idempotencyKey)
   else await amendLinePrice(caller, found, { price, priceSource: 'HAND', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.typed }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }

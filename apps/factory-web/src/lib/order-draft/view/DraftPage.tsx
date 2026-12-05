@@ -329,7 +329,7 @@ function LinesCard({ model, request, actions, below, door }: { model: DraftPageM
   const styles: ModelStyle[] = (model.styles ?? []).map((style) => ({ id: style.id, code: style.code, name: style.name, ownLabel: style.ownLabel ?? true, ...(style.colours ? { colours: style.colours } : {}) }))
   const kinds: NewDesignKind[] = model.kinds ? [...model.kinds] : (request?.madeToMeasure?.garmentTypes ?? []).map((type) => ({ code: type.code, words: type.words[locale] }))
   const typed = actions?.lines?.onPieces !== undefined
-  const rows: LineRow[] = request ? lineRowsOfDraft(request, { styles, kinds }).map((row) => (typed ? row : { ...row, pieces: { ...row.pieces, typed: false } })) : []
+  const rows: LineRow[] = request ? lineRowsOfDraft(request, { styles, kinds, toMessage: door === 'office' /* owr-s1-f4 */ }).map((row) => (typed ? row : { ...row, pieces: { ...row.pieces, typed: false } })) : []
   const fromTable = linesFromTable(actions?.table, rows, kinds)
   const lines = actions?.lines ?? (fromTable ? { ...fromTable, ...(actions?.ownColumns ?? {}) } : undefined)
   const count = rows.length

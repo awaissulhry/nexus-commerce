@@ -235,7 +235,8 @@ function BomTabBody({ style, model, actions }: { style: StyleView; model: StyleR
       )}
 
       <div className="fw-pt-pairs">
-        <MainSection style={style} bom={bom} facts={facts} editable={editable} draft={revision.status === 'DRAFT'} model={model} actions={actions} />
+        {/* owr-s4-f11 (walk W8; design mat.js:49 `prot ? sec('Main material') : ''`): the Main material card only on a protective product */}
+        {isProtective(style) ? <MainSection style={style} bom={bom} facts={facts} editable={editable} draft={revision.status === 'DRAFT'} model={model} actions={actions} /> : null}
         <BeforeSection facts={facts} />
       </div>
 

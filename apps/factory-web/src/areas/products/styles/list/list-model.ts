@@ -176,7 +176,7 @@ export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'> & { rea
   return row.mtmAllowed ? { key: 'list.mtm' } : { text: '—' }
 }
 
-/** Protection: "CE AA" (the class of a PPE product), "No class yet", or none for a product that is not PPE. */
+/** Protection: "CE AA" (the class of a PPE product), "No class" (owr-s4-f11 W9: P prod.js:52), or none for a product that is not PPE. */
 export function protectionWords(row: Pick<ProductRow, 'ppeCategory' | 'ppeClass'>): ListWords | null {
   if (row.ppeCategory === 'NOT_PPE') return null
   return row.ppeClass ? { key: 'list.protection.ce', params: { class: row.ppeClass } } : { key: 'list.protection.noClass' }

@@ -168,7 +168,7 @@ function materialOf(input: { colourway: { id: string; name: string } | null; col
 
 /** The draft record as the table reads it: the server's newer fields (owb-po1) read as optional. */
 type DraftForLines = Pick<DraftRequest, 'lines' | 'files'> &
-  Partial<Pick<DraftRequest, 'customLines'>> & {
+  Partial<Pick<DraftRequest, 'customLines' | 'note'>> & {
     readonly ownColumns?: RecordOwnColumns
     readonly removedLines?: readonly RemovedLine[]
   }
@@ -177,7 +177,7 @@ type DraftForLines = Pick<DraftRequest, 'lines' | 'files'> &
 const pictureOf = (line: { readonly picture?: { readonly small: { readonly url: string } | null } | null }): { url: string } | null => (line.picture?.small ? { url: line.picture.small.url } : null)
 
 /** The rows of a draft, in ONE order by seq (catalogue and the customer's own lines together; a row never jumps under the cursor). */
-export function lineRowsOfDraft(request: DraftForLines, options: { readonly styles?: readonly ModelStyle[]; readonly kinds?: readonly NewDesignKind[] } = {}): LineRow[] {
+export function lineRowsOfDraft(request: DraftForLines, options: { readonly styles?: readonly ModelStyle[]; readonly kinds?: readonly NewDesignKind[]; /** owr-s1-f4: the office's door — a wordless text line may point to the message (pointsToMessage). */ readonly toMessage?: boolean } = {}): LineRow[] {
   const styles = options.styles ?? []
   const kinds = options.kinds ?? []
   const own = request.ownColumns ?? NO_OWN_COLUMNS
@@ -204,12 +204,16 @@ export function lineRowsOfDraft(request: DraftForLines, options: { readonly styl
       picture: pictureOf(line),
     })
   }
+  // owr-s1-f4: the customer's message (the order's words), for pointsToMessage — on the office's door only (the customer's own table keeps
+  // P's "Choose the model…" for a line it has not chosen, portal.js:81).
+  const hasMessage = options.toMessage === true && !!request.note?.trim()
   for (const line of linesInOrder(request.customLines ?? [])) {
     const garment = line.garmentType?.code ?? null
     const kind: LineModelKind = line.style ? (kindOfStyle(line.style.id) ?? 'OWN') : garment ? 'NEW' : 'TEXT'
     const choice: ModelChoice = line.style ? { kind: 'STYLE', styleId: line.style.id } : garment ? { kind: 'NEW', garmentType: garment } : { kind: 'TEXT' }
-    // A line in the customer's words with nothing chosen yet reads "Choose the model…" (nothing is chosen for you).
-    const chosen = line.style !== null || garment !== null || (line.description !== null && line.description.trim() !== '')
+    // A line in the customer's words with nothing chosen yet reads "Choose the model…" (nothing is chosen for you) — unless it points to the
+    // order's message (owr-s1-f4, pointsToMessage): then it reads "As in my message".
+    const chosen = line.style !== null || garment !== null || (line.description !== null && line.description.trim() !== '') || pointsToMessage(line, hasMessage)
     const style = line.style ? styles.find((entry) => entry.id === line.style!.id) : undefined
     const run = line.sizes.map((row) => `${row.quantity} × ${row.size}`).join(' · ')
     const hasSheet = sheets.some((file) => file.lineId === line.id)
@@ -234,6 +238,16 @@ export function lineRowsOfDraft(request: DraftForLines, options: { readonly styl
     })
   }
   return rows.sort((a, b) => a.seq - b.seq)
+}
+
+/**
+ * owr-s1-f4 (the lead's A, 2026-12-05; prototype oplus.js:50 modelWord, portal.js:81): a line in the customer's words with no words of its
+ * own, no product and no new-design kind POINTS to the order's message — it reads "As in my message" — when the order has the customer's
+ * message; with no message there is nothing to point to and it reads "Choose the model…". It never claims a pick: a wordless described line
+ * is stored the same either way (no schema). The office's Add a line window (S2) and the Lines table read it the same.
+ */
+export function pointsToMessage(line: { readonly style: unknown; readonly garmentType?: { readonly code: string } | null; readonly description: string | null }, hasMessage: boolean): boolean {
+  return hasMessage && line.style === null && !line.garmentType && !(line.description ?? '').trim()
 }
 
 /** A new line takes the model and the material of the line above (design § 5zi B); the first line takes nothing ("Choose the model…"). */

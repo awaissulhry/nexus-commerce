@@ -12,8 +12,10 @@ import { PORTAL_CHAT_GROUPS_MANAGE, THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE
  *   - the customer's buyer: portal.chatGroups.manage over the group's party (D2 a "the customer's buyer");
  *   - sales and the owner: threads.groups.manageOwn or threads.groups.manage over the group's company and party (D2 a).
  *
- * A DELETED group stays readable by those readers through its id (its thread and messages stay), but every write is refused: a
- * write permission (GROUP_WRITE_PERMISSIONS) on it answers no. A scope without the group's facts (a thread row read as it is,
+ * A DELETED group goes away for everyone (owr-s1-l48; prototype chat.js:227 "The group and its messages go away for everyone. The history
+ * keeps who deleted it and when."): every permission on it answers no — read, write, its files, its people — so each door that opens it
+ * by its id answers as for an id that never existed. Only its own history stays (DELETED_GROUP_KEEPS: audit.read, the group's audit
+ * rows: who made, changed and deleted it, when). Its rows stay in the database (a mark, never erased). A scope without the group's facts (a thread row read as it is,
  * never through the ChatGroup resolver) is judged by the roles alone — it fails closed: a member without the D2 roles is not let
  * in by a check that does not know the members. The system acting for the tenant is not walled (it is nobody; its own checks run).
  * Pure: the caller (apps/factory-api platform/threads/records.ts mayOnThread) has already asked `permission` itself over the scope.
@@ -28,8 +30,8 @@ export interface GroupFacts {
 /** The thread record type of a chat group (the Thread_chat_record trigger pins it). */
 export const CHAT_GROUP_RECORD = 'ChatGroup'
 
-/** The permissions that WRITE on a group's thread or its files: refused on a deleted group. */
-export const GROUP_WRITE_PERMISSIONS: ReadonlySet<string> = new Set(['threads.post', 'threads.manage', 'portal.comment', 'portal.upload', 'files.upload', 'files.manage', 'files.delete'])
+/** owr-s1-l48: the one permission a deleted group still answers yes to — its own history (the audit rows of the group record). */
+export const DELETED_GROUP_KEEPS: ReadonlySet<string> = new Set(['audit.read'])
 
 /** The office rights that read every group of the customers they reach (D2 a: sales and the owner). */
 export const OFFICE_GROUP_READERS: readonly Permission[] = Object.freeze([THREADS_GROUPS_MANAGE_OWN, THREADS_GROUPS_MANAGE])
@@ -55,6 +57,6 @@ export const isGroupMember = (actor: Actor, group: GroupFacts | null | undefined
 export function groupMayOn(actor: Actor, permission: Permission, at: ScopedRecord, group: GroupFacts | null | undefined): boolean {
   if (actor.audience === 'system') return true
   if (actor.audience !== 'office' && actor.audience !== 'partner') return false
-  if (group?.deleted === true && GROUP_WRITE_PERMISSIONS.has(permission)) return false
+  if (group?.deleted === true && !DELETED_GROUP_KEEPS.has(permission)) return false // owr-s1-l48: gone for everyone
   return readsEveryGroup(actor, at) || isGroupMember(actor, group)
 }

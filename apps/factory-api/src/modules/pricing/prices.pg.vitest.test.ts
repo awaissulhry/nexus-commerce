@@ -416,3 +416,20 @@ describe('owr-s4-16 — "Your order n" on a SENT request (look S4 P7)', { timeou
     expect(orderOf(theirs, sent.id).yourNumber).toEqual(yours(n))
   })
 })
+
+// owr-s4-f11 (walk W7; prototype sheet.js the order's subject "Race suits 2027"): an ORDER row's subject is S2's ONE rule (portal-orders
+// store orderSubjects: the subject of the Draft/Sent order it was confirmed from — the office orders sheet's and the portal's), else the
+// customer's reference as before. Last in the file: it plants (and takes back) one ACCEPTED request on the list-priced order.
+describe('owr-s4-f11 — the subject of an order row (walk W7)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it("is the subject of the Draft/Sent order it was confirmed from; without one, the customer's reference", async () => {
+    expect(orderOf(await ok(owner, 'GET', `/pricing/prices?partyId=${P1}`), listOrder.id).subject).toBe('PO-OWR-1')
+    const requestId = newId()
+    await force(`INSERT INTO "PortalOrderRequest" (id, "tenantId", "companyId", "partyId", status, subject, "salesOrderId", "decidedAt") VALUES ($1, $2, $3, $4, 'ACCEPTED', 'Race suits 2027 (made-up)', $5, now())`, [requestId, T, companyA, P1, listOrder.id])
+    try {
+      expect(orderOf(await ok(owner, 'GET', `/pricing/prices?partyId=${P1}`), listOrder.id).subject).toBe('Race suits 2027 (made-up)')
+      expect(orderOf(await ok(portal.buyer, 'GET', '/portal/pricing/prices'), listOrder.id).subject).toBe('Race suits 2027 (made-up)')
+    } finally {
+      await force(`DELETE FROM "PortalOrderRequest" WHERE id = $1`, [requestId])
+    }
+  })
+})

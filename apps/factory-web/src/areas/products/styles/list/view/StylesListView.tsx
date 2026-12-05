@@ -85,9 +85,10 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   const recordHref = useCallback((row: StyleRow) => `${model.prefix}/products/styles/${row.id}`, [model.prefix])
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const archived = picked.filter((row) => row.status === 'ARCHIVED').length
-  const ownKeys: ListKey[] = [{ keys: ['c'], does: t('list.keyNew') }]
   // owb-pd4 (S4 settle 6): a new product — product.styles.manage, or the designer's right (product.drafts.edit).
   const mayCreate = model.can.manage || model.can.draftsEdit
+  // owr-s4-f11 (walk W15; prototype prod.js `mayProdEdit`: the designer and the owner): who may not make one sees no "New product…" and no key.
+  const ownKeys: ListKey[] = mayCreate ? [{ keys: ['c'], does: t('list.keyNew') }] : []
   // B-W2b-237
   const gate = model.gate
   const seasonHeld = !model.can.manage ? t('held.noManage') : picked.length > 0 && archived === picked.length ? td('season.held.allArchived') : null
@@ -266,11 +267,11 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       ))}
     </div>
   )
-  const newButton = (
-    <Button variant="primary" heldReason={mayCreate ? null : t('held.noManage')} onClick={() => actions?.onNewStyle?.(true)} aria-keyshortcuts="c">
+  const newButton = mayCreate ? (
+    <Button variant="primary" onClick={() => actions?.onNewStyle?.(true)} aria-keyshortcuts="c">
       <Plus size={14} aria-hidden /> {t('list.new')}
     </Button>
-  )
+  ) : null
 
   return (
     <div className="fw-stl">
