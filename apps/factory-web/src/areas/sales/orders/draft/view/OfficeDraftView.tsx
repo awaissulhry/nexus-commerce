@@ -116,6 +116,8 @@ export interface OfficeDraftModel {
   designerGive?: { readonly busy: boolean; readonly problem: string | null; readonly onGive: () => void } | null
   /** owr-s2-38 step 1 (S2-17): this reader puts people on the order (orders.manage): People's "+ Add people" (the thread's Followers). */
   mayPeople?: boolean
+  /** owr-buildc-f6 (row 20): this reader reads prices (money.price AND pricelists.view): Linked records' "Agreed prices <year> ›". */
+  agreedPrices?: boolean
   /** owb-of5: the band's picture — the batch read, the save door (null: this reader may not change it), the draft's files that may be it. */
   picture?: { read: ReadPictures | null; save: SaveOrderPicture | null; choices: readonly PictureChoice[]; /* owr-s2-13 (step 3) */ upload?: PictureUpload | null } | null
 }
@@ -399,6 +401,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             designerGive={model.designerGive ?? null /* owr-s2-f1 row 3: one press */}
             restrict={model.restrict ?? null /* owr-s2-fl4 row 10 */}
             styles={model.office?.request.styles ?? [] /* owr-s2-27b: the style drafts made from this order, in Linked records */}
+            agreedPrices={model.agreedPrices === true /* owr-buildc-f6 (row 20): Agreed prices <year> › */}
           />
           <Windows model={model} actions={actions} record={record} />
         </>

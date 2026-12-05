@@ -776,6 +776,7 @@ function OfficeDraftContainer() {
         // owr-s2-f1 (finish row 3): Give the graphics to the designer — one press (orders.manage, as Add people), then the band again.
         designerGive: record && manages ? { busy: giveBusy.busy, problem: giveBusy.problem, onGive: giveDesigner } : null,
         mayPeople: manages, // owr-s2-38 step 1 (S2-17): People's "+ Add people" — orders.manage, as the confirmed order's People (model.can.manage)
+        agreedPrices: may('money.price') && may('pricelists.view'), // owr-buildc-f6 (row 20): the confirmed page's rule (LinkedCard: price + pricelists)
         tabs: recordTabs(abilitiesOf(session.permissions)), // owr-s2-4 (C-O7): the order page's tabs, by the ONE rule (the designer: no Money, no Shipments)
         picture: record ? { read: pictureRead, save: pictureSave, choices: pictureChoices, upload: pictureUpload /* owr-s2-13 */ } : null, // owb-of5
         mayStyles: office?.may.styleDraft ?? may('product.styles.manage'),

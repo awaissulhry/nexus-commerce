@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Hourglass, Link2, Lock, Mail, Pause, Route, Shirt, SlidersHorizontal, Tag as PriceTag, Users, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Hourglass, Link2, Lock, Mail, Pause, Route, Shirt, Tag as PriceTag, Users, type LucideIcon } from 'lucide-react'
 import { materialWords } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s2-16b: the ONE sheet's material words (colour + picked choices)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -19,6 +19,8 @@ import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { useFlowWords } from '../../record/flow-words'
 import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-27b: + OrderTextCard; owr-s2-38: + People's "+ Add people"
+import { NoCustomFieldCard } from '../../record/view/overview/FlowParts' // owr-buildc-f6 (row 18): the ONE empty Custom fields card, both pages
+import { todayIn } from '../../../../../lib/order-draft/model' // owr-buildc-f6 (row 20): the agreed prices' year (the confirmed page's)
 import { useRecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame' // owr-s2-38 step 1: the page thread's Followers door
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s2-42 item 3: the office's ONE chat panel (S1's), when there is one
 import { askChatInfo } from '../../../../../lib/chat-panel/profile/bus' // owr-s2-42 item 3: the confirmed order's door — the order chat's info (S1's)
@@ -87,6 +89,11 @@ export interface DraftOverviewProps {
    * (an older caller): today's one row, "The order waits for your confirmation".
    */
   readonly waits?: { readonly rows: readonly RequestWaitRow[]; readonly hrefs: { readonly hold: string | null; readonly sheet: string | null; readonly files: string | null } }
+  /**
+   * owr-buildc-f6 (row 20; prototype rec.js:112 `money ? … 'Agreed prices ' + S.priceYear`): this reader reads prices (money.price AND
+   * pricelists.view — the confirmed page's rule, LinkedCard): Linked records' "Agreed prices <year> ›" (Finance's Agreed prices page).
+   */
+  readonly agreedPrices?: boolean
 }
 
 /**
@@ -140,7 +147,7 @@ export function draftMaterialsOf(rows: readonly (Pick<ProductRow, 'colour' | 'ch
   return out
 }
 
-export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, waits, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, waits, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
   // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
   const frame = useRecordFrame()
   const panel = useChatPanel() // owr-s2-42 item 3
@@ -299,8 +306,8 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             </div>
           </dl>
         </OverviewCard>
-        {customer || styles.length > 0 ? (
-          <OverviewCard icon={<Link2 aria-hidden />} tone="violet" count={(customer ? 1 : 0) + styles.length} title={f('lm.draft.linked')} aside={<CardInfo title={f('lm.draft.linked')}>{f('owr.info.linked')}</CardInfo>}>
+        {customer || styles.length > 0 || agreedPrices ? (
+          <OverviewCard icon={<Link2 aria-hidden />} tone="violet" count={(customer ? 1 : 0) + styles.length + (agreedPrices ? 1 : 0)} title={f('lm.draft.linked')} aside={<CardInfo title={f('lm.draft.linked')}>{f('owr.info.linked')}</CardInfo>}>
             {customer ? (
               <Link className="fw-dov-link" href={`${prefix}/sales/customers/${encodeURIComponent(customer.id)}`}>
                 <Users size={14} aria-hidden />
@@ -318,6 +325,14 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
                 <ChevronRight size={14} aria-hidden />
               </Link>
             ))}
+            {/* owr-buildc-f6 (row 20; prototype rec.js:112): Agreed prices <year> › — the same door as the confirmed page's (price readers). */}
+            {agreedPrices ? (
+              <Link className="fw-dov-link" href={`${prefix}/finance/agreed-prices`}>
+                <PriceTag size={14} aria-hidden />
+                <span className="fw-dov-grow">{f('linked.agreed', { year: todayIn().slice(0, 4) })}</span>
+                <ChevronRight size={14} aria-hidden />
+              </Link>
+            ) : null}
           </OverviewCard>
         ) : null}
         {/* owr-s2-16b (look round 2 S2-17; prototype rec.js:117-118): the six facts in the design's two columns — Order · Customer · Pieces ·
@@ -389,8 +404,9 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             ) : null}
           </dl>
         </OverviewCard>
-        {/* owr-s2-16b (prototype rec.js:119): Custom fields — the design's own card; no custom field exists for an order yet. */}
-        <OverviewCard icon={<SlidersHorizontal aria-hidden />} tone="slate" title={f('owr.custom.title')} answer={f('owr.custom.none')} aside={<CardInfo title={f('owr.custom.title')}>{f('owr.info.custom')}</CardInfo>} />
+        {/* owr-s2-16b (prototype rec.js:119): Custom fields — the design's own card; no custom field exists for an order yet. owr-buildc-f6
+            (row 18): the ONE card the confirmed page draws too (FlowParts NoCustomFieldCard). */}
+        <NoCustomFieldCard />
       </OverviewFlow>
       {written ? <OrderTextCard card={written} /> : null}
     </Overview>

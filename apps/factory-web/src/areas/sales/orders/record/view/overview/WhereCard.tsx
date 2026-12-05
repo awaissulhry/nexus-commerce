@@ -57,6 +57,7 @@ import { recordTabs } from '../../../model'
 import { changesBadgeOf } from '../../overview/model'
 import { useFlowWords } from '../../flow-words'
 import { useLineLabels } from '../../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a line's name
+import { whereNowOf } from '../../overview/lines-progress' // owr-buildc-f6 (row 25): where each line is
 
 /** owb-of-lm2 (prototype ui.js lifeTone): the tone of "Where it is now" by the order's life (in production: the department's own). */
 const LIFE_TONE: Record<OrderLife, SectionTone> = { DRAFT: 'slate', SENT: 'blue', CONFIRMED: 'emerald', IN_PRODUCTION: 'orange', READY_TO_SHIP: 'emerald', SHIPPED: 'emerald', AT_OUR_WAREHOUSE: 'slate', DELIVERED: 'emerald', WITHDRAWN: 'red' }
@@ -216,7 +217,10 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
     { label: f('lm.facts.promised'), value: order.promiseDate ? formatDate(order.promiseDate, { locale }) : '—' },
     { label: f('lm.facts.open'), value: open === null ? '—' : String(open) },
   ]
-  const lines = order.lines.filter((line) => !line.feeKind).map((line) => ({ id: line.id, name: labels.get(line.id) ?? [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null }))
+  // owr-buildc-f6 (row 25; P rec.js:48-51 pieceWhere; the lead's row-4 rule): each line its own place (lines-progress whereNowOf) — an
+  // order that left keeps the life chip on every line.
+  const baskets = model.flow.baskets
+  const lines = order.lines.filter((line) => !line.feeKind).map((line) => ({ id: line.id, name: labels.get(line.id) ?? [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null, where: whereNowOf(line, baskets, life) }))
   const showStages = Boolean(stepPicks) || Boolean(hand) || (handDoor?.kind === 'set' && !handDoor.held)
   // owr-buildc-f5 (row 15; P rec.js:141 nextBox, :102): the next box says the hold (the production read's), the way to our warehouse and
   // the customer's label; at our warehouse the note under it.

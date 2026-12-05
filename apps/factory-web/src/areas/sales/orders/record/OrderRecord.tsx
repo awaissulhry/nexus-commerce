@@ -8,6 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOrderMargin } from './margin/use-margin'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
+import { NoCustomFieldCard } from './view/overview/FlowParts' // owr-buildc-f6 (row 18): the design's empty Custom fields card
 import { getStyle, listVersions, type StyleDetail, type VersionsAnswer } from '../../quotes/api'
 import {
   getSchedule,
@@ -878,7 +879,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // 7 + 8 pair), no longer the frame's slot at the body's end; the frame slot stays for every other record page. Read-only for a
   // reader who can change nothing on this page (the view's own rule): no Edit at all.
   const fieldsReadOnly = readOnlyOnPage(model.can, { assignSupervisor: model.people?.mayAssign, qualityHold: model.workOrderActs?.can.qualityHold })
-  const customFields = value && tab === 'overview' ? <RecordCustomFields record={{ type: 'SalesOrder', id: value.id }} title={value.number} version={value.version /* F-OO-213 */} onSaved={fieldsSaved} readOnly={fieldsReadOnly} /> : null
+  // owr-buildc-f6 (row 18; P rec.js:119): the card is always drawn on the confirmed page — no field applies: the design's "No custom field yet."
+  const customFields = value && tab === 'overview' ? <RecordCustomFields record={{ type: 'SalesOrder', id: value.id }} title={value.number} version={value.version /* F-OO-213 */} onSaved={fieldsSaved} readOnly={fieldsReadOnly} empty={<NoCustomFieldCard />} /> : null
   // ---- end F-OO-211
 
   // F-SA-243: "Decide for <customer>" on a counter-offer in the window reads it and the requests again once done.
