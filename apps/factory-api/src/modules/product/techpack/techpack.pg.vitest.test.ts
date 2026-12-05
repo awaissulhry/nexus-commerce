@@ -182,6 +182,34 @@ describe('the live tech pack (PRD-130, PRD-134, PRD-136, PRD-147)', () => {
     expect(techPack.sections.filter((entry: Json) => entry.included).map((entry: Json) => entry.section)).toEqual(['PROTECTION', 'COMPLIANCE'])
     expect(techPack.bom).toBeNull()
   })
+
+  it('owr-buildc-f12 (walk W12): names the parts of the certificate — the BOM materials an ACTIVE item coverage of a counting certificate covers; not a withdrawn one, not an archived coverage, not an uncovered one; no Compliance without the right', async () => {
+    const items = await admin<{ id: string; name: string }>(`SELECT DISTINCT i.id, i.name FROM "BomLine" l JOIN "Item" i ON i.id = l."itemId" WHERE l."revisionId" = $1`, [rev1])
+    const named = (name: string) => items.find((item) => item.name === name)!
+    const protector = named('Seed shoulder protector level 2')
+    const lining = named('Seed mesh lining')
+    const leather = items.find((item) => item.id !== protector.id && item.id !== lining.id)!
+    const url = `${base()}?companyId=${companyA}&sections=COMPLIANCE`
+    // The seeds: the protector's EN 1621-1 certificate (VALID) covers SEED-PRO-300; nothing covers the lining or the leather.
+    expect((await ok('manager', 'GET', url)).techPack.compliance.certifiedParts).toEqual([protector.name])
+    // A WITHDRAWN certificate over the lining, and the protector's VALID certificate over the leather by an ARCHIVED coverage: neither counts.
+    const withdrawn = newId()
+    await admin(
+      `INSERT INTO "Certificate" (id, "tenantId", "companyId", standard, "ppeClass", number, "notifiedBodyName", "notifiedBodyNumber", "validFrom", "validTo", status, "statusReason", "statusChangedAt")
+       VALUES ($1, $2, $3, 'EN 1621-1:2012', '1', $4, 'Made-up Notified Body', '0000', DATE '2026-01-01', DATE '2030-12-31', 'WITHDRAWN', 'Made-up: withdrawn', now())`,
+      [withdrawn, T, companyA, `F12-WD-${run}`],
+    )
+    await admin(`INSERT INTO "CertificateCoverage" (id, "tenantId", "certificateId", "itemId", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [newId(), T, withdrawn, lining.id])
+    await admin(`INSERT INTO "CertificateCoverage" (id, "tenantId", "certificateId", "itemId", status) VALUES ($1, $2, $3, $4, 'ARCHIVED')`, [newId(), T, idOf('compliance:certificate:PRO-300'), leather.id])
+    const after = (await ok('manager', 'GET', url)).techPack
+    expect(after.compliance.certifiedParts).toEqual([protector.name])
+    expect(after.compliance.certifiedParts).not.toContain(lining.name)
+    expect(after.compliance.certifiedParts).not.toContain(leather.name)
+    // The section's own right: a reader without compliance.certificates.view gets no Compliance at all (no new right).
+    const viewer = (await ok('viewer', 'GET', url)).techPack
+    expect(viewer.compliance).toBeNull()
+    expect(viewer.sections.find((entry: Json) => entry.section === 'COMPLIANCE')).toMatchObject({ allowed: false, why: 'Not in your access.' })
+  })
 })
 
 describe('the tech pack PDF (PRD-131, PRD-133) and its QR (PRD-138)', () => {

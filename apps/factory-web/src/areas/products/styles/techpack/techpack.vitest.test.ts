@@ -15,7 +15,7 @@ import { OFFICE_PAGES, WINDOW_PAGES } from '../../../../shell/nav/office-nav'
 import { CAN, demoStyle, REV, STYLE_ID } from '../demo/fixtures'
 import { abilitiesOf, STYLE_TABS, tabsFor } from '../model'
 import { DEMO_PDFS, demoScan, demoTechPack, NOT_ALLOWED_VIEWER, VERSIONS } from './demo/fixtures'
-import { lastPdfOf, logoGap, minutesOf, nextLabelOf, PART_EDIT, pdfFileName, READER_LOSES, READERS, techFacts, toleranceText, whoBringsWords, ZONES_OF } from './facts'
+import { ceCertificateOf, lastPdfOf, logoGap, minutesOf, namesColour, nextLabelOf, PART_EDIT, pdfFileName, READER_LOSES, READERS, techFacts, toleranceText, whoBringsWords, ZONES_OF } from './facts'
 import { designScreen as tabScreen } from './fixtures'
 import {
   bannerWords,
@@ -29,6 +29,7 @@ import {
   pickVersion,
   printedCode,
   readProblem,
+  ready,
   scanLanding,
   scanWords,
   scopeWords,
@@ -44,6 +45,7 @@ import { LogosBody, mmOf, type LogosModel } from './view/LogosWindow'
 import { MakePdfBody, type MakeDialogModel } from './view/MakePdfDialog'
 import type { TechPackTabModel } from './view/TechPackTabView'
 import { WithMessages } from '../../../../record-panels/i18n'
+import type { TechPackView } from './api'
 import { designScreen as windowScreen } from './window/fixtures'
 
 /**
@@ -612,5 +614,95 @@ describe('owr-s4-15b — part 11 and the cover read the ONE truth (look round 3)
     for (const locale of LOCALES) expect(CATALOGUE[locale]['products-techpack']?.['techpack.face.cover.fabric'], locale).toBeTruthy()
     // the CE row as the sheet: the standard without its part and edition (design techpack.js:80 `${p.ce} · EN 17092`)
     expect(readFileSync(join(SRC, 'view', 'Parts.tsx'), 'utf8')).toContain('standardWord(style.ppeStandard)')
+  })
+})
+
+describe('owr-buildc-f12 — 10 · Compliance has P\'s four rows (walk W12); the count and the gap lines agree (walk W13)', () => {
+  const factory = tabScreen.cases.find((item) => item.id === 'factory')!.model as { studio: unknown; tab: TechPackTabModel }
+  const copy = demoTechPack({ language: 'en' })
+  const style = demoStyle()
+  const draw = (view: TechPackView, drawn: typeof style = style) => render(tabScreen as DesignScreen<unknown>, { ...factory, tab: { ...factory.tab, view: ready(view), facts: techFacts(view, drawn), style: drawn } }, 'en')
+  const part = (html: string, n: number) => {
+    const from = html.indexOf(`>${n} · `)
+    const to = html.indexOf(`>${n + 1} · `)
+    return textOf(html.slice(from, to < 0 ? undefined : to))
+  }
+  const certificates = (...states: string[]): TechPackView => ({ ...copy, protection: { ...copy.protection!, certificates: states.map((status) => ({ ...copy.protection!.certificates[0]!, status })) } })
+
+  it('W12: Protection class · CE certificate · CE label · Parts of the certificate, then the documents', () => {
+    const text = part(draw(copy), 10)
+    const order = ['Protection class (EN 17092-4:2020)', 'Class A', 'CE certificate', 'In order', 'CE label', 'Ready', 'Parts of the certificate', 'Protezione spalla livello 2', ' · IT']
+    const at = order.map((words) => text.indexOf(words))
+    expect(at.every((index) => index >= 0), JSON.stringify(order.filter((_, i) => at[i]! < 0))).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    // P's "Check it again: a part of the certificate changed" is never said (the server has no such fact)
+    expect(text).not.toContain('Check it again')
+  })
+
+  it('W12: without a class the certificate and the label wait for it (P\'s words); no material marked says so', () => {
+    const text = part(draw({ ...copy, compliance: { ...copy.compliance!, certifiedParts: [] } }, { ...style, ppeClass: null }), 10)
+    expect(text).toContain('Not chosen yet')
+    expect(text.split('Waits for the class').length - 1).toBeGreaterThanOrEqual(2)
+    expect(text).not.toContain('In order')
+    expect(text).not.toContain('Ready')
+    expect(text).toContain('No material is marked')
+  })
+
+  it('W12: the CE certificate from the copy\'s own facts — In order, the best other state, none only when the copy truly read them, else left out', () => {
+    expect(ceCertificateOf(copy, { ppeClass: null })).toBe('WAITS')
+    expect(ceCertificateOf(copy, style)).toBe('IN_ORDER')
+    expect(ceCertificateOf(certificates('DRAFT', 'VALID'), style)).toBe('IN_ORDER')
+    expect(ceCertificateOf(certificates('DRAFT', 'SUSPENDED', 'WITHDRAWN'), style)).toBe('SUSPENDED')
+    expect(ceCertificateOf(certificates('WITHDRAWN', 'EXPIRED'), style)).toBe('EXPIRED')
+    expect(ceCertificateOf(certificates('DRAFT', 'WITHDRAWN'), style)).toBe('WITHDRAWN')
+    expect(ceCertificateOf(certificates('DRAFT'), style)).toBe('DRAFT')
+    // none read for a product with a colourway and a size: truly none
+    expect(ceCertificateOf(certificates(), style)).toBe('NONE')
+    // made to measure (no size) or no colourway: the server never read them — not known, the row is left out
+    expect(ceCertificateOf({ ...certificates(), style: { ...copy.style, sizes: [] } }, style)).toBeNull()
+    expect(ceCertificateOf({ ...certificates(), colourways: [] }, style)).toBeNull()
+    expect(ceCertificateOf({ ...copy, protection: null }, style)).toBeNull()
+    // the words: P's, and the products catalogue's states (the Compliance tab's)
+    expect(part(draw(certificates()), 10)).toContain('No certificate yet')
+    expect(part(draw(certificates('SUSPENDED')), 10)).toContain('Suspended')
+    const unknown = part(draw({ ...certificates(), style: { ...copy.style, sizes: [] } }, { ...style, sizes: [], baseSize: null, mtmAllowed: true }), 10)
+    expect(unknown).not.toContain('CE certificate')
+    expect(unknown).not.toContain('No certificate yet')
+    expect(unknown).toContain('CE label')
+    for (const locale of LOCALES) for (const state of ['SUSPENDED', 'EXPIRED', 'WITHDRAWN', 'DRAFT']) expect(CATALOGUE[locale]['products']?.[`certStatus.${state}`], `${locale} ${state}`).toBeTruthy()
+  })
+
+  it('W13: a colourway that names no colour and a missing size table are "Missing:" lines to their tabs; "Complete: n of 11" counts them', () => {
+    const base = techFacts(copy, style)
+    const bare = { ...copy, colourways: [{ ...copy.colourways![0]!, colour: null, colours: copy.colourways![0]!.colours.map((entry) => ({ ...entry, used: false })) }] }
+    expect(namesColour(copy.colourways![0]!)).toBe(true)
+    expect(namesColour(bare.colourways[0]!)).toBe(false)
+    const noColour = techFacts(bare, style)
+    expect(noColour.parts.find((entry) => entry.section === 'COLOURWAYS')!.miss).toEqual([{ words: { key: 'techpack.face.gap.noColour' }, go: { tab: 'overview' } }])
+    const noTable = techFacts({ ...copy, sizeSpec: null }, style)
+    expect(noTable.parts.find((entry) => entry.section === 'SIZE_SPEC')!.miss).toEqual([{ words: { key: 'techpack.face.gap.noSizeTable' }, go: { tab: 'sizes' } }])
+    const mtm = techFacts({ ...copy, sizeSpec: null }, { ...style, sizes: [], baseSize: null, mtmAllowed: true })
+    expect(mtm.parts.find((entry) => entry.section === 'SIZE_SPEC')!.miss).toEqual([{ words: { key: 'techpack.face.gap.noSizeTable' }, go: { tab: 'sizes' } }])
+    // the demo copy names its colours and has its table: no such gap
+    expect(base.parts.filter((entry) => entry.section === 'COLOURWAYS' || entry.section === 'SIZE_SPEC').flatMap((entry) => entry.miss)).toEqual([])
+    const both = techFacts({ ...bare, sizeSpec: null }, style)
+    expect(both.done).toBe(base.done - 2)
+    expect(both.gaps.length).toBe(base.gaps.length + 2)
+    expect(both.done).toBe(both.total - both.parts.filter((entry) => entry.miss.length > 0).length)
+  })
+
+  it('W13: the two quiet sentences became the gap lines — "Missing: No colour is named", "Missing: The size table is empty"', () => {
+    const bare = { ...copy, colourways: [{ ...copy.colourways![0]!, colour: null, colours: copy.colourways![0]!.colours.map((entry) => ({ ...entry, used: false })) }], sizeSpec: null }
+    const html = draw(bare)
+    expect(part(html, 5)).toContain('Missing: No colour is named')
+    expect(part(html, 5)).not.toContain('No colour is named yet.')
+    expect(part(html, 6)).toContain('Missing: The size table is empty')
+    expect(part(html, 6)).not.toContain('No size table yet')
+    // owr-buildc-f12 (pin moved; W13): the quiet "No size table yet." has no reader any more: dropped (en and it)
+    for (const locale of LOCALES) expect('techpack.face.sizes.noSpec' in (CATALOGUE[locale]['products-techpack'] ?? {}), locale).toBe(false)
+    expect(CATALOGUE.en['products-techpack']?.['techpack.face.gap.noColour']).toBe('No colour is named')
+    expect(CATALOGUE.en['products-techpack']?.['techpack.face.comp.certificateOk']).toBe('In order')
+    expect(CATALOGUE.en['products-techpack']?.['techpack.face.comp.waits']).toBe('Waits for the class')
+    expect(CATALOGUE.en['products-techpack']?.['techpack.face.comp.noParts']).toBe('No material is marked')
   })
 })

@@ -79,10 +79,13 @@ export const ProductCell = memo(function ProductCell(params: CellParams) {
  * (K9): a picker with nothing to pick shows the design's "—" (its words on hover and for a screen reader), never an empty box or words
  * cut in half ("No materi…"); with choices the first product and its first leather stand picked (pickOf), as the design shows them.
  * owr-s4-14a (K9): the first product + leather NOT on the card yet; the "+" mark solid (prototype css/v2.css:461 `.rb.n`).
+ * owr-buildc-f12 (walk W18; prototype sheet.js:257): the product picker takes the room its name needs first (`.fw-agr-pick-product`,
+ * agreed-grid.css), the material picker keeps its own width; the picked product's whole name is the product picker's title.
  */
 function AddPickers({ ctx }: { ctx: AgreedContext }) {
   const { t, sheet, pick } = ctx
   const products = productChoicesOf(sheet.choices)
+  const picked = products.find((choice) => choice.styleId === pick?.styleId) ?? products[0] ?? null
   const materials = materialChoicesOf(sheet.choices, pick?.styleId ?? null)
   const noMaterial = materials.length === 0 || (materials.length === 1 && materials[0]?.materialValueId === null)
   const noProduct = products.length === 0
@@ -93,9 +96,9 @@ function AddPickers({ ctx }: { ctx: AgreedContext }) {
       </span>
       <Select
         size="xs"
-        className="fw-agr-pick"
+        className="fw-agr-pick fw-agr-pick-product"
         aria-label={noProduct ? `${t('add.product')}: ${t('add.noChoice')}` : t('add.product')}
-        title={noProduct ? t('add.noChoice') : undefined}
+        title={noProduct ? t('add.noChoice') : picked?.product}
         value={pick?.styleId ?? ''}
         disabled={noProduct}
         onChange={(event) => ctx.onPick(event.target.value, null)}
