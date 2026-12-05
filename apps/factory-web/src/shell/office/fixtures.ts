@@ -226,5 +226,16 @@ export const designScreen = defineDesignScreen<OfficeShellViewModel>({
       label: 'A window page, not live',
       model: { ...at(owner, '/planning/board'), frame: 'window', live: 'offline', switcher: { ...switcher, site: DEMO_SITES[0].id, path: '/planning/board' } },
     },
+    {
+      id: 'no-network',
+      label: 'A list head with no network (owr-b-86)',
+      model: { ...at(owner, '/sales/orders'), live: 'offline', network: 'offline' },
+      note: 'owr-b-86 (G528): the same notice, in true words: "No network — nothing can be saved until it is back" (every request fails at once; nothing is kept to send later).',
+    },
+    {
+      id: 'window-no-network',
+      label: 'A window page with no network (owr-b-86)',
+      model: { ...at(owner, '/planning/board'), frame: 'window', live: 'offline', network: 'offline', switcher: { ...switcher, site: DEMO_SITES[0].id, path: '/planning/board' } },
+    },
   ],
 })

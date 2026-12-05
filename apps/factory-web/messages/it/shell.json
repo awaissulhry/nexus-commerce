@@ -540,6 +540,8 @@
   },
   "live": {
     "paused": "Aggiornamenti in pausa — riconnessione…",
+    "noNetwork": "Nessuna rete — non si può salvare nulla finché non torna",
+    "noNetworkTip": "Niente si legge né si salva finché la rete non torna.",
     "offline": "Non in diretta: rilegge ogni 30 s",
     "stale": "Aggiornamento non riuscito",
     "staleTip": "Vedi l'ultima lettura riuscita; quello che hai scritto resta. Riprova rilegge la pagina.",

@@ -14,6 +14,7 @@ import { permissionCheck, splitOfficePath, type OfficeSession } from '../../lib/
 import { ListToolsProvider } from '../../areas/_shared/list-tools/ListToolsProvider'
 import { liveBus } from '../live/bus'
 import { useLiveStale, useLiveState } from '../live/use-live'
+import { useBrowserNetwork } from './use-network' // owr-b-86 (G528)
 import { isWindowPage, officeNavFor } from '../nav/office-nav'
 // owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks) and where her pages sit outside her rail.
 import { officePlacesFor, personMenuPages } from '../nav/office-nav'
@@ -101,6 +102,7 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
   // B-W2b-05 (COL-077): the tab's ONE live connection stays open while the Office is (the bell and every page share it).
   useEffect(() => liveBus().subscribe({}), [])
   const live = useLiveState()
+  const network = useBrowserNetwork() // owr-b-86 (G528): no network → the live notice says so
   // owr-b-40: a page's background read failed (the page kept what it showed): the quiet line; another page forgets it.
   const stale = useLiveStale()
   useEffect(() => liveBus().clearStale(), [path])
@@ -136,6 +138,7 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
           path,
           frame,
           live,
+          network,
           stale,
           lastPages,
           switcher: { companies: session.companies, company, sites: session.sites, site: scope.siteId, path, limited: scope.limited },

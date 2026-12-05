@@ -202,7 +202,9 @@ describe('owr-b-3 W12 — a LIST head is its title (no Live, no Print, no Chat, 
     expect(head(draw('live-offline', { locale: 'it' }))).toContain('Aggiornamenti in pausa — riconnessione…')
     expect(topBar(draw('window-offline'))).toContain('Updates paused — reconnecting…')
     expect(topBar(draw('window'))).not.toContain('fw-live')
-    expect(view).toContain("model.live === 'offline' ? (")
+    // owr-b-86 (pin moved, G528): the notice is drawn from liveNoticeOf(live, network) — the stream lost (these words) or no network.
+    expect(view).toContain('const notice = liveNoticeOf(model.live, model.network)')
+    expect(view).toContain('notice !== null ? (')
     for (const locale of ['en', 'it'] as const) {
       const words = CATALOGUE[locale].shell!
       expect(words['live.paused'], locale).toBeTruthy()
