@@ -29,6 +29,17 @@ describe('Create shipment…: hidden without shipping.manage; open when somethin
     expect(createDoorOf(ready, canOf('owner'), where(), '/f', false).kind).toBe('open')
   })
 
+  it('owr-s2-ov3 (BLOCKS A18): garments ready, the delivery address still to follow — held in words; the band\'s Ship… too', () => {
+    const follows = { ...ready, shipTo: null }
+    const words = { key: 'ship.create.held.shipToFollows' }
+    expect(createDoorOf(follows, canOf('owner'), where(), '/f', true)).toEqual({ kind: 'held', words: { ns: 'orders', ...words } })
+    expect(bandStepOf(follows, canOf('owner'), false)).toEqual({ kind: 'ship', held: words })
+    // Without the right it stays hidden (D2); an older read that sends no address: open as before.
+    expect(createDoorOf(follows, canOf('sales'), where(), '/f', true)).toEqual({ kind: 'hidden' })
+    expect(createDoorOf({ ...ready, shipTo: undefined }, canOf('owner'), where(), '/f', true).kind).toBe('open')
+    expect(bandStepOf(ready, canOf('owner'), false)).toEqual({ kind: 'ship', held: null })
+  })
+
   it('L9: once the server counts it, only ready now opens it — every released garment on a draft offers nothing to create', () => {
     const planned = { ...ready, progress: { ...ready.progress, planned: 4, readyNow: 0 } }
     expect(readyToShipOf(planned.progress)).toBe(0)

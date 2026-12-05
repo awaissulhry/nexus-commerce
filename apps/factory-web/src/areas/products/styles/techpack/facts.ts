@@ -249,20 +249,18 @@ const CE_NEXT_BEST = ['SUSPENDED', 'EXPIRED', 'WITHDRAWN', 'DRAFT'] as const
 
 /**
  * The CE certificate in the copy's own facts: no class → "Waits for the class"; a VALID certificate of the style → "In order"; else the
- * best one's state. "No certificate yet" only when the copy truly read the style's certificates: the server reads them with the coverage
- * grid, which needs a colourway and a size (factory-api product/compliance/read.ts styleCompliance), so a made-to-measure product (no
- * size) or one without a colourway carries an empty list that says nothing. null: not known (or Panels and protection is not in the
- * copy) — the row is left out, never a guess. P's "Check it again: a part of the certificate changed" is never said (no such fact).
+ * best one's state; none → "No certificate yet". owr-buildc-ce (the lead's point 1): read from Compliance's `certificateStates` — the
+ * states of the certificates on the style's ACTIVE coverages, any colourway or size (the rows the release gate reads) — so a
+ * made-to-measure product, or one without a colourway, has the row too: never null when Compliance is in the copy. null only when
+ * Compliance is not in the copy (not asked, or not the reader's right). P's "Check it again: a part of the certificate changed" is never
+ * said (no such fact).
  */
-export function ceCertificateOf(copy: Pick<TechPackView, 'protection' | 'colourways' | 'style'>, style: Pick<StyleView, 'ppeClass'>): CeCertificate | null {
+export function ceCertificateOf(copy: Pick<TechPackView, 'compliance'>, style: Pick<StyleView, 'ppeClass'>): CeCertificate | null {
   if (!style.ppeClass) return 'WAITS'
-  if (!copy.protection) return null
-  const states = copy.protection.certificates.map((entry) => entry.status)
+  if (!copy.compliance) return null
+  const states = copy.compliance.certificateStates
   if (states.includes('VALID')) return 'IN_ORDER'
-  const best = CE_NEXT_BEST.find((state) => states.includes(state))
-  if (best) return best
-  if (states.length > 0) return null
-  return (copy.colourways?.length ?? 0) > 0 && copy.style.sizes.length > 0 ? 'NONE' : null
+  return CE_NEXT_BEST.find((state) => states.includes(state)) ?? 'NONE'
 }
 
 /** The minutes for one piece (the Factory's copy with the routing right; null: not in this copy — a workshop, a customer, no right). */

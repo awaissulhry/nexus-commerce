@@ -99,8 +99,12 @@ async function userNames(db: Reader, ids: readonly (string | null)[]): Promise<M
 
 // ---- the BOM ------------------------------------------------------------------------------------------------------------------
 
-/** The revision's BOM lines as the office sees them, and (owr-buildc-f12) the name of each material they name, by item id. */
-async function bomLinesOf(db: Reader, style: BomStyleRow, revision: RevisionRow, options: LoadOptions): Promise<{ lines: BomLineFacts[]; materials: ReadonlyMap<string, string> }> {
+/**
+ * The revision's BOM lines as the office sees them, (owr-buildc-f12) the name of each material they name, by item id, and (owr-buildc-ce)
+ * the materials a certificate covers as a part — the BOM's own read (compliance certifiedItemIds, the ONE rule), so a line's
+ * `certifiedPart` and "Parts of the certificate" never disagree.
+ */
+async function bomLinesOf(db: Reader, style: BomStyleRow, revision: RevisionRow, options: LoadOptions): Promise<{ lines: BomLineFacts[]; materials: ReadonlyMap<string, string>; certified: ReadonlySet<string> }> {
   const loaded = await loadStructure(db, style, revision)
   const { bom } = loaded
   const recordOf = new Map(loaded.records.map((row) => [row.id, row]))
@@ -155,10 +159,12 @@ async function bomLinesOf(db: Reader, style: BomStyleRow, revision: RevisionRow,
       alternateMaterials: alternates
         .filter((row) => row.bomLineId === line.id)
         .map((row) => ({ priority: row.priority, material: { code: altItemOf.get(row.itemId)?.code ?? '?', name: altItemOf.get(row.itemId)?.name ?? '' }, allowedWhen: row.allowedWhen })),
+      // owr-buildc-ce (the lead's point 4, decision 1 A): the BOM line view's CE part flag, for every reader of the copy.
+      certifiedPart: view.certifiedPart,
     }
     return facts
   })
-  return { lines, materials }
+  return { lines, materials, certified: bom.certified }
 }
 
 // ---- pictures and pattern files ---------------------------------------------------------------------------------------------
@@ -435,23 +441,31 @@ async function protectionOf(db: Reader, styleId: string, revisionId: string, com
   }
 }
 
+const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+
 /**
  * owr-buildc-f12 (walk W12; prototype techpack.js:124 "Parts of the certificate"): the revision's materials a certificate covers as a part
- * — an ACTIVE item coverage (a protector, a tested material; compliance.prisma CertificateCoverage.itemId) whose certificate counts (not
- * DRAFT, not WITHDRAWN) — by the BOM's own names, sorted, each once. Read only for a caller who sees the certificates (the section's
- * right; no new right).
+ * — owr-buildc-ce: by THE one rule, compliance certifiedItemIds (an ACTIVE item coverage of a certificate neither DRAFT nor WITHDRAWN),
+ * read once with the BOM (`certified`), so these names and the lines' "· CE part" agree — by the BOM's own names, sorted, each once.
+ * Shown only to a caller who sees the certificates (the section's right; no new right).
  */
-async function certifiedPartsOf(db: Reader, materials: ReadonlyMap<string, string>): Promise<string[]> {
-  if (materials.size === 0) return []
-  const rows = await db.certificateCoverage.findMany({
-    where: { itemId: { in: [...materials.keys()] }, status: 'ACTIVE', certificate: { status: { notIn: ['DRAFT', 'WITHDRAWN'] } } },
-    select: { itemId: true },
-  })
-  const names = rows.flatMap((row) => (row.itemId !== null && materials.has(row.itemId) ? [materials.get(row.itemId)!] : []))
-  return [...new Set(names)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+function certifiedPartsOf(materials: ReadonlyMap<string, string>, certified: ReadonlySet<string>): string[] {
+  return sorted([...materials].flatMap(([itemId, name]) => (certified.has(itemId) ? [name] : [])))
 }
 
-function complianceFactsOf(compliance: StyleComplianceView, scope: string, certifiedParts: readonly string[]): NonNullable<TechPackFacts['compliance']> {
+/**
+ * owr-buildc-ce (the lead's point 1): the states of the certificates on the style's ACTIVE coverages — any colourway or size, the rows
+ * the release gate reads (compliance/certificates gate.ts gateRequestFor) — each once, sorted. Not the coverage grid (which needs a
+ * colourway and a size), so a made-to-measure product has its CE certificate row too. States only; read for a caller who sees the
+ * certificates (the section's right).
+ */
+async function certificateStatesOf(db: Reader, styleId: string): Promise<string[]> {
+  // A relation filter, not a relation select (one query: the BOM store's rule inside a transaction).
+  const rows = await db.certificate.findMany({ where: { coverage: { some: { styleId, status: 'ACTIVE' } } }, select: { status: true } })
+  return sorted(rows.map((row) => row.status))
+}
+
+function complianceFactsOf(compliance: StyleComplianceView, scope: string, certifiedParts: readonly string[], certificateStates: readonly string[]): NonNullable<TechPackFacts['compliance']> {
   return {
     words: compliance.classification.message,
     classification: { category: compliance.classification.category, standard: compliance.classification.standard, ppeClass: compliance.classification.ppeClass },
@@ -460,6 +474,7 @@ function complianceFactsOf(compliance: StyleComplianceView, scope: string, certi
     blockers: compliance.blockers.map((check) => check.message),
     scope,
     certifiedParts: [...certifiedParts],
+    certificateStates: [...certificateStates],
   }
 }
 
@@ -480,7 +495,7 @@ export async function loadTechPack(db: Reader, style: TechPackStyleRow, revision
   const inForce = revisions.find((row) => row.status === 'RELEASED') ?? null
   const people = await userNames(db, [revision.releasedById, ...revisions.map((row) => row.releasedById)])
 
-  const { lines, materials } = await bomLinesOf(db, style, revisionRow, options)
+  const { lines, materials, certified } = await bomLinesOf(db, style, revisionRow, options)
   const colours = await db.colour.findMany({ where: { id: { in: colourwayRows.flatMap((row) => (row.colourId ? [row.colourId] : [])) } }, select: { id: true, code: true, name: true, nameI18n: true, system: true, reference: true } })
   const colourOf = new Map(colours.map((colour) => [colour.id, colour]))
   const colourDependent = lines.filter((line) => line.colourDependent)
@@ -494,7 +509,8 @@ export async function loadTechPack(db: Reader, style: TechPackStyleRow, revision
   const construction = options.construction ? await constructionOf(db, style.id, revision.id, options) : null
   const labels = await labelsOf(db, style, revision.labelTemplateId, options)
   const protection = options.compliance ? await protectionOf(db, style.id, revision.id, options.compliance, options) : null
-  const certifiedParts = options.compliance ? await certifiedPartsOf(db, materials) : []
+  const certifiedParts = options.compliance ? certifiedPartsOf(materials, certified) : []
+  const certificateStates = options.compliance ? await certificateStatesOf(db, style.id) : []
   const versions = await db.generatedDocument.findMany({ where: { recordType: 'StyleRevision', recordId: revision.id, kind: 'TECH_PACK' }, select: { id: true, version: true, layout: true, language: true, createdAt: true, createdById: true }, orderBy: { version: 'desc' } })
   const makers = await userNames(db, versions.map((row) => row.createdById))
 
@@ -577,7 +593,7 @@ export async function loadTechPack(db: Reader, style: TechPackStyleRow, revision
     construction,
     labels,
     protection,
-    compliance: options.compliance ? complianceFactsOf(options.compliance, scopeText, certifiedParts) : null,
+    compliance: options.compliance ? complianceFactsOf(options.compliance, scopeText, certifiedParts, certificateStates) : null,
     revisions: revisions.map(
       (row): RevisionLogFacts => ({
         revision: row.revision,

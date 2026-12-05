@@ -14,7 +14,7 @@ import { base } from '../fixtures'
 import type { OrderRecordModel } from '../record-model'
 import { useOverviewActs } from '../use-overview-acts'
 import { FactsCard } from '../view/overview/FactsCard'
-import { factsDoorsOf, incotermOf, languageOf, madeOf, shipToOf } from './facts'
+import { factsDoorsOf, incotermOf, languageOf, madeOf, shipToFactOf, shipToOf } from './facts'
 // ---- F-OO-210: the office note — its rules, its dialog, the sheet's own write ----
 import type { ApiClient } from '../../../../../lib/api/client'
 import { ApiError } from '../../../../../lib/api/errors'
@@ -94,6 +94,10 @@ describe('F-OO-209: Order facts\' rules', () => {
     expect(madeOf(withFacts('IN_PRODUCTION', { orderDate: '2026-10-27' }))).toEqual({ by: 'Sara Vendite', ordered: '2026-10-27' })
     expect(shipToOf(withFacts())).toBe('Brand Alpha · Via Esempio 1 · 59100 Prato')
     expect(shipToOf(order('IN_PRODUCTION'))).toBeNull()
+    // owr-s2-ov3 (BLOCKS A18): made with "Address later" (the read's shipTo null): "To follow"; an older read that sends none: —.
+    expect(shipToFactOf(withFacts('IN_PRODUCTION', { shipTo: null }))).toEqual({ key: 'facts.shipToFollows' })
+    expect(shipToFactOf(withFacts())).toBe('Brand Alpha · Via Esempio 1 · 59100 Prato')
+    expect(shipToFactOf(order('IN_PRODUCTION'))).toBe('—')
     // Not sent (an older answer, B-OO-013 not there yet): the row is left out; sent: what it says, "as ready" / "complete".
     expect(incotermOf(order('IN_PRODUCTION'))).toBeNull()
     expect(incotermOf(withFacts('IN_PRODUCTION', { incoterm: 'EXW', incotermPlace: ' Prato ', shipComplete: false }))).toEqual({ code: 'EXW', place: 'Prato', ship: 'asReady' })
@@ -123,6 +127,17 @@ describe('F-OO-209: Order facts drawn', () => {
         : ["Dati dell'ordine", 'Ordine del cliente', 'Spedire a', 'Priorità', 'Alta', 'Stagione', 'Pagamento · valuta', 'Lingua · regime fiscale', 'Italiano · Impresa italiana', 'EXW · Franco fabbrica · Prato · Spedizione appena pronto', 'Creato', '28/10/2026 da Sara Vendite · modificato il 29/10/2026'])
         expect(text, `${locale}: ${words}`).toContain(words)
       expect(html).not.toMatch(/\bfacts\.[a-zA-Z.]+|\boverview\.facts\.[a-zA-Z.]+|\bterms\.[a-zA-Z.]+|\bincoterm\.[A-Z]+/)
+    }
+  })
+
+  it('owr-s2-ov3 (BLOCKS A18): an order whose delivery address is to follow says "To follow" at Ship to, its Change… live (en, it)', () => {
+    const value = withFacts('IN_PRODUCTION', { shipTo: null })
+    for (const locale of LOCALES) {
+      const html = draw(value, modelOf('sales', value), locale)
+      expect(textOf(html), locale).toContain(locale === 'en' ? 'To follow' : 'Da comunicare')
+      expect(textOf(html), locale).not.toContain('Via Esempio 1')
+      expect(buttons(html, locale === 'en' ? 'Change…' : 'Cambia…'), locale).toHaveLength(2)
+      expect(html).not.toMatch(/\bfacts\.shipToFollows/)
     }
   })
 

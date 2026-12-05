@@ -9,6 +9,7 @@ import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { KIND_WORDS } from '@nexus/factory-domain/sales/incoming/rules'
 import { ACCEPT_WORDS, decisionProblem } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { CONFIRM_WORDS, dateClearedWords } from '@nexus/factory-domain/sales/portal-ordering/office' // owr-s2-ov2a
+import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3
 import { RECORD_TYPE_WORDS } from '@nexus/factory-domain/threads/summary'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { callerFor } from '../../../core/command'
@@ -447,9 +448,10 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     expect(tailored.request.customLines[0]).toMatchObject({ kind: 'MADE_TO_MEASURE', sizing: 'MADE_TO_MEASURE', byPerson: true, garmentType: null })
     const map = [{ lineId, into: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 1], ['52', 1]]) }] }]
     // As an order: pin moved (owr-s2-ov2a, BLOCKS A12) — a made-to-measure row as an order is a warning: the kit's 409 asks why
-    // (MTM_AS_ORDER, orders.manage); without a reason nothing is written.
+    // (MTM_AS_ORDER, orders.manage); without a reason nothing is written. owr-s2-ov3 (BLOCKS A17; pin moved): the draft has no PO number
+    // and SEED-C1's terms want one on every order — the order's own warning, named in the same ONE 409.
     const asOrder = await thrown(confirmRequest(office(), id, { version: tailored.request.version, as: 'ORDER', map }))
-    expect(asOrder).toEqual({ code: 'conflict', message: CONFIRM_WORDS.MTM_AS_ORDER([1]), paths: ['override/MTM_AS_ORDER'] })
+    expect(asOrder).toEqual({ code: 'conflict', message: CONFIRM_WORDS.MTM_AS_ORDER([1]), paths: ['override/MTM_AS_ORDER', 'override/PO_NUMBER_REQUIRED'] })
     expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version: tailored.request.version })
     const confirmed = await confirmRequest(office(), id, { version: tailored.request.version, as: 'QUOTE', map })
     const number = confirmed.request.number!
@@ -548,6 +550,62 @@ describe('owr-s2-ov2a: the Confirm passes the Send checks and a made-to-measure 
     expect(await thrown(confirmRequest(office(), id, { version, as: 'ORDER' }))).toEqual(tooMany)
     expect(await thrown(confirmRequest(office(), id, { version, as: 'ORDER', override: { reason: 'Made-up: one long order', codes: ['TOO_MANY_LINES'] } }))).toEqual(tooMany)
     expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version })
+  })
+})
+
+// owr-s2-ov3 (design/finish-audit-2026-12-03 BLOCKS A11's address, A17, A18; the override kit; THE S2 LEAD'S WORD: ONE 409 for ONE
+// press): the Confirm no longer holds an ORDER for its delivery address — "Address later" is asked with the order's other stops in the
+// same 409; with the reason the order is made with its delivery address to follow (shipTo JSON null; the bill-to as always).
+describe('owr-s2-ov3: the Confirm asks "Address later" and the order’s own stops in the same ONE 409', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('no delivery address and no PO number: ONE 409 naming both, nothing written; a reason: the order, its address to follow, every audit row', async () => {
+    const workshop = seedUuid(NS, 'party-address:P1:workshop')
+    const made = await ok('aBuyer', 'POST', '/portal/order-requests', {}, 201)
+    const id = made.request.id as string
+    const line = await ok('aBuyer', 'POST', `${base(id)}/lines`, { version: made.request.version, lines: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 1], ['52', 1]]) }] })
+    // The draft names no delivery address and the customer has no default one (test data; the default comes back below).
+    await admin('UPDATE "PortalOrderRequest" SET "shipToAddressId" = NULL WHERE id = $1', [id])
+    await admin('UPDATE "PartyAddress" SET "isDefaultShipTo" = false WHERE id = $1', [workshop])
+    try {
+      const version = line.request.version as number
+      const asked = await thrown(confirmRequest(office(), id, { version, as: 'ORDER' }))
+      expect(asked).toEqual({ code: 'conflict', message: ORDER_STOP_WORDS.addressLater, paths: ['override/ADDRESS_LATER', 'override/PO_NUMBER_REQUIRED'] })
+      expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version })
+      // One code named, not both: the other is asked again (nothing written).
+      const reason = 'Made-up: the site address and the PO follow by e-mail'
+      expect((await thrown(confirmRequest(office(), id, { version, as: 'ORDER', override: { reason, codes: ['ADDRESS_LATER'] } }))).paths).toEqual(['override/PO_NUMBER_REQUIRED'])
+      const override = { reason, codes: ['ADDRESS_LATER', 'PO_NUMBER_REQUIRED'] }
+      const confirmed = await confirmRequest(office(), id, { version, as: 'ORDER', override })
+      expect(confirmed.request.status).toBe('ACCEPTED')
+      const [order] = await admin<{ shipTo: unknown; billTo: Json; customerRef: string | null }>('SELECT "shipTo", "billTo", "customerRef" FROM "SalesOrder" WHERE id = $1', [confirmed.made.salesOrderId])
+      expect(order).toMatchObject({ shipTo: null, customerRef: null, billTo: { legalName: expect.any(String), address: expect.any(Object) } })
+      const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.makeManual' AND "recordId" = $1`, [confirmed.made.salesOrderId])
+      expect(audit!.after).toMatchObject({ overridden: override })
+      const accepted = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND after->>'status' = 'ACCEPTED'`, [id])
+      expect(accepted[0]!.after).toMatchObject({ overridden: override })
+    } finally {
+      await admin('UPDATE "PartyAddress" SET "isDefaultShipTo" = true WHERE id = $1', [workshop])
+    }
+  })
+
+  it('a hold is asked in the same 409 — a hard stop (`check/…`) for one who may not lift it, even with a reason naming it', async () => {
+    const made = await ok('aBuyer', 'POST', '/portal/order-requests', { customerRef: 'PO-OV3-HOLD' }, 201)
+    const id = made.request.id as string
+    const line = await ok('aBuyer', 'POST', `${base(id)}/lines`, { version: made.request.version, lines: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 1]]) }] })
+    const hold = newId()
+    await admin(
+      `INSERT INTO "PartyHold" (id, "tenantId", "partyId", "companyId", reason, words, "placedAt", "placedById", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 'CREDIT', 'Made-up: one invoice overdue.', now(), $5, now(), now())`,
+      [hold, T, partyA, companyA, ADA],
+    )
+    try {
+      const version = line.request.version as number
+      const asked = await thrown(confirmRequest(office(), id, { version, as: 'ORDER', override: { reason: 'Made-up: finance said yes', codes: ['ACCOUNT_ON_HOLD'] } }))
+      expect(asked.code).toBe('conflict')
+      expect(asked.paths).toEqual(['check/ACCOUNT_ON_HOLD'])
+      expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version })
+    } finally {
+      // A hold is kept for ever (never deleted): released, so the tests after this one meet the customer without it.
+      await admin(`UPDATE "PartyHold" SET "releasedAt" = now(), "releasedById" = $2, "releaseWords" = 'Made-up: the test is over.' WHERE id = $1`, [hold, ADA])
+    }
   })
 })
 

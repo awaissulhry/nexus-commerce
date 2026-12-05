@@ -21,6 +21,8 @@ export type WorkDoorTerm =
   | { readonly kind: 'requests'; readonly firstId: string | null }
   | { readonly kind: 'replies' }
   | { readonly kind: 'quotes'; readonly group: 'TO_ANSWER' | 'OPEN_QUOTES' }
+  /** owr-s4-f3 (row 13): the customer's open price asks — its Quotes & incoming tab (Before an order › Price asks). */
+  | { readonly kind: 'priceAsks' }
   /** "+n more": the Work tab as it opens. */
   | { readonly kind: 'work' }
   // F-CO-101 (customer Overview, 13-backend §3.7): the customer's OPEN orders — the count its Overview says ("8 open of 14").
@@ -71,6 +73,10 @@ export function workDoor(prefix: string, partyId: string, term: WorkDoorTerm): s
     case 'quotes':
       query.set('tab', 'quotes')
       query.set('group', term.group)
+      break
+    // owr-s4-f3 (row 13): the price asks live on the Quotes & incoming tab.
+    case 'priceAsks':
+      query.set('tab', 'quotes')
       break
     case 'work':
       query.set('tab', 'work')

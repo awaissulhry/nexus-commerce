@@ -64,6 +64,12 @@ export function ShipmentsHead({ order, model, actions, where, legs }: { order: O
           </Button>
         )
       ) : null}
+      {/* owr-s2-ov3 (BLOCKS A18): ready, the delivery address still to follow — the door says why it waits. */}
+      {create.kind === 'held' ? (
+        <Button size="sm" heldReason={say(create.words)}>
+          <Plus size={14} aria-hidden /> {words}
+        </Button>
+      ) : null}
       {/* F-OP-122 → owb-ss-lm1d (ship.js: "Add to SH-…" beside Create shipment): the customer's DRAFTs this order may join (shipping.manage). */}
       {(model.joinable ?? []).map((row) => (
         <Button key={row.shipmentId} size="sm" heldReason={row.held ? depth(row.held.key, row.held.params) : null} onClick={() => actions?.onJoinShipment?.(row.shipmentId)}>

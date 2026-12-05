@@ -131,7 +131,8 @@ describe('the portal navigation (B-W2b-173; design portal.frame › rail, bottom
   it('no area names a count key, a page row only its menu count\'s; every label is in both languages', () => {
     expect(PORTAL_AREAS.filter((area) => 'badge' in area || 'badgePages' in area).map((area) => area.id)).toEqual([])
     const keyed = PORTAL_AREAS.flatMap((area) => area.pages ?? []).filter((page) => page.badge)
-    expect(keyed.map((page) => [page.id, page.badge])).toEqual([['orders.list', 'orders']])
+    // owr-s4-f3 (pin moved; PRODUCTS row 12): + the Prices row's red count of the lines not equal.
+    expect(keyed.map((page) => [page.id, page.badge])).toEqual([['orders.list', 'orders'], ['orders.prices', 'prices']])
     for (const page of keyed) expect(menuCountOf({ orders: 1, prices: 1 }, page.badge ?? ''), page.id).toBe(1)
     for (const locale of ['it', 'en'] as const) {
       const words = CATALOGUE[locale].portal ?? {}

@@ -1362,6 +1362,8 @@ describe('F-OP-121: Create shipment… in place', () => {
     expect(nextStep(ready('READY', 2, 2), canOf('owner')).kind).toBe('changePromise')
     expect(nextStep(ready('READY', 4, 0), canOf('sales')).kind).toBe('changePromise')
     expect(nextStep(ready('READY', 4, 0), canOf('sales')).held).toBeNull()
+    // owr-s2-ov3 (BLOCKS A18): the delivery address still to follow — Create shipment… held in its words.
+    expect(nextStep({ ...ready('READY', 4, 0), shipTo: null }, canOf('owner'))).toEqual({ kind: 'createShipment', held: { key: 'ship.create.held.shipToFollows' } })
   })
   it('the words exist in both languages', () => {
     for (const locale of LOCALES) {

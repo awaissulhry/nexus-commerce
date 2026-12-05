@@ -3,7 +3,7 @@ import { BULK_LIMITS } from '@nexus/factory-domain/views/bulk/rules' // F-OO-210
 import type { Order } from '../../api'
 import { addressLineOf, amendHeld } from '../../daily-model'
 import { depthEditHeld, type DepthCan } from '../../depth/model'
-import { isFinal, romeToday, type OrderAbilities, type Phrase } from '../../model'
+import { isFinal, romeToday, shipToFollows, type OrderAbilities, type Phrase } from '../../model'
 import { INTL_LOCALE, type Locale } from '../../../../../lib/i18n/locales'
 import { languageName } from '../../../../_shared/reasons/model'
 
@@ -42,6 +42,9 @@ export function factsDoorsOf(order: Order, input: { readonly can: OrderAbilities
 
 /** Where the order ships, as one line (the order's own address); null: none written. */
 export const shipToOf = (order: Pick<Order, 'shipTo'>): string | null => addressLineOf(order.shipTo as Record<string, unknown> | null | undefined)
+
+/** owr-s2-ov3 (BLOCKS A18): the Ship to fact's words — the address, "To follow" (made with "Address later": shipTo null), else —. */
+export const shipToFactOf = (order: Pick<Order, 'shipTo'>): Phrase | string => (shipToFollows(order) ? { key: 'facts.shipToFollows' } : (shipToOf(order) ?? '—'))
 
 /**
  * Made: who made the order (an office person of the read's `people`; null: not named — made by the system or the portal) and, when

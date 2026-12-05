@@ -129,7 +129,7 @@
   },
   "po": {
     "title": "Numero d’ordine del cliente",
-    "hint": "Quando è obbligatorio, un ordine con quell’azienda viene rifiutato se creato senza il numero d’ordine del cliente.",
+    "hint": "Quando è obbligatorio, un ordine con quell’azienda creato senza il numero d’ordine del cliente chiede prima un motivo, e la sua fattura chiede di nuovo il numero.",
     "required": "Obbligatorio con {company}",
     "saved_one": "La regola del numero d’ordine è stata salvata per {count} azienda.",
     "saved_other": "La regola del numero d’ordine è stata salvata per {count} aziende."

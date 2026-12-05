@@ -204,6 +204,12 @@ export const bomLineView = output({
   isMain: z.boolean().optional(),
   /** owb-pd3: the material's wait in calendar days (its own, else its preferred source's, else that supplier's); null: none known. */
   leadTimeDays: z.number().int().nullable().optional(),
+  /**
+   * owr-buildc-ce (the lead's point 4, decision 1 A): the material is a CE part — a certificate covers it as a part (an ACTIVE item
+   * coverage whose certificate is neither DRAFT nor WITHDRAWN; factory-api compliance/certificates certifiedItemIds, the ONE rule of
+   * the tech pack's "Parts of the certificate"). Every BOM reader gets it: a yes / no only, never the certificate, its number or body.
+   */
+  certifiedPart: z.boolean(),
   version: z.number().int(),
   createdAt: instant(),
   updatedAt: instant(),

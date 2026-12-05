@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { GRAINS, type Grain } from '../auth/grains/grains'
 import { filterForGrains } from '../money/filter'
 import { MONEY_FIELDS } from '../money/marked'
-import { cellCostView, costingSettingsView, overheadUsedView, settingsListView } from './contracts'
+import { cellCostView, costingSettingsView, labourLineView, labourRateUsedView, labourRateView, overheadUsedView, settingsListView } from './contracts'
 import { inForceView } from './overhead-rules/contracts'
 
 /**
@@ -55,5 +55,32 @@ describe('owr-b-81: the overhead percent is money.cost wherever a contract carri
   it("the in-force answer's fallback names its settings row, never its percent, without the cost grain", () => {
     expect(filterForGrains(fallback, { settingsId: ID, overheadPct: '0' }, SALES)).toEqual({ settingsId: ID })
     expect(filterForGrains(fallback, { settingsId: ID, overheadPct: '0' }, held('cost'))).toEqual({ settingsId: ID, overheadPct: '0' })
+  })
+})
+
+/**
+ * owr-b-82 (the lead, 12-05; the same money-wall rule): the planned efficiency of a labour rate divides its cost per minute (ledger
+ * perMinuteOf) — cost information. A cost sheet's labour line, the rate the sheet used and the labour rate itself (GET /costing/rates
+ * needs only costing.view) mark it `money.cost`; the request bodies stay plain, as the overhead's write.
+ */
+describe('owr-b-82: the planned efficiency of a labour rate is money.cost wherever a contract carries it', () => {
+  it('the three fields are marked with the cost grain (and optional: the serializer leaves them out)', () => {
+    for (const field of [labourLineView.shape.plannedEfficiencyPct, labourRateUsedView.shape.plannedEfficiencyPct, labourRateView.shape.plannedEfficiencyPct]) {
+      expect(MONEY_FIELDS.get(field as never)).toEqual({ grain: 'cost' })
+      expect(field.safeParse(undefined).success).toBe(true)
+    }
+  })
+
+  it('a reader without the cost grain reads a labour line, the rate used and the labour rate without the efficiency (null too)', () => {
+    const line = { workCentreKind: 'SEWING', steps: 3, minutes: '64', costPerMinute: '0.55', plannedEfficiencyPct: '80', amount: '44' }
+    expect(filterForGrains(labourLineView, line, SALES)).toEqual({ workCentreKind: 'SEWING', steps: 3, minutes: '64' })
+    expect(filterForGrains(labourLineView, line, held('cost'))).toEqual(line)
+    const used = { workCentreKind: 'SEWING', steps: 3, minutes: '64', source: 'LABOUR_RATE', rateId: ID, companyId: null, costPerMinute: '0.55', currency: 'EUR', plannedEfficiencyPct: '80', validFrom: '2026-01-01' }
+    expect(filterForGrains(labourRateUsedView, used, SALES)).toEqual({ workCentreKind: 'SEWING', steps: 3, minutes: '64', source: 'LABOUR_RATE', rateId: ID, companyId: null, currency: 'EUR', validFrom: '2026-01-01' })
+    expect(filterForGrains(labourRateUsedView, { ...used, source: 'NONE', rateId: null, costPerMinute: null, plannedEfficiencyPct: null }, SALES)).not.toHaveProperty('plannedEfficiencyPct')
+    const rate = { id: ID, companyId: null, workCentreKind: 'SEWING', costPerMinute: '0.55', currency: 'EUR', plannedEfficiencyPct: '80', validFrom: '2026-01-01', note: null, status: 'ACTIVE', inForce: true, version: 1, createdAt: '2026-01-01T08:00:00.000Z', updatedAt: '2026-01-01T08:00:00.000Z' }
+    const { costPerMinute: _cost, plannedEfficiencyPct: _efficiency, ...seen } = rate
+    expect(filterForGrains(labourRateView, rate, SALES)).toEqual(seen)
+    expect(filterForGrains(labourRateView, rate, ALL)).toEqual(rate)
   })
 })

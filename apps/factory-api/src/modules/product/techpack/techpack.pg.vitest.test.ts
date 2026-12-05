@@ -210,6 +210,56 @@ describe('the live tech pack (PRD-130, PRD-134, PRD-136, PRD-147)', () => {
     expect(viewer.compliance).toBeNull()
     expect(viewer.sections.find((entry: Json) => entry.section === 'COMPLIANCE')).toMatchObject({ allowed: false, why: 'Not in your access.' })
   })
+
+  it('owr-buildc-ce (point 4): every BOM line of the copy says whether a certificate covers its material as a part — the ONE rule of "Parts of the certificate"; a yes / no for every reader, the BOM-only viewer too', async () => {
+    const linesOf = (techPack: Json): Json[] => techPack.bom.sections.flatMap((section: Json) => section.lines)
+    const manager = (await ok('manager', 'GET', `${base()}?companyId=${companyA}&sections=BOM,COMPLIANCE`)).techPack
+    const marked = linesOf(manager).filter((line) => line.certifiedPart === true).map((line) => line.material.name)
+    expect(linesOf(manager).every((line) => typeof line.certifiedPart === 'boolean')).toBe(true)
+    expect([...new Set(marked)].sort()).toEqual(manager.compliance.certifiedParts)
+    expect(marked).toContain('Seed shoulder protector level 2')
+    expect(linesOf(manager).find((line) => line.material.name === 'Seed mesh lining')?.certifiedPart).toBe(false)
+    // The viewer (product.bom.view, no compliance.certificates.view) gets the same yes / no, and no certificate.
+    const viewer = (await ok('viewer', 'GET', `${base()}?companyId=${companyA}&sections=BOM`)).techPack
+    expect(linesOf(viewer).map((line) => [line.id, line.certifiedPart])).toEqual(linesOf(manager).map((line) => [line.id, line.certifiedPart]))
+    expect(viewer.compliance).toBeNull()
+    expect(JSON.stringify(linesOf(viewer))).not.toMatch(/SEED-CERT-|Seed Notified Body/)
+  })
+
+  it('owr-buildc-ce (point 1): Compliance names the states of the certificates on the style\'s ACTIVE coverages — VALID for the jacket; none for a style no certificate covers; a made-to-measure product (no size) has them too', async () => {
+    // SEED-JKT-01: its style coverage (SEED-CERT-0001, VALID) — states only, never the number.
+    const states = (await ok('manager', 'GET', `${base()}?companyId=${companyA}&sections=COMPLIANCE`)).techPack.compliance.certificateStates
+    expect(states).toContain('VALID')
+    expect(JSON.stringify(states)).not.toMatch(/SEED-CERT-/)
+    // SEED-TRS-01 (the sizes seed's trousers): no certificate covers it → [].
+    const trousers = (await one<{ id: string }>('SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = $2', [T, 'SEED-TRS-01'])).id
+    const trousersRev = (await one<{ id: string }>('SELECT id FROM "StyleRevision" WHERE "styleId" = $1 AND revision = 1', [trousers])).id
+    expect(await admin(`SELECT id FROM "CertificateCoverage" WHERE "styleId" = $1 AND status = 'ACTIVE'`, [trousers])).toEqual([])
+    const url = `/product/styles/${trousers}/revisions/${trousersRev}/tech-pack?companyId=${companyA}&sections=PROTECTION,COMPLIANCE`
+    expect((await ok('manager', 'GET', url)).techPack.compliance.certificateStates).toEqual([])
+    // Made to measure (no size): a VALID certificate covers the style (with made-to-measure units) — the coverage grid reads nothing
+    // without a size, the states still say VALID (the CE certificate row is drawn, "In order").
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`UPDATE "Style" SET sizes = '{}', "baseSize" = NULL, "mtmAllowed" = true WHERE id = $1`, [trousers])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    const certificate = newId()
+    await admin(
+      `INSERT INTO "Certificate" (id, "tenantId", "companyId", standard, "ppeClass", number, "notifiedBodyName", "notifiedBodyNumber", "validFrom", "validTo", status, "statusChangedAt")
+       VALUES ($1, $2, $3, 'EN 17092-4:2020', 'A', $4, 'Made-up Notified Body', '0000', DATE '2026-01-01', DATE '2030-12-31', 'VALID', now())`,
+      [certificate, T, companyA, `CE-MTM-${run}`],
+    )
+    await admin(`INSERT INTO "CertificateCoverage" (id, "tenantId", "certificateId", "styleId", "allowsMadeToMeasure", status) VALUES ($1, $2, $3, $4, true, 'ACTIVE')`, [newId(), T, certificate, trousers])
+    const made = (await ok('manager', 'GET', url)).techPack
+    expect(made.style.sizes).toEqual([])
+    expect(made.protection.certificates).toEqual([])
+    expect(made.compliance.certificateStates).toEqual(['VALID'])
+    expect(JSON.stringify(made.compliance)).not.toContain(`CE-MTM-${run}`)
+    // Without the right: no Compliance at all (no new right).
+    expect((await ok('viewer', 'GET', url)).techPack.compliance).toBeNull()
+  })
 })
 
 describe('the tech pack PDF (PRD-131, PRD-133) and its QR (PRD-138)', () => {

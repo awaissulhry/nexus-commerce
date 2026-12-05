@@ -272,8 +272,8 @@
     "orderCancelledPlain": "Order {number} cancelled",
     "orderWaits": {
       "NO_SALES_ORDER_SERIES": "Order waits: the company has no order numbering yet. An administrator sets up the series, then the order is made.",
-      "ACCOUNT_ON_HOLD": "Order waits: the customer is on hold for this company. The order is made once Finance releases the hold.",
-      "PO_NUMBER_REQUIRED": "Order waits: this customer's terms need its PO number on every order, and the quote has none.",
+      "ACCOUNT_ON_HOLD": "Order waits: the customer is on hold for this company. Look at the hold before you make it: Make the order now asks your reason, and the hold stays.",
+      "PO_NUMBER_REQUIRED": "Order waits: this customer's terms need its PO number on every order, and the quote has none. Make the order now goes on without it with your reason: the invoice asks for it again.",
       "NOT_MADE": "Order waits: the customer accepted the quote and its order is not made yet."
     },
     "makeOrder": "Make the order now",

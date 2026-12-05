@@ -128,26 +128,33 @@ describe('Order facts and People as the design', () => {
 describe('step 2 — "Open big" as the design (prototype ui.js mockModal)', () => {
   const view = read('./MockupPages.tsx')
   const big = view.slice(view.indexOf('function BigPage('))
+  // owr-s1-f14b (pins moved, what they prove kept): BigPage gives its page, words and Download to the ONE big page window (lib/mockup-view),
+  // shared with the portal's "Zoom…"; the window draws the head size, the foot and the refusal.
+  const shell = read('../../../../../../lib/mockup-view/BigPageWindow.tsx')
   // owr-s2-24 (pin moved): the design's 1180 (ui.js:247 `.modal.wide.mkmodal`) is owr-b-18's `width={1180}` on the DS size xl (the width
   // rule leaves an xxl window in its own room), no hand frame width.
   it('the file tile, its name, "A4 page · front and back"; the design’s 1180 through the window width (no hand frame width)', () => {
-    expect(big).toContain('icon={FileText}')
-    expect(big).toContain('tone="red"')
+    expect(big).toContain('<BigPageWindow')
+    expect(shell).toContain('icon={FileText}')
+    expect(shell).toContain('tone="red"')
     expect(big).toContain('title={page.name}')
     expect(big).toContain("subtitle={f('owr.mock.bigSub', { size: pageSizeWordsOf(shown, f) })}")
-    expect(big).toMatch(/size="xl"\n\s+width=\{1180\}/)
-    expect(big).not.toContain('size="xxl"')
+    expect(shell).toMatch(/size="xl"\n\s+width=\{1180\}/)
+    expect(shell).not.toContain('size="xxl"')
     expect(read('./flow-parts.css')).not.toContain('.nds-modal.lg.fw-mkv-big')
   })
   it('the foot: ‹ i of n › (several lines only), then − zoom + · Whole page · Download', () => {
-    const parts = ["f('owr.mock.before')", "f('owr.mock.of', { i: index + 1, n })", "f('owr.mock.next')", "f('owr.mock.smaller')", "f('owr.mock.zoom', { pct: Math.round(zoom * 100) })", "f('owr.mock.bigger')", "f('owr.mock.whole')", "f('owr.mock.download')"].map((part) => big.indexOf(part))
+    // The foot's order is the window's; the office gives each its own word.
+    const parts = ['words.before', 'words.of(index + 1, count)', 'words.next', 'words.smaller', 'words.zoom(Math.round(zoom * 100))', 'words.bigger', 'words.whole', 'words.download'].map((part) => shell.indexOf(part))
     expect(parts.every((index) => index > -1)).toBe(true)
     expect([...parts].sort((a, b) => a - b)).toEqual(parts)
-    expect(big).toContain('{n > 1 ? (')
+    expect(shell).toContain('{count > 1 ? (')
+    for (const word of ["before: f('owr.mock.before')", "of: (i, n) => f('owr.mock.of', { i, n })", "next: f('owr.mock.next')", "smaller: f('owr.mock.smaller')", "zoom: (pct) => f('owr.mock.zoom', { pct })", "bigger: f('owr.mock.bigger')", "whole: f('owr.mock.whole')", "download: f('owr.mock.download')", "downloadFailed: f('owr.mock.downloadFailed')"]) expect(big, word).toContain(word)
   })
   it('Download goes through the page\'s port (the order files\' route); a refusal is said in the window; a view fetches nothing', () => {
-    expect(big).toContain('void download(page.fileId, page.name).then((done) => setRefused(!done))')
-    expect(big).toContain("{refused ? <Banner tone=\"danger\" title={f('owr.mock.downloadFailed')} /> : null}")
+    expect(big).toContain('download={download ? () => download(page.fileId, page.name) : undefined}')
+    expect(shell).toContain('void download().then((done) => setRefused(!done))')
+    expect(shell).toContain('{refused ? <Banner tone="danger" title={words.downloadFailed} /> : null}')
     expect(view).not.toContain('openOrderFile')
     expect(read('../../overview/use-mockup-pages.ts')).toContain("await openOrderFile(api, orderId, fileId, 'download')")
   })

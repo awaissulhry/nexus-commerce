@@ -583,8 +583,10 @@ export function sendNewLink(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'ver
 // (orders.manage over the quote's customer; the API answers the order it made, or the one already made: `created` false).
 const madeOrderSchema = z.object({ created: z.boolean(), order: z.object({ id: z.string(), number: z.string() }) })
 // F-CQ-202 (C36): with the customer's PO number (`customerRef`) when its terms need one on every order (the command takes it).
-export function makeOrderFromQuote(api: ApiClient, quoteVersionId: string, customerRef: string | null = null): Promise<z.infer<typeof madeOrderSchema>> {
-  return api.post('/sales/orders', { body: { quoteVersionId, ...(customerRef ? { customerRef } : {}) }, schema: madeOrderSchema, idempotencyKey: newIdempotencyKey() })
+// owr-s2-ov3 (BLOCKS A16, A17): a customer on hold, a PO number still to follow — passed with the person's reason (`override`, the
+// codes its 409 named); each call is a new request (its own idempotency key).
+export function makeOrderFromQuote(api: ApiClient, quoteVersionId: string, customerRef: string | null = null, override?: OverrideInput): Promise<z.infer<typeof madeOrderSchema>> {
+  return api.post('/sales/orders', { body: { quoteVersionId, ...(customerRef ? { customerRef } : {}), ...(override ? { override } : {}) }, schema: madeOrderSchema, idempotencyKey: newIdempotencyKey() })
 }
 // ---- end B-TH-257
 

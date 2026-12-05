@@ -1,6 +1,7 @@
 import type { ApiClient } from '../../../../lib/api/client'
 import { askApproval, cancelQuote, makeOrderFromQuote, sendNewLink } from '../api'
 import { refusedWords, type ManyAct } from '../../_shared/many-acts/model'
+import { overrideOf, overrideWarningsOf, reasonReady } from '../../../../lib/window-shell/override' // owr-s2-ov3 (BLOCKS A16, A17)
 import { bo, CANCELLABLE_QUOTES, orderMakeable, type QuoteActKind, type QuoteRecord } from './bar'
 
 /**
@@ -59,18 +60,29 @@ export function quoteActOf(kind: Exclude<QuoteActKind, 'addTask'>, api: ApiClien
       notOn: (row) => {
         if (row.status !== 'ACCEPTED') return bo('acts.why.notAccepted')
         if (row.order?.state !== 'WAITS') return bo('acts.why.hasOrder')
-        if (row.order.reason === 'ACCOUNT_ON_HOLD' || row.order.reason === 'NO_SALES_ORDER_SERIES') return { ns: 'sales', key: `list.where.orderWaits.${row.order.reason}` }
+        if (row.order.reason === 'NO_SALES_ORDER_SERIES') return { ns: 'sales', key: `list.where.orderWaits.${row.order.reason}` }
         if (!row.versionId) return bo('acts.why.readAgain')
         return null
       },
       // C36: POST /sales/orders takes the customer's PO number (`customerRef`): a quote whose terms need one gets its field here.
-      field: (row) => (row.order?.reason === 'PO_NUMBER_REQUIRED' ? { label: bo('acts.field.po'), required: true, max: 100 } : null),
+      // owr-s2-ov3 (BLOCKS A17): no longer needed — left empty, the order is made with the reason and its PO number follows.
+      field: (row) => (row.order?.reason === 'PO_NUMBER_REQUIRED' ? { label: bo('acts.field.po'), required: false, max: 100 } : null),
+      // owr-s2-ov3 (BLOCKS A16, A17): ONE reason for the ticked quotes that need one (a customer on hold, a PO number to follow).
+      text: (runs) => (runs.some((row) => row.order?.reason === 'ACCOUNT_ON_HOLD' || row.order?.reason === 'PO_NUMBER_REQUIRED') ? { label: bo('acts.text.anyway'), hint: bo('acts.text.anywayHint'), required: false, min: 0, max: 500 } : null),
       run: async (row, input) => {
+        const customerRef = input.field.trim() || null
+        const made = (order: { order: { number: string } }) => ({ done: true as const, words: bo('acts.done.orderMade', { number: order.order.number }) })
         try {
-          const made = await makeOrderFromQuote(api, row.versionId!, input.field.trim() || null)
-          return { done: true, words: bo('acts.done.orderMade', { number: made.order.number }) }
+          return made(await makeOrderFromQuote(api, row.versionId!, customerRef))
         } catch (error) {
-          return { done: false, why: refusedWords(error, row.number) }
+          // owr-s2-ov3: refused only by stops this person may pass — asked once more with the reason typed (≥ 3 characters), else said.
+          const warnings = overrideWarningsOf(error)
+          if (!warnings || !reasonReady(input.text)) return { done: false, why: refusedWords(error, row.number, warnings ? bo('acts.why.reasonNeeded') : null) }
+          try {
+            return made(await makeOrderFromQuote(api, row.versionId!, customerRef, overrideOf(warnings, input.text)))
+          } catch (again) {
+            return { done: false, why: refusedWords(again, row.number) }
+          }
         }
       },
     }
