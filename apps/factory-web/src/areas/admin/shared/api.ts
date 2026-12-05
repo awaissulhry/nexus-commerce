@@ -197,8 +197,26 @@ export const invite = (api: ApiClient, body: { email: string; displayName: strin
   api.post('/auth/invitations', {
     body,
     idempotencyKey,
-    // owr-b-94: not_sent = the person is invited, but the mailer refused the link (no mail can go): never "sent".
-    schema: z.object({ invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string() }), delivery: z.enum(['sent', 'not_sent', 'already_sent']) }),
+    // owr-b-94: not_sent = the person is invited, but the mailer refused the link: never "sent". owr-b-95 (the Owner's
+    // 12-05 A): link = no mail can go, the one-time link is in this answer for the administrator to give by hand;
+    // link_given = a repeat of that request (the link is never shown by the server twice).
+    schema: z.object({
+      invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string() }),
+      delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
+      link: z.string().optional(),
+    }),
+  })
+
+/**
+ * owr-b-95: Admin › Users › a person › "New sign-in link…" (users.resetPassword, a fresh code): by mail when mail can go
+ * (`sent` / `not_sent`); when it cannot, `link` with the one-time link (72 hours) to give by hand. Never kept by the web
+ * beyond the open window.
+ */
+export const signInLink = (api: ApiClient, userId: string, idempotencyKey: string) =>
+  api.post(`/auth/users/${encodeURIComponent(userId)}/sign-in-link`, {
+    body: {},
+    idempotencyKey,
+    schema: z.object({ userId: z.string(), expiresAt: z.string(), delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']), link: z.string().optional() }),
   })
 export const revokeInvitation = (api: ApiClient, invitationId: string) => api.post(`/auth/invitations/${encodeURIComponent(invitationId)}/revoke`, { body: {} })
 

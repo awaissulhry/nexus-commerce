@@ -40,7 +40,7 @@ export const PERSON_THREAD_GATE = Object.freeze({ User: 'users.view', Worker: 'w
 export const personThreadMounted = (type: keyof typeof PERSON_THREAD_GATE, held: ReadonlySet<string>): boolean => held.has('threads.read') && held.has(PERSON_THREAD_GATE[type])
 // ---- end B-TH-269
 
-export type UserDialog = 'give-role' | 'end-roles' | 'suspend' | 'reactivate' | 'deactivate' | 'password'
+export type UserDialog = 'give-role' | 'end-roles' | 'suspend' | 'reactivate' | 'deactivate' | 'password' | 'sign-in-link'
 
 export interface UserAbilities {
   suspend: boolean
@@ -73,6 +73,11 @@ export interface UserRecordModel {
   stepUp?: StepUpModel
   /** B-TH-269: who reads (the docked thread's width is remembered per person and record type); design cases: none. */
   personId?: string | null
+  /**
+   * owr-b-95 (the Owner's 12-05 A): the one-time sign-in link the API answered because no mail can go — shown in the
+   * open "New sign-in link" window only, forgotten when it closes.
+   */
+  signInLink?: { readonly link: string; readonly expiresAt: string } | null
 }
 
 /** The active people who give roles over every company (the tenant must keep one: users/status.ts, roles). */
@@ -87,7 +92,7 @@ export const isLastAdmin = (userId: string, users: readonly User[], roles: reado
 }
 
 /** What a person may do with this record now, each with its reason when not (held, never hidden). */
-export function lifecycleHeld(model: Pick<UserRecordModel, 'user' | 'me' | 'lastAdmin' | 'can'>): Record<'suspend' | 'reactivate' | 'deactivate' | 'password' | 'assign', string | null> {
+export function lifecycleHeld(model: Pick<UserRecordModel, 'user' | 'me' | 'lastAdmin' | 'can'>): Record<'suspend' | 'reactivate' | 'deactivate' | 'password' | 'signInLink' | 'assign', string | null> {
   const self = model.user?.id === model.me
   const status = model.user?.status
   return {
@@ -95,6 +100,8 @@ export function lifecycleHeld(model: Pick<UserRecordModel, 'user' | 'me' | 'last
     reactivate: !model.can.reactivate ? 'right.users_reactivate' : status !== 'SUSPENDED' ? 'user.held.notSuspended' : null,
     deactivate: !model.can.deactivate ? 'right.users_deactivate' : self ? 'user.held.self' : status === 'DEACTIVATED' ? 'user.held.deactivated' : model.lastAdmin ? 'user.held.lastAdmin' : null,
     password: !model.can.resetPassword ? 'right.users_resetPassword' : status !== 'ACTIVE' ? 'user.held.notActive' : null,
+    // owr-b-95: the same right as Force a new password; never one's own account (Change password is for that).
+    signInLink: !model.can.resetPassword ? 'right.users_resetPassword' : self ? 'user.held.self' : status !== 'ACTIVE' ? 'user.held.notActive' : null,
     assign: !model.can.assign ? 'right.roles_assign' : self ? 'user.held.selfRoles' : status === 'DEACTIVATED' ? 'user.held.deactivated' : null,
   }
 }

@@ -63,6 +63,17 @@ export function emailAuthMailer(options: AuthMailOptions): AuthMailer {
   const settings = { ...COMMAND_SETTINGS, clock }
 
   return {
+    /** owr-b-95: the same sender deliver picks below (a ready default identity), or none: then no sign-in mail can go. */
+    async canDeliver(tenantId: string): Promise<boolean> {
+      const caller = callerFor(options.database, systemContext(tenantId, newId()))
+      const identities = await caller.withClient((client) =>
+        client.emailIdentity.findMany({
+          where: { status: 'ACTIVE', isDefault: true, kind: { in: ['NOTIFICATION', 'CONVERSATION'] } },
+          select: IDENTITY,
+        }),
+      )
+      return identities.some((entry) => identityReady(entry))
+    },
     async deliver(message: AuthMessage): Promise<void> {
       const runtime = runtimeOf()
       const caller = callerFor(options.database, systemContext(message.tenantId, newId()))

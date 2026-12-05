@@ -225,6 +225,20 @@
   list-style: none;
 }
 
+/* owr-b-95: a one-time link to give by hand (mail off): the link, read-only, beside its Copy button. */
+.fw-adm-copy-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin-top: var(--nds-space-4);
+}
+
+.fw-adm-copy-link > .nds-field {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
 .fw-adm-danger {
   display: flex;
   flex-direction: column;

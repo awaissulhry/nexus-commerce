@@ -67,6 +67,13 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'self', label: 'Office: my own record', model: user({ tab: 'profile', user: USERS[0]!, assignments: loaded([]) }), note: 'Nobody suspends, deactivates or gives roles to themselves.' },
     { id: 'suspend', label: 'Office: suspend', model: user({ tab: 'profile', dialog: 'suspend' }) },
     { id: 'deactivate', label: 'Office: deactivate', model: user({ tab: 'profile', dialog: 'deactivate' }) },
+    { id: 'sign-in-link', label: 'Office: new sign-in link (owr-b-95)', model: user({ tab: 'profile', dialog: 'sign-in-link' }), note: 'By mail when mail can go; else the link once, here (the Owner’s 12-05 A). A fresh code first.' },
+    {
+      id: 'sign-in-link-by-hand',
+      label: 'Office: new sign-in link, mail off (owr-b-95)',
+      model: user({ tab: 'profile', dialog: 'sign-in-link', signInLink: { link: 'http://localhost:3300/reset-password#token=made-up-sign-in-token', expiresAt: '2026-12-08T22:00:00.000Z' } }),
+      note: 'Shown once, in this window only; Copy; Done forgets it.',
+    },
     { id: 'suspended', label: 'Office: a suspended person', model: user({ tab: 'profile', user: USERS[5]! }) },
     { id: 'invited', label: 'Office: invited, not joined', model: user({ tab: 'profile', user: USERS[4]!, assignments: loaded([]) }) },
     { id: 'no-role', label: 'Office: no role', model: user({ user: USERS[6]!, assignments: loaded([]) }) },

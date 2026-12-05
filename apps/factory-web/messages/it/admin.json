@@ -92,7 +92,8 @@
       "badge": "Il badge di un operatore richiede un codice nuovo dall'app di autenticazione.",
       "pin": "Azzerare il PIN di un operatore richiede un codice nuovo dall'app di autenticazione.",
       "twoFactorAsk": "Chiedere il doppio fattore a un ruolo richiede un codice nuovo dalla tua app di autenticazione.",
-      "twoFactorStop": "Non chiedere più il doppio fattore a un ruolo richiede un codice nuovo dalla tua app di autenticazione."
+      "twoFactorStop": "Non chiedere più il doppio fattore a un ruolo richiede un codice nuovo dalla tua app di autenticazione.",
+      "signInLink": "Un nuovo link di accesso richiede un codice nuovo dall'app di autenticazione."
     },
     "problem": {
       "wrong": "Il codice è sbagliato o è già stato usato. Inserisci il prossimo.",
@@ -741,11 +742,21 @@
         "sent": "inviato",
         "already_sent": "già inviato prima",
         "not_sent": "non inviato: nessuna e-mail è partita",
-        "refused": "rifiutato"
+        "refused": "rifiutato",
+        "link": "il link è qui sotto: dallo tu",
+        "link_given": "il suo link è stato mostrato prima (non conservato)"
       },
       "notSent": "Nessuno ha ricevuto un link: ora non può partire nessuna e-mail. Resta con lo stato Invitato.",
       "done_one": "1 invito inviato.",
-      "done_other": "{count} inviti inviati."
+      "done_other": "{count} inviti inviati.",
+      "byHand": {
+        "title": "La posta è spenta: dai tu il link a ogni persona",
+        "body": "Ogni link funziona una volta, per 72 ore. Si vede solo in questa finestra: copialo prima di chiudere."
+      },
+      "copy": "Copia link",
+      "copied": "Copiato",
+      "copyFailed": "Copia non riuscita: seleziona il link e copialo.",
+      "linkFor": "Link di accesso per {email}"
     },
     "held": {
       "noSite": "Prima aggiungi uno stabilimento: un operatore ne fa parte."
@@ -919,12 +930,26 @@
       "confirm": "Imporre una nuova password a {name}?",
       "consequence": "Al prossimo accesso dovrà scegliere una nuova password; le sessioni proseguono fino ad allora."
     },
+    "signInLink": {
+      "title": "Nuovo link di accesso",
+      "body": "Per chi ha dimenticato la password. Va per e-mail; con la posta spenta, lo dai tu.",
+      "action": "Nuovo link di accesso…",
+      "confirm": "Nuovo link di accesso per {name}",
+      "consequence": "I link precedenti smettono di funzionare. Il nuovo link funziona una volta, per 72 ore: imposta una nuova password e chiude le sue sessioni. L'autenticazione a due fattori resta.",
+      "go": "Crea il link",
+      "byHand": "La posta è spenta: dai tu questo link a {name}. Funziona una volta. Si vede solo ora.",
+      "linkFor": "Link di accesso per {name}",
+      "until": "Funziona fino al {when}.",
+      "notSent": "Nessuna e-mail è partita: riprova più tardi.",
+      "given": "Il link è stato mostrato prima e non è conservato: creane uno nuovo."
+    },
     "done": {
       "password": "Al prossimo accesso verrà chiesta una nuova password.",
       "suspend": "Sospeso: ogni sessione è terminata.",
       "reactivate": "Riattivato.",
       "deactivate": "Disattivato.",
-      "given": "{role} assegnato."
+      "given": "{role} assegnato.",
+      "signInLink": "Un link di accesso è partito per e-mail a {email}."
     },
     "suspend": {
       "title": "Sospendi",

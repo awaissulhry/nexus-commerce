@@ -13,7 +13,7 @@ import { adminHref, failed, loaded, loading, problemKey, type Loaded, type Notic
 import { isStepUpCancelled, useStepUp } from '../shared/step-up'
 import { endOfDay, isPartnerUser } from './partners/model'
 import { usePartnersAudience } from './partners/use-partners'
-import { invitees, inviteWent, type Audience, type FloorAction, type FloorTile, type InviteDraft, type InviteResult, type OfficeAction, type OfficeTile, type SiteOption, type UsersDialog, type WorkerDraft } from './model'
+import { inviteByHand, invitees, inviteWent, type Audience, type FloorAction, type FloorTile, type InviteDraft, type InviteResult, type OfficeAction, type OfficeTile, type SiteOption, type UsersDialog, type WorkerDraft } from './model'
 import { UsersView } from './view/UsersView'
 
 /**
@@ -64,6 +64,8 @@ export function UsersPage() {
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   // One Idempotency-Key per invitee for as long as the dialog is open: a retry after a refusal never mails twice.
   const inviteKeys = useRef(new Map<string, string>())
+  // owr-b-95: the links to give by hand, while the invite window is open (a press again answers link_given): never kept.
+  const inviteLinks = useRef(new Map<string, string>())
   const workerKey = useRef<string | null>(null)
   const dialog: UsersDialog | null = params?.get('new') === 'invite' ? 'invite' : params?.get('new') === 'worker' ? 'add-worker' : null
 
@@ -113,6 +115,7 @@ export function UsersPage() {
     setInviteResults(null)
     setWorkerMade(null)
     inviteKeys.current.clear()
+    inviteLinks.current.clear()
     workerKey.current = null
     if (dialog) router.replace(adminHref(prefix, '/users'))
   }
@@ -131,7 +134,9 @@ export function UsersPage() {
         inviteKeys.current.set(email.toLowerCase(), key)
         try {
           const answer = await guard('stepUp.sentence.invite', () => invite(api, { email, displayName: person.name.trim(), locale: draft.locale, roles: roleInputs }, key))
-          results.push({ email, outcome: answer.delivery })
+          if (answer.link) inviteLinks.current.set(email.toLowerCase(), answer.link)
+          const link = answer.link ?? (answer.delivery === 'link_given' ? inviteLinks.current.get(email.toLowerCase()) : undefined)
+          results.push({ email, outcome: answer.delivery, ...(link ? { link } : {}) })
         } catch (error) {
           if (isStepUpCancelled(error)) throw error
           results.push({ email, outcome: 'refused', problem: isApiError(error) && error.kind === 'conflict' ? 'users.invite.exists' : problemKey(error) })
@@ -145,7 +150,8 @@ export function UsersPage() {
     setBusy(false)
     void load()
     // owr-b-94: "sent" only when every link reached the mail; a not-sent one stays in the dialog's results with why.
-    if (results.every(inviteWent)) {
+    // owr-b-95: a link to give by hand keeps the window open too, so it can be copied.
+    if (results.every(inviteWent) && !results.some(inviteByHand)) {
       setNotice({ key: 'users.invite.done', tone: 'success', params: { count: results.length } })
       closeDialog()
       return true

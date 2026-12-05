@@ -23,6 +23,7 @@ import {
   floorReach,
   floorRows,
   inviteProblems,
+  inviteByHand,
   invitees,
   inviteWent,
   nameFromEmail,
@@ -45,6 +46,7 @@ import {
   type WorkerDraft,
 } from '../model'
 import { floorColumns, officeColumns } from './columns'
+import { CopyLink } from './CopyLink'
 import { addDays, dayOf } from '../partners/model'
 import { PartnersPeople, partnersCount, type PartnersAudienceActions } from '../partners/view/PartnersPeople'
 
@@ -447,16 +449,21 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
       >
         {model.dialogProblem && <Banner tone="danger" title={t(model.dialogProblem)} />}
         {results && (
-          <Banner tone={results.every(inviteWent) ? 'success' : 'warning'} title={t('users.invite.results', { sent: results.filter(inviteWent).length, total: results.length })}>
+          <Banner
+            tone={!results.every(inviteWent) ? 'warning' : results.some(inviteByHand) ? 'info' : 'success'}
+            title={results.some(inviteByHand) ? t('users.invite.byHand.title') : t('users.invite.results', { sent: results.filter(inviteWent).length, total: results.length })}
+          >
             <ul className="fw-adm-guards">
               {results.map((result) => (
                 <li key={result.email}>
                   {result.email} — {t(`users.invite.outcome.${result.outcome}`)}
                   {result.problem ? ` (${t(result.problem)})` : ''}
+                  {result.link && <CopyLink link={result.link} label={t('users.invite.linkFor', { email: result.email })} />}
                 </li>
               ))}
             </ul>
             {results.some((result) => result.outcome === 'not_sent') && <p>{t('users.invite.notSent')}</p>}
+            {results.some(inviteByHand) && <p>{t('users.invite.byHand.body')}</p>}
           </Banner>
         )}
         <fieldset className="fw-adm-people">

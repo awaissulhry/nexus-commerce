@@ -10,4 +10,6 @@ export const manifest = defineManifest({
   'POST /auth/users/:userId/reactivate': { audiences: ['office'], permission: 'users.reactivate', scope: 'tenant' },
   'POST /auth/users/:userId/deactivate': { audiences: ['office'], permission: 'users.deactivate', scope: 'tenant' },
   'POST /auth/users/:userId/require-password-reset': { audiences: ['office'], permission: 'users.resetPassword', scope: 'tenant' },
+  // owr-b-95: the same right as a forced reset, with a step-up (sign-in-link.ts).
+  'POST /auth/users/:userId/sign-in-link': { audiences: ['office'], permission: 'users.resetPassword', scope: 'tenant' },
 })

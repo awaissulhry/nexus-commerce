@@ -8,7 +8,7 @@ import { grainsOf, problemKey, problemNotice, scopeWords, selectedAmong, shownOf
 import { ApiError } from '../../lib/api/errors'
 import { ASSIGNMENTS, CATALOGUE, CENTRES, COMPANIES, DEVICES, LINES, NOW, PREFIX, PRINTERS, ROLES, SITES, STATIONS, USERS, WORKERS } from './shared/fixtures'
 import { archiveUses, floorBody, floorDraft, floorProblems, partProblems, sameFloor, structureGroups, takenCodes } from './sites/model'
-import { floorRows, inviteProblems, inviteWent, nameFromEmail, officeRows, peopleFromPaste, tileCounts, userGrains, whereWords, workerProblems } from './users/model'
+import { floorRows, inviteByHand, inviteProblems, inviteWent, nameFromEmail, officeRows, peopleFromPaste, tileCounts, userGrains, whereWords, workerProblems } from './users/model'
 import { giveRoleProblems, isLastAdmin, lifecycleHeld, ownWorker, raises } from './users/record/model'
 import { DEMO_USER } from '../../shell/design-data'
 
@@ -192,8 +192,11 @@ describe('SCR-010 / SCR-011 people', () => {
     expect(inviteProblems({ people: [{ name: '', email: '' }], roleIds: [], scope, locale: 'it' }, [])).toEqual({ people: 'users.invite.nobody' })
   })
 
-  it('owr-b-94: an invite went only when its link reached the mail; not_sent is never counted as sent', () => {
-    expect((['sent', 'already_sent', 'not_sent', 'refused'] as const).map((outcome) => inviteWent({ outcome }))).toEqual([true, true, false, false])
+  it('owr-b-94/95: an invite went when its link reached the mail or the administrator\'s hands; not_sent never counts as sent', () => {
+    const outcomes = ['sent', 'already_sent', 'not_sent', 'link', 'link_given', 'refused'] as const
+    expect(outcomes.map((outcome) => inviteWent({ outcome }))).toEqual([true, true, false, true, true, false])
+    // A link to give by hand keeps the window open, so it can be copied.
+    expect(outcomes.map((outcome) => inviteByHand({ outcome }))).toEqual([false, false, false, true, true, false])
   })
 
   it('a floor worker needs a name and a site, nothing more (GDPR art. 5(1)(c))', () => {
@@ -209,6 +212,15 @@ describe('SCR-010 / SCR-011 people', () => {
     expect(lifecycleHeld({ user: USERS[1]!, me: DEMO_USER.id, lastAdmin: true, can })).toMatchObject({ suspend: 'user.held.lastAdmin', deactivate: 'user.held.lastAdmin', reactivate: 'user.held.notSuspended', password: null, assign: null })
     expect(lifecycleHeld({ user: USERS[0]!, me: DEMO_USER.id, lastAdmin: false, can })).toMatchObject({ suspend: 'user.held.self', assign: 'user.held.selfRoles' })
     expect(lifecycleHeld({ user: USERS[5]!, me: DEMO_USER.id, lastAdmin: false, can: { ...can, reactivate: false } }).reactivate).toBe('right.users_reactivate')
+    // owr-b-95: "New sign-in link…": an active other person, with the reset right.
+    const linkHeld = (user: (typeof USERS)[number], rights = can) => lifecycleHeld({ user, me: DEMO_USER.id, lastAdmin: false, can: rights }).signInLink
+    expect([linkHeld(USERS[1]!), linkHeld(USERS[0]!), linkHeld(USERS[4]!), linkHeld(USERS[5]!), linkHeld(USERS[1]!, { ...can, resetPassword: false })]).toEqual([
+      null,
+      'user.held.self',
+      'user.held.notActive',
+      'user.held.notActive',
+      'right.users_resetPassword',
+    ])
   })
 
   it('giving a role: the scope is needed, the end after the start; it raises when it gives more than the person holds', () => {

@@ -134,25 +134,58 @@ describe('revoke and invite again', () => {
   })
 })
 
-// owr-b-94 (no-stops § 2): with no ready sending identity (an own server before its mail) the invite never says "sent".
+// owr-b-95 (no-stops S10, the Owner's 12-05 A; owr-b-94 said not_sent here): with no ready sending identity (an own
+// server before its mail) the invite answers the link ONCE to the administrator, who gives it by hand.
 describe('no mail can go', () => {
-  it('invites the person but answers not_sent: no message, no mail row, no link in the answer', async () => {
+  it('answers the link once: it opens and accepts once; no mail, no mail row; never in the audit; a repeat never shows it again', async () => {
     const outbound = async () => (await h.db.admin.query(`SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "tenantId" = $1`, [tenant.id])).rows[0].n as number
     await h.db.admin.query(`UPDATE "EmailIdentity" SET "isDefault" = false WHERE "tenantId" = $1`, [tenant.id])
     try {
       await stepUp(h, owner, ownerSecret)
       const before = await outbound()
-      const invited = await owner.post('/auth/invitations', { email: 'no.mail@example.com', displayName: 'No Mail' })
+      const key = `invite-by-hand-${Date.now()}`
+      const body = { email: 'no.mail@example.com', displayName: 'No Mail' }
+      const invited = await owner.post('/auth/invitations', body, { headers: { 'idempotency-key': key } })
       expect(invited.status).toBe(200)
-      expect(invited.body).toEqual({ invitation: { id: expect.any(String), userId: expect.any(String), email: 'no.mail@example.com', expiresAt: inThreeDays(), roleIds: [] }, delivery: 'not_sent' })
-      expect(JSON.stringify(invited.body)).not.toMatch(/token|#/)
+      expect(invited.body).toEqual({
+        invitation: { id: expect.any(String), userId: expect.any(String), email: 'no.mail@example.com', expiresAt: inThreeDays(), roleIds: [] },
+        delivery: 'link',
+        link: expect.stringMatching(/^http:\/\/localhost:3200\/accept-invitation#token=/),
+      })
+      const token = decodeURIComponent(invited.body.link.split('#token=')[1])
       expect(h.mailer.last('invitation', 'no.mail@example.com')).toBeFalsy()
       expect(await outbound()).toBe(before)
-      const list = await owner.get('/auth/users')
-      expect(list.body.users.find((user: { email: string }) => user.email === 'no.mail@example.com')).toMatchObject({ status: 'INVITED' })
+
+      // The same request again: from its receipt, never the link again.
+      const repeat = await owner.post('/auth/invitations', body, { headers: { 'idempotency-key': key } })
+      expect(repeat.status).toBe(200)
+      expect(repeat.body).toEqual({ invitation: invited.body.invitation, delivery: 'link_given' })
+
+      // The audit says it went by hand, and holds no token; no receipt holds it either.
+      const audit = await h.db.admin.query(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Invitation' AND "recordId" = $1`, [invited.body.invitation.id])
+      expect(audit.rows).toEqual([{ after: expect.objectContaining({ email: 'no.mail@example.com', linkGivenByHand: true }) }])
+      const secret = token.split('.').pop()!
+      for (const table of ['AuditLog', 'IdempotencyReceipt']) {
+        const hits = await h.db.admin.query(`SELECT count(*)::int AS n FROM "${table}" t WHERE t::text LIKE $1`, [`%${secret}%`])
+        expect(hits.rows[0].n, table).toBe(0)
+      }
+
+      const guest = new Browser(h.app)
+      await guest.get('/auth/csrf')
+      expect((await guest.post('/auth/invitations/preview', { token })).status).toBe(200)
+      expect((await guest.post('/auth/invitations/accept', { token, password: 'calm-meadow-river-95' })).body).toMatchObject({ status: 'signed_in' })
+      expect((await guest.post('/auth/invitations/accept', { token, password: 'calm-meadow-river-96' })).status).toBe(404)
     } finally {
       await h.db.admin.query(`UPDATE "EmailIdentity" SET "isDefault" = true WHERE "tenantId" = $1`, [tenant.id])
     }
+  })
+
+  it('with mail back, the next invite goes by mail only: no link in the answer', async () => {
+    await stepUp(h, owner, ownerSecret)
+    const invited = await owner.post('/auth/invitations', { email: 'mail.again@example.com', displayName: 'Mail Again' })
+    expect(invited.body.delivery).toBe('sent')
+    expect(invited.body).not.toHaveProperty('link')
+    expect(h.mailer.last('invitation', 'mail.again@example.com')).toBeTruthy()
   })
 })
 
