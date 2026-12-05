@@ -334,6 +334,9 @@
       "notesHide": "Nascondi le note di {line}",
       "materialOpen": "Il materiale di {line}: {material}. Cambialo nelle opzioni della riga",
       "mtm": "su misura",
+      "sizesLater": "Le taglie arrivano dopo",
+      "mockup": "Mockup: {name}",
+      "noMockup": "Nessun mockup ancora",
       "piecesOpen": "I capi di {line}: contati dalle taglie. Cambia le taglie"
     },
     "mock": {

@@ -165,8 +165,9 @@ describe('owr-ord-fin1 row 9: the Baskets head has no "Make work orders" on the 
     const older = textOf(render(createElement(WorkOrdersSection, { order: value, model: owner(null) }), 'en'))
     expect(older).toContain('Make work orders')
   })
-  // owr-buildc-f6 (row 19, pin moved): the real page's Linked records draw no door — the make door is the Lines' More ▾, the band's ⋯ and each line's ⋯.
-  it('the same dialog stays in the Lines\' More ▾, the band\'s ⋯ (in production) and each line\'s ⋯', () => {
+  // owr-buildc-f6 (row 19, pin moved): the real page's Linked records draw no door — the make door is the band's ⋯ and each line's ⋯
+  // (owr-s4-f7c: the Lines' More ▾ is the older face's only).
+  it('the same dialog stays in the band\'s ⋯ (in production) and each line\'s ⋯ (the older face: the Lines\' ⋯ too)', () => {
     expect(read('areas/sales/orders/record/view/production/WorkOrdersSection.tsx')).toContain('const showMake = !model.flow && mayMake && model.can.makeWorkOrders')
     expect(read('areas/sales/orders/record/line-moves.ts')).toContain("push('make', 'pieces', held, target.lineIds, short?.lineId ?? open[0]?.id ?? first)")
     expect(read('areas/sales/orders/record/view/overview/LinkedCard.tsx')).toContain('doors={design ? undefined : row.door ?')
