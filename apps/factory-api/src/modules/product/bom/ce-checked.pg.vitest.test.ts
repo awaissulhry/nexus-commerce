@@ -81,7 +81,7 @@ const OUT = `out:${protector}`
 const CUST = `cust:${line30}`
 
 beforeAll(async () => {
-  db = await migratedDatabase('ce-checked')
+  db = await migratedDatabase('owr_s5_f5_ce_checked') // at most 20 characters, [a-z0-9_]
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 8 } })
   await seedCore({ db: database, namespace: NS })
   await seedProduct({ db: database, namespace: NS })
