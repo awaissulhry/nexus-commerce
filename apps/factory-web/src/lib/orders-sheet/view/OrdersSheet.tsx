@@ -334,6 +334,32 @@ function Sheet(props: OrdersSheetProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newRowFocus])
 
+  // owr-s1-f4b (F4; prototype app.js:96 sheetGo): "Open the sheet" — the named line's product cell takes the cursor, once per key, when its
+  // row is shown (the rows may come after the page opens).
+  const focusLine = props.focusLine ?? null
+  const focused = useRef<string | null>(null)
+  useEffect(() => {
+    if (!focusLine || focused.current === focusLine || !columns.includes('what')) return
+    let tries = 0
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const attempt = () => {
+      const api = apiRef.current
+      const node = api && !api.isDestroyed() ? api.getRowNode(focusLine) : undefined
+      if (api && node && node.rowIndex !== null && node.rowIndex !== undefined) {
+        focused.current = focusLine
+        api.ensureIndexVisible(node.rowIndex, 'middle')
+        api.setFocusedCell(node.rowIndex, 'what')
+        return
+      }
+      // The grid or its rows may come a moment after the read: a few short tries, then nothing (the sheet stays as it is).
+      if (++tries < 10) timer = setTimeout(attempt, 150)
+    }
+    attempt()
+    return () => {
+      if (timer) clearTimeout(timer)
+    }
+  }, [focusLine, orders, columns])
+
   const tabRow = <SheetFilterTabs filters={props.filters} filtersEnd={props.filtersEnd} />
 
   return (

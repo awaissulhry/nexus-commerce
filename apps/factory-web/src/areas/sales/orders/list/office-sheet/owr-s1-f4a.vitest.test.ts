@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { commitRouteOf, pickedProductOf, pickedStyleOf, productPickOf, STYLE_PICK } from './map'
+import { commitRouteOf, focusLineOf, pickedProductOf, pickedStyleOf, productPickOf, STYLE_PICK } from './map'
+import { sheetLineHref, SHEET_CELL_PARAM } from './sheet-link'
 import { readLine, readRow } from './fixtures'
 
 /**
@@ -57,5 +58,21 @@ describe('owr-s1-f4a: the product cell of a text order\'s line', () => {
     expect(pickedProductOf(record, 'line-1')).toEqual({ styleId: 'style-a', code: 'JKT-01', name: 'Race jacket' })
     expect(pickedProductOf(record, 'line-9')).toBeNull()
     expect(pickedProductOf({ request: {} }, 'line-1')).toBeNull()
+  })
+})
+
+// owr-s1-f4b (F4 rows 10 + 17; prototype app.js:96 sheetGo): "Open the sheet" — the order's number and the line whose product cell takes the cursor.
+describe('owr-s1-f4b: the address of "Open the sheet" and the line it names', () => {
+  it('the sheet filtered to the order, the cell parameter naming the line (none: the order only)', () => {
+    expect(sheetLineHref('/w/SCA', 'RQ-0042', 'line-1')).toBe(`/w/SCA/sales/orders?q=RQ-0042&${SHEET_CELL_PARAM}=line-1`)
+    expect(sheetLineHref('/w/SCA', 'Your order 4', null)).toBe('/w/SCA/sales/orders?q=Your%20order%204')
+  })
+
+  it('the named line\'s sheet row key once the rows hold it; else none', () => {
+    const rows = [sent, readRow({ kind: 'REQUEST', id: 'req-2', lines: [text] })]
+    expect(focusLineOf(rows, 'line-1')).toBe('REQUEST:req-2/line-1')
+    expect(focusLineOf(rows, 'line-9')).toBeNull()
+    expect(focusLineOf(null, 'line-1')).toBeNull()
+    expect(focusLineOf(rows, null)).toBeNull()
   })
 })

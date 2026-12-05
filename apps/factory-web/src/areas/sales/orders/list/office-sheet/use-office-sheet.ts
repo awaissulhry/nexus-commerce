@@ -21,7 +21,8 @@ import { afterConfirmed, confirmRunOf, receiptOf, receiptSays, type CatalogueCon
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { isSheetFilter, readSheet, restrictOrder, type SheetCounts, type SheetFilter, type SheetRowRead, type SheetTiles } from './api'
 import { restrictRequest } from '../../draft/api' // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order
-import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, orderKeyOf, pageOf, patchRow, pickedProductOf, pickedStyleOf, productPickOf, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
+import { SHEET_CELL_PARAM } from './sheet-link' // owr-s1-f4b
+import { NS, addLinePageOf, commitRouteOf, confirmPlanOf, csvOf, designerPlanOf, focusLineOf, orderKeyOf, pageOf, patchRow, pickedProductOf, pickedStyleOf, productPickOf, restrictPlanOf, rowOfKey, sheetOrderOf } from './map'
 import { findStyles, type StyleOption } from '../../../inquiries/api' // owr-s1-f4a: the products a text line may take (the draft page's list)
 import { mapStylesOf } from '../../../inquiries/catalogue-model'
 import { runGiveDesigner } from './give-designer' // owr-s2-38 step 2 (W-14c): ONE designer → given at once, no window
@@ -50,6 +51,8 @@ export type OfficeWindowState =
   | { readonly kind: 'designer'; readonly rows: readonly SheetRowRead[]; readonly skipped: number } /* owb-of4: Give to the designer */
 
 export interface OfficeSheetModel {
+  /** owr-s1-f4b (F4; P sheetGo): the sheet row key of the line "Open the sheet" named (its product cell takes the cursor); null: none. */
+  readonly focusLine: string | null
   readonly prefix: string
   readonly companyId: string
   readonly manage: boolean
@@ -474,7 +477,10 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   // owr-s2-15 (look round 2, S2-4 foot; prototype sheet.js:162): "last change" = the newest change of the rows read (each row's own
   // `lastChange.at`) or a live change seen since.
   const newest = useMemo(() => lastChangeOf([lastChange, ...(rows ?? []).map((row) => row.lastChange?.at)]), [lastChange, rows])
-  const model: OfficeSheetModel = { prefix, companyId, manage, filter, q, view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange: newest, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
+  // owr-s1-f4b (F4; P app.js:96 sheetGo): "Open the sheet" names a line — its product cell takes the cursor once the rows hold it.
+  const cellLine = params?.get(SHEET_CELL_PARAM) ?? null
+  const focusLine = useMemo(() => focusLineOf(rows, cellLine), [rows, cellLine])
+  const model: OfficeSheetModel = { focusLine, prefix, companyId, manage, filter, q, view, withdrawnShown: withdrawn, rows, orders, tiles, counts, more: cursor !== null, loading, problem, live, updates, lastChange: newest, flashKeys, notice, window: shown, confirmWindow: run && run.queue[0] ? { requestId: run.queue[0], left: run.queue.length } : null, pictures }
   const actions: OfficeSheetActions = {
     onFilter: (next) => go({ life: next }),
     onSearch: (words) => go({ q: words }),

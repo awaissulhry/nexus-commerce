@@ -19,6 +19,15 @@ export const NS = 'orders-sheet'
 export const orderKeyOf = (row: Pick<SheetRowRead, 'kind' | 'id'>): string => `${row.kind}:${row.id}`
 export const lineKeyOf = (orderKey: string, lineId: string): string => `${orderKey}/${lineId}`
 
+// ---- owr-s1-f4b (F4 rows 10 + 17; prototype app.js:96 sheetGo): "Open the sheet" (the address: ./sheet-link.ts) ----------------------
+/** The sheet row key of the line the address names, once the rows hold it (null: not named, or not among the rows). */
+export function focusLineOf(rows: readonly SheetRowRead[] | null, lineId: string | null): string | null {
+  if (!rows || !lineId) return null
+  const row = rows.find((entry) => entry.lines.some((line) => line.id === lineId))
+  return row ? lineKeyOf(orderKeyOf(row), lineId) : null
+}
+// ---- end owr-s1-f4b
+
 /** The office page of a record: an order's own page (a tab of it); a draft or a sent order keeps today's office page (L3). */
 export function pageOf(prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>, tab?: 'production' | 'shipments' | 'money' | 'changes' | 'lines'): string {
   if (record.kind === 'REQUEST') return `${prefix}/sales/orders/new?draft=${encodeURIComponent(record.id)}`

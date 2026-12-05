@@ -188,6 +188,11 @@ export interface OrdersSheetProps {
    * door gives the list per line; null (or absent): the cell types as before. A pick commits the option's `value`.
    */
   productPick?: (line: OrdersSheetLine, order: OrdersSheetOrder) => SheetProductPick | null
+  /**
+   * owr-s1-f4b (F4; prototype app.js:96 sheetGo): a line row's key whose product cell takes the cursor once that row is shown ("Open the
+   * sheet" from an order that came as text). Each new key is focused once; absent or null: nothing.
+   */
+  focusLine?: string | null
 }
 
 /** owr-s1-f4a: the product list of one line's product cell (its placeholder: the line as it is, nothing picked). */
