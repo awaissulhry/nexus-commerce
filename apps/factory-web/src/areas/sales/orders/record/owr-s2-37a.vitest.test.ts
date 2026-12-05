@@ -103,8 +103,10 @@ describe('owr-s2-37a step 2: the confirmed Lines — Pieces as the field, "€" 
     expect(table).toContain("{vat && !ctx.model.flow /* owr-s2-37a step 2 (prototype rec.js:379: \"Unit price\", no second line) */ && <small>{t('lines.col.exVat')}</small>}")
     expect(table).toContain("{vat && !ctx.model.flow /* owr-s2-37a step 2 (prototype rec.js:379: \"Line total\") */ && <small>{t('lines.col.exVat')}</small>}")
   })
+  // owr-s4-f7c (pin moved): P's whole rule (rec.js:371) — a mockup's name or "No mockup yet" before the pieces; owr-s4-f7c.vitest holds it.
   it('the Line cell\'s second line: "8 pieces", "1 piece · made to measure" (prototype rec.js:371)', () => {
-    expect(table).toContain("quiet.push(<span key=\"sub\">{[t('lines.head.pieces', { count }), mtm ? f('owr.lines.mtm') : null].filter(Boolean).join(' · ')}</span>)")
+    expect(table).toContain("const subWords = sub.kind === 'mtm' ? `${t('lines.head.pieces', { count: sub.count })} · ${f('owr.lines.mtm')}`")
+    expect(table).toContain("t('lines.head.pieces', { count: sub.count })\n    quiet.push(<span key=\"sub\">{subWords}</span>)")
     expect(CATALOGUE.en.orders?.['lines.head.pieces_other']).toBe('{count} pieces')
   })
   it('the notes: closed at first — the server\'s default description is no note; only a note for the floor opens the row', () => {

@@ -334,6 +334,9 @@
       "notesHide": "Hide the notes of {line}",
       "materialOpen": "The material of {line}: {material}. Change it in the line’s options",
       "mtm": "made to measure",
+      "sizesLater": "Sizes come later",
+      "mockup": "Mockup: {name}",
+      "noMockup": "No mockup yet",
       "piecesOpen": "The pieces of {line}: counted from the sizes. Change the sizes"
     },
     "mock": {

@@ -6,6 +6,7 @@ import type { Freeze, FreezeStage } from '../depth/api'
 import type { OrderAbilities } from '../model'
 import { baseSizesOf, cellOf, goodsLines, newLineKey, piecesOfLine, piecesOfNew, typeable, type LinesDraft, type NewLine } from './lines-draft'
 import { lineMovesShown } from './line-moves'
+import { noMockupOf, sizesLaterOf } from './overview/waits' // owr-s4-f7c: the Files tab's ONE rules (sizes to follow, no mockup yet)
 import type { OwnColumn } from '../../../../lib/order-lines/schema' // owr-s2-f2a: the customer's own columns
 
 /**
@@ -486,6 +487,41 @@ export function sizesLineOf(row: CardRow, sizes: readonly string[], draft: Lines
   })
   return parts.length > 0 ? parts.join(' · ') : null
 }
+
+// ---- owr-s4-f7c (the last F9 / F7 walk, 2026-12-05; P rec.js:371-372 linesTable): the design face's Sizes cell and the Line cell's
+// second line, as P says them ------------------------------------------------------------------------------------------------------
+/** What the design face's Sizes cell says (P rec.js:372, the line's size text). */
+export type FlowSizes = { readonly kind: 'mtm' } | { readonly kind: 'sizes'; readonly words: string } | { readonly kind: 'later' } | null
+
+/**
+ * A made-to-measure unit: "Made to measure" (P; never "1 unit · base size 52" here). The sizes the line names: "S 2 · M 3". None named
+ * while they follow (ov2b "Sizes to follow"; the Files tab's ONE rule sizesLaterOf): "Sizes come later". Else nothing ("–"). A line that
+ * names SOME sizes while the rest follow keeps "S 2 · M 3": P has no design for it (named in the PR).
+ */
+export function flowSizesOf(row: CardRow, sizes: readonly string[], draft: LinesDraft): FlowSizes {
+  if (row.kind === 'line' && mtmOf(row.line)) return { kind: 'mtm' }
+  const words = sizesLineOf(row, sizes, draft)
+  if (words) return { kind: 'sizes', words }
+  return row.kind === 'line' && sizesLaterOf(row.line) ? { kind: 'later' } : null
+}
+
+/** The Line cell's second line on the design face (P rec.js:371 `.lname > .small.muted`). */
+export type FlowLineSub = { readonly kind: 'mtm'; readonly count: number } | { readonly kind: 'mockup'; readonly name: string } | { readonly kind: 'noMockup' } | { readonly kind: 'pieces'; readonly count: number }
+
+/**
+ * A made-to-measure unit: "1 piece · made to measure". A line with a mockup: "Mockup: <its newest artwork file>" (the read's files the
+ * reader may open, newest first). A garment line the read says has none (the Files tab's ONE rule noMockupOf): "No mockup yet". Else —
+ * a new row, a read that does not say, a mockup the reader may not open — its pieces, as before (owr-s2-37a).
+ */
+export function flowLineSubOf(row: CardRow, count: number): FlowLineSub {
+  if (row.kind !== 'line') return { kind: 'pieces', count }
+  if (mtmOf(row.line)) return { kind: 'mtm', count }
+  const mockup = row.line.artwork?.[0]
+  if (mockup) return { kind: 'mockup', name: mockup.name }
+  if (noMockupOf(row.line)) return { kind: 'noMockup' }
+  return { kind: 'pieces', count }
+}
+// ---- end owr-s4-f7c
 
 /** The card opens on its per-size editor by itself while the draft holds a change of it (a typed size, a new row, a row taken out). */
 export function cardChangedOf(card: Pick<StyleCardModel, 'rows' | 'sizes'>, draft: LinesDraft): boolean {

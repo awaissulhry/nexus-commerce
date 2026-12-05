@@ -48,6 +48,8 @@ export type MoneyDialogActions = Pick<OrderRecordActions, 'onDialog' | 'onSendLi
 export const PROMISE_WHY_MAX = 200
 /** owr-s4-f7 (row 33): a past day's Why is the override kit's reason — at least 3 letters (OVERRIDE_REASON.min). */
 export const PROMISE_ANYWAY_WHY_MIN = 3
+/** owr-s4-f7c: promiseProblems' word for "the promise already" — on the design face it closes the window (P rec.js promiseSet). */
+export const PROMISE_SAME_DAY = 'promise.problem.same'
 
 /**
  * The order studio's dialogs: Change promise date (the order or chosen lines, the reason; the first promise never
@@ -217,7 +219,10 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
   const warnOn = odd !== null && warned === date
   const whyNeeded = warnOn && odd === 'past'
   const whyHeld = whyNeeded && note.trim().length < PROMISE_ANYWAY_WHY_MIN
+  // owr-s4-f7c (the last walk; P rec.js promiseSet `to === o.promised`): the same day closes the window — nothing to save, no words.
+  const sameDay = problems.date === PROMISE_SAME_DAY
   const flowGo = () => {
+    if (sameDay && !problems.lines && !problems.reasonCode) return actions?.onDialog?.(null)
     if (firstProblem) return setTried(true)
     if (odd && warned !== date) return setWarned(date)
     if (whyHeld) return setTried(true)
@@ -272,7 +277,7 @@ function PromiseDialog({ order, model, actions }: { order: Order; model: OrderRe
             </fieldset>
           )}
           <div className="fw-promise-two">
-            <Field label={f('owr.promise.date')} error={touched && problems.date ? t(problems.date) : undefined}>
+            <Field label={f('owr.promise.date')} error={touched && problems.date && !sameDay /* owr-s4-f7c: P never says it */ ? t(problems.date) : undefined}>
               {/* owr-s4-f7 (row 33): no `min` — a past day warns first (P rec.js:425), it is not hidden from the calendar. */}
               <DateField value={date} onChange={setDate} locale={INTL_LOCALE[locale]} ariaLabel={f('owr.promise.date')} />
             </Field>

@@ -35,7 +35,8 @@ import {
   patternOf,
   priceCellId,
   priceLockOf,
-  sizesLineOf,
+  flowLineSubOf, // owr-s4-f7c
+  flowSizesOf, // owr-s4-f7c
   sizesPricedApart,
   unitPriceOf,
   type CardRow,
@@ -721,7 +722,10 @@ function ColourCell({ row, ctx, notes, open, onOpen }: { row: CardRow; ctx: Line
   // Line cell's second line — the line's pieces, and "made to measure" for a made-to-measure unit (the portal's lineSubOf says the same).
   if (model.flow && !removed) {
     const count = row.kind === 'new' ? Object.values(row.row.sizes).reduce((sum, value) => sum + value, 0) : piecesNow(row, ctx.draft)
-    quiet.push(<span key="sub">{[t('lines.head.pieces', { count }), mtm ? f('owr.lines.mtm') : null].filter(Boolean).join(' · ')}</span>)
+    // owr-s4-f7c (the last walk; P rec.js:371): "1 piece · made to measure" | "Mockup: <file>" | "No mockup yet" | else the pieces.
+    const sub = flowLineSubOf(row, count)
+    const subWords = sub.kind === 'mtm' ? `${t('lines.head.pieces', { count: sub.count })} · ${f('owr.lines.mtm')}` : sub.kind === 'mockup' ? f('owr.lines.mockup', { name: sub.name }) : sub.kind === 'noMockup' ? f('owr.lines.noMockup') : t('lines.head.pieces', { count: sub.count })
+    quiet.push(<span key="sub">{subWords}</span>)
   }
   if (removed && line && line.progress.inWorkOrders > 0) quiet.push(<span key="close">{t('lines.row.closesShort')}</span>)
   if (closed && line?.closedShort) {
@@ -904,17 +908,19 @@ function SizesHead() {
 }
 
 /**
- * "S 2 · M 3 · L 1" — the line's sizes in one cell (a made-to-measure unit keeps its words). A press opens today's per-size editor for the
+ * "S 2 · M 3 · L 1" — the line's sizes in one cell (owr-s4-f7c: a made-to-measure unit "Made to measure", sizes to follow "Sizes come later"). A press opens today's per-size editor for the
  * card (the data stays per size: baskets, the print and the prices read it).
  */
 function SizesCell({ row, card, ctx, mtm, onOpen }: { row: CardRow; card: StyleCardModel; ctx: LinesCtx; mtm: ReturnType<typeof mtmOf>; onOpen?: () => void }) {
   const t = useT('orders')
   const f = useFlowWords()
-  const words = mtm ? (mtm.baseSize ? t('lines.mtm.unit', { count: mtm.units, size: mtm.baseSize }) : t('lines.mtm.units', { count: mtm.units })) : sizesLineOf(row, card.sizes, ctx.draft)
+  // owr-s4-f7c (the last walk; P rec.js:372): "Made to measure" (not "1 unit · base size 52"), "S 2 · M 3", "Sizes come later" (ov2b).
+  const said = flowSizesOf(row, card.sizes, ctx.draft)
+  const words = said?.kind === 'mtm' ? t('record.madeToMeasure') : said?.kind === 'sizes' ? said.words : said?.kind === 'later' ? f('owr.lines.sizesLater') : null
   if (mtm || !onOpen)
     return (
       <td className="fw-lt-sizes" data-label={f('owr.lines.sizes')}>
-        {mtm ? <Ruler size={14} aria-hidden /> : null} {words ?? '–'}
+        {words ?? '–'}
       </td>
     )
   return (
