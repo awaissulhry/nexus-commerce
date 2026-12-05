@@ -5,6 +5,7 @@ import { shares } from '@nexus/factory-domain/production-brand/levels'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { orderProgress, type OrderProgress } from '@nexus/factory-domain/sales/orders/orders'
+import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow' // owr-s1-ordwait: S2's ONE rule (A11 / A13)
 import { customerPromiseHistory } from '@nexus/factory-domain/sales/portal-orders/promise'
 import { customerEtaOf, customerShipmentStatusOf, isOnTheWay, SHIPMENT_STATUS_WORDS, SHOWN_SHIPMENT_STATUSES } from '@nexus/factory-domain/sales/portal-orders/shipments'
 import { chipCounts, CUSTOMER_STATUS_WORDS, customerStatusOf, DATE_MOVED_DAYS, inChip, isStillToShip, milestonesOf, type CustomerOrderStatus, type OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
@@ -520,6 +521,10 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       closedShort: line.closedShortQuantity === null ? null : { quantity: line.closedShortQuantity, on: line.closedShortAt ? businessDate(line.closedShortAt) : null },
       sizes: rows.map((row) => ({ size: row.size, ordered: row.ordered, shipped: row.shipped, open: row.toShip, closedShort: row.closedShort, unitPrice: asMoney('price', priceOf(row.size)) })),
       pieces: { ordered: totals.ordered, shipped: totals.shipped, open: totals.toShip },
+      // owr-s1-ordwait (FINISH PORTAL H5 + H6 on the ORDER; P rec.js:508, :521, files.js:31): the pieces whose sizes come later (S2's ONE
+      // rule: the count less the size rows) — counts, not money; and S4's "price to follow" mark, ONLY for a reader who sees prices.
+      piecesToFollow: piecesToFollow({ kind: line.kind, quantity: line.quantity, sizes: line.sizes }),
+      ...(reader.seesPrices ? { priceToFollow: line.priceToFollow } : {}),
       picture: linePicture(line), // owb-po-lms1
       mockup: more.mockupOf.get(line.id) ?? null, // owb-po-lms1; owr-s2-9c: + fileId
       pictures: line.kind === 'FEE' ? null : (pairs.get(line.id) ?? null), // owr-s2-1 P11 c
