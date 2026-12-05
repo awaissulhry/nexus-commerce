@@ -15,7 +15,9 @@ describe('F-OC-202: the verdict — the first rule that applies', () => {
     expect(freezeVerdictOf({ status: 'CANCELLED', changes: none, freeze: ready(FREEZE_NONE) })).toEqual({ kind: 'cancelled' })
     expect(freezeVerdictOf({ status: 'CLOSED', changes: none, freeze: ready(FREEZE_NONE) })).toEqual({ kind: 'closed' })
     // The old panel said "everything is open" on a partly shipped order (C6-B1): goods have left.
-    for (const status of ['PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED'] as const) expect(freezeVerdictOf({ status, changes: none, freeze: ready(FREEZE_NONE) }).kind, status).toBe('goodsLeft')
+    for (const status of ['SHIPPED', 'DELIVERED'] as const) expect(freezeVerdictOf({ status, changes: none, freeze: ready(FREEZE_NONE) }).kind, status).toBe('goodsLeft')
+    // owr-s2-words (no-stops § 2): partly shipped says what left AND the path for the rest (never "everything is open", C6-B1)
+    expect(freezeVerdictOf({ status: 'PARTLY_SHIPPED', changes: none, freeze: ready(FREEZE_NONE) }).kind).toBe('partlyShipped')
     expect(freezeVerdictOf({ status: 'PENDING_APPROVAL', changes: waiting, freeze: ready(FREEZE_CUT) })).toEqual({ kind: 'firstYes' })
   })
 

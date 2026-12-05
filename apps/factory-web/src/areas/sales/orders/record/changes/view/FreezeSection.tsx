@@ -13,7 +13,7 @@ import type { FreezeField } from '../../../depth/api'
 import { NAMESPACE as DEPTH } from '../../../depth/model'
 import type { OrderRecordActions, OrderRecordModel } from '../../record-model'
 import { PartFailed, PartReading, Section } from '../../../../../../lib/record-sections/Kit' // F-OC-101 (L6): the Production kit, in place
-import { designOnPieces, designRowsOf, FREEZE_WORD_TONE, freezePartsOf, freezeVerdictOf, isFinalVerdict, linesDoorOf, type FreezeVerdict, type FreezeWord } from '../freeze'
+import { changeAnywayOf, designOnPieces, designRowsOf, FREEZE_WORD_TONE, freezePartsOf, freezeVerdictOf, isFinalVerdict, linesDoorOf, type FreezeVerdict, type FreezeWord } from '../freeze'
 import './changes.css'
 
 /**
@@ -102,12 +102,14 @@ function Freeze({ order, model, actions }: { order: Order; model: OrderRecordMod
   }
   // An order that no longer changes: a cancelled or closed one is the head's one line; goods that left keep what left and the
   // customer's own ask (fx6, walk 9; PICK 6).
-  if (isFinalVerdict(verdict)) {
-    const left = verdict.kind === 'goodsLeft' ? order.chain.shipments.filter((shipment) => shipment.shippedAt !== null) : []
+  // owr-s2-words (no-stops § 2): a partly shipped order says the same of what left, and keeps the door to Lines (Close short the rest).
+  if (isFinalVerdict(verdict) || verdict.kind === 'partlyShipped') {
+    const shipped = verdict.kind === 'goodsLeft' || verdict.kind === 'partlyShipped'
+    const left = shipped ? order.chain.shipments.filter((shipment) => shipment.shippedAt !== null) : []
     return (
-      <Section id="freeze" {...sectionMarkOf(model.flow, 'freeze')} title={title} answer={answer} info={info}>
+      <Section id="freeze" {...sectionMarkOf(model.flow, 'freeze')} title={title} answer={answer} info={info} buttons={buttons}>
         {left.length > 0 ? <p className="fw-pt-quiet fw-oc-foot">{t('changesTab.freeze.shipped', { shipments: left.map((shipment) => `${shipment.number} · ${formatDate(shipment.shippedAt!, { locale })}`).join(', ') })}</p> : null}
-        {verdict.kind === 'goodsLeft' ? <p className="fw-pt-quiet">{t('changesTab.freeze.portal')}</p> : null}
+        {shipped ? <p className="fw-pt-quiet">{t('changesTab.freeze.portal')}</p> : null}
       </Section>
     )
   }
@@ -148,6 +150,8 @@ function Freeze({ order, model, actions }: { order: Order; model: OrderRecordMod
                 <td data-label={t('changesTab.freeze.col.now')}>
                   {chip(row.now)}
                   {row.also && <span className="fw-pt-sub">{t('changesTab.freeze.p.also', { field: field(row.also.field), word: lowerFirst(t(`changesTab.freeze.word.${row.also.word}`)) })}</span>}
+                  {/* owr-s2-words (no-stops § 2; BLOCKS B45): who may pass it is told so — never a stop that is not one */}
+                  {changeAnywayOf(row, model.can) && <span className="fw-pt-sub">{t('changesTab.freeze.p.anyway')}</span>}
                 </td>
                 <td data-label={t('changesTab.freeze.col.next')}>
                   {chip(row.next.word)}
