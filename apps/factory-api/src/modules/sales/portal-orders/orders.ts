@@ -524,7 +524,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       // owr-s1-ordwait (FINISH PORTAL H5 + H6 on the ORDER; P rec.js:508, :521, files.js:31): the pieces whose sizes come later (S2's ONE
       // rule: the count less the size rows) — counts, not money; and S4's "price to follow" mark, ONLY for a reader who sees prices.
       piecesToFollow: piecesToFollow({ kind: line.kind, quantity: line.quantity, sizes: line.sizes }),
-      ...(reader.seesPrices ? { priceToFollow: line.priceToFollow } : {}),
+      priceToFollow: asMoney('price', line.priceToFollow), // owr-s1-fx17: the price grain — the money filter drops it without prices
       picture: linePicture(line), // owb-po-lms1
       mockup: more.mockupOf.get(line.id) ?? null, // owb-po-lms1; owr-s2-9c: + fileId
       pictures: line.kind === 'FEE' ? null : (pairs.get(line.id) ?? null), // owr-s2-1 P11 c
