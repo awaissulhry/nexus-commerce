@@ -46,7 +46,10 @@ const sizeInput = input({
 const newLineInput = input({
   styleId: id(),
   colourwayId: id(),
-  sizes: z.array(sizeInput).min(1).max(50),
+  /** owr-s2-ov2b (BLOCKS A13): none or some of its sizes when `pieces` says the line's count (the rest follow); else at least one piece. */
+  sizes: z.array(sizeInput).max(50),
+  /** owr-s2-ov2b (BLOCKS A11, A13 "Sizes to follow"): the line's pieces when not every size is known yet (SIZES_TO_FOLLOW, with a reason). */
+  pieces: z.number().int().min(1).max(MAX_SIZE_QUANTITY).nullish(),
   /** On the order's basis; none: the customer's list price. */
   unitPrice: money.price(unitPrice().nullish()),
   /** A discount off the list price, percent (never with a unit price). B-CP-012 (the money wall, review A8): a percent of

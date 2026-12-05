@@ -1106,6 +1106,10 @@ export function writeProblem(error: unknown): WriteProblem {
   // F-OP-116: only the approval engine's own codes — another route's refusal (PRODUCTION_DOES_THIS, CUT_PIECES …) keeps its words.
   const refusal = error.issues.map(issuePath).find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length) ?? null
   if (refusal && YES_REFUSALS.has(refusal)) return { key: `approval.refused.${refusal}`, reload: true }
+  // owr-s2-a40a44 (BLOCKS A44): the cancel's HARD stop — a draft work order of the order also makes another order's lines
+  // (`check/DRAFT_WORK_ORDER_SHARED`, never passed, no "Do it anyway"): its words, which name the drafts and the other orders.
+  const shared = error.issues.find((issue) => issuePath(issue) === 'check/DRAFT_WORK_ORDER_SHARED')
+  if (shared) return { key: 'cancel.sharedDraft', params: { words: shared.message ?? '' }, reload: false }
   if (error.kind === 'conflict') {
     const moved = error.issues.some((issue) => issuePath(issue).split(/[./]/).includes('version'))
     if (moved) return { key: 'problem.write.moved', reload: true }

@@ -56,6 +56,7 @@ import { workOrderWhere } from './scope'
 import { optionValueIdsOf } from '../../sales/configurator/copy'
 // B-W2b-368 (XF1:01): a made-to-measure unit is made on its own work order (W1 refused it: MADE_TO_MEASURE_LATER).
 import { assertUnitCells, assertUnitStarted, unitCellProfile, unitOfRequest } from './mtm-cells'
+import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow' // owr-s2-ov2b
 // B-PR-34 (production plan, the work order list by risk): risk and waiting on per row, the risk and due sorts.
 import type { WaitingOn } from '@nexus/factory-domain/production-brand/waiting'
 import { decodeCursor, pageOf, passes, riskFactsOf, riskRank, type BlockedBy, type ListSort, type RiskRow, type RowFacts, type SortKey, type WorkOrderRisk } from './risk'
@@ -437,6 +438,7 @@ export async function openLines(caller: CommandCaller, salesOrderId: string) {
             madeToMeasure: line.kind === 'MADE_TO_MEASURE',
             sizes: openSizes(line),
             styleSizes: styleOf.get(line.styleId)?.sizes ?? [], // F-OP-306
+            sizesToFollow: piecesToFollow(line), // owr-s2-ov2b (BLOCKS A11, A13): its pieces whose sizes are still to follow
           },
         ]
       }),

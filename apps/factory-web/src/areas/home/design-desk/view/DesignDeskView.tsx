@@ -28,6 +28,13 @@ import './design-desk.css'
 /** The page's own words (messages/<locale>/design-desk.json). */
 export const DESK_NS = 'design-desk'
 
+/** owr-s1-f12b: what an order's card sends at once — the order, its number, its picture and language (the desk read's `send`). */
+export interface DeskSendCard {
+  readonly orderId: string
+  readonly number: string
+  readonly send: { readonly pictureFileId: string; readonly language: 'it' | 'en' }
+}
+
 export interface DesignDeskModel {
   readonly prefix: string
   readonly companyId: string | null
@@ -57,6 +64,9 @@ export interface DesignDeskModel {
   readonly relaying?: string | null
   /** owr-s5-f1: "The customer's answer" window (the order page's FloorAnswerWindow) open on an ask; null: closed. */
   readonly relayAnswer?: FloorAnswering | null
+  /** owr-s1-f12b: this reader may send a design for approval (band/model maySendDesign); the order whose send runs (null: none). */
+  readonly maySend?: boolean
+  readonly sending?: string | null
 }
 
 export interface DesignDeskActions {
@@ -80,6 +90,8 @@ export interface DesignDeskActions {
   onGiveText?: (text: string) => void
   onGiveSend?: () => void
   onGiveClose?: () => void
+  /** owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): "Send the design for approval" at once from an order's card. */
+  onSendDesign?: (card: DeskSendCard) => void
 }
 
 /** owr-s5-f1 (P core.js ASK_STATE + fplus.js:50): the chip of each state — asked yellow, works on it blue, with the customer violet. */
@@ -185,13 +197,20 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
   const changes = read.approvals.filter((row) => changeAsked(row.state))
   const waiting = read.approvals.filter((row) => waitsForApproval(row.state))
   const orderHref = (orderId: string) => `${model.prefix}/sales/orders/${encodeURIComponent(orderId)}`
-  const sendDoor = (orderId: string) => (
-    <Link className="nds-btn sm" href={orderHref(orderId)}>
-      <Send size={14} aria-hidden />
-      <span>{t('design.send')}</span>
-      <ChevronRight size={14} aria-hidden />
-    </Link>
-  )
+  // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749 designAsk): the design goes for approval AT ONCE (the order page's ONE send); held with the
+  // order page's words while the order has no picture, or while a send runs; an older answer (no send facts) keeps the link to the order.
+  const sendDoor = (card: { readonly orderId: string; readonly number: string; readonly send?: DeskSendCard['send'] | null | undefined }) =>
+    !model.maySend ? null : card.send === undefined ? (
+      <Link className="nds-btn sm" href={orderHref(card.orderId)}>
+        <Send size={14} aria-hidden />
+        <span>{t('design.send')}</span>
+        <ChevronRight size={14} aria-hidden />
+      </Link>
+    ) : (
+      <Button size="sm" variant="secondary" heldReason={card.send === null ? f('design.noPicture') : model.sending ? f('design.busy') : null} onClick={() => card.send && actions?.onSendDesign?.({ orderId: card.orderId, number: card.number, send: card.send })}>
+        <Send size={14} aria-hidden /> {t('design.send')}
+      </Button>
+    )
   const helped = read.asked.length + changes.length
   return (
     <div className="fw-desk">
@@ -283,7 +302,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                 }
               >
                 {talk(row, row.number ?? t('asked.newOrder'))}
-                {row.kind === 'ORDER' ? sendDoor(row.id) : null}
+                {row.kind === 'ORDER' ? sendDoor({ orderId: row.id, number: row.number ?? '', send: row.send }) : null}
               </RowCard>
             ))}
             {changes.map((row) => (
@@ -301,7 +320,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                 }
               >
                 {talk({ kind: 'ORDER', id: row.orderId }, row.number)}
-                {sendDoor(row.orderId)}
+                {sendDoor({ orderId: row.orderId, number: row.number, send: row.send })}
               </RowCard>
             ))}
           </RowCards>

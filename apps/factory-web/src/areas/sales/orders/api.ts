@@ -997,6 +997,8 @@ export interface NewLineInput {
   unitPrice?: string | null
   /** B-W2b-374 (XF3:02): the options chosen with the line (their surcharges join its price). */
   options?: PickBody[]
+  /** owr-s2-ov2b (BLOCKS A11, A13): the typed New order only — the line's pieces when its sizes follow (above the pieces of `sizes`). */
+  pieces?: number
 }
 
 export interface ManualOrderBody {
@@ -1329,8 +1331,11 @@ export function getCancelCheck(api: ApiClient, orderId: string, signal?: AbortSi
   return api.get(`${orderPath(orderId)}/cancel-check`, { schema: cancelCheckSchema, signal })
 }
 
-/** "Cancel order" with the reason and the number typed to confirm it. */
-export function cancelOrder(api: ApiClient, id: string, body: { version: number; reason: string; confirmNumber: string; /* F-OP-107 */ extraOutcome?: ExtraOutcome }): Promise<{ order: Order; paidDepositRequestIds: string[]; impact: Impact | null; workOrders: Followed }> {
+/**
+ * "Cancel order" with the reason and the number typed to confirm it. owr-s2-a40a44 (BLOCKS A44): `override` — "Do it anyway…" with
+ * the reason (CANCEL_DRAFT_WORK_ORDERS: its draft work orders cancelled with it); each send its own Idempotency-Key.
+ */
+export function cancelOrder(api: ApiClient, id: string, body: { version: number; reason: string; confirmNumber: string; /* F-OP-107 */ extraOutcome?: ExtraOutcome; /* owr-s2-a40a44 (BLOCKS A44) */ override?: OverrideInput }): Promise<{ order: Order; paidDepositRequestIds: string[]; impact: Impact | null; workOrders: Followed }> {
   return api.post(`${orderPath(id)}/cancel`, { body, schema: z.object({ order: orderSchema, paidDepositRequestIds: z.array(z.string()), impact: impactSchema.nullable().default(null), /* F-OP-107 */ workOrders: followedSchema.default(NOTHING_FOLLOWED) }), idempotencyKey: newIdempotencyKey() })
 }
 

@@ -234,7 +234,7 @@ export function productCardOf(row: ProductRow, options: { grains: Pick<Grains, '
     type: typeWords(row),
     sizes: sizesWords(row),
     protection: protectionWords(row),
-    orders: row.openOrders ?? null,
+    orders: row.orders ?? null, // owr-s5-f5a (row 7; prod.js:34 + :52)
     price: options.grains.price ? agreedText(row.agreedRange ?? null, options.locale) : null,
     margin: options.grains.margin && row.marginPct != null ? { pct: row.marginPct, hint: marginHintKey(row) } : null,
   }

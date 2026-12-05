@@ -77,7 +77,7 @@ export interface StyleQuery {
 }
 
 // ---- owb-pd4 (step 4.1; S4 settle 1): the Products list's row — pd1 (#2054) put its extras in the contract (typeName, family,
-// openOrders, agreedRange: price grain, marginPct + marginFrom: margin grain); the list reads them under the product's name.
+// orders (owr-s5-f5a: was openOrders), agreedRange: price grain, marginPct + marginFrom: margin grain); the list reads them under the product's name.
 export type ProductRow = StyleRow
 // ---- end owb-pd4
 
@@ -123,6 +123,8 @@ export function getStyle(api: ApiClient, styleId: string): Promise<ProductView> 
 export const styleOrdersAnswer = styleOrdersView
 export type StyleOrders = StyleOrdersView
 export type StyleOrderLine = StyleOrders['lines'][number]
+/** owr-s5-f5a (PRODUCTS row 7): Where it is used — every order but a cancelled or withdrawn one (the read's `used`). */
+export type StyleUsed = StyleOrders['used']
 
 export function listStyleOrders(api: ApiClient, styleId: string, signal?: AbortSignal): Promise<StyleOrders> {
   return api.get(`${stylePath(styleId)}/orders`, { schema: styleOrdersAnswer, signal })

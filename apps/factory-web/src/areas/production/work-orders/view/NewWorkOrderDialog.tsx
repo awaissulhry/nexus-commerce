@@ -150,7 +150,9 @@ export function NewWorkOrderDialog({ model, can, actions }: { model: NewWorkOrde
             <legend className="nds-field-lbl">{t('new.lines')}</legend>
             {lines.map((line) => {
               const open = line.sizes.reduce((sum, size) => sum + size.open, 0)
-              const reason = open === 0 ? t('new.lineFull') : null
+              // owr-s2-ov2b (BLOCKS A11, A13): the pieces whose sizes are still to follow make no work order yet — said on the line.
+              const toFollow = line.sizesToFollow ? t('new.sizesToFollow', { count: line.sizesToFollow }) : null
+              const reason = open === 0 ? (toFollow ?? t('new.lineFull')) : null
               return (
                 <Checkbox
                   key={line.id}
@@ -162,7 +164,7 @@ export function NewWorkOrderDialog({ model, can, actions }: { model: NewWorkOrde
                       <span>{t('new.line', { seq: line.seq, colourway: line.colourwayCode, style: line.styleCode })}</span>
                       <span className="fw-pr-cell-sub">
                         {/* B-W2b-368: a made-to-measure unit is one piece of its base size, on its own work order. */}
-                        {reason ?? (line.madeToMeasure ? t('new.mtmUnit', { size: line.sizes[0]?.size ?? '—' }) : sizesOfLine(line).filter((size) => size.open > 0).map((size) => t('new.sizeOpen', { size: size.size, open: size.open })).join(' · '))}
+                        {reason ?? (line.madeToMeasure ? t('new.mtmUnit', { size: line.sizes[0]?.size ?? '—' }) : [...sizesOfLine(line).filter((size) => size.open > 0).map((size) => t('new.sizeOpen', { size: size.size, open: size.open })), ...(toFollow ? [toFollow] : [])].join(' · '))}
                       </span>
                     </span>
                   }

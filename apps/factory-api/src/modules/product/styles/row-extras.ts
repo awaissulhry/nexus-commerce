@@ -22,7 +22,8 @@ import { loadCostFacts, type CostingCompany } from '../../costing/store'
 import { REVISION_COLUMNS as COST_REVISION_COLUMNS, type RevisionRow } from '../bom/store'
 import { todayOf } from '../compliance/read'
 import { styleBrandWhere, type StyleRowData } from './store'
-import { OPEN_ORDER, orderReach } from './order-reach' // owb-pd1 1.2: the open orders the person may see
+import { usedReach } from './order-reach' // owr-s5-f5a (row 7): the orders the person may see
+import { usedCounts } from './used'
 // B-W2b-236: the list's thumbnail is the main picture.
 import { mainPictureThumbnails } from '../images/main-picture'
 // owr-s4-1 (step 1.2): the agreed price range of the one price function.
@@ -54,8 +55,8 @@ import { roughChainOf } from '../../costing/price-against-cost/store'
  * owb-pd1 1.2 (S4 settles 1 and 11; design § 5q list columns "type + family", "orders", "agreed price", "margin"):
  *   typeName     the style's product type profile's name (S4 settle 1: product types are data); null: none.
  *   family       OUR_RANGE (no customer) or FOR_CUSTOMER (`brandPartyId`).
- *   openOrders   the open orders with the style the person reads (./order-reach: orders.view, or orders.view.own and on them);
- *                0 without either right.
+ *   orders       owr-s5-f5a (row 7): every order with the style the person reads but a cancelled or withdrawn one, Draft and Sent
+ *                orders too (./used; orders.view, or orders.view.own and on them); 0 without either right.
  *   agreedRange  the lowest and highest agreed price of the style, and how many (owr-s4-1 step 1.2: A/modules/pricing agreedRangeOf,
  *                the one price function's rows) — the agreed and offered prices of the customers pricelists.view reaches (company
  *                and customer), of the Europe/Rome day's year else the latest earlier one; EUR only; marked price (the grain
@@ -80,7 +81,7 @@ export interface RowExtras {
   // owb-pd1 1.2
   readonly typeName: string | null
   readonly family: StyleFamily
-  readonly openOrders: number
+  readonly orders: number
   readonly agreedRange: StyleRow['agreedRange']
   readonly marginPct: StyleRow['marginPct']
   readonly marginFrom: StyleRow['marginFrom']
@@ -259,15 +260,14 @@ async function kindsOf(client: Reader, rows: readonly StyleRowData[]): Promise<M
 }
 const kindKey = (row: { readonly productType: string; readonly productTypeProfileId: string | null }): string => (row.productTypeProfileId ? `profile:${row.productTypeProfileId}` : `type:${row.productType}`)
 
-/** The open orders with each style that the person reads (none without orders.view or orders.view.own). */
-async function openOrderCounts(client: Reader, context: RequestContext, rows: readonly StyleRowData[]): Promise<Map<string, number>> {
-  const out = new Map<string, number>()
-  if (rows.length === 0) return out
-  const reach = await orderReach(client, context)
-  if (!reach) return out
-  const pairs = await client.salesOrderLine.groupBy({ by: ['styleId', 'orderId'], where: { styleId: { in: rows.map((row) => row.id) }, kind: { not: 'FEE' }, order: { is: { AND: [reach, OPEN_ORDER] } } } })
-  for (const pair of pairs) out.set(pair.styleId, (out.get(pair.styleId) ?? 0) + 1)
-  return out
+/**
+ * owr-s5-f5a (PRODUCTS row 7; prod.js:34 + :52): every order with each style the person reads but a cancelled or withdrawn one, Draft and
+ * Sent orders too (./used, the ONE rule of Where it is used); none without orders.view or orders.view.own.
+ */
+async function orderCounts(client: Reader, context: RequestContext, rows: readonly StyleRowData[]): Promise<Map<string, number>> {
+  if (rows.length === 0) return new Map()
+  const reach = await usedReach(client, context)
+  return reach ? usedCounts(client, reach, rows.map((row) => row.id)) : new Map()
 }
 
 /** The FROZEN standard costs in force on a day, in EUR, of these companies' finished items (`where` names the items), per item. */
@@ -420,7 +420,7 @@ export async function rowExtras(client: Reader, context: RequestContext, rows: r
   const today = todayOf()
   const day = dayValue(today)
   const kinds = await kindsOf(client, rows)
-  const orders = await openOrderCounts(client, context, rows)
+  const orders = await orderCounts(client, context, rows)
   // owr-s4-1 (step 1.2): the agreed prices of the one price function (A/modules/pricing agreedRangeOf); owr-s4-12: only those, never
   // a customer's price list.
   const prices = holds(actor, 'money.price') || holds(actor, 'money.margin') ? await agreedRangeOf(client, actor, { styleIds: rows.map((row) => row.id), day: today }) : new Map<string, Decimal[]>()
@@ -438,7 +438,7 @@ export async function rowExtras(client: Reader, context: RequestContext, rows: r
           cost: asMoney('cost', costed.get(row.id) ?? null),
           typeName: kinds.get(row.id)?.typeName ?? null,
           family: row.brandPartyId === null ? 'OUR_RANGE' : 'FOR_CUSTOMER',
-          openOrders: orders.get(row.id) ?? 0,
+          orders: orders.get(row.id) ?? 0, // owr-s5-f5a (row 7)
           agreedRange: asMoney('price', sorted.length === 0 ? null : { low: listPriceText(sorted[0]!.toString()), high: listPriceText(sorted.at(-1)!.toString()), count: sorted.length, currency: AGREED_CURRENCY }),
           marginPct: asMoney('margin', margin?.pct ?? null),
           marginFrom: asMoney('margin', margin?.from ?? null),

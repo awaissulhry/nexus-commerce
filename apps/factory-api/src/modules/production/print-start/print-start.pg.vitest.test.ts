@@ -112,7 +112,7 @@ const piecesOf = async (id: string) => (await admin<{ n: number }>(`SELECT coale
 const workOrdersOf = (id: string) => admin<{ id: string; number: string; status: string }>(`SELECT DISTINCT w.id, w.number, w.status::text AS status FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 ORDER BY w.number`, [id])
 const basketsOf = (id: string) => admin<{ id: string; code: string; madeAtPrint: boolean; cutLogIds: string[]; quantity: number }>(`SELECT b.id, b.code, b."madeAtPrint", b."cutLogIds"::text[] AS "cutLogIds", b.quantity FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 ORDER BY b.code`, [id])
 // Filled in order by the cases below (each case reads only the ids an earlier case set).
-const ids = {} as { deposit: string; off: string; on: string; print: string; honest: string }
+const ids = {} as { deposit: string; off: string; on: string; print: string; honest: string; follow: string /* owr-s2-ov2b */ }
 
 beforeAll(async () => {
   db = await migratedDatabase('print_start')
@@ -122,7 +122,7 @@ beforeAll(async () => {
   // The floor's call types (owb-b1: PAPER "Page lost or damaged" on every seeded site), for Print again's solved PAPER call.
   await seedAndon({ db: database, namespace: ns })
   const so2 = seedA.quality.production.salesOrderId
-  for (const number of ['SO-PRINT-ON', 'SO-PRINT-OFF', 'SO-PRINT-DEPOSIT', 'SO-PRINT-HONEST']) await admin(copyOrderSql(so2, number))
+  for (const number of ['SO-PRINT-ON', 'SO-PRINT-OFF', 'SO-PRINT-DEPOSIT', 'SO-PRINT-HONEST', 'SO-PRINT-FOLLOW']) await admin(copyOrderSql(so2, number))
   ids.on = await orderId('SO-PRINT-ON')
   ids.off = await orderId('SO-PRINT-OFF')
   ids.deposit = await orderId('SO-PRINT-DEPOSIT')
@@ -138,6 +138,9 @@ beforeAll(async () => {
   // owr-s3-27: SO-PRINT-HONEST asks a deposit that is not paid AND 200 pieces a size (no stock covers its materials: MATERIAL short).
   // owr-s2-f15dep: only the material speaks; the open deposit is no problem of the print.
   ids.honest = await orderId('SO-PRINT-HONEST')
+  // owr-s2-ov2b (BLOCKS A11, A13): SO-PRINT-FOLLOW's first line asks 5 pieces more than its size rows — their sizes still to follow.
+  ids.follow = await orderId('SO-PRINT-FOLLOW')
+  await force(`UPDATE "SalesOrderLine" SET quantity = quantity + 5 WHERE id = (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'SIZE_GRID' ORDER BY seq LIMIT 1)`, [ids.follow])
   await force(`UPDATE "SalesOrder" SET "depositRequired" = true WHERE id = $1`, [ids.honest])
   await force(`UPDATE "SalesOrderLineSize" SET quantity = 200 WHERE quantity > 0 AND "lineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1)`, [ids.honest])
   if ((await admin(`SELECT 1 FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])).length === 0) {
@@ -243,6 +246,47 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
     expect(preview).toMatchObject({ state: 'READY', refused: false })
     expect((preview.problems as Problem[]).every((problem) => problem.class === 'WARN')).toBe(true)
     expect(await workOrdersOf(ids.on)).toEqual([])
+  })
+})
+
+// owr-s2-ov2b (design/finish-audit-2026-12-03 BLOCKS A11, A13 "Sizes to follow"; the Owner via the S2 lead 2026-12-04: print anyway): a
+// line whose sizes are still to follow prints its KNOWN sizes — the preview and the press say "Line N: N pieces still follow" (a WARN: no
+// reason asked), the print's audit keeps it — and the same line takes a later work order when its sizes come (Make work orders).
+describe('owr-s2-ov2b: a line whose sizes are still to follow prints its known sizes, the rest a warning; a later work order takes the rest', () => {
+  it('the preview warns (no reason asked); the press makes the known sizes of every line; the audit keeps the warning', async () => {
+    const lines = await admin<{ id: string; seq: number }>(`SELECT id, seq FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'SIZE_GRID' ORDER BY seq`, [ids.follow])
+    const waiting = lines[0]!
+    const warning = { code: 'SIZES_TO_FOLLOW', class: 'WARN', workOrderNumber: null, words: `Line ${waiting.seq}: 5 pieces still follow.` }
+    const preview = await ok('sales', 'GET', `/production/orders/${ids.follow}/print-start`)
+    expect(preview).toMatchObject({ state: 'READY', refused: false })
+    expect(preview.problems).toContainEqual(warning)
+    expect(preview.overrideCodes).not.toContain('SIZES_TO_FOLLOW')
+    const printed = await ok('sales', 'POST', start(ids.follow), { version: await versionOf(ids.follow), materialReason: 'Test: leather on its way' })
+    expect(printed.workOrders.length).toBeGreaterThan(0)
+    // Every line's known sizes are on a work order now — the waiting line's too (its size rows, never its 5 without a size).
+    const made = await admin<{ id: string; pieces: number; sized: number }>(
+      `SELECT l.id, (SELECT coalesce(sum(c.quantity), 0)::int FROM "WorkOrderSize" c WHERE c."salesOrderLineId" = l.id) AS pieces, (SELECT coalesce(sum(s.quantity), 0)::int FROM "SalesOrderLineSize" s WHERE s."lineId" = l.id) AS sized FROM "SalesOrderLine" l WHERE l.id = ANY($1::uuid[]) ORDER BY l.seq`,
+      [lines.map((line) => line.id)],
+    )
+    expect(made.every((line) => line.pieces === line.sized && line.pieces > 0)).toBe(true)
+    const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.printAndStart'`, [ids.follow])
+    expect(audit!.after.warnings).toContainEqual({ code: 'SIZES_TO_FOLLOW', workOrderNumber: null, words: warning.words })
+    // Make work orders names the pieces still without a size on the line (the other lines have none), nothing of its sizes open.
+    const open = await ok('planner', 'GET', `/production/work-orders/open-lines?salesOrderId=${ids.follow}`)
+    expect((open.lines as Json[]).map((line) => [line.id, line.sizesToFollow])).toEqual(lines.map((line, index) => [line.id, index === 0 ? 5 : 0]))
+    expect((open.lines as Json[]).every((line) => (line.sizes as Json[]).every((size) => size.open === 0))).toBe(true)
+  })
+
+  it('2 of the pieces get their size later (the amendment’s figure, written here): the same line takes a second work order for them', async () => {
+    const [waiting] = await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind = 'SIZE_GRID' ORDER BY seq LIMIT 1`, [ids.follow])
+    await force(`UPDATE "SalesOrderLineSize" SET quantity = quantity + 2 WHERE id = (SELECT id FROM "SalesOrderLineSize" WHERE "lineId" = $1 ORDER BY size LIMIT 1)`, [waiting!.id])
+    const open = await ok('planner', 'GET', `/production/work-orders/open-lines?salesOrderId=${ids.follow}`)
+    const line = (open.lines as Json[]).find((entry) => entry.id === waiting!.id)!
+    expect(line.sizesToFollow).toBe(3)
+    expect((line.sizes as Json[]).filter((size) => size.open > 0).map((size) => size.open)).toEqual([2])
+    const second = await ok('planner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: waiting!.id }] }, 201)
+    expect(second.workOrder.status).toBe('DRAFT')
+    expect(await admin(`SELECT count(DISTINCT "workOrderId")::int AS n FROM "WorkOrderSize" WHERE "salesOrderLineId" = $1`, [waiting!.id])).toEqual([{ n: 2 }])
   })
 })
 

@@ -233,7 +233,7 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
             {!model.can.price && <p className="fw-so-hint">{t('priced.fromList', { customer: party?.legalName ?? '—' })}</p>}
             <LinesEditor
               model={{ mode: 'new', lines: model.draft.lines, order: null, styles: model.styles, composer: model.composer, price: model.can.price, currency, priceBasis: priced?.priceBasis ?? 'NET', nets: model.can.price ? nets : undefined, listPrices: prices, busy: model.busy, newLineOptions: model.newLineOptions /* B-W2b-374 */ }}
-              actions={{ onCells: actions?.onCells, onPrice: actions?.onPrice, onComposerQuery: actions?.onComposerQuery, onComposerPick: actions?.onComposerPick, onComposerToggle: actions?.onComposerToggle, onComposerAdd: actions?.onComposerAdd }}
+              actions={{ onCells: actions?.onCells, onPrice: actions?.onPrice, onSizesToFollow: actions?.onSizesToFollow /* owr-s2-ov2b */, onComposerQuery: actions?.onComposerQuery, onComposerPick: actions?.onComposerPick, onComposerToggle: actions?.onComposerToggle, onComposerAdd: actions?.onComposerAdd }}
             />
             {model.files && <CustomerFiles model={model.files} actions={actions?.files} />}
           </div>

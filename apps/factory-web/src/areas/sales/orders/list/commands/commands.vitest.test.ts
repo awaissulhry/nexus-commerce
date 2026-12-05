@@ -365,7 +365,8 @@ describe('F-CP-108 — the order page\'s OWN dialogs, mounted (never a copy); ev
   it('Dialogs.tsx / DailyDialogs.tsx / DepthBand.tsx: a type-only export in a marked block (the order lead\'s yes)', () => {
     const dialogs = read('../../record/view/Dialogs.tsx')
     expect(dialogs).toContain('// ---- F-CP-108 (customer page plan C2b; lane agreement (a), the order lead\'s yes): TYPE ONLY')
-    expect(dialogs).toContain("export type CommandDialogModel = Pick<OrderRecordModel, 'busy' | 'draft' | 'can' | 'dialogProblem' | 'cancelCheck' | 'prefix'>")
+    // owr-s2-a40a44 (BLOCKS A44): + the cancel's "Do it anyway…" window (its warnings), still type only.
+    expect(dialogs).toContain("export type CommandDialogModel = Pick<OrderRecordModel, 'busy' | 'draft' | 'can' | 'dialogProblem' | 'cancelCheck' | 'prefix' | 'cancelAnyway' /* owr-s2-a40a44 (BLOCKS A44) */>")
     expect(dialogs).toContain('export /* F-CP-108 */ function ReadyDialog(')
     expect(dialogs).toContain('export /* F-CP-108 */ function CloseDialog(')
     expect(read('../../record/view/DailyDialogs.tsx')).toContain('export function CancelDialog({ order, model, actions }: { order: Order; model: CommandDialogModel; actions?: CommandDialogActions } /* F-CP-108: type only */)')

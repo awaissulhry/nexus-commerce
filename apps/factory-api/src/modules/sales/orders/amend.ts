@@ -52,6 +52,7 @@ import { removeBrandPricesOfLines } from '../brand-prices/store'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-b2 (B45); owr-ov-a5 (A40): + CheckResult
 import { passPlanOverrides, planRefusal } from '../../../platform/overrides/overrides' // owr-s4-ov4c (A19)
 import { PRICE_TO_FOLLOW } from './pricing' // owr-s4-ov4c (A19)
+import { keptCount, keptPieces } from './amendments/sizes-to-follow' // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow keeps its count
 
 /**
  * Order amendments (B-W2a-30; SAL-209, SAL-217; the design's "Amend order" → "Review amendment" → Changes tab). A
@@ -106,6 +107,12 @@ export interface AmendBody {
    * the order's VAT, one piece, named on the order's first goods line's product (a fee line names a product; its words are the label).
    */
   readonly charge?: { readonly label: string; readonly amount: string } | undefined
+  /**
+   * owr-s2-ov2b (BLOCKS A11, A13; ../orders-depth/split.ts only — never an HTTP body: the amendment routes' contracts refuse unknown
+   * keys): a line whose sizes are still to follow, some of its sizes split off to a new order — the pieces it keeps here (its sizes left
+   * and every piece still to follow); `noSizes`: every known size moved (the line keeps only its pieces to follow, no size row).
+   */
+  readonly keptCounts?: Readonly<Record<string, { readonly pieces: number; readonly noSizes: boolean }>> | undefined
 }
 
 /** owr-s2-9b G3: the words of an order with no goods line (a charge names the order's first product). */
@@ -382,7 +389,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
           chain: chain.levels,
           lines: [
             ...fresh.map(({ input, index }, place) => ({ id: `new:${index}`, styleId: input.styleId!, colourwayId: input.colourwayId!, materialValueId: freshLeathers[place] ?? null, pieces: piecesOf(input.sizes ?? []) })),
-            ...keptLines.map(({ input, line }) => ({ id: `kept:${line.id}`, styleId: restyles.get(line.id)?.styleId ?? line.styleId, colourwayId: restyles.get(line.id)?.colourwayId ?? line.colourwayId, materialValueId: keptLeathers.get(line.id) ?? null, pieces: piecesOf(input.sizes ?? line.sizes) })),
+            ...keptLines.map(({ input, line }) => ({ id: `kept:${line.id}`, styleId: restyles.get(line.id)?.styleId ?? line.styleId, colourwayId: restyles.get(line.id)?.colourwayId ?? line.colourwayId, materialValueId: keptLeathers.get(line.id) ?? null, pieces: keptPieces(line, input.sizes ?? line.sizes) /* owr-s2-ov2b: its count */ })),
           ],
         })
   const leatherOfFresh = new Map(fresh.map(({ index }, place) => [index, freshLeathers[place] ?? null]))
@@ -479,7 +486,8 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     }
     const description = input.description === undefined ? line.description : blankToNull(input.description)
     const note = input.note === undefined ? line.note : blankToNull(input.note)
-    const pieces = sizes.reduce((total, size) => total + size.quantity, 0)
+    if (body.keptCounts?.[line.id]?.noSizes) sizes = [] // owr-s2-ov2b: a split moved every known size; its pieces to follow stay
+    const pieces = keptPieces(line, sizes, body.keptCounts?.[line.id]?.pieces) // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow keeps its count (its cost scales on it)
     const sameSizes = JSON.stringify(sizes) === JSON.stringify(line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: priceOf(size.unitPrice) })))
     const unitCost = priceOf(line.unitCost)
     drafts.push({
@@ -495,6 +503,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       note,
       unitPrice: priceText(unitPrice),
       sizes,
+      ...keptCount(line, sizes, body.keptCounts?.[line.id]?.pieces), // owr-s2-ov2b: its count while sizes still follow (priced at its unit price; the sizes added later fill it)
       unitCost,
       costAmount: sameSizes ? line.costAmount : scaledCost(unitCost, pieces, order.currency),
       changed: !sameSizes || priceText(unitPrice) !== priceText(line.unitPrice.toString()) || description !== line.description || note !== line.note,

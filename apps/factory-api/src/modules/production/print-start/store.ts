@@ -11,6 +11,9 @@ import { artworkOf } from '../../sales/configurator/artwork'
 import { designFileOk, designImageOf, type DesignImageRow } from '../baskets/design-sheet'
 import { officeContextOf } from '../work-orders/access'
 import { readOrderLines } from '../work-orders/store'
+// owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes, the rest said as a warning.
+import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
+import { piecesToFollow, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 
 /**
  * The reads of "Print and start the work", "Print again" and the print sheet (owb- order workflow, S3 ss2; settles L1, L6, L7, L8):
@@ -214,7 +217,8 @@ export interface DraftGroup {
 
 /**
  * The lines with sizes not yet on a work order, grouped as today's "Make work orders…" makes them (createWorkOrder's site: the
- * line's own, else the company's only active plant).
+ * line's own, else the company's only active plant). owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow gives its
+ * KNOWN sizes (its size rows: openSizes); the rest take a later work order of the same line when their sizes come (sizesToFollowProblems).
  */
 export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'companyId'>, lines: readonly PrintLine[]): Promise<DraftGroup[]> {
   if (lines.length === 0) return []
@@ -235,6 +239,21 @@ export async function draftGroupsOf(db: Reader, order: Pick<PrintOrder, 'company
     groups.set(key, group)
   }
   return [...groups.values()]
+}
+
+/**
+ * owr-s2-ov2b (BLOCKS A11, A13; P office.js:149; the Owner via the S2 lead 2026-12-04: print anyway): each goods line whose sizes are
+ * still to follow as Print and start's warning — "Line N: N pieces still follow" (class WARN, no reason asked). Its known sizes print
+ * (draftGroupsOf); the rest come with the amendment, which proposes them to the work orders (MAKE_MORE), or Make work orders later: one
+ * order line may be on several work orders (production/work-orders/cells cellProblems: "already on other work orders").
+ */
+export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLine[]): Promise<ExtraProblem[]> {
+  const facts = await readOrderLines(db, lines.map((line) => line.id))
+  return lines.flatMap((line) => {
+    const fact = facts.get(line.id)
+    const rest = fact ? piecesToFollow(fact) : 0
+    return rest > 0 ? [{ code: 'SIZES_TO_FOLLOW' as const, workOrderNumber: null, words: SIZES_TO_FOLLOW_WORDS.print(line.seq, rest) }] : []
+  })
 }
 
 /** The order's prints, oldest first. */
