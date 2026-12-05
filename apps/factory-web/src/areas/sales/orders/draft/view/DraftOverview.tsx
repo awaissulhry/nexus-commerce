@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Hourglass, Link2, Lock, Mail, Pause, Route, Shirt, Tag as PriceTag, Undo2, Users, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, Check, Clock, FileText, Hourglass, Link2, Lock, Mail, Pause, Route, Shirt, Tag as PriceTag, Users, type LucideIcon } from 'lucide-react'
 import { materialWords } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s2-16b: the ONE sheet's material words (colour + picked choices)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -22,7 +22,7 @@ import { useFlowWords } from '../../record/flow-words'
 import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-27b: + OrderTextCard; owr-s2-38: + People's "+ Add people"
 import { NoCustomFieldCard } from '../../record/view/overview/FlowParts' // owr-buildc-f6 (row 18): the ONE empty Custom fields card, both pages
 import { remakeLinkOf, remakeOfWordsOf } from '../../record/view/overview/FlowParts' // owr-buildc-f5f6s (row 13): the remade order (only with its number)
-import { todayIn } from '../../../../../lib/order-draft/model' // owr-buildc-f6 (row 20): the agreed prices' year (the confirmed page's)
+import { AgreedPricesLinkRow, LinkRow, RemakeLinkRow } from '../../record/view/overview/FlowParts' // owr-buildc-lk1: the ONE Linked row, both pages
 import { useRecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame' // owr-s2-38 step 1: the page thread's Followers door
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s2-42 item 3: the office's ONE chat panel (S1's), when there is one
 import { askChatInfo } from '../../../../../lib/chat-panel/profile/bus' // owr-s2-42 item 3: the confirmed order's door — the order chat's info (S1's)
@@ -315,42 +315,22 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
         </OverviewCard>
         {remake || customer || styles.length > 0 || agreedPrices ? (
           <OverviewCard icon={<Link2 aria-hidden />} tone="violet" count={(remake ? 1 : 0) + (customer ? 1 : 0) + styles.length + (agreedPrices ? 1 : 0)} title={f('lm.draft.linked')} aside={<CardInfo title={f('lm.draft.linked')}>{f('owr.info.linked')}</CardInfo>}>
-            {/* owr-buildc-f5f6s (row 13; prototype rec.js:110): Remake of <number> › — the order this one remakes, first. */}
-            {remake ? (
-              <Link className="fw-dov-link" href={remake.href}>
-                <Undo2 size={14} aria-hidden />
-                <span className="fw-dov-grow">
-                  {remakeWords.lead} <b>{remake.number}</b>
-                  {remakeWords.tail ? ` ${remakeWords.tail}` : null}
-                </span>
-                <ChevronRight size={14} aria-hidden />
-              </Link>
-            ) : null}
+            {/* owr-buildc-f5f6s (row 13; prototype rec.js:110): Remake of <number> › — the order this one remakes, first.
+                owr-buildc-lk1: every row is the ONE Linked row of both order pages (FlowParts LinkRow; P's .linkrow). */}
+            {remake ? <RemakeLinkRow remake={remake} words={remakeWords} /> : null}
             {customer ? (
-              <Link className="fw-dov-link" href={`${prefix}/sales/customers/${encodeURIComponent(customer.id)}`}>
-                <Users size={14} aria-hidden />
-                <span className="fw-dov-grow">
-                  {f('lm.draft.customer')} <b>{customer.name}</b>
-                </span>
-                <ChevronRight size={14} aria-hidden />
-              </Link>
+              <LinkRow icon={Users} href={`${prefix}/sales/customers/${encodeURIComponent(customer.id)}`}>
+                {f('lm.draft.customer')} <b>{customer.name}</b>
+              </LinkRow>
             ) : null}
             {/* owr-s2-27b: each style draft made from this order (Make style draft… in Order facts' More ▾) — a record of the order, its page. */}
             {styles.map((style) => (
-              <Link key={style.id} className="fw-dov-link" href={`${prefix}/products/styles/${encodeURIComponent(style.id)}`}>
-                <Shirt size={14} aria-hidden />
-                <span className="fw-dov-grow">{t('line.styleDraft', { code: style.code, name: style.name, status: STYLE_STATUS.has(style.status) ? t(`dw.status.${style.status}`) : '' })}</span>
-                <ChevronRight size={14} aria-hidden />
-              </Link>
+              <LinkRow key={style.id} icon={Shirt} href={`${prefix}/products/styles/${encodeURIComponent(style.id)}`}>
+                {t('line.styleDraft', { code: style.code, name: style.name, status: STYLE_STATUS.has(style.status) ? t(`dw.status.${style.status}`) : '' })}
+              </LinkRow>
             ))}
             {/* owr-buildc-f6 (row 20; prototype rec.js:112): Agreed prices <year> › — the same door as the confirmed page's (price readers). */}
-            {agreedPrices ? (
-              <Link className="fw-dov-link" href={`${prefix}/finance/agreed-prices`}>
-                <PriceTag size={14} aria-hidden />
-                <span className="fw-dov-grow">{f('linked.agreed', { year: todayIn().slice(0, 4) })}</span>
-                <ChevronRight size={14} aria-hidden />
-              </Link>
-            ) : null}
+            {agreedPrices ? <AgreedPricesLinkRow prefix={prefix} /> : null}
           </OverviewCard>
         ) : null}
         {/* owr-s2-16b (look round 2 S2-17; prototype rec.js:117-118): the six facts in the design's two columns — Order · Customer · Pieces ·

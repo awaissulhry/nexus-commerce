@@ -260,3 +260,10 @@
   .fw-ro-head.is-marked > .fw-flow-cardinfo { order: 1; }
   .fw-ro-head.is-marked:has(> .fw-flow-cardinfo) > :not(.fw-ro-head-t, .fw-flow-cardinfo) { order: 2; }
 }
+
+/* owr-buildc-lk1 (the last walk; prototype v2.css .linkrow): ONE Linked records row, both order pages (LinkRow) — moved from
+   draft-overview.css (the Draft page's own Linked rows), look unchanged; P's small second line (Deliver directly to's address). Tokens only, light and dark. */
+.fw-flow-link { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-surface-raised); border: 1px solid var(--nds-border-subtle); color: var(--nds-text); text-decoration: none; min-width: 0; }
+a.fw-flow-link:hover, a.fw-flow-link:focus-visible { border-color: var(--nds-border); }
+.fw-flow-link-grow { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.fw-flow-link-grow > small { display: block; color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }

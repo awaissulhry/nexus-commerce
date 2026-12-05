@@ -99,7 +99,7 @@ describe('owr-buildc-f5f6s row 13: Linked records\' first row "Remake of <number
   it('the confirmed page: the row first, a door to the order\'s page, counted; none without the server\'s number', () => {
     const remade = value(PAST)
     const html = render(createElement(LinkedCard, { order: remade, model: modelOf(remade) }), 'en')
-    expect(textOf(html)).toContain('Remake of SEED-SO-0013 ›')
+    expect(html).toContain('Remake of <b>SEED-SO-0013</b>') // owr-buildc-lk1 (pin moved): the ONE Linked row, as the Draft / Sent page
     expect(html).toContain(`href="${modelOf(remade).prefix}/sales/orders/${PAST.id}"`)
     expect(html.indexOf('Remake of')).toBeLessThan(html.indexOf('Customer'))
     const plain = value(null)
@@ -107,7 +107,7 @@ describe('owr-buildc-f5f6s row 13: Linked records\' first row "Remake of <number
     expect(textOf(without)).not.toContain('Remake of')
     const count = (markup: string) => Number(/<span class="fw-sec-n">(\d+)<\/span>/.exec(markup)?.[1] ?? 0)
     expect(count(html)).toBe(count(without) + 1)
-    expect(textOf(render(createElement(LinkedCard, { order: remade, model: modelOf(remade) }), 'it'))).toContain('Rifacimento di SEED-SO-0013 ›')
+    expect(render(createElement(LinkedCard, { order: remade, model: modelOf(remade) }), 'it')).toContain('Rifacimento di <b>SEED-SO-0013</b>')
   })
 
   it('the Draft / Sent page: the row first with the number bold; no number (the reader may not see that order) → no row', () => {

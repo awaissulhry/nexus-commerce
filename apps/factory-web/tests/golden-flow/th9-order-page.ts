@@ -837,10 +837,12 @@ export default defineStage({
       // 6 · Linked records (owr-buildc-f6 row 19; P rec.js:110-113): the design's rows — Customer ›; the Work orders row while the order has
       // one (a DRAFT work order has no basket: this row is its only place on the page), its number the live work orders; no Shipments row
       // (the Shipments tab says them).
+      // owr-buildc-lk1 (the last walk; P rec.js:110-113 `.linkrow`): each row is the ONE Linked row of both order pages — a boxed row
+      // (`.fw-flow-link`: icon · the label with the record in bold · ›), the row itself the door; no label | value list on the real page.
       const linked = cardOf(page, OD('overview.linked.title'))
       await seen(linked, 60_000)
-      const linkedRow = (label: string) => linked.locator('li.fw-so-ov-row').filter({ has: page.locator('.fw-so-ov-label', { hasText: label }) })
-      await seen(linkedRow(FLOW('linked.customer')).getByRole('link').first(), 60_000)
+      const linkedRow = (label: string) => linked.locator('.fw-flow-link').filter({ hasText: startsWith(label) })
+      await seen(linked.locator('a.fw-flow-link').filter({ hasText: startsWith(FLOW('linked.customer')) }).first(), 60_000) // a door: the row is the link
       await expect(linkedRow(OD('overview.linked.shipments'))).toHaveCount(0)
       const so2Chain = ((await flow.read(page, `/sales/orders/${world.so2.id}`)).order as Json).chain as Json
       const so2WorkOrders = (so2Chain.workOrders ?? []) as Json[]
@@ -848,8 +850,8 @@ export default defineStage({
       if (so2WorkOrders.length === 0) await expect(woRow).toHaveCount(0)
       else {
         await seen(woRow, 60_000)
-        // The row is label | value: its value ("5 · 2 in work · …", a link) starts with the live count (the cancelled ones said in words).
-        expect(leadingNumber(await woRow.first().locator(':scope > *').nth(1).innerText()), 'Work orders: the live count').toBe(so2WorkOrders.filter((row) => row.status !== 'CANCELLED').length)
+        // The row's bold words ("5 · 2 in work · …") start with the live count (the cancelled ones said in words).
+        expect(leadingNumber(await woRow.first().locator('b').first().innerText()), 'Work orders: the live count').toBe(so2WorkOrders.filter((row) => row.status !== 'CANCELLED').length)
       }
       await expectNothingOf(page, BRAND_BETA, world.betaNumbers, 'SEED-SO-0002 overview')
       await flow.shot(page, 'overview-so2')
