@@ -13,7 +13,16 @@ import { floorAskOfDeskRow, mayAnswerFloor, mayPlaceCode, mayPrintStart, type De
 import { askFloorCustomer, giveFloorAnswer } from '../../sales/orders/record/production/use-floor-asks'
 import { answerProblemOf, type FloorAnswering } from '../../sales/orders/record/production/floor-asks'
 import { writeProblem } from '../../sales/orders/model'
-import { DESK_NS, DesignDeskView, type DesignDeskModel } from './view/DesignDeskView'
+import { DESK_NS, DesignDeskView, type DesignDeskModel, type DeskSendCard } from './view/DesignDeskView'
+// owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): "Send the design for approval" at once — the order page's ONE send body and window.
+import { useToast } from '@nexus/ui/components'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { askApproval } from '../../../record-panels/approvals/api'
+import { designAskBodyOf, maySendDesign } from '../../sales/orders/record/band/model'
+import { flowWordsFor, useFlowWords } from '../../sales/orders/record/flow-words'
+import { romeToday } from '../../sales/orders/model'
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 
 /**
  * Home › Design desk (owb-of7 step 1; replaces the base's stub page) — the container: the desk read (`GET /design-desk`, owb-of2), the
@@ -45,6 +54,31 @@ function DeskContainer() {
   const [relaying, setRelaying] = useState<string | null>(null) // owr-s5-f1: "Ask the customer" running
   const [relayAnswer, setRelayAnswer] = useState<(FloorAnswering & { readonly orderId: string }) | null>(null) // owr-s5-f1: the answer window
   const words = (error: unknown): string => (isApiError(error) && error.message ? error.message : t('failed'))
+  // ---- owr-s1-f12b: the design's send from an order's card (the order page's rule: designAskBodyOf; its "Do it anyway…" window) ----
+  const office = useFlowWords()
+  const { toast } = useToast()
+  const [sending, setSending] = useState<string | null>(null)
+  const [designWait, setDesignWait] = useState<{ readonly card: DeskSendCard; readonly warnings: readonly OverrideWarning[] } | null>(null)
+  const sendDesign = (card: DeskSendCard, override?: OverrideInput) => {
+    if (sending) return
+    setSending(card.orderId)
+    setProblem(null)
+    const say = flowWordsFor(card.send.language, 'outside')
+    askApproval(api, { ...designAskBodyOf({ orderId: card.orderId, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say('design.question', { number: n }) }), ...(override ? { override } : {}) })
+      .then(() => {
+        setDesignWait(null)
+        toast(t('design.sent'), 'success') // P app.js:224 designAsk: "The customer is asked to approve the design."
+        load()
+      })
+      .catch((error: unknown) => {
+        const warnings = overrideWarningsOf(error)
+        // A design already waits (409 override/REPLACES_WAITING): the order page's ONE window, with the order page's words.
+        if (warnings && !override) return setDesignWait({ card, warnings: warnings.map((warning) => (warning.code === 'REPLACES_WAITING' ? { ...warning, words: office('design.replaces') } : warning)) })
+        setProblem(words(error))
+      })
+      .finally(() => setSending(null))
+  }
+  // ---- end owr-s1-f12b
 
   const load = useCallback(
     (signal?: AbortSignal) => {
@@ -66,8 +100,9 @@ function DeskContainer() {
   const pictures = useMemo(() => pictureReader(api), [api])
 
   return (
+    <>
     <DesignDeskView
-      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), answer, taking, problem, place, print, mockup, clearing, relaying, relayAnswer }}
+      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), answer, taking, problem, place, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions) /* owr-s1-f12b */, sending }}
       actions={{
         onRetry: () => {
           setRead({ status: 'loading' })
@@ -144,7 +179,11 @@ function DeskContainer() {
             })
         },
         onGiveClose: () => setRelayAnswer((now) => (now?.sending ? now : null)),
+        onSendDesign: (card) => sendDesign(card), // owr-s1-f12b
       }}
     />
+    {/* owr-s1-f12b: the order page's ONE "Do it anyway…" window when a design already waits (the reason sends it again, the waiting one withdrawn). */}
+    <DoItAnywayWindow open={designWait !== null} onClose={() => setDesignWait(null)} warnings={designWait?.warnings ?? []} act={{ words: office('design.send'), run: (override: OverrideInput) => designWait && sendDesign(designWait.card, override), busy: sending !== null }} />
+    </>
   )
 }

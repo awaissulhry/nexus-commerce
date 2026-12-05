@@ -64,7 +64,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const own = await ownOrdersOf(client, context)
     const orders = await client.salesOrder.findMany({
       where: { AND: [seenOrdersWhere(context, own), { status: { in: [...DESK_ORDER_STATUSES] } }] },
-      select: { id: true, number: true, companyId: true, partyId: true, status: true, createdAt: true, pictureFileId: true, party: { select: { code: true, legalName: true } }, portalOrderRequests: { select: { subject: true }, orderBy: { createdAt: 'asc' }, take: 1 } },
+      select: { id: true, number: true, companyId: true, partyId: true, status: true, createdAt: true, pictureFileId: true, language: true /* owr-s1-f12b */, party: { select: { code: true, legalName: true } }, portalOrderRequests: { select: { subject: true }, orderBy: { createdAt: 'asc' }, take: 1 } },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       take: SEEN_MAX,
     })
@@ -141,6 +141,9 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         })
       : []
     const orderOf = new Map(orders.map((order) => [order.id, order]))
+    // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): what "Send the design for approval" sends at once from an order's card — the order's
+    // own picture (the mockup the customer approves) and its language; null: no picture yet (the card holds the send, as the order page).
+    const sendOf = (order: { readonly pictureFileId: string | null; readonly language: string }) => (order.pictureFileId ? { pictureFileId: order.pictureFileId, language: order.language === 'en' ? ('en' as const) : ('it' as const) } : null)
 
     // ---- (c) the scan codes: the confirmed orders not printed yet, "n of m placed" through S3's placedOf (one call) ----
     const unprinted = orders.filter((order) => order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')
@@ -196,6 +199,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
           // owr-s1-f12a (P office.js:81): the card's "N pieces · state" — office only (the desk is an office page), no money.
           pieces: record.order ? (orderPieces.get(record.id) ?? 0) : (requestPieces.get(record.id) ?? 0),
           life: record.order ? orderLifeOf({ order: { status: record.order.status } }).life : orderLifeOf({ request: { status: record.request!.status } }).life,
+          send: record.order ? sendOf(record.order) : null, // owr-s1-f12b: an order only (a request has no design approval)
         }]
       }),
       approvals: approvals.flatMap((approval) => {
@@ -204,7 +208,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         if (!order) return []
         return [{ approvalId: approval.id, orderId: order.id, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
           // owr-s1-f12a (P office.js:81): the card's "customer · N pieces · state", as the asked cards.
-          party: { code: order.party.code, name: order.party.legalName }, pieces: orderPieces.get(order.id) ?? 0, life: orderLifeOf({ order: { status: order.status } }).life }]
+          party: { code: order.party.code, name: order.party.legalName }, pieces: orderPieces.get(order.id) ?? 0, life: orderLifeOf({ order: { status: order.status } }).life, send: sendOf(order) /* owr-s1-f12b */ }]
       }),
       codes,
       floor,

@@ -62,6 +62,16 @@ describe('DD-1 the designer sees only its own orders', () => {
     expect(answer.approvals[0]).toMatchObject({ orderId: w.ids.so1, party: { code: asked.party.code, name: asked.party.name }, pieces: so1.pieces, life: asked.life })
   })
 
+  // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): what an order's card sends at once — its own picture and language; a request: none.
+  it('owr-s1-f12b: an order\'s card carries its send (the order\'s picture and language, null with no picture); a request\'s card none', async () => {
+    const answer = await desk('designer')
+    const row = (await w.admin<{ pictureFileId: string | null; language: string }>('SELECT "pictureFileId", language FROM "SalesOrder" WHERE id = $1', [w.ids.so1]))[0]!
+    const expected = row.pictureFileId ? { pictureFileId: row.pictureFileId, language: row.language === 'en' ? 'en' : 'it' } : null
+    expect(answer.asked.find((one) => one.id === w.ids.so1)!.send).toEqual(expected)
+    expect(answer.approvals[0]!.send).toEqual(expected)
+    expect(answer.asked.find((one) => one.id === w.ids.rq1)!.send).toBeNull()
+  })
+
   it('asked: SO-0001 (asked in the thread) and RQ-0001 (given); approvals: only SO-0001\'s; codes only of SO-0001', async () => {
     const answer = await desk('designer')
     expect(answer.asked.map((row) => [row.id, row.kind, row.why]).sort()).toEqual([[w.ids.rq1, 'REQUEST', 'GIVEN'], [w.ids.so1, 'ORDER', 'HELP_ASKED']].sort())

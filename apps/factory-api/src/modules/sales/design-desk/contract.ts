@@ -25,9 +25,11 @@ export const designDeskContract = defineContract({
           /** owr-s1-f12a (P office.js:81 "customer · N pieces · state"): its pieces and its state (the nine words). Office only, no money. */
           pieces: z.number().int(),
           life: z.enum(ORDER_LIFE),
+          /** owr-s1-f12b: an order's "Send the design for approval" at once — its picture and language; null: no picture yet, or a request. */
+          send: output({ pictureFileId: id(), language: z.enum(['it', 'en']) }).nullable(),
         }),
       ),
-      approvals: z.array(output({ approvalId: id(), orderId: id(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: instant(), state: z.string(), /* owr-s1-f12a */ party: output({ code: z.string(), name: z.string() }), pieces: z.number().int(), life: z.enum(ORDER_LIFE) })),
+      approvals: z.array(output({ approvalId: id(), orderId: id(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: instant(), state: z.string(), /* owr-s1-f12a */ party: output({ code: z.string(), name: z.string() }), pieces: z.number().int(), life: z.enum(ORDER_LIFE), /* owr-s1-f12b */ send: output({ pictureFileId: id(), language: z.enum(['it', 'en']) }).nullable() })),
       /** "n of m placed" per confirmed order — null until S3's placement read is on main (the web says one quiet line). */
       codes: z.array(output({ orderId: id(), number: z.string(), subject: z.string().nullable(), placed: z.number().int(), pages: z.number().int() })).nullable(),
       /**
