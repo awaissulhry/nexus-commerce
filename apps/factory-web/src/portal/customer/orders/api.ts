@@ -288,6 +288,10 @@ export const orderLineSchema = z.object({
   closedShort: z.object({ quantity: z.number(), on: z.string().nullable() }).nullable(),
   sizes: z.array(sizeRow),
   pieces,
+  // owr-s1-ordwait (S2's A11 / A13 "Sizes to follow"): the pieces of the line whose sizes come later; absent from an older answer (none).
+  piecesToFollow: z.number().int().optional().catch(undefined),
+  // owr-s1-ordwait (S4's A19 "Price to follow"): the factory still sets this line's price — only for a reader who sees prices; absent otherwise.
+  priceToFollow: z.boolean().optional().catch(undefined),
   // owb-po-lm4 (S1 server lms1, item 5; the shape of the change rules' line picture, B-SA-046d): the line's small picture for "Where
   // every garment is" and the Lines tab; absent from an older answer (the shirt placeholder).
   picture: z.object({ small: z.object({ url: z.string().transform(browserAddress), expiresAt: z.string() }).nullable() }).nullable().optional().catch(undefined),
