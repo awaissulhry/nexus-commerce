@@ -27,7 +27,8 @@ import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness, t
  *   - S3 + S1  the office sheet's ORDER row: a confirmed line's leather by name (its MATERIAL option, the ONE reader), a line without one
  *              null; the office order page reads the same (the helper moved, views.ts: { valueId, name })
  *   - S4       the office sheet's DRAFT row: a CATALOGUE line's leather as Confirm reads it (its written leather), none null, a name no
- *              value of its style has null (never a guess); a described line keeps its words ("Material: Kangaroo")
+ *              value of its style has null (never a guess); a described line keeps its words (owr-s5-f1011, Q1b: its leather by its
+ *              bare name, "Kangaroo")
  *   - S5       the portal sheet's ORDER and DRAFT rows: the same leathers; no leather id anywhere in the answer
  *   - S6       the portal order page's lines: `material: { name }` or null — the name only
  *   - S7       the request reads (portal, the office's draft page, the office's request page): `leather: { name }` or null, the name only;
@@ -238,7 +239,8 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
   it('S4: the office sheet\'s DRAFT row — a catalogue line\'s leather as Confirm reads it, none and an unknown name null; a described line keeps its words', async () => {
     const row = await officeRow('drafts', P1, A.draftId)
     expect(materialsOf(row, A.draftLines)).toEqual(['Kangaroo', null, null])
-    expect(materialsOf(row, [A.customLineId])).toEqual(['Material: Kangaroo'])
+    // owr-s5-f1011 (pin moved; row 38): the lead's Q1b — a custom line's leather by its bare name, as the portal sheet (S5) says it.
+    expect(materialsOf(row, [A.customLineId])).toEqual(['Kangaroo'])
   })
 
   it('S5: the portal sheet\'s ORDER and DRAFT rows say the same leathers, and no leather id anywhere', async () => {
