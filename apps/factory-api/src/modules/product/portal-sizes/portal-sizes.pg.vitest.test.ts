@@ -118,8 +118,12 @@ describe('the pure parts', () => {
 })
 
 describe('GET /portal/catalogue/:styleId/sizes (portalSizesFor)', () => {
-  it('nothing for a style the catalogue does not offer: a DRAFT style, and customer B for customer A\'s design (brand wall)', async () => {
-    expect(await read(P1, jkt01)).toBeNull()
+  // owr-s4-f4b (pin moved; the lead 12-05): the customer's OWN design the catalogue does not offer yet (a DRAFT of its label) reads its
+  // Sizes through the catalogue's own wall (ownDesignsOf); WALL: another customer gets nothing (the route's 404) for it, draft or active.
+  it('a DRAFT style: its own customer reads its Sizes (own design), customer B never (brand wall); an unknown id nothing', async () => {
+    const own = await read(P1, jkt01)
+    expect(own?.answer).toMatchObject({ mode: 'SIZES', sizes: ['50', '52', '54'], baseSize: '52', points: [], protectors: [], sheets: [] })
+    expect(await read(P3, jkt01)).toBeNull()
     await admin(`UPDATE "Style" SET status = 'ACTIVE', version = version + 1 WHERE id = $1`, [jkt01])
     // SEED-JKT-01 is P1's own label: another customer gets the route's 404 (null), never a number of it.
     expect(await read(P3, jkt01)).toBeNull()

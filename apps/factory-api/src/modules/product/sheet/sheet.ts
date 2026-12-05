@@ -174,6 +174,15 @@ export async function officeSheet(caller: CommandCaller, styleId: string, query:
  * (portalSheetFor) and the portal Sizes read's `sheet` (the product page draws the PDF's own facts and pictures). Wall fix (the S4 lead): its
  * Front / Back only among the pictures the customer's catalogue shows (shownPictures — the content wall is in it).
  */
+/**
+ * owr-s4-f4b (the lead 12-05): the sheet facts of the customer's OWN design that its catalogue does not offer yet — the caller checked the
+ * design is the session party's (sales/portal-ordering ownDesignsOf, the catalogue's own wall) — at its newest released revision (none:
+ * the style's own facts). No picture leaves here (the catalogue's picture rule needs an offered entry).
+ */
+export async function portalOwnDesignSheetOf(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly styleId: string; readonly revisionId: string | null; readonly locale: string | null }): Promise<SheetRead> {
+  return sheetRead(db, input.styleId, input.revisionId, 'portal', input.companyId, input.partyId, input.locale, new Set())
+}
+
 export async function portalSheetOf(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly offered: CatalogueStyle; readonly locale: string | null }): Promise<SheetRead> {
   const styleId = input.offered.id
   const revision = input.offered.revisionNow === null ? null : await db.styleRevision.findFirst({ where: { styleId, revision: input.offered.revisionNow, status: 'RELEASED' }, select: { id: true } })

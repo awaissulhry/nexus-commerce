@@ -65,11 +65,12 @@ function ProductContainer({ styleId }: { styleId: string }) {
         .then((next) => {
           setDetail(next)
           setState('ready')
-          // owr-s4-f8: a design the factory works on has no sizes, tech pack, asks or orders yet (those reads are the catalogue's).
-          if (next.style.worksOnIt) return
+          // owr-s4-f4b (the lead 12-05; walk F4a): the Sizes read answers the customer's own design too (the catalogue's own wall), so a
+          // design the factory works on shows "Made to measure…" and its measurement sheets. owr-s4-f8: still no tech pack, asks or orders.
           fetchProductSizes(api, styleId, signal)
             .then(setSizes)
             .catch(() => setSizes(null))
+          if (next.style.worksOnIt) return
           if (!readsOrders) return
           fetchOrdersWith(api, next.style.code, signal)
             .then((answer) => setOrders(answer.items))

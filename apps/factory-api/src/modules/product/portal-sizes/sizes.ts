@@ -13,7 +13,8 @@ import { REVISION_COLUMNS, STYLE_COLUMNS } from '../bom/store'
 import { mainPictures } from '../images/main-picture'
 import { smallAddresses, type PresignFile } from '../images/small-pictures'
 import { loadSpec, specViewOf } from '../measures/store'
-import { materialsOf, portalSheetOf, type SheetRead } from '../sheet/sheet'
+import { materialsOf, portalOwnDesignSheetOf, portalSheetOf, type SheetRead } from '../sheet/sheet'
+import { ownDesignsOf } from '../../sales/portal-ordering/browse' // owr-s4-f4b: the catalogue's own wall for the customer's own designs
 import type { CatalogueSizesView } from './contract'
 import { can } from '@nexus/factory-domain/core/permissions' // owr-s4-f4
 import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions' // owr-s4-f4
@@ -147,8 +148,12 @@ export async function measurementSheetsOf(db: FactoryClient, input: { readonly p
 /** The Sizes of one style for one customer on a day; null when its catalogue does not offer the style (the route's 404). */
 export async function portalSizesFor(db: FactoryClient, input: PortalSizesInput): Promise<PortalSizesRead | null> {
   const catalogue = await readCatalogue(db, { companyId: input.companyId, partyId: input.partyId, day: input.day, styleIds: [input.styleId] })
-  const offered = catalogue.styles.get(input.styleId)
-  if (!offered) return null
+  const offered = catalogue.styles.get(input.styleId) ?? null
+  // owr-s4-f4b (the lead 12-05; walk F4a): the customer's OWN design its catalogue does not offer yet ("The factory works on it") reads its
+  // Sizes too — through the catalogue's SAME wall (portal-ordering ownDesignsOf: brandPartyId = the session's party, this portal's company
+  // or every company, not archived). Any other style: null (the route's 404), another customer's design included.
+  const own = offered ? null : (await ownDesignsOf(db, { companyId: input.companyId, partyId: input.partyId, offered: [], styleId: input.styleId }))[0] ?? null
+  if (!offered && !own) return null
   const style = await db.style.findUnique({ where: { id: input.styleId }, select: { ...STYLE_COLUMNS, productType: true, mtmAllowed: true } })
   if (!style) return null
   const pictureFile = await pictureFileOf(db, input.partyId, style.id)
@@ -157,8 +162,15 @@ export async function portalSizesFor(db: FactoryClient, input: PortalSizesInput)
   const sheets = mode === 'MADE_TO_MEASURE' && input.readsOrders === true ? await measurementSheetsOf(db, { partyId: input.partyId, styleId: style.id, locale: input.locale }) : []
   const base = { mode, sizes: [...style.sizes], baseSize: style.baseSize, sheets }
   // owr-s4-20c: the customer's sheet PDF's own read (the same revision the catalogue names).
-  const sheet = sheetAnswerOf(await portalSheetOf(db, { companyId: input.companyId, partyId: input.partyId, offered, locale: input.locale }))
-  const revision = offered.revisionNow === null ? null : await db.styleRevision.findFirst({ where: { styleId: style.id, revision: offered.revisionNow, status: 'RELEASED' }, select: REVISION_COLUMNS })
+  // owr-s4-f4b: an own design not offered reads its newest released revision (none yet: no points, no protectors, no materials).
+  const revision = offered
+    ? offered.revisionNow === null ? null : await db.styleRevision.findFirst({ where: { styleId: style.id, revision: offered.revisionNow, status: 'RELEASED' }, select: REVISION_COLUMNS })
+    : await db.styleRevision.findFirst({ where: { styleId: style.id, status: 'RELEASED' }, select: REVISION_COLUMNS, orderBy: { revision: 'desc' } })
+  const sheet = sheetAnswerOf(
+    offered
+      ? await portalSheetOf(db, { companyId: input.companyId, partyId: input.partyId, offered, locale: input.locale })
+      : await portalOwnDesignSheetOf(db, { companyId: input.companyId, partyId: input.partyId, styleId: style.id, revisionId: revision?.id ?? null, locale: input.locale }),
+  )
   if (!revision) return { answer: { ...base, points: [], protectors: [], materials: [], sheet }, pictureFile }
 
   const spec = specViewOf(await loadSpec(db, style, revision))
