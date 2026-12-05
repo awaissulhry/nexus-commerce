@@ -3,7 +3,7 @@ import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/over
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cancelBlocksOf, cancelImpact } from '@nexus/factory-domain/sales/orders/daily'
-import { followMoves, promiseDayChecks, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { followMoves, promiseDayChecksAt, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_CLOSE, ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -175,7 +175,7 @@ export async function changePromiseInCommand(tools: CommandTools, order: Pick<Or
     if (problems.length > 0) throw new ValidationError('The promise date cannot change like this.', problems)
     // owr-s4-f7 (OFFICE-ORDERS row 33): a day in the past is the kit's warning — refused (409 override/PROMISE_DAY_PAST) unless the
     // office passes it with a reason (its audit row carries `overridden`). Every caller without an override is refused, as before.
-    await passChecks(tools, promiseDayChecks({ promiseDate: body.promiseDate, today: today(tools) }), body.override)
+    await passChecks(tools, promiseDayChecksAt(tools.now, body.promiseDate) /* owr-s4-f7b: the ONE rule, its callers ask it too */, body.override)
     const reason = body.reason.trim()
     const original = dayOrNull(current.originalPromiseDate)
     if (lineIds.length === 0) {
