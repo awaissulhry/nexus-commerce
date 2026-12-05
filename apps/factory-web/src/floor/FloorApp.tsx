@@ -31,7 +31,7 @@ import { warmPdfReader } from './tasks/sds/warm-pdf'
 import { browserKeptStorage, KeptClocks, type KeptSnapshot } from './tasks/clock/kept'
 import type { SignedOutWhy } from './sign-in/view/SignInView'
 import { DEFAULT_TIME_ZONE } from '../lib/i18n/format'
-import { leaveSignIn } from './gate' // W1-BGF
+import { leaveSignIn, noticeOnLoad } from './gate' // W1-BGF; owr-s5-n2: the due notice on a page load
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
 import { giveBack, takeBack, undoMove } from './basket/api'
 import { takeBackSaid, undoGroupsOf, undoStore } from './basket/undo/store'
@@ -236,6 +236,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const scan = useRef<string | null>(null)
   // B-W2b-67: where the welcome cards end: the job they opened, else (null) the person's landing.
   const arrivalTo = useRef<string | null>(null)
+  // owr-s5-n2: the gate's look at a signed-in person on this page load is still to settle (gate.ts noticeOnLoad); once per load.
+  const loadLook = useRef(true)
   const queue = useMemo(() => new FloorQueue(browserStorage(), api), [api])
   const queueSnapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot)
   const kept = useMemo(() => new KeptClocks(browserKeptStorage(), keptSender(api)), [api])
@@ -499,6 +501,16 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     if (me.pinMustChange) {
       if (pathname !== SIGN_IN) router.replace(SIGN_IN)
       return
+    }
+    // owr-s5-n2 (look17b): a page load (a reload, a typed address) with a due worker notice opens the notice, from any floor page but the
+    // notice and sign-in — once per load (gate.ts noticeOnLoad), so Home unread is never sent back to it.
+    if (loadLook.current) {
+      const look = noticeOnLoad({ noticeDue: me.notice.due, pathname, moveHeld, notice: NOTICE, signIn: SIGN_IN })
+      if (look.settled) loadLook.current = false
+      if (look.to) {
+        router.replace(look.to)
+        return
+      }
     }
     if (pathname === SIGN_IN) {
       // W1-BGF: the decision in floor/gate.ts; `moveHeld` in the deps: a move taken back is tried again when its words go.
