@@ -267,8 +267,11 @@ export async function addRoll(caller: CommandCaller, layId: string, body: AddRol
     const rollMay = mayOfRolls(context, order, lead)
     const passing: CheckResult[] = []
     const check = checkRoll((skip) => rollCheck(facts, { length: marker.length, uom: marker.uom, widthCm: order.markerWidthCm === null ? null : new Dec(order.markerWidthCm.toString()) }, 0, 'en', skip), rollMay, passing, refuse)
+    // owr-s5-ns-mix (no-stops S2; BLOCKS C62): the mix of shades and shrinkage groups is checked for a roll NEW to the lay only. A row the lay
+    // holds already was checked when it was put there — by the office's allocation (passed there with a reason, ../cutorders/allocate.ts)
+    // or by an earlier scan here — so confirming it never asks again. The database's shade guard reads a new row or a new roll only, too.
     const others = state.rows.filter((row) => row.rollId !== roll.id)
-    checkMix([...others.map((row) => ({ code: row.roll.code, shadeGroupId: row.roll.shadeGroupId, shade: row.roll.shade, shrinkageGroup: row.roll.shrinkageGroup })), facts], rollMay, passing, refuse)
+    if (!existing) checkMix([...others.map((row) => ({ code: row.roll.code, shadeGroupId: row.roll.shadeGroupId, shade: row.roll.shade, shrinkageGroup: row.roll.shrinkageGroup })), facts], rollMay, passing, refuse)
     await passRolls(tools, passing, body.override)
     // The signed-in person's quality concession asks their PIN at the table — after the reason (the kit's 409 comes first).
     if (context.audience === 'floor' && passing.some((check) => ALLOCATION_PASSABLE[check.code as AllocationRefusalCode] === 'QUALITY')) options.stepUp?.()
