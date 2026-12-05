@@ -676,6 +676,7 @@
       "theirs": "Their order",
       "design": "Their approval of the design",
       "accepted": "They accepted the changed order",
+      "recordedBy": "Recorded for them by {name} · {date}",
       "ours": "Our confirmation",
       "sentBy": "Sent by {name} · {date}",
       "sent": "{number} sent · {date}",

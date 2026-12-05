@@ -433,7 +433,7 @@ export function CompareDialog({ order, amendmentId, model, actions }: { order: O
   const reason = autoReasonOf(amendment.reason)
   const moved = moneyChange(amendment.diff)
   // The customer's answer as the changes read has it (the real decision), else what the change asked of them.
-  const answer = change ? [t(`changesTab.history.tag.${change.customer.decision}`), change.customer.answeredAt ? formatDate(change.customer.answeredAt, { locale }) : null, change.customer.by ?? null].filter(Boolean).join(' · ') : t(`changes.reaccept.${amendment.reacceptance}`)
+  const answer = change ? [t(`changesTab.history.tag.${change.customer.decision}`), change.customer.answeredAt ? formatDate(change.customer.answeredAt, { locale }) : null, change.customer.via === 'OFFICE' ? t('changesTab.history.via.OFFICE', { name: change.customer.by ?? '' }) /* owr-buildc-ns3 */ : (change.customer.by ?? null)].filter(Boolean).join(' · ') : t(`changes.reaccept.${amendment.reacceptance}`)
   return (
     <Frame
       title={title}

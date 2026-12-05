@@ -33,6 +33,7 @@ import { rowActsOf } from '../../../../../lib/production/work-order-acts/model' 
 // F-CO-K2: a row of Overview's card and its age are the shared overview kit's (GroupRow, RowAge); the order's RowAge is its words over it
 import { GroupRow, RowAge as KitRowAge } from '../../../../../lib/record-overview/Overview'
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-41 step 4: the customer's short name, ONE rule
+import { CustomerOverrideSlot } from '../../../../_shared/customer-override/slot' // owr-buildc-ns3 (no-stops S3): Decide for <customer>…
 
 /** The words the request card's lines are written with (Home › Approvals' own: `approvals` customerRequest.*). */
 const APPROVALS_NS = 'approvals'
@@ -244,8 +245,22 @@ export function WaitingDoorView({ door, order, model, actions, here, readOnly = 
     </Button>
   )
   // F-OO-204: what we asked the customer is theirs to answer — said on Overview's card (Changes lists it under "Waiting on the
-  // customer", its state beside it); never a button, for anyone.
-  if (door.kind === 'their') return here === 'changes' ? null : <span className="fw-so-hint">{t('waiting.theirTurn')}</span>
+  // customer", its state beside it). owr-buildc-ns3 (no-stops S3, lead 43's yes; P has no office door here): on rows 9 / 10 (the design,
+  // a design proof, the changed order) who may override for customers also gets "Decide for <customer>…" — the ONE shared part (the
+  // page's CustomerOverrideProvider reads the request, holds it with its reason, asks the code, the OWN_WORD warning, a second person).
+  if (door.kind === 'their') {
+    const decide = door.requestId && model.can.decideForCustomer && !readOnly ? <CustomerOverrideSlot source={{ requestId: door.requestId }} customer={order.party ? customerNameOf(order.party) : ''} layout="row" /> : null
+    if (here === 'changes') return decide
+    const theirs = <span className="fw-so-hint">{t('waiting.theirTurn')}</span>
+    return decide ? (
+      <>
+        {theirs}
+        {decide}
+      </>
+    ) : (
+      theirs
+    )
+  }
   if (readOnly) return null
   switch (door.kind) {
     case 'answer':

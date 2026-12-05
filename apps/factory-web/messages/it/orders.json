@@ -3137,7 +3137,8 @@
       "saidNo": "Il cliente ha detto no · {when}",
       "via": {
         "LINK": "dal link del cliente",
-        "PORTAL": "nel portale"
+        "PORTAL": "nel portale",
+        "OFFICE": "registrato per loro da {name}"
       },
       "money": "Importi: {words}",
       "made": "Conferma v{version} creata",
