@@ -13,7 +13,11 @@ export interface OrderTeamsChanged {
   readonly orderId: string
 }
 
-/** The Team part: the order's teams were saved. */
+/**
+ * The order's teams were saved: by the Team part (a give), or — owr-a-f8c (the lead's f8b follow-up 2) — by the Order structure part (a
+ * structure saved, back to the rules, a rule saved: each re-plans a confirmed order's teams), so the Team part reads them again.
+ * A listener never tells (no loop).
+ */
 export function tellOrderTeamsChanged(orderId: string): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent<OrderTeamsChanged>(ORDER_TEAMS_CHANGED, { detail: { orderId } }))

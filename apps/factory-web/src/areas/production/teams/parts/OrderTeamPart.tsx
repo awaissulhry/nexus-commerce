@@ -10,7 +10,7 @@ import { askAnotherTeam, getOrderTeams, type OrderTeams } from '../api'
 import { ORDER_TEAMS_NS, partModelOf, problemKeyOf } from '../model'
 import { useOfficeOrNull } from '../use-office'
 import { useGiveWindow } from '../use-give'
-import { tellOrderTeamsChanged } from '../teams-changed' // owr-a-f8b (the lead's (c)): the Order structure part reads the teams again
+import { tellOrderTeamsChanged, useOrderTeamsChanged } from '../teams-changed' // owr-a-f8b (the lead's (c)): the Order structure part reads the teams again; owr-a-f8c: and back
 import { GiveTeamsWindow } from '../view/GiveTeamsWindow'
 import { OrderTeamPartView } from '../view/OrderTeamPartView'
 
@@ -72,12 +72,22 @@ function OrderTeamContainer({ api, orderId }: { api: ApiClient; orderId: string 
     load()
   }, [load])
 
+  // owr-a-f8c (the lead's f8b follow-up 2): the Order structure part above changed the order's teams (a structure saved, back to the rules,
+  // a rule saved: each re-plans a confirmed order) — read them again. Its own tell after a give is not read twice: the answer is here.
+  const telling = useRef(false)
+  const changedElsewhere = useCallback(() => {
+    if (!telling.current) load()
+  }, [load])
+  useOrderTeamsChanged(orderId, changedElsewhere)
+
   const give = useGiveWindow(api, {
     siteId: scope.siteId,
     sites: scope.sites.map((site) => site.id),
     onSaved: (answer) => {
       setRead({ value: answer, problem: null, hidden: false })
+      telling.current = true // owr-a-f8c: the window event runs its listeners at once (synchronously)
       tellOrderTeamsChanged(answer.orderId) // owr-a-f8b (the lead's (c) on f8a): the structure note above follows the give
+      telling.current = false
     },
   })
 

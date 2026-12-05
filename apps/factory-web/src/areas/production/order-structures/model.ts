@@ -367,17 +367,19 @@ export function fromWordsOf(line: Pick<OrderStructure['lines'][number], 'from' |
  * ended, factory-api order-teams/read.ts orderTeamsVersion). The server gives the structure's teams at Confirm (structures/handlers.ts
  * structuresAtConfirm) and re-plans later only an order whose last team came from a rule (structures/replan.ts): an order that never had
  * one was confirmed before the rule. An order whose team was taken off (version > 1) says "It has no team yet." instead.
- * DIFFERS FROM P (named; P says "confirmed before the rule" on every such order). Left as it is (no web fact for it): the structures read
- * names every team that still exists (factory-api structures/facts.ts structureRows), while Confirm gives only the ACTIVE teams that take
- * orders — an order confirmed while its structure named only a closed team, or one taking no orders, still reads "before the rule"; and
- * the few seconds between Confirm and the worker's structuresAtConfirm read the same.
+ * DIFFERS FROM P (named; P says "confirmed before the rule" on every such order).
+ * owr-a-f8c (the lead's f8b follow-up 1) — only a team Confirm gives counts: the structures read says it per team (`takesOrders`: of the
+ * structure's company, ACTIVE, taking orders — factory-api structures/facts.ts structureRows, as structures/handlers.ts structurePlanOf
+ * reads them). A closed team, or one taking no orders, is never named here; a structure naming only such teams gives no note (absent from
+ * an older server: the team counts). The one residual left (no web fact for it): the few seconds between Confirm and the worker's
+ * structuresAtConfirm read "before the rule" too.
  */
 export function noTeamNoteOf(read: OrderStructure, structures: readonly StructureRow[] | null, teams: { readonly rows: readonly unknown[]; readonly version: number } | null): { readonly teams: readonly string[]; readonly before: boolean } | null {
   if (!structures || !teams || read.order?.status !== 'CONFIRMED' || startedOf(read) || teams.rows.length > 0) return null
   const named = new Map<string, string>()
   for (const line of read.lines) {
     const row = line.structure ? structures.find((each) => each.id === line.structure?.id) : undefined
-    for (const team of row?.teams ?? []) if (!named.has(team.id)) named.set(team.id, team.name)
+    for (const team of row?.teams ?? []) if (team.takesOrders !== false && !named.has(team.id)) named.set(team.id, team.name)
   }
   return named.size > 0 ? { teams: [...named.values()], before: teams.version === 1 } : null
 }
