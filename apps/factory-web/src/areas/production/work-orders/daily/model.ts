@@ -306,6 +306,50 @@ export function reportHeld(rows: ReturnType<typeof finishRows>, placeId: string 
 /** The body's cells: only the ones asked for more than 0. */
 export const reportCells = (rows: ReturnType<typeof finishRows>) => rows.filter((row) => row.asked > 0).map((row) => ({ cellId: row.cellId, quantity: row.asked }))
 
+// ---- owr-s4-ns-s9 (no-stops S9): take a report back (POST …/finished/:reportId/reverse; production.finish) -----------------------
+
+/** The reason's shortest length (the route's rule: 3–500 characters, trimmed; the window's field stops at the longest). */
+export const TAKE_BACK_REASON_MIN = 3
+export const TAKE_BACK_REASON_MAX = 500
+
+type FinishedReport = Finished['reports'][number]
+
+/** A report still counted in stock (not taken back, garments of it still in finished goods) offers "Take back…". */
+export const takeBackOffered = (report: Pick<FinishedReport, 'reversed' | 'open'>): boolean => report.reversed === null && report.open > 0
+
+/** Why a report's "Take back…" waits: the route's right, then a write running. */
+export function takeBackHeld(can: Pick<DailyCan, 'finish'>, busy: boolean): Phrase | null {
+  if (!can.finish) return phrase('finished.takeBack.held.noRight')
+  if (busy) return phrase('held.busy')
+  return null
+}
+
+/** Why the window's "Take back N garments" waits: a write running, the reason (3 characters or more, trimmed). */
+export function takeBackGoHeld(reason: string, busy: boolean): Phrase | null {
+  if (busy) return phrase('held.busy')
+  if (reason.trim().length < TAKE_BACK_REASON_MIN) return phrase('finished.takeBack.held.reason')
+  return null
+}
+
+/** What goes back, per size: each receipt of the report not taken back yet, summed by its size, in the report's order. */
+export function takeBackLines(report: Pick<FinishedReport, 'cells'>): Array<{ label: string; quantity: number }> {
+  const lines = new Map<string, number>()
+  for (const cell of report.cells ?? []) if (cell.reversedById === null && cell.quantity > 0) lines.set(cell.label, (lines.get(cell.label) ?? 0) + cell.quantity)
+  return [...lines].map(([label, quantity]) => ({ label, quantity }))
+}
+
+/** A refusal of the take back the window says in its own words: its garments left the place (or it was taken back first). */
+export function takeBackRefused(error: unknown): boolean {
+  const kind = typeof error === 'object' && error !== null && 'kind' in error ? String((error as { kind: unknown }).kind) : ''
+  return kind === 'conflict' || kind === 'invalid'
+}
+
+/** The sizes the answer left with more reserved than in stock, in the report's own words (its receipts' items are the ones taken back). */
+export function overReservedSizes(report: Pick<FinishedReport, 'cells'> | null, overReserved: readonly { readonly itemId: string }[]): string[] {
+  const labels = new Map((report?.cells ?? []).map((cell) => [cell.itemId, cell.label]))
+  return [...new Set(overReserved.flatMap((entry) => (labels.has(entry.itemId) ? [labels.get(entry.itemId)!] : [])))]
+}
+
 // ---- yield -----------------------------------------------------------------------------------------------------------------------------
 
 export interface YieldBar {
@@ -457,6 +501,8 @@ export type DailyDialog =
   // F-PR-05b: lift a plain hold (ours, or the customer's accepted pause) with why.
   | { kind: 'liftHold'; holdId: string }
   | { kind: 'finish' }
+  // owr-s4-ns-s9 (no-stops S9): take a report to finished goods back, with why.
+  | { kind: 'takeBack'; reportId: string }
   | { kind: 'reserve'; itemId: string; itemColourId: string | null }
   | { kind: 'split'; bundleId: string }
   | { kind: 'print'; what: 'pick' | 'cutting' }
@@ -487,7 +533,14 @@ export interface DailyModel {
   problem: Phrase | null
   stepUp: StepUpState
   /** Design cases: what a dialog holds. */
-  draft?: { reasonCode?: string; note?: string; /** F-PR-05b */ customerWords?: string; liftReason?: string; statement?: boolean; asked?: Record<string, number>; placeId?: string; picked?: string[]; quantity?: number; splitReason?: SplitReason }
+  draft?: { reasonCode?: string; note?: string; /** F-PR-05b */ customerWords?: string; liftReason?: string; statement?: boolean; asked?: Record<string, number>; placeId?: string; /** owr-s4-ns-s9 */ takeBackReason?: string; picked?: string[]; quantity?: number; splitReason?: SplitReason }
+}
+
+/** owr-s4-ns-s9: the notice after a daily write (a key of DAILY_NAMESPACE; a warning when the answer asks a person to look). */
+export interface DailyNotice {
+  readonly key: string
+  readonly params?: Record<string, string | number>
+  readonly tone?: 'success' | 'warning'
 }
 
 export interface DailyActions {
@@ -498,6 +551,8 @@ export interface DailyActions {
   onLiftHold?: (input: { holdId: string; version: number; reason: string }) => void
   onReleaseHold?: (input: { holdId: string; version: number; note: string | null; notMakerStatement: boolean }) => void
   onReport?: (input: { cells: Array<{ cellId: string; quantity: number }>; toLocationId: string | null; note: string | null }) => void
+  /** owr-s4-ns-s9 (no-stops S9): take a report back (production.finish), with why. */
+  onTakeBack?: (input: { reportId: string; reason: string }) => void
   onReserve?: (hideIds: string[]) => void
   onSplit?: (input: { bundleId: string; quantity: number; reason: SplitReason; note: string | null }) => void
   onStepUp?: (code: string) => void

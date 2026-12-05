@@ -183,7 +183,23 @@
     "noReports": "Nessun capo caricato nei prodotti finiti finora.",
     "hint": "Vanno a magazzino solo i capi rilasciati dalla qualità, per taglia, con il numero di lotto di produzione.",
     "hintSerial": "Vanno a magazzino solo i capi rilasciati dalla qualità, per taglia; ognuno mantiene la sua matricola.",
-    "inBand": "«Carica capi finiti» è il pulsante principale in cima all'ordine finché ci sono capi rilasciati in attesa."
+    "inBand": "«Carica capi finiti» è il pulsante principale in cima all'ordine finché ci sono capi rilasciati in attesa.",
+    "takeBack": {
+      "open": "Storna…",
+      "title": "Storna il carico del {date}",
+      "body_one": "{count} capo di questo carico è ancora in {place}. Esce di nuovo dai prodotti finiti: l’ordine di lavoro non lo conta più a magazzino e «Carica capi finiti» può caricarlo di nuovo.",
+      "body_other": "{count} capi di questo carico sono ancora in {place}. Escono di nuovo dai prodotti finiti: l’ordine di lavoro non li conta più a magazzino e «Carica capi finiti» può caricarli di nuovo.",
+      "reason": "Perché",
+      "reasonHint": "Resta con il carico e nella sua cronologia.",
+      "go_one": "Storna {count} capo",
+      "go_other": "Storna {count} capi",
+      "gone": "Questo carico non è più nell’elenco: chiudi questa finestra e guarda di nuovo.",
+      "refused": "Non stornato: i suoi capi non sono più tutti nell’ubicazione in cui li ha caricati (spediti o spostati), oppure qualcuno l’ha già stornato. Non è cambiato nulla.",
+      "held": {
+        "reason": "Scrivi il perché, almeno 3 caratteri.",
+        "noRight": "Per stornare un carico serve il ruolo di chiusura produzione."
+      }
+    }
   },
   "finish": {
     "title": "Carica a magazzino i capi finiti di {number}",
@@ -382,7 +398,11 @@
     "split_one": "{count} capo separato in un nuovo cesto.",
     "split_other": "{count} capi separati in un nuovo cesto.",
     "heldProduction": "Messo in blocco di produzione: il reparto rifiuta il lavoro finché non lo togliamo.",
-    "holdLifted": "Blocco tolto: il lavoro riparte, salvo un altro blocco ancora attivo."
+    "holdLifted": "Blocco tolto: il lavoro riparte, salvo un altro blocco ancora attivo.",
+    "takenBack_one": "{count} capo stornato dai prodotti finiti.",
+    "takenBack_other": "{count} capi stornati dai prodotti finiti.",
+    "takenBackReserved_one": "{count} capo stornato dai prodotti finiti. Ora per {sizes} il riservato supera la giacenza: controlla quelle prenotazioni.",
+    "takenBackReserved_other": "{count} capi stornati dai prodotti finiti. Ora per {sizes} il riservato supera la giacenza: controlla quelle prenotazioni."
   },
   "problem": {
     "conflict": "Qualcuno lo ha cambiato nel frattempo, oppure non è possibile nel suo stato attuale: la pagina lo rilegge.",
