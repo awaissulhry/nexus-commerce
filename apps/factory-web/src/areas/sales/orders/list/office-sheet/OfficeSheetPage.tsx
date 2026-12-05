@@ -192,6 +192,7 @@ function Page() {
               </>
             }
             onCommit={actions.onCommit}
+            productPick={actions.productPick} // owr-s1-f4a (F4 row 10): a text order's line picks its product
             onOpen={actions.onOpen}
             onNewOrder={model.manage ? actions.onNewOrder : undefined}
             bulk={actions.bulk}

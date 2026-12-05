@@ -182,6 +182,18 @@ export interface OrdersSheetProps {
    * person types in takes the cursor and opens for typing (the toolbar's "+ New row"). Absent or 0: nothing.
    */
   newRowFocus?: number
+  /**
+   * owr-s1-f4a (F4 row 10; prototype sheet.js:97, :118): a line's product cell that PICKS the product from a list instead of typing — the
+   * office's text order: the placeholder "As in the message — pick the product" (the line stays as written) + the customer's products. The
+   * door gives the list per line; null (or absent): the cell types as before. A pick commits the option's `value`.
+   */
+  productPick?: (line: OrdersSheetLine, order: OrdersSheetOrder) => SheetProductPick | null
+}
+
+/** owr-s1-f4a: the product list of one line's product cell (its placeholder: the line as it is, nothing picked). */
+export interface SheetProductPick {
+  readonly options: ReadonlyArray<{ readonly value: string; readonly label: string }>
+  readonly placeholder: string
 }
 
 /** owb-of-lm1: a tab count chip's tone (the DS group tones, lib/department's tone classes). */

@@ -13,6 +13,7 @@ import {
   SHEET_GRID_OPTIONS,
   gridGeometry,
   groupToneClasses,
+  selectEditor,
   type ColDef,
   type ColGroupDef,
   type GridApi,
@@ -96,6 +97,15 @@ function Sheet(props: OrdersSheetProps) {
   const withNew = !!props.onNewOrder
   const propsRef = useRef(props)
   propsRef.current = props
+  // owr-s1-f4a (F4 row 10): the product cell's editor — the door's product list as the DS select panel (no "clear" row: its placeholder
+  // is the line as written, nothing picked), else typing.
+  const productEditorOf = useCallback((params: { data?: SheetRow }) => {
+    const row = params.data
+    const pick = row && row.kind === 'C' && row.line && row.order ? (propsRef.current.productPick?.(row.line, row.order) ?? null) : null
+    if (!pick) return { component: 'agTextCellEditor' }
+    const editor = selectEditor(pick.options.map((option) => ({ value: option.value, label: option.label })))
+    return { component: editor.cellEditor, params: { ...editor.cellEditorParams, placeholder: pick.placeholder }, popup: true, popupPosition: 'under' as const }
+  }, [])
   const apiRef = useRef<GridApi<SheetRow> | null>(null)
   const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
 
@@ -202,6 +212,9 @@ function Sheet(props: OrdersSheetProps) {
       valueGetter: (params) => (params.data ? cellValueOf(params.data, id) : ''),
       editable: (params) => !!params.data && mayType(params.data, id, kind, withNew),
       cellEditor: 'agTextCellEditor',
+      // owr-s1-f4a (F4 row 10; prototype sheet.js:118): a line's product cell the door gives a product list picks from it (the DS select
+      // panel, no "clear" row: the placeholder is the line as written); every other cell types as before.
+      ...(id === 'what' ? { cellEditorSelector: productEditorOf } : {}),
       cellRenderer: ValueCell,
       cellRendererParams: { sheetColumn: id },
       tooltipValueGetter: (params) => {
@@ -251,7 +264,7 @@ function Sheet(props: OrdersSheetProps) {
     // no group tint, no step in, no 2 px group edge on a name (was the grid kit's group classes on every name); the strip's bands
     // keep their tone (its 2 px line under each band: shell/base.css).
     return bands
-  }, [columns, kind, t, withNew, props.extraColumns])
+  }, [columns, kind, t, withNew, props.extraColumns, productEditorOf])
 
   const rowSelection = useMemo(
     () =>

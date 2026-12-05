@@ -859,6 +859,7 @@
       "saved": "{number}: the change is saved",
       "newOrder": "New order"
     },
+    "productPick": "As in the message — pick the product",
     "pick": {
       "title": "New order: pick the customer",
       "subtitle": "The draft is made for this customer; then type in its row.",
