@@ -4,7 +4,7 @@ import { BOOK_WORDS, CHANGE_KEYS, textOrNull, type BrandCustomerKind } from '@ne
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { assertChangeable, bookWrite, customerOf, openBook, refusal, type BookReader, type BookTx, type ChangeValue } from './access'
+import { agreementAccepted, assertChangeable, bookReader, bookWrite, customerOf, openBook, refusal, type BookReader, type BookTx, type ChangeValue } from './access'
 import { customerViewOf, factsOf, freeOrdersOf, namesOfPeople, readCustomer, readCustomers, type CustomerRow, type RecordType } from './views'
 
 /**
@@ -94,9 +94,16 @@ export async function readOneCustomer(app: FastifyInstance, request: FastifyRequ
   })
 }
 
-/** GET /portal/brand-book/for-order?salesOrderId|requestId: the customer an order is for (S2's "For your customer"), or nulls. */
+/**
+ * GET /portal/brand-book/for-order?salesOrderId|requestId: the customer an order is for (S2's "For your customer"), or nulls.
+ * owr-b-84 (the lead, 12-05): the order page reads it on every load, so a brand that has not accepted the agreement in force gets the
+ * STATE — `open: false`, no customer, no link — not a 409 each time. The art. 28 gate stays: nothing of the book is read before the
+ * acceptance (the answer is built before any book row is touched); the book's own routes still answer 409 refusal/BOOK_NOT_ACCEPTED
+ * (the book page shows the acceptance screen). The right, the partner scope and the office preview's refusal are bookReader's, as before.
+ */
 export async function customerForOrder(app: FastifyInstance, request: FastifyRequest, query: { readonly salesOrderId?: string | undefined; readonly requestId?: string | undefined }) {
-  const reader = await openBook(app, request)
+  const reader = bookReader(app, request)
+  if (!(await agreementAccepted(reader))) return { open: false, customer: null, linkId: null, may: mayOf(reader) }
   return reader.scoped(async (client) => {
     // The records that stand for this order: the order and the Draft or Sent order it came from (a link may name either).
     const records: { recordType: RecordType; recordId: string }[] = []
@@ -111,8 +118,8 @@ export async function customerForOrder(app: FastifyInstance, request: FastifyReq
       if (one?.salesOrderId) records.push({ recordType: 'SalesOrder', recordId: one.salesOrderId })
     }
     const link = records.length > 0 ? await client.brandCustomerOrder.findFirst({ where: { OR: records }, select: { id: true, customerId: true }, orderBy: { createdAt: 'desc' } }) : null
-    if (!link) return { customer: null, linkId: null, may: mayOf(reader) }
-    return { customer: await customerOut(reader, client, link.customerId), linkId: link.id, may: mayOf(reader) }
+    if (!link) return { open: true, customer: null, linkId: null, may: mayOf(reader) }
+    return { open: true, customer: await customerOut(reader, client, link.customerId), linkId: link.id, may: mayOf(reader) }
   })
 }
 

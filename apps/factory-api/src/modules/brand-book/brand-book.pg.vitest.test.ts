@@ -160,6 +160,11 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
       expect(closed.status, url).toBe(409)
       expect(closed.body.error.issues).toEqual([{ path: 'refusal/BOOK_NOT_ACCEPTED', message: BOOK_WORDS.agreementNeeded.en }])
     }
+    // owr-b-84: the order page's read answers the STATE on every load, never 409 — shut, nothing of the book read (any order id).
+    const shut = await ok(browsers.buyer, 'GET', `/portal/brand-book/for-order?salesOrderId=${newId()}`)
+    expect(shut).toMatchObject({ open: false, customer: null, linkId: null })
+    expect(Object.keys(shut).sort()).toEqual(['customer', 'linkId', 'may', 'open'])
+    expect((await call(browsers.viewer, 'GET', `/portal/brand-book/for-order?salesOrderId=${newId()}`)).status).toBe(403)
     // The viewer holds no book right: refused by the manifest, the agreement too.
     expect((await call(browsers.viewer, 'GET', '/portal/brand-book/agreement')).status).toBe(403)
     // Another text version (a reload is due).
@@ -289,7 +294,7 @@ describe('Your customers — the brand book (owr-s3-1; plan/S3-book-contract.md)
     expect((await ok(browsers.designer, 'GET', `/portal/brand-book/customers/${a.id}`)).history.every((c: Json) => c.isMoney === false)).toBe(true)
     // "For your customer" of the order (S2's door).
     const forOrder = await ok(browsers.buyer, 'GET', `/portal/brand-book/for-order?salesOrderId=${ownOrder}`)
-    expect(forOrder).toMatchObject({ customer: { id: a.id }, linkId: link.id })
+    expect(forOrder).toMatchObject({ open: true, customer: { id: a.id }, linkId: link.id }) // owr-b-84: + open
   })
 
   it('DELIVER: the delivery copy goes on the order; the office reads exactly that; off ends it; ADDRESS_NEEDED', async () => {

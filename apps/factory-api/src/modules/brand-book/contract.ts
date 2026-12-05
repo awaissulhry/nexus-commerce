@@ -199,10 +199,14 @@ export const linkOrderContract = defineContract({
 })
 export const saleAmountContract = defineContract({ params: input({ linkId: id() }), body: input({ version, saleAmount: money.price(minor.nullable()) }), response: { 200: customerAnswer } })
 export const deliverToContract = defineContract({ params: input({ linkId: id() }), body: input({ on: z.boolean() }), response: { 200: customerAnswer } })
-/** "For your customer" of one order (S2's doors): the customer it is linked to and its link, or nulls. */
+/**
+ * "For your customer" of one order (S2's doors): the customer it is linked to and its link, or nulls. owr-b-84: `open` — the brand accepted
+ * the agreement in force (the book is open); false: customer and link null, nothing of the book read (the order page reads this on every
+ * load: a state, never a 409).
+ */
 export const forOrderContract = defineContract({
   querystring: input({ salesOrderId: id().optional(), requestId: id().optional() }),
-  response: { 200: output({ customer: customer.nullable(), linkId: id().nullable(), may }) },
+  response: { 200: output({ open: z.boolean(), customer: customer.nullable(), linkId: id().nullable(), may }) },
 })
 
 const paymentAnswer = output({
