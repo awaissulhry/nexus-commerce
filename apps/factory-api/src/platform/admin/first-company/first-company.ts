@@ -27,7 +27,8 @@ import { ORG_CODE } from '../org/contract'
  * Refusals: any OTHER tenant exists (this makes the first business only), or a tenant with this slug already has people.
  * A tenant with this slug and no person is one an earlier run left when its command failed (the platform login may not
  * delete a tenant): it is used again.
- * Mail is not sent: an own server has no mail yet; the link is the only way in.
+ * Mail is not sent: an own server has no mail yet; the link is the only way in. If that link lapses unused, the CLI's
+ * --new-owner-link makes a new one (newOwnerLink below, owr-b-93).
  */
 
 export class FirstCompanyError extends Error {
@@ -103,13 +104,7 @@ export function checkFirstCompanyInput(input: FirstCompanyInput): Checked {
   if (checked.ownerEmail.length > 254 || !EMAIL.test(checked.ownerEmail)) problems.push('owner e-mail: an e-mail address')
   if (checked.ownerName.length < 1 || checked.ownerName.length > 200) problems.push("owner name: 1-200 characters")
   if (checked.locale !== 'it' && checked.locale !== 'en') problems.push('locale: it or en')
-  let origin: URL | null = null
-  try {
-    origin = new URL(checked.webOrigin)
-  } catch {
-    origin = null
-  }
-  if (!origin || (origin.protocol !== 'https:' && origin.protocol !== 'http:') || origin.origin !== checked.webOrigin) problems.push('web origin: an origin such as https://factory.example.com')
+  if (!isOrigin(checked.webOrigin)) problems.push('web origin: an origin such as https://factory.example.com')
   if (problems.length > 0) throw new FirstCompanyError(`The first business cannot be made: ${problems.join('; ')}.`)
   return checked
 }
@@ -186,5 +181,82 @@ export async function makeFirstCompany(
     rolesCreated: result.rolesCreated,
     invitationExpiresAt: result.expiresAt,
     link: `${checked.webOrigin}/accept-invitation#token=${encodeURIComponent(token.value)}`,
+  }
+}
+
+export interface OwnerLink {
+  readonly tenantId: string
+  readonly ownerId: string
+  readonly invitationExpiresAt: string
+  /** How many earlier links of the Owner stopped working now (expired or not). */
+  readonly invitationsRevoked: number
+  /** The Owner's new one-time sign-up link: a secret, never logged. */
+  readonly link: string
+}
+
+/**
+ * owr-b-93 (no-stops S11, lead 43 12-05): a NEW link for the first Owner when the first one lapsed (72 hours) before they
+ * used it. Without it a rerun of the command refuses ("exists already and has people") and nobody else can invite: a
+ * go-live-day stop. Only while the business's ONE person is the first Owner, still INVITED (never signed in) and holding
+ * the Owner role: then their open links are revoked and a new 72-hour one is made, in one command of the Owner, audited.
+ * Once anyone signed in, Admin › Users invites people; nothing here changes a person who has a password.
+ */
+export async function newOwnerLink(
+  database: FactoryDatabase,
+  input: { readonly slug: string; readonly webOrigin: string },
+  settings: CommandSettings = COMMAND_SETTINGS,
+): Promise<OwnerLink> {
+  const slug = (input.slug ?? '').trim()
+  const webOrigin = (input.webOrigin ?? '').trim()
+  const problems: string[] = []
+  if (!SLUG.test(slug)) problems.push('slug: 2-40 lower-case letters, digits or hyphens, starting with a letter')
+  if (!isOrigin(webOrigin)) problems.push('web origin: an origin such as https://factory.example.com')
+  if (problems.length > 0) throw new FirstCompanyError(`No new Owner link: ${problems.join('; ')}.`)
+
+  const tenant = await database.withScope({ audience: 'platform' }, (client) => client.tenant.findUnique({ where: { slug }, select: { id: true } }))
+  if (!tenant) throw new FirstCompanyError(`No business ${slug} on this database: make it with the command without --new-owner-link. Nothing was changed.`)
+  const tenantId = tenant.id
+  const people = await database.withScope({ audience: 'office', tenantId, actorId: newId() }, (client) =>
+    client.user.findMany({ select: { id: true, status: true, audience: true }, orderBy: { createdAt: 'asc' }, take: 2 }),
+  )
+  const owner = people[0]
+  if (!owner) throw new FirstCompanyError(`The business ${slug} has nobody in it: run the command without --new-owner-link. Nothing was changed.`)
+  if (people.length > 1) throw new FirstCompanyError(`The business ${slug} has more than one person: an Admin invites again in Admin › Users. Nothing was changed.`)
+  if (owner.audience !== 'OFFICE' || owner.status !== 'INVITED') {
+    throw new FirstCompanyError(`The Owner of ${slug} has signed in already (${owner.status.toLowerCase()}): this command makes a link only for an Owner who never signed in. Nothing was changed.`)
+  }
+
+  const token = mintToken(tenantId, owner.id)
+  const context = completeContext({ audience: 'office', tenantId, actorId: owner.id, grants: [] }, `first-company-link-${newId()}`)
+  const { result } = await runCommand(callerFor(database, context), { name: 'org.firstCompany.ownerLink', input: { slug } }, async ({ tx, now, audit }) => {
+    // The person's row lock, as every invite takes it: an accept at the same moment cannot cross this.
+    await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${owner.id}::uuid FOR UPDATE`
+    const current = await tx.user.findUnique({ where: { id: owner.id }, select: { status: true, email: true } })
+    if (current?.status !== 'INVITED') throw new FirstCompanyError(`The Owner of ${slug} signed in meanwhile: nothing was changed.`)
+    const ownerRole = await tx.roleAssignment.count({ where: { userId: owner.id, allCompanies: true, validTo: null, role: { key: OWNER_TEMPLATE, system: true } } })
+    if (ownerRole === 0) throw new FirstCompanyError(`The one person of ${slug} is not its first Owner: nothing was changed.`)
+    const revoked = await tx.invitation.updateMany({ where: { userId: owner.id, acceptedAt: null, revokedAt: null }, data: { revokedAt: now } })
+    const invitationId = newId()
+    const expiresAt = toUtcIso(new Date(now.getTime() + INVITATION_TTL_MS))
+    await tx.invitation.create({ data: { id: invitationId, userId: owner.id, email: current.email, tokenHash: tokenHash(token.value), invitedById: null, createdAt: now, expiresAt }, select: { id: true } })
+    audit({ recordType: 'Invitation', recordId: invitationId, after: { userId: owner.id, email: current.email, expiresAt, invitationsRevoked: revoked.count } })
+    return { expiresAt, invitationsRevoked: revoked.count }
+  }, settings)
+
+  return {
+    tenantId,
+    ownerId: owner.id,
+    invitationExpiresAt: result.expiresAt,
+    invitationsRevoked: result.invitationsRevoked,
+    link: `${webOrigin}/accept-invitation#token=${encodeURIComponent(token.value)}`,
+  }
+}
+
+function isOrigin(value: string): boolean {
+  try {
+    const origin = new URL(value)
+    return (origin.protocol === 'https:' || origin.protocol === 'http:') && origin.origin === value
+  } catch {
+    return false
   }
 }
