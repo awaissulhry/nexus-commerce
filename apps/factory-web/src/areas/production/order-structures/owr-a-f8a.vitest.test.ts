@@ -14,16 +14,17 @@ import { OrderStructurePartView } from './view/Parts'
  */
 
 const source = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
-const NONE = { rows: [] }
-const GIVEN = { rows: [{ team: 'team-noor' }] }
+// owr-a-f8b (pin moved; the lead's (d)): the teams read's `version` — 1: the order never had a team
+const NONE = { rows: [], version: 1 }
+const GIVEN = { rows: [{ team: 'team-noor' }], version: 2 }
 
 describe('noTeamNoteOf: the teams the structure names, only for a confirmed order with no team, its work not started', () => {
   it('a confirmed order, no team, its lines\' structure names Team Noor: that name', () => {
-    expect(noTeamNoteOf(ORDER_ONE, STRUCTURES, NONE)).toEqual(['Team Noor'])
+    expect(noTeamNoteOf(ORDER_ONE, STRUCTURES, NONE)).toEqual({ teams: ['Team Noor'], before: true })
   })
   it('the teams of every line\'s structure, each team once, in the lines\' order', () => {
     const mixed = { ...ORDER_ONE, lines: [ORDER_ONE.lines[0]!, { ...ORDER_ONE.lines[1]!, structure: { id: 's-gloves', name: 'Gloves · short way' } }, ORDER_ONE.lines[0]!] }
-    expect(noTeamNoteOf(mixed, STRUCTURES, NONE)).toEqual(['Team Noor', 'Team Kian', 'Team Lia'])
+    expect(noTeamNoteOf(mixed, STRUCTURES, NONE)).toEqual({ teams: ['Team Noor', 'Team Kian', 'Team Lia'], before: true })
   })
   it('no note: a team already given, the work started, another status, no team named, or a read missing (never a guess)', () => {
     expect(noTeamNoteOf(ORDER_ONE, STRUCTURES, GIVEN)).toBeNull()
@@ -42,7 +43,7 @@ describe('noTeamNoteOf: the teams the structure names, only for a confirmed orde
 describe('the note as drawn, in English and Italian', () => {
   const { open } = rulesOf(RULES)
   const text = (manager: boolean, locale: 'en' | 'it' = 'en') =>
-    textOf(render(createElement(OrderStructurePartView, { model: { state: 'ready', problem: null, part: orderPartOf(ORDER_ONE), rules: open, structures: STRUCTURES, pageHref: '/w/demo/production/order-structures', teamNote: { teams: ['Team Noor', 'Team Kian'], manager } } }), locale))
+    textOf(render(createElement(OrderStructurePartView, { model: { state: 'ready', problem: null, part: orderPartOf(ORDER_ONE), rules: open, structures: STRUCTURES, pageHref: '/w/demo/production/order-structures', teamNote: { teams: ['Team Noor', 'Team Kian'], before: true, manager } } }), locale))
   it('sales reads who gives a team; the production manager reads the facts (the Team part below gives it); never "Otto", no key left', () => {
     expect(text(false)).toContain('Its structure names Team Noor + Team Kian. This order was confirmed before the rule, so it has no team yet. Only the production manager gives a team.')
     expect(text(true)).toContain('Its structure names Team Noor + Team Kian. This order was confirmed before the rule, so it has no team yet.')
@@ -61,8 +62,9 @@ describe('the note as drawn, in English and Italian', () => {
   it('the container reads the order\'s teams (the Team part\'s own read), and again after this part changed the structure', () => {
     const part = source('./parts/OrderStructurePart.tsx')
     expect(part).toContain('getOrderTeams(api, orderId)')
-    expect(part).toContain('teamNote: noTeam && teams ? { teams: noTeam, manager: teams.may.give } : null')
-    expect(part.match(/void readTeams\(readId\.current\)/g)?.length).toBe(2)
+    // owr-a-f8b (pins moved; the lead's (c), (d)): + `before`; read again after a give in the Team part too (the third read)
+    expect(part).toContain('teamNote: noTeam && teams ? { teams: noTeam.teams, before: noTeam.before, manager: teams.may.give } : null')
+    expect(part.match(/void readTeams\(readId\.current\)/g)?.length).toBe(3)
     // the slot keeps its owner line, export name and props
     expect(part).toContain('SLOT — owner: S3 (owb-ss8)')
     expect(part).toContain('export interface OrderStructurePartProps {')

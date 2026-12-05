@@ -112,8 +112,6 @@
     "label": "The baskets of this order",
     "ready": "Ready to ship",
     "step": "Step {done} of {total}",
-    "late_one": "Late · {days} day",
-    "late_other": "Late · {days} days",
     "byHand": "Set by hand",
     "state": {
       "WORKING": "Working",
@@ -373,8 +371,9 @@
       "before": "Not followed yet: production starts when the order is confirmed.",
       "noBasket": "No basket yet. Print and start the work: the pages and the basket cards.",
       "allReady": "Every piece is ready.",
-      "lead": "{now} → {next} next.",
+      "lead": "{now} → {next} next{since}.",
       "leadOnly": "{now} now.",
+      "leadReady": "{now} → ready to ship next{since}.",
       "passed": "Passed:",
       "onIt": "On it:",
       "latest": "Latest update from the floor · {by} · {at}",
@@ -386,8 +385,11 @@
       "askedHint": "The floor did not answer yet. One ask is open at a time.",
       "askText": "Please send an update on this order.",
       "rushOn": "Rush: on",
+      "openProblem": "Open the problem",
       "why": {
         "late": "It was promised for {date}.",
+        "problems_one": "{count} problem on the floor.",
+        "problems_other": "{count} problems on the floor.",
         "asks_one": "{count} ask from the floor waits.",
         "asks_other": "{count} asks from the floor wait.",
         "soon_one": "Promised in {count} day.",
@@ -403,6 +405,10 @@
       "worker": "Worker",
       "someone": "Someone is on it",
       "shipped": "Shipped",
+      "onHold": "On hold",
+      "problem": "Problem",
+      "handHint": "Moved by {who}, {at}",
+      "handHintNoName": "Moved by hand, {at}",
       "open": "Open",
       "stepOf": "Step {k} of {n}",
       "allDone_one": "All {n} step done",
@@ -410,8 +416,8 @@
       "before": "Not followed yet.",
       "none_one": "No basket yet. {count} line waits for a basket: {lines}.",
       "none_other": "No basket yet. {count} lines wait for a basket: {lines}.",
-      "late_one": "{count} basket is late.",
-      "late_other": "{count} baskets are late.",
+      "wait_one": "{count} basket waits for a decision.",
+      "wait_other": "{count} baskets wait for a decision.",
       "moveOrGive": "Move or give…"
     },
     "progress": {
@@ -623,13 +629,12 @@
       "noQuestion": "No question waits for an answer.",
       "questions_one": "{count} question waits for an answer.",
       "questions_other": "{count} questions wait for an answer.",
-      "final": {
-        "PASSED": "Quality check: passed.",
-        "FAILED": "Quality check: failed.",
-        "WAITING": "Quality check: waiting."
-      },
+      "quality": "Quality check: {done} of {n} passed.",
       "put": "Put on hold…",
-      "restricted": "Restricted: only a named worker sees it on the floor."
+      "restricted": "Restricted: only a named worker sees it on the floor.",
+      "solved": "Solved",
+      "solveFailed": "The problem could not be marked solved. Try again.",
+      "handRow": "its step was set by hand"
     },
     "dates": {
       "promised": "Promised",

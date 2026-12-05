@@ -256,6 +256,7 @@
     "teamNote": {
       "names": "La sua struttura indica {teams}.",
       "before": "Questo ordine è stato confermato prima della regola, quindi non ha ancora una squadra.",
+      "noTeam": "Non ha ancora una squadra.",
       "manager": "Solo il responsabile di produzione assegna una squadra."
     }
   },

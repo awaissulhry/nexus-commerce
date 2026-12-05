@@ -21,9 +21,9 @@ const basket = (id: string, at: typeof pattern | null) => ({ card: { bundleId: i
 
 describe('Production now (prototype rec.js:440-443)', () => {
   it('an order in production with no basket says "No basket yet. Print and start the work…"', () => {
-    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [], next: null })).toEqual({ kind: 'noBasket' })
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [], locale: 'en' })).toEqual({ kind: 'noBasket' })
     // owr-a-f8a (pin moved; W6): a READY order with no basket is never told to print and start — every piece is ready.
-    expect(nowSentenceOf({ status: 'READY', baskets: [], next: null })).toEqual({ kind: 'allReady' })
+    expect(nowSentenceOf({ status: 'READY', baskets: [], locale: 'en' })).toEqual({ kind: 'allReady' })
   })
   it('Passed: per department of the route — a basket in a later column, or ready, passed it; none without baskets', () => {
     const tiles = [pattern, cutting, stitching].map((one) => ({ dept: one }))
@@ -86,7 +86,9 @@ describe('Dates & plan (prototype rec.js:452-454)', () => {
 })
 
 describe('the words, en AND it, never the ⋯ glyph', () => {
-  it.each(['owr.holds.nothing', 'owr.holds.stops_one', 'owr.holds.stops_other', 'owr.holds.noQuestion', 'owr.holds.questions_one', 'owr.holds.questions_other', 'owr.holds.final.PASSED', 'owr.holds.final.FAILED', 'owr.holds.final.WAITING', 'owr.holds.put', 'owr.holds.restricted', 'owr.dates.promised', 'owr.dates.moved_one', 'owr.dates.moved_other', 'owr.dates.never', 'owr.dates.none', 'owr.now.readyWord', 'owr.now.of'])('%s', (key) => {
+  // owr-a-f8b (pin moved; W16 part 2, P rec.js:460): the final check's verdict left the answer ("Quality check: 2 of 3 passed." of the
+  // baskets now) — owr.holds.final.* are gone, owr.holds.quality said instead; the final checks stay in the Quality sub-part.
+  it.each(['owr.holds.nothing', 'owr.holds.stops_one', 'owr.holds.stops_other', 'owr.holds.noQuestion', 'owr.holds.questions_one', 'owr.holds.questions_other', 'owr.holds.quality', 'owr.holds.put', 'owr.holds.restricted', 'owr.dates.promised', 'owr.dates.moved_one', 'owr.dates.moved_other', 'owr.dates.never', 'owr.dates.none', 'owr.now.readyWord', 'owr.now.of'])('%s', (key) => {
     for (const locale of ['en', 'it'] as const) {
       expect(typeof word(locale, key), `${locale} ${key}`).toBe('string')
       expect(String(word(locale, key))).not.toContain('⋯')

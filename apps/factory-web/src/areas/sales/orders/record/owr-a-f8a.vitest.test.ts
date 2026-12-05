@@ -23,12 +23,12 @@ const word = (locale: 'en' | 'it', key: string): unknown => CATALOGUE[locale][OR
 
 describe('W6: the now sentence and the Baskets answer of an order with no basket', () => {
   it('confirmed or in production: "No basket yet. Print and start the work…"; READY: every piece is ready; part shipped: no sentence', () => {
-    expect(nowSentenceOf({ status: 'CONFIRMED', baskets: [], next: null })).toEqual({ kind: 'noBasket' })
-    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [], next: null })).toEqual({ kind: 'noBasket' })
-    expect(nowSentenceOf({ status: 'READY', baskets: [], next: null })).toEqual({ kind: 'allReady' })
-    expect(nowSentenceOf({ status: 'PARTLY_SHIPPED', baskets: [], next: null })).toEqual({ kind: 'none' })
+    expect(nowSentenceOf({ status: 'CONFIRMED', baskets: [], locale: 'en' })).toEqual({ kind: 'noBasket' })
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: [], locale: 'en' })).toEqual({ kind: 'noBasket' })
+    expect(nowSentenceOf({ status: 'READY', baskets: [], locale: 'en' })).toEqual({ kind: 'allReady' })
+    expect(nowSentenceOf({ status: 'PARTLY_SHIPPED', baskets: [], locale: 'en' })).toEqual({ kind: 'none' })
     // not read (no right, or a failed read): still no sentence
-    expect(nowSentenceOf({ status: 'CONFIRMED', baskets: null, next: null })).toEqual({ kind: 'none' })
+    expect(nowSentenceOf({ status: 'CONFIRMED', baskets: null, locale: 'en' })).toEqual({ kind: 'none' })
   })
   it('the Baskets answer names the lines that wait only before the work is done', () => {
     expect(basketsAnswerOf({ status: 'CONFIRMED', baskets: [], lines: ['Race suit 1'] })).toEqual({ kind: 'none', lines: ['Race suit 1'] })
@@ -45,7 +45,8 @@ describe('W6: the now sentence and the Baskets answer of an order with no basket
 })
 
 describe('W6: the health word alone and its quiet why (P rec.js:410-414 healthOf)', () => {
-  const base = { promise: '2026-12-17', stops: 0, floorAsks: 0, today: '2026-12-05', status: 'IN_PRODUCTION' }
+  // owr-a-f8b (pin moved): + `problems` — the floor's open problems (P's "N problems on the floor.", owr-a-f8b's own case)
+  const base = { promise: '2026-12-17', stops: 0, problems: 0, floorAsks: 0, today: '2026-12-05', status: 'IN_PRODUCTION' }
   const lineLate: HealthWhy = { kind: 'lineLate', line: 'RS-01 · Red', finish: '2026-12-20', days: 3, promise: '2026-12-17' }
   const plain: HealthWhy = { kind: 'fromDates', plan: null, promise: '2026-12-17' }
   it('Late: "It was promised for …" (the read\'s own sentence only when no promise is known)', () => {

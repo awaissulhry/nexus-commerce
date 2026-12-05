@@ -2,6 +2,7 @@ import type { Department } from '../../../../../lib/department/model'
 import type { BasketCard } from '../../../../../lib/production/baskets-board'
 import type { Order } from '../../api'
 import type { LineLabels } from '../../../../../lib/order-lines/line-label' // owr-a-f15b (W10)
+import { basketNameOf } from '../../../../../lib/production/basket-name' // owr-a-f8b (W9): the basket's name, "B-0405"
 import type { OrderLife, OrderLifeAnswer } from '@nexus/factory-domain/sales/order-life' // owr-buildc-f6 (row 25)
 
 /**
@@ -13,7 +14,8 @@ import type { OrderLife, OrderLifeAnswer } from '@nexus/factory-domain/sales/ord
  *
  *   where    some pieces shipped: every one → Shipped, else "k of n shipped" · no basket of the line → the order's life · else the
  *            department of the line's basket furthest behind (the fewest steps done), or Ready to ship when none is left at a department
- *   basket   the line's first basket (the board's order); none: "—"
+ *   basket   the line's first basket (the board's order) by its NAME, as the floor and the printed card say it ("B-0405"; owr-a-f8b, W9 —
+ *            never its raw card code); none: "—"
  *   worker   that basket's worker, as the office read names it; none: "—"
  */
 
@@ -34,7 +36,7 @@ export interface LineProgressRow {
   readonly pieces: number
   readonly picture: string | null
   readonly where: LineWhere
-  /** The code of the line's first basket; null: none. */
+  /** The name of the line's first basket ("B-0405", basketNameOf); null: none. */
   readonly basket: string | null
   /** The worker of that basket, as the office read names him; null: nobody, or nobody named. */
   readonly worker: string | null
@@ -101,7 +103,7 @@ export function linesProgressOf(lines: readonly Line[], baskets: Baskets | null 
   const rows = goods.map((line): LineProgressRow => {
     const mine = (baskets ?? []).filter((entry) => entry.card.salesOrderLineId === line.id)
     const first = mine[0]?.card ?? null
-    return { id: line.id, name: labels?.get(line.id) ?? lineNameOf(line), pieces: line.quantity, picture: line.picture?.small?.url ?? null, where: lineWhereOf(line, mine), basket: first?.code ?? null, worker: first?.worker?.name ?? null }
+    return { id: line.id, name: labels?.get(line.id) ?? lineNameOf(line), pieces: line.quantity, picture: line.picture?.small?.url ?? null, where: lineWhereOf(line, mine), basket: first?.code ? basketNameOf(first.code) : null, worker: first?.worker?.name ?? null }
   })
   return { rows, lines: rows.length, pieces: goods.reduce((sum, line) => sum + line.quantity, 0) }
 }

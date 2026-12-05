@@ -239,7 +239,7 @@ describe('owr-s2-f3: ONE list — P\'s rows merge with today\'s; P\'s order and 
         production: { status: 'ready', read: { ...CONFIRMED_READ, headline } },
         requests: { value: [] },
         can: { recordPayment: false, manage: true, margin: false, viewWorkOrders: true, printStart: true },
-        flow: { legs: [{ shipmentId: 's-1', state: 'AT_OUR_WAREHOUSE', may: { arrived: false, sendOn: false }, label: false }], design: { state: null, may: false, held: null, busy: false, problem: null }, notices: { rows: null, busy: null, problem: null, may: false }, baskets: [{ card: { bundleId: 'b-1', code: 'BN-NZ-0405-1', flags: { problem: { typeCode: 'PAPER' } } }, dept: null }, { card: { bundleId: 'b-2', code: 'BN-NZ-0406-1', flags: { problem: { typeCode: 'MACHINE' } } }, dept: null }] },
+        flow: { legs: [{ shipmentId: 's-1', state: 'AT_OUR_WAREHOUSE', may: { arrived: false, sendOn: false }, label: false }], design: { state: null, may: false, held: null, busy: false, problem: null }, notices: { rows: null, busy: null, problem: null, may: false }, baskets: [{ card: { bundleId: 'b-1', code: 'BN-NZ-0405-1', flags: { problem: { typeCode: 'PAPER', callId: 'call-p1' } } }, dept: null }, { card: { bundleId: 'b-2', code: 'BN-NZ-0406-1', flags: { problem: { typeCode: 'MACHINE', callId: 'call-p2' } } }, dept: null }] },
         links: { state: 'ready', links: { order: { id: base.id, number: base.number }, complaints: [{ id: 'c-1', number: 'CMP-1', status: 'TRIAGED', receivedAt: '2026-12-01T09:00:00Z', category: null, severity: null, answerDueOn: null, text: 'A seam opened' }], returns: null, rePromises: [], gates: [], asOf: '2026-12-04T09:00:00Z' }, busy: null, tell: {}, decline: null, said: null },
       },
       'it',
