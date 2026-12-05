@@ -1985,7 +1985,8 @@
   },
   "files": {
     "title": "File",
-    "openFailed": "Impossibile aprire il file: riprova."
+    "openFailed": "Impossibile aprire il file: riprova.",
+    "mockupFailed": "Il mockup non è stato aggiunto: riprova."
   },
   "band": {
     "answer": "Rispondi…",

@@ -226,6 +226,8 @@
   "waits": {
     "sizesLater": "le taglie arrivano dopo",
     "uploads": "lo carica: {who}",
-    "notHere": "Non ancora arrivato"
+    "notHere": "Non ancora arrivato",
+    "noMockup": "ancora nessun mockup",
+    "attachMockup": "Allega un mockup"
   }
 }

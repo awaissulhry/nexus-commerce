@@ -38,7 +38,7 @@ export type AskRow = { readonly kind: 'ask'; readonly ask: FileAsk } | { readonl
 
 /**
  * owr-s2-f3 (row 34; P files.js:25-31 `waits`): a line of the order that still waits for a file — its picture, its name and why: the
- * sizes come later (F3a); F3b adds "no mockup yet" (the order read's `lines[].hasMockup`) and its "Attach a mockup". Drawn after the
+ * sizes come later (F3a); owr-s2-f3c (F3b) "no mockup yet" (the order read's `lines[].hasMockup`) and its "Attach a mockup". Drawn after the
  * asks, counted in the section and in the tab's answer line; the order page gives them (the order's thread window has none).
  */
 export interface AskWaitLine {
@@ -47,6 +47,8 @@ export interface AskWaitLine {
   /** The line's small picture's address; null: none. */
   readonly picture: string | null
   readonly sizesLater: boolean
+  /** owr-s2-f3c (F3b): no mockup yet (the order read's `lines[].hasMockup` false). */
+  readonly noMockup: boolean
 }
 
 export interface AsksBand {

@@ -1985,7 +1985,8 @@
   },
   "files": {
     "title": "Files",
-    "openFailed": "The file could not be opened: try again."
+    "openFailed": "The file could not be opened: try again.",
+    "mockupFailed": "The mockup was not added: try again."
   },
   "band": {
     "answer": "Answer…",

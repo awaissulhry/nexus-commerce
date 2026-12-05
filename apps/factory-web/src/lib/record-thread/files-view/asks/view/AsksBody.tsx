@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type Ref } from 'react'
-import { ArrowUpRight, BellRing, Check, Clock, Factory, FileQuestion, Globe, Inbox, MoreHorizontal, Plus, RotateCcw, Shirt, Upload, User, Users } from 'lucide-react'
+import { ArrowUpRight, BellRing, Check, Clock, Factory, FileQuestion, Globe, Image as ImageIcon, Inbox, MoreHorizontal, Plus, RotateCcw, Shirt, Upload, User, Users } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { dayWords } from '../../day' // fx5w (W-11): the app's day words
@@ -19,6 +19,8 @@ export interface AsksActions {
   readonly onAskDismiss?: () => void
   /** "Open on <work order> ›": the record's own page (null: no door). */
   readonly orderHrefOf?: (record: { readonly type: string; readonly id: string; readonly label: string }) => string | null
+  /** owr-s2-f3c (F3b; P files.js:30 "Attach a mockup"): the picked file goes on that line as its ARTWORK — given only to who may. */
+  readonly onAttachMockup?: (lineId: string, file: File) => void
 }
 
 const WHO_ICON: Readonly<Record<FileAskWho | 'CUSTOMER', typeof User>> = { PERSON: User, OFFICE_ROLE: Users, FLOOR_TEAM: Factory, FLOOR_ROLE: Factory, STEP: Factory, CUSTOMER: Globe }
@@ -76,7 +78,7 @@ export function AsksBody({ read, state, actions, customer, waits = [] }: { read:
           ))}
           {/* owr-s2-f3 (row 34; P files.js:30 waitRows): each line that still waits for a file, after the asks. */}
           {waits.map((line) => (
-            <WaitLineView key={`line:${line.id}`} line={line} customer={customer} />
+            <WaitLineView key={`line:${line.id}`} line={line} customer={customer} onAttach={actions?.onAttachMockup ? (file) => actions.onAttachMockup?.(line.id, file) : undefined /* owr-s2-f3c */} />
           ))}
         </div>
       )}
@@ -201,11 +203,13 @@ function AskRowView({ row, state, actions, customer, marked, rowRef }: { row: As
 
 /**
  * owr-s2-f3 (row 34; P files.js:30): a line that still waits for a file — its picture and name, "sizes come later · uploads it: {customer}",
- * "Not here yet". F3b: "no mockup yet" and "Attach a mockup" (files.upload: the line's ARTWORK through Add a file on that line).
+ * "Not here yet". owr-s2-f3c (F3b): "no mockup yet" first (P's order) and "Attach a mockup" (Add a file on that line, as its ARTWORK) for
+ * who may add files (the page gives `onAttach` only to them).
  */
-function WaitLineView({ line, customer }: { line: AskWaitLine; customer: string | null }) {
+function WaitLineView({ line, customer, onAttach }: { line: AskWaitLine; customer: string | null; onAttach?: ((file: File) => void) | undefined }) {
   const t = useT(ASKS_NS)
-  const why = [line.sizesLater ? t('waits.sizesLater') : null /* F3b: line.noMockup ? t('waits.noMockup') : null */].filter((part): part is string => part !== null)
+  const picker = useRef<HTMLInputElement>(null) // owr-s2-f3c: "Attach a mockup" picks the file (a PDF or a picture)
+  const why = [line.noMockup ? t('waits.noMockup') : null, line.sizesLater ? t('waits.sizesLater') : null].filter((part): part is string => part !== null)
   return (
     <div className="fw-ask-row" id={`ask-line-${line.id}`} role="listitem" tabIndex={-1}>
       <div className="fw-ask-w fw-ask-wline">
@@ -219,8 +223,26 @@ function WaitLineView({ line, customer }: { line: AskWaitLine; customer: string 
       <div className="fw-ask-st">
         <Tag tone="warning">{t('waits.notHere')}</Tag>
       </div>
-      {/* F3b: "Attach a mockup" for a line with no mockup, for who may add files. */}
-      <div className="fw-ask-act" />
+      <div className="fw-ask-act">
+        {line.noMockup && onAttach ? (
+          <>
+            <input
+              ref={picker}
+              type="file"
+              accept="application/pdf,image/*"
+              hidden
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0]
+                event.currentTarget.value = ''
+                if (file) onAttach(file)
+              }}
+            />
+            <Button size="sm" variant="secondary" onClick={() => picker.current?.click()}>
+              <ImageIcon size={14} aria-hidden /> {t('waits.attachMockup')}
+            </Button>
+          </>
+        ) : null}
+      </div>
     </div>
   )
 }
