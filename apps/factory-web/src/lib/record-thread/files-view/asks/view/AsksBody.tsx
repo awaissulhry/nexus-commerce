@@ -211,19 +211,16 @@ function WaitLineView({ line, customer, onAttach }: { line: AskWaitLine; custome
   const picker = useRef<HTMLInputElement>(null) // owr-s2-f3c: "Attach a mockup" picks the file (a PDF or a picture)
   const why = [line.noMockup ? t('waits.noMockup') : null, line.sizesLater ? t('waits.sizesLater') : null].filter((part): part is string => part !== null)
   return (
-    <div className="fw-ask-row" id={`ask-line-${line.id}`} role="listitem" tabIndex={-1}>
-      <div className="fw-ask-w fw-ask-wline">
-        {line.picture ? <img className="fw-ask-pic" src={line.picture} alt="" loading="lazy" /> : <Shirt size={20} aria-hidden />}
+    // owr-s2-waits2 (look L-8; P files.js:30 `reqrow payrow`, v2.css:884): ONE box a line — its small picture, its name with the words under
+    // it ("no mockup yet · sizes come later · uploads it: …"), "Not here yet", then "Attach a mockup" at the right.
+    <div className="fw-ask-wait" id={`ask-line-${line.id}`} role="listitem" tabIndex={-1}>
+      {line.picture ? <img className="fw-ask-pic" src={line.picture} alt="" loading="lazy" /> : <Shirt size={20} aria-hidden />}
+      <span className="fw-ask-wait-g">
         <b>{line.label}</b>
-      </div>
-      <div className="fw-ask-who">
-        <span className="fw-ask-mu">{[...why, t('waits.uploads', { who: customer ?? '' })].join(' · ')}</span>
-      </div>
-      <div className="fw-ask-due" />
-      <div className="fw-ask-st">
-        <Tag tone="warning">{t('waits.notHere')}</Tag>
-      </div>
-      <div className="fw-ask-act">
+        <small>{[...why, t('waits.uploads', { who: customer ?? '' })].join(' · ')}</small>
+      </span>
+      <Tag tone="warning">{t('waits.notHere')}</Tag>
+      <div className="fw-ask-wait-act">
         {line.noMockup && onAttach ? (
           <>
             <input

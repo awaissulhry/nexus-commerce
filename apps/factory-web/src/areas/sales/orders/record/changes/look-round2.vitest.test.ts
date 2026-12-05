@@ -15,7 +15,9 @@ const css = read('./view/changes.css')
 
 describe('Waiting as the design (M-48)', () => {
   it('the answer says "1 is your turn." in bold words on the real page (the chip stays for a design case)', () => {
-    expect(section).toContain("{model.flow ? <b>{t('changesTab.waiting.mine', { count: mine })}.</b> : <Tag tone=\"warning\">")
+    // owr-s2-waits2 (pin moved; look L-6, P rec.js:590): on the real page "… · <b>1 is your turn</b>." — the chip stays for a design case.
+    expect(section).toContain("<b>{t('changesTab.waiting.mine', { count: mine })}</b>")
+    expect(section).toContain("<Tag tone=\"warning\">{t('changesTab.waiting.mine', { count: mine })}</Tag>")
   })
   it('the head: Production (its door, at the hold or date pointer) instead of "As of"; no foot pointer on the real page', () => {
     expect(section).toContain('more={model.flow ? productionDoor : stamp}')
