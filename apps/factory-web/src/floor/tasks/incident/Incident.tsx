@@ -4,11 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { ANONYMOUS_KINDS, type IncidentKind } from '@nexus/factory-domain/safety/incidents/rules'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { useFloorLanguage } from '../../../lib/floor-words/provider'
+import { useT } from '../../../lib/i18n/provider'
 import { useLiveChanges } from '../../../record-panels/live'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
 import { readHelpStation, type HelpStation } from '../help/api'
-import { CALL_SEND, callWords, queuedCalls, sendPayload } from '../help/model'
+import { CALL_SEND, queuedCalls, sendPayload } from '../help/model'
 import { TASK_ROUTES } from '../routes'
 import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
@@ -18,6 +20,7 @@ import { takeIncidentOffer, type IncidentOffer } from './handoff'
 import {
   EMERGENCY,
   EMPTY_DRAFT,
+  helpCallName,
   helpCallOf,
   helpPress,
   isKnownRefusal,
@@ -316,9 +319,12 @@ export function FloorIncident() {
 
   const helpType = helpCallOf(help)
   const queuedHelp = useMemo(() => queuedCalls(queueSnapshot.items), [queueSnapshot.items])
+  // owr-s5-n1 (look17b L17b-2 (2)): on an Urdu floor the call's name in the floor's Urdu where the site names it in no Urdu
+  const ti = useT('floor-incident')
+  const urdu = useFloorLanguage() === 'ur' ? ti : null
   const helpButton = useMemo<HelpButton>(() => {
     if (!help || !helpType) return { kind: 'page' }
-    const label = callWords(helpType, locale)
+    const label = helpCallName(helpType, locale, urdu)
     const view = helpSent ? queuedView(queueSnapshot, helpSent.clientEventId) : null
     const open = help.tiles.find((tile) => tile.type.id === helpType.id)?.open ?? null
     if (open && open.open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && (!view || view.ticks === 'recorded')) return { kind: 'open', label, status: open.status }
@@ -326,7 +332,7 @@ export function FloorIncident() {
     const waiting = queuedHelp.find((call) => call.typeId === helpType.id)
     if (waiting) return { kind: 'queued', label, ticks: queuedView(queueSnapshot, waiting.clientEventId)?.ticks ?? 'saved', refusal: null }
     return { kind: 'send', label }
-  }, [help, helpType, helpSent, queueSnapshot, queuedHelp, locale])
+  }, [help, helpType, helpSent, queueSnapshot, queuedHelp, locale, urdu])
 
   // Once the office has the call, the station is read again: "Help is called · seen · on the way".
   useEffect(() => {

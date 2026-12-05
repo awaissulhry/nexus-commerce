@@ -1,7 +1,7 @@
 import { ANONYMOUS_KINDS, EMERGENCY_NUMBER, INCIDENT_KINDS, INCIDENT_LIMITS, KIND_WORDS, type IncidentKind, type Involvement } from '@nexus/factory-domain/safety/incidents/rules'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { CallType, HelpStation } from '../help/api'
-import { tilePress, type QueuedCall, type TilePress } from '../help/model'
+import { callWords, tilePress, type QueuedCall, type TilePress } from '../help/model'
 
 /**
  * Report an incident's rules (B-W2b-137, SCR-230; design floor.incident, QHS-265; on the merged API of B-W2b-125). Pure, so the
@@ -268,6 +268,22 @@ export function helpCallOf(station: Pick<HelpStation, 'station' | 'tiles'> | nul
   if (!station?.station) return null
   const types = station.tiles.map((tile) => tile.type)
   return types.find((type) => type.code === 'SAFETY') ?? types.find((type) => type.kind === 'SUPERVISOR') ?? null
+}
+
+/** owr-s5-n1 (look17b L17b-2 (2)): the calls the emergency's button sends whose names the floor keeps in Urdu (`emergency.callName.<CODE>`). */
+export const HELP_CALL_NAMED = ['SAFETY', 'TEAM_LEADER'] as const
+
+/**
+ * owr-s5-n1 (look17b L17b-2 (2): an Urdu floor's button read "مدد مانگیں: Team leader") — the name of the call the button sends: the site's
+ * own words (help/model callWords, in the page's language: English on an Urdu floor). On an Urdu floor (`urdu`: the floor-incident
+ * translator there, else null): the site's own Urdu name; none (its call types: Italian and English) — the floor's Urdu draft of the two
+ * calls this button sends, by their standard codes; any other call keeps the site's words.
+ */
+export function helpCallName(type: Pick<CallType, 'code' | 'labelIt' | 'labelEn' | 'labelI18n'>, locale: Locale, urdu: ((key: string) => string) | null): string {
+  const own = urdu ? type.labelI18n.ur?.trim() : undefined
+  if (own) return own
+  if (urdu && (HELP_CALL_NAMED as readonly string[]).includes(type.code)) return urdu(`emergency.callName.${type.code}`)
+  return callWords(type, locale)
 }
 
 /** What the one tap does: shows the station's open call of that type, the one still on this tablet, or sends (help/model). */

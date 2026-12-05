@@ -4,11 +4,10 @@ import type { ReactNode } from 'react'
 import { ArrowRight, CircleAlert, CircleCheck, FastForward, Image as ImageIcon, LockOpen, Package, Pause, Play, Route, ShieldCheck, Shirt, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
-import { useDepartmentWords } from '../../../lib/department/words'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import type { Dock } from '../model'
-import { BASKET_NS } from '../parts'
+import { BASKET_NS, useDeptNumberWords } from '../parts'
 import '../basket.css'
 
 /**
@@ -238,7 +237,8 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
  * ready to ship (a box in the disc). Never colour alone: the number and the name say it.
  */
 export function DockChip({ dept, ready }: { readonly dept: Department | null; readonly ready?: string }) {
-  const t = useDepartmentWords()
+  // owr-s5-n1 (look17b L17b-2 (2)): the hidden "Department 4:" in the floor's language (Urdu: the floor's word)
+  const numberWords = useDeptNumberWords()
   if (!dept) {
     return (
       <span className={`fw-bk-nx ${departmentToneClass('emerald')}`}>
@@ -254,7 +254,7 @@ export function DockChip({ dept, ready }: { readonly dept: Department | null; re
       <span className="fw-bk-nx-dn" aria-hidden="true">
         {dept.no}
       </span>
-      <span className="nds-vh">{t('chip.number', { no: dept.no })}</span>
+      <span className="nds-vh">{numberWords(dept.no)}</span>
       <span className="fw-bk-nx-name">{dept.shortName}</span>
     </span>
   )

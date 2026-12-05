@@ -6,6 +6,7 @@ import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { Department } from '../../../lib/department/model'
 import { useDepartments } from '../../../lib/department/use-departments'
+import { baseLocaleOf } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
 import { useFloor } from '../../FloorApp'
 import { FLOOR_ROUTE_KIND, recordDeptOf } from '../../me/record'
@@ -15,11 +16,11 @@ import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { SentNote } from '../../me/sent-log'
 import { changeRoute, fetchBasket, fetchTeam, moveBaskets, moveBasketsOnline, movedNoteOf, normalRoute, type BasketPicture, type MoveAnswer, type MoveBody, type RouteTarget } from '../api'
 import { orderScopes, teamOrderCountOf } from '../../leader/model'
-import { basketNameOf, deptOf, heldOf, rowPictureOf, viewOf, type BasketView } from '../model'
+import { basketNameOf, deptEnglishOf, deptOf, heldOf, rowPictureOf, viewOf, type BasketView } from '../model'
 import { BASKET_NS } from '../parts'
 import { problemWordsOf, stayWordsOf } from '../refusal'
 import { undoStore } from '../undo/store'
-import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, packFirstWarningsOf, piecesOfBasket, planMany, planOne, READY_KEY, routeStepsOf, routeViewOf, savedLinesOf, sentBasketsOfGroup, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft, type StepRow } from './model'
+import { addableOf, chosenOf, editsOf, EMPTY_DRAFT, hereDepartmentOf, hereIndexOf, manyRowsOf, offRouteOf, packFirstWarningsOf, piecesOfBasket, planMany, planOne, READY_KEY, routeStepsOf, routeViewOf, savedLinesOf, sentBasketsOfGroup, stepRowsOf, turnStep, type BackWhy, type Choice, type ManyBasket, type RouteDraft, type StepRow } from './model'
 import { addSent, sentEntryOf } from '../../me/sent-log' // owr-s5-f2: My record keeps a route change (device only)
 import { newIdempotencyKey } from '../../../lib/api/client'
 import type { RouteEditorAction } from '../route/view/RouteEditorView'
@@ -78,6 +79,9 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
   const feedback = useConfirmFeedback()
   // owr-s5-39 step 3: the departments in the floor's own language (Urdu: their nameI18n.ur), as its steps
   const { departments } = useDepartments(api, { locale })
+  // owr-s5-n1 (look17b L17b-2 (1); P/fsteps.js:30 sNameL): on an Urdu floor each row's small English line (the same departments in English)
+  const { departments: inBase } = useDepartments(api, { locale: baseLocaleOf(locale) })
+  const english = useMemo(() => deptEnglishOf(locale, departments, inBase), [locale, departments, inBase])
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
   const [mode, setMode] = useState<Mode>({ kind: 'steps' })
   const [choice, setChoice] = useState<Choice>({ mode: 'all' })
@@ -427,7 +431,8 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
           head,
           state: loaded.state === 'loading' ? 'loading' : loaded.state === 'failed' ? 'failed' : 'ready',
           mode: mode.kind,
-          one: one ? { rows, offRoute: !one.here.onRoute && one.here.departmentId !== null } : null,
+          // owr-s5-n1 (look17b L17b-N1): "Not on its route" from the basket's OWN place on its route, never the reader's department
+          one: one ? { rows, offRoute: offRouteOf(one.route.steps, one.place.operationId) } : null,
           many: many
             ? {
                 rows: manyRows,
@@ -472,6 +477,7 @@ export function StepsWindowOf({ open, onClose, target, leader, onChanged }: { re
           said,
           done: mode.kind === 'done' ? mode.lines : [],
           busy,
+          english,
         }}
         onAction={onAction}
       />

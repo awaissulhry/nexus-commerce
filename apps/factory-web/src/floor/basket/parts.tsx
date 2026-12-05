@@ -9,7 +9,10 @@ import { useDepartmentWords } from '../../lib/department/words'
 import type { PictureSize } from '../../lib/record-picture/model'
 import { RecordPicture } from '../../lib/record-picture/view/RecordPicture'
 import { useFloorWords } from '../../lib/floor-words/FloorWords'
+import { useFloorLanguage } from '../../lib/floor-words/provider'
+import { useT } from '../../lib/i18n/provider'
 import type { BasketPicture, WorkState } from './api'
+import { HELP2_NAMESPACE } from './help/words'
 import { heldOf, rowPictureOf } from './model'
 import './basket.css'
 
@@ -22,6 +25,28 @@ import './basket.css'
  */
 
 export const BASKET_NS = 'floor-basket'
+
+/**
+ * owr-s5-n1 (look17b L17b-2 (2): a step's hidden "Department 4:" stayed English on an Urdu floor) — the hidden words before a step's
+ * number: the department catalogue's (lib/department, read in the page's language: English on an Urdu floor), in Urdu the floor's own word
+ * (`floor-basket` › `dept.number`, a draft; check-i18n allows Urdu in the floor's catalogues only). Italian and English as before.
+ */
+export function useDeptNumberWords(): (no: number) => string {
+  const t = useDepartmentWords()
+  const tb = useT(BASKET_NS)
+  const urdu = useFloorLanguage() === 'ur'
+  return (no) => (urdu ? tb('dept.number', { no }) : t('chip.number', { no }))
+}
+
+/**
+ * owr-s5-n1 (look17b L17b-2 (2): the x of an Urdu floor window said "Close" to a screen reader) — a floor window's own words for the DS
+ * Modal (its `labels`: a screen's own words win, lib/i18n/ds-parts): in Urdu the floor's Close (`floor-help2` › `window.close`, the word
+ * the Photo window's foot says; ds-words has no Urdu); Italian and English none: the catalogue's, as before.
+ */
+export function useFloorWindowLabels(): { readonly close: string } | undefined {
+  const t = useT(HELP2_NAMESPACE)
+  return useFloorLanguage() === 'ur' ? { close: t('window.close') } : undefined
+}
 
 /** A step's department as the chip every door draws, or the step's own name when it names no department. */
 export function StepName({ dept, name }: { readonly dept: Department | null; readonly name: string }) {
@@ -104,13 +129,14 @@ export function RowFlags({ first, problem, late, rush }: { readonly first?: bool
 /** owb-fl-lm2b: a step's number in a disc of its department's colour (P/fsteps.js sRow `.dn`; the row carries the tone class): done =
  * filled with a tick; Ready to ship = a box. The Steps window and the route editor draw it. */
 export function StepDot({ dept, ready, done = false }: { readonly dept: Department | null; readonly ready: boolean; readonly done?: boolean }) {
-  const t = useDepartmentWords()
+  // owr-s5-n1: the hidden "Department 4:" in the floor's language (Urdu: the floor's word)
+  const numberWords = useDeptNumberWords()
   return (
     <span className="fw-bk-dn" data-done={done || undefined}>
       {done ? <Check aria-hidden="true" /> : ready ? <Package aria-hidden="true" /> : dept ? (
         <>
           <span aria-hidden="true">{dept.no}</span>
-          <span className="nds-vh">{t('chip.number', { no: dept.no })}</span>
+          <span className="nds-vh">{numberWords(dept.no)}</span>
         </>
       ) : null}
     </span>

@@ -76,7 +76,7 @@ function withTexts<Card extends { nameI18n: CatalogueStyle['nameI18n'] }>(card: 
  * every company (the catalogue's own rule, mayOffer), never our range's drafts, never another customer's.
  */
 const OWN_DESIGN_SELECT = { id: true, code: true, name: true, nameI18n: true, productType: true, season: true, ppeCategory: true, ppeStandard: true, ppeClass: true, description: true, baseSize: true } as const
-async function ownDesignsOf(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly offered: readonly string[]; readonly styleId?: string }) {
+export async function ownDesignsOf(db: FactoryClient, input: { readonly companyId: string; readonly partyId: string; readonly offered: readonly string[]; readonly styleId?: string }) {
   return db.style.findMany({
     where: { brandPartyId: input.partyId, status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId: input.companyId }], id: input.styleId ? { equals: input.styleId, notIn: [...input.offered] } : { notIn: [...input.offered] } },
     select: OWN_DESIGN_SELECT,

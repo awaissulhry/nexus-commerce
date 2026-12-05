@@ -12,6 +12,10 @@
     "asOf": "Addetti come letti su questo tablet alle {time}",
     "help": "Chiama aiuto",
     "helpCall": "Chiama aiuto: {call}",
+    "callName": {
+      "SAFETY": "Sicurezza",
+      "TEAM_LEADER": "Capo reparto"
+    },
     "helpOneTap": "Un tocco manda la chiamata. Funziona anche senza rete.",
     "helpCalled": "Aiuto chiamato: {call}",
     "helpRefused": "La chiamata di aiuto non è stata presa: {call}",

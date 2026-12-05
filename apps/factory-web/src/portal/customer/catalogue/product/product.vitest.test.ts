@@ -318,6 +318,16 @@ describe('owr-s4-14b item 10 — the customer\'s product page as the design', ()
     expect(sized).not.toContain('Your measurement sheets')
   })
 
+  // owr-s4-f4b (the lead 12-05; walk F4a): a design the factory works on reads its Sizes too (the API answers the customer's own design
+  // through the catalogue's own wall), then stops: no tech pack, asks or orders for it (owr-s4-f8).
+  it('owr-s4-f4b — the page reads the Sizes before it stops for a design the factory works on', () => {
+    const container = readFileSync(new URL('./ProductPage.tsx', import.meta.url), 'utf8')
+    const sizesAt = container.indexOf('fetchProductSizes(api, styleId, signal)')
+    const stopAt = container.indexOf('if (next.style.worksOnIt) return')
+    expect(sizesAt).toBeGreaterThan(0)
+    expect(stopAt).toBeGreaterThan(sizesAt)
+  })
+
   it('the tabs stand ON the page, under the band (prod.js:112 recTabs), each a link; the band holds none', () => {
     const page = html()
     expect(page).toMatch(/class="fw-pt fw-pprod"><div class="nds-tabs-scroller"/)
