@@ -4,15 +4,25 @@ import type { OrderLife } from './overview/look'
 /**
  * owr-s1-p3 (FINISH PORTAL H5 + H6; P/files.js:25 `waits`, P/rec.js waitingOf `F.waitFiles`): the lines of a confirmed order that still
  * wait for their mockup — no design file of their own (`mockup`), no front / back pair and no picture: the Overview's "No picture yet"
- * (LookWhere MockViewer). A fee is no line of the order. P also waits for "sizes come later": an order line has no such fact (its sizes
- * are its rows; production/materials.ts says the same) — left out on the order, named in the PR. Pure.
+ * (LookWhere MockViewer). A fee is no line of the order. owr-s1-ordwait: or for their sizes — "sizes come later" (the read's
+ * `piecesToFollow`: S2's ONE rule on the server, A11 / A13). Pure.
  */
 export function waitsForMockup(line: Pick<OrderLine, 'mockup' | 'pictures' | 'picture'>): boolean {
   const pair = Boolean(line.pictures?.front?.small?.url || line.pictures?.back?.small?.url)
   return !line.mockup && !pair && !line.picture?.small?.url
 }
 
-export const waitingLinesOf = <L extends Pick<OrderLine, 'kind' | 'mockup' | 'pictures' | 'picture'>>(lines: readonly L[]): L[] => lines.filter((line) => line.kind !== 'FEE' && waitsForMockup(line))
+/** owr-s1-ordwait: some pieces of the line wait for their sizes (an older answer without the fact: none). */
+export const sizesLaterOf = (line: Pick<OrderLine, 'piecesToFollow'>): boolean => (line.piecesToFollow ?? 0) > 0
+
+/** The lines of a confirmed order that still wait, each with what it waits for (Files › Waiting for files; the Overview counts them). */
+export const waitingLinesOf = (lines: readonly OrderLine[]): WaitingLine[] =>
+  lines.flatMap((line) => {
+    if (line.kind === 'FEE') return []
+    const noMockup = waitsForMockup(line)
+    const sizesLater = sizesLaterOf(line)
+    return noMockup || sizesLater ? [{ line, noMockup, sizesLater }] : []
+  })
 
 /** owr-s1-p4: a line of Files › Waiting for files — what it waits for (a Draft / Sent order knows "sizes come later" too). */
 export interface WaitingLine {

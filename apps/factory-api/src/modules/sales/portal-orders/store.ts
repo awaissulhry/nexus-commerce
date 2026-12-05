@@ -88,6 +88,7 @@ export const LINE_SELECT = {
   description: true,
   quantity: true,
   unitPrice: true,
+  priceToFollow: true, // owr-s1-ordwait: S4's A19 mark (the portal says "The factory still sets a price" to a reader who sees prices)
   netAmount: true,
   vatAmount: true,
   requestedDate: true,

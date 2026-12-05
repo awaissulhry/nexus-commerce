@@ -358,7 +358,7 @@ function addLineCase(order: Order): AddLineState {
     { valueId: '0190f0e2-7a7a-7000-8000-000000000001', name: 'Kangaroo (made up)' },
     { valueId: '0190f0e2-7a7a-7000-8000-000000000002', name: 'Vacchetta (made up)' },
   ]
-  return { ...ADD_LINE_EMPTY, styles, styleId: STYLE_ID, style: STYLE, leathers, leatherId: leathers[0]!.valueId, colourwayId: BRN.id, pieces: '4', sizes: '2 × 50, 2 × 52' }
+  return { ...ADD_LINE_EMPTY, styles, model: `style:${STYLE_ID}` /* owr-s2-addline: the Model select's value */, style: STYLE, leathers, leatherId: leathers[0]!.valueId, colourwayId: BRN.id, pieces: '4', sizes: '2 × 50, 2 × 52' }
 }
 /** Brown of the demo style as a new row (Add a line / + Add a colour), its pieces typed in the table. */
 const BROWN_ROW: NewLine = { key: newLineKey(STYLE_ID, BRN.id), styleId: STYLE_ID, colourwayId: BRN.id, colour: `${BRN.code} · ${BRN.name}`, style: { code: STYLE.code, name: STYLE.name }, sizes: {}, price: '', description: '', note: '' }

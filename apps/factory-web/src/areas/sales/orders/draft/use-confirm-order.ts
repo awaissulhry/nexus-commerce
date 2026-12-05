@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -42,6 +43,8 @@ export interface ConfirmActions {
   onAnyway?: (override: OverrideInput) => void
   onAnywayClose?: () => void
   onClose?: () => void
+  /** owr-s1-f4c (prototype office.js:145 `sheetGo`): a text order's "Open the sheet" — the window closes, the page goes to the sheet. */
+  onOpenSheet?: (href: string) => void
 }
 
 /**
@@ -54,6 +57,7 @@ export interface ConfirmActions {
  */
 export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | null; locale: Locale; today: string; send: (body: Omit<ConfirmBody, 'version'>) => Promise<ConfirmAnswer>; onDone: (made: ConfirmAnswer['made']) => void }): { state: ConfirmState | null; details: Readonly<Record<string, StyleDetail>>; actions: ConfirmActions } {
   const { api, record, locale, today, send, onDone } = input
+  const router = useRouter() // owr-s1-f4c: a text order's "Open the sheet"
   const [state, setState] = useState<ConfirmState | null>(null)
   const [details, setDetails] = useState<Record<string, StyleDetail>>({})
   const latest = useRef({ record, state, send, onDone })
@@ -122,6 +126,10 @@ export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | n
       },
       onAnywayClose: () => setState((now) => (now && !now.busy ? { ...now, anyway: null } : now)),
       onClose: () => setState((now) => (now?.busy ? now : null)),
+      onOpenSheet: (href) => {
+        setState(null)
+        router.push(href)
+      },
     },
   }
 }

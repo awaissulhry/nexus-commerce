@@ -53,8 +53,6 @@ export interface DraftPageModel {
   staleBy?: SavedBy | null
   notice: { lines: readonly string[]; undo: boolean } | null
   offlineSince: string | null
-  /** "Add a product" drew a row that is not saved yet. */
-  pending: boolean
   /** The styles the Model cell offers (the customer's catalogue; `ownLabel` absent = Your designs); null while not read. */
   styles: readonly { readonly id: string; readonly code: string; readonly name: string; readonly ownLabel?: boolean; readonly colours?: ModelStyle['colours'] }[] | null
   /** owb-po3: "A new design: …" kinds (absent: the draft's made-to-measure garment types). */
@@ -350,7 +348,7 @@ function LinesCard({ model, request, actions, below, door }: { model: DraftPageM
             styles,
             kinds,
             prices: model.prices ?? null,
-            pending: model.pending,
+            pending: false, // owr-s2-addline: the office's "Add a line" opens its window (no empty row)
             removed: request?.removedLines ?? [],
             writeHeld: model.writeHeld,
             saving: model.saving,
@@ -381,6 +379,5 @@ export function linesFromTable(table: ProductsTableActions | undefined, rows: re
     onSizes: (rowId) => table.onPieces?.(rowId),
     onTakeOut: (rowId) => table.onRemove?.(rowId),
     onAdd: () => table.onAdd?.(),
-    onDropPending: () => table.onDropPending?.(),
   }
 }

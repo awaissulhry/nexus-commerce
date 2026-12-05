@@ -24,7 +24,11 @@ import { SaveBar } from './lines/SaveBar' // F-OL-03
 import { ReviewSave } from './lines/ReviewSave' // F-OL-03
 import { AddColourDialog } from './lines/AddColourDialog' // F-OL-04
 import { AddLineDialog } from './lines/AddLineDialog' // owr-s2-f2b (finish row 6): the prototype's Add a line window
-import { addLineShown } from '../add-line' // owr-s2-f2b W7
+import { addLineHeldOf, addLineShown, styleIdOf, type AddLineState } from '../add-line' // owr-s2-f2b W7 · owr-s2-addline: the window's props neutral
+import { haveLinesOf, type LinesDraft } from '../lines-draft' // owr-s2-addline: what holds "Add the line" (F2b's rule, here now)
+import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-addline
+import { orderTitleWith } from '../../../../../lib/order-cells/order-title' // owr-s2-addline: P's "number · subject" (the ONE rule)
+import type { LinesTabActions } from '../lines-tab-model' // owr-s2-addline
 import { useFlowWords } from '../flow-words' // owr-s2-f2b: "Add a line"
 import './lines/lines.css'
 import { OrderLinesTable, ownColumnsOfRecord, useLinesWords } from '../../../../../lib/order-lines' // owb-of6 step 0: S1's ONE lines table (its read face here); owr-s2-f2a: + the own columns
@@ -158,11 +162,31 @@ function LinesView({ order, model, actions }: { order: Order; model: OrderRecord
       {/* ---- F-OL-03: the save bar (only while the draft holds a change), the ONE Review window ---- */}
       {tab && reader.writes && <SaveBar order={order} draft={draft} canUndo={tab.canUndo} held={busy ? t('held.busy') : holds[0] ? say(holdPhrase(holds[0], (key) => lineNameOf(order, draft, key))) : null} saving={tab.saving} actions={actions?.linesTab} />}
       {/* ---- F-OL-04: Add a style (the order's own search), + Add a colour ---- */}
-      {tab?.addLine && <AddLineDialog order={order} draft={draft} state={tab.addLine} seesPrices={reader.prices} actions={actions?.linesTab} />}
+      {tab?.addLine && <ConfirmedAddLine order={order} subject={model.flow?.subject ?? null} draft={draft} state={tab.addLine} seesPrices={reader.prices} actions={actions?.linesTab} />}
       {addColourCard && <AddColourDialog card={addColourCard} style={styles[addColourCard.styleId]} actions={actions?.linesTab} />}
       {/* owr-s2-42 item 4: the design's ONE window (the orders sheet hosts it too); its head names the order's subject (the band's). */}
       {tab?.review && <ReviewSave order={order} subject={model.flow?.subject ?? null} draft={draft} review={tab.review} seesPrices={reader.prices} freeze={ctx.freeze} floors={ctx.floors} saving={busy} actions={actions?.linesTab} />}
     </div>
+  )
+}
+
+/**
+ * owr-s2-addline (plan-S2-addline, the lead's Q4): the confirmed order's "Add a line" on the ONE window — F2b's state and acts mapped onto
+ * its neutral props, as before: what holds "Add the line" (addLineHeldOf), a read refused in today's words; the subtitle is P's "number ·
+ * subject" (oplus.js:113 `officeNo(o) · o.subject`, the ONE rule orderTitleWith; was the customer).
+ */
+export function ConfirmedAddLine({ order, subject, draft, state, seesPrices, actions }: { order: Order; subject: string | null; draft: LinesDraft; state: AddLineState; seesPrices: boolean; actions?: LinesTabActions }) {
+  const t = useT('orders')
+  const f = useFlowWords()
+  const held = addLineHeldOf(state, { have: haveLinesOf(order, draft), seesPrices, customer: order.party ? customerNameOf(order.party) : '' })
+  return (
+    <AddLineDialog
+      subtitle={orderTitleWith(order.number, subject, f('owr.band.newOrder'))}
+      state={state}
+      held={held ? f(held.key, held.params) : null}
+      refused={state.problem ? t(state.problem.key, state.problem.params) : null}
+      actions={{ onClose: () => actions?.onAddLineClose?.(), onPick: (model) => actions?.onAddLinePick?.(styleIdOf(model)), onField: (field, value) => actions?.onAddLineField?.(field, value), onAdd: () => actions?.onAddLineAdd?.() }}
+    />
   )
 }
 

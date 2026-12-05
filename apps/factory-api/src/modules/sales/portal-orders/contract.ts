@@ -195,6 +195,10 @@ const line = output({
   closedShort: output({ quantity: z.number().int(), on: day.nullable() }).nullable(),
   sizes: z.array(sizeRow),
   pieces,
+  /** owr-s1-ordwait (S2's A11 / A13 "Sizes to follow"): the pieces of the line whose sizes come later (0: none; a fee or a unit: 0). */
+  piecesToFollow: z.number().int(),
+  /** owr-s1-ordwait (S4's A19 "Price to follow"): the factory still sets this line's price — only for a reader who sees prices (absent otherwise). */
+  priceToFollow: z.boolean().optional(),
   /**
    * owb-po-lms1 (B-SA-046d's shape, the change rules' lines): the line's small picture (its colourway's, else its style's main) through
    * the portal's walled read and the content wall — only the small preview's address (60 seconds; null until it exists); null: none.
