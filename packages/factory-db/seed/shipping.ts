@@ -1,5 +1,5 @@
 import type { Prisma } from '../src/generated/prisma/client'
-import { DdtFreight, DdtReason, ShipmentStatus, TrackingSource, TrackingStatus, TransportBy, TransportMode } from '../src/generated/prisma/enums'
+import { BasketMoveKind, DdtFreight, DdtReason, ShipmentStatus, TrackingSource, TrackingStatus, TransportBy, TransportMode } from '../src/generated/prisma/enums'
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedNumbering } from './numbering'
 import { seed as seedQuality, type QualitySeed } from './quality'
@@ -18,6 +18,10 @@ import { seedHappened } from '../src/seed-calendar' // owr-b-89: what happened n
  *               both labels created, then in transit. W2b (B-W2b-01): its DDTs keep the language they were printed in
  *               (Italian) and the mode of transport (road); it left by road, and the carrier's cost (18.50 EUR, a cost
  *               the office alone reads) is on it.
+ *   basket      owr-b-90: before SH-0001 is packed, the office moves WO-0001's basket SEED-BN-0001 (BLK 50's sleeves: the
+ *               garment SH-0001 carries) on to Packing by hand (a BasketMove FORWARD: no scan, no pay, no cost entry), so a
+ *               piece that left never sits at Cutting. SEED-BN-0002 (BLK 52) stays where its scans put it: its pieces are
+ *               not released and did not leave.
  *   SH-0002     a DRAFT shipment of SEED-SO-0003's serial-tracked jacket: one of WO-0003's two released garments, one
  *               parcel, being packed (its serial is packed before it is PACKED).
  *
@@ -34,6 +38,7 @@ import { seedHappened } from '../src/seed-calendar' // owr-b-89: what happened n
 const T = {
   setup: new Date('2026-11-08T08:00:00.000Z'),
   planned: seedHappened('2026-11-23T08:00:00.000Z'),
+  basketMoved: seedHappened('2026-11-23T09:30:00.000Z'),
   packed: seedHappened('2026-11-23T10:00:00.000Z'),
   labelled: seedHappened('2026-11-23T11:00:00.000Z'),
   firstDdt: seedHappened('2026-11-24T07:30:00.000Z'),
@@ -118,6 +123,29 @@ export async function seed(context: SeedContext): Promise<ShippingSeed> {
         },
       ]
       for (const { id: rowId, ...data } of settings) await tx.shippingSettings.upsert({ where: { id: rowId }, create: { id: rowId, ...data }, update: data, select: { id: true } })
+    }),
+  )
+
+  // --- owr-b-90: SEED-BN-0001's garment leaves in SH-0001: the office moves the basket on to Packing first ---------------
+  const basketMoveId = id('shipping:basket-move:BN-0001:packing')
+  await db.withScope(office, (client) =>
+    client.$transaction(async (tx) => {
+      if (await tx.basketMove.findUnique({ where: { id: basketMoveId }, select: { id: true } })) return
+      await tx.basketMove.create({
+        data: {
+          id: basketMoveId,
+          siteId: siteA,
+          workOrderId: production.workOrderId,
+          bundleId: production.bundleIds[0],
+          fromOperationId: production.operationIds.cut,
+          toOperationId: production.operationIds.pack,
+          kind: BasketMoveKind.FORWARD,
+          groupId: id('shipping:basket-move:BN-0001:packing:group'),
+          userId: actorId,
+          serverTime: T.basketMoved,
+        },
+        select: { id: true },
+      })
     }),
   )
 
