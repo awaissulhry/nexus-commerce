@@ -60,3 +60,21 @@ export const userChangeContract = defineContract({
 })
 
 export type UserChangeBody = z.infer<typeof change>
+
+/**
+ * owr-b-95: a new single-use sign-in link for an ACTIVE office person (sign-in-link.ts). `delivery`: `sent` / `not_sent`
+ * by mail; `link` when no mail can go — then `link` is in this answer, once (the Owner's 12-05 A); a repeated
+ * Idempotency-Key answers `already_sent` / `link_given`, never the link again.
+ */
+export const signInLinkContract = defineContract({
+  params: input({ userId: id() }),
+  response: {
+    200: output({
+      userId: id(),
+      expiresAt: instant(),
+      delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
+      /** Only with `link`: the one-time link (72 hours). Never stored, never logged. */
+      link: z.string().optional(),
+    }),
+  },
+})

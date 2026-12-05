@@ -92,7 +92,8 @@
       "badge": "A worker's badge needs a fresh code from your authenticator app.",
       "pin": "Resetting a worker's PIN needs a fresh code from your authenticator app.",
       "twoFactorAsk": "Asking two-factor of a role needs a fresh code from your authenticator app.",
-      "twoFactorStop": "No longer asking two-factor of a role needs a fresh code from your authenticator app."
+      "twoFactorStop": "No longer asking two-factor of a role needs a fresh code from your authenticator app.",
+      "signInLink": "A new sign-in link needs a fresh code from your authenticator app."
     },
     "problem": {
       "wrong": "That code is wrong or was already used. Type the next one.",
@@ -741,11 +742,21 @@
         "sent": "sent",
         "already_sent": "already sent before",
         "not_sent": "not sent: no mail went out",
-        "refused": "refused"
+        "refused": "refused",
+        "link": "the link is below: give it yourself",
+        "link_given": "its link was shown before (not kept)"
       },
       "notSent": "Nobody got a link: no mail can go out now. They stay Invited.",
       "done_one": "1 invitation sent.",
-      "done_other": "{count} invitations sent."
+      "done_other": "{count} invitations sent.",
+      "byHand": {
+        "title": "Mail is off: give each person their link yourself",
+        "body": "Each link works once, for 72 hours. It shows only in this window: copy it before you close."
+      },
+      "copy": "Copy link",
+      "copied": "Copied",
+      "copyFailed": "Could not copy: select the link and copy it.",
+      "linkFor": "Sign-in link for {email}"
     },
     "held": {
       "noSite": "Add a site first: a floor worker belongs to one."
@@ -919,12 +930,26 @@
       "confirm": "Force a new password for {name}?",
       "consequence": "At the next sign-in they must choose a new password; their sessions go on until then."
     },
+    "signInLink": {
+      "title": "New sign-in link",
+      "body": "For someone who forgot the password. It goes by mail; with mail off, you give it yourself.",
+      "action": "New sign-in link…",
+      "confirm": "New sign-in link for {name}",
+      "consequence": "Their earlier links stop. The new link works once, for 72 hours: it sets a new password and ends their sessions. Two-factor stays.",
+      "go": "Make the link",
+      "byHand": "Mail is off: give this link to {name} yourself. It works once. It shows only now.",
+      "linkFor": "Sign-in link for {name}",
+      "until": "It works until {when}.",
+      "notSent": "No mail went out: try again later.",
+      "given": "The link was shown before and is not kept: make a new one."
+    },
     "done": {
       "password": "A new password will be asked at the next sign-in.",
       "suspend": "Suspended: every session ended.",
       "reactivate": "Reactivated.",
       "deactivate": "Deactivated.",
-      "given": "{role} given."
+      "given": "{role} given.",
+      "signInLink": "A sign-in link went to {email} by mail."
     },
     "suspend": {
       "title": "Suspend",

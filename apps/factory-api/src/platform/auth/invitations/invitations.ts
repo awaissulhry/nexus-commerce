@@ -8,7 +8,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { StaleVersionError } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
-import { requireStepUp } from '../office/account'
+import { requireFreshStepUp, requireStepUp } from '../office/account'
 import { signedIn } from '../office/sign-in'
 import { assignmentAudit, createAssignment, endAllAssignments } from '../roles/assignments'
 import { assertCsrf } from '../sessions/cookies'
@@ -73,6 +73,11 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
 
   // Minted outside the command: the receipt of a keyed request stores the command's result, never this.
   const token = mintToken(context.tenantId, userId)
+  // owr-b-95 (the Owner's 12-05 A, sessions/mail.ts): no mail can go → the link is answered ONCE to this administrator,
+  // for them to give by hand, and only after a fresh code even where the company switched the step-up off. Read before
+  // the command: its audit says so.
+  const byHand = !(await auth.mailReady(context.tenantId))
+  if (byHand) requireFreshStepUp(auth, request)
   let outcome
   try {
     // The spec names only the request (no record read before it), so a repeated Idempotency-Key finds the same request
@@ -105,7 +110,7 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
       const id = newId()
       const expiresAt = toUtcIso(new Date(now.getTime() + INVITATION_TTL_MS))
       await tx.invitation.create({ data: { id, userId, email, tokenHash: tokenHash(token.value), invitedById: context.actorId, createdAt: now, expiresAt } })
-      audit({ recordType: 'Invitation', recordId: id, after: { userId, email, expiresAt, roleIds } })
+      audit({ recordType: 'Invitation', recordId: id, after: { userId, email, expiresAt, roleIds, ...(byHand ? { linkGivenByHand: true } : {}) } })
       return { invitation: { id, userId, email, expiresAt, roleIds } }
     })
   } catch (error) {
@@ -113,8 +118,10 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
     throw error
   }
   const { invitation } = outcome.result
-  // A repeat answers from the receipt: the first request already mailed the link, and this token was never stored.
-  if (outcome.replayed) return { invitation, delivery: 'already_sent' as const }
+  // A repeat answers from the receipt: the first request already mailed (or showed) the link, and this token was never
+  // stored: a link given by hand is never shown twice.
+  if (outcome.replayed) return { invitation, delivery: byHand ? ('link_given' as const) : ('already_sent' as const) }
+  if (byHand) return { invitation, delivery: 'link' as const, link: auth.link('/accept-invitation', token.value) }
   const handed = await auth.deliver(
     {
       kind: 'invitation',

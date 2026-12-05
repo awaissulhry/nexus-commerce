@@ -67,6 +67,12 @@ export const designScreen = defineDesignScreen<UsersViewModel>({
       note: 'An own server before its mail: the person is invited, but no link went. Never "sent".',
       model: users({ dialog: 'invite', inviteResults: [{ email: 'nuovo.tre@example.com', outcome: 'not_sent' }] }),
     },
+    {
+      id: 'invite-by-hand',
+      label: 'Invite: mail off, the link to give by hand (owr-b-95)',
+      note: 'The Owner’s 12-05 A: no mail can go, so each link shows once in this window, with Copy. It works once, for 72 hours.',
+      model: users({ dialog: 'invite', inviteResults: [{ email: 'nuovo.tre@example.com', outcome: 'link', link: 'http://localhost:3300/accept-invitation#token=made-up-invitation-token' }] }),
+    },
     { id: 'invite-step-up', label: 'Invite: the fresh code', model: users({ dialog: 'invite', busy: true, stepUp: { open: true, busy: false, sentence: 'stepUp.sentence.invite', problem: null } }) },
     { id: 'invite-step-up-wrong', label: 'Invite: wrong code', model: users({ dialog: 'invite', busy: true, stepUp: { open: true, busy: false, sentence: 'stepUp.sentence.invite', problem: 'stepUp.problem.wrong' } }) },
     { id: 'add-worker', label: 'Add a floor worker', model: users({ audience: 'floor', dialog: 'add-worker' }), note: 'The least data the work needs (GDPR art. 5(1)(c)): name, site, language, an optional employee number.' },

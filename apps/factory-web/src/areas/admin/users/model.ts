@@ -44,14 +44,22 @@ export type UsersDialog = 'invite' | 'add-worker'
 
 export interface InviteResult {
   email: string
-  /** owr-b-94: not_sent = invited, but no mail went (the mailer refused it): the person got no link. */
-  outcome: 'sent' | 'already_sent' | 'not_sent' | 'refused'
+  /**
+   * owr-b-94: not_sent = invited, but no mail went (the mailer refused it): the person got no link. owr-b-95: link = no
+   * mail can go, the link is here to give by hand; link_given = shown by an earlier press of this window.
+   */
+  outcome: 'sent' | 'already_sent' | 'not_sent' | 'link' | 'link_given' | 'refused'
+  /** owr-b-95: the one-time link to give by hand, while this window is open (never stored). */
+  link?: string
   /** A refusal in words (a message key). */
   problem?: string
 }
 
-/** owr-b-94: the link reached the mail (now, or by the first try of the same request). */
-export const inviteWent = (result: Pick<InviteResult, 'outcome'>): boolean => result.outcome === 'sent' || result.outcome === 'already_sent'
+/** owr-b-94: the link reached the person's way in — by mail, or (owr-b-95) into the administrator's hands. */
+export const inviteWent = (result: Pick<InviteResult, 'outcome'>): boolean => result.outcome !== 'not_sent' && result.outcome !== 'refused'
+
+/** owr-b-95: a link to give by hand is on the screen (or was, in this window): the window stays open for it. */
+export const inviteByHand = (result: Pick<InviteResult, 'outcome'>): boolean => result.outcome === 'link' || result.outcome === 'link_given'
 
 export interface UsersViewModel {
   prefix: string

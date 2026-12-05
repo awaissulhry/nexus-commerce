@@ -44,6 +44,18 @@ export function requireStepUp(auth: OfficeAuth, request: FastifyRequest): void {
   const session = officeSessionOf(request)
   // B-W2b-404 (PLT-063): the company switched this action off (Admin › Security; a fixed action always asks).
   if (stepUpSwitchedOff(request, session)) return
+  freshCodeOrThrow(auth, session)
+}
+
+/**
+ * owr-b-95 (the Owner's answer A of 2026-12-05, sessions/mail.ts): a fresh code WHATEVER the company's switch — before a
+ * sign-in link is answered to an administrator to give by hand (no mail can go).
+ */
+export function requireFreshStepUp(auth: OfficeAuth, request: FastifyRequest): void {
+  freshCodeOrThrow(auth, officeSessionOf(request))
+}
+
+function freshCodeOrThrow(auth: OfficeAuth, session: ReturnType<typeof officeSessionOf>): void {
   const until = stepUpUntil(session)
   if (until === null || until.getTime() <= auth.clock.now().getTime()) throw new StepUpRequiredError()
 }

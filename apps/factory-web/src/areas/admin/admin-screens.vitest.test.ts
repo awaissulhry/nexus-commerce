@@ -73,8 +73,12 @@ const built = [
   ...USER_STATUSES.map((status) => `users.status.${status}`),
   ...WORKER_STATUSES.map((status) => `users.workerStatus.${status}`),
   ...[...OFFICE_TILES, ...FLOOR_TILES].flatMap((tile) => [`users.tile.${tile}`, `users.tileHint.${tile}`]),
-  ...['sent', 'already_sent', 'not_sent', 'refused'].map((outcome) => `users.invite.outcome.${outcome}`),
+  ...['sent', 'already_sent', 'not_sent', 'link', 'link_given', 'refused'].map((outcome) => `users.invite.outcome.${outcome}`),
   'users.invite.notSent', // owr-b-94: why nobody got a link
+  // owr-b-95 (the Owner's 12-05 A): the link to give by hand, and "New sign-in link…".
+  ...['byHand.title', 'byHand.body', 'copy', 'copied', 'copyFailed', 'linkFor'].map((key) => `users.invite.${key}`),
+  ...['title', 'body', 'action', 'confirm', 'consequence', 'go', 'byHand', 'linkFor', 'until', 'notSent', 'given'].map((part) => `user.signInLink.${part}`),
+  'user.done.signInLink',
   ...['suspend', 'reactivate', 'deactivate', 'password'].flatMap((action) => ['title', 'body', 'action', 'confirm', 'consequence'].map((part) => `user.${action}.${part}`).concat(`user.done.${action}`)),
   ...['badge', 'pin', 'lost', 'deactivate', 'reactivate'].flatMap((dialog) => ['title', 'body', 'go'].map((part) => `worker.confirm.${dialog}.${part}`)),
   ...['deactivate', 'reactivate'].flatMap((action) => [`worker.${action}.title`, `worker.${action}.body`, `worker.${action}.action`, `worker.done.${action}`]),
@@ -93,7 +97,7 @@ const built = [
   ...PRINTER_KINDS.map((kind) => `printers.kind.${kind}`),
   ...PRINTER_STATUSES.map((status) => `printers.status.${status}`),
   'printers.relay.FAKE',
-  ...['suspend', 'reactivate', 'deactivate', 'password', 'default', 'invite', 'workerRoles', 'giveRole', 'endRole', 'badge', 'pin'].map((sentence) => `stepUp.sentence.${sentence}`),
+  ...['suspend', 'reactivate', 'deactivate', 'password', 'signInLink', 'default', 'invite', 'workerRoles', 'giveRole', 'endRole', 'badge', 'pin'].map((sentence) => `stepUp.sentence.${sentence}`),
 ]
 
 describe('every Admin string exists in it and en (PLAN §4.6)', () => {
