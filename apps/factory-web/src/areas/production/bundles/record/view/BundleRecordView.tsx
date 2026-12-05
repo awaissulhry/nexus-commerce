@@ -20,6 +20,8 @@ import { BUNDLE_TABS, BUNDLES_NAMESPACE, BUNDLES_NAMESPACES, nextWords, PLACE_TO
 import { ReprintDialog, VoidDialog } from '../../view/BundleDialogs'
 import { TicketQr, type Words } from '../../view/parts'
 import type { BundleRecordActions, BundleRecordModel } from '../record-model'
+import { askable, askHeld } from '../ask-model'
+import { AskCorrectionWindow } from './AskCorrectionWindow'
 import '../../../_shared/production.css'
 import '../../bundles.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
@@ -33,7 +35,7 @@ export type { BundleRecordActions, BundleRecordModel } from '../record-model'
 /**
  * SCR-259-record — the Bundle record (design production.bundles rec:Bundle): the band (‹ Bundles, the code, the style, its
  * state and place, ⋯ Void bundle), then Progress (operations in order: done · here · not reached with their counts),
- * Scans (the append-only scans; a correction is never made here), Quality (holds, rework, the genealogy tree) and Ticket
+ * Scans (the append-only scans; owr-a-ns6: a report's correction is ASKED here, never made), Quality (holds, rework, the genealogy tree) and Ticket
  * (the label, replaced codes, reprints, print jobs, coupons; Reprint). Worker names only on the Scans tab of this one
  * bundle, where the site records workers.
  */
@@ -164,7 +166,7 @@ function Ready({ record, model, actions }: { record: BundleRecord; model: Bundle
       )}
       {record.bundle.status === 'VOID' && <Banner tone="info" title={t('record.voided', { when: record.bundle.voidedAt ? formatDateTime(record.bundle.voidedAt, { locale }) : '—', reason: record.bundle.voidReason ?? '—' })} />}
       {model.tab === 'progress' && <ProgressTab record={record} t={t} locale={locale} workOrder={<WorkOrderFact record={record} model={model} />} />}
-      {model.tab === 'scans' && <ScansTab model={model} actions={actions} />}
+      {model.tab === 'scans' && <ScansTab model={model} actions={actions} record={record} />}
       {model.tab === 'quality' && <QualityTab record={record} model={model} />}
       {model.tab === 'ticket' && <TicketTab record={record} model={model} actions={actions} href={href} />}
       {model.voiding && <VoidDialog code={record.bundle.code} problem={model.voiding.problem} busy={model.voiding.busy} {...(model.voiding.reason ? { reason: model.voiding.reason } : {})} onVoid={actions?.onVoid} onClose={() => actions?.onVoidDialog?.(false)} />}
@@ -249,8 +251,12 @@ function WorkOrderFact({ record, model }: { record: BundleRecord; model: BundleR
   )
 }
 
-/** Scans (design bd-scans): the append-only rows; a correction is asked from the floor or approved in Labour & corrections. */
-function ScansTab({ model, actions }: { model: BundleRecordModel; actions?: BundleRecordActions }) {
+/**
+ * Scans (design bd-scans): the append-only rows; a correction is asked from the floor or approved in Labour & corrections.
+ * owr-a-ns6 (no-stops S6; research-BUILD-A.md row 4): a row that stands (a report or a correction nothing voided) has "Ask a correction…"
+ * for production.scan.correct — held in words while the work order is not open. Its window asks; the row never changes here.
+ */
+function ScansTab({ model, actions, record }: { model: BundleRecordModel; actions?: BundleRecordActions; record: BundleRecord }) {
   const t = useT(BUNDLES_NAMESPACE)
   const scoped = useScopedT(BUNDLES_NAMESPACE)
   const ds = useDsWords()
@@ -288,6 +294,8 @@ function ScansTab({ model, actions }: { model: BundleRecordModel; actions?: Bund
   const named = rows.some((scan) => scan.worker !== null || scan.workerHidden)
   const hidden = rows.some((scan) => scan.workerHidden)
   const seqOf = new Map(rows.map((scan, index) => [scan.id, index + 1]))
+  const askWait = askHeld(record.workOrder.status)
+  const asking = model.asking ?? null
   return (
     <Card padded className="fw-pr-card">
       <div className="fw-pr-card-head">
@@ -332,10 +340,18 @@ function ScansTab({ model, actions }: { model: BundleRecordModel; actions?: Bund
                 {scan.voidedById && <Tag tone="warning">{t('scans.voidedBy', { n: seqOf.get(scan.voidedById) ?? '—' })}</Tag>}
                 {scan.correctsId && <Tag tone="info">{t('scans.voids', { n: seqOf.get(scan.correctsId) ?? '—' })}</Tag>}
                 {scan.approvedById && <Tag tone="success">{t('scans.approved')}</Tag>}
+                {model.can.correct && askable(scan) && (
+                  <Button size="sm" variant="secondary" heldReason={askWait ? scoped(askWait.key, askWait.params) : null} onClick={() => actions?.onAskOpen?.(scan)}>
+                    {t('scans.ask.open')}
+                  </Button>
+                )}
               </span>,
             ],
           }))}
         />
+      )}
+      {asking && (
+        <AskCorrectionWindow state={asking} seq={seqOf.get(asking.scan.id) ?? 0} onDraft={(draft) => actions?.onAskDraft?.(draft)} onAsk={() => actions?.onAsk?.()} onClose={() => actions?.onAskClose?.()} />
       )}
     </Card>
   )
