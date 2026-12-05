@@ -835,8 +835,10 @@ export default defineStage({
       await seen(changesLink, 60_000)
       const countChip = requests.locator('.fw-ro-head .fw-sec-n')
       const changes = (await countChip.count()) > 0 ? Number((await countChip.first().innerText()).trim()) : 0
-      const heads = await requests.locator('.fw-so-rq-group > h3').allInnerTexts()
-      const groups = heads.map((head) => Number(/·\s*(\d+)\s*$/.exec(head)?.[1] ?? NaN))
+      // owr-s2-waits (#2800; P rec.js:98): on the design face the card draws Changes › Waiting's ONE groups part — a head is its words
+      // and its count chip ("WAITING ON US" + "1"), no "·"; the older face keeps "Waiting on us · 1".
+      const heads = await requests.locator('.fw-oc-grp-h > h3, .fw-so-rq-group > h3').allInnerTexts()
+      const groups = heads.map((head) => Number(/(?:·\s*)?(\d+)\s*$/.exec(head)?.[1] ?? NaN))
       expect(groups.every((count) => Number.isInteger(count)), `each group says its count: ${heads.join(' | ')}`).toBe(true)
       expect(groups.reduce((sum, count) => sum + count, 0), `the groups add up to Changes (${changes})`).toBe(changes)
       expect((await badgeOf(page, 'changes')) ?? 0, 'the Changes badge is the card’s number').toBe(changes)
