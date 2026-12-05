@@ -71,6 +71,11 @@
     "agreed": "Prezzi concordati {year}"
   },
   "cf": {
+    "textTitle": "Scegli prima il prodotto",
+    "textWarn": "Questo ordine è arrivato come testo. Una riga non ha ancora un prodotto.",
+    "textWhy": "Leggi il testo e scegli il prodotto di ogni riga nel foglio. Il prezzo concordato arriva da solo. Poi puoi confermare.",
+    "sentAsText": "inviato come testo",
+    "textNoSheet": "Questo ordine non ha ancora un numero: cercalo nel foglio degli ordini.",
     "windowTitle": "Conferma l’ordine",
     "promised": "Promesso",
     "promiseHint": "Prometti questo giorno. Il cliente lo vede. Cambialo poi sull'ordine con Cambia data promessa…",
