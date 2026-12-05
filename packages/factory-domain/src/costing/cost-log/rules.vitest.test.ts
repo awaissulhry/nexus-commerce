@@ -99,6 +99,11 @@ describe('overheadLines and the newest five', () => {
       [null, '60'],
       ['60', '55'],
     ])
+    // owr-b-81/b-82: a percent marked as a cost in the audit row reads the same
+    const marked = overheadLines([row({ action: 'costing.saveSettings', recordType: 'CostingSettings', before: { overheadPct: cost('55') }, after: { overheadPct: cost('50') } })])
+    expect(marked.map((line) => [line.from, line.to])).toEqual([['55', '50']])
+    const efficiency = rateLines([row({ action: 'costing.updateRate', recordType: 'LabourRate', recordId: 'rate-x', before: { plannedEfficiencyPct: cost('80') }, after: { plannedEfficiencyPct: cost('85') } })], () => null, () => null)
+    expect(efficiency.map((line) => [line.code, line.from, line.to])).toEqual([['EFFICIENCY', '80', '85']])
     const many = Array.from({ length: 7 }, (_, index): CostLogLine => ({ code: 'OVERHEAD', subject: null, from: null, to: String(index), currency: null, at: `2026-11-0${index + 1}T08:00:00.000Z`, source: 'OFFICE', by: null }))
     expect(costLogOf(many).map((line) => line.to)).toEqual(['6', '5', '4', '3', '2'])
     expect(COST_LOG_SHOWN).toBe(5)

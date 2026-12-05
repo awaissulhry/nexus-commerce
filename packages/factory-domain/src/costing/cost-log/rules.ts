@@ -116,8 +116,9 @@ export function rateLines(rows: readonly HistoryRow[], departmentOf: (rateId: st
       if (!same(from, to)) lines.push(lineOf(row, 'RATE', { subject: department, from, to, currency }))
     }
     if (row.action === 'costing.updateRate' && has(after, 'plannedEfficiencyPct')) {
-      const from = text(before?.['plannedEfficiencyPct'])
-      const to = text(after?.['plannedEfficiencyPct'])
+      // owr-b-81/b-82 (the money wall): a percent of the costs may be marked `money.cost` in the audit row — read either way.
+      const from = amountText(before?.['plannedEfficiencyPct'])
+      const to = amountText(after?.['plannedEfficiencyPct'])
       if (!same(from, to)) lines.push(lineOf(row, 'EFFICIENCY', { from, to }))
     }
   }
@@ -145,8 +146,8 @@ export function overheadLines(rows: readonly HistoryRow[]): CostLogLine[] {
     const before = record(row.before)
     const after = record(row.after)
     if (!has(after, 'overheadPct')) return []
-    const from = before ? text(before['overheadPct']) : null
-    const to = text(after!['overheadPct'])
+    const from = before ? amountText(before['overheadPct']) : null
+    const to = amountText(after!['overheadPct'])
     return same(from, to) ? [] : [lineOf(row, 'OVERHEAD', { from, to })]
   })
 }
