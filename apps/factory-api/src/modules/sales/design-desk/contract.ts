@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, instant, output } from '@nexus/factory-domain/core/contracts'
+import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life' // owr-s1-f12a: a desk card's state
 
 /**
  * owb-of2 step 4 (order workflow, plan.md § 5f "Design desk", § 5zk/§ 5zl; the Shape FIXED in build/briefs/owb-of2.md — web B of7 codes
@@ -21,9 +22,12 @@ export const designDeskContract = defineContract({
           why: z.enum(['HELP_ASKED', 'GIVEN', 'ON_IT', 'CONFIRMED']),
           since: instant(),
           picture: picture.nullable(),
+          /** owr-s1-f12a (P office.js:81 "customer · N pieces · state"): its pieces and its state (the nine words). Office only, no money. */
+          pieces: z.number().int(),
+          life: z.enum(ORDER_LIFE),
         }),
       ),
-      approvals: z.array(output({ approvalId: id(), orderId: id(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: instant(), state: z.string() })),
+      approvals: z.array(output({ approvalId: id(), orderId: id(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: instant(), state: z.string(), /* owr-s1-f12a */ party: output({ code: z.string(), name: z.string() }), pieces: z.number().int(), life: z.enum(ORDER_LIFE) })),
       /** "n of m placed" per confirmed order — null until S3's placement read is on main (the web says one quiet line). */
       codes: z.array(output({ orderId: id(), number: z.string(), subject: z.string().nullable(), placed: z.number().int(), pages: z.number().int() })).nullable(),
       /**
