@@ -46,6 +46,15 @@ export function nextDatesOf(dates: Dates | null | undefined, count = 3): NextDat
 // ---- F-OO-141: Promised (ex-factory) and what the plan says against it -----------------------------------------------------------
 
 /** "Promised (ex-factory)": the promise in force and how it moved; null without a promise ("—"). */
+/**
+ * owr-buildc-f5 (row 14; P rec.js:73 datesRows "Left the factory" = the order's `ship.sentAt`): when the order's first shipment left — the
+ * earliest `shippedAt` of its shipments that left (a cancelled one never counts); null: nothing left yet.
+ */
+export function leftAtOf(shipments: readonly { readonly status: string; readonly shippedAt: string | null }[]): string | null {
+  const left = shipments.filter((shipment) => shipment.status !== 'CANCELLED' && shipment.shippedAt !== null).map((shipment) => shipment.shippedAt as string)
+  return left.length > 0 ? left.reduce((first, at) => (Date.parse(at) < Date.parse(first) ? at : first)) : null
+}
+
 export interface PromiseRow {
   readonly date: string
   /** "{date} · moved 2× · +6 d since first promised" or "{date} · moved 1×"; null: it never moved (a first promise is no move, B-OO-007). */

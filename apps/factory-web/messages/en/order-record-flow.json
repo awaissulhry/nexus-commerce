@@ -7,7 +7,8 @@
     "printStart": "Print and start the work…",
     "ship": "Ship…",
     "arrived": "It arrived at the warehouse",
-    "sendOn": "Send on to the customer"
+    "sendOn": "Send on to the customer",
+    "deliver": "The carrier says: delivered"
   },
   "tag": {
     "CUSTOMER_ON_HOLD": "Customer on hold",
@@ -36,7 +37,6 @@
   },
   "next": {
     "title": "Next step",
-    "yours": "Your step: {act}",
     "DRAFT": "The customer still writes it.",
     "SENT": "Read it and confirm the order.",
     "CONFIRMED": "Print and start the work: the pages and the basket cards.",
@@ -45,7 +45,14 @@
     "SHIPPED": "The carrier brings it.",
     "AT_OUR_WAREHOUSE": "Send it on to the customer.",
     "DELIVERED": "Nothing more: it is delivered.",
-    "WITHDRAWN": "Nothing more: it is withdrawn."
+    "WITHDRAWN": "Nothing more: it is withdrawn.",
+    "onHold": "The order is on hold. Lift the hold on the Production tab to go on.",
+    "toWarehouse": "It travels to our warehouse.",
+    "waitsLabel": "It waits for the customer’s shipping label."
+  },
+  "warehouse": {
+    "labelHere": "The label is here. Send it on.",
+    "waitsAt": "It waits at {place} for the customer’s label."
   },
   "floor": {
     "label": "On the floor",
@@ -212,7 +219,9 @@
     "dates": {
       "late": "It is late.",
       "promised": "Promised for",
-      "none": "No promised date yet."
+      "none": "No promised date yet.",
+      "left": "Left the factory",
+      "lateFlag": "Late"
     },
     "band": {
       "people_one": "{count} person",

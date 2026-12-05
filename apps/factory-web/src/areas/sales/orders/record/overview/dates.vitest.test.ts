@@ -36,6 +36,7 @@ import type { Gate } from './api'
 import { gateChangesOf, gateDatesOf, gateDraftOf, gateMovesOf, gateMovesShown, gateWorldOf, planningGateHref, planningGateOf } from './dates'
 // ---- end F-OO-145
 import { waitDatesOf } from './dates' // F-OO-146
+import { leftAtOf } from './dates' // owr-buildc-f5 (row 14)
 
 // ---- F-OO-143 / F-OO-145 (end check fix wave): the DS Modal draws into a portal once hydrated, never on the server, so the promise
 // dialog (Decide…) and Planning's gate dialogs could not be read here. As lines-held's, facts' and where's dialog tests do: an open
@@ -635,3 +636,16 @@ describe('F-OO-146: material and workshop rows from the ONE waiting list’s DAT
   })
 })
 // ---- end F-OO-146
+
+// ---- owr-buildc-f5 (OFFICE-ORDERS row 14; P rec.js:73 "Left the factory") ----
+describe('owr-buildc-f5 row 14: leftAtOf — when the first shipment of the order left the factory', () => {
+  it('the earliest shippedAt of the shipments that left; a cancelled one never counts; nothing left → null', () => {
+    expect(leftAtOf([])).toBeNull()
+    expect(leftAtOf([{ status: 'DRAFT', shippedAt: null }, { status: 'PACKED', shippedAt: null }])).toBeNull()
+    expect(leftAtOf([{ status: 'DELIVERED', shippedAt: '2026-12-03T10:00:00.000Z' }, { status: 'SHIPPED', shippedAt: '2026-12-01T08:30:00.000Z' }])).toBe('2026-12-01T08:30:00.000Z')
+    expect(leftAtOf([{ status: 'CANCELLED', shippedAt: '2026-11-20T08:00:00.000Z' }, { status: 'SHIPPED', shippedAt: '2026-12-01T08:30:00.000Z' }])).toBe('2026-12-01T08:30:00.000Z')
+    // The demo's shipped order: its first shipment (SH-2026-0041) left before the second.
+    const shipped = order('SHIPPED').chain.shipments
+    expect(leftAtOf(shipped)).toBe(shipped.find((entry) => entry.number === 'SH-2026-0041')?.shippedAt)
+  })
+})
