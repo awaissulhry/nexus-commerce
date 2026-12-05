@@ -673,6 +673,7 @@
     "problem": "Problema",
     "openProduction": "Apri la produzione di {number}",
     "notDecided": "Non ancora deciso",
+    "otherWords": "Altro…",
     "pickProduct": "Prima scegli il prodotto",
     "asText": "Come testo",
     "sizeFile": "File delle taglie",
@@ -814,6 +815,7 @@
       "failed": "Non è stato possibile salvare. Riprova.",
       "readOnly": "Questa cella non si può cambiare qui. Apri l’ordine.",
       "sizes": "Scrivi le taglie come taglia:pezzi, per esempio 48:2 50:3.",
+      "catalogueMaterial": "Una riga di catalogo prende il colore nella pagina dell’ordine.",
       "cataloguePieces": "I pezzi di una riga di catalogo vengono dalle taglie: scrivi le taglie.",
       "catalogueProduct": "Il prodotto di una riga di catalogo si sceglie nella pagina dell’ordine."
     },

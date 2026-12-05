@@ -245,15 +245,15 @@ export { customerNameOf }
 export type CommitRoute =
   | { readonly kind: 'header'; readonly requestId: string; readonly body: { readonly subject: string | null } | { readonly requestedDate: string | null } }
   | { readonly kind: 'line'; readonly requestId: string; readonly lineId: string; readonly body: { readonly sizes: Array<{ size: string; quantity: number }> } }
-  | { readonly kind: 'customLine'; readonly requestId: string; readonly lineId: string; readonly body: { readonly description: string | null } | { readonly quantity: number } | { readonly sizes: Array<{ size: string; quantity: number }> } | { readonly styleId: string } /* owr-s1-f4a */ }
+  | { readonly kind: 'customLine'; readonly requestId: string; readonly lineId: string; readonly body: { readonly description: string | null } | { readonly colourText: string | null } | { readonly quantity: number } | { readonly sizes: Array<{ size: string; quantity: number }> } | { readonly styleId: string } /* owr-s1-f4a */ }
   /** owr-s5-f1011 (row 38): a leather picked in the line's select (null: Not decided yet), among the leathers the read gave. */
   | { readonly kind: 'leather'; readonly requestId: string; readonly lineId: string; readonly catalogue: boolean; readonly options: readonly string[]; readonly picked: string | null }
   | { readonly kind: 'review'; readonly orderId: string; readonly lineId: string; readonly sizes: Readonly<Record<string, number>> }
-  | { readonly kind: 'refused'; readonly why: 'readOnly' | 'sizes' | 'cataloguePieces' | 'catalogueProduct' }
+  | { readonly kind: 'refused'; readonly why: 'readOnly' | 'sizes' | 'catalogueMaterial' | 'cataloguePieces' | 'catalogueProduct' }
 
 /**
  * L2 per row kind: a DRAFT saves in place (the subject and the wanted day; a catalogue line's sizes; a described or custom line's
- * words, pieces and sizes — a catalogue line's colour and pieces are the order page's; owr-s5-f1011: any line's leather, picked); owb-of-wf5 (the Owner 2026-11-30
+ * words, material, pieces and sizes — a catalogue line's colour and pieces are the order page's; owr-s5-f1011: a line's leather, picked); owb-of-wf5 (the Owner 2026-11-30
  * "Follow the design": prototype core.js:496 canEditOrder, sheet.js `can`) a SENT order the same, for the office with orders.manage
  * (the server's `may.editLines` DRAFT; was: read only, "Confirm it first"); a CONFIRMED order (AMEND) stages ONE change of a line's
  * sizes for the Review and save window; later, or without the right: read only.
@@ -271,22 +271,23 @@ export function commitRouteOf(row: SheetRowRead, line: SheetLineRead | null, col
       if (sizes === null) return { kind: 'refused', why: 'sizes' }
       return line.kind === 'CATALOGUE' ? { kind: 'line', requestId: row.id, lineId: line.id, body: { sizes } } : { kind: 'customLine', requestId: row.id, lineId: line.id, body: { sizes } }
     }
-    // owr-s5-f1011 (plan-S2 F10 row 38, the lead's Q1; prototype sheet.js:98 + :117): the material cell is the line's leather select — a
-    // leather of the read's list, or '' = Not decided yet — written as the line's Material choice (any kind of line); a line with no list
-    // reads only (was: free colour words on a custom line, refused on a catalogue line).
-    if (column === 'material') {
-      const leather = line.leather
-      if (!leather) return { kind: 'refused', why: 'readOnly' }
+    // owr-s5-f1011 (plan-S2 F10 row 38, the lead's Q1; prototype sheet.js:98 + :117): a line WITH a leather list — its material cell is the
+    // select: a leather of the list, or '' = Not decided yet, written as the line's Material choice; words not in the list (the select's
+    // "Other…", the lead's addition) are a custom line's colour words, as before; a catalogue line takes a listed leather only. A line
+    // WITHOUT a list keeps today's rule (below): a custom line's free colour words, a catalogue line refused.
+    if (column === 'material' && line.leather) {
       const picked = value.trim()
-      if (picked !== '' && !leather.options.includes(picked)) return { kind: 'refused', why: 'readOnly' }
-      return { kind: 'leather', requestId: row.id, lineId: line.id, catalogue: line.kind === 'CATALOGUE', options: leather.options, picked: picked === '' ? null : picked }
+      if (picked === '' || line.leather.options.includes(picked)) return { kind: 'leather', requestId: row.id, lineId: line.id, catalogue: line.kind === 'CATALOGUE', options: line.leather.options, picked: picked === '' ? null : picked }
+      if (line.kind === 'CATALOGUE') return { kind: 'refused', why: 'readOnly' }
+      return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { colourText: picked } }
     }
-    if (line.kind === 'CATALOGUE') return { kind: 'refused', why: column === 'pieces' ? 'cataloguePieces' : 'catalogueProduct' }
+    if (line.kind === 'CATALOGUE') return { kind: 'refused', why: column === 'material' ? 'catalogueMaterial' : column === 'pieces' ? 'cataloguePieces' : 'catalogueProduct' }
     // owr-s1-f4a (F4 row 10; prototype sheet.js:118): a product picked in the cell (the office's text order) — the line takes that style
     // through the custom line's own change (a Sent line too: SENT_LINE_CHANGED); its colour is decided later (Confirm, Lines).
     const picked = pickedStyleOf(value)
     if (column === 'what' && picked !== null) return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { styleId: picked } }
     if (column === 'what') return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { description: value.trim() === '' ? null : value.trim() } }
+    if (column === 'material') return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { colourText: value.trim() === '' ? null : value.trim() } }
     if (column === 'pieces') return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { quantity: Number(value) } }
     return { kind: 'refused', why: 'readOnly' }
   }
@@ -372,6 +373,7 @@ export function patchRow(row: SheetRowRead, lineId: string | null, column: Sheet
   const lines = row.lines.map((line) => {
     if (line.id !== lineId) return line
     if (column === 'what') return { ...line, text: value.trim() === '' ? null : value.trim() }
+    if (column === 'material') return { ...line, material: value.trim() === '' ? null : value.trim() }
     if (column === 'pieces') return { ...line, pieces: Number(value) }
     if (column === 'sizes') {
       const sizes = sizesFromText(value) ?? []
