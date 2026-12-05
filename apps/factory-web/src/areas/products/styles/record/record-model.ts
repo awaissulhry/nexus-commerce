@@ -305,4 +305,6 @@ export interface StyleRecordActions {
   onMaterialWait?: (material: { id: string; version: number }, days: number | null) => Promise<boolean>
   /** owr-s4-6 (C6): the material's price per unit, typed in the Materials row — for every product. */
   onMaterialCost?: (material: { id: string; version: number }, standardCost: string) => Promise<boolean>
+  /** owr-s5-f5 (PRODUCTS row 8; prototype mat.js:75): "It is checked" — the CE marks of the draft in view, checked. */
+  onCeChecked?: (marks: readonly string[]) => Promise<boolean>
 }

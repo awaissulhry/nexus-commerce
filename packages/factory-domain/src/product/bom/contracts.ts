@@ -153,6 +153,21 @@ export type ObsoleteBody = z.output<typeof obsoleteBody>
 export const compareQuery = input({ from: id(), to: id() })
 export type CompareQuery = z.output<typeof compareQuery>
 
+// ---- owr-s5-f5 (PRODUCTS row 8; design prototype mat.js:47-48 + :75 `prodCeOk`): "It is checked" ---------------------------------
+/**
+ * "CE: check the certificate again" is worked out on the Materials tab (the draft against the released revision: a CE line taken
+ * out, or one the customer sends). "It is checked" keeps WHICH marks a person checked: `out:<item id>` (a CE material of the released
+ * revision the draft no longer has) and `cust:<line id>` (a CE line of the draft the customer sends). No column: the newest audit row
+ * of this action on the draft revision holds them (its `after.marks`); a mark not in it shows the flag again.
+ */
+export const CE_CHECKED_ACTION = 'product.bom.ceChecked'
+export const CE_MARK = /^(out|cust):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const MAX_CE_MARKS = 200
+export const ceCheckedBody = input({
+  marks: z.array(z.string().regex(CE_MARK, 'A mark is out:<material id> or cust:<line id>.')).min(1, 'Send the marks that were checked.').max(MAX_CE_MARKS),
+})
+export type CeCheckedBody = z.output<typeof ceCheckedBody>
+
 // ---- answers ----------------------------------------------------------------------------------------------------------
 
 const ref = output({ id: id(), code: z.string(), name: z.string() })
@@ -270,6 +285,11 @@ export const bomView = output({
   warnings: z.array(issue),
   /** A draft of a style that is not archived, with no issue: the release would pass. */
   releasable: z.boolean(),
+  /**
+   * owr-s5-f5 (row 8): the CE marks a person said "It is checked" to on this revision (the newest check's; see CE_CHECKED_ACTION);
+   * null: never checked. Sent by the BOM read and the BOM writes' answers (not by the reads that only count with the lines).
+   */
+  ceChecked: z.array(z.string()).nullable().optional(),
 })
 export type BomView = z.infer<typeof bomView>
 

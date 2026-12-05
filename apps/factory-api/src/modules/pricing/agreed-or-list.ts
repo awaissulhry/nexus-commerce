@@ -23,6 +23,8 @@ import type { CommandTx } from '../../core/command'
  *                      with the company); both end in sales/pricelists priceChainOf.
  *   leathersOfPicks    the leather of a typed line: its picked value of a MATERIAL option group (OptionGroup.takes).
  *   orderLineLeathers  the leather of an order line: its SalesOrderLineOption of a MATERIAL group (SalesOrderLine has no column).
+ *   orderLineLeatherNames  the same leather with its option value's name (owr-b-83, F16: every place that SHOWS a confirmed line's
+ *                      leather reads it here — the office order page and sheet, the portal's sheet and order page).
  *   agreedStylesOf     the products the customer has an agreed or offered price for (any leather), on a day.
  *
  * Reads only, with the caller's client (a request's or a command's): never writes, never marks money — the caller shows a price
@@ -111,6 +113,23 @@ export async function orderLineLeathers(db: Reader, lineIds: readonly string[]):
   if (ids.length === 0) return out
   const rows = await db.salesOrderLineOption.findMany({ where: { lineId: { in: ids }, group: { is: { takes: 'MATERIAL' } } }, select: { lineId: true, valueId: true }, orderBy: [{ lineId: 'asc' }, { valueId: 'asc' }] })
   for (const row of rows) if (out.get(row.lineId) === null) out.set(row.lineId, row.valueId)
+  return out
+}
+
+/**
+ * owr-b-83 (F16, S1; moved here from orders/views.ts lineMaterialsOf, owr-s2-2): each order line's leather — `orderLineLeathers`, the ONE
+ * reader the price reads too — with its option value's name; absent: not decided yet. A name, never a price (the name read selects id and
+ * name only). The names are OptionValue rows (the office's and the floor's): a portal caller reads them with its tenant-level reader, for
+ * the party's own line ids only (the ones its partner read found).
+ */
+export async function orderLineLeatherNames(db: Reader, lineIds: readonly string[]): Promise<Map<string, { valueId: string; name: string }>> {
+  const out = new Map<string, { valueId: string; name: string }>()
+  if (lineIds.length === 0) return out
+  const leathers = await orderLineLeathers(db, lineIds)
+  const valueIds = [...new Set([...leathers.values()].filter((id): id is string => id !== null))]
+  if (valueIds.length === 0) return out
+  const names = new Map((await db.optionValue.findMany({ where: { id: { in: valueIds } }, select: { id: true, name: true } })).map((value) => [value.id, value.name]))
+  for (const [lineId, valueId] of leathers) if (valueId !== null && names.has(valueId)) out.set(lineId, { valueId, name: names.get(valueId)! })
   return out
 }
 

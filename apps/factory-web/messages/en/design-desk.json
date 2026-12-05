@@ -17,6 +17,8 @@
   "failed": "The design desk could not be read. Try again.",
   "busy": "Working on it…",
   "open": "Open ›",
+  "pieces_one": "{count} piece",
+  "pieces_other": "{count} pieces",
   "since": "since {date}",
   "sent": "sent {date}",
   "asked": {

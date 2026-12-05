@@ -264,6 +264,7 @@ export function orderRecord(over: Partial<OrderRecord['order']> = {}, rest: Part
         kind: 'SIZE_GRID',
         style: JACKET,
         colourway: BLACK,
+        material: { name: 'Cowhide' }, // owr-b-83 (F16): the line's leather (made-up)
         description: null,
         measurement: null,
         baseSize: null,
@@ -283,6 +284,7 @@ export function orderRecord(over: Partial<OrderRecord['order']> = {}, rest: Part
         kind: 'SIZE_GRID',
         style: TROUSERS,
         colourway: SAND,
+        material: null, // owr-b-83 (F16): no leather decided yet ("Not decided yet")
         description: null,
         measurement: null,
         baseSize: null,

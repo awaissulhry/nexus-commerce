@@ -8,7 +8,8 @@ import { pictureReader } from '../../../../lib/record-picture/api'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useOfficeOrNull } from '../../teams/use-office'
 import { backToRules, getOrderStructure, getRules, getStructures, putOrderStructure, type OrderStructure, type RuleRow, type StructureRow } from '../api'
-import { orderDraftOf, orderHeldOf, orderPartOf, ORDER_STRUCTURES_NS, problemKeyOf, rulesOf, type OrderDraft } from '../model'
+import { noTeamNoteOf, orderDraftOf, orderHeldOf, orderPartOf, ORDER_STRUCTURES_NS, problemKeyOf, rulesOf, type OrderDraft } from '../model'
+import { getOrderTeams, type OrderTeams } from '../../teams/api' // owr-a-f8a (W16): the order's teams, for "Its structure names …"
 import { OrderStructurePartView } from '../view/Parts'
 import { useRuleWindow } from '../use-rule-window'
 import { OrderStructureWindow, RuleWindow } from '../view/Windows'
@@ -49,6 +50,7 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
   const [rules, setRules] = useState<readonly RuleRow[]>([])
   const [writeRules, setWriteRules] = useState(false)
   const [structures, setStructures] = useState<readonly StructureRow[] | null>(null)
+  const [teams, setTeams] = useState<OrderTeams | null>(null) // owr-a-f8a (W16): null — not read (no right, failed): no note
   const [win, setWin] = useState<{ draft: OrderDraft | null; busy: boolean; problem: string | null }>({ draft: null, busy: false, problem: null })
   const readId = useRef(0)
   // owr-s3-fin1 (finish audit row 7; rules.js:93 planStepsHTML): the factory's departments name, colour and mark each step of the route;
@@ -56,6 +58,14 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
   const depts = useDepartments(api)
   const departments = depts.state === 'ready' ? depts.departments : undefined
 
+  // owr-a-f8a (W16): read again after this part changed the order's structure (a structure may give a confirmed order its team).
+  const readTeams = useCallback(
+    (id: number) =>
+      getOrderTeams(api, orderId)
+        .then((value) => id === readId.current && setTeams(value))
+        .catch(() => id === readId.current && setTeams(null)),
+    [api, orderId],
+  )
   const load = useCallback(() => {
     const id = ++readId.current
     getOrderStructure(api, orderId)
@@ -75,13 +85,17 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
     getStructures(api)
       .then((answer) => id === readId.current && setStructures(answer.structures))
       .catch(() => id === readId.current && setStructures(null)) // without the right: the structure's name alone
-  }, [api, orderId])
+    // owr-a-f8a (W16; prototype rules.js:181 structSec): the order's teams (owb-ss5's read, the Team part's own) — a confirmed order with
+    // none whose structure names teams gets the note; a reader the API keeps from it (403) or a failed read: no note, never a guess.
+    void readTeams(id)
+  }, [api, orderId, readTeams])
   useEffect(() => load(), [load])
 
   const open = useMemo(() => rulesOf(rules).open, [rules])
   // owb-ss-lm4e: the order's picture in the window's head — the base's batch read (orders.view walls it; else its placeholder).
   const readPictures = useMemo(() => pictureReader(api), [api])
   const part = useMemo(() => (read.value ? orderPartOf(read.value) : null), [read.value])
+  const noTeam = useMemo(() => (read.value ? noTeamNoteOf(read.value, structures, teams) : null), [read.value, structures, teams])
 
   const openWindow = () => {
     if (!read.value) return
@@ -98,6 +112,7 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
       const value = await putOrderStructure(api, orderId, { structureId: draft.structureId, why: draft.why.trim() })
       setRead({ value, problem: null, hidden: false })
       setWin({ draft: null, busy: false, problem: null })
+      void readTeams(readId.current) // owr-a-f8a (W16)
     } catch (error) {
       setWin((current) => ({ ...current, busy: false, problem: problemKeyOf(error, true) }))
     }
@@ -106,6 +121,7 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
     try {
       const value = await backToRules(api, orderId)
       setRead({ value, problem: null, hidden: false })
+      void readTeams(readId.current) // owr-a-f8a (W16)
     } catch (error) {
       setRead((current) => ({ ...current, problem: problemKeyOf(error, true) }))
     }
@@ -115,7 +131,7 @@ function OrderStructureContainer({ api, orderId }: { api: ApiClient; orderId: st
   return (
     <>
       <OrderStructurePartView
-        model={{ state: read.value ? 'ready' : read.problem ? 'failed' : 'reading', problem: read.problem, part, rules: open, structures, departments, pageHref: `${prefix}/production/order-structures` }}
+        model={{ state: read.value ? 'ready' : read.problem ? 'failed' : 'reading', problem: read.problem, part, rules: open, structures, departments, pageHref: `${prefix}/production/order-structures`, teamNote: noTeam && teams ? { teams: noTeam, manager: teams.may.give } : null }}
         actions={{ onChange: openWindow, onBack: () => void back(), onRetry: load }}
       />
       <OrderStructureWindow

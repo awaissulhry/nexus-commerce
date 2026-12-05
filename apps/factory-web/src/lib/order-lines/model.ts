@@ -72,6 +72,12 @@ export interface LineMaterial {
   readonly options: readonly { readonly value: string; readonly words: string }[]
   /** CHOICE: the option's topic as the line holds it ("Material", "Leather"). */
   readonly topic: string | null
+  /**
+   * owr-b-83 (F16; prototype rec.js:372, sheet.js:98): the line's LEATHER by name, as the server reads it (the price's and Confirm's leather);
+   * null: not decided yet. Given (a catalogue or confirmed line, not a CHOICE): the Material cell shows it, read only — and a colourway select
+   * the line keeps (COLOURWAY) is labelled "Colour", since it changes the colour, never the leather. Absent: the cell is as before.
+   */
+  readonly leather?: string | null
 }
 
 /** How the line's pieces are given (the Sizes cell says it; the Pieces cell takes a typed total only for TOTAL / NONE). */
@@ -157,6 +163,15 @@ const MATERIAL_TOPIC = /^(material|materiale|materials|materiali|leather|pelle)$
 /** The line's "Material" option (od- choices): the first whose topic names a material. */
 export const materialChoiceOf = (choices: readonly DraftChoice[] | null | undefined): DraftChoice | null => (choices ?? []).find((choice) => MATERIAL_TOPIC.test(choice.topic.trim())) ?? null
 
+/**
+ * owr-b-83 (F16): a CATALOGUE line's Material is its leather (the server's `leather`, read as Confirm reads it), shown read only; its
+ * colourway select stays, labelled "Colour". A line that holds its own Material option (CHOICE) picks its material there and keeps it; an
+ * older answer without `leather`: as before. A custom line never takes it (its Material is the customer's words, settle 4).
+ */
+function withLeather(material: LineMaterial, leather: { readonly name: string } | null | undefined): LineMaterial {
+  return leather === undefined || material.how === 'CHOICE' ? material : { ...material, leather: leather?.name ?? null }
+}
+
 function materialOf(input: { colourway: { id: string; name: string } | null; colours: readonly { id: string; name: string }[] | null; choices: readonly DraftChoice[] | null | undefined; serverWords?: string | null }): LineMaterial {
   if (input.colours && input.colours.length > 0) {
     return { how: 'COLOURWAY', words: input.colourway?.name ?? input.serverWords ?? null, value: input.colourway?.id ?? '', options: input.colours.map((colour) => ({ value: colour.id, words: colour.name })), topic: null }
@@ -197,7 +212,7 @@ export function lineRowsOfDraft(request: DraftForLines, options: { readonly styl
       id: line.id,
       seq: line.seq,
       model: { kind: kindOfStyle(line.style.id), value: modelValueOf({ kind: 'STYLE', styleId: line.style.id }), words: line.style.name.trim() || line.style.code, styleId: line.style.id, garmentType: null, fixed: true },
-      material: materialOf({ colourway: line.colourway, colours: line.colours, choices: line.choices, serverWords: (line as { material?: string | null }).material ?? null }),
+      material: withLeather(materialOf({ colourway: line.colourway, colours: line.colours, choices: line.choices, serverWords: (line as { material?: string | null }).material ?? null }), line.leather),
       sizes: { mode: line.sizing === 'MADE_TO_MEASURE' ? 'MTM' : run !== '' ? 'SIZES' : 'NONE', run: run !== '' ? run : null, people: 0 },
       pieces: { count: line.pieces > 0 ? line.pieces : null, typed: false },
       ...valuesOf(line.id),

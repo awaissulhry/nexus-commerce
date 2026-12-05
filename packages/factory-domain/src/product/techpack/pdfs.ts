@@ -78,8 +78,11 @@ export interface HistoryFacts {
   readonly before?: unknown
 }
 
-/** Not a change of what a tech pack says (round 38 techCounts): a cost, an ask, a PDF, a status, an opened copy. */
-const NOT_COUNTED = /^(costing\.|sales\.|portal\.|product\.techpack\.|product\.lifecycle\.|product\.styles\.(archive|reactivate|status)|product\.changes\.(ask|request)|product\.materials\.standardCost|product\.pictures\.(main|order))/
+/**
+ * Not a change of what a tech pack says (round 38 techCounts): a cost, an ask, a PDF, a status, an opened copy. owr-s5-f5 (row 8):
+ * "It is checked" on Materials (product.bom.ceChecked) — no page of the tech pack says the CE certificate's check yet.
+ */
+const NOT_COUNTED = /^(costing\.|sales\.|portal\.|product\.techpack\.|product\.lifecycle\.|product\.styles\.(archive|reactivate|status)|product\.changes\.(ask|request)|product\.materials\.standardCost|product\.pictures\.(main|order)|product\.bom\.ceChecked$)/
 
 export const countsAsChange = (row: Pick<HistoryFacts, 'action'>): boolean => !NOT_COUNTED.test(row.action)
 
