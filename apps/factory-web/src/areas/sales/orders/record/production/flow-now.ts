@@ -1,5 +1,6 @@
 import type { BasketCard } from '../../../../../lib/production/baskets-board'
 import type { Department } from '../../../../../lib/department/model'
+import { daysBetween, type HealthWhy } from './now' // owr-a-f8a (W6): the production read's own why, beside P's
 
 /**
  * owr-s2-4 step 4 (O11, M-3; prototype rec.js productionTab) — Production now and Baskets as the design says them, pure. Every word comes
@@ -14,6 +15,11 @@ export type Baskets = readonly { readonly card: BasketCard; readonly dept: Depar
 
 /** Statuses before the factory's yes: production is not followed yet. */
 const BEFORE: readonly string[] = ['DRAFT', 'PENDING_APPROVAL']
+/**
+ * owr-a-f8a (W6): statuses past the work — the pieces were made (READY) or part of them went out (PARTLY_SHIPPED). An order there with no
+ * basket on the board (made before the baskets, or marked ready by hand) is never told "No basket yet. Print and start the work".
+ */
+const PAST_WORK: readonly string[] = ['READY', 'PARTLY_SHIPPED']
 
 export type NowSentence =
   | { readonly kind: 'before' }
@@ -31,7 +37,9 @@ export function nowSentenceOf(input: { readonly status: string; readonly baskets
   if (BEFORE.includes(input.status)) return { kind: 'before' }
   if (input.baskets === null) return { kind: 'none' }
   // owr-s2-16 (look round 2 S2-14; prototype rec.js:440 `!n ? 'No basket yet. Print and start the work…'`): any started order with no basket.
-  if (input.baskets.length === 0) return { kind: 'noBasket' }
+  // owr-a-f8a (W6): not one past the work — a READY order with none: every piece is ready (its status says so); part of it shipped: no
+  // sentence (what is left may still be made; the board names nothing).
+  if (input.baskets.length === 0) return input.status === 'READY' ? { kind: 'allReady' } : PAST_WORK.includes(input.status) ? { kind: 'none' } : { kind: 'noBasket' }
   const lead = leadOf(input.baskets)
   // owr-a-f15b (F15): baskets only at an outside step (leadOf: nothing to say) — never "Every piece is ready.": no sentence.
   if (!lead) return { kind: 'none' }
@@ -97,7 +105,50 @@ export type BasketsAnswer = { readonly kind: 'before' } | { readonly kind: 'none
 
 export function basketsAnswerOf(input: { readonly status: string; readonly baskets: NonNullable<Baskets>; readonly lines: readonly string[] }): BasketsAnswer {
   if (BEFORE.includes(input.status)) return { kind: 'before' }
-  if (input.baskets.length === 0) return { kind: 'none', lines: input.lines }
+  // owr-a-f8a (W6): an order past the work with no basket: no line "waits for a basket".
+  if (input.baskets.length === 0) return PAST_WORK.includes(input.status) ? { kind: 'quiet' } : { kind: 'none', lines: input.lines }
   const late = input.baskets.filter((entry) => !!entry.card.late).length
   return late > 0 ? { kind: 'late', count: late } : { kind: 'quiet' }
+}
+
+/**
+ * owr-a-f8a (W6; prototype rec.js:410-414 healthOf, :444 the quiet why beside the word) — the ONE sentence beside the health word of
+ * Production now, agreeing with the STORED word (the production read's; the word alone, never "Late · 2 d"):
+ *   Late       "It was promised for 12/12/2026." (P)
+ *   On track   Problems & holds' own answer, the same count: "Nothing stops this order." (P) / "1 thing stops this order."
+ *   At risk    the production read's own why — a person's mark, a line planned after the promise, one with no date, a gate past its
+ *              day (production/now healthWhyOf: what the word was computed from); only where it names none (its plain "plan · promise"
+ *              line) P's: the floor's asks that wait ("1 ask from the floor waits."), then the promise in 3 days or less ("Promised in 2
+ *              days.", not for an order already READY); else that plain line
+ *   No date    the read's own sentence ("No promise date given yet.")
+ * `why` is healthWhyOf's answer; `today` and `promise` are days (YYYY-MM-DD). P's "N problems on the floor." waits for the board's typed
+ * problem (S2's F3a; owr-a-f8b).
+ */
+export type FlowWhy =
+  | { readonly kind: 'promised'; readonly promise: string }
+  | { readonly kind: 'stops'; readonly count: number }
+  | { readonly kind: 'floorAsks'; readonly count: number }
+  | { readonly kind: 'soon'; readonly days: number }
+  | { readonly kind: 'read'; readonly why: HealthWhy }
+
+/** P's "at risk" days: a promise this close (or closer) is said. */
+const SOON_DAYS = 3
+
+export function flowWhyOf(input: { readonly health: string | null; readonly why: HealthWhy | null; readonly promise: string | null; readonly stops: number; readonly floorAsks: number; readonly today: string; readonly status: string }): FlowWhy | null {
+  const read: FlowWhy | null = input.why ? { kind: 'read', why: input.why } : null
+  switch (input.health) {
+    case 'LATE':
+      return input.promise ? { kind: 'promised', promise: input.promise } : read
+    case 'ON_TRACK':
+      return { kind: 'stops', count: input.stops }
+    case 'AT_RISK': {
+      if (input.why && input.why.kind !== 'fromDates') return read
+      if (input.floorAsks > 0) return { kind: 'floorAsks', count: input.floorAsks }
+      const days = input.promise && input.status !== 'READY' ? daysBetween(input.today, input.promise) : null
+      if (days !== null && days <= SOON_DAYS) return { kind: 'soon', days: Math.max(0, days) }
+      return read
+    }
+    default:
+      return read
+  }
 }

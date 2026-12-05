@@ -3,7 +3,7 @@ import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, Validati
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import type { BomLineView, BomRevisionView, BomView } from '@nexus/factory-domain/product/bom/contracts'
+import { CE_CHECKED_ACTION, type BomLineView, type BomRevisionView, type BomView } from '@nexus/factory-domain/product/bom/contracts'
 import { PRODUCT_BOM_VIEW } from '@nexus/factory-domain/product/bom/permissions'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions' // owb-pd4s s.2
 import { lineBySize, requirements } from '@nexus/factory-domain/product/bom/requirements'
@@ -489,11 +489,21 @@ export function bomViewOf(loaded: LoadedBom): BomView {
   }
 }
 
-/** The BOM as the command left it (its answer). */
+// owr-s5-f5 (PRODUCTS row 8; prototype mat.js:75): the CE marks a person checked (./ce-checked writes them; no column).
+/** The marks of the newest "It is checked" on this revision; null: never checked (or a row without marks). */
+export async function ceCheckedOf(db: FactoryClient | CommandTx, revisionId: string): Promise<string[] | null> {
+  const row = await db.auditLog.findFirst({ where: { recordType: 'StyleRevision', recordId: revisionId, action: CE_CHECKED_ACTION }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { after: true } })
+  const after = row?.after
+  if (!after || typeof after !== 'object' || Array.isArray(after)) return null
+  const marks = (after as Record<string, unknown>)['marks']
+  return Array.isArray(marks) ? marks.filter((mark): mark is string => typeof mark === 'string') : null
+}
+
+/** The BOM as the command left it (its answer), with owr-s5-f5's CE marks checked on the revision (row 8, ./ce-checked). */
 export async function bomViewInTx(tx: CommandTx, styleId: string, revisionId: string): Promise<BomView> {
   const style = await tx.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS })
   if (!style) throw new NotFoundError('Style not found.')
-  return bomViewOf(await loadBom(tx, style, await findRevision(tx, styleId, revisionId)))
+  return { ...bomViewOf(await loadBom(tx, style, await findRevision(tx, styleId, revisionId))), ceChecked: await ceCheckedOf(tx, revisionId) }
 }
 
 // ---- locks and versions -------------------------------------------------------------------------------------------------

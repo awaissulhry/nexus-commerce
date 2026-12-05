@@ -2,6 +2,7 @@ import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import {
   addLineContract,
+  ceCheckedContract,
   compareContract,
   copyRevisionContract,
   exportContract,
@@ -16,10 +17,11 @@ import {
 } from './contract'
 import { inlineDisposition } from '../../sales/quotes/preview'
 import { bomExportFile } from './export'
+import { checkCe } from './ce-checked' // owr-s5-f5 (row 8)
 import { addLine, removeLine, setColours, setSizes, updateLine, updateRevision } from './lines'
 import { manifest } from './manifest'
 import { compareRevisions, copyRevision, obsoleteRevision, releaseRevision } from './revisions'
-import { bomViewOf, loadBom, readRevisionFor } from './store'
+import { bomViewOf, ceCheckedOf, loadBom, readRevisionFor } from './store'
 
 /**
  * One BOM per style revision (product module, B-W1-13; A2 SCR-042, SCR-046; features PRD-043, PRD-076, PRD-079,
@@ -31,8 +33,14 @@ import { bomViewOf, loadBom, readRevisionFor } from './store'
 export default defineRoutes('product.bom', manifest, async (app) => {
   app.get('/product/styles/:styleId/revisions/:revisionId/bom', { schema: getBomContract }, async (request) => {
     const { style, revision } = await readRevisionFor(request, request.params.styleId, request.params.revisionId)
-    return { bom: bomViewOf(await request.withClient((client) => loadBom(client, style, revision))) }
+    // owr-s5-f5 (row 8): + the CE marks checked on this revision ("It is checked").
+    return { bom: await request.withClient(async (client) => ({ ...bomViewOf(await loadBom(client, style, revision)), ceChecked: await ceCheckedOf(client, revision.id) })) }
   })
+
+  // owr-s5-f5 (PRODUCTS row 8; prototype mat.js:75): "It is checked" — the CE marks of a draft a person checked (./ce-checked).
+  app.post('/product/styles/:styleId/revisions/:revisionId/ce-checked', { schema: ceCheckedContract }, async (request) =>
+    checkCe(request, request.params.styleId, request.params.revisionId, request.body, idempotencyKeyFrom(request)),
+  )
 
   app.patch('/product/styles/:styleId/revisions/:revisionId', { schema: updateRevisionContract }, async (request) => ({
     bom: await updateRevision(request, request.params.styleId, request.params.revisionId, request.body, idempotencyKeyFrom(request)),

@@ -142,6 +142,8 @@ export const lineSchema = z.object({
   choices: choicesSchema,
   /** owb-po1 (settle 4): the line's material in words — its colourway or its "Material" option; absent from an older answer. */
   material: z.string().nullable().optional().catch(undefined),
+  /** owr-b-83 (F16): the line's LEATHER by name, as Confirm reads it (null: not decided yet); absent from an older answer. */
+  leather: z.object({ name: z.string() }).nullable().optional().catch(undefined),
   /** owb-po-lm2c (#2187): the line's small picture (its style's, the walled read); absent from an older answer, null: none to show. */
   picture: linePictureSchema,
 })
@@ -199,6 +201,8 @@ export const customLineSchema = z.object({
   choices: choicesSchema,
   /** owb-po1 (settle 4): the line's material in words; absent from an older answer. */
   material: z.string().nullable().optional().catch(undefined),
+  /** owr-b-83 (F16): the line's LEATHER by name, as Confirm reads it (null: not decided yet); absent from an older answer. */
+  leather: z.object({ name: z.string() }).nullable().optional().catch(undefined),
   /** owb-po-lm2c (#2187): the line's small picture (its style's, the walled read); absent from an older answer, null: none to show. */
   picture: linePictureSchema,
 })

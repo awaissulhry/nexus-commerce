@@ -744,7 +744,8 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
       details: (one) => !customer && !!actions?.onOrderAct && cardMenuOf(orderFileActsOf(one, { orderId: read.order.id, may: model.may, readOnly: !!model.readOnly, now: Date.now(), versions: !!model.versionsHere })).some((act) => act.act === 'details'),
       money: !!actions?.onViewerMoney,
       // owr-s1-32: "Zoom…" on a line's design page — office only, where the host gives its big page window.
-      zoom: (one) => !customer && !!actions?.onViewerZoom && !!actions.viewerZoomOf?.(one.id),
+      // owr-s1-f14b (CHAT 11): the host's own big page window on either face — the office's, and the portal's on its lines' design pages.
+      zoom: (one) => !!actions?.onViewerZoom && !!actions.viewerZoomOf?.(one.id),
     })
     return acts.map((act): FileViewerAction =>
       act === 'zoom'

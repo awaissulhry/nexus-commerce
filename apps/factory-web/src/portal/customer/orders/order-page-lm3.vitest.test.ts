@@ -121,9 +121,10 @@ describe('Overview in the design’s order (orderBody portal › overview)', () 
 describe('Lines in the design’s look (linesTab)', () => {
   const line = (over: Partial<OrderLine>): OrderLine => ({ ...orderRecord().lines[0]!, ...over })
 
+  // owr-b-83 (F16, W3): the card's material is the line's LEATHER (`material`), never its colourway (a Black and a Red Kangaroo line: one card).
   it('one card per product + material, a charge is no line; the answer counts pieces, lines and charges', () => {
     const style = { code: 'RS', name: 'Race suit' }
-    const lines = [line({ id: 'a', seq: 1, style, colourway: { code: 'K', name: 'Kangaroo' }, quantity: 1 }), line({ id: 'b', seq: 2, style, colourway: { code: 'K', name: 'Kangaroo' }, quantity: 2 }), line({ id: 'c', seq: 3, style, colourway: null, quantity: 1 }), line({ id: 'f', seq: 4, kind: 'FEE', description: 'Rush fee', netAmount: 5000 } as never)]
+    const lines = [line({ id: 'a', seq: 1, style, colourway: { code: 'BLK', name: 'Black' }, material: { name: 'Kangaroo' }, quantity: 1 }), line({ id: 'b', seq: 2, style, colourway: { code: 'RED', name: 'Red' }, material: { name: 'Kangaroo' }, quantity: 2 }), line({ id: 'c', seq: 3, style, colourway: { code: 'BLK', name: 'Black' }, material: null, quantity: 1 }), line({ id: 'f', seq: 4, kind: 'FEE', description: 'Rush fee', netAmount: 5000 } as never)]
     const groups = lineGroupsOf(lines, en)
     expect(groups.map((group) => [group.product, group.material, group.pieces])).toEqual([
       ['Race suit', 'Kangaroo', 3],

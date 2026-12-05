@@ -669,6 +669,32 @@ function MaterialCell({ ctx, row, seq }: { ctx: RowContext; row: LineRow; seq: n
   const { words, actions, lineHeld, draft, asks } = ctx
   const { t } = words
   const material = row.material
+  // owr-b-83 (F16; prototype rec.js:372 / sheet.js:98): a line whose leather the server reads — Material says the leather, read only ("Not
+  // decided yet" while none); a colourway select it keeps changes the COLOUR (a draft's pick, a confirmed order's ask) and is labelled so.
+  if (material.leather !== undefined && material.how !== 'CHOICE') {
+    const leather = material.leather === null ? <span className="fw-ol-quiet">{t('material.open')}</span> : <span>{material.leather}</span>
+    if (material.how !== 'COLOURWAY' || (!draft && !asks)) return leather
+    return (
+      <>
+        {leather}
+        <span className="fw-ol-sub">{t('colour.label')}</span>
+        <Select
+          value={ctx.model.askedMaterials?.[row.id] ?? material.value /* owr-s2-31: an asked colour stays picked, in orange, until sent */}
+          aria-label={t('colour.aria', { seq })}
+          disabled={lineHeld !== null}
+          className={material.value === '' ? 'fw-ol-open' : undefined}
+          onChange={(event) => (draft ? actions?.onMaterial?.(row.id, event.target.value) : actions?.onAsk?.(row.id, 'material', event.target.value))}
+        >
+          <option value="">{t('material.open')}</option>
+          {material.options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.words}
+            </option>
+          ))}
+        </Select>
+      </>
+    )
+  }
   if (material.how === 'NONE') {
     if (row.model.kind === 'TEXT' || row.model.kind === null) return <span className="fw-ol-quiet">{material.words ?? '—'}</span>
     if (!draft) return <span>{material.words ?? '—'}</span>
