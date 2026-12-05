@@ -47,6 +47,8 @@ export interface BundlesCan {
   settings: boolean
   /** production.labour.view: Labour & corrections (B-W2b-57), linked from the Scans tab. */
   labour: boolean
+  /** owr-a-ns6 (no-stops S6): production.scan.correct — "Ask a correction…" on a report of the Scans tab (another person decides it). */
+  correct: boolean
 }
 
 export function bundlesCanOf(permissions: readonly string[]): BundlesCan {
@@ -60,6 +62,7 @@ export function bundlesCanOf(permissions: readonly string[]): BundlesCan {
     workOrders: held.has('workorders.view'),
     settings: held.has('production.settings.view'),
     labour: held.has('production.labour.view'),
+    correct: held.has('production.scan.correct'),
   }
 }
 

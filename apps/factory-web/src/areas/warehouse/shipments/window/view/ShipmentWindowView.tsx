@@ -13,6 +13,8 @@ import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPict
 import { PartReading, Section } from '../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { MoveTargets } from '../../queue/move/api'
+import type { CollectionModel } from '../../collection/model'
+import { CollectionPart, type CollectionActions } from '../../collection/view/CollectionPart'
 import { cancelReasonOf, CARRIER_CHIPS, splitOk, type CarrierChip, type FootAct, type FootMore, type MoreOrder, type ParcelBox, type ShipmentLife } from '../model'
 import '../window.css'
 
@@ -72,6 +74,13 @@ export interface ShipmentWindowModel {
   readonly holdsFailed: string | null
   /** The read of the leg to our warehouse failed: its reason. The window then does not know where it goes; null: read. */
   readonly legFailed: string | null
+  /**
+   * owr-s2-collect (no-stops § 1 S4): the customer's own carrier collects — who collected, the plate, the signed DDT, drawn in "How it
+   * travels"; null or absent: the customer does not collect (or the collection was not asked).
+   */
+  readonly collection?: CollectionModel | null
+  /** The read of the collection failed: its reason (a key of `shipments`); null or absent: read. */
+  readonly collectionFailed?: string | null
   readonly may: { readonly edit: boolean; readonly open: boolean; readonly track: boolean }
   readonly foot: { readonly act: FootAct; readonly more: FootMore; readonly planner: boolean }
   /** The shipment's page in Warehouse (the DDT, the labels, the papers: one path) and its Documents tab. */
@@ -100,6 +109,8 @@ export interface ShipmentWindowActions {
   /** owr-b-69 (BLOCKS D47): Undo delivered… / Undo returned… — the API asks why ("Do it anyway…"). */
   readonly onUndo?: () => void
   readonly onAct?: () => void
+  /** owr-s2-collect: the collection's writes (a typed part, the signed DDT) and its Open. */
+  readonly collect?: CollectionActions
 }
 
 const NO_ACTIONS: ShipmentWindowActions = Object.freeze({ onClose: () => undefined })
@@ -254,6 +265,12 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                   </Field>
                 </>
               )}
+              {/* owr-s2-collect (no-stops § 1 S4; BLOCKS D43 + D43b): the customer's own carrier collects — its record, here */}
+              {model.collectionFailed ? (
+                <ReadFailed title={t('collect.failed')} problem={s(model.collectionFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} />
+              ) : model.collection ? (
+                <CollectionPart model={model.collection} busy={model.busy} actions={actions.collect ?? {}} />
+              ) : null}
             </Section>
 
             <Section
