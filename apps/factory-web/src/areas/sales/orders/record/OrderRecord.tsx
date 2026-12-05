@@ -67,6 +67,7 @@ import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordT
 import { useOrderLinks } from './links/use-order-links'
 import { useDeliverTo } from './overview/use-deliver-to' // owr-s2-7 step 1
 import { useMockupPages } from './overview/use-mockup-pages' // owr-s2-7: the mockup viewer's read, made here (check-view-boundaries)
+import { forgetRecord } from '../../../../lib/record-picture/cache' // owr-buildc-f5f6s (row 21): the order's picture read again after a mockup is on
 import { useFloorAsks } from './production/use-floor-asks' // owr-s2-9w G1: the floor's asks of the order
 import { useAskAcceptance } from './changes/use-ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
 import { useAddCharge } from './use-add-charge' // owr-s2-9w G3: Add a charge
@@ -612,6 +613,13 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- F-SA-237: the order's files, read while Files shows (the thread's window reads the same route); shared by files.manage ----
   // F-OP-125 (N-1): THE order-files container of this page — mounted once, its read kept, the same model for the Files tab and (F-OP-215)
   // the dock: one read, one count.
+  // owr-buildc-f5f6s (OFFICE-ORDERS row 21): a mockup is on a line (S2's "Attach a mockup", from Files › Waiting or the Overview's viewer) —
+  // the order read again (its lines' hasMockup), its picture (the first line's design when it has none of its own) and its design pages.
+  const mockupOn = () => {
+    if (readyId) forgetRecord('order', readyId)
+    mockupPages.again()
+    void load()
+  }
   const orderFiles = useOrderFiles(api, {
     orderId: readyId,
     // F-OP-215: wanted on every tab where the reader may read files — the dock's files line counts this one set (one read per page).
@@ -627,7 +635,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     lines: order.status === 'ready' ? order.value.lines.map((line) => ({ id: line.id, seq: line.seq, what: [line.style?.code, line.colourway?.name].filter(Boolean).join(' ') || null })) : [],
     canUpload: session.permissions.includes('files.upload'),
     // owr-s2-f3c (F3b; P files.js:30): "Attach a mockup" on a waiting line — the line artwork route's rights; the order read again after.
-    attachMockup: session.permissions.includes('files.upload') && session.permissions.includes('orders.manage') ? { onDone: () => void load(), onFailed: () => setNotice({ tone: 'danger', words: { key: 'files.mockupFailed' } }) } : null,
+    // owr-buildc-f5f6s (row 21): the same act from the Overview's empty viewer — after it the order's picture and design pages read again too.
+    attachMockup: session.permissions.includes('files.upload') && session.permissions.includes('orders.manage') ? { onDone: () => mockupOn(), onFailed: () => setNotice({ tone: 'danger', words: { key: 'files.mockupFailed' } }) } : null,
     canDelete: session.permissions.includes('files.delete'),
     // F-OF-201: "Waiting for files" — a floor ask lands on one of the order's live work orders; a closed or cancelled order holds a new ask
     // (L1); the session's rights until the read's `may` lands; Read-only acts nothing (L3); the company's day

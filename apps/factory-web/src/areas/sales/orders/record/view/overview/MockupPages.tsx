@@ -32,8 +32,8 @@ export interface MockupPagesProps {
   readonly orderId: string
   readonly companyId: string
   readonly number: string
-  /** The order's lines with the artwork files the reader may open (a design page's file name comes from there). */
-  readonly lines: readonly { readonly id: string; readonly artwork?: readonly { readonly fileId: string; readonly name: string }[] | undefined }[]
+  /** The order's lines with the artwork files the reader may open (a design page's file name comes from there). owr-buildc-f5f6s: + hasMockup. */
+  readonly lines: readonly { readonly id: string; readonly artwork?: readonly { readonly fileId: string; readonly name: string }[] | undefined; readonly hasMockup?: boolean | undefined }[]
   /** The picture read: the fallback (no print read, no design page). */
   readonly read: ReadPictures | null
   readonly source?: PictureSource
@@ -41,12 +41,20 @@ export interface MockupPagesProps {
   readonly mayPlace: boolean
   /** owr-s2-7: the page's read of the design pages (placements + drawn pages); null or absent: the order's picture. */
   readonly pagesRead?: MockupPagesRead | null
+  /**
+   * owr-buildc-f5f6s (OFFICE-ORDERS row 21; P ui.js:234): "Attach a mockup" under the empty viewer — S2's ONE act on the first line that waits
+   * for its mockup (WhereCard); null or absent: not for this reader, or no line waits.
+   */
+  readonly attach?: ((file: File) => void) | null
 }
+
+/** owr-buildc-f5f6s (row 21): how many lines have their mockup — a new one (an attach, the order read again) draws the viewer anew. */
+const mockupsOf = (lines: MockupPagesProps['lines']): number => lines.filter((line) => line.hasMockup === true).length
 
 export function MockupPages(props: MockupPagesProps): ReactElement {
   const read = props.pagesRead ?? null
   const answer = read?.answer ?? null
-  if (!read || read.pages.length === 0 || answer === null || answer === 'none') return <MockupViewer orderId={props.orderId} number={props.number} read={props.read} source={props.source} />
+  if (!read || read.pages.length === 0 || answer === null || answer === 'none') return <MockupViewer key={mockupsOf(props.lines)} orderId={props.orderId} number={props.number} read={props.read} source={props.source} attach={props.attach ?? null} />
   return <Pages {...props} pages={read.pages} drawn={read.drawn} placements={answer.placements} onPlaced={read.again} download={read.download} />
 }
 

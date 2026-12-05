@@ -40,6 +40,7 @@ import { handDoorOf, handRowOf, type HandDoor, type HandRow } from '../../overvi
 import { MockupPages } from './MockupPages' // owr-s2-4 step 1 (O7): the mockup viewer
 import { CardInfo, LinesWhere, WhereHero } from './FlowParts' // owr-s2-16: CardInfo · owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
 import { lifeOfOrder, warehouseFactsOf } from '../../band/model' // owb-of5: the order's life (L9); owr-buildc-f5 (row 15): the legs' facts
+import { noMockupOf, waitingLinesOf } from '../../overview/waits' // owr-buildc-f5f6s (row 21): the line that waits for its mockup (S2's ONE rule)
 import { useSayHand } from './StageByHandDialog' // F-MS-103: the door's words (F-SC-W2: the dialogs are the page's, OrderDialogs)
 import { stagePicksOf } from '../../overview/where' // F-SC-W3: the steps of the stages open the stage dialog
 import { CREDIT_NS, StripRow } from './StripRow' // F-PT-301: the ONE strip row (Production › Problems & holds draws it too)
@@ -226,6 +227,11 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   // the customer's label; at our warehouse the note under it.
   const legs = warehouseFactsOf(model.flow.legs)
   const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null }
+  // owr-buildc-f5f6s (OFFICE-ORDERS row 21; P ui.js:234): "Attach a mockup" under the empty viewer — S2's ONE act (Files › Waiting, owr-s2-f3c:
+  // given only with files.upload + orders.manage) on the first line Files › Waiting lists as waiting for its mockup.
+  const onAttach = actions?.files?.onAttachMockup
+  const waitsMockup = onAttach ? (waitingLinesOf({ lines: order.lines, life: life.life }).find(noMockupOf) ?? null) : null
+  const attach = onAttach && waitsMockup ? (file: File) => onAttach(waitsMockup.id, file) : null
   return (
     <OverviewCard
       lead
@@ -256,7 +262,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
       <WhereHero orderId={order.id}
         number={order.number}
         read={model.flow.picture.read}
-        mockup={/* owr-s2-4 step 1 (O7): each line's design page, its file, i of n, the scan code place and the thumbs */ <MockupPages orderId={order.id} companyId={order.companyId} number={order.number} lines={order.lines} read={model.flow.picture.read} pagesRead={model.mockupPages ?? null} mayPlace={(!!model.can.printStart || !!model.can.viewOwn) && (order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')} />}
+        mockup={/* owr-s2-4 step 1 (O7): each line's design page, its file, i of n, the scan code place and the thumbs */ <MockupPages orderId={order.id} companyId={order.companyId} number={order.number} lines={order.lines} read={model.flow.picture.read} pagesRead={model.mockupPages ?? null} mayPlace={(!!model.can.printStart || !!model.can.viewOwn) && (order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')} attach={attach} />}
         life={life.life}
         departments={departments}
         stage={lead?.shortName ?? null}

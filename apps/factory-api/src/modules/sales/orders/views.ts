@@ -57,6 +57,8 @@ import { orderMoneyFactsOf } from './later-columns'
 import { orderLineLeatherNames } from '../../pricing/agreed-or-list'
 import { designerFollowed } from './designer-helps' // owr-s2-f1 (finish rows 2, 3): the order's "withDesigner"
 import { NO_OWN_COLUMNS, ownColumnsOf } from '../own-columns/read' // owr-s2-f2a (finish row 5): the customer's own columns on the order
+import { remakePastsOf } from '../portal-orders/remakes' // owr-buildc-f5f6s (row 13): the ONE remake rule
+import { maySeeOrder } from './on-the-order' // owr-buildc-f5f6s (row 13): the past order is named only to who may see it
 
 /**
  * The order record as the office reads it (A2 SCR-039; the design's Order record): the header with its dates (the
@@ -835,7 +837,43 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
     // owr-s2-f2a (finish row 5; prototype rec.js:372, oplus.js:24): the customer's own columns ON the order (carried at Confirm,
     // carry.ts) and their values by line — THE reader (a column switched off is left out).
     ownColumns: (await ownColumnsOf(db, { orderIds: [order.id] })).get(order.id) ?? NO_OWN_COLUMNS,
+    remakeOf: await remakeOfOrder(db, order, office), // owr-buildc-f5f6s (OFFICE-ORDERS row 13)
+    confirmedAt: await confirmedAtOf(db, order), // owr-buildc-f5f6s (walk W15 "since dd/mm", the lead's A)
   }
+}
+
+/**
+ * owr-buildc-f5f6s (OFFICE-ORDERS row 13; P rec.js:81 the band's "Remake", :110 Linked "Remake of SEED-SO-0013 ›", ui.js:239): the past
+ * order of the same customer this order remakes — the ONE rule (portal-orders/remakes.ts: a reorder's copied lines, else the order an
+ * RMA's replacement stands for; this party's rows only) — by its office number, ONLY when this office reader may see that order
+ * (orders.view over it, or orders.view.own and on it: maySeeOrder). Null: none, not seen, or not an office read.
+ */
+async function remakeOfOrder(db: Reader, order: OrderRow, office: OfficeContext | null): Promise<{ id: string; number: string } | null> {
+  if (!office) return null
+  const pastId = (await remakePastsOf(db, order.partyId, { orderIds: [order.id], requestIds: [] })).get(order.id)
+  if (!pastId) return null
+  const past = await db.salesOrder.findFirst({ where: { id: pastId, partyId: order.partyId }, select: { id: true, number: true, companyId: true, partyId: true } })
+  if (!past) return null
+  return (await maySeeOrder(db, office, { scope: { companyId: past.companyId, partyId: past.partyId }, salesOrderId: past.id })) ? { id: past.id, number: past.number } : null
+}
+
+/** The audit rows that move a waiting order on (PENDING_APPROVAL → CONFIRMED): the yes, the credit override, the measures (every such write). */
+const GO_ON_ACTIONS = ['orders.approvalYes', 'credit.orderGoesOn', 'mtm.orderGoesOn'] as const
+
+/**
+ * owr-buildc-f5f6s (walk W15 "Promised d since dd/mm", P rec.js:455 = the Confirmed log time; the lead's A): when the order was confirmed.
+ * The order stores no confirm time. An order made PENDING_APPROVAL goes on later, and every such move writes ONE audit row of GO_ON_ACTIONS
+ * with before.status PENDING_APPROVAL and after.status CONFIRMED → its time (the first). Else an order made CONFIRMED: the SalesOrder row
+ * is made AT the Confirm (an office draft is a PortalOrderRequest, never this row) → its createdAt. Null while it waits for a yes, and
+ * for a cancelled order with no such row (it may have been cancelled while it waited: no date rather than a wrong one).
+ */
+async function confirmedAtOf(db: Reader, order: OrderRow): Promise<string | null> {
+  if (order.status === 'PENDING_APPROVAL') return null
+  const rows = await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, action: { in: [...GO_ON_ACTIONS] } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { at: true, before: true, after: true } })
+  const statusOf = (value: unknown): unknown => (value !== null && typeof value === 'object' ? (value as { status?: unknown }).status : undefined)
+  const goOn = rows.find((row) => statusOf(row.before) === 'PENDING_APPROVAL' && statusOf(row.after) === 'CONFIRMED')
+  if (goOn) return toUtcIso(goOn.at)
+  return order.status === 'CANCELLED' ? null : toUtcIso(order.createdAt)
 }
 
 /**

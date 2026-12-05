@@ -18,6 +18,8 @@ import { LinkedCard } from './overview/LinkedCard'
 import { FactsCard } from './overview/FactsCard'
 // ---- end F-OO-100
 import { OrderTextCard } from './overview/FlowParts' // owb-of5 step 2: "The order as it was written" (a text order)
+import { remakeLinkOf } from './overview/FlowParts' // owr-buildc-f5f6s (row 13): the remade order's door (only with its number)
+import { NOTHING_WRITTEN } from '../../../../../lib/order-draft/written' // owr-buildc-f5f6s (row 13): a remake with nothing written
 import { FlowProgressCard } from './overview/FlowProgressCard' // owr-ord-fin1: the design's "Progress by line" (rec.js:103)
 // ---- F-CO-K1 (the shared overview kit): the tab's column and its pairs are the kit's parts; the kit brings its ONE stylesheet (the
 // old overview.css moved there: F-OO-201's pairs and the shared card row). Imported after the cards, where overview.css was. ----
@@ -81,6 +83,10 @@ export function OverviewTab({ order, model, actions, customFields }: { order: Or
 function FlowOverview({ order, model, actions, customFields, waiting }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; customFields?: ReactNode; waiting: ReturnType<typeof orderWaitingOf> }) {
   if (!model.flow) return null
   const life = lifeOfOrder(order, model.flow.legs).life
+  // owr-buildc-f5f6s (OFFICE-ORDERS row 13; P ui.js:239-240): a remake keeps the written card even with nothing written (once the request's
+  // words are read), its head the flag "Remake of <number>" — the order read's remakeOf (null when this reader may not see that order).
+  const remake = remakeLinkOf(model.prefix, order.remakeOf)
+  const written = model.flow.text ?? (order.remakeOf && model.flow.textRead !== false ? NOTHING_WRITTEN : null)
   return (
     <Overview>
       <WhereCard order={order} model={model} actions={actions} waiting={waiting} />
@@ -94,7 +100,7 @@ function FlowOverview({ order, model, actions, customFields, waiting }: { order:
         <FactsCard order={order} model={model} actions={actions} />
         {customFields}
       </OverviewFlow>
-      {model.flow?.text ? <OrderTextCard card={model.flow.text} /> : null}
+      {written ? <OrderTextCard card={written} remake={remake} /> : null}
     </Overview>
   )
 }

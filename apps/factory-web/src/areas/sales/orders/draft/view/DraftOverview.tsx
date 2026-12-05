@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Hourglass, Link2, Lock, Mail, Pause, Route, Shirt, Tag as PriceTag, Users, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, Check, ChevronRight, Clock, FileText, Hourglass, Link2, Lock, Mail, Pause, Route, Shirt, Tag as PriceTag, Undo2, Users, type LucideIcon } from 'lucide-react'
 import { materialWords } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s2-16b: the ONE sheet's material words (colour + picked choices)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -15,11 +15,13 @@ import type { SectionTone } from '../../../../../lib/record-sections/Kit'
 import { useCellWords } from '../../../../../lib/order-cells/words'
 import { productRowsOf, rowLabelOf, shipToOptions, stillOpenEntries, type ProductRow } from '../../../../../lib/order-draft/model'
 import { textCardOf } from '../../../../../lib/order-draft/written' // owr-s2-27b: "The order as it was written" (P/ui.js orderTextCard)
+import { NOTHING_WRITTEN } from '../../../../../lib/order-draft/written' // owr-buildc-f5f6s (row 13): a remake with nothing written
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
 import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { useFlowWords } from '../../record/flow-words'
 import { CardInfo, LinesWhere, OrderTextCard, PeopleDoors, RestrictDoor, WhereHero } from '../../record/view/overview/FlowParts' // owr-s2-16b: + the card's ⓘ; owr-s2-27b: + OrderTextCard; owr-s2-38: + People's "+ Add people"
 import { NoCustomFieldCard } from '../../record/view/overview/FlowParts' // owr-buildc-f6 (row 18): the ONE empty Custom fields card, both pages
+import { remakeLinkOf, remakeOfWordsOf } from '../../record/view/overview/FlowParts' // owr-buildc-f5f6s (row 13): the remade order (only with its number)
 import { todayIn } from '../../../../../lib/order-draft/model' // owr-buildc-f6 (row 20): the agreed prices' year (the confirmed page's)
 import { useRecordFrame, type RecordFrameState } from '../../../../_shared/record-frame/RecordFrame' // owr-s2-38 step 1: the page thread's Followers door
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s2-42 item 3: the office's ONE chat panel (S1's), when there is one
@@ -181,7 +183,12 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
   // owr-s2-27b (the lead's decision (a): the Sent order's Lines tab draws no draft form any more): the header's facts read here, where the
   // design shows them — the customer's message and files in "The order as it was written" (P/rec.js:120 + ui.js orderTextCard), their PO
   // and the delivery address kept in Order facts (real facts of the order; the design's Delivery is the way).
-  const written = textCardOf(record.request)
+  // owr-buildc-f5f6s (OFFICE-ORDERS row 13; P ui.js:239-240, rec.js:110): a remake — the written card even with nothing written, its head the
+  // flag "Remake of <number>", and Linked records' first row; the door only with the office number (the office read gives it to a reader
+  // with orders.view over that order; none: no door, no row).
+  const remake = remakeLinkOf(prefix, record.request.remakeOf)
+  const remakeWords = remakeOfWordsOf(f)
+  const written = textCardOf(record.request) ?? (record.request.remakeOf ? NOTHING_WRITTEN : null)
   const shipTo = shipToOptions(record.addresses, record.request.shipToAddressId).find((option) => option.id === record.request.shipToAddressId) ?? null
   const lines = rows.map((row) => ({ id: row.id, name: [rowLabelOf(row, t), row.colour].filter(Boolean).join(' · '), pieces: rowPiecesOf(row), picture: null }))
   return (
@@ -306,8 +313,19 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             </div>
           </dl>
         </OverviewCard>
-        {customer || styles.length > 0 || agreedPrices ? (
-          <OverviewCard icon={<Link2 aria-hidden />} tone="violet" count={(customer ? 1 : 0) + styles.length + (agreedPrices ? 1 : 0)} title={f('lm.draft.linked')} aside={<CardInfo title={f('lm.draft.linked')}>{f('owr.info.linked')}</CardInfo>}>
+        {remake || customer || styles.length > 0 || agreedPrices ? (
+          <OverviewCard icon={<Link2 aria-hidden />} tone="violet" count={(remake ? 1 : 0) + (customer ? 1 : 0) + styles.length + (agreedPrices ? 1 : 0)} title={f('lm.draft.linked')} aside={<CardInfo title={f('lm.draft.linked')}>{f('owr.info.linked')}</CardInfo>}>
+            {/* owr-buildc-f5f6s (row 13; prototype rec.js:110): Remake of <number> › — the order this one remakes, first. */}
+            {remake ? (
+              <Link className="fw-dov-link" href={remake.href}>
+                <Undo2 size={14} aria-hidden />
+                <span className="fw-dov-grow">
+                  {remakeWords.lead} <b>{remake.number}</b>
+                  {remakeWords.tail ? ` ${remakeWords.tail}` : null}
+                </span>
+                <ChevronRight size={14} aria-hidden />
+              </Link>
+            ) : null}
             {customer ? (
               <Link className="fw-dov-link" href={`${prefix}/sales/customers/${encodeURIComponent(customer.id)}`}>
                 <Users size={14} aria-hidden />
@@ -408,7 +426,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             (row 18): the ONE card the confirmed page draws too (FlowParts NoCustomFieldCard). */}
         <NoCustomFieldCard />
       </OverviewFlow>
-      {written ? <OrderTextCard card={written} /> : null}
+      {written ? <OrderTextCard card={written} remake={remake} /> : null}
     </Overview>
   )
 }

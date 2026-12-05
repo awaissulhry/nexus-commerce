@@ -412,8 +412,9 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   )
   // ---- end owb-of-lm14
   // owr-s2-f1 (finish row 1; prototype rec.js:81): the Draft / Sent band's flags as the confirmed band's — Customer on hold, the design
-  // (HELP while the customer's Factory designer is on it: no design approval is asked on a Draft or Sent order), Restricted.
-  const bandTags = bandTagsOf({ life: life.life, customerOnHold: model.band?.customerOnHold === true, design: model.band?.withDesigner ? 'HELP' : null, restricted: !!model.restrict?.now /* the office read's flag (A2) */ })
+  // (HELP while the customer's Factory designer is on it: no design approval is asked on a Draft or Sent order), Restricted. owr-buildc-f5f6s
+  // (OFFICE-ORDERS row 13; rec.js:81): + Remake — the request read names the customer's past order this one remakes.
+  const bandTags = bandTagsOf({ life: life.life, customerOnHold: model.band?.customerOnHold === true, design: model.band?.withDesigner ? 'HELP' : null, restricted: !!model.restrict?.now /* the office read's flag (A2) */, remake: !!record?.request.remakeOf })
   return (
     <RecordFrame
       recordType="PortalOrderRequest"
