@@ -131,7 +131,7 @@
     },
     "body": {
       "askApproval": "Each draft goes to an approver; its lines are frozen until one decides. The note goes with each.",
-      "makeOrders": "Each accepted quote’s order is made now, from the version the customer accepted.",
+      "makeOrders": "Each accepted quote’s order is made now, from the version the customer accepted. A customer on hold or a PO number still to follow goes on with your reason, kept in each order’s history.",
       "newLink": "One mail per quote with the priced PDF and a new accept link; its older link stops.",
       "markLost": "Each request closes as lost with this note kept on it; a request from the portal reads “Closed” there.",
       "askInfo": "Each request waits for its customer: one from the portal gets the question there (“We need something from you”), any other by mail to its contact."
@@ -157,7 +157,8 @@
       "gone": "It can no longer be opened.",
       "invalid": "Refused as it is: open it to see why.",
       "later": "The server is busy: run the rest again in a moment.",
-      "failed": "It could not be done: run the rest again."
+      "failed": "It could not be done: run the rest again.",
+      "reasonNeeded": "On hold, or its PO number is still to follow: type a reason to go on anyway, or open it."
     },
     "done": {
       "cancelled": "Cancelled.",
@@ -170,6 +171,10 @@
     "field": {
       "po": "Customer’s PO number",
       "question": "The question"
+    },
+    "text": {
+      "anyway": "Reason to go on anyway",
+      "anywayHint": "Only for a customer on hold or a PO number still to follow: it stays in each order’s history (at least 3 characters)."
     }
   },
   "tasks": {

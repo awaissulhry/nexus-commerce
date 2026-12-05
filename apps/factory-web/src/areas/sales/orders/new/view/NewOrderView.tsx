@@ -17,7 +17,7 @@ import { money, percent } from '../../../quotes/model'
 import { issuePhrases, namesOf, piecesOf } from '../../daily-model'
 import { dayInstant, type Phrase } from '../../model'
 import { LinesEditor } from '../../record/view/LinesEditor'
-import { confirmHeld, dateProblems, previewByKey, sentLines, type NewOrderActions, type NewOrderModel } from '../new-model'
+import { confirmHeld, dateProblems, previewByKey, previewStopsOf, sentLines, type NewOrderActions, type NewOrderModel } from '../new-model'
 // B-TH-231: the customer's files, held until Confirm.
 import { CustomerFiles, FilesOutcome } from './CustomerFiles'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s2-ov2a: the override kit's ONE window
@@ -142,7 +142,9 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
     const names = namesOf(line, null, model.styles[line.styleId])
     return `${names.style} · ${names.colour}`
   }
-  const problems = preview && !preview.ok ? issuePhrases(preview.problems, label) : []
+  // owr-s2-ov3 (BLOCKS A15–A18): the override kit's stops in the API's own words (asked with a reason at Confirm); the rest by place.
+  const split: ReturnType<typeof previewStopsOf> = preview && !preview.ok ? previewStopsOf(preview.problems) : { stops: [], rest: [] }
+  const problems = issuePhrases(split.rest, label)
   const currency = priced?.currency ?? 'EUR'
   const contact = party?.contacts.find((entry) => entry.id === model.header?.contactId) ?? null
 
@@ -300,12 +302,15 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
                 />
               )}
             </Card>
-            {problems.length > 0 && (
+            {problems.length + split.stops.length > 0 && (
               <Card padded>
-                <h2 className="fw-so-h2">{t('newOrder.problems', { count: problems.length })}</h2>
+                <h2 className="fw-so-h2">{t('newOrder.problems', { count: problems.length + split.stops.length })}</h2>
                 <ul className="fw-so-list">
                   {problems.map((entry, index) => (
                     <li key={`${entry.key}-${index}`}>{t(entry.key, entry.params)}</li>
+                  ))}
+                  {split.stops.map((words) => (
+                    <li key={`stop-${words}`}>{words}</li>
                   ))}
                 </ul>
               </Card>

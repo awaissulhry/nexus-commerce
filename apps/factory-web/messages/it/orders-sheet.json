@@ -924,7 +924,7 @@
     "openDetails_one": "{count} dettaglio ancora aperto",
     "openDetails_other": "{count} dettagli ancora aperti",
     "onHold": "Cliente in sospeso",
-    "onHoldHint": "Il cliente è in sospeso: conferma solo quando la sospensione è tolta",
+    "onHoldHint": "Il cliente è in sospeso: guarda la sospensione prima di confermare",
     "confirm": "Conferma l’ordine…",
     "bulkConfirm": "Conferma {count}…",
     "bulkNone": "Nessun ordine spuntato si può confermare insieme: aprili uno per uno",

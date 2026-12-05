@@ -257,8 +257,8 @@ export const recordContract = defineContract({
         promiseMoved: z.boolean(),
         currency: z.string(),
         language: z.string(),
-        /** The delivery address as agreed (the order's snapshot). */
-        shipTo: z.record(z.string(), z.unknown()),
+        /** The delivery address as agreed (the order's snapshot); owr-s2-ov3 (BLOCKS A18): null — it is still to follow. */
+        shipTo: z.record(z.string(), z.unknown()).nullable(),
         paymentTerms: z.string().nullable(),
         /** Made to measure for a consumer: no right of withdrawal applies. */
         noWithdrawal: z.boolean(),

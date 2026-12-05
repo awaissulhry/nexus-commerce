@@ -241,6 +241,7 @@ function paySentenceOf(record: OrderRecord, words: OrderWords): { readonly total
 
 /** The delivery place in one short line: its name and its town (the address is the order's; nothing of an office note). */
 function shipToWords(shipTo: OrderRecord['order']['shipTo']): string | null {
+  if (!shipTo) return null // owr-s2-ov3 (BLOCKS A18): the delivery address is still to follow
   const text = (key: string) => (typeof shipTo[key] === 'string' && (shipTo[key] as string).trim() ? (shipTo[key] as string).trim() : null)
   const parts = [text('name'), text('city')].filter((part): part is string => part !== null)
   return parts.length > 0 ? parts.join(' · ') : null

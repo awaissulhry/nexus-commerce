@@ -1,7 +1,7 @@
 import type { Order } from '../../api'
 import type { Phrase } from '../../model'
 // F-OP-121: where Create shipment… leads.
-import { createShipmentHref, mayCreateShipment, readyToShipOf, type OrderAbilities } from '../../model'
+import { createShipmentHref, mayCreateShipment, readyToShipOf, shipToFollows, type OrderAbilities } from '../../model'
 // F-OP-122: the joinable read and its reasons in the Warehouse's words.
 import type { JoinableShipments } from '../../../../warehouse/shipments/api'
 import { joinHeld } from '../../../../warehouse/shipments/model'
@@ -57,8 +57,8 @@ export type CreateShipmentDoor = { readonly kind: 'inPlace' } | { readonly kind:
  * Released garments not shipped yet and the right to make a shipment: opened in place on the order page (its container mounts
  * Warehouse's New shipment), else Warehouse's page with this order chosen; null: nothing to offer.
  */
-export function createShipmentDoor(order: Pick<Order, 'id' | 'status' | 'progress'>, can: Pick<OrderAbilities, 'createShipment'>, prefix: string, inPlace: boolean): CreateShipmentDoor | null {
-  if (!mayCreateShipment(order, can)) return null
+export function createShipmentDoor(order: Pick<Order, 'id' | 'status' | 'progress' | 'shipTo'>, can: Pick<OrderAbilities, 'createShipment'>, prefix: string, inPlace: boolean): CreateShipmentDoor | null {
+  if (!mayCreateShipment(order, can) || shipToFollows(order)) return null // owr-s2-ov3 (BLOCKS A18): held in words below
   return inPlace ? { kind: 'inPlace' } : { kind: 'warehouse', href: createShipmentHref(prefix, order.id) }
 }
 
@@ -67,10 +67,11 @@ export function createShipmentDoor(order: Pick<Order, 'id' | 'status' | 'progres
  * hides it: no shipping right (Production manager, Read-only), a closed or cancelled order, nothing released waiting to ship. Null:
  * it opens (exactly where createShipmentDoor gives a door).
  */
-export function createShipmentHeld(order: Pick<Order, 'status' | 'progress'>, can: Pick<OrderAbilities, 'createShipment'>): Phrase | null {
+export function createShipmentHeld(order: Pick<Order, 'status' | 'progress' | 'shipTo'>, can: Pick<OrderAbilities, 'createShipment'>): Phrase | null {
   if (!can.createShipment) return phrase('ship.create.held.noRight')
   if (order.status === 'CANCELLED' || order.status === 'CLOSED') return phrase('held.final')
   if (readyToShipOf(order.progress) <= 0) return phrase('ship.create.held.nothing') // F-OS-102 (L9): ready now, when the server counts it
+  if (shipToFollows(order)) return phrase('ship.create.held.shipToFollows') // owr-s2-ov3 (BLOCKS A18): the delivery address first
   return null
 }
 // ── end F-OP-121 ──
