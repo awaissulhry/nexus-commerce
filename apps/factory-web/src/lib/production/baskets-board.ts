@@ -56,6 +56,10 @@ export function departmentTilesOf(board: OrderBasketsBoard, locale: string): { r
 }
 
 /** Every basket of the order once, with its department (the ready ones last, department null). */
-export function basketsOf(board: OrderBasketsBoard, locale: string): { readonly card: BasketCard; readonly dept: Department | null }[] {
-  return [...board.columns.flatMap((column) => column.baskets.map((card) => ({ card, dept: departmentOfAnswer(column.department, locale) }))), ...board.elsewhere.map((card) => ({ card, dept: null })), ...board.readyToShip.map((card) => ({ card, dept: null }))]
+/**
+ * Every basket of the board with its department (null: past its last department, or at an outside step). owr-a-f15b (F15; S2's yes): a
+ * basket at an outside step (`elsewhere`) is marked `outside` — it is not ready, though it has no department.
+ */
+export function basketsOf(board: OrderBasketsBoard, locale: string): { readonly card: BasketCard; readonly dept: Department | null; readonly outside?: boolean }[] {
+  return [...board.columns.flatMap((column) => column.baskets.map((card) => ({ card, dept: departmentOfAnswer(column.department, locale) }))), ...board.elsewhere.map((card) => ({ card, dept: null, outside: true })), ...board.readyToShip.map((card) => ({ card, dept: null }))]
 }

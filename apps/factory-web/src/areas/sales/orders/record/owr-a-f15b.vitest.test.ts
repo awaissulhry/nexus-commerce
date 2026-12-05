@@ -6,6 +6,8 @@ import { kindWordsFor, lineLabelsOf } from '../../../../lib/order-lines/line-lab
 import { LINE_BLK, LINE_RED, order } from '../_demo/fixtures'
 import { orderLineSchema, type Order } from '../api'
 import { pieceRowsOf } from './shipments/look'
+import { basketsOf, type OrderBasketsBoard } from '../../../../lib/production/baskets-board'
+import { nowSentenceOf, readyOfBaskets } from './production/flow-now'
 
 /**
  * owr-a-f15b (F15 W10; prototype rec.js:61 `lineLabel`, "Race suit 1") — the office order page names a line by its kind and its place among
@@ -67,5 +69,27 @@ describe('owr-a-f15b: each named place reads the ONE helper (lib/order-lines/lin
 
   it('the places F15 leaves (Materials, What we make it to, the health sentence) do not read it', () => {
     for (const path of ['areas/sales/orders/record/production/materials.ts', 'areas/sales/orders/record/view/production/MakeToSection.tsx', 'areas/sales/orders/record/production/now.ts']) expect(read(path), path).not.toContain('order-lines/line-label')
+  })
+})
+
+// owr-a-f15b (F15, S2's yes; PR 1's gap): a basket at an outside step (S5's board `elsewhere`) is not ready.
+describe('a basket at an outside step is never ready (basketsOf · Production now · Ready k of n)', () => {
+  const card = (bundleId: string, done: number) => ({ bundleId, progress: { done, total: 6 } })
+  const board = { columns: [], elsewhere: [card('B-OUT', 3)], readyToShip: [card('B-RDY', 6)] } as unknown as OrderBasketsBoard
+
+  it('basketsOf marks the outside ones; a ready one stays unmarked', () => {
+    expect(basketsOf(board, 'en').map((entry) => [entry.card.bundleId, entry.dept, entry.outside === true])).toEqual([
+      ['B-OUT', null, true],
+      ['B-RDY', null, false],
+    ])
+  })
+
+  it('only outside (and ready) baskets: no "Every piece is ready." — no sentence; Ready counts only the ready one', () => {
+    const baskets = basketsOf(board, 'en')
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets, next: null })).toEqual({ kind: 'none' })
+    expect(readyOfBaskets(baskets)).toEqual({ ready: 1, of: 2 })
+    // every basket ready: as before
+    const ready = basketsOf({ ...board, elsewhere: [] } as unknown as OrderBasketsBoard, 'en')
+    expect(nowSentenceOf({ status: 'IN_PRODUCTION', baskets: ready, next: null })).toEqual({ kind: 'allReady' })
   })
 })

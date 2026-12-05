@@ -33,7 +33,9 @@ export function nowSentenceOf(input: { readonly status: string; readonly baskets
   // owr-s2-16 (look round 2 S2-14; prototype rec.js:440 `!n ? 'No basket yet. Print and start the work…'`): any started order with no basket.
   if (input.baskets.length === 0) return { kind: 'noBasket' }
   const lead = leadOf(input.baskets)
-  if (!lead || lead.kind === 'ready') return { kind: 'allReady' }
+  // owr-a-f15b (F15): baskets only at an outside step (leadOf: nothing to say) — never "Every piece is ready.": no sentence.
+  if (!lead) return { kind: 'none' }
+  if (lead.kind === 'ready') return { kind: 'allReady' }
   return { kind: 'lead', dept: lead.dept.shortName, next: input.next }
 }
 
@@ -69,7 +71,8 @@ export function passedOf(departments: readonly { readonly dept: Department }[] |
 /** "Ready k of n": the baskets past their last department (the board's Ready to ship: no department) of all; null when none is read. */
 export function readyOfBaskets(baskets: Baskets): { readonly ready: number; readonly of: number } | null {
   if (!baskets || baskets.length === 0) return null
-  return { ready: baskets.filter((entry) => entry.dept === null).length, of: baskets.length }
+  // owr-a-f15b (F15): a basket at an outside step is not ready.
+  return { ready: baskets.filter((entry) => entry.dept === null && entry.outside !== true).length, of: baskets.length }
 }
 
 /** "On it:" the workers S5's office read names on the open baskets, once each, in the board's order (none named: none drawn). */
