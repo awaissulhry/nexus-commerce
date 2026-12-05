@@ -16,7 +16,8 @@ import { PROMISE_SAME_DAY } from './view/Dialogs'
  *  2 a line whose sizes follow (ov2b): "Sizes come later", never "–"; the Line cell's second line "Mockup: <file>" / "No mockup yet"
  *    (P rec.js:371);
  *  3 the promise window with the same day closes, as P's promiseSet (no "It is the promise already");
- *  4 the Lines head has no "More ▾": each of its acts has a door elsewhere (named in LinesHead).
+ *  4 the Lines head has no "More ▾" for who changes lines: each of its acts has a door elsewhere (named in LinesHead); a reader on
+ *    the read table keeps it (owr-s4-f7c-more: the planner's Make work orders…; owr-s4-f7c-more.vitest renders both sides).
  */
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -86,13 +87,13 @@ describe('3: the promise window with the same day closes, as P (rec.js promiseSe
   })
 })
 
-describe('4: the Lines head has no "More ▾" on the design face; each act keeps a door', () => {
-  it('no More ▾ in the answer line (the older face keeps its ⋯)', () => {
+describe('4: the Lines head has no "More ▾" on the design face for who changes lines; each act keeps a door', () => {
+  it('the answer line\'s More ▾ only for a reader on the read table (owr-s4-f7c-more, pin moved); the older face keeps its ⋯', () => {
     const head = read('./view/lines/LinesHead.tsx')
     const flowFace = head.slice(head.indexOf('if (model.flow) {'), head.indexOf('if (model.flow) {') + 2200)
-    expect(flowFace).not.toMatch(/more=|lm\.band\.more/)
+    expect(flowFace).toContain("more={showMore && headMoreShown(reader) ? <Menu align=\"right\" label={<>{f('lm.band.more')} <ChevronDown size={14} aria-hidden /></>}")
     expect(head).toContain("{showMore && <Menu align=\"right\" label={<MoreHorizontal size={16} aria-hidden />}")
-    expect(read('./view/lines/LinesLook.tsx')).not.toMatch(/\{more\}|readonly more\?/)
+    expect(read('./view/lines/LinesLook.tsx')).toMatch(/\{more\}/)
   })
   it('the doors: Close lines… and Reopen… in the band\'s ⋯ (the Overview\'s More ▾) and each line\'s ⋯; Make work orders… in each line\'s ⋯ and the band\'s ⋯', () => {
     const view = read('./view/OrderRecordView.tsx')

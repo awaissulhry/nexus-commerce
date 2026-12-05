@@ -166,7 +166,7 @@ describe('owr-ord-fin1 row 9: the Baskets head has no "Make work orders" on the 
     expect(older).toContain('Make work orders')
   })
   // owr-buildc-f6 (row 19, pin moved): the real page's Linked records draw no door — the make door is the band's ⋯ and each line's ⋯
-  // (owr-s4-f7c: the Lines' More ▾ is the older face's only).
+  // (owr-s4-f7c-more: on the real page the Lines' More ▾ only for a reader on the read table — the planner; owr-s4-f7c-more.vitest).
   it('the same dialog stays in the band\'s ⋯ (in production) and each line\'s ⋯ (the older face: the Lines\' ⋯ too)', () => {
     expect(read('areas/sales/orders/record/view/production/WorkOrdersSection.tsx')).toContain('const showMake = !model.flow && mayMake && model.can.makeWorkOrders')
     expect(read('areas/sales/orders/record/line-moves.ts')).toContain("push('make', 'pieces', held, target.lineIds, short?.lineId ?? open[0]?.id ?? first)")
