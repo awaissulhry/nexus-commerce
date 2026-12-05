@@ -39,7 +39,7 @@ import { handDoorOf, handRowOf, type HandDoor, type HandRow } from '../../overvi
 // ---- end F-MS-102
 import { MockupPages } from './MockupPages' // owr-s2-4 step 1 (O7): the mockup viewer
 import { CardInfo, LinesWhere, WhereHero } from './FlowParts' // owr-s2-16: CardInfo · owb-of5 step 2: the mockup, the next box, the departments strip · owb-of7: Send the design for approval
-import { lifeOfOrder } from '../../band/model' // owb-of5: the order's life (L9)
+import { lifeOfOrder, warehouseFactsOf } from '../../band/model' // owb-of5: the order's life (L9); owr-buildc-f5 (row 15): the legs' facts
 import { useSayHand } from './StageByHandDialog' // F-MS-103: the door's words (F-SC-W2: the dialogs are the page's, OrderDialogs)
 import { stagePicksOf } from '../../overview/where' // F-SC-W3: the steps of the stages open the stage dialog
 import { CREDIT_NS, StripRow } from './StripRow' // F-PT-301: the ONE strip row (Production › Problems & holds draws it too)
@@ -218,6 +218,10 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   ]
   const lines = order.lines.filter((line) => !line.feeKind).map((line) => ({ id: line.id, name: labels.get(line.id) ?? [line.style?.name ?? line.description ?? line.kind, line.colourway?.name].filter(Boolean).join(' · '), pieces: line.quantity, picture: line.picture?.small?.url ?? null }))
   const showStages = Boolean(stepPicks) || Boolean(hand) || (handDoor?.kind === 'set' && !handDoor.held)
+  // owr-buildc-f5 (row 15; P rec.js:141 nextBox, :102): the next box says the hold (the production read's), the way to our warehouse and
+  // the customer's label; at our warehouse the note under it.
+  const legs = warehouseFactsOf(model.flow.legs)
+  const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null }
   return (
     <OverviewCard
       lead
@@ -255,6 +259,8 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
         facts={facts}
         tone={tone}
         printsNot={!model.can.printStart /* owb-of-lm8 (prototype nextBox): who does not print reads "Sales prints …" */}
+        next={next}
+        warehouse={legs.here}
         lines={
           <LinesWhere
             lines={lines}

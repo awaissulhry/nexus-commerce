@@ -5,7 +5,7 @@ import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm
 import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the band's former doors, placed on the Overview
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation' // F-OP-210: the tab links keep the dock's scope
-import { FileX, Printer, ShieldOff, Truck, Warehouse } from 'lucide-react'
+import { CheckCheck, FileX, Printer, Send, ShieldOff, Truck, Warehouse } from 'lucide-react'
 import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
@@ -96,7 +96,7 @@ import { useRememberPlace } from '../../../../../lib/record-frame/place-names'
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s1-14 (look r23): the band's People opens the chat info
 import { isBandAct, type BandActKind } from '../../model'
 import type { RecordTab } from '../../model' // owr-s2-27: the toned tab counts
-import { bandTagsOf, lifeOfOrder, openNoticesOf, openProblemsOf } from '../band/model'
+import { bandTagsOf, designerSendsOf, lifeOfOrder, openNoticesOf, openProblemsOf } from '../band/model'
 import { NeedTabLabel, type TabNeedTone } from '../../../customers/record/view/CustomerBandParts' // owr-s2-27: the customer tabs' toned count, one way
 import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27: the Files tab's tone
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../band/view/BandParts'
@@ -254,7 +254,13 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
     onFloorDone: (callId) => actions?.floorAsks?.onDoneOpen?.(callId),
   }
   const f = useFlowWords()
+  // owr-buildc-f5 (row 11; P office.js:62 officeNext): the designer's main act while the design is with them or the customer asked a
+  // change — the ONE send of Changes › Agreement (its window when a check stops it is mounted by the container).
+  const design = model.flow?.design ?? null
+  const designerSends = designerSendsOf(model.can, design)
+  const sendHeld = designerSends && design ? (design.busy ? f('design.busy') : design.held ? f(design.held) : null) : null
   const runPrimary = () => {
+    if (designerSends) return actions?.flow?.onSendDesign?.()
     if (isBandAct(step.kind)) return setActOpen(step.kind)
     if (step.kind === 'makeWorkOrders') return actions?.makeWorkOrders?.onOpen?.()
     if (step.kind === 'confirmYes' && step.taskId) return actions?.yes?.onConfirm?.(step.taskId)
@@ -278,7 +284,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
       const target = event.target as HTMLElement | null
       const typing = !!target && (!!target.closest('input, textarea, select, [contenteditable="true"]') || target.isContentEditable)
       if (target?.closest('[role="dialog"]') || model.dialog) return
-      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !typing && step.kind && !primaryHeld) {
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !typing && (designerSends ? !sendHeld : step.kind && !primaryHeld)) {
         event.preventDefault()
         // F-OP-121: Create shipment… without the container goes to Warehouse's New shipment with this order chosen.
         if (step.kind === 'createShipment' && createDoor?.kind === 'warehouse') window.location.assign(createDoor.href)
@@ -368,14 +374,19 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   }, [model.tab, moneyParts])
 
   // F-OP-102: one primary by state, every one in place (no page change).
-  const primary =
+  const primary = designerSends ? (
+    <Button size="sm" variant="primary" heldReason={sendHeld} onClick={runPrimary} aria-keyshortcuts="Meta+Enter Control+Enter">
+      <Send size={14} aria-hidden /> {f('design.send')}
+    </Button>
+  ) :
     step.kind === 'createShipment' && createDoor?.kind === 'warehouse' ? (
       // F-OP-121: without the container (a design case), Warehouse's New shipment with this order chosen.
       <Button size="sm" variant="primary" asChild aria-keyshortcuts="Meta+Enter Control+Enter">
         <Link href={createDoor.href}>{t('action.createShipment')}</Link>
       </Button>
     ) : step.kind ? (
-      <Button size="sm" variant="primary" heldReason={primaryHeld} onClick={runPrimary} aria-keyshortcuts="Meta+Enter Control+Enter">
+      // owr-buildc-f5 (row 12; P office.js:71): "The carrier says: delivered" is the design's plain button, every other act its primary.
+      <Button size="sm" variant={step.kind === 'deliver' ? 'secondary' : 'primary'} heldReason={primaryHeld} onClick={runPrimary} aria-keyshortcuts="Meta+Enter Control+Enter">
         {/* owr-s2-16 (prototype office.js:63-70 officeNext): the design's icon on each band act — printer, truck, warehouse. */}
         {isBandAct(step.kind) ? <BandActIcon kind={step.kind} /> : null}
         {primaryLabel}
@@ -730,7 +741,10 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
 
       <OrderDialogs order={order} model={model} actions={actions} />
       {/* owb-of5 step 1: the band's ONE act opens S3's window (the base's stubs, mounted once for the page). */}
-      <OrderActWindows open={actOpen} onClose={() => setActOpen(null)} companyId={order.companyId} orderId={order.id} onPrintStarted={actions?.onPrintStarted} />
+      <OrderActWindows open={actOpen} onClose={() => setActOpen(null)} companyId={order.companyId} orderId={order.id} onPrintStarted={actions?.onPrintStarted} deliver={step.kind === 'deliver' && step.shipmentId ? { shipmentId: step.shipmentId, onChanged: actions?.onReload, onMarkDelivered: () => actions?.shipmentsTab?.onAct?.(step.shipmentId as string, 'delivered') } : null} />
+      {/* owr-buildc-f5 (row 12): over a carrier's labels the server asks why — the Shipments tab's own delivered window opens wherever the
+          band's "The carrier says: delivered" was pressed (on Shipments its row draws it). */}
+      {model.tab !== 'shipments' ? (model.shipmentDoor ?? null) : null}
       {/* owr-s2-f3 (rows 5, 16): a waiting row's Print again… (S3's ONE window, the order's: every page and card ticked) and the design
           desk's "Done — tell the worker", mounted once for the page. */}
       <PrintAgainWindow open={againOpen} onClose={() => setAgainOpen(false)} companyId={order.companyId} orderId={order.id} />
@@ -840,7 +854,7 @@ export function PartState({ problem, onRetry, label }: { problem: string | null;
 }
 
 /** owr-s2-16 (prototype office.js officeNext): the band act's icon — Print and start the work… a printer, Ship… and Send on a truck, It arrived a warehouse. */
-const BAND_ACT_ICON = { printStart: Printer, ship: Truck, arrived: Warehouse, sendOn: Truck } as const
+const BAND_ACT_ICON = { printStart: Printer, ship: Truck, arrived: Warehouse, sendOn: Truck, deliver: CheckCheck /* owr-buildc-f5 (row 12): the design's `checks` */ } as const
 function BandActIcon({ kind }: { kind: keyof typeof BAND_ACT_ICON }) {
   const Icon = BAND_ACT_ICON[kind]
   return <Icon size={14} aria-hidden />

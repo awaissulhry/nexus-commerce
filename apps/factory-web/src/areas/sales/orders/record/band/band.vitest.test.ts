@@ -6,10 +6,10 @@ import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { BACK_KINDS, backPlaceOf } from '../../../../../lib/record-frame/back'
 import { FRAME_NS } from '../../../../../lib/record-frame/model'
 import { previousAddresses } from '../../../../../lib/record-frame/use-back'
-import { abilitiesOf, bandStepOf, BAND_ACT_KINDS, isBandAct } from '../../model'
+import { abilitiesOf, bandStepOf, BAND_ACT_KINDS, closeInMenuOf, isBandAct } from '../../model'
 import { order } from '../../_demo/fixtures'
 import { ORDER_FLOW_NS } from '../flow-words'
-import { BAND_TAGS, bandTagsOf, lifeOfOrder, openProblemsOf, orderActOf, type LegFacts } from './model'
+import { BAND_TAGS, bandTagsOf, designerSendsOf, directShippedOf, lifeOfOrder, openProblemsOf, orderActOf, warehouseFactsOf, type LegFacts } from './model'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import type { Department } from '../../../../../lib/department/model'
@@ -187,5 +187,81 @@ describe('owr-a-f15 (W1; prototype ui.js:33-37 lifeChip0): the band chip of an o
     expect(html('en', [basket('B-1', null, 6)])).toContain('Ready to ship')
     expect(html('it', [basket('B-1', null, 6)])).toContain('Pronto per la spedizione')
     expect(html('en', null)).toContain('In production')
+  })
+})
+
+// ---- owr-buildc-f5 (OFFICE-ORDERS rows 11, 12, 15) ----
+describe('owr-buildc-f5 row 12 (P office.js:71 + ship.js:120 deliver): shipped in full → "The carrier says: delivered" for shipping.manage', () => {
+  const manager = abilitiesOf(['orders.view', 'orders.manage', 'orders.close', 'shipping.manage'])
+  const sales = abilitiesOf(['orders.view', 'orders.manage', 'orders.close'])
+  const shipped = order('SHIPPED')
+  const left = shipped.chain.shipments.find((entry) => entry.status === 'SHIPPED')?.id ?? ''
+  it('orderActOf: a shipment that left and the right → DELIVER on it; no right, none left, partly shipped, a leg on its way → none', () => {
+    expect(orderActOf({ life: 'SHIPPED', may: { deliver: true }, delivers: 'shipment-9' })).toEqual({ act: 'DELIVER', shipmentId: 'shipment-9' })
+    expect(orderActOf({ life: 'SHIPPED', may: { deliver: false }, delivers: 'shipment-9' })).toBeNull()
+    expect(orderActOf({ life: 'SHIPPED', may: { deliver: true }, delivers: null })).toBeNull()
+    expect(orderActOf({ life: 'SHIPPED', note: { kind: 'PARTLY_SHIPPED', shipped: 4, total: 14 }, may: { deliver: true }, delivers: 'shipment-9' })).toBeNull()
+    expect(orderActOf({ life: 'SHIPPED', note: { kind: 'PARTLY_SHIPPED', shipped: 4, total: 14 }, may: { deliver: true, ship: true }, delivers: 'shipment-9' })).toEqual({ act: 'SHIP' })
+    // A leg on its way that this reader may not mark arrived: never "delivered" (P: its act is the warehouse's It arrived).
+    expect(orderActOf({ life: 'SHIPPED', may: { deliver: true }, delivers: 'shipment-9', legs: [leg('ON_THE_WAY', { arrived: false })] })).toBeNull()
+  })
+  it('directShippedOf: the first shipment that left (SHIPPED), never a leg to our warehouse; legs not read → none', () => {
+    expect(directShippedOf(shipped.chain.shipments, [])).toBe(left)
+    expect(left).not.toBe('')
+    expect(directShippedOf(shipped.chain.shipments, null)).toBeNull()
+    expect(directShippedOf(shipped.chain.shipments, [{ shipmentId: left, state: 'SENT_ON', may: { arrived: false, sendOn: false } }])).toBeNull()
+    expect(directShippedOf([{ id: 's-1', status: 'DELIVERED' }, { id: 's-2', status: 'CANCELLED' }], [])).toBeNull()
+  })
+  it('the page: shipping.manage gets it on the shipment that left, Close order… then in the ⋯; without the right, Close order… stays the step', () => {
+    const step = bandStepOf(shipped, manager, false, [])
+    expect(step).toEqual({ kind: 'deliver', held: null, shipmentId: left })
+    expect(closeInMenuOf(shipped, step)).toBe(true)
+    expect(bandStepOf(shipped, sales, false, []).kind).toBe('close')
+    // Legs not read (a design case): today's Close order….
+    expect(bandStepOf(shipped, manager, false).kind).toBe('close')
+    // Partly shipped stays Ship… / none; delivered stays none.
+    expect(bandStepOf(order('DELIVERED'), manager, false, [])).toEqual({ kind: null, held: null })
+  })
+  it(`drawn: the design's plain button with its checks icon, ONE press through the shipment window's Mark delivered, its words in both languages`, () => {
+    const view = read('../view/OrderRecordView.tsx')
+    expect(view).toContain("variant={step.kind === 'deliver' ? 'secondary' : 'primary'}")
+    expect(view).toContain('deliver: CheckCheck')
+    expect(view).toContain("onMarkDelivered: () => actions?.shipmentsTab?.onAct?.(step.shipmentId as string, 'delivered')")
+    expect(view).toContain("{model.tab !== 'shipments' ? (model.shipmentDoor ?? null) : null}")
+    const windows = read('./ActWindows.tsx')
+    expect(windows).toContain("<ShipmentWindow open={open === 'deliver'} shipmentId={deliver.shipmentId} deliverAtOnce")
+    expect(CATALOGUE.en[ORDER_FLOW_NS]?.['act.deliver']).toBe('The carrier says: delivered')
+    expect(CATALOGUE.it[ORDER_FLOW_NS]?.['act.deliver']).toBe('Il corriere dice: consegnato')
+  })
+})
+
+describe(`owr-buildc-f5 row 11 (P office.js:62 officeNext): the designer's band act "Send the design for approval"`, () => {
+  const design = (state: 'HELP' | 'WAITS' | 'APPROVED' | 'CHANGE' | null, may = true) => ({ state, may })
+  it('the designer who may send, while the design is with them (HELP) or the customer asked a change (CHANGE)', () => {
+    expect(designerSendsOf({ viewOwn: true }, design('HELP'))).toBe(true)
+    expect(designerSendsOf({ viewOwn: true }, design('CHANGE'))).toBe(true)
+    for (const state of ['WAITS', 'APPROVED', null] as const) expect(designerSendsOf({ viewOwn: true }, design(state)), String(state)).toBe(false)
+    expect(designerSendsOf({ viewOwn: true }, design('HELP', false))).toBe(false)
+    // Not the designer (sales sends it from Changes › Agreement): the band keeps its own step.
+    expect(designerSendsOf({ viewOwn: false }, design('HELP'))).toBe(false)
+    expect(designerSendsOf({}, design('CHANGE'))).toBe(false)
+    expect(designerSendsOf({ viewOwn: true }, null)).toBe(false)
+  })
+  it(`drawn as the band's primary with the send icon and the ONE send (use-order-flow onSendDesign), held while it sends`, () => {
+    const view = read('../view/OrderRecordView.tsx')
+    expect(view).toContain('const designerSends = designerSendsOf(model.can, design)')
+    expect(view).toContain('if (designerSends) return actions?.flow?.onSendDesign?.()')
+    expect(view).toContain("<Send size={14} aria-hidden /> {f('design.send')}")
+  })
+})
+
+describe('owr-buildc-f5 row 15 (P rec.js:141 nextBox, :102): what the next box reads of the legs', () => {
+  it('a leg on its way → it travels to our warehouse; at our warehouse → its label and its place; none → nothing', () => {
+    expect(warehouseFactsOf(null)).toEqual({ toWarehouse: false, here: null })
+    expect(warehouseFactsOf([leg('ON_THE_WAY')])).toEqual({ toWarehouse: true, here: null })
+    expect(warehouseFactsOf([{ ...leg('AT_OUR_WAREHOUSE'), label: false, place: 'North warehouse' }])).toEqual({ toWarehouse: false, here: { label: false, place: 'North warehouse' } })
+    expect(warehouseFactsOf([{ ...leg('AT_OUR_WAREHOUSE'), label: true }])).toEqual({ toWarehouse: false, here: { label: true, place: null } })
+    // An older leg answer (no label read): not known.
+    expect(warehouseFactsOf([leg('AT_OUR_WAREHOUSE')]).here).toEqual({ label: null, place: null })
   })
 })

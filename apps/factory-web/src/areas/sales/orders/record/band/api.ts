@@ -25,7 +25,7 @@ const legsSchema = z.object({ legs: z.array(legSchema) })
 /** The order's warehouse legs as the band reads them. */
 export async function readWarehouseLegs(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<LegFacts[]> {
   const answer = await api.get('/shipping/warehouse-legs', { query: { salesOrderId: orderId }, schema: legsSchema, signal })
-  return answer.legs.map((leg) => ({ shipmentId: leg.shipmentId, state: leg.state, may: { arrived: leg.may.arrived, sendOn: leg.may.sendOn }, ...(leg.label !== undefined ? { label: leg.label !== null } : {}) /* owr-s2-f3 (row 11) */ }))
+  return answer.legs.map((leg) => ({ shipmentId: leg.shipmentId, state: leg.state, may: { arrived: leg.may.arrived, sendOn: leg.may.sendOn }, ...(leg.label !== undefined ? { label: leg.label !== null } : {}) /* owr-s2-f3 (row 11) */, ...(leg.warehouse ? { place: leg.warehouse.name } : {}) /* owr-buildc-f5 (row 15) */ }))
 }
 
 const pictureSchema = z.object({ fileId: z.string(), contentType: z.string(), small: z.boolean() })
