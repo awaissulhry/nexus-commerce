@@ -35,3 +35,9 @@ export function textCardOf(request: WrittenRequest | null | undefined): TextCard
   if (!text && lines.length === 0 && files.length === 0) return null
   return { subject: request.subject?.trim() || null, text, lines, files }
 }
+
+/**
+ * owr-buildc-f5f6s (OFFICE-ORDERS row 13; P/ui.js orderTextCard `if (!o.text && !(o.atts || []).length && !o.remakeOf) return ''`): the card of a
+ * remake with nothing written — still drawn ("No text. Only a subject."), its head naming the order it remakes. The office's two pages.
+ */
+export const NOTHING_WRITTEN: TextCard = Object.freeze({ subject: null, text: null, lines: [], files: [] })

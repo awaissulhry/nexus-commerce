@@ -159,7 +159,7 @@ export interface TagFacts {
 export interface BandTag {
   readonly kind: BandTagKind
   readonly tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger'
-  /** owr-s2-f1: a design tone the five semantic tones have not (the design's pink, "The designer helps"): a class on the Tag. */
+  /** owr-s2-f1: a design tone the five semantic tones have not (the design's pink, "The designer helps"; owr-buildc-f5f6s: Remake's violet): a class on the Tag. */
   readonly className?: string
   /** The tag's words in the flow catalogue (`tag.*`) and their values. */
   readonly key: string
@@ -175,7 +175,8 @@ export function bandTagsOf(facts: TagFacts): BandTag[] {
   if (facts.design) out.push({ kind: 'DESIGN', tone: DESIGN_TONE[facts.design], key: `tag.DESIGN_${facts.design}`, ...(facts.design === 'HELP' ? { className: 'fw-band-tag-pink' } : {}) })
   if (facts.restricted) out.push({ kind: 'RESTRICTED', tone: 'danger', key: 'tag.RESTRICTED' })
   if ((facts.problems ?? 0) > 0) out.push({ kind: 'PROBLEMS', tone: 'danger', key: 'tag.PROBLEMS', params: { count: facts.problems ?? 0 } })
-  if (facts.remake) out.push({ kind: 'REMAKE', tone: 'neutral', key: 'tag.REMAKE' })
+  // owr-buildc-f5f6s (OFFICE-ORDERS row 13; prototype rec.js:81 `flag t-violet` "Remake"): the design's violet, as HELP's pink (a class).
+  if (facts.remake) out.push({ kind: 'REMAKE', tone: 'neutral', key: 'tag.REMAKE', className: 'fw-band-tag-violet' })
   return out
 }
 
@@ -213,6 +214,11 @@ export interface OrderFlowModel {
   readonly subject: string | null
   /** The card "The order as it was written" (null: the order did not come as text, or the request is not read). */
   readonly text: TextCard | null
+  /**
+   * owr-buildc-f5f6s (row 13): the request's words are read (or the order came from no request) — a remake with nothing written draws its
+   * card only then (never "No text" for words still coming). Absent: read (a design case).
+   */
+  readonly textRead?: boolean
   /** The order's baskets per department (S5's board read; null before it is read or where it is not on the server). */
   readonly departments: readonly { readonly dept: Department; readonly count: number }[] | null
   // ---- owb-of6 ----

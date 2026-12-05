@@ -69,6 +69,16 @@ export function promiseHistoryOf(history: Order['promiseHistory']): PromiseHisto
   return { moves, set: setRow ? { to: setRow.to, at: setRow.at, actorId: setRow.actorId } : null }
 }
 
+/**
+ * owr-buildc-f5f6s (walk W15; P rec.js:455 "Promised <b>d</b> since dd/mm. Never moved." — `conf.t`, the Confirmed time): since when the
+ * promise stands — never moved: the history's SET row (the first promise), else the order's confirm time (the order read's `confirmedAt`:
+ * the confirm paths set the promise with the order and keep no SET row); moved, or neither known: null (no "since"). Pure.
+ */
+export function promiseSinceOf(order: Pick<Order, 'promiseHistory' | 'confirmedAt'>, moves: number): string | null {
+  if (moves > 0) return null
+  return promiseHistoryOf(order.promiseHistory).set?.at ?? order.confirmedAt ?? null
+}
+
 /** The told line of a move: the promise change nearest its time (≤ 10 min) — its message (Who was told…, Show in the thread). */
 export function toldOfMove(at: string, changes: readonly ToldChange[]): ToldChange | null {
   const time = Date.parse(at)

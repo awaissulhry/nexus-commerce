@@ -790,6 +790,13 @@ export const orderSchema = z.object({
   // absent in an older answer (no column then).
   ownColumns: recordOwnColumnsSchema.optional(),
   // ---- end owb-of5
+  // ---- owr-buildc-f5f6s (OFFICE-ORDERS row 13; the server's orders/contract.ts `remakeOf`): the past order of the same customer this order
+  // remakes, by its office number — only when this reader may see that order; null: none, or not seen (no door then). Absent: an older answer.
+  remakeOf: z.object({ id: z.string(), number: z.string() }).nullable().optional(),
+  // owr-buildc-f5f6s (walk W15 "since dd/mm"; the server's `confirmedAt`): when the order was confirmed; null while it waits for a yes.
+  // Absent: an older answer.
+  confirmedAt: instant.nullable().optional(),
+  // ---- end owr-buildc-f5f6s
 })
 export type Order = z.infer<typeof orderSchema>
 export type ChainInvoice = Order['chain']['invoices'][number]

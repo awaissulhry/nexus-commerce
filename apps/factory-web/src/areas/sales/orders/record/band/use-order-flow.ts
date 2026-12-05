@@ -294,6 +294,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       restrict: { may: mayRestrict(permissions), now: order.restricted ?? null, busy: restrict.busy, problem: restrict.problem },
       subject: request?.subject ?? null,
       text: request?.text ?? null,
+      textRead: !requestId || request !== null, // owr-buildc-f5f6s (row 13)
       departments,
       baskets,
       basketPeople, // owr-ord-fin1

@@ -66,7 +66,8 @@ describe('owb-of5 step 2: "The order as it was written"', () => {
     expect(textCardOf(null)).toBeNull()
   })
   it('the Overview draws it after the cards, only when the order came as text; the draft page says the ONE text notice', () => {
-    expect(read('../OverviewTab.tsx')).toContain('{model.flow?.text ? <OrderTextCard card={model.flow.text} /> : null}')
+    // owr-buildc-f5f6s (row 13, pin moved): a remake keeps the card with nothing written, its head naming the order it remakes.
+    expect(read('../OverviewTab.tsx')).toContain('{written ? <OrderTextCard card={written} remake={remake} /> : null}')
     // owr-s1-f4b (F4 row 17; prototype rec.js:92): the ONE notice carries [Open the sheet] (the cursor on the first line without a product).
     expect(read('../../../draft/view/OfficeDraftView.tsx')).toContain("<Banner tone=\"info\" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} />")
   })
@@ -85,7 +86,8 @@ describe('owb-of5 step 2: Where it is now — the mockup, the next box, the depa
   })
   it('every new word in English and Italian', () => {
     // owr-buildc-f5 (row 15): the dead "Your step: {act}" line is gone (no caller drew it); its key with it.
-    const keys = ['mockup.alt', 'mockup.none', 'next.title', ...ORDER_LIFE.map((life) => `next.${life}`), 'floor.label', 'floor.open', 'floor.restricted', 'floor.by', 'floor.restrict', 'floor.lift', 'floor.busy', 'floor.failed', 'people.add', 'people.designer', 'text.title', 'text.lines', 'text.line', 'text.files', 'text.notice', 'linked.customer']
+    // owr-buildc-f5f6s (row 21): the viewer's one line `mockup.none` gave way to P's two (`mockup.noneTitle`, `mockup.noneSub`) + its act.
+    const keys = ['mockup.alt', 'mockup.noneTitle', 'mockup.noneSub', 'mockup.attach', 'next.title', ...ORDER_LIFE.map((life) => `next.${life}`), 'floor.label', 'floor.open', 'floor.restricted', 'floor.by', 'floor.restrict', 'floor.lift', 'floor.busy', 'floor.failed', 'people.add', 'people.designer', 'text.title', 'text.lines', 'text.line', 'text.files', 'text.notice', 'linked.customer']
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })

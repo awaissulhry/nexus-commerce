@@ -271,7 +271,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const primaryLabel = step.kind === 'confirmYes' ? t('approval.confirm') : step.kind === 'askYes' ? d(yesRequest ? 'wait.withdraw' : 'wait.ask') : isBandAct(step.kind) ? f(`act.${step.kind}`) : step.kind ? t(`step.${step.kind}`) : ''
   // ---- owb-of5 step 1: the band's life (L9: the base's orderLifeOf through the band's rule), its tags, Back's place ----
   const life = lifeOfOrder(order, model.flow?.legs ?? null)
-  const tags = bandTagsOf({ life: life.life, restricted: !!model.flow?.restrict.now, problems: openProblemsOf(model.asks?.value?.issues), design: model.flow?.design.state ?? null /* owb-of7 step 2 */ })
+  // owr-buildc-f5f6s (OFFICE-ORDERS row 13; prototype rec.js:81): + Remake — the order read names the order it remakes (only when seen).
+  const tags = bandTagsOf({ life: life.life, restricted: !!model.flow?.restrict.now, problems: openProblemsOf(model.asks?.value?.issues), design: model.flow?.design.state ?? null /* owb-of7 step 2 */, remake: !!order.remakeOf })
   const backPlace = useBackPlace({ prefix: model.prefix, here: recordHref, customer: order.party ? { id: order.partyId, name: order.party.legalName } : null })
   const backWords = useBackWords()
   const subject = model.flow?.subject ?? null

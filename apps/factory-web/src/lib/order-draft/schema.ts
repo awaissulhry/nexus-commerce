@@ -276,8 +276,9 @@ export const requestSchema = z.object({
   picture: z.object({ fileId: z.string().nullable(), setAt: z.string().nullable().default(null), contentType: z.string().nullable().default(null) }).optional().catch(undefined),
   // ---- end owb-po3
   /** owr-s2-2 P4 (the server's contract, portal-ordering contract.ts `remakeOf`): the customer's own past order this draft remakes, by its
-   * own number ("Your order 13"); null: none; absent: an older answer. */
-  remakeOf: z.object({ id: z.string(), yourNumber: z.object({ seq: z.number(), words: pair }) }).nullable().optional().catch(undefined),
+   * own number ("Your order 13"); null: none; absent: an older answer. owr-buildc-f5f6s (OFFICE-ORDERS row 13): + `number`, the past order's
+   * OFFICE number — the office's read only, for a reader with orders.view over that order (absent: no door to it); never the portal's. */
+  remakeOf: z.object({ id: z.string(), yourNumber: z.object({ seq: z.number(), words: pair }), number: z.string().optional() }).nullable().optional().catch(undefined),
   /** owr-s1-p2 (FINISH PORTAL H9; S2's yes 12-04): the customer's Factory designer helps with the graphics (follows it); absent: older. */
   designerHelps: z.boolean().optional().catch(undefined),
   /** owr-s1-p4 (S2's yes 12-04): the customer's production share level, as on its order; absent: older (then nothing is hidden). */

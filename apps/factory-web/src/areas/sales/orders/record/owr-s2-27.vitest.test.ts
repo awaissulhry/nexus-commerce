@@ -201,7 +201,8 @@ describe('owr-s2-27 step 5: the Confirm window as the design — the promise not
 describe('owr-s2-27 step 6: "Promised d since dd/mm. Never moved." and the Totals two by two', () => {
   it('Dates & plan says since when the promise stands while it never moved (the order\'s own promise history)', () => {
     const section = read('./view/production/DatesSection.tsx')
-    expect(section).toContain("const setAt = keys.promised && keys.promised.moves === 0 ? (promiseHistoryOf(order.promiseHistory).set?.at ?? null) : null")
+    // owr-buildc-f5f6s (walk W15, pin moved): the SET row, else the order's confirm time (production/history.ts promiseSinceOf).
+    expect(section).toContain('const setAt = keys.promised ? promiseSinceOf(order, keys.promised.moves) : null')
     expect(section).toContain("{setAt ? ` ${f('owr.dates.since', { date: formatDayTime(setAt, { locale }).slice(0, 5) })}` : ''}.")
     const f = flowWordsFor('en', 'office')
     expect(`${f('owr.dates.promised')} 22/12/2026 ${f('owr.dates.since', { date: '26/11' })}. ${f('owr.dates.never')}`).toBe('Promised 22/12/2026 since 26/11. Never moved.')

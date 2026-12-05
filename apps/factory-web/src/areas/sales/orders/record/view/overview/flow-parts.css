@@ -92,6 +92,11 @@
   align-items: center;
   gap: var(--nds-space-4);
 }
+/* owr-buildc-f5f6s (OFFICE-ORDERS row 13; prototype ui.js:240 `flag t-violet flagbtn`, v2.css `.flagbtn`): "Remake of …" in the written card's
+   head — the DS Tag in a link: no underline, a soft hover, the focus ring. Tokens only. */
+.fw-flow-flaglink { display: inline-flex; border-radius: var(--nds-radius-pill); text-decoration: none; }
+.fw-flow-flaglink:hover .nds-tag { filter: brightness(0.96); }
+.fw-flow-flaglink:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; }
 
 /* owb-of7 step 2 — Send the design for approval: the door, the state beside it, a refusal under it; they wrap at 375 px. */
 .fw-flow-design {
