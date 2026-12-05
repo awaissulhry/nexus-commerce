@@ -285,6 +285,10 @@
         "MADE_TO_MEASURE": "Su misura",
         "IN_SIZES": "In taglie"
       },
+      "ce": {
+        "CHECK_AGAIN": "Da ricontrollare",
+        "CHECKED": "Controllato"
+      },
       "code": {
         "PRODUCT_MADE": "Prodotto",
         "PRODUCT_CHANGED": "Prodotto cambiato",
@@ -312,6 +316,7 @@
         "LOGO_PUT_BACK": "Logo rimesso",
         "TECH_PACK_PDF": "PDF della scheda tecnica",
         "COMPLIANCE": "Conformità cambiata",
+        "CE_CHECKED": "Certificato CE",
         "CHANGE_ASKED": "Modifica chiesta",
         "CHANGE_DONE": "Modifica chiesta",
         "CHANGE_REJECTED": "Modifica chiesta",

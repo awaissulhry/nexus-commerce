@@ -8,7 +8,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { writeProblem } from '../problems'
 import { abilitiesOf } from '../model'
-import { BOM_REFUSALS, bomRefusalOf, ceRecheckOf, chosenLeatherNamesOf, costsOf, costWriteOf, customerPicksOf, customerSent, isCertifiedPart, leatherChipsHeld, leatherChipsOf, leatherPick, leatherPress, leathersWord, lineFactsOf, longestWaits, mainLineIdOf, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, productLeathersOf, restsOnCertificate, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, waitWriteOf, wasteWrite } from './materials-model'
+import { BOM_REFUSALS, bomRefusalOf, ceMarkShown, ceMarksOf, ceRecheckOf, chosenLeatherNamesOf, costsOf, costWriteOf, customerPicksOf, customerSent, isCertifiedPart, leatherChipsHeld, leatherChipsOf, leatherPick, leatherPress, leathersWord, lineFactsOf, longestWaits, mainLineIdOf, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, productLeathersOf, restsOnCertificate, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, waitWriteOf, wasteWrite } from './materials-model'
 
 /**
  * owb-pd5 steps 5.1 + 5.2 (design § 5zc "Materials"; prototype mat.js needQ, openNeed, lineCost) — the Materials tab's rules (written,
@@ -130,7 +130,8 @@ describe('step 5.2 — CE: check the certificate again', () => {
   it('a protection line now sent by the customer shows the note', () => {
     const facts = lineFactsOf(bom, null, null).map((fact) => (fact.id === protector.id ? { ...fact, sentBy: 'Brand Alpha' } : fact))
     const check = ceRecheckOf(bom, facts, bom)
-    expect(check?.customerSends).toEqual([{ code: 'PROT-SPAL-L2', name: protector.item.name, sentBy: 'Brand Alpha' }])
+    // owr-s5-f5 (pin moved; row 8): each mark carries its key — what "It is checked" sends.
+    expect(check?.customerSends).toEqual([{ key: `cust:${protector.id}`, code: 'PROT-SPAL-L2', name: protector.item.name, sentBy: 'Brand Alpha' }])
     expect(check?.takenOut).toEqual([])
   })
   it('nothing changed on a CE part: no note; a lining the customer sends is no CE part', () => {
@@ -182,6 +183,62 @@ describe('owr-buildc-ce — the "CE part" MARK is certificate coverage; the CE r
     expect(model.match(/restsOnCertificate\(line, /g)?.length).toBe(2)
     // the demo BOM: the two certified protectors carry the mark, the rest does not
     expect(bom.lines.filter(isCertifiedPart).map((line) => line.item.code)).toEqual(['PROT-SPAL-L2', 'PROT-GOM-L2'])
+  })
+})
+
+// owr-s5-f5 (PRODUCTS row 8; prototype mat.js:47-48 + :75 `prodCeOk`): the flag IN the answer line, and the owner's "It is checked".
+describe('owr-s5-f5 row 8 — the CE flag in the answer line and "It is checked"', () => {
+  const protector = lineOf('PROT-SPAL-L2')
+  const draft = { ...bom, lines: bom.lines.filter((line) => line.id !== protector.id) }
+  const out = `out:${protector.item.id}`
+  const withFlag = (role: 'owner' | 'production', ceChecked: string[] | null = null) =>
+    renderView(StyleDesign, recordModel(role, { tab: 'bom', bom: { status: 'ready', value: { ...draft, ceChecked } }, releasedBom: { status: 'ready', value: bom } }), 'en')
+
+  it('a mark shows the flag until it is checked; a new mark shows it again; nothing to check shows none', () => {
+    const check = ceRecheckOf(draft, lineFactsOf(draft, null, null), bom)!
+    expect(ceMarksOf(check)).toEqual([out])
+    expect(ceMarkShown(check, null)).toBe(true)
+    expect(ceMarkShown(check, [out])).toBe(false)
+    const facts = lineFactsOf(draft, null, null).map((fact, index) => (index === 0 ? { ...fact, sentBy: 'Brand Alpha' } : fact))
+    const twice = ceRecheckOf(draft, facts, bom)
+    // the first line is a leather (no CE part): still only the protector's mark
+    expect(ceMarkShown(twice, [out])).toBe(false)
+    const more = { takenOut: [...check.takenOut, { key: 'out:00000000-0000-4000-8000-0000000000aa', code: 'ETI-CE', name: 'CE label' }], customerSends: [] }
+    expect(ceMarkShown(more, [out])).toBe(true)
+    expect(ceMarkShown(null, null)).toBe(false)
+  })
+
+  it('the answer line turns yellow and ends with the flag; the owner gets "It is checked", production does not; no section of its own', () => {
+    const owner = withFlag('owner')
+    expect(owner).toContain('fw-sec-ans fw-sec-tone-yellow')
+    expect(owner).toContain('CE: check the certificate again')
+    expect(owner).toContain('It is checked')
+    expect(owner).not.toContain('pd-mat-ce')
+    expect(owner).not.toContain('Tell Compliance')
+    const production = withFlag('production')
+    expect(production).toContain('CE: check the certificate again')
+    expect(production).not.toContain('It is checked')
+  })
+
+  it('once the mark is checked (the BOM\'s ceChecked) the line is blue again and says nothing of the CE certificate', () => {
+    const checked = withFlag('owner', [out])
+    expect(checked).not.toContain('fw-sec-ans fw-sec-tone-yellow')
+    expect(checked).toContain('fw-sec-ans fw-sec-tone-blue')
+    expect(checked).not.toContain('CE: check the certificate again')
+    expect(checked).not.toContain('It is checked')
+  })
+
+  it('"It is checked" sends the marks through the container to POST …/ce-checked (compliance.certificates.manage)', () => {
+    expect(abilitiesOf(['compliance.certificates.manage']).ceCheck).toBe(true)
+    expect(abilitiesOf(['product.bom.manage']).ceCheck).toBe(false)
+    const tab = readFileSync(new URL('./view/BomTab.tsx', import.meta.url), 'utf8')
+    expect(tab).toContain('void onChecked(ceMarks)')
+    const container = readFileSync(new URL('../record/StyleRecord.tsx', import.meta.url), 'utf8')
+    expect(container).toContain('await markCeChecked(api, styleId, revisionId, marks)')
+    const api = readFileSync(new URL('../api.ts', import.meta.url), 'utf8')
+    expect(api).toContain('`${revisionPath(styleId, revisionId)}/ce-checked`')
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['products-bom-depth']!['mat.ce.checked'], locale).toBeTruthy()
+    expect(CATALOGUE.it['products-bom-depth']!['mat.ce.checked']).toBe('È controllato')
   })
 })
 

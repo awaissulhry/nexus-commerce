@@ -222,6 +222,7 @@ describe('step 3 — every word of the face in it and en', () => {
     'versions.history.title', 'versions.history.info', 'versions.history.none', 'versions.history.failed', 'versions.history.onlyYou', 'versions.history.older_one', 'versions.history.older_other',
     'versions.history.done', 'versions.history.rejected', 'versions.history.who.colleague', 'versions.history.who.FLOOR', 'versions.history.who.CUSTOMER', 'versions.history.who.SYSTEM',
     'versions.history.sized.MADE_TO_MEASURE', 'versions.history.sized.IN_SIZES',
+    'versions.history.ce.CHECK_AGAIN', 'versions.history.ce.CHECKED', // owr-s5-f5 (row 8)
     ...[...HISTORY_CODES, ...COST_CODES].map((code) => `versions.history.code.${code}`),
     ...['REVISION_STARTED', 'REVISION_RELEASED', 'DRAFT_DROPPED', 'TECH_PACK_PDF', 'PINS', 'STANDARD_COST_KEPT', 'STANDARD_COST_ASKED', 'COST_SHEET_MADE', 'COST_SHEET_APPROVED', 'COST_SHEET_CHANGED'].map((code) => `versions.history.detail.${code}`),
   ]
