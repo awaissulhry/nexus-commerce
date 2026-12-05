@@ -18,13 +18,17 @@ import { basketNameOf } from '../../../../../../lib/production/basket-name'
  * (L8: until it answers, the section keeps today's work-order rows). A door this reader may not use is not drawn (the host decides).
  */
 
-/** Rush… — the order's priority URGENT through today's dialog (the band's ⋯ Set priority… opens the same one). */
-export function RushButton({ onRush }: { readonly onRush: () => void }) {
+/**
+ * Rush — a toggle on the order's priority URGENT (L4). owr-a-f8a (row 28; prototype rec.js:445 `aria-pressed`, "Rush" / "Rush: on"): off it
+ * says "Rush…" and opens today's dialog on URGENT (the band's ⋯ Set priority… opens the same one: the domain asks why the order is urgent —
+ * so the "…" of a window, P's own rule); on it says "Rush: on" and one press sets it back. `held`: why it waits (a write on its way).
+ */
+export function RushButton({ on, held, onRush }: { readonly on: boolean; readonly held?: string | null; readonly onRush: () => void }) {
   const f = useFlowWords()
   return (
-    <Button key="rush" size="sm" variant="secondary" onClick={onRush}>
+    <Button key="rush" size="sm" variant="secondary" aria-pressed={on} heldReason={held ?? null} onClick={onRush}>
       {/* owr-s2-16 (prototype rec.js:443): the design's outlined Rush with its clock */}
-      <Clock size={14} aria-hidden /> {f('production.rush')}
+      <Clock size={14} aria-hidden /> {on ? f('owr.now.rushOn') : f('production.rush')}
     </Button>
   )
 }
@@ -66,6 +70,7 @@ export function BasketRows({
   mayMove,
   onOpen,
   shipped = false,
+  pieceOf,
 }: {
   readonly baskets: readonly { readonly card: BasketCard; readonly dept: Department | null }[]
   /** owr-ord-fin1: who may move or give a basket ("Move or give…"; else "Open"). */
@@ -74,6 +79,11 @@ export function BasketRows({
   readonly onOpen: (card: BasketCard) => void
   /** owr-s5-f3 (row 19; P rec.js productionTab `b.shipped ? lifeChip({ life:'shipped' })`): the order went out whole — a ready basket says Shipped. */
   readonly shipped?: boolean
+  /**
+   * owr-a-f15b (F15 W10; P rec.js:43 pieceName → :61 lineLabel): the Piece of a basket — the name of its order line ("Race suit 1"), found by
+   * the card's `salesOrderLineId`; null or absent: the card's own label, as before.
+   */
+  readonly pieceOf?: (card: BasketCard) => string | null
 }) {
   const f = useFlowWords()
   const openWords = mayMove ? f('owr.baskets.moveOrGive') : f('owr.baskets.open')
@@ -108,7 +118,7 @@ export function BasketRows({
                     '—'
                   )}
                 </td>
-                <td data-label={f('owr.baskets.piece')}>{card.label ?? '—'}</td>
+                <td data-label={f('owr.baskets.piece')}>{pieceOf?.(card) ?? card.label ?? '—'}</td>
                 <td data-label={f('owr.baskets.where')}>
                   <span className="fw-flow-btable-where">
                     {dept ? <DeptChip dept={dept} /> : <Tag tone="success">{f(shipped ? 'owr.baskets.shipped' : 'baskets.ready')}</Tag>}

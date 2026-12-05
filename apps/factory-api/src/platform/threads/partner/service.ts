@@ -55,9 +55,6 @@ import { mayOpenPriced, PRICED_LOCK, seesPrices } from '@nexus/factory-domain/fi
 // ---- B-CP-079: "Ask the factory designer" rides on the post (checked before it; the note after it).
 import { askDesignerAfterPost, cappedAnswer, planDesignerAsk, type DesignerAskAnswer } from './designer-ask'
 import { feedEventOf, groupQuietLines } from '@nexus/factory-domain/threads/quiet-lines' // owb- po2.3
-// ---- owr-s1-1 (S1 THE CHAT): a deleted group takes no post or file.
-import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall'
-import { CHAT_WORDS } from '@nexus/factory-domain/threads/chat/words'
 // owr-s1-1 step 4: THE face rule on every portal read (a factory writer not given to the customer is "The factory", old messages too).
 import { shownFactoryAuthorsFor } from '../chat/faces'
 // ---- end owr-s1-1
@@ -167,15 +164,6 @@ function quotesKeyed(view: PartnerMessageView, keys: ReadonlyMap<string, string 
   return { ...view, ...(view.replyTo !== undefined ? { replyTo: quote(view.replyTo) } : {}), ...(view.corrects !== undefined ? { corrects: quote(view.corrects) } : {}) }
 }
 // ---- end owr-s1-2
-
-// ---- owr-s1-1 (S1 THE CHAT, D2 a): a deleted chat group still opens for reading (its people read it by its id: the group's partner view
-// says DELETED) but takes no post and no file (409 refusal/GROUP_DELETED, in the person's language).
-function refuseDeletedGroup(caller: PartnerCaller, ref: RecordRef, record: PartnerRecord): void {
-  if (ref.type !== CHAT_GROUP_RECORD || record.status !== 'DELETED') return
-  const words = caller.session.person.locale === 'it' ? CHAT_WORDS.GROUP_DELETED.it : CHAT_WORDS.GROUP_DELETED.en
-  throw new DomainError('conflict', words, [{ path: 'refusal/GROUP_DELETED', message: words }])
-}
-// ---- end owr-s1-1
 
 // TH-5 follow-up (B-TH-253): + the record's date as its partner view gives it (a project's target date; the search already sends it).
 const recordViewOf = (type: string, record: PartnerRecord) => ({ type, id: record.id, theirRef: record.theirRef, ourRef: record.ourRef, subtitle: record.subtitle, status: record.status, date: record.date ? toUtcIso(record.date) : null })
@@ -592,8 +580,7 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
   const replyToMessageId = input.replyToMessageId ?? null // pt-s S.2: the message it answers (null: none)
 
   const opened = await request.withClient(async (client) => {
-    const { record, scope } = await openRecord(client, caller, ref, partnerReaderOf(request, caller))
-    refuseDeletedGroup(caller, ref, record) // owr-s1-1
+    const { scope } = await openRecord(client, caller, ref, partnerReaderOf(request, caller)) // owr-s1-l48: a deleted group is not found
     if (caller.session.preview) throw new ForbiddenError(partnerThreadWords('PREVIEW', caller.session.person.locale, caller.session.company.name))
     if (!options.firstOfRequest && !options.requester && !can(caller.actor, PORTAL_COMMENT, scope)) throw new ForbiddenError(partnerThreadWords('NO_COMMENT', caller.session.person.locale, caller.session.company.name))
     return threadOf(client, ref)
@@ -781,8 +768,7 @@ async function uploadPlace(request: FastifyRequest, caller: PartnerCaller, ref: 
   return request.withClient(async (client) => {
     // B-TH-081 (found while giving the repair its portal thread): the person the partner view reads for, as every other caller of
     // openRecord passes it since B-TH-069 (a project opens to its members only).
-    const { record, scope } = await openRecord(client, caller, ref, partnerReaderOf(request, caller))
-    refuseDeletedGroup(caller, ref, record) // owr-s1-1
+    const { record, scope } = await openRecord(client, caller, ref, partnerReaderOf(request, caller)) // owr-s1-l48: a deleted group is not found
     if (caller.session.preview) throw new ForbiddenError(partnerThreadWords('PREVIEW', locale, company))
     if (!options.requester && !can(caller.actor, PORTAL_COMMENT, scope)) throw new ForbiddenError(partnerThreadWords('NO_COMMENT', locale, company))
     if (!can(caller.actor, PORTAL_UPLOAD, scope)) {

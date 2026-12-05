@@ -809,7 +809,8 @@
     "create": {
       "held": {
         "noRight": "Creare una spedizione richiede il diritto di spedizione del magazzino",
-        "nothing": "Nessun capo rilasciato attende la spedizione: prima la qualità rilascia i capi"
+        "nothing": "Nessun capo rilasciato attende la spedizione: prima la qualità rilascia i capi",
+        "shipToFollows": "L'indirizzo di consegna è ancora da comunicare: indicalo prima in Dati dell'ordine › Spedire a, poi la spedizione lo prende"
       }
     },
     "alsoCarries": "Porta anche {number}",
@@ -1163,7 +1164,8 @@
       "long": "La nota è al massimo di {max} caratteri",
       "same": "È già questa la nota",
       "saved": "Nota dell'ufficio salvata."
-    }
+    },
+    "shipToFollows": "Da comunicare"
   },
   "editor": {
     "add": {
@@ -1193,6 +1195,8 @@
     "gridCaption": "Pezzi di {style} per colore e taglia",
     "pricesOf": "Prezzi di {style}",
     "priceOf": "Prezzo unitario di {colour}",
+    "toFollow": "Taglie in arrivo",
+    "toFollowPieces": "Pezzi di {colour}: le taglie arrivano dopo",
     "priceKept": "Come accettato",
     "priceList": "Listino: {price}",
     "priceListUnknown": "Prezzo di listino del cliente",
@@ -1288,6 +1292,8 @@
     "reading": "Verifica di cosa toccherebbe l'annullamento…",
     "failed": "Non è stato possibile leggere cosa toccherebbe l'annullamento: {problem}",
     "blocked": "Questo ordine non si può ancora annullare: prima sistema ciò che lo blocca.",
+    "draftsOnly": "Lo bloccano solo i suoi ordini di lavoro in bozza. Annulla ordine ti chiede il motivo, poi li annulla insieme all'ordine.",
+    "sharedDraft": "L'ordine non viene annullato: un ordine di lavoro in bozza fa anche righe di un altro ordine. {words}",
     "blocks": "Blocca",
     "stopsTitle": "Cosa blocca l'annullamento",
     "changesTitle": "Cosa cambia l'annullamento",
@@ -2929,15 +2935,10 @@
       "lines": "Cambia le righe ›",
       "heldRevision": "Si apre quando la revisione {revision} è decisa.",
       "heldAny": "Si apre quando la modifica in attesa di approvazione è decisa.",
-      "floor": "In reparto: {stage} · dal {date}",
-      "floorStage": "In reparto: {stage}",
-      "floorNothing": "In reparto: ancora niente",
       "portal": "Il cliente può anche chiedere una modifica dal portale.",
       "changesUnread": "Impossibile leggere se una modifica attende l'approvazione.",
-      "noRules": "L'azienda non tiene regole di blocco: ogni parte resta aperta.",
-      "parts": "Parte per parte",
       "col": {
-        "part": "Parte",
+        "part": "Ogni parte",
         "now": "Ora",
         "next": "Dopo"
       },
@@ -2946,17 +2947,23 @@
         "needsYes": "Serve il sì del cliente",
         "cantChange": "Non si può più cambiare"
       },
-      "of": {
-        "sizes": "{count} di {total} taglie",
-        "lines": "{count} di {total} righe"
-      },
-      "customerRule": "Regola di {customer}",
-      "shipToChecked": "Controllato quando chiede il cliente",
-      "next": "Da {stage}: {word}",
-      "partsAll": "Parte per parte · tutte e {count} si possono cambiare",
-      "partsShow": "Mostra ogni parte",
-      "partsHide": "Nascondi le parti",
-      "shipped": "Spedito: {shipments}"
+      "shipped": "Spedito: {shipments}",
+      "p": {
+        "yes": "Sì.",
+        "atOnce": "La cambi subito; {tail}.",
+        "designNeedsYes": "una nuova grafica richiede l'approvazione del cliente",
+        "designFixed": "la grafica è fissata, perché è già sui pezzi",
+        "part": {
+          "lines": "Righe: pezzi, taglie, materiale",
+          "design": "Grafica",
+          "promise": "Data promessa",
+          "price": "Prezzo",
+          "delivery": "Indirizzo e modo di consegna"
+        },
+        "also": "{field}: {word}",
+        "from": "da {stage}",
+        "onPieces": "quando la grafica è sui pezzi"
+      }
     },
     "agreement": {
       "title": "Accordo del cliente",

@@ -17,6 +17,7 @@ import { RecordNotices } from '../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import {
   archiveUses,
+  CREW_RANGE,
   floorDraft,
   floorProblems,
   IDLE_RANGE,
@@ -331,10 +332,28 @@ function CalendarsTab({ model, structure, actions }: { model: SiteRecordModel; s
                 <Toggle checked={draft.badgeOnlySignIn} onChange={(next) => setDraft({ ...draft, badgeOnlySignIn: next })} aria-label={t('site.badge.switch')} />
               </label>
               <p className="fw-adm-hint">{t(draft.badgeOnlySignIn ? 'site.badge.on' : 'site.badge.off')}</p>
+              {/* owr-s5-ov-c3b-web (BLOCKS C23): the crew's size on a station tablet, saved with the floor times (the same EditModeBar). */}
+              <Field label={t('site.badge.crew')} hint={t('site.badge.crewHint', CREW_RANGE)} error={problems.crewMaxMembers ? t(problems.crewMaxMembers, CREW_RANGE) : undefined}>
+                <NumberStepper
+                  value={draft.crewMaxMembers}
+                  min={CREW_RANGE.min}
+                  max={CREW_RANGE.max}
+                  suffix={t('site.badge.people')}
+                  decrementLabel={t('site.badge.crewLess')}
+                  incrementLabel={t('site.badge.crewMore')}
+                  onChange={(next) => setDraft({ ...draft, crewMaxMembers: next })}
+                />
+              </Field>
             </div>
           ) : (
             <div className="fw-adm-toggles">
-              <KeyValue labelCase="sentence" items={[{ label: t('site.badge.switch'), value: t(draft.badgeOnlySignIn ? 'site.badge.stateOn' : 'site.badge.stateOff'), hint: t(draft.badgeOnlySignIn ? 'site.badge.on' : 'site.badge.off') }]} />
+              <KeyValue
+                labelCase="sentence"
+                items={[
+                  { label: t('site.badge.switch'), value: t(draft.badgeOnlySignIn ? 'site.badge.stateOn' : 'site.badge.stateOff'), hint: t(draft.badgeOnlySignIn ? 'site.badge.on' : 'site.badge.off') },
+                  { label: t('site.badge.crew'), value: t('site.badge.crewValue', { count: draft.crewMaxMembers }), hint: t('site.badge.crewHint', CREW_RANGE) },
+                ]}
+              />
               <p className="fw-adm-hint">{structure.site.status === 'ACTIVE' ? t('held.needs', { right: t('right.devices_manage') }) : t('site.held.archived')}</p>
             </div>
           )}

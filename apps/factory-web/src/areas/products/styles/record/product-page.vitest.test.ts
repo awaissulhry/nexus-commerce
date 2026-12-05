@@ -13,7 +13,7 @@ import { CATALOGUE } from '../../../../lib/i18n/messages'
 import { ApiError } from '../../../../lib/api/errors'
 import { LIMITED_RETRY_MAX_MS, LIMITED_RETRY_MS, readOnceMore } from '../problems'
 import { LOCALES } from '../../../../lib/i18n/locales'
-import { beforeReleaseRows, howItIsMadeOf, howToOf, materialWordsOf, overviewSectionsFor, ridersOf, routeSummaryOf, sheetFileName, sizesAnswerOf, summaryRowsOf, whereUsedOf } from './product-model'
+import { beforeReleaseRows, howItIsMadeOf, howToOf, materialWordsOf, overviewSectionsFor, ridersOf, routeSummaryOf, sheetFileName, sizesAnswerOf, summaryRowsOf, usedRowsOf } from './product-model'
 
 /**
  * owb-pd4 — the product page's rules, written per step (not run: Owner rule, checks at the end).
@@ -233,13 +233,29 @@ describe('step 4.3 — the Overview in the section kit, per person', () => {
     expect(html).toContain('Stitching')
     expect(html).not.toMatch(/\d+(?:[.,]\d+)? ?min\b/)
   })
-  it('Where it is used: one row per open order with its pieces; empty — one plain line', () => {
-    const rows = whereUsedOf(DEMO_STYLE_ORDERS.lines)
-    expect(rows.map((row) => row.orderNumber)).toEqual(['SO-2026-0158', 'SO-2026-0152', 'SO-2026-0141'])
-    expect(rows.find((row) => row.orderNumber === 'SO-2026-0141')?.pieces).toBe(30)
-    expect(whereUsedOf([])).toEqual([])
-    const empty = textOf(renderView(StyleDesign, recordModel('owner', { orders: { status: 'ready', value: { lines: [], totals: { openOrders: 0, openPieces: 0 } } } }), 'en'))
-    expect(empty).toContain('No open order uses it yet.')
+  // owr-s5-f5a (pin moved; row 7; prod.js:34 `prodOrders`, :80, :85): EVERY order but a cancelled or withdrawn one (the read's `used`,
+  // a Draft order too), the newest six, the badge and "And n more" the count; the rows the ONE order row (OrderLinkRows).
+  it('Where it is used: one row per order (a draft too) with its pieces, the newest six, "And 1 more order."; empty — one plain line', () => {
+    const rows = usedRowsOf(DEMO_STYLE_ORDERS.used, '/w/DEMO', true)
+    expect(rows.map((row) => row.number)).toEqual([null, 'SO-2026-0158', 'SO-2026-0152', 'SO-2026-0141', 'SO-2026-0127', 'SO-2026-0119'])
+    expect(rows.find((row) => row.number === 'SO-2026-0141')?.pieces).toBe(30)
+    expect(rows[0]!.href).toBe(`/w/DEMO/sales/orders/new?draft=${DEMO_STYLE_ORDERS.used.orders[0]!.id}&tab=lines`)
+    expect(rows[1]!.href).toBe(`/w/DEMO/sales/orders/${DEMO_STYLE_ORDERS.used.orders[1]!.id}?tab=lines`)
+    expect(usedRowsOf(DEMO_STYLE_ORDERS.used, '/w/DEMO', false).every((row) => row.href === null)).toBe(true)
+    expect(usedRowsOf(undefined, '/w/DEMO', true)).toEqual([])
+    // owr-s4-f11 (walk W6; design prod.js:80 "number · subject" → the order's Lines): the subject (none: its customer); a draft "Draft".
+    const html = renderView(StyleDesign, recordModel('owner'), 'en')
+    const card = /<section id="pd-used"[\s\S]*?<\/section>/.exec(html)?.[0] ?? ''
+    expect(textOf(card)).toContain('Draft · Race suits 2027')
+    expect(textOf(card)).toContain('SO-2026-0158 · Brand Beta')
+    expect(textOf(card)).toContain('SO-2026-0127 · Brand Alpha')
+    expect(textOf(card)).toContain('And 1 more order.')
+    expect(card).toMatch(/href="[^"]*\/sales\/orders\/[^"?]+\?tab=lines"/)
+    expect(card).toMatch(/href="[^"]*\/sales\/orders\/new\?draft=[^"&]+&amp;tab=lines"/)
+    expect(textOf(html)).toContain('It is in 7 orders.')
+    const empty = textOf(renderView(StyleDesign, recordModel('owner', { orders: { status: 'ready', value: { lines: [], totals: { openOrders: 0, openPieces: 0 }, used: { count: 0, orders: [] } } } }), 'en'))
+    expect(empty).toContain('No order uses it yet.')
+    expect(empty).not.toContain('open order')
     const designer = textOf(renderView(StyleDesign, recordModel('designer'), 'en'))
     expect(designer).not.toContain('Where it is used')
     // owb-pd-lm2 (A4): the price card is there for every reader; without the price grain it says so, with no amount.
@@ -429,13 +445,14 @@ describe('owr-s4-14b — the Overview as the design (C4)', () => {
     expect(textOf(renderView(StyleDesign, recordModel('owner'), 'en'))).toContain('Sizes (the base size is marked)')
     expect(source('./product.css')).toMatch(/\.fw-pd-ov \.fw-pd-size \{ height: 34px;[^}]*border-radius: 17px;/)
   })
-  it('Where it is used: the state in small text (no chip), no lead sentence; her own orders only: "No open order of yours …"', () => {
+  it('Where it is used: the state in small text (no chip), no lead sentence; her own orders only: "No order of yours …"', () => {
     const html = renderView(StyleDesign, recordModel('owner'), 'en')
     const card = /<section id="pd-used"[\s\S]*?<\/section>/.exec(html)?.[0] ?? ''
     expect(card).not.toContain('fw-sheet-st')
     expect(textOf(card)).not.toMatch(/open orders?, \d+ pieces\./)
-    const own = textOf(renderView(StyleDesign, recordModel('owner', { can: { ...recordModel('owner').can, ordersAll: false }, orders: { status: 'ready', value: { lines: [], totals: { openOrders: 0, openPieces: 0 } } } }), 'en'))
-    expect(own).toContain('No open order of yours uses it yet.')
+    // owr-s5-f5a (pin moved; row 7): every order of hers, not only the open ones.
+    const own = textOf(renderView(StyleDesign, recordModel('owner', { can: { ...recordModel('owner').can, ordersAll: false }, orders: { status: 'ready', value: { lines: [], totals: { openOrders: 0, openPieces: 0 }, used: { count: 0, orders: [] } } } }), 'en'))
+    expect(own).toContain('No order of yours uses it yet.')
   })
 })
 

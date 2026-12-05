@@ -30,6 +30,7 @@ const ICON: Readonly<Record<string, HistoryIcon>> = {
   MATERIALS: 'layers',
   LEATHERS: 'layers',
   CE_CLASS: 'layers',
+  CE_CHECKED: 'layers', // owr-s5-f5 (row 8; prod.js:127 "a material or CE the layers")
   ROUTE: 'route',
   SIZES: 'ruler',
   SIZES_CHANGED: 'ruler',
@@ -99,6 +100,8 @@ export function historyDetail(row: Pick<HistoryRow, 'code' | 'subject' | 'from' 
   const value = (raw: string | null): HistoryWords | null => {
     if (none(raw)) return null
     if (row.code === 'SIZED') return { key: `versions.history.sized.${raw}` }
+    // owr-s5-f5 (row 8; mat.js:75 `mlog(p, 'CE certificate', 'Check again', 'Checked')`): both values in words.
+    if (row.code === 'CE_CHECKED') return { key: `versions.history.ce.${raw}` }
     if (row.code === 'STATUS') return { key: `status.${raw}` }
     if (row.money && row.currency && Number.isFinite(Number(raw))) return { text: formatMoney(Number(raw), row.currency, locale) }
     return { text: raw! }

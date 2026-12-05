@@ -73,6 +73,9 @@ describe('what changed since a PDF (techCounts)', () => {
     expect(countsAsChange({ action: 'product.techpack.make' })).toBe(false)
     expect(countsAsChange({ action: 'product.pictures.order' })).toBe(false)
     expect(countsAsChange({ action: 'product.artwork.add' })).toBe(true)
+    // owr-s5-f5 (row 8): "It is checked" is no change of a tech pack page; the material list's own rows still are.
+    expect(countsAsChange({ action: 'product.bom.ceChecked' })).toBe(false)
+    expect(countsAsChange({ action: 'product.bom.removeLine' })).toBe(true)
   })
 
   it('says each change in words, one line for one thing, newest first, after the PDF only', () => {

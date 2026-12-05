@@ -1,12 +1,14 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import Link from 'next/link'
 import { FileCheck2, Send } from 'lucide-react'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { Banner } from '@nexus/ui/components' // owr-s2-16b: the design door's refusal
-import { formatDate, formatDateTime } from '../../../../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatDayTime } from '../../../../../../lib/i18n/format'
+import type { ReadOrderLog } from '../../../../../../lib/change-log/api' // owr-b-77 (F17 W13)
+import { actionKeyOf } from '../../../../../../lib/change-log/model' // owr-b-77 (F17 W13)
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { Order } from '../../../api'
 import { customerNameOf } from '../../../../../../lib/order-cells/customer-name' // owr-s2-37a: the customer's short name (the design's custOf(o).name; the ONE rule)
@@ -230,7 +232,13 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
         ? t('docs.fromRequest.title', { number: model.madeFrom.number })
         : t('docs.noQuote.title')
   const confirmation = model.depth?.confirmation?.value ?? null
-  const ours = !confirmed ? f('owr.agree.notYet') : confirmation?.sentAt && confirmation.sentVersion !== null ? f('owr.agree.sentVersion', { version: confirmation.sentVersion, date: formatDate(confirmation.sentAt, { locale }) }) : f('owr.agree.confirmed')
+  // owr-b-77 (F17 W13; P rec.js:583 — "Our confirmation: Sam Sales · 18/11 03:20"): who confirmed and when, from the order log's confirm
+  // row; not found (an older order, a long log, a failed read): "Confirmed", as P without its history line.
+  const confirmedBy = useConfirmedBy(flow.log, confirmed)
+  const ours = !confirmed ? f('owr.agree.notYet') : confirmedBy ? `${confirmedBy.name} · ${formatDayTime(confirmedBy.at, { locale })}` : f('owr.agree.confirmed')
+  // owr-b-77 (F17 W13): the confirmation's own card (the legal paper: Open · Send version N…) only when there is a version, or for who may
+  // make one (the price grain) — never a "Not made yet" block for a reader who can do nothing with it (P has none).
+  const paper = confirmation !== null && (confirmation.versions.length > 0 || model.can.price)
   return (
     <Section id="confirmation" {...sectionMarkOf(model.flow, 'confirmation')} title={title} answer={said} info={info} buttons={[askButton, send].filter((door) => door !== null)}>
       {flow.design.problem ? <Banner tone="danger" title={flow.design.problem === 'design.failed' ? f('design.failed') : flow.design.problem} /> : null}
@@ -246,8 +254,41 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
       </dl>
       <div className="fw-oc-ag">
         {state.kind === 'notAsked' ? <TheirYes order={order} model={model} actions={actions} /> : null}
-        <ConfirmationCard order={order} model={model.depth} actions={actions?.depth} prefix={model.prefix} />
+        {paper ? <ConfirmationCard order={order} model={model.depth} actions={actions?.depth} prefix={model.prefix} /> : null}
       </div>
     </Section>
   )
+}
+
+/**
+ * owr-b-77 (F17 W13; P rec.js:583 `conf`): the order log's row that confirmed the order (CONFIRMED: the office's confirm, a portal order
+ * accepted, an approval's yes), newest first, at most 4 pages of the log; null when not found or the row names nobody.
+ */
+export async function confirmedByOf(read: ReadOrderLog, signal: AbortSignal): Promise<{ readonly name: string; readonly at: string } | null> {
+  let cursor: string | null = null
+  for (let page = 0; page < 4; page++) {
+    const answer = await read(cursor, signal)
+    const row = answer.rows.find((entry) => actionKeyOf(entry.action) === 'CONFIRMED')
+    if (row) return row.who.name ? { name: row.who.name, at: row.at } : null
+    if (!answer.nextCursor) return null
+    cursor = answer.nextCursor
+  }
+  return null
+}
+
+/** owr-b-77 (F17 W13): confirmedByOf for a confirmed order; null while reading, not found or when the read failed. */
+function useConfirmedBy(read: ReadOrderLog | null, confirmed: boolean): { readonly name: string; readonly at: string } | null {
+  const [found, setFound] = useState<{ readonly name: string; readonly at: string } | null>(null)
+  useEffect(() => {
+    setFound(null)
+    if (!read || !confirmed) return
+    const abort = new AbortController()
+    confirmedByOf(read, abort.signal)
+      .then((value) => {
+        if (!abort.signal.aborted) setFound(value)
+      })
+      .catch(() => undefined)
+    return () => abort.abort()
+  }, [read, confirmed])
+  return found
 }

@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { DomainError } from '@nexus/factory-domain/core/errors' // owr-s4-ov4c (A19)
 import type { FreightBilled, ShipmentFreight } from '@nexus/factory-domain/invoicing/charges/charges'
 import type { CreditedInvoice, CreditedLine } from '@nexus/factory-domain/invoicing/credit-note/credit-note'
 import type { DepositInvoiceFacts } from '@nexus/factory-domain/invoicing/from-shipment/deductions'
@@ -120,7 +121,7 @@ export async function invoicedOf(db: Reader, ddtIds: readonly string[], except: 
 }
 
 /** The order lines' prices, codes and VAT rate, as the order holds them. */
-export async function orderPrices(db: Reader, lineIds: readonly string[]): Promise<Map<string, OrderLinePrice & { readonly customerRef: string | null; readonly currency: string }>> {
+export async function orderPrices(db: Reader, lineIds: readonly string[]): Promise<Map<string, OrderLinePrice & { readonly customerRef: string | null; readonly currency: string; readonly priceToFollow: boolean }>> {
   if (lineIds.length === 0) return new Map()
   const rows = await db.salesOrderLine.findMany({
     where: { id: { in: [...new Set(lineIds)] } },
@@ -129,6 +130,7 @@ export async function orderPrices(db: Reader, lineIds: readonly string[]): Promi
       orderId: true,
       description: true,
       unitPrice: true,
+      priceToFollow: true, // owr-s4-ov4c (A19)
       vatRatePct: true,
       order: { select: { number: true, customerRef: true, currency: true } },
       style: { select: { code: true, name: true } },
@@ -150,9 +152,23 @@ export async function orderPrices(db: Reader, lineIds: readonly string[]): Promi
         unitPrice: row.unitPrice.toFixed(6),
         sizePrices: Object.fromEntries(row.sizes.map((size) => [size.size, size.unitPrice === null ? null : size.unitPrice.toFixed(6)])),
         vatRatePct: row.vatRatePct.isZero() ? null : row.vatRatePct.toFixed(2),
+        priceToFollow: row.priceToFollow, // owr-s4-ov4c (A19)
       },
     ]),
   )
+}
+
+/**
+ * owr-s4-ov4c (BLOCKS A19 "Price to follow"; money integrity — a hard stop, never overridden): an order line saved with its price to
+ * follow is not invoiced until a price holder sets its price (the database's factory_invoice_line_guard holds the same rule). Refused
+ * in words, one line each (issue `check/PRICE_TO_FOLLOW`).
+ */
+export function refusePriceToFollow(prices: ReadonlyMap<string, { readonly priceToFollow: boolean; readonly orderNumber: string; readonly itemCode: string | null; readonly description: string }>): void {
+  const waiting = [...prices.values()].filter((price) => price.priceToFollow)
+  if (waiting.length === 0) return
+  const nameOf = (price: { readonly orderNumber: string; readonly itemCode: string | null; readonly description: string }) => `${price.itemCode ?? price.description} of order ${price.orderNumber}`
+  const message = `The price of ${waiting.map(nameOf).join(', ')} is still to follow: a price holder sets it first (Prices, or an amendment of the order), then it is invoiced.`
+  throw new DomainError('conflict', message, waiting.map((price) => ({ path: 'check/PRICE_TO_FOLLOW', message: `The price of ${nameOf(price)} is still to follow.` })))
 }
 
 /** The treatments of a stored VAT summary (Invoice.vatSummary). */

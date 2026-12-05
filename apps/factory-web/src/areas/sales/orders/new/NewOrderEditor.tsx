@@ -268,6 +268,18 @@ function Editor({ prefix, header, frame, onDiscarded, onMade, onOpen, onClose }:
           confirmKey.current = null
           setDraft((current) => ({ ...current, lines: current.lines.map((line) => (line.key === key ? { ...line, price: text } : line)) }))
         },
+        // owr-s2-ov2b (BLOCKS A11, A13): "Sizes to follow" on (its pieces) or off (its sizes are its pieces).
+        onSizesToFollow: (key, pieces) => {
+          confirmKey.current = null
+          setDraft((current) => ({
+            ...current,
+            lines: current.lines.map((line) => {
+              if (line.key !== key) return line
+              const { pieces: _off, ...rest } = line
+              return pieces === null ? rest : { ...rest, pieces }
+            }),
+          }))
+        },
         onField: (field, value) => {
           confirmKey.current = null
           setDraft((current) => ({ ...current, [field]: value }))

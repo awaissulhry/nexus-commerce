@@ -85,9 +85,10 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
   const recordHref = useCallback((row: StyleRow) => `${model.prefix}/products/styles/${row.id}`, [model.prefix])
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const archived = picked.filter((row) => row.status === 'ARCHIVED').length
-  const ownKeys: ListKey[] = [{ keys: ['c'], does: t('list.keyNew') }]
   // owb-pd4 (S4 settle 6): a new product — product.styles.manage, or the designer's right (product.drafts.edit).
   const mayCreate = model.can.manage || model.can.draftsEdit
+  // owr-s4-f11 (walk W15; prototype prod.js `mayProdEdit`: the designer and the owner): who may not make one sees no "New product…" and no key.
+  const ownKeys: ListKey[] = mayCreate ? [{ keys: ['c'], does: t('list.keyNew') }] : []
   // B-W2b-237
   const gate = model.gate
   const seasonHeld = !model.can.manage ? t('held.noManage') : picked.length > 0 && archived === picked.length ? td('season.held.allArchived') : null
@@ -154,7 +155,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       if (!words) return <span className="fw-st-hint">—</span>
       return words.key === 'list.protection.noClass' ? <Pill tone="warning">{say(words)}</Pill> : <span className="fw-st-small">{say(words)}</span>
     }
-    const OrdersCell = ({ data }: ICellRendererParams<ProductRow>) => (data ? <span className="fw-st-right">{data.openOrders ? data.openOrders : '—'}</span> : null)
+    const OrdersCell = ({ data }: ICellRendererParams<ProductRow>) => (data ? <span className="fw-st-right">{data.orders ? data.orders : '—'}</span> : null)
     const PriceCell = ({ data }: ICellRendererParams<ProductRow>) => {
       if (!data) return null
       const text = agreedText(data.agreedRange ?? null, locale)
@@ -189,7 +190,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       revision: { colId: 'revision', headerName: t('list.col.revision'), field: 'revisionState', minWidth: 120, flex: 0.8, cellRenderer: RevisionCell },
       sizes: { colId: 'sizes', headerName: t('list.col.sizes'), field: 'baseSize', cellDataType: false, minWidth: 135, flex: 0.9, cellRenderer: SizesCell, ...WRAP },
       protection: { colId: 'protection', headerName: t('list.col.protection'), field: 'ppeClass', cellDataType: false, minWidth: 100, flex: 0.6, cellRenderer: ProtectionCell },
-      orders: { colId: 'orders', headerName: t('list.col.orders'), field: 'openOrders', cellDataType: false, minWidth: 74, flex: 0.4, type: 'rightAligned', cellRenderer: OrdersCell },
+      orders: { colId: 'orders', headerName: t('list.col.orders'), field: 'orders' /* owr-s5-f5a (row 7): every order but a cancelled or withdrawn one */, cellDataType: false, minWidth: 74, flex: 0.4, type: 'rightAligned', cellRenderer: OrdersCell },
       price: { colId: 'price', headerName: t('list.col.agreed'), field: 'id', cellDataType: false, minWidth: 120, flex: 0.9, type: 'rightAligned', sortable: false, cellRenderer: PriceCell },
       margin: { colId: 'margin', headerName: t('list.col.margin'), field: 'id', cellDataType: false, minWidth: 74, flex: 0.5, type: 'rightAligned', sortable: false, cellRenderer: MarginCell },
     }
@@ -266,11 +267,11 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       ))}
     </div>
   )
-  const newButton = (
-    <Button variant="primary" heldReason={mayCreate ? null : t('held.noManage')} onClick={() => actions?.onNewStyle?.(true)} aria-keyshortcuts="c">
+  const newButton = mayCreate ? (
+    <Button variant="primary" onClick={() => actions?.onNewStyle?.(true)} aria-keyshortcuts="c">
       <Plus size={14} aria-hidden /> {t('list.new')}
     </Button>
-  )
+  ) : null
 
   return (
     <div className="fw-stl">

@@ -9,6 +9,8 @@ import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { KIND_WORDS } from '@nexus/factory-domain/sales/incoming/rules'
 import { ACCEPT_WORDS, decisionProblem } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { CONFIRM_WORDS, dateClearedWords } from '@nexus/factory-domain/sales/portal-ordering/office' // owr-s2-ov2a
+import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3
+import { SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow' // owr-s2-ov2b
 import { RECORD_TYPE_WORDS } from '@nexus/factory-domain/threads/summary'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { callerFor } from '../../../core/command'
@@ -447,9 +449,10 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     expect(tailored.request.customLines[0]).toMatchObject({ kind: 'MADE_TO_MEASURE', sizing: 'MADE_TO_MEASURE', byPerson: true, garmentType: null })
     const map = [{ lineId, into: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 1], ['52', 1]]) }] }]
     // As an order: pin moved (owr-s2-ov2a, BLOCKS A12) — a made-to-measure row as an order is a warning: the kit's 409 asks why
-    // (MTM_AS_ORDER, orders.manage); without a reason nothing is written.
+    // (MTM_AS_ORDER, orders.manage); without a reason nothing is written. owr-s2-ov3 (BLOCKS A17; pin moved): the draft has no PO number
+    // and SEED-C1's terms want one on every order — the order's own warning, named in the same ONE 409.
     const asOrder = await thrown(confirmRequest(office(), id, { version: tailored.request.version, as: 'ORDER', map }))
-    expect(asOrder).toEqual({ code: 'conflict', message: CONFIRM_WORDS.MTM_AS_ORDER([1]), paths: ['override/MTM_AS_ORDER'] })
+    expect(asOrder).toEqual({ code: 'conflict', message: CONFIRM_WORDS.MTM_AS_ORDER([1]), paths: ['override/MTM_AS_ORDER', 'override/PO_NUMBER_REQUIRED'] })
     expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version: tailored.request.version })
     const confirmed = await confirmRequest(office(), id, { version: tailored.request.version, as: 'QUOTE', map })
     const number = confirmed.request.number!
@@ -548,6 +551,112 @@ describe('owr-s2-ov2a: the Confirm passes the Send checks and a made-to-measure 
     expect(await thrown(confirmRequest(office(), id, { version, as: 'ORDER' }))).toEqual(tooMany)
     expect(await thrown(confirmRequest(office(), id, { version, as: 'ORDER', override: { reason: 'Made-up: one long order', codes: ['TOO_MANY_LINES'] } }))).toEqual(tooMany)
     expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version })
+  })
+})
+
+// owr-s2-ov3 (design/finish-audit-2026-12-03 BLOCKS A11's address, A17, A18; the override kit; THE S2 LEAD'S WORD: ONE 409 for ONE
+// press): the Confirm no longer holds an ORDER for its delivery address — "Address later" is asked with the order's other stops in the
+// same 409; with the reason the order is made with its delivery address to follow (shipTo JSON null; the bill-to as always).
+describe('owr-s2-ov3: the Confirm asks "Address later" and the order’s own stops in the same ONE 409', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('no delivery address and no PO number: ONE 409 naming both, nothing written; a reason: the order, its address to follow, every audit row', async () => {
+    const workshop = seedUuid(NS, 'party-address:P1:workshop')
+    const made = await ok('aBuyer', 'POST', '/portal/order-requests', {}, 201)
+    const id = made.request.id as string
+    const line = await ok('aBuyer', 'POST', `${base(id)}/lines`, { version: made.request.version, lines: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 1], ['52', 1]]) }] })
+    // The draft names no delivery address and the customer has no default one (test data; the default comes back below).
+    await admin('UPDATE "PortalOrderRequest" SET "shipToAddressId" = NULL WHERE id = $1', [id])
+    await admin('UPDATE "PartyAddress" SET "isDefaultShipTo" = false WHERE id = $1', [workshop])
+    try {
+      const version = line.request.version as number
+      const asked = await thrown(confirmRequest(office(), id, { version, as: 'ORDER' }))
+      expect(asked).toEqual({ code: 'conflict', message: ORDER_STOP_WORDS.addressLater, paths: ['override/ADDRESS_LATER', 'override/PO_NUMBER_REQUIRED'] })
+      expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version })
+      // One code named, not both: the other is asked again (nothing written).
+      const reason = 'Made-up: the site address and the PO follow by e-mail'
+      expect((await thrown(confirmRequest(office(), id, { version, as: 'ORDER', override: { reason, codes: ['ADDRESS_LATER'] } }))).paths).toEqual(['override/PO_NUMBER_REQUIRED'])
+      const override = { reason, codes: ['ADDRESS_LATER', 'PO_NUMBER_REQUIRED'] }
+      const confirmed = await confirmRequest(office(), id, { version, as: 'ORDER', override })
+      expect(confirmed.request.status).toBe('ACCEPTED')
+      const [order] = await admin<{ shipTo: unknown; billTo: Json; customerRef: string | null }>('SELECT "shipTo", "billTo", "customerRef" FROM "SalesOrder" WHERE id = $1', [confirmed.made.salesOrderId])
+      expect(order).toMatchObject({ shipTo: null, customerRef: null, billTo: { legalName: expect.any(String), address: expect.any(Object) } })
+      const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.makeManual' AND "recordId" = $1`, [confirmed.made.salesOrderId])
+      expect(audit!.after).toMatchObject({ overridden: override })
+      const accepted = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND after->>'status' = 'ACCEPTED'`, [id])
+      expect(accepted[0]!.after).toMatchObject({ overridden: override })
+    } finally {
+      await admin('UPDATE "PartyAddress" SET "isDefaultShipTo" = true WHERE id = $1', [workshop])
+    }
+  })
+
+  it('a hold is asked in the same 409 — a hard stop (`check/…`) for one who may not lift it, even with a reason naming it', async () => {
+    const made = await ok('aBuyer', 'POST', '/portal/order-requests', { customerRef: 'PO-OV3-HOLD' }, 201)
+    const id = made.request.id as string
+    const line = await ok('aBuyer', 'POST', `${base(id)}/lines`, { version: made.request.version, lines: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 1]]) }] })
+    const hold = newId()
+    await admin(
+      `INSERT INTO "PartyHold" (id, "tenantId", "partyId", "companyId", reason, words, "placedAt", "placedById", "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, 'CREDIT', 'Made-up: one invoice overdue.', now(), $5, now(), now())`,
+      [hold, T, partyA, companyA, ADA],
+    )
+    try {
+      const version = line.request.version as number
+      const asked = await thrown(confirmRequest(office(), id, { version, as: 'ORDER', override: { reason: 'Made-up: finance said yes', codes: ['ACCOUNT_ON_HOLD'] } }))
+      expect(asked.code).toBe('conflict')
+      expect(asked.paths).toEqual(['check/ACCOUNT_ON_HOLD'])
+      expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version })
+    } finally {
+      // A hold is kept for ever (never deleted): released, so the tests after this one meet the customer without it.
+      await admin(`UPDATE "PartyHold" SET "releasedAt" = now(), "releasedById" = $2, "releaseWords" = 'Made-up: the test is over.' WHERE id = $1`, [hold, ADA])
+    }
+  })
+})
+
+// owr-s2-ov2b (design/finish-audit-2026-12-03 BLOCKS A11, A13 "Sizes to follow"; P office.js:149 "Line N: sizes come later"; THE S2
+// LEAD'S WORD: ONE 409 for ONE press; by person: the KNOWN size rows + the count): a row with its count and not every size is no longer
+// held for its pieces by size — the Confirm asks SIZES_TO_FOLLOW in its ONE 409; with the reason the order line keeps its count with the
+// sizes known so far, priced at the count. A row with no count at all stays held (R3 above: "line 1 … its pieces by size").
+describe('owr-s2-ov2b: the Confirm takes a row with its count and its sizes to follow — ONE 409, then the count and the known sizes', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a total and a by-person row: ONE 409 naming both lines, nothing written; a reason: their counts, the known sizes, priced at the count, in the audit', async () => {
+    const made = await ok('aBuyer', 'POST', '/portal/order-requests', { customerRef: 'PO-OV2B-1' }, 201)
+    const id = made.request.id as string
+    // Line 1: our style and colour, a total of 6, no size yet.
+    const total = await ok('aBuyer', 'POST', `${base(id)}/custom-lines`, { version: made.request.version, line: { kind: 'DESCRIBED', description: 'Made-up team jackets', quantity: 6, styleId: G.style, colourwayId: G.black } })
+    // Line 2: by person — three people, two with their size (50), one sending it later.
+    const byPerson = await ok('aBuyer', 'POST', `${base(id)}/custom-lines`, { version: total.request.version, line: { kind: 'DESCRIBED', description: 'Made-up crew jackets', byPerson: true, styleId: G.style, colourwayId: G.black } })
+    const crew = byPerson.request.customLines.find((line: Json) => line.seq === 2).id as string
+    const roster = await ok('aBuyer', 'POST', `${base(id)}/lines/${crew}/people`, {
+      version: byPerson.request.version,
+      people: [
+        { name: 'Made-up Crew Uno', measureBy: 'SIZE', size: '50' },
+        { name: 'Made-up Crew Due', measureBy: 'LATER' },
+        { name: 'Made-up Crew Tre', measureBy: 'SIZE', size: '50' },
+      ],
+    })
+    const version = roster.request.version as number
+    const asked = await thrown(confirmRequest(office(), id, { version, as: 'ORDER' }))
+    expect(asked).toEqual({ code: 'conflict', message: SIZES_TO_FOLLOW_WORDS.confirm([1, 2]), paths: ['override/SIZES_TO_FOLLOW'] })
+    expect(await stored(id)).toEqual({ status: 'DRAFT', number: null, version })
+    const reason = 'Made-up: the team sends its sizes next week'
+    const confirmed = await confirmRequest(office(), id, { version, as: 'ORDER', override: { reason, codes: ['SIZES_TO_FOLLOW'] } })
+    expect(confirmed.request.status).toBe('ACCEPTED')
+    const lines = await admin<{ id: string; seq: number; pieces: number; net: string; atCount: string; cost: string | null; unitCost: string | null }>(
+      `SELECT id, seq, quantity::int AS pieces, "netAmount"::text AS net, round(quantity * "unitPrice" * 100)::text AS "atCount", "costAmount"::text AS cost, "unitCost"::text AS "unitCost" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`,
+      [confirmed.made.salesOrderId],
+    )
+    // The count of each line: the total (6, no size row) and the people (3, the two known sizes as a size row).
+    expect(lines.map((line) => [line.seq, line.pieces])).toEqual([[10, 6], [20, 3]])
+    expect(await admin('SELECT size, quantity FROM "SalesOrderLineSize" WHERE "lineId" = $1', [lines[0]!.id])).toEqual([])
+    expect(await admin('SELECT size, quantity FROM "SalesOrderLineSize" WHERE "lineId" = $1', [lines[1]!.id])).toEqual([{ size: '50', quantity: 2 }])
+    // Priced at the count (the pieces without a size at the line's unit price); a cost, when known, counts every piece.
+    for (const line of lines) {
+      expect(line.net, `line ${line.seq}`).toBe(line.atCount)
+      if (line.cost !== null) expect(Math.abs(Number(line.cost) - Math.round(Number(line.unitCost) * line.pieces * 100)), `line ${line.seq}`).toBeLessThanOrEqual(1)
+    }
+    const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.makeManual' AND "recordId" = $1`, [confirmed.made.salesOrderId])
+    expect(audit!.after).toMatchObject({ pieces: 9, sizesToFollow: [{ seq: 10, pieces: 6 }, { seq: 20, pieces: 1 }], overridden: { codes: ['SIZES_TO_FOLLOW'], reason } })
+    const accepted = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND after->>'status' = 'ACCEPTED'`, [id])
+    expect(accepted[0]!.after).toMatchObject({ overridden: { codes: ['SIZES_TO_FOLLOW'], reason } })
+    // The people stay on the request (their names never reach the order).
+    expect(await admin('SELECT count(*)::int AS n FROM "PortalOrderRequestPerson" WHERE "lineId" = $1', [crew])).toEqual([{ n: 3 }])
   })
 })
 

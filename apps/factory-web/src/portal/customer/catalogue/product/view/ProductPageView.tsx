@@ -343,22 +343,61 @@ function AskChange({ sending, failed, onAsk }: { sending: boolean; failed: strin
 
 function SizesTab({ page }: { page: PortalProductPage }) {
   const t = useT(PRODUCT_NS)
-  const matrix = page.sizes.matrix
+  const say = useSheetSay()
+  const sizes = sizesAnswerOf(page)
+  const mtm = sizes.kind === 'mtm'
+  const points = page.measures?.rows.length ?? 0
+  const waiting = page.sheets.filter((row) => row.state === 'MISSING').length
   return (
     <>
       <AnswerLine icon={<Ruler size={16} />} tone="blue">
-        <b>{page.sizes.range || t('sizes.noRange')}.</b> {page.sizes.base ? t('sizes.base', { size: page.sizes.base }) : ''}
+        {mtm ? (
+          // owr-s4-f4 (PRODUCTS row 5; design prod.js:216): "Made to measure. n points come with each order. n sheets still wait."
+          <>
+            <b>{t('overview.sizes.mtm')}</b> {t('sizes.mtmPoints', { count: points })}
+            {waiting > 0 ? ` ${t('sizes.sheetsWait', { count: waiting })}` : ''}
+          </>
+        ) : (
+          <>
+            <b>{page.sizes.range || t('sizes.noRange')}.</b> {page.sizes.base ? t('sizes.base', { size: page.sizes.base }) : ''}
+          </>
+        )}
       </AnswerLine>
-      <Section id="pp-sizes" icon={<Ruler />} tone="blue" title={t('sizes.title')} answer={matrix.sizes.length ? t('sizes.answer', { count: matrix.sizes.length }) : t('sizes.noRange')} info={<p>{t('sizes.info')}</p>}>
-        {matrix.rows.length > 0 && matrix.sizes.length > 0 ? (
-          <SummaryTable
-            label={t('sizes.title')}
-            columns={[t('sizes.colour'), ...matrix.sizes.map((size) => (size === page.sizes.base ? t('sizes.baseColumn', { size }) : size))]}
-            rows={matrix.rows.map((row) => ({ id: row.id, cells: [row.label, ...row.offered.map((offered) => (offered ? t('sizes.offered') : t('sizes.notOffered')))] }))}
-            stackOnPhone
-          />
+      {/* owr-s4-f4 (PRODUCTS row 6; design prod.js:206-207, door portal): the "Sizes" card — a chip per size, the base one "52 · base"; made to
+          measure: no chip. It was a colour × size table of Yes / No. */}
+      <Section
+        id="pp-sizes"
+        icon={<Ruler />}
+        tone="blue"
+        count={sizes.kind === 'range' || sizes.kind === 'one' ? page.sizes.list.length : null}
+        title={t('overview.sizes.title')}
+        answer={
+          mtm ? (
+            <>
+              <b>{t('overview.sizes.mtm')}</b> {t('overview.sizes.mtmHow')}
+            </>
+          ) : sizes.kind === 'none' ? (
+            t('overview.sizes.none')
+          ) : (
+            <>
+              <b>{sizes.kind === 'range' ? t('overview.sizes.answerRange', { first: sizes.first, last: sizes.last }) : t('overview.sizes.answerOne', { size: sizes.size })}</b>
+              {sizes.base ? ` ${t('overview.sizes.base', { size: sizes.base })}` : ''}
+            </>
+          )
+        }
+        info={<p>{t('overview.sizes.info')}</p>}
+      >
+        {sizes.kind === 'range' || sizes.kind === 'one' ? (
+          <ul className="fw-pprod-sizes" aria-label={t('overview.sizes.title')}>
+            {page.sizes.list.map((size) => (
+              <li key={size} className="fw-pprod-size">
+                {size === page.sizes.base ? t('sizes.chipBase', { size }) : size}
+              </li>
+            ))}
+          </ul>
         ) : null}
       </Section>
+      {mtm ? <SheetsSection page={page} type={say(sheetPartWords(page.sheet.type))} waiting={waiting} /> : null}
       {/* owb-pd5 (step 5.0; pd4s s.3): the size table, how to measure and the protectors of the newest released revision — nothing to type. */}
       {page.measures ? (
         <MeasuresParts measures={page.measures} />
@@ -368,6 +407,45 @@ function SizesTab({ page }: { page: PortalProductPage }) {
         </Section>
       )}
     </>
+  )
+}
+
+/**
+ * owr-s4-f4 (PRODUCTS row 5; design prod.js:211-212, door portal): "Your measurement sheets" — each of the customer's own made-to-measure
+ * lines of this product: "Your order 7 · Race suit 2", whether the rider's sheet is here, "Waits" / "Here", opening the order's Files.
+ */
+function SheetsSection({ page, type, waiting }: { page: PortalProductPage; type: string; waiting: number }) {
+  const t = useT(PRODUCT_NS)
+  const rows = page.sheets
+  return (
+    <Section
+      id="pp-sheets"
+      icon={<FileText />}
+      tone={waiting > 0 ? 'yellow' : 'emerald'}
+      count={rows.length || null}
+      title={t('sizes.sheets.title')}
+      answer={rows.length === 0 ? t('sizes.sheets.none') : waiting > 0 ? <b>{t('sizes.sheets.waiting', { count: waiting })}</b> : t('sizes.sheets.allHere')}
+      info={<p>{t('sizes.sheets.info')}</p>}
+    >
+      {rows.length > 0 ? (
+        <ul className="fw-pprod-rows">
+          {rows.map((row) => (
+            <li key={`${row.orderId}:${row.piece}`}>
+              <Link className="fw-pprod-row" href={row.href}>
+                <span className="fw-pprod-rowtext">
+                  <span>
+                    <b>{row.number ?? t('sizes.sheets.noNumber')}</b> · {type} {row.piece}
+                  </span>
+                  <span className="fw-pprod-rowsub">{t(`sizes.sheets.state.${row.state}`)}</span>
+                </span>
+                <Pill tone={row.state === 'MISSING' ? 'warning' : 'success'}>{t(row.state === 'MISSING' ? 'sizes.sheets.waits' : 'sizes.sheets.here')}</Pill>
+                <ChevronRight size={16} aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Section>
   )
 }
 
@@ -388,11 +466,7 @@ function MeasuresParts({ measures }: { measures: PortalMeasures }) {
             stackOnPhone
           />
         </Section>
-      ) : measures.mode === 'MADE_TO_MEASURE' ? (
-        <Section id="pp-table" icon={<List />} tone="slate" title={t('sizes.table.title')} answer={t('sizes.table.mtm')} info={<p>{t('sizes.table.info')}</p>}>
-          <Quiet>{t('sizes.table.mtmHow')}</Quiet>
-        </Section>
-      ) : null}
+      ) : null /* owr-s4-f4 (design prod.js:208 `const table = p.mtm ? '' : …`): made to measure has no size table */}
       <Section id="pp-howto" icon={<CircleHelp />} tone="blue" title={t('sizes.howTo.title')} answer={measures.howTo.length ? undefined : t('sizes.howTo.none')} info={<p>{t('sizes.howTo.info')}</p>}>
         {measures.howTo.length > 0 ? (
           <ol className="fw-pprod-howto">

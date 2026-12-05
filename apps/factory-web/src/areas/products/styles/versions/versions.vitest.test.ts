@@ -293,6 +293,10 @@ describe('What changed (prod.js:114-131): the rows, newest first, the owner\'s m
     // owr-s4-17 (moved pin): the kit's money since owr-b-10 is the design's eur() (prototype js/sheet.js:8): a whole amount has no ".00"
     expect(historyDetail(cost!, 'en')!.map((words) => ('text' in words ? words.text : words.key)).join(' → ')).toMatch(/^€\s6\.50 → €\s7$/)
     expect(historyDetail({ code: 'SIZED', subject: null, from: 'IN_SIZES', to: 'MADE_TO_MEASURE', currency: null, money: false }, 'en')).toEqual([{ key: 'versions.history.sized.IN_SIZES' }, { key: 'versions.history.sized.MADE_TO_MEASURE' }])
+    // owr-s5-f5 (row 8; mat.js:75 `mlog(p, 'CE certificate', 'Check again', 'Checked')`): both values in words, the layers icon.
+    expect(historyDetail({ code: 'CE_CHECKED', subject: null, from: 'CHECK_AGAIN', to: 'CHECKED', currency: null, money: false }, 'en')).toEqual([{ key: 'versions.history.ce.CHECK_AGAIN' }, { key: 'versions.history.ce.CHECKED' }])
+    expect(historyWhat({ code: 'CE_CHECKED', subject: null })).toEqual({ key: 'versions.history.code.CE_CHECKED' })
+    expect(historyIcon({ code: 'CE_CHECKED', money: false })).toBe('layers')
     expect(historyDetail({ code: 'REVISION_RELEASED', subject: '2', from: null, to: null, currency: null, money: false }, 'en')).toEqual([{ key: 'versions.history.detail.REVISION_RELEASED', params: { subject: '2' } }])
     // ONE allow-list: an office person by name, the floor without a person.
     expect(historyWho(name!)).toEqual({ key: 'versions.history.who.FLOOR' })

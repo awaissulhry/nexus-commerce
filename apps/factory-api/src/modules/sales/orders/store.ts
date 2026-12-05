@@ -109,6 +109,7 @@ export const LINE_COLUMNS = {
   note: true,
   quantity: true,
   unitPrice: true,
+  priceToFollow: true, // owr-s4-ov4c (A19): saved with its price to follow
   netAmount: true,
   vatRatePct: true,
   vatNature: true,

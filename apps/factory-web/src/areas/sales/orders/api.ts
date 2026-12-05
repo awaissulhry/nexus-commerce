@@ -13,6 +13,7 @@ import { WORK_ORDER_CHANGE_KINDS, type ApplyRoute } from '@nexus/factory-domain/
 import type { PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise' // F-OO-142
 import { styleRowSchema } from '../quotes/api' // F-OL-01: the style search of one order (Add a style)
 import type { AcceptShortWhy } from '@nexus/factory-domain/sales/orders/money-plan' // F-OM-201 (S2 #1855)
+import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 
 /**
  * Every call of the sales order screens (SCR-038 list and board, SCR-039 the order studio), with the answer's shape
@@ -511,7 +512,8 @@ export const orderLineSchema = z.object({
   seq: z.number(),
   kind: z.string(),
   styleId: z.string(),
-  style: z.object({ code: z.string(), name: z.string() }).nullable(),
+  /** owr-a-f15b (F15 W10, additive): + the style's kind, the line's name on the page ("Race suit 1"); absent or unknown: none (the old words). */
+  style: z.object({ code: z.string(), name: z.string(), productType: z.enum(PRODUCT_TYPES).nullable().optional().catch(null) }).nullable(),
   styleRevisionId: z.string().nullable(),
   styleRevision: z.object({ revision: z.number(), status: z.string() }).nullable(),
   colourwayId: z.string(),
@@ -556,6 +558,8 @@ export const orderLineSchema = z.object({
   // price holder); null: the list price. Absent in an older answer: no Material word, no tag (never a guess).
   material: z.object({ valueId: z.string(), name: z.string() }).nullable().optional(),
   priceSource: z.enum(['AGREED', 'HAND']).nullable().optional(),
+  // owr-s4-ov4c (BLOCKS A19): saved with its price to follow (unit price 0 until a price holder sets it; not invoiced before); absent: no.
+  priceToFollow: z.boolean().optional(),
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 
@@ -993,6 +997,8 @@ export interface NewLineInput {
   unitPrice?: string | null
   /** B-W2b-374 (XF3:02): the options chosen with the line (their surcharges join its price). */
   options?: PickBody[]
+  /** owr-s2-ov2b (BLOCKS A11, A13): the typed New order only — the line's pieces when its sizes follow (above the pieces of `sizes`). */
+  pieces?: number
 }
 
 export interface ManualOrderBody {
@@ -1325,8 +1331,11 @@ export function getCancelCheck(api: ApiClient, orderId: string, signal?: AbortSi
   return api.get(`${orderPath(orderId)}/cancel-check`, { schema: cancelCheckSchema, signal })
 }
 
-/** "Cancel order" with the reason and the number typed to confirm it. */
-export function cancelOrder(api: ApiClient, id: string, body: { version: number; reason: string; confirmNumber: string; /* F-OP-107 */ extraOutcome?: ExtraOutcome }): Promise<{ order: Order; paidDepositRequestIds: string[]; impact: Impact | null; workOrders: Followed }> {
+/**
+ * "Cancel order" with the reason and the number typed to confirm it. owr-s2-a40a44 (BLOCKS A44): `override` — "Do it anyway…" with
+ * the reason (CANCEL_DRAFT_WORK_ORDERS: its draft work orders cancelled with it); each send its own Idempotency-Key.
+ */
+export function cancelOrder(api: ApiClient, id: string, body: { version: number; reason: string; confirmNumber: string; /* F-OP-107 */ extraOutcome?: ExtraOutcome; /* owr-s2-a40a44 (BLOCKS A44) */ override?: OverrideInput }): Promise<{ order: Order; paidDepositRequestIds: string[]; impact: Impact | null; workOrders: Followed }> {
   return api.post(`${orderPath(id)}/cancel`, { body, schema: z.object({ order: orderSchema, paidDepositRequestIds: z.array(z.string()), impact: impactSchema.nullable().default(null), /* F-OP-107 */ workOrders: followedSchema.default(NOTHING_FOLLOWED) }), idempotencyKey: newIdempotencyKey() })
 }
 

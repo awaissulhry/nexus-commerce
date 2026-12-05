@@ -10,6 +10,8 @@ import { customerTaxProfile, identityAt, type TaxIdentityFields } from '@nexus/f
 import { viesStanding, type ViesStanding } from '@nexus/factory-domain/parties/vies'
 import { partyWarnings, type PartyWarning } from '@nexus/factory-domain/parties/warnings'
 import type { CustomerTaxProfile } from '@nexus/factory-domain/tax/vat-treatment'
+import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3 (BLOCKS A17)
+import { poNumberProblemFor } from '../parties/company-terms/in-force'
 import { ADDRESS_COLUMNS, CONTACT_COLUMNS, dateText, TAX_COLUMNS, taxFieldsOf, VIES_COLUMNS, viesFactsOf } from '../parties/store'
 import { issueReferences, shippedAndMoneyProblems } from './from-shipment/checks'
 import type { InvoiceRow, LineRow, Reader } from './store'
@@ -214,8 +216,31 @@ export async function reviewIssue(db: Reader, invoice: InvoiceRow, lines: readon
   // B-W2b-392: the tax codes, the stamp duty and the declaration of intent (GATE-ACCOUNTANT switch by switch).
   ...(await taxRuleProblems(db, invoice, lines, date)),
   // B-W2b-401: the debit note's invoice and switch; the self-invoice's record and switch (GATE-ACCOUNTANT).
-  ...(await depthIssueProblems(db, invoice))]
+  ...(await depthIssueProblems(db, invoice)),
+  // owr-s2-ov3 (BLOCKS A17): an order made without the PO number its customer's terms want — a warning (passed with a reason).
+  ...(await poToFollowProblems(db, invoice, lines))]
   return { problems, seller: seller.seller, billTo: buyer.billTo, party }
+}
+
+/**
+ * owr-s2-ov3 (design/finish-audit-2026-12-03 BLOCKS A17; the override kit): the orders a goods invoice bills (its own order, its lines'
+ * orders) that were made without the PO number their customer's terms with the company want (PO_NUMBER_REQUIRED passed with a reason
+ * at the order): one WARNING each, "Order N: the customer's PO number is still to follow" — the invoice is issued with the person's
+ * reason (domain invoicing/checks ISSUE_WARNING_CODES), or after the order's PO number is typed (its amendment, customerRef).
+ */
+async function poToFollowProblems(db: Reader, invoice: InvoiceRow, lines: readonly LineRow[]): Promise<IssueProblem[]> {
+  if (invoice.docType !== 'TD01' && invoice.docType !== 'TD24') return []
+  const lineIds = [...new Set(lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
+  const ofLines = lineIds.length === 0 ? [] : (await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { orderId: true } })).map((row) => row.orderId)
+  const orderIds = [...new Set([...(invoice.salesOrderId ? [invoice.salesOrderId] : []), ...ofLines])]
+  if (orderIds.length === 0) return []
+  const orders = await db.salesOrder.findMany({ where: { id: { in: orderIds }, OR: [{ customerRef: null }, { customerRef: '' }] }, select: { number: true, companyId: true, partyId: true, party: { select: { code: true } } }, orderBy: { number: 'asc' } })
+  const problems: IssueProblem[] = []
+  for (const order of orders) {
+    if ((await poNumberProblemFor(db, { id: order.partyId, code: order.party.code }, order.companyId, null)) === null) continue
+    problems.push({ code: 'PO_NUMBER_REQUIRED', path: 'order/customerRef', message: ORDER_STOP_WORDS.poToFollow(order.number) })
+  }
+  return problems
 }
 
 /** The gross of a request's issued TD02s, less their credit notes, but `except` (the invoice being issued). */

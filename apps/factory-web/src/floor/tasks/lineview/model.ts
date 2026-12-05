@@ -1,3 +1,4 @@
+import { SKILL_HOLD_CODE } from '@nexus/factory-domain/people/skills/qualification'
 import { HANDOVER_LIMITS, HANDOVER_TOPICS, type HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
 import { OVERRIDABLE_REFUSALS, OVERRIDE_REASONS } from '@nexus/factory-domain/production/guards/rules'
 import type { FloorTone } from '@nexus/ui/floor'
@@ -187,8 +188,21 @@ export function stationStates(board: Pick<LineBoard, 'stations'>, line: Pick<Flo
 
 // ---- Reassign ---------------------------------------------------------------------------------------------------------------
 
-/** The people offered: a HOLD says why on the tile; a WARN asks a reason before it goes. */
-export const reassignHeld = (operator: Pick<Operator, 'decision' | 'words'>): string | null => (operator.decision === 'HOLD' ? (operator.words ?? '') : null)
+/**
+ * The people offered: a HOLD says why on the tile; a WARN asks a reason before it goes. owr-s5-ov-c4-web (BLOCKS.md C45; design
+ * 02-sections-floor.md:1033 Reassign): only a hold that may NOT be passed (an authorisation) holds the tile; a hold of a skill alone
+ * (`overridable`) is offered with its words, and the API's 409 `override/NOT_QUALIFIED` opens the floor's "Do it anyway…" sheet.
+ */
+export const reassignHeld = (operator: Pick<Operator, 'decision' | 'words' | 'overridable'>): string | null => (operator.decision === 'HOLD' && !operator.overridable ? (operator.words ?? '') : null)
+
+/** owr-s5-ov-c4-web (C45): a reassign the API holds for a missing skill alone (every warning NOT_QUALIFIED); null: no sheet, as before. */
+export function reassignAnywayOf(problem: TaskProblem): readonly OverrideWarning[] | null {
+  const warnings = problem.kind === 'refused' || problem.kind === 'conflict' ? problem.warnings : undefined
+  return warnings && warnings.length > 0 && warnings.every((warning) => warning.code === SKILL_HOLD_CODE) ? warnings : null
+}
+
+/** owr-s5-ov-c4-web (C45): the sheet's lines in the Line view's own words (`refusal.NOT_QUALIFIED.message`), never the API's English. */
+export const reassignWarningWords = (warnings: readonly OverrideWarning[], say: (key: string) => string): OverrideWarning[] => warnings.map((warning) => ({ code: warning.code, words: say(`refusal.${warning.code}.message`) }))
 export const reassignNeedsReason = (operator: Pick<Operator, 'decision'>): boolean => operator.decision === 'WARN'
 
 // ---- the handover note --------------------------------------------------------------------------------------------------------

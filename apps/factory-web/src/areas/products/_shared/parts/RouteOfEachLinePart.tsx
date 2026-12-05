@@ -40,21 +40,23 @@ export interface RouteOfEachLinePartProps {
   readonly companyId: string
   /** The order (SalesOrder id). */
   readonly orderId: string
+  /** owr-a-f15b (F15 W10; P prod.js:284 lineLabel): the order page's name of each line by its id ("Race suit 1"); absent: the line's code and name as before. */
+  readonly lineLabels?: ReadonlyMap<string, string>
 }
 
-export function RouteOfEachLinePart({ companyId, orderId }: RouteOfEachLinePartProps): ReactElement | null {
+export function RouteOfEachLinePart({ companyId, orderId, lineLabels }: RouteOfEachLinePartProps): ReactElement | null {
   const { api, can } = useOfficeReach()
   if (!api) return null
   return (
     <WithMessages namespaces={['products-route']}>
-      <LineRoutesPart api={api} manage={mayManage(can)} companyId={companyId} orderId={orderId} />
+      <LineRoutesPart api={api} manage={mayManage(can)} companyId={companyId} orderId={orderId} lineLabels={lineLabels} />
     </WithMessages>
   )
 }
 
 type Read = { status: 'reading' } | { status: 'ready'; answer: LineRoutes } | { status: 'failed'; problem: string }
 
-function LineRoutesPart({ api, manage, companyId, orderId }: { api: ApiClient; manage: boolean; companyId: string; orderId: string }): ReactElement {
+function LineRoutesPart({ api, manage, companyId, orderId, lineLabels }: { api: ApiClient; manage: boolean; companyId: string; orderId: string; lineLabels?: ReadonlyMap<string, string> | undefined }): ReactElement {
   const t = useT('products-route')
   const sayDept = useDepartmentWords()
   const locale = useLocale()
@@ -166,7 +168,7 @@ function LineRoutesPart({ api, manage, companyId, orderId }: { api: ApiClient; m
     state: read.status === 'ready' ? 'ready' : read.status === 'failed' ? 'failed' : 'reading',
     problem: read.status === 'failed' ? read.problem : null,
     answer: answer ? answerOfLines(answer) : null,
-    rows: answer ? lineRowsOf(answer, looks, fixed, (no) => sayDept('unknown', { no })) : [],
+    rows: answer ? lineRowsOf(answer, looks, fixed, (no) => sayDept('unknown', { no }), lineLabels) : [],
     busyLine,
     exceptionHeld: rows ? null : { key: deptState === 'failed' ? 'held.departmentsFailed' : 'held.departmentsReading' },
     actProblem,

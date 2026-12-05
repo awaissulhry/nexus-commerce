@@ -4,7 +4,9 @@ import type { MeasurementSheetState, StyleOrderLine, StyleOrdersView } from '@ne
 import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
 import type { CommandCaller } from '../../../core/command'
 import { contextOf, readStyle } from './store'
-import { OPEN_ORDER, orderReach } from './order-reach'
+import { OPEN_ORDER, usedReach } from './order-reach'
+import { usedOrdersOf } from './used' // owr-s5-f5a (row 7)
+import { orderSubjects } from '../../sales/portal-orders/store' // owr-s4-f11 (walk W6): S2's ONE subject rule
 
 /**
  * GET /product/styles/:styleId/orders (owb-pd1 1.1; design § 5q "Where it is used", § 5r "Riders' measurement sheets", § 5zc
@@ -17,6 +19,8 @@ import { OPEN_ORDER, orderReach } from './order-reach'
  *            orders the person is on (./order-reach). Neither right: 403 in words.
  *   money    none: no price, cost or amount is read.
  *   size     `totals` counts every open line the person sees; `lines` lists the newest LINES_SHOWN of them.
+ *   used     owr-s5-f5a (PRODUCTS row 7): every order but a cancelled or withdrawn one, Draft and Sent orders too (./used), behind the
+ *            same walls — Overview › Where it is used and its answer; the open lines stay Materials' and the riders' sheets'.
  */
 
 export const LINES_SHOWN = 500
@@ -56,9 +60,11 @@ export async function styleOrders(caller: CommandCaller, styleId: string): Promi
   const context = contextOf(caller)
   const style = await readStyle(caller, styleId)
   return caller.withClient(async (client) => {
-    const reach = await orderReach(client, context)
+    const reach = await usedReach(client, context)
     if (!reach) throw new ForbiddenError('Seeing where a product is used needs the right to see the orders (all of them, or the ones you are on).')
-    const where: Prisma.SalesOrderLineWhereInput = { styleId, kind: { not: 'FEE' }, order: { is: { AND: [reach, OPEN_ORDER] } } }
+    const where: Prisma.SalesOrderLineWhereInput = { styleId, kind: { not: 'FEE' }, order: { is: { AND: [reach.orders, OPEN_ORDER] } } }
+    // owr-s5-f5a (PRODUCTS row 7; prod.js:34, :80): Where it is used — every order but a cancelled or withdrawn one (./used).
+    const used = await usedOrdersOf(client, reach, styleId)
 
     // One query after another on the one client: the totals, then the lines shown and what they name.
     const pieces = await client.salesOrderLine.aggregate({ where, _sum: { quantity: true, closedShortQuantity: true } })
@@ -71,10 +77,13 @@ export async function styleOrders(caller: CommandCaller, styleId: string): Promi
       orderBy: [{ order: { orderDate: 'desc' } }, { order: { number: 'desc' } }, { seq: 'asc' }],
       take: LINES_SHOWN,
     })
-    if (rows.length === 0) return { lines: [], totals }
+    if (rows.length === 0) return { lines: [], totals, used }
     const orderIds = [...new Set(rows.map((row) => row.orderId))]
     const lineIds = rows.map((row) => row.id)
-    const heads = await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, status: true, partyId: true } })
+    const heads = await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, status: true, partyId: true, customerRef: true } })
+    // owr-s4-f11 (walk W6; prototype prod.js:80 "number · subject"): each order's subject — S2's ONE rule (the Draft/Sent order it came
+    // from), else the customer's reference: the Prices sheet's rule (pricing/prices.ts).
+    const subjects = await orderSubjects(client, orderIds)
     const parties = await client.party.findMany({ where: { id: { in: [...new Set(heads.map((head) => head.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })
     const printed = await client.orderPrint.findMany({ where: { salesOrderId: { in: orderIds }, kind: 'FIRST' }, select: { salesOrderId: true }, distinct: ['salesOrderId'] })
     const sizes = await client.salesOrderLineSize.findMany({ where: { lineId: { in: lineIds } }, select: { lineId: true, size: true, quantity: true } })
@@ -103,6 +112,7 @@ export async function styleOrders(caller: CommandCaller, styleId: string): Promi
       lines.push({
         orderId: head.id,
         orderNumber: head.number,
+        subject: subjects.get(head.id)?.subject?.trim() || head.customerRef?.trim() || null, // owr-s4-f11 (W6)
         customer: party ? { id: party.id, code: party.code, name: party.tradeName ?? party.legalName } : null,
         lineId: row.id,
         quantity: row.quantity - (row.closedShortQuantity ?? 0),
@@ -113,6 +123,6 @@ export async function styleOrders(caller: CommandCaller, styleId: string): Promi
         life: orderLifeOf({ order: { status: head.status, printed: printedOrders.has(head.id) ? true : null } }).life,
       })
     }
-    return { lines, totals }
+    return { lines, totals, used }
   })
 }

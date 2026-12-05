@@ -6,6 +6,10 @@ import { approveTask, listRejectReasons, rejectTask } from '../../../../home/app
 import { cancelOrder, closeOrder, getCancelCheck, getOrder, markReady, type Order } from '../../api'
 import { isStepUpCancelled, useStepUp } from '../../hooks'
 import { readProblem, writeProblem, type OrderAbilities } from '../../model'
+// owr-s2-a40a44 (BLOCKS A44; the override kit): the cancel stopped only by its draft work orders → the ONE "Do it anyway…" window.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
+import { overrideWarningsOf } from '../../../../../lib/window-shell/override'
 import type { OrderCommandActions, OrderCommandModel, WindowCommand } from './model'
 
 /**
@@ -34,6 +38,8 @@ export function useOrderCommandDoor(
   const stepUp = useStepUp(api)
   const onDone = useRef(input.onDone)
   onDone.current = input.onDone
+  // owr-s2-a40a44 (BLOCKS A44): what the cancel sent (the window's act sends the same again, with the reason).
+  const askedCancel = useRef<{ readonly reason: string; readonly typed: string; readonly extraOutcome: ExtraOutcome | null } | null>(null)
 
   const update = (mine: number, change: (now: OrderCommandModel) => OrderCommandModel) => {
     const now = current.current
@@ -73,8 +79,11 @@ export function useOrderCommandDoor(
     setModel(null)
   }
 
-  /** The one write of the window: busy, the answer → done (the window closes); a refusal → its words in the dialog (typed kept). */
-  const write = async (run: (order: Order) => Promise<Order | null>, command: WindowCommand | 'refuse') => {
+  /**
+   * The one write of the window: busy, the answer → done (the window closes); a refusal → its words in the dialog (typed kept).
+   * owr-s2-a40a44 (BLOCKS A44): `anyway` — a refusal of warnings only opens the ONE "Do it anyway…" window over the dialog instead.
+   */
+  const write = async (run: (order: Order) => Promise<Order | null>, command: WindowCommand | 'refuse', anyway = false) => {
     const now = current.current
     const mine = turn.current
     if (!now || !now.order || now.busy) return
@@ -89,6 +98,9 @@ export function useOrderCommandDoor(
       onDone.current({ id: order.id, number: order.number, command, order: answered })
     } catch (error) {
       if (isStepUpCancelled(error)) return update(mine, (m) => ({ ...m, busy: false }))
+      const warnings = anyway ? overrideWarningsOf(error) : null
+      if (warnings) return update(mine, (m) => ({ ...m, busy: false, dialogProblem: null, cancelAnyway: { warnings } })) // owr-s2-a40a44 (BLOCKS A44)
+      if (current.current?.cancelAnyway) update(mine, (m) => ({ ...m, cancelAnyway: null })) // owr-s2-a40a44: its words show in the dialog
       const words = writeProblem(error)
       update(mine, (m) => ({ ...m, busy: false, dialogProblem: words }))
       // The order moved on (or is gone): read again — the dialog stays with what was typed while the order still allows it.
@@ -110,7 +122,18 @@ export function useOrderCommandDoor(
     },
     onReady: (reason) => void write((order) => markReady(api, order.id, { version: order.version, reason }), 'ready'),
     onCloseOrder: (reason) => void write((order) => closeOrder(api, order.id, { version: order.version, ...(reason ? { reason } : {}) }), 'close'),
-    onCancel: (reason, typed, extraOutcome) => void write(async (order) => (await cancelOrder(api, order.id, { version: order.version, reason, confirmNumber: typed, ...(extraOutcome ? { extraOutcome } : {}) })).order, 'cancel'),
+    onCancel: (reason, typed, extraOutcome) => {
+      askedCancel.current = { reason, typed, extraOutcome: extraOutcome ?? null } // owr-s2-a40a44 (BLOCKS A44)
+      void write(async (order) => (await cancelOrder(api, order.id, { version: order.version, reason, confirmNumber: typed, ...(extraOutcome ? { extraOutcome } : {}) })).order, 'cancel', true)
+    },
+    // owr-s2-a40a44 (BLOCKS A44; the override kit): the window's act — the SAME cancel sent again with `override` (cancelOrder: a new
+    // Idempotency-Key per send); a hard stop (`check/DRAFT_WORK_ORDER_SHARED`) or any other refusal: said in the dialog (writeProblem).
+    onCancelAnyway: (override: OverrideInput) => {
+      const asked = askedCancel.current
+      if (!asked || !current.current?.cancelAnyway) return
+      void write(async (order) => (await cancelOrder(api, order.id, { version: order.version, reason: asked.reason, confirmNumber: asked.typed, ...(asked.extraOutcome ? { extraOutcome: asked.extraOutcome } : {}), override })).order, 'cancel')
+    },
+    onCancelAnywayClose: () => update(turn.current, (m) => (m.busy ? m : { ...m, cancelAnyway: null })), // owr-s2-a40a44: back to the dialog
     yes: {
       // F-OP-101's acts, as the order page's band runs them: the task's version; a fresh code first when the yes's rule asks one.
       onConfirm: (taskId) => {

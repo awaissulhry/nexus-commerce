@@ -7,6 +7,7 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { DISPATCH_LIMITS } from '@nexus/factory-domain/production/dispatch/rules'
 import { Combobox, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { formatNumber } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Phrase } from '../../_shared/model'
@@ -49,6 +50,8 @@ export function DispatchDialogs({ model, board, drawn, actions }: { model: Dispa
       {dialog?.kind === 'move' && drawn.byId.get(dialog.cardId) && <MoveDialog dialog={dialog} card={drawn.byId.get(dialog.cardId)!} model={model} board={board} actions={actions} />}
       {dialog?.kind === 'keys' && <KeysDialog actions={actions} />}
       {model.reasonFor !== null && <ReasonDialog label={model.reasonFor} actions={actions} />}
+      {/* owr-s5-ov-c4-web (BLOCKS.md C45, C49): a skill hold, a station of another work centre — the reason, then the same act again. */}
+      <DoItAnywayWindow open={Boolean(model.anyway)} onClose={() => actions?.onAnyway?.(null)} warnings={model.anyway?.warnings ?? []} act={{ words: model.anyway?.act ?? '', run: (override) => actions?.onAnyway?.(override) }} />
     </>
   )
 }
@@ -197,7 +200,8 @@ function AssignDialog({ dialog, model, board, actions }: { dialog: Extract<Dispa
                 <Combobox labelledBy={labelId} value={dialog.workerId ?? ''} options={picker.operators.map((entry) => ({ value: entry.workerId, label: pickerLabel(entry, t, forOperation) }))} onChange={(workerId) => update({ workerId, askReason: false, problem: null })} />
               </Field>
             )}
-            {check && <Banner tone={person?.decision === 'WARN' ? 'warning' : 'danger'} title={say(t, check)} />}
+            {/* owr-s5-ov-c4-web (C45): a skill hold may be passed with a reason now — a warning; an authorisation stays danger. */}
+            {check && <Banner tone={person?.decision === 'WARN' || (person?.decision === 'HOLD' && person.overridable) ? 'warning' : 'danger'} title={say(t, check)} />}
             {asksReason && person?.decision !== 'HOLD' && (
               <Field label={t('reason.label')} hint={t('reason.hint', { count: REASON_MIN })}>
                 <Textarea value={dialog.reason} maxLength={DISPATCH_LIMITS.overrideReason} rows={3} onChange={(event) => update({ reason: event.target.value })} />

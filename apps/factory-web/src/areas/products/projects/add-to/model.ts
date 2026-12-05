@@ -97,6 +97,35 @@ export function addToNoteProblem(note: string): Phrase | null {
   return null
 }
 
+/**
+ * owr-b-85 (browser run 47475679674, th5-projects): the project a press of Add sends to — the picked one as the list shows it, else the
+ * one remembered at the pick while the list reloads. A search typed just before the press reloads the list 300 ms after the last key
+ * (the list says "Loading…" for a moment): a press in that moment was dropped without a word, and the dialog then looked ready again.
+ * The remembered project counts only while it is still the one picked (a reload that leaves it out clears the pick). Null: nothing to send.
+ */
+export function submitProjectOf(model: Pick<AddToProjectModel, 'picked' | 'projects'>, remembered: ProjectChoice | null): ProjectChoice | null {
+  if (!model.picked) return null
+  if (model.projects.status === 'ready') return model.projects.items.find((item) => item.id === model.picked) ?? null
+  return remembered && remembered.id === model.picked ? remembered : null
+}
+
+/** owr-b-85: the dialog as a typed search leaves it — the list reloading (its pick kept: the reload clears it only if the list leaves it out). */
+export const typedSearchOf = (model: AddToProjectModel, q: string): AddToProjectModel => ({ ...model, q, projects: { status: 'loading' } })
+
+/** owr-b-85: the project remembered at a pick — from the list as shown; null while the list is not shown. */
+export const pickedChoiceOf = (model: Pick<AddToProjectModel, 'projects'>, projectId: string): ProjectChoice | null =>
+  model.projects.status === 'ready' ? (model.projects.items.find((item) => item.id === projectId) ?? null) : null
+
+/**
+ * owr-b-85: what a press of Add sends — the project and the ONE body — or null when the press is held (busy, sent, held with why, nothing
+ * picked, the picked project not known). A press while the list reloads after a typed search sends to the project picked.
+ */
+export function pressOf(model: AddToProjectModel, remembered: ProjectChoice | null, offline: boolean): { readonly project: ProjectChoice; readonly body: ReturnType<typeof bulkBody> } | null {
+  if (model.busy || model.result || submitHeld({ ...model, offline }) || !model.picked) return null
+  const project = submitProjectOf(model, remembered)
+  return project ? { project, body: bulkBody(model.kind, model.records, model.note) } : null
+}
+
 /** Why Add is held in the dialog, or null. */
 export function submitHeld(model: Pick<AddToProjectModel, 'picked' | 'note' | 'offline' | 'records'>): Phrase | null {
   if (model.offline) return OFFLINE

@@ -347,9 +347,17 @@
   --fw-agr-stripband-solid: var(--nds-grid-tone-violet-solid);
 }
 
+/* owr-buildc-f12 (walk W18; prototype sheet.js:257): never half and half ("Seed leatl…") — the material picker keeps its own width (at
+   most half the row, so a phone's narrow column still shows both); the product picker takes all the room left, its name first (its
+   whole name is its title, AgreedCells.tsx). The DS Select puts the class on the <select>: its wrapper is found by :has(). */
 .fw-agr-add .nds-select {
-  flex: 1 1 0;
+  flex: none;
   min-width: 0;
+  max-width: 50%;
+}
+.fw-agr-add .nds-select:has(> .fw-agr-pick-product) {
+  flex: 1 1 auto;
+  max-width: none;
 }
 .fw-agr-pcell {
   display: flex;

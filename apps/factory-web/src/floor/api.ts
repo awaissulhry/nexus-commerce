@@ -4,6 +4,7 @@ import { newIdempotencyKey } from '../lib/api/client'
 import { isApiError, issuePath, type ApiError } from '../lib/api/errors'
 import { DEVICE_MODES } from '@nexus/factory-domain/auth/floor/modes'
 import type { KioskReport } from '@nexus/factory-domain/auth/floor/kiosk'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { WORK_CENTRE_KINDS } from './model'
 import type { HideCard, LocationCard, WorkOrderCard } from './scan/scan-model'
 
@@ -197,11 +198,12 @@ export interface Credentials {
 /**
  * Sign in (or, with someone signed in, switch person; B-W2b-67: join the crew, or a member takes the tablet) and read who
  * is on. A full crew, another tablet's crew or a person not on the crew answer 409 (`operatorActive`, the crew's words).
+ * owr-s5-ov-c3b-web (C23): `override` — the crew's join sent again with a team leader's reason (the kit's CREW_FULL), the SAME credentials.
  */
-export function signIn(api: ApiClient, credentials: Credentials, mode: SignInRoute = 'sign-in'): Promise<Outcome<FloorMe>> {
+export function signIn(api: ApiClient, credentials: Credentials, mode: SignInRoute = 'sign-in', override?: OverrideInput): Promise<Outcome<FloorMe>> {
   return attempt(async () => {
     await csrf(api)
-    await api.post(SIGN_IN_ROUTES[mode], { body: credentials, schema: signedIn })
+    await api.post(SIGN_IN_ROUTES[mode], { body: override ? { ...credentials, override } : credentials, schema: signedIn })
     return api.get('/floor/me', { schema: floorMeSchema })
   })
 }

@@ -1,6 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { holdStopWords, type HoldReason, type HoldStage } from '@nexus/factory-domain/parties/holds/holds'
+import { NOBODY_PASSES, orderStopCheck, type OrderStopMay } from '@nexus/factory-domain/sales/orders/order-stops'
 import type { QuoteIssue } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { CommandTx } from '../../../core/command'
 import { poNumberProblemFor } from '../company-terms/in-force'
@@ -12,12 +13,15 @@ import { holdsInForce } from './holds'
  *
  *   holdQuoteIssues(db, …)         a quote of a company where the customer is on hold: a WARNING issue (the quote goes on)
  *                                  — sales/quotes views.ts readFacts
+ *   orderTakingChecks(db, …)       owr-s2-ov3 (BLOCKS A16, A17; the override kit): a new order of the customer with the
+ *                                  company — on hold (ACCOUNT_ON_HOLD), without the PO number its terms require
+ *                                  (PO_NUMBER_REQUIRED) — as the kit's checks, passed with a reason by who may
+ *                                  (factory-domain sales/orders/order-stops): sales/orders manual.ts planManualOrder (a typed
+ *                                  order, the office Confirm, the import's check) and make.ts (POST /sales/orders)
  *   orderWaitFor(db, …)            the order of an accepted quote is not made while the customer is on hold for the
  *                                  quote's company, nor without its PO number where the company's terms require one:
- *                                  the wait, or null — sales/orders make.ts (the acceptance stays; POST /sales/orders
- *                                  makes it later, with the PO number when it was missing)
- *   assertOrderMayBeTaken(db, …)   a typed order (the office's, a portal request's, a replacement): 409 on hold, 400 on a
- *                                  missing PO number, in words — sales/orders manual.ts planManualOrder
+ *                                  the wait, or null — sales/orders make.ts at an acceptance (the acceptance stays; POST
+ *                                  /sales/orders makes it later, with the PO number or with a reason) and the quote's read
  *
  * owr-s2-21 (the Owner, 2026-11-30 13:02, "Follow the design": P/rec.js:476-479 "for new orders … Running orders go on"): a hold
  * stops only new orders and the office's Confirm. Running orders go on and ship — `assertNotOnHold` (a new shipment, a shipment
@@ -48,24 +52,26 @@ export async function holdQuoteIssues(db: Reader, at: PartyAt): Promise<QuoteIss
 
 export type OrderWait = 'ACCOUNT_ON_HOLD' | 'PO_NUMBER_REQUIRED'
 
-/** Why the order of an accepted quote is not made now, or null: a hold in force first, then a missing PO number. */
-export async function orderWaitFor(db: Reader, at: PartyAt, customerRef: string | null | undefined): Promise<OrderWait | null> {
-  if ((await holdsInForce(db, at.partyId, at.companyId)).length > 0) return 'ACCOUNT_ON_HOLD'
-  const code = await codeOf(db, at.partyId)
-  if ((await poNumberProblemFor(db, { id: at.partyId, code }, at.companyId, customerRef)) !== null) return 'PO_NUMBER_REQUIRED'
-  return null
+/**
+ * owr-s2-ov3 (BLOCKS A16, A17): what stops a new order of the party with the company, in this order — a hold in force (its words),
+ * then a PO number its terms require and nobody gave — each the kit's check, passable by `may` (parties.hold, orders.manage).
+ */
+export async function orderTakingChecks(db: Reader, at: PartyAt, customerRef: string | null | undefined, may: OrderStopMay): Promise<CheckResult[]> {
+  const checks: CheckResult[] = []
+  const held = await holdWordsAt(db, at, 'ORDER')
+  if (held) checks.push(orderStopCheck('ACCOUNT_ON_HOLD', held, may))
+  const missing = await poNumberProblemFor(db, { id: at.partyId, code: await codeOf(db, at.partyId) }, at.companyId, customerRef)
+  if (missing) checks.push(orderStopCheck('PO_NUMBER_REQUIRED', missing, may))
+  return checks
 }
 
-/** The words of a wait (the office's POST /sales/orders answer). */
+/** Why the order of an accepted quote is not made now, or null: a hold in force first, then a missing PO number. */
+export async function orderWaitFor(db: Reader, at: PartyAt, customerRef: string | null | undefined): Promise<OrderWait | null> {
+  return ((await orderTakingChecks(db, at, customerRef, NOBODY_PASSES))[0]?.code as OrderWait | undefined) ?? null
+}
+
+/** The words of a wait (the quote's read). */
 export async function orderWaitWords(db: Reader, at: PartyAt, wait: OrderWait, customerRef: string | null | undefined): Promise<string> {
   if (wait === 'ACCOUNT_ON_HOLD') return (await holdWordsAt(db, at, 'ORDER')) ?? 'The customer is on hold: the order waits until the hold is released.'
   return (await poNumberProblemFor(db, { id: at.partyId, code: await codeOf(db, at.partyId) }, at.companyId, customerRef)) ?? 'The customer\'s PO number is needed.'
-}
-
-/** A typed order is taken only from a customer not on hold (409) and with its PO number where its terms require one (400). */
-export async function assertOrderMayBeTaken(db: Reader, at: PartyAt, customerRef: string | null | undefined): Promise<{ path: string; message: string } | null> {
-  const words = await holdWordsAt(db, at, 'ORDER')
-  if (words) throw new DomainError('conflict', words, [{ path: 'party/hold', message: 'The customer is on hold for this company.' }])
-  const missing = await poNumberProblemFor(db, { id: at.partyId, code: await codeOf(db, at.partyId) }, at.companyId, customerRef)
-  return missing ? { path: 'body/customerRef', message: missing } : null
 }

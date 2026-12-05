@@ -112,7 +112,6 @@ const PPROD = words('portal-production')
 const CHL = words('change-log') // owr-s2-bgf3: the order log's words (the Changes tab's History)
 // F-PT T.2: the lift dialog's and the note dialog's own words.
 const PWO = words('production-work-orders')
-const NOTES = words('production-notes')
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A catalogue sentence's words before its first placeholder (the key's raw text). */
@@ -329,6 +328,11 @@ async function buyerMayApprove(flow: Flow, office: Desk, partyId: string): Promi
 
 /** Opens an address of A's record in B's portal and waits for its neutral words; the page holds nothing of A. */
 async function refusedToBeta(beta: PortalDesk, path: string, ofAlpha: readonly string[], where: string): Promise<void> {
+  // owr-s1-th9 (END RUN 10, run 47448241924 — NOT a leak): the band's Back goes to the page this tab came from (owr-b-57 / owr-b-59:
+  // portal/shell/back.ts on the tab's own history, lib/record-frame/use-back.ts). Opened one after the other, the refused page's Back
+  // held the address B itself had typed just before — another of A's ids — and the scan below reads every link. So B's own Home first:
+  // each refused page's Back is B's own page, and the scan stays strict on everything else.
+  await beta.go('/')
   await beta.go(path)
   await seen(beta.page.getByText(PO('record.missing')).first(), 60_000)
   await expectNothingOf(beta.page, BRAND_ALPHA, ofAlpha, where)
@@ -615,14 +619,18 @@ export default defineStage({
       await seen(box.getByText(OD('elsewhere.lines')).first())
       // One garment of the black 52 (released, on no shipment), the paper DDT as printed. owr-b-76 (END RUN 11 preflight): picked by its
       // cell on purpose — the dialog also lists garments not released yet for the warehouse (shipping.unreleased.override, owr-b-68 D45),
-      // and a "+" on one of those makes Record ask why (409 override/SHIP_UNRELEASED). The ready read (no `unreleased`) gives released ones.
-      const ready = await flow.read(page, `/shipping/ready?salesOrderId=${world.so2.id}`)
-      const free = ((ready.orders ?? []) as Json[]).flatMap((row) => (row.cells ?? []) as Json[]).find((cell) => Number(cell.shippable) > 0 && cell.serialTracked !== true)
-      const anyMore = box.getByRole('button', { name: startsWith(lead(OD('elsewhere.plus'))) }).first()
+      // and a "+" on one of those makes Record ask why (409 override/SHIP_UNRELEASED): the press is a released cell's own row (below).
+      // owr-b-79 (END RUN 11): one cell's words ("SEED-JKT-02 · Black · 52") may name several cells (work orders, batches): the press is
+      // the dialog's own row — its read (the same one: `unreleased`, the cells it may record, in their order), the first released one.
+      const ready = await flow.read(page, `/shipping/ready?salesOrderId=${world.so2.id}&unreleased=1`)
+      const listed = ((ready.orders ?? []) as Json[]).filter((row) => row.salesOrderId === world.so2.id).flatMap((row) => (row.cells ?? []) as Json[]).filter((cell) => Number(cell.shippable) + Math.max(0, Number(cell.beforeRelease ?? 0)) > 0)
+      const at = listed.findIndex((cell) => Number(cell.shippable) > 0 && cell.serialTracked !== true)
+      const steppers = box.getByRole('button', { name: startsWith(lead(OD('elsewhere.plus'))) })
       // op-fx4: the garments come with the dialog's own read — wait for them, or for the words that none is free.
-      await seen(anyMore.or(box.getByText(OD('elsewhere.noneReleased'))), 60_000)
-      const more = box.getByRole('button', { name: OD('elsewhere.plus', { cell: free ? `${free.styleCode} · ${free.colourwayName} · ${free.size}` : '—' }), exact: true })
-      if (!free || !(await more.isVisible())) {
+      await seen(steppers.first().or(box.getByText(OD('elsewhere.noneReleased'))), 60_000)
+      const more = steppers.nth(Math.max(at, 0))
+      if (at >= 0) await expect(steppers, 'the dialog lists the cells of its own read, in its order').toHaveCount(listed.length)
+      if (at < 0 || !(await more.isVisible())) {
         notHere('the record: nothing of SEED-SO-0002 is released and on no shipment in this world')
         await page.keyboard.press('Escape')
         return
@@ -1138,20 +1146,24 @@ export default defineStage({
     // ---- end F-MS-106
 
     // ---- F-PT T.2 (order PRODUCTION tab, 15-steps T.2; C1, L7, L9): the Production tab at the end -----------------------------------
-    await flow.step('12 · the Production tab: Ask for an update opens the ready ask; the supervisor’s reply answered it — "Latest update"; the promise history and the promise door in Dates & plan; a hold lifted from Problems & holds; Read-only reads it with no act', async () => {
+    await flow.step('12 · the Production tab: Ask for an update asks in ONE press — "Update asked · time"; the supervisor’s reply answered the world’s ask — "Latest update"; the promise history and the promise door in Dates & plan; a hold lifted from Problems & holds; Read-only reads it with no act', async () => {
       const made = await productionWorld(flow, world.order.id)
 
-      // Sales: Production now's Ask for an update is the ready ask (the note dialog with its own title) — the world sent the same ask
-      // by the API, so this one is closed unsent.
+      // Sales: owr-a-f8a (row 27; prototype rec.js:423 prodAsk, :445): Production now's Ask for an update asks in ONE press — the office
+      // note on the order, its supervisor asked, an answer needed (POST /production/notes, the note dialog's own route) — and the head then
+      // says "Update asked · time" with no second Ask (one ask open at a time). The world's own ask was answered before (C1), so the door is
+      // open. The free-text note dialog stays in the band's ⋯ and on Overview's People card.
       await sales.go(`/sales/orders/${world.order.id}?tab=production`)
       const now = sales.page.locator('#now')
-      const ask = now.getByRole('button', { name: OD('productionTab.ask.button'), exact: true })
+      const ask = now.getByRole('button', { name: FLOW('owr.now.ask'), exact: true })
       await seen(ask, 60_000)
-      await press(ask)
-      const box = dialog(sales.page)
-      await seen(box.getByText(OD('productionTab.ask.title', { number: world.order.number }), { exact: true }).first())
-      await press(box.getByRole('button', { name: NOTES('cancel'), exact: true }))
-      await expect(dialog(sales.page)).toHaveCount(0)
+      const asked = await answerOf(sales.page, 'POST', /^\/production\/notes$/, () => press(ask))
+      const written = (asked.written ?? []) as Json[]
+      expect(written, 'the ask is written on the order').toHaveLength(1)
+      expect(written[0]?.issueId, 'an answer is needed: the ask raised its issue').toBeTruthy()
+      // the flag draws its message icon before the words: matched anywhere in its text
+      await seen(now.getByText(new RegExp(escape(lead(FLOW('owr.now.asked'))))).first(), 60_000)
+      await expect(now.getByRole('button', { name: FLOW('owr.now.ask'), exact: true })).toHaveCount(0)
       // C1 (B-PT-015): the supervisor's reply in the thread answered the ask — the tab's latest update names it and quotes it.
       expect((await askState(flow, world.order.id, made.ask.issueId)).status).toBe('ANSWERED')
       // owr-s2-bgf3 (the design face; prototype rec.js:444): "Latest update from the floor · name · time · words" under Production now

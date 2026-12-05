@@ -43,7 +43,7 @@ describe('Customer\'s agreement: the design face', () => {
 
 describe('words in en AND it', () => {
   it('every new key', () => {
-    const keys = ['owr.agree.tag.waiting', 'owr.agree.tag.notConfirmed', 'owr.agree.tag.design', 'owr.agree.tag.agreed', 'owr.agree.waiting', 'owr.agree.notConfirmed', 'owr.agree.agreed', 'owr.agree.designWaits', 'owr.agree.theirs', 'owr.agree.ours', 'owr.agree.sentBy', 'owr.agree.sent', 'owr.agree.notYet', 'owr.agree.sentVersion', 'owr.agree.confirmed']
+    const keys = ['owr.agree.tag.waiting', 'owr.agree.tag.notConfirmed', 'owr.agree.tag.design', 'owr.agree.tag.agreed', 'owr.agree.waiting', 'owr.agree.notConfirmed', 'owr.agree.agreed', 'owr.agree.designWaits', 'owr.agree.theirs', 'owr.agree.ours', 'owr.agree.sentBy', 'owr.agree.sent', 'owr.agree.notYet', 'owr.agree.confirmed']
     for (const locale of ['en', 'it'] as const) for (const key of keys) expect(typeof CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBe('string')
   })
 })

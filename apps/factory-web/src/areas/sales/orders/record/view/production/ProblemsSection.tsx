@@ -256,6 +256,9 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
     <Section id="holds"
       {...sectionMarkOf(model.flow, 'holds')}
       title={t('productionTab.problems.title')}
+      // owr-a-f8a (W16; prototype rec.js:459 `n: (stops + F.fasks.length) || null`): the head's count — what stops the order and the floor's
+      // asks that wait (none: no chip); the design face only.
+      count={flow ? stops + floorCount || null : undefined}
       answer={flow ? flowAnswer : answer}
       buttons={flow ? [...(holdDoor ? [holdDoor] : []), ...(restrictDoor ? [restrictDoor] : [])] : undefined}
       info={<p>{t('productionTab.problems.infoBody')}</p>}

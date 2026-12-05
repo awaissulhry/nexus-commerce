@@ -1,9 +1,8 @@
-import { expect } from '@playwright/test'
+import { expect, type Response } from '@playwright/test'
 import { BRAND_ALPHA, BRAND_BETA } from '../../src/lib/testing/two-brands'
 import { expectNothingOf, pageWords, brandMarkersIn } from './_harness/brand-scan'
-import { COMPANY, seen, type Desk, type Flow, type Person } from './_harness/flow'
+import { COMPANY, gotoSettled, seen, type Desk, type Flow, type Person } from './_harness/flow'
 import { defineStage } from './_harness/stages'
-import { answerOf } from './_harness/ui'
 import { words } from './_harness/words'
 
 /**
@@ -37,7 +36,7 @@ async function limitedDesk(flow: Flow, from: Desk, party: string): Promise<Desk>
   const context = await from.context.browser()!.newContext({ baseURL: new URL(from.page.url()).origin, viewport: { width: 1440, height: 900 }, locale: 'en-GB' })
   await context.addCookies([{ name: 'factory_locale', value: 'en', url: new URL(from.page.url()).origin }])
   const page = await context.newPage()
-  const desk: Desk = { person: made, context, page, go: async (path) => void (await page.goto(`/w/${COMPANY}${path}`)) }
+  const desk: Desk = { person: made, context, page, go: async (path) => void (await gotoSettled(page, `/w/${COMPANY}${path}`)) }
   flow.onClose(() => context.close())
   await flow.signIn(desk)
   return desk
@@ -69,7 +68,33 @@ export default defineStage({
 
     // owb-of-f1d: the ONE orders sheet (owb-of3) — the order's number is a button that opens the order; the read is GET /sales/orders/sheet.
     const door = (desk: Desk, number: string) => desk.page.getByRole('button', { name: number, exact: true })
-    const sheetRead = (desk: Desk, path: string) => answerOf(desk.page, 'GET', /^\/sales\/orders\/sheet$/, () => desk.go(path))
+    // owr-a-th1a (END RUN 13): the sheet's answer FOR THIS ADDRESS — the read whose `partyId` is the customer the address names (none:
+    // none), and whose body reads. A read the page dropped (aborted by the next one: its body is gone) or one of the page before is
+    // passed over; the walls below read the right answer. A 2xx only, a 403 passed over (as answerOf).
+    const sheetRead = async (desk: Desk, path: string): Promise<Record<string, any>> => {
+      const party = new URL(path, 'http://flow.invalid').searchParams.get('party')
+      const forThis = (entry: Response) => {
+        const url = new URL(entry.url())
+        return entry.request().method() === 'GET' && /^\/sales\/orders\/sheet$/.test(url.pathname.replace(/^\/api/, '')) && entry.status() !== 403 && url.searchParams.get('partyId') === party
+      }
+      const bodies: Record<string, any>[] = []
+      const refused: string[] = []
+      const read = (entry: Response) => {
+        if (!forThis(entry)) return
+        void entry.json().then((body: Record<string, any>) => {
+          if (!/^2/.test(String(entry.status()))) refused.push(`${entry.status()} ${JSON.stringify(body).slice(0, 400)}`)
+          else if (Array.isArray(body.rows)) bodies.push(body)
+        }, () => undefined /* a dropped read: its body is gone */)
+      }
+      desk.page.on('response', read)
+      try {
+        await desk.go(path)
+        await expect.poll(() => (refused.length > 0 ? `refused: ${refused[0]}` : bodies.length > 0 ? 'answered' : 'waiting'), { timeout: 60_000, message: `GET /sales/orders/sheet for ${path}` }).toBe('answered')
+        return bodies[bodies.length - 1]!
+      } finally {
+        desk.page.off('response', read)
+      }
+    }
 
     await flow.step('sales: the sheet of every customer — the Customer column; the order’s number is its door', async () => {
       await sheetRead(sales, `/sales/orders?q=${encodeURIComponent(alphaOrder.number)}`)

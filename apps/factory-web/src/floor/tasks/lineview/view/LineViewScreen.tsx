@@ -47,6 +47,7 @@ import {
   overrideHeld,
   REASON_MAX,
   reassignHeld,
+  reassignWarningWords,
   rejectHeld,
   rejectTiles,
   stationStates,
@@ -110,7 +111,18 @@ export type LineStep =
       readonly problem?: TaskProblem | null
       readonly pinProblem?: PinProblem
     }
-  | { readonly kind: 'reassign'; readonly station: string; readonly row: ReassignRow; readonly people: Operators | null; readonly chosen: Operator | null; readonly reason: string; readonly busy?: boolean; readonly problem?: TaskProblem | null }
+  | {
+      readonly kind: 'reassign'
+      readonly station: string
+      readonly row: ReassignRow
+      readonly people: Operators | null
+      readonly chosen: Operator | null
+      readonly reason: string
+      readonly busy?: boolean
+      readonly problem?: TaskProblem | null
+      /** owr-s5-ov-c4-web (C45): the person the API held for a missing skill, while the "Do it anyway…" sheet asks why. */
+      readonly anyway?: { readonly workerId: string; readonly warnings: readonly OverrideWarning[] } | null
+    }
   | { readonly kind: 'handover'; readonly lineId: string; readonly shift: string; readonly note: Handover | null; readonly draft: HandoverDraft; readonly asOf: string | null; readonly problem?: TaskProblem | null }
   | {
       readonly kind: 'behalf'
@@ -179,6 +191,8 @@ export type LineAction =
   | { type: 'reassign'; station: string; assignmentId: string }
   | { type: 'person'; id: string }
   | { type: 'sendReassign' }
+  // owr-s5-ov-c4-web (C45): the sheet's own Reassign (with the reason); its Cancel is `anywayClose`.
+  | { type: 'reassignAnyway'; override: OverrideInput }
   | { type: 'handover' }
   | { type: 'topic'; topic: HandoverTopic }
   | { type: 'sendHandover' }
@@ -726,9 +740,10 @@ function Reassign({ model, step, send, t, locale }: PartProps & { step: Extract<
       ) : (
         <>
           {step.people.clockedOnly ? <p className="fw-floor-muted">{t('reassign.clocked')}</p> : null}
+          {/* owr-s5-ov-c4-web (C45): a skill hold is offered with its words, as a warning (only an authorisation holds the tile). */}
           <FloorNamePicker
             label={t('reassign.pick')}
-            people={step.people.operators.map((person) => ({ id: person.workerId, name: person.name, ...(person.decision === 'WARN' && person.words ? { detail: person.words } : {}), ...(reassignHeld(person) !== null ? { heldReason: reassignHeld(person) || t('reassign.heldPerson') } : {}) }))}
+            people={step.people.operators.map((person) => ({ id: person.workerId, name: person.name, ...(person.decision !== 'ALLOW' && reassignHeld(person) === null && person.words ? { detail: person.words } : {}), ...(reassignHeld(person) !== null ? { heldReason: reassignHeld(person) || t('reassign.heldPerson') } : {}) }))}
             onPick={(id) => send({ type: 'person', id })}
             heldReason={model.online ? null : t('held.offline')}
             locale={INTL_LOCALE[locale]}
@@ -736,6 +751,13 @@ function Reassign({ model, step, send, t, locale }: PartProps & { step: Extract<
           />
         </>
       )}
+      {/* owr-s5-ov-c4-web (BLOCKS.md C45): the API held this person for a missing skill — reason first, then the same reassign again. */}
+      <FloorDoItAnyway
+        open={Boolean(step.anyway)}
+        onClose={() => send({ type: 'anywayClose' })}
+        warnings={reassignWarningWords(step.anyway?.warnings ?? [], t)}
+        act={{ words: t('action.reassign'), icon: <RefreshCw />, run: (override) => send({ type: 'reassignAnyway', override }), busy: Boolean(step.busy) }}
+      />
     </div>
   )
 }

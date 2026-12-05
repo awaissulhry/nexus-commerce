@@ -174,6 +174,9 @@ export const designScreen = defineDesignScreen<InlineViewModel>({
     { id: 'fp-checks-partly', label: 'Partly answered', model: bench(checks(PARTLY)) },
     { id: 'fp-checks-done', label: 'All answered: Approve opens', model: bench(checks(ANSWERED)) },
     { id: 'fp-checks-critical', label: 'A critical check failed', model: bench(checks(CRITICAL_FAIL)), note: 'Approve is held with the check named; Reject is the way on (the API refuses a passing outcome: PLAN_RESULTS).' },
+    // owr-ov-c54web (BLOCKS C54): the floor inspector (quality.inprocess.override) passes it "with concession".
+    { id: 'fp-checks-critical-concede', label: 'A critical check failed: the inspector may pass it with concession', model: bench(checks(CRITICAL_FAIL), { mayConcede: true }), note: 'owr-ov-c54web (C54): Approve is open; the line names the failed check. Approve sends, the API asks why ("Do it anyway…"), then the PIN as today.' },
+    { id: 'fp-checks-critical-why', label: 'With concession: "Do it anyway…" asks why', model: bench(checks(CRITICAL_FAIL, { anyway: { warnings: [{ code: 'CRITICAL_FAILED', words: 'Critical check failed.' }] } }), { mayConcede: true }), note: 'owr-ov-c54web (C54): the kit\'s floor window over the checks, its act Approve itself; the PIN follows.' },
     { id: 'fp-checks-noplan', label: 'No plan applies', model: bench(checks(NO_PLAN)) },
     { id: 'fp-measure-in', label: 'Measuring: within tolerance', model: bench(checks(PARTLY, { measuring: 'SLEEVE', value: 64.3 })), note: 'The value on the pad; DS LimitMeter against 64,5 ± 0,5 cm; the verdict by the numbers.' },
     { id: 'fp-measure-out', label: 'Measuring: out of tolerance', model: bench(checks(PARTLY, { measuring: 'SLEEVE', value: 65.4 })) },

@@ -5,7 +5,7 @@ import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPict
 import { describe, expect, it } from 'vitest'
 import { carrierOf, httpsOrNull, mayTypeTrackingHere, shownShipments, trackingOf, type ShipmentRow } from './model'
 // F-OP-121: where Create shipment… leads.
-import { createShipmentDoor } from './model'
+import { createShipmentDoor, createShipmentHeld } from './model'
 import { canOf, order } from '../../_demo/fixtures'
 // F-OP-122: shared shipments.
 import { alsoCarries, joinableRows } from './model'
@@ -103,6 +103,13 @@ describe('F-OP-121: Create shipment… opens in place on the order page', () => 
     expect(createShipmentDoor({ ...ready, progress: { ...ready.progress, shipped: 6 } }, canOf('owner'), '/f', true)).toBeNull()
     expect(createShipmentDoor({ ...ready, status: 'CANCELLED' }, canOf('owner'), '/f', true)).toBeNull()
     expect(createShipmentDoor(ready, canOf('sales'), '/f', true)).toBeNull()
+  })
+  it('owr-s2-ov3 (BLOCKS A18): the delivery address still to follow — no door, held with its words (after the right, a final order, nothing ready)', () => {
+    const follows = { ...ready, shipTo: null }
+    expect(createShipmentDoor(follows, canOf('owner'), '/f', true)).toBeNull()
+    expect(createShipmentHeld(follows, canOf('owner'))).toEqual({ key: 'ship.create.held.shipToFollows' })
+    expect(createShipmentHeld(follows, canOf('sales'))).toEqual({ key: 'ship.create.held.noRight' })
+    expect(createShipmentHeld(ready, canOf('owner'))).toBeNull()
   })
 })
 // ── end F-OP-121 ──
@@ -202,7 +209,7 @@ describe('F-OP-308 → F-OS-101: Create shipment… — the rule held with words
 
   // F-OS-101 (order SHIPMENTS tab; plan D2 — reverses F-OP-308 on this tab): a door the reader may not use is HIDDEN; held with words
   // only by the order's state. createShipmentHeld (above) stays the Overview's Linked records rule.
-  it('drawn on the tab: Sales sees no Create shipment… at all; the Owner on a shipped order sees it held with true words; both languages', async () => {
+  it('drawn on the tab: Sales sees no Create shipment… at all; the Owner on a shipped order neither (owr-a-f15, W8: nothing ready → no button, P ship.js:153); both languages', async () => {
     const { renderView } = await import('../../../../../lib/record-thread/parts/testing')
     const { designScreen } = await import('../fixtures')
     const view = designScreen.view as import('react').ComponentType<{ model: unknown }>
@@ -214,9 +221,9 @@ describe('F-OP-308 → F-OS-101: Create shipment… — the rule held with words
       const hidden = section(renderView(view, sales, locale))
       expect(hidden, locale).not.toContain(locale === 'en' ? 'Create shipment…' : 'Crea spedizione…')
       expect(hidden, locale).not.toContain('aria-description="Making a shipment needs')
-      const held = section(renderView(view, owner, locale))
-      expect(held, locale).toContain(locale === 'en' ? 'Create shipment…' : 'Crea spedizione…')
-      expect(held, locale).toContain(locale === 'en' ? 'aria-description="Everything is shipped."' : 'aria-description="Tutto spedito."')
+      const shipped = section(renderView(view, owner, locale))
+      expect(shipped, locale).not.toContain(locale === 'en' ? 'Create shipment' : 'Crea spedizione')
+      expect(shipped, locale).not.toContain(locale === 'en' ? 'Everything is shipped.' : 'Tutto spedito.')
     }
     for (const locale of LOCALES) {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)

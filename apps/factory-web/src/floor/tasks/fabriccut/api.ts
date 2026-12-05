@@ -331,14 +331,26 @@ const TROLLEY_PATH: Readonly<Record<TrolleyMove['kind'], string>> = {
   'production.trolley.receive': '/production/trolleys/receive',
 }
 
-/** A trolley step, online first (kept as the same `production.trolley.*` kind with the route's body). */
-export const trolleyOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, move: TrolleyMove) =>
+/**
+ * A trolley step, online first (kept as the same `production.trolley.*` kind with the route's body). owr-s5-ov-c3b-web (C63):
+ * `clientEventId` — the receipt's id made by the screen, so "Receive here" sends it again under the same key.
+ */
+export const trolleyOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, move: TrolleyMove, clientEventId?: string) =>
   onlineFirst(queue, {
     online,
     kind: move.kind,
     payload: { ...move.body },
-    attempt: (clientEventId) => floorWrite(api, 'POST', TROLLEY_PATH[move.kind], { body: move.body, schema: loaded, idempotencyKey: keyOf(deviceId, clientEventId) }),
+    attempt: (id) => floorWrite(api, 'POST', TROLLEY_PATH[move.kind], { body: move.body, schema: loaded, idempotencyKey: keyOf(deviceId, id) }),
+    ...(clientEventId ? { clientEventId } : {}),
   })
+
+/**
+ * owr-s5-ov-c3b-web (BLOCKS C63) — "Receive here": the receipt a team leader at another line made, sent again with the reason
+ * (`override`, the kit's OTHER_LINE): the SAME body (trolley, missing) under the SAME key; ONLINE ONLY (never queued: a queued receipt
+ * without its reason would come back a sync conflict). The office re-routes the trolley to this tablet's line.
+ */
+export const receiveTrolleyAnyway = (api: ApiClient, deviceId: string | null, body: Extract<TrolleyMove, { kind: 'production.trolley.receive' }>['body'], clientEventId: string, override: OverrideInput): Promise<TaskOutcome<TrolleyAnswer>> =>
+  floorWrite(api, 'POST', TROLLEY_PATH['production.trolley.receive'], { body: { ...body, override }, schema: loaded, idempotencyKey: keyOf(deviceId, clientEventId) })
 
 const processSchema = z.object({ id: z.string(), kind: z.string(), words, status: z.string(), version: z.number() })
 const bundleProcesses = z.object({

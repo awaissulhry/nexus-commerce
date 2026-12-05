@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useFloorListUpdates } from '@nexus/ui/floor/FloorListUpdates/index'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLiveChanges } from '../../../record-panels/live'
@@ -64,6 +65,7 @@ import {
   overrideBody,
   overrideHeld,
   queuedAnswers,
+  reassignAnywayOf,
   reassignHeld,
   reassignNeedsReason,
   rejectHeld,
@@ -370,13 +372,22 @@ export function FloorLineView() {
     setStep({ ...now, people: answer.value })
   }
 
-  const sendReassign = async (workerId: string, reason: string | null) => {
+  /**
+   * owr-s5-ov-c4-web (BLOCKS.md C45): a person held for a missing skill alone — the API's 409 `override/NOT_QUALIFIED` opens the floor's
+   * "Do it anyway…" sheet; its Reassign sends the SAME body under the SAME key again with `override` (the sheet closes first).
+   */
+  const sendReassign = async (workerId: string, reason: string | null, override?: OverrideInput) => {
     const shown = current.current
     if (shown.kind !== 'reassign') return
-    setStep({ ...shown, busy: true, problem: null })
-    const done = await reassign(api, shown.row, workerId, reason, keyFor(`reassign:${shown.row.assignmentId}:${workerId}`))
+    setStep({ ...shown, busy: true, problem: null, anyway: null })
+    const done = await reassign(api, shown.row, workerId, reason, keyFor(`reassign:${shown.row.assignmentId}:${workerId}`), override)
     if (!done.ok) {
       if (ended(done.problem)) return
+      const warnings = override ? null : reassignAnywayOf(done.problem)
+      if (warnings) {
+        feedback('warning')
+        return setStep({ ...shown, busy: false, problem: null, anyway: { workerId, warnings } })
+      }
       feedback('error')
       const chosen = shown.people?.operators.find((entry) => entry.workerId === workerId) ?? null
       return setStep({ ...shown, busy: false, chosen: done.problem.kind === 'refused' && done.problem.code === 'OVERRIDE_REASON_NEEDED' ? chosen : shown.chosen, problem: done.problem })
@@ -529,6 +540,8 @@ export function FloorLineView() {
         return to ? setStep({ ...shown, stage: to, problem: null }) : toNow()
       }
       case 'reassign':
+        // owr-s5-ov-c4-web (C45): the sheet open — Back closes it and sends nothing.
+        if (shown.anyway) return setStep({ ...shown, anyway: null })
         return shown.chosen ? setStep({ ...shown, chosen: null, problem: null }) : toNow()
       case 'now':
       case 'loading':
@@ -581,7 +594,11 @@ export function FloorLineView() {
         setStep({ ...shown, anyway: null })
         return void act(shown.item, { type: 'approve', override: action.override })
       case 'anywayClose':
-        if (shown.kind === 'decide') setStep({ ...shown, anyway: null })
+        if (shown.kind === 'decide' || shown.kind === 'reassign') setStep({ ...shown, anyway: null })
+        return
+      // owr-s5-ov-c4-web (C45): the sheet's Reassign — the held person again, with the reason.
+      case 'reassignAnyway':
+        if (shown.kind === 'reassign' && shown.anyway) void sendReassign(shown.anyway.workerId, null, action.override)
         return
       case 'reject': {
         if (shown.kind !== 'decide') return

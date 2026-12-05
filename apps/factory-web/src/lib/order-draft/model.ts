@@ -519,6 +519,8 @@ export interface ProductRow {
   readonly problems: readonly Problem[]
   /** od-fx2 (B-TH-304): a catalogue row copied from a past order — the customer's own number and PO only (never the office's SO-…). */
   readonly from?: RowFrom | null
+  /** owr-b-83 (F16): a catalogue row's LEATHER by name (the server's, as Confirm reads it); null: not decided yet; absent: not read. */
+  readonly leather?: string | null
 }
 
 /** Where a reordered row came from: the customer's own order number, its PO, its day. */
@@ -561,6 +563,7 @@ export function productRowsOf(request: Pick<DraftViewRequest, 'lines' | 'files'>
         files: filesOf(line.id),
         problems: line.problems,
         from: line.source ? { yourNumber: line.source.yourNumber, customerRef: line.source.customerRef, orderDate: line.source.orderDate } : null,
+        ...(line.leather !== undefined ? { leather: line.leather?.name ?? null } : {}), // owr-b-83 (F16)
       }
     }
     const line = entry.line

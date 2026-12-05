@@ -1,4 +1,6 @@
 import type { PlanningMove } from '@nexus/ui/patterns/planning-board/index'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { Phrase } from '../_shared/model'
 import type { DispatchBoard, DispatchCard, LaneOperator, MoveBody, OperatorPicker } from './api'
 import type { DispatchAddress, DispatchCan } from './model'
@@ -52,6 +54,8 @@ export interface DispatchViewModel {
   readonly dialog: DispatchDialog | null
   /** The site's rule asks a reason before this goes on: the label of the work (over any dialog). */
   readonly reasonFor: string | null
+  /** owr-s5-ov-c4-web (BLOCKS.md C45, C49): "Do it anyway…" open — its lines and the act's own words (null: closed). */
+  readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly act: string } | null
   readonly busy: boolean
   /** A design case: a keyboard move under way. */
   readonly moving?: { readonly cardId: string; readonly laneId: string | null } | undefined
@@ -75,4 +79,6 @@ export interface DispatchActions {
   onDismissNotice?: () => void
   /** The reason asked for (null: keep it as it was). */
   onReason?: (reason: string | null) => void
+  /** owr-s5-ov-c4-web: "Do it anyway…"'s act (its override) or its Cancel (null). */
+  onAnyway?: (override: OverrideInput | null) => void
 }

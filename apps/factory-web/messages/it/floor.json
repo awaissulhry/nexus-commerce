@@ -231,7 +231,7 @@
       "unavailable": "Il server della fabbrica non risponde. Riprova.",
       "operatorActive": "Un'altra persona è entrata su questo tablet. Chiedile di uscire.",
       "pinNeeded": "In questa sede si entra con badge e PIN.",
-      "crew": "Questa persona non può unirsi: al massimo quattro su un tablet, oppure è nella squadra di un altro tablet."
+      "crew": "Questa persona non può unirsi: la squadra è al completo (un capo squadra ne aggiunge un'altra), oppure è nella squadra di un altro tablet."
     },
     "signedOut": {
       "idle": "Sei uscito dopo un periodo senza uso.",
@@ -870,8 +870,11 @@
     "tap": "Tocca per subentrare",
     "add": "Aggiungi persona",
     "end": "Escono tutti",
-    "full": "Al massimo {max} persone su un tablet.",
+    "full": "Al massimo {max} persone su un tablet: un capo squadra ne aggiunge un'altra.",
     "switchTo": "Subentra: {name}"
+  },
+  "anyway": {
+    "CREW_FULL": "La squadra di questo tablet è al completo (la dimensione di squadra del sito)."
   },
   "deviceMode": {
     "STATION": "Tablet di postazione",

@@ -215,6 +215,7 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
       colourwayId: true,
       measurementProfileId: true,
       baseSize: true, // B-W2b-368
+      quantity: true, // owr-s2-ov2b: its count (above its size rows while its sizes are still to follow)
       siteId: true,
       requestedDate: true,
       promiseDate: true,

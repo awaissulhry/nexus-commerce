@@ -41,7 +41,7 @@ import { chatRefusal, OFFICE_DOOR, type RefusedDoor } from './refusals'
  *                                  thread.followers_changed, as one's own unfollow)
  *   a portal person → an order:    an OrderPortalPerson row (out: ended, never deleted)
  *   anybody → a group:             a ChatGroupMember row (out: ended, never deleted); the group's maker never goes (409 MAKER_STAYS); a
- *                                  deleted group takes nobody (409 GROUP_DELETED)
+ *                                  deleted group is not found (owr-s1-l48: the group wall)
  *
  * Each act also writes ONE quiet line (quiet.personAdded / quiet.personTakenOut, args { by, actorId, whom }: the feeds answer `whom` as a
  * face, never as an argument on the portal). Already in (or already out): 200, nothing written. The answer is the chat's ONE people read.
@@ -124,10 +124,9 @@ async function portalChatOf(client: FactoryClient, request: FastifyRequest, key:
   return { type, id: key.id, kind, scope: { companyId: scope.companyId ?? null, siteId: null, partyId: caller.context.partyId }, partyId: caller.context.partyId, group: null, pair: await pairOf(client, type, key.id) }
 }
 
-/** The refusals before any write: General has everybody, a deleted group takes nobody, the rights. */
+/** The refusals before any write: General has everybody, the rights (a deleted group never opens: the group wall, owr-s1-l48). */
 function assertMayWrite(chat: OpenedChat, actor: Actor, you: string, door: RefusedDoor): void {
   if (chat.kind === 'GENERAL') throw chatRefusal('GENERAL_HAS_EVERYBODY', door)
-  if (chat.group?.deleted) throw chatRefusal('GROUP_DELETED', door)
   if (!mayManagePeople(actor, chat.kind, chat.scope, chat.group ? { createdById: chat.group.createdById, deleted: chat.group.deleted } : null, you)) throw new ForbiddenError()
 }
 

@@ -75,6 +75,12 @@ export interface OrdersSheetLine {
    * the row's one `picture` as before.
    */
   pair?: SheetPair | null
+  /**
+   * owr-a-f15b (F15 W10; prototype sheet.js:97 `${KIND_WORD[it.kind]} ${row.i + 1}`): the piece's name, "Race suit 1" — its kind and its
+   * place among the order's lines (lib/order-lines/line-label), as the door's adapter gives it. Absent or null: the row as before (the
+   * product's code · name, or the customer's words).
+   */
+  label?: string | null
 }
 
 /**
@@ -182,6 +188,23 @@ export interface OrdersSheetProps {
    * person types in takes the cursor and opens for typing (the toolbar's "+ New row"). Absent or 0: nothing.
    */
   newRowFocus?: number
+  /**
+   * owr-s1-f4a (F4 row 10; prototype sheet.js:97, :118): a line's product cell that PICKS the product from a list instead of typing — the
+   * office's text order: the placeholder "As in the message — pick the product" (the line stays as written) + the customer's products. The
+   * door gives the list per line; null (or absent): the cell types as before. A pick commits the option's `value`.
+   */
+  productPick?: (line: OrdersSheetLine, order: OrdersSheetOrder) => SheetProductPick | null
+  /**
+   * owr-s1-f4b (F4; prototype app.js:96 sheetGo): a line row's key whose product cell takes the cursor once that row is shown ("Open the
+   * sheet" from an order that came as text). Each new key is focused once; absent or null: nothing.
+   */
+  focusLine?: string | null
+}
+
+/** owr-s1-f4a: the product list of one line's product cell (its placeholder: the line as it is, nothing picked). */
+export interface SheetProductPick {
+  readonly options: ReadonlyArray<{ readonly value: string; readonly label: string }>
+  readonly placeholder: string
 }
 
 /** owb-of-lm1: a tab count chip's tone (the DS group tones, lib/department's tone classes). */

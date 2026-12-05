@@ -80,7 +80,8 @@ export function BasketWindow({ model, actions }: { model: BasketWindowModel; act
   const orderId = card.salesOrderId ?? read?.basket.salesOrderId ?? null
   const steps = read?.route.steps ?? []
   const place = read?.place?.operationId ?? card.step?.operationId ?? null
-  const row = moveRow(steps, place)
+  // owr-s5-ov-c4-web (C42): the route right (`can.back`) offers Ready to ship before the last report; the API asks the reason.
+  const row = moveRow(steps, place, { passPackFirst: model.can.back })
   const problem = read?.flags?.problem ?? card.flags?.problem ?? null
   const picture = read?.picture?.src ?? card.picture?.src ?? null
   const hereDept = card.step?.department ? departmentOf(card.step.department, locale) : null

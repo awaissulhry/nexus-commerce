@@ -587,6 +587,29 @@ describe('the order follows quality (B-OO-001): READY after the last release, ba
     await admin('UPDATE "SalesOrderLine" SET quantity = $2 WHERE "orderId" = $1', [so3(), pieces])
   }
 
+  // owr-s2-ov2b (design/finish-audit-2026-12-03 BLOCKS A11, A13 "Sizes to follow"): READY counts the line's count, not only its size
+  // rows — quality released every piece of its sizes, the rest of its pieces still without a size: the order stays IN_PRODUCTION.
+  it('owr-s2-ov2b: sizes to follow — every piece of its sizes released, its count above them: never READY; the read counts the count', async () => {
+    const [was] = await admin<{ line: number; size: number }>('SELECT l.quantity AS line, s.quantity AS size FROM "SalesOrderLine" l JOIN "SalesOrderLineSize" s ON s."lineId" = l.id WHERE l."orderId" = $1', [so3()])
+    await workOrderReleased()
+    expect(await statusOf(so3())).toBe('IN_PRODUCTION')
+    // The order asks the 2 quality released as its size row, and 5 pieces in all: 3 still without a size.
+    await orderPieces(2)
+    await admin('UPDATE "SalesOrderLine" SET quantity = 5 WHERE "orderId" = $1', [so3()])
+    try {
+      const before = (await auditsOf(so3())).length
+      await followQuality('quality.garments_released', seeded.g.quality.serialCellId, 'SEED-WO-0003', 2)
+      expect([await statusOf(so3()), (await auditsOf(so3())).length]).toEqual(['IN_PRODUCTION', before])
+      const { order: record } = await ok('g.sales', 'GET', orderUrl(so3()))
+      expect(record.progress).toMatchObject({ ordered: 5, released: 2, toShip: 5 })
+      expect(record.lines[0]).toMatchObject({ quantity: 5, sizes: [expect.objectContaining({ size: '52', quantity: 2 })] })
+    } finally {
+      // The seed's figures back for the tests below.
+      await admin('UPDATE "SalesOrderLineSize" s SET quantity = $2 FROM "SalesOrderLine" l WHERE s."lineId" = l.id AND l."orderId" = $1', [so3(), was!.size])
+      await admin('UPDATE "SalesOrderLine" SET quantity = $2 WHERE "orderId" = $1', [so3(), was!.line])
+    }
+  })
+
   it('a release while pieces are still to release moves nothing; the last one makes it READY once (a replay: no second command or audit row)', async () => {
     await workOrderReleased()
     expect(await statusOf(so3())).toBe('IN_PRODUCTION')

@@ -1,4 +1,5 @@
 import type { PanelRead } from '../../../../record-panels/model'
+import type { ReadPictures } from '../../../../lib/record-picture/cache' // owr-s5-f5a (rows 7 + 9)
 import type { Assignable, TaskDraft } from '../../../../record-panels/tasks/model'
 import type { WizardActions } from '../../../admin/import/view/ImportWizard'
 import type {
@@ -208,6 +209,11 @@ export interface StyleRecordViewModel {
   releasedBom?: Part<BomView>
   /** The person may open the orders (orders.view, or the designer's own orders): the order links are drawn. */
   ordersOpen?: boolean
+  /**
+   * owr-s5-f5a (PRODUCTS rows 7 + 9; prototype prod.js:80 = mat.js:60 `orderPic`): the page's batch read of the orders' pictures (the ONE
+   * picture part's walled routes); absent or null: the order rows draw the product's picture.
+   */
+  orderPictures?: ReadPictures | null
   // ---- end owb-pd4
   /**
    * owr-s4-14b (look SP-1 c / C4; design prod.js:35 prodGaps, :64 the band, :84 Before release): the release gate summed up for this
@@ -305,4 +311,6 @@ export interface StyleRecordActions {
   onMaterialWait?: (material: { id: string; version: number }, days: number | null) => Promise<boolean>
   /** owr-s4-6 (C6): the material's price per unit, typed in the Materials row — for every product. */
   onMaterialCost?: (material: { id: string; version: number }, standardCost: string) => Promise<boolean>
+  /** owr-s5-f5 (PRODUCTS row 8; prototype mat.js:75): "It is checked" — the CE marks of the draft in view, checked. */
+  onCeChecked?: (marks: readonly string[]) => Promise<boolean>
 }

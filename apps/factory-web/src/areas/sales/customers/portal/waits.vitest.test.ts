@@ -76,7 +76,25 @@ describe('owr-s2-19 step 1 — the card as the design (rec.js:252)', () => {
     expect(textOf(asksOf(draw(portalModel('customers', { waits: { orders: [], problem: null, pictures: null } }), 'it')))).toContain('Niente aspetta il cliente.')
     const view = readFileSync(new URL('./view/PortalDesignCards.tsx', import.meta.url), 'utf8')
     expect(view).toContain("tone={count ? 'yellow' : 'slate'}")
-    expect(view).toContain('const count = orders ? waitsCountOf(orders) : null')
+    // owr-s4-f3 (pin moved; design rec.js:249 `n:(nWaits + offers) || null`): the offers waiting for the customer's yes count too.
+    expect(view).toContain('const count = orders ? (waitsCountOf(orders) ?? 0) + offers || null : offers || null')
+  })
+  // owr-s4-f3 (PRODUCTS row 14; design rec.js:245, :249): "n new prices wait for the customer to accept" — the agreed-price offers, a price
+  // holder's count only (null / absent: no row, never 0); counted in the head; the calm line only when nothing waits at all.
+  it('owr-s4-f3 — the offers row: "n new prices wait for the customer to accept", in the head count; none without the price grain', () => {
+    const calm = { waits: { orders: [] as CustomerWaitOrder[], problem: null, pictures: null } }
+    const two = textOf(asksOf(draw(portalModel('customers', { ...calm, offers: 2 }))))
+    expect(two).toContain('2 new prices wait for the customer to accept')
+    expect(two).not.toContain('Nothing waits for the customer.')
+    expect(textOf(asksOf(draw(portalModel('customers', { ...calm, offers: 1 }))))).toContain('1 new price waits for the customer to accept')
+    expect(textOf(asksOf(draw(portalModel('customers', { ...calm, offers: 1 }), 'it')))).toContain('1 nuovo prezzo attende che il cliente lo accetti')
+    for (const offers of [null, 0, undefined]) {
+      const none = textOf(asksOf(draw(portalModel('customers', { ...calm, ...(offers === undefined ? {} : { offers }) }))))
+      expect(none, String(offers)).not.toContain('wait for the customer to accept')
+      expect(none, String(offers)).toContain('Nothing waits for the customer.')
+    }
+    const container = readFileSync(new URL('./PortalAccess.tsx', import.meta.url), 'utf8')
+    expect(container).toContain('setOffers((await readBeforeOrderCounts(api, party.id, null)).priceOffers ?? null)')
   })
 
   it('while read: the skeleton rows; a failed read: its own Try again (onRetryWaits), the rest of the tab draws', () => {
@@ -106,7 +124,7 @@ describe('owr-s2-19 step 1 — the container reads it for the design face only',
     expect(container).toContain("waits: face === 'design' && side === 'customers'")
     expect(container).toContain('if (!readsWaits || !on) return')
     expect(container).toContain('setWaits({ orders: ordersOfParty(answer, party.id), problem: null })')
-    expect(container).toContain("...(readsWaits ? { waits: { ...waits, pictures } } : {})")
+    expect(container).toContain("...(readsWaits ? { waits: { ...waits, pictures }, offers } : {})") // owr-s4-f3 (pin moved): + offers
     expect(container.match(/void loadWaits\(\)/g)?.length).toBeGreaterThanOrEqual(4)
   })
 

@@ -43,6 +43,7 @@ import { portalOf } from '../../../platform/auth/portal/service'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { portalReader } from '../portal-orders/access'
 import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
+import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: the line's leather from its material choice; owr-b-83 (F16, S7): its name
 // owr-s4-1 (S4's price swap, S2's yes 2026-11-30): a line's price is the ONE price function's (its leather, the pieces of its key).
 import { requestLinePricesOf } from '../../pricing/portal'
 // od-s s.2 (order start, 13-backend § 2): every draft command takes ONE writer (the portal's session, or an office person over the
@@ -354,6 +355,9 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   // (B-CP-075: `customLines`), not as a style it does not have (it still counts in the header and the totals).
   const listed = catalogueLines(lines)
   const draft = row.status === 'DRAFT'
+  // owr-s1-f4s (G2, S2's "Add a line" on a Sent order): where a line may still be added — a draft, or a SENT request on the office's door
+  // (the office adds there; the customer changes nothing of a sent one): its read carries the garment types and the leathers to pick.
+  const officeAdds = draft || (row.status === 'SENT' && writer.door === 'office')
   // ---- B-CP-075: the lines of the customer's own kinds and their people; made to measure for it, who saved it last (the tenant's
   // scope: the catalogue, the measurement templates, the portal settings and the colleague's name are the office's rows).
   const custom = lines.filter(isCustomLine)
@@ -361,7 +365,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const styleIds = [...listed.map((line) => line.styleId), ...custom.flatMap((line) => (line.styleId ? [line.styleId] : []))]
   const { catalogue, mtm, editedBy } = await writer.inTenant(async (db) => ({
     catalogue: await readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day, styleIds }),
-    mtm: draft || custom.length > 0 ? await madeToMeasureOf(db, row.companyId, row.partyId) : NO_MTM,
+    mtm: officeAdds || custom.length > 0 ? await madeToMeasureOf(db, row.companyId, row.partyId) : NO_MTM,
     editedBy: await colleagueNameOf(db, row.partyId, row.lastEditedById),
   }))
   // ---- end B-CP-075
@@ -371,7 +375,15 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const addresses = await shipToAddresses(writer)
   // owr-s4-1: each line's price from the one price function — drafts and SENT requests read it live (R16 a).
   const linePrices = await writer.inTenant((db) => requestLinePricesOf(db, row, day, catalogue.chain.levels, listed))
-  const views = listed.map((line) => lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices, linePrices.get(line.id)))
+  // owr-b-83 (F16, S7): each line's LEATHER by name, read as Confirm reads it (its written leather, else its material choice for its own
+  // style: ./choice-leather requestLineLeathersOf) — in the tenant's scope (the partner role cannot read option values), for this request's
+  // own lines only (read above). `material` stays as it was (settle 4: the choice, else the colourway); a name only, never its id.
+  const leathers = await writer.inTenant((db) => requestLineLeathersOf(db, lines))
+  const leatherOf = (lineId: string): { name: string } | null => {
+    const leather = leathers.get(lineId)
+    return leather ? { name: leather.name } : null
+  }
+  const views = listed.map((line) => ({ ...lineView(line, catalogue, line.sourceOrderLineId ? (sources.get(line.sourceOrderLineId) ?? null) : null, writer.seesPrices, linePrices.get(line.id)), leather: leatherOf(line.id) }))
   const linePictures = await linePicturesOf(writer, row.partyId, [...listed, ...custom]) // owb-po-lms2
   // owr-s2-1 P11 c (D3 a): each line's front + back pair in its colour, by the same walls (both doors read the same).
   const linePairs = await linePairsFor((work) => writer.inTenant(work), linePictureCaller(writer.request)(writer.tenantId), row.partyId, [...listed, ...custom])
@@ -396,12 +408,13 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
     const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, customPrices.get(line.id))
     return facts?.priceNow ? priceShown(facts.priceNow) : null
   }
-  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), priceNow: asMoney('price', customPriceNow(line)) }))
+  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, catalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (catalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */, priceNow: asMoney('price', customPriceNow(line)) }))
   const fileView = (file: Parameters<typeof draftFileView>[0]) => draftFileView(file, sheetsLocked && file.category === 'MEASUREMENTS')
   // owb- po1.3: a draft's lines taken out, to put back (a sent or decided request lists none: its lines are frozen).
   const removedLines = draft ? await removedLinesOf(writer, row) : []
   // owr-s2-9 (web C's ask, walk 106): the leathers the customer may pick on a draft (names only; ./materials.ts); none once sent.
-  const materials = draft ? await writer.inTenant((db) => materialsOf(db, row.partyId, writer.locale)) : []
+  // owr-s1-f4s (G2): + the office's read of a SENT request (officeAdds, above); the customer's read of a sent request carries none.
+  const materials = officeAdds ? await writer.inTenant((db) => materialsOf(db, row.partyId, writer.locale)) : []
   // owr-s2-2 P4: the customer's own past order this draft remakes (its copied lines; portal-orders/remakes.ts), this party's only.
   const remakeOf = (await writer.inTenant((db) => remakesOf(db, row.partyId, { orderIds: [], requestIds: [row.id] }))).get(row.id) ?? null
   // owr-s1-p2 (FINISH PORTAL H9; P rec.js:121 + waitingOf 'help'): the customer's Factory designer follows it (the sheet's ONE rule).
@@ -476,7 +489,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       // od-s s.2 (W2): the portal names only its own people (never an office name); the office names whoever saved it.
       lastEditedBy: writer.door === 'portal' ? editedBy : savedBy.name,
       lastEditedAt: iso(row.lastEditedAt),
-      madeToMeasure: draft ? { open: mtm.open, words: mtm.open ? null : MTM_CLOSED_WORDS, garmentTypes: mtm.open ? [...mtm.garmentTypes] : [] } : null,
+      madeToMeasure: officeAdds /* owr-s1-f4s G2 */ ? { open: mtm.open, words: mtm.open ? null : MTM_CLOSED_WORDS, garmentTypes: mtm.open ? [...mtm.garmentTypes] : [] } : null,
       // ---- end B-CP-075
       savedBy, // od-s s.2 (W2)
       // od-s s.4: what is not decided yet (information only; `confirmHeld`: the office's Confirm window will ask what the order needs).
@@ -1030,6 +1043,12 @@ export async function changeLine(
     const ofLine = writer.stampsPrices ? (await writer.inTenant((db) => requestLinePricesOf(db, row, today(writer.app), catalogue.chain.levels, all))).get(line.id) : undefined
     price = writer.stampsPrices ? (factsOfLine(catalogue, next.styleId, next.colourwayId, ofLine)?.priceNow ?? null) : null
   }
+  // owr-b-78 (the lead's B, 12-05 — a data bug: the customer's leather picked as a choice was dropped at Confirm): the line's leather
+  // (materialValueId, the ONE truth its price and the Confirm read) follows its material choice — this style's MATERIAL value of that name,
+  // or none — and goes with a product change in the SAME update below (the leather trigger never sees an old leather on a new style).
+  // Only for a style the customer may order today (the catalogue just read), through the tenant reader for that ONE style; an id back only
+  // (choice-leather.ts). Untouched (undefined) when neither the choices nor the product change.
+  const leather = body.choices === undefined && !productChanged ? undefined : factsOf(catalogue, next.styleId, next.colourwayId)?.sold === true ? await writer.inTenant((db) => choiceLeatherOf(db, { styleId: next.styleId, choices: body.choices !== undefined ? body.choices : line.choices })) : null
   await onEdit(writer, { draft: 'portalOrdering.changeLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
     const { tx, now } = tools
     const current = await ownLine(tx, row, lineId)
@@ -1043,7 +1062,7 @@ export async function changeLine(
     // owr-s2-2 P13: a new product — the line names it, and it is no longer a copy of a past order line.
     const product = productChanged ? { styleId: next.styleId, sourceOrderLineId: null } : {}
     const shown = sent ? {} : { unitPriceShown: price } // owb-of-wf5: never on a sent line (the database refuses it too)
-    await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { colourwayId: next.colourwayId, note: blankToNull(next.note), ...shown, ...product, ...own, ...sizing, version: { increment: 1 } }, select: { id: true } })
+    await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { colourwayId: next.colourwayId, note: blankToNull(next.note), ...shown, ...product, ...own, ...sizing, ...(leather !== undefined ? { materialValueId: leather } : {}) /* owr-b-78 */, version: { increment: 1 } }, select: { id: true } })
     await writeChoices(tx, lineId, body.choices) // od-s s.4
     tools.audit({
       recordType: 'PortalOrderRequest',
@@ -1558,6 +1577,18 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
   const styleAsked = body.styleId !== undefined || body.colourwayId !== undefined
   const issues = checkCustomLine(next, catalogue, mtm, 'body').filter((issue) => (styleAsked || !/\/(styleId|colourwayId)$/.test(issue.path)) && (body.garmentType !== undefined || !issue.path.endsWith('/garmentType')))
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
+  // owr-s1-f4s (F4, owr-b-78 parity; the lead 12-05): a described line given its product (the office's sheet, the Lines tab) keeps its
+  // leather — the new style's MATERIAL value of its material choice's name, or none — in the SAME update as the product, through b-78's
+  // ONE resolver (choice-leather.ts) and only for a style of the customer's catalogue today. Untouched when neither the choices nor the
+  // style change; no style: none.
+  const styleChanged = body.styleId !== undefined && body.styleId !== line.styleId
+  const styleNow = next.styleId ?? null
+  const leather =
+    body.choices === undefined && !styleChanged
+      ? undefined
+      : styleNow !== null && catalogue.styles.has(styleNow)
+        ? await writer.inTenant((db) => choiceLeatherOf(db, { styleId: styleNow, choices: body.choices !== undefined ? body.choices : line.choices }))
+        : null
   await onEdit(writer, { draft: 'portalOrdering.changeCustomLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
     const { tx, now } = tools
     const current = await ownCustomLine(tx, row, lineId)
@@ -1570,7 +1601,7 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
     }
     const data = customLineData(next)
     const own = body.brandUnitPrice !== undefined ? { brandUnitPrice: body.brandUnitPrice } : {} // B-CP-076: absent keeps it, null clears it
-    await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { kind: next.kind /* od-s s.4 */, ...data, ...own, version: { increment: 1 } }, select: { id: true } })
+    await tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { kind: next.kind /* od-s s.4 */, ...data, ...own, ...(leather !== undefined ? { materialValueId: leather } /* owr-s1-f4s */ : {}), version: { increment: 1 } }, select: { id: true } })
     await writeChoices(tx, lineId, body.choices) // od-s s.4: absent keeps them, null or [] clears them
     tools.audit({
       recordType: 'PortalOrderRequest',

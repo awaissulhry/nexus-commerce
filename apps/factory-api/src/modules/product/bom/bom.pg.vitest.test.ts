@@ -530,3 +530,41 @@ describe('concurrent edits of one revision', () => {
     expect(lineOf(final, leather).wastagePct === '20').toBe(raced[1]!.statusCode === 200)
   })
 })
+
+// owr-buildc-ce (the lead's point 4, decision 1 A): ONE "CE part" rule = certificate coverage, on every BOM line view, for every BOM reader.
+describe('owr-buildc-ce — the BOM line says whether a certificate covers its material as a part (certifiedPart)', () => {
+  it('true for an ACTIVE item coverage of a counting certificate; false uncovered, under a WITHDRAWN certificate or an ARCHIVED coverage; a yes / no only, for a BOM reader without the certificates right, on a frozen revision too', async () => {
+    const certificate = async (status: 'VALID' | 'WITHDRAWN', number: string): Promise<string> => {
+      const certificateId = newId()
+      await admin(
+        `INSERT INTO "Certificate" (id, "tenantId", "companyId", standard, "ppeClass", number, "notifiedBodyName", "notifiedBodyNumber", "validFrom", "validTo", status, "statusReason", "statusChangedAt")
+         VALUES ($1, $2, $3, 'EN 1621-1:2012', '2', $4, 'Made-up Notified Body', '0000', DATE '2026-01-01', DATE '2030-12-31', $5, $6, now())`,
+        [certificateId, tenant, companyA, number, status, status === 'WITHDRAWN' ? 'Made-up: withdrawn' : null],
+      )
+      return certificateId
+    }
+    const cover = (certificateId: string, itemId: string, status: 'ACTIVE' | 'ARCHIVED') =>
+      admin(`INSERT INTO "CertificateCoverage" (id, "tenantId", "certificateId", "itemId", status) VALUES ($1, $2, $3, $4, $5)`, [newId(), tenant, certificateId, itemId, status])
+    const flags = (bom: Json) => Object.fromEntries([leather, lining, protector].map((itemId) => [itemId, lineOf(bom, itemId).certifiedPart]))
+
+    // No coverage yet: every line says false (never absent).
+    const before = await getBom(jacket, revision1, 'viewer')
+    expect(before.lines.every((line: Json) => line.certifiedPart === false)).toBe(true)
+
+    const valid = await certificate('VALID', 'CE-PART-VALID-0001')
+    const withdrawn = await certificate('WITHDRAWN', 'CE-PART-WD-0001')
+    await cover(valid, protector, 'ACTIVE')
+    await cover(withdrawn, lining, 'ACTIVE')
+    await cover(valid, leather, 'ARCHIVED')
+
+    // The viewer holds product.bom.view only (no compliance.certificates.view): the yes / no, never the certificate.
+    const after = await getBom(jacket, revision1, 'viewer')
+    // By now revision 1 was released and replaced (the release tests above): a frozen revision's view carries the flag too.
+    expect(after.revision.status).not.toBe('DRAFT')
+    expect(flags(after)).toEqual({ [leather]: false, [lining]: false, [protector]: true })
+    expect(JSON.stringify(after)).not.toMatch(/CE-PART-|Made-up Notified Body|certificateId/)
+    expect(Object.keys(lineOf(after, protector)).filter((key) => /certif/i.test(key))).toEqual(['certifiedPart'])
+    // The maker reads the same flags.
+    expect(flags(await getBom(jacket, revision1))).toEqual(flags(after))
+  })
+})

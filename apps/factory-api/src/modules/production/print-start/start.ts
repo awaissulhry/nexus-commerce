@@ -20,7 +20,7 @@ import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, designFilesOf, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, workOrdersOf } from './store'
+import { basketsAtPrintBySite, designFilesOf, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
 
 /**
@@ -45,6 +45,8 @@ import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
  *      tenant's BUNDLE counter in blocks of ≤ 1000 — and NO production.bundle_created (the brand keeper reads it as CUTTING; the
  *      bench's attach emits it when the cuts go on). Elsewhere no basket: the cards say "Basket cards print at cutting on this site".
  *   8. the open OrderTeam rows that split the work take their baskets (shareBasketsAtPrint), in line order
+ *   owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its KNOWN sizes — "Line N: N pieces still follow",
+ *      a warning (no reason asked); the rest take a later work order of the same line when their sizes come
  *   9. ONE audit row on the SalesOrder (owr-print-override: with `warnings`, every warning the print went on past), the event
  *      production.order_print_started (ids only); a warning gone past with a reason (MATERIAL, and the kit's codes passed by each
  *      release) is the override kit's note (owr-b-61 core/command `tools.overridden`): `after.overridden = { codes, reason }` on every
@@ -95,7 +97,9 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // 3. + 4. The missing DRAFTs, as "Make work orders…" makes them, and today's release checks of every DRAFT — the ONE rule the
         // preview reads too (owr-s3-27: printChecksInCommand).
         const { drafts, checks } = await printChecksInCommand(tools, context, current, lines, body.override ?? null)
-        const answer = printProblems(checks, [], releaseRightsOf(context, current.companyId))
+        // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest a warning, kept in the
+        // print's audit (`warnings`).
+        const answer = printProblems(checks, await sizesToFollowProblems(tx, lines), releaseRightsOf(context, current.companyId))
         const issuesOf = (problems: typeof answer.problems): Issue[] => problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.workOrderNumber ? `${problem.workOrderNumber}: ${problem.words}` : problem.words }))
         if (answer.refused) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, issuesOf(answer.problems))
         if (answer.needsMaterialReason && reason === null) throw new DomainError('conflict', MATERIAL_REASON_WORDS.en, issuesOf(answer.problems))

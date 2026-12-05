@@ -8,6 +8,7 @@ import { MAX_REASON, ORDER_ACTIONS, SALES_ORDER_STATUSES } from '@nexus/factory-
 // B-TH-017: None / Part / All (rule C8).
 import { INVOICED_STATES } from '@nexus/factory-domain/sales/orders/invoiced'
 import { MAX_TEXT, ORDER_FEE_KINDS, SALES_LINE_KINDS, STORED_DEPOSIT_KINDS } from '@nexus/factory-domain/sales/quotes/quotes' // owr-s2-9b: + ORDER_FEE_KINDS
+import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 import { ORDER_SORTS } from './sort' // B-TH-057
 // B-TH-058 / B-TH-059: the office's priority levels, the customer's own urgency (read-only).
 import { SALES_ORDER_PRIORITY_LEVELS } from '@nexus/factory-domain/sales/orders-depth/rules'
@@ -83,7 +84,11 @@ const lineView = output({
   feeKind: z.enum(ORDER_FEE_KINDS).nullable(),
   quoteLineId: id().nullable(),
   styleId: id(),
-  style: output({ code: z.string(), name: z.string() }).nullable(),
+  /**
+   * owr-a-f15b (F15 W10; prototype rec.js:61 `lineLabel`, "Race suit 1"): + the style's `productType` — the kind the web names a line
+   * by, in the products' own words. The same Style row as its code and name (no new reach).
+   */
+  style: output({ code: z.string(), name: z.string(), productType: z.enum(PRODUCT_TYPES) }).nullable(),
   /** The RELEASED revision it is made to, when the order fixes one (else the work order chooses). */
   styleRevisionId: id().nullable(),
   styleRevision: output({ revision: z.number().int(), status: z.string() }).nullable(),
@@ -107,6 +112,8 @@ const lineView = output({
    * null: the list price. The price grain only (a seller, a designer and the floor never read it: the serializer drops it).
    */
   priceSource: money.price(z.enum(LINE_PRICE_SOURCES).nullable()),
+  /** owr-s4-ov4c (BLOCKS A19; S2's yes): saved with its price to follow — unit price 0 until a price holder sets it; not invoiced before. */
+  priceToFollow: notMoney(z.boolean()),
   netAmount: money.price(z.number().int()),
   vatRatePct: z.string(),
   vatNature: z.string().nullable(),
@@ -243,7 +250,8 @@ export const orderView = output({
   priceBasis: notMoney(z.enum(['NET', 'GROSS'])),
   /** The buyer and the delivery address as accepted. */
   billTo: json,
-  shipTo: json,
+  /** owr-s2-ov3 (BLOCKS A18): null — the delivery address is still to follow (the order was made with "Address later"). */
+  shipTo: json.nullable(),
   // ── B-OO-013 (order overview §7): the delivery terms, read only (office only: the portal's order read has none) ──
   /** The Incoterms 2020 rule (three capitals: EXW, FCA, DAP …), as accepted from the quote or typed; null: none agreed. */
   incoterm: z.string().nullable(),
@@ -771,6 +779,7 @@ export const getOrderContract = defineContract({ params: orderParams, response: 
 
 export const makeOrderContract = defineContract({
   // B-W2b-290 (SAL-013): the customer's PO number, when its terms with the company require one and the quote had none.
+  // owr-s2-ov3 (BLOCKS A16, A17; the override kit): the customer on hold, the PO number to follow — passed with a reason.
   body: input({ quoteVersionId: id(), customerRef: z.string().trim().max(MAX_TEXT.customerRef).nullish(), override: overrideField().optional() }),
   response: { 200: output({ created: z.boolean(), order: orderView }), 201: output({ created: z.boolean(), order: orderView }) },
 })
@@ -880,7 +889,7 @@ export const customersWorkContract = defineContract({
           // ── B-CL-009 (settle T19): the Quotes & incoming lane's ONE rule (GET /sales/before-order/counts' numbers); a part the reader
           // holds no right of is absent, never 0 ──
           /** "to answer" (requests NEW / ASSIGNED + portal orders SENT) and "open quotes" (DRAFT, PENDING_APPROVAL, APPROVED, SENT). */
-          beforeOrder: output({ toAnswer: z.number().int().optional(), openQuotes: z.number().int().optional() }),
+          beforeOrder: output({ toAnswer: z.number().int().optional(), openQuotes: z.number().int().optional(), /* owr-s4-f3 (row 13): price holders only; a count */ priceAsks: notMoney(z.number().int().optional()) }),
           // ── end B-CL-009 ──
           /**
            * owr-s2-21 (design P/rec.js:263, the list's red "On hold" chip): a hold of the customer is in force that the reader may read —

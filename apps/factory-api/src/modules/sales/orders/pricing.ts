@@ -20,6 +20,9 @@ import type { LinePick } from '@nexus/factory-domain/sales/configurator/rules'
 // owr-s4-1 (step 1.3): the ONE price function's answer prices a new line before the list.
 import type { UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { agreedOnBasis } from '../../pricing/on-basis'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4c (A19)
+// owr-s2-ov2b (BLOCKS A11, A13): a line's count when its sizes are still to follow.
+import { SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 
 /**
  * The money of an order's lines when the office types them (B-W2a-30): a manual order (manual.ts) and an amendment
@@ -60,7 +63,22 @@ export interface LineDraft {
   readonly agreedUnitPrice?: string | null
   /** The line's leather (its pick of a MATERIAL option group): the agreed price's key; an agreed price holds that option's own effect. */
   readonly materialValueId?: string | null
+  /** owr-s4-ov4c (BLOCKS A19): saved with its price to follow (unit price 0; a price holder sets it later; the invoice waits). */
+  readonly priceToFollow?: boolean
+  /**
+   * owr-s2-ov2b (BLOCKS A11, A13 "Sizes to follow"): the line's count when it is above its size rows (the sizes known so far; the rest
+   * follow) — priced at the line's unit price, written as the line's quantity; absent or null: its size rows are its pieces.
+   */
+  readonly pieces?: number | null
 }
+
+/**
+ * owr-s4-ov4c (BLOCKS A19 "Price to follow"; the override kit): a new line no price list prices, saved without a typed price — the
+ * person may not type one (no money.price) or does not know it yet. Passed with a reason, the line is written at 0 and marked; a
+ * price holder sets its price later (PUT /pricing/prices/lines/:lineId or an amendment with a typed price), which clears the mark.
+ */
+export const PRICE_TO_FOLLOW = 'PRICE_TO_FOLLOW'
+const priceToFollowNamed = (override: OverrideInput | null | undefined): boolean => Boolean(override?.codes.includes(PRICE_TO_FOLLOW) && override.reason.trim().length >= 3)
 
 export interface PricedDraft extends LineDraft {
   readonly quantity: number
@@ -101,7 +119,8 @@ export interface FixedLine {
 export function priceLines(basis: PriceBasis, currency: string, treatment: VatTreatment, lines: readonly LineDraft[], fixed: readonly FixedLine[] = []): PricedLines {
   // B-W2b-368: a made-to-measure unit (no size rows) is its one piece (./amendments/mtm).
   const rows = [
-    ...lines.map((line) => ({ seq: line.seq, unitPrice: line.unitPrice, listUnitPrice: null, sizes: line.sizes, costAmount: line.costAmount, ...unitPiece(line) })),
+    // owr-s2-ov2b: a line whose sizes follow sells its count (the pieces without a size at its unit price).
+    ...lines.map((line) => ({ seq: line.seq, unitPrice: line.unitPrice, listUnitPrice: null, sizes: line.sizes, costAmount: line.costAmount, ...unitPiece(line), ...(line.pieces ? { quantity: line.pieces } : {}) })),
     /* B-OL-012 */ ...fixed.map((line) => ({ seq: line.seq, unitPrice: line.unitPrice, listUnitPrice: null, sizes: [], costAmount: line.costAmount, quantity: line.quantity })),
   ]
   const priced = priceVersion({ basis, currency, treatment, lines: rows, depositPct: null, rules: QUOTE_RULE_DEFAULTS })
@@ -148,6 +167,24 @@ export interface NewLineInput {
   readonly note?: string | null | undefined
   /** B-W2b-374 (XF3:02): the options chosen when the line is typed (orders/lines/options-entry.ts). */
   readonly options?: readonly LinePick[] | undefined
+  /**
+   * owr-s2-ov2b (BLOCKS A11, A13): the line's pieces when not every size is known yet — its sizes may then be none or some (the rest
+   * follow: the order's SIZES_TO_FOLLOW warning, manual.ts); at least the pieces of its sizes. Absent: its sizes are its pieces.
+   */
+  readonly pieces?: number | null | undefined
+}
+
+/**
+ * owr-s2-ov2b (BLOCKS A11, A13; S4's rule, the costing owner): what a line whose sizes follow is costed on — its known size rows and ONE
+ * row more of the style's base size (`baseSize ?? sizes[0]`, the size standardLine takes) for the pieces without a size: a complete
+ * sheet costs them at that size's cell of the colourway, an incomplete one falls back to the standard × every piece. The snapshot keeps
+ * the row like any size. null: the style names no size (the line stays without a cost).
+ */
+async function costSizesOf(db: Reader, styleId: string, sizes: readonly SizeRow[], rest: number): Promise<readonly SizeRow[] | null> {
+  if (rest <= 0) return sizes
+  const style = await db.style.findUnique({ where: { id: styleId }, select: { baseSize: true, sizes: true } })
+  const base = style?.baseSize ?? style?.sizes[0] ?? null
+  return base === null ? null : [...sizes, { size: base, quantity: rest, unitPrice: null }]
 }
 
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
@@ -166,7 +203,7 @@ const blankToNull = (value: string | null | undefined): string | null => (value 
  */
 export async function newLineDraft(
   db: Reader,
-  ctx: { readonly companyId: string; readonly taxMode: PartyTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly cache: SheetCache; readonly now: Date },
+  ctx: { readonly companyId: string; readonly taxMode: PartyTaxMode; readonly party: QuoteParty; readonly chain: PriceChain; readonly cache: SheetCache; readonly now: Date; readonly override?: OverrideInput | null | undefined /* owr-s4-ov4c (A19) */ },
   input: NewLineInput,
   seq: number,
   at: string,
@@ -183,23 +220,41 @@ export async function newLineDraft(
     if (error instanceof ValidationError) return [...(error.issues ?? [{ path: at, message: error.message }])]
     throw error
   }
-  const sizes = sizeGrid(input.sizes, target.grid, `${at}/sizes`)
+  // owr-s2-ov2b (BLOCKS A11, A13): with its pieces (`pieces`) a line may name none of its sizes yet; the ones it names are checked.
+  const count = input.pieces ?? null
+  const typedPieces = input.sizes.reduce((sum, row) => sum + (row.quantity > 0 ? row.quantity : 0), 0)
+  const sizes: SizeRow[] | Issue[] = count !== null && typedPieces === 0 ? [] : sizeGrid(input.sizes, target.grid, `${at}/sizes`)
   const listed = listPriceOf(ctx.chain, ctx.taxMode, ctx.party, target.style.id, target.colourway.id)
   // owr-s4-1: the agreed (or offered) price first, on the order's basis; else the list price as before.
   const agreedPrice = agreed?.price && agreed.price.source !== 'LIST' ? agreedOnBasis(agreed.price.unitPrice, ctx.taxMode, ctx.party) : null
   const base = agreedPrice ?? listed?.onBasis ?? null
   const typed = input.unitPrice !== undefined && input.unitPrice !== null
   const discounted = input.discountPct !== undefined && input.discountPct !== null
-  const issues: Issue[] = isIssueList(sizes) ? [...sizes] : []
-  if (!typed && base === null) issues.push({ path: `${at}/unitPrice`, message: 'No price list prices this style in this colourway for the customer: type its unit price.' })
-  const price = base === null && !typed ? null : resolvePrice(typed ? { unitPrice: input.unitPrice, listUnitPrice: base } : discounted ? { listUnitPrice: base!, discountPct: input.discountPct } : { unitPrice: base!, listUnitPrice: base! }, null, at)
+  const issues: Issue[] = sizes.length > 0 && isIssueList(sizes) ? [...sizes] : []
+  if (count !== null && count < typedPieces) issues.push({ path: `${at}/pieces`, message: SIZES_TO_FOLLOW_WORDS.piecesUnder(typedPieces) }) // owr-s2-ov2b
+  // owr-s4-ov4c (A19): no price and none typed → the kit's stop "price to follow" (its window asks why); passed → 0, marked.
+  // Only a caller that names `override` in ctx offers it (the office's NEW lines: manual.ts, amend.ts); a line changed in place
+  // (owr-ov-a5 A40) is never marked (the database marks only a new line), so it keeps the plain refusal.
+  const offersToFollow = 'override' in ctx
+  const toFollow = offersToFollow && !typed && base === null && priceToFollowNamed(ctx.override)
+  if (!typed && base === null && !toFollow) {
+    issues.push(
+      offersToFollow
+        ? { path: `override/${PRICE_TO_FOLLOW}`, message: `No price list prices ${target.style.code} in ${target.colourway.name} for this customer: type its unit price, or save the line with its price to follow (a price holder sets it later; it is not invoiced before).` }
+        : { path: `${at}/unitPrice`, message: 'No price list prices this style in this colourway for the customer: type its unit price.' },
+    )
+  }
+  const price = toFollow ? { unitPrice: '0', listUnitPrice: null } : base === null && !typed ? null : resolvePrice(typed ? { unitPrice: input.unitPrice, listUnitPrice: base } : discounted ? { listUnitPrice: base!, discountPct: input.discountPct } : { unitPrice: base!, listUnitPrice: base! }, null, at)
   if (price !== null && isIssueList(price)) issues.push(...price)
   if (issues.length > 0) return issues
   const grid = sizes as SizeRow[]
   const resolved = price as Exclude<typeof price, Issue[] | null>
   const company = await costingCompanyOf(db, ctx.companyId)
+  // owr-s2-ov2b: the pieces whose sizes follow (its count above its size rows), costed at the base size (costSizesOf).
+  const rest = count === null ? 0 : count - grid.reduce((sum, row) => sum + row.quantity, 0)
+  const costed = await costSizesOf(db, target.style.id, grid, rest)
   // owr-s4-5 step 2 (lead 68 answer 5, price parts only): a sheet not complete → the product's standard (kept, else rough).
-  const cost = await costLine(db, ctx.cache, { styleId: target.style.id, styleRevisionId: target.revisionId, colourwayId: target.colourway.id, sizes: grid }, company, ctx.now, { standardFallback: true })
+  const cost = costed === null ? { cost: { unitCost: null, amount: null } } : await costLine(db, ctx.cache, { styleId: target.style.id, styleRevisionId: target.revisionId, colourwayId: target.colourway.id, sizes: costed }, company, ctx.now, { standardFallback: true })
   const released = target.revisionId === null ? null : await db.styleRevision.findUnique({ where: { id: target.revisionId }, select: { status: true } })
   return {
     id: null,
@@ -213,14 +268,16 @@ export async function newLineDraft(
     description: blankToNull(input.description) ?? defaultLineDescription(target.style, target.colourway),
     note: blankToNull(input.note),
     unitPrice: priceText(resolved.unitPrice),
-    sizes: grid,
+    sizes: toFollow ? grid.map((row) => ({ ...row, unitPrice: null })) : grid, // owr-s4-ov4c: no size price while to follow
     unitCost: cost.cost.unitCost,
     costAmount: cost.cost.amount,
     changed: true,
     // owr-s4-1
-    priceSource: typed || discounted ? 'HAND' : agreedPrice !== null ? 'AGREED' : null,
+    priceSource: toFollow ? null : typed || discounted ? 'HAND' : agreedPrice !== null ? 'AGREED' : null, // owr-s4-ov4c: none while to follow
     agreedUnitPrice: agreedPrice === null ? null : priceText(agreedPrice),
     materialValueId: agreed?.materialValueId ?? null,
+    ...(toFollow ? { priceToFollow: true } : {}), // owr-s4-ov4c (A19)
+    ...(rest > 0 ? { pieces: count } : {}), // owr-s2-ov2b: its count, the rest of its sizes to follow
   }
 }
 

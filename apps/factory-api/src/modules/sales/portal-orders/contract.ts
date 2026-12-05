@@ -174,6 +174,12 @@ const line = output({
   kind: z.enum(SALES_LINE_KINDS),
   style: named.nullable(),
   colourway: named.nullable(),
+  /**
+   * owr-b-83 (F16; prototype rec.js:118 Order facts › Material, :378 the Lines chip): the line's LEATHER — its option of a MATERIAL group (the
+   * ONE reader the office's order page and the price read), by name only; null: not decided yet (a fee line: null). Optional for an older
+   * reader.
+   */
+  material: output({ name: z.string() }).nullable().optional(),
   description: z.string().nullable(),
   /** A made-to-measure unit: the rider and the measurement revision it is made to, and its base size. */
   measurement: output({ riderName: z.string(), revision: z.number().int() }).nullable(),
@@ -257,8 +263,8 @@ export const recordContract = defineContract({
         promiseMoved: z.boolean(),
         currency: z.string(),
         language: z.string(),
-        /** The delivery address as agreed (the order's snapshot). */
-        shipTo: z.record(z.string(), z.unknown()),
+        /** The delivery address as agreed (the order's snapshot); owr-s2-ov3 (BLOCKS A18): null — it is still to follow. */
+        shipTo: z.record(z.string(), z.unknown()).nullable(),
         paymentTerms: z.string().nullable(),
         /** Made to measure for a consumer: no right of withdrawal applies. */
         noWithdrawal: z.boolean(),
@@ -412,7 +418,11 @@ const sheetLine = output({
   seq: z.number().int(),
   /** OWN (the customer's own label) · RANGE (the factory's collection) · NEW (a new design: a garment type) · TEXT (the customer's words). */
   model: output({ kind: z.enum(LINE_MODEL_KINDS), words: z.string().nullable(), garmentType: z.string().nullable() }),
-  /** Settle 4: the line's "Material" choice, else the colourway's name. */
+  /**
+   * owr-b-83 (F16): the line's LEATHER by name (prototype sheet.js:98) — a confirmed line's MATERIAL option, a Draft / Sent catalogue line's
+   * written leather else its material choice (as Confirm reads it); null: not decided yet. A described or made-to-measure line: its
+   * "Material" choice, else the colourway it names (settle 4). A name only, never a price.
+   */
   material: z.string().nullable(),
   /** "50 × 2 · 52 × 3"; null: none (a by-person line: its people). */
   sizes: z.string().nullable(),
