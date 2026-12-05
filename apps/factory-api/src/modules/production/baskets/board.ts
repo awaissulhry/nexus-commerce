@@ -103,6 +103,20 @@ async function namerOf(db: Reader, context: BoardContext, facts: readonly Basket
 }
 
 /**
+ * owr-a-f8s (F8 row 30; S5's rule 1 of 12-05): the names of the office people who set a basket's step by hand — an OFFICE account's
+ * display name only (a portal account is never named; a worker never: `hand` carries a user, never a worker). Only the office reader
+ * asks (basketsBoard below).
+ */
+async function officeNamesOf(db: Reader, userIds: readonly string[]): Promise<Map<string, string>> {
+  const ids = [...new Set(userIds)]
+  if (ids.length === 0) return new Map()
+  return new Map((await db.user.findMany({ where: { id: { in: ids }, audience: 'OFFICE' }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
+}
+
+/** owr-a-f8s (W6): a department as the cards draw it (the column's and the step's shape). */
+const departmentLookOf = (department: NonNullable<BasketFact['next']>) => ({ id: department.id, number: department.number, name: department.name, shortName: department.shortName, tone: department.tone, icon: department.icon, nameI18n: department.nameI18n })
+
+/**
  * One basket as a row (the team home) and as a card (the board). owb-fl-lm8 (G6): what it is (`label`, `pieces`), a changed
  * design (`flags.newDesign`) and who holds it now (`worker`: the name the caller may show, `mine` for the reader's own).
  */
@@ -173,6 +187,9 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
     // The customer's name: the office only, and only for the customers it reaches (the scope above already left the others out).
     const partyIds = context.audience === 'office' ? [...new Set(facts.flatMap((fact) => (fact.partyId ? [fact.partyId] : [])))] : []
     const parties = new Map((partyIds.length === 0 ? [] : await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, legalName: true, tradeName: true } })).map((party) => [party.id, party.tradeName ?? party.legalName]))
+    // owr-a-f8s (F8 row 30; S5's rule 1): who set a step by hand — named for the OFFICE reader only. The floor reads no `hand` at all: an
+    // office person is "Office" there, never a name (platform/threads/floor/rules floorFaceOf), and P draws "Set by hand" in the office alone.
+    const handNames = context.audience === 'office' ? await officeNamesOf(db, facts.flatMap((fact) => (fact.hand ? [fact.hand.userId] : []))) : new Map<string, string>()
     const cards = facts.map((fact) => {
       const name = namer.name(fact)
       // owb-fl-lm8: `mine` — the floor reader's own basket (the office reads nobody's as its own).
@@ -191,6 +208,13 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
         salesOrderLineId: fact.salesOrderLineId,
         // owr-s5-f3 (row 20): someone is on it, the name kept by the site's PERFORMANCE gate.
         workerHidden: namer.hidden(fact),
+        // owr-a-f8s (F8 row 30): its step set by hand in the office — who (an office person, the office reader only) and when; the floor: null.
+        hand: context.audience === 'office' && fact.hand ? { by: handNames.get(fact.hand.userId) ?? null, at: toUtcIso(fact.hand.at) } : null,
+        // owr-a-f8s (W6): the next department of its OWN route, and when it came to the step it is at.
+        next: fact.next ? departmentLookOf(fact.next) : null,
+        since: fact.since ? toUtcIso(fact.since) : null,
+        // owr-a-f8s (W16): its route's quality step passed (true), not yet (false); null: its route has none.
+        qualityDone: fact.qualityDone,
         departmentId: fact.department?.id ?? null,
         ready: fact.ready,
         routeDepartmentIds: fact.routeDepartmentIds,
