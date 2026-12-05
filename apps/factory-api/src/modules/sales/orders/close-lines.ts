@@ -146,7 +146,8 @@ export async function closeLinesInCommand(
   return {
     closed: plan.close.map((line) => ({ lineId: line.id, seq: line.seq, closedShortQuantity: line.closedShortQuantity })),
     reducesDone,
-    stillInWorkOrders: stillInWorkOrdersOf(facts, closedIds),
+    // owr-s1-s7-fx (no-stops S7): read after the work orders followed — a Scrap cancels one, a lowering leaves only what is cut.
+    stillInWorkOrders: stillInWorkOrdersOf(gap ? await readOrderFacts(tx, order) : facts, closedIds),
     workOrders: { applied: gap?.applied ?? [], waiting: gap?.waiting ?? [] },
   }
 }

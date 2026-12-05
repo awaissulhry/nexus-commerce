@@ -242,7 +242,8 @@ export function cancelImpact(facts: CancelFacts): CancelImpact {
   if (openSteps.length > 0) touches.push(item('PAYMENT_STEPS_CANCELLED', `${openSteps.length} open step(s) of the payment schedule are cancelled.`, openSteps.map((row) => ({ type: 'SalesOrderMilestone', id: row.id, number: null })), total(openSteps)))
 
   const open = facts.workOrders.filter((row) => OPEN_WORK_ORDERS.has(row.status)).map((row) => ({ type: 'WorkOrder', id: row.id, number: row.number }))
-  if (open.length > 0) leavesBehind.push(item('WORK_ORDERS_OPEN', `Work orders stay open (${numbers(open)}): Production finishes them into stock or cancels them.`, open))
+  // owr-s1-s7-fx (no-stops S7): the cancel's own follow cancels a work order (nothing cut, or Scrap picked) or keeps what is cut (B-OP-012).
+  if (open.length > 0) leavesBehind.push(item('WORK_ORDERS_OPEN', `Its open work orders (${numbers(open)}) follow the cancel: each is cancelled, or keeps what is already cut for Production to decide.`, open))
   const cut = facts.workOrders.filter((row) => row.cutHides > 0)
   if (cut.length > 0) {
     const hides = cut.reduce((sum, row) => sum + row.cutHides, 0)

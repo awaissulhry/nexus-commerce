@@ -355,8 +355,8 @@
       "noneChosen": "Nessun esito registrato: decide la produzione.",
       "outcome": {
         "CHARGE": "Una modifica con prezzo: al cliente si chiede di accettare il prezzo dei pezzi in più.",
-        "LEFTOVER": "Tenuti solo per questo cliente: un capo a marchio del cliente non va mai a un altro cliente.",
-        "SCRAP": "Scartati con la loro approvazione, da chi approva gli scarti."
+        "LEFTOVER": "Restano sul loro ordine di lavoro e la produzione decide cosa farne. Per ora non si tiene nulla per questo cliente.",
+        "SCRAP": "Un ordine di lavoro che resta solo con questi pezzi si annulla con loro. Un capo su misura si scarta a parte, con la sua approvazione."
       }
     },
     "next": {
