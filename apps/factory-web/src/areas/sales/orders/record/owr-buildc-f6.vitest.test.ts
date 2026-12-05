@@ -98,7 +98,9 @@ describe('owr-buildc-f6 row 19: Linked records on the real page — P\'s rows an
     const model = { ...record, can: { ...record.can, price: true, pricelists: true }, flow: FLOW, depth: { depth: { value: { sameQuote } } } } as unknown as OrderRecordModel
     const html = render(createElement(LinkedCard, { order: value, model }), 'en')
     const text = textOf(html)
-    for (const words of ['Work orders 3 · 2 in work · 1 draft ›', 'Customer', 'Agreed prices', 'Same quote: SO-2026-0151 ›']) expect(text, words).toContain(words)
+    // owr-buildc-lk1 (pin moved): each row is the ONE Linked row (its › an icon, not words); the same quote stays a quiet line (words ›).
+    for (const words of ['Work orders 3 · 2 in work · 1 draft', 'Customer', 'Agreed prices', 'Same quote: SO-2026-0151 ›']) expect(text, words).toContain(words)
+    expect(text).not.toContain('Work orders 3 · 2 in work · 1 draft ›')
     for (const gone of ['Shipments', 'Invoices', 'Deposit', 'Quote:', 'Made from request', 'Typed by the office', 'None yet', 'Make work orders', 'Create shipment']) expect(text, gone).not.toContain(gone)
     expect(html).toContain('<span class="fw-sec-n">3</span>') // Work orders · Customer · Agreed prices (P: links.length)
     expect(html).not.toContain('fw-so-ov-doors')
@@ -128,7 +130,7 @@ describe('owr-buildc-f6 row 19: Linked records on the real page — P\'s rows an
     const view = read('areas/sales/orders/record/view/overview/LinkedCard.tsx')
     expect(view).toContain('const { rows, quiet } = design ? designLinkedOf(view) : view')
     expect(view).toContain('count: rows.length + (order.party ? 1 : 0) + bookRows')
-    expect(view).toContain('{!design && view.none.length > 0 && <QuietLine>')
+    expect(view).toContain('{view.none.length > 0 && <QuietLine>') // owr-buildc-lk1 (pin moved): only the older face draws the kit's list
   })
 })
 

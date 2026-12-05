@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react' // F-OO-106: the credit dialog's note (F-CO-K2: "Show {n} more" is the kit's Strips' own)
+import { useState } from 'react' // F-OO-106: the credit dialog's note (F-CO-K2: "Show {n} more" is the kit's Strips' own)
 import { BandLive } from '../../band/view/BandDoors' // owb-of-lm20
 import { Menu } from '@nexus/ui/components' // F-OO-107: Menu (More ▾)
 import { Button } from '@nexus/ui/primitives'
@@ -49,7 +49,7 @@ import { CREDIT_NS, StripRow } from './StripRow' // F-PT-301: the ONE strip row 
 import { Headline, OverviewCard, Strips } from '../../../../../../lib/record-overview/Overview'
 // ---- owb-of-lm2 (LOOK MATCH): the design's head (tile, tone, answer) and its doors ----
 import { Factory, List, Route } from 'lucide-react'
-import { DeptPictures } from '../../../../../../lib/department/view/DeptStrip' // owr-s2-where-tiles: the baskets' pictures, both doors
+import { basketPicturesOf } from '../basket-pictures' // owr-s2-where-tiles: the baskets' pictures, both doors (owr-s2-tiles: shared with Production now)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import type { SectionTone } from '../../../../../../lib/record-sections/Kit'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
@@ -535,14 +535,3 @@ function CreditAskDialog({ order, model, actions, checkId, refused }: { order: O
   )
 }
 // ---- end F-OO-106
-
-/**
- * owr-s2-where (prototype ui.js:73 deptStrip: `here.slice(0, 4).map((b) => basketPic(b, 30))`) — the pictures of the baskets in ONE
- * department, from S5's board cards (each card's `picture`: the order's picture as the reader may see it); a basket with none draws a quiet
- * garment tile. None in the department: undefined (the tile says its "—").
- */
-function basketPicturesOf(baskets: NonNullable<OrderRecordModel['flow']>['baskets'], deptNo: number): ReactNode | undefined {
-  const here = (baskets ?? []).filter((basket) => basket.dept?.no === deptNo).slice(0, 4)
-  if (here.length === 0) return undefined
-  return <DeptPictures pictures={here.map((basket) => ({ key: basket.card.bundleId, src: (basket.card as { readonly picture?: { readonly src?: string | null } | null }).picture?.src ?? null }))} />
-}

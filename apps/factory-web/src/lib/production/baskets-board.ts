@@ -89,6 +89,19 @@ export function departmentTilesOf(board: OrderBasketsBoard, locale: string): { r
   return board.columns.filter((column) => column.baskets.length > 0).map((column) => ({ dept: departmentOfAnswer(column.department, locale), count: column.baskets.length }))
 }
 
+/**
+ * owr-s2-tiles (BUILD-A's Production walk; P rec.js:438 deptStrip over core.js:50 orderStages "the departments of THIS order's routes") —
+ * the order's strip: only the board's columns on the order's routes (`routeDepartmentIds`: each line's route, the order page's own read
+ * `GET /sales/orders/:id/line-routes`) and any column a basket of the order stands in now (a basket is never hidden), in the board's
+ * order, an empty one too. No route read (null) or no step in it: every column, as before (the board's six and the routes in use).
+ */
+export function routeTilesOf(board: OrderBasketsBoard, routeDepartmentIds: ReadonlySet<string> | null, locale: string): { readonly dept: Department; readonly count: number }[] {
+  const onRoute = routeDepartmentIds && routeDepartmentIds.size > 0 ? routeDepartmentIds : null
+  return board.columns
+    .filter((column) => !onRoute || column.baskets.length > 0 || onRoute.has(column.department.id))
+    .map((column) => ({ dept: departmentOfAnswer(column.department, locale), count: column.baskets.length }))
+}
+
 /** Every basket of the order once, with its department (the ready ones last, department null). */
 /**
  * Every basket of the board with its department (null: past its last department, or at an outside step). owr-a-f15b (F15; S2's yes): a
