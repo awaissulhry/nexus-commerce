@@ -36,8 +36,11 @@ export interface DesignOverride {
 
 /** The statuses whose orders may have a leg at our warehouse (S3's warehouse way): the legs are read only then. */
 const LEG_STATUSES = new Set<string>(['SHIPPED', 'PARTLY_SHIPPED', 'CLOSED'])
-/** The statuses whose orders have baskets on the floor (S5's board). */
-const FLOOR_STATUSES = new Set<string>(['IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'])
+/**
+ * The statuses whose orders have baskets on the floor (S5's board). owr-a-f8a (W6; the lead's pick 5): a CONFIRMED order too — before the
+ * print the board answers none ("No basket yet. Print and start the work…"), a printed order still Confirmed shows its baskets.
+ */
+const FLOOR_STATUSES = new Set<string>(['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'])
 
 /** The files of the order that may be its picture: an image or a PDF everybody on the order may see (never body data). */
 export function pictureChoicesOf(read: OrderFilesRead | null | undefined): PictureChoice[] {

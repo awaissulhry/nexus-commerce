@@ -252,7 +252,12 @@
     "keptSince": "Kept since the work started.",
     "always": "Always for this customer?",
     "makeRule": "Make a rule for {name}…",
-    "startedBefore": "This order started before the rules."
+    "startedBefore": "This order started before the rules.",
+    "teamNote": {
+      "names": "Its structure names {teams}.",
+      "before": "This order was confirmed before the rule, so it has no team yet.",
+      "manager": "Only the production manager gives a team."
+    }
   },
   "from": {
     "rule": "By a rule",
