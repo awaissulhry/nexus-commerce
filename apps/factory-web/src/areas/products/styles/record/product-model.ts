@@ -1,7 +1,7 @@
 import type { PictureView, StylePicturesView } from '@nexus/factory-domain/product/images/contracts'
 import type { LeathersView, ProductView, RouteSummaryStep, StyleOrderLine, StyleUsed, StyleView } from '../api'
 // owr-s5-f5a (rows 7 + 9; prod.js:80 = mat.js:60 `office|order|<id>|lines`): the ONE way to an order's Lines (a Draft / Sent order's too).
-import { addLinePageOf } from '../../../sales/orders/list/office-sheet/map'
+import { linesPageOf } from '../../../sales/orders/list/office-sheet/map' // owr-s2-fx17: a VIEW link to the order's Lines (never its Add a line window)
 import { GATE_ITEMS, type GateItemCode } from '@nexus/factory-domain/product/release/gate'
 import type { GateSummaryRow } from './overview/api'
 import { findingWords, fixHref, type GateFacts, type Say } from '../release/model'
@@ -115,7 +115,7 @@ export function usedRowsOf(used: StyleUsed | null | undefined, prefix: string, o
     customer: order.customer,
     pieces: order.pieces,
     life: order.life,
-    href: open ? addLinePageOf(prefix, order) : null,
+    href: open ? linesPageOf(prefix, order) : null,
   }))
 }
 
@@ -135,7 +135,7 @@ export function openOrderRowsOf(lines: readonly StyleOrderLine[], prefix: string
         customer: line.customer?.name ?? null,
         pieces: line.quantity,
         life: line.life,
-        href: open ? addLinePageOf(prefix, { kind: 'ORDER', id: line.orderId }) : null,
+        href: open ? linesPageOf(prefix, { kind: 'ORDER', id: line.orderId }) : null,
       })
   }
   return [...byOrder.values()].slice(0, limit)
