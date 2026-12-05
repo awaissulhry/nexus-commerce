@@ -137,14 +137,16 @@ export function basketsAnswerOf(input: { readonly status: string; readonly baske
 }
 
 /**
- * owr-a-f8b (rows 26, 29, 30, W6; P rec.js:47 `probs = bs.filter((b) => b.problem && !b.shipped)`) — the baskets that wait for a decision: an
- * open problem from the floor (S5's card `flags.problem`) on a basket not ready to ship, in the board's order. ONE rule for Production
- * now's "Open the problem" (the first), the Baskets answer, the rows of Problems & holds and what stops the order. None read: [].
+ * owr-a-f8b (rows 26, 29, 30, W6; P rec.js:47 `probs = bs.filter((b) => b.problem && !b.shipped)`) — the baskets that wait for a decision:
+ * EVERY basket of the board with an open problem from the floor (S5's card `flags.problem`), a ready-to-ship one too — the board lists
+ * live baskets only (no shipped one: factory-api production/baskets/board-store.ts), so P's `!b.shipped` holds by itself — in the board's
+ * order. ONE rule for Production now's "Open the problem" (the first), the Baskets answer, the rows of Problems & holds, what stops the
+ * order and the at-risk "N problems on the floor.". None read: [].
  */
 export function problemBasketsOf(baskets: Baskets): { readonly card: BasketCard; readonly problem: BasketProblem }[] {
   return (baskets ?? []).flatMap((entry) => {
     const problem = entry.card.flags?.problem ?? null
-    return problem && (entry.dept !== null || entry.outside === true) ? [{ card: entry.card, problem }] : []
+    return problem ? [{ card: entry.card, problem }] : []
   })
 }
 

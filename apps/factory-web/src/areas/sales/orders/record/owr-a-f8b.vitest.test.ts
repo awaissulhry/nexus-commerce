@@ -98,10 +98,14 @@ describe('rows 26, 29, 30: the baskets that wait for a decision (P rec.js:47 pro
   const sick = { card: card({ bundleId: '0405', flags: problem('MACHINE') }), dept: STITCH }
   const readySick = { card: card({ bundleId: '0406', flags: problem('PAPER') }), dept: null }
   const fine = { card: card({ bundleId: '0407' }), dept: CUT }
-  it('a basket with an open problem not ready to ship; "N baskets wait for a decision."; none: no answer', () => {
-    expect(problemBasketsOf([fine, sick, readySick]).map((entry) => [entry.card.bundleId, entry.problem.callId])).toEqual([['0405', 'call-MACHINE']])
+  it('every basket with an open problem, a ready-to-ship one too (the board lists no shipped basket); "N baskets wait for a decision."; none: no answer', () => {
+    expect(problemBasketsOf([fine, sick, readySick]).map((entry) => [entry.card.bundleId, entry.problem.callId])).toEqual([
+      ['0405', 'call-MACHINE'],
+      ['0406', 'call-PAPER'],
+    ])
     expect(problemBasketsOf(null)).toEqual([])
     expect(basketsAnswerOf({ status: 'IN_PRODUCTION', baskets: [fine, sick], lines: [] })).toEqual({ kind: 'wait', count: 1 })
+    expect(basketsAnswerOf({ status: 'READY', baskets: [fine, sick, readySick], lines: [] })).toEqual({ kind: 'wait', count: 2 })
     expect(basketsAnswerOf({ status: 'IN_PRODUCTION', baskets: [fine], lines: [] })).toEqual({ kind: 'quiet' })
     expect([word('en', 'owr.baskets.wait_one'), word('en', 'owr.baskets.wait_other')]).toEqual(['{count} basket waits for a decision.', '{count} baskets wait for a decision.'])
   })
@@ -163,11 +167,16 @@ describe('row 30: Problems & holds — the basket problems ("Solved"), the steps
   const baskets = [
     { card: card({ bundleId: '0405', flags: problem('MATERIAL', 'call-7'), qualityDone: false }), dept: STITCH },
     { card: card({ bundleId: '0406', hand: { by: 'Sam Example', at: '2026-11-28T13:05:00Z' }, qualityDone: true }), dept: CUT },
+    { card: card({ bundleId: '0407', flags: problem('PAPER', 'call-8') }), dept: null },
   ]
   const draw = (may: boolean, locale: 'en' | 'it' = 'en') => render(createElement(ProblemsSection, { order: value, model: { ...base('owner', value, { tab: 'production', production: ready() }).record, flow: flowOf(baskets, { may, busy: null, problem: null }) } }), locale)
   it('who answers the floor\'s calls reads "Solved"; the others the row only; the hand row "· Sam · 28/11"; the quality count', () => {
-    const text = textOf(draw(true))
+    const html = draw(true)
+    const text = textOf(html)
+    expect(text).toContain('2 things stop this order.')
     expect(text).toContain('B-0405 Material missing')
+    expect(text).toContain('B-0407 Page lost or damaged')
+    expect(html).toContain('<b class="fw-pt-basket">B-0405</b>')
     expect(text).toContain('Solved')
     expect(text).toContain('B-0406 its step was set by hand Sam · 28/11')
     expect(text).toContain('Quality check: 1 of 2 passed.')
@@ -181,7 +190,9 @@ describe('row 30: Problems & holds — the basket problems ("Solved"), the steps
     expect(section).toContain('const stops = strips.length + gates + problems.length')
     expect(section).toContain('count={flow ? stops + floorCount || null : undefined}')
     expect(section).toContain('onClick={() => actions?.flow?.onSolve?.(problem.callId)}')
-    expect(section).toContain('onClick={() => openBasket(card.bundleId)}')
+    // the basket's name is P's plain bold mono text (rec.js:462 `<b class="mono nw">`), never a button
+    expect(section).toContain('<AlertTriangle size={14} aria-hidden /> <b className="fw-pt-basket">{card.code ? basketNameOf(card.code) : (card.label ?? \'—\')}</b> {problemWords(problem.typeCode)}')
+    expect(section).not.toContain('openBasket')
     const flow = read('areas/sales/orders/record/band/use-order-flow.ts')
     expect(flow).toContain("const maySolve = permissions.includes('production.calls.answer')")
     expect(flow).toContain('solveCall(api, callId)')

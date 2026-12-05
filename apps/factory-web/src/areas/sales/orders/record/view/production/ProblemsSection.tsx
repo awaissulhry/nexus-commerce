@@ -1,6 +1,5 @@
 'use client'
 
-import { useContext } from 'react' // owr-a-f8b (row 30): the tab's basket window
 import Link from 'next/link'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { AlertTriangle, Check, Lock, Pause, Reply, Route, ShieldCheck } from 'lucide-react'
@@ -31,7 +30,6 @@ import { useFlowWords } from '../../flow-words' // owr-s2-9w G1
 // ---- owr-a-f8b (row 30, W16 part 2): the floor's basket problems ("Solved"), the steps set by hand, the quality count of the baskets
 import { problemBasketsOf, qualityOf } from '../../production/flow-now'
 import { useProblemWords } from './FlowProduction'
-import { BasketWindowContext } from './basket-window'
 import { basketNameOf } from '../../../../../../lib/production/basket-name'
 import { firstNameOf } from '../../../../../../lib/record-thread/helpers/model' // P's `personOf(by).short`: the first name
 // ---- end owr-a-f8b
@@ -79,7 +77,6 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
   const gates = gatesOf(model.links).length // F-SC-W4: each refusal is one more thing that stops the order
   // owr-a-f8b (row 30; P rec.js:458 `stops = hold + F.probs.length`): each basket with an open problem from the floor stops it too.
   const problemWords = useProblemWords()
-  const openBasket = useContext(BasketWindowContext)
   const problems = problemBasketsOf(model.flow?.baskets ?? null)
   const hands = (model.flow?.baskets ?? []).flatMap((entry) => (entry.card.hand ? [{ card: entry.card, hand: entry.card.hand }] : [])) // P rec.js:458 `hands`
   const quality = qualityOf(model.flow?.baskets ?? null) // P rec.js:458 `qc` of `n`
@@ -155,21 +152,16 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
               <GateRows model={model.links} prefix={model.prefix} />
             </ul>
           ) : null}
-          {/* owr-a-f8b (row 30; prototype rec.js:462): each basket with an open problem — "B-0405 Machine problem" and "Solved" for who answers
-              the floor's calls (production.calls.answer, the API's right; the basket window's own "Problem solved"); its name opens its window. */}
+          {/* owr-a-f8b (row 30; prototype rec.js:462): each basket with an open problem — "B-0405 Machine problem" (its name in bold mono, P's
+              `<b class="mono nw">`) and "Solved" for who answers the floor's calls (production.calls.answer, the API's right; the basket
+              window's own "Problem solved"). Production now's "Open the problem" and the Baskets row open its window. */}
           {problems.length > 0 ? (
             <ul className="fw-pt-units">
               {problems.map(({ card, problem }) => (
                 <li key={card.bundleId} className="fw-pt-qrow">
                   <span className="fw-pt-qrow-b">
                     <span className="fw-pt-inline">
-                      <AlertTriangle size={14} aria-hidden />{' '}
-                      {card.code ? (
-                        <Button size="sm" variant="link" inline className="fw-pt-basket" onClick={() => openBasket(card.bundleId)}>
-                          {basketNameOf(card.code)}
-                        </Button>
-                      ) : null}{' '}
-                      {problemWords(problem.typeCode)}
+                      <AlertTriangle size={14} aria-hidden /> <b className="fw-pt-basket">{card.code ? basketNameOf(card.code) : (card.label ?? '—')}</b> {problemWords(problem.typeCode)}
                     </span>
                   </span>
                   {solve?.may ? (

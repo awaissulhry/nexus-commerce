@@ -36,7 +36,7 @@ export function ProductionTab({ order, model, actions }: { order: Order; model: 
   const lineLabels = useLineLabels(order.lines) // owr-a-f15b (F15 W10; P prod.js:284 lineLabel): Route of each line names a line "Race suit 1"
   return (
     <WithMessages namespaces={[WORK_ORDERS_NS, 'production' /* F-SA-235 · F-PT-102: the health's and the stages' words */, 'stock' /* fx5 #12: the unit words */, TODAY_NS /* owr-a-f8b: Today's problem words, the same as P's */]}>
-      {/* owr-a-f8b (row 26; P rec.js:443, :450): Production now, Baskets and Problems & holds open the SAME basket window. */}
+      {/* owr-a-f8b (row 26; P rec.js:443, :450): Production now's "Open the problem" and a Baskets row open the SAME basket window. */}
       <BasketWindowProvider model={model} actions={actions}>
         <div className="fw-pt">
           <NowSection order={order} model={model} actions={actions} />
