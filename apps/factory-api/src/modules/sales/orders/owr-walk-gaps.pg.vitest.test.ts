@@ -53,7 +53,7 @@ let app: FastifyInstance
 
 const NS = 'owr-s2-9-walk-gaps'
 const tenant = seedUuid(NS, 'tenant')
-const PEOPLE = { sales: newId(), salesNoAsk: newId(), designer: newId(), onlyOther: newId(), nobody: newId(), /* owr-s2-9b G3 */ priced: newId() }
+const PEOPLE = { sales: newId(), salesNoAsk: newId(), designer: newId(), onlyOther: newId(), nobody: newId(), /* owr-s2-9b G3 */ priced: newId(), /* owr-b-90 */ floorView: newId() }
 const OTHER_PARTY = newId()
 const grant = (permissions: readonly string[], parties: Grant['parties'] = 'all'): Grant => ({ permissions: permissions as Permission[], companies: 'all', sites: 'all', parties })
 const SALES = ['orders.view', 'orders.manage', 'files.read', 'threads.read', 'threads.post', 'partners.approvals.ask', 'partners.approvals.view', 'production.calls.answer']
@@ -66,6 +66,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   nobody: () => ({ audience: 'office', tenantId: tenant, actorId: PEOPLE.nobody, grants: [grant(['home.view'])] }),
   // owr-s2-9b G3: Sales with the price grain (the Owner's or Finance's).
   priced: () => ({ audience: 'office', tenantId: tenant, actorId: PEOPLE.priced, grants: [grant([...SALES, 'money.price'])] }),
+  // owr-b-90: an office person who sees where the bundles are.
+  floorView: () => ({ audience: 'office', tenantId: tenant, actorId: PEOPLE.floorView, grants: [grant(['production.bundles.view'])] }),
 }
 
 type Json = Record<string, any>
@@ -321,5 +323,26 @@ describe('G3 (owr-s2-9b) Add a charge', () => {
     const seen = (plain.order.lines as Json[]).find((row) => row.id === body.charge.lineId)
     expect(seen).toMatchObject({ kind: 'FEE', feeKind: 'CHARGE' })
     expect(seen?.netAmount ?? null).toBeNull()
+  })
+})
+
+describe('owr-b-90: a basket whose garment left never sits at Cutting', () => {
+  it("SEED-BN-0001 (its BLK 50 left in SH-0001) stands at Packing by the office's hand move, made before SH-0001 was packed; SEED-BN-0002 (not released, not shipped) is not moved", async () => {
+    const pack = seedUuid(NS, 'production:WO-0001:operation:40')
+    const [left, inWork] = [seedUuid(NS, 'production:bundle:WO-0001:1'), seedUuid(NS, 'production:bundle:WO-0001:2')]
+    const read = await get('floorView', `/production/baskets/${left}`)
+    expect(read.statusCode, read.body).toBe(200)
+    const basket = read.json() as Json
+    expect(basket.place.operationId).toBe(pack)
+    const moves = (basket.history as Json[]).filter((entry) => entry.what === 'MOVED_FORWARD')
+    expect(moves).toEqual([expect.objectContaining({ toOperationId: pack, who: expect.objectContaining({ face: 'OFFICE' }) })])
+    const shipment = await one<{ packedAt: Date }>(`SELECT "packedAt" FROM "Shipment" WHERE "tenantId" = $1 AND number = 'SEED-SH-0001'`, [tenant])
+    // owr-b-89: both happened, as written — the move before the packing, and both before today.
+    expect(Date.parse(moves[0]!.at)).toBeLessThan(shipment.packedAt.getTime())
+    expect(shipment.packedAt.getTime()).toBeLessThan(Date.now())
+    const other = await get('floorView', `/production/baskets/${inWork}`)
+    expect(other.statusCode, other.body).toBe(200)
+    expect((other.json() as Json).place.operationId).not.toBe(pack)
+    expect(((other.json() as Json).history as Json[]).filter((entry) => entry.what === 'MOVED_FORWARD')).toEqual([])
   })
 })
