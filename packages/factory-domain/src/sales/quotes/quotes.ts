@@ -272,7 +272,10 @@ export interface MoneyLine {
   readonly sizes: readonly SizeRow[]
   /** The line's cost (LineCost.amount); null: incomplete. */
   readonly costAmount: MinorUnits | null
-  /** B-W2b-330 (SAL-181): the pieces of a line without size rows (a FEE line: how many times it is charged). */
+  /**
+   * B-W2b-330 (SAL-181): the pieces of a line without size rows (a FEE line: how many times it is charged). owr-s2-ov2b (BLOCKS A11,
+   * A13): an order line whose sizes are still to follow — its count, above the pieces of its size rows (the rest sell at its price).
+   */
   readonly quantity?: number
 }
 
@@ -375,8 +378,10 @@ export function priceVersion(input: VersionMoneyInput): PricedVersion {
       const price = priceText(row.unitPrice ?? line.unitPrice)
       groups.set(price, (groups.get(price) ?? 0) + row.quantity)
     }
-    // B-W2b-330 (SAL-181): a line without size rows (a fee) sells its own pieces at its own price.
-    if (line.sizes.length === 0 && line.quantity !== undefined && line.quantity > 0) groups.set(priceText(line.unitPrice), line.quantity)
+    // B-W2b-330 (SAL-181): a line without size rows (a fee) sells its own pieces at its own price. owr-s2-ov2b (A11, A13): so do the
+    // pieces of an order line's count above its size rows (its sizes still to follow); a quote line never sends both (the same money).
+    const rest = line.quantity === undefined ? 0 : line.quantity - piecesOf(line.sizes)
+    if (rest > 0) groups.set(priceText(line.unitPrice), (groups.get(priceText(line.unitPrice)) ?? 0) + rest)
     for (const [price, quantity] of groups) {
       amounts.push({ treatment, quantity: new Dec(quantity), unitPrice: new Dec(price) })
       owners.push(index)
@@ -394,7 +399,7 @@ export function priceVersion(input: VersionMoneyInput): PricedVersion {
     const margin = line.costAmount === null ? null : net - line.costAmount
     return {
       seq: line.seq,
-      quantity: line.sizes.length === 0 && line.quantity !== undefined ? line.quantity : piecesOf(line.sizes),
+      quantity: line.quantity !== undefined && line.quantity > piecesOf(line.sizes) ? line.quantity : piecesOf(line.sizes), // owr-s2-ov2b: the count
       netAmount: net,
       vatAmount: lineVat,
       discountPct: discountOf(line),

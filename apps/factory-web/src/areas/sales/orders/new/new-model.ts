@@ -72,7 +72,8 @@ export function parseDraft(text: string | null): NewOrderDraft | null {
     )
     return {
       // B-W2b-374: a line's options kept with it (anything not a list of picks is none).
-      lines: lines.map((line) => ({ ...line, lineId: null, locked: false, sizes: Object.fromEntries(Object.entries(line.sizes).filter(([, quantity]) => Number.isInteger(quantity) && quantity > 0)), options: Array.isArray(line.options) ? line.options.filter((pick) => !!pick && typeof pick.valueId === 'string') : [] })),
+      // owr-s2-ov2b: "Sizes to follow" kept with its pieces (anything not whole pieces is off).
+      lines: lines.map(({ pieces, ...line }) => ({ ...line, lineId: null, locked: false, sizes: Object.fromEntries(Object.entries(line.sizes).filter(([, quantity]) => Number.isInteger(quantity) && quantity > 0)), options: Array.isArray(line.options) ? line.options.filter((pick) => !!pick && typeof pick.valueId === 'string') : [], ...(Number.isInteger(pieces) && pieces! >= 0 ? { pieces } : {}) })),
       requestedDate: typeof value.requestedDate === 'string' ? value.requestedDate : '',
       promiseDate: typeof value.promiseDate === 'string' ? value.promiseDate : '',
       internalNote: typeof value.internalNote === 'string' ? value.internalNote : '',
@@ -191,6 +192,8 @@ export interface NewOrderModel {
 export interface NewOrderActions {
   onCells?: (styleId: string, next: Record<string, Record<string, number>>) => void
   onPrice?: (key: string, text: string) => void
+  /** owr-s2-ov2b (BLOCKS A11, A13): a line's "Sizes to follow" (its pieces; null: off). */
+  onSizesToFollow?: (key: string, pieces: number | null) => void
   onField?: (field: 'requestedDate' | 'promiseDate' | 'internalNote', value: string) => void
   onComposerQuery?: (query: string) => void
   onComposerPick?: (styleId: string | null) => void

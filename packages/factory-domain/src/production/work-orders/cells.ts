@@ -42,6 +42,11 @@ export interface OrderLineFacts {
   readonly siteId: string | null
   /** The size grid: pieces ordered per size. */
   readonly sizes: readonly { readonly size: string; readonly quantity: number }[]
+  /**
+   * owr-s2-ov2b (BLOCKS A11, A13): the line's count (SalesOrderLine.quantity) — above its size grid while its sizes are still to follow
+   * (factory-domain sales/orders/sizes-to-follow): those pieces make no cell until their sizes come.
+   */
+  readonly quantity: number
   /** Pieces of each size already on OTHER work orders that are not CANCELLED. */
   readonly onWorkOrders: Readonly<Record<string, number>>
 }

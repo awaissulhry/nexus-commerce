@@ -20,6 +20,8 @@ import { passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type 
  *   WARN or    PRODUCT_RELEASE (owr-ov-b3, BLOCKS B9): a stop of the product's own release of a DRAFT revision the print releases
  *   STRUCTURE  first ("Release revision N and start") — WARN under its own code when the person may pass it ("Release as is",
  *              product.release.override), else STRUCTURE
+ *   WARN       SIZES_TO_FOLLOW (owr-s2-ov2b, BLOCKS A11, A13): "Line N: N pieces still follow" — its KNOWN sizes print now, the rest
+ *              take a later work order when their sizes come; no reason asked (never in `overrideCodes`); the print's audit keeps it
  *
  * owr-print-override and owr-ov-b1 (the Owner, 2026-12-04: "in manufacturing, everything should be able to be overridden"): a problem
  * of a BLOCKED release check that this person may pass with a reason (work-orders/release-overrides: a cell line the BOM does not cover,
@@ -36,7 +38,7 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
  * work orders the print makes cannot be made (no site where the company has several plants, no number series …), in the press's words —
  * and (owr-ov-b1, BLOCKS B27) BASKETS: more baskets than one print makes (the press refused it, the preview never said it).
  */
-export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE'] as const
+export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
 export type PrintCheckCode = ReleaseCheckCode | PrintExtraCheck | ReleaseOverrideCode
@@ -57,6 +59,7 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   WORK_ORDERS: 'STRUCTURE',
   BASKETS: 'STRUCTURE',
   PRODUCT_RELEASE: 'STRUCTURE', // owr-ov-b3 (B9): WARN when the extra names the product's own code it may pass (`override`)
+  SIZES_TO_FOLLOW: 'WARN', // owr-s2-ov2b (BLOCKS A11, A13): its known sizes print, the rest follow
   // owr-ov-b1: the release's stops passed with a reason (work-orders/release-overrides).
   BOM_GAP: 'WARN',
   SIZE_RANGE: 'WARN',
