@@ -523,16 +523,18 @@ function Protection({ copy, model }: { copy: TechPackView; model: TechPackTabMod
 
 function Labels({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
   const t = useT(NS)
+  const tp = useT('products') // owr-s4-f11 (walk W10): "One size"
   const unit = useProductUnit()
   const style = model.style
   const leathers = leathersOf(copy)
-  const material = leathers.length ? leathers.join(t('techpack.face.cover.or')) : null
+  // owr-s4-f11 (walk W8; design techpack.js:79 `… || (prot ? 'Not chosen yet' : 'Fabric')`): a product that is not protective is "Fabric".
+  const material = leathers.length ? leathers.join(t('techpack.face.cover.or')) : isProtective(style) ? null : t('techpack.face.cover.fabric')
   const packing = (copy.labels?.lines ?? bomLines(copy)).filter((line) => line.section === 'PACKAGING')
   const steps = copy.construction?.steps ?? []
   const last = steps[steps.length - 1]
   const lastDept = last?.department ? departmentByName(model.departments ?? [], last.department) : null
   const items = [
-    { label: t('techpack.face.labels.size'), value: isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length ? t('techpack.face.labels.oneOf', { sizes: style.sizes.join(', ') }) : t('techpack.face.cover.notChosen') },
+    { label: t('techpack.face.labels.size'), value: isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length === 1 && isOneSize(style.sizes[0]!) ? tp('list.oneSize') /* owr-s4-f11 (walk W10) */ : style.sizes.length ? t('techpack.face.labels.oneOf', { sizes: style.sizes.join(', ') }) : t('techpack.face.cover.notChosen') },
     { label: t('techpack.face.labels.care'), value: material ? t('techpack.face.labels.careValue', { material }) : t('techpack.face.labels.careNone') },
     ...(isProtective(style)
       ? // owr-s4-14c (TP-1 b; techpack.js:119 "EN 17092 · class AA · Seed Factory A · <name>"): the factory that makes it (maker.ts, as

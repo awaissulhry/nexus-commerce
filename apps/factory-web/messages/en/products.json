@@ -617,7 +617,7 @@
     "mtm": "Made to measure",
     "protection": {
       "ce": "CE {class}",
-      "noClass": "No class yet"
+      "noClass": "No class"
     },
     "noPicture": "No picture yet",
     "pictureOf": "The main picture of {code}",

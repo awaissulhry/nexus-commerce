@@ -238,6 +238,13 @@ describe('step 4.3 — the Overview in the section kit, per person', () => {
     expect(rows.map((row) => row.orderNumber)).toEqual(['SO-2026-0158', 'SO-2026-0152', 'SO-2026-0141'])
     expect(rows.find((row) => row.orderNumber === 'SO-2026-0141')?.pieces).toBe(30)
     expect(whereUsedOf([])).toEqual([])
+    // owr-s4-f11 (walk W6; design prod.js:80 "number · subject" → the order's Lines): the row says the order's subject (none: its
+    // customer, as before) and opens the order's Lines tab.
+    const withSubject = { ...DEMO_STYLE_ORDERS, lines: DEMO_STYLE_ORDERS.lines.map((line) => (line.orderNumber === 'SO-2026-0158' ? { ...line, subject: 'Race suits 2027' } : { ...line, subject: null })) }
+    expect(whereUsedOf(withSubject.lines).map((row) => row.subject)).toEqual(['Race suits 2027', null, null])
+    const used = renderView(StyleDesign, recordModel('owner', { orders: { status: 'ready', value: withSubject } }), 'en')
+    expect(textOf(used)).toContain('SO-2026-0158 · Race suits 2027')
+    expect(used).toMatch(/href="[^"]*\/sales\/orders\/[^"?]+\?tab=lines"/)
     const empty = textOf(renderView(StyleDesign, recordModel('owner', { orders: { status: 'ready', value: { lines: [], totals: { openOrders: 0, openPieces: 0 } } } }), 'en'))
     expect(empty).toContain('No open order uses it yet.')
     const designer = textOf(renderView(StyleDesign, recordModel('designer'), 'en'))

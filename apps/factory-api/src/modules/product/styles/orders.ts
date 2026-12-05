@@ -5,6 +5,7 @@ import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
 import type { CommandCaller } from '../../../core/command'
 import { contextOf, readStyle } from './store'
 import { OPEN_ORDER, orderReach } from './order-reach'
+import { orderSubjects } from '../../sales/portal-orders/store' // owr-s4-f11 (walk W6): S2's ONE subject rule
 
 /**
  * GET /product/styles/:styleId/orders (owb-pd1 1.1; design § 5q "Where it is used", § 5r "Riders' measurement sheets", § 5zc
@@ -74,7 +75,10 @@ export async function styleOrders(caller: CommandCaller, styleId: string): Promi
     if (rows.length === 0) return { lines: [], totals }
     const orderIds = [...new Set(rows.map((row) => row.orderId))]
     const lineIds = rows.map((row) => row.id)
-    const heads = await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, status: true, partyId: true } })
+    const heads = await client.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, number: true, status: true, partyId: true, customerRef: true } })
+    // owr-s4-f11 (walk W6; prototype prod.js:80 "number · subject"): each order's subject — S2's ONE rule (the Draft/Sent order it came
+    // from), else the customer's reference: the Prices sheet's rule (pricing/prices.ts).
+    const subjects = await orderSubjects(client, orderIds)
     const parties = await client.party.findMany({ where: { id: { in: [...new Set(heads.map((head) => head.partyId))] } }, select: { id: true, code: true, legalName: true, tradeName: true } })
     const printed = await client.orderPrint.findMany({ where: { salesOrderId: { in: orderIds }, kind: 'FIRST' }, select: { salesOrderId: true }, distinct: ['salesOrderId'] })
     const sizes = await client.salesOrderLineSize.findMany({ where: { lineId: { in: lineIds } }, select: { lineId: true, size: true, quantity: true } })
@@ -103,6 +107,7 @@ export async function styleOrders(caller: CommandCaller, styleId: string): Promi
       lines.push({
         orderId: head.id,
         orderNumber: head.number,
+        subject: subjects.get(head.id)?.subject?.trim() || head.customerRef?.trim() || null, // owr-s4-f11 (W6)
         customer: party ? { id: party.id, code: party.code, name: party.tradeName ?? party.legalName } : null,
         lineId: row.id,
         quantity: row.quantity - (row.closedShortQuantity ?? 0),
