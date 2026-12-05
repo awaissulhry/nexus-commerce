@@ -140,7 +140,7 @@ export function lifeOfOrder(order: { readonly status: OrderStatusFacts['status']
 
 /**
  * The band's tags (prototype orderBand chips): Customer on hold (a Draft or Sent order only) · the design's state · Restricted on the
- * floor · n problems · Remake. Late is the band's health chip (Late · N d / At risk, today's BandHealth): it is not drawn twice.
+ * floor · n problems · Remake. Late is the band's health chip (Late / At risk, today's BandHealth; owr-a-f8d: "Late" with no days, as P): it is not drawn twice.
  */
 export const BAND_TAGS = ['CUSTOMER_ON_HOLD', 'DESIGN', 'RESTRICTED', 'PROBLEMS', 'REMAKE'] as const
 export type BandTagKind = (typeof BAND_TAGS)[number]

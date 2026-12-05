@@ -216,3 +216,18 @@ export function flowWhyOf(input: { readonly health: string | null; readonly why:
       return read
   }
 }
+
+/**
+ * owr-a-f8d (walk row 8; P rec.js:43 pieceName `· piece k of n`): each basket's place among the baskets of its own line, only where the line
+ * has two or more — k by the basket's code (the order they were printed in). A basket with no line, or alone on its line: no place.
+ */
+export function piecePlacesOf(cards: readonly Pick<BasketCard, 'bundleId' | 'code' | 'salesOrderLineId'>[]): ReadonlyMap<string, { readonly k: number; readonly n: number }> {
+  const byLine = new Map<string, Pick<BasketCard, 'bundleId' | 'code'>[]>()
+  for (const card of cards) if (card.salesOrderLineId) byLine.set(card.salesOrderLineId, [...(byLine.get(card.salesOrderLineId) ?? []), card])
+  const places = new Map<string, { readonly k: number; readonly n: number }>()
+  for (const mates of byLine.values()) {
+    if (mates.length < 2) continue
+    ;[...mates].sort((a, b) => (a.code ?? '').localeCompare(b.code ?? '')).forEach((card, i) => places.set(card.bundleId, { k: i + 1, n: mates.length }))
+  }
+  return places
+}

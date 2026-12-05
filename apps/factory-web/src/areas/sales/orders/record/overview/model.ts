@@ -47,7 +47,7 @@ export const AFTER: readonly Order['status'][] = ['SHIPPED', 'DELIVERED', 'CLOSE
 
 /**
  * The health chip's input: the keeper's health and a person's raise (its note only for the office, workorders.view); no state kept
- * yet: the order read's own lateness in the same words ("Late · 3 d"), else not known.
+ * yet: the order read's own lateness (its days: the chip's why; owr-a-f8d), else not known.
  */
 export function healthInputOf(order: Pick<Order, 'daysLate' | 'promiseDate' | 'status'>, headline: Headline | null | undefined, dates?: Dates | null): HealthInput {
   const health = headline?.health ?? null

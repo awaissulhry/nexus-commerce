@@ -328,7 +328,8 @@ export function WhereItIsCell({ row, t, s, statusShown = false, waitingShown = f
         // pg-w1: the shared status chip (lib/order-cells: the portal's list and the order page draw it too) — the same Pill.
         <StateChip chip={{ words: t(`status.${first.status}`), tone: STATUS_TONE[first.status], mark: Icon, ...(first.shipped ? { tail: s('shippedOf', first.shipped) } : {}), ...(first.status === 'CLOSED' ? { line: true } : {}) }} />
       )}
-      {health && <HealthPill face="office" explain={false} computed={health} daysLate={row.daysLate} />}
+      {/* owr-a-f8d (P office.js:29 lateFlag): the orders list says "Late", no days, as P */}
+      {health && <HealthPill face="office" explain={false} computed={health} />}
       {stop && <StopChipPart chip={stop} row={row} t={t} s={s} prefix={prefix} doorHref={doorHref} dense={dense} now={now ?? Date.now()} />}
       {half !== 'chips' && piecesLine}
     </span>
