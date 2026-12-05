@@ -29,11 +29,14 @@ export const deskSchema = z.object({
       // owr-s1-f12a (P office.js:81): the card's "N pieces · state"; absent: an older answer (the card says what it said before).
       pieces: z.number().int().optional().catch(undefined),
       life: z.enum(ORDER_LIFE).optional().catch(undefined),
+      // owr-s1-f12b: an order's "Send the design for approval" at once (its picture, its language); null: no picture yet; absent: older.
+      send: z.object({ pictureFileId: z.string(), language: z.enum(['it', 'en']) }).nullable().optional().catch(undefined),
     }),
   ),
   approvals: z.array(z.object({ approvalId: z.string(), orderId: z.string(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: z.string(), state: z.string(),
     // owr-s1-f12a (P office.js:81): "customer · N pieces · state" on its card too; absent: an older answer.
-    party: z.object({ code: z.string(), name: z.string() }).optional().catch(undefined), pieces: z.number().int().optional().catch(undefined), life: z.enum(ORDER_LIFE).optional().catch(undefined) })),
+    party: z.object({ code: z.string(), name: z.string() }).optional().catch(undefined), pieces: z.number().int().optional().catch(undefined), life: z.enum(ORDER_LIFE).optional().catch(undefined),
+    send: z.object({ pictureFileId: z.string(), language: z.enum(['it', 'en']) }).nullable().optional().catch(undefined) /* owr-s1-f12b */ })),
   codes: z.array(z.object({ orderId: z.string(), number: z.string(), subject: z.string().nullable(), placed: z.number(), pages: z.number() })).nullable(),
   // owr-s2-5 (O4, O6): each floor ask's order id (its Chat, its Mockup, its picture) and its basket's number ("B-0405"); absent: an older answer.
   floor: z.array(

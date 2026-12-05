@@ -20,7 +20,7 @@ import { romeToday } from '../../model'
 import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
-import { designDueOf, designStateOf, designWithHelpOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { designAskBodyOf, designStateOf, designWithHelpOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
 
 /**
@@ -199,7 +199,8 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     if (!orderId || !pictureFileId || design.busy || !mayDesign) return
     setDesign((now) => ({ ...now, busy: true, problem: null }))
     const say = flowWordsFor(language as Locale, 'outside')
-    askApproval(api, { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId, question: say('design.question', { number: number ?? '' }), dueAt: designDueOf(romeToday()), fileIds: [pictureFileId], send: true, language, ...(override ? { override } : {}) })
+    // owr-s1-f12b: the ONE body (band/model designAskBodyOf), shared with the design desk.
+    askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: (n) => say('design.question', { number: n }) }), ...(override ? { override } : {}) })
       .then(() => {
         setDesignWarnings(null)
         setDesign((now) => ({ ...now, busy: false, state: 'WAITS' }))
