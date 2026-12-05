@@ -134,7 +134,7 @@ const FACTS: TechPackFacts = {
     certificates: [],
     tests: [{ test: 'SEAM_STRENGTH', name: 'Main back seam', standardClause: null, frequency: 'YEARLY', dueOn: '2027-01-15', result: 'PASS', testedOn: '2026-10-01', reportNumber: 'SEED-LAB-1', hasReport: true, resultNote: null, testedBy: 'Lab person' }],
   },
-  compliance: { words: 'Category II PPE', classification: { category: 'CATEGORY_II', standard: 'EN 17092-4:2020', ppeClass: 'A' }, documentsRequired: true, documents: [], blockers: [], scope: 'every colourway and size' },
+  compliance: { words: 'Category II PPE', classification: { category: 'CATEGORY_II', standard: 'EN 17092-4:2020', ppeClass: 'A' }, documentsRequired: true, documents: [], blockers: [], scope: 'every colourway and size', certifiedParts: ['Shoulder protector'] },
   revisions: [{ revision: 1, status: 'RELEASED', releasedAt: '2026-10-01T09:00:00.000Z', effectiveFrom: '2026-10-01', effectiveTo: null, changeNote: 'First release', releasedBy: 'Office person' }],
   versions: [{ id: '01900000-0000-7000-8000-000000000201', version: 1, audience: 'INTERNAL', language: 'it', code: '00000000G1', createdAt: '2026-11-01T10:00:00.000Z', createdBy: 'Office person' }],
 }
@@ -224,6 +224,14 @@ describe('the audiences (PRD-133; owr-s4-7s: NO reader gets a price or a cost)',
     const some = techPackViewOf(FACTS, { audience: 'INTERNAL', language: 'en', sections: orderedSections(['SIZE_SPEC', 'BOM']), notAllowed: {} })
     expect(some.sections.filter((entry) => entry.included).map((entry) => entry.section)).toEqual(['BOM', 'SIZE_SPEC'])
     expect([some.sketches, some.construction, some.protection]).toEqual([null, null, null])
+  })
+
+  it('owr-buildc-f12 (W12): the parts of the certificate travel in Compliance to every reader who gets it — a copy of their names, never more; held or not asked: no Compliance', () => {
+    for (const audience of ['INTERNAL', 'BRAND'] as const) expect(viewFor(audience).compliance!.certifiedParts).toEqual(['Shoulder protector'])
+    const view = viewFor('INTERNAL')
+    expect(view.compliance!.certifiedParts).not.toBe(FACTS.compliance!.certifiedParts)
+    expect(viewFor('INTERNAL', { COMPLIANCE: 'Not in your access.' }).compliance).toBeNull()
+    expect(techPackViewOf(FACTS, { audience: 'INTERNAL', language: 'en', sections: orderedSections(['BOM']), notAllowed: {} }).compliance).toBeNull()
   })
 
   it('fingerprints what a copy says: the same view the same text, money and stored versions left out, another audience another text', () => {
