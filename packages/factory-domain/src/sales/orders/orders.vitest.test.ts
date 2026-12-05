@@ -11,6 +11,7 @@ import {
   orderFromVersion,
   orderProgress,
   PROMISE_DAY_PAST, // owr-s4-f7
+  promiseDayChecksAt, // owr-s4-f7b
   promiseDayChecks, // owr-s4-f7
   promiseProblems,
   promiseStateProblem,
@@ -22,6 +23,7 @@ import {
   type AcceptedVersion,
   type SettlementAnswer,
 } from './orders'
+import { businessDate } from '../../core/time' // owr-s4-f7b
 
 /**
  * The sales order's rules (B-W1-25; SAL-200, SAL-203, SAL-204, SAL-206; A1 §2.5 "Sales order"; PLAN §4.7 "Closing the
@@ -430,3 +432,18 @@ describe('what a person may do next', () => {
     expect(canTransition(salesOrderMachine, 'DELIVERED', 'CLOSED', { settlement: settled, reason: null }).ok).toBe(true)
   })
 })
+
+// owr-s4-f7b (the lead's pick A): ONE rule of "past" for a promise day — the order's business day (Europe/Rome) on the given clock.
+describe('owr-s4-f7b: promiseDayChecksAt — the promise command\'s own rule, on a clock', () => {
+  it('a site west of Rome in its evening: its own day is already "yesterday" in Rome, so that day is past', () => {
+    const evening = new Date('2026-12-06T01:30:00.000Z') // 20:30 in New York on 5 Dec; 02:30 in Rome on 6 Dec
+    expect(businessDate(evening, 'America/New_York')).toBe('2026-12-05')
+    expect(promiseDayChecksAt(evening, '2026-12-05').map((check) => check.code)).toEqual([PROMISE_DAY_PAST])
+    expect(promiseDayChecksAt(evening, '2026-12-06')).toEqual([])
+  })
+  it('a check just before midnight and the command just after read two days: the command\'s clock decides', () => {
+    expect(promiseDayChecksAt(new Date('2026-12-05T22:59:59.900Z'), '2026-12-05')).toEqual([]) // 23:59:59.9 in Rome
+    expect(promiseDayChecksAt(new Date('2026-12-05T23:00:00.100Z'), '2026-12-05').map((check) => check.code)).toEqual([PROMISE_DAY_PAST]) // 00:00:00.1
+  })
+})
+

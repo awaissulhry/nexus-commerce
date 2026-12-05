@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { StoredPromise } from '../promise/rules'
 import { lineHistoryOf, namedReasonCode, sizeHistoryOf, sizeTimeline, slippedBetween, typedChangeRowsOf } from './history'
-import { customerMessageOf, proposalStateOf, repromiseProblems } from './repromise'
+import { customerMessageOf, lineDateFollows, proposalStateOf, repromiseProblems } from './repromise'
+import { businessDate } from '../../core/time' // owr-s4-f7b
 import { finishWithMaterial, monthOf, riskOf, slackDays, worstRisk } from './risk'
 
 const at = (iso: string) => new Date(iso)
@@ -119,3 +120,23 @@ describe('the re-promise workflow (PLN-175)', () => {
     expect(en.body).not.toContain('sorry')
   })
 })
+
+// owr-s4-f7b (the lead's pick A): an accepted re-promise moves the line's date only when the promise command would take it — ONE rule of
+// "past" (the order's business day on the command's clock), never the site's own day.
+describe('owr-s4-f7b: lineDateFollows — the line date follows by the promise command\'s own rule', () => {
+  const evening = new Date('2026-12-06T01:30:00.000Z') // a site in New York at 20:30 on 5 Dec; Rome is at 02:30 on 6 Dec
+  it('a site west of Rome in its evening: its "today" is past for the order, so the line date does not follow (no 409 from the command)', () => {
+    const siteToday = businessDate(evening, 'America/New_York')
+    expect(siteToday).toBe('2026-12-05') // the old check (lineDate >= the site's today) let this day through
+    expect(lineDateFollows({ lineDate: siteToday, typed: '2026-11-30', status: 'CONFIRMED', now: evening })).toBe(false)
+    expect(lineDateFollows({ lineDate: '2026-12-06', typed: '2026-11-30', status: 'CONFIRMED', now: evening })).toBe(true)
+  })
+  it('the rest as before: a new day, an order that still takes line changes', () => {
+    const noon = new Date('2026-12-05T11:00:00.000Z')
+    expect(lineDateFollows({ lineDate: '2026-12-20', typed: '2026-12-20', status: 'CONFIRMED', now: noon })).toBe(false)
+    expect(lineDateFollows({ lineDate: '2026-12-20', typed: '2026-12-10', status: 'SHIPPED', now: noon })).toBe(false)
+    expect(lineDateFollows({ lineDate: null, typed: '2026-12-10', status: 'CONFIRMED', now: noon })).toBe(false)
+    expect(lineDateFollows({ lineDate: '2026-12-05', typed: '2026-12-10', status: 'IN_PRODUCTION', now: noon })).toBe(true)
+  })
+})
+
