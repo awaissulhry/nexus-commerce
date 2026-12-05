@@ -11,7 +11,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { draftAsksCountOf, draftAsksYoursOf, type RequestWaitRow } from '../../record/overview/request-waits' // owr-s1-f4d: P's rows (ONE rule)
 import { Overview, OverviewCard, OverviewFlow } from '../../../../../lib/record-overview/Overview'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
-import type { SectionTone } from '../../../../../lib/record-sections/Kit'
+import { SectionCount, type SectionTone } from '../../../../../lib/record-sections/Kit' // owr-s1-fx18: a group's count chip (P rec.js:532 .s2n)
 import { useCellWords } from '../../../../../lib/order-cells/words'
 import { productRowsOf, rowLabelOf, shipToOptions, stillOpenEntries, type ProductRow } from '../../../../../lib/order-draft/model'
 import { textCardOf } from '../../../../../lib/order-draft/written' // owr-s2-27b: "The order as it was written" (P/ui.js orderTextCard)
@@ -239,7 +239,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
         >
           {onUs.length > 0 ? (
             <div className="fw-dov-group">
-              <span className="fw-dov-gh">{f('lm.draft.onUs')}</span>
+              <span className="fw-dov-gh">{f('lm.draft.onUs')} <SectionCount count={onUs.length} /></span>
               {onUs.map((row) =>
                 row.kind === 'CONFIRM' && confirm ? (
                   <div key={row.kind} className="fw-dov-row is-yours">
@@ -259,7 +259,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
           {/* owr-s1-f4d (P rec.js:521): what waits on the customer — the lines that still wait for a mockup or the sizes · Open Files. */}
           {onCustomer.length > 0 ? (
             <div className="fw-dov-group">
-              <span className="fw-dov-gh">{f('owr.waiting.onCustomer', { customer: customer?.name ?? '' })}</span>
+              <span className="fw-dov-gh">{f('owr.waiting.onCustomer', { customer: customer?.name ?? '' })} <SectionCount count={onCustomer.length} /></span>
               {onCustomer.map((row) => (
                 <WaitLine key={row.kind} row={row} hrefs={{ ...(waits?.hrefs ?? { hold: null, sheet: null, files: null }), lines: linesHref }} />
               ))}
@@ -267,7 +267,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
           ) : null}
           {open.length > 0 ? (
             <div className="fw-dov-group">
-              <span className="fw-dov-gh">{f('lm.draft.stillOpen')}</span>
+              <span className="fw-dov-gh">{f('lm.draft.stillOpen')} <SectionCount count={open.length} /></span>
               {open.map((entry) => (
                 <div key={entry.id} className="fw-dov-row">
                   <span className="fw-dov-grow">
