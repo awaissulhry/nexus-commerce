@@ -107,12 +107,14 @@ export function Body({ model, actions }: { model: OrderCommandModel; actions?: O
     )
   }
   // The order page's dialogs read only these parts of its model and actions (Dialogs.tsx F-CP-108: type only).
-  const dialogModel: CommandDialogModel = { busy: model.busy, can: model.can, dialogProblem: model.dialogProblem, cancelCheck: model.cancelCheck, prefix: model.prefix }
+  const dialogModel: CommandDialogModel = { busy: model.busy, can: model.can, dialogProblem: model.dialogProblem, cancelCheck: model.cancelCheck, prefix: model.prefix, cancelAnyway: model.cancelAnyway ?? null /* owr-s2-a40a44 */ }
   const dialogActions: CommandDialogActions = {
     onDialog: close,
     onReady: actions?.onReady,
     onClose: actions?.onCloseOrder,
     onCancelOrder: actions?.onCancel,
+    onCancelAnyway: actions?.onCancelAnyway, // owr-s2-a40a44 (BLOCKS A44)
+    onCancelAnywayClose: actions?.onCancelAnywayClose, // owr-s2-a40a44 (BLOCKS A44)
     onRetryPart: (part) => (part === 'cancelCheck' ? actions?.onRetryCheck?.() : undefined),
   }
   if (model.command === 'ready') return <ReadyDialog order={order} model={dialogModel} actions={dialogActions} />

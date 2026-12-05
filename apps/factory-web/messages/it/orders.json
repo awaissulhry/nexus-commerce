@@ -1290,6 +1290,8 @@
     "reading": "Verifica di cosa toccherebbe l'annullamento…",
     "failed": "Non è stato possibile leggere cosa toccherebbe l'annullamento: {problem}",
     "blocked": "Questo ordine non si può ancora annullare: prima sistema ciò che lo blocca.",
+    "draftsOnly": "Lo bloccano solo i suoi ordini di lavoro in bozza. Annulla ordine ti chiede il motivo, poi li annulla insieme all'ordine.",
+    "sharedDraft": "L'ordine non viene annullato: un ordine di lavoro in bozza fa anche righe di un altro ordine. {words}",
     "blocks": "Blocca",
     "stopsTitle": "Cosa blocca l'annullamento",
     "changesTitle": "Cosa cambia l'annullamento",
