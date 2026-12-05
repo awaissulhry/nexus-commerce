@@ -892,12 +892,16 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const customFields = value && tab === 'overview' ? <RecordCustomFields record={{ type: 'SalesOrder', id: value.id }} title={value.number} version={value.version /* F-OO-213 */} onSaved={fieldsSaved} readOnly={fieldsReadOnly} empty={<NoCustomFieldCard />} /> : null
   // ---- end F-OO-211
 
-  // F-SA-243: "Decide for <customer>" on a counter-offer in the window reads it and the requests again once done.
+  // F-SA-243: "Decide for <customer>" on a counter-offer in the window reads it and the requests again once done. owr-buildc-ns3b (the
+  // wave 1 look; lead 43's yes): on the waiting rows 9 / 10 too, so the production read (the waiting list, its changes) and the design's
+  // state are read again — the row goes at once, no stale "waits for the customer" words beside "Decided by us".
   return (
     <CustomerOverrideProvider
       onDone={() => {
         door.refresh()
         readRequests()
+        production.again(['headline', 'changes'])
+        flow.rereadDesign()
       }}
     >
     <OrderRecordView

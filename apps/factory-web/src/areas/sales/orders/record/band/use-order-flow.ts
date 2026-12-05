@@ -57,7 +57,7 @@ export function pictureChoicesOf(read: OrderFilesRead | null | undefined): Pictu
  * the request the order came from (its subject; "The order as it was written"), S5's baskets per department (the strip), and
  * Restrict on the floor (of1 step 4; the order is read again after it).
  */
-export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride } {
+export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride; /* owr-buildc-ns3b */ rereadDesign: () => void } {
   const { api, order, permissions, files, onReload } = input
   const locale = useLocale()
   const orderId = order?.id ?? null
@@ -212,6 +212,11 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     void readDesign(orderId, abort.signal)
     return () => abort.abort()
   }, [orderId, seesApprovals, readDesign])
+  // owr-buildc-ns3b (the wave 1 look): the design's state read again on the page's word — after "Decide for <customer>" recorded the
+  // customer's yes, the band and the agreement say "approved" at once (no stale "waits for the customer's approval").
+  const rereadDesign = useCallback(() => {
+    if (orderId && seesApprovals) void readDesign(orderId)
+  }, [orderId, seesApprovals, readDesign])
   const mayDesign = maySendDesign(permissions)
   const pictureFileId = order?.pictureFileId ?? null
   const language = order?.language === 'en' ? 'en' : 'it'
@@ -288,7 +293,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       .catch((error: unknown) => setGive({ busy: false, problem: isApiError(error) && error.message ? error.message : 'give.failed' }))
   }, [api, orderId, give.busy, onReload])
 
-  if (!order) return { model: null, actions: {}, designOverride }
+  if (!order) return { model: null, actions: {}, designOverride, rereadDesign }
   return {
     model: {
       legs,
@@ -311,5 +316,6 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     },
     actions: { onPictureSaved: onReload, onRestrict, onNotice, onZip, onSendDesign, onGiveDesigner, onBaskets /* owr-ord-fin1 */, onSolve /* owr-a-f8b */ },
     designOverride, // owr-ov-a7 (A47)
+    rereadDesign, // owr-buildc-ns3b
   }
 }
