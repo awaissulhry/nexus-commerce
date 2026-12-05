@@ -980,8 +980,15 @@ describe('F-OO-111 — the yes banner steps back on Overview (present on Lines; 
 
 // ---- Z02 cleanups (lead notes 7, 8; nothing unused may stay) -------------------------------------------------------------------------
 describe('Z02 cleanups — the waiting call reads the open yeses only; no date row opens Changes; the credit Check dialog holds nothing typed', () => {
-  it('orderWaitingOf takes the order\'s open yeses and its deposit requests only (the amendments left the card with F-OO-205; the deposit row: owr-s2-f15dep)', () => {
-    expectTypeOf<Parameters<typeof orderWaitingOf>[0]>().toEqualTypeOf<Pick<Order, 'openApprovals'> & { readonly chain?: Pick<Order['chain'], 'depositRequests'> }>()
+  it('orderWaitingOf takes the order\'s open yeses, its deposit requests and P\'s row facts only (the amendments left the card with F-OO-205; the deposit row: owr-s2-f15dep; owr-s2-f3: status, progress, lines, the first print, the shipments)', () => {
+    expectTypeOf<Parameters<typeof orderWaitingOf>[0]>().toEqualTypeOf<
+      Pick<Order, 'openApprovals'> & {
+        readonly chain?: Pick<Order['chain'], 'depositRequests'> & Partial<Pick<Order['chain'], 'printedAt' | 'shipments'>>
+        readonly status?: Order['status']
+        readonly progress?: Pick<Order['progress'], 'shipped' | 'ordered' | 'readyNow'>
+        readonly lines?: Order['lines']
+      }
+    >()
   })
 
   it('a Next dates wait opens Production or Money, never Changes (no DATE row makes it since W08)', () => {
