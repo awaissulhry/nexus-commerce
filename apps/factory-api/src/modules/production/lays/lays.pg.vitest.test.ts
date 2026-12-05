@@ -69,6 +69,8 @@ const SESSIONS: Record<string, SessionContext> = {
   orders: office([grant(['workorders.view', 'workorders.manage', 'workorders.release'])]),
   keeper: office([grant(['inventory.stock.view', 'inventory.receive', 'inventory.rolls.manage'])]),
   companyB: office([grant(PLAN, { companies: [A.companyB] })]),
+  // owr-s5-ns-mix (no-stops S2; C62): the office person who may pass a mix (production.cut.override).
+  concede: office([grant([...PLAN, 'production.cut.override'])]),
   floor: { audience: 'floor', tenantId: A.tenant, actorId: A.operator, siteId: A.siteA1, deviceId: A.device, grants: [grant(FLOOR, { companies: [A.companyA], sites: [A.siteA1] })] },
   floorB1: { audience: 'floor', tenantId: A.tenant, actorId: A.operatorB1, siteId: A.siteB1, deviceId: A.deviceB1, grants: [grant(FLOOR, { companies: [A.companyB], sites: [A.siteB1] })] },
 }
@@ -393,5 +395,61 @@ describe('cut against ordered (MES-045)', () => {
     })
     expect(done.cutOrder.status).toBe('RECONCILED')
     expect(await admin(`SELECT count(*)::int AS n FROM "CutReconciliation" WHERE "cutOrderId" = $1`, [order!.id])).toEqual([{ n: 2 }])
+  })
+})
+
+// owr-s5-ns-mix (no-stops S2; BLOCKS C62): the office passes a lay of two shrinkage groups (or of two shades) with a reason; the table then
+// confirms the rolls the office allocated without asking again. A NEW roll on a mixed lay still stops: only a proved lead passes it there.
+describe('a mix the office passed, at the table (owr-s5-ns-mix, C62)', () => {
+  it('confirms the allocated rolls of a lay the office passed; a new roll on it still stops', async () => {
+    const workOrder = await releasedWorkOrder('MIX', { '50': 8 })
+    const tagged = await ok('keeper', 'POST', `/inventory/lots/${lotId}/rolls`, {
+      locationId: A.bin,
+      rolls: [
+        { length: '20', widthCm: '150', shade: 'A', shrinkageGroup: 'S1', supplierRollRef: 'mix-s1' },
+        { length: '20', widthCm: '150', shade: 'A', shrinkageGroup: 'S2', supplierRollRef: 'mix-s2' },
+        { length: '20', widthCm: '150', shade: 'A', shrinkageGroup: 'S1', supplierRollRef: 'mix-a' },
+        { length: '20', widthCm: '150', shade: 'C', shrinkageGroup: 'S1', supplierRollRef: 'mix-shade' },
+        { length: '20', widthCm: '150', shade: 'A', shrinkageGroup: 'S3', supplierRollRef: 'mix-s3' },
+      ],
+    }, 201)
+    const M: Record<string, Json> = Object.fromEntries((tagged.rolls as Json[]).map((roll) => [roll.supplierRollRef, roll]))
+    const made = await ok('planner', 'POST', '/production/cut-orders', {
+      siteId: A.siteA1,
+      kind: 'FABRIC',
+      itemId: A.lining,
+      itemColourId: A.liningGrey,
+      stationId: A.station,
+      marker: { name: 'MK-MIX', length: '2', uom: 'M', widthCm: '140' },
+      plies: 8,
+      lays: [4, 4],
+      lines: [{ workOrderSizeId: cellOf(workOrder, '50'), ratio: 1 }],
+    }, 201)
+    const released = await ok('planner', 'POST', `/production/cut-orders/${made.cutOrder.id}/release`, { version: made.cutOrder.version })
+    const allocate = (index: number, version: number, rolls: Json[], override?: Json) =>
+      call('concede', 'POST', `/production/cut-orders/${made.cutOrder.id}/lays/${released.lays[index].id}/rolls`, { version, rolls, ...(override ? { override } : {}) })
+    // The office: two shrinkage groups on lay 1, two shades on lay 2 — each asked why, then passed with the reason.
+    const groups = [{ rollId: M['mix-s1']!.id, plies: 2 }, { rollId: M['mix-s2']!.id, plies: 2 }]
+    const asked = await allocate(0, released.lays[0].version, groups)
+    expect(asked.statusCode, asked.body).toBe(409)
+    expect(refusal(asked.json().error)).toBe('override/MIXED_SHRINKAGE')
+    const first = await allocate(0, released.lays[0].version, groups, { reason: 'The last plies of the lining, the lead agreed (made up)', codes: ['MIXED_SHRINKAGE'] })
+    expect(first.statusCode, first.body).toBe(201)
+    const shades = [{ rollId: M['mix-a']!.id, plies: 2 }, { rollId: M['mix-shade']!.id, plies: 2 }]
+    const second = await allocate(1, first.json().lays[1].version, shades, { reason: 'Two shades for the lining, the customer agreed (made up)', codes: ['MIXED_SHADE'] })
+    expect(second.statusCode, second.body).toBe(201)
+    const record = second.json() as Json
+
+    // The table: each allocated roll confirmed as the office passed it (no lead, no reason asked again).
+    for (const [index, rolls] of [[0, ['mix-s1', 'mix-s2']], [1, ['mix-a', 'mix-shade']]] as const) {
+      const layId = record.lays[index].id as string
+      await ok('floor', 'POST', '/production/cut-tickets/start', { code: record.tickets[index].code })
+      await ok('floor', 'POST', `/production/lays/${layId}/spread`, {})
+      for (const ref of rolls) await ok('floor', 'POST', `/production/lays/${layId}/rolls`, { code: M[ref]!.code, plies: 2 }, 201)
+      const after = await ok('floor', 'GET', `/production/lays/${layId}`)
+      expect(after.rolls.map((roll: Json) => [roll.code, roll.plies])).toEqual(rolls.map((ref) => [M[ref]!.code, 2]))
+    }
+    // A roll NEW to the mixed lay is still the lead's to pass: the cutter alone meets `check/`.
+    expect(refusal(await refused('floor', 'POST', `/production/lays/${record.lays[0].id}/rolls`, { code: M['mix-s3']!.code, plies: 1 }, 409))).toBe('check/MIXED_SHRINKAGE')
   })
 })

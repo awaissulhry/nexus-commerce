@@ -53,6 +53,37 @@
     "whereFailed": "Non è stato possibile leggere dove va",
     "failed": "Non è stato possibile leggere il vettore, l’arrivo previsto e i numeri di tracciamento"
   },
+  "collect": {
+    "title": "Ritira il cliente",
+    "part": {
+      "NAME": "Chi ha ritirato",
+      "PLATE": "Targa",
+      "SIGNATURE": "DDT firmato"
+    },
+    "placeholder": {
+      "NAME": "Nome dell’autista",
+      "PLATE": "AB123CD"
+    },
+    "none": "—",
+    "attach": "Allega il DDT firmato…",
+    "replace": "Allega un altro…",
+    "missing": "Manca ancora: {parts}.",
+    "missingPart": {
+      "NAME": "chi ha ritirato",
+      "PLATE": "la targa",
+      "SIGNATURE": "il DDT firmato"
+    },
+    "held": {
+      "noRight": "Registra il ritiro solo chi gestisce le spedizioni.",
+      "noUpload": "Per allegare il DDT firmato serve il permesso di caricare file.",
+      "notPacked": "Si registra quando la merce è imballata e aspetta in banchina.",
+      "cancelled": "La spedizione è annullata.",
+      "notCollected": "Il cliente non ritira questa merce."
+    },
+    "saved": "Salvato.",
+    "attached": "DDT firmato allegato.",
+    "failed": "Non è stato possibile leggere chi ha ritirato"
+  },
   "carrier": {
     "DHL": "DHL",
     "UPS": "UPS",

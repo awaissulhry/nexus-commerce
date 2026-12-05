@@ -76,3 +76,19 @@
     display: none;
   }
 }
+/* owr-a-ns6 (no-stops S6): "Ask a correction…" — one scrap or rework line: its reason, its garments, remove. */
+.fw-bd-ask-kind {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-8);
+}
+.fw-bd-ask-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-bd-ask-line > select {
+  flex: 1 1 200px;
+  min-width: 0;
+}

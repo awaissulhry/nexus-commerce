@@ -95,6 +95,11 @@ export interface OrderAbilities {
   decideForCustomer?: boolean
   /** F-OC-103: ask the customer for an approval and see what was asked (partners.approvals.ask): Changes › "Manage in the thread…". */
   askCustomer?: boolean
+  /**
+   * owr-s2-words (no-stops § 2; BLOCKS B45): change a line part a freeze rule locked for good, with a reason (orders.freeze.override:
+   * Lines' Save asks why: the kit's "Do it anyway?"). Changes › "Can it still change?" says so under "Can't change any more".
+   */
+  freezeOverride?: boolean
   /** F-OM-101 (P0-B9): write in the order's conversation (threads.post): Money's rows offer Discuss only with it. */
   threadsPost?: boolean
   /**
@@ -164,6 +169,7 @@ export function abilitiesOf(permissions: readonly string[]): OrderAbilities {
     raiseNcr: held.has('quality.ncr.raise'), // F-PT-302
     decideForCustomer: held.has('production.brand.override'), // W3 extra: Decide for {customer}…
     askCustomer: held.has('partners.approvals.ask'), // F-OC-103
+    freezeOverride: held.has('orders.freeze.override'), // owr-s2-words (BLOCKS B45): Lines' Save passes a frozen part with a reason
     threadsPost: held.has('threads.post'), // F-OM-101
     moneyPlan: held.has('orders.moneyPlan'), // F-OM-201 (B-OM-010)
     links: held.has('links.manage'), // F-OM-202 (B-OM-022): Stop the page

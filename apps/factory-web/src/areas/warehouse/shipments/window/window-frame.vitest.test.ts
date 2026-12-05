@@ -270,7 +270,9 @@ describe('owr-s3-17 — a failed "Put more on this shipment" read is SAID in the
   })
 
   it('ONE failed-read part for the window: the whole shipment and each of its other reads draw the same part', () => {
-    expect(view.match(/<ReadFailed /g)).toHaveLength(5)
+    // owr-s2-collect: the collection's failed read is the sixth, the same part
+    expect(view.match(/<ReadFailed /g)).toHaveLength(6)
+    expect(view).toContain("<ReadFailed title={t('collect.failed')} problem={s(model.collectionFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} />")
     expect(view).toContain("{model.state === 'failed' ? <ReadFailed title={t('readFailed')} problem={model.readProblem ? s(model.readProblem) : null} retry={t('retry')} onRetry={actions.onRetry} /> : null}")
     expect(view).toContain("{model.may.edit && model.moreFailed ? <ReadFailed title={t('more.failed')} problem={s(model.moreFailed)} retry={t('retry')} onRetry={actions.onRetry} held={model.busy} /> : null}")
     expect(view.match(/<Banner\b/g)).toHaveLength(1)

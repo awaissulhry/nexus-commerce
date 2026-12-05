@@ -28,6 +28,10 @@ import { placeHold, readHolds, releaseHold, type Holds } from '../holds/api'
 import { readProblem, writeProblem } from '../model'
 import { mergeShipment, readMoveTargets, type MoveTargets } from '../queue/move/api'
 import { splitByHand } from '../queue/split/api'
+// owr-s2-collect (no-stops § 1 S4; BLOCKS D43 + D43b): the customer's own carrier collects — who, the plate, the signed DDT
+import { readCollection, recordCollection, signedDdtLink, uploadSignedDdt, type Collection, type CollectionWrite } from '../collection/api'
+import { collectionOf } from '../collection/model'
+import { openPresigned } from '../files'
 import { answered, carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, etaOf, failedOf, footOf, headOf, holdOf, mayOf, MORE_NOT_ASKED, moreOrdersOf, moreReadOf, noCarrierOf, parcelsOf, phaseOf, undoMayOf, valueOf, type CarrierChip, type MoreOrder } from './model'
 import { ShipmentWindowView, type ShipmentWindowModel } from './view/ShipmentWindowView'
 
@@ -91,11 +95,14 @@ interface Reads {
   readonly leg: Leg | null
   readonly ready: readonly ReadyOrder[]
   readonly targets: MoveTargets | null
+  /** owr-s2-collect: the collection, read only when the customer collects (transportBy RECIPIENT); null: not asked or failed. */
+  readonly collection: Collection | null
   /** owr-s3-17: why a read failed (a key of `shipments`), each said in its own place; null: read (the last one also: not asked). */
   readonly travelFailed: string | null
   readonly holdsFailed: string | null
   readonly legFailed: string | null
   readonly moreFailed: string | null
+  readonly collectionFailed: string | null
 }
 
 function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, deliverAtOnce = false, onMarkDelivered }: ShipmentWindowProps): ReactElement | null {
@@ -129,17 +136,19 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       const plan = rights.plan && shipment.status === 'DRAFT'
       // owr-s3-17: each read's failure is kept as its reason — never turned into "none", which reads "no carrier", "not on hold",
       // "to the customer's address" or "nothing to add"
-      const [transport, holds, legs, more] = await Promise.all([
+      const [transport, holds, legs, more, collection] = await Promise.all([
         answered(readTransport(api, shipmentId), readProblem),
         answered(readHolds(api, shipmentId), readProblem),
         answered(warehouseLegs(api, shipment.salesOrderId), readProblem),
         plan
           ? Promise.all([answered(readyToShip(api, { salesOrderId: shipment.salesOrderId, together: true }), readProblem), answered(readMoveTargets(api, shipmentId), readProblem)]).then(([ready, targets]) => moreReadOf(ready, targets))
           : Promise.resolve(MORE_NOT_ASKED),
+        // owr-s2-collect: the collection is read only when the customer's own carrier collects
+        shipment.transportBy === 'RECIPIENT' ? answered(readCollection(api, shipmentId), readProblem) : Promise.resolve(null),
       ])
       if (mine !== seq.current) return
       const leg = (valueOf(legs) ?? []).find((each) => each.shipmentId === shipmentId) ?? null
-      setReads({ shipment, transport: valueOf(transport), holds: valueOf(holds), leg, travelFailed: failedOf(transport), holdsFailed: failedOf(holds), legFailed: failedOf(legs), ready: more.ready, targets: more.targets, moreFailed: more.failed })
+      setReads({ shipment, transport: valueOf(transport), holds: valueOf(holds), leg, travelFailed: failedOf(transport), holdsFailed: failedOf(holds), legFailed: failedOf(legs), ready: more.ready, targets: more.targets, moreFailed: more.failed, collection: collection ? valueOf(collection) : null, collectionFailed: collection ? failedOf(collection) : null })
     } catch (error) {
       if (mine === seq.current) setFailed(readProblem(error))
     }
@@ -328,6 +337,9 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     travelFailed: reads?.travelFailed ?? null,
     holdsFailed: reads?.holdsFailed ?? null,
     legFailed: reads?.legFailed ?? null,
+    // owr-s2-collect: shipping.manage records it; the signed DDT is a file of the shipment (files.upload)
+    collection: collectionOf(reads?.collection ?? null, { manage: rights.send, upload: session.permissions.includes('files.upload') }),
+    collectionFailed: reads?.collectionFailed ?? null,
     may,
     foot: footOf(phase, { held, rights, toOurWarehouse, arrivedMay: toOurWarehouse && leg?.may.arrived === true, deliveredMay: onMarkDelivered !== undefined, warnings, undo: shipment ? undoMayOf(shipment.status, session.permissions) : null /* owr-b-69 */, legUnknown: Boolean(reads?.legFailed) }),
     href: ref && session.company ? shipmentHref(prefix, session.company.id, ref) : null,
@@ -340,6 +352,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     const write = carrierWriteOf(chip)
     void run((row) => (write.kind === 'recipient' ? updateShipment(api, row.id, { version: row.version, transportBy: 'RECIPIENT' }) : arrangeTransport(api, row.id, { version: row.version, mode: write.mode, carrierName: write.carrierName }, key())))
   }
+  /** owr-s2-collect: one part of the collection, at the shipment's version (the server keeps the plate in capitals). */
+  const collect = (body: CollectionWrite) => void run((row) => recordCollection(api, row.id, { version: row.version, ...body }, key()), t('collect.saved'))
   return (
     <>
     <ShipmentWindowView
@@ -375,6 +389,22 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         onPack: () => packIt(),
         onUnpack: () => void run((row) => unpack(api, row.id, row.version), t('done.unpacked')),
         onUndo: () => undoIt(), // owr-b-69 (BLOCKS D47)
+        collect: {
+          onWrite: collect,
+          // the scan or photo uploaded as a file of the shipment first, then named by ONE PUT
+          onSignedDdt: (file) =>
+            void run(async (row) => {
+              const fileId = await uploadSignedDdt(api, { id: row.id, companyId: row.companyId }, file)
+              await recordCollection(api, row.id, { version: row.version, signatureFileId: fileId }, key())
+            }, t('collect.attached')),
+          onOpenDdt: () => {
+            if (!shipment) return
+            void signedDdtLink(api, shipment.id).then(openPresigned, (error: unknown) => {
+              const said = writeProblem(error)
+              setProblem({ key: said.key, detail: said.detail ?? null })
+            })
+          },
+        },
         onAct: () => {
           const act = model.foot.act
           if (!act) return
