@@ -626,7 +626,8 @@
     "line": {
       "of": "Piece {seq} of {count}",
       "picture": "The picture of piece {seq}",
-      "noPicture": "No picture of piece {seq} yet"
+      "noPicture": "No picture of piece {seq} yet",
+      "openMockup": "Open the mockup"
     },
     "noNumber": "Draft",
     "lines": {
@@ -673,6 +674,9 @@
     "pickProduct": "Pick the product first",
     "asText": "As text",
     "sizeFile": "Size file",
+    "sizeFileAttach": "Attach a size file (Excel or PDF) instead of typing",
+    "sizeFileRemove": "Take the file out",
+    "sizeFileOpen": "Open {name}",
     "comeLater": "Come later",
     "empty": "No order here.",
     "cards": {
@@ -805,7 +809,6 @@
       "failed": "It could not be saved. Try again.",
       "readOnly": "This cell cannot be changed here. Open the order.",
       "sizes": "Type the sizes as size:pieces, for example 48:2 50:3.",
-      "catalogueMaterial": "A catalogue line takes its colour on the order page.",
       "cataloguePieces": "A catalogue line’s pieces come from its sizes: type the sizes.",
       "catalogueProduct": "A catalogue line’s product is picked on the order page."
     },

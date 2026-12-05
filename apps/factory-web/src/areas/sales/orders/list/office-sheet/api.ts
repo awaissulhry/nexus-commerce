@@ -43,6 +43,12 @@ export const sheetLineSchema = z.object({
   own: z.array(own).default([]),
   asks: z.array(ask).default([]),
   pictures: pair, // owr-s2-40 (D3 a)
+  // ---- owr-s5-f1011 (plan-S2 F10 rows 38, 39; the server's PR S fields, additive): absent (an older answer) or a shape this page does not
+  // know: none — the cell as before.
+  /** Row 38: the leather select of a line the office types as a draft's (its leathers, the one picked); null: the material reads only. */
+  leather: z.object({ options: z.array(z.string()), picked: z.string().nullable() }).nullable().optional().catch(undefined),
+  /** Row 39: the line's size file — the same file as `sizeFileId`, its name and version (the measurements wall is the server's). */
+  sizeFile: z.object({ id: z.string(), name: z.string(), version: z.number() }).nullable().optional().catch(undefined),
 })
 export type SheetLineRead = z.infer<typeof sheetLineSchema>
 
