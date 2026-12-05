@@ -1132,6 +1132,45 @@ describe('the lines carry their picture and their artwork count, by the reader�
     expect([lines.BLK.rider, lines.RED.rider]).toEqual([null, null])
   })
   // ---- end B-SA-035b
+
+  // ---- owr-s2-f3b (finish plan-S2-f3 rows 12 + 34; prototype rec.js:511 "… still waits for a mockup"; the lead's word 2026-12-04 Q3):
+  // lines[].hasMockup — a yes / no of the OFFICE read, NOT by the reader's files.read (else a reader without it reads "every line waits").
+  it('owr-s2-f3b: hasMockup — a ready ARTWORK file on the line says yes to EVERY office reader, files.read or not; none, or one still uploading: no', async () => {
+    // RED gets an ARTWORK file still uploading: it is no mockup yet.
+    const redLine = (await one<{ id: string }>(`SELECT l.id FROM "SalesOrderLine" l JOIN "Colourway" c ON c.id = l."colourwayId" WHERE l."orderId" = $1 AND c.code = 'RED'`, [order()])).id
+    const redPending = await fileOn('SalesOrderLine', redLine, { name: 'T-F3B red mockup.pdf', kind: 'DOCUMENT', contentType: 'application/pdf', category: 'ARTWORK', status: 'PENDING_UPLOAD' })
+    for (const session of ['a.files', 'a.files.companyB', 'a.viewer']) {
+      const lines = await linesOf(session)
+      expect([lines.BLK.hasMockup, lines.RED.hasMockup], session).toEqual([true, false])
+    }
+    // Only the yes / no: a reader without files.read reads no file id and no name of the line's artwork.
+    const viewer = await linesOf('a.viewer')
+    expect(JSON.stringify(viewer)).not.toMatch(new RegExp(`${files.artwork}|${files.pending}|${redPending}|T-SA035 logo|T-F3B red mockup`))
+    expect([viewer.BLK.artwork, viewer.BLK.artworkCount]).toEqual([[], 0])
+  })
+
+  it('owr-s2-f3b: hasMockup — the ARTWORK of the quote line the order line was made from counts too (the files `artwork` lists); behind the order\'s wall', async () => {
+    const sold = await acceptedQuote()
+    const made = await one<{ id: string }>('SELECT id FROM "SalesOrder" WHERE "quoteVersionId" = $1', [sold.versionId])
+    const read = async (session: string): Promise<Record<'BLK' | 'RED', Json>> => {
+      const lines = (await ok(session, 'GET', orderUrl(made.id))).order.lines as Json[]
+      return { BLK: lines.find((line) => line.colourwayId === BLK)!, RED: lines.find((line) => line.colourwayId === RED)! }
+    }
+    const before = await read('a.viewer')
+    expect([before.BLK.hasMockup, before.RED.hasMockup]).toEqual([false, false])
+    expect(before.BLK.quoteLineId).toEqual(expect.any(String))
+    const quoteFile = await fileOn('QuoteLine', before.BLK.quoteLineId, { name: 'T-F3B quote mockup.pdf', kind: 'DOCUMENT', contentType: 'application/pdf', category: 'ARTWORK' })
+    for (const session of ['a.files', 'a.files.companyB', 'a.viewer']) {
+      const after = await read(session)
+      expect([after.BLK.hasMockup, after.RED.hasMockup], session).toEqual([true, false])
+    }
+    // With files.read: the very file the line lists; without it: the yes alone, nothing of the file.
+    expect(((await read('a.files')).BLK.artwork as Json[]).map((file) => file.fileId)).toEqual([quoteFile])
+    expect(JSON.stringify(await read('a.viewer'))).not.toMatch(new RegExp(`${quoteFile}|T-F3B quote mockup`))
+    // Another customer's person: the order is not found (the yes / no stays behind the order's own wall).
+    expect((await call('a.otherParty', 'GET', orderUrl(made.id))).status).toBe(404)
+  })
+  // ---- end owr-s2-f3b
 })
 // ---- end B-SA-035
 
