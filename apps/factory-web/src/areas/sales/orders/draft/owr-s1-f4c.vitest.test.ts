@@ -28,10 +28,10 @@ const model = (record: ConfirmWindowModel['record'], over: Partial<ConfirmWindow
 describe('owr-s1-f4c: the ONE text-order rule', () => {
   it('a text order with a line without a product → its first such line and the customer\'s text; else null', () => {
     const record = textRecord()
-    const described = record.request.customLines.find((line) => line.kind === 'DESCRIBED')!
+    const described = (record.request.customLines ?? []).find((line) => line.kind === 'DESCRIBED')!
     expect(textOrderOf(record.request)).toEqual({ firstLineId: described.id, text: TEXT })
     // every line names its product: no window of its own
-    const picked = { ...record.request, customLines: record.request.customLines.map((line) => ({ ...line, style: { id: 's-1', code: 'SEED-GLV-01', name: 'Seed gloves' } })) }
+    const picked = { ...record.request, customLines: (record.request.customLines ?? []).map((line) => ({ ...line, style: { id: 's-1', code: 'SEED-GLV-01', name: 'Seed gloves' } })) }
     expect(textOrderOf(picked)).toBeNull()
     // an order typed from the catalogue (no text, no described line): no window of its own
     const typed = kindsRecord({ seesPrices: false, custom: [] })
