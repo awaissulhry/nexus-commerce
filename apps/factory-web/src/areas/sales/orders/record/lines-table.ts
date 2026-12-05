@@ -33,6 +33,13 @@ export interface LinesReader {
 
 export const linesReaderOf = (can: OrderAbilities): LinesReader => ({ writes: can.manage, prices: can.price, salesHint: can.manage && !can.price, moves: lineMovesShown(can) })
 
+/**
+ * owr-s4-f7c-more (the lead's pick A, 2026-12-05: no function may be lost): the design face's Lines head draws its "More ▾" only for a
+ * reader on the read table — who may not change lines (no line ⋯ there: oneTableModeOf) — with an act in it: the planner's Make work
+ * orders… on a confirmed order. Who changes lines has every act in each line's ⋯ and the band's ⋯: no head More (P's Lines head has none).
+ */
+export const headMoreShown = (reader: Pick<LinesReader, 'writes'>): boolean => !reader.writes
+
 /** Ready by is a column only when some goods line has its own date (adaptive: no "As the order" noise). */
 export const ownDatesOf = (order: Pick<Order, 'lines' | 'promiseDate'>): boolean => goodsLines(order).some((line) => line.promiseDate !== null && line.promiseDate !== order.promiseDate)
 

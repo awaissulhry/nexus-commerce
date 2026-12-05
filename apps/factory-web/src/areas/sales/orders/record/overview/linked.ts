@@ -182,7 +182,8 @@ export function linkedRowsOf(input: LinkedInput): LinkedView {
  * owr-buildc-f6 (row 19; prototype rec.js:110-113; the lead's rule, 2026-12-05: keep only an ONLY door) — what the real page (the flow's
  * reads) keeps of the card's own rows: the Work orders row while the order has one, as linkedRowsOf builds it (its count, parts and link)
  * but without its door — Production's Baskets name no DRAFT work order (it has no basket), so this row is the only place on the page that
- * says it exists; Make work orders… lives in Lines' More ▾, each line's ⋯ and the band's ⋯. Of the quiet line: the orders of the same
+ * says it exists; Make work orders… lives in each line's ⋯ (who changes lines), the Lines' More ▾ (a reader on the read table, the
+ * planner: owr-s4-f7c-more) and the band's ⋯ (in production). Of the quiet line: the orders of the same
  * quote (no other door on the page; the lead's D3 A). Every other row has its own door elsewhere on the page.
  */
 export function designLinkedOf(view: Pick<LinkedView, 'rows' | 'quiet'>): { readonly rows: readonly LinkedRow[]; readonly quiet: readonly LinkedQuiet[] } {

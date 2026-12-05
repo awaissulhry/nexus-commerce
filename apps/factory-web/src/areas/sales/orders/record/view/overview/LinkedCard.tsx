@@ -43,7 +43,7 @@ import { customerNameOf } from '../../../../../../lib/order-cells/customer-name'
  * while the order has one (its door gone), and the orders of the same quote, the ONE quiet line (the lead's D3 A). Gone, each with its own
  * door elsewhere: Shipments (the Shipments tab), Invoices (Money › Invoices & credit notes), Complaints · Returns (Shipments › Complaints
  * & returns), the quote and where the order came from (the band's ⋯, Changes › Agreement), the deposit (the Money tab), Make work
- * orders… (Lines' More ▾, each line's ⋯, the band's ⋯) and Create shipment… (the band, the Shipments tab). The older face (a design case
+ * orders… (each line's ⋯; the Lines' More ▾ for a reader on the read table, owr-s4-f7c-more; the band's ⋯ in production) and Create shipment… (the band, the Shipments tab). The older face (a design case
  * without the flow) keeps today's rows.
  * owr-buildc-f5f6s (OFFICE-ORDERS row 13; P rec.js:110): the FIRST row "Remake of <number> ›" — the order this one remakes (the order read's
  * remakeOf: its office number only when this reader may see it; none: no row, never a door from an id alone), counted as P counts it.

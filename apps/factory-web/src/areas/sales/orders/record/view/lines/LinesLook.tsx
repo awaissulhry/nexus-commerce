@@ -22,7 +22,7 @@ import { useLinesWords } from '../../../../../../lib/order-lines' // owr-s2-f2a:
  * the lines the two cards side by side: Charges ("No extra charge." or each charge) | Totals (the sums for who sees prices; for sales
  * "12 pieces. You change pieces, sizes and notes; prices are set by someone who sees them."). Draws its props; fetches nothing.
  */
-export function LinesAnswer({ order, head, adds, held, busy, onAdd, total = null, columns = null }: { /** owr-s2-f2a (finish row 5; prototype rec.js:385 `may.edit && lcMay`): the customer's own columns' door — how many are on, and what opens the window; null: no door */ readonly columns?: { readonly count: number; readonly onOpen: () => void } | null; /** owr-s2-16 (prototype rec.js linesTab answer "· total € 1,080."): the total before VAT in words, price readers only */ readonly total?: string | null; readonly order: Order; readonly head: HeadFigures; /** owr-s2-f2b W7 (P rec.js:323 + :385): "Add a line" is drawn — who changes the order, CONFIRMED, not printed yet (add-line.ts addLineShown) */ readonly adds: boolean; readonly held: string | null; readonly busy: string | null; readonly onAdd?: () => void }) {
+export function LinesAnswer({ order, head, adds, held, busy, onAdd, more, total = null, columns = null }: { /** owr-s2-f2a (finish row 5; prototype rec.js:385 `may.edit && lcMay`): the customer's own columns' door — how many are on, and what opens the window; null: no door */ readonly columns?: { readonly count: number; readonly onOpen: () => void } | null; /** owr-s2-16 (prototype rec.js linesTab answer "· total € 1,080."): the total before VAT in words, price readers only */ readonly total?: string | null; readonly order: Order; readonly head: HeadFigures; /** owr-s2-f2b W7 (P rec.js:323 + :385): "Add a line" is drawn — who changes the order, CONFIRMED, not printed yet (add-line.ts addLineShown) */ readonly adds: boolean; readonly held: string | null; readonly busy: string | null; readonly onAdd?: () => void; /** owr-s4-f7c-more: the tab's "More ▾" (LinesHead's menu), at the end — a reader on the read table only (no line ⋯ there) */ readonly more?: ReactNode }) {
   const t = useT('orders')
   const f = useFlowWords()
   const lines = useLinesWords() // owr-s2-f2a
@@ -45,6 +45,7 @@ export function LinesAnswer({ order, head, adds, held, busy, onAdd, total = null
               <Columns3 size={14} aria-hidden /> {columns.count > 0 ? lines.t('columns.some', { n: columns.count }) : lines.t('columns.none')}
             </Button>
           ) : null}
+          {more}
         </>
       }
     >
