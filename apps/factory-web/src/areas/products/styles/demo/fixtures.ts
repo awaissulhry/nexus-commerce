@@ -961,20 +961,20 @@ export function demoCost(options: { revision?: Revision; noPrice?: boolean } = {
   return sheet as unknown as CostSheetView
 }
 
-/** The sheet as a person without the cost grain receives it: every money field left out by the API (owr-b-81: the overhead percent too). */
+/** The sheet as a person without the cost grain receives it: every money field left out by the API (the overhead percent, owr-b-81, and the planned efficiency, owr-b-82, too). */
 export function withoutCost(sheet: CostSheetView): CostSheetView {
   const strip = <T extends object>(value: T, fields: readonly string[]): T => Object.fromEntries(Object.entries(value).filter(([key]) => !fields.includes(key))) as T
   return {
     ...sheet,
     inputs: {
       materials: sheet.inputs.materials.map((material) => strip(material, ['standardCost', 'standardCostPerPurchaseUnit'])),
-      labour: sheet.inputs.labour.map((rate) => strip(rate, ['costPerMinute'])),
+      labour: sheet.inputs.labour.map((rate) => strip(rate, ['costPerMinute', 'plannedEfficiencyPct'])),
       overhead: strip(sheet.inputs.overhead, ['overheadPct']),
     },
     cells: sheet.cells.map((cell) => ({
       ...strip(cell, ['knownTotal', 'total']),
       material: { ...strip(cell.material, ['amount']), byCategory: cell.material.byCategory.map((category) => strip(category, ['amount'])), lines: cell.material.lines.map((line) => strip(line, ['unitCost', 'amount'])) },
-      labour: { ...strip(cell.labour, ['amount']), lines: cell.labour.lines.map((line) => strip(line, ['costPerMinute', 'amount'])) },
+      labour: { ...strip(cell.labour, ['amount']), lines: cell.labour.lines.map((line) => strip(line, ['costPerMinute', 'plannedEfficiencyPct', 'amount'])) },
       overhead: cell.overhead ? strip(cell.overhead, ['overheadPct', 'base', 'amount']) : null,
       waterfall: cell.waterfall.map((step) => strip(step, ['amount', 'runningTotal'])),
     })) as CostSheetView['cells'],

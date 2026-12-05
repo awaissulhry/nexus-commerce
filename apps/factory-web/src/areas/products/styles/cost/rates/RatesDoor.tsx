@@ -17,7 +17,7 @@ import { useOfficeReach } from '../../routing/route/office'
 import { overheadRuleInForce, overheadWordsOf, problemKeyOf, refusalOf, type OverheadFacts, type Words } from '../now/model'
 import type { ReferenceLeather } from '../now/route-lines'
 import { createRate, readRates, readSettings, saveSettings, updateRate, type CostingSettings, type RateRow } from './api'
-import { deptRatesOf, draftOf, draftProblems, effToday, leatherPercentsOf, mayChangeRates, overheadHiddenOf, rateInUse, ratesHeldOf, ratesPressOf, writesOf, type RatesDraft } from './model'
+import { deptRatesOf, draftOf, draftProblems, effHiddenOf, effToday, leatherPercentsOf, mayChangeRates, overheadHiddenOf, rateInUse, ratesHeldOf, ratesPressOf, writesOf, type RatesDraft } from './model'
 import { RatesWindow, type RatesWindowModel } from './view/RatesWindow'
 
 /**
@@ -154,6 +154,8 @@ function Door({ api, change, companyId, onSaved, reference, fromProduct, overhea
     rows: rows.map((row) => ({ departmentId: row.departmentId, dept: row.dept, cpm: draft.cpm[row.departmentId] ?? '', saved: rateInUse(row)?.costPerMinute ?? null })),
     eff: draft.eff,
     effToday: effToday(rows),
+    // owr-b-82 (money wall): the planned efficiency is not in this reader's role — the window shows none and writes no rate.
+    effHidden: effHiddenOf(rows),
     products: loaded.status === 'ready' ? loaded.products : null,
     overhead: draft.overhead,
     // owr-b-81 (money wall): the overhead percent is not in this reader's role — the window shows none and sends none.

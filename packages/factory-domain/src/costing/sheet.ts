@@ -353,7 +353,7 @@ export function cellView(cell: ExactCell): CellCostView {
         steps: part.steps,
         minutes: minutesText(part.minutes),
         costPerMinute: asMoney('cost', part.rate === null ? null : decimalText(part.rate.costPerMinute)),
-        plannedEfficiencyPct: part.rate === null ? null : decimalText(part.rate.plannedEfficiencyPct),
+        plannedEfficiencyPct: asMoney('cost', part.rate === null ? null : decimalText(part.rate.plannedEfficiencyPct)), // owr-b-82: cost information
         amount: costOrNullField(part.amount),
       })),
     },
@@ -401,7 +401,7 @@ export function inputsView(sheet: PreparedSheet): { materials: MaterialPriceView
     companyId: part.rate?.companyId ?? null,
     costPerMinute: asMoney('cost', part.rate === null ? null : decimalText(part.rate.costPerMinute)),
     currency: part.rate?.currency ?? null,
-    plannedEfficiencyPct: part.rate === null ? null : decimalText(part.rate.plannedEfficiencyPct),
+    plannedEfficiencyPct: asMoney('cost', part.rate === null ? null : decimalText(part.rate.plannedEfficiencyPct)), // owr-b-82: cost information
     validFrom: part.rate?.validFrom ?? null,
   }))
   const rule = sheet.overhead
