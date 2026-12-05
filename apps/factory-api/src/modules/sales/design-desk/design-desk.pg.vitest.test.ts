@@ -50,6 +50,28 @@ const desk = async (who: Parameters<OfficeWorld['get']>[0]) => {
 }
 
 describe('DD-1 the designer sees only its own orders', () => {
+  // owr-s1-f12a (OFFICE-ORDERS 45; P office.js:81 "customer · N pieces · state"): each card's pieces and state, office only, no money.
+  it('owr-s1-f12a: the asked and approval cards carry their pieces (the lines, no charge) and their state (the nine words); an approval its customer', async () => {
+    const answer = await desk('designer')
+    const so1 = (await w.admin<{ pieces: number; status: string }>(`SELECT coalesce(sum(l.quantity), 0)::int AS pieces, (SELECT status::text FROM "SalesOrder" WHERE id = $1) AS status FROM "SalesOrderLine" l WHERE l."orderId" = $1 AND l.kind::text <> 'FEE'`, [w.ids.so1]))[0]!
+    const asked = answer.asked.find((row) => row.id === w.ids.so1)!
+    expect(asked.pieces).toBe(so1.pieces)
+    expect(asked.pieces).toBeGreaterThan(0)
+    expect(typeof asked.life).toBe('string')
+    expect(answer.asked.find((row) => row.id === w.ids.rq1)).toMatchObject({ kind: 'REQUEST', life: 'SENT', pieces: expect.any(Number) })
+    expect(answer.approvals[0]).toMatchObject({ orderId: w.ids.so1, party: { code: asked.party.code, name: asked.party.name }, pieces: so1.pieces, life: asked.life })
+  })
+
+  // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): what an order's card sends at once — its own picture and language; a request: none.
+  it('owr-s1-f12b: an order\'s card carries its send (the order\'s picture and language, null with no picture); a request\'s card none', async () => {
+    const answer = await desk('designer')
+    const row = (await w.admin<{ pictureFileId: string | null; language: string }>('SELECT "pictureFileId", language FROM "SalesOrder" WHERE id = $1', [w.ids.so1]))[0]!
+    const expected = row.pictureFileId ? { pictureFileId: row.pictureFileId, language: row.language === 'en' ? 'en' : 'it' } : null
+    expect(answer.asked.find((one) => one.id === w.ids.so1)!.send).toEqual(expected)
+    expect(answer.approvals[0]!.send).toEqual(expected)
+    expect(answer.asked.find((one) => one.id === w.ids.rq1)!.send).toBeNull()
+  })
+
   it('asked: SO-0001 (asked in the thread) and RQ-0001 (given); approvals: only SO-0001\'s; codes only of SO-0001', async () => {
     const answer = await desk('designer')
     expect(answer.asked.map((row) => [row.id, row.kind, row.why]).sort()).toEqual([[w.ids.rq1, 'REQUEST', 'GIVEN'], [w.ids.so1, 'ORDER', 'HELP_ASKED']].sort())

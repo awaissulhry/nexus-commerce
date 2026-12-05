@@ -9,7 +9,7 @@ import { command, type CommandCaller, type CommandTx } from '../../../core/comma
 import { serverClock } from '../../../core/time'
 import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, printOrder, printsOf, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand } from './start'
 // owb-ss2b: the saved places of the scan code.
 import { placedCount } from '@nexus/factory-domain/production/print-start/placement'
@@ -61,6 +61,8 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     const credit = await planCredit(db, { step: 'RELEASE', partyId: order.partyId, companyId: order.companyId, now: serverClock.now(), askers: [context.actorId] })
     if (credit?.result === 'HOLD') extras.push({ code: 'CREDIT_HOLD', workOrderNumber: null, words: credit.words })
     else if (credit?.result === 'WARN') extras.push({ code: 'CREDIT_WARN', workOrderNumber: null, words: credit.words })
+    // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest, a warning.
+    if (!first) extras.push(...(await sizesToFollowProblems(db, lines)))
 
     // The baskets, where the making site makes them at print (a work order still to make: its group's site).
     const switches = await basketsAtPrintBySite(db, [...workOrders.map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))])

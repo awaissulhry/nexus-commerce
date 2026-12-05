@@ -1,5 +1,7 @@
 import type { PictureView, StylePicturesView } from '@nexus/factory-domain/product/images/contracts'
-import type { LeathersView, ProductView, RouteSummaryStep, StyleOrderLine, StyleView } from '../api'
+import type { LeathersView, ProductView, RouteSummaryStep, StyleOrderLine, StyleUsed, StyleView } from '../api'
+// owr-s5-f5a (rows 7 + 9; prod.js:80 = mat.js:60 `office|order|<id>|lines`): the ONE way to an order's Lines (a Draft / Sent order's too).
+import { addLinePageOf } from '../../../sales/orders/list/office-sheet/map'
 import { GATE_ITEMS, type GateItemCode } from '@nexus/factory-domain/product/release/gate'
 import type { GateSummaryRow } from './overview/api'
 import { findingWords, fixHref, type GateFacts, type Say } from '../release/model'
@@ -79,24 +81,64 @@ export function howItIsMadeOf(summary: readonly RouteSummaryStep[] | null | unde
 /** The route summary as the product page reads it: absent (an API before pd1) or empty → null, "no route yet". */
 export const routeSummaryOf = (style: Pick<ProductView, 'routeSummary'> | null): RouteSummaryStep[] | null => (style?.routeSummary && style.routeSummary.length > 0 ? style.routeSummary : null)
 
-/** Where it is used: one row per open order (its lines summed), newest number first; the pieces of all its lines with this product. */
-export interface UsedRow {
-  orderId: string
-  orderNumber: string
-  /** owr-s4-f11 (walk W6): the order's subject (the API's: S2's ONE rule, else the customer's reference); null: none. */
+/**
+ * owr-s5-f5a (PRODUCTS rows 7 + 9; design prod.js:80 = mat.js:60 `linkrow`): ONE order row for Overview › Where it is used and Materials ›
+ * Open orders need — the order's picture, "number · subject" (owr-s4-f11 W6: none → its customer), its life word and pieces, a door to
+ * the order's Lines (a Draft / Sent order: its page's Lines). `number` null: a draft has none yet. `href` null: the person may not open
+ * orders (no door).
+ */
+export interface OrderRow {
+  key: string
+  kind: 'ORDER' | 'REQUEST'
+  id: string
+  number: string | null
   subject: string | null
   customer: string | null
   pieces: number
   life: StyleOrderLine['life']
+  href: string | null
 }
-export function whereUsedOf(lines: readonly StyleOrderLine[]): UsedRow[] {
-  const byOrder = new Map<string, UsedRow>()
+
+/** Where it is used shows the newest six (prod.js:80 `os.slice(0, 6)`); the read sends no more. */
+export const USED_ROWS = 6
+/** Open orders need shows four (mat.js:60 `open.orders.slice(0, 4)`). */
+export const OPEN_ROWS = 4
+
+/** Where it is used (prod.js:34 `prodOrders`, :80): the read's `used` orders as rows, newest first — every order but a cancelled or withdrawn one. */
+export function usedRowsOf(used: StyleUsed | null | undefined, prefix: string, open: boolean): OrderRow[] {
+  return (used?.orders ?? []).slice(0, USED_ROWS).map((order) => ({
+    key: `${order.kind}:${order.id}`,
+    kind: order.kind,
+    id: order.id,
+    number: order.number,
+    subject: order.subject,
+    customer: order.customer,
+    pieces: order.pieces,
+    life: order.life,
+    href: open ? addLinePageOf(prefix, order) : null,
+  }))
+}
+
+/** Open orders need (mat.js:59-60): the open orders the card counts, one row each (their lines summed), newest first, the first four. */
+export function openOrderRowsOf(lines: readonly StyleOrderLine[], prefix: string, open: boolean, limit = OPEN_ROWS): OrderRow[] {
+  const byOrder = new Map<string, OrderRow>()
   for (const line of lines) {
     const row = byOrder.get(line.orderId)
     if (row) row.pieces += line.quantity
-    else byOrder.set(line.orderId, { orderId: line.orderId, orderNumber: line.orderNumber, subject: line.subject ?? null, customer: line.customer?.name ?? null, pieces: line.quantity, life: line.life })
+    else
+      byOrder.set(line.orderId, {
+        key: `ORDER:${line.orderId}`,
+        kind: 'ORDER',
+        id: line.orderId,
+        number: line.orderNumber,
+        subject: line.subject ?? null,
+        customer: line.customer?.name ?? null,
+        pieces: line.quantity,
+        life: line.life,
+        href: open ? addLinePageOf(prefix, { kind: 'ORDER', id: line.orderId }) : null,
+      })
   }
-  return [...byOrder.values()].sort((a, b) => b.orderNumber.localeCompare(a.orderNumber))
+  return [...byOrder.values()].slice(0, limit)
 }
 
 // ---- the Sizes tab (step 4.4) ---------------------------------------------------------------------------------------------------

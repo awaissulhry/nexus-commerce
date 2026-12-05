@@ -254,6 +254,15 @@ export function designDueOf(today: string): string {
   return day.toISOString()
 }
 
+/**
+ * owr-s1-f12b (OFFICE-ORDERS 45; prototype core.js:749 designAsk): the ONE body of "Send the design for approval" — an ARTWORK request on
+ * the order, the order's picture as the mockup, due in 7 days, sent at once, in the customer's language. The order page (use-order-flow)
+ * and the design desk build it here; `question` gives the words in that language (the order's number in them).
+ */
+export function designAskBodyOf(input: { readonly orderId: string; readonly number: string | null; readonly pictureFileId: string; readonly language: 'it' | 'en'; readonly today: string; readonly question: (number: string) => string }): { kind: 'ARTWORK'; recordType: 'SalesOrder'; recordId: string; question: string; dueAt: string; fileIds: string[]; send: true; language: 'it' | 'en' } {
+  return { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: input.orderId, question: input.question(input.number ?? ''), dueAt: designDueOf(input.today), fileIds: [input.pictureFileId], send: true, language: input.language }
+}
+
 /** The open notices (the Waiting entry and the Money row count them). */
 export const openNoticesOf = (rows: readonly { readonly state: string }[] | null | undefined): number => (rows ?? []).filter((row) => row.state === 'OPEN').length
 

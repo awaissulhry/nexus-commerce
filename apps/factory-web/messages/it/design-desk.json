@@ -17,6 +17,8 @@
   "failed": "Non è stato possibile leggere la scrivania design. Riprova.",
   "busy": "In corso…",
   "open": "Apri ›",
+  "pieces_one": "{count} pezzo",
+  "pieces_other": "{count} pezzi",
   "since": "dal {date}",
   "sent": "inviato il {date}",
   "asked": {
@@ -93,6 +95,7 @@
   },
   "tileTip": "Vai a questa parte della pagina",
   "design": {
+    "sent": "Al cliente viene chiesto di approvare la grafica.",
     "help": "Il designer aiuta",
     "change": "Il cliente chiede una modifica",
     "waiting": "Attende l’approvazione del cliente",

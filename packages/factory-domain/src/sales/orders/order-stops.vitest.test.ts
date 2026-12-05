@@ -5,7 +5,7 @@ import { NOBODY_PASSES, ORDER_PASSABLE, ORDER_STOP_CODES, ORDER_STOP_RIGHTS, ORD
 // owr-s2-ov3 (design/finish-audit-2026-12-03 BLOCKS A15–A18, A11's address; the override kit).
 describe('the order stops a person passes with a reason', () => {
   it('each stop has the right of the one who may lift it, and the order command passes them all', () => {
-    expect(ORDER_STOP_RIGHTS).toEqual({ PARTY_BLOCKED: 'parties.block', PARTY_ARCHIVED: 'parties.manage', ACCOUNT_ON_HOLD: 'parties.hold', PO_NUMBER_REQUIRED: 'orders.manage', ADDRESS_LATER: 'orders.manage' })
+    expect(ORDER_STOP_RIGHTS).toEqual({ PARTY_BLOCKED: 'parties.block', PARTY_ARCHIVED: 'parties.manage', ACCOUNT_ON_HOLD: 'parties.hold', PO_NUMBER_REQUIRED: 'orders.manage', ADDRESS_LATER: 'orders.manage', SIZES_TO_FOLLOW: 'orders.manage' /* owr-s2-ov2b */ })
     expect([...ORDER_PASSABLE]).toEqual([...ORDER_STOP_CODES])
   })
   it('a stop is override/<CODE> for who holds its right, check/<CODE> for anyone else; a reason drops a passable one only', () => {

@@ -56,14 +56,21 @@ export const sizesTextOf = (cells: Readonly<Record<string, number>>): string =>
     .map(([size, quantity]) => `${size}:${Math.trunc(quantity)}`)
     .join(' ')
 
+/**
+ * owr-s2-ov2b (BLOCKS A11, A13 "Sizes to follow"): a row's count — its people, or its total — with which the order takes it before
+ * every size is known (the server asks "Line N: sizes come later" in the ONE "Do it anyway…" window); 0: none.
+ */
+const countOfRow = (row: ProductRow): number => (row.pieces.mode === 'PEOPLE' ? row.pieces.people : row.pieces.mode === 'TOTAL' ? row.pieces.total : 0)
+
 /** What a row still needs before the order takes it (the part's `need.*` keys): style, colour, pieces by size. */
 export function missingOf(row: ProductRow, entry: ConfirmEntry | undefined): string[] {
   if (!entry) return []
   const out: string[] = []
   if (!entry.styleId) out.push('need.style')
   if (!entry.colourwayId) out.push('need.colour')
-  // A row's own size run or its people (every person sized) carry the pieces of ONE line; else they are typed here.
-  if (sizesOf(entry.sizesText).length === 0 && row.pieces.mode !== 'PEOPLE') out.push('need.pieces')
+  // A row's own size run or its people (every person sized) carry the pieces of ONE line; else they are typed here. owr-s2-ov2b: a row
+  // with its count (its total) is never held for them — its sizes may follow (the server's warning).
+  if (sizesOf(entry.sizesText).length === 0 && row.pieces.mode !== 'PEOPLE' && countOfRow(row) === 0) out.push('need.pieces')
   return out
 }
 

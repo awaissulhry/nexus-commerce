@@ -397,6 +397,8 @@ export const openLinesSchema = z.object({
       sizes: z.array(z.object({ size: z.string(), ordered: z.number(), onWorkOrders: z.number(), open: z.number() })),
       /** F-OP-306 (walk #8): the style's size range, in its scale's order (absent from an older API: the order the lines give). */
       styleSizes: z.array(z.string()).optional(),
+      /** owr-s2-ov2b (BLOCKS A11, A13): the line's pieces whose sizes are still to follow (absent from an older API: none). */
+      sizesToFollow: z.number().optional(),
     }),
   ),
 })

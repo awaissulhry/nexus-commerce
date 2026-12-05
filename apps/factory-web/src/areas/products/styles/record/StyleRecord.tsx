@@ -11,6 +11,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { pictureReader } from '../../../../lib/record-picture/api' // owr-s5-f5a (rows 7 + 9)
 import { useLiveChanges } from '../../../../record-panels/live'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 // ---- B-TH-261: the style's thread docked beside every tab (RecordFrame; Activity's tools in its "⋯") ----
@@ -144,6 +145,8 @@ export function StyleRecord({ styleId }: { styleId: string }) {
 
 function StyleRecordContainer({ styleId }: { styleId: string }) {
   const api = useOfficeApi()
+  // owr-s5-f5a (PRODUCTS rows 7 + 9; prod.js:80 = mat.js:60 `orderPic`): the orders' own pictures in the order rows (lib/record-picture).
+  const orderPictures = useMemo(() => pictureReader(api), [api])
   const session = useOfficeSession()
   const router = useRouter()
   const pathname = usePathname()
@@ -838,6 +841,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     ...(readsOrders ? { orders } : {}),
     ...(grains.price ? { agreed } : {}),
     ordersOpen: readsOrders,
+    orderPictures, // owr-s5-f5a (rows 7 + 9)
     // owb-pd5
     releasedBom,
     // owr-s4-14b (look SP-1 c / C4): the gate summary (the ONE count of things before release) and, on the Overview, the draft's gate.
