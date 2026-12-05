@@ -150,7 +150,7 @@ describe('the window: cells before → after, what is cut and bundled, the extra
     expect(html).toContain('/w/DEMO/sales/orders/')
     expect(html).toContain(`/w/DEMO/production/cutting/orders/${LAY_FOLLOWS.cutOrder.id}`)
     const it_ = windowOf(draw('f-sa-245-lower', 'it'))
-    for (const word of ["Modifica dell'ordine di lavoro · WO-DEMO-0142", 'Già tagliati e in fasci', 'Pezzi in più', 'Tieni come rimanenza di Brand Alpha', 'Il piazzamento che tocca', "Riduci all'ordine", 'Lascia così…']) expect(it_).toContain(word)
+    for (const word of ["Modifica dell'ordine di lavoro · WO-DEMO-0142", 'Già tagliati e in fasci', 'Pezzi in più', 'Lascia il 1 pezzo tagliato alla produzione', 'Il piazzamento che tocca', "Riduci all'ordine", 'Lascia così…']) expect(it_).toContain(word)
   })
 
   it('"Re-plan the lay first": a fabric lay fixed for the size holds more — Apply held, said once, with a door to the lay', () => {
@@ -259,7 +259,9 @@ describe('the model: the cells, the route, the lay, held with the reason before 
     const everyCell = change({ cells: WORK_ORDER.cells.map((cell) => ({ salesOrderLineId: cell.salesOrderLineId!, lineSeq: cell.lineSeq, size: cell.size, from: cell.quantity, to: 0, workOrderSizeId: cell.id })) })
     expect(routeOf(everyCell, WORK_ORDER)).toEqual({ route: 'CANCEL_WORK_ORDER' })
     expect(applyLabelOf(change(), 'LOWER_RELEASED')).toBe('workOrderChange.apply.LOWER_TO_ORDER')
-    expect(applyLabelOf(change(), 'CANCEL_WORK_ORDER')).toBe('workOrderChange.apply.CANCEL_WORK_ORDER')
+    // owr-s1-s7-2: a cut piece kept (LEFTOVER) — the apply lowers it to the cut; nothing cut, or SCRAP, cancels it.
+    expect(applyLabelOf(change(), 'CANCEL_WORK_ORDER')).toBe('workOrderChange.apply.LOWER_TO_ORDER')
+    expect(applyLabelOf(change({ extra: [] }), 'CANCEL_WORK_ORDER')).toBe('workOrderChange.apply.CANCEL_WORK_ORDER')
     expect(applyLabelOf(change({ kind: 'MAKE_MORE', workOrder: null }), 'NEW_DRAFT')).toBe('workOrderChange.apply.NEW_DRAFT')
     expect(applyLabelOf(change({ kind: 'MAKE_MORE' }), 'SET_DRAFT_CELLS')).toBe('workOrderChange.apply.MAKE_MORE')
     expect(routeOf(change({ kind: 'MAKE_MORE' }), WORK_ORDER)).toEqual({ refusal: 'NOT_A_DRAFT' })

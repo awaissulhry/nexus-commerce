@@ -52,7 +52,7 @@ import { overrideWarningsOf } from '../../../../lib/window-shell/override'
  * F-OL-03 (Order LINES lane, plan v2 §1; 10-design-tab §11, §12, §15; 18-lead-settles F10, F22, F25, F31) — the Lines tab's container:
  * the draft of MY changes (always there, an undo stack of its steps), its rebase when another person saves (my cells kept, the
  * moved lines named, a cell both changed waits for Keep mine / Take theirs), "Review and save" (the server's preview of THIS draft,
- * Why optional, ONE tick "Ask {customer} to accept the new order", the extra cut pieces pre-picked "Keep for this customer", the words
+ * Why optional, ONE tick "Ask {customer} to accept the new order", the extra cut pieces pre-picked "Leave the cut pieces to production" (owr-s1-s7-2: LEFTOVER's true words), the words
  * for the customer), and ONE save: the amendment with the order's version — or, frozen by a company rule, the priced change in the
  * SAME window (fee optional, 0 allowed) — then the ask (`POST /approvals-out` REVISED_ORDER; a failure never undoes the save: "Ask
  * again") and the words in the order's conversation. A 409 reads the order again, rebases and says so inside the window. Also: the
@@ -146,7 +146,7 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
         setSeen({ key, preview }) // F-OL-09: the table's figures too
         setReview((open) => {
           if (!open || open.key !== key) return open
-          // Pieces already cut beyond the new figures: "Keep for this customer" picked for you (never "put in stock").
+          // Pieces already cut beyond the new figures: "Leave the cut pieces to production" (owr-s1-s7-2: LEFTOVER's true words) picked for you (never "put in stock").
           const extraOutcome: ExtraOutcome | null = open.extraOutcome ?? ((preview.workOrders?.extra.length ?? 0) > 0 ? 'LEFTOVER' : null)
           return { ...open, phase: 'ready', preview, problem: null, extraOutcome }
         })

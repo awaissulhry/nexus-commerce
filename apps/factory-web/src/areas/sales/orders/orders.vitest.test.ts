@@ -1358,7 +1358,7 @@ describe('F-OP-107 → F-OL-05: under the cut Review and save asks what happens 
     expect(outcomeHeld(null, null)).toBeNull()
   })
 
-  it('the page: "Keep for this customer" picked for you when the preview names extra pieces, sent only then; Close and Cancel ask their own preview', () => {
+  it('the page: "Leave the cut pieces to production" picked for you when the preview names extra pieces, sent only then; Close and Cancel ask their own preview', () => {
     const hook = readFileSync(new URL('./record/use-lines-draft.ts', import.meta.url), 'utf8')
     expect(hook).toContain("const extraOutcome: ExtraOutcome | null = open.extraOutcome ?? ((preview.workOrders?.extra.length ?? 0) > 0 ? 'LEFTOVER' : null)")
     expect(hook).toContain('const extra = (open.preview?.workOrders?.extra.length ?? 0) > 0 && open.extraOutcome ? { extraOutcome: open.extraOutcome } : {}')

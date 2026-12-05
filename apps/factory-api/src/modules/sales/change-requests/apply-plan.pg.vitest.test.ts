@@ -114,13 +114,15 @@ describe('B-SA-045: the apply plan of a request, before and after Accept', { tim
     ])
     expect(plan.next[0]).toMatchObject({ team: 'SALES', mayDoNow: true })
     expect(plan.next[1]).toMatchObject({ team: 'PLANNER', mayDoNow: false, workOrder: { id: world.workOrder, number: world.number }, cells: [{ seq: 10, size: '52', from: 4, to: 2 }], extra: 1, ref: null })
-    // R1, Round 4: the extra pieces start unpicked; charging needs the price grain this reader lacks; scrapping its own approval.
+    // R1, Round 4: the extra pieces start unpicked; charging needs the price grain this reader lacks. owr-s1-s7-2 (no-stops S7): the
+    // work order still makes 2, so SCRAP cannot stop it — held with its words; LEFTOVER says the piece is left to production.
     expect(plan.extra).toMatchObject({ total: 1, chosen: null, needsOutcome: true, pieces: [{ lineId: world.line, seq: 10, size: '52', count: 1 }] })
     expect(plan.extra.outcomes.map((option) => [option.outcome, option.needs, option.mayChoose])).toEqual([
       ['CHARGE', 'PRICE_GRAIN', false],
       ['LEFTOVER', null, true],
-      ['SCRAP', 'SCRAP_APPROVAL', true],
+      ['SCRAP', 'OTHER_PIECES', false],
     ])
+    expect(plan.extra.outcomes[1]!.words.en).toBe('Leave the 1 cut piece to production')
     // On the floor now: the order's own cell only — ordered, asked, in work orders, cut (bundled), and the bundle in work.
     expect(plan.withheld).toEqual([])
     expect(plan.floor).toMatchObject({ cells: [{ lineId: world.line, seq: 10, size: '52', ordered: 4, asked: 2, inWorkOrders: 4, cut: 3 }], inWork: { bundles: 1 }, workOrdersLeftOut: 0 })
