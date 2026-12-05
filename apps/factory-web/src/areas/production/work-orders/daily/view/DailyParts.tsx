@@ -270,7 +270,12 @@ function ReportState({ report, daily, actions }: { report: Finished['reports'][n
     return (
       <span className="fw-pr-cell">
         <span>{t('finished.reversed')}</span>
-        {report.reversed.reason && <span className="fw-pr-cell-sub">{report.reversed.reason}</span>}
+        {report.reversed.reason && (
+          // owr-s4-ns-s9b (wave 1 look): a long reason is cut with "…" in its cell — its whole words on hover
+          <span className="fw-pr-cell-sub" title={report.reversed.reason}>
+            {report.reversed.reason}
+          </span>
+        )}
       </span>
     )
   const open = t('finished.open', { count: report.open })
