@@ -371,6 +371,8 @@ interface LineSpec {
   note?: string
   /** B-W2b-88: the routing step that uses it (seq, code, name of demoRouting's). */
   step?: { seq: number; code: string; name: string }
+  /** owr-buildc-ce: a certificate covers it as a part (the line's certifiedPart; made-up). */
+  certified?: boolean
 }
 
 const itemColour = (lineN: number, code: string) => ({ id: uid('4444', 100 + lineN * 10 + ['NERO', 'ANTR', 'ROSSO'].indexOf(code) + 1), code, name: code === 'NERO' ? 'Nero' : code === 'ANTR' ? 'Antracite' : code === 'ROSSO' ? 'Rosso' : code, status: 'ACTIVE' as const })
@@ -405,6 +407,7 @@ function line(spec: LineSpec): BomLine {
       const qty = sizeDependent ? (spec.bySize![size] ?? null) : spec.qty
       return { size, qty, gross: qty === null ? null : grossOf(qty, spec.wastagePct), base: qty === null ? null : grossOf(qty, spec.wastagePct) }
     }),
+    certifiedPart: spec.certified === true,
     version: 2,
     createdAt: at(15, 10),
     updatedAt: at(27, 11),
@@ -426,8 +429,8 @@ export function demoLines(complete = false, tied = false): BomLine[] {
     line({ n: 1, code: 'PEL-BOV-12', name: 'Pelle bovina 1,1–1,3 mm (demo)', kind: 'LEATHER', baseUom: 'FT2', placement: 'Busto e maniche', qty: '7.4', wastagePct: '18', bySize: complete ? { ...LEATHER, '58': '8.45' } : LEATHER, colours: { BLK: 'NERO', ANT: 'ANTR', RED: 'ROSSO' } }),
     line({ n: 2, code: 'FOD-MESH', name: 'Fodera rete traspirante (demo)', kind: 'LINING', baseUom: 'M', placement: 'Fodera', qty: '1.6', wastagePct: '5', oneColour: 'NERO' }),
     line({ n: 3, code: 'MEM-WP-3L', name: 'Membrana impermeabile 3 strati (demo)', kind: 'MEMBRANE', baseUom: 'M', placement: 'Busto', qty: '1.4', wastagePct: '8' }),
-    line({ n: 4, code: 'PROT-SPAL-L2', name: 'Protezione spalla EN 1621-1 liv. 2 (demo)', kind: 'PROTECTOR', baseUom: 'PCS', placement: 'Tasche spalle', qty: '2', wastagePct: '0' }),
-    line({ n: 5, code: 'PROT-GOM-L2', name: 'Protezione gomito EN 1621-1 liv. 2 (demo)', kind: 'PROTECTOR', baseUom: 'PCS', placement: 'Tasche gomiti', qty: '2', wastagePct: '0' }),
+    line({ n: 4, code: 'PROT-SPAL-L2', name: 'Protezione spalla EN 1621-1 liv. 2 (demo)', kind: 'PROTECTOR', baseUom: 'PCS', placement: 'Tasche spalle', qty: '2', wastagePct: '0', certified: true }),
+    line({ n: 5, code: 'PROT-GOM-L2', name: 'Protezione gomito EN 1621-1 liv. 2 (demo)', kind: 'PROTECTOR', baseUom: 'PCS', placement: 'Tasche gomiti', qty: '2', wastagePct: '0', certified: true }),
     line({ n: 6, code: 'ZIP-DIV-8', name: 'Cerniera divisibile n. 8 (demo)', kind: 'TRIM', baseUom: 'PCS', placement: 'Chiusura frontale', qty: '1', wastagePct: '0', colours: complete ? { BLK: 'NERO', ANT: 'NERO', RED: 'NERO' } : { BLK: 'NERO', ANT: null, RED: 'NERO' } }),
     line({ n: 7, code: 'FILO-40', name: 'Filo poliestere n. 40 (demo)', kind: 'THREAD', baseUom: 'M', placement: 'Cuciture', qty: '180', wastagePct: '10', colours: { BLK: 'NERO', ANT: 'ANTR', RED: 'ROSSO' } }),
     line({ n: 8, code: 'ETI-CURA', name: 'Etichetta composizione e cura (demo)', kind: 'LABEL', baseUom: 'PCS', placement: 'Fodera interna', qty: '1', wastagePct: '0' }),

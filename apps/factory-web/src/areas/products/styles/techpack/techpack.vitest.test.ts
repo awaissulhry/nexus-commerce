@@ -515,10 +515,14 @@ describe('owr-s4-14c — the parts as the design draws them (look round 2)', () 
     expect(readFileSync(join(SRC, 'TechPackTab.tsx'), 'utf8')).toContain('factoryName: factoryNameOf(session, style.companyId ?? session.company?.id ?? null)')
   })
 
-  it('(c) 4 · Materials: "· CE part" after a material the CE certificate rests on; the unit as the Materials tab says it (m², not m2)', () => {
+  it('(c) 4 · Materials: "· CE part" after a material a certificate covers as a part; the unit as the Materials tab says it (m², not m2)', () => {
     const mats = textOf(part(draw(factory.tab), 4))
     expect(mats).toContain('Protezione spalla livello 2 · CE part')
     expect(mats).not.toContain('Fodera in rete traspirante · CE part')
+    // owr-buildc-ce (pin moved): the mark is certificate coverage (the line's certifiedPart), no longer "a protector": the elbow
+    // protector no certificate covers carries no mark
+    expect(mats).toContain('Protezione gomito livello 1')
+    expect(mats).not.toContain('Protezione gomito livello 1 · CE part')
     expect(mats).toMatch(/m²/)
     expect(mats).not.toMatch(/\bm2\b/)
     for (const locale of LOCALES) expect(CATALOGUE[locale]['products-techpack']?.['techpack.face.mats.cePart'], locale).toMatch(/\{name\} · /)
@@ -627,7 +631,9 @@ describe('owr-buildc-f12 — 10 · Compliance has P\'s four rows (walk W12); the
     const to = html.indexOf(`>${n + 1} · `)
     return textOf(html.slice(from, to < 0 ? undefined : to))
   }
-  const certificates = (...states: string[]): TechPackView => ({ ...copy, protection: { ...copy.protection!, certificates: states.map((status) => ({ ...copy.protection!.certificates[0]!, status })) } })
+  // owr-buildc-ce (pin moved): the states come from Compliance's certificateStates (the style's ACTIVE coverages), no longer from Panels
+  // and protection's coverage-grid certificates.
+  const certificates = (...states: string[]): TechPackView => ({ ...copy, compliance: { ...copy.compliance!, certificateStates: states } })
 
   it('W12: Protection class · CE certificate · CE label · Parts of the certificate, then the documents', () => {
     const text = part(draw(copy), 10)
@@ -648,7 +654,7 @@ describe('owr-buildc-f12 — 10 · Compliance has P\'s four rows (walk W12); the
     expect(text).toContain('No material is marked')
   })
 
-  it('W12: the CE certificate from the copy\'s own facts — In order, the best other state, none only when the copy truly read them, else left out', () => {
+  it('W12 + owr-buildc-ce (point 1): the CE certificate from Compliance\'s certificate states — In order, the best other state, none; made to measure too; left out only without Compliance', () => {
     expect(ceCertificateOf(copy, { ppeClass: null })).toBe('WAITS')
     expect(ceCertificateOf(copy, style)).toBe('IN_ORDER')
     expect(ceCertificateOf(certificates('DRAFT', 'VALID'), style)).toBe('IN_ORDER')
@@ -656,19 +662,31 @@ describe('owr-buildc-f12 — 10 · Compliance has P\'s four rows (walk W12); the
     expect(ceCertificateOf(certificates('WITHDRAWN', 'EXPIRED'), style)).toBe('EXPIRED')
     expect(ceCertificateOf(certificates('DRAFT', 'WITHDRAWN'), style)).toBe('WITHDRAWN')
     expect(ceCertificateOf(certificates('DRAFT'), style)).toBe('DRAFT')
-    // none read for a product with a colourway and a size: truly none
+    // no certificate on the style's coverages: truly none
     expect(ceCertificateOf(certificates(), style)).toBe('NONE')
-    // made to measure (no size) or no colourway: the server never read them — not known, the row is left out
-    expect(ceCertificateOf({ ...certificates(), style: { ...copy.style, sizes: [] } }, style)).toBeNull()
-    expect(ceCertificateOf({ ...certificates(), colourways: [] }, style)).toBeNull()
-    expect(ceCertificateOf({ ...copy, protection: null }, style)).toBeNull()
+    // owr-buildc-ce (pin moved): made to measure (no size) or no colourway is no longer "not known" — the states are the style's own
+    // coverages (any colourway or size), so the row is never left out while Compliance is in the copy
+    const noSize = (view: TechPackView): TechPackView => ({ ...view, style: { ...view.style, sizes: [] } })
+    const noColourway = (view: TechPackView): TechPackView => ({ ...view, colourways: [] })
+    const noProtection: TechPackView = { ...copy, protection: null }
+    expect(ceCertificateOf(noSize(certificates()), style)).toBe('NONE')
+    expect(ceCertificateOf(noSize(certificates('VALID')), style)).toBe('IN_ORDER')
+    expect(ceCertificateOf(noColourway(certificates()), style)).toBe('NONE')
+    expect(ceCertificateOf(noColourway(certificates('EXPIRED')), style)).toBe('EXPIRED')
+    // owr-buildc-ce (pin moved): Panels and protection is not what it reads any more — no protection, the same answer
+    expect(ceCertificateOf(noProtection, style)).toBe('IN_ORDER')
+    // only Compliance not in the copy leaves the row out
+    expect(ceCertificateOf({ ...copy, compliance: null }, style)).toBeNull()
     // the words: P's, and the products catalogue's states (the Compliance tab's)
     expect(part(draw(certificates()), 10)).toContain('No certificate yet')
     expect(part(draw(certificates('SUSPENDED')), 10)).toContain('Suspended')
-    const unknown = part(draw({ ...certificates(), style: { ...copy.style, sizes: [] } }, { ...style, sizes: [], baseSize: null, mtmAllowed: true }), 10)
-    expect(unknown).not.toContain('CE certificate')
-    expect(unknown).not.toContain('No certificate yet')
-    expect(unknown).toContain('CE label')
+    // owr-buildc-ce (pin moved): a made-to-measure product draws its CE certificate row (it was left out)
+    const mtm = { ...style, sizes: [], baseSize: null, mtmAllowed: true }
+    const made = part(draw({ ...certificates('VALID'), style: { ...copy.style, sizes: [] } }, mtm), 10)
+    expect(made).toContain('CE certificate')
+    expect(made).toContain('In order')
+    expect(made).toContain('CE label')
+    expect(part(draw({ ...certificates(), style: { ...copy.style, sizes: [] } }, mtm), 10)).toContain('No certificate yet')
     for (const locale of LOCALES) for (const state of ['SUSPENDED', 'EXPIRED', 'WITHDRAWN', 'DRAFT']) expect(CATALOGUE[locale]['products']?.[`certStatus.${state}`], `${locale} ${state}`).toBeTruthy()
   })
 
@@ -704,5 +722,35 @@ describe('owr-buildc-f12 — 10 · Compliance has P\'s four rows (walk W12); the
     expect(CATALOGUE.en['products-techpack']?.['techpack.face.comp.certificateOk']).toBe('In order')
     expect(CATALOGUE.en['products-techpack']?.['techpack.face.comp.waits']).toBe('Waits for the class')
     expect(CATALOGUE.en['products-techpack']?.['techpack.face.comp.noParts']).toBe('No material is marked')
+  })
+})
+
+describe('owr-buildc-ce — ONE "CE part" mark = certificate coverage (the lead\'s point 4)', () => {
+  const factory = tabScreen.cases.find((item) => item.id === 'factory')!.model as { studio: unknown; tab: TechPackTabModel }
+  const copy = demoTechPack({ language: 'en' })
+  const style = demoStyle()
+  const draw = (view: TechPackView) => render(tabScreen as DesignScreen<unknown>, { ...factory, tab: { ...factory.tab, view: ready(view), facts: techFacts(view, style), style } }, 'en')
+  const materials = (html: string) => textOf(html.slice(html.indexOf('>4 · '), html.indexOf('>5 · ')))
+  const flagged = (codes: readonly string[]): TechPackView => ({
+    ...copy,
+    bom: { ...copy.bom!, sections: copy.bom!.sections.map((section) => ({ ...section, lines: section.lines.map((line) => ({ ...line, certifiedPart: codes.includes(line.material.code) })) })) },
+  })
+
+  it('4 · Materials marks exactly the lines the server flags: a covered lining gets "· CE part", an uncovered protector none', () => {
+    const mats = materials(draw(flagged(['FOD-DEMO-03'])))
+    expect(mats).toContain('Fodera in rete traspirante · CE part')
+    expect(mats).not.toContain('Protezione spalla livello 2 · CE part')
+    expect(mats).not.toContain('Protezione gomito livello 1 · CE part')
+    expect(materials(draw(flagged([])))).not.toContain('· CE part')
+  })
+
+  it('the Materials part reads the flag (isCertifiedPart), never the old broad rule; "Parts of the certificate" names the same covered material', () => {
+    const source = readFileSync(join(SRC, 'view', 'Parts.tsx'), 'utf8')
+    expect(source).toContain('isCertifiedPart(line)')
+    expect(source).not.toContain('isCeLine')
+    expect(source).not.toContain('restsOnCertificate')
+    const shoulder = copy.bom!.sections.flatMap((section) => section.lines).find((line) => line.material.code === 'DEMO-PRO-S2')!
+    expect(shoulder.certifiedPart).toBe(true)
+    expect(copy.compliance!.certifiedParts).toEqual([shoulder.material.name])
   })
 })
