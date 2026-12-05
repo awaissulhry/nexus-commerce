@@ -8,6 +8,8 @@ import { BRN, STYLE, STYLE_ID } from '../_demo/fixtures'
 import { ORDER_FLOW_NS } from '../record/flow-words'
 import { ADD_LINE_EMPTY, requestLineHeldOf, requestLineOf, type AddLineRequest, type AddLineState } from '../record/add-line'
 import { AddLineDialog } from '../record/view/lines/AddLineDialog'
+import { addLinePageOf, linesPageOf } from '../list/office-sheet/map' // owr-s2-fx17: the "+" door vs the plain view link
+import { CONFIRMED_ROW, DRAFT_ROW } from '../list/office-sheet/fixtures'
 
 // The DS Modal draws into a portal once hydrated, never on the server: here it draws in place.
 vi.mock('@nexus/ui/components', async (original) => {
@@ -174,8 +176,11 @@ describe('owr-s2-addline: the doors open THE window; the save is writeRow(null, 
     expect(tab).toContain('onPick: (model) => actions?.onAddLinePick?.(styleIdOf(model))')
   })
 
-  it('the orders sheet\'s "+" asks the window (`&add=1`)', () => {
-    expect(read('../list/office-sheet/map.ts')).toContain("`${pageOf(prefix, record)}&tab=lines&add=1`")
+  it('the orders sheet\'s "+" asks the window (`&add=1`); a plain view link of the Lines never does (owr-s2-fx17)', () => {
+    expect(addLinePageOf('/w/demo', DRAFT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-draft&tab=lines&add=1')
+    expect(addLinePageOf('/w/demo', CONFIRMED_ROW)).toBe('/w/demo/sales/orders/order-1?tab=lines&add=1')
+    expect(linesPageOf('/w/demo', DRAFT_ROW)).toBe('/w/demo/sales/orders/new?draft=req-draft&tab=lines')
+    expect(linesPageOf('/w/demo', CONFIRMED_ROW)).toBe('/w/demo/sales/orders/order-1?tab=lines')
   })
 
   it('words: the new one in English and Italian; the empty row\'s "Choose the model of the new line first." is gone', () => {
