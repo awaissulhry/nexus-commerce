@@ -411,4 +411,20 @@ describe('owr-s1-f4s: a described line given a product keeps its leather choice 
     const lines = await orderLinesOf(order.id)
     expect(lines.map((row) => [row.styleId, row.colourwayId, row.leathers])).toEqual([[S.jkt01, S.blk01, null]])
   })
+
+  // owr-s1-f4s G2 (S2's "Add a line" on a Sent order): the office still adds a line to a SENT request, so its read carries the same
+  // garment types and leathers to pick as a draft's (one rule); the customer's read of the sent request carries none.
+  it('G2: the office\'s read of a SENT request carries the garment types and the leathers, as a draft\'s; the customer\'s read none', async () => {
+    const order = await sentTextOrder('Made-up text order, one more line', leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']))
+    const draft = await ok('owner', 'POST', '/sales/order-requests', { companyId: companyA, partyId: P1, subject: 'Made-up office draft beside it', customerRef: `PO-B78-${++refs}` }, 201)
+    const asDraft = draft.request as Json
+    const office = (await ok('owner', 'GET', door(order.id))).request as Json
+    expect(office.status).toBe('SENT')
+    expect(office.materials).toEqual(asDraft.materials)
+    expect((office.materials as unknown[]).length).toBeGreaterThan(0)
+    expect(office.madeToMeasure).toEqual(asDraft.madeToMeasure)
+    const portal = (await ok('buyer', 'GET', base(order.id))).request as Json
+    expect(portal.materials).toEqual([])
+    expect(portal.madeToMeasure).toBeNull()
+  })
 })
