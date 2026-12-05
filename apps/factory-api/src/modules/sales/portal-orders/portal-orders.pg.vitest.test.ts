@@ -23,7 +23,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { readLines as readOrderLines } from '../orders/store'
 import { officeProgressFor, readCellCounts, readStageCounts, stageCountsOf } from './progress'
-import { seedDay } from '@nexus/factory-db/testing' // B-W2b-F53: the seeds' future follows the calendar
+import { seedHappenedDay } from '@nexus/factory-db/testing' // owr-b-89: SH-0001 left as written
 import { readableText } from '../../../testing/readable' // cw-fx9
 
 /**
@@ -199,7 +199,7 @@ describe('the order: status, promise, lines (SAL-075, SAL-081)', { timeout: SLOW
       ['DELIVERED', 'TODO', false],
     ])
     expect(record.milestones[2].date).toBe(today)
-    expect(record.milestones[4]).toMatchObject({ date: seedDay('2026-11-24'), expected: moved })
+    expect(record.milestones[4]).toMatchObject({ date: seedHappenedDay('2026-11-24'), expected: moved })
     expect(record.promiseHistory).toEqual([{ on: today, from: current.promise, to: moved, lines: [], reason: { code: 'MATERIAL_LATE', words: { it: 'Consegna dei materiali in ritardo', en: 'Material delivery late' } } }])
     const so1Record = await ok(browsers.buyer, `/portal/sales-orders/${so1}`)
     expect(so1Record.promiseHistory).toEqual([expect.objectContaining({ lines: [line.seq], reason: expect.objectContaining({ code: 'PLANNING' }) })])

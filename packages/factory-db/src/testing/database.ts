@@ -7,7 +7,7 @@ import { MIGRATIONS_DIR } from '../tools'
 import { testKitApplicationName, withMigrationLock } from './migration-lock'
 import { createFromTemplate, ensureTemplate, templateSwitch } from './template'
 // ---- B-W2b-F53: the seeds' calendar, for tests that name a seeded date (seedDay, seedAt) or fix their clock in the seeds' story
-export { SEED_DAY, seedAlong, seedAt, seedDay, seedDayText, seedIso, seedShiftDays, seedsAsWritten, seedToday, seedYear } from '../seed-calendar'
+export { HAPPENED_BY, SEED_DAY, seedAlong, seedAt, seedDay, seedDayText, seedHappened, seedHappenedDay, seedIso, seedShiftDays, seedsAsWritten, seedToday, seedYear } from '../seed-calendar'
 // ---- end B-W2b-F53
 
 /**

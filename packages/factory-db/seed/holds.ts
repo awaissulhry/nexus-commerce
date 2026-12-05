@@ -20,7 +20,7 @@ import {
 } from '../src/generated/prisma/enums'
 import { seedUuid, takenBy, type SeedContext } from '../src/seeding'
 import { seed as seedReturns } from './returns'
-import { seedAt, seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedHappened, seedHappenedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; owr-b-89: what happened stays as written
 
 /**
  * The W2a quality seed (schema wave 6/7), per tenant of seed/_core.ts: the defect library, the disposition codes, a
@@ -64,17 +64,17 @@ import { seedAt, seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' 
 /** Fixed instants and dates, so the seed never depends on the clock. */
 const T = {
   setup: new Date('2026-10-29T08:00:00.000Z'),
-  held: seedAt('2026-11-21T09:10:00.000Z'),
-  raised: seedAt('2026-11-21T10:00:00.000Z'),
-  contained: seedAt('2026-11-21T11:30:00.000Z'),
-  decided: seedAt('2026-11-22T08:30:00.000Z'),
-  found: seedAt('2026-11-23T15:00:00.000Z'),
-  received: seedAt('2026-11-25T09:00:00.000Z'),
-  altering: seedAt('2026-11-25T14:00:00.000Z'),
-  altered: seedAt('2026-11-26T16:00:00.000Z'),
-  ddt: seedAt('2026-11-27T08:00:00.000Z'),
-  start: seedAt('2026-11-27T09:00:00.000Z'),
-  left: seedAt('2026-11-27T09:30:00.000Z'),
+  held: seedHappened('2026-11-21T09:10:00.000Z'),
+  raised: seedHappened('2026-11-21T10:00:00.000Z'),
+  contained: seedHappened('2026-11-21T11:30:00.000Z'),
+  decided: seedHappened('2026-11-22T08:30:00.000Z'),
+  found: seedHappened('2026-11-23T15:00:00.000Z'),
+  received: seedHappened('2026-11-25T09:00:00.000Z'),
+  altering: seedHappened('2026-11-25T14:00:00.000Z'),
+  altered: seedHappened('2026-11-26T16:00:00.000Z'),
+  ddt: seedHappened('2026-11-27T08:00:00.000Z'),
+  start: seedHappened('2026-11-27T09:00:00.000Z'),
+  left: seedHappened('2026-11-27T09:30:00.000Z'),
 } as const
 // B-W2b-30: dated in the past like the shipping seed's DDTs 143 and 144 (the same day), so the DDT series' last issued
 // date lets a fresh seed issue today's DDTs; the repair's other times stay in the November story above.
@@ -281,7 +281,7 @@ export async function seed(context: SeedContext): Promise<HoldsSeed> {
           kind: 'HOLD',
           value,
           formatted: number,
-          documentDate: seedAt('2026-11-21T00:00:00.000Z'),
+          documentDate: seedHappened('2026-11-21T00:00:00.000Z'),
           recordType: 'QualityHold',
           recordId: holdId,
           allocatedAt: T.held,
@@ -291,7 +291,7 @@ export async function seed(context: SeedContext): Promise<HoldsSeed> {
         },
         select,
       })
-      await tx.numberSeries.update({ where: { id: holdSeriesId }, data: { nextValue: value + 1, lastIssuedDate: seedAt('2026-11-21T00:00:00.000Z'), updatedAt: T.held }, select })
+      await tx.numberSeries.update({ where: { id: holdSeriesId }, data: { nextValue: value + 1, lastIssuedDate: seedHappened('2026-11-21T00:00:00.000Z'), updatedAt: T.held }, select })
       await tx.qualityHold.create({
         data: {
           id: holdId,
@@ -468,7 +468,7 @@ export async function seed(context: SeedContext): Promise<HoldsSeed> {
           stage: RepairStage.RECEIVED,
           receivedAt: T.received,
           inboundDdtNumber: 'SEED-C1-R-9',
-          inboundDdtDate: seedAt('2026-11-24T00:00:00.000Z'),
+          inboundDdtDate: seedHappened('2026-11-24T00:00:00.000Z'),
           ownerId: actorId,
           ...stamp(T.received),
         },
@@ -505,7 +505,7 @@ export async function seed(context: SeedContext): Promise<HoldsSeed> {
           sender: { name: 'Seed Factory A S.r.l.', vatNumber: 'IT00000000000', address: { line1: 'Via Seed 1', postalCode: '00000', city: 'Seedtown', province: 'MI', country: 'IT' } },
           recipient: { name: 'Seed Customer One S.r.l.', vatNumber: 'IT00000000001', address: { line1: 'Via Esempio 10', postalCode: '00000', city: 'Seedville', province: 'MI', country: 'IT' } },
           lines: [{ seq: 1, description: 'Giacca moto in pelle SEED-JKT-02, taglia 52, maniche accorciate (vostra riparazione SEED-REP-0002)', quantity: '1', uom: 'PCS', size: '52' }],
-          documentRefs: [{ kind: 'CUSTOMER_DDT', number: 'SEED-C1-R-9', date: seedDay('2026-11-24') }],
+          documentRefs: [{ kind: 'CUSTOMER_DDT', number: 'SEED-C1-R-9', date: seedHappenedDay('2026-11-24') }],
           remarks: 'Reso dopo lavorazione: nessun addebito per la merce.',
           issuedAt: T.ddt,
           createdById: actorId,

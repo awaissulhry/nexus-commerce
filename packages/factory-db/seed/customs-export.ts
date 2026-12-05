@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { DutyPayer, MasterStatus, ShipmentStatus, TransportBy } from '../src/generated/prisma/enums'
-import { seedAt } from '../src/seed-calendar'
+import { seedHappened } from '../src/seed-calendar' // owr-b-89: what happened never lands after the run day
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedCustoms } from './customs'
 import { seed as seedQuality } from './quality'
@@ -32,9 +32,9 @@ import { seed as seedQuality } from './quality'
  */
 
 const T = {
-  released: seedAt('2026-11-25T09:00:00.000Z'),
-  planned: seedAt('2026-11-25T10:00:00.000Z'),
-  packed: seedAt('2026-11-25T11:00:00.000Z'),
+  released: seedHappened('2026-11-25T09:00:00.000Z'),
+  planned: seedHappened('2026-11-25T10:00:00.000Z'),
+  packed: seedHappened('2026-11-25T11:00:00.000Z'),
 } as const
 /** Company B's made-up EORI: IT and the made-up Partita IVA of seed/_core.ts. */
 export const SEED_EORI_B = 'IT00000004044'

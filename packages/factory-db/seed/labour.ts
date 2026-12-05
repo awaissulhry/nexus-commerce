@@ -14,7 +14,7 @@ import {
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedPeople } from './people'
 import { seed as seedProduction, type ProductionSeed } from './production'
-import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedHappened } from '../src/seed-calendar' // owr-b-89: the floor's days happened (with production.ts' scans): as written, never moved
 
 /**
  * The floor work seed (W2b schema wave 7/7, B-W2b-12), per tenant of seed/_core.ts, on plant A1 (which names workers: its
@@ -54,26 +54,26 @@ import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future fo
 
 const T = {
   codes: new Date('2026-11-01T08:00:00.000Z'),
-  cleanStart: seedAt('2026-11-16T14:30:00.000Z'),
-  cleanEnd: seedAt('2026-11-16T14:45:00.000Z'),
-  dayClosed: seedAt('2026-11-16T17:00:00.000Z'),
-  crewStart: seedAt('2026-11-16T05:00:00.000Z'),
-  leadJoined: seedAt('2026-11-16T05:10:00.000Z'),
-  leadLeft: seedAt('2026-11-16T12:00:00.000Z'),
-  crewEnd: seedAt('2026-11-16T13:00:00.000Z'),
-  typedStart: seedAt('2026-11-17T09:35:00.000Z'),
-  waitStart: seedAt('2026-11-17T09:40:00.000Z'),
-  waitEnd: seedAt('2026-11-17T10:05:00.000Z'),
-  ticked: seedAt('2026-11-17T09:20:00.000Z'),
-  disputed: seedAt('2026-11-17T15:00:00.000Z'),
-  answered: seedAt('2026-11-18T08:30:00.000Z'),
-  planned: seedAt('2026-11-17T16:00:00.000Z'),
-  coupon: seedAt('2026-11-16T10:05:00.000Z'),
-  couponVoided: seedAt('2026-11-16T10:30:00.000Z'),
-  found: seedAt('2026-11-18T02:00:00.000Z'),
-  reviewed: seedAt('2026-11-18T09:00:00.000Z'),
+  cleanStart: seedHappened('2026-11-16T14:30:00.000Z'),
+  cleanEnd: seedHappened('2026-11-16T14:45:00.000Z'),
+  dayClosed: seedHappened('2026-11-16T17:00:00.000Z'),
+  crewStart: seedHappened('2026-11-16T05:00:00.000Z'),
+  leadJoined: seedHappened('2026-11-16T05:10:00.000Z'),
+  leadLeft: seedHappened('2026-11-16T12:00:00.000Z'),
+  crewEnd: seedHappened('2026-11-16T13:00:00.000Z'),
+  typedStart: seedHappened('2026-11-17T09:35:00.000Z'),
+  waitStart: seedHappened('2026-11-17T09:40:00.000Z'),
+  waitEnd: seedHappened('2026-11-17T10:05:00.000Z'),
+  ticked: seedHappened('2026-11-17T09:20:00.000Z'),
+  disputed: seedHappened('2026-11-17T15:00:00.000Z'),
+  answered: seedHappened('2026-11-18T08:30:00.000Z'),
+  planned: seedHappened('2026-11-17T16:00:00.000Z'),
+  coupon: seedHappened('2026-11-16T10:05:00.000Z'),
+  couponVoided: seedHappened('2026-11-16T10:30:00.000Z'),
+  found: seedHappened('2026-11-18T02:00:00.000Z'),
+  reviewed: seedHappened('2026-11-18T09:00:00.000Z'),
 } as const
-const DAY = { cleaned: seedAt('2026-11-16T00:00:00.000Z'), waited: seedAt('2026-11-17T00:00:00.000Z'), dispatch: seedAt('2026-11-18T00:00:00.000Z') } as const
+const DAY = { cleaned: seedHappened('2026-11-16T00:00:00.000Z'), waited: seedHappened('2026-11-17T00:00:00.000Z'), dispatch: seedHappened('2026-11-18T00:00:00.000Z') } as const
 
 /** Company A's codes: code, kind, pay rule, approval, words, icon, colour. */
 const CODES = [
@@ -281,7 +281,7 @@ export async function seed(context: SeedContext): Promise<LabourSeed> {
       if (await tx.scanPatternFinding.findUnique({ where: { id: findingIds[0] }, select })) return
       const finding = { siteId: siteA, workOrderId, bundleId: bundleIds[1], workOrderOperationId: operationIds.sew, createdAt: T.found, updatedAt: T.found }
       await tx.scanPatternFinding.create({
-        data: { id: findingIds[0], ...finding, kind: ScanPatternKind.BUNCHED_AT_SHIFT_END, windowStart: seedAt('2026-11-17T12:30:00.000Z'), windowEnd: seedAt('2026-11-17T13:00:00.000Z'), detail: { scans: 6, shiftEnd: '14:00' } },
+        data: { id: findingIds[0], ...finding, kind: ScanPatternKind.BUNCHED_AT_SHIFT_END, windowStart: seedHappened('2026-11-17T12:30:00.000Z'), windowEnd: seedHappened('2026-11-17T13:00:00.000Z'), detail: { scans: 6, shiftEnd: '14:00' } },
         select,
       })
       await tx.scanPatternFinding.create({
@@ -289,8 +289,8 @@ export async function seed(context: SeedContext): Promise<LabourSeed> {
           id: findingIds[1],
           ...finding,
           kind: ScanPatternKind.GAP_BELOW_STANDARD,
-          windowStart: seedAt('2026-11-17T08:00:00.000Z'),
-          windowEnd: seedAt('2026-11-17T09:30:00.000Z'),
+          windowStart: seedHappened('2026-11-17T08:00:00.000Z'),
+          windowEnd: seedHappened('2026-11-17T09:30:00.000Z'),
           detail: { scans: 2, gapMinutes: 48, standardMinutes: 96.5 },
         },
         select,
