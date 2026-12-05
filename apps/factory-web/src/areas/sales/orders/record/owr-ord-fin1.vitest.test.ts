@@ -15,6 +15,7 @@ import { base } from './fixtures'
 import { ORDER_FLOW_NS } from './flow-words'
 import { CONFIRMED_READ, ready } from './overview/fixtures'
 import { linesProgressOf, lineWhereOf } from './overview/lines-progress'
+import { kindWordsFor, lineLabelsOf } from '../../../../lib/order-lines/line-label' // owr-a-f15b (W10)
 import type { OrderRecordModel } from './record-model'
 import { FlowProgressCard } from './view/overview/FlowProgressCard'
 import { BasketRows } from './view/production/FlowProduction'
@@ -36,6 +37,8 @@ const CUT = { no: 2, tone: 'orange', icon: 'scissors', name: 'Cutting', shortNam
 const SEW = { no: 3, tone: 'pink', icon: 'shirt', name: 'Stitching', shortName: 'Stitching', id: 'dept-3' } as unknown as Department
 const card = (over: Partial<BasketCard> & { readonly bundleId: string }): BasketCard => ({ code: `BN-${over.bundleId}`, state: 'WAITING', progress: { done: 0, total: 6 }, late: null, worker: null, ...over }) as BasketCard
 type Flow = NonNullable<OrderRecordModel['flow']>
+/** owr-a-f15b (F15 W10): the demo order's lines as the order read now says them — each style's kind (both lines are jackets). */
+const jackets = <L extends { readonly style: { readonly code: string; readonly name: string } | null }>(lines: readonly L[]): L[] => lines.map((line) => ({ ...line, style: line.style ? { ...line.style, productType: 'JACKET' as const } : null }) as L)
 
 describe('owr-ord-fin1 row 4: "Progress by line" — where each line is, its basket, its worker (prototype rec.js:48-51, :71)', () => {
   const progress = (shipped: number, ordered = 3, closedShort = 0) => ({ progress: { ordered, shipped, closedShort } }) as unknown as Parameters<typeof lineWhereOf>[0]
@@ -65,23 +68,32 @@ describe('owr-ord-fin1 row 4: "Progress by line" — where each line is, its bas
       [LINE_RED, null, null, 'life'],
     ])
     expect(out.rows[0]!.where).toEqual({ kind: 'dept', dept: SEW })
+    // owr-a-f15b (pin moved; F15 W10, P rec.js:72 lineLabel): with the order's line labels a row says "<kind> <n>"; a fee never counts;
+    // without them (an older answer: no kind) the words it said before
     expect(out.rows[0]!.name).toBe('Giacca pelle demo · Nero')
+    const typed = [...jackets(value.lines), fee]
+    const named = linesProgressOf(typed, baskets, lineLabelsOf(typed, kindWordsFor('en', 'office')))
+    expect(named.rows.map((row) => row.name)).toEqual(['Jacket 1', 'Jacket 2'])
+    expect(linesProgressOf(typed, baskets, lineLabelsOf(typed, kindWordsFor('it', 'office'))).rows.map((row) => row.name)).toEqual(['Giacca 1', 'Giacca 2'])
   })
 
   it('the card: its mark, the answer, All lines, pic · Piece · Where it is · Basket · Worker; no stage counts; in it + en', () => {
-    const value = order('IN_PRODUCTION')
+    // owr-a-f15b (pin moved; F15 W10): the lines name their kind (the order read's style.productType) — a row says "Jacket 1"
+    const plain = order('IN_PRODUCTION')
+    const value = { ...plain, lines: jackets(plain.lines) }
     const flow = { legs: null, baskets: [{ card: card({ bundleId: 'a', code: 'B-0401', salesOrderLineId: LINE_BLK, worker: { name: 'Omar Khan' } }), dept: CUT }] } as unknown as Flow
     const model = { ...base('sales', value, { tab: 'overview', production: ready() }).record, flow }
     const pieces = value.lines.reduce((sum, line) => sum + line.quantity, 0)
     const en = render(createElement(FlowProgressCard, { order: value, model }), 'en')
     const text = textOf(en)
-    for (const words of ['Progress by line', `2 lines, ${pieces} pieces.`, 'All lines', 'Piece', 'Where it is', 'Basket', 'Worker', 'Giacca pelle demo · Nero', 'B-0401', 'Omar Khan', 'Cutting', 'In production']) expect(text, words).toContain(words)
+    for (const words of ['Progress by line', `2 lines, ${pieces} pieces.`, 'All lines', 'Piece', 'Where it is', 'Basket', 'Worker', 'Jacket 1', 'Jacket 2', 'B-0401', 'Omar Khan', 'Cutting', 'In production']) expect(text, words).toContain(words)
+    expect(text).not.toContain('Giacca pelle demo · Nero')
     expect(en).toContain('fw-sec-tile fw-sec-tone-orange')
     expect(en).toContain('fw-flow-lw is-more')
     expect(en).toContain('?tab=lines')
     for (const gone of ['Pieces as of', 'Ordered', 'Sewn', 'Packed']) expect(text, gone).not.toContain(gone)
     const it_ = textOf(render(createElement(FlowProgressCard, { order: value, model }), 'it'))
-    for (const words of ['Avanzamento per riga', `2 righe, ${pieces} capi.`, 'Tutte le righe', 'Cesto', 'Operaio']) expect(it_, words).toContain(words)
+    for (const words of ['Avanzamento per riga', `2 righe, ${pieces} capi.`, 'Tutte le righe', 'Cesto', 'Operaio', 'Giacca 1', 'Giacca 2']) expect(it_, words).toContain(words)
   })
 
   it('the Overview draws it in production on the real page; the words are in every catalogue', () => {
@@ -101,6 +113,12 @@ describe('owr-ord-fin1 row 7: a basket row opens the office basket window (proto
     expect(textOf(reading)).toContain('Open')
     expect(textOf(reading)).not.toContain('Move or give…')
     expect(textOf(render(createElement(BasketRows, { baskets, mayMove: true, onOpen: () => undefined }), 'it'))).toContain('Sposta o assegna…')
+    // owr-a-f15b (pin moved; F15 W10, P rec.js:43 pieceName): the Piece is the basket's order line's name ("Jacket 1"); none given: the card's label
+    const labelled = [{ card: card({ bundleId: 'a', code: 'B-0401', label: 'Giacca pelle demo', salesOrderLineId: LINE_RED }), dept: CUT }]
+    const pieceOf = (entry: BasketCard) => (entry.salesOrderLineId === LINE_RED ? 'Jacket 2' : null)
+    expect(textOf(render(createElement(BasketRows, { baskets: labelled, mayMove: false, onOpen: () => undefined, pieceOf }), 'en'))).toContain('Jacket 2')
+    expect(textOf(render(createElement(BasketRows, { baskets: labelled, mayMove: false, onOpen: () => undefined, pieceOf }), 'en'))).not.toContain('Giacca pelle demo')
+    expect(textOf(render(createElement(BasketRows, { baskets: labelled, mayMove: false, onOpen: () => undefined }), 'en'))).toContain('Giacca pelle demo')
   })
 
   it('"Move or give…" for who may move a basket or give it to a worker; sales reads', () => {

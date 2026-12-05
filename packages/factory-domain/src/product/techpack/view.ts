@@ -207,7 +207,7 @@ export function techPackViewOf(facts: TechPackFacts, options: ViewOptions): Tech
             tests: facts.protection.tests.map(({ testedBy, ...test }) => ({ ...test, ...(leavesOut(audience, 'PEOPLE') ? {} : { testedBy }) })),
           }
         : null,
-    compliance: show('COMPLIANCE') && facts.compliance ? { ...facts.compliance, documents: facts.compliance.documents.map((entry) => ({ ...entry })), blockers: [...facts.compliance.blockers] } : null,
+    compliance: show('COMPLIANCE') && facts.compliance ? { ...facts.compliance, documents: facts.compliance.documents.map((entry) => ({ ...entry })), blockers: [...facts.compliance.blockers], certifiedParts: [...facts.compliance.certifiedParts], certificateStates: [...facts.compliance.certificateStates] } : null,
     revisionLog: show('REVISION_LOG')
       ? facts.revisions.map(({ changeNote: note, releasedBy, ...entry }) => ({
           ...entry,

@@ -1,5 +1,5 @@
 import type { Locale } from '../../../lib/i18n/locales'
-import { isRange, type CataloguePicture, type RangeFilter, type StyleCard, type StyleDetail } from './api'
+import { isRange, type CataloguePicture, type RangeFilter, type StyleCard } from './api'
 import { storeUrl } from '../../../record-panels/store'
 
 /**
@@ -90,16 +90,6 @@ export function orderHeld(facts: OrderFacts): string | null {
 
 // owr-s4-34 (full list row 12): B-TH-276's "Ask about this style" (New order with the style carried in) went: the product page's
 // "Ask for the change" is a real product change request now (product/use-change-asks).
-
-/** The product's size table: every size of the style's range a colour offers, a mark per colour. */
-export function sizeMatrix(detail: StyleDetail['style']): { sizes: string[]; rows: { id: string; label: string; offered: boolean[] }[] } {
-  const sizes: string[] = []
-  for (const colourway of detail.colourways) for (const row of colourway.sizes) if (!sizes.includes(row.size)) sizes.push(row.size)
-  return {
-    sizes,
-    rows: detail.colourways.map((colourway) => ({ id: colourway.id, label: `${colourway.name} (${colourway.code})`, offered: sizes.map((size) => colourway.sizes.some((row) => row.size === size && row.offered)) })),
-  }
-}
 
 // ---- owb-pd-lm18 (look match A8 + A9, prototype prod.js prodCatalogue / prodSheetSvg): the cards' pictures, edge and words ----------
 

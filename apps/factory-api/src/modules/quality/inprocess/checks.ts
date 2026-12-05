@@ -2,8 +2,10 @@ import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domai
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { chipsMatch } from '@nexus/factory-domain/quality/plans/rules'
-import { QUALITY_INPROCESS_RECORD, QUALITY_INPROCESS_VIEW } from '@nexus/factory-domain/quality/inprocess/permissions'
+import { QUALITY_INPROCESS_OVERRIDE, QUALITY_INPROCESS_RECORD, QUALITY_INPROCESS_VIEW } from '@nexus/factory-domain/quality/inprocess/permissions'
+import { OverrideNeededError, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import {
+  criticalFailedCheck,
   findingProblems,
   firstPieceHold,
   firstPieceMakerRefusal,
@@ -20,6 +22,7 @@ import {
   type ResultInput,
 } from '@nexus/factory-domain/quality/inprocess/rules'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { passChecks } from '../../../platform/overrides/overrides' // owr-ov-c5b (C54)
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { readBundle, readBundleByCode } from '../../production/bundles/store'
 import { devicePlaceOf } from '../../production/calls/store'
@@ -406,17 +409,31 @@ export async function saveResults(caller: CommandCaller, checkId: string, body: 
 export interface DecideBody extends DecisionBody {
   readonly version: number
   readonly note?: string | null | undefined
+  /** owr-ov-c5b (C54): "with concession" — the reason for a failed CRITICAL point (codes ['CRITICAL_FAILED']). */
+  readonly override?: OverrideInput | undefined
 }
 
-/** What stops a passing outcome on a plan, in words (the database refuses the same): a mandatory check unanswered, a critical failed. */
-async function planBlockers(db: Reader, row: CheckRow): Promise<string | null> {
-  if (!row.planVersionId) return null
+/**
+ * What stops a passing outcome on a plan (the database refuses the same): a mandatory check unanswered (`missing`, in words: never
+ * passed), a critical failed (`failed`). owr-ov-c5b (BLOCKS.md C54): a failed critical point is passed "with concession" by a holder of
+ * quality.inprocess.override with a reason (the kit's CRITICAL_FAILED; the in-process guard reads the same override); anyone else keeps
+ * the refusal in words (QHS-002). In-process checks only: the final inspection and the NCRs keep QHS-002 hard.
+ */
+async function planBlockers(db: Reader, row: CheckRow): Promise<{ readonly missing: string | null; readonly failed: { readonly code: string; readonly label: string } | null }> {
+  if (!row.planVersionId) return { missing: null, failed: null }
   const checks = (await readChecks(db, [row.planVersionId])).map((check) => ({ id: check.id, ...contentOfCheck(check) }))
   const results = await readResults(db, row.id)
   const missing = checks.find((check) => check.mandatory && check.type !== 'INSTRUCTION' && !results.some((result) => result.planCheckId === check.id))
-  if (missing) return `Mandatory check ${missing.code} (${missing.labelEn}) has no result.`
   const failed = checks.find((check) => check.checkClass === 'CRITICAL' && results.some((result) => result.planCheckId === check.id && result.outcome === 'FAIL'))
-  return failed ? `Critical check ${failed.code} (${failed.labelEn}) failed: the check cannot pass (QHS-002).` : null
+  return { missing: missing ? `Mandatory check ${missing.code} (${missing.labelEn}) has no result.` : null, failed: failed ? { code: failed.code, label: failed.labelEn } : null }
+}
+
+/** owr-ov-c5b (C54): the plan's stops of a passing outcome — the refusal in words, or the concession the person may pass. */
+function planStops(blockers: Awaited<ReturnType<typeof planBlockers>>, mayConcede: boolean): readonly CheckResult[] {
+  if (blockers.missing) refuse({ code: 'PLAN_RESULTS', message: blockers.missing, fix: 'Answer the plan first, or record what failed.' })
+  if (!blockers.failed) return []
+  if (!mayConcede) refuse({ code: 'PLAN_RESULTS', message: `Critical check ${blockers.failed.code} (${blockers.failed.label}) failed: the check cannot pass (QHS-002).`, fix: 'Answer the plan first, or record what failed.' })
+  return [criticalFailedCheck(blockers.failed)]
 }
 
 // B-W2b-GF5 (G361): a first piece is decided by someone who made none of its work order's garments (Owner rule: nobody
@@ -439,9 +456,11 @@ export async function decideCheck(caller: CommandCaller, checkId: string, body: 
   const kind = kindOf(row)
   const finding = findingOf(body)
   await caller.withClient((db) => assertFinding(db, kind, finding, 'body'))
+  // owr-ov-c5b (C54): a failed critical point asks the concession's reason BEFORE the PIN (or the fresh code) of a first piece.
+  const mayConcede = mayOn(context, QUALITY_INPROCESS_OVERRIDE, row)
   if (isPassing(finding.outcome)) {
-    const blocker = await caller.withClient((db) => planBlockers(db, row))
-    if (blocker) refuse({ code: 'PLAN_RESULTS', message: blocker, fix: 'Answer the plan first, or record what failed.' })
+    const held = overrideOutcome(planStops(await caller.withClient((db) => planBlockers(db, row)), mayConcede), body.override).refused
+    if (held.length > 0) throw new OverrideNeededError(held)
   }
   if (context.audience === 'floor') await assertFloorReady(caller, row.siteId)
   // B-W2b-GF5 (G361): the maker is refused before the PIN is asked.
@@ -459,6 +478,8 @@ export async function decideCheck(caller: CommandCaller, checkId: string, body: 
     const current = await lockCheck(tx, row.id, body.version)
     // B-W2b-GF5 (G361): said again inside the command (a scan may have named the signer since).
     if (identity) await assertNotMaker(tx, identity, current)
+    // owr-ov-c5b (C54): the plan read again inside the command; a failed critical point passed with the reason (audit `overridden`).
+    if (isPassing(finding.outcome)) await passChecks(tools, planStops(await planBlockers(tx, current), mayConcede), body.override)
     const results = await readResults(tx, current.id)
     const codes = new Map((current.planVersionId ? await readChecks(tx, [current.planVersionId]) : []).map((check) => [check.id, check.code]))
     const signature =

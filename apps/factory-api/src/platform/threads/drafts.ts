@@ -16,6 +16,7 @@ import { openPartnerRecord } from './partner/service'
 import { mayOnThread } from './records'
 import { contextOf, officeRecord, visibleAttachments, type RecordRef } from './threads'
 import { draftKeyOf } from './draft-keys'
+import { goneGroupIds, notOnGoneGroupsOrNone } from './chat/gone-groups' // owr-s1-l48b
 
 /**
  * B-TH-092 (threads plan TH-9, N6 = L2-G14; T5-F10, T8-F07, O-SAL-ORD-NEW.form-F07, P-HOME.actions-F02, P-CUS-NEW.message-F02; wall W08):
@@ -154,8 +155,9 @@ export interface DraftListItem {
 }
 
 async function listOwn(caller: CommandCaller, userId: string, recordType?: string | undefined): Promise<{ drafts: DraftListItem[] }> {
-  const rows = await caller.withClient((client) =>
-    client.composerDraft.findMany({ where: { userId, ...(recordType ? { recordType } : {}) }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take: DRAFT_LIMITS.list, select: COLUMNS }),
+  // owr-s1-l48b: a draft on a deleted chat group leaves the list (its door opens nothing; the row stays).
+  const rows = await caller.withClient(async (client) =>
+    client.composerDraft.findMany({ where: { userId, ...(recordType ? { recordType } : {}), AND: [notOnGoneGroupsOrNone(await goneGroupIds(client))] }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], take: DRAFT_LIMITS.list, select: COLUMNS }),
   )
   return {
     drafts: rows.map((row) => {

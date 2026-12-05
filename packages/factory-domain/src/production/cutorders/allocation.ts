@@ -105,15 +105,15 @@ export function rollCheck(roll: AllocRoll, marker: AllocMarker, allowanceCm = 0,
  * owr-ov-c6 (design/finish-audit-2026-12-03 BLOCKS C61, C62; the override kit): the roll refusals a person may pass with a reason, and
  * the right that passes each — QUALITY: quality.holds.release (a quality concession: a lot on hold, rejected or blocked, a roll that
  * failed its 4-point check; on the floor only a signed-in quality inspector or production manager holds it); CUT:
- * production.cut.override (a lay of two shrinkage groups; on the floor the lead's PIN, as "Cut anyway"). A lay of two shades stays
- * refused here: the database's lay-roll guard holds it (MES-037; owr-ov-c6b with its migration). Physical stops (in stock, too
- * narrow, too short) never pass.
+ * production.cut.override (a lay of two shrinkage groups or, owr-ov-c6b, of two shades — the lay-roll guard reads the same code; on the
+ * floor the lead's PIN, as "Cut anyway"). Physical stops (in stock, too narrow, too short) never pass.
  */
 export const ALLOCATION_PASSABLE: Readonly<Partial<Record<AllocationRefusalCode, 'QUALITY' | 'CUT'>>> = Object.freeze({
   LOT_HELD: 'QUALITY',
   LOT_NOT_USABLE: 'QUALITY',
   ROLL_REJECTED: 'QUALITY',
   MIXED_SHRINKAGE: 'CUT',
+  MIXED_SHADE: 'CUT', // owr-ov-c6b (C62)
 })
 
 /** The lay's rolls (already allocated or spread, and the new ones) mix shades or shrinkage groups: the first clash in words. */
@@ -121,7 +121,7 @@ export function layMixRefusal(rolls: readonly Pick<AllocRoll, 'code' | 'shadeGro
   const first = rolls[0]
   if (!first) return null
   const otherShade = rolls.find((roll) => shadeKeyOf(roll) !== shadeKeyOf(first))
-  if (otherShade) {
+  if (otherShade && !skip.includes('MIXED_SHADE')) {
     return { code: 'MIXED_SHADE', message: `Roll ${otherShade.code} (shade ${otherShade.shade ?? 'none'}) is of another shade than roll ${first.code} (shade ${first.shade ?? 'none'}): one lay is spread from one shade.` }
   }
   const groups = [...new Set(rolls.map(shrinkageOf).filter((group): group is string => group !== null))]

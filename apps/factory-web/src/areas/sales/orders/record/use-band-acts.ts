@@ -7,6 +7,7 @@ import { openPreview } from '../../../admin/users/partners/preview'
 // ---- F-SA-230: the ⋯ menu's People — the production lane's dialogs, reused in place (Assign supervisor…, Ask the supervisor…) ----
 import { useAssignSupervisor } from '../../../_shared/production-supervisor/use-assign-supervisor'
 import { useNoteDialog } from '../../../production/_shared/notes/use-note-dialog'
+import { writeNotes } from '../../../production/_shared/notes/api' // owr-a-f8a (row 27): the one-press ask, the note dialog's own route
 import type { OrderRecordActions, OrderRecordModel, Part, RecordActsBase, RecordDialog } from './record-model'
 // ---- F-OP-101: the approver's yes in place — the approval engine's own routes, the page's step-up ----
 import { newIdempotencyKey } from '../../../../lib/api/client'
@@ -36,8 +37,8 @@ export function useBandActs(
     readonly setDialog: (dialog: RecordDialog | null) => void
     /** F-OO-142 (W10's follow-up): read parts of the production read again (its `again`), after a promise save. */
     readonly againProduction?: (parts?: readonly ProductionPart[]) => void
-    /** F-PT-103: read the order's asks again (Production now's asks line) once a note went. */
-    readonly againAsks?: () => void
+    /** F-PT-103: read the order's asks again (Production now's asks line) once a note went. owr-a-f8a: it may answer when read. */
+    readonly againAsks?: () => void | Promise<void>
   },
 ): { model: BandActsModel; actions: BandActsActions; opened: (next: RecordDialog | null) => void } {
   const { api, orderId, current, write, version, setNotice, load, order, permissions, stepUp, setDialog } = input
@@ -131,6 +132,23 @@ export function useBandActs(
         const value = current.current
         if (!value || !mayNote) return
         note.open({ workOrders: [], salesOrders: [{ type: 'SalesOrder', id: value.id, label: value.number, partyId: value.partyId, partyName: value.party ? customerNameOf(value.party) : null /* owr-s2-41 step 5 */, companyId: value.companyId }], withoutOrder: 0 }, 'band', 'salesOrders', preset ?? null)
+      },
+      // owr-a-f8a (row 27; prototype rec.js:423 prodAsk): Production now's "Ask for an update" in ONE press — the same office note on THIS
+      // order, its supervisor asked and an answer needed (POST /production/notes, the note dialog's own route), in the design's words in
+      // the page's language (`body`); the asks are read again inside the write, so "Update asked · time" stands before the page is free.
+      // The note dialog (a text of one's own) stays: the band's ⋯ and Overview's People card open it (onAsk).
+      onAskNow: (body) => {
+        const value = current.current
+        if (!value || !mayNote) return
+        void write(
+          async () => {
+            await writeNotes(api, { records: [{ type: 'SalesOrder', id: value.id }], body, mentions: [], askSupervisor: true, needsAnswer: true, namesNoOtherCustomer: false }, newIdempotencyKey())
+            await input.againAsks?.()
+            return null
+          },
+          null,
+          true,
+        )
       },
       assign: assign.actions,
       note: note.actions,

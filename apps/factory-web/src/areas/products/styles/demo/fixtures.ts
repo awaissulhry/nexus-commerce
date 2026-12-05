@@ -53,7 +53,7 @@ const NONE: StyleAbilities = {
 /** The Owner (every right, every grain), a product / technical office person (makes the style, sees cost), the production
  * manager (makes BOM and routing, no money), sales (reads the style and the cost structure, no cost figures). */
 export const CAN: Record<'owner' | 'product' | 'production' | 'sales' | 'viewer' | 'designer', StyleAbilities> = {
-  owner: { view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, complianceTab: true, declarations: true, labels: true, materials: true, brands: true, thread: true, workshops: true, imports: true, importsApply: true, prices: true, tellCompliance: true, draftsEdit: true, materialsManage: true, materialsCost: true /* owr-s4-6 (C6) */ },
+  owner: { view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, complianceTab: true, declarations: true, labels: true, materials: true, brands: true, thread: true, workshops: true, imports: true, importsApply: true, prices: true, tellCompliance: true, draftsEdit: true, materialsManage: true, materialsCost: true /* owr-s4-6 (C6) */, ceCheck: true /* owr-s5-f5 (row 8) */ },
   product: { view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, complianceTab: true, declarations: false, labels: false, materials: true, brands: true, thread: true, workshops: true, imports: false, importsApply: false, prices: false, tellCompliance: true, draftsEdit: false },
   // The production manager's template (factory-domain roles): imports yes, the parties list no (no workshop picker).
   production: { ...NONE, view: true, manage: true, bomView: true, bomManage: true, release: true, routingView: true, routingManage: true, costView: true, complianceView: true, complianceTab: true, materials: true, thread: true, imports: true, importsApply: true, tellCompliance: true },
@@ -319,7 +319,7 @@ const row = (n: number, code: string, name: string, extra: Partial<ProductRow>):
   // owb-pd4 (pd1 shape): the list row's extras — made up.
   typeName: null,
   family: extra.brand ? 'FOR_CUSTOMER' : 'OUR_RANGE',
-  openOrders: n % 4,
+  orders: n % 4, // owr-s5-f5a (row 7)
   agreedRange: asMoney('price', n % 3 === 0 ? null : { low: String(240 + n * 10), high: String(300 + n * 15), count: 1 + (n % 3), currency: 'EUR' as const }),
   marginPct: asMoney('margin', n % 3 === 0 ? null : String(30 + n)),
   marginFrom: asMoney('margin', n % 3 === 0 ? null : n % 2 === 0 ? ('KIND' as const) : ('KEPT' as const)),
@@ -371,6 +371,8 @@ interface LineSpec {
   note?: string
   /** B-W2b-88: the routing step that uses it (seq, code, name of demoRouting's). */
   step?: { seq: number; code: string; name: string }
+  /** owr-buildc-ce: a certificate covers it as a part (the line's certifiedPart; made-up). */
+  certified?: boolean
 }
 
 const itemColour = (lineN: number, code: string) => ({ id: uid('4444', 100 + lineN * 10 + ['NERO', 'ANTR', 'ROSSO'].indexOf(code) + 1), code, name: code === 'NERO' ? 'Nero' : code === 'ANTR' ? 'Antracite' : code === 'ROSSO' ? 'Rosso' : code, status: 'ACTIVE' as const })
@@ -405,6 +407,7 @@ function line(spec: LineSpec): BomLine {
       const qty = sizeDependent ? (spec.bySize![size] ?? null) : spec.qty
       return { size, qty, gross: qty === null ? null : grossOf(qty, spec.wastagePct), base: qty === null ? null : grossOf(qty, spec.wastagePct) }
     }),
+    certifiedPart: spec.certified === true,
     version: 2,
     createdAt: at(15, 10),
     updatedAt: at(27, 11),
@@ -426,8 +429,8 @@ export function demoLines(complete = false, tied = false): BomLine[] {
     line({ n: 1, code: 'PEL-BOV-12', name: 'Pelle bovina 1,1–1,3 mm (demo)', kind: 'LEATHER', baseUom: 'FT2', placement: 'Busto e maniche', qty: '7.4', wastagePct: '18', bySize: complete ? { ...LEATHER, '58': '8.45' } : LEATHER, colours: { BLK: 'NERO', ANT: 'ANTR', RED: 'ROSSO' } }),
     line({ n: 2, code: 'FOD-MESH', name: 'Fodera rete traspirante (demo)', kind: 'LINING', baseUom: 'M', placement: 'Fodera', qty: '1.6', wastagePct: '5', oneColour: 'NERO' }),
     line({ n: 3, code: 'MEM-WP-3L', name: 'Membrana impermeabile 3 strati (demo)', kind: 'MEMBRANE', baseUom: 'M', placement: 'Busto', qty: '1.4', wastagePct: '8' }),
-    line({ n: 4, code: 'PROT-SPAL-L2', name: 'Protezione spalla EN 1621-1 liv. 2 (demo)', kind: 'PROTECTOR', baseUom: 'PCS', placement: 'Tasche spalle', qty: '2', wastagePct: '0' }),
-    line({ n: 5, code: 'PROT-GOM-L2', name: 'Protezione gomito EN 1621-1 liv. 2 (demo)', kind: 'PROTECTOR', baseUom: 'PCS', placement: 'Tasche gomiti', qty: '2', wastagePct: '0' }),
+    line({ n: 4, code: 'PROT-SPAL-L2', name: 'Protezione spalla EN 1621-1 liv. 2 (demo)', kind: 'PROTECTOR', baseUom: 'PCS', placement: 'Tasche spalle', qty: '2', wastagePct: '0', certified: true }),
+    line({ n: 5, code: 'PROT-GOM-L2', name: 'Protezione gomito EN 1621-1 liv. 2 (demo)', kind: 'PROTECTOR', baseUom: 'PCS', placement: 'Tasche gomiti', qty: '2', wastagePct: '0', certified: true }),
     line({ n: 6, code: 'ZIP-DIV-8', name: 'Cerniera divisibile n. 8 (demo)', kind: 'TRIM', baseUom: 'PCS', placement: 'Chiusura frontale', qty: '1', wastagePct: '0', colours: complete ? { BLK: 'NERO', ANT: 'NERO', RED: 'NERO' } : { BLK: 'NERO', ANT: null, RED: 'NERO' } }),
     line({ n: 7, code: 'FILO-40', name: 'Filo poliestere n. 40 (demo)', kind: 'THREAD', baseUom: 'M', placement: 'Cuciture', qty: '180', wastagePct: '10', colours: { BLK: 'NERO', ANT: 'ANTR', RED: 'ROSSO' } }),
     line({ n: 8, code: 'ETI-CURA', name: 'Etichetta composizione e cura (demo)', kind: 'LABEL', baseUom: 'PCS', placement: 'Fodera interna', qty: '1', wastagePct: '0' }),
@@ -823,6 +826,19 @@ export const DEMO_STYLE_ORDERS: StyleOrders = {
     { orderId: uid('5555', 3), orderNumber: 'SO-2026-0158', customer: { id: uid('4444', 9), code: 'BR-BETA', name: 'Brand Beta' }, lineId: uid('5556', 4), quantity: 1, sizes: null, revision: 3, measurement: 'MISSING', life: 'SENT' },
   ],
   totals: { openOrders: 3, openPieces: 32 },
+  // owr-s5-f5a (PRODUCTS row 7; prod.js:34 `prodOrders`): Where it is used — every order but a cancelled or withdrawn one, newest first:
+  // a customer's Draft order (no number yet), the three open ones, a delivered one; seven in all (one more than the six shown).
+  used: {
+    count: 7,
+    orders: [
+      { kind: 'REQUEST', id: uid('5557', 1), number: null, subject: 'Race suits 2027', customer: 'Brand Beta', pieces: 4, life: 'DRAFT' },
+      { kind: 'ORDER', id: uid('5555', 3), number: 'SO-2026-0158', subject: null, customer: 'Brand Beta', pieces: 1, life: 'SENT' },
+      { kind: 'ORDER', id: uid('5555', 2), number: 'SO-2026-0152', subject: 'Rider measurements', customer: 'Brand Beta', pieces: 1, life: 'CONFIRMED' },
+      { kind: 'ORDER', id: uid('5555', 1), number: 'SO-2026-0141', subject: 'Team jackets', customer: 'Brand Alpha', pieces: 30, life: 'IN_PRODUCTION' },
+      { kind: 'ORDER', id: uid('5555', 4), number: 'SO-2026-0127', subject: null, customer: 'Brand Alpha', pieces: 12, life: 'DELIVERED' },
+      { kind: 'ORDER', id: uid('5555', 5), number: 'SO-2026-0119', subject: 'Spring range', customer: 'Brand Alpha', pieces: 8, life: 'DELIVERED' },
+    ],
+  },
 }
 
 // ---- materials of the BOM (their colours fill the colour grid) ---------------------------------------------------------
@@ -961,21 +977,21 @@ export function demoCost(options: { revision?: Revision; noPrice?: boolean } = {
   return sheet as unknown as CostSheetView
 }
 
-/** The sheet as a person without the cost grain receives it: every money field left out by the API. */
+/** The sheet as a person without the cost grain receives it: every money field left out by the API (the overhead percent, owr-b-81, and the planned efficiency, owr-b-82, too). */
 export function withoutCost(sheet: CostSheetView): CostSheetView {
   const strip = <T extends object>(value: T, fields: readonly string[]): T => Object.fromEntries(Object.entries(value).filter(([key]) => !fields.includes(key))) as T
   return {
     ...sheet,
     inputs: {
       materials: sheet.inputs.materials.map((material) => strip(material, ['standardCost', 'standardCostPerPurchaseUnit'])),
-      labour: sheet.inputs.labour.map((rate) => strip(rate, ['costPerMinute'])),
-      overhead: sheet.inputs.overhead,
+      labour: sheet.inputs.labour.map((rate) => strip(rate, ['costPerMinute', 'plannedEfficiencyPct'])),
+      overhead: strip(sheet.inputs.overhead, ['overheadPct']),
     },
     cells: sheet.cells.map((cell) => ({
       ...strip(cell, ['knownTotal', 'total']),
       material: { ...strip(cell.material, ['amount']), byCategory: cell.material.byCategory.map((category) => strip(category, ['amount'])), lines: cell.material.lines.map((line) => strip(line, ['unitCost', 'amount'])) },
-      labour: { ...strip(cell.labour, ['amount']), lines: cell.labour.lines.map((line) => strip(line, ['costPerMinute', 'amount'])) },
-      overhead: cell.overhead ? strip(cell.overhead, ['base', 'amount']) : null,
+      labour: { ...strip(cell.labour, ['amount']), lines: cell.labour.lines.map((line) => strip(line, ['costPerMinute', 'plannedEfficiencyPct', 'amount'])) },
+      overhead: cell.overhead ? strip(cell.overhead, ['overheadPct', 'base', 'amount']) : null,
       waterfall: cell.waterfall.map((step) => strip(step, ['amount', 'runningTotal'])),
     })) as CostSheetView['cells'],
   }

@@ -6,6 +6,7 @@ import { SHEET_FILTERS, type SheetCounts, type SheetFilter, type SheetLineRead, 
 // owr-s2-37a (S2's yes): the customer's short name is ONE rule for the sheet and the order page — lib/order-cells/customer-name.ts; the
 // sheet's places keep importing it from here (owr-s2-37b's Customer column, phone cards, List, the customer-asks window).
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name'
+import { lineLabelsOf } from '../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a piece's name
 
 /**
  * owb-of3 steps 2–4 — the office door of the ONE orders sheet, pure: its read's rows as the part's orders (the office words, every
@@ -18,6 +19,15 @@ export const NS = 'orders-sheet'
 
 export const orderKeyOf = (row: Pick<SheetRowRead, 'kind' | 'id'>): string => `${row.kind}:${row.id}`
 export const lineKeyOf = (orderKey: string, lineId: string): string => `${orderKey}/${lineId}`
+
+// ---- owr-s1-f4b (F4 rows 10 + 17; prototype app.js:96 sheetGo): "Open the sheet" (the address: ./sheet-link.ts) ----------------------
+/** The sheet row key of the line the address names, once the rows hold it (null: not named, or not among the rows). */
+export function focusLineOf(rows: readonly SheetRowRead[] | null, lineId: string | null): string | null {
+  if (!rows || !lineId) return null
+  const row = rows.find((entry) => entry.lines.some((line) => line.id === lineId))
+  return row ? lineKeyOf(orderKeyOf(row), lineId) : null
+}
+// ---- end owr-s1-f4b
 
 /** The office page of a record: an order's own page (a tab of it); a draft or a sent order keeps today's office page (L3). */
 export function pageOf(prefix: string, record: Pick<SheetRowRead, 'kind' | 'id'>, tab?: 'production' | 'shipments' | 'money' | 'changes' | 'lines'): string {
@@ -73,9 +83,18 @@ export function newsChipsOf(row: SheetRowRead, prefix: string, t: Translate): Sh
 /** The read's department state as the part's (owb-of-wf2 W5; the portal's adapter maps it the same way). */
 const DEPARTMENT_STATE: Readonly<Record<NonNullable<SheetRowRead['departments']>[number]['state'], SheetDepartmentStep['state']>> = Object.freeze({ DONE: 'done', NOW: 'now', TO_COME: 'later' })
 
-/** A read row as the part's order (the office's: an office number on an ORDER, the request's own on a REQUEST — the read decides). */
-export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate): OrdersSheetOrder {
+/**
+ * A read row as the part's order (the office's: an office number on an ORDER, the request's own on a REQUEST — the read decides).
+ * owr-a-f15b (F15 W10; prototype sheet.js:97): with the `products` words, each piece line whose kind the read names says its name
+ * ("Race suit 1", lib/order-lines/line-label: its place among the row's lines); without them, or a line with no kind, as before.
+ */
+export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, products?: Translate): OrdersSheetOrder {
   const key = orderKeyOf(row)
+  const labels = products ? lineLabelsOf(row.lines, products) : null
+  const labelOf = (lineId: string): { label?: string } => {
+    const label = labels?.get(lineId)
+    return label ? { label } : {}
+  }
   return {
     key,
     record: { kind: row.kind, id: row.id, version: row.version },
@@ -92,7 +111,7 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate): O
     chips: newsChipsOf(row, prefix, t),
     pieces: row.pieces,
     may: { open: true, confirm: row.may.confirm, deleteDraft: row.may.deleteDraft, editLines: row.may.editLines },
-    lines: row.lines.map((line) => ({ key: lineKeyOf(key, line.id), id: line.id, seq: line.seq, kind: line.kind, product: line.product, text: line.text, material: line.material, sizes: line.sizes, sizeFileId: line.sizeFileId, pieces: line.pieces, own: line.own, asks: line.asks, pair: sheetPairOf(line.pictures) })), // owr-s2-40: + pair
+    lines: row.lines.map((line) => ({ key: lineKeyOf(key, line.id), id: line.id, seq: line.seq, kind: line.kind, product: line.product, text: line.text, material: line.material, sizes: line.sizes, sizeFileId: line.sizeFileId, pieces: line.pieces, own: line.own, asks: line.asks, pair: sheetPairOf(line.pictures), ...labelOf(line.id) })), // owr-s2-40: + pair · owr-a-f15b: + label
     // owb-of-wf2 (W5): the dots after the number — an order's route as the read says it (none: no strip); a request has none yet.
     departments: (row.departments ?? []).map((step) => ({ no: step.no, state: DEPARTMENT_STATE[step.state] })),
   }
@@ -192,7 +211,7 @@ export { customerNameOf }
 export type CommitRoute =
   | { readonly kind: 'header'; readonly requestId: string; readonly body: { readonly subject: string | null } | { readonly requestedDate: string | null } }
   | { readonly kind: 'line'; readonly requestId: string; readonly lineId: string; readonly body: { readonly sizes: Array<{ size: string; quantity: number }> } }
-  | { readonly kind: 'customLine'; readonly requestId: string; readonly lineId: string; readonly body: { readonly description: string | null } | { readonly colourText: string | null } | { readonly quantity: number } | { readonly sizes: Array<{ size: string; quantity: number }> } }
+  | { readonly kind: 'customLine'; readonly requestId: string; readonly lineId: string; readonly body: { readonly description: string | null } | { readonly colourText: string | null } | { readonly quantity: number } | { readonly sizes: Array<{ size: string; quantity: number }> } | { readonly styleId: string } /* owr-s1-f4a */ }
   | { readonly kind: 'review'; readonly orderId: string; readonly lineId: string; readonly sizes: Readonly<Record<string, number>> }
   | { readonly kind: 'refused'; readonly why: 'readOnly' | 'sizes' | 'catalogueMaterial' | 'cataloguePieces' | 'catalogueProduct' }
 
@@ -217,6 +236,10 @@ export function commitRouteOf(row: SheetRowRead, line: SheetLineRead | null, col
       return line.kind === 'CATALOGUE' ? { kind: 'line', requestId: row.id, lineId: line.id, body: { sizes } } : { kind: 'customLine', requestId: row.id, lineId: line.id, body: { sizes } }
     }
     if (line.kind === 'CATALOGUE') return { kind: 'refused', why: column === 'material' ? 'catalogueMaterial' : column === 'pieces' ? 'cataloguePieces' : 'catalogueProduct' }
+    // owr-s1-f4a (F4 row 10; prototype sheet.js:118): a product picked in the cell (the office's text order) — the line takes that style
+    // through the custom line's own change (a Sent line too: SENT_LINE_CHANGED); its colour is decided later (Confirm, Lines).
+    const picked = pickedStyleOf(value)
+    if (column === 'what' && picked !== null) return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { styleId: picked } }
     if (column === 'what') return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { description: value.trim() === '' ? null : value.trim() } }
     if (column === 'material') return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { colourText: value.trim() === '' ? null : value.trim() } }
     if (column === 'pieces') return { kind: 'customLine', requestId: row.id, lineId: line.id, body: { quantity: Number(value) } }
@@ -229,6 +252,38 @@ export function commitRouteOf(row: SheetRowRead, line: SheetLineRead | null, col
   }
   return { kind: 'refused', why: 'readOnly' }
 }
+
+// ---- owr-s1-f4a (F4 row 10; prototype sheet.js:97, :118 + core.js:696 sheetSetLine): the product cell of a text order's line --------
+/** The value of a product picked in the cell: `style:<id>`. */
+export const STYLE_PICK = 'style:'
+/** The style a cell's value picks (null: typed words, or nothing picked). */
+export function pickedStyleOf(value: string): string | null {
+  return value.startsWith(STYLE_PICK) && value.length > STYLE_PICK.length ? value.slice(STYLE_PICK.length) : null
+}
+
+/** A product the office may pick for a customer's line (the draft page's list: its code and name). */
+export interface PickableStyle {
+  readonly id: string
+  readonly code: string
+  readonly name: string
+}
+
+/**
+ * The product list of a line's product cell on the office sheet: only a line of a Draft or Sent request the office may type in (the
+ * server's `may.editLines` DRAFT) that is not a catalogue line — its text (or the product picked before) stays until a pick. The list =
+ * the customer's styles as the draft page and the Confirm window read them (inquiries mapStylesOf: the customer's own and the range).
+ */
+export function productPickOf(row: SheetRowRead | null, line: SheetLineRead | null, styles: readonly PickableStyle[] | null, placeholder: string): { readonly options: { value: string; label: string }[]; readonly placeholder: string } | null {
+  if (!row || !line || styles === null || row.kind !== 'REQUEST' || row.may.editLines !== 'DRAFT' || line.kind === 'CATALOGUE') return null
+  return { options: styles.map((style) => ({ value: `${STYLE_PICK}${style.id}`, label: style.name.trim() ? `${style.code} · ${style.name.trim()}` : style.code })), placeholder }
+}
+
+/** The line's product after a pick, as the saved request says it (its custom line's style); null: none. */
+export function pickedProductOf(record: { readonly request: { readonly customLines?: ReadonlyArray<{ readonly id: string; readonly style: { readonly id: string; readonly code: string; readonly name: string } | null }> } }, lineId: string): SheetLineRead['product'] {
+  const style = (record.request.customLines ?? []).find((entry) => entry.id === lineId)?.style ?? null
+  return style ? { styleId: style.id, code: style.code, name: style.name } : null
+}
+// ---- end owr-s1-f4a
 
 /** The row and line a commit names (by the part's keys). */
 export function rowOfKey(rows: readonly SheetRowRead[], orderKey: string, lineKey: string | null): { readonly row: SheetRowRead; readonly line: SheetLineRead | null } | null {

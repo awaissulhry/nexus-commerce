@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { onlyOverridable, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov2a: the override kit
+import { CHECK_ISSUE, onlyOverridable, OVERRIDE_ISSUE, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov2a: the override kit; owr-s2-ov3: its stops' words
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import type { PartyDetail, StyleDetail } from '../../quotes/api'
 import type { ManualOrderBody, ManualPreview } from '../api'
@@ -72,7 +72,8 @@ export function parseDraft(text: string | null): NewOrderDraft | null {
     )
     return {
       // B-W2b-374: a line's options kept with it (anything not a list of picks is none).
-      lines: lines.map((line) => ({ ...line, lineId: null, locked: false, sizes: Object.fromEntries(Object.entries(line.sizes).filter(([, quantity]) => Number.isInteger(quantity) && quantity > 0)), options: Array.isArray(line.options) ? line.options.filter((pick) => !!pick && typeof pick.valueId === 'string') : [] })),
+      // owr-s2-ov2b: "Sizes to follow" kept with its pieces (anything not whole pieces is off).
+      lines: lines.map(({ pieces, ...line }) => ({ ...line, lineId: null, locked: false, sizes: Object.fromEntries(Object.entries(line.sizes).filter(([, quantity]) => Number.isInteger(quantity) && quantity > 0)), options: Array.isArray(line.options) ? line.options.filter((pick) => !!pick && typeof pick.valueId === 'string') : [], ...(Number.isInteger(pieces) && pieces! >= 0 ? { pieces } : {}) })),
       requestedDate: typeof value.requestedDate === 'string' ? value.requestedDate : '',
       promiseDate: typeof value.promiseDate === 'string' ? value.promiseDate : '',
       internalNote: typeof value.internalNote === 'string' ? value.internalNote : '',
@@ -145,6 +146,16 @@ export function confirmHeld(input: { can: Pick<OrderAbilities, 'manage'>; draft:
   return null
 }
 
+/**
+ * owr-s2-ov3 (BLOCKS A15–A18, with S4's A20 / A21): the preview's problems split — the override kit's stops (`override/<CODE>` is
+ * asked with a reason when the order is confirmed, `check/<CODE>` may not be passed by this person) are said in the API's own words
+ * (each once: a blocked or archived customer, a hold, a PO number or a delivery address to follow, a minimum); the rest by their place.
+ */
+export function previewStopsOf(problems: ManualPreview['problems']): { readonly stops: string[]; readonly rest: ManualPreview['problems'] } {
+  const kit = (path: string) => (path.startsWith(OVERRIDE_ISSUE) || path.startsWith(CHECK_ISSUE)) && !path.endsWith('/')
+  return { stops: [...new Set(problems.filter((problem) => kit(problem.path)).map((problem) => problem.message))], rest: problems.filter((problem) => !kit(problem.path)) }
+}
+
 export interface NewOrderPreview {
   phase: 'idle' | 'reading' | 'ready' | 'failed'
   value: ManualPreview | null
@@ -181,6 +192,8 @@ export interface NewOrderModel {
 export interface NewOrderActions {
   onCells?: (styleId: string, next: Record<string, Record<string, number>>) => void
   onPrice?: (key: string, text: string) => void
+  /** owr-s2-ov2b (BLOCKS A11, A13): a line's "Sizes to follow" (its pieces; null: off). */
+  onSizesToFollow?: (key: string, pieces: number | null) => void
   onField?: (field: 'requestedDate' | 'promiseDate' | 'internalNote', value: string) => void
   onComposerQuery?: (query: string) => void
   onComposerPick?: (styleId: string | null) => void

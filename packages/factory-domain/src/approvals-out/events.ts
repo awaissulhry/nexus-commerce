@@ -59,7 +59,7 @@ export const events = [
   defineEvent({
     type: 'approval_request.decided_for_party',
     context: 'approvals-out',
-    description: 'An office person decided an open approval request for its party, with a reason the party reads (never on a concession, a revised order, a signature or a proof).',
+    description: 'An office person decided an open approval request for its party, with a reason the party reads (never on a concession or a signature; a revised order or a proof only past the OWN_WORD warning, with a reason).',
     payload: z.strictObject({ ...about, decision: z.enum(APPROVAL_DECISIONS) }),
     live: live([...FIELDS, 'decision']),
   }),

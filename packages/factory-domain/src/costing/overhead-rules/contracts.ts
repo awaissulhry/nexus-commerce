@@ -127,8 +127,11 @@ export const inForceView = output({
   lines: z.array(absorptionLineView),
   /** Σ amounts; null while a line misses a figure. */
   total: money.cost(z.string().nullable()),
-  /** No rule in force: the costing settings' overhead percent the cost sheet keeps (its settings row; null: none set). */
-  fallback: output({ settingsId: id(), overheadPct: z.string() }).nullable(),
+  /**
+   * No rule in force: the costing settings' overhead percent the cost sheet keeps (its settings row; null: none set). owr-b-81 (money
+   * wall): the percent is cost information — left out for a reader without the cost grain.
+   */
+  fallback: output({ settingsId: id(), overheadPct: money.cost(z.string()) }).nullable(),
   words: z.string(),
   unverified: z.string(),
 })

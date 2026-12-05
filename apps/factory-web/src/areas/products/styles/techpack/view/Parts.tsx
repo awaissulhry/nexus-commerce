@@ -14,12 +14,13 @@ import { historyDetail, historyRowsOf, historyWhat, historyWhen, historyWho } fr
 import { useProductWords } from '../../record/product-words'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { Quiet, Section, type SectionTone } from '../../../../../lib/record-sections/Kit'
-import { isCeLine } from '../../bom/materials-model'
+import { isCertifiedPart } from '../../bom/materials-model'
 import { pictureSrc } from '../../record/gallery/gallery-model'
 import { PinStage } from '../../record/gallery/view/PinStage'
 import type { TechPackView } from '../api'
 import {
   bomLines,
+  ceCertificateOf,
   isMadeToMeasure,
   isProtective,
   leathersOf,
@@ -337,9 +338,9 @@ function Materials({ copy }: { copy: TechPackView }) {
         const who = whoBringsWords(line)
         return {
           id: line.id,
-          // owr-s4-14c (TP-1 c; techpack.js:94 `${r.ce ? ' · CE part' : ''}`): "· CE part" after a material the CE certificate rests on (the
-          // Materials tab's own rule, bom/materials-model isCeLine).
-          cells: [<b key="m">{isCeLine({ item: line.material }, line.section) ? t('techpack.face.mats.cePart', { name: line.material.name }) : line.material.name}</b>, line.placement ?? part(line.section), `${line.qty} ${unit(line.uom)}`.trim(), ...(factory ? [<span key="w" className="fw-tf-w">{t(who.key, who.params)}</span>] : [])],
+          // owr-s4-14c (TP-1 c; techpack.js:94 `${r.ce ? ' · CE part' : ''}`): "· CE part" after a material a certificate covers as a part
+          // (owr-buildc-ce: THE mark, the line's certifiedPart — the Materials tab's and "Parts of the certificate"'s one rule).
+          cells: [<b key="m">{isCertifiedPart(line) ? t('techpack.face.mats.cePart', { name: line.material.name }) : line.material.name}</b>, line.placement ?? part(line.section), `${line.qty} ${unit(line.uom)}`.trim(), ...(factory ? [<span key="w" className="fw-tf-w">{t(who.key, who.params)}</span>] : [])],
         }
       })}
     />
@@ -387,9 +388,11 @@ function Colours({ copy, model }: { copy: TechPackView; model: TechPackTabModel 
             </span>
           ))}
         </div>
-      ) : (
+      ) : colourways.length > 1 ? (
+        // owr-buildc-f12 (W13): one colourway's empty state is the part's "Missing: No colour is named" line (facts.ts); with several,
+        // the chosen one still says it has none.
         <Quiet>{t('techpack.face.cols.noColour')}</Quiet>
-      )}
+      ) : null}
     </div>
   )
 }
@@ -399,7 +402,8 @@ function Colours({ copy, model }: { copy: TechPackView; model: TechPackTabModel 
 function Sizes({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
   const t = useT(NS)
   const spec = copy.sizeSpec
-  if (!spec || spec.points.length === 0) return model.style.sizes.length > 0 || isMadeToMeasure(model.style) ? <Quiet>{t('techpack.face.sizes.noSpec')}</Quiet> : null
+  // owr-buildc-f12 (W13): no size table is the part's "Missing: The size table is empty" line (facts.ts), never a quiet sentence beside it.
+  if (!spec || spec.points.length === 0) return null
   if (isMadeToMeasure(model.style)) {
     return (
       <SummaryTable
@@ -519,16 +523,18 @@ function Protection({ copy, model }: { copy: TechPackView; model: TechPackTabMod
 
 function Labels({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
   const t = useT(NS)
+  const tp = useT('products') // owr-s4-f11 (walk W10): "One size"
   const unit = useProductUnit()
   const style = model.style
   const leathers = leathersOf(copy)
-  const material = leathers.length ? leathers.join(t('techpack.face.cover.or')) : null
+  // owr-s4-f11 (walk W8; design techpack.js:79 `… || (prot ? 'Not chosen yet' : 'Fabric')`): a product that is not protective is "Fabric".
+  const material = leathers.length ? leathers.join(t('techpack.face.cover.or')) : isProtective(style) ? null : t('techpack.face.cover.fabric')
   const packing = (copy.labels?.lines ?? bomLines(copy)).filter((line) => line.section === 'PACKAGING')
   const steps = copy.construction?.steps ?? []
   const last = steps[steps.length - 1]
   const lastDept = last?.department ? departmentByName(model.departments ?? [], last.department) : null
   const items = [
-    { label: t('techpack.face.labels.size'), value: isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length ? t('techpack.face.labels.oneOf', { sizes: style.sizes.join(', ') }) : t('techpack.face.cover.notChosen') },
+    { label: t('techpack.face.labels.size'), value: isMadeToMeasure(style) ? t('techpack.face.cover.mtm') : style.sizes.length === 1 && isOneSize(style.sizes[0]!) ? tp('list.oneSize') /* owr-s4-f11 (walk W10) */ : style.sizes.length ? t('techpack.face.labels.oneOf', { sizes: style.sizes.join(', ') }) : t('techpack.face.cover.notChosen') },
     { label: t('techpack.face.labels.care'), value: material ? t('techpack.face.labels.careValue', { material }) : t('techpack.face.labels.careNone') },
     ...(isProtective(style)
       ? // owr-s4-14c (TP-1 b; techpack.js:119 "EN 17092 · class AA · Seed Factory A · <name>"): the factory that makes it (maker.ts, as
@@ -546,6 +552,7 @@ function Labels({ copy, model }: { copy: TechPackView; model: TechPackTabModel }
 
 function Compliance({ copy, model }: { copy: TechPackView; model: TechPackTabModel }) {
   const t = useT(NS)
+  const tp = useT('products')
   const style = model.style
   if (!isProtective(style)) return null
   const documents = copy.compliance?.documents ?? []
@@ -553,6 +560,13 @@ function Compliance({ copy, model }: { copy: TechPackView; model: TechPackTabMod
     const words = t(key)
     return words === key ? fallback : words
   }
+  // owr-buildc-f12 (walk W12; prototype techpack.js:124): P's four rows — Protection class · CE certificate · CE label · Parts of the
+  // certificate — then the documents. owr-buildc-ce: the certificate row for every protective product, made to measure too (facts.ts
+  // ceCertificateOf reads Compliance's certificateStates); left out only when Compliance is not in the copy.
+  const certificate = ceCertificateOf(copy, style)
+  const certificateWords =
+    certificate === 'WAITS' ? t('techpack.face.comp.waits') : certificate === 'IN_ORDER' ? t('techpack.face.comp.certificateOk') : certificate === 'NONE' ? t('techpack.face.comp.certificateNone') : certificate ? tp(`certStatus.${certificate}`) : null
+  const parts = copy.compliance?.certifiedParts
   return (
     <SummaryTable
       label={t('techpack.face.part.COMPLIANCE')}
@@ -561,6 +575,9 @@ function Compliance({ copy, model }: { copy: TechPackView; model: TechPackTabMod
       align={['left', 'left']}
       rows={[
         { id: 'class', cells: [<b key="c">{t('techpack.face.comp.class', { standard: style.ppeStandard ?? '—' })}</b>, style.ppeClass ? t('techpack.face.comp.classValue', { class: style.ppeClass }) : t('techpack.face.cover.notChosen')] },
+        ...(certificateWords ? [{ id: 'certificate', cells: [<b key="c">{t('techpack.face.comp.certificate')}</b>, certificateWords] }] : []),
+        { id: 'label', cells: [<b key="c">{t('techpack.face.comp.label')}</b>, style.ppeClass ? t('techpack.face.comp.labelReady') : t('techpack.face.comp.waits')] },
+        ...(parts ? [{ id: 'parts', cells: [<b key="c">{t('techpack.face.comp.parts')}</b>, parts.length ? parts.join(', ') : t('techpack.face.comp.noParts')] }] : []),
         ...documents.map((document) => ({
           id: `${document.kind}:${document.language}`,
           cells: [<b key="d">{`${state(`techpack.docKind.${document.kind}`, document.kind)} · ${document.language.toUpperCase()}`}</b>, state(`techpack.docState.${document.state}`, document.words)],

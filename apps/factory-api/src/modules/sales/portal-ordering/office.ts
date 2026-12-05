@@ -15,7 +15,7 @@ import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { command, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
-import { makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
+import { kitCheckOf, makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
 import { assertMay, assertSees, officeContextOf } from '../orders/access'
 // owb- po2.4 (S2's ask; plan.md § 5 D R20): the designer reads the Draft and Sent orders it is on — S2's ONE rule, imported.
 import { ownOrdersOf } from '../orders/on-the-order'
@@ -55,6 +55,7 @@ import type { ConfirmTyped, StillOpen } from '@nexus/factory-domain/sales/portal
 import { confirmHeldWords } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { materialOf } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
+import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: an older line's leather from its material choice; owr-b-83 (F16, S7): its name
 import { draftStillOpen, peopleSizesOf, shipToInUseOf } from './people'
 import { sendProblems } from './requests'
 import { allocateNumber } from '../../../platform/numbering/allocate'
@@ -63,11 +64,14 @@ import type { CommandTools } from '../../../core/command'
 import { carryOwnColumns } from '../own-columns/carry'
 import { requestMadeInCommand } from '../inquiries/order' // owr-s2-ov1c (BLOCKS A3): the request a draft came from, ORDERED (or QUOTED) at Confirm
 // owr-s2-ov2a (BLOCKS A8, A9, A12 + S4's A20 / A21; the override kit): the Confirm's checks, asked in ONE 409 before anything is written.
-import { OVERRIDE_ISSUE, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from '@nexus/factory-domain/sales/portal-ordering/office'
 import { isIssueList } from '@nexus/factory-domain/sales/quotes/quotes'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { targetStopIssues } from '../line-checks/target-overrides'
+// owr-s2-ov2b (BLOCKS A11, A13): a row with its count and not every size is an order line whose sizes follow (SIZES_TO_FOLLOW).
+import { countedRow, countOfRow } from '@nexus/factory-domain/sales/portal-ordering/office'
+import { SIZES_TO_FOLLOW, SIZES_TO_FOLLOW_WORDS } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 
 /**
  * The office's side of portal order requests (B-W2b-190, SAL-074; design home.approvals, sales.orders "the request waits
@@ -420,6 +424,13 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const scope = { companyId: row.companyId, partyId: row.partyId }
   // owr-s4-1: "list price now" is the line's ONE price, live (drafts and SENT requests are repriced by reading, R16 a).
   const linePrices = await caller.withClient((client) => requestLinePricesOf(client, row, day, catalogue.chain.levels, listed))
+  // owr-b-83 (F16, S7): each line's LEATHER by name, read as Confirm reads it (./choice-leather requestLineLeathersOf: the written leather,
+  // else the material choice for the line's own style); null: not decided yet. A name, never a price.
+  const leathers = await caller.withClient((client) => requestLineLeathersOf(client, lines))
+  const leatherOf = (lineId: string): { name: string } | null => {
+    const leather = leathers.get(lineId)
+    return leather ? { name: leather.name } : null
+  }
   const views = listed.map((line) => { // B-CP-005: catalogue lines
     const facts = factsOfLine(catalogue, line.styleId, line.colourwayId, linePrices.get(line.id))
     const sizes = line.sizes.map((size) => ({ size: size.size, quantity: size.quantity }))
@@ -440,6 +451,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       /** What the catalogue says of the line today (the price change aside: the office prices again). */
       problems: lineProblems({ id: line.id, sizes, unitPriceShown: shown }, facts, false).map((problem) => ({ code: problem.code, size: problem.size, words: problem.words })),
       brandUnitPrice: ownPriceView(line), // B-CP-076: the customer's own price (price grain)
+      leather: leatherOf(line.id), // owr-b-83 (F16, S7)
     }
   })
   // ---- B-CP-075: the described and made-to-measure lines with their people; a measurement sheet is named only with
@@ -455,7 +467,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const sheetOf: SheetOf = (fileId) => (sheetNames.has(fileId) ? { id: fileId, originalName: sheetsLocked ? null : sheetNames.get(fileId)!, locked: sheetsLocked } : null)
   const sheetLines = sheetLinesOf(stored)
   // owb- po1.3 (settle 4), the office twin of the portal's view: + each custom line's material (its "Material" choice, else its colourway).
-  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, customCatalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (customCatalogue.colourways.get(line.colourwayId)?.name ?? null) : null }) }))
+  const customViews = custom.map((line) => ({ ...customLineView(line, people, sheetLines, customCatalogue, mtm, sheetOf), material: materialOf({ choices: choicesOf(line.choices), colourwayName: line.colourwayId ? (customCatalogue.colourways.get(line.colourwayId)?.name ?? null) : null }), leather: leatherOf(line.id) /* owr-b-83 (F16, S7) */ }))
   // ---- end B-CP-075
   const totals = draftTotals(lines.map((line) => ({ sizes: line.sizes, unitPriceShown: priceOrNull(line.unitPriceShown), pieces: piecesOfLine(line, people) /* B-CP-075 */ })), true)
   const open = row.status === 'SENT'
@@ -611,11 +623,12 @@ function acceptMapOf(lines: readonly LineRow[], people: readonly PersonRow[]): {
  * own (`body.lines`); a row mapped into ONE style line takes it there unless that line has its own; a row made into several lines
  * keeps the body's (one typed price per made line is the window's). `carried`: what it took (the accept's audit, the price grain).
  */
-function handPricesOf(read: readonly LineRow[], facts: readonly AcceptLineFacts[], body: AcceptBody): { readonly lines: { lineId: string; unitPrice: string }[]; readonly map: readonly AcceptMapEntry[]; readonly carried: { lineId: string; unitPrice: string }[] } {
+function handPricesOf(read: readonly LineRow[], facts: readonly AcceptLineFacts[], body: AcceptBody, sizesToFollow: boolean /* owr-s2-ov2b */): { readonly lines: { lineId: string; unitPrice: string }[]; readonly map: readonly AcceptMapEntry[]; readonly carried: { lineId: string; unitPrice: string }[] } {
   const handOf = new Map(read.flatMap((line) => (line.handUnitPrice === null ? [] : [[line.id, priceText(line.handUnitPrice.toString())] as const])))
   const mapped = new Set((body.map ?? []).map((entry) => entry.lineId))
   const typed = new Set((body.lines ?? []).map((entry) => entry.lineId))
-  const lines = facts.filter((line) => handOf.has(line.id) && !mapped.has(line.id) && !typed.has(line.id) && completeLine(line)).map((line) => ({ lineId: line.id, unitPrice: handOf.get(line.id)! }))
+  // owr-s2-ov2b: a counted row taken as it is (its sizes to follow) takes our typed price too.
+  const lines = facts.filter((line) => handOf.has(line.id) && !mapped.has(line.id) && !typed.has(line.id) && (completeLine(line) || (sizesToFollow && countedRow(line)))).map((line) => ({ lineId: line.id, unitPrice: handOf.get(line.id)! }))
   const carried = [...lines]
   const map = (body.map ?? []).map((entry) => {
     const price = handOf.get(entry.lineId)
@@ -631,19 +644,24 @@ const customerNoteWords = (number: string | null, note: string | null): string |
 
 /** owr-s2-ov2a (A12): a made-to-measure row may be made an order — its MTM_AS_ORDER passed with a reason (the Confirm asks it first). */
 const mtmAsOrderPassed = (body: AcceptBody): boolean => overrideOutcome([{ code: MTM_AS_ORDER, words: MTM_AS_ORDER, overridable: true }], body.override).refused.length === 0
+/** owr-s2-ov2b (BLOCKS A11, A13): a row with its count may be an order line whose sizes follow — its SIZES_TO_FOLLOW passed with a reason. */
+const sizesToFollowPassed = (body: AcceptBody): boolean => overrideOutcome([{ code: SIZES_TO_FOLLOW, words: SIZES_TO_FOLLOW, overridable: true }], body.override).refused.length === 0
 
 /**
  * The accept's plan from the request's lines as they are now (a sent request's lines never change; read inside the command), every
  * kind by the map; an order takes our typed prices (owb-of-wf4). owr-s2-ov2a: moved out of acceptInCommand as it was, for the Confirm's
  * checks too. A12: an ORDER's made-to-measure rows (`mtm`, the check) are made into lines by their people's base sizes when its
  * MTM_AS_ORDER passed, or while the Confirm asks (`asking`: its ONE 409 names the code with the order's own stops); else held as before.
+ * owr-s2-ov2b (BLOCKS A11, A13): the same for a row with its count and not every size — an order line whose sizes follow, its
+ * SIZES_TO_FOLLOW passed or asked (the order's own stop: orders/manual planManualOrder names it, the Confirm's 409 by the request's lines).
  */
 async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, asking: boolean) {
   const read = await readLines(db, [current.id])
   const facts = acceptFactsOf(read, await readPeople(db, [current.id]))
-  const hand = body.as === 'ORDER' ? handPricesOf(read, facts, body) : { lines: [], map: body.map ?? [], carried: [] } // owb-of-wf4: an order takes our typed prices
+  const sizesToFollow = asking || sizesToFollowPassed(body) // owr-s2-ov2b
+  const hand = body.as === 'ORDER' ? handPricesOf(read, facts, body, sizesToFollow) : { lines: [], map: body.map ?? [], carried: [] } // owb-of-wf4: an order takes our typed prices
   const mtm = body.as === 'ORDER' ? mtmAsOrderCheck(facts) : null
-  const plan = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)) })
+  const plan = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)), sizesToFollow })
   return { read, hand, plan, mtm }
 }
 
@@ -656,6 +674,21 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
   const requested = dayText(current.requestedDate)
   const customerNote = customerNoteWords(current.number, current.note) // S4-B1
   const shipTo = current.shipToAddressId ? await db.partyAddress.findFirst({ where: { id: current.shipToAddressId, partyId: current.partyId }, select: { status: true } }) : null
+  // owr-b-78 (the lead's B, 12-05): a line written before owr-b-78 keeps its leather only in its material choice — resolved here with the
+  // office's own reader, for that line's ONE style (the order's own checks follow in planManualOrder); a written leather always wins.
+  // owr-s1-f4s (F4): a DESCRIBED line the office gave its product carries its leather too — when it is made with that same style (taken
+  // as it is, or mapped into it); a line mapped into another style takes none of it (its leather is of its own style).
+  const ownLeatherOf = (line: (typeof plan.lines)[number]) => {
+    const own = byId.get(line.requestLineId)
+    return own && (line.kind === 'CATALOGUE' || (line.kind === 'DESCRIBED' && own.styleId === line.styleId)) ? own : undefined
+  }
+  const choiceLeathers = new Map<string, string>()
+  for (const line of plan.lines) {
+    const own = ownLeatherOf(line)
+    if (!own || own.materialValueId !== null) continue
+    const leather = await choiceLeatherOf(db, { styleId: line.styleId, choices: own.choices })
+    if (leather) choiceLeathers.set(line.requestLineId, leather)
+  }
   return {
     companyId: current.companyId,
     partyId: current.partyId,
@@ -669,8 +702,9 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
     // owr-s4-1: a catalogue line's leather goes with it as its option (the order line's leather IS its option row), so the
     // manual order prices it with the one price function (orders/pricing newLineDraft: AGREED, or HAND when the office typed a price).
     lines: plan.lines.map((line) => {
-      const leather = line.kind === 'CATALOGUE' ? (byId.get(line.requestLineId)?.materialValueId ?? null) : null
-      return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), unitPrice: line.unitPrice, description: line.description, note: line.note, ...(leather ? { options: [{ valueId: leather }] } : {}) }
+      const leather = ownLeatherOf(line) ? (byId.get(line.requestLineId)?.materialValueId ?? choiceLeathers.get(line.requestLineId) ?? null) : null
+      // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes follow goes with its count (`pieces`) and the sizes known so far.
+      return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), ...(line.pieces !== undefined ? { pieces: line.pieces } : {}), unitPrice: line.unitPrice, description: line.description, note: line.note, ...(leather ? { options: [{ valueId: leather }] } : {}) }
     }),
   }
 }
@@ -831,7 +865,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
   const problem = decisionProblem(row.status as RequestStatus)
   if (problem) throw new InvalidStateError(problem)
   // B-CP-077: the lines and their map judged first (400 / 409 in words, nothing written); again inside the command.
-  planOf({ number: row.number, as: body.as, lines: acceptFactsOf(await caller.withClient((client) => readLines(client, [row.id])), await caller.withClient((client) => readPeople(client, [row.id]))), map: body.map ?? [], prices: body.lines ?? [], madeToMeasureOrder: mtmAsOrderPassed(body) /* owr-s2-ov2a (A12) */ })
+  planOf({ number: row.number, as: body.as, lines: acceptFactsOf(await caller.withClient((client) => readLines(client, [row.id])), await caller.withClient((client) => readPeople(client, [row.id]))), map: body.map ?? [], prices: body.lines ?? [], madeToMeasureOrder: mtmAsOrderPassed(body) /* owr-s2-ov2a (A12) */, sizesToFollow: sizesToFollowPassed(body) /* owr-s2-ov2b */ })
   const { result } = await runCommand(caller, { name: 'portalOrdering.accept', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const current = await lockRequest(tools.tx, requestId, body.version)
     const again = decisionProblem(current.status as RequestStatus)
@@ -887,9 +921,19 @@ async function passConfirmChecks(tools: CommandTools, current: RequestRow, body:
   const { read, plan, mtm } = await acceptPlanIn(tx, current, body, true)
   if (mtm) checks.push(mtm)
   // The order's own stops while nothing hard stops the Confirm (TOO_MANY_LINES refuses as it is; the rest is asked once it is fixed).
+  // owr-s2-ov3 (BLOCKS A15–A18, A11's address): with the person's rights — the customer blocked or archived, on hold, its PO number
+  // and "Address later" (no delivery address on the draft nor a default one) — each `override/<CODE>`, or `check/<CODE>` (named in
+  // the same 409, never passed) for one who may not lift it.
   if (body.as === 'ORDER' && checks.every((check) => check.overridable)) {
-    const order = await planManualOrder(tx, await orderBodyOf(tx, current, plan, read, body, now), now, null)
-    if (isIssueList(order)) for (const issue of order) if (issue.path.startsWith(OVERRIDE_ISSUE)) checks.push({ code: issue.path.slice(OVERRIDE_ISSUE.length), words: issue.message, overridable: true })
+    const order = await planManualOrder(tx, await orderBodyOf(tx, current, plan, read, body, now), now, null, tools.context)
+    // owr-s2-ov2b (BLOCKS A11, A13): "Sizes to follow" names the request's own lines ("Line 2: sizes come later"), not the order's places.
+    const toFollow = [...new Set(plan.lines.filter((line) => line.pieces !== undefined).map((line) => line.requestSeq))]
+    if (isIssueList(order)) {
+      for (const issue of order) {
+        const check = kitCheckOf(issue)
+        if (check) checks.push(check.code === SIZES_TO_FOLLOW ? { ...check, words: SIZES_TO_FOLLOW_WORDS.confirm(toFollow) } : check)
+      }
+    }
   }
   await passChecks(tools, oneByCode(checks), body.override)
 }
@@ -910,12 +954,20 @@ function typedByBody(lines: readonly LineRow[], people: readonly PersonRow[], bo
   return out
 }
 
-/** The Confirm's hold, before anything is written (and again inside its command): 409 in words when the order still lacks something. */
+/**
+ * The Confirm's hold, before anything is written (and again inside its command): 409 in words when the order still lacks something.
+ * owr-s2-ov3 (BLOCKS A11's address, A18): an ORDER is no longer held for its delivery address — "Address later" is the order's own
+ * warning (ADDRESS_LATER, asked in the Confirm's ONE 409: passConfirmChecks); its style, colour and pieces by size still hold it.
+ */
 async function confirmHold(db: Reader, row: RequestRow, body: AcceptBody): Promise<void> {
   const lines = await readLines(db, [row.id])
   const people = await readPeople(db, [row.id])
   const address = row.shipToAddressId === null ? await db.partyAddress.findFirst({ where: { partyId: row.partyId, status: 'ACTIVE', isDefaultShipTo: true, kinds: { has: 'SHIP_TO' } }, select: { id: true, status: true, isDefaultShipTo: true } }) : await db.partyAddress.findFirst({ where: { id: row.shipToAddressId, partyId: row.partyId }, select: { id: true, status: true, isDefaultShipTo: true } })
-  const open = draftStillOpen(lines, people, row, shipToInUseOf(row, address ? [address] : []), businessDate(serverClock.now()), typedByBody(lines, people, body))
+  const draft = draftStillOpen(lines, people, row, shipToInUseOf(row, address ? [address] : []), businessDate(serverClock.now()), typedByBody(lines, people, body))
+  // owr-s2-ov2b (BLOCKS A11, A13): nor for the pieces by size of a row with its count (its people, or its total) — "Sizes to follow"
+  // is the order's warning (SIZES_TO_FOLLOW, asked in the Confirm's ONE 409); a row with no count at all stays held (a line has a piece).
+  const counted = new Set(acceptFactsOf(lines, people).filter((line) => countOfRow(line) !== null).map((line) => line.seq))
+  const open = body.as === 'ORDER' ? { ...draft, items: draft.items.filter((item) => item.kind !== 'SHIP_TO' && !(item.kind === 'PIECES' && item.seq !== null && counted.has(item.seq))) } : draft
   const words = confirmHeldWords(open, lines.length)
   if (words) throw new DomainError('conflict', words.en, [{ path: 'refusal/CONFIRM_HELD', message: words.en }, ...open.items.filter((item) => item.state === 'MISSING').map((item) => ({ path: item.seq === null ? `stillOpen/${item.kind}` : `stillOpen/lines/${item.seq}/${item.kind}`, message: words.en }))])
 }
@@ -924,8 +976,9 @@ async function confirmHold(db: Reader, row: RequestRow, body: AcceptBody): Promi
  * POST /sales/order-requests/:requestId/confirm — ONE command as the office person: the request locked at its version; if it is
  * still a DRAFT, the Send's checks (only what holds a Send: an invalid value, never a missing one), its number (PORTAL_REQUEST),
  * DRAFT → SENT (sent by the office person, audited `byOffice`, portal_order_request.sent); then the accept, as acceptRequest's
- * (`acceptInCommand`). Held (409, in words) while, after the body, a row still has no style, colour or pieces by size, or no
- * delivery address is in use; an open choice never holds it (its words go to the order line). orders.manage over the company and the
+ * (`acceptInCommand`). Held (409, in words) while, after the body, a row still has no style, colour or pieces by size (owr-s2-ov2b, an
+ * ORDER: pieces by size only for a row with no count — one with its count asks "Sizes to follow" in the ONE 409), or (a QUOTE;
+ * owr-s2-ov3: an ORDER asks "Address later" instead) no delivery address is in use; an open choice never holds it (its words go to the order line). orders.manage over the company and the
  * customer (quotes.manage too for a quote).
  * owr-s2-ov2a (BLOCKS A8, A9, A12): the Send's checks and a made-to-measure row as an ORDER are warnings, asked with the order's own
  * stops in ONE 409 before anything is written (passConfirmChecks; TOO_MANY_LINES stays a hard stop); a wanted day that has passed is
@@ -938,7 +991,7 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, b
   if (body.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.')
   if (row.status !== 'DRAFT' && row.status !== 'SENT') throw new InvalidStateError(decisionProblem(row.status as RequestStatus) ?? 'This request is no longer open.')
   await caller.withClient((client) => confirmHold(client, row, body))
-  planOf({ number: row.number, as: body.as, lines: acceptFactsOf(await caller.withClient((client) => readLines(client, [row.id])), await caller.withClient((client) => readPeople(client, [row.id]))), map: body.map ?? [], prices: body.lines ?? [], madeToMeasureOrder: true /* owr-s2-ov2a (A12): asked in the command's ONE 409 */ })
+  planOf({ number: row.number, as: body.as, lines: acceptFactsOf(await caller.withClient((client) => readLines(client, [row.id])), await caller.withClient((client) => readPeople(client, [row.id]))), map: body.map ?? [], prices: body.lines ?? [], madeToMeasureOrder: true /* owr-s2-ov2a (A12): asked in the command's ONE 409 */, sizesToFollow: true /* owr-s2-ov2b: so is SIZES_TO_FOLLOW */ })
   const { result } = await runCommand(caller, { name: 'portalOrdering.confirm', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     const { tx, now } = tools
     let current = await lockRequest(tx, requestId, body.version)

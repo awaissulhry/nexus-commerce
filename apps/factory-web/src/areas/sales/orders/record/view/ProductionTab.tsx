@@ -17,6 +17,7 @@ import { FromTheFloorPart } from '../../../../production/baskets/parts/FromTheFl
 import { OrderStructurePart } from '../../../../production/order-structures/parts/OrderStructurePart' // S3 (owb-ss8)
 import { OrderTeamPart } from '../../../../production/teams/parts/OrderTeamPart' // S3 (owb-ss7)
 import { RouteOfEachLinePart } from '../../../../products/_shared/parts/RouteOfEachLinePart' // S4 (owb-pd6)
+import { useLineLabels } from '../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a line's name
 // ---- end owb-b5
 
 /** The readiness words are the production lane's (`production-work-orders` readiness.*), reused in place. */
@@ -30,6 +31,7 @@ const WORK_ORDERS_NS = 'production-work-orders'
  * section is its own file (view/production/*). F-PT-403: the old cards are gone (one path per job).
  */
 export function ProductionTab({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
+  const lineLabels = useLineLabels(order.lines) // owr-a-f15b (F15 W10; P prod.js:284 lineLabel): Route of each line names a line "Race suit 1"
   return (
     <WithMessages namespaces={[WORK_ORDERS_NS, 'production' /* F-SA-235 · F-PT-102: the health's and the stages' words */, 'stock' /* fx5 #12: the unit words */]}>
       <div className="fw-pt">
@@ -64,7 +66,7 @@ export function ProductionTab({ order, model, actions }: { order: Order; model: 
         {/* owb-b5 (w5.5; design rec.js orderBody › production): Order structure · Team · Route of each line, after the tab's sections. */}
         <OrderStructurePart companyId={order.companyId} orderId={order.id} />
         <OrderTeamPart companyId={order.companyId} orderId={order.id} />
-        <RouteOfEachLinePart companyId={order.companyId} orderId={order.id} />
+        <RouteOfEachLinePart companyId={order.companyId} orderId={order.id} lineLabels={lineLabels} />
       </div>
     </WithMessages>
   )

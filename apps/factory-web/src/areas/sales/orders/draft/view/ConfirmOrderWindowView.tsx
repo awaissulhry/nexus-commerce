@@ -205,7 +205,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
                         ))}
                       </Select>
                     </Field>
-                    <Field label={<>{t('pc.sizesCaption')} {needs.includes('need.pieces') ? missing : null}</>} hint={row.pieces.mode === 'PEOPLE' ? t('cf.fromPeople', { count: row.pieces.people }) : entry.styleId ? undefined : t('cf.sizesAfterStyle')}>
+                    <Field label={<>{t('pc.sizesCaption')} {needs.includes('need.pieces') ? missing : null}</>} hint={row.pieces.mode === 'PEOPLE' ? t('cf.fromPeople', { count: row.pieces.people }) : !entry.styleId ? t('cf.sizesAfterStyle') : row.pieces.mode === 'TOTAL' ? t('cf.sizesLater', { count: row.pieces.total }) /* owr-s2-ov2b */ : undefined}>
                       {/* od-w2.5: the style's size grid once a colour with its sizes is picked; typed only when the style has no size chart. */}
                       {offered.length > 0 && colour ? (
                         <SizeGridEditor

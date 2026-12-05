@@ -1,6 +1,6 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test'
 import type { BrandFixture } from '../../../src/lib/testing/two-brands'
-import { COMPANY, TENANT, type Desk, type Flow } from './flow'
+import { COMPANY, gotoSettled, TENANT, type Desk, type Flow } from './flow'
 import { words } from './words'
 
 /**
@@ -98,13 +98,13 @@ async function signInThroughScreens(flow: Flow, brand: BrandFixture, partyId: st
   const { context, page } = await portalContext(flow, `portal-${brand.key}${suffix}`)
   const email = brand.portalPerson.email
   const before = await flow.mailsTo(email)
-  await page.goto(`/p/signin?tenant=${TENANT}&company=${COMPANY}&next=${encodeURIComponent(`/p/${brand.code}`)}`)
+  await gotoSettled(page, `/p/signin?tenant=${TENANT}&company=${COMPANY}&next=${encodeURIComponent(`/p/${brand.code}`)}`)
   await page.getByLabel(SIGN_IN('email.label'), { exact: true }).fill(email)
   await page.getByRole('button', { name: SIGN_IN('email.submit'), exact: true }).click()
   await expect(page.getByRole('heading', { name: SIGN_IN('code.title') })).toBeVisible({ timeout: 60_000 })
   // The mail holds a link and a code; the link opens the page that signs in only on Continue.
   const link = await flow.linkSentTo(email, before)
-  await page.goto(link.url.replace(/^https?:\/\/[^/]+/, flow.web))
+  await gotoSettled(page, link.url.replace(/^https?:\/\/[^/]+/, flow.web))
   await page.getByRole('button', { name: SIGN_IN('link.continue'), exact: true }).click({ timeout: 60_000 })
   // The first visit: the name (prefilled from the invitation), the summaries, the portal terms ticked. It comes once per version of
   // the terms: a person who made it already (a run attached to a kept stack, a session that ended) lands in the portal at once.
@@ -122,5 +122,5 @@ async function signInThroughScreens(flow: Flow, brand: BrandFixture, partyId: st
     await page.getByRole('button', { name: SIGN_IN('first.submit'), exact: true }).click()
   }
   await page.waitForURL(home, { timeout: 120_000 })
-  return { brand, partyId, code: brand.code, context, page, go: async (path) => void (await page.goto(`/p/${brand.code}${path}`)) }
+  return { brand, partyId, code: brand.code, context, page, go: async (path) => void (await gotoSettled(page, `/p/${brand.code}${path}`)) }
 }

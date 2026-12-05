@@ -319,13 +319,7 @@
     "customer": "Lo manda il cliente",
     "ce": {
       "title": "CE: ricontrolla il certificato",
-      "answer": "In questa bozza è cambiata una parte su cui si basa il certificato CE.",
-      "info": "Una protezione o l'etichetta CE tolta, o mandata ora dal cliente, può cambiare il tipo certificato. La Conformità lo verifica con l'organismo notificato prima del rilascio.",
-      "tell": "Avvisa la Conformità…",
-      "heldCompliance": "Il tuo ruolo non legge i certificati: chiedi alla Conformità o al titolare.",
-      "heldTask": "Avvisare la Conformità crea un'attività: il tuo ruolo non può creare attività.",
-      "takenOut": "{code} {name} è tolto (la revisione rilasciata lo ha).",
-      "customerSends": "{code} {name} ora lo manda {customer}."
+      "checked": "È controllato"
     },
     "main": {
       "title": "Materiale principale",

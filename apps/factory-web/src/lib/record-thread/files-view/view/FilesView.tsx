@@ -744,7 +744,8 @@ function OrderFilesView({ model, party, actions, place = 'window' }: { model: Or
       details: (one) => !customer && !!actions?.onOrderAct && cardMenuOf(orderFileActsOf(one, { orderId: read.order.id, may: model.may, readOnly: !!model.readOnly, now: Date.now(), versions: !!model.versionsHere })).some((act) => act.act === 'details'),
       money: !!actions?.onViewerMoney,
       // owr-s1-32: "Zoom…" on a line's design page — office only, where the host gives its big page window.
-      zoom: (one) => !customer && !!actions?.onViewerZoom && !!actions.viewerZoomOf?.(one.id),
+      // owr-s1-f14b (CHAT 11): the host's own big page window on either face — the office's, and the portal's on its lines' design pages.
+      zoom: (one) => !!actions?.onViewerZoom && !!actions.viewerZoomOf?.(one.id),
     })
     return acts.map((act): FileViewerAction =>
       act === 'zoom'
@@ -1064,7 +1065,8 @@ function OrderCard({ file, orderId, customer, older, chosen, onChoose, actions, 
                   {fileWords(`audience.${mark}`)}
                 </Tag>
               ))}
-            {file.bodyData && <Tag tone="warning">{fileWords('sheet.recorded')}</Tag>}
+            {/* owr-b-77 (F17 W5; P dl.js fileRow: the name always shows): the short words on the card, the whole sentence on hover. */}
+            {file.bodyData && <Tag tone="warning" title={fileWords('sheet.recorded')}>{fileWords('sheet.recordedShort')}</Tag>}
             {/* F-OF-101 (B-OF-001, B-OF-003): a fiscal copy and how long it is kept, a legal hold, a paper kept by law — said, never acted on here. */}
             {!customer && file.fiscal && <Tag tone="neutral">{fileWords('kind.FISCAL_ARCHIVE')}</Tag>}
             {!customer && file.kept?.retainUntil && <Tag tone="neutral">{t('keep.until', { date: dayWords(file.kept.retainUntil, locale) })}</Tag>}
@@ -1080,7 +1082,7 @@ function OrderCard({ file, orderId, customer, older, chosen, onChoose, actions, 
             {/* F-OF-201: a file that came for an ask, still to check (the card is ringed). */}
             {!customer && toCheck && <Tag tone="success">{words.askT('file.forAsk')}</Tag>}
             {file.alsoOn.map((other) => (
-              <Tag key={`${other.type}:${other.id}`} tone="neutral">
+              <Tag key={`${other.type}:${other.id}`} tone="neutral" truncate title={t('order.alsoOn', { record: other.label })}>
                 {t('order.alsoOn', { record: other.label })}
               </Tag>
             ))}

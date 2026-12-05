@@ -3,7 +3,7 @@ import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, Validati
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import type { BomLineView, BomRevisionView, BomView } from '@nexus/factory-domain/product/bom/contracts'
+import { CE_CHECKED_ACTION, type BomLineView, type BomRevisionView, type BomView } from '@nexus/factory-domain/product/bom/contracts'
 import { PRODUCT_BOM_VIEW } from '@nexus/factory-domain/product/bom/permissions'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions' // owb-pd4s s.2
 import { lineBySize, requirements } from '@nexus/factory-domain/product/bom/requirements'
@@ -14,6 +14,8 @@ import { StaleVersionError, type CommandCaller, type CommandTools, type CommandT
 import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { contextOf, mayWrite } from '../materials/store'
+// owr-buildc-ce (the lead's point 4): THE one "CE part" rule (certificate coverage), the tech pack's too.
+import { certifiedItemIds } from '../../compliance/certificates/certified-items'
 import { readOperations, readSteps, type OperationFacts, type StepRecord } from '../routing/read'
 // B-W2b-95: a line a pattern piece names is not removed, nor turned into a material its graded pieces cannot take.
 import { assertNoPiecesUse, assertPiecesFollowMaterial } from '../pieces/guards'
@@ -267,6 +269,8 @@ export interface LoadedBom {
   readonly suppliers: ReadonlyMap<string, { id: string; code: string; name: string }>
   /** owb-pd3: each material's wait in calendar days (null: none known); absent: not read. */
   readonly leadTimes?: ReadonlyMap<string, number | null>
+  /** owr-buildc-ce (the lead's point 4): the lines' materials a certificate covers as a part (compliance certifiedItemIds, the ONE rule). */
+  readonly certified: ReadonlySet<string>
 }
 
 /**
@@ -306,11 +310,13 @@ export async function loadBom(client: FactoryClient | CommandTx, style: BomStyle
   const steps = await readSteps(client, revision.id)
   const routingOperations = await readOperations(client, steps.map((step) => step.operationId))
   const leadTimes = await leadTimesOf(client, lines.map((line) => line.itemId)) // owb-pd3
+  const certified = await certifiedItemIds(client, lines.map((line) => line.itemId)) // owr-buildc-ce
   return {
     style,
     revision,
     lines,
     leadTimes,
+    certified,
     steps,
     routingOperations,
     materials,
@@ -446,6 +452,8 @@ export function bomViewOf(loaded: LoadedBom): BomView {
       // owb-pd3 step 3.3: the main material and the material's wait.
       isMain: line.isMain === true,
       leadTimeDays: loaded.leadTimes ? (loaded.leadTimes.get(line.itemId) ?? null) : null,
+      // owr-buildc-ce (the lead's point 4, decision 1 A): a CE part by certificate coverage — a yes / no for every BOM reader.
+      certifiedPart: loaded.certified.has(line.itemId),
       version: line.version,
       createdAt: toUtcIso(line.createdAt),
       updatedAt: toUtcIso(line.updatedAt),
@@ -481,11 +489,21 @@ export function bomViewOf(loaded: LoadedBom): BomView {
   }
 }
 
-/** The BOM as the command left it (its answer). */
+// owr-s5-f5 (PRODUCTS row 8; prototype mat.js:75): the CE marks a person checked (./ce-checked writes them; no column).
+/** The marks of the newest "It is checked" on this revision; null: never checked (or a row without marks). */
+export async function ceCheckedOf(db: FactoryClient | CommandTx, revisionId: string): Promise<string[] | null> {
+  const row = await db.auditLog.findFirst({ where: { recordType: 'StyleRevision', recordId: revisionId, action: CE_CHECKED_ACTION }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { after: true } })
+  const after = row?.after
+  if (!after || typeof after !== 'object' || Array.isArray(after)) return null
+  const marks = (after as Record<string, unknown>)['marks']
+  return Array.isArray(marks) ? marks.filter((mark): mark is string => typeof mark === 'string') : null
+}
+
+/** The BOM as the command left it (its answer), with owr-s5-f5's CE marks checked on the revision (row 8, ./ce-checked). */
 export async function bomViewInTx(tx: CommandTx, styleId: string, revisionId: string): Promise<BomView> {
   const style = await tx.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS })
   if (!style) throw new NotFoundError('Style not found.')
-  return bomViewOf(await loadBom(tx, style, await findRevision(tx, styleId, revisionId)))
+  return { ...bomViewOf(await loadBom(tx, style, await findRevision(tx, styleId, revisionId))), ceChecked: await ceCheckedOf(tx, revisionId) }
 }
 
 // ---- locks and versions -------------------------------------------------------------------------------------------------

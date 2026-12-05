@@ -41,9 +41,9 @@
   "overview": {
     "answer": {
       "noRevision": "Ancora nessuna revisione.",
-      "inOrders_one": "È in {count} ordine aperto.",
-      "inOrders_other": "È in {count} ordini aperti.",
-      "noOrders": "Ancora nessun ordine aperto lo usa."
+      "inOrders_one": "È in {count} ordine.",
+      "inOrders_other": "È in {count} ordini.",
+      "noOrders": "Ancora nessun ordine lo usa."
     },
     "design": {
       "title": "Design",
@@ -87,15 +87,16 @@
       "info": "I reparti da cui passa questo prodotto. Il responsabile della produzione imposta il percorso nella scheda Percorso."
     },
     "used": {
+      "draft": "Bozza",
       "title": "Dove si usa",
-      "none": "Ancora nessun ordine aperto lo usa.",
-      "info": "Gli ordini aperti con questo prodotto: quelli consegnati, chiusi e annullati restano fuori.",
+      "none": "Ancora nessun ordine lo usa.",
+      "info": "Gli ordini che hanno questo prodotto.",
       "noCustomer": "Nessun cliente",
       "more_one": "E ancora {count} ordine.",
       "more_other": "E ancora {count} ordini.",
       "pieces_one": "{count} pezzo",
       "pieces_other": "{count} pezzi",
-      "noneOwn": "Nessun tuo ordine aperto lo usa ancora."
+      "noneOwn": "Nessun tuo ordine lo usa ancora."
     },
     "variants": {
       "title": "Varianti e mercati",
@@ -285,6 +286,10 @@
         "MADE_TO_MEASURE": "Su misura",
         "IN_SIZES": "In taglie"
       },
+      "ce": {
+        "CHECK_AGAIN": "Da ricontrollare",
+        "CHECKED": "Controllato"
+      },
       "code": {
         "PRODUCT_MADE": "Prodotto",
         "PRODUCT_CHANGED": "Prodotto cambiato",
@@ -312,6 +317,7 @@
         "LOGO_PUT_BACK": "Logo rimesso",
         "TECH_PACK_PDF": "PDF della scheda tecnica",
         "COMPLIANCE": "Conformità cambiata",
+        "CE_CHECKED": "Certificato CE",
         "CHANGE_ASKED": "Modifica chiesta",
         "CHANGE_DONE": "Modifica chiesta",
         "CHANGE_REJECTED": "Modifica chiesta",

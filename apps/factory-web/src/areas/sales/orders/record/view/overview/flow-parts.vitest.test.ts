@@ -67,7 +67,8 @@ describe('owb-of5 step 2: "The order as it was written"', () => {
   })
   it('the Overview draws it after the cards, only when the order came as text; the draft page says the ONE text notice', () => {
     expect(read('../OverviewTab.tsx')).toContain('{model.flow?.text ? <OrderTextCard card={model.flow.text} /> : null}')
-    expect(read('../../../draft/view/OfficeDraftView.tsx')).toContain("<Banner tone=\"info\" title={f('text.notice')} />")
+    // owr-s1-f4b (F4 row 17; prototype rec.js:92): the ONE notice carries [Open the sheet] (the cursor on the first line without a product).
+    expect(read('../../../draft/view/OfficeDraftView.tsx')).toContain("<Banner tone=\"info\" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} />")
   })
 })
 

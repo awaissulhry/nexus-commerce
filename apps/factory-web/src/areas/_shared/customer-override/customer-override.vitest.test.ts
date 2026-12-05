@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { APPROVAL_KINDS, KIND_RULES } from '@nexus/factory-domain/approvals-out/kinds'
 import { createApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
+import { overrideWarningsOf } from '../../../lib/window-shell/override' // owr-ov-a39a48 (BLOCKS A48)
 import { LOCALES } from '../../../lib/i18n/locales'
 import { leftKeys, renderView, textOf } from '../../../lib/record-thread/parts/testing' // F-PR-16
 import { CATALOGUE } from '../../../lib/i18n/messages'
@@ -13,6 +14,7 @@ import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { decideForParty, readOverrideRequest, readRecordRequests, reverseAnswer, type OverrideRequest } from './api'
 import {
   actOf,
+  anywayWarningKey,
   decideBodyOf,
   decideDraftHeld,
   decisionsFor,
@@ -28,6 +30,8 @@ import {
   OVERRIDE_LIMITS,
   overrideHeld,
   overrideProblem,
+  NEVER_DECIDED_KINDS,
+  OWN_WORD_CODE,
   OWN_WORD_KINDS,
   pickRequest,
   readOutcomeOf,
@@ -141,7 +145,14 @@ describe('F-PR-09 — which act a request offers, and why it is held', () => {
     expect(overrideHeld(OPEN, 'decide', CAN)).toBeNull()
     expect(overrideHeld(ANSWERED, 'reverse', CAN)).toBeNull()
     expect(overrideHeld(OPEN, 'decide', { ...CAN, can: false })).toEqual({ key: 'held.noRight' })
-    expect(overrideHeld({ ...OPEN, kind: 'PROOF' }, 'decide', CAN)).toEqual({ key: 'held.ownWord', params: { kind: 'Design proof' } })
+    // owr-ov-a39a48 (BLOCKS A48): a proof or a revised order is decided for them (the API's OWN_WORD warning opens the kit's window);
+    // a concession or a signature never; no own-word answer is reversed.
+    expect(overrideHeld({ ...OPEN, kind: 'PROOF' }, 'decide', CAN)).toBeNull()
+    expect(overrideHeld({ ...OPEN, kind: 'REVISED_ORDER' }, 'decide', CAN)).toBeNull()
+    expect(overrideHeld({ ...ANSWERED, kind: 'PROOF' }, 'reverse', CAN)).toEqual({ key: 'held.ownWordReverse', params: { kind: 'Design proof' } })
+    expect(overrideHeld({ ...ANSWERED, kind: 'REVISED_ORDER' }, 'reverse', { ...CAN, locale: 'it' })).toEqual({ key: 'held.ownWordReverse', params: { kind: 'Ordine modificato' } })
+    expect(overrideHeld({ ...OPEN, kind: 'SIGNATURE' }, 'decide', CAN)).toEqual({ key: 'held.ownWord', params: { kind: 'Signature' } })
+    expect(overrideHeld({ ...ANSWERED, kind: 'SIGNATURE' }, 'reverse', CAN)).toEqual({ key: 'held.ownWord', params: { kind: 'Signature' } })
     expect(overrideHeld({ ...OPEN, kind: 'CONCESSION' }, 'decide', { ...CAN, locale: 'it' })).toEqual({ key: 'held.ownWord', params: { kind: 'Concessione' } })
     expect(overrideHeld({ ...OPEN, override: { taskId: 't1', act: 'DECIDE_FOR' } }, 'decide', CAN)).toEqual({ key: 'held.pending' })
     // The API's `may` is false for the person who asked the customer (or a right that does not reach this customer).
@@ -155,9 +166,27 @@ describe('F-PR-09 — which act a request offers, and why it is held', () => {
     expect(overrideHeld(OPEN, 'decide', { ...CAN, offline: true })).toEqual({ key: 'held.offline' })
   })
 
-  it('the customer’s own word mirrors the API’s four kinds; every other kind may be decided for them', () => {
+  it('the customer’s own word mirrors the API’s four kinds; every kind but a concession or a signature may be decided for them', () => {
     expect([...OWN_WORD_KINDS].sort()).toEqual(['CONCESSION', 'PROOF', 'REVISED_ORDER', 'SIGNATURE'])
-    for (const kind of APPROVAL_KINDS.filter((one) => !OWN_WORD_KINDS.includes(one))) expect(overrideHeld({ ...OPEN, kind }, 'decide', CAN), kind).toBeNull()
+    // owr-ov-a39a48 (BLOCKS A48): mirror of approvals-out/rules NEVER_DECIDED_KINDS.
+    expect([...NEVER_DECIDED_KINDS].sort()).toEqual(['CONCESSION', 'SIGNATURE'])
+    for (const kind of APPROVAL_KINDS.filter((one) => !NEVER_DECIDED_KINDS.includes(one))) expect(overrideHeld({ ...OPEN, kind }, 'decide', CAN), kind).toBeNull()
+  })
+
+  it('owr-ov-a39a48 (BLOCKS A48): the 409 `override/OWN_WORD` opens the kit’s window, said in our words; the decision goes again with the reason', () => {
+    const warned = new ApiError('conflict', 409, 'conflict', 'English for the logs.', null, [{ path: 'override/OWN_WORD', message: 'English for the logs.' }])
+    expect(overrideWarningsOf(warned)).toEqual([{ code: OWN_WORD_CODE, words: 'English for the logs.' }])
+    expect(anywayWarningKey(OWN_WORD_CODE)).toBe('anyway.ownWord')
+    expect(anywayWarningKey('SOMETHING_ELSE')).toBeNull()
+    // A hard stop (a concession, a signature) stays a refusal in our words, never the window.
+    expect(overrideWarningsOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/OWN_WORD', message: 'x' }]))).toBeNull()
+    const override = { reason: 'Their buyer approved the proof by mail (made-up).', codes: [OWN_WORD_CODE] }
+    expect(decideBodyOf(OPEN, { decision: 'APPROVED', answer: '', reason: 'On the mail.', typedName: 'Carlo Prova' }, override)).toEqual({ version: 3, decision: 'APPROVED', typedName: 'Carlo Prova', reason: 'On the mail.', override })
+    for (const locale of LOCALES) expect(words(locale)['anyway.ownWord'], locale).toMatch(/\{kind\}.*\{customer\}/)
+    // The part opens the kit's window on the warning (the component's own source: the DS window draws only in a browser).
+    const source = readFileSync(new URL('./CustomerOverride.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('const warnings = override ? null : overrideWarningsOf(error)')
+    expect(source).toContain('<DoItAnywayWindow open onClose={() => setAnyway(null)} warnings={anywayWarnings}')
   })
 
   it('of a record’s requests (a gate’s round): the open one first, else the newest answer not reversed, else the reversed one', () => {
@@ -260,7 +289,8 @@ describe('F-PR-09 — words (it, en) and where the part is mounted', () => {
   it('every key the part says exists in both languages, with the same placeholders; the office says "Customer"', () => {
     const keys = [
       'read.loading', 'read.retry', 'read.failed', 'read.offline', 'act.decide', 'act.reverse',
-      ...['noRight', 'ownWord', 'pending', 'answered', 'notOpen', 'notYours', 'reversed', 'notAnswered', 'noReach', 'busy', 'offline', 'reason', 'reasonLong'].map((key) => `held.${key}`),
+      ...['noRight', 'ownWord', 'ownWordReverse', 'pending', 'answered', 'notOpen', 'notYours', 'reversed', 'notAnswered', 'noReach', 'busy', 'offline', 'reason', 'reasonLong'].map((key) => `held.${key}`),
+      'anyway.ownWord', // owr-ov-a39a48 (BLOCKS A48)
       ...['pick', 'why', 'changes', 'answerLong', 'typedName', 'typedNameLong'].map((key) => `decide.held.${key}`),
       'fact.decidedFor', 'fact.decidedForUs', 'fact.reversed', 'fact.reversedUs', 'fact.pending.DECIDE_FOR', 'fact.pending.REVERSE', 'fact.openTask',
       'row.decidedFor', 'row.reversed', 'row.pending', 'row.done', 'row.asked',

@@ -76,6 +76,11 @@ export interface SplitSourceLine {
   readonly hasDeliveries: boolean
   /** It has options chosen (SalesOrderLineOption): it moves whole. */
   readonly hasOptions: boolean
+  /**
+   * owr-s2-ov2b (BLOCKS A11, A13 "Sizes to follow"): its pieces still without a size (its count above its size rows). They stay on this
+   * order — never moved, never dropped: the line is never "whole" nor leaves, even when every known size moves (then it keeps no size).
+   */
+  readonly toFollow?: number | undefined
 }
 
 export interface SplitLineInput {
@@ -155,7 +160,7 @@ export function planSplit(source: readonly SplitSourceLine[], parts: readonly Sp
         stock.set(size.size, has - size.quantity)
         sizes.push({ size: size.size, quantity: size.quantity })
       }
-      const everything = pieces(sizes) === pieces(line.sizes)
+      const everything = pieces(sizes) === pieces(line.sizes) && !((line.toFollow ?? 0) > 0) // owr-s2-ov2b: its pieces to follow stay
       if ((line.hasDeliveries || line.hasOptions) && !everything) {
         issues.push({ path: `${where}/sizes`, message: `Line ${line.seq} has ${line.hasDeliveries ? 'a delivery schedule' : 'options chosen'}: it moves whole or stays.` })
       }
@@ -168,7 +173,7 @@ export function planSplit(source: readonly SplitSourceLine[], parts: readonly Sp
   const leaving: string[] = []
   for (const line of source) {
     const kept = [...left.get(line.id)!.entries()].filter(([, quantity]) => quantity > 0).map(([size, quantity]) => ({ size, quantity }))
-    if (line.kind === 'SIZE_GRID' && kept.length === 0) leaving.push(line.id)
+    if (line.kind === 'SIZE_GRID' && kept.length === 0 && !((line.toFollow ?? 0) > 0)) leaving.push(line.id) // owr-s2-ov2b: + its pieces to follow keep it
     else remaining.set(line.id, line.kind === 'SIZE_GRID' ? kept : line.sizes)
   }
   if (remaining.size === 0) return [{ path: 'body/parts', message: 'The order keeps at least one line: move less, or change the order itself.' }]

@@ -296,6 +296,24 @@ describe('fee lines, delivery schedules and chosen options', () => {
     await expect(option(orderLine, {}, 'SalesOrderLineOption', firstKey('sales-pricing:SO4:option:ARMOUR'))).rejects.toThrow(/is CANCELLED; the options of its lines change only while/)
   })
 
+  // owr-ov-a39a48 (BLOCKS A39, a bug; …_owr_ov_a39a48_guards): an order waiting for a yes (nothing made or shipped) changes its lines'
+  // schedule and options too; once cancelled, never.
+  it('an order waiting for a yes (PENDING_APPROVAL) changes its lines’ schedule and options; cancelled, they are fixed again', async () => {
+    const order = randomUUID()
+    const orderLine = randomUUID()
+    expect(await copyRow(office(), 'SalesOrder', s.order.orderId, { id: order, number: `T-SO-${order.slice(0, 8)}`, status: 'PENDING_APPROVAL' })).toBe(1)
+    expect(await copyRow(office(), 'SalesOrderLine', s.order.lineId, { id: orderLine, orderId: order })).toBe(1)
+    expect(await run(office(), `INSERT INTO "SalesOrderLineSize" (id, "lineId", "partyId", size, quantity) VALUES ($1::uuid, $2::uuid, $3::uuid, '52', 2)`, randomUUID(), orderLine, A.P1)).toBe(1)
+    expect(await delivery(orderLine, '2027-02-01', { '52': 1 }, 1, 'SalesOrderLineDelivery')).toBe(1)
+    expect(await delivery(orderLine, '2027-02-08', { '52': 1 }, 1, 'SalesOrderLineDelivery')).toBe(1)
+    expect(await run(office(), `DELETE FROM "SalesOrderLineDelivery" WHERE "lineId" = $1::uuid AND "deliveryDate" = '2027-02-08'`, orderLine)).toBe(1)
+    expect(await option(orderLine, {}, 'SalesOrderLineOption', firstKey('sales-pricing:SO4:option:ARMOUR'))).toBe(1)
+    expect(await run(office(), `DELETE FROM "SalesOrderLineOption" WHERE "lineId" = $1::uuid`, orderLine)).toBe(1)
+    expect(await update(office(), 'SalesOrder', order, `status = 'CANCELLED', "cancelReason" = 'Made-up test.', "closedAt" = now()`)).toBe(1)
+    await expect(delivery(orderLine, '2027-02-05', { '52': 1 }, 1, 'SalesOrderLineDelivery')).rejects.toThrow(/is CANCELLED; its delivery schedule changes only while it is CONFIRMED, IN_PRODUCTION or READY, or waits for a yes/)
+    await expect(option(orderLine, {}, 'SalesOrderLineOption', firstKey('sales-pricing:SO4:option:ARMOUR'))).rejects.toThrow(/is CANCELLED; the options of its lines change only while it is CONFIRMED, IN_PRODUCTION or READY, or waits for a yes/)
+  })
+
   it('chooses a value of a group the style offers, the customer\'s text by the value\'s rule, a surcharge never 0', async () => {
     const line = await draftLine()
     const nameOption = key('sales-pricing:Q3:option:NAME')

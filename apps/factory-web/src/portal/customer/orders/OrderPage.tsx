@@ -43,6 +43,9 @@ import {
 import { bandProductionOf, mayAskChangeOf, orderBandOf } from './band'
 import { saveBytes, useOffline, usePortalOrderFiles } from './hooks'
 import { useFilesTabActs } from './files-tab' // owb-po-lm4
+// owr-s1-f14a (FINISH CHAT 11; P dl.js:80): the Files tab's ONE viewer — the office's hook (lib), on the customer's own files route.
+import { useOrderFileViewer } from '../../../lib/record-thread/files-view/use-order-file-viewer'
+import { orderSectionsOf, orderShownFilesOf } from '../../../lib/record-thread/files-view/model'
 import { downloadLink } from '../../../record-panels/api' // F-SA-238: a shared order file opens through the files route (the content wall)
 import {
   askRefusal,
@@ -117,6 +120,7 @@ import { askCellsOf, sizesFromText } from '../../../lib/orders-sheet/rows' // ow
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
 import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b: moved to lib
 import { useMockupSheets } from './mockup-sheets' // owr-s2-where: the lines' design pages drawn on the Overview's stage
+import { ZoomPage } from './view/ZoomPage' // owr-s1-f14b (CHAT 11): "Zoom…" — the ONE big page window
 // ---- end owr-s2-19
 // ---- owb-po6.2: the money read and "I paid: tell the factory…"
 import { fetchMoney, noticeBodyOf, noticeProblem, sendPaymentNotice, stepOpen } from './money'
@@ -245,7 +249,9 @@ function OrderContainer({ id }: { id: string }) {
   const mockupBig = useMockupBig(api, (key) => setNotice({ tone: 'danger', key }))
   // owr-s2-where (the Owner's picture; P/ui.js:226 mockViewer): the Overview's stage and strip draw each line's OWN design page (its
   // `mockup.fileId`, the file "Open big" opens) — read on the Overview only, once each.
-  const sheets = useMockupSheets(api, (tab === 'overview' || dialog?.kind === 'design') /* owr-s1-p1: the design window draws them too */ && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : [])
+  // owr-s1-f14b (CHAT 11): "Zoom…" from the Files tab's viewer — the big page window at a line's design page (null: closed).
+  const [zoomAt, setZoomAt] = useState<string | null>(null)
+  const sheets = useMockupSheets(api, (tab === 'overview' || dialog?.kind === 'design' || zoomAt !== null) /* owr-s1-p1: the design window draws them too; owr-s1-f14b: and Zoom… */ && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : [])
   const [copied, setCopied] = useState<string | null>(null)
   const [openLine, setOpenLine] = useState<string | null>(lineParam)
   const writeKey = useRef<{ body: string; key: string } | null>(null)
@@ -464,6 +470,40 @@ function OrderContainer({ id }: { id: string }) {
   // owb-po-lm4: the Files tab's doors — Add a file… (on the order or one of its lines) and Download all, as the files read's `may` says.
   const filesActs = useFilesTabActs({ api, orderId: id, side: orderFiles.model.portal ?? null, held: preview ? t('held.preview') : offline ? t('held.offline') : null, reload: orderFiles.reload })
   // ---- end F-SA-238
+  // ---- owr-s1-f14a (FINISH CHAT 11; P dl.js:80 `fileViewer`): a shared order file opens in the ONE viewer, as the office's — walked in the
+  // tab's order (its customer face), each file through the files' OWN route only (GET /files/:id/download: the customer's shared files,
+  // a priced one only with prices; the server's content wall), its bytes read when it is shown. A library document is not in the walk: it
+  // keeps its logged preview / download (F-SA-238).
+  const viewerFiles = useMemo(() => {
+    const read = orderFiles.model.read
+    return read ? orderShownFilesOf(orderSectionsOf(read, 'customer')).filter((file) => !file.documentWords) : null
+  }, [orderFiles.model.read])
+  const fileViewer = useOrderFileViewer({
+    files: viewerFiles,
+    open: (fileId, mode) => downloadLink(api, fileId).then(({ download: link }) => ({ mode: mode === 'preview' ? ('inline' as const) : ('download' as const), url: link.url, headers: link.headers ?? {}, expiresAt: link.expiresAt })),
+    onProblem: () => setNotice({ tone: 'danger', key: 'docs.downloadFailed' }),
+  })
+  /** The viewer's Download: the file's bytes through the files route, saved under its own name (as the Files tab saved it before). */
+  const downloadOrderFile = (fileId: string) => {
+    const file = viewerFiles?.find((entry) => entry.id === fileId)
+    if (!file) return
+    downloadLink(api, fileId)
+      .then(({ download: link }) => readFromStore({ method: 'GET', url: link.url, headers: link.headers ?? {}, expiresAt: link.expiresAt }))
+      .then((bytes) => saveBytes(file.name, bytes, file.contentType))
+      .catch(() => setNotice({ tone: 'danger', key: 'docs.downloadFailed' }))
+  }
+  // owr-s1-f14b (CHAT 11): the lines' design pages, in the lines' order — what "Zoom…" may open (a file that IS a line's `mockup.fileId`).
+  const linePages = useMemo(() => (record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [{ fileId: line.mockup.fileId, name: line.mockup.name }] : [])) : []), [record])
+  /** The big page window's Download: the page's file through the files route, saved under its name (true when it went). */
+  const downloadPage = (fileId: string, name: string): Promise<boolean> =>
+    downloadLink(api, fileId)
+      .then(({ download: link }) => readFromStore({ method: 'GET', url: link.url, headers: link.headers ?? {}, expiresAt: link.expiresAt }))
+      .then((bytes) => {
+        saveBytes(name, bytes, viewerFiles?.find((file) => file.id === fileId)?.contentType ?? 'application/octet-stream')
+        return true
+      })
+      .catch(() => false)
+  // ---- end owr-s1-f14a
 
   useEffect(() => setOpenLine(lineParam), [lineParam])
   useEffect(() => {
@@ -1479,7 +1519,7 @@ function OrderContainer({ id }: { id: string }) {
         changeHeld: changeHeldWords,
         pay,
         shipments,
-        files: orderFiles.model, // F-SA-238
+        files: { ...orderFiles.model, viewer: fileViewer.model }, // F-SA-238; owr-s1-f14a: + the ONE viewer
         sheets, // owr-s2-where
         filesActs: filesActs.model, // owb-po-lm4
         fileHeld,
@@ -1555,6 +1595,15 @@ function OrderContainer({ id }: { id: string }) {
         },
         onRetryFiles: orderFiles.reload,
         onOrderMessage: (messageId: string) => chatAt({ type: 'SalesOrder', id, label: record ? orderNameOf(record.order, locale, t) : null }, messageId),
+        // owr-s1-f14a (CHAT 11): the Files tab's ONE viewer ("Show in the chat" = onOrderMessage above: this order's own chat only).
+        onViewerOpen: fileViewer.openAt,
+        onViewerIndex: fileViewer.onIndex,
+        onViewerClose: fileViewer.onClose,
+        onViewerDownload: downloadOrderFile,
+        onViewerRetry: fileViewer.onRetry,
+        onViewerOpenLocked: fileViewer.onOpenLocked,
+        viewerZoomOf: (fileId: string) => linePages.some((page) => page.fileId === fileId), // owr-s1-f14b
+        onViewerZoom: setZoomAt,
         // ---- end F-SA-238
         onMockupBig: mockupBig.open, // owr-s2-19 step 2: the Overview's stage and a line's picture
         onDownload: download,
@@ -1795,6 +1844,8 @@ function OrderContainer({ id }: { id: string }) {
         onRetry={mockupBig.onRetry}
       />
     ) : null}
+    {/* owr-s1-f14b (CHAT 11; P ui.js:245 mockModal): "Zoom…" — the ONE big page window at a line's design page (the viewer closed first). */}
+    {zoomAt ? <ZoomPage pages={linePages} fileId={zoomAt} sheets={sheets} download={downloadPage} onClose={() => setZoomAt(null)} /> : null}
     {/* owb-po5.1: "The picture of the order" — the order's own files the customer can open, or back to the first line's design. */}
     {record ? (
       <OrderPictureWindow

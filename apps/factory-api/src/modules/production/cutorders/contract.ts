@@ -169,6 +169,8 @@ const markerBody = input({
   fileId: id().nullish(),
 })
 const planShape = {
+  /** owr-ov-c6b (BLOCKS C58; the override kit): "Cut extra" — a line beyond what its cell has left, with a reason (CELL_FULL). */
+  override: overrideField().optional(),
   stationId: id().nullish(),
   dueDate: businessDate().nullish(),
   note: z.string().max(CUT_ORDER_LIMITS.note).nullish(),

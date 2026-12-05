@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { askLinesOf, costLinesOf, HISTORY_SHOWN, isCostRow, isPriceRow, newestFirst, oneRowPerChange, productLinesOf, releaseLinesOf, sourceOf, type HistoryRow } from './rules'
+import { CE_CHECKED_ACTION } from '../bom/contracts' // owr-s5-f5 (row 8)
 
 /**
  * owr-s4-14b item 14 (SP-22 / SP-23; design prototype prod.js:114-131): the product's "What changed", pure — one line per change,
@@ -35,6 +36,14 @@ describe('productLinesOf — the design\'s lines (prod.js:117 PH_F, :171-182 plo
     expect(productLinesOf(row({ action: 'product.protectors.update', recordType: 'ProtectorPlacement' }), noRevision)[0]!.code).toBe('PROTECTORS')
     expect(productLinesOf(row({ action: 'product.pictures.update', recordType: 'StyleImage', after: { pins: { added: [3], moved: [2] } } }), noRevision)[0]).toMatchObject({ code: 'PINS', subject: '2, 3' })
     expect(productLinesOf(row({ action: 'product.artwork.change', recordType: 'StyleArtwork', after: { letter: 'B' } }), noRevision)[0]).toMatchObject({ code: 'LOGO_CHANGED', subject: 'B' })
+  })
+
+  it('owr-s5-f5 (row 8; mat.js:75): "It is checked" is ONE line "CE certificate · Check again → Checked", never "Material list changed"', () => {
+    const lines = productLinesOf(row({ action: CE_CHECKED_ACTION, recordType: 'StyleRevision', recordId: 'rev-2', before: { ce: 'CHECK_AGAIN' }, after: { ce: 'CHECKED', marks: ['out:00000000-0000-4000-8000-000000000001'] } }), () => 2)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ code: 'CE_CHECKED', from: 'CHECK_AGAIN', to: 'CHECKED', subject: null, source: 'OFFICE', by: 'Olivia Owner' })
+    // the material list's own writes keep their code
+    expect(productLinesOf(row({ action: 'product.bom.removeLine', recordType: 'BomLine' }), noRevision)[0]!.code).toBe('MATERIALS')
   })
 
   it('never a price line, for anybody (the size surcharges, sales, a price list); a cost is not a product line', () => {

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { QUALIFICATION_MODES, type QualificationMode } from '@nexus/factory-domain/people/skills/qualification'
 import { SKILL_LEVELS, type SkillLevel } from '@nexus/factory-domain/people/skills/rules'
 import { DISPATCH_STATES } from '@nexus/factory-domain/planning/schedule/dispatch'
@@ -147,7 +148,8 @@ export const moveBodySchema = z.object({
   to: moveTarget,
   position: z.number().optional(),
 })
-export type MoveBody = z.infer<typeof moveBodySchema> & { readonly overrideReason?: string }
+// owr-s5-ov-c4-web (BLOCKS.md C45, C49): `override` — a skill hold, a station of another work centre, passed with a reason (anyway.ts).
+export type MoveBody = z.infer<typeof moveBodySchema> & { readonly overrideReason?: string; readonly override?: OverrideInput }
 
 const moveAnswer = z.object({
   moved: z.object({ key: z.string(), bundleIds: z.array(z.string()), whole: z.boolean(), stationId: z.string().nullable(), lineId: z.string().nullable() }),
@@ -198,13 +200,15 @@ export interface AssignBody {
   readonly stationId?: string
   readonly workOrderOperationId?: string
   readonly overrideReason?: string
+  /** owr-s5-ov-c4-web (BLOCKS.md C45, C49): a skill hold, a station of another work centre, passed with a reason. */
+  readonly override?: OverrideInput
 }
 
 /** production.dispatch.manage: an operator at a station, or on an operation (at a station or not). */
 export const assignOperator = (api: ApiClient, body: AssignBody, key = newIdempotencyKey()) => api.post('/production/dispatch/assignments', { body, schema: assignedAnswer, idempotencyKey: key })
 
 /** production.dispatch.manage: someone else takes this work (the check runs again). */
-export const reassignOperator = (api: ApiClient, assignment: { readonly id: string; readonly version: number }, body: { readonly workerId: string; readonly overrideReason?: string }, key = newIdempotencyKey()) =>
+export const reassignOperator = (api: ApiClient, assignment: { readonly id: string; readonly version: number }, body: { readonly workerId: string; readonly overrideReason?: string; readonly override?: OverrideInput }, key = newIdempotencyKey()) =>
   api.post(`/production/dispatch/assignments/${seg(assignment.id)}/reassign`, { body: { version: assignment.version, ...body }, schema: assignedAnswer, idempotencyKey: key })
 
 /** production.dispatch.manage (office): nobody at this place any more. */

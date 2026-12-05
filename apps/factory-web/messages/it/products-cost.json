@@ -293,7 +293,20 @@
     "rough": "Standard indicativo",
     "roughWhy": "lo standard indicativo del tipo {kind}",
     "notInForce": "Oggi non vale nessuna versione tenuta e il suo tipo non ha uno standard indicativo (Prodotti › Impostazioni › Tipi).",
-    "notInForceRough": "Oggi non vale nessuna versione tenuta. Gli ordini contano con lo **standard indicativo del tipo {kind}: {amount}**."
+    "notInForceRough": "Oggi non vale nessuna versione tenuta. Gli ordini contano con lo **standard indicativo del tipo {kind}: {amount}**.",
+    "log": {
+      "title": "Le ultime modifiche di un prezzo o di una tariffa (le vedono solo le persone con il diritto sui costi)",
+      "failed": "Non è stato possibile leggere le ultime modifiche.",
+      "rate": "{department}: un minuto",
+      "code": {
+        "MATERIAL_COST": "Un materiale",
+        "STANDARD_COST": "Costo standard",
+        "OTHER_COST": "Un altro costo",
+        "RATE": "Un minuto",
+        "EFFICIENCY": "Efficienza prevista",
+        "OVERHEAD": "Costi generali"
+      }
+    }
   },
   "size": {
     "title": "Per taglia",

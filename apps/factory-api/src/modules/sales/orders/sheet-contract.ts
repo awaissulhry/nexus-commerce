@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { SHEET_ASK_COLUMNS, SHEET_LINE_KINDS, SHEET_LIVES } from '@nexus/factory-domain/sales/orders-sheet/rules'
+import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 
 /**
  * owb-of1 (order workflow, plan.md § 5b, § 5c; the Shape FIXED in build/briefs/owb-of1.md — web A of3 and web B of5 code against it):
@@ -45,7 +46,8 @@ const sheetLine = output({
   id: id(),
   seq: z.number().int(),
   kind: z.enum(SHEET_LINE_KINDS),
-  product: output({ styleId: id(), code: z.string(), name: z.string() }).nullable(),
+  /** owr-a-f15b (F15 W10; prototype sheet.js:97 "Race suit 1"): + the style's `productType`, the kind the web names the piece row by. */
+  product: output({ styleId: id(), code: z.string(), name: z.string(), productType: z.enum(PRODUCT_TYPES) }).nullable(),
   text: z.string().nullable(),
   material: z.string().nullable(),
   sizes: z.string().nullable(),

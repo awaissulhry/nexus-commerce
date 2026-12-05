@@ -23,6 +23,8 @@ import { draftStillOpen, piecesOfLine, sheetLinesOf, shipToInUseOf } from '../po
 import { orderDepartmentsIn, type OrderDepartment } from '../portal-orders/departments' // owb-of-wf2 (W5): the portal's ONE department rule
 import { requestDepartmentsIn } from '../portal-orders/request-departments' // owr-s2-26: the portal's rule for a Draft and Sent order's bar
 import { readDraftFiles, readLines, readPeople, type LineRow, type PersonRow } from '../portal-ordering/store'
+import { orderLineLeatherNames } from '../../pricing/agreed-or-list' // owr-b-83 (F16, S3): a confirmed line's leather, the ONE reader
+import { requestLineLeathersOf } from '../portal-ordering/choice-leather' // owr-b-83 (F16, S4): a Draft / Sent line's leather, as Confirm reads it
 import { mayOn, officeContextOf, seenOrdersWhere, seenRequestsWhere } from './access'
 import { ownOrdersOf } from './on-the-order'
 import { designerFollowed } from './designer-helps' // owr-s2-2: "With the designer" through the ONE rule
@@ -393,7 +395,7 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const ids = rows.map((row) => row.id)
   const lineRows = await client.salesOrderLine.findMany({
     where: { orderId: { in: ids }, kind: { not: 'FEE' } },
-    select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, style: { select: { code: true, name: true } }, colourway: { select: { name: true } }, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } } },
+    select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, style: { select: { code: true, name: true, productType: true } }, colourway: { select: { name: true } }, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } } },
     orderBy: [{ orderId: 'asc' }, { seq: 'asc' }],
   })
   for (const line of lineRows) if (!firstStyle.has(line.orderId)) firstStyle.set(line.orderId, line.styleId)
@@ -419,6 +421,9 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const colourName = new Map(askedColours.length > 0 ? (await client.colourway.findMany({ where: { id: { in: askedColours } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]) : [])
   const ownColumns = await ownColumnsOf(client, { orderIds: ids })
   const lineIds = lineRows.map((line) => line.id)
+  // owr-b-83 (F16, S3; prototype sheet.js:98 C row `it.leather`): each line's LEATHER by name — the ONE reader the price and the order page
+  // read (pricing/agreed-or-list orderLineLeatherNames); none: null (the sheet's words say "Not decided yet"). Was the colourway's name.
+  const leathers = await orderLineLeatherNames(client, lineRows.filter((line) => sheetLineKindOf(line.kind)).map((line) => line.id))
   for (const row of rows) {
     const mine = lineRows.filter((line) => line.orderId === row.id)
     const left = shipments.filter((shipment) => shipment.salesOrderId === row.id)
@@ -462,9 +467,9 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
           id: line.id,
           seq: line.seq,
           kind,
-          product: { styleId: line.styleId, code: line.style.code, name: line.style.name },
+          product: { styleId: line.styleId, code: line.style.code, name: line.style.name, productType: line.style.productType }, // owr-a-f15b (W10): + its kind
           text: line.description,
-          material: materialWords(line.colourway.name, null),
+          material: leathers.get(line.id)?.name ?? null, // owr-b-83 (F16, S3)
           sizes: sizesWords(line.sizes),
           sizeFileId: null,
           pieces: line.quantity,
@@ -531,9 +536,13 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
   const addresses = await client.partyAddress.findMany({ where: { partyId: { in: parties } }, select: { id: true, partyId: true, status: true, isDefaultShipTo: true } })
   const styleIds = unique(lineRows.flatMap((line) => (line.styleId ? [line.styleId] : [])))
   const colourIds = unique(lineRows.flatMap((line) => (line.colourwayId ? [line.colourwayId] : [])))
-  const styles = new Map(styleIds.length > 0 ? (await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]) : [])
+  const styles = new Map(styleIds.length > 0 ? (await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, productType: true } })).map((row) => [row.id, row]) : [])
   const colours = new Map(colourIds.length > 0 ? (await client.colourway.findMany({ where: { id: { in: colourIds } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]) : [])
   const ownColumns = await ownColumnsOf(client, { requestIds: ids })
+  // owr-b-83 (F16, S4; prototype sheet.js:98 C row `it.leather`): a CATALOGUE line's LEATHER by name, read as Confirm reads it (the written
+  // leather, else its material choice for its own style: portal-ordering/choice-leather requestLineLeathersOf); none: null. A described or
+  // made-to-measure line keeps the words the office types in its cell (its colour words and picked choices: office-sheet typing writes them).
+  const leathers = await requestLineLeathersOf(client, lineRows.filter((line) => sheetLineKindOf(line.kind) === 'CATALOGUE'))
   for (const row of rows) {
     const mine = lineRows.filter((line) => line.requestId === row.id).sort((a, b) => a.seq - b.seq)
     const roster = people.filter((person) => person.requestId === row.id)
@@ -552,9 +561,9 @@ async function requestFactsOf(client: Reader, actor: Actor, rows: readonly Reque
         id: line.id,
         seq: line.seq,
         kind,
-        product: style ? { styleId: style.id, code: style.code, name: style.name } : null,
+        product: style ? { styleId: style.id, code: style.code, name: style.name, productType: style.productType } : null, // owr-a-f15b (W10): + its kind
         text: line.description ?? line.garmentType,
-        material: materialWords(line.colourwayId ? (colours.get(line.colourwayId) ?? null) : line.colourText, choicesOf(line.choices)),
+        material: kind === 'CATALOGUE' ? (leathers.get(line.id)?.name ?? null) : materialWords(line.colourwayId ? (colours.get(line.colourwayId) ?? null) : line.colourText, choicesOf(line.choices)), // owr-b-83 (F16, S4)
         sizes: sizesWords(line.sizes),
         sizeFileId: sheet?.id ?? null,
         pieces: piecesOfLine(line, roster),

@@ -667,12 +667,13 @@ const INCOMING_FLOOR_ADDS: Readonly<Record<string, readonly Permission[]>> = Obj
  * floor the floor inspector and the team leader do at their own site. Owner and read-only from every().
  */
 const INPROCESS_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
-  quality_inspector: ['quality.inprocess.view', 'quality.inprocess.record'],
-  production_manager: ['quality.inprocess.view', 'quality.inprocess.record'],
+  // owr-ov-c5b (BLOCKS.md C54): + quality.inprocess.override, a critical failure passed "with concession" (the quality people, not the team leader).
+  quality_inspector: ['quality.inprocess.view', 'quality.inprocess.record', 'quality.inprocess.override'],
+  production_manager: ['quality.inprocess.view', 'quality.inprocess.record', 'quality.inprocess.override'],
   floor_supervisor: ['quality.inprocess.view', 'quality.inprocess.record'],
 })
 const INPROCESS_FLOOR_ADDS: Readonly<Record<string, readonly Permission[]>> = Object.freeze({
-  floor_inspector: ['quality.inprocess.view', 'quality.inprocess.record'],
+  floor_inspector: ['quality.inprocess.view', 'quality.inprocess.record', 'quality.inprocess.override'],
   team_leader: ['quality.inprocess.view', 'quality.inprocess.record'],
 })
 /**

@@ -150,6 +150,8 @@
     "sizeOpen": "{size} ×{open}",
     "mtmUnit": "Made-to-measure unit, base size {size}: made on its own work order (ticking it leaves it alone)",
     "lineFull": "Nothing open: already on work orders",
+    "sizesToFollow_one": "{count} piece whose size is still to follow",
+    "sizesToFollow_other": "{count} pieces whose sizes are still to follow",
     "sizes": "Pieces per colourway and size",
     "over": "At most {open}: the rest is on other work orders",
     "due": "Due date",

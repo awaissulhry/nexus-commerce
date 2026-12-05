@@ -78,6 +78,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   quotes: office(grant(['orders.view', 'parties.view', 'quotes.view', 'sales.inquiries.view'])),
   quotesOnlyR1: office(grant(['orders.view', 'parties.view', 'quotes.view', 'sales.inquiries.view'], [R1])),
   quotesNoRequests: office(grant(['orders.view', 'parties.view', 'quotes.view'])),
+  // owr-s4-f3 (PRODUCTS row 13): a price holder (pricelists.view and the price grain) — the list's "n price asked" part.
+  priceHolder: office(grant(['orders.view', 'parties.view', 'pricelists.view', 'money.price'])),
 }
 
 type Json = Record<string, any>
@@ -475,6 +477,21 @@ describe('beforeOrder: the route\'s "to answer" and "open quotes" are cq\'s sing
     }
     const neither = await work('all', [C1, R1])
     for (const partyId of [C1, R1]) expect(rowOf(neither, partyId).beforeOrder, partyId).toEqual({})
+  })
+
+  // owr-s4-f3 (PRODUCTS row 13; design rec.js:171): "n price asked" — S4's count of open price asks, the single route's own number; only for
+  // a price holder: a reader without the price grain gets no `priceAsks` at all (never 0).
+  it('owr-s4-f3 — priceAsks: the single route\'s count for a price holder, absent for anyone without the price grain', async () => {
+    const holder = await work('priceHolder', [C1, C2, R1])
+    for (const partyId of [C1, C2, R1]) {
+      const single = await ok('priceHolder', `/sales/before-order/counts?partyId=${partyId}`)
+      expect(rowOf(holder, partyId).beforeOrder.priceAsks, partyId).toBe(single.priceAsks)
+      expect(typeof single.priceAsks, partyId).toBe('number')
+    }
+    for (const session of ['sales', 'quotes', 'all']) {
+      const answer = await work(session, [C1, C2, R1])
+      for (const partyId of [C1, C2, R1]) expect(rowOf(answer, partyId).beforeOrder, `${session} ${partyId}`).not.toHaveProperty('priceAsks')
+    }
   })
 
   it('a person limited to SEED-R1 gets SEED-R1\'s part only — never SEED-C1\'s row or open quotes', async () => {

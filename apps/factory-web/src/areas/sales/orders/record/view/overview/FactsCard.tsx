@@ -15,7 +15,7 @@ import { dayInstant, readOnlyOnPage, type Phrase } from '../../../model'
 import { isFinal } from '../../../model' // owb-of5: a closed or cancelled order is not restricted any more
 import { CardInfo, RestrictDoor } from './FlowParts' // owr-s2-16: the card's ⓘ; Restrict on the floor / Open it to the department in the head
 import { NAMESPACE as DEPTH } from '../../../depth/model'
-import { factsDoorsOf, incotermOf, languageOf, madeOf, shipToOf } from '../../overview/facts'
+import { factsDoorsOf, incotermOf, languageOf, madeOf, shipToFactOf } from '../../overview/facts'
 import { deliveryWayOf, orderPiecesOf } from '../../overview/facts' // owr-s2-4 step 2 (O9)
 import { orderMaterialsOf } from '../../lines-table' // owr-s2-16b: the lines' materials (the read's owr-s2-2 field)
 import { useFlowWords } from '../../flow-words' // owr-s2-4 step 2
@@ -75,6 +75,7 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
   }
   const fixed = <span className="fw-so-hint fw-so-fact-fixed" title={t('facts.fixedTitle')}>{t('facts.fixed')}</span>
   const search = useSearchParams()?.toString() ?? '' // F-OM-204: the terms row's door keeps the dock's scope
+  const shipFact = shipToFactOf(order) // owr-s2-ov3 (BLOCKS A18)
   const today = (
       <FactCols>
         <Fact
@@ -89,7 +90,7 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
         />
         <Fact
           label={t('edit.shipTo')}
-          value={shipToOf(order) ?? '—'}
+          value={typeof shipFact === 'string' ? shipFact : t(shipFact.key, shipFact.params) /* owr-s2-ov3 (BLOCKS A18): "To follow" */}
           door={doors ? (describedBy) => <Door label={t('doors.change')} held={say(doors.shipTo)} describedBy={describedBy} onClick={() => actions?.onChangeShipTo?.()} /> : null}
         />
         <Fact

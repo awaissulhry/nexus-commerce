@@ -2,15 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Check, ChevronRight, Download, FileText, Image as ImageIcon, Layers, Pencil, Route as RouteIcon, Ruler, Shirt, ShoppingBag, Tag, TriangleAlert } from 'lucide-react'
+import { Check, Download, FileText, Image as ImageIcon, Layers, Pencil, Route as RouteIcon, Ruler, Shirt, ShoppingBag, Tag, TriangleAlert } from 'lucide-react'
 import { Disclosure, Field, KeyValue } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { EditModeBar, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { AnswerLine, PartFailed, PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
-import { lifeChipOf } from '../../../../../lib/order-cells/model'
-import { useCellWords } from '../../../../../lib/order-cells/words'
 import type { StylePatch, StyleView } from '../../api'
 import { countryName, countryOptions } from '../../../../parties/_shared/model'
 import { PpeFields, settlePpe, type PpeValue } from '../../forms'
@@ -27,7 +25,8 @@ import type { StyleRecordActions, StyleRecordViewModel } from '../record-model'
 // B-W2b-237: the depth's parts (identity in depth, the lifecycle, completeness, where-used).
 import type { StyleDepthSlots } from '../overview/slots'
 // ---- owb-pd4 (step 4.3): the Overview in the section kit ----
-import { bandPictureOf, beforeReleaseRows, howItIsMadeOf, madeForOf, materialWordsOf, overviewSectionsFor, sizesAnswerOf, summaryRowsOf, whereUsedOf } from '../product-model'
+import { bandPictureOf, beforeReleaseRows, howItIsMadeOf, madeForOf, materialWordsOf, overviewSectionsFor, sizesAnswerOf, summaryRowsOf, usedRowsOf } from '../product-model'
+import { OrderLinkRows } from './OrderLinkRows' // owr-s5-f5a (rows 7 + 9): the ONE order row
 import { useProductWords } from '../product-words'
 import { GallerySection } from '../gallery/view/GallerySection'
 import { VariantsTab } from './VariantsTab'
@@ -141,7 +140,8 @@ const materialOf = (model: StyleRecordViewModel): string | null => materialWords
 function ProductAnswer({ style, model }: { style: StyleView; model: StyleRecordViewModel }) {
   const { t, tp } = useProductWords()
   const revisions = revisionChips({ releasedRevision: releasedOf(style.revisions)?.revision ?? null, draftRevision: draftOf(style.revisions)?.revision ?? null })
-  const orders = model.orders?.status === 'ready' ? model.orders.value.totals.openOrders : null
+  // owr-s5-f5a (PRODUCTS row 7; prod.js:85 "It is in N order(s)." / "No order uses it yet."): every order but a cancelled or withdrawn one.
+  const orders = model.orders?.status === 'ready' ? model.orders.value.used.count : null
   // owr-s4-14b (look C4; design prod.js:85 `answerLine('shirt', PROD_ST[prodState(p)][0], <b>PROD_ST[…][1].</b> …)`, :15 PROD_ST): the
   // line wears the state's tone — a draft neutral slate, a draft with nothing open violet "Ready for release.", active emerald, archived
   // slate (never yellow or blue); "nothing open" is the ONE count (list-model thingsBeforeRelease).
@@ -418,30 +418,27 @@ function MadeSection({ model }: { model: StyleRecordViewModel }) {
 }
 
 /**
- * Where it is used (owb-pd-lm2, A4): one row per open order — its picture, number · customer, its state and pieces, a chevron — as the
- * prototype. owr-s4-14b (look C4; design prod.js:80 `linkrow`: `<b>num</b> · subject <small>lifeWords</small>`, answer '' when orders
+ * Where it is used (owb-pd-lm2, A4): one row per order — its picture, number · subject, its state and pieces, a chevron — as the
+ * prototype (owr-s5-f5a row 7: every order but a cancelled or withdrawn one, prod.js:34). owr-s4-14b (look C4; design prod.js:80 `linkrow`: `<b>num</b> · subject <small>lifeWords</small>`, answer '' when orders
  * exist): the state in small text under the line (no chip), no lead sentence (the count is the section's badge, the pieces stand in
  * each row); a reader of her own orders only reads "No open order of yours …" (never that none has it).
  */
 function UsedSection({ model, actions }: { model: StyleRecordViewModel; actions?: StyleRecordActions }) {
   const { t } = useProductWords()
-  const words = useCellWords()
   const part = model.orders
-  const rows = part?.status === 'ready' ? whereUsedOf(part.value.lines) : []
-  const shown = rows.slice(0, 6)
+  // owr-s5-f5a (PRODUCTS row 7; prod.js:34 `prodOrders`, :80): EVERY order with the product but a cancelled or withdrawn one — Draft and
+  // Sent orders too — the newest six, the badge and "And n more" the read's count; the rows the ONE order row (./OrderLinkRows).
+  const count = part?.status === 'ready' ? part.value.used.count : 0
+  const rows = part?.status === 'ready' ? usedRowsOf(part.value.used, model.prefix, model.ordersOpen === true) : []
   const picture = bandPictureOf(model.gallery?.part.status === 'ready' ? model.gallery.part.value : null)
-  const lifeWords = (life: (typeof rows)[number]['life']) => {
-    const word = lifeChipOf({ life }).word
-    return words.life(word.key, word.params)
-  }
   return (
     <Section
       id="pd-used"
       icon={<ShoppingBag />}
       tone="orange"
-      count={rows.length || null}
+      count={count || null}
       title={t('overview.used.title')}
-      answer={part?.status === 'ready' && rows.length === 0 ? t(model.can.ordersAll === false ? 'overview.used.noneOwn' : 'overview.used.none') : undefined}
+      answer={part?.status === 'ready' && count === 0 ? t(model.can.ordersAll === false ? 'overview.used.noneOwn' : 'overview.used.none') : undefined}
       info={<p>{t('overview.used.info')}</p>}
     >
       {!part || part.status === 'idle' || part.status === 'loading' ? (
@@ -450,36 +447,8 @@ function UsedSection({ model, actions }: { model: StyleRecordViewModel; actions?
         <PartFailed part={t('overview.used.title')} problem={part.problem} onRetry={actions?.onRetryOrders} />
       ) : rows.length === 0 ? null : (
         <>
-          <ul className="fw-pd-rows">
-            {shown.map((row) => {
-              const inner = (
-                <>
-                  {picture ? <img className="fw-pd-rowpic" src={picture} alt="" /> : <span className="fw-pd-rowpic" aria-hidden />}
-                  <span className="fw-pd-rowtext">
-                    <span>
-                      <b>{row.orderNumber}</b> · {row.customer ?? t('overview.used.noCustomer')}
-                    </span>
-                    <span className="fw-pd-rowsub">
-                      {lifeWords(row.life)} · {t('overview.used.pieces', { count: row.pieces })}
-                    </span>
-                  </span>
-                  {model.ordersOpen ? <ChevronRight size={16} aria-hidden /> : null}
-                </>
-              )
-              return (
-                <li key={row.orderId}>
-                  {model.ordersOpen ? (
-                    <Link className="fw-pd-row" href={`${model.prefix}/sales/orders/${encodeURIComponent(row.orderId)}`}>
-                      {inner}
-                    </Link>
-                  ) : (
-                    <span className="fw-pd-row">{inner}</span>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-          {rows.length > shown.length && <Quiet>{t('overview.used.more', { count: rows.length - shown.length })}</Quiet>}
+          <OrderLinkRows rows={rows} pictures={model.orderPictures} productPicture={picture} />
+          {count > rows.length && <Quiet>{t('overview.used.more', { count: count - rows.length })}</Quiet>}
         </>
       )}
     </Section>

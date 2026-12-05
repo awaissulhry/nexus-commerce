@@ -36,8 +36,8 @@ const phrase = (key: string, params?: Record<string, string | number>): Phrase =
 
 // ---- the band's daily verbs -------------------------------------------------------------------------------------------
 
-/** Lines change through an amendment while nothing shipped (factory-domain AMEND_STATUSES). */
-export const AMEND_STATUSES: readonly OrderStatus[] = ['CONFIRMED', 'IN_PRODUCTION', 'READY']
+/** Lines change through an amendment while nothing shipped (factory-domain AMEND_STATUSES; owr-ov-a39a48, BLOCKS A39: also waiting for a yes). */
+export const AMEND_STATUSES: readonly OrderStatus[] = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY']
 /** Lines are closed short in these states (factory-domain CLOSE_SHORT_STATUSES); reopened also once SHIPPED. */
 export const CLOSE_SHORT_STATUSES: readonly OrderStatus[] = ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED']
 export const REOPEN_STATUSES: readonly OrderStatus[] = [...CLOSE_SHORT_STATUSES, 'SHIPPED']
@@ -149,11 +149,18 @@ export interface DraftLine {
   options?: PickBody[]
   /** F-OP-109: the line's description and its note for production (no prices), as typed in edit mode; absent: not edited here. */
   text?: { readonly description: string; readonly note: string }
+  /**
+   * owr-s2-ov2b (BLOCKS A11, A13 "Sizes to follow"): the typed New order's line pieces while its sizes follow (its sizes none or some);
+   * absent: "Sizes to follow" is off and its sizes are its pieces.
+   */
+  pieces?: number
 }
 
 export const newKey = (styleId: string, colourwayId: string): string => `new:${styleId}:${colourwayId}`
 
-export const piecesOf = (line: Pick<DraftLine, 'sizes'>): number => Object.values(line.sizes).reduce((sum, value) => sum + (value > 0 ? value : 0), 0)
+const sizedOf = (line: Pick<DraftLine, 'sizes'>): number => Object.values(line.sizes).reduce((sum, value) => sum + (value > 0 ? value : 0), 0)
+/** A line's pieces: its sizes', or (owr-s2-ov2b) its pieces typed while its sizes follow when that is more. */
+export const piecesOf = (line: Pick<DraftLine, 'sizes' | 'pieces'>): number => Math.max(sizedOf(line), line.pieces ?? 0)
 
 /** Draft lines grouped by style, in the order the first line of each style appears. */
 export function draftGroups(lines: readonly DraftLine[]): { styleId: string; lines: DraftLine[] }[] {
@@ -251,13 +258,16 @@ export function changeOf(line: DraftLine, order: Pick<Order, 'lines'> | null): D
   return null
 }
 
-/** What a typed order sends: its lines with pieces (an empty price: the customer's list price). */
+/**
+ * What a typed order sends: its lines with pieces (an empty price: the customer's list price). owr-s2-ov2b: a line whose pieces are more
+ * than its sizes' goes with them (`pieces`): its sizes follow (the server asks "Line N: sizes come later" with a reason).
+ */
 export function manualLines(lines: readonly DraftLine[]): NewLineInput[] {
   return lines
     .filter((line) => piecesOf(line) > 0)
     .map((line) => {
       const price = parsePrice(line.price)
-      return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: sizeInputs(line), ...(price !== null ? { unitPrice: price } : {}), ...(line.options?.length ? { options: line.options } : {}) }
+      return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: sizeInputs(line), ...(price !== null ? { unitPrice: price } : {}), ...(line.options?.length ? { options: line.options } : {}), ...(piecesOf(line) > sizedOf(line) ? { pieces: piecesOf(line) } : {}) }
     })
 }
 
@@ -463,9 +473,19 @@ export function impactWords(item: ImpactItem, check: Pick<CancelCheck, 'leatherC
 export const IMPACT_LINKED = new Set(['WorkOrder', 'Shipment', 'Invoice', 'PurchaseOrder'])
 
 /** Why "Cancel order" waits inside its dialog, or null. */
+/**
+ * owr-s2-a40a44 (BLOCKS A44; the override kit): the order's own DRAFT work orders are the ONE thing that stops the cancel (the server's
+ * rule: moves.ts cancelOrderInCommand, `impact.blocks.length === 1`) — the office may cancel them with it: Cancel order is sent, the
+ * server answers the warning `override/CANCEL_DRAFT_WORK_ORDERS` and the ONE "Do it anyway…" window asks why. Any other stop: as before.
+ */
+export const cancelDraftsOnly = (check: Pick<CancelCheck, 'impact'> | null): boolean => !!check && !check.impact.cancellable && check.impact.blocks.length === 1 && check.impact.blocks[0]!.code === 'DRAFT_WORK_ORDERS'
+
+/** owr-s2-a40a44 (BLOCKS A44): the cancel may be sent — nothing stops it, or only its draft work orders (cancelled with it, with a reason). */
+export const cancelGoesOn = (check: Pick<CancelCheck, 'impact'> | null): boolean => !!check && (check.impact.cancellable || cancelDraftsOnly(check))
+
 export function cancelConfirmHeld(input: { check: CancelCheck | null; reason: string; typed: string; number: string }): Phrase | null {
   if (!input.check) return phrase('cancel.held.reading')
-  if (!input.check.impact.cancellable) return phrase('cancel.held.blocked')
+  if (!cancelGoesOn(input.check)) return phrase('cancel.held.blocked') // owr-s2-a40a44 (BLOCKS A44): only its drafts stop it → it goes on
   if (input.reason.trim() === '') return phrase('cancel.held.reason')
   if (input.typed.trim() !== input.number) return phrase('cancel.held.number', { number: input.number })
   return null

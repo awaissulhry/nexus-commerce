@@ -136,6 +136,18 @@ describe('a customer\'s price asks (owr-s4-1 step 1.4)', () => {
     expect((await ok('sales', `/sales/before-order/counts?partyId=${P1}`)).priceAsks).toBeNull()
   })
 
+  // owr-s4-f3 (PRODUCTS row 14; design rec.js:245, :249): the agreed-price OFFERS that wait for the customer's yes — counted for a price
+  // holder (the year in force or later), null for Sales (no price grain: never a 0); customer B's offers never count for P1, nor P1's for B.
+  it('owr-s4-f3 — "n new prices wait for the customer to accept": the customer\'s own offers for a price holder, null for Sales', async () => {
+    const offersOf = async (partyId: string) =>
+      Number((await admin<{ n: string }>(`SELECT count(*)::text AS n FROM "AgreedPrice" WHERE "partyId" = $1 AND state = 'OFFER' AND year >= extract(year FROM now())::int`, [partyId]))[0]!.n)
+    const p1 = await offersOf(P1)
+    expect(p1, 'the seed offers P1 a price').toBeGreaterThan(0)
+    expect((await ok('owner', `/sales/before-order/counts?partyId=${P1}`)).priceOffers).toBe(p1)
+    expect((await ok('sales', `/sales/before-order/counts?partyId=${P1}`)).priceOffers).toBeNull()
+    expect((await ok('owner', `/sales/before-order/counts?partyId=${P3}`)).priceOffers).toBe(await offersOf(P3))
+  })
+
   it('an answered ask is no longer listed nor counted', async () => {
     await admin(`UPDATE "AgreedPriceAsk" SET state = 'DONE', "answeredAt" = now(), "answeredById" = $1, version = version + 1 WHERE id = $2`, [owner, seeded.askId])
     expect((await ok('owner', `/pricing/agreed/asks?partyId=${P1}`)).asks).toEqual([])

@@ -555,3 +555,29 @@ describe('B-OS-002: planned and ready now on the order read, from the same rule 
   })
 })
 // ---- end B-OS-002
+
+// ---- owr-s2-ov3 (design/finish-audit-2026-12-03 BLOCKS A18): an order made with its delivery address to follow ("Address later": its
+// shipTo is JSON null) — the order read says null, and a shipment names its address: without one it is refused in words.
+describe('owr-s2-ov3 (BLOCKS A18): the delivery address to follow — the shipment asks for one', () => {
+  it('POST /shipping/shipments of an order whose shipTo is null: 400 at body/shipToAddressId in words; with an address of the customer: made', async () => {
+    await admin(copyOrderSql(so2(), 'SO-ALPHA-FOLLOW', A.alpha))
+    const follow = await orderId('SO-ALPHA-FOLLOW')
+    await admin(`UPDATE "SalesOrder" SET "shipTo" = 'null'::jsonb WHERE id = $1`, [follow])
+    expect((await ok('warehouse', 'GET', `/sales/orders/${follow}`)).order.shipTo).toBeNull()
+    const words = "The order's delivery address is still to follow: choose one of the customer's addresses."
+    const error = await refused('warehouse', 'POST', '/shipping/shipments', { salesOrderId: follow, siteId: A.siteA1 }, 400)
+    expect(error.message).toBe(words)
+    expect(error.issues).toEqual([{ path: 'body/shipToAddressId', message: words }])
+    expect(await admin(`SELECT id FROM "Shipment" WHERE "salesOrderId" = $1`, [follow])).toEqual([])
+    const address = newId()
+    await admin(
+      `INSERT INTO "PartyAddress" (id, "tenantId", "partyId", kinds, status, name, line1, "postalCode", city, country) VALUES ($1, $2, $3, '{SHIP_TO}', 'ACTIVE', 'Brand Alpha new store', 'Via Esempio 41', '00000', 'Followtown', 'IT')`,
+      [address, A.tenant, A.alpha],
+    )
+    const made = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: follow, siteId: A.siteA1, shipToAddressId: address }, 201)).shipment
+    expect(made).toMatchObject({ salesOrderId: follow, shipToAddressId: address })
+    expect(made.shipTo).toMatchObject({ city: 'Followtown', line1: 'Via Esempio 41' })
+    await ok('warehouse', 'POST', `/shipping/shipments/${made.id}/cancel`, { version: made.version, reason: 'Test: the address given' })
+  })
+})
+// ---- end owr-s2-ov3

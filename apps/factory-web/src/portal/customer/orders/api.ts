@@ -273,6 +273,9 @@ export const orderLineSchema = z.object({
   kind: z.enum(SALES_LINE_KINDS),
   style: named.nullable(),
   colourway: named.nullable(),
+  // owr-b-83 (F16, S6): the line's LEATHER by name (the ONE reader the office's order page reads); null: not decided yet; absent from an
+  // older answer (the page then says "Not decided yet").
+  material: z.object({ name: z.string() }).nullable().optional().catch(undefined),
   description: z.string().nullable(),
   measurement: z.object({ riderName: z.string(), revision: z.number() }).nullable(),
   baseSize: z.string().nullable(),
@@ -330,7 +333,7 @@ export const orderRecordSchema = z.object({
     promiseMoved: z.boolean(),
     currency: z.string(),
     language: z.string(),
-    shipTo: z.record(z.string(), z.unknown()),
+    shipTo: z.record(z.string(), z.unknown()).nullable(), // owr-s2-ov3 (BLOCKS A18): null — the delivery address is still to follow
     paymentTerms: z.string().nullable(),
     noWithdrawal: z.boolean(),
     depositRequired: z.boolean(),

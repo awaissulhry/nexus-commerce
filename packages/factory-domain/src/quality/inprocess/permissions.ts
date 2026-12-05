@@ -14,6 +14,11 @@ import { definePermissions } from '../../auth/permissions/registry'
  *            measurements, decide it (a first piece is signed: the floor's PIN or the office's fresh code), cancel an
  *            open one; record a roving result or an end-of-line pass or defect in one step
  *
+ *   override owr-ov-c5b (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C54; the Owner's override rule of 12-03/04): pass a check
+ *            "with concession" while a CRITICAL point of its plan failed, with a reason (the kit's CRITICAL_FAILED; audited). In-process
+ *            checks only: a final inspection and an NCR keep QHS-002 hard (a PPE garment ships only on a final inspection). A
+ *            mandatory point left unanswered is never passed (it has N/A).
+ *
  * Statuto dei Lavoratori art. 4 (Owner answers W1, F2): results are per line and operation. A check names its operator only
  * where the site's PERFORMANCE legal gate is in force, written by the API in the tenant's system scope; no list, filter,
  * group or total carries a person.
@@ -29,15 +34,22 @@ export const QUALITY_INPROCESS_DEFINITIONS = definePermissions('quality', {
     description:
       'Record in-process checks: open a first piece (its run waits until one is approved), a cutting or a roving check, record the plan results, decide and sign a first piece (PIN on the floor, a fresh code in the office), cancel an open check, record a roving result or an end-of-line pass or defect charged to the operation that caused it.',
   },
+  // owr-ov-c5b (BLOCKS.md C54; the Owner's override rule of 12-03/04): a critical failure passed "with concession".
+  'inprocess.override': {
+    risk: 'write',
+    description: 'Pass an in-process check "with concession" while a critical point of its plan failed, with a reason (audited). Never a final inspection or an NCR; a mandatory point left unanswered is never passed.',
+  },
 })
 
 export const QUALITY_INPROCESS_VIEW = 'quality.inprocess.view' satisfies Permission
 export const QUALITY_INPROCESS_RECORD = 'quality.inprocess.record' satisfies Permission
+/** owr-ov-c5b (C54): a critical failure passed "with concession", with a reason. */
+export const QUALITY_INPROCESS_OVERRIDE = 'quality.inprocess.override' satisfies Permission
 
-export const QUALITY_INPROCESS_PERMISSIONS: readonly Permission[] = Object.freeze([QUALITY_INPROCESS_VIEW, QUALITY_INPROCESS_RECORD])
+export const QUALITY_INPROCESS_PERMISSIONS: readonly Permission[] = Object.freeze([QUALITY_INPROCESS_VIEW, QUALITY_INPROCESS_RECORD, QUALITY_INPROCESS_OVERRIDE])
 
 /**
  * What a floor role may hold of them (FLOOR_SHARED_PERMISSIONS): the floor inspector and the team leader check at their
  * own site (design floor.inline, modes inspection and supervisor).
  */
-export const QUALITY_INPROCESS_FLOOR_PERMISSIONS: readonly Permission[] = Object.freeze([QUALITY_INPROCESS_VIEW, QUALITY_INPROCESS_RECORD])
+export const QUALITY_INPROCESS_FLOOR_PERMISSIONS: readonly Permission[] = Object.freeze([QUALITY_INPROCESS_VIEW, QUALITY_INPROCESS_RECORD, QUALITY_INPROCESS_OVERRIDE])

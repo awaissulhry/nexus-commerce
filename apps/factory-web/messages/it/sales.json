@@ -272,8 +272,8 @@
     "orderCancelledPlain": "Ordine {number} annullato",
     "orderWaits": {
       "NO_SALES_ORDER_SERIES": "L'ordine aspetta: l'azienda non ha ancora una numerazione degli ordini. Un amministratore imposta la serie, poi l'ordine viene creato.",
-      "ACCOUNT_ON_HOLD": "L'ordine aspetta: il cliente è bloccato per questa azienda. L'ordine viene creato quando l'Amministrazione toglie il blocco.",
-      "PO_NUMBER_REQUIRED": "L'ordine aspetta: le condizioni di questo cliente chiedono il suo numero d'ordine su ogni ordine, e il preventivo non lo ha.",
+      "ACCOUNT_ON_HOLD": "L'ordine aspetta: il cliente è bloccato per questa azienda. Guarda il blocco prima di crearlo: Crea l'ordine ora chiede il tuo motivo, e il blocco resta.",
+      "PO_NUMBER_REQUIRED": "L'ordine aspetta: le condizioni di questo cliente chiedono il suo numero d'ordine su ogni ordine, e il preventivo non lo ha. Crea l'ordine ora procede senza, con il tuo motivo: la fattura lo chiede di nuovo.",
       "NOT_MADE": "L'ordine aspetta: il cliente ha accettato il preventivo e il suo ordine non è ancora stato creato."
     },
     "makeOrder": "Crea l'ordine ora",

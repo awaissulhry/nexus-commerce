@@ -11,15 +11,21 @@ import { readProblem } from '../model'
 import { listShipToAddresses, splitOrder, type ShipToAddress } from '../api'
 import { splitBodyOf, splitRefusals, type SplitRefusal } from '../model'
 import { PART_LOADING, type OrderRecordActions, type OrderRecordModel, type Part, type RecordActsBase, type RecordDialog } from './record-model'
+// owr-s2-a40a44 (BLOCKS A44; the override kit): the cancel stopped only by its draft work orders → the ONE "Do it anyway…" window.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
+import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { requestedBodyOf } from './record-model' // F-OO-144: Requested's small dialog (one amendment, no lines since ol-s1)
 
-export type LinesActsModel = Pick<OrderRecordModel, 'closedLines' | 'cancelCheck' | 'split' /* F-OP-111 */ | 'closePreview' /* F-OP-107 */>
+export type LinesActsModel = Pick<OrderRecordModel, 'closedLines' | 'cancelCheck' | 'split' /* F-OP-111 */ | 'closePreview' /* F-OP-107 */ | 'cancelAnyway' /* owr-s2-a40a44 */>
 export type LinesActsActions = Pick<
   OrderRecordActions,
   | 'onClosePreview' // F-OP-107
   | 'onCloseLines'
   | 'onReopenLines'
   | 'onCancelOrder'
+  | 'onCancelAnyway' // owr-s2-a40a44 (BLOCKS A44)
+  | 'onCancelAnywayClose' // owr-s2-a40a44 (BLOCKS A44)
   | 'onSplit' // F-OP-111
   | 'onChangeShipTo' // F-OP-110 → F-OL-04
   | 'onRequestedDate' // F-OO-144
@@ -28,6 +34,13 @@ export type LinesActsActions = Pick<
 >
 
 const part = <T,>(value: T): Part<T> => ({ value, problem: null })
+
+/** owr-s2-a40a44 (BLOCKS A44): what the cancel sent (the window's act sends the same again, with the reason). */
+interface CancelAsk {
+  readonly reason: string
+  readonly typed: string
+  readonly extraOutcome: ExtraOutcome | null
+}
 
 /**
  * F-OP-134 (N-5): the lines' own windows — close and reopen lines (the reason optional since ol-s1), the cancel's impact check when its
@@ -52,6 +65,8 @@ export function useLinesActs(
   const { api, orderId, current, write, version, setNotice, setDialog, permissions } = input
   const [cancelCheck, setCancelCheck] = useState<Part<CancelCheck> | null>(null)
   const [closedLines, setClosedLines] = useState<CloseLinesAnswer | null>(null)
+  // owr-s2-a40a44 (BLOCKS A44): the cancel's warnings (its draft work orders) and what it sent; null: no window.
+  const [cancelAnyway, setCancelAnyway] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly asked: CancelAsk } | null>(null)
   // ---- F-OP-107: Close remaining lines' preview (the latest ask wins: an answer for other lines is dropped) ----
   const [closePreview, setClosePreview] = useState<Part<ClosePreview> | null>(null)
   const closeSeq = useRef(0)
@@ -67,6 +82,34 @@ export function useLinesActs(
       .catch((error: unknown) => setAddresses({ value: null, problem: readProblem(error) }))
   }
   // ---- end F-OP-111
+
+  // ---- owr-s2-a40a44 (BLOCKS A44; the override kit): the cancel through the page's one write. Stopped only by its draft work orders,
+  // the server answers the warning (409 `override/CANCEL_DRAFT_WORK_ORDERS`): the ONE "Do it anyway…" window opens over the dialog (what
+  // was typed stays) and its act sends the SAME cancel again with `override` (cancelOrder: a new Idempotency-Key per send). A hard stop
+  // (`check/DRAFT_WORK_ORDER_SHARED`) or any other refusal: said in the dialog, as before (writeProblem).
+  const cancel = (asked: CancelAsk, override?: OverrideInput) =>
+    void write(
+      async () => {
+        try {
+          const answer = await cancelOrder(api, orderId, { version: version(), reason: asked.reason, confirmNumber: asked.typed, ...(asked.extraOutcome ? { extraOutcome: asked.extraOutcome } : {}) /* F-OP-107 */, ...(override ? { override } : {}) })
+          setCancelAnyway(null)
+          setDialog(null)
+          setNotice({ tone: 'success', words: { key: 'notice.cancelled' } })
+          return answer.order
+        } catch (error) {
+          const warnings = override ? null : overrideWarningsOf(error)
+          if (warnings) {
+            setCancelAnyway({ warnings, asked })
+            return null
+          }
+          setCancelAnyway(null)
+          throw error
+        }
+      },
+      null,
+      true,
+    )
+  // ---- end owr-s2-a40a44
 
   // The cancel dialog's impact check (read when it opens, again on Try again).
   const readCancelCheck = () => {
@@ -105,7 +148,11 @@ export function useLinesActs(
         true,
       ),
     onReopenLines: (lineIds, reason) => void write(async () => (await reopenLines(api, orderId, { version: version(), ...(reason.trim() ? { reason: reason.trim() } : {}) /* F-OL-04 */, ...(lineIds.length > 0 ? { lineIds } : {}) })).order, 'notice.reopened'),
-    onCancelOrder: (reason, typed, extraOutcome) => void write(async () => (await cancelOrder(api, orderId, { version: version(), reason, confirmNumber: typed, ...(extraOutcome ? { extraOutcome } : {}) /* F-OP-107 */ })).order, 'notice.cancelled'),
+    onCancelOrder: (reason, typed, extraOutcome) => cancel({ reason, typed, extraOutcome: extraOutcome ?? null }), // owr-s2-a40a44 (BLOCKS A44)
+    onCancelAnyway: (override) => {
+      if (cancelAnyway) cancel(cancelAnyway.asked, override) // owr-s2-a40a44 (BLOCKS A44): the same cancel, with the reason
+    },
+    onCancelAnywayClose: () => setCancelAnyway(null), // owr-s2-a40a44 (BLOCKS A44): back to the cancel dialog, what was typed kept
     // ---- F-OP-111: the parts become orders of their own (the order's version as read); the dialog then shows them, each a link, and
     // the page stays. A refusal is said at its place (a part, or the split as a whole) beside the dialog's one problem line.
     onSplit: ({ parts, reason }) => {
@@ -169,12 +216,13 @@ export function useLinesActs(
   }
 
   return {
-    model: { closedLines, cancelCheck, split: { addresses, refusals, made } /* F-OP-111 */, closePreview /* F-OP-107 */ },
+    model: { closedLines, cancelCheck, split: { addresses, refusals, made } /* F-OP-111 */, closePreview /* F-OP-107 */, cancelAnyway: cancelAnyway ? { warnings: cancelAnyway.warnings } : null /* owr-s2-a40a44 */ },
     actions,
     readCancelCheck,
     // A dialog opens or closes: the lines the last close closed are not said again; the cancel reads its impact check as it opens.
     opened: (next) => {
       setClosedLines(null)
+      setCancelAnyway(null) // owr-s2-a40a44 (BLOCKS A44): a dialog opens or closes: no "Do it anyway…" of an older cancel stays
       // F-OP-107: Close remaining lines reads its preview as its lines are chosen (the dialog asks); nothing of an older one stays.
       closeSeq.current += 1
       setClosePreview(null)

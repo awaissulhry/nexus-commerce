@@ -18,6 +18,7 @@ import { FloorDoItAnyway } from '../../shared/view/FloorDoItAnyway'
 import { PinSign, ProblemState, TaskLine, type PinProblem } from '../../shared/view/TaskParts'
 import type { BundleProcesses, LayView, OpenTrolleys, PlyRun, PrintJob, RecutCard, RecutPrinted, RecutsWaiting, TicketCard, Trolley, WaitingTicket } from '../api'
 import { countProblem, fabricBody, fabricDifference, isKnownRefusal, isKnownWarning, recutLayout, rollAnywayWords, rollHeld, sendHeld, stepOf, stickerLayout, type RollDraft } from '../model'
+import { receiveAnywayWords } from '../receive-anyway'
 import { DoneStrip, Label, LayHead, RecutRows, RollRows, SpreadSums, TicketFacts, TicketRows, TrolleyBundles, TrolleyRows, type DoneLine, type Num } from './parts'
 import '../fabriccut.css'
 
@@ -91,6 +92,8 @@ export type FabricStep =
       readonly busy?: boolean
       readonly warnings?: readonly string[]
       readonly wrong?: Wrong | null
+      /** owr-s5-ov-c3b-web (C63): another line's trolley a team leader receives here — the "Do it anyway…" window over the receipt. */
+      readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly busy?: boolean } | null
     }
   | { readonly kind: 'problem'; readonly problem: TaskProblem; readonly code: string | null }
 
@@ -144,6 +147,9 @@ export type FabricAction =
   | { type: 'rollAnyway'; override: OverrideInput }
   | { type: 'rollAnywayClose' }
   | { type: 'rollPin'; pin: string }
+  // owr-s5-ov-c3b-web (C63): the window's Receive here (with the reason) and its Cancel.
+  | { type: 'receiveAnyway'; override: OverrideInput }
+  | { type: 'receiveAnywayClose' }
 
 export interface FabricCutViewProps {
   model: FabricCutViewModel
@@ -718,6 +724,13 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
             <p className="fw-floor-lead">{t('trolley.receiveLead', { count: trolley.counts.bundles })}</p>
             <TrolleyBundles trolley={trolley} t={t} num={num} picked={null} missing={step.missing} onRow={(code) => send({ type: 'pickBundle', code })} />
             {notice}
+            {/* owr-s5-ov-c3b-web (C63): "Receive here" — the trolley's line named in this screen's words; the act re-routes it to this line. */}
+            <FloorDoItAnyway
+              open={Boolean(step.anyway)}
+              onClose={() => send({ type: 'receiveAnywayClose' })}
+              warnings={receiveAnywayWords(step.anyway?.warnings ?? [], trolley.line.code, t)}
+              act={{ words: t('anyway.receiveHere'), icon: <CircleCheckBig />, busy: step.anyway?.busy ?? false, run: (override) => send({ type: 'receiveAnyway', override }) }}
+            />
           </>
         )
         break

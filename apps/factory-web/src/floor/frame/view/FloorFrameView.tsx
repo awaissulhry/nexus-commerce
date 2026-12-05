@@ -73,6 +73,8 @@ export interface FrameModel {
   languageOpen?: boolean
   /** B-W2b-67: the crew strip (null, or left out: one person on the tablet, hidden). */
   crew?: CrewView | null
+  /** owr-s5-ov-c3b-web (C23): the person signed in is a team leader here (floor.lead): a full crew's Add a person does not wait. */
+  crewLead?: boolean
   /** B-W2b-67: the operator menu's own lines: Clock in & out, Add a person, Everyone signs out. */
   menu?: { clock: boolean; /** B-W2b-68: My day, for every home it has no tile on. */ myday?: boolean; addPerson: boolean; crew: boolean; /** The crew's limit when it is full: Add a person waits, and says why. */ full?: number | null }
   idle?: { warning: boolean; secondsLeft: number }
@@ -275,7 +277,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       }
     >
       <div id="main-content" tabIndex={-1} className="fw-floor-job">
-        {frame.crew ? <CrewStrip crew={frame.crew} signedIn={Boolean(frame.operator)} onAdd={() => send({ type: 'crew-add' })} onChip={(workerId, name) => send({ type: 'crew-chip', workerId, name })} /> : null}
+        {frame.crew ? <CrewStrip crew={frame.crew} signedIn={Boolean(frame.operator)} lead={Boolean(frame.crewLead)} onAdd={() => send({ type: 'crew-add' })} onChip={(workerId, name) => send({ type: 'crew-chip', workerId, name })} /> : null}
         {frame.moveHeld ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">
             <span className="fw-floor-inline-icon" aria-hidden="true">

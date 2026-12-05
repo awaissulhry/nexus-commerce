@@ -34,6 +34,10 @@ const customers = { query: 'esem', results: [{ id: '0190f0e2-6666-7000-8000-0000
 
 const released = { style: { status: 'ready' as const, value: demoStyle() }, revisionId: REV.r2, bom: { status: 'ready' as const, value: demoBom({ revision: REVISIONS[1] }) } }
 
+// owr-s5-f5 (PRODUCTS row 8; prototype mat.js:47-48 + :75): draft revision 3 without the shoulder protector the released revision has.
+const shoulder = demoBom().lines.find((line) => line.item.code === 'PROT-SPAL-L2')!
+const ceDraft = (ceChecked: string[] | null) => ({ bom: { status: 'ready' as const, value: { ...demoBom(), lines: demoBom().lines.filter((line) => line.id !== shoulder.id), ceChecked } }, releasedBom: { status: 'ready' as const, value: demoBom({ revision: REVISIONS[1] }) } })
+
 export const designScreen = defineDesignScreen<StyleRecordViewModel>({
   screen: 'SCR-042',
   title: 'Style studio: Materials (BOM)',
@@ -47,6 +51,9 @@ export const designScreen = defineDesignScreen<StyleRecordViewModel>({
     { id: 'add-chosen', label: 'Add a material: chosen', model: bom({ dialog: { kind: 'bomLine', lineId: null }, lineDraft: { material: MATERIAL }, materials: { ...LINE_MATERIALS, [MATERIAL.id]: MATERIAL } }), note: 'Leather: the wastage hint says the hide\'s yield goes in it; Cr VI test per lot is said.' },
     { id: 'edit-line', label: 'Edit a line', model: bom({ dialog: { kind: 'bomLine', lineId: demoBom().lines[5]!.id } }) },
     { id: 'remove-line', label: 'Remove a line', model: bom({ dialog: { kind: 'removeLine', lineId: demoBom().lines[7]!.id } }) },
+    { id: 'ce-recheck', label: 'owr-s5-f5: CE — check the certificate again (owner)', model: bom(ceDraft(null)), note: 'The draft took the shoulder protector out: the answer line is yellow and ends with the flag and "It is checked" (prototype mat.js:47-48).' },
+    { id: 'ce-recheck-production', label: 'owr-s5-f5: CE — the flag without the right', model: bom(ceDraft(null), 'production'), note: 'The flag only: "It is checked" needs compliance.certificates.manage (the owner, the quality inspector).' },
+    { id: 'ce-checked', label: 'owr-s5-f5: CE — checked', model: bom(ceDraft([`out:${shoulder.item.id}`])), note: 'The mark is checked: the line is blue again; a new CE change shows the flag again.' },
     { id: 'released', label: 'Released revision 2 (frozen)', model: bom(released), note: 'Read only with the banner: Go to revision 3 (draft).' },
     { id: 'empty', label: 'No materials yet', model: recordModel('owner', { tab: 'bom', style: { status: 'ready', value: newStyle() }, revisionId: REV.r1, bom: { status: 'ready', value: demoBom({ revision: { ...REVISIONS[2]!, status: 'DRAFT' }, empty: true }) }, compliance: { status: 'idle' } }) },
     { id: 'no-revision', label: 'No revision yet', model: recordModel('owner', { tab: 'bom', style: { status: 'ready', value: { ...newStyle(), revisions: [] } }, revisionId: null, bom: { status: 'idle' }, compliance: { status: 'idle' } }) },

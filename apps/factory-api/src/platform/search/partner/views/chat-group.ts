@@ -12,8 +12,8 @@ import { definePartnerView, type PartnerReader, type PartnerRecord } from '../vi
  * portal.chatGroups.manage over its party (the customer's buyer, D2 a) — the threads' own mayOnThread over the group's facts
  * (records.ts groupFactsOf, the resolver's read), so every portal thread route keeps the wall with no other change. Another person
  * of the same company finds nothing (not found, never "you were not added"); a person of another company reads no row at all (the
- * party wall: ChatGroup.partyId, the database's). A DELETED group still opens to those readers by its id (status DELETED: its
- * messages stay; every write is refused); the lists leave it out.
+ * party wall: ChatGroup.partyId, the database's). A DELETED group opens to nobody (owr-s1-l48: the group wall answers no; its rows
+ * stay in the database).
  *
  * Read in the PARTNER scope: its name and when it was made — never who made it or who deleted it as a name (ids only, never shown).
  */
@@ -25,12 +25,12 @@ export default definePartnerView({
     if (ids.length === 0 || !reader) return []
     const facts = await groupFactsOf(client, ids)
     if (facts.size === 0) return []
-    const rows = await client.chatGroup.findMany({ where: { id: { in: [...facts.keys()] } }, select: { id: true, companyId: true, name: true, deletedAt: true, createdAt: true } })
+    const rows = await client.chatGroup.findMany({ where: { id: { in: [...facts.keys()] } }, select: { id: true, companyId: true, name: true, createdAt: true } })
     return rows
       .filter((row) => {
         const scope = facts.get(row.id)
         return scope !== undefined && mayOnThread(reader.actor, THREADS_READ, CHAT_GROUP_RECORD, scope)
       })
-      .map((row) => ({ id: row.id, companyId: row.companyId, theirRef: null, ourRef: null, subtitle: row.name, status: row.deletedAt ? 'DELETED' : 'OPEN', date: row.createdAt, words: [] }))
+      .map((row) => ({ id: row.id, companyId: row.companyId, theirRef: null, ourRef: null, subtitle: row.name, status: 'OPEN', date: row.createdAt, words: [] }))
   },
 })

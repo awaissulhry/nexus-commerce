@@ -1,6 +1,6 @@
 'use client'
 
-import { Archive, ArrowLeftRight, Ban, Check, CircleDashed, Clock, Mail, Pause } from 'lucide-react'
+import { Archive, ArrowLeftRight, Ban, Check, CircleDashed, Clock, Mail, Pause, Tag as TagIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Pill, Tag, type Tone } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -49,6 +49,7 @@ export function CustomerStatus({ status }: { readonly status: CustomerBandStatus
 const NEED: Readonly<Record<NeedKind, { readonly tone: 'info' | 'warning' | 'danger'; readonly icon: ReactNode }>> = {
   toConfirm: { tone: 'info', icon: <Mail size={12} aria-hidden /> },
   asks: { tone: 'warning', icon: <ArrowLeftRight size={12} aria-hidden /> },
+  priceAsks: { tone: 'warning', icon: <TagIcon size={12} aria-hidden /> }, // owr-s4-f3 (row 13; design rec.js:171 'tag')
   late: { tone: 'danger', icon: <Clock size={12} aria-hidden /> },
 }
 

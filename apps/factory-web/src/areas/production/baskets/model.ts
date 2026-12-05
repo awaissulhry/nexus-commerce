@@ -1,5 +1,6 @@
 import { departmentOfAnswer, type Department } from '../../../lib/department/model'
 import type { RowPicture } from '../../../lib/record-picture/model'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { Board, BoardCard, DepartmentRow, RouteStep } from './api'
 
 /**
@@ -73,13 +74,16 @@ export interface MoveTarget {
 /**
  * The places a basket may be moved to by hand: every step of ITS route that is not skipped and not where it is, then Ready to ship.
  * Forward or back by the route's order (back asks why). Ready to ship waits until the route's last step is done (settle 7).
+ * owr-s5-ov-c4-web (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C42; P/office.js:177 Move it to … Ready to ship): `passPackFirst` —
+ * the reader holds production.baskets.route: Ready to ship is offered before the last report, and the API's 409 `override/PACK_FIRST`
+ * opens "Ready to ship anyway" (the reason). Anyone else waits as before.
  */
-export function moveTargets(steps: readonly RouteStep[], placeOperationId: string | null): MoveTarget[] {
+export function moveTargets(steps: readonly RouteStep[], placeOperationId: string | null, options: { readonly passPackFirst?: boolean } = {}): MoveTarget[] {
   const route = steps.filter((step) => step.state !== 'SKIPPED')
   const hereIndex = placeOperationId === null ? route.length : route.findIndex((step) => step.operationId === placeOperationId)
   const targets: MoveTarget[] = route.flatMap((step, index) => (step.operationId === placeOperationId ? [] : [{ operationId: step.operationId, step, kind: hereIndex >= 0 && index < hereIndex ? ('BACK' as const) : ('FORWARD' as const), held: null }]))
   const last = route[route.length - 1]
-  if (placeOperationId !== null) targets.push({ operationId: null, step: null, kind: 'FORWARD', held: last && last.state !== 'DONE' ? 'PACK_FIRST' : null })
+  if (placeOperationId !== null) targets.push({ operationId: null, step: null, kind: 'FORWARD', held: last && last.state !== 'DONE' && !options.passPackFirst ? 'PACK_FIRST' : null })
   return targets
 }
 
@@ -95,13 +99,22 @@ export interface MoveEntry {
 }
 
 /** "Move it to" as the prototype draws it: the route's steps in order (never a skipped one), the one it is at filled, then Ready to ship. */
-export function moveRow(steps: readonly RouteStep[], placeOperationId: string | null): MoveEntry[] {
-  const targets = moveTargets(steps, placeOperationId)
+export function moveRow(steps: readonly RouteStep[], placeOperationId: string | null, options: { readonly passPackFirst?: boolean } = {}): MoveEntry[] {
+  const targets = moveTargets(steps, placeOperationId, options)
   const targetOf = (operationId: string | null) => targets.find((target) => target.operationId === operationId) ?? null
   return [
     ...steps.filter((step) => step.state !== 'SKIPPED').map((step) => ({ operationId: step.operationId, step, here: step.operationId === placeOperationId, target: step.operationId === placeOperationId ? null : targetOf(step.operationId) })),
     { operationId: null, step: null, here: placeOperationId === null, target: placeOperationId === null ? null : targetOf(null) },
   ]
+}
+
+/**
+ * owr-s5-ov-c4-web (BLOCKS.md C42, C45): the basket window's "Do it anyway…" lines — the page's own words for Pack it first and a skill hold,
+ * else the API's words.
+ */
+export function basketAnywayWords(warnings: readonly OverrideWarning[], say: (key: string) => string): OverrideWarning[] {
+  const own: Readonly<Record<string, string>> = { PACK_FIRST: 'window.packFirst', NOT_QUALIFIED: 'window.notQualified' }
+  return warnings.map((warning) => ({ code: warning.code, words: own[warning.code] ? say(own[warning.code]!) : warning.words }))
 }
 
 /** The window's "Move it to" offers the route's steps only: the test holds that nothing else is a target. */

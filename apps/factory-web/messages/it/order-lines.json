@@ -64,6 +64,10 @@
     "aria": "Il materiale della riga {seq}",
     "open": "Non ancora deciso"
   },
+  "colour": {
+    "label": "Colore",
+    "aria": "Il colore della riga {seq}"
+  },
   "pieces": {
     "aria": "I pezzi della riga {seq}",
     "refused": "Pezzi: scrivete un numero intero da 1 a 100.000, oppure lasciate vuoto.",
