@@ -1574,11 +1574,12 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
   // ONE resolver (choice-leather.ts) and only for a style of the customer's catalogue today. Untouched when neither the choices nor the
   // style change; no style: none.
   const styleChanged = body.styleId !== undefined && body.styleId !== line.styleId
+  const styleNow = next.styleId ?? null
   const leather =
     body.choices === undefined && !styleChanged
       ? undefined
-      : next.styleId !== null && catalogue.styles.has(next.styleId)
-        ? await writer.inTenant((db) => choiceLeatherOf(db, { styleId: next.styleId, choices: body.choices !== undefined ? body.choices : line.choices }))
+      : styleNow !== null && catalogue.styles.has(styleNow)
+        ? await writer.inTenant((db) => choiceLeatherOf(db, { styleId: styleNow, choices: body.choices !== undefined ? body.choices : line.choices }))
         : null
   await onEdit(writer, { draft: 'portalOrdering.changeCustomLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId, lineId, ...body }, idempotencyKey, async (tools) => {
     const { tx, now } = tools

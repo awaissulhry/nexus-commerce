@@ -418,7 +418,8 @@ describe('owr-s1-f4s: a described line given a product keeps its leather choice 
     const order = await sentTextOrder('Made-up text order, one more line', leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']))
     const draft = await ok('owner', 'POST', '/sales/order-requests', { companyId: companyA, partyId: P1, subject: 'Made-up office draft beside it', customerRef: `PO-B78-${++refs}` }, 201)
     const asDraft = draft.request as Json
-    const office = (await ok('owner', 'GET', door(order.id))).request as Json
+    // The office's Draft / Sent page reads …/draft (the draft writer's read, office door).
+    const office = (await ok('owner', 'GET', `${door(order.id)}/draft`)).request as Json
     expect(office.status).toBe('SENT')
     expect(office.materials).toEqual(asDraft.materials)
     expect((office.materials as unknown[]).length).toBeGreaterThan(0)
