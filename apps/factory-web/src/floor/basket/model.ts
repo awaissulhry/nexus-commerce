@@ -1,4 +1,5 @@
 import { departmentOfAnswer, type Department } from '../../lib/department/model'
+import { baseLocaleOf, floorLocaleOf } from '../../lib/i18n/locales'
 import type { RowPicture } from '../../lib/record-picture/model'
 import type { BasketHome, BasketPicture, BasketRead, BasketRow, BasketStep, DepartmentLook, ForYouItem, QualityStep, StepState } from './api'
 import { unseenForYou } from './home/seen'
@@ -29,6 +30,19 @@ export { basketNameOf } from '../../lib/production/basket-name'
 
 /** A department of a read, in the page's language (null: the step names none). */
 export const deptOf = (look: DepartmentLook | null | undefined, locale: string): Department | null => (look ? departmentOfAnswer(look, locale) : null)
+
+/**
+ * owr-s5-n1 (look17b L17b-2 (1); P/floor.js:7 FL, :127 the department window, P/fsteps.js:30 sNameL the Steps rows) — the small English
+ * line under a department's Urdu name, by the department's id: its short name in the words' base of the floor's language (`english`: the
+ * same departments named in it) where the floor speaks a language of its own (Urdu) and the name drawn (`here`) differs. Italian, English,
+ * or a department with no Urdu name (it shows its English name): none — one line, as before.
+ */
+export function deptEnglishOf(floorLocale: string, here: readonly Department[], english: readonly Department[]): Readonly<Record<string, string>> {
+  const floor = floorLocaleOf(floorLocale)
+  if (!floor || baseLocaleOf(floor) === floor) return {}
+  const base = new Map(english.flatMap((dept) => (dept.id ? [[dept.id, dept.shortName] as const] : [])))
+  return Object.fromEntries(here.flatMap((dept) => (dept.id && base.has(dept.id) && base.get(dept.id) !== dept.shortName ? [[dept.id, base.get(dept.id)!]] : [])))
+}
 
 /** The base picture part's row picture for a basket (its own picture: the order's, stamped for this site). */
 export function rowPictureOf(basket: { readonly id: string; readonly code: string; readonly label?: string | null }, picture: BasketPicture | null): RowPicture | null {

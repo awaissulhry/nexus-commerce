@@ -12,6 +12,10 @@
     "asOf": "First aiders as read on this tablet at {time}",
     "help": "Call for help",
     "helpCall": "Call for help: {call}",
+    "callName": {
+      "SAFETY": "Safety",
+      "TEAM_LEADER": "Team leader"
+    },
     "helpOneTap": "One tap sends the call. It works without the network too.",
     "helpCalled": "Help called: {call}",
     "helpRefused": "The call for help was not taken: {call}",

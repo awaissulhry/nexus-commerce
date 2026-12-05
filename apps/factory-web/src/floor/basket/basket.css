@@ -1264,6 +1264,12 @@ button.fw-bk-srow[aria-disabled='true'] {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* owr-s5-n1 (look17b L17b-2 (1); P v2.css:1228 `.enw{text-align:right}` in a right-to-left row): a row's two-line name (the Urdu word over its
+   small English word) stands at the row's start, as its one-line name did */
+.fw-bk-sr-w .fw-fwords {
+  align-items: flex-start;
+  text-align: start;
+}
 .fw-bk-sr-b {
   display: inline-flex;
   flex: none;

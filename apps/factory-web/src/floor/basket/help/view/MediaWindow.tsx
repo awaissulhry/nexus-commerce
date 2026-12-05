@@ -7,6 +7,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { CaptureStep } from '../../../tasks/machine/view/MediaParts'
 import { TaskLine } from '../../../tasks/shared/view/TaskParts'
 import { useFloorPhotoWords } from '../../photo/words'
+import { useFloorWindowLabels } from '../../parts'
 import '../help2.css'
 
 /**
@@ -34,13 +35,15 @@ export function MediaWindow({ open, busy, failed, onPhoto, onVoice, onClose }: M
   const machine = useT('floor-machine')
   const t = useT('floor-help2')
   const photoWords = useFloorPhotoWords()
+  // owr-s5-n1 (look17b L17b-2 (2)): the Photo window's x says the floor's Close in Urdu
+  const labels = useFloorWindowLabels()
   const openedAt = useRef(0)
   const isOpen = open !== null
   useEffect(() => {
     if (isOpen) openedAt.current = Date.now()
   }, [isOpen])
   return (
-    <Modal open={open !== null} onClose={onClose} title={open?.title} size="md" sheet className="fw-floor-dialog" closeHeld={busy ? t('media.busy') : null}>
+    <Modal open={open !== null} onClose={onClose} title={open?.title} size="md" sheet className="fw-floor-dialog" labels={labels} closeHeld={busy ? t('media.busy') : null}>
       {open ? (
         <div className="fw-h2-window">
           {busy ? (
