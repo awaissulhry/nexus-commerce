@@ -7,7 +7,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { linkMany, listProjects } from '../api'
 import { projectHref, projectsCan, readProblem, writeProblem } from '../model'
-import { bulkBody, choicesOf, resultOf, submitHeld, type AddToKind, type AddToProjectActions, type AddToProjectModel, type AddToRecord } from './model'
+import { bulkBody, choicesOf, resultOf, submitHeld, submitProjectOf, type AddToKind, type AddToProjectActions, type AddToProjectModel, type AddToRecord, type ProjectChoice } from './model'
 
 /**
  * B-TH-251 — the container of "Add to project" for a list (Styles, Samples & prototypes): `open(records)` reads the open projects of
@@ -33,6 +33,8 @@ export function useAddToProject(kind: AddToKind, offline: boolean): AddToProject
   const manage = useMemo(() => projectsCan(session.permissions).manage, [session.permissions])
   const [model, setModel] = useState<AddToProjectModel | null>(null)
   const key = useRef<string | null>(null)
+  /** owr-b-85: the project as it was picked, for a press while the list reloads (a search typed just before it). */
+  const pickedChoice = useRef<ProjectChoice | null>(null)
   const readSeq = useRef(0)
   const readAbort = useRef<AbortController | null>(null)
 
@@ -62,6 +64,7 @@ export function useAddToProject(kind: AddToKind, offline: boolean): AddToProject
     (records: readonly AddToRecord[]) => {
       if (records.length === 0) return
       key.current = null
+      pickedChoice.current = null
       setModel({ kind, records, q: '', projects: { status: 'loading' }, picked: null, note: '', busy: false, problem: null, result: null, offline })
       readProjects('')
     },
@@ -70,8 +73,9 @@ export function useAddToProject(kind: AddToKind, offline: boolean): AddToProject
 
   const submit = useCallback(async () => {
     const now = model
-    if (!now || now.busy || now.result || submitHeld({ ...now, offline }) || !now.picked || now.projects.status !== 'ready') return
-    const project = now.projects.items.find((item) => item.id === now.picked)
+    if (!now || now.busy || now.result || submitHeld({ ...now, offline }) || !now.picked) return
+    // owr-b-85: a press while the list reloads (a search typed just before it) sends to the project picked — never dropped without a word.
+    const project = submitProjectOf(now, pickedChoice.current)
     if (!project) return
     setModel({ ...now, busy: true, problem: null })
     key.current ??= newIdempotencyKey()
@@ -92,6 +96,7 @@ export function useAddToProject(kind: AddToKind, offline: boolean): AddToProject
     onQuery: (q) => readProjects(q),
     onPick: (projectId) => {
       key.current = null
+      pickedChoice.current = model?.projects.status === 'ready' ? (model.projects.items.find((item) => item.id === projectId) ?? null) : null
       setModel((now) => (now ? { ...now, picked: projectId, problem: null } : now))
     },
     onNote: (note) => setModel((now) => (now ? { ...now, note } : now)),
