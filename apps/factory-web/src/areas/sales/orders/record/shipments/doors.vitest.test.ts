@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { canOf, order } from '../../_demo/fixtures'
 import { abilitiesOf, bandStepOf, mayCreateShipment, readyToShipOf } from '../../model'
-import { createDoorOf, createHeldWords, elsewhereDoorOf } from './doors'
+import { createDoorOf, elsewhereDoorOf } from './doors'
 import { rowActsOf } from './doors' // F-OS-202
 import { afterSalesDoorsOf, afterSalesRowActs } from './doors' // F-OS-303
 import { answerToneOf, headOf } from './head'
@@ -18,7 +18,7 @@ import { whereOf, type ShipmentRow, type WhereModel } from './where'
 const ready = order('READY', { progress: { ...order('READY').progress, released: 6, shipped: 2 } })
 const where = (over: Partial<WhereModel['totals']> = {}, more: Partial<WhereModel> = {}): WhereModel => ({ ...whereOf(ready, null), mode: 'counted', totals: { shipped: 0, atWarehouse: 0, packed: 0, draft: 0, planned: 0, back: 0, ready: 0, making: 0, closed: 0, ...over }, ...more })
 
-describe('Create shipment…: hidden without shipping.manage; open when something is ready now; else held with true words', () => {
+describe('Create shipment…: hidden without shipping.manage; open when something is ready now; else no button (owr-a-f15, P ship.js:153)', () => {
   it('Sales, the Production manager: hidden (D2) — never a held button for a right', () => {
     expect(createDoorOf(ready, canOf('sales'), where(), '/f', true)).toEqual({ kind: 'hidden' })
     expect(createDoorOf(ready, canOf('manager'), where(), '/f', true)).toEqual({ kind: 'hidden' })
@@ -33,7 +33,7 @@ describe('Create shipment…: hidden without shipping.manage; open when somethin
     const planned = { ...ready, progress: { ...ready.progress, planned: 4, readyNow: 0 } }
     expect(readyToShipOf(planned.progress)).toBe(0)
     expect(mayCreateShipment(planned, canOf('owner'))).toBe(false)
-    expect(createDoorOf(planned, canOf('owner'), where({ planned: 4 }), '/f', true)).toEqual({ kind: 'held', words: { key: 'ships.create.held.planned' } })
+    expect(createDoorOf(planned, canOf('owner'), where({ planned: 4 }), '/f', true)).toEqual({ kind: 'hidden' })
     const one = { ...ready, progress: { ...ready.progress, planned: 3, readyNow: 1 } }
     expect(mayCreateShipment(one, canOf('owner'))).toBe(true)
     // The band's next step reads the same rule on every tab: a READY order with everything planned no longer offers its ship act.
@@ -42,17 +42,17 @@ describe('Create shipment…: hidden without shipping.manage; open when somethin
     expect(bandStepOf(one, canOf('owner'), false).kind).toBe('ship')
   })
 
-  it('the true words: everything shipped · still to be made or released · came back, not received · all on shipments · a final order', () => {
+  it('owr-a-f15 (W8; P ship.js:153): nothing ready → NO button, never a held one — everything shipped · still being made · came back · all on shipments · a final order', () => {
     const none = { ...ready, progress: { ...ready.progress, planned: 0, readyNow: 0 } }
-    expect(createHeldWords(none, where({}, { allOut: true }))).toEqual({ key: 'ships.create.held.shipped' })
-    expect(createHeldWords(none, where({ making: 28 }))).toEqual({ key: 'ships.create.held.making', params: { count: 28 } })
-    expect(createHeldWords(none, where({ back: 70 }))).toEqual({ key: 'ships.create.held.back' })
-    expect(createHeldWords(none, where({ draft: 12 }))).toEqual({ key: 'ships.create.held.planned' })
-    expect(createHeldWords({ ...none, status: 'CLOSED' }, where())).toEqual({ ns: 'orders', key: 'held.final' })
-    // Today's rule (no count from the server): a shipped order never hears "quality releases the garments first" (P0-B1).
+    expect(createDoorOf(none, canOf('owner'), where({}, { allOut: true }), '/f', true)).toEqual({ kind: 'hidden' })
+    expect(createDoorOf(none, canOf('owner'), where({ making: 28 }), '/f', true)).toEqual({ kind: 'hidden' })
+    expect(createDoorOf(none, canOf('owner'), where({ back: 70 }), '/f', true)).toEqual({ kind: 'hidden' })
+    expect(createDoorOf(none, canOf('owner'), where({ draft: 12 }), '/f', true)).toEqual({ kind: 'hidden' })
+    expect(createDoorOf({ ...none, status: 'CLOSED' }, canOf('owner'), where(), '/f', true)).toEqual({ kind: 'hidden' })
+    // Today's rule (no count from the server): a shipped order, a confirmed one — no button.
     const shipped = { ...ready, progress: { ...ready.progress, released: 14, shipped: 14, toShip: 0 } }
-    expect(createHeldWords(shipped, where({}, { mode: 'today' }))).toEqual({ key: 'ships.create.held.shipped' })
-    expect(createHeldWords(order('CONFIRMED'), where({}, { mode: 'today' }))).toEqual({ ns: 'orders', key: 'ship.create.held.nothing' })
+    expect(createDoorOf(shipped, canOf('owner'), where({}, { mode: 'today' }), '/f', true)).toEqual({ kind: 'hidden' })
+    expect(createDoorOf(order('CONFIRMED'), canOf('owner'), where({}, { mode: 'today' }), '/f', true)).toEqual({ kind: 'hidden' })
   })
 })
 
