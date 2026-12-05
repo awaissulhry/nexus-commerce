@@ -724,6 +724,7 @@ export async function orderView(db: Reader, order: OrderRow, today: BusinessDate
         quantity: line.quantity,
         unitPrice: asMoney('price', text(line.unitPrice)!),
         priceSource: asMoney('price', priceSources.get(line.id) ?? null), // owr-s2-16b: AGREED · HAND; null: the list price
+        priceToFollow: line.priceToFollow, // owr-s4-ov4c (A19; S2's yes): its price is still to come (not a price: everybody reads it)
         netAmount: asMoney('price', line.netAmount),
         vatRatePct: line.vatRatePct.toFixed(2),
         vatNature: line.vatNature,

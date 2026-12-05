@@ -132,13 +132,6 @@
       "warehouse": "No shipment yet. The warehouse makes shipments."
     },
     "create": {
-      "held": {
-        "shipped": "Everything is shipped.",
-        "making_one": "Nothing is ready now: {count} garment is still to be made or released.",
-        "making_other": "Nothing is ready now: {count} garments are still to be made or released.",
-        "back": "Nothing is ready now: the garments that came back are not received yet.",
-        "planned": "Nothing is ready now: every released garment is on a shipment already."
-      },
       "withCount_one": "Create shipment · {count} piece…",
       "withCount_other": "Create shipment · {count} pieces…"
     },

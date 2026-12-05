@@ -10,6 +10,12 @@ import { abilitiesOf, bandStepOf, BAND_ACT_KINDS, isBandAct } from '../../model'
 import { order } from '../../_demo/fixtures'
 import { ORDER_FLOW_NS } from '../flow-words'
 import { BAND_TAGS, bandTagsOf, lifeOfOrder, openProblemsOf, orderActOf, type LegFacts } from './model'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import type { Department } from '../../../../../lib/department/model'
+import { I18nProvider } from '../../../../../lib/i18n/provider'
+import { leadOf, type Baskets } from '../production/flow-now'
+import { BandStateChip, bandChipOf } from './view/BandStateChip'
 
 /**
  * owb-of5 step 1 — the order band (design plan § 5i "ONE frame"; prototype rec.js orderBand, office.js officeNext): each life → its ONE
@@ -109,7 +115,9 @@ describe('owb-of5 step 1: Back says where it goes (design § 5p point 2)', () =>
 describe('owb-of5 step 1: the page draws the band through the base parts, words in both languages', () => {
   it('ONE state chip on the life (StateChip), the picture slot, People, the act windows mounted once; the draft page too', () => {
     const view = read('../view/OrderRecordView.tsx')
-    expect(view).toContain('status: <StateChip life={life.life} note={life.note} />')
+    // owr-a-f15 (W1): the band's chip is BandStateChip — the life chip, and in production the department of the basket furthest behind.
+    expect(view).toContain('status: <BandStateChip life={life} baskets={model.flow?.baskets ?? null} />')
+    expect(view).not.toContain('status: <StateChip')
     expect(view).not.toContain('<Pill tone={STATUS_TONE[order.status]}>')
     expect(view).toContain('<BandPicture')
     expect(view).toContain('<BandPeople')
@@ -123,5 +131,61 @@ describe('owb-of5 step 1: the page draws the band through the base parts, words 
     for (const locale of LOCALES) for (const key of keys) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
     // owr-b-56: Back's place words are ONE copy for every record band, in the record frame's catalogue (lib/record-frame/back-words.ts)
     for (const locale of LOCALES) for (const kind of BACK_KINDS) expect(CATALOGUE[locale][FRAME_NS]?.[`backTo.${kind}`], `${locale} backTo.${kind}`).toBeTruthy()
+  })
+})
+
+describe('owr-a-f15 (W1; prototype ui.js:33-37 lifeChip0): the band chip of an order in production = its department', () => {
+  const patch: Department = { no: 3, tone: 'pink', icon: 'layers', name: 'Patchwork & printing', shortName: 'Patch & print', id: 'd3' }
+  const stitching: Department = { no: 4, tone: 'cyan', icon: 'needle', name: 'Stitching', shortName: 'Stitching', id: 'd4' }
+  const basket = (id: string, dept: Department | null, done: number | null): NonNullable<Baskets>[number] => ({ card: { bundleId: id, progress: done === null ? null : { done, total: 6 } }, dept })
+  const inProduction = lifeOfOrder(order('IN_PRODUCTION'))
+
+  it('the ONE rule of the basket furthest behind (flow-now leadOf): the least share of steps done; none open → ready; not read or none → nothing', () => {
+    expect(leadOf(null)).toBeNull()
+    expect(leadOf([])).toBeNull()
+    expect(leadOf([basket('B-1', null, 6), basket('B-2', null, 6)])).toEqual({ kind: 'ready' })
+    expect(leadOf([basket('B-1', stitching, 4), basket('B-2', patch, 1), basket('B-3', null, 6)])).toEqual({ kind: 'dept', dept: patch })
+    // a basket with no steps counted is the least far (0)
+    expect(leadOf([basket('B-1', patch, 2), basket('B-2', stitching, null)])).toEqual({ kind: 'dept', dept: stitching })
+  })
+
+  it('in production: the department chip; every basket at Ready → Ready to ship; baskets not read or none → In production', () => {
+    expect(inProduction).toEqual({ life: 'IN_PRODUCTION', note: null })
+    expect(bandChipOf(inProduction, [basket('B-1', stitching, 4), basket('B-2', patch, 1)])).toEqual({ kind: 'dept', dept: patch })
+    expect(bandChipOf(inProduction, [basket('B-1', null, 6)])).toEqual({ kind: 'life', life: 'READY_TO_SHIP', note: null })
+    expect(bandChipOf(inProduction, null)).toEqual({ kind: 'life', life: 'IN_PRODUCTION', note: null })
+    expect(bandChipOf(inProduction, [])).toEqual({ kind: 'life', life: 'IN_PRODUCTION', note: null })
+  })
+
+  it("the lead's guard (owr-a-f15): a basket at an outside step is never ready — In production, never Ready to ship", () => {
+    const outside = { ...basket('B-9', null, 3), outside: true }
+    expect(leadOf([outside])).toBeNull()
+    expect(leadOf([outside, basket('B-1', null, 6)])).toBeNull()
+    expect(bandChipOf(inProduction, [outside, basket('B-1', null, 6)])).toEqual({ kind: 'life', life: 'IN_PRODUCTION', note: null })
+    // a department basket still leads, the outside one beside it
+    expect(bandChipOf(inProduction, [outside, basket('B-2', patch, 1)])).toEqual({ kind: 'dept', dept: patch })
+  })
+
+  it('any other life: today\'s life chip, unchanged, even with baskets read', () => {
+    const baskets = [basket('B-1', patch, 1)]
+    for (const life of ORDER_LIFE.filter((entry) => entry !== 'IN_PRODUCTION')) expect(bandChipOf({ life, note: null }, baskets), life).toEqual({ kind: 'life', life, note: null })
+    const partly = lifeOfOrder(order('PARTLY_SHIPPED'))
+    expect(bandChipOf(partly, baskets)).toEqual({ kind: 'life', life: 'SHIPPED', note: partly.note })
+  })
+
+  it('drawn: the department chip (number, SHORT name, long name as hint) · the READY chip · In production, in both languages', () => {
+    const html = (locale: (typeof LOCALES)[number], baskets: Baskets) => renderToString(createElement(I18nProvider, { locale, messages: {} }, createElement(BandStateChip, { life: inProduction, baskets })))
+    for (const locale of LOCALES) {
+      const dept = html(locale, [basket('B-1', stitching, 4), basket('B-2', patch, 1)])
+      expect(dept, locale).toContain('data-dept="3"')
+      expect(dept, locale).toContain('Patch &amp; print')
+      expect(dept, locale).toContain('title="Patchwork &amp; printing"')
+      expect(dept, locale).not.toContain('data-life=')
+      expect(html(locale, [basket('B-1', null, 6)]), locale).toContain('data-life="READY_TO_SHIP"')
+      expect(html(locale, null), locale).toContain('data-life="IN_PRODUCTION"')
+    }
+    expect(html('en', [basket('B-1', null, 6)])).toContain('Ready to ship')
+    expect(html('it', [basket('B-1', null, 6)])).toContain('Pronto per la spedizione')
+    expect(html('en', null)).toContain('In production')
   })
 })

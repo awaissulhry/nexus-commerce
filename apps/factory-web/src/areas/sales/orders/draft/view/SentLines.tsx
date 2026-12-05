@@ -64,7 +64,7 @@ export function SentLines({ model, table, ownColumns, dialogs = null, onReload, 
   // owr-s2-30 (look round 5, F; prototype rec.js:375 `ibtn('leNote', …, 'msg')` at the row's end): each line carries its note on the order
   // (null: none yet), so the table draws the line's notes icon and its row ("On the order — the customer sees it").
   const noteOf = new Map([...request.lines, ...(request.customLines ?? [])].map((line) => [line.id, line.note ?? null] as const))
-  const rows = lineRowsOfDraft(request, { styles, kinds }).map((row) => ({ ...row, pieces: { ...row.pieces, typed: false }, note: noteOf.get(row.id) ?? null }))
+  const rows = lineRowsOfDraft(request, { styles, kinds, toMessage: true /* owr-s1-f4: the office's door */ }).map((row) => ({ ...row, pieces: { ...row.pieces, typed: false }, note: noteOf.get(row.id) ?? null }))
   const garmentWords = (code: string) => (request.customLines ?? []).find((line) => line.garmentType?.code === code)?.garmentType?.words[locale] ?? null
   const groups = sentGroupsOf(rows, garmentWords)
   const prices = sentPricesOf(record)

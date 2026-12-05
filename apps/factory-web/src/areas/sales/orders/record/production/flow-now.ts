@@ -6,7 +6,11 @@ import type { Department } from '../../../../../lib/department/model'
  * from a record: S5's baskets (their department, "Step k of n", the worker the office read names), the production read's next stage.
  */
 
-type Baskets = readonly { readonly card: BasketCard; readonly dept: Department | null }[] | null
+/**
+ * The order's baskets with their department (null: past the last department, or at an outside step). owr-a-f15 (W1, the lead's guard):
+ * `outside` marks a basket at an outside step (S5's board `elsewhere`), which is never "ready".
+ */
+export type Baskets = readonly { readonly card: BasketCard; readonly dept: Department | null; readonly outside?: boolean }[] | null
 
 /** Statuses before the factory's yes: production is not followed yet. */
 const BEFORE: readonly string[] = ['DRAFT', 'PENDING_APPROVAL']
@@ -28,11 +32,27 @@ export function nowSentenceOf(input: { readonly status: string; readonly baskets
   if (input.baskets === null) return { kind: 'none' }
   // owr-s2-16 (look round 2 S2-14; prototype rec.js:440 `!n ? 'No basket yet. Print and start the work…'`): any started order with no basket.
   if (input.baskets.length === 0) return { kind: 'noBasket' }
-  const open = input.baskets.filter((entry) => entry.dept !== null)
-  if (open.length === 0) return { kind: 'allReady' }
+  const lead = leadOf(input.baskets)
+  if (!lead || lead.kind === 'ready') return { kind: 'allReady' }
+  return { kind: 'lead', dept: lead.dept.shortName, next: input.next }
+}
+
+/** Where the order is: the department of its basket furthest behind, or every basket past its last department (ready). */
+export type BasketLead = { readonly kind: 'dept'; readonly dept: Department } | { readonly kind: 'ready' }
+
+/**
+ * owr-a-f15 (W1; prototype core.js:361-366 whereOf "the basket that is least far decides the word") — the ONE rule of the basket furthest
+ * behind, for Production now's sentence and the band's state chip: of the open baskets (in a department), the least share of its steps
+ * done (none counted: 0); no open basket → ready; baskets not read (null) or none → null (nothing to say).
+ */
+export function leadOf(baskets: Baskets): BasketLead | null {
+  if (!baskets || baskets.length === 0) return null
+  const open = baskets.filter((entry): entry is { readonly card: BasketCard; readonly dept: Department } => entry.dept !== null)
+  // owr-a-f15 (the lead's guard): a basket at an outside step is not ready — with no department basket open, nothing is said (the chip
+  // keeps "In production"; Production now keeps today's sentence until F15 PR 2).
+  if (open.length === 0) return baskets.some((entry) => entry.outside === true) ? null : { kind: 'ready' }
   const share = (entry: (typeof open)[number]) => (entry.card.progress && entry.card.progress.total > 0 ? entry.card.progress.done / entry.card.progress.total : 0)
-  const lead = open.reduce((a, b) => (share(b) < share(a) ? b : a))
-  return { kind: 'lead', dept: lead.dept!.shortName, next: input.next }
+  return { kind: 'dept', dept: open.reduce((a, b) => (share(b) < share(a) ? b : a)).dept }
 }
 
 /**

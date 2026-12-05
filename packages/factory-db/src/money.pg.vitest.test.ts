@@ -767,3 +767,65 @@ describe('the seed', () => {
     expect(request).toEqual({ status: 'PAID' })
   })
 })
+
+// ── owr-s4-ov4c (BLOCKS A19 "Price to follow"; …_owr_s4_ov4c_price_to_follow) ─────────────────────────────────────────────────
+describe('an order line with its price to follow (owr-s4-ov4c, A19)', () => {
+  const TO_FOLLOW = /price to follow/
+  const REASON = 'The owner sets the price after the call with the customer (made-up).'
+  /** A new SIZE_GRID line of an order that still takes lines, copied from one of its lines (its own id and place). */
+  const copyLine = async (changes: Record<string, unknown>, codes: readonly string[]): Promise<string> => {
+    const [source] = await admin(
+      `SELECT l.id::text AS id FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" AND o."tenantId" = l."tenantId"
+        WHERE l."tenantId" = $1::uuid AND l."partyId" = $2::uuid AND l.kind = 'SIZE_GRID' AND o.status IN ('CONFIRMED', 'IN_PRODUCTION', 'READY') ORDER BY o."createdAt", l.seq LIMIT 1`,
+      [a.tenantId, A.P1],
+    )
+    const id = randomUUID()
+    const seq = 900 + Math.floor(Math.random() * 90) * 10
+    await as(office(), (client) =>
+      client.$transaction(async (tx) => {
+        if (codes.length > 0) await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY[${codes.map((code) => `'${code}'`).join(', ')}]::text[], '${REASON}') AS ok`)
+        await tx.$executeRawUnsafe(
+          `INSERT INTO "SalesOrderLine" SELECT * FROM jsonb_populate_record(NULL::"SalesOrderLine", (SELECT to_jsonb(r) || $1::jsonb FROM "SalesOrderLine" r WHERE r.id = $2::uuid))`,
+          JSON.stringify({ id, seq, quoteLineId: null, priceSource: null, agreedUnitPrice: null, priceSteps: null, version: 1, ...changes }),
+          source!.id,
+        )
+      }),
+    )
+    return id
+  }
+  const AT_ZERO = { priceToFollow: true, unitPrice: 0, netAmount: 0, vatAmount: 0 }
+
+  it('is marked only when written new with PRICE_TO_FOLLOW and a reason, at 0; an update never marks a line, only clears the mark', async () => {
+    // Without the code (or with another one): refused.
+    await expect(copyLine(AT_ZERO, [])).rejects.toThrow(TO_FOLLOW)
+    await expect(copyLine(AT_ZERO, ['BELOW_MINIMUM'])).rejects.toThrow(TO_FOLLOW)
+    // With it but not at 0: refused (money integrity: never overridden).
+    await expect(copyLine({ ...AT_ZERO, unitPrice: 420 }, ['PRICE_TO_FOLLOW'])).rejects.toThrow(TO_FOLLOW)
+    // With it, at 0: written, marked.
+    const marked = await copyLine(AT_ZERO, ['PRICE_TO_FOLLOW'])
+    expect((await admin('SELECT "priceToFollow" AS mark, "unitPrice"::text AS price FROM "SalesOrderLine" WHERE id = $1', [marked]))[0]).toEqual({ mark: true, price: '0.000000' })
+    // While marked, its price stays 0 (the mark goes first).
+    await expect(run(office(), `UPDATE "SalesOrderLine" SET "unitPrice" = 400, "netAmount" = 40000, version = version + 1 WHERE id = $1::uuid`, marked)).rejects.toThrow(TO_FOLLOW)
+    // A line written priced is never marked by an update, even with the code.
+    const priced = await copyLine({}, [])
+    await expect(
+      as(office(), (client) =>
+        client.$transaction(async (tx) => {
+          await tx.$queryRawUnsafe(`SELECT "factory_override_allow"(ARRAY['PRICE_TO_FOLLOW']::text[], '${REASON}') AS ok`)
+          return tx.$executeRawUnsafe(`UPDATE "SalesOrderLine" SET "priceToFollow" = true, "unitPrice" = 0, "netAmount" = 0, "vatAmount" = 0, version = version + 1 WHERE id = $1::uuid`, priced)
+        }),
+      ),
+    ).rejects.toThrow(TO_FOLLOW)
+    // A price holder sets the price: the mark is cleared, then the price is written.
+    expect(await run(office(), `UPDATE "SalesOrderLine" SET "priceToFollow" = false WHERE id = $1::uuid`, marked)).toBe(1)
+    expect(await run(office(), `UPDATE "SalesOrderLine" SET "unitPrice" = 400, "netAmount" = 40000, version = version + 1 WHERE id = $1::uuid`, marked)).toBe(1)
+  })
+
+  it('no invoice line bills an order line whose price is to follow; once priced, it may', async () => {
+    const marked = await copyLine(AT_ZERO, ['PRICE_TO_FOLLOW'])
+    const goods = () => draft({ docType: 'TD24' }, [lineRow('', { salesOrderLineId: marked })])
+    await expect(goods()).rejects.toThrow(TO_FOLLOW)
+    await run(office(), `UPDATE "SalesOrderLine" SET "priceToFollow" = false WHERE id = $1::uuid`, marked)
+    await expect(goods()).resolves.toEqual(expect.any(String))
+  })
+})

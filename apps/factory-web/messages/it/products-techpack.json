@@ -194,6 +194,8 @@
         "noSize": "Nessuna taglia scelta",
         "noProtector": "Nessuna protezione impostata",
         "noSteps": "Il percorso non ha fasi",
+        "noColour": "Nessun colore indicato",
+        "noSizeTable": "La tabella taglie è vuota",
         "pinBare": {
           "FRONT": "Il punto {n} sul davanti non ha parole",
           "BACK": "Il punto {n} sul dietro non ha parole"
@@ -392,7 +394,6 @@
         "oneNoBase": "1 taglia. Ancora nessuna taglia base. Tutto in millimetri.",
         "mtm": "Su misura. Ogni capo si taglia sulle misure del pilota. La scheda del pilota arriva con ogni ordine.",
         "none": "Ancora nessuna taglia scelta.",
-        "noSpec": "Ancora nessuna tabella taglie.",
         "col": {
           "point": "Punto",
           "base": "{size} · base",
@@ -477,7 +478,15 @@
           "state": "Stato"
         },
         "class": "Classe di protezione ({standard})",
-        "classValue": "Classe {class}"
+        "classValue": "Classe {class}",
+        "certificate": "Certificato CE",
+        "certificateOk": "In regola",
+        "certificateNone": "Ancora nessun certificato",
+        "waits": "Aspetta la classe",
+        "label": "Etichetta CE",
+        "labelReady": "Pronta",
+        "parts": "Parti del certificato",
+        "noParts": "Nessun materiale è segnato"
       },
       "log": {
         "none": "Ancora nessuna modifica.",

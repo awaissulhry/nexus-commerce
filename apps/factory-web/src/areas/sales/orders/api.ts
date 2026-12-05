@@ -558,6 +558,8 @@ export const orderLineSchema = z.object({
   // price holder); null: the list price. Absent in an older answer: no Material word, no tag (never a guess).
   material: z.object({ valueId: z.string(), name: z.string() }).nullable().optional(),
   priceSource: z.enum(['AGREED', 'HAND']).nullable().optional(),
+  // owr-s4-ov4c (BLOCKS A19): saved with its price to follow (unit price 0 until a price holder sets it; not invoiced before); absent: no.
+  priceToFollow: z.boolean().optional(),
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 

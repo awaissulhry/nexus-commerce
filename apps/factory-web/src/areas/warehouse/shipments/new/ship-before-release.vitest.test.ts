@@ -145,23 +145,23 @@ describe('owr-b-68 (D22): the order page\'s Create shipment… opens while garme
     expect(owner.shipUnreleased).toBe(false) // the demo owner holds no such right
   })
 
-  it('nothing released ready, garments still being made: open (same door) for the right; held with today\'s words for others', () => {
+  it('nothing released ready, garments still being made: open (same door) for the right; no button for others (owr-a-f15, W8)', () => {
     const href = `/f/warehouse/shipments?new=1&order=${encodeURIComponent(ready.id)}`
     expect(createDoorOf(ready, may, where({ making: 28 }), '/f', true)).toEqual({ kind: 'open', inPlace: true, href })
-    expect(createDoorOf(ready, owner, where({ making: 28 }), '/f', true)).toEqual({ kind: 'held', words: { key: 'ships.create.held.making', params: { count: 28 } } })
+    expect(createDoorOf(ready, owner, where({ making: 28 }), '/f', true)).toEqual({ kind: 'hidden' })
     // Without shipping.manage (or the plan right) the door stays hidden, whatever the right.
     expect(createDoorOf(ready, { createShipment: false, shipUnreleased: true }, where({ making: 28 }), '/f', true)).toEqual({ kind: 'hidden' })
   })
 
-  it('only when it waits for the making: a final order, one waiting for its yes, everything out, nothing being made — held as today', () => {
+  it('only when it waits for the making: a final order, one waiting for its yes, everything out, nothing being made — no button (owr-a-f15)', () => {
     expect(beforeReleaseOpens(ready, may, where({ making: 28 }))).toBe(true)
     expect(beforeReleaseOpens({ status: 'CLOSED' }, may, where({ making: 28 }))).toBe(false)
     expect(beforeReleaseOpens({ status: 'CANCELLED' }, may, where({ making: 28 }))).toBe(false)
     expect(beforeReleaseOpens({ status: 'PENDING_APPROVAL' }, may, where({ making: 28 }))).toBe(false)
     expect(beforeReleaseOpens(ready, may, where({ making: 28 }, { allOut: true }))).toBe(false)
     expect(beforeReleaseOpens(ready, may, where({ draft: 12 }))).toBe(false)
-    expect(createDoorOf(ready, may, where({ draft: 12 }), '/f', true)).toEqual({ kind: 'held', words: { key: 'ships.create.held.planned' } })
-    expect(createDoorOf({ ...ready, status: 'CLOSED' }, may, where({ making: 28 }), '/f', true)).toEqual({ kind: 'held', words: { ns: 'orders', key: 'held.final' } })
+    expect(createDoorOf(ready, may, where({ draft: 12 }), '/f', true)).toEqual({ kind: 'hidden' })
+    expect(createDoorOf({ ...ready, status: 'CLOSED' }, may, where({ making: 28 }), '/f', true)).toEqual({ kind: 'hidden' })
     // Today's figures only (the server counts nothing planned nor ready now): no garment is counted as being made, so nothing opens.
     const today = { ...ready, progress: { ...ready.progress, planned: undefined, readyNow: undefined } }
     expect(whereOf(today, null).mode).toBe('today')

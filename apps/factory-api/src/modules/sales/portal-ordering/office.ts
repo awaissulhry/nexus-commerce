@@ -55,6 +55,7 @@ import type { ConfirmTyped, StillOpen } from '@nexus/factory-domain/sales/portal
 import { confirmHeldWords } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import { choicesOf } from '@nexus/factory-domain/sales/portal-ordering/choices'
 import { materialOf } from '@nexus/factory-domain/sales/portal-ordering/line-moves'
+import { choiceLeatherOf } from './choice-leather' // owr-b-78: an older line's leather from its material choice
 import { draftStillOpen, peopleSizesOf, shipToInUseOf } from './people'
 import { sendProblems } from './requests'
 import { allocateNumber } from '../../../platform/numbering/allocate'
@@ -656,6 +657,15 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
   const requested = dayText(current.requestedDate)
   const customerNote = customerNoteWords(current.number, current.note) // S4-B1
   const shipTo = current.shipToAddressId ? await db.partyAddress.findFirst({ where: { id: current.shipToAddressId, partyId: current.partyId }, select: { status: true } }) : null
+  // owr-b-78 (the lead's B, 12-05): a line written before owr-b-78 keeps its leather only in its material choice — resolved here with the
+  // office's own reader, for that line's ONE style (the order's own checks follow in planManualOrder); a written leather always wins.
+  const choiceLeathers = new Map<string, string>()
+  for (const line of plan.lines) {
+    const own = line.kind === 'CATALOGUE' ? byId.get(line.requestLineId) : undefined
+    if (!own || own.materialValueId !== null) continue
+    const leather = await choiceLeatherOf(db, { styleId: line.styleId, choices: own.choices })
+    if (leather) choiceLeathers.set(line.requestLineId, leather)
+  }
   return {
     companyId: current.companyId,
     partyId: current.partyId,
@@ -669,7 +679,7 @@ async function orderBodyOf(db: Reader, current: RequestRow, plan: Extract<Accept
     // owr-s4-1: a catalogue line's leather goes with it as its option (the order line's leather IS its option row), so the
     // manual order prices it with the one price function (orders/pricing newLineDraft: AGREED, or HAND when the office typed a price).
     lines: plan.lines.map((line) => {
-      const leather = line.kind === 'CATALOGUE' ? (byId.get(line.requestLineId)?.materialValueId ?? null) : null
+      const leather = line.kind === 'CATALOGUE' ? (byId.get(line.requestLineId)?.materialValueId ?? choiceLeathers.get(line.requestLineId) ?? null) : null
       return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity })), unitPrice: line.unitPrice, description: line.description, note: line.note, ...(leather ? { options: [{ valueId: leather }] } : {}) }
     }),
   }
