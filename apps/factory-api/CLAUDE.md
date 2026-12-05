@@ -108,7 +108,9 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
     npm run first-company -w @nexus/factory-api -- --slug … --link-file <new file>  # GOLIVE step 2: the FIRST business of an
                                                 # empty database (tenant, company, system roles, the Owner invited with
                                                 # two-factor, the files account); the link only in --link-file (mode 600);
-                                                # dist: node dist/platform/admin/first-company/cli.js (platform/admin/first-company)
+                                                # dist: node dist/platform/admin/first-company/cli.js (platform/admin/first-company);
+                                                # --new-owner-link --slug … --link-file …: a new 72 h link while the one
+                                                # Owner never signed in (owr-b-93: the first one lapsed)
     npm run typecheck -w @nexus/factory-api     # B-W2b-F52: typecheck.mjs = `tsc --noEmit -p tsconfig.json`, the same
                                                 # program and options, parsed once and checked in batches of whole folders
                                                 # (a module; modules/sales by its parts, of-fx1s) with a fresh checker

@@ -313,7 +313,7 @@
     "failed": "Non è stato possibile leggere le scansioni",
     "loading": "Leggo le scansioni…",
     "title": "Scansioni",
-    "hint": "Solo aggiunte: una correzione si chiede dal reparto o si approva in Manodopera e rettifiche, mai qui.",
+    "hint": "Il rapporto resta. La correzione si chiede qui o dal reparto e la decide un'altra persona.",
     "toLabour": "Apri Manodopera e rettifiche",
     "privacy": "I nomi compaiono solo qui, dentro questo singolo fascio, dove lo stabilimento registra i lavoratori.",
     "workerHidden": "Su questo dato c'è una persona",
@@ -334,7 +334,69 @@
     },
     "voidedBy": "Annullata da n. {n}",
     "voids": "Annulla n. {n}",
-    "approved": "Approvata"
+    "approved": "Approvata",
+    "ask": {
+      "open": "Chiedi una correzione…",
+      "title": "Chiedi una correzione del rapporto n. {n}",
+      "body": "Operazione {operation}. Scrivi i conteggi come sono davvero. Il rapporto resta com'è; la correzione la decide un'altra persona. La chiedi per la persona che ha fatto il rapporto.",
+      "good": "Buoni",
+      "lessGood": "Un buono in meno",
+      "moreGood": "Un buono in più",
+      "scrap": "Scarti",
+      "rework": "Rilavorazioni",
+      "no": {
+        "scrap": "Nessuno scarto.",
+        "rework": "Nessuna rilavorazione."
+      },
+      "add": {
+        "scrap": "Aggiungi un motivo di scarto",
+        "rework": "Aggiungi un motivo di rilavorazione"
+      },
+      "pickReason": "Scegli un motivo",
+      "reasonOf": "Motivo: {kind}",
+      "garmentsOf": "Capi per {reason}",
+      "less": "Uno in meno per {reason}",
+      "more": "Uno in più per {reason}",
+      "remove": "Togli {reason}",
+      "why": "Perché?",
+      "whyHint": "Un'altra persona lo legge prima di decidere.",
+      "go": "Chiedi",
+      "reasonsFailed": "Non è stato possibile leggere i motivi di scarto e rilavorazione: le righe restano con i loro codici e non si possono aggiungere righe.",
+      "done": "Correzione chiesta. La decide un'altra persona in Manodopera e rettifiche o in reparto.",
+      "held": {
+        "notOpen": "L'ordine di lavoro non è aperto: i suoi rapporti non cambiano.",
+        "line": "Ogni riga vuole un motivo e almeno un capo.",
+        "good": "I buoni sono un numero intero, 0 o più.",
+        "none": "Un rapporto vuole almeno un capo.",
+        "same": "Prima cambia un conteggio o un motivo.",
+        "why": "Scrivi perché, in almeno {min} caratteri.",
+        "noReasons": "Non è stato possibile leggere i motivi.",
+        "readingReasons": "Lettura dei motivi…"
+      },
+      "refusal": {
+        "SAME_COUNTS": "Questi conteggi e motivi sono uguali a quelli del rapporto.",
+        "ASKED_ALREADY": "Una correzione di questo rapporto aspetta già una decisione.",
+        "VOIDED_ALREADY": "Questo rapporto è già stato annullato o corretto: chiedi la correzione della riga che vale ora.",
+        "NOT_A_REPORT": "Un annullamento non si corregge.",
+        "WORK_ORDER_NOT_OPEN": "L'ordine di lavoro non è aperto: i suoi rapporti non cambiano.",
+        "MORE_THAN_BUNDLE": "Questi conteggi sono più di quanto porta il mazzo.",
+        "MORE_THAN_PASSED": "Questi conteggi sono più di quanto ha passato l'operazione prima.",
+        "LESS_THAN_TAKEN": "Questi conteggi sono meno di quanto ha già preso l'operazione dopo.",
+        "PREVIOUS_NOT_REPORTED": "L'operazione prima di questa non ha ancora passato questo mazzo.",
+        "NO_COUNT": "Un rapporto vuole almeno un capo.",
+        "UNKNOWN_SCAN": "Questo rapporto non c'è più.",
+        "UNKNOWN_REASON": "Un motivo non è di questa fabbrica: sceglilo di nuovo.",
+        "UNPLANNED_GOOD_ONLY": "Un'operazione non prevista conta solo capi buoni.",
+        "CHARGED_OPERATION_UNKNOWN": "Un difetto è addebitato a un'operazione che non è di questo ordine di lavoro.",
+        "other": "La regola ha rifiutato questa correzione: rileggi le scansioni."
+      },
+      "problem": {
+        "forbidden": "Il tuo ruolo non può chiedere una correzione.",
+        "gone": "Questo rapporto non c'è più, o è di un sito che non puoi raggiungere.",
+        "offline": "Nessuna connessione: non è stato inviato nulla.",
+        "write": "Non è andato a buon fine. Riprova."
+      }
+    }
   },
   "quality": {
     "holds": "Blocchi",

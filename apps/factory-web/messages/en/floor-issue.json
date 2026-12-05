@@ -36,6 +36,7 @@
       "due": "Due"
     },
     "notOpen": "This work order is {status}: nothing is issued to it. Ask the office.",
+    "cancelledReturn": "This work order is cancelled: nothing is issued to it. What it still holds goes back with Return unused.",
     "notOpenShort": "This work order is not open",
     "scan": {
       "label": "Scan to issue",

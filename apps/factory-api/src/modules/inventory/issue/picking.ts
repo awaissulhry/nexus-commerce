@@ -45,7 +45,8 @@ import {
 
 /**
  * The pick screens' reads (B-W1-39; A2 SCR-093 "scan-wo" and "need"; SCR-070 "Materials & leather"): the work orders a
- * site picks for (RELEASED and IN_PROGRESS, the most urgent first; a scanned number finds one) and a work order's pick
+ * site picks for (RELEASED and IN_PROGRESS, the most urgent first; a scanned number finds one, and owr-s1-s7-1 a CANCELLED one
+ * while it holds stock that may come back, for Return unused only) and a work order's pick
  * list (factory-domain inventory/issue/pick-list) with the caller's own last issue, which it may still undo. For the
  * office within its grants and a floor device at its own site (inventory.issue; row-level security keeps the floor to
  * its site, so another site's work order is not found). No figure here carries money.
@@ -87,6 +88,21 @@ export interface WorkOrdersQuery {
   readonly limit: number
 }
 
+/**
+ * owr-s1-s7-1 (no-stops S7, B1): a CANCELLED work order is found by its scanned number while it still holds stock that may come
+ * back (issued, less returned, less what was cut of a hide), so its leather goes back with Return unused. Return only: its pick
+ * list says it is not open (`issuable` false), the floor holds the scan, and the issue rule and the database refuse an issue to
+ * it. The list without a number stays RELEASED and IN_PROGRESS.
+ */
+const RETURN_ONLY_STATUSES = ['CANCELLED'] as const
+
+/** Whether the work order still holds stock that may come back: per stock key what it holds, less what was cut of a hide. */
+async function holdsReturnable(db: Reader, workOrder: { readonly id: string; readonly siteId: string }): Promise<boolean> {
+  const at = await readAtWorkOrder(db, workOrder.siteId, workOrder.id)
+  const cuts = await readCuts(db, workOrder.siteId, workOrder.id, at.flatMap((row) => (row.hideId ? [row.hideId] : [])))
+  return at.some((row) => new Dec(row.quantity).minus(row.hideId ? new Dec(cuts.get(row.hideId) ?? '0') : ZERO).gt(0))
+}
+
 /** The work orders to pick for: RELEASED and IN_PROGRESS at the caller's sites, highest priority, then earliest due. */
 export async function pickingWorkOrders(caller: CommandCaller, query: WorkOrdersQuery) {
   const context = stockContextOf(caller)
@@ -94,14 +110,15 @@ export async function pickingWorkOrders(caller: CommandCaller, query: WorkOrders
     AND: [
       // B-PR-05 (the brand wall): the work orders the caller reaches, by company, site and customer.
       workOrderWhere(actorOf(context), INVENTORY_ISSUE),
-      { status: { in: [...ISSUABLE_STATUSES] } },
+      // owr-s1-s7-1: a scanned number also finds a CANCELLED one (kept below only while it holds stock that may come back).
+      { status: { in: query.number ? [...ISSUABLE_STATUSES, ...RETURN_ONLY_STATUSES] : [...ISSUABLE_STATUSES] } },
       query.siteId ? { siteId: query.siteId } : {},
       query.number ? { number: query.number.trim() } : {},
       query.partyId ? { partyId: query.partyId } : {},
     ],
   }
-  const rows = await caller.withClient((client) =>
-    client.workOrder.findMany({
+  const rows = await caller.withClient(async (client) => {
+    const found = await client.workOrder.findMany({
       where,
       orderBy: [{ priority: 'desc' }, { dueDate: 'asc' }, { number: 'asc' }],
       take: query.limit,
@@ -116,8 +133,12 @@ export async function pickingWorkOrders(caller: CommandCaller, query: WorkOrders
         style: { select: { id: true, code: true, name: true } },
         sizes: { select: { quantity: true, colourway: { select: { code: true } } } },
       },
-    }),
-  )
+    })
+    // owr-s1-s7-1: a CANCELLED work order only while something of it may still come back.
+    const kept: typeof found = []
+    for (const row of found) if (row.status !== 'CANCELLED' || (await holdsReturnable(client, row))) kept.push(row)
+    return kept
+  })
   return {
     workOrders: rows.map((row) => ({
       id: row.id,

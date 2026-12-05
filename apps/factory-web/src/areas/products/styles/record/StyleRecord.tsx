@@ -124,6 +124,7 @@ import { asksCan } from '../versions/asks-model'
 // owr-s4-14b item 14: Versions & changes › What changed — the product history, read while the tab shows.
 import { useHistory } from '../versions/use-history'
 import { useReleaseGate } from '../release/use-release'
+import { releaseAskOf } from '../release/model' // owr-s2-release-too: "Release for these too…" asks Release more by the address
 import { factoryNameOf } from '../maker'
 import { readGate, type GateView } from '../release/api' // owr-s4-14b (look C4)
 
@@ -560,6 +561,17 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // owr-s4-14b item 14 (SP-22 / SP-23; prod.js:110): What changed — read while Versions & changes shows, again when a revision moves.
   const history = useHistory({ api, styleId: value?.id ?? null, enabled: tab === 'versions', loadKey: versionKey })
   const releasedNow = value ? releasedOf(value.revisions) : null
+  // owr-s2-release-too (no-stops § 3 row 7; BLOCKS A23): a quote's "Release for these too…" opens "Release more" once, ticked —
+  // only for who may release (product.bom.release) a revision that is released for some colourways or sizes; the press stays theirs.
+  const releaseAsk = useMemo(() => releaseAskOf(params), [params])
+  const releaseAsked = useRef(false)
+  const [askedOpen, setAskedOpen] = useState(false) // the window the address opened (a later "Release more…" by hand opens plain)
+  useEffect(() => {
+    if (releaseAsked.current || !releaseAsk || !releasedNow || !can.release || !can.bomView) return
+    releaseAsked.current = true
+    setAskedOpen(true)
+    setWidenOpen(true)
+  }, [releaseAsk, releasedNow, can.release, can.bomView])
   const releaseOpen =
     dialog?.kind === 'release' && revision?.status === 'DRAFT' && can.bomView
       ? { revisionId: revision.id, mode: 'release' as const }
@@ -589,8 +601,10 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     },
     onClose: () => {
       setWidenOpen(false)
+      setAskedOpen(false)
       if (dialog?.kind === 'release') setDialog(null)
     },
+    preset: askedOpen && releaseOpen?.mode === 'widen' ? releaseAsk : null,
   })
 
   /** After a BOM write: the routing (its version moved) and the cost read again; and the other way round. */

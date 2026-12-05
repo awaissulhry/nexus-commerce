@@ -52,11 +52,15 @@ const AT: Readonly<Record<ChangeStage, Readonly<Record<Part, ChangeMark>>>> = {
   left: { lines: 'no', design: 'no', promise: 'no', price: 'no', delivery: 'no' },
 }
 
-/** "Can it still change?": the sentence, the next step's words and each part now / next (the price only with the price grain). */
-export function canChangeOf(stage: ChangeStage, seesPrices: boolean): { readonly sentence: string; readonly next: string; readonly parts: readonly { readonly part: Part; readonly now: ChangeMark; readonly next: ChangeMark }[] } {
+/**
+ * "Can it still change?": the sentence, the next step's words and each part now / next (the price only with the price grain).
+ * owr-s2-words (no-stops § 2): `partlyShipped` — part of the order left: "It left the factory" was untrue for the rest, which the
+ * customer can only raise in the chat (no change ask while it is partly shipped).
+ */
+export function canChangeOf(stage: ChangeStage, seesPrices: boolean, partlyShipped = false): { readonly sentence: string; readonly next: string; readonly parts: readonly { readonly part: Part; readonly now: ChangeMark; readonly next: ChangeMark }[] } {
   const later: ChangeStage = stage === 'pre' ? 'mid' : stage === 'mid' ? 'printed' : 'left'
   return {
-    sentence: stage === 'pre' ? 'changes.can.sentence.free' : stage === 'left' ? 'changes.can.sentence.left' : 'changes.can.sentence.ask',
+    sentence: stage === 'pre' ? 'changes.can.sentence.free' : stage === 'left' ? (partlyShipped ? 'changes.can.sentence.partly' : 'changes.can.sentence.left') : 'changes.can.sentence.ask',
     next: stage === 'pre' ? 'changes.can.next.confirmed' : stage === 'mid' ? 'changes.can.next.printed' : 'changes.can.next.shipped',
     parts: PARTS.filter((part) => part !== 'price' || seesPrices).map((part) => ({ part, now: AT[stage][part], next: AT[later][part] })),
   }
@@ -146,7 +150,7 @@ export function AsksChangesBody({ model, actions }: { model: AsksChangesModel; a
   const log = useChangeLogWords()
   const order = model.record.order
   const stories = useMemo(() => askStoriesOf(model.items, locale), [model.items, locale]) // owr-s2-28 step 7
-  const can = canChangeOf(model.stage ?? changeStageOf(order.status), model.record.seesPrices)
+  const can = canChangeOf(model.stage ?? changeStageOf(order.status), model.record.seesPrices, order.status === 'PARTLY_SHIPPED')
   const tag = agreementOf(order)
   const confirmed = order.status !== 'REQUESTED'
   // owr-portal-fb (L12; P/rec.js agreementOf `sent`): "Your order · Sent by <who> · <dd/mm hh:mm>" — who as the ONE log names it (You, a colleague).
