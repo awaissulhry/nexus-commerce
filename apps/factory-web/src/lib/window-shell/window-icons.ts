@@ -17,7 +17,10 @@ const RULES: readonly (readonly [RegExp, LucideIcon, WindowTone])[] = [
   [/basket|cesto|cesti/i, Package, 'cyan'],
   [/design|mockup|picture|disegn|immagin|foto/i, Image, 'pink'],
   [/price|pay|money|cost|rate|prezz|pagament|tariff/i, Landmark, 'emerald'],
-  [/delete|withdraw|cancel|take|elimin|ritir|annull/i, Trash2, 'red'],
+  // owr-s4-ns-take (lead 43, 2026-12-06): P's `take` meant "Take out" — now "take … out / off / down" (words between, never the
+  // "off" of "write-off") and "take … request" (a request withdrawn). A "take … back" that undoes a recorded act deletes nothing:
+  // no bin (cost-sheets, piece rates, subcontracting, quality, bank, write-off). "taken" counts; "intake" and "takes" never did mean it.
+  [/delete|withdraw|cancel|\btaken?\b[^.?!:]*?(?<![\w-])(?:out|off|down)\b|\btake\b[^.?!:]*\brequest\b|elimin|ritir|annull/i, Trash2, 'red'],
   [/problem/i, AlertTriangle, 'red'],
   [/hold|blocc|sospes|sospend/i, Pause, 'yellow'],
   [/ask|answer|chang|review|chied|richiest|rispost|rispond|modific|cambi|revision/i, ArrowLeftRight, 'blue'],

@@ -34,3 +34,53 @@ describe('owr-b-63: the shared window takes it (pins)', () => {
     expect(readFileSync(new URL('../../floor/tasks/instructions/view/ZoomDialog.tsx', import.meta.url), 'utf8')).toContain('icon={null /* owr-b-63')
   })
 })
+
+// ---- owr-s4-ns-take (lead 43, 2026-12-06): P's "take" meant "Take out" — a "take … back" that undoes something deletes nothing ----
+const said = (locale: 'en' | 'it', file: string, key: string): string => {
+  const words = JSON.parse(readFileSync(new URL(`../../../messages/${locale}/${file}.json`, import.meta.url), 'utf8')) as Record<string, unknown>
+  const value = key.split('.').reduce<unknown>((at, part) => (at as Record<string, unknown>)[part], words)
+  if (typeof value !== 'string') throw new Error(`${locale}/${file}:${key} is no words`)
+  return value.replace(/\{[^}]+\}/g, 'SO-2026-0031') // a title as drawn, its values filled
+}
+
+describe('owr-s4-ns-take: no red bin on a window that takes something back (the 6 English, the 2 Italian)', () => {
+  const REVERSALS: ReadonlyArray<readonly ['en' | 'it', string, string]> = [
+    ['en', 'cost-sheets', 'verBack.title'], // Take back version {version}
+    ['en', 'piecerates', 'periods.backTitle'], // Take the review back
+    ['en', 'purchasing-subcontracting-depth', 'cost.reverse.title'], // Take a charge back
+    ['en', 'quality', 'reverse.title'], // Take released garments back
+    ['en', 'finance-bank', 'reverse.title'], // Take back this acceptance?
+    ['en', 'finance-payments-depth', 'writeOff.takeBackTitle'], // Take the write-off back (never the "off" of "write-off")
+    ['it', 'cost-sheets', 'verBack.title'], // Revoca la versione {version} (was "Ritira": the bin of "withdraw")
+    ['it', 'piecerates', 'periods.backTitle'], // Riporta la revisione in anteprima (was "Ritira la revisione")
+  ]
+  it.each(REVERSALS)('%s %s:%s draws no bin', (locale, file, key) => {
+    const title = said(locale, file, key)
+    expect(windowIconOf(title).icon, title).not.toBe(Trash2)
+  })
+
+  it('the removals keep it: take … out / off / down, a request taken back, withdraw, delete, cancel (both languages)', () => {
+    for (const title of [
+      said('en', 'factory-structure', 'takeOut.title'), // Take {name} out?
+      said('en', 'products-projects-people', 'out.removeTitle'), // Take {name} out of {project}?
+      said('en', 'people-by-customer', 'ask.title'), // Take out for every customer?
+      said('en', 'order-shipments', 'door.title.takeOff'), // Take this order off
+      said('en', 'warehouse-shipments-depth', 'shipOrders.takeOffTitle'), // Take {order}'s garments off {number}
+      said('en', 'compliance-register-depth', 'public.withdrawTitle'), // Take the public notice down
+      said('en', 'purchasing-orders-depth', 'withdraw.overrideTitle'), // Take the request back?
+      said('en', 'sales-orders-depth', 'wait.withdrawTitle'), // Take back the request on {number}?
+      said('en', 'order-lines', 'removed.title'), // Lines taken out
+      said('en', 'piecerates', 'publication.withdrawTitle'), // Withdraw this publication
+      said('it', 'piecerates', 'publication.withdrawTitle'), // Ritira questa pubblicazione
+      said('it', 'purchasing-orders-depth', 'withdraw.overrideTitle'), // Ritirare la richiesta?
+      'Delete this draft',
+      'Elimina la bozza',
+    ])
+      expect(windowIconOf(title), title).toEqual({ icon: Trash2, tone: 'red' })
+  })
+
+  it('a "take" that removes nothing never drew the bin rightly: intake, takes, take … in', () => {
+    for (const title of [said('en', 'sales-returns', 'intake.title'), said('en', 'warehouse-receiving-depth', 'unplanned.noPermission.title'), said('en', 'options-followups', 'takes.title')])
+      expect(windowIconOf(title).icon, title).not.toBe(Trash2)
+  })
+})
