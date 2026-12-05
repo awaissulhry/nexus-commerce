@@ -180,6 +180,14 @@ export function orderChange(preview: CheckAnswer | null): string | null {
   return Number(change) === 0 ? null : change
 }
 
+/**
+ * owr-s4-ns-14b1 (no-stops 14-b1): on an order, the customer's agreed (or offered) price of the line's product in the leather the
+ * draft picks, when it is not the line's leather now (the check's `pricing.leatherPrice`; absent without the price grain); else null.
+ */
+export function orderLeatherPrice(preview: CheckAnswer | null): { readonly unitPrice: string; readonly source: 'AGREED' | 'OFFER' } | null {
+  return preview?.pricing.leatherPrice ?? null
+}
+
 export interface PriceSummary {
   before: string | null
   after: string | null

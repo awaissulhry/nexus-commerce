@@ -35,6 +35,9 @@ import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+// owr-s4-ns-14b1 (no-stops 14-b1): the agreed (or offered) price of the line's product in the leather the picks choose.
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { agreedOrListPriceOf, leathersOfPicks, orderLineLeathers } from '../../pricing/agreed-or-list'
 import { checkStyleOptions } from '../../product/options/check'
 import { valueNames } from '../../product/options/store'
 import { priceContextOf, storedSteps, writeLinePrice, type PriceContext } from '../price-waterfall/quote-price'
@@ -443,6 +446,35 @@ async function orderLineOf(db: Reader, orderId: string, lineId: string) {
 }
 type OrderLine = Awaited<ReturnType<typeof orderLineOf>>
 
+/**
+ * owr-s4-ns-14b1 (no-stops 14-b1; lead 43: keep the save rule): when the picks choose another LEATHER than the line's now, the
+ * customer's AGREED (or OFFERED) price of the line's product in that leather — one piece, at the step every piece of the order of that
+ * product and leather reaches (the ONE price function, agreed-or-list, with no list chain: never a list price). Read only: the person
+ * sees what the customer agreed for that leather beside what the options' list surcharges add; keep the accepted price or amend the
+ * order, as before. null: no agreed or offered price for it, no leather picked, or the leather stays.
+ */
+async function newLeatherPriceOf(db: Reader, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>, line: OrderLine, picks: readonly LinePick[], now: Date): Promise<{ unitPrice: string; source: 'AGREED' | 'OFFER' } | null> {
+  const [picked] = await leathersOfPicks(db, [picks])
+  if (!picked || picked === ((await orderLineLeathers(db, [line.id])).get(line.id) ?? null)) return null
+  const others = await db.salesOrderLine.findMany({ where: { orderId: order.id, styleId: line.styleId, id: { not: line.id } }, select: { id: true, styleId: true, colourwayId: true, quantity: true } })
+  const leathers = others.length === 0 ? new Map<string, string | null>() : await orderLineLeathers(db, others.map((other) => other.id))
+  const price = await agreedOrListPriceOf(db, {
+    companyId: order.companyId,
+    partyId: order.partyId,
+    day: businessDate(now),
+    chain: [],
+    line: { id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: picked, pieces: line.quantity },
+    others: others.map((other) => ({ id: other.id, styleId: other.styleId, colourwayId: other.colourwayId, materialValueId: leathers.get(other.id) ?? null, pieces: other.quantity })),
+  })
+  return price && price.source !== 'LIST' ? { unitPrice: price.unitPrice, source: price.source } : null
+}
+
+/** owr-s4-ns-14b1: the check's `leatherPrice`, every key of it the price grain (the contract marks its unit price too). */
+async function leatherPriceView(db: Reader, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>, line: OrderLine, picks: readonly LinePick[]) {
+  const price = await newLeatherPriceOf(db, order, line, picks, serverClock.now())
+  return price ? { unitPrice: asMoney('price', price.unitPrice), source: price.source } : null
+}
+
 async function workOrderCells(db: Reader, lineId: string): Promise<number> {
   return db.workOrderSize.count({ where: { salesOrderLineId: lineId, workOrder: { status: { not: 'CANCELLED' } } } })
 }
@@ -550,6 +582,7 @@ export async function checkOrderLine(caller: CommandCaller, orderId: string, lin
         steps: asMoney('price', null),
         marginPct: asMoney('margin', margin),
         marginBefore: asMoney('margin', margin),
+        leatherPrice: asMoney('price', await leatherPriceView(db, order, line, body.picks)), // owr-s4-ns-14b1
       },
       problem: surcharges.ok ? null : { ...surcharges.message },
     }
@@ -601,7 +634,11 @@ export async function saveOrderOptions(caller: CommandCaller, orderId: string, l
     if (orderChangeHeld(surcharges.change, false) && !seesPricesOver(context, order)) throw blindPriceHeld('body/keepPrice')
     // ── end B-CP-026 ──
     if (orderChangeHeld(surcharges.change, body.keepPrice === true)) {
-      const words = `These options change what the options add by ${surcharges.change} a piece over what was accepted: keep the accepted price, or amend the order so the customer accepts the new one.`
+      // owr-s4-ns-14b1 (no-stops 14-b1; lead 43): true words — the figure is the options' LIST surcharges; the customer's agreed (or
+      // offered) price of a new leather is named beside it (only a price holder reaches here: the blind hold above).
+      const leather = await newLeatherPriceOf(tx, order, line, body.picks, tools.now)
+      const agreed = leather ? ` The customer's ${leather.source === 'AGREED' ? 'agreed' : 'offered'} price for this leather is ${leather.unitPrice} a piece.` : ''
+      const words = `By the options' list surcharges, these options change what the options add by ${surcharges.change} a piece over what was accepted: keep the accepted price, or amend the order so the customer accepts the new one.${agreed}`
       throw new DomainError('conflict', words, [{ path: 'body/keepPrice', message: words }])
     }
     const rows = rowsToWrite(check.check.chosen, body.picks, surcharges.rows)

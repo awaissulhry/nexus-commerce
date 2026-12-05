@@ -32,8 +32,10 @@
     },
     "order": {
       "accepted": "The order keeps the price the customer accepted.",
-      "more": "These options add {amount} a piece more than accepted.",
-      "less": "These options add {amount} a piece less than accepted.",
+      "leatherAgreed": "The customer’s agreed price for this leather: {amount} a piece.",
+      "leatherOffered": "The price offered to the customer for this leather: {amount} a piece.",
+      "more": "By the options’ list surcharges, these options add {amount} a piece more than accepted.",
+      "less": "By the options’ list surcharges, these options add {amount} a piece less than accepted.",
       "keep": "Keep the accepted price",
       "amend": "To charge the difference, amend the order instead: the customer accepts the new price."
     }

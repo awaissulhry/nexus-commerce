@@ -147,6 +147,8 @@ export const checkAnswerSchema = z.object({
     steps: z.array(z.record(z.string(), z.unknown())).nullable().optional(),
     marginPct: z.string().nullable().optional(),
     marginBefore: z.string().nullable().optional(),
+    // owr-s4-ns-14b1 (no-stops 14-b1): on an order, the customer's agreed (or offered) price of the product in the new leather (price grain).
+    leatherPrice: z.object({ unitPrice: z.string(), source: z.enum(['AGREED', 'OFFER']) }).nullable().optional(),
   }),
   problem: words.nullable(),
 })
