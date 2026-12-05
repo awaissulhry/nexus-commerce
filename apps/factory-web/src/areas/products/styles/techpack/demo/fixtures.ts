@@ -44,6 +44,7 @@ const line = (n: number, section: string, code: string, name: string, kind: stri
   note: null,
   supplierParty: null,
   alternateMaterials: [],
+  certifiedPart: false,
   ...extra,
 })
 
@@ -67,7 +68,8 @@ const LINES: BomLineFacts[] = [
     kit: true,
   }),
   line(2, 'LINING', 'FOD-DEMO-03', 'Fodera in rete traspirante', 'LINING', { placement: 'Busto', qty: '1.10', uom: 'M', kit: true }),
-  line(3, 'PROTECTION', 'DEMO-PRO-S2', 'Protezione spalla livello 2', 'PROTECTOR', { placement: 'Tasche spalla', qty: '2', supplierParty: { code: 'PROT-DEMO', name: 'Protezioni Demo S.p.A.' } }),
+  // owr-buildc-ce: the shoulder protector's own certificate covers it (made-up; compliance.certifiedParts names it); the elbow one is not covered.
+  line(3, 'PROTECTION', 'DEMO-PRO-S2', 'Protezione spalla livello 2', 'PROTECTOR', { placement: 'Tasche spalla', qty: '2', supplierParty: { code: 'PROT-DEMO', name: 'Protezioni Demo S.p.A.' }, certifiedPart: true }),
   line(4, 'PROTECTION', 'DEMO-PRO-L1', 'Protezione gomito livello 1', 'PROTECTOR', { placement: 'Tasche gomito', qty: '2', customerSupplied: true, customerParty: { code: 'BR-DEMO', name: 'Esempio Moto' }, material: { code: 'DEMO-PRO-L1', name: 'Protezione gomito livello 1', kind: 'PROTECTOR', approval: 'CONDITIONAL' } }),
   line(5, 'TRIMS', 'ZIP-DEMO-8', 'Cerniera divisibile n. 8', 'HARDWARE', { placement: 'Chiusura davanti', colour: { code: 'NERO', name: 'Nero' }, routingStep: { seq: 50, code: 'CUC-ZIP' }, option: 'Cerniera a contrasto' }),
   line(6, 'THREAD', 'FIL-DEMO-40', 'Filo poliestere 40', 'THREAD', { qty: '320', uom: 'M' }),
@@ -253,6 +255,8 @@ const BASE: TechPackFacts = {
     scope: 'x',
     // owr-buildc-f12 (W12): the shoulder protector's own certificate covers it (made-up).
     certifiedParts: ['Protezione spalla livello 2'],
+    // owr-buildc-ce (point 1): the states of the certificates on the style's ACTIVE coverages (made-up).
+    certificateStates: ['VALID'],
   },
   revisions: [
     { revision: 3, status: 'DRAFT', releasedAt: null, effectiveFrom: null, effectiveTo: null, changeNote: 'Ginocchiere e gomitiere livello 2; cerniera a contrasto.', releasedBy: null },
