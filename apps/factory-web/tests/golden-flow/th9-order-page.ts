@@ -1649,7 +1649,8 @@ export default defineStage({
       if (!van) notHere('our van: SEED-SO-0101 has no shipment on its way with our van in this world')
       else {
         // os-fx6: the day inside the window the server allows (not before the goods left, at most a year ahead) — two days after the
-        // later of today and its departure (the seeds date this departure in the story's days ahead), never a fixed calendar day.
+        // later of today and its departure (since owr-b-89 the seeds' departures lie in the past; one dated ahead still moves the window),
+        // never a fixed calendar day.
         const leftAt = Date.parse(String(van.shippedAt ?? ''))
         const etaDay = new Date(Math.max(Date.now(), Number.isFinite(leftAt) ? leftAt : 0) + 2 * 86_400_000).toISOString().slice(0, 10)
         // owb-ss-f4: the shipment page › Carrier & tracking › How it travels → Set expected arrival… (the same window).
@@ -1677,7 +1678,7 @@ export default defineStage({
       }
       if (van && !(Number.isFinite(vanLeft) && vanLeft <= Date.now())) {
         await doorOnLine(so0101.id, van.number as string)
-        notHere('Mark delivered… on our van (its door, the line’s next step, is drawn): the seeds date SEED-SO-0101’s departure in the story’s days ahead (a delivery is never before it left)')
+        notHere('Mark delivered… on our van (its door, the line’s next step, is drawn): SEED-SO-0101’s departure is after now in this world (a delivery is never before it left; since owr-b-89 the seeds’ departures lie in the past)')
       }
       else if (van) {
         const before = await statusOf(flow, page, so0101.id)
@@ -1701,7 +1702,7 @@ export default defineStage({
       if (!labelled) notHere('over carrier labels: no shipment of SEED-SO-0002 on its way with a carrier label in this world')
       else if (!(Number.isFinite(labelledLeft) && labelledLeft <= Date.now())) {
         await doorOnLine(world.so2.id, labelled.number as string)
-        notHere(`Mark delivered… over carrier labels (its door, the line’s next step, is drawn): the seeds date ${labelled.number as string}’s departure in the story’s days ahead (a delivery is never before it left)`)
+        notHere(`Mark delivered… over carrier labels (its door, the line’s next step, is drawn): ${labelled.number as string}’s departure is after now in this world (a delivery is never before it left; since owr-b-89 the seeds’ departures lie in the past)`)
       }
       else {
         const box = await markDelivered(world.so2.id, labelled.number as string)
