@@ -72,7 +72,8 @@ describe('owb-of6 step 1: the Baskets rows (S5\'s board read, L8)', () => {
     const section = read('./WorkOrdersSection.tsx')
     // owr-ord-fin1 (pin moved; P/rec.js:450-453): a row opens the office basket window, not the work order's page.
     // owr-s5-f3 (pin moved; row 19): + `shipped` — an order that went out whole says Shipped on its ready baskets
-    expect(section).toContain('else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} mayMove={!!model.can.moveBaskets} onOpen={(card) => setBasket(card.bundleId)} shipped={SHIPPED_WHOLE.includes(order.status)} />')
+    // owr-a-f15b (pin moved; F15 W10, P rec.js:43 pieceName): + `pieceOf` — a basket's Piece is its order line's name ("Race suit 1")
+    expect(section).toContain('else if (model.flow?.baskets && model.flow.baskets.length > 0) body = <BasketRows baskets={model.flow.baskets} mayMove={!!model.can.moveBaskets} onOpen={(card) => setBasket(card.bundleId)} shipped={SHIPPED_WHOLE.includes(order.status)} pieceOf={pieceOf} />')
     // owr-s2-4 (M-3): no basket yet: the answer says it, never "0 work orders · 0 pieces"
     expect(section).toContain('else if (model.flow?.baskets) body = null')
     expect(section.indexOf('<BasketRows')).toBeLessThan(section.indexOf('body = <Rows order={order}'))

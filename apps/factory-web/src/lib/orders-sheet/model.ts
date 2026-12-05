@@ -75,6 +75,12 @@ export interface OrdersSheetLine {
    * the row's one `picture` as before.
    */
   pair?: SheetPair | null
+  /**
+   * owr-a-f15b (F15 W10; prototype sheet.js:97 `${KIND_WORD[it.kind]} ${row.i + 1}`): the piece's name, "Race suit 1" — its kind and its
+   * place among the order's lines (lib/order-lines/line-label), as the door's adapter gives it. Absent or null: the row as before (the
+   * product's code · name, or the customer's words).
+   */
+  label?: string | null
 }
 
 /**

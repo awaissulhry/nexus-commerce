@@ -395,7 +395,8 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
   if (!line) return null
   switch (column) {
     case 'what': {
-      const words = line.product ? `${line.product.code} · ${line.product.name}` : line.text
+      // owr-a-f15b (F15 W10; prototype sheet.js:97): the piece's name ("Race suit 1") when the door gives it; else the product or the words
+      const words = line.label ?? (line.product ? `${line.product.code} · ${line.product.name}` : line.text)
       return (
         <span className="fw-osh-cellrow">
           {words ? <span className="fw-osh-ell">{words}</span> : <span className="fw-osh-placeholder">{t('part.pickProduct')}</span>}

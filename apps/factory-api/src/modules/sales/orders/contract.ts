@@ -8,6 +8,7 @@ import { MAX_REASON, ORDER_ACTIONS, SALES_ORDER_STATUSES } from '@nexus/factory-
 // B-TH-017: None / Part / All (rule C8).
 import { INVOICED_STATES } from '@nexus/factory-domain/sales/orders/invoiced'
 import { MAX_TEXT, ORDER_FEE_KINDS, SALES_LINE_KINDS, STORED_DEPOSIT_KINDS } from '@nexus/factory-domain/sales/quotes/quotes' // owr-s2-9b: + ORDER_FEE_KINDS
+import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 import { ORDER_SORTS } from './sort' // B-TH-057
 // B-TH-058 / B-TH-059: the office's priority levels, the customer's own urgency (read-only).
 import { SALES_ORDER_PRIORITY_LEVELS } from '@nexus/factory-domain/sales/orders-depth/rules'
@@ -83,7 +84,11 @@ const lineView = output({
   feeKind: z.enum(ORDER_FEE_KINDS).nullable(),
   quoteLineId: id().nullable(),
   styleId: id(),
-  style: output({ code: z.string(), name: z.string() }).nullable(),
+  /**
+   * owr-a-f15b (F15 W10; prototype rec.js:61 `lineLabel`, "Race suit 1"): + the style's `productType` — the kind the web names a line
+   * by, in the products' own words. The same Style row as its code and name (no new reach).
+   */
+  style: output({ code: z.string(), name: z.string(), productType: z.enum(PRODUCT_TYPES) }).nullable(),
   /** The RELEASED revision it is made to, when the order fixes one (else the work order chooses). */
   styleRevisionId: id().nullable(),
   styleRevision: output({ revision: z.number().int(), status: z.string() }).nullable(),

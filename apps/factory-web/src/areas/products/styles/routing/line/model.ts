@@ -66,8 +66,13 @@ export function lineDepartments(line: Pick<LineRoute, 'steps'>, looks: readonly 
   return line.steps.map((step) => stepDepartment(looks, step.departmentId, step.number, fixed) ?? unknownDepartment(step.number, unknownWords(step.number)))
 }
 
-/** "1 · DEMO-JKT-01 Demo jacket", or the line's number and "No product yet". */
-export function lineTitleOf(line: Pick<LineRoute, 'seq' | 'product'>): Words {
+/**
+ * "1 · DEMO-JKT-01 Demo jacket", or the line's number and "No product yet". owr-a-f15b (F15 W10; P prod.js:284 `lineLabel(it, i)`): the
+ * order page gives each line's name ("Race suit 1", lib/order-lines/line-label) — given for this line, the title says it.
+ */
+export function lineTitleOf(line: Pick<LineRoute, 'seq' | 'product'> & { readonly lineId?: string }, lineLabels?: ReadonlyMap<string, string>): Words {
+  const label = line.lineId ? lineLabels?.get(line.lineId) : undefined
+  if (label) return { key: 'line.label', params: { label } }
   return line.product ? { key: 'line.title', params: { seq: line.seq, product: `${line.product.code} ${line.product.name}` } } : { key: 'line.titleNoProduct', params: { seq: line.seq } }
 }
 
@@ -102,10 +107,10 @@ export interface LineRow {
 }
 
 /** Every line of the answer as a row: its title, where its route comes from, its departments, its exception, what the person may do. */
-export function lineRowsOf(answer: LineRoutes, looks: readonly DeptLook[], fixed: readonly Department[], unknownWords: (no: number) => string): LineRow[] {
+export function lineRowsOf(answer: LineRoutes, looks: readonly DeptLook[], fixed: readonly Department[], unknownWords: (no: number) => string, lineLabels?: ReadonlyMap<string, string>): LineRow[] {
   return answer.lines.map((line) => ({
     lineId: line.lineId,
-    title: lineTitleOf(line),
+    title: lineTitleOf(line, lineLabels), // owr-a-f15b (W10): the order page's line name, when it gives one
     source: sourceOf(line.source),
     routeName: showsRouteName(line) ? (line.routeName ?? null) : null,
     route: lineDepartments(line, looks, fixed, unknownWords),
