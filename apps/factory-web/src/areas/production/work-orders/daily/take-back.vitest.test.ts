@@ -130,8 +130,11 @@ describe('owr-s4-ns-s9 — the screens', () => {
 })
 
 describe('owr-s4-ns-s9b — the wave 1 look’s two fixes', () => {
-  it('the window names its own tile (Undo2, slate): its title alone would draw the design’s red bin, and a take back deletes nothing', () => {
-    expect(windowIconOf('Take back the report of 05/12/2026').icon).toBe(Trash2) // why the window must name one
+  it('the window names its own tile (Undo2, slate); its title alone draws no bin either — a take back deletes nothing', () => {
+    // owr-s4-ns-take (pin moved, END RUN 24): the bin row reads "take … out / off / down" since then, so neither language's title
+    // gives the bin any more; the window still names its tile, the button's own Undo2.
+    expect(windowIconOf('Take back the report of 05/12/2026').icon).not.toBe(Trash2)
+    expect(windowIconOf('Storna il carico del 05/12/2026').icon).not.toBe(Trash2)
     const source = readFileSync(new URL('./view/DailyDialogs.tsx', import.meta.url), 'utf8')
     const dialog = source.slice(source.indexOf('function TakeBackDialog'), source.indexOf('// ---- Reserve leather'))
     const modal = dialog.slice(dialog.indexOf('<Modal'), dialog.indexOf('title=', dialog.indexOf('<Modal')))
