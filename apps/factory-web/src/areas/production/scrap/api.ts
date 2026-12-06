@@ -63,7 +63,8 @@ export const scrapRowSchema = z.object({
   status: z.enum(REWORK_STATUSES).nullable(),
   station: z.object({ id: z.string(), code: z.string() }).nullable(),
   materials: z.array(z.object({ lotId: z.string(), lotCode: z.string(), hideId: z.string(), hideCode: z.string(), itemId: z.string(), uom: z.string(), area: z.string(), value: z.number().nullable().optional() })),
-  replacements: z.array(z.object({ id: z.string(), kind: z.enum(['RECUT', 'REDUCE']), status: z.enum(['OPEN', 'APPROVED', 'REFUSED', 'DONE', 'CANCELLED']), quantity: z.number() })),
+  // owr-s5-ns-recut-link: a recut request's live ticket (null: none yet; absent: an older answer).
+  replacements: z.array(z.object({ id: z.string(), kind: z.enum(['RECUT', 'REDUCE']), status: z.enum(['OPEN', 'APPROVED', 'REFUSED', 'DONE', 'CANCELLED']), quantity: z.number(), ticket: z.object({ id: z.string(), number: z.string() }).nullable().optional() })),
   /** Cost grain only (absent without money.cost). */
   value: z.number().nullable().optional(),
   currency: z.string().nullable().optional(),

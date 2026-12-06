@@ -589,3 +589,19 @@ describe('owr-s5-ns-recut-s (C56): the recut options list the other lots of the 
   })
 })
 // ── end owr-s5-ns-recut-s ──
+
+// ── owr-s5-ns-recut-link (no-stops S1, look finding 1): the scrap row names its recut request's ticket ──
+describe('owr-s5-ns-recut-link: a scrap row names its recut ticket (not VOID)', () => {
+  it('a floor scrap report → a recut request (no ticket) → the ticket made → the row names it; voided → none again', async () => {
+    const clientScanId = `t-${run}-scrap-link`
+    const report = await ok('sew1', 'POST', '/production/scans', { code: BN[1]!.code, good: 0, scrap: [{ reason: 'TEAR', quantity: 1 }], clientScanId }, 201, clientScanId)
+    const asked = (await ok('manager', 'POST', '/production/replacements', { kind: 'RECUT', quantity: 1, sourceScanId: report.scan.id, reason: 'Torn panel (made up)' }, 201)).replacement
+    const rowOf = async () => ((await ok('manager', 'GET', `/production/scrap?workOrderId=${WO.id}`)).rows as Json[]).find((row) => row.source.type === 'SCAN' && row.source.id === report.scan.id)!
+    expect((await rowOf()).replacements).toEqual([{ id: asked.id, kind: 'RECUT', status: 'OPEN', quantity: 1, ticket: null }])
+    const ticket = (await ok('manager', 'POST', '/production/recut-tickets', { replacementId: asked.id, code: BN[1]!.code, endBits: true, reason: 'From the scrap row' }, 201)).ticket
+    expect((await rowOf()).replacements).toEqual([{ id: asked.id, kind: 'RECUT', status: 'OPEN', quantity: 1, ticket: { id: ticket.id, number: ticket.number } }])
+    await ok('manager', 'POST', `/production/recut-tickets/${ticket.id}/void`, { version: ticket.version, reason: 'Ticket lost (made up)' })
+    expect((await rowOf()).replacements[0].ticket).toBeNull()
+  })
+})
+// ── end owr-s5-ns-recut-link ──

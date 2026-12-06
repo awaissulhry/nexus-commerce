@@ -138,7 +138,8 @@ async function rowViews(db: Reader, rows: readonly Row[], withCost: boolean) {
   const stations = new Map((await db.station.findMany({ where: { id: { in: unique(rows.map((row) => row.stationId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
   const replacements = await db.replacementRequest.findMany({
     where: { OR: [{ sourceScanId: { in: unique(rows.filter((row) => row.source.type === 'SCAN').map((row) => row.source.id)) } }, { reworkOrderId: { in: unique(rows.filter((row) => row.source.type === 'REWORK').map((row) => row.source.id)) } }] },
-    select: { id: true, kind: true, status: true, quantity: true, sourceScanId: true, reworkOrderId: true },
+    // owr-s5-ns-recut-link (no-stops S1, look finding 1): a recut request's live ticket (not VOID), so the row names it.
+    select: { id: true, kind: true, status: true, quantity: true, sourceScanId: true, reworkOrderId: true, recutTicket: { select: { id: true, number: true, status: true } } },
   })
   const customers = await workOrderCustomers(db, rows.map((row) => row.workOrderId)) // F-PR-02: the Customer column
   // The leather each scrapped row held: the facts once per work order.
@@ -171,7 +172,7 @@ async function rowViews(db: Reader, rows: readonly Row[], withCost: boolean) {
       materials: materials.map((material) => ({ lotId: material.lotId, lotCode: material.lotCode, hideId: material.hideId, hideCode: material.hideCode, itemId: material.itemId, uom: material.uom, area: material.area, ...(withCost ? { value: asMoney('cost', material.value) } : {}) })),
       replacements: replacements
         .filter((request) => (row.source.type === 'SCAN' ? request.sourceScanId === row.source.id : request.reworkOrderId === row.source.id))
-        .map((request) => ({ id: request.id, kind: request.kind, status: request.status, quantity: request.quantity })),
+        .map((request) => ({ id: request.id, kind: request.kind, status: request.status, quantity: request.quantity, ticket: request.recutTicket && request.recutTicket.status !== 'VOID' ? { id: request.recutTicket.id, number: request.recutTicket.number } : null })),
       ...(withCost ? { value: asMoney('cost', value), currency: asMoney('cost', materials.find((material) => material.currency)?.currency ?? null) } : {}),
       approval: row.approval,
       ...customerOfRow(customers, row.workOrderId), // F-PR-02
