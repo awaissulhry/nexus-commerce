@@ -65,6 +65,7 @@
 }
 
 .fw-qd-warn-go {
+  grid-column: 3; /* owr-s2-warn-row: a second link (Release for these too… + Open) stays in the links' column */
   white-space: nowrap;
   color: var(--nds-text-link);
 }

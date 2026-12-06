@@ -352,7 +352,7 @@
     "approved": "{approved} su {of} approvati",
     "back": "Riporta in anteprima",
     "backBody": "I prospetti approvati restano finché un nuovo calcolo non crea una nuova revisione.",
-    "backTitle": "Ritira la revisione",
+    "backTitle": "Riporta la revisione in anteprima",
     "checks": "Cosa lo impedisce",
     "count_one": "{count} periodo",
     "count_other": "{count} periodi",

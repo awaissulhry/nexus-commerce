@@ -239,6 +239,7 @@
     }
   },
   "recut": {
+    "ticketOn": "Recut ticket {number}",
     "open": "Make the recut ticket",
     "from": "From",
     "own": "The bundle’s own lot",

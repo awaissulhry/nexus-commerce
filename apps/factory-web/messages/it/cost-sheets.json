@@ -352,9 +352,9 @@
     "comment": "Commento"
   },
   "verBack": {
-    "title": "Ritira la versione {version}",
+    "title": "Revoca la versione {version}",
     "intro": "La versione viene congelata e la sua serie non ha una versione approvata finché non se ne approva una nuova. I preventivi tornano al costo della revisione.",
-    "confirm": "Ritira",
+    "confirm": "Revoca",
     "reason": "Motivo",
     "reasonHint": "Resta nel registro delle modifiche.",
     "problem": {

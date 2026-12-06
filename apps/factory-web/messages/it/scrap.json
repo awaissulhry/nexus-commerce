@@ -239,6 +239,7 @@
     }
   },
   "recut": {
+    "ticketOn": "Buono di ritaglio {number}",
     "open": "Crea il buono di ritaglio",
     "from": "Da",
     "own": "Il lotto del fascio",
