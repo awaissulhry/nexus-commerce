@@ -491,6 +491,26 @@ describe('B-OP-012: the work orders follow an office change in its command (R-4)
     expect(change).toMatchObject({ status: 'APPLIED', extraOutcome: 'SCRAP', extra: [{ size: '52', count: 3 }] })
   })
 
+  // owr-s1-s7-fx (no-stops S7, the wave 1 look): Close remaining lines answers what work orders still make AFTER they followed.
+  it('owr-s1-s7-fx: Close remaining lines with Scrap — the work order is cancelled, and the answer no longer says work orders still make the pieces', async () => {
+    const order = await salesOrder({ '52': 4 })
+    // A second line (closing every line of an order with nothing shipped is a cancel): a copy of the first, its own sizes.
+    await asOffice(async (tx) => {
+      const first = await tx.salesOrderLine.findUniqueOrThrow({ where: { id: order.lineId } })
+      const second = newId()
+      // Empty columns stay empty (a JSON column copied as null would read as a JSON null).
+      await tx.salesOrderLine.create({ data: { ...Object.fromEntries(Object.entries(first).filter(([, value]) => value !== null)), id: second, seq: 20 } as never })
+      await tx.salesOrderLineSize.create({ data: { id: newId(), lineId: second, partyId: A.brand, size: '52', quantity: 4 } })
+    })
+    const workOrder = await workOrderFor(order, { '52': 4 }, true)
+    await ok('planner', 'POST', `/production/work-orders/${workOrder.id}/start`, {})
+    await force(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity) VALUES ($1, $2, $3, $4, $5, $6, 3)`, [newId(), A.tenant, A.siteA1, workOrder.id, cellOf(workOrder, '52').id, `T-${run}-S7FX-BN`])
+    const closed = await ok('planner', 'POST', `/sales/orders/${order.orderId}/close-lines`, { version: await orderVersion(order.orderId), lineIds: [order.lineId], extraOutcome: 'SCRAP' })
+    expect(closed.workOrders.applied).toEqual([expect.objectContaining({ workOrderId: workOrder.id, route: 'CANCEL_WORK_ORDER' })])
+    expect(await admin(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1`, [workOrder.id])).toEqual([{ status: 'CANCELLED' }])
+    expect(closed.stillInWorkOrders).toEqual([])
+  })
+
   it('owr-s1-s7-2: without SCRAP a cancel keeps the cut pieces on the work order; a SCRAP that cannot stop its work order is refused', async () => {
     const order = await salesOrder({ '52': 4 })
     const workOrder = await workOrderFor(order, { '52': 4 }, true)

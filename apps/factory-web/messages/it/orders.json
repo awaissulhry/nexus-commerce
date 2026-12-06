@@ -1373,7 +1373,7 @@
     "DEPOSITS_CANCELLED_other": "{count} acconti non ancora pagati si annullano con l'ordine: al cliente non vengono più chiesti.",
     "PAYMENT_STEPS_CANCELLED_one": "Si annulla {count} scadenza aperta del piano di pagamento.",
     "PAYMENT_STEPS_CANCELLED_other": "Si annullano {count} scadenze aperte del piano di pagamento.",
-    "WORK_ORDERS_OPEN": "Gli ordini di lavoro restano aperti ({refs}): la produzione li finisce a magazzino o li annulla.",
+    "WORK_ORDERS_OPEN": "I suoi ordini di lavoro aperti ({refs}) seguono l'annullamento: ognuno si annulla, o tiene quello che è già tagliato e la produzione decide.",
     "LEATHER_CUT_one": "La pelle è già stata tagliata: {count} pelle su {refs}.",
     "LEATHER_CUT_other": "La pelle è già stata tagliata: {count} pelli su {refs}.",
     "STOCK_RESERVED_one": "{count} prenotazione di magazzino resta finché il pianificatore non la libera.",

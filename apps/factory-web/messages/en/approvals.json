@@ -355,8 +355,8 @@
       "noneChosen": "No outcome was recorded: production decides.",
       "outcome": {
         "CHARGE": "A priced change: the customer is asked to accept the price of the extra pieces.",
-        "LEFTOVER": "Kept for this customer only: a private-label garment never goes to another customer.",
-        "SCRAP": "Scrapped with the scrap's own approval, by who approves scrap."
+        "LEFTOVER": "They stay on their work order, and production decides what to do with them. Nothing is kept for this customer yet.",
+        "SCRAP": "A work order left with only these pieces is cancelled with them. A made-to-measure unit is scrapped on its own, with its approval."
       }
     },
     "next": {

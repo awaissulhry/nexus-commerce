@@ -1373,7 +1373,7 @@
     "DEPOSITS_CANCELLED_other": "{count} deposits not paid yet are cancelled with the order: the customer is no longer asked for them.",
     "PAYMENT_STEPS_CANCELLED_one": "{count} open step of the payment schedule is cancelled.",
     "PAYMENT_STEPS_CANCELLED_other": "{count} open steps of the payment schedule are cancelled.",
-    "WORK_ORDERS_OPEN": "Work orders stay open ({refs}): Production finishes them into stock or cancels them.",
+    "WORK_ORDERS_OPEN": "Its open work orders ({refs}) follow the cancel: each is cancelled, or keeps what is already cut for Production to decide.",
     "LEATHER_CUT_one": "Leather was already cut for it: {count} hide on {refs}.",
     "LEATHER_CUT_other": "Leather was already cut for it: {count} hides on {refs}.",
     "STOCK_RESERVED_one": "{count} reservation of stock stays until the planner releases it.",
