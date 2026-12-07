@@ -1318,7 +1318,7 @@
       "pictures_other": "{count} pictures of the product, its colourways and the revision, each file copied"
     },
     "reason": {
-      "OPTIONS": "Product options are not copied: set them on the copy (Products › Options).",
+      "OPTIONS": "Product options are not copied: set them on the copy (Products › Options & rules).",
       "noRight": {
         "BOM": "Copying the BOM needs the right to change BOMs: not in your role.",
         "ROUTING": "Copying the routing needs the right to change routings: not in your role.",

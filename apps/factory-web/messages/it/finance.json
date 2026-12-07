@@ -742,7 +742,7 @@
       "signed_out": "La sessione è scaduta: accedi di nuovo.",
       "state": "Il suo stato ora non lo consente: viene riletto.",
       "sdiNotConnected": "Lo SDI non è ancora collegato (l’intermediario è da scegliere, lo collega l’assistenza Nexus): non si può inviare nulla. La fattura tiene il suo numero e il suo PDF; inviala quando lo SDI è collegato.",
-      "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni).",
+      "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni e API).",
       "step_up": "Serve un nuovo codice dell’app di autenticazione.",
       "unavailable": "Il server non ha risposto: riprova tra poco."
     }

@@ -233,7 +233,7 @@
       "over": "Una taglia chiede più di quanto si può caricare ora.",
       "none": "Indica almeno un capo.",
       "place": "Scegli un’ubicazione dei prodotti finiti.",
-      "noSku": "{cell} non ha ancora uno SKU: crea prima la matrice SKU del modello (Prodotti › Modelli), oppure carica le altre taglie."
+      "noSku": "{cell} non ha ancora uno SKU: crea prima la matrice SKU del modello (Prodotti › Prodotti: apri il modello), oppure carica le altre taglie."
     }
   },
   "yield": {

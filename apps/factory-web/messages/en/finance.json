@@ -742,7 +742,7 @@
       "signed_out": "Your session ended: sign in again.",
       "state": "Its state does not allow this now: it is read again.",
       "sdiNotConnected": "SDI is not connected yet (the intermediary is still to be chosen, Nexus support connects it): nothing can be sent. The invoice keeps its number and its PDF; send it once SDI is connected.",
-      "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections).",
+      "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections & API).",
       "step_up": "A fresh authenticator code is needed.",
       "unavailable": "The server did not answer: try again in a moment."
     }
