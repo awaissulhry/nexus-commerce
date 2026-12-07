@@ -1,7 +1,7 @@
 import { decide, type GateLine, type GateMarket, type GateTarget } from '@nexus/factory-domain/compliance/gates/gate'
-import { checkOf } from '@nexus/factory-domain/compliance/requirements/rules'
+import { checkOf, type RequirementRow } from '@nexus/factory-domain/compliance/requirements/rules'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
-import { checkerFor, checksAsked, marketOfCountry, readGateStyle, readMarkets, styleLabelTemplateId } from '../../compliance/gates/facts'
+import { checkerFor, checksAsked, marketOfCountry, readGateStyle, readMarkets, styleLabelTemplateId, type GateStyle } from '../../compliance/gates/facts'
 import { gateRequirements } from '../../compliance/requirements/store'
 // B-W2b-283 (FU1:01): the markets the style is sold in.
 import { soldThereTargets, styleMarketCodes } from '../../product/markets/store'
@@ -50,19 +50,91 @@ export async function marketFor(db: Reader, country: string | null): Promise<{ m
   return { market: marketOfCountry(destination, markets), destination }
 }
 
-/** Per asked colourway × size: the certificate answer on `day` (one gate question for all of them). */
+/**
+ * gh-s4 (glitch hunt SW-2): what one request already read and answered for the certificate check, so a page that asks many
+ * lines (the Promises list: 23 lines took 3.8-5.7 s, the same style's gate facts read again for every line and day) reads
+ * each thing once: the tenant's requirements, each style's gate facts (type profile chain, label template, markets), the
+ * checker's own reads (`reads`, see readOnce), and each target's answer. A target's answer depends only on the style, its
+ * colourway and size, the market, the destination and the day (every check and plug of the gate answers per target), so the
+ * same target asked again takes the first answer. Make one per request (`certificateMemo()`), never keep it longer: it holds
+ * that request's reads only.
+ */
+export interface CertificateMemo {
+  requirements: RequirementRow[] | null
+  readonly styles: Map<string, { readonly style: GateStyle | null; readonly labelTemplateId: string | null; readonly marketCodes: string[] }>
+  readonly answers: Map<string, SizeCertificate>
+  readonly reads: Map<string, Promise<unknown>>
+}
+export const certificateMemo = (): CertificateMemo => ({ requirements: null, styles: new Map(), answers: new Map(), reads: new Map() })
+
+/**
+ * gh-s4 (glitch hunt SW-2): a reader for the checker's own reads (facts.ts `checkerFor` options.reads: the style's colourways,
+ * certificate coverages and levels, documents, label template, operators, maker) that answers the same read (model, method and
+ * arguments) a second time in one request from its first answer. They depend on the style and the market only, never on the
+ * day (the checker counts the day itself), the gate only reads them, and a promise records nothing: one request, one answer.
+ */
+function readOnce(db: Reader, cache: Map<string, Promise<unknown>>): Reader {
+  return new Proxy(db, {
+    get(client, model) {
+      const delegate = Reflect.get(client, model) as unknown
+      if (typeof model !== 'string' || model.startsWith('$') || !delegate || typeof delegate !== 'object') return delegate
+      return new Proxy(delegate, {
+        get(target, method) {
+          const find = Reflect.get(target, method) as unknown
+          if (typeof find !== 'function' || (method !== 'findUnique' && method !== 'findFirst' && method !== 'findMany')) return find
+          return (args: unknown) => {
+            const key = `${model}.${method} ${JSON.stringify(args, (_name, value: unknown) => (typeof value === 'bigint' ? `${value}n` : value))}`
+            if (!cache.has(key)) cache.set(key, Promise.resolve((find as (args: unknown) => unknown).call(target, args)))
+            return cache.get(key)!
+          }
+        },
+      })
+    },
+  })
+}
+
+/** Per asked colourway × size: the certificate answer on `day` (one gate question for all of them; gh-s4: `memo` keeps one request's reads and answers). */
 export async function certificatesOn(
   db: Reader,
   input: { readonly styleId: string; readonly styleCode: string; readonly asks: readonly CertificateAsk[]; readonly market: GateMarket | null; readonly destination: string | null; readonly day: BusinessDate; readonly now: Date },
+  memo: CertificateMemo = certificateMemo(),
 ): Promise<Map<string, SizeCertificate>> {
   const out = new Map<string, SizeCertificate>()
   if (input.asks.length === 0) return out
-  const style = await readGateStyle(db, input.styleId)
-  if (!style) return out
-  const requirements = await gateRequirements(db)
-  const labelTemplateId = await styleLabelTemplateId(db, input.styleId)
+  // gh-s4 (glitch hunt SW-2): one gate question for the targets not answered yet in this request (each once).
+  const answerKey = (ask: CertificateAsk) => JSON.stringify([input.styleId, input.styleCode, input.market?.code ?? null, input.destination, input.day, input.now.getTime(), ask.colourwayId, ask.colourwayCode, ask.size])
+  const fresh = new Map<string, CertificateAsk>()
+  for (const ask of input.asks) if (!memo.answers.has(answerKey(ask)) && !fresh.has(answerKey(ask))) fresh.set(answerKey(ask), ask)
+  if (fresh.size > 0) {
+    if (!memo.styles.has(input.styleId)) {
+      const style = await readGateStyle(db, input.styleId)
+      memo.styles.set(input.styleId, style ? { style, labelTemplateId: await styleLabelTemplateId(db, input.styleId), marketCodes: await styleMarketCodes(db, input.styleId) } : { style: null, labelTemplateId: null, marketCodes: [] })
+    }
+    const { style, labelTemplateId, marketCodes } = memo.styles.get(input.styleId)!
+    if (!style) return out
+    memo.requirements ??= await gateRequirements(db)
+    for (const [key, answer] of await gateAnswers(db, { ...input, asks: [...fresh].map(([key, ask]) => ({ ...ask, key })) }, style, memo.requirements, labelTemplateId, marketCodes, readOnce(db, memo.reads))) memo.answers.set(key, answer)
+  }
+  for (const ask of input.asks) {
+    const answer = memo.answers.get(answerKey(ask))
+    if (answer) out.set(ask.key, answer)
+  }
+  return out
+}
+
+/** The gate's SHIPMENT question for these targets (each ask's key unique), its certificate answer per key. */
+async function gateAnswers(
+  db: Reader,
+  input: { readonly styleCode: string; readonly asks: readonly CertificateAsk[]; readonly market: GateMarket | null; readonly destination: string | null; readonly day: BusinessDate; readonly now: Date },
+  style: GateStyle,
+  requirements: readonly RequirementRow[],
+  labelTemplateId: string | null,
+  marketCodes: readonly string[],
+  reads: Reader,
+): Promise<Map<string, SizeCertificate>> {
+  const out = new Map<string, SizeCertificate>()
   const asked: GateTarget[] = input.asks.map((ask) => ({ key: ask.key, label: `${ask.colourwayCode} ${ask.size}`, colourwayId: ask.colourwayId, colourwayCode: ask.colourwayCode, size: ask.size, destination: input.destination, market: input.market, sellsThere: false }))
-  const targets = soldThereTargets(asked, await styleMarketCodes(db, input.styleId))
+  const targets = soldThereTargets(asked, marketCodes)
   const check = await checkerFor(db, {
     style,
     labelTemplateId,
@@ -72,6 +144,7 @@ export async function certificatesOn(
     targets,
     subject: null,
     companyId: style.row.companyId,
+    reads, // gh-s4 (glitch hunt SW-2)
   })
   const decision = decide({ gate: 'SHIPMENT', subjectWords: `A promise of ${input.styleCode}`, style: style.subject, targets, requirements, check, overrides: [], day: input.day, now: input.now })
   for (const target of targets) {
