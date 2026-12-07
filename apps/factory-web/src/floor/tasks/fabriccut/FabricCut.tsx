@@ -507,10 +507,15 @@ export function FloorFabricCut() {
       const last = lay.rolls[lay.rolls.length - 1]!
       setNotice(null)
       setStep({ ...now, busy: true })
-      const sent = await undoRollOrKeep(api, queue, online, deviceId, lay.lay.id)
+      const sent = await undoRollOrKeep(api, queue, online, deviceId, lay.lay.id, last)
       if (sent.answer) {
         if (!sent.answer.ok) {
           refused(sent.answer.problem)
+          // owr-s5-gh-undo (S5-02): the office's last roll is another one: show the lay as the office has it.
+          if (sent.answer.problem.kind === 'refused' && sent.answer.problem.code === 'NOT_LAST_ROLL') {
+            const fresh = await layOf(lay.lay.id)
+            if (fresh) return setStep({ ...now, lay: fresh.lay, asOf: fresh.asOf, busy: false })
+          }
           return setStep({ ...now, busy: false })
         }
         LAYS.keep(lay.lay.id, sent.answer.value)
