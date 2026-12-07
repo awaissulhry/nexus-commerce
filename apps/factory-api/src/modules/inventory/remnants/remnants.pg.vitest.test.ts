@@ -58,6 +58,8 @@ const SESSIONS: Record<string, SessionContext> = {
   warehouse: office([grant(STOCK)]),
   manager: office([grant([...STOCK, 'inventory.shade.override'])]),
   viewer: office([grant(['inventory.stock.view'])]),
+  // owr-s5-gh-counts (glitch hunt S5-07): the production office scraps stock for a work order.
+  scrapper: office([grant(['production.scrap', 'workorders.view', 'inventory.stock.view'])]),
   // B-W2b-219: prints a remnant's tag (office and the cutting tablet).
   printer: office([grant(['inventory.stock.view', 'print.view', 'print.labels'])]),
   floorPrint: { audience: 'floor', tenantId: A.tenant, actorId: A.operatorA1, siteId: A.siteA1, deviceId: A.deviceA1, grants: [{ permissions: ['floor.work', 'print.view', 'print.labels'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] },
@@ -344,6 +346,11 @@ describe('remnant stock (SCM-254): a part of a hide comes back with its own tag 
     const scrapMove = written.writeOff.moves[0].id
     await ok('warehouse', 'POST', `/inventory/moves/${scrapMove}/reverse`, { note: 'Found it was clean' }, 201)
     expect((await remnantsOf(hides.S1B!.id)).find((row) => row.id === tag)!.state).toBe('IN_STOCK')
+    // owr-s5-gh-counts (glitch hunt S5-07): the production office scraps the same piece for a work order ("a damaged remnant at the
+    // cutting rack"): its tag is scrapped with the hide, as the warehouse write-off does (before, it stayed IN_STOCK, still offered).
+    const scrapped = await ok('scrapper', 'POST', '/production/scrap/stock', { workOrderId: WO.rem2.id, reasonCode: 'TEAR', note: 'Torn at the cutting rack', lines: [{ hideId: hides.S1B!.id }] }, 201)
+    expect(scrapped.scrap.scrappedHides).toEqual([hides.S1B!.id])
+    expect((await remnantsOf(hides.S1B!.id)).find((row) => row.id === tag)!.state).toBe('SCRAPPED')
   })
 
   it("tags a W1 remnant once (its RETURN move), where its hide's stock lies", async () => {

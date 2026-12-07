@@ -41,6 +41,18 @@ export const startTotpSetup = (api: ApiClient) => call(() => api.post('/auth/off
 /** The app's first code switches it on and answers the 10 recovery codes, shown once. */
 export const confirmTotp = (api: ApiClient, code: string) => call(() => api.post('/auth/office/totp/confirm', { body: { code }, schema: confirmAnswer }), totpConfirmProblem)
 
+/** gh-b-5: the step-up guard of the page (areas/finance/_shared/hooks useStepUp): asks a fresh code on a 403 stepUp, then tries again. */
+export type StepUpGuard = <T>(sentence: string, work: () => Promise<T>) => Promise<T>
+
+/** gh-b-5: Replace authenticator — after a fresh code a new secret waits; the NEW app's first code puts it in use. */
+export const startTotpReplace = (api: ApiClient, guard: StepUpGuard) =>
+  call(() => guard('stepUp.sentenceReplace', () => api.post('/auth/office/totp/replace', { body: {}, schema: setupAnswer })), otherProblem)
+export const confirmTotpReplace = (api: ApiClient, code: string) => call(() => api.post('/auth/office/totp/replace/confirm', { body: { code }, schema: confirmAnswer }), totpConfirmProblem)
+
+/** gh-b-5: New recovery codes — after a fresh code, 10 new ones (shown once; the old ones stop). */
+export const renewRecoveryCodes = (api: ApiClient, guard: StepUpGuard) =>
+  call(() => guard('stepUp.sentenceCodes', () => api.post('/auth/office/recovery-codes', { body: {}, schema: confirmAnswer })), otherProblem)
+
 /** Switching the app off needs the password (and is refused when the person's role requires it). */
 export const disableTotp = (api: ApiClient, password: string) => call(() => api.post('/auth/office/totp/disable', { body: { password }, schema: offAnswer }), totpDisableProblem)
 

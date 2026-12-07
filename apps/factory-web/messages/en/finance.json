@@ -430,7 +430,7 @@
       "description": "Say what the line bills.",
       "discount": "A discount above 0 and below 100.",
       "long": "At most 1,000 characters.",
-      "price": "A price of 0 or more, at most 6 decimals.",
+      "price": "A price of 0 or more, at most 6 decimals, e.g. 1500 or 1,500.00.",
       "quantity": "A quantity above 0, at most 4 decimals."
     },
     "refs": "Customer’s order",
@@ -476,7 +476,7 @@
     "updated": "Updated {time}"
   },
   "live": {
-    "connecting": "Connecting to live updates",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: refresh to see changes"
   },
@@ -741,6 +741,8 @@
       "reference": "This bank reference was recorded already: a transfer counts once.",
       "signed_out": "Your session ended: sign in again.",
       "state": "Its state does not allow this now: it is read again.",
+      "sdiNotConnected": "SDI is not connected yet (the intermediary is still to be chosen, Nexus support connects it): nothing can be sent. The invoice keeps its number and its PDF; send it once SDI is connected.",
+      "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections).",
       "step_up": "A fresh authenticator code is needed.",
       "unavailable": "The server did not answer: try again in a moment."
     }
@@ -1065,6 +1067,7 @@
       },
       "explain": "Invoices reach SDI through an accredited intermediary, one connection per company.",
       "intermediary": "The intermediary is still to be chosen with the accountant; until then answers are simulated.",
+      "intermediaryNone": "No SDI connection yet: the intermediary is still to be chosen with the accountant, and Nexus support connects it. Until then nothing is sent to SDI and nothing is simulated; invoices are issued with their number and PDF.",
       "mode": {
         "FAKE": "Simulated (nothing leaves)",
         "LIVE": "Live",

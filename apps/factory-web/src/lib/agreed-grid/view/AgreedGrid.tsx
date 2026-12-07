@@ -280,7 +280,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
     }
     const stepColumns = steps.map((step, index): ColDef<GridRow> => {
       const words = stepWordsOf(step)
-      const params: Omit<StepHeadParams, 'displayName'> = { step, index, steps, door, mayPrice: may.price, t, busy: stepBusy.has(`step:${step.id}`), onUpTo: onStepUpTo, onOut: onStepOut }
+      const params: Omit<StepHeadParams, 'displayName'> = { step, index, steps, rows: sheet.rows, door, mayPrice: may.price, t, busy: stepBusy.has(`step:${step.id}`), onUpTo: onStepUpTo, onOut: onStepOut }
       return {
         colId: `step:${step.id}`,
         headerName: t('head.pieces', { step: t(words.key, words.params) }),
@@ -320,7 +320,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
     ]
     return bands
     // `stepBusyKey` stands for `stepBusy` (a new Set on every render): the heads are drawn again only when a step's wait changes.
-  }, [steps, door, may.price, t, narrow, stepBusyKey, onStepUpTo, onStepOut])
+  }, [steps, sheet.rows, door, may.price, t, narrow, stepBusyKey, onStepUpTo, onStepOut]) // gh-s4 (AP-4): a price typed or an ask hides its step's ×
 
   // ---- the ticks --------------------------------------------------------------------------------------------------------------
   const ticks = mayTick(door, may)

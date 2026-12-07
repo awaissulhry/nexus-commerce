@@ -600,6 +600,7 @@ export function approvalPage(over: Partial<ApprovalPage['request']> = {}, may: P
         grossAmountAfter: 917440,
       },
     },
+    files: [], // gh-s1-words (E10): the request's own files (a revised order has none)
     may: { answer: true, withChanges: false, held: null, ...may },
   }
 }

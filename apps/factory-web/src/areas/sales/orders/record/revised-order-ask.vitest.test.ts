@@ -8,7 +8,7 @@ const NOW = Date.parse('2026-11-22T09:00:00Z')
 const order = { language: 'it', partyId: 'p1', chain: { quote: { id: 'q1' } } } as never
 
 /** A made-up API: the customer's contacts, the quote's contact, and what the ask was sent with. */
-function fakeApi(over: { contacts?: unknown[]; partyFails?: boolean; askFails?: boolean } = {}) {
+function fakeApi(over: { contacts?: unknown[]; partyFails?: boolean; askFails?: boolean; url?: string } = {}) {
   const sent: { path: string; body: unknown }[] = []
   const api = {
     get: async (path: string) => {
@@ -21,7 +21,7 @@ function fakeApi(over: { contacts?: unknown[]; partyFails?: boolean; askFails?: 
     post: async (path: string, init: { body: unknown }) => {
       sent.push({ path, body: init.body })
       if (over.askFails) throw new Error('refused')
-      return { request: {}, url: null, delivery: 'SENT' }
+      return { request: {}, url: over.url ?? null, delivery: over.url ? null : 'SENT' }
     },
   }
   return { api: api as unknown as ApiClient, sent }
@@ -71,6 +71,13 @@ describe('F-OC-201: the ask\'s body — on the revision, to the confirmation\'s 
     // The customer's contacts cannot be read (no parties.view): the portal task, never a failed send.
     expect(await askRevisedOrder(fakeApi({ partyFails: true }).api, order, 'a2', 'q', { quotes: false })).toEqual({ reach: 'portal' })
     await expect(askRevisedOrder(fakeApi({ askFails: true }).api, order, 'a2', 'q', { quotes: false })).rejects.toThrow()
+  })
+
+  // gh-s1-ask-links (glitch hunt B1): the API answers the link when no e-mail went (no address, or no sending address yet: mail off).
+  it('askRevisedOrder: a link the API answers is the reach (asked in the portal, the link once to pass on)', async () => {
+    const off = fakeApi({ url: 'https://factory.example.com/l#token=made-up' })
+    expect(await askRevisedOrder(off.api, order, 'a2', 'q', { quotes: true })).toEqual({ reach: 'link', url: 'https://factory.example.com/l#token=made-up' })
+    expect(off.sent[0]!.body).toMatchObject({ send: true, email: 'lia.cliente@example.com' })
   })
 })
 

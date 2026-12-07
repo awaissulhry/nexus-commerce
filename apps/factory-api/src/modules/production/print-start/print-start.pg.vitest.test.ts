@@ -261,6 +261,13 @@ describe('owr-s2-ov2b: a line whose sizes are still to follow prints its known s
     expect(preview).toMatchObject({ state: 'READY', refused: false })
     expect(preview.problems).toContainEqual(warning)
     expect(preview.overrideCodes).not.toContain('SIZES_TO_FOLLOW')
+    // gh-s1-desk (glitch hunt 12-07, E12): the customer's design approval still waits — the print goes on, and its row says so (the window
+    // tells the printer "The history keeps that you went on.").
+    const [so] = await admin<{ companyId: string; partyId: string }>(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [ids.follow])
+    await force(
+      `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status) VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Test: is this design right?', now() + interval '3 days', 'OPEN')`,
+      [newId(), A.tenant, so!.companyId, ids.follow, so!.partyId],
+    )
     const printed = await ok('sales', 'POST', start(ids.follow), { version: await versionOf(ids.follow), materialReason: 'Test: leather on its way' })
     expect(printed.workOrders.length).toBeGreaterThan(0)
     // Every line's known sizes are on a work order now — the waiting line's too (its size rows, never its 5 without a size).
@@ -271,6 +278,7 @@ describe('owr-s2-ov2b: a line whose sizes are still to follow prints its known s
     expect(made.every((line) => line.pieces === line.sized && line.pieces > 0)).toBe(true)
     const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.printAndStart'`, [ids.follow])
     expect(audit!.after.warnings).toContainEqual({ code: 'SIZES_TO_FOLLOW', workOrderNumber: null, words: warning.words })
+    expect(audit!.after.warnings).toContainEqual({ code: 'DESIGN_WAITS', workOrderNumber: null, words: 'The customer had not approved the design yet: printed anyway.' }) // gh-s1-desk (E12)
     // Make work orders names the pieces still without a size on the line (the other lines have none), nothing of its sizes open.
     const open = await ok('planner', 'GET', `/production/work-orders/open-lines?salesOrderId=${ids.follow}`)
     expect((open.lines as Json[]).map((line) => [line.id, line.sizesToFollow])).toEqual(lines.map((line, index) => [line.id, index === 0 ? 5 : 0]))

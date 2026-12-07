@@ -26,7 +26,7 @@
     "countOf": "{count} di {total}"
   },
   "live": {
-    "connecting": "Collegamento agli aggiornamenti in diretta",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Non in linea: dati dell’ultima lettura"
   },

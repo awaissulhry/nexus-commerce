@@ -1,7 +1,7 @@
 import type { Role, User, UserRole, Worker } from '../shared/api'
 import { reachOf, type BulkReach } from '../shared/reach'
 import { grainsOf, matches, scopeWords, type Grain, type Loaded, type Notice, type ScopeChoice, type ScopeOption, type StepUpModel } from '../shared/model'
-import { isLastAdmin } from './record/model'
+import { isLastAdmin, ownerOnlyFor } from './record/model'
 import type { PartnersAudienceModel } from './partners/view/PartnersPeople'
 
 /**
@@ -158,12 +158,15 @@ export type UsersBulk = { audience: 'office'; action: OfficeAction } | { audienc
 
 /**
  * Which selected office people an action reaches (the API's status machine: suspend an active person, reactivate a
- * suspended one, deactivate anyone not deactivated yet), never oneself or the tenant's last administrator.
+ * suspended one, deactivate anyone not deactivated yet), never oneself or the tenant's last administrator, and never an
+ * Owner by a viewer who is not one (gh-b-1).
  */
 export function officeReach(action: OfficeAction, selected: readonly User[], context: { me: string; can: UsersAbilities; users: readonly User[]; roles: readonly Role[] | null }): BulkReach<User> {
-  const keeps = (user: User) => user.id !== context.me && !(context.roles && isLastAdmin(user.id, context.users, context.roles))
+  // gh-b-1: never an Owner by a viewer who is not one (only an Owner changes an Owner's access).
+  const ownerOnly = (user: User) => ownerOnlyFor(user.id, context.me, context.users, context.roles)
+  const keeps = (user: User) => user.id !== context.me && !(context.roles && isLastAdmin(user.id, context.users, context.roles)) && !ownerOnly(user)
   if (action === 'suspend') return reachOf(selected, (user) => user.status === 'ACTIVE' && keeps(user), { held: context.can.suspend ? null : 'right.users_suspend', none: 'users.bulk.held.suspend' })
-  if (action === 'reactivate') return reachOf(selected, (user) => user.status === 'SUSPENDED', { held: context.can.reactivate ? null : 'right.users_reactivate', none: 'users.bulk.held.reactivate' })
+  if (action === 'reactivate') return reachOf(selected, (user) => user.status === 'SUSPENDED' && !ownerOnly(user), { held: context.can.reactivate ? null : 'right.users_reactivate', none: 'users.bulk.held.reactivate' })
   return reachOf(selected, (user) => user.status !== 'DEACTIVATED' && keeps(user), { held: context.can.deactivate ? null : 'right.users_deactivate', none: 'users.bulk.held.deactivate' })
 }
 

@@ -13,6 +13,7 @@ import {
   allocateGoHeld,
   allocateHeld,
   allowedRolls,
+  cancelLayHeld,
   concededOf,
   decimalText,
   openLines,
@@ -418,6 +419,45 @@ export function ReasonDialog({ record, model, kind, actions }: { record: CutOrde
       <div className="fw-ct-dialog">
         {model.problem && <Banner tone="danger" title={say(model.problem)} />}
         <p>{t(`${kind}.body`)}</p>
+        <Field label={t('void.reason')}>
+          <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} maxLength={500} />
+        </Field>
+      </div>
+    </Modal>
+  )
+}
+
+/**
+ * owr-s5-gh-lay (glitch hunt S5-04): "Cancel this lay…" — a lay that will not be cut (the fabric ran out, the plan changed), with the
+ * reason. Its allocated rolls come off, its ticket is voided; once every other lay is cut the cut order is cut (then reconciled).
+ */
+export function CancelLayDialog({ record, model, layId, actions }: { record: CutOrderRecord; model: CutOrderRecordModel; layId: string; actions?: CutOrderRecordActions }) {
+  const t = useT(ORDERS_NAMESPACE)
+  const say = useSay()
+  const [reason, setReason] = useState('')
+  const lay = record.lays.find((row) => row.id === layId) ?? null
+  const held = !lay ? t('held.loading') : (say(cancelLayHeld(record, lay, model.can, model.busy)) ?? (!reasonOk(reason) ? t('held.reason') : null))
+  return (
+    <Modal
+      open
+      onClose={() => actions?.onDialog?.(null)}
+      title={t('cancelLay.title', { seq: lay?.seq ?? '—', number: record.cutOrder.number })}
+      size="md"
+      footer={
+        <>
+          <span className="grow" />
+          <Button size="sm" onClick={() => actions?.onDialog?.(null)}>
+            {t('common.cancel')}
+          </Button>
+          <Button size="sm" variant="danger" heldReason={held} onClick={() => lay && actions?.onCancelLay?.(lay.id, reason.trim())}>
+            {model.busy ? <Spinner size={12} /> : <Ban size={13} aria-hidden />} {t('cancelLay.go')}
+          </Button>
+        </>
+      }
+    >
+      <div className="fw-ct-dialog">
+        {model.problem && <Banner tone="danger" title={say(model.problem)} />}
+        <p>{t('cancelLay.body')}</p>
         <Field label={t('void.reason')}>
           <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} maxLength={500} />
         </Field>

@@ -187,7 +187,9 @@ function CountRecordBody({ model, actions, thread }: { model: CountRecordModel; 
                 loaded.status === 'error'
                   ? t(`stock:${loaded.problem}`)
                   : loaded.status === 'forbidden'
-                    ? t('stock:problem.noPermission', { right: rightRef('inventory.counts.view') })
+                    ? loaded.everyCustomer
+                      ? t('stock:problem.everyCustomer')
+                      : t('stock:problem.noPermission', { right: rightRef('inventory.counts.view') })
                     : t('record.notFoundBody')
               }
               action={

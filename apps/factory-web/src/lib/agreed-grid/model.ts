@@ -1,4 +1,5 @@
 import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { AGREED_WORDS } from '@nexus/factory-domain/pricing/agreed'
 import { isApiError } from '../api/errors'
 import { decimalOf, decimalSumOf } from '../prices-sheet/decimal-sum'
 import type { AgreedCell, AgreedChoice, AgreedRef, AgreedRow, AgreedSheet, AgreedStep } from './schema'
@@ -75,8 +76,13 @@ export function stepWordsOf(step: Pick<AgreedStep, 'from' | 'upTo'>): Words {
   return step.upTo === null ? { key: 'step.open', params: { from: step.from } } : { key: 'step.range', params: { from: step.from, upTo: step.upTo } }
 }
 
-/** A step may be taken out only while more than two remain, and never the last (open) one (prototype `head`, `plDelTier`). */
-export const mayTakeOut = (steps: readonly AgreedStep[], step: AgreedStep): boolean => steps.length > 2 && step.upTo !== null
+/**
+ * A step may be taken out only while more than two remain, and never the last (open) one (prototype `head`, `plDelTier`).
+ * gh-s4 (glitch hunt AP-4): nor while any row has a price or an ask at it — the server keeps such a step ("change where it ends
+ * instead"), and its × then only said "Somebody changed these prices just now".
+ */
+export const mayTakeOut = (steps: readonly AgreedStep[], step: AgreedStep, rows: readonly Pick<AgreedRow, 'cells'>[] = []): boolean =>
+  steps.length > 2 && step.upTo !== null && !rows.some((row) => row.cells.some((cell) => cell.stepId === step.id && (cell.price !== null || cell.ask !== null)))
 
 // ---- the chips ----------------------------------------------------------------------------------------------------------------
 
@@ -251,7 +257,7 @@ export type AgreedAct =
 export type AgreedActKind = AgreedAct['kind']
 
 /** Why an act was refused, in words the person reads (`refused.*`). */
-export type RefusalWhy = 'price' | 'priceStays' | 'step' | 'wish' | 'percent' | 'percentRange' | 'duplicate' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
+export type RefusalWhy = 'price' | 'priceStays' | 'step' | 'wish' | 'percent' | 'percentRange' | 'duplicate' | 'notOffered' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
 
 /** The door's answer: done (how many it changed, agreed or asked) or refused (why). */
 export type AgreedAnswer = { readonly ok: true; readonly count: number } | { readonly ok: false; readonly why: RefusalWhy }
@@ -272,6 +278,9 @@ export function refusalWhyOf(error: unknown, act: AgreedActKind): RefusalWhy {
     return 'stale'
   }
   if (error.kind === 'not_found') return 'gone'
+  // gh-s4 (glitch hunt AP-5): a row whose product or leather was archived since its prices were typed is no choice any more: said so,
+  // never "Type a number" (the server's words: AGREED_WORDS.notAChoice).
+  if (error.kind === 'invalid' && error.message === AGREED_WORDS.notAChoice.en) return 'notOffered'
   if (error.kind === 'invalid') return INVALID_WHY[act] ?? 'failed'
   if (error.kind === 'unavailable' || error.kind === 'rate_limited') return 'offline'
   return 'failed'
@@ -285,7 +294,7 @@ export interface Toast extends Words {
 
 /** The words of a refusal; "Shown to people who see prices." (office) / "Prices are not part of your access." (portal) for a 403. */
 export function refusalToastOf(why: RefusalWhy, door: AgreedDoor): Toast {
-  const typed = why === 'price' || why === 'priceStays' || why === 'step' || why === 'wish' || why === 'percent' || why === 'percentRange' || why === 'duplicate'
+  const typed = why === 'price' || why === 'priceStays' || why === 'step' || why === 'wish' || why === 'percent' || why === 'percentRange' || why === 'duplicate' || why === 'notOffered'
   return { key: why === 'forbidden' ? `refused.forbidden.${door}` : `refused.${why}`, tone: typed ? 'warning' : 'danger' }
 }
 
@@ -348,6 +357,7 @@ export const TOAST_KEYS: readonly string[] = Object.freeze([
   'refused.percent',
   'refused.percentRange',
   'refused.duplicate',
+  'refused.notOffered', // gh-s4 (AP-5)
   'refused.forbidden.office',
   'refused.forbidden.portal',
   'refused.stale',

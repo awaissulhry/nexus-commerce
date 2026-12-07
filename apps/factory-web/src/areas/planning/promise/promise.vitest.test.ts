@@ -92,6 +92,9 @@ describe('promise dates: who may do what', () => {
     expect(decisionHolds(PROPOSAL, PLANNER_CAN, 'someone-else').accept).toBe('held.noDecide')
     expect(decisionHolds({ ...PROPOSAL, recipients: [] }, SALES_CAN, SALES.id).tell).toBe('held.noRecipient')
     expect(decisionHolds(PROPOSAL, promiseCan(['planning.promise.view', 'orders.manage']), SALES.id).tell).toBe('held.noTell')
+    // gh-s4 (glitch hunt PL-6): no sending address (an own server with mail off): Tell is held in those words, never as a missing right.
+    expect(decisionHolds({ ...PROPOSAL, mailReady: false, may: { ...PROPOSAL.may, tell: false } }, SALES_CAN, SALES.id).tell).toBe('held.noMail')
+    expect(decisionHolds({ ...PROPOSAL, mailReady: true }, SALES_CAN, SALES.id).tell).toBeNull()
     expect(decisionHolds({ ...PROPOSAL, state: 'ACCEPTED' }, SALES_CAN, SALES.id).accept).toBe('held.notWaiting')
   })
 })
@@ -162,6 +165,7 @@ describe('promise dates: refusals and failed reads in words', () => {
     expect(refusalOf(conflict('refusal/STALE')).key).toBe('refusal.STALE')
     expect(refusalOf(conflict('orderLineId')).key).toBe('refusal.WAITING_EXISTS')
     expect(refusalOf(conflict('body/to')).key).toBe('refusal.NO_RECIPIENT')
+    expect(refusalOf(conflict('refusal/NO_MAIL')).key).toBe('refusal.NO_MAIL') // gh-s4 (PL-6)
     expect(refusalOf(conflict('body/sizes/1/date'))).toMatchObject({ key: 'refusal.CERTIFICATE', sizes: [1] })
     expect(refusalOf(new ApiError('invalid', 400, 'validation', 'x', null, [{ path: 'body/reasonCode' }])).key).toBe('refusal.reason')
     expect(refusalOf(new ApiError('invalid', 400, 'validation', 'x', null, [{ path: 'body/reason' }])).key).toBe('refusal.declineReason')

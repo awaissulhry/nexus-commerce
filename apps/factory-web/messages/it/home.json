@@ -11,7 +11,7 @@
       "needYou_other": "{count} aspettano te"
     },
     "live": {
-      "connecting": "Connessione…",
+      "connecting": "Si aggiorna ogni 30 s",
       "live": "In tempo reale",
       "offline": "Offline — le righe si aggiornano al ritorno"
     },

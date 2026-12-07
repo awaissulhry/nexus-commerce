@@ -21,7 +21,7 @@
     "templates": "Modelli"
   },
   "live": {
-    "connecting": "connessione in corso",
+    "connecting": "si aggiorna ogni 30 s",
     "live": "in diretta",
     "offline": "offline: la pagina mostra l'ultima copia"
   },

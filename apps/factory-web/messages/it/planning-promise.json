@@ -11,11 +11,11 @@
     "more": "Altre azioni",
     "export": "Esporta le righe aperte (CSV)",
     "keys": "Scorciatoie da tastiera",
-    "noSites": "Ancora nessuna sede da cui promettere: imposta uno stabilimento in Impostazioni pianificazione.",
+    "noSites": "Ancora nessuna sede da cui promettere: aggiungi uno stabilimento in Sistema › Società e stabilimenti.",
     "sitesFailed": "Impossibile caricare le sedi"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Offline: aggiornamenti in pausa"
   },
@@ -170,6 +170,7 @@
     "noDecide": "Il sì è delle vendite: serve il permesso di modificare gli ordini.",
     "mayNotDecide": "Non puoi decidere su questo ordine.",
     "noTell": "Avvisare il cliente richiede il permesso di inviare e-mail.",
+    "noMail": "Da questa azienda non può ancora partire nessuna e-mail (non ha un indirizzo di invio): accetta senza avvisare il cliente e avvisalo in un altro modo.",
     "noRecipient": "Il cliente non ha un indirizzo e-mail sull’ordine o nei suoi contatti.",
     "notProposer": "Solo il pianificatore che l’ha proposta può ritirarla.",
     "declineReason": "Di’ perché la nuova data è rifiutata (lo legge il pianificatore)."
@@ -190,6 +191,7 @@
     "NOT_PROPOSER": "Solo il pianificatore che l’ha proposta può ritirarla.",
     "STALE": "La promessa è cambiata da quando è stata proposta: proponila di nuovo dalle date di adesso.",
     "NO_RECIPIENT": "Il cliente non ha un indirizzo e-mail sull’ordine o nei suoi contatti: accetta senza avvisarlo qui, o aggiungi un indirizzo sull’ordine.",
+    "NO_MAIL": "Da questa azienda non può ancora partire nessuna e-mail (non ha un indirizzo di invio): non è cambiato nulla. Accetta senza avvisare il cliente e avvisalo in un altro modo.",
     "CERTIFICATE": "Si possono promettere solo taglie coperte da un certificato valido fino alla loro data: la taglia è segnata.",
     "changed": "Qualcuno ha cambiato questa riga nel frattempo: è stata riletta.",
     "invalid": "La richiesta è stata rifiutata così com’è.",

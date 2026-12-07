@@ -67,18 +67,21 @@ export const forgetHand = (code: string): void => HANDS.forget(codeKey(code))
 const PATHS: Readonly<Record<MovePurpose, string>> = { PUT_AWAY: '/inventory/putaway', MOVE: '/inventory/bin-moves' }
 const KINDS: Readonly<Record<MovePurpose, 'inventory.putAway' | 'inventory.binMove'>> = { PUT_AWAY: 'inventory.putAway', MOVE: 'inventory.binMove' }
 
-export function postMove(api: ApiClient, purpose: MovePurpose, body: MoveBody, key: string): Promise<TaskOutcome<MoveAnswer>> {
-  return warehouseWrite(api, PATHS[purpose], { body: { ...body, occurredAt: new Date().toISOString() }, schema: moveAnswer, idempotencyKey: key })
+export function postMove(api: ApiClient, purpose: MovePurpose, body: MoveBody, key: string, occurredAt: string = new Date().toISOString()): Promise<TaskOutcome<MoveAnswer>> {
+  return warehouseWrite(api, PATHS[purpose], { body: { ...body, occurredAt }, schema: moveAnswer, idempotencyKey: key })
 }
 
 /** The move, online first: a network failure keeps it on the tablet with the same body, under the try's id. */
-export const moveOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, purpose: MovePurpose, body: MoveBody) =>
-  onlineFirst(queue, {
+export const moveOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, purpose: MovePurpose, body: MoveBody) => {
+  // owr-a-gh6 (glitch hunt A8): one time for the try and the kept move (a replay is the try's own request: its receipt answers it).
+  const occurredAt = new Date().toISOString()
+  return onlineFirst(queue, {
     online,
     kind: KINDS[purpose],
-    payload: { ...body },
-    attempt: (clientEventId) => postMove(api, purpose, body, stepKey(deviceId, clientEventId)),
+    payload: { ...body, occurredAt },
+    attempt: (clientEventId) => postMove(api, purpose, body, stepKey(deviceId, clientEventId), occurredAt),
   })
+}
 
 export function undoMove(api: ApiClient, moveId: string, key: string): Promise<TaskOutcome<UndoAnswer>> {
   return warehouseWrite(api, `/inventory/bin-moves/${seg(moveId)}/undo`, { body: {}, schema: undoAnswer, idempotencyKey: key })

@@ -151,7 +151,13 @@ describe('the portal navigation (B-W2b-173; design portal.frame › rail, bottom
     // B-W2b-191: a customer's sales order opens its own page; B-W2b-197: a return and a complaint too; B-W2b-195: an invoice opens Documents on it.
     // B-TH-222: a customer's request opens its own page (its true state and its thread).
     // B-TH-253: a project opens its own page for every kind that has projects (customer, supplier, workshop); never a guest.
-    expect(RECORD_PAGES.filter((page) => page.built).map((page) => page.type)).toEqual(['SalesOrder', 'Inquiry', 'PurchaseOrder', 'SubcontractOrder', 'ShipNotice', 'ReturnAuthorisation', 'Complaint', 'RepairOrder', 'PartyAddress', 'Invoice', 'Project'])
+    // gh-c (glitch hunt C12): an approval opens Waiting for you on it; a declaration we ask opens Documents › We ask for.
+    expect(RECORD_PAGES.filter((page) => page.built).map((page) => page.type)).toEqual(['SalesOrder', 'Inquiry', 'PurchaseOrder', 'SubcontractOrder', 'ShipNotice', 'ReturnAuthorisation', 'Complaint', 'RepairOrder', 'PartyAddress', 'Invoice', 'ApprovalRequest', 'SupplierDeclarationRequest', 'Project'])
+    for (const kind of ['CUSTOMER', 'SUPPLIER', 'SUBCONTRACTOR'] as const) expect(recordPageOf([kind], 'ApprovalRequest', 'a1')).toBe('/waiting?decide=a1')
+    expect(recordPageOf(['GUEST'], 'ApprovalRequest', 'a1')).toBeNull()
+    expect(recordPageOf(['SUPPLIER'], 'SupplierDeclarationRequest', 'd1')).toBe('/documents#requested')
+    expect(recordPageOf(['SUBCONTRACTOR'], 'SupplierDeclarationRequest', 'd1')).toBe('/documents#requested')
+    expect(recordPageOf(['CUSTOMER'], 'SupplierDeclarationRequest', 'd1')).toBeNull()
     expect(recordPageOf(['CUSTOMER'], 'Project', 'p1')).toBe('/projects/p1')
     expect(recordPageOf(['SUPPLIER'], 'Project', 'p1')).toBe('/projects/p1')
     expect(recordPageOf(['SUBCONTRACTOR'], 'Project', 'p1')).toBe('/projects/p1')
@@ -357,7 +363,8 @@ describe('the Production row and Waiting for you (F-PR-10, moved by owb-po4.1)',
 
   it('Waiting for you: no menu row any more — Home is one page again, its name and address (owr-s1-19: no count key); /waiting still lights Home', () => {
     const home = PORTAL_AREAS.find((area) => area.id === 'home')!
-    expect(home.pages!.find((page) => page.id === 'home.waiting')).toMatchObject({ href: '/waiting', permission: 'portal.approvals.view', kinds: ['CUSTOMER'], menu: false, built: true })
+    // gh-c (glitch hunt C12, lead 43's pick A): a supplier's and a workshop's approvals are answered there too.
+    expect(home.pages!.find((page) => page.id === 'home.waiting')).toMatchObject({ href: '/waiting', permission: 'portal.approvals.view', kinds: ['CUSTOMER', 'SUPPLIER', 'SUBCONTRACTOR'], menu: false, built: true })
     for (const key of ['customer-production', 'customer-buyer', 'customer-admin', 'customer-quality', 'customer-viewer', 'customer-designer', 'customer-finance', 'supplier-orders', 'subcontractor-jobs', 'guest-accountant']) {
       const signed = signedAs(key)
       expect(signed.homePages, key).toEqual([])

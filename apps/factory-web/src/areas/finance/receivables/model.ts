@@ -316,6 +316,8 @@ export function readProblem(error: unknown): string {
   if (!isApiError(error)) return 'problem.internal'
   // The statement's PDF (printed or e-mailed) is on the company's letterhead: its legal data must be complete (c.c. art. 2250).
   if (error.issues.some((issue) => issuePath(issue).startsWith('company/'))) return 'problem.companyLegal'
+  // Glitch hunt C11: no mail can go from here yet (no ready sending address) — never "someone changed this" or "check what you entered".
+  if (error.issues.some((issue) => issuePath(issue) === 'refusal/NO_SENDER')) return 'problem.noSender'
   if (error.kind === 'conflict') return 'problem.conflict'
   if (['signed_out', 'forbidden', 'not_found', 'unavailable', 'rate_limited', 'invalid'].includes(error.kind)) return `problem.${error.kind}`
   return 'problem.internal'

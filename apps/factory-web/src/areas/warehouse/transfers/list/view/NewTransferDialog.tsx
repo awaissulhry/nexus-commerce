@@ -88,7 +88,8 @@ export function NewTransferDialog({ model, can, actions }: { model: NewTransferM
                 ))}
               </Select>
             </Field>
-            <Field label={t('new.to')} required hint={to && from && to.companyId !== from.companyId ? t('new.interCompany', { company: to.companyName }) : undefined}>
+            {/* gh-s4 (glitch hunt SK-7): one site only → nowhere to send to: said, with where a site is added. */}
+            <Field label={t('new.to')} required hint={from && destinations.length === 0 ? t('new.noDestinations') : to && from && to.companyId !== from.companyId ? t('new.interCompany', { company: to.companyName }) : undefined}>
               <Select size="sm" value={draft.toSiteId ?? ''} disabled={!from} onChange={(event) => actions?.onDraft?.({ toSiteId: event.target.value || null, toLocationId: null })}>
                 <option value="">{t('new.pickSite')}</option>
                 {destinations.map((site) => (

@@ -240,7 +240,7 @@
     "readAt": "Letto alle {time}",
     "notRead": "Non ancora letto",
     "live": {
-      "connecting": "Connessione in corso",
+      "connecting": "Si aggiorna ogni 30 s",
       "live": "In diretta",
       "offline": "Aggiornamenti in pausa"
     },

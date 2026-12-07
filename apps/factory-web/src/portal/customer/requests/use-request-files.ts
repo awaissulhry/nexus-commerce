@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isApiError, issuePath, uploadsClosed } from '../../../lib/api/errors'
 import { holdFiles, retryCarry, stateAfterUpload, toAttach, toUpload, type HeldFile } from '../../../lib/request-compose/files'
 import { putToStore, sha256Hex, StoreError } from '../../../record-panels/store'
 import { announceFile, attachFiles, completeFile, type FileDoor } from './api'
@@ -45,7 +45,7 @@ export function heldList(onChange: (value: HeldFile[]) => void): { readonly curr
   }
 }
 
-export function useRequestFiles(api: ApiClient, words: { network: string; store: string; refused: string }): RequestFiles {
+export function useRequestFiles(api: ApiClient, words: { network: string; store: string; refused: string; closed?: string }): RequestFiles {
   const [held, setHeld] = useState<HeldFile[]>([])
   const [leftOut, setLeftOut] = useState(0)
   const files = useRef(new Map<string, File>())
@@ -75,6 +75,8 @@ export function useRequestFiles(api: ApiClient, words: { network: string; store:
     (error: unknown): string => {
       if (error instanceof StoreError) return words.store
       if (!isApiError(error)) return words.network
+      // Glitch hunt C8: uploads from outside closed here (no scanner yet) — our words in the person's language, never the API's English.
+      if (uploadsClosed(error) && words.closed) return words.closed
       // The API's own words, in the person's language (a refusal at refusal/<CODE>, the outside uploads' sentence).
       const refusal = error.issues.find((issue) => issuePath(issue).replace(/\./g, '/').startsWith('refusal/'))
       if (refusal?.message) return refusal.message

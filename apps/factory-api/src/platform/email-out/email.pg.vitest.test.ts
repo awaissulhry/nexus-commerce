@@ -315,6 +315,27 @@ describe('sending from a record thread (COL-024)', () => {
     expect((await send(salesB, quote, { to: ['ok@example.com'], subject: 'X', body: 'Text' })).status).toBe(404)
   })
 
+  // Glitch hunt C10 (2026-12-07): an own server before its mail. The refusal says why in its issue (refusal/NO_SENDER), so a
+  // screen says "no mail can go from here yet" — never "the thread changed meanwhile" or "refused as it is"; nothing is written.
+  it('with no ready sending address the refusal carries refusal/NO_SENDER (none, or not verified), and writes nothing', async () => {
+    const ready = (await admin(`SELECT id FROM "EmailIdentity" WHERE "tenantId" = $1 AND "isDefault" = true AND "dkimStatus" = 'SUCCESS'`, [tenant.id])).map((row) => row.id as string)
+    expect(ready.length).toBeGreaterThan(0)
+    const outboundBefore = (await admin(`SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "tenantId" = $1`, [tenant.id]))[0]!.n
+    try {
+      await h.db.admin.query(`UPDATE "EmailIdentity" SET "dkimStatus" = 'PENDING' WHERE id = ANY($1::uuid[])`, [ready])
+      const unverified = await send(sales, quote, { to: ['buyer@example.com'], subject: 'X', body: 'Text' })
+      expect(unverified.status).toBe(409)
+      expect(unverified.body.error.issues).toEqual([{ path: 'refusal/NO_SENDER', message: expect.stringContaining('not verified') }])
+      await h.db.admin.query(`UPDATE "EmailIdentity" SET "dkimStatus" = 'SUCCESS', "isDefault" = false WHERE id = ANY($1::uuid[])`, [ready])
+      const none = await send(sales, quote, { to: ['buyer@example.com'], subject: 'X', body: 'Text' })
+      expect(none.status).toBe(400)
+      expect(none.body.error.issues.map((issue: { path: string }) => issue.path)).toEqual(['body/identityId', 'refusal/NO_SENDER'])
+      expect((await admin(`SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "tenantId" = $1`, [tenant.id]))[0]!.n).toBe(outboundBefore)
+    } finally {
+      await h.db.admin.query(`UPDATE "EmailIdentity" SET "dkimStatus" = 'SUCCESS', "isDefault" = true WHERE id = ANY($1::uuid[])`, [ready])
+    }
+  })
+
   it('the worker sends it ONCE through the fake SES (one gateway ledger row): Reply-To is the thread address, the footer has the legal block and the privacy link', async () => {
     const before = h.ses.mails.length
     await work(outboundId)

@@ -24,7 +24,7 @@
     "csvHeld": "Waits until the panel is read.",
     "keys": "Keyboard shortcuts"
   },
-  "live": { "connecting": "Connecting", "live": "Live", "offline": "Offline: figures may be old" },
+  "live": { "connecting": "Refreshes every 30 s", "live": "Live", "offline": "Offline: figures may be old" },
   "scope": { "label": "What the report covers", "placed": "Orders placed from {from} to {to}" },
   "section": { "spend": "Spend", "late": "Late lines and what they block" },
   "keys": {

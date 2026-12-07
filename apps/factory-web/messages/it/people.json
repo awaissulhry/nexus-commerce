@@ -411,7 +411,7 @@
     "viewLabel": "Vista"
   },
   "live": {
-    "connecting": "Collegamento…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Non in linea: si aggiorna appena torna la rete"
   },

@@ -752,6 +752,7 @@
     "removeFilter": "Remove this filter",
     "clearAll": "Clear all",
     "failed": "Couldn't load quotes",
+    "noAccess": "You don't have access to quotes",
     "loading": "Reading quotes…",
     "noMatch": {
       "title": "No quotes match these filters",

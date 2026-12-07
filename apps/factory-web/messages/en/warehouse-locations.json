@@ -34,6 +34,7 @@
       "linesHides": "{lines} · {hides}",
       "noAccess": "Your role does not see stock: what lies in each place is not shown.",
       "nothingHere": "Nothing here.",
+      "truncated": "This site holds more stock lines than one answer carries (the first 5,000): what each place holds may leave some out.",
       "tryInside": "Turn on “Include the places inside” to see what lies below it.",
       "includeInside": "Include the places inside",
       "tableLabel": "Stock at {code}",
