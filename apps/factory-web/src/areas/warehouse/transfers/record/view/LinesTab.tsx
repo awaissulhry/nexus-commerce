@@ -126,11 +126,15 @@ export function LinesTab({ transfer, model, actions }: { transfer: TransferView;
     return [
       { colId: 'seq', headerName: t('col.seq'), minWidth: 64, maxWidth: 80, type: 'rightAligned', valueGetter: (params) => params.data?.seq ?? null },
       { colId: 'material', headerName: t('col.material'), minWidth: 180, flex: 1, valueGetter: (params) => (params.data ? `${params.data.item.code} · ${params.data.item.name}` : ''), cellRenderer: Material },
-      { colId: 'colour', headerName: t('col.colour'), minWidth: 110, flex: 0.5, valueGetter: (params) => params.data?.colour?.name ?? '—' },
-      { colId: 'lot', headerName: t('col.lot'), minWidth: 140, flex: 0.6, valueGetter: (params) => params.data?.lot?.code ?? '', cellRenderer: Lot },
+      // owr-gh-s2-s4v-warehouse (V12-P30): the header "Available at…" was cut while Colour and Hide held a "—". Available at source takes
+      // 170 (its header is ~118 px with the menu beside it; the Italian "Disponibile all’origine" wraps rather than cut), the lot code
+      // 160 ("SEED-LOT-W36-01" is ~125 px in its weight: "SEED-LOT-W36-" no more), Colour gives 10 (a colour's name): the columns fit
+      // the card at 1440 (1,258 of 1,267 px).
+      { colId: 'colour', headerName: t('col.colour'), minWidth: 100, flex: 0.5, valueGetter: (params) => params.data?.colour?.name ?? '—' },
+      { colId: 'lot', headerName: t('col.lot'), minWidth: 160, flex: 0.6, valueGetter: (params) => params.data?.lot?.code ?? '', cellRenderer: Lot },
       { colId: 'hide', headerName: t('col.hide'), minWidth: 120, flex: 0.5, valueGetter: (params) => params.data?.hide?.code ?? '—' },
       { colId: 'quantity', headerName: t('col.quantity'), minWidth: 150, flex: 0.6, valueGetter: (params) => params.data?.quantity ?? '', cellRenderer: QuantityCell },
-      { colId: 'available', headerName: t('col.available'), minWidth: 130, flex: 0.5, valueGetter: (params) => params.data?.available ?? '', cellRenderer: Available },
+      { colId: 'available', headerName: t('col.available'), minWidth: 170, flex: 0.5, wrapHeaderText: true, autoHeaderHeight: true, valueGetter: (params) => params.data?.available ?? '', cellRenderer: Available },
       { colId: 'picked', headerName: t('col.picked'), minWidth: 130, flex: 0.5, valueGetter: (params) => params.data?.fromLocation?.code ?? transfer.fromLocation?.code ?? '—' },
       { colId: 'state', headerName: t('col.state'), minWidth: 120, flex: 0.5, valueGetter: (params) => (params.data ? t(`state.${params.data.state}`) : ''), cellRenderer: State },
       { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: More },

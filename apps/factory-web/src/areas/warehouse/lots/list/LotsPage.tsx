@@ -61,7 +61,15 @@ function LotsContainer() {
   const enrich = useCallback(
     async (ids: readonly string[], keep: boolean) => {
       if (ids.length === 0) {
-        if (!keep) setFacts({})
+        if (keep) return
+        setFacts({})
+        // owr-gh-s2-s4v-warehouse (V12-P08): a view with no rows still reads the documents tile's count — the counts are the site's,
+        // never the view's — or the tile said "—" here while the same tile said "0" on a view with rows.
+        try {
+          setDepthCounts((await listLotsDepth(api, { view: 'ALL', siteId, limit: 1 })).counts)
+        } catch {
+          // A refused or older read: the tile keeps "—", as before.
+        }
         return
       }
       try {
