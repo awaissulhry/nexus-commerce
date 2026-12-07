@@ -19,7 +19,7 @@ import { useUndoChanges } from '../basket/undo/use-undo'
 import { gotItHere } from '../tasks/mywork/order-change-seen'
 import { useT } from '../../lib/i18n/provider'
 import { useLiveChanges } from '../../record-panels/live'
-import { homeReadsAgainOn } from '../basket/home/live'
+import { leaderReadsAgainOn } from '../basket/home/live'
 import { readFloorChain, readPhoneChain, type FloorChain } from '../chains/api'
 import { homeChainOf } from '../chains/model'
 import { usePhoneHead } from '../frame/phone-head'
@@ -123,7 +123,8 @@ export function LeaderHome() {
   }, [read, person, online, undone])
 
   // owr-s5-ov-c4-web (BLOCKS.md C41): the team leader is told — quality sent a basket back, Do this first, Will be late: the lists read again.
-  useLiveChanges({ onChange: (change) => (homeReadsAgainOn(change.type) ? void read() : undefined), onReconnect: () => void read() }, Boolean(person) && online)
+  // owr-a-gh2 (A2): and a call raised, answered or changed, a give changed — For you holds the team's open calls.
+  useLiveChanges({ onChange: (change) => (leaderReadsAgainOn(change.type) ? void read() : undefined), onReconnect: () => void read() }, Boolean(person) && online)
 
   // owb-fl-lm4: a tap kept on this phone — its ticks follow the queue; once the office has it the team is read again (and the
   // number it showed is the read's); refused, it says why and the card shows the read again.
