@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { ScrapPage } from '../../../../../../areas/production/scrap/ScrapPage'
 
-export const metadata: Metadata = { title: 'Scrap & rework · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.production.scrap')
 
 /**
  * Production › Floor control › Scrap & rework (SCR-140; areas/production/nav.ts, permission production.scrap.view): the

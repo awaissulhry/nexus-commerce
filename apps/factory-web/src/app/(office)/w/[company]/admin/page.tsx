@@ -1,11 +1,11 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../shell/office/page-title'
 import { redirect } from 'next/navigation'
 import { AdminOverview } from '../../../../../areas/admin/overview/AdminOverview'
 import { loadOfficeSession, SIGN_IN_PATH } from '../../../../../lib/session/server'
 import { companyPrefix, permissionCheck } from '../../../../../lib/session/session'
 import { firstOfficePage, officeNavFor } from '../../../../../shell/nav/office-nav'
 
-export const metadata: Metadata = { title: 'All settings · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.admin.overview')
 
 /**
  * `/w/<company>/admin` — Admin's own address and its first page, All settings (design 02 admin.overview; W0: the

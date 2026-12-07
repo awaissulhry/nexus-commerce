@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { SizesPage } from '../../../../../../areas/products/sizes/SizesPage'
 
-export const metadata: Metadata = { title: 'Sizes & measurements · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.products.sizes')
 
 /**
  * Products › Libraries › Sizes & measurements (SCR-049; product.styles.view): the size scales and their sizes' body

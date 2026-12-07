@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { InspectionsPage } from '../../../../../../areas/quality/inspections/InspectionsPage'
 
-export const metadata: Metadata = { title: 'Inspections · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.quality.inspections')
 
 /**
  * Quality › Inspections (SCR-075; areas/quality/nav.ts, quality.inspections.view). The company layout above loaded the

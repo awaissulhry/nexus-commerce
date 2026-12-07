@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { SuppliersPage as SuppliersList } from '../../../../../../areas/purchasing/suppliers/list/SuppliersPage'
 
-export const metadata: Metadata = { title: 'Suppliers · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.purchasing.suppliers')
 
 /**
  * Purchasing › Suppliers (SCR-056; areas/purchasing/nav.ts, parties.view): the same party record as Customers, seen

@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { LeatherPage } from '../../../../../../areas/planning/leather/LeatherPage'
 
-export const metadata: Metadata = { title: 'Leather & cut plan · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.planning.leather')
 
 /**
  * Planning › Leather & cut plan (SCR-252; areas/planning/nav.ts, permission planning.view): the leather need per order with

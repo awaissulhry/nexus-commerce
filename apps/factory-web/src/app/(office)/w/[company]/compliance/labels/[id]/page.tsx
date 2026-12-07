@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { LabelRecord } from '../../../../../../../areas/compliance/labels/record/LabelRecord'
 
-export const metadata: Metadata = { title: 'Label · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.compliance.label')
 
 /** Compliance › Labels & marking › a label (SCR-053; `?tab=content|versions|prints`). */
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {

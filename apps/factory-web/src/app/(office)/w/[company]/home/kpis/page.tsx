@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { KpisPage } from '../../../../../../areas/home/kpis/KpisPage'
 
-export const metadata: Metadata = { title: 'KPI library · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.home.kpis')
 
 /**
  * Home › Insights › KPI library (SCR-249; areas/home/nav.ts, permission home.kpis.view): every KPI with its plain

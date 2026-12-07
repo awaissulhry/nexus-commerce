@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PaymentsPage } from '../../../../../../areas/finance/payments/list/PaymentsPage'
 
-export const metadata: Metadata = { title: 'Payments · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.finance.payments')
 
 /**
  * Finance › Payments (SCR-082; permission payments.view): money received and where it is placed; Record payment

@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { StyleRecord } from '../../../../../../../areas/products/styles/record/StyleRecord'
 
-export const metadata: Metadata = { title: 'Style · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.products.product')
 
 /**
  * Products › Styles › a style (SCR-041 … SCR-045; `?tab=overview|sizes|bom|routing|cost|techpack|compliance|patterns|versions` and

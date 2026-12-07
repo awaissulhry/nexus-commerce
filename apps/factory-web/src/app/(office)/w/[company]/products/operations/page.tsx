@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { OperationsPage } from '../../../../../../areas/products/operations/OperationsPage'
 
-export const metadata: Metadata = { title: 'Operations · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.products.operations')
 
 /**
  * Products › Libraries › Operations (SCR-049; product.routing.view): the operation library with standard minutes.
