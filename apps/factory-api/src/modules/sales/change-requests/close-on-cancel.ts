@@ -19,7 +19,8 @@ export async function closeRequestsInCancel(tools: CommandTools, order: { readon
     select: { id: true, kind: true, status: true, partyId: true, companyId: true, counterApprovalId: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
-  const why = input.reason?.trim() ? input.reason.trim() : null
+  // The reason as typed, without its own closing stop (the sentence ends once).
+  const why = input.reason?.trim() ? input.reason.trim().replace(/[.!?…]+$/u, '') || null : null
   const answer = (order.language === 'en' ? `The order was cancelled${why ? `: ${why}` : ''}.` : `L’ordine è stato annullato${why ? `: ${why}` : ''}.`).slice(0, 2000)
   for (const row of rows) {
     await lockRequest(tx, row.id)
