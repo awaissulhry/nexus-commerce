@@ -8,8 +8,8 @@ import { grainsOf, problemKey, problemNotice, scopeWords, selectedAmong, shownOf
 import { ApiError } from '../../lib/api/errors'
 import { ASSIGNMENTS, CATALOGUE, CENTRES, COMPANIES, DEVICES, LINES, NOW, PREFIX, PRINTERS, ROLES, SITES, STATIONS, USERS, WORKERS } from './shared/fixtures'
 import { archiveUses, floorBody, floorDraft, floorProblems, partProblems, sameFloor, structureGroups, takenCodes } from './sites/model'
-import { floorRows, inviteByHand, inviteProblems, inviteWent, nameFromEmail, officeRows, peopleFromPaste, tileCounts, userGrains, whereWords, workerProblems } from './users/model'
-import { giveRoleProblems, isLastAdmin, lifecycleHeld, ownWorker, raises } from './users/record/model'
+import { floorRows, inviteByHand, inviteProblems, inviteWent, nameFromEmail, officeReach, officeRows, peopleFromPaste, tileCounts, userGrains, whereWords, workerProblems } from './users/model'
+import { endReach, giveRoleProblems, isLastAdmin, lifecycleHeld, ownerOnlyFor, ownWorker, raises } from './users/record/model'
 import { DEMO_USER } from '../../shell/design-data'
 
 /** The Admin pages' rules, pure (B-W0-27): rows, readiness, form checks, held reasons, the set-up checklist. */
@@ -221,6 +221,27 @@ describe('SCR-010 / SCR-011 people', () => {
       'user.held.notActive',
       'right.users_resetPassword',
     ])
+  })
+
+  it('gh-b-1: an Owner\'s access is held for a viewer who is not an Owner (the API\'s ownerOnly)', () => {
+    const [owner, bea, carlo] = [USERS[0]!, USERS[1]!, USERS[2]!]
+    expect([ownerOnlyFor(owner.id, bea.id, USERS, ROLES), ownerOnlyFor(bea.id, owner.id, USERS, ROLES), ownerOnlyFor(carlo.id, bea.id, USERS, ROLES), ownerOnlyFor(owner.id, bea.id, null, ROLES)]).toEqual([true, false, false, false])
+    const can = { suspend: true, reactivate: true, deactivate: true, resetPassword: true, assign: true }
+    expect(lifecycleHeld({ user: owner, me: bea.id, lastAdmin: false, can, ownerOnly: true })).toEqual({
+      suspend: 'user.held.ownerOnly',
+      reactivate: 'user.held.ownerOnly',
+      deactivate: 'user.held.ownerOnly',
+      password: 'user.held.ownerOnly',
+      signInLink: 'user.held.ownerOnly',
+      assign: null,
+    })
+    const ownerRole = { ...ASSIGNMENTS[0]!, roleKey: 'owner', live: true }
+    const otherRole = { ...ASSIGNMENTS[0]!, id: 'other', roleKey: 'sales', live: true }
+    expect(endReach([ownerRole, otherRole], { user: owner, me: bea.id, lastAdmin: false, can, ownerOnly: true }).items.map((row) => row.id)).toEqual(['other'])
+    expect(endReach([ownerRole, otherRole], { user: owner, me: bea.id, lastAdmin: false, can, ownerOnly: false }).items).toHaveLength(2)
+    const abilities = { viewUsers: true, invite: true, assign: true, viewWorkers: true, manageWorkers: true, workerRoles: true, suspend: true, reactivate: true, deactivate: true }
+    const office = { me: bea.id, can: abilities, users: USERS, roles: ROLES }
+    expect(officeReach('suspend', [owner, carlo], office).items.map((user) => user.id)).toEqual([carlo.id])
   })
 
   it('giving a role: the scope is needed, the end after the start; it raises when it gives more than the person holds', () => {
