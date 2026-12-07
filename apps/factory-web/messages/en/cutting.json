@@ -179,6 +179,9 @@
     "recut": {
       "notRecut": "This is not a recut.",
       "notOfCell": "That cut log entry has no pieces of this size and part.",
+      "beforeRequest": "That cut log entry was cut before this recut was asked: pick the cut made for the recut.",
+      "used": "That cut log entry already marks another recut as cut: pick the cut made for this one.",
+      "tooFew": "That cut log entry cut fewer pieces than this recut asks: pick the cut made for it.",
       "state": "This recut is not open any more."
     }
   },

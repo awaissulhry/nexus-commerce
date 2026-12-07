@@ -439,10 +439,17 @@ describe('replace scrapped quantity (MES-130): a recut, or a lower order quantit
     expect(refusalOf(again.json().error)).toBe('refusal/MORE_THAN_SCRAPPED')
     const list = await ok('manager', 'GET', `/production/replacements?kind=RECUT&status=OPEN&workOrderId=${WO.flow.id}`)
     expect(list.replacements.map((row: Json) => row.id)).toEqual([recut.id])
-    // Done by the cut log entry that cut the cell (of this work order, live).
-    const done = await post('manager', `/production/replacements/${recut.id}/done`, { version: 1, cutLogId: CUT.flow.id })
+    // owr-s5-gh-counts (glitch hunt S5-08): the cell's original cut, made before the recut was asked, does not mark it done…
+    const before = await post('manager', `/production/replacements/${recut.id}/done`, { version: 1, cutLogId: CUT.flow.id })
+    expect(before.statusCode, before.body).toBe(409)
+    expect(refusalOf(before.json().error)).toBe('refusal/CUT_BEFORE_REQUEST')
+    // …the cut made for it does (of this work order, live, after the request, with its pieces).
+    const made = await call('cutter', 'POST', `/production/cutting/work-orders/${WO.flow.id}/cuts`, { clientEventId: clientId(), code: hides.H01!.code, lines: [{ workOrderSizeId: WO.flow.cells[0].id, parts: [{ part: 'Outer shell', pieces: 1 }] }], area: { area: '7', uom: 'FT2' } }, freshKey())
+    expect(made.statusCode, made.body).toBe(201)
+    const recutCut = made.json().cut.id as string
+    const done = await post('manager', `/production/replacements/${recut.id}/done`, { version: 1, cutLogId: recutCut })
     expect(done.statusCode, done.body).toBe(201)
-    expect(done.json().replacement).toMatchObject({ status: 'DONE', cutLogId: CUT.flow.id })
+    expect(done.json().replacement).toMatchObject({ status: 'DONE', cutLogId: recutCut })
     const wrong = await post('manager', '/production/replacements', { kind: 'RECUT', quantity: 1, workOrderId: WO.flow.id, workOrderSizeId: WO.flow.cells[0].id, part: 'collar', reason: 'By hand' })
     expect(wrong.statusCode, wrong.body).toBe(409)
     expect(refusalOf(wrong.json().error)).toBe('refusal/NOT_A_PART')
@@ -527,17 +534,18 @@ describe('hide yield (MES-057): area in, pattern area cut, remnant and waste; pl
     const result = await ok('viewer', 'GET', `/production/yield/work-orders/${WO.flow.id}`)
     expect(result.hides).toHaveLength(1)
     // 12 sets of 48.16 ft² (45 × 1.07 per size … the BOM's need with 12% wastage): pattern = 577.92 / 1.12 = 516.
-    expect(result.hides[0]).toMatchObject({ hide: { id: hides.H01!.id }, areaIn: '1000.0000', used: '577.9200', pattern: '516.0000', waste: '61.9200', remnant: '0.0000', yieldPct: '89.29', wastePct: '10.71' })
+    // owr-s5-gh-counts (S5-08): H01 also cut the recut's Outer shell (7 FT2) for the recut-done case above.
+    expect(result.hides[0]).toMatchObject({ hide: { id: hides.H01!.id }, areaIn: '1000.0000', used: '584.9200', pattern: '523.0000', waste: '61.9200', remnant: '0.0000', yieldPct: '89.41', wastePct: '10.59' })
     // Planned: the style revision's 75 % hide yield.
     expect(result.plannedSource).toBe('STYLE')
-    expect(result.overall).toMatchObject({ yieldPct: '89.29', plannedPct: '75.00', variancePct: '14.29' })
+    expect(result.overall).toMatchObject({ yieldPct: '89.41', plannedPct: '75.00', variancePct: '14.41' })
     expect(keysOf(result).filter((key) => /worker|cutter|station/i.test(key))).toEqual([])
   })
 
   it('across work orders per style and supplier lot (production.cutting.view)', async () => {
     const result = await ok('manager', 'GET', `/production/yield?siteId=${A.siteA1}`)
     const flowLot = result.byStyleAndLot.find((row: Json) => row.style.id === A.style && row.lot.id === bigLot)
-    expect(flowLot).toMatchObject({ style: { code: 'SEED-JKT-02' }, hides: 3, used: '1155.8400', yieldPct: '89.29', plannedPct: '75.00', variancePct: '14.29' })
+    expect(flowLot).toMatchObject({ style: { code: 'SEED-JKT-02' }, hides: 3, used: '1162.8400', yieldPct: '89.35', plannedPct: '75.00', variancePct: '14.35' })
     expect(result.hides.map((row: Json) => row.hide.id)).toEqual(expect.arrayContaining([hides.H01!.id, hides.H02!.id, hides.H03!.id]))
     expect((await call('viewer', 'GET', '/production/yield')).statusCode).toBe(403)
   })
