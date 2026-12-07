@@ -601,7 +601,7 @@ function OrderContainer({ id }: { id: string }) {
   // portal.comment), and the order's own shared files (read when its details open, again before what it means and after a refusal).
   const tc = useT(COMPOSE_NS)
   const mayUpload = can('portal.comment')
-  const uploadWords = useMemo(() => ({ network: tc('files.failed.network'), store: tc('files.failed.store'), refused: tc('files.failed.refused') }), [tc])
+  const uploadWords = useMemo(() => ({ network: tc('files.failed.network'), store: tc('files.failed.store'), refused: tc('files.failed.refused'), closed: tc('files.failed.closed') }), [tc]) // glitch hunt C8: + closed
   const designUploads = useDesignUploads(api, id, uploadWords)
   const loadDesignFiles = (): Promise<void> => {
     setDialog((current) => (current?.kind === 'ask' ? { ...current, orderFiles: { state: 'loading', read: current.orderFiles?.read ?? null } } : current))

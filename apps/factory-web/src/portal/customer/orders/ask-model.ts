@@ -1,4 +1,4 @@
-import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isApiError, issuePath, uploadsClosed } from '../../../lib/api/errors'
 import type { AskImpact, AskSampleKind, AskVerdict, ChangeRequest, ChangeRules, ProductionAskBody, ProductionAskKind, RuleLine } from './api'
 import { askRefusal, cancellableLines, MAX_NOTE, type AskFacts } from './model'
 // F-SA-246 (B-SA-046): the design change — its limits (the database's) and its body; the order's shared files it may name.
@@ -316,9 +316,10 @@ export function designAskRefusal(error: unknown): { key: string; reread: boolean
  * closed until the virus scanner runs (the API's sentence, 503), a refusal at `refusal/<CODE>` (too many files on the order), else
  * our words. The file stays in the list with Retry; the words are said on its row.
  */
-export function uploadFailureOf(error: unknown, words: { readonly network: string; readonly store: string; readonly refused: string }): string {
+export function uploadFailureOf(error: unknown, words: { readonly network: string; readonly store: string; readonly refused: string; readonly closed?: string }): string {
   if (error instanceof Error && error.name === 'StoreError') return words.store
   if (!isApiError(error)) return words.network
+  if (uploadsClosed(error) && words.closed) return words.closed // glitch hunt C8: our words in the person's language, not the API's English
   const refusal = error.issues.find((issue) => issuePath(issue).replace(/\./g, '/').startsWith('refusal/'))
   if (refusal?.message) return refusal.message
   if (error.kind === 'unavailable' && error.status !== 0 && error.message) return error.message

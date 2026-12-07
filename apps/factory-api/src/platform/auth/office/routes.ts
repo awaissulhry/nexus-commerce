@@ -1,6 +1,6 @@
 import { defineRoutes } from '../../../core/manifest'
 import { AUTH_RATE_LIMITS, officeAuthOf, type AuthRateLimit } from '../sessions/office-auth'
-import { changePassword, confirmTotp, disableTotp, me, setLocale, startTotpSetup } from './account'
+import { changePassword, confirmTotp, confirmTotpReplace, disableTotp, me, renewRecoveryCodes, setLocale, startTotpReplace, startTotpSetup } from './account'
 import {
   localeContract,
   meContract,
@@ -10,6 +10,7 @@ import {
   signInContract,
   signOutContract,
   stepUpContract,
+  recoveryCodesContract,
   totpConfirmContract,
   totpDisableContract,
   totpSetupContract,
@@ -58,6 +59,12 @@ export default defineRoutes('auth-office', manifest, async (app) => {
   app.post('/auth/office/totp/disable', { schema: totpDisableContract, config: limit(limits.codes) }, (request) =>
     disableTotp(officeAuthOf(app), request, request.body.password),
   )
+  // gh-b-5: Replace authenticator (a fresh code, then the new app's first code) and New recovery codes (a fresh code).
+  app.post('/auth/office/totp/replace', { schema: totpSetupContract }, (request) => startTotpReplace(officeAuthOf(app), request))
+  app.post('/auth/office/totp/replace/confirm', { schema: totpConfirmContract, config: limit(limits.codes) }, (request) =>
+    confirmTotpReplace(officeAuthOf(app), request, request.body.code),
+  )
+  app.post('/auth/office/recovery-codes', { schema: recoveryCodesContract, config: limit(limits.codes) }, (request) => renewRecoveryCodes(officeAuthOf(app), request))
   app.post('/auth/office/password', { schema: passwordChangeContract, config: limit(limits.codes) }, (request) =>
     changePassword(officeAuthOf(app), request, request.body),
   )
