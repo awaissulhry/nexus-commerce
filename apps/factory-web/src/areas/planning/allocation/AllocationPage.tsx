@@ -12,7 +12,7 @@ import { getBarDetail, listPlanningSites, type PlanningSite } from '../board/api
 import { allocate, getAllocation, type Allocation } from './api'
 import { bringInHouse, createSubcontractOrders, getAllocationWorkshops, getKitTiming, getWorkOrderWorkshops, sendOutside, type AllocationWorkshops } from './depth/api'
 import { DEPTH_NAMESPACE, holdWords, kitProblemOf, orderableParts, oneStop, ordersRefusalOf, outsideDoneWords, slotsOf, switchRefusalOf, switchRefusalWords, workshopOf } from './depth/model'
-import { controlsOf, laneRefOf, NAMESPACE, planAllocation, queryOf, readProblemOf, refusalOf, type AllocationControls } from './model'
+import { allocationReads, controlsOf, laneRefOf, NAMESPACE, planAllocation, queryOf, readProblemOf, refusalOf, type AllocationControls } from './model'
 import type { AllocationDialog, AllocationViewModel, CardOperations, Loaded, SaveState } from './view-model'
 import { AllocationView } from './view/AllocationView'
 
@@ -87,7 +87,14 @@ function AllocationContainer() {
     [router, pathname],
   )
 
+  // gh-s4 (glitch hunt SW-4): without planning.view the page says "forbidden" at once and asks nothing (GET /planning/settings asks it).
+  const reads = allocationReads(session.permissions)
   useEffect(() => {
+    if (reads !== 'read') {
+      setSites({ status: 'error', problem: reads })
+      setRead({ status: 'error', problem: reads })
+      return
+    }
     let gone = false
     listPlanningSites(api, session.company?.id ?? null)
       .then((value) => !gone && setSites({ status: 'ready', value }))
@@ -99,7 +106,7 @@ function AllocationContainer() {
     return () => {
       gone = true
     }
-  }, [api, session.company?.id])
+  }, [api, reads, session.company?.id])
 
   /** The board and the workshops' check, read together; a failed check holds every workshop column (never unchecked). */
   const load = useCallback(async () => {
