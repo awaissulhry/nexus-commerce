@@ -149,6 +149,7 @@ export const designScreen = defineDesignScreen<LotCase>({
     { id: 'over-reserved', label: 'B-W2a-64 — More reserved than there is (said, never hidden)', model: lotCase('owner', released, { figures: part({ ...FIGURES, lot: { onHand: '96.0000', held: '0.0000', reserved: '148.4000', available: '-52.4000', overReserved: true } }) }) },
     { id: 'quality-tab', label: 'B-W2a-64 / B-TH-264 — Overview & quality: the status (decided in Compliance) and the holds of the lot and its hides', model: lotCase('quality', released) },
     { id: 'quality-none', label: 'B-W2a-64 / B-TH-264 — Overview & quality: no holds', model: lotCase('warehouse', quarantine, { holds: part({ lot: [], hides: [] }) }) },
+    { id: 'quality-more', label: 'owr-s5-gh-lotholds (S5-26) — Overview & quality: the hold list stopped at its 200 newest', model: lotCase('warehouse', quarantine, { holds: part({ ...HOLDS, more: true }) }) },
     { id: 'quality-no-right', label: 'B-W2a-64 / B-TH-264 — Overview & quality for a role without quality.holds.view', model: lotCase('owner', released, { holds: null }) },
     { id: 'quality-error', label: "B-W2a-64 / B-TH-264 — Overview & quality: the holds couldn't be read", model: lotCase('quality', released, { holds: { value: null, problem: 'problem.offline' } }) },
     { id: 'trace-tree', label: 'B-W2a-64 — Trace tree both ways: levels with counts, gaps, may-hold-it nodes, a hide on hold, a hidden customer', model: lotCase('owner', released, {}, 'trace') },

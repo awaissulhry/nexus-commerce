@@ -183,7 +183,7 @@ const holdRow = z.object({
 })
 export type HoldRow = z.infer<typeof holdRow>
 /** quality.holds.view: the holds of one record (Q3: any record's holds), or a site's ACTIVE ones (≤ 200 newest). */
-export const listHolds = (api: ApiClient, query: { status?: 'ACTIVE' | 'RELEASED' | 'CLOSED' | 'ALL'; subjectType?: HoldSubject; subjectId?: string | null; siteId?: string | null }, signal?: AbortSignal) =>
+export const listHolds = (api: ApiClient, query: { status?: 'ACTIVE' | 'RELEASED' | 'CLOSED' | 'ALL'; subjectType?: HoldSubject; subjectId?: string | null; siteId?: string | null; /** owr-s5-gh-lotholds: the holds of this lot's hides. */ hidesOfLot?: string | null }, signal?: AbortSignal) =>
   api.get('/quality/holds', { query: clean(query), schema: z.object({ holds: z.array(holdRow), truncated: z.boolean() }), signal })
 
 const previewSchema = z.object({

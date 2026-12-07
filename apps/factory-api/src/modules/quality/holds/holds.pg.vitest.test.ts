@@ -317,6 +317,14 @@ describe('the list, the tiles and the record', () => {
     const hide = (await ok('viewer', 'GET', `/quality/holds?subjectId=${A.hideH2}`)).holds as Json[]
     expect(hide).toEqual([expect.objectContaining({ subjectType: 'Hide', subjects: [expect.objectContaining({ id: A.hideH2, label: 'SEED-HIDE-0002' })], placedBy: { kind: 'WORKER', userId: null }, reason: 'Quality check', quarantine: 'ASKED' })])
     expect(((await ok('viewer', 'GET', '/quality/holds?status=ALL&subjectType=WorkOrder')).holds as Json[]).length).toBeGreaterThanOrEqual(3)
+    // owr-s5-gh-lotholds (glitch hunt S5-26): the holds of a lot's hides, asked by the lot (never cut to the site's 200 newest).
+    const [{ lotId }] = (await admin<{ lotId: string }>(`SELECT "lotId" FROM "Hide" WHERE id = $1`, [A.hideH2])) as [{ lotId: string }]
+    const ofLot = await ok('viewer', 'GET', `/quality/holds?status=ALL&subjectType=Hide&hidesOfLot=${lotId}`)
+    expect(ofLot.truncated).toBe(false)
+    expect((ofLot.holds as Json[]).map((hold) => hold.id)).toContain(hide[0]!.id)
+    expect((ofLot.holds as Json[]).every((hold) => hold.subjectType === 'Hide')).toBe(true)
+    expect(((await ok('viewer', 'GET', `/quality/holds?status=ALL&hidesOfLot=${lining.id}`)).holds as Json[]).filter((hold) => hold.id === hide[0]!.id)).toEqual([])
+    expect((await call('viewer', 'GET', '/quality/holds?hidesOfLot=not-an-id')).statusCode).toBe(400)
     expect(((await ok('viewer', 'GET', '/quality/holds?quarantine=ASKED')).holds as Json[]).map((hold) => hold.subjectType).sort()).toEqual(['Hide', 'Lot'])
     const counts = (await ok('viewer', 'GET', '/quality/holds/counts')).counts
     // B-W2b-F45: overdue = the ACTIVE holds whose expected release is before today, read from the database (the seed's NCR

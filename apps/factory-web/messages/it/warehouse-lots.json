@@ -826,6 +826,7 @@
       "inspections": "Le ispezioni in accettazione del lotto arriveranno in una versione successiva.",
       "noHolds": "Nessun blocco",
       "noHoldsBody": "Nessun blocco di qualità ha nominato questo lotto o le sue pelli.",
+      "holdsMore": "Qui si vedono solo i 200 blocchi più recenti: possono esisterne di più vecchi.",
       "group": {
         "Lot": "Sul lotto: {count} ({active} attivi)",
         "Hide": "Sulle sue pelli: {count} ({active} attivi)"
