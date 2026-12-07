@@ -86,7 +86,14 @@ export function ChainView({ model, onAction }: { model: ChainModel; onAction: (a
     )
   const chain = model.chain
   const step = chain.steps.find((entry) => entry.operationId === model.step) ?? chain.steps[0]
-  if (!step) return <FloorEmpty icon={<Route />} title={t('chain.noSteps')} next={t('chain.noStepsNext')} />
+  // owr-a-gh-floor-pages (S2's visual review V15-P04): a chain with no steps yet still says which chain it is.
+  if (!step)
+    return (
+      <>
+        <h2 className="fw-fc-hero-name">{chainNameOf(chain)}</h2>
+        <FloorEmpty icon={<Route />} title={t('chain.noSteps')} next={t('chain.noStepsNext')} />
+      </>
+    )
   const pieces = chainPieces(chain)
   const models = new Set(chain.lots.map((lot) => lot.model)).size
   const toneOf = (entry: FloorChain['steps'][number]): DepartmentTone => departmentToneOf(entry.department?.tone)

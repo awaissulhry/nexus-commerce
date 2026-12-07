@@ -1,5 +1,6 @@
 'use client'
 
+import { Fragment } from 'react'
 import Link from 'next/link'
 import { ExternalLink, Lock, RefreshCw } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
@@ -248,7 +249,20 @@ function ContentTab({ model, record, actions }: { model: RecordModel; record: Re
                 { label: t('content.issued'), value: day(row.issuedAt) },
                 { label: t('content.maker'), value: `${row.maker.name} · ${row.maker.address}` },
                 { label: t('content.certificate'), value: row.certificate?.number ?? '—' },
-                { label: t('content.standards'), value: row.standards.join(', ') || '—' },
+                // owr-gh-s2-nl-compliance (V04-P05): a standard's number never breaks at its hyphen ("EN 1621-" / "1:2012"): each one
+                // is kept whole (.fw-dc-keep); the line breaks only after a comma.
+                {
+                  label: t('content.standards'),
+                  value:
+                    row.standards.length > 0
+                      ? row.standards.map((standard, index) => (
+                          <Fragment key={`${index}:${standard}`}>
+                            {index > 0 ? ', ' : null}
+                            <span className="fw-dc-keep">{standard}</span>
+                          </Fragment>
+                        ))
+                      : '—',
+                },
                 { label: t('content.signedBy'), value: [row.signedByName, row.signedByFunction, row.signedPlace, row.signedOn ? day(row.signedOn) : null].filter(Boolean).join(' · ') || '—' },
               ]}
             />

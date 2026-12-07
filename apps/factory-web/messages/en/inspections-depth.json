@@ -183,7 +183,7 @@
     "titlePlain": "Inspection report",
     "preview": "Made now and kept nowhere until you keep a version (its banner says so).",
     "language": "Language of the report",
-    "it": "Italiano",
+    "it": "Italian",
     "en": "English",
     "keep": "Keep a version",
     "print": "Print",
@@ -695,7 +695,6 @@
       "worst": "Worst defect",
       "decision": "Decision"
     },
-    "area": "{area} {uom}",
     "measuredHere": "measured here",
     "received": "as received",
     "areaCheck": {

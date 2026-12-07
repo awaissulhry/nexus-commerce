@@ -346,7 +346,7 @@
     "file": "Estratto conto {customer}",
     "reading": "Creazione del PDF…",
     "noPriceTitle": "L'estratto conto richiede la visibilità prezzi",
-    "noneTitle": "Nessun estratto conto indicato",
+    "noneTitle": "Nessun cliente scelto",
     "noneBody": "Apri l'estratto conto di un cliente in Crediti e fidi e premi Stampa."
   },
   "held": {
