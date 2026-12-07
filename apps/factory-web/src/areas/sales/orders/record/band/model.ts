@@ -258,6 +258,8 @@ export interface OrderFlowModel {
     readonly problem: string | null
     /** owr-s2-f3 (rows 3, 4): this reader reads the order's design requests (readsDesignState) — "no request yet" is known only then. */
     readonly reads?: boolean
+    /** gh-s1-ask-links (glitch hunt E1): the ask's link, once, when no e-mail carried it (no address on file, or no sending address yet). */
+    readonly linkOnce?: string | null
   }
   /** owr-s2-f1 (finish row 3): "Give the graphics to the designer" — a give running, its refusal in words (e.g. no factory designer). */
   readonly give?: { readonly busy: boolean; readonly problem: string | null }
@@ -338,8 +340,15 @@ export function designDueOf(today: string): string {
  * the order, the order's picture as the mockup, due in 7 days, sent at once, in the customer's language. The order page (use-order-flow)
  * and the design desk build it here; `question` gives the words in that language (the order's number in them).
  */
-export function designAskBodyOf(input: { readonly orderId: string; readonly number: string | null; readonly pictureFileId: string; readonly language: 'it' | 'en'; readonly today: string; readonly question: (number: string) => string }): { kind: 'ARTWORK'; recordType: 'SalesOrder'; recordId: string; question: string; dueAt: string; fileIds: string[]; send: true; language: 'it' | 'en' } {
-  return { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: input.orderId, question: input.question(input.number ?? ''), dueAt: designDueOf(input.today), fileIds: [input.pictureFileId], send: true, language: input.language }
+/**
+ * gh-s1-ask-links (glitch hunt 12-07, E1): `send: true` went with NO address, so the API refused every ask ("An address to send the
+ * link to.") — the customer was never asked. Now the revised order's rule (revised-order-ask.ts): an e-mail only to a known recipient
+ * (the confirmation's: the quote's contact, else the first active orders contact with one); none: the portal task only, and the API
+ * answers the link once (also when no e-mail can go: no sending address yet) for the office to pass on.
+ */
+export function designAskBodyOf(input: { readonly orderId: string; readonly number: string | null; readonly pictureFileId: string; readonly language: 'it' | 'en'; readonly today: string; readonly question: (number: string) => string; readonly recipient?: { readonly email: string } | null }): { kind: 'ARTWORK'; recordType: 'SalesOrder'; recordId: string; question: string; dueAt: string; fileIds: string[]; send: boolean; email?: string; language: 'it' | 'en' } {
+  const recipient = input.recipient ?? null
+  return { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: input.orderId, question: input.question(input.number ?? ''), dueAt: designDueOf(input.today), fileIds: [input.pictureFileId], send: recipient !== null, ...(recipient ? { email: recipient.email } : {}), language: input.language }
 }
 
 /** The open notices (the Waiting entry and the Money row count them). */

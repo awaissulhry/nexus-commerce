@@ -96,6 +96,7 @@
   "tileTip": "Vai a questa parte della pagina",
   "design": {
     "sent": "Al cliente viene chiesto di approvare la grafica.",
+      "linkOnce": "Chiesto nel portale del cliente. Da qui non è partita nessuna e-mail: passa tu questo link se non usa il portale.",
     "help": "Il designer aiuta",
     "change": "Il cliente chiede una modifica",
     "waiting": "Attende l’approvazione del cliente",

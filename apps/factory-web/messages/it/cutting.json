@@ -26,7 +26,9 @@
     "count_one": "{count} taglio",
     "count_other": "{count} tagli",
     "countMore_one": "{count} taglio mostrato, altri corrispondono",
-    "countMore_other": "{count} tagli mostrati, altri corrispondono"
+    "countMore_other": "{count} tagli mostrati, altri corrispondono",
+    "countCapped_one": "{count} taglio mostrato, altri corrispondono: cerca per restringere",
+    "countCapped_other": "{count} tagli mostrati, altri corrispondono: cerca per restringere"
   },
   "live": {
     "connecting": "Collegamento agli aggiornamenti in diretta",
@@ -179,6 +181,9 @@
     "recut": {
       "notRecut": "Questo non è un ritaglio.",
       "notOfCell": "Quella registrazione di taglio non ha pezzi di questa taglia e parte.",
+      "beforeRequest": "Quella registrazione di taglio è precedente alla richiesta di ritaglio: scegli il taglio fatto per il ritaglio.",
+      "used": "Quella registrazione di taglio segna già un altro ritaglio come tagliato: scegli il taglio fatto per questo.",
+      "tooFew": "Quella registrazione di taglio ha meno pezzi di quanti ne chiede questo ritaglio: scegli il taglio fatto per esso.",
       "state": "Questo ritaglio non è più aperto."
     }
   },

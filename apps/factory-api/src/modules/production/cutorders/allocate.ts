@@ -27,6 +27,10 @@ import { invalid, may, notFound, officeOf, partiesOf, refuse } from './access'
 import { emitOrder } from './emit'
 import { recordOf } from './read'
 import { decimalText, plannedOnRolls, readCutOrder, readLayRolls, readLays, readLines, rejectedRolls, type CutOrderRow, type Reader } from './store'
+import { usesElsewhere } from '../lays/store' // owr-s5-gh-server-p2 (S5-16)
+
+/** owr-s5-gh-server-p2 (S5-16): no lay to leave out (a uuid no lay has). */
+const NO_LAY = '00000000-0000-0000-0000-000000000000'
 
 /**
  * Rolls by shade, width and shrinkage (B-W2b-112; MES-037; design production.cutting › Cut › Lays): what rolls a fabric cut order
@@ -77,8 +81,10 @@ async function allocRolls(db: Reader, order: CutOrderRow, rollIds: readonly stri
     orderBy: { code: 'asc' },
     take: 500,
   })
-  const [on, rejected, holds] = await Promise.all([
+  const [on, spread, rejected, holds] = await Promise.all([
     plannedOnRolls(db, rows.map((row) => ({ id: row.id, uom: row.uom as LengthUom })), allowanceCm, exceptLayId),
+    // owr-s5-gh-server-p2 (glitch hunt S5-16): what lays at a table took of the rolls and was not issued yet, as the table counts it.
+    usesElsewhere(db, rows.map((row) => ({ id: row.id, uom: row.uom })), exceptLayId ?? NO_LAY),
     rejectedRolls(db, rows.map((row) => row.id)),
     activeHoldsOf(db, 'Lot', [...new Set(rows.map((row) => row.lotId))]),
   ])
@@ -97,7 +103,7 @@ async function allocRolls(db: Reader, order: CutOrderRow, rollIds: readonly stri
     lotQuality: row.lot.qualityStatus,
     lotHeld: held.has(row.lotId),
     rejected: rejected.has(row.id),
-    plannedElsewhere: on.get(row.id)?.length ?? ZERO,
+    plannedElsewhere: (on.get(row.id)?.length ?? ZERO).plus(spread.get(row.id) ?? ZERO),
   }))
   return { rows, rolls, on }
 }
@@ -234,8 +240,11 @@ export async function allocateRolls(caller: CommandCaller, cutOrderId: string, l
   const { result } = await command(caller, { name: 'production.allocateRolls', idempotencyKey, input: { cutOrderId, layId, ...body }, record: { type: 'Lay', id: layId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const { order: current, lay, marker } = await layAtPlanning(tx, cutOrderId, layId)
-    const { rows, rolls } = await allocRolls(tx, current, ids, allowanceCm, null)
-    for (const lotId of [...new Set(rows.map((row) => row.lotId))].sort()) await lockLotRolls(tx, context.tenantId, lotId)
+    // owr-s5-gh-server-p2 (glitch hunt S5-15): the rolls' lots locked BEFORE what is planned on them is read, so two office people
+    // allocating the same roll at once never both pass on the same stale figure (the lock exists for this read and the insert).
+    const named = await tx.fabricRoll.findMany({ where: { id: { in: ids.filter(isUuid) } }, select: { lotId: true } })
+    for (const lotId of [...new Set(named.map((row) => row.lotId))].sort()) await lockLotRolls(tx, context.tenantId, lotId)
+    const { rolls } = await allocRolls(tx, current, ids, allowanceCm, null)
     const existing = await readLayRolls(tx, [layId])
     const byId = new Map(rolls.map((roll) => [roll.id, roll]))
     const warnings: AllocationWarning[] = []

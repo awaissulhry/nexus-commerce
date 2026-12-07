@@ -37,6 +37,7 @@ import {
   planProblems,
   printHeld,
   reportAddress,
+  reportIdProblem, // gh-s4 (glitch hunt SW-3)
   reportHeld,
   rowKey,
   sampleOf,
@@ -259,3 +260,15 @@ describe('B-TH-232 a work order of several customers: its report goes to none, t
   })
 })
 // ── end B-TH-232 ──
+
+// gh-s4 (glitch hunt SW-3): the report window opened without `?id=` asked GET /quality/inspections//reports → 400 "Invalid UUID".
+describe('the report window names no inspection', () => {
+  it('an empty or missing id is said in words (no request); an id is asked', () => {
+    expect(reportIdProblem('')).toBe('problem.noInspection')
+    expect(reportIdProblem('  ')).toBe('problem.noInspection')
+    expect(reportIdProblem('9d0c2d1e-0000-4000-8000-000000000001')).toBeNull()
+  })
+  it('its words exist in every language', () => {
+    for (const locale of LOCALES) expect(String((messagesFor(locale, ['quality']).quality as Record<string, string>)['problem.noInspection'])).toMatch(/\(.+ › .+\)\.$/)
+  })
+})

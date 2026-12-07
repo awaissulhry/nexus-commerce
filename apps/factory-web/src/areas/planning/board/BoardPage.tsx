@@ -373,7 +373,12 @@ function BoardContainer() {
       // B-W2b-337: a workshop's approval, DURC, capacity or orders changed.
       if (/^(work_order_operation\.outsourced|subcontractor_capacity\.changed|subcontract_order\.|purchasing\.subcontract)/.test(change.type)) rereadWorkshops()
     },
-    () => void load(),
+    // gh-s4 (glitch hunt PL-8): a resync (the 30 s fallback poll, a reconnect) reads what a live hint reads: the board, its change
+    // log, the open what-if and the workshops.
+    () => {
+      reread()
+      rereadWorkshops()
+    },
     siteId !== null,
   )
   useEffect(() => {

@@ -19,7 +19,7 @@ export interface DuplicateActions {
 /**
  * Duplicate style (W2a; design products.styles pop:styles.duplicate, opened from the product's ⋯; owb-pd-wf1, walk O11: no
  * "start from" picker any more): the source, the new code and name, the parts to copy — BOM · measurements · routing · labels, each saying what it holds or why it cannot be
- * picked; pictures and options are held with their W2b reason — and what the copy always takes. "The copy starts as a
+ * picked; pictures copy with their count, options are held with their reason — and what the copy always takes. "The copy starts as a
  * draft linked to its source": its first revision and its history say where it came from. After the copy: what it took,
  * what it left out (in our words) and Open the copy. ⌘↵ duplicates. It fetches nothing.
  */
@@ -197,6 +197,7 @@ function Done({ model }: { model: DuplicateModel }) {
           { label: t('duplicate.copied.routingSteps'), value: String(copied.routingSteps) },
           { label: t('duplicate.copied.label'), value: t(copied.label ? 'common.yes' : 'common.no') },
           { label: t('duplicate.copied.skus'), value: String(copied.skus) },
+          { label: t('duplicate.copied.pictures'), value: String(copied.pictures ?? 0) }, // gh-s4 (glitch hunt ST-6)
         ]}
       />
       {done.notes.length > 0 && (

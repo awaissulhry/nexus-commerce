@@ -60,7 +60,7 @@ describe('a discrepancy: its kind and its reason code', () => {
     expect(discrepancyEditProblem('SENT', 'remove')).toMatch(/never removed/)
     expect(settleProblems('SENT', 'AGREED', null)).toEqual([])
     expect(settleProblems('AGREED', 'CREDITED', 'credit note 77')).toEqual([])
-    expect(settleProblems('OPEN', 'AGREED', null)).toEqual([{ path: 'body/to', message: 'Only a discrepancy reported to the supplier (SENT) is agreed: send the report first.' }])
+    expect(settleProblems('OPEN', 'AGREED', null)).toEqual([{ path: 'body/to', message: 'Only a discrepancy reported to the supplier (SENT) is agreed: send the report, or mark it reported, first.' }])
     expect(settleProblems('SENT', 'CREDITED', null)).toEqual([{ path: 'body/to', message: 'Only a discrepancy the supplier agreed (AGREED) is credited.' }])
     expect(settleProblems('OPEN', 'CLOSED', '')).toEqual([{ path: 'body/note', message: 'Say what settled it, or why it is not pursued.' }])
     expect(settleProblems('CLOSED', 'CLOSED', 'again')).toEqual([{ path: 'body/to', message: 'It is closed: it changes no more.' }])

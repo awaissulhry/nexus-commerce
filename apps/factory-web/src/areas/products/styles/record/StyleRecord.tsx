@@ -972,14 +972,21 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
               setStyleValue(await updateColourway(api, style.id, colourway, { status }))
               loadParts(revisionId)
             }, { key: status === 'ARCHIVED' ? 'notice.colourwayArchived' : 'notice.colourwayRestored', tone: 'success' }),
-          onGenerate: () =>
-            run(async () => {
+          onGenerate: () => {
+            // gh-s4 (glitch hunt ST-3): `run` sets its own notice (none) once the work ends, so a notice set inside the work was never
+            // seen: "N SKUs made" is said after it.
+            let made: number | null = null
+            return run(async () => {
               const style = current()
               if (!style) return
               const answer = await generateSkus(api, style.id, false)
               setStyleValue(answer.style)
-              setNotice({ key: 'notice.generated', tone: 'success', params: { count: answer.skus.length } })
-            }),
+              made = answer.skus.length
+            }).then((ok) => {
+              if (ok && made !== null) setNotice({ key: 'notice.generated', tone: 'success', params: { count: made } })
+              return ok
+            })
+          },
           onSkus: (changes) =>
             run(async () => {
               for (const change of changes) {

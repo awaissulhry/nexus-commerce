@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
-import { formatDateTime } from '../../../lib/i18n/format'
+import { DEFAULT_TIME_ZONE, formatDateTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { downloadText, useCoalesced, useLive } from '../../_shared/buying/hooks'
+import { todayIn } from '../../_shared/buying/model'
 import { listPlanningSites, type PlanningSite } from '../board/api'
 import { runPlan } from '../mrp/api'
 import { acknowledgeExceptions, getException, KINDS, listExceptions, resolveException, snoozeException, type ExceptionList, type PlanningException } from './api'
@@ -324,7 +325,7 @@ function ExceptionsContainer() {
         onResolveConfirm: () => void resolve(),
         onExport: (ids) => {
           const picked = rowsRef.current.filter((row) => ids.includes(row.id))
-          downloadText(`planning-exceptions-${new Date().toISOString().slice(0, 10)}.csv`, csvOfRows(picked, { t, unit: (uom) => units(`uom.${uom}`), locale, timeZone }))
+          downloadText(`planning-exceptions-${todayIn(DEFAULT_TIME_ZONE)}.csv`, /* gh-s4 (PL-13): Rome's day */ csvOfRows(picked, { t, unit: (uom) => units(`uom.${uom}`), locale, timeZone }))
         },
         onKeys: () => setDialog({ kind: 'keys' }),
         onCloseDialog: () => setDialog(null),

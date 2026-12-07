@@ -439,7 +439,7 @@
     "forbidden": "Non hai il permesso di vederlo.",
     "offline": "Nessuna connessione: riprova quando torna.",
     "failed": "Qualcosa è andato storto nella lettura.",
-    "noSite": "Ancora nessuno stabilimento di pianificazione."
+    "noSite": "Ancora nessuno stabilimento di pianificazione. Aggiungi uno stabilimento in Sistema › Società e stabilimenti."
   },
   "dialog": {
     "retry": "Riprova",

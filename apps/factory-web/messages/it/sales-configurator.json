@@ -107,6 +107,7 @@
     "read": "Le opzioni non si sono potute leggere.",
     "check": "La combinazione non si è potuta controllare: riprova.",
     "write": "Le opzioni non si sono potute salvare.",
+    "leatherReserved": "Per questa riga è ancora prenotata della pelle: rilasciala prima (Pianificazione › Pelle), poi cambia la pelle. Non è cambiato nulla.",
     "stale": "Qualcuno ha cambiato questa riga nel frattempo: è stata riletta.",
     "forbidden": "Non puoi cambiare queste opzioni.",
     "refused": "Rifiutato: {reason}"

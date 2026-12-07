@@ -372,6 +372,7 @@ function LocationsList({ model, actions, printActions }: { model: LocationsListM
         />
       )}
       {model.can.stock && model.stock.problem && <ReadFailed problem={model.stock.problem} onRetry={actions?.onRetry} />}
+      {model.can.stock && model.stock.value?.truncated && <Banner tone="warning" title={t('lc.stock.truncated')} /> /* gh-s4 (glitch hunt SK-6) */}
 
       <ListFrame<PlaceRow>
         label={t('lc.tableLabel', { site: siteName })}

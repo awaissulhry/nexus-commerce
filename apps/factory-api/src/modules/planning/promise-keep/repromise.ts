@@ -26,7 +26,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { countryOf } from '../../compliance/gates/facts'
 import { officeContextOf } from '../access'
-import { sendEmail } from '../../../platform/email-out/outbound'
+import { companyMailReady, sendEmail } from '../../../platform/email-out/outbound'
 import { mayBeAssigned } from '../../../platform/tasks/tasks'
 import { followInCommand } from '../../../platform/threads/followers'
 import { changePromiseInCommand } from '../../sales/orders/moves'
@@ -124,7 +124,7 @@ async function certificateRefusals(db: Reader, line: KeepLine, site: SiteRow, as
   return refused
 }
 
-function proposalView(proposal: ProposalRecord, context: OfficeContext, line: KeepLine, today: BusinessDate, names: ReadonlyMap<string, string>, /* B-PR-28 */ customer: CustomerAnswerView | null = null) {
+function proposalView(proposal: ProposalRecord, context: OfficeContext, line: KeepLine, today: BusinessDate, names: ReadonlyMap<string, string>, /* B-PR-28 */ customer: CustomerAnswerView | null = null, /* gh-s4 PL-6 */ mailReady = true) {
   const person = (id: string | null | undefined) => (id && names.has(id) ? { id, name: names.get(id)! } : null)
   const actor = actorOf(context)
   const scope = { companyId: line.companyId, partyId: line.partyId }
@@ -153,10 +153,11 @@ function proposalView(proposal: ProposalRecord, context: OfficeContext, line: Ke
     customerAnswer: customer,
     may: {
       accept: waiting && !own && can(actor, ORDERS_MANAGE, scope),
-      tell: waiting && !own && can(actor, ORDERS_MANAGE, scope) && can(actor, EMAIL_SEND, { companyId: line.companyId }),
+      tell: waiting && !own && can(actor, ORDERS_MANAGE, scope) && can(actor, EMAIL_SEND, { companyId: line.companyId }) && mailReady,
       decline: waiting && !own && can(actor, ORDERS_MANAGE, scope),
       withdraw: waiting && own,
     },
+    mailReady,
   }
 }
 
@@ -196,7 +197,7 @@ export async function repromiseDraft(caller: CommandCaller, orderLineId: string)
       language,
       message: sizes.length > 0 ? { language, ...customerMessageOf({ language, orderNumber: line.order.number, customerRef: line.order.customerRef, lineSeq: line.seq, style: line.style, colourway: line.colourway, sizes, reasonCode }) } : null,
       recipients: recipients.to,
-      waiting: waiting ? proposalView(waiting, context, line, today, names) : null,
+      waiting: waiting ? proposalView(waiting, context, line, today, names, null, await companyMailReady(db, line.companyId)) : null,
       may: { propose: mayPromiseAt(context, PLANNING_PROMISE_MANAGE, site) && waiting === null && (KEEP_ORDER_STATUSES as readonly string[]).includes(line.order.status) },
       words:
         sizes.length === 0
@@ -444,7 +445,7 @@ async function proposalAfter(caller: CommandCaller, proposalId: string) {
     const { context, line, site, proposal } = await proposalFor(caller, db, proposalId)
     // B-PR-28
     const customer = (await customerAnswersOf(db, [proposal])).get(proposal.id) ?? null
-    return proposalView(proposal, context, line, businessDate(serverClock.now(), site.timezone), await namesOf(db, [proposal]), customer)
+    return proposalView(proposal, context, line, businessDate(serverClock.now(), site.timezone), await namesOf(db, [proposal]), customer, await companyMailReady(db, line.companyId))
   })
 }
 
@@ -464,11 +465,14 @@ export async function listRepromises(caller: CommandCaller, query: { readonly si
     const proposals = (await readProposals(db, orders.map((order) => order.id))).filter((proposal) => proposal.siteId === site.id && (query.state === 'ALL' || proposal.state === (query.state ?? 'WAITING')))
     const names = await namesOf(db, proposals)
     const answers = await customerAnswersOf(db, proposals) // B-PR-28
+    // gh-s4 (PL-6): whether mail can go out, once per company.
+    const ready = new Map<string, Promise<boolean>>()
+    const mailReadyOf = (companyId: string): Promise<boolean> => ready.get(companyId) ?? ready.set(companyId, companyMailReady(db, companyId)).get(companyId)!
     const views = []
     for (const proposal of proposals) {
       const line = await readKeepLine(db, proposal.orderLineId)
       if (!line || !can(actorOf(context), ORDERS_VIEW, { companyId: line.companyId, partyId: line.partyId })) continue
-      views.push(proposalView(proposal, context, line, today, names, answers.get(proposal.id) ?? null))
+      views.push(proposalView(proposal, context, line, today, names, answers.get(proposal.id) ?? null, await mailReadyOf(line.companyId)))
     }
     return { site: { id: site.id, code: site.code, name: site.name }, today, asOf: toUtcIso(now), proposals: views }
   })
@@ -542,6 +546,9 @@ export async function acceptRepromise(caller: CommandCaller, proposalId: string,
   if (refused.length > 0) throw new DomainError('conflict', `Only sizes a valid certificate covers through their date are promised: ${refused[0]!.message}`, refused)
   const sender = await caller.withClient((db) => db.user.findUnique({ where: { id: context.actorId }, select: { id: true, displayName: true, email: true } }))
   if (body.tell && !sender) throw new ForbiddenError()
+  // gh-s4 (glitch hunt PL-6): with no sending address (an own server with mail off) "tell" failed at the end and took the accept back
+  // with it, in words that said nothing. Refused first, in words that say what to do.
+  if (body.tell && !(await caller.withClient((db) => companyMailReady(db, line.companyId)))) throw new DomainError('conflict', REPROMISE_REFUSALS.NO_MAIL, [{ path: 'refusal/NO_MAIL', message: REPROMISE_REFUSALS.NO_MAIL }])
   // B-PR-28: the customer's question, its id and its link's token made outside the command (the engine's own ask does the same).
   const brandAsk = body.askBrand === true ? (() => {
     const requestId = newId()

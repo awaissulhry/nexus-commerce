@@ -253,7 +253,9 @@ export const sendBack = (api: ApiClient, count: Pick<CountRow, 'id' | 'version'>
     .then((answer) => answer.count)
 
 const appliedAnswer = z.object({ count: countRecordSchema, moves: z.array(z.object({ id: z.string(), lineId: z.string(), seq: z.number(), direction: z.enum(['IN', 'OUT']), baseQuantity: z.string() })) })
-export const applyCount = (api: ApiClient, count: Pick<CountRow, 'id' | 'version'>) => api.post(`${countPath(count.id)}/apply`, { body: { version: count.version }, schema: appliedAnswer, ...key() })
+/** gh-s4 (glitch hunt SK-4): `lockReason` — why the differences go into a soft-locked month (the API asked it). */
+export const applyCount = (api: ApiClient, count: Pick<CountRow, 'id' | 'version'>, lockReason?: string) =>
+  api.post(`${countPath(count.id)}/apply`, { body: { version: count.version, ...(lockReason ? { periodLockOverride: { reason: lockReason } } : {}) }, schema: appliedAnswer, ...key() })
 
 export const signOffCount = (api: ApiClient, count: Pick<CountRow, 'id' | 'version'>, phrase: string, language: 'it' | 'en') =>
   api.post(`${countPath(count.id)}/sign-off`, { body: { version: count.version, phrase, language }, schema: one, ...key() }).then((answer) => answer.count)

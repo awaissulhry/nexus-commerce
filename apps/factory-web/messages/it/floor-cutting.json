@@ -84,7 +84,8 @@
     "fromHide": "Da questa pelle: {lines}",
     "nothingYet": "Ancora nessun set da questa pelle: scegli una taglia e tocca + 1 set.",
     "undo": "Annulla l'ultimo set",
-    "draftNote": "I set restano su questo tablet fino a Pelle finita.",
+    "draftNote": "Non ancora salvati: Pelle finita li salva. Se lasci questa pelle, prima te lo chiede.",
+    "badgeFirst": "Prima salva i set (Pelle finita), poi scansiona il tuo badge.",
     "none": {
       "title": "Questo ordine non taglia niente da questo pellame",
       "body": "Nessuna sua taglia usa il pellame di questa pelle. Scansiona un'altra pelle o chiedi al capo squadra."
@@ -139,6 +140,11 @@
     "refused": "L'ufficio ha rifiutato l'ultimo taglio: {why} Apri la coda per la soluzione.",
     "undone": "L'ultimo taglio è stato annullato.",
     "undoFailed": "Il taglio non è stato annullato. Riprova, o chiedi all'ufficio di correggerlo.",
+    "undoRefused": {
+      "NOT_LAST_ACTION": "Si annulla solo il tuo ultimo taglio su questo tablet, prima del successivo.",
+      "IN_BUNDLE": "Questi pezzi sono già in un mazzo: lo corregge l'ufficio.",
+      "REVERSED_ALREADY": "Questo taglio è già stato annullato."
+    },
     "notSaved": "Il tablet non ha potuto salvare il taglio. Accedi di nuovo e riprova.",
     "undoHeld": {
       "offline": "Per annullare serve la rete.",
@@ -233,6 +239,42 @@
     "PHOTO_REQUIRED": {
       "message": "Questo reparto chiede una foto della pelle sul tavolo prima del taglio.",
       "fix": "Fai la foto della pelle, poi taglia."
+    },
+    "HIDE_USED_UP": {
+      "message": "Questa pelle è finita, resa o scartata.",
+      "fix": "Scansiona un'altra pelle."
+    },
+    "NO_PIECES": {
+      "message": "Niente da salvare: nessun set e nessuna parte.",
+      "fix": "Aggiungi un set, o chiudi la pelle con Pelle finita."
+    },
+    "NOT_FOR_CELL": {
+      "message": "Questa taglia non usa il cuoio di questa pelle.",
+      "fix": "Scegli un'altra taglia, o scansiona un'altra pelle."
+    },
+    "CELL_ALL_CUT": {
+      "message": "Questa taglia ha meno capi da tagliare di questi set.",
+      "fix": "Registra meno set, o chiedi al capo squadra il taglio extra."
+    },
+    "AREA_UNKNOWN": {
+      "message": "L'ufficio non conosce l'area di questa pelle.",
+      "fix": "Chiedi al magazzino di misurare la pelle."
+    },
+    "AREA_EXCEEDED": {
+      "message": "Questi pezzi chiedono più cuoio di quanto ne resta nella pelle.",
+      "fix": "Registra meno pezzi, o chiudi la pelle con Pelle finita."
+    },
+    "REMNANT_TOO_LARGE": {
+      "message": "L'avanzo è più grande di quanto resta della pelle.",
+      "fix": "Scrivi di nuovo l'avanzo: è il pezzo rimesso a posto."
+    },
+    "MACHINE_UNSAFE": {
+      "message": "Ogni macchina di questa postazione è segnata da non usare.",
+      "fix": "Chiama la manutenzione. Non tagliare qui."
+    },
+    "lost": {
+      "title": "Non è sicuro che il taglio sia salvato",
+      "body": "La rete è caduta prima della risposta dell'ufficio. Riprova: lo stesso taglio parte una volta sola, mai due."
     }
   },
   "check": {
@@ -304,6 +346,7 @@
     "online": "Tagliare questo lotto in deroga richiede la rete: taglialo di nuovo quando il tablet è online."
   },
   "anyway": {
+    "withReason": "Avanti: il capo firma di nuovo",
     "title": "Tagliare comunque?",
     "lead": "Un capo guarda la pelle e firma con il suo badge o nome, il suo PIN e un motivo. Il primo set si registra con la firma; poi tagli come sempre.",
     "firstSet": "Primo set",

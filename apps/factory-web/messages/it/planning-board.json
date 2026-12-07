@@ -102,7 +102,8 @@
     "formulaStations_other": "{people} postazioni × {minutes} min di lavoro × {efficiency}% di efficienza = {available} min disponibili.",
     "closed": "Chiuso: {days}.",
     "otherWork": "Prenotati qui anche {minutes} min di lavoro non ancora sul tabellone, alla sua data di consegna ({booked} min in tutto).",
-    "workshop": "Un terzista: la sua capacità in minuti standard non si pianifica qui."
+    "workshop": "Un terzista: la sua capacità in minuti standard non si pianifica qui.",
+    "withheld": "Questa linea somma il lavoro di tutti i clienti: il suo carico richiede l'accesso a tutti i clienti."
   },
   "lane": {
     "workshop": "Terzista",
@@ -212,7 +213,7 @@
     "forbidden": "Non puoi vedere il tabellone di pianificazione di questo stabilimento.",
     "offline": "Il server non ha risposto. Non si disegna nulla, così un tabellone vuoto non appare mai per errore.",
     "failed": "Non è stato possibile leggere il tabellone. Non si disegna nulla, così un tabellone vuoto non appare mai per errore.",
-    "noSite": "Questa società non ha ancora uno stabilimento da pianificare.",
+    "noSite": "Questa società non ha ancora uno stabilimento da pianificare. Aggiungi uno stabilimento in Sistema › Società e stabilimenti.",
     "retry": "Riprova"
   },
   "problems": {

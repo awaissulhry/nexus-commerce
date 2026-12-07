@@ -147,7 +147,8 @@ export type RecordDialog =
   | { kind: 'cancel'; reason: string }
   | { kind: 'approve'; note: string }
   | { kind: 'sendBack'; reason: string; recount: boolean }
-  | { kind: 'apply' }
+  /** gh-s4 (glitch hunt SK-4): `lockReason` once the API said the snapshot's month is soft-locked (null/absent: not asked). */
+  | { kind: 'apply'; lockReason?: string | null }
   | { kind: 'signOff'; phrase: string; language: 'it' | 'en' }
   | { kind: 'reason'; lineIds: string[]; reasonCode: string | null; reasonNote: string }
   | { kind: 'found'; found: FoundModel }

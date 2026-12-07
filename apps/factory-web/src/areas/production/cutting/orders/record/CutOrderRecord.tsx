@@ -15,9 +15,11 @@ import { loading, phrase, readProblem, type Part } from '../../model'
 import {
   allocateRolls,
   cancelCutOrder,
+  cancelLay,
   getCutOrder,
   getReconciliation,
   labelPrinters,
+  newTicket,
   printTicket,
   reconcileCutOrder,
   releaseCutOrder,
@@ -199,6 +201,19 @@ export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
           },
           onBack: (reason) => value && void write((key) => unreleaseCutOrder(api, value.cutOrder.id, { version: value.cutOrder.version, reason }, key), (answer) => ({ tone: 'success', words: phrase('notice.back', { number: answer.cutOrder.number }) })),
           onCancel: (reason) => value && void write((key) => cancelCutOrder(api, value.cutOrder.id, { version: value.cutOrder.version, reason }, key), (answer) => ({ tone: 'success', words: phrase('notice.cancelled', { number: answer.cutOrder.number }) })),
+          // owr-s5-gh-lay (glitch hunt S5-04): a lay that will not be cut; a new ticket for a lay (or a leather cut order) left without one.
+          onCancelLay: (layId, reason) => {
+            const seq = value?.lays.find((lay) => lay.id === layId)?.seq ?? 0
+            if (value) void write((key) => cancelLay(api, value.cutOrder.id, layId, { version: value.cutOrder.version, reason }, key), (answer) => ({ tone: 'success', words: answer.cutOrder.status === 'CUT' ? phrase('notice.layCancelledCut', { seq, number: answer.cutOrder.number }) : phrase('notice.layCancelled', { seq }) }))
+          },
+          onNewTicket: (layId) => {
+            if (!value || busy) return
+            const before = new Set(value.tickets.map((ticket) => ticket.id))
+            void write(
+              (key) => newTicket(api, value.cutOrder.id, { version: value.cutOrder.version, ...(layId ? { layId } : {}) }, key),
+              (answer) => ({ tone: 'success', words: phrase('notice.ticketMade', { number: answer.tickets.find((ticket) => !before.has(ticket.id))?.number ?? '—' }) }),
+            )
+          },
           onAllocate: (layId, rolls) => {
             const lay = value?.lays.find((row) => row.id === layId)
             if (!value || !lay) return
