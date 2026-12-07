@@ -6,7 +6,7 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
 import { getBoard, getPaper, type DispatchPaper } from '../api'
-import { addressOf, printAddressOf, readProblemOf } from '../model'
+import { addressOf, dispatchCanOf, printAddressOf, readProblemOf } from '../model'
 import { DispatchPrintView, type DispatchPrintModel } from './view/DispatchPrintView'
 
 /**
@@ -23,10 +23,14 @@ export function DispatchPrint() {
   const params = useSearchParams()
   const query = params?.toString() ?? ''
   const address = useMemo(() => printAddressOf(new URLSearchParams(query)), [query])
-  const [read, setRead] = useState<DispatchPrintModel>({ papers: null, problem: null })
+  // owr-gh-s2-held-reads (glitch hunt, BASE sweep P3): the board and the paper ask production.dispatch.view; without it the page
+  // says so at once and asks nothing (each read was a 403).
+  const may = dispatchCanOf(session.permissions).view
+  const [read, setRead] = useState<DispatchPrintModel>(may ? { papers: null, problem: null } : { papers: null, problem: 'error.forbidden' })
   const site = addressOf(new URLSearchParams(query)).site
   const siteOf = useCallback(() => scope.siteId ?? site ?? scope.sites[0]?.id ?? session.sites[0]?.id ?? null, [scope.siteId, scope.sites, session.sites, site])
   useEffect(() => {
+    if (!may) return
     let live = true
     /** The band's Print names nothing: every line of the site on the board. */
     const lines = async (): Promise<readonly string[]> => {
@@ -43,6 +47,6 @@ export function DispatchPrint() {
     return () => {
       live = false
     }
-  }, [api, address, locale, siteOf])
+  }, [api, address, locale, siteOf, may])
   return <DispatchPrintView model={read} />
 }
