@@ -106,6 +106,10 @@
     "pickProductWhy": "Line {seq} has no product yet. Pick it here or in the sheet; then you can confirm.",
     "noProduct": "No product yet",
     "failed": "The order could not be confirmed. Try again.",
+    "changed": "This order changed meanwhile, or it can no longer be confirmed as it is: it was read again. Check it and confirm again.",
+    "forbidden": "Your role does not let you confirm this order.",
+    "gone": "This order request no longer exists.",
+    "invalid": "Something in the window was not accepted. Check each line and the promised day, then confirm again.",
     "readFailed": "This order could not be read. Close and try again."
   },
   "production": {

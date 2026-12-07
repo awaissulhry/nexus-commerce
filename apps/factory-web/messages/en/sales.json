@@ -180,6 +180,7 @@
       "internal": "Not saved: something went wrong on the server.",
       "moved": "Someone changed this quote meanwhile: it was read again. Check and repeat your change.",
       "state": "The quote is in a state that does not allow this now: it was read again.",
+      "noSeries": "No order can be made yet: this company has no number series for orders. An administrator adds one under Numbering; then press Make the order now again.",
       "stepUp": "This needs a fresh authenticator code."
     }
   },

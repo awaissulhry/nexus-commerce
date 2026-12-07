@@ -56,7 +56,7 @@ function model(newFrom: NewFromModel | null, extra: Partial<QuotesListViewModel>
     can: CAN.sales,
     filters: NO_FILTERS,
     rows: { items: ROWS, more: false, problem: null },
-    tiles: { myDrafts: { count: 3, more: false }, waiting: { count: 1, more: false }, sent: { count: 2, more: false }, expiring: { count: 1, more: false }, accepted: { count: 4, more: false, value: 9120000 } },
+    tiles: { myDrafts: { count: 3, more: false }, waiting: { count: 1, more: false }, sent: { count: 2, more: false }, expiring: { count: 1, more: false }, accepted: { count: 4, more: false, values: [{ currency: 'EUR', amount: 9120000 }] } },
     asOf: '2026-10-29T10:00:00.000Z',
     today: '2026-10-29',
     updates: 0,

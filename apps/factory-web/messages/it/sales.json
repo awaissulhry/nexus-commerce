@@ -180,6 +180,7 @@
       "internal": "Non salvato: qualcosa non ha funzionato sul server.",
       "moved": "Qualcuno ha modificato il preventivo nel frattempo: è stato riletto. Controlla e ripeti la modifica.",
       "state": "Il preventivo è in uno stato che ora non lo permette: è stato riletto.",
+      "noSeries": "Non si può ancora creare un ordine: questa azienda non ha una serie di numeri per gli ordini. Un amministratore la aggiunge in Numerazione; poi premi di nuovo Crea l'ordine ora.",
       "stepUp": "Serve un nuovo codice dell'autenticatore."
     }
   },

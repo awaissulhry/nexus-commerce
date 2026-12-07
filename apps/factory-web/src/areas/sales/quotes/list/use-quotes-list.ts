@@ -9,7 +9,7 @@ import { createQuote, duplicateQuote, findCustomers, getParty, listQuotes, nextN
 // F-SA-212: the Picture cell is the ONE picture part (its batch read; #1649's browserAddress kept there).
 import { pictureReader } from '../../../../lib/record-picture/api'
 import { useDuplicate } from '../duplicate/use-duplicate'
-import { abilitiesOf, filtersOfTile, grainsOf, NO_FILTERS, romeToday, tileCount, type ListFilters, type QuoteTile, type TileCount } from '../model'
+import { abilitiesOf, filtersOfTile, grainsOf, NO_FILTERS, quotesMoved, romeToday, tileCount, type ListFilters, type QuoteTile, type TileCount } from '../model'
 // F-CQ-102: the group and the order of the list (the band's doors, Most urgent first), and the urgent read's 2,000 refusal.
 import { isQuoteGroupTerm, isQuoteListSort, serverSortOf, URGENT_TOO_MANY, type QuoteGroupTerm, type QuoteListSort } from '../model'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
@@ -315,7 +315,16 @@ export function useQuotesList(host: QuotesListHost): { model: QuotesListViewMode
       if (change.type.startsWith('thread.')) setUnreadTick((tick) => tick + 1) // B-TH-257
     },
     onReconnect: () => {
-      setUpdates((count) => count + 1)
+      // gh-s1-quote (glitch hunt 12-07, D4): the resync (the stream back, or the 30 s poll on a server without it) counts REAL changes:
+      // the first page read again quietly and compared with the rows on screen — never one more "update" per poll with nothing changed.
+      const shown = rowsRef.current
+      if (shown)
+        listQuotes(api, quotesReadOf(lockHost, filtersRef.current), null)
+          .then((page) => {
+            const moved = quotesMoved(shown, page.quotes)
+            if (moved > 0) setUpdates((count) => Math.max(count, moved))
+          })
+          .catch(() => undefined)
       setUnreadTick((tick) => tick + 1) // B-TH-257
     },
   })
