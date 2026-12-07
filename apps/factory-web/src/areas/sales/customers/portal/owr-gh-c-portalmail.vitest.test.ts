@@ -90,4 +90,21 @@ describe('the words, en + it', () => {
     expect(words('en', 'portal-access').done.invitedLink).toContain('It works once, for 15 minutes.')
     expect(words('it', 'portal-access').done.invitedLink).toContain('Funziona una volta, per 15 minuti.')
   })
+
+  // gh-c C16 (lead 43, 12-07): the 15-minute link is right; each window says it works once, for 15 minutes, AND that the office can
+  // make a new one at any time (so a link that ran out is never a stop).
+  it('every hand link says once, 15 minutes, and that a new one can be made at any time', () => {
+    const lines = (locale: 'en' | 'it') => {
+      const access = words(locale, 'portal-access').done
+      return [access.invitedLink, access.signInLink, access.resendLinks_one, access.resendLinks_other, words(locale, 'portal-accountant').office.done.invitedLink] as string[]
+    }
+    for (const line of lines('en')) {
+      expect(line).toMatch(/works once, for 15 minutes\./)
+      expect(line).toMatch(/You can make (a new one|new ones) at any time\.$/)
+    }
+    for (const line of lines('it')) {
+      expect(line).toMatch(/una volta, per 15 minuti\./)
+      expect(line).toMatch(/(Puoi|Potete) crearne (uno nuovo|di nuovi) in qualsiasi momento\.$/)
+    }
+  })
 })

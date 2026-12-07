@@ -319,6 +319,10 @@ export async function sendReport(caller: CommandCaller, receiptId: string, body:
   const company = await companyLegalOf(caller, receipt.companyId)
   const legal = legalProblems(company)
   if (legal.length > 0) throw refusal(legal)
+  // owr-s5-gh-pdfoff (glitch hunt S5-34): no sending address is refused BEFORE the PDF goes to the store. Before, each refused try
+  // left one more PDF in the store that no record names (the send refused inside its command, after putGeneratedFile).
+  const noMail = await mailProblems(caller, receipt.companyId, 'report')
+  if (noMail.length > 0) throw refusal(noMail)
   const facts = await caller.withClient((client) => reportFacts(client, receipt, body.discrepancyIds ?? null))
   if (facts.selection.problems.length > 0) throw refusal(facts.selection.problems)
   // The recipients: active contacts of the supplier with an e-mail.

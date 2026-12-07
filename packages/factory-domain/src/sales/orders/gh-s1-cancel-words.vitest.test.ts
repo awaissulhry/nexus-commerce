@@ -13,7 +13,7 @@ describe('gh-s1-cancel-words: the cancel impact check', () => {
     expect(impact.cancellable).toBe(true)
   })
 
-  it('F8: the customer’s open change requests are named (the cancel does not answer them); none read: nothing', () => {
+  it('F8: the customer’s open change requests are named (the cancel refuses them: gh-s1-cancel-requests); none read: nothing', () => {
     const impact = cancelImpact({ ...base, changeRequests: [{ id: 'cr1' }, { id: 'cr2' }] })
     expect(impact.leavesBehind.map((item) => [item.code, item.refs.length])).toEqual([['CHANGE_REQUESTS_OPEN', 2]])
     expect(impact.leavesBehind[0]!.refs[0]).toEqual({ type: 'OrderChangeRequest', id: 'cr1', number: null })

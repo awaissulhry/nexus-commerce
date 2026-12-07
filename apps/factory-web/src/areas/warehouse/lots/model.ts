@@ -215,6 +215,8 @@ export interface LotFigures {
 export interface LotHolds {
   lot: readonly HoldRow[]
   hides: readonly HoldRow[]
+  /** owr-s5-gh-lotholds (S5-26): a list stopped at its 200 newest (the API's `truncated`): more holds may exist. */
+  more?: boolean
 }
 
 export interface LotRecordActions {

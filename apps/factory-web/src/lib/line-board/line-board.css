@@ -461,3 +461,15 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* owr-a-gh-prod-calls-board (glitch hunt, S2's visual review V11-P13): at phone width the big clock kept its width and squeezed the
+   line's name to one letter a line. The head wraps: the clock drops under the name when there is no room (the TV is unchanged). */
+.fw-lb-head {
+  flex-wrap: wrap;
+}
+.fw-lb-names {
+  flex: 1 1 18rem;
+}
+.fw-lb-clock {
+  flex: none;
+}

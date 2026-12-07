@@ -47,7 +47,27 @@ export async function heldRoles(client: FactoryClient | CommandTx, userId: strin
     orderBy: [{ validFrom: 'asc' }, { id: 'asc' }],
     select: HELD_SELECT,
   })
-  return rows.map((row) => ({
+  return rows.map(heldAssignmentOf)
+}
+
+/**
+ * gh-s4 (speed sweep S2): heldRoles for many people in ONE read — each person's list as heldRoles gives it (the same filter and
+ * order: oldest first; a person with none gets an empty list). The thread's people list asked once per office person (24 reads).
+ */
+export async function heldRolesOf(client: FactoryClient | CommandTx, userIds: readonly string[], now: Date): Promise<Map<string, HeldAssignment[]>> {
+  const held = new Map<string, HeldAssignment[]>(userIds.map((userId) => [userId, []]))
+  if (userIds.length === 0) return held
+  const rows = await client.roleAssignment.findMany({
+    where: { userId: { in: [...userIds] }, ...liveAssignment(now), role: { audience: 'OFFICE' } },
+    orderBy: [{ validFrom: 'asc' }, { id: 'asc' }],
+    select: { ...HELD_SELECT, userId: true },
+  })
+  for (const row of rows) held.get(row.userId)?.push(heldAssignmentOf(row))
+  return held
+}
+
+function heldAssignmentOf(row: Prisma.RoleAssignmentGetPayload<{ select: typeof HELD_SELECT }>): HeldAssignment {
+  return {
     assignmentId: row.id,
     roleId: row.roleId,
     roleKey: row.role.key,
@@ -56,7 +76,7 @@ export async function heldRoles(client: FactoryClient | CommandTx, userId: strin
     requireMfaSince: row.role.requireMfaSince,
     role: { requireMfa: row.role.requireMfa, permissions: row.role.permissions as Permission[], grains: row.role.grains.filter(isGrain) },
     scope: { allCompanies: row.allCompanies, companyIds: row.companyIds, siteIds: row.siteIds, partyIds: row.partyIds },
-  }))
+  }
 }
 
 /** What an administrator count leaves out: a user, an assignment, or every assignment of a role. */

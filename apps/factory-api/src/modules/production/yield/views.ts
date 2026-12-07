@@ -5,6 +5,7 @@ import { entryPattern, partOf } from '@nexus/factory-domain/production/cutting/r
 import { PRODUCTION_CUTTING_VIEW } from '@nexus/factory-domain/production/cutting/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { addTotals, netOfWastage, yieldFigures, yieldTotals, type YieldEntry, type YieldTotals } from '@nexus/factory-domain/production/yield/rules'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -145,9 +146,14 @@ export interface YieldQuery {
   readonly to?: Date | undefined
 }
 
+/** owr-s5-gh-server-rest (glitch hunt S5-20): with no dates, the yield of the last 90 days (said in the answer's `window`). */
+export const YIELD_DEFAULT_DAYS = 90
+
 /** GET /production/yield: the cutting room's yield per hide, per style and supplier lot, and in total. */
 export async function cuttingYield(caller: CommandCaller, query: YieldQuery) {
   const context = officeOf(caller)
+  // Before, a read with no dates took every cut ever: it slowed, then timed out as the history grew.
+  const from = query.from ?? (query.to ? undefined : new Date(Date.now() - YIELD_DEFAULT_DAYS * 86_400_000))
   // B-PR-07: a hide's yield counts every customer's cuts: only the sites where the caller reaches every customer.
   const actor = everyPartyActor(actorOf(context), PRODUCTION_CUTTING_VIEW)
   return caller.withClient(async (db) => {
@@ -156,7 +162,7 @@ export async function cuttingYield(caller: CommandCaller, query: YieldQuery) {
       select: { id: true, styleId: true, styleRevisionId: true },
     })
     const entries = await liveEntries(db, {
-      AND: [{ workOrderId: { in: orders.map((order) => order.id) } }, query.lotId ? { lotId: query.lotId } : {}, query.from ? { serverTime: { gte: query.from } } : {}, query.to ? { serverTime: { lt: query.to } } : {}],
+      AND: [{ workOrderId: { in: orders.map((order) => order.id) } }, query.lotId ? { lotId: query.lotId } : {}, from ? { serverTime: { gte: from } } : {}, query.to ? { serverTime: { lt: query.to } } : {}],
     })
     const figures = await yieldEntries(db, entries)
     const facts = await hideFacts(db, entries)
@@ -177,6 +183,7 @@ export async function cuttingYield(caller: CommandCaller, query: YieldQuery) {
       return values.length === 1 ? values[0]! : null
     }
     return {
+      window: { from: from ? toUtcIso(from) : null, to: query.to ? toUtcIso(query.to) : null },
       hides: hideRows(entries, figures, facts).map((row) => row.view),
       byStyleAndLot: [...groups.values()].map((group) => {
         const lot = facts.lots.get(group.lotId)

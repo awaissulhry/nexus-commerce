@@ -1,0 +1,18 @@
+{
+  "signal": {
+    "DANGER": "Danger",
+    "WARNING": "Warning"
+  },
+  "ghs": {
+    "none": "No pictogram",
+    "GHS01": "Exploding bomb",
+    "GHS02": "Flame",
+    "GHS03": "Flame over circle",
+    "GHS04": "Gas cylinder",
+    "GHS05": "Corrosion",
+    "GHS06": "Skull and crossbones",
+    "GHS07": "Exclamation mark",
+    "GHS08": "Health hazard",
+    "GHS09": "Environment"
+  }
+}

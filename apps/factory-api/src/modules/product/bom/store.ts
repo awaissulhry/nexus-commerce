@@ -202,6 +202,44 @@ export async function readLines(client: FactoryClient | CommandTx, revisionId: s
   const rows = await client.bomLine.findMany({ where: { revisionId }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
   const sizes = await client.bomLineSize.findMany({ where: { revisionId }, select: { bomLineId: true, size: true, qty: true } })
   const cells = await client.bomLineColour.findMany({ where: { revisionId }, select: { bomLineId: true, colourwayId: true, itemColourId: true }, orderBy: { createdAt: 'asc' } })
+  return lineRecordsOf(rows, sizes, cells, order)
+}
+
+/**
+ * gh-s4 (glitch hunt SW-5): the lines of several revisions in three reads (one per kind of row), by revision: each revision's
+ * lines exactly as `readLines` reads them (`orderOf`: a revision's parts order). The same reads with the revisions named
+ * together, and each revision's rows kept in the order the read gave them (the lines by seq, the cells by createdAt, the
+ * size rows unsorted as in readLines), so a plan that reads many revisions (planning's demand, the explosions) reads three
+ * times, not three times per revision.
+ */
+export async function readLinesOf(client: FactoryClient | CommandTx, revisionIds: readonly string[], orderOf: (revisionId: string) => PartsOrder | undefined = () => undefined): Promise<Map<string, LineRecord[]>> {
+  const ids = [...new Set(revisionIds)]
+  const out = new Map<string, LineRecord[]>()
+  if (ids.length === 0) return out
+  const rows = await client.bomLine.findMany({ where: { revisionId: { in: ids } }, select: { ...LINE_COLUMNS, revisionId: true }, orderBy: { seq: 'asc' } })
+  const sizes = await client.bomLineSize.findMany({ where: { revisionId: { in: ids } }, select: { revisionId: true, bomLineId: true, size: true, qty: true } })
+  const cells = await client.bomLineColour.findMany({ where: { revisionId: { in: ids } }, select: { revisionId: true, bomLineId: true, colourwayId: true, itemColourId: true }, orderBy: { createdAt: 'asc' } })
+  for (const id of ids) {
+    out.set(
+      id,
+      lineRecordsOf(
+        rows.filter((row) => row.revisionId === id),
+        sizes.filter((row) => row.revisionId === id),
+        cells.filter((row) => row.revisionId === id),
+        orderOf(id),
+      ),
+    )
+  }
+  return out
+}
+
+/** A revision's line records from its rows (lines in BOM order, their size rows and grid cells as read). */
+function lineRecordsOf(
+  rows: readonly LineRow[],
+  sizes: readonly { readonly bomLineId: string; readonly size: string; readonly qty: { toString(): string } }[],
+  cells: readonly { readonly bomLineId: string; readonly colourwayId: string; readonly itemColourId: string }[],
+  order: PartsOrder | undefined,
+): LineRecord[] {
   const colourwayIndex = new Map((order?.colourwayIds ?? []).map((id, index) => [id, index]))
   const sizesOf = (lineId: string) => {
     const rowsOfLine = sizes.filter((entry) => entry.bomLineId === lineId).map((entry) => ({ size: entry.size, qty: text(entry.qty) }))
