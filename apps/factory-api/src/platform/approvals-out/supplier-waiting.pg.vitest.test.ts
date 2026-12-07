@@ -45,7 +45,7 @@ const neutral404 = (answer: { status: number; body: unknown }, ...words: string[
 }
 
 beforeAll(async () => {
-  h = await startHarness('gh_c_supplier_waiting')
+  h = await startHarness('ghc_sup_waiting')
   h.clock.set(new Date())
   freshGuard(h)
   world = await partnerWorld(h, NS)
