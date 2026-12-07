@@ -4,6 +4,7 @@ import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { OpenItem } from '../scans/timing'
 import type { DueInstruction, FloorInstruction, FloorSpec, InstructionStep, MineAnswer, NewerSpec } from './api'
+import { dataWords } from '../../../lib/floor-words/data-words'
 
 /**
  * Spec & instructions (SCR-174, B-W2b-232; design floor.instructions; MES-110, MES-119, PRD-195, PRD-258, PRD-259): the rules
@@ -189,7 +190,8 @@ export function materialName(item: FloorSpec['materials'][number]['item'], local
 
 /** The machine settings as rows of label and value (only what is set). */
 export function settingRows(setting: FloorInstruction['settings'][number], locale: string): { readonly key: string; readonly value: string }[] {
-  const machine = setting.machineClass ? (locale === 'it' ? setting.machineClass.labelIt : setting.machineClass.labelEn) || setting.machineClass.code : null
+  // owr-a-gh-floor-data-labels-2: in the floor's language (Urdu: the office's own words, else a standard class's).
+  const machine = setting.machineClass ? dataWords(setting.machineClass, 'CLASS', locale) || setting.machineClass.code : null
   const rows: [string, string | null][] = [
     ['machine', machine],
     ['stitchType', setting.stitchType],

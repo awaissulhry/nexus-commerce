@@ -9,6 +9,7 @@ import { FloorFacts } from '../../../frame/view/FloorFacts'
 import { TaskLine } from '../../shared/view/TaskParts'
 import type { FloorInstruction, FloorSpec } from '../api'
 import { decimalWords, materialName, measureText, settingRows } from '../model'
+import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * floor.instructions sec:spec-pages "Spec for this size" (PRD-258): the work order's frozen spec for the bundle in hand — the
@@ -17,6 +18,7 @@ import { decimalWords, materialName, measureText, settingRows } from '../model'
  * with label positions) are the tech pack's, an office document: the tablet says so (no floor route serves them yet).
  */
 export function SpecPages({ spec, settings, asOf, problem, locale, timeZone, t }: { spec: FloorSpec | null; settings: FloorInstruction['settings']; asOf: string | null; problem: 'offline' | 'unavailable' | null; locale: Locale; timeZone?: string; t: Translate }) {
+  const dataLanguage = useDataLanguage()
   const day = (value: string | null) => (value ? formatDate(value, { locale, timeZone }) : '—')
   if (!spec) {
     return (
@@ -86,7 +88,7 @@ export function SpecPages({ spec, settings, asOf, problem, locale, timeZone, t }
                 {t('spec.settingsTitle')}
               </h3>
               {settings.map((setting) => (
-                <FloorFacts key={setting.seq} facts={settingRows(setting, locale).map((row) => ({ label: t(`spec.setting.${row.key}`), value: row.value }))} />
+                <FloorFacts key={setting.seq} facts={settingRows(setting, dataLanguage).map((row) => ({ label: t(`spec.setting.${row.key}`), value: row.value }))} />
               ))}
             </section>
           ) : null}
