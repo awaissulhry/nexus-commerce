@@ -78,6 +78,14 @@ export function usesOf(error: ApiError): Record<string, number> {
   return out
 }
 
+/** gh-b-3: whether one of a refusal's issue paths ends with this code (`roles/0/roleId/onlyOwnerGivesPrices`). */
+function issueEnds(error: ApiError, code: string): boolean {
+  return error.issues.some((issue) => {
+    const path = typeof issue.path === 'string' ? issue.path : Array.isArray(issue.path) ? issue.path.join('/') : ''
+    return path === code || path.endsWith(`/${code}`)
+  })
+}
+
 /** A failed read or write as a message key of `admin` (step-up is the dialog's, not a problem). */
 export function problemKey(error: unknown): string {
   if (!isApiError(error)) return 'problem.internal'
@@ -85,12 +93,17 @@ export function problemKey(error: unknown): string {
     case 'signed_out':
       return 'problem.signedOut'
     case 'forbidden':
+      // gh-b-3 (B20, gh-b-1): the Owner's two refusals in their own words, not "ask an administrator for the right".
+      if (issueEnds(error, 'onlyOwnerGivesPrices')) return 'user.held.ownerGivesPrices'
+      if (issueEnds(error, 'ownerOnly')) return 'user.held.ownerOnly'
       return 'problem.forbidden'
     case 'step_up':
       return 'problem.stepUp'
     case 'not_found':
       return 'problem.notFound'
     case 'conflict':
+      // gh-b-3 (B21): a state that does not allow it (an ended role, a person not yet joined) is not "someone else changed it".
+      if (error.code === 'invalid_state') return 'problem.state'
       return Object.keys(usesOf(error)).length > 0 ? 'problem.inUse' : 'problem.conflict'
     case 'invalid':
       return 'problem.invalid'
