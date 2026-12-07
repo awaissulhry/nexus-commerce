@@ -211,13 +211,15 @@ function List({ model, actions }: { model: InstructionsListModel; actions?: Inst
       ) : null
     return [
       { colId: 'operation', headerName: t('col.operation'), field: 'operation.code' as never, minWidth: 200, flex: 1.6, cellRenderer: OperationCell },
-      { colId: 'styles', headerName: t('col.styles'), minWidth: 150, flex: 1.1, cellRenderer: StylesCell, valueGetter: (params) => params.data?.style?.code ?? '' },
+      // owr-gh-s2-s4v-products (visual review V11-P14#2): "Styles where used" reads whole (150 → 170); the room from Media (120 → 105:
+      // a count, "Media" fits) and Seen by (120 → 115: "1 person", "Viste da" fit) — the sum of the widths stays as it was
+      { colId: 'styles', headerName: t('col.styles'), minWidth: 170, flex: 1.1, cellRenderer: StylesCell, valueGetter: (params) => params.data?.style?.code ?? '' },
       { colId: 'customer', headerName: words.t('customer.column'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? customerCell(params.data) : '') },
       { colId: 'languages', headerName: t('col.languages'), minWidth: 140, flex: 1, cellRenderer: LanguagesCell, sortable: false },
       { colId: 'version', headerName: t('col.version'), minWidth: 130, flex: 0.9, cellRenderer: VersionCell, valueGetter: (params) => params.data?.current?.number ?? 0 },
       { colId: 'status', headerName: t('col.status'), minWidth: 130, flex: 0.7, cellRenderer: StatusCell, sortable: false },
-      { colId: 'media', headerName: t('col.media'), minWidth: 120, flex: 0.5, type: 'rightAligned', cellRenderer: MediaCell, valueGetter: (params) => params.data?.current?.media ?? 0 },
-      { colId: 'seen', headerName: t('col.seen'), minWidth: 120, flex: 0.7, cellRenderer: SeenCell, valueGetter: (params) => params.data?.current?.seen ?? -1 },
+      { colId: 'media', headerName: t('col.media'), minWidth: 105, flex: 0.5, type: 'rightAligned', cellRenderer: MediaCell, valueGetter: (params) => params.data?.current?.media ?? 0 },
+      { colId: 'seen', headerName: t('col.seen'), minWidth: 115, flex: 0.7, cellRenderer: SeenCell, valueGetter: (params) => params.data?.current?.seen ?? -1 },
       { colId: 'changed', headerName: t('col.changed'), field: 'updatedAt', minWidth: 140, flex: 0.6, valueFormatter: (params) => (params.value ? formatDate(params.value as string, { locale }) : '—') },
       { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]

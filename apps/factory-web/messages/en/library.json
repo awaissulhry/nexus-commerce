@@ -818,7 +818,7 @@
     "department": "Department",
     "departmentHint": "The kind of work centre it runs at.",
     "machine": "Machine type",
-    "machineHint": "Flat-bed, post-bed, twin-needle, press …",
+    "machineHint": "Like flat-bed, post-bed, twin-needle or press.",
     "skill": "Skill",
     "smv": "Standard minutes per garment",
     "smvHint": "Like 4,25; rounded to 3 decimals.",

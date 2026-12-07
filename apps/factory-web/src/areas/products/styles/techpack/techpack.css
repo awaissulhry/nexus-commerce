@@ -246,10 +246,12 @@
   gap: var(--nds-space-12);
 }
 
+/* owr-gh-s2-s4v-products (visual review V10-P20#1): the Check button level with the code box — centred on the field (label above,
+   hint below: the box is its middle), no more on the hint line (flex-end) */
 .fw-tp-scan-form {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   gap: var(--nds-space-12);
 }

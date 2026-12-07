@@ -193,7 +193,9 @@ export function ReadField({ label, value, hint }: { label: string; value: ReactN
     <div className="fw-lib-readfield">
       <span className="fw-lib-readfield-label">{label}</span>
       <span className="fw-lib-readfield-value">{value === null || value === undefined || value === '' ? '—' : value}</span>
-      {hint && <span className="fw-lib-sub">{hint}</span>}
+      {/* owr-gh-s2-s4v-products (visual review V10-P09#1): a read field's hint is a sentence — it wraps ("4 routings copied this code: it
+          no longer changes." was cut to "…cha…") */}
+      {hint && <span className="fw-lib-sub fw-lib-readfield-hint">{hint}</span>}
     </div>
   )
 }

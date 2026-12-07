@@ -176,13 +176,16 @@ function MaterialsList({ model, actions }: { model: MaterialsListViewModel; acti
         />
       ) : null
     return [
+      // owr-gh-s2-s4v-products (visual review V10-P06#3): "Kind · sourcing" and "Standard cost" read whole (130 → 150); the room comes
+      // from Default supplier (170 → 160, "No default supplier" fits) and Evidence (150 → 140, the Cr VI chip fits): the
+      // sum without the cost column stays 1,288; with it (owner) +20 on a table that already scrolls
       { colId: 'code', headerName: t('materials.col.material'), field: 'code', minWidth: 200, flex: 2, cellRenderer: CodeCell },
-      { colId: 'kind', headerName: t('materials.col.kind'), field: 'kind', minWidth: 130, flex: 1, cellRenderer: KindCell },
+      { colId: 'kind', headerName: t('materials.col.kind'), field: 'kind', minWidth: 150, flex: 1, cellRenderer: KindCell },
       { colId: 'units', headerName: t('materials.col.units'), field: 'baseUom', minWidth: 170, flex: 1, cellRenderer: UnitsCell },
-      { colId: 'supplier', headerName: t('materials.col.supplier'), field: 'supplierArticleCode', cellDataType: false, minWidth: 170, flex: 1.4, cellRenderer: SupplierCell },
+      { colId: 'supplier', headerName: t('materials.col.supplier'), field: 'supplierArticleCode', cellDataType: false, minWidth: 160, flex: 1.4, cellRenderer: SupplierCell },
       { colId: 'colours', headerName: t('materials.col.colours'), field: 'colourCount', minWidth: 90, maxWidth: 120, type: 'rightAligned' },
-      ...(seesCost ? [{ colId: 'cost', headerName: t('materials.col.cost'), field: 'standardCost', cellDataType: false, minWidth: 130, flex: 1, type: 'rightAligned', cellRenderer: CostCell } as ColDef<MaterialRow>] : []),
-      { colId: 'compliance', headerName: t('materials.col.compliance'), field: 'requiresCrViTest', cellDataType: false, minWidth: 150, flex: 1, cellRenderer: ComplianceCell },
+      ...(seesCost ? [{ colId: 'cost', headerName: t('materials.col.cost'), field: 'standardCost', cellDataType: false, minWidth: 150, flex: 1, type: 'rightAligned', cellRenderer: CostCell } as ColDef<MaterialRow>] : []),
+      { colId: 'compliance', headerName: t('materials.col.compliance'), field: 'requiresCrViTest', cellDataType: false, minWidth: 140, flex: 1, cellRenderer: ComplianceCell },
       { colId: 'approval', headerName: td('materialsList.col.approval'), field: 'approval', cellDataType: false, minWidth: 110, flex: 0.8, cellRenderer: ApprovalCell },
       { colId: 'usedIn', headerName: td('materialsList.col.usedIn'), field: 'usedInStyles', cellDataType: false, minWidth: 96, flex: 0.7, cellRenderer: UsedInCell },
       { colId: 'status', headerName: t('materials.col.status'), field: 'status', minWidth: 100, maxWidth: 130, cellRenderer: StatusCell },
