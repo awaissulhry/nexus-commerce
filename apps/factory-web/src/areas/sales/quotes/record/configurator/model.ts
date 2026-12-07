@@ -154,7 +154,8 @@ export function saveHeld(state: SaveState, draft: readonly DraftPick[], groups: 
   if (!state.preview.ok && !passable) return { key: 'save.held.blocked' }
   // F-CP-160 (follow-up 13): the check says what the options add moves: a price holder saves them (held before the click, no amount).
   if (!state.price && state.preview.pricing.optionsMoveMoney) return { key: BLIND_PRICE_KEY }
-  if (state.kind === 'ORDER' && orderChange(state.preview) !== null && !state.keepPrice) return { key: 'save.held.keepPrice' }
+  // gh-s4 (glitch hunt AP-1b): a new leather whose agreed price is not the accepted one waits for the same choice.
+  if (state.kind === 'ORDER' && (orderChange(state.preview) !== null || orderLeatherGap(state.preview) !== null) && !state.keepPrice) return { key: 'save.held.keepPrice' }
   return null
 }
 
@@ -186,6 +187,12 @@ export function orderChange(preview: CheckAnswer | null): string | null {
  */
 export function orderLeatherPrice(preview: CheckAnswer | null): { readonly unitPrice: string; readonly source: 'AGREED' | 'OFFER' } | null {
   return preview?.pricing.leatherPrice ?? null
+}
+
+/** gh-s4 (glitch hunt AP-1b): what that agreed (or offered) price differs from the accepted one, a piece, or null when it does not. */
+export function orderLeatherGap(preview: CheckAnswer | null): string | null {
+  const gap = preview?.pricing.leatherGap
+  return gap === undefined || gap === null || Number(gap) === 0 ? null : gap
 }
 
 export interface PriceSummary {

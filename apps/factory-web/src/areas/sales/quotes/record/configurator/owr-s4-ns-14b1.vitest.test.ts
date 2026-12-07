@@ -6,7 +6,7 @@ import { messagesFor } from '../../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../../lib/i18n/provider'
 import { textOf } from '../../../../../lib/record-thread/parts/testing'
 import { designScreen } from './fixtures'
-import { orderLeatherPrice } from './model'
+import { orderLeatherGap, orderLeatherPrice, saveHeld, type SaveState } from './model'
 import type { CheckAnswer } from './api'
 
 /**
@@ -53,5 +53,37 @@ describe('owr-s4-ns-14b1 — the new leather’s agreed price, and the true word
       expect(more, locale).toMatch(locale === 'en' ? /list surcharges/ : /sovrapprezzi di listino/)
       expect(less, locale).toMatch(locale === 'en' ? /list surcharges/ : /sovrapprezzi di listino/)
     }
+  })
+})
+
+// gh-s4 (glitch hunt AP-1b; lead 43 12-07: YES): the new leather's agreed price differs from the accepted one while no list surcharge
+// moves — the window says the gap and asks the same choice; kept, the line's price counts as set by hand (the API writes HAND).
+describe('gh-s4 AP-1b — a new leather agreed at another price waits for keep or amend', () => {
+  const base = { pricing: { repriced: false, held: null, manualKept: false, optionsMoveMoney: true } } as unknown as CheckAnswer
+  it('reads the gap (none, 0 or absent → null)', () => {
+    expect(orderLeatherGap(null)).toBeNull()
+    expect(orderLeatherGap(base)).toBeNull()
+    expect(orderLeatherGap({ ...base, pricing: { ...base.pricing, leatherGap: '0' } })).toBeNull()
+    expect(orderLeatherGap({ ...base, pricing: { ...base.pricing, leatherGap: '-65' } })).toBe('-65')
+  })
+
+  it('holds Save until the accepted price is kept, with no list change at all', () => {
+    const preview = { ok: true, blocks: [], warnings: [], outsideCertificate: false, certificateNotes: [], chosen: [], pricing: { ...base.pricing, change: null, leatherGap: '40' }, problem: null } as unknown as CheckAnswer
+    const state: SaveState = { held: null, changed: true, checking: false, preview, saving: false, offline: false, keepPrice: false, kind: 'ORDER', price: true }
+    expect(saveHeld(state, [], [])).toEqual({ key: 'save.held.keepPrice' })
+    expect(saveHeld({ ...state, keepPrice: true }, [], [])).toBeNull()
+    expect(saveHeld({ ...state, preview: { ...preview, pricing: { ...preview.pricing, leatherGap: null } } as CheckAnswer }, [], [])).toBeNull()
+  })
+
+  it('says the gap, the keep choice and what keeping does — in both languages', () => {
+    const text = draw('order-leather-gap')
+    expect(text).toMatch(/The customer’s agreed price for this leather: €\s?405(?:\.00)? a piece\./)
+    expect(text).toMatch(/That is €\s?65(?:\.00)? a piece less than the accepted price\./)
+    expect(text).toContain('Keep the accepted price')
+    expect(text).toContain('Kept, the line’s price counts as set by hand: it is no longer the agreed price.')
+    expect(text).not.toContain('list surcharges')
+    const it = draw('order-leather-gap', 'it')
+    expect(it).toContain('in meno rispetto al prezzo accettato')
+    expect(it).toContain('conta come inserito a mano')
   })
 })

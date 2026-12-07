@@ -38,6 +38,9 @@ import { serverClock } from '../../../core/time'
 // owr-s4-ns-14b1 (no-stops 14-b1): the agreed (or offered) price of the line's product in the leather the picks choose.
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { agreedOrListPriceOf, leathersOfPicks, orderLineLeathers } from '../../pricing/agreed-or-list'
+// gh-s4 (glitch hunt AP-1b): the new leather's agreed price against the line's, as Decimals.
+import { priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
+import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { checkStyleOptions } from '../../product/options/check'
 import { valueNames } from '../../product/options/store'
 import { priceContextOf, storedSteps, writeLinePrice, type PriceContext } from '../price-waterfall/quote-price'
@@ -437,7 +440,7 @@ export async function saveQuoteOptions(caller: CommandCaller, quoteId: string, l
 
 // ---- the order line -------------------------------------------------------------------------------------------------------
 
-const ORDER_LINE_COLUMNS = { id: true, orderId: true, partyId: true, seq: true, kind: true, quantity: true, styleId: true, colourwayId: true, unitPrice: true, unitCost: true, vatRatePct: true, priceSteps: true, quoteLineId: true } as const
+const ORDER_LINE_COLUMNS = { id: true, orderId: true, partyId: true, seq: true, kind: true, quantity: true, styleId: true, colourwayId: true, unitPrice: true, unitCost: true, vatRatePct: true, priceSteps: true, quoteLineId: true, priceSource: true, agreedUnitPrice: true /* gh-s4 AP-1b */ } as const
 
 async function orderLineOf(db: Reader, orderId: string, lineId: string) {
   const line = isUuid(lineId) ? await db.salesOrderLine.findFirst({ where: { id: lineId, orderId }, select: ORDER_LINE_COLUMNS }) : null
@@ -454,8 +457,13 @@ type OrderLine = Awaited<ReturnType<typeof orderLineOf>>
  * order, as before. null: no agreed or offered price for it, no leather picked, or the leather stays.
  */
 async function newLeatherPriceOf(db: Reader, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>, line: OrderLine, picks: readonly LinePick[], now: Date): Promise<{ unitPrice: string; source: 'AGREED' | 'OFFER' } | null> {
+  return (await newLeatherOf(db, order, line, picks, now)).price
+}
+
+/** gh-s4 (glitch hunt AP-1b): newLeatherPriceOf, and whether the picks move the line to another leather at all (`moved`). */
+async function newLeatherOf(db: Reader, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>, line: OrderLine, picks: readonly LinePick[], now: Date): Promise<{ readonly moved: boolean; readonly price: { unitPrice: string; source: 'AGREED' | 'OFFER' } | null }> {
   const [picked] = await leathersOfPicks(db, [picks])
-  if (!picked || picked === ((await orderLineLeathers(db, [line.id])).get(line.id) ?? null)) return null
+  if (!picked || picked === ((await orderLineLeathers(db, [line.id])).get(line.id) ?? null)) return { moved: false, price: null }
   const others = await db.salesOrderLine.findMany({ where: { orderId: order.id, styleId: line.styleId, id: { not: line.id } }, select: { id: true, styleId: true, colourwayId: true, quantity: true } })
   const leathers = others.length === 0 ? new Map<string, string | null>() : await orderLineLeathers(db, others.map((other) => other.id))
   const price = await agreedOrListPriceOf(db, {
@@ -466,13 +474,29 @@ async function newLeatherPriceOf(db: Reader, order: Pick<OrderRow, 'id' | 'compa
     line: { id: line.id, styleId: line.styleId, colourwayId: line.colourwayId, materialValueId: picked, pieces: line.quantity },
     others: others.map((other) => ({ id: other.id, styleId: other.styleId, colourwayId: other.colourwayId, materialValueId: leathers.get(other.id) ?? null, pieces: other.quantity })),
   })
-  return price && price.source !== 'LIST' ? { unitPrice: price.unitPrice, source: price.source } : null
+  return { moved: true, price: price && price.source !== 'LIST' ? { unitPrice: price.unitPrice, source: price.source } : null }
 }
 
-/** owr-s4-ns-14b1: the check's `leatherPrice`, every key of it the price grain (the contract marks its unit price too). */
-async function leatherPriceView(db: Reader, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>, line: OrderLine, picks: readonly LinePick[]) {
-  const price = await newLeatherPriceOf(db, order, line, picks, serverClock.now())
-  return price ? { unitPrice: asMoney('price', price.unitPrice), source: price.source } : null
+/**
+ * gh-s4 (glitch hunt AP-1b; lead 43 12-07: YES): what the new leather's agreed (or offered) price differs from the line's accepted
+ * price, a piece ("40", "-15"); null: none, or the same amount. A gap holds the save as a list surcharge does: keep the accepted
+ * price, or amend the order.
+ */
+function leatherGapOf(price: { readonly unitPrice: string } | null, line: Pick<OrderLine, 'unitPrice'>): string | null {
+  if (!price || samePrice(price.unitPrice, line.unitPrice.toString())) return null
+  return priceText(new Dec(price.unitPrice).minus(new Dec(line.unitPrice.toString())))
+}
+
+/**
+ * gh-s4 (glitch hunt AP-1b): the line's price source once its leather moved — the "agreed" tag stays only when the line's price IS
+ * the new leather's agreed price; a kept price that is not becomes HAND ("Back to the agreed price" then takes the NEW leather's
+ * agreed price, or offers none). A list line with no agreed price for the new leather stays as it is (undefined: nothing to write).
+ */
+function movedPriceSource(line: Pick<OrderLine, 'unitPrice' | 'priceSource' | 'agreedUnitPrice'>, price: { readonly unitPrice: string } | null): { priceSource: 'AGREED' | 'HAND'; agreedUnitPrice: string | null } | undefined {
+  const agreed = price?.unitPrice ?? null
+  if (agreed !== null && samePrice(agreed, line.unitPrice.toString())) return { priceSource: 'AGREED', agreedUnitPrice: agreed }
+  if (line.priceSource === null && agreed === null) return undefined
+  return { priceSource: 'HAND', agreedUnitPrice: agreed }
 }
 
 async function workOrderCells(db: Reader, lineId: string): Promise<number> {
@@ -566,6 +590,7 @@ export async function checkOrderLine(caller: CommandCaller, orderId: string, lin
     const unitPrice = decimal(line.unitPrice) ?? '0'
     const rate = line.vatRatePct === null ? null : line.vatRatePct.toString()
     const margin = marginPctOf(netOfBasis(unitPrice, basis, rate), decimal(line.unitCost))
+    const leather = await newLeatherPriceOf(db, order, line, body.picks, serverClock.now()) // owr-s4-ns-14b1; gh-s4 AP-1b
     return {
       ...checkPartOf(check),
       chosen: rows.map((row) => ({ id: null, groupId: row.groupId, valueId: row.valueId, text: row.freeText, byDefault: row.byDefault, colourId: row.colourId, itemId: row.itemId, itemColourId: row.itemColourId, surchargeAmount: asMoney('price', row.surchargeAmount), surchargePct: asMoney('price', row.surchargePct) })),
@@ -574,7 +599,8 @@ export async function checkOrderLine(caller: CommandCaller, orderId: string, lin
         held: null,
         manualKept: false,
         // B-CP-026 (follow-up 13): the save's own rule (saveOrderOptions) said before the click — what the options add moves.
-        optionsMoveMoney: surcharges.ok && orderChangeHeld(surcharges.change, false),
+        // gh-s4 (glitch hunt AP-1b): a new leather whose agreed price is not the line's moves money too (the save holds it).
+        optionsMoveMoney: (surcharges.ok && orderChangeHeld(surcharges.change, false)) || leatherGapOf(leather, line) !== null,
         unitPrice: asMoney('price', unitPrice),
         before: asMoney('price', unitPrice),
         optionsTotal: asMoney('price', surchargeTotal(rows.map((row) => ({ amount: row.surchargeAmount })))),
@@ -582,7 +608,8 @@ export async function checkOrderLine(caller: CommandCaller, orderId: string, lin
         steps: asMoney('price', null),
         marginPct: asMoney('margin', margin),
         marginBefore: asMoney('margin', margin),
-        leatherPrice: asMoney('price', await leatherPriceView(db, order, line, body.picks)), // owr-s4-ns-14b1
+        leatherPrice: asMoney('price', leather ? { unitPrice: asMoney('price', leather.unitPrice), source: leather.source } : null), // owr-s4-ns-14b1
+        leatherGap: asMoney('price', leatherGapOf(leather, line)), // gh-s4 (glitch hunt AP-1b)
       },
       problem: surcharges.ok ? null : { ...surcharges.message },
     }
@@ -631,14 +658,21 @@ export async function saveOrderOptions(caller: CommandCaller, orderId: string, l
     // ── B-CP-026 (Owner answer A): what the options add moves on an accepted order — keeping the accepted price (keepPrice) gives
     // the surcharge away, and the amendment's words below name the amount: both a price decision the person cannot see. Held in
     // words, nothing changed; a price holder does it.
-    if (orderChangeHeld(surcharges.change, false) && !seesPricesOver(context, order)) throw blindPriceHeld('body/keepPrice')
+    // gh-s4 (glitch hunt AP-1b; lead 43 12-07): a new leather whose agreed (or offered) price is not the line's accepted price moves
+    // money as a list surcharge does — held for a reader without prices, kept or amended by a price holder.
+    const leather = await newLeatherOf(tx, order, line, body.picks, tools.now)
+    const gap = leatherGapOf(leather.price, line)
+    if ((orderChangeHeld(surcharges.change, false) || gap !== null) && !seesPricesOver(context, order)) throw blindPriceHeld('body/keepPrice')
     // ── end B-CP-026 ──
-    if (orderChangeHeld(surcharges.change, body.keepPrice === true)) {
+    if (orderChangeHeld(surcharges.change, body.keepPrice === true) || (gap !== null && body.keepPrice !== true)) {
       // owr-s4-ns-14b1 (no-stops 14-b1; lead 43): true words — the figure is the options' LIST surcharges; the customer's agreed (or
-      // offered) price of a new leather is named beside it (only a price holder reaches here: the blind hold above).
-      const leather = await newLeatherPriceOf(tx, order, line, body.picks, tools.now)
-      const agreed = leather ? ` The customer's ${leather.source === 'AGREED' ? 'agreed' : 'offered'} price for this leather is ${leather.unitPrice} a piece.` : ''
-      const words = `By the options' list surcharges, these options change what the options add by ${surcharges.change} a piece over what was accepted: keep the accepted price, or amend the order so the customer accepts the new one.${agreed}`
+      // offered) price of a new leather is named beside it (only a price holder reaches here: the blind hold above). gh-s4 AP-1b: with
+      // the gap to the accepted price.
+      const list = orderChangeHeld(surcharges.change, false) ? `By the options' list surcharges, these options change what the options add by ${surcharges.change} a piece over what was accepted. ` : ''
+      const kind = leather.price?.source === 'OFFER' ? 'offered' : 'agreed'
+      const differs = gap === null ? '' : `: ${priceText(new Dec(gap).abs())} ${new Dec(gap).isPositive() ? 'more' : 'less'} than the accepted ${priceText(line.unitPrice.toString())}`
+      const agreed = leather.price ? `The customer's ${kind} price for this leather is ${leather.price.unitPrice} a piece${differs}. ` : ''
+      const words = `${list}${agreed}Keep the accepted price, or amend the order so the customer accepts the new one.`
       throw new DomainError('conflict', words, [{ path: 'body/keepPrice', message: words }])
     }
     const rows = rowsToWrite(check.check.chosen, body.picks, surcharges.rows)
@@ -646,13 +680,20 @@ export async function saveOrderOptions(caller: CommandCaller, orderId: string, l
     await tx.salesOrderLineOption.deleteMany({ where: { lineId: line.id } })
     if (rows.length > 0) await tx.salesOrderLineOption.createMany({ data: rows.map((row) => ({ id: newId(), lineId: line.id, partyId: line.partyId, ...row, createdById: actorId })) })
     await tx.salesOrder.update({ where: { id: order.id }, data: { version: { increment: 1 } }, select: { id: true } })
+    // gh-s4 (glitch hunt AP-1b; lead 43: "keep the accepted price" sets HAND): the line's price source follows its new leather — the
+    // "agreed" tag only while its price IS that leather's agreed price; else HAND, and "Back to the agreed price" takes the new one.
+    const moved = leather.moved ? movedPriceSource(line, leather.price) : undefined
+    const source = moved && (moved.priceSource !== line.priceSource || !(moved.agreedUnitPrice === null ? line.agreedUnitPrice === null : samePrice(moved.agreedUnitPrice, line.agreedUnitPrice?.toString() ?? null))) ? moved : undefined
+    if (source) await tx.salesOrderLine.update({ where: { id: line.id }, data: { priceSource: source.priceSource, agreedUnitPrice: source.agreedUnitPrice, updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
+    const priceSourceBefore = source ? { priceSource: markMoney('price', line.priceSource), agreedUnitPrice: markMoney('price', line.agreedUnitPrice === null ? null : priceText(line.agreedUnitPrice.toString())) } : {}
+    const priceSourceAfter = source ? { priceSource: markMoney('price', source.priceSource), agreedUnitPrice: markMoney('price', source.agreedUnitPrice) } : {}
     tools.audit({
       action: 'orders.configureLine',
       recordType: 'SalesOrder',
       recordId: order.id,
       companyId: order.companyId,
-      before: { lineId: line.id, options: audited(current) },
-      after: { lineId: line.id, options: audited(rows), change: markMoney('price', surcharges.change), surchargeGiven: body.keepPrice === true && surcharges.change !== '0', warnings: check.check.warnings.map((finding) => finding.message.en) },
+      before: { lineId: line.id, options: audited(current), ...priceSourceBefore },
+      after: { lineId: line.id, options: audited(rows), change: markMoney('price', surcharges.change), surchargeGiven: body.keepPrice === true && surcharges.change !== '0', warnings: check.check.warnings.map((finding) => finding.message.en), ...priceSourceAfter },
     })
     tools.emit({ type: 'sales_order.options_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, lineIds: [line.id], change: 'CHOSEN', partyId: order.partyId /* B-SA-001: the order row's own */ } })
     const fresh = (await tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { version: true, status: true } }))

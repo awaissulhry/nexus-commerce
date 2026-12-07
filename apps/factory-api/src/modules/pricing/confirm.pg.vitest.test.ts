@@ -265,6 +265,44 @@ describe('Confirm and New order take the one price function (owr-s4-1 step 1.3)'
     }
   })
 
+  // gh-s4 (glitch hunt AP-1b; lead 43 12-07: YES): a new leather whose agreed price is not the line's accepted price holds the save even
+  // with no list surcharge moving (keep or amend); kept, the line is HAND with the NEW leather's agreed price ("Back to the agreed price"
+  // takes it); an agreed line moved to a leather with no agreed price stops saying "agreed" (HAND, none).
+  it('gh-s4 AP-1b: the agreed price of a new leather holds the save; keep → HAND; no stale "agreed" tag', async () => {
+    const made = (await ok('POST', '/sales/orders/manual', body('GH-S4-AP1B', [{ styleId: JKT01, colourwayId: JKT01_BLK, sizes: grid(2), options: kangaroo() }, { styleId: JKT01, colourwayId: JKT01_RED, sizes: grid(2), options: cow() }]), 201)).order
+    const ids = (await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [made.id])).map((row) => row.id)
+    const before = await linesOf(made.id)
+    expect(before.map((line) => [line.priceSource, line.agreedUnitPrice === null ? null : Number(line.agreedUnitPrice)])).toEqual([[null, null], ['AGREED', 405]])
+    const listPrice = Number(before[0]!.unitPrice)
+    expect(listPrice).not.toBe(405)
+    const inject = (method: 'POST' | 'PUT', url: string, payload: unknown) => app.inject({ method, url, headers: { 'x-test-session': 'owner', 'idempotency-key': `gh-s4-ap1b-${run}-${++keys}` }, payload: payload as never })
+    const version = async () => (await ok('GET', `/sales/orders/${made.id}`)).order.version as number
+    const line = (index: number) => `/sales/orders/${made.id}/lines/${ids[index]}`
+
+    const check = (await inject('POST', `${line(0)}/configurator/check`, { picks: cow() })).json() as Json
+    expect(Number(check.pricing.leatherGap)).toBe(405 - listPrice)
+    expect(check.pricing.optionsMoveMoney).toBe(true)
+    expect(((await inject('POST', `${line(0)}/configurator/check`, { picks: kangaroo() })).json() as Json).pricing.leatherGap).toBeNull()
+
+    const held = await inject('PUT', `${line(0)}/options`, { version: await version(), picks: cow() })
+    expect(held.statusCode, held.body).toBe(409)
+    expect(held.body).toContain(`The customer's agreed price for this leather is 405 a piece: ${Math.abs(405 - listPrice)} ${405 > listPrice ? 'more' : 'less'} than the accepted ${listPrice}.`)
+    expect(held.body).toContain('Keep the accepted price, or amend the order so the customer accepts the new one.')
+    expect((await linesOf(made.id))[0]).toMatchObject({ priceSource: null, agreedUnitPrice: null })
+
+    const kept = await inject('PUT', `${line(0)}/options`, { version: await version(), picks: cow(), keepPrice: true })
+    expect(kept.statusCode, kept.body).toBe(200)
+    const moved = await inject('PUT', `${line(1)}/options`, { version: await version(), picks: kangaroo(), keepPrice: true })
+    expect(moved.statusCode, moved.body).toBe(200)
+    expect((await linesOf(made.id)).map((row) => [Number(row.unitPrice), row.priceSource, row.agreedUnitPrice === null ? null : Number(row.agreedUnitPrice)])).toEqual([
+      [listPrice, 'HAND', 405],
+      [405, 'HAND', null],
+    ])
+    const [audit] = await admin<{ before: Json; after: Json }>(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'orders.configureLine' ORDER BY at DESC, id DESC LIMIT 1`, [made.id])
+    expect(JSON.stringify(audit!.before)).toContain('AGREED')
+    expect(JSON.stringify(audit!.after)).toContain('HAND')
+  })
+
   it('S2\'s readers: the office view of a SENT request and its accept take the line\'s agreed price for its leather', async () => {
     const request = (await admin<{ id: string; version: number }>(`SELECT id, version FROM "PortalOrderRequest" WHERE "tenantId" = $1 AND number = 'SEED-RQ-0001' AND status = 'SENT'`, [T]))[0]
     expect(request, 'the seeds hold P1\'s SENT request SEED-RQ-0001').toBeTruthy()

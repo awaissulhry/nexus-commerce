@@ -197,6 +197,12 @@ export const checkLineView = output({
      * no leather picked, or the leather stays. A quote's check leaves it out. Read only: the save rule stays (keep or amend).
      */
     leatherPrice: money.price(output({ unitPrice: money.price(z.string()), source: z.enum(['AGREED', 'OFFER']) }).nullable()),
+    /**
+     * gh-s4 (glitch hunt AP-1b): what that agreed (or offered) price differs from the line's accepted price, a piece ("40", "-15");
+     * null: none, or the same. A gap moves money (`optionsMoveMoney`): the save holds it until the accepted price is kept (the line's
+     * price then counts as set by hand) or the order is amended.
+     */
+    leatherGap: money.price(z.string().nullable()),
   }),
   /** A surcharge in another currency, said in words (the choice cannot be priced). */
   problem: words().nullable(),
