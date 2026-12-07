@@ -476,7 +476,19 @@ export async function withdrawApproval(request: FastifyRequest, requestId: strin
  * An OPEN request withdrawn inside the calling command (the office's Withdraw; owr-ov-a7 BLOCKS A47: the request a new one
  * replaces): WITHDRAWN with when, by whom and why, its live links revoked, its partner task cancelled, audit and event.
  */
-async function withdrawInCommand(tools: CommandTools, current: PartnerRow, byId: string, reason: string | null): Promise<void> {
+/**
+ * gh-s1-cancel-requests (glitch hunt 12-07, F8): a cancelled order's counter-offer that still waits for the customer is taken back in
+ * the cancel's own command (locked, the same writes as Withdraw: WITHDRAWN, its links revoked, its task closed, the audit, the event).
+ * An answered one (the customer's yes or no) is left as it is. Returns whether it was withdrawn.
+ */
+export async function withdrawOpenInCancel(tools: CommandTools, approvalId: string, byId: string | null, reason: string | null): Promise<boolean> {
+  const current = await lockRequest(tools.tx, approvalId)
+  if (current.status !== 'OPEN') return false
+  await withdrawInCommand(tools, current, byId, reason)
+  return true
+}
+
+async function withdrawInCommand(tools: CommandTools, current: PartnerRow, byId: string | null, reason: string | null): Promise<void> {
   const problem = withdrawProblem(current.status as ApprovalStatus)
   if (problem) throw new InvalidStateError(problem)
   await tools.tx.approvalRequest.update({ where: { id: current.id }, data: { status: 'WITHDRAWN', withdrawnAt: tools.now, withdrawnById: byId, withdrawReason: reason, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
