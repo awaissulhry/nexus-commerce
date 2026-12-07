@@ -944,7 +944,9 @@ describe('what the order screens read (SCR-039): the deposit as paid and sent, t
   // gh-s1-cancel-money (glitch hunt P0): the deposit above is paid in part (1000.00 of 2283.84). The cancel check said it "not paid yet …
   // no longer asked" — its money went unnamed. Now: the rest is no longer asked, what is paid stays (Finance's), the paid amount beside it.
   it('gh-s1-cancel-money: the cancel check names a deposit paid in part as such, with what is paid on it', async () => {
-    const check = await as(finance, 'GET', `${orderUrl(order.id)}/cancel-check`)
+    // The check is orders.manage (the cancel's own right); the amount beside each item needs the price grain.
+    SESSIONS['a.cancelMoney'] = office('a', ['orders.view', 'orders.manage', 'money.price'])
+    const check = await ok('a.cancelMoney', 'GET', `${orderUrl(order.id)}/cancel-check`)
     expect(check.impact.touches.map((item: Json) => item.code)).not.toContain('DEPOSITS_CANCELLED')
     const part = check.impact.leavesBehind.find((item: Json) => item.code === 'DEPOSIT_PART_PAID')
     expect(part).toMatchObject({ amount: 100000, message: expect.stringContaining('paid in part') })

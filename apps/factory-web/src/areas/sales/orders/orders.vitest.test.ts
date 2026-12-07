@@ -491,7 +491,7 @@ describe('the band’s daily verbs, held with this app’s words', () => {
   it('Close remaining lines never lists a charge line; the goods lines alone decide "the only line" and "every line"', () => {
     const base = order('CONFIRMED')
     const goods = lineOf(base, 10)
-    const charge = { ...goods, id: 'fee-1', seq: 90, kind: 'FEE', feeKind: 'TOOLING', quantity: 1, sizes: [], closedShort: false }
+    const charge: typeof goods = { ...goods, id: 'fee-1', seq: 90, kind: 'FEE', quantity: 1, sizes: [], closedShort: null }
     const withCharge = order('CONFIRMED', { lines: [goods, charge] })
     expect(closableLines(withCharge).map((entry) => entry.line.id)).toEqual([goods.id])
     expect(closeLinesHeld(withCharge, canOf('sales'))?.key).toBe('held.closeLinesOnly')
