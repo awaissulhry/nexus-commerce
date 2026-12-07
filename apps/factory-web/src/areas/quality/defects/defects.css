@@ -58,6 +58,16 @@
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
 }
+/* owr-gh-s2-nl-quality (V08-P07): Applies at — the stages on two lines in the row's height, never cut with "…" on one. */
+.fw-df-stages {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  line-height: 1.35;
+}
 .fw-df-data {
   font-size: var(--nds-font-size-xs);
   white-space: normal;
