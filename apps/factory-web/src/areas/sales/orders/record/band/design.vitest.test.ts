@@ -25,7 +25,7 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(flow).toContain('askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(),')
     const model = read('./model.ts')
     expect(model).toContain("return { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: input.orderId,")
-    expect(model).toContain('fileIds: [input.pictureFileId], send: true')
+    expect(model).toContain('fileIds: [input.pictureFileId], send: recipient !== null') // gh-s1-ask-links: an e-mail only to a known recipient
     expect(flow).toContain('if (!orderId || !pictureFileId || design.busy || !mayDesign) return')
     expect(flow.match(/askApproval\(/g)?.length).toBe(1)
   })

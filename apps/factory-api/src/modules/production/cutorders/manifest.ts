@@ -16,6 +16,9 @@ export const manifest = defineManifest({
   'POST /production/cut-orders/:cutOrderId/release': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },
   'POST /production/cut-orders/:cutOrderId/unrelease': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },
   'POST /production/cut-orders/:cutOrderId/cancel': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },
+  // owr-s5-gh-lay (glitch hunt S5-04)
+  'POST /production/cut-orders/:cutOrderId/lays/:layId/cancel': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },
+  'POST /production/cut-orders/:cutOrderId/tickets': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },
   'GET /production/cut-orders/:cutOrderId/rolls': { audiences: ['office'], permission: 'production.cutting.view', scope: 'record' },
   'POST /production/cut-orders/:cutOrderId/lays/:layId/rolls': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },
   'POST /production/cut-orders/:cutOrderId/lays/:layId/rolls/:layRollId/remove': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },

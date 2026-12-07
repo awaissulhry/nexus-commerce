@@ -169,6 +169,8 @@ describe('F-CP-160 · 2. a line’s options save', () => {
     expect(saveProblemOf(blind())).toEqual({ words: { key: BLIND_PRICE_KEY }, stale: false, blind: true })
     expect(saveProblemOf(new ApiError('conflict', 409, 'version_conflict', 'x'))).toMatchObject({ words: { key: 'problem.stale' }, stale: true, blind: false })
     expect(saveProblemOf(forbidden())).toEqual({ words: { key: 'problem.forbidden' }, stale: false, blind: false })
+    // gh-s4 (glitch hunt AP-2): the old leather still reserved for the line: its own words (release it first), never "could not be saved".
+    expect(saveProblemOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/LEATHER_RESERVED', message: 'x' }]))).toEqual({ words: { key: 'problem.leatherReserved' }, stale: false, blind: false })
   })
 
   it('the design cases as a Sales worker (quote and order line): held in words, no surcharge, price or margin', () => {

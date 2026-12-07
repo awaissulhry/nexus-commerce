@@ -6,7 +6,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { editCompany, listCompanies, listUsers } from '../shared/api'
-import { failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
+import { adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { listFloorLanguages, setFloorLanguages } from './api'
 import { completenessOf, floorRefusalOf, type CompanyLanguage, type FloorProblem, type FloorSite } from './model'
 import { LanguagesView } from './view/LanguagesView'
@@ -38,7 +38,8 @@ export function LanguagesPage() {
 
   const load = useCallback(async () => {
     await Promise.all([
-      listCompanies(api).then(
+      // gh-b-12: without companies.view the companies say so at once and are not asked (the read answered 403).
+      adminReads(held, 'companies') === 'held' ? Promise.resolve(setCompanies(failed('problem.forbidden'))) : listCompanies(api).then(
         (items) =>
           setCompanies(
             loaded(

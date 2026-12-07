@@ -42,6 +42,9 @@ import { DEPTH } from '../../test-mode/depth'
 import { ShippedWithoutDdt, shipmentRowsOf } from './ShippedWithoutDdt'
 import '../../../_shared/finance.css'
 
+/** owr-gh-s2-held-reads: the role's refusal (readProblem of a 403): no Retry. */
+const NOT_YOURS = 'problem.read.forbidden'
+
 export type { InvoicesDepthSlots, InvoicesListActions, InvoicesListModel } from '../list-model'
 
 /** One DDT row of "Shipped, not invoiced", with its customer (the rows are grouped by customer: sorted, named). */
@@ -267,7 +270,8 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
   const createHeld = !model.can.manageInvoices ? t('held.noManage') : shippedWait ? t(shippedWait.key) : null
   const bulk = bulkWords(pickedShipped, deferredState)
   const shippedState = model.queue.problem ? (
-    <EmptyState title={t('shipped.failed')} description={t(model.queue.problem)} action={<Button size="sm" onClick={() => actions?.onRetryQueue?.()}>{t('common.retry')}</Button>} />
+    // owr-gh-s2-held-reads: a refusal of the role is not tried again (the page asks nothing without invoices.view).
+    <EmptyState title={t('shipped.failed')} description={t(model.queue.problem)} action={model.queue.problem === NOT_YOURS ? undefined : <Button size="sm" onClick={() => actions?.onRetryQueue?.()}>{t('common.retry')}</Button>} />
   ) : shipped && shipped.length === 0 ? (
     model.shippedView === 'deferred' ? (
       <EmptyState title={d('deferred.empty.title')} description={d('deferred.empty.body')} action={<Button size="sm" onClick={() => actions?.onShippedView?.('all')}>{d('deferred.showAll')}</Button>} />
@@ -367,7 +371,7 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const narrowed = model.rows !== 'all'
   const state = model.list.problem ? (
-    <EmptyState title={t('list.failed')} description={t(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
+    <EmptyState title={t('list.failed')} description={t(model.list.problem)} action={model.list.problem === NOT_YOURS ? undefined : <Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
   ) : items && items.length === 0 ? (
     narrowed ? (
       <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={<Button size="sm" onClick={() => actions?.onRows?.('all')}>{t('list.clearFilters')}</Button>} />

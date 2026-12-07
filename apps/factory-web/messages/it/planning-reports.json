@@ -35,7 +35,7 @@
     "keys": "Scorciatoie da tastiera"
   },
   "live": {
-    "connecting": "Connessione",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Offline: i dati potrebbero essere vecchi"
   },

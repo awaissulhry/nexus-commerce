@@ -376,6 +376,8 @@ export async function supplyLateFixes(caller: CommandCaller, exceptionId: string
     const row = isUuid(exceptionId) ? await db.planningException.findUnique({ where: { id: exceptionId }, select: { ...SUPPLY_LATE_COLUMNS, kind: true } }) : null
     if (!row) throw new NotFoundError('Exception not found.')
     const { context, site } = await siteOf(caller, db, row.siteId)
+    // gh-s4 (PL-4, B-PR-10): as the list, late supply names every customer's work orders it holds up: every customer only.
+    assertEveryParty(actorOf(context), PLANNING_VIEW, { companyId: site.companyId, siteId: site.id })
     if (row.kind !== SUPPLY_LATE) throw new NotFoundError('This exception is not a supply too late: it has no supply fixes.')
     const fixes = await fixesOf(db, context, site, [row], serverClock.now())
     return exceptionView(row, fixes.get(row.id) ?? null)

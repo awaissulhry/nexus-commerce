@@ -19,7 +19,7 @@
     "back": "Indietro"
   },
   "live": {
-    "connecting": "Connessione in corso",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Offline – la pagina mostra l'ultima copia"
   },
@@ -28,6 +28,7 @@
     "forbidden": "Il tuo ruolo non lo consente.",
     "stepUp": "Serve un codice nuovo dall'app di autenticazione.",
     "notFound": "Non c'è più, oppure appartiene a un'altra società.",
+    "noInspection": "Questo indirizzo non indica nessuna ispezione. Apri il rapporto dall’ispezione (Qualità › Ispezioni).",
     "conflict": "Qualcuno l'ha modificato nel frattempo. È stato riletto.",
     "invalid": "È stato rifiutato così com’è: controlla i campi.",
     "rateLimited": "Troppi tentativi. Attendi un minuto.",

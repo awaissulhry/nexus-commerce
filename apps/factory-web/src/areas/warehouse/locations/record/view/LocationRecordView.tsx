@@ -283,6 +283,7 @@ function LoadedRecord({ model, actions, printActions, site, location, dialog, se
         />
       )}
       {model.can.stock && model.stock.problem && <ReadFailed problem={model.stock.problem} onRetry={actions?.onRetry} />}
+      {model.can.stock && model.stock.value?.truncated && <Banner tone="warning" title={t('lc.stock.truncated')} /> /* gh-s4 (glitch hunt SK-6) */}
 
       {tab === 'overview' ? (
         <div className="fw-st-cards">

@@ -21,7 +21,7 @@
     "show": "Show"
   },
   "live": {
-    "connecting": "connecting…",
+    "connecting": "refreshes every 30 s",
     "live": "live",
     "offline": "not live: changes show after a reload"
   },

@@ -24,7 +24,7 @@
     "week": "Sett. {week} · {range}"
   },
   "live": {
-    "connecting": "Connessione agli aggiornamenti in corso…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Offline: i numeri non si aggiornano da soli"
   },
@@ -203,7 +203,7 @@
     "offline": "Nessuna connessione al server della fabbrica.",
     "period": "Il periodo non è stato accettato: scegli al massimo due anni, l’ultimo giorno dopo il primo.",
     "gone": "Questa linea o questo periodo non è in quello mostrato.",
-    "noSite": "Non c’è alcun sito da pianificare in questa società."
+    "noSite": "Non c’è alcun sito da pianificare in questa società. Aggiungi uno stabilimento in Sistema › Società e stabilimenti."
   },
   "period": {
     "backwards": "L’ultimo giorno è prima del primo.",

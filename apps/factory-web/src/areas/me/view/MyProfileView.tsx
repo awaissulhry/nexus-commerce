@@ -33,6 +33,8 @@ export type MeAction =
   | { type: 'codes-saved' }
   | { type: 'totp-disable-open' }
   | { type: 'totp-disable'; password: string }
+  | { type: 'totp-replace' }
+  | { type: 'codes-renew' }
   | { type: 'sign-out' }
 
 export interface MyProfileViewProps {
@@ -277,18 +279,28 @@ function AuthenticatorBody({ model, onAction }: MyProfileViewProps) {
       return (
         <div className="fw-me-stack">
           {card.turnedOn && <Banner tone="success">{t('authenticator.turnedOn')}</Banner>}
+          {card.replaced && <Banner tone="success">{t('authenticator.replaced')}</Banner>}
+          {card.renewed && <Banner tone="success">{t('authenticator.renewed')}</Banner>}
+          <ProblemBanner problem={card.problem} t={t} />
           {card.proved === false && <Banner tone="warning">{t('authenticator.signInAgain')}</Banner>}
           <KeyValue labelCase="sentence" items={[{ label: t('authenticator.recoveryLeft'), value: String(card.recoveryCodesLeft) }]} />
-          {card.recoveryCodesLeft <= RECOVERY_LOW && !card.required && <Banner tone="warning">{t('authenticator.recoveryLow')}</Banner>}
-          {card.required ? (
-            <p className="fw-me-note">{t('authenticator.requiredOn')}</p>
-          ) : (
-            <div className="fw-me-actions">
-              <Button variant="danger-outline" onClick={() => onAction?.({ type: 'totp-disable-open' })}>
+          {/* gh-b-5: New recovery codes is everyone's way to more codes now, the required roles' too */}
+          {card.recoveryCodesLeft <= RECOVERY_LOW && <Banner tone="warning">{t('authenticator.recoveryLow')}</Banner>}
+          {card.required && <p className="fw-me-note">{t('authenticator.requiredOn')}</p>}
+          {/* gh-b-5 (design shell.profile two-factor): Replace authenticator · New recovery codes, each after a fresh code */}
+          <div className="fw-me-actions">
+            <Button disabled={card.busy} onClick={() => onAction?.({ type: 'totp-replace' })}>
+              {t('authenticator.replace')}
+            </Button>
+            <Button disabled={card.busy} onClick={() => onAction?.({ type: 'codes-renew' })}>
+              {t('authenticator.renewCodes')}
+            </Button>
+            {!card.required && (
+              <Button variant="danger-outline" disabled={card.busy} onClick={() => onAction?.({ type: 'totp-disable-open' })}>
                 {t('authenticator.disable')}
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )
     case 'disable':
@@ -310,6 +322,7 @@ function SetupForm({ card, model, onAction }: { card: Extract<MyProfileViewModel
   return (
     <form className="fw-me-stack" onSubmit={submit} noValidate aria-busy={card.busy}>
       <ProblemBanner problem={card.problem} t={t} />
+      {card.replace && <Banner tone="info">{t('authenticator.replaceBody')}</Banner>}
       <p className="fw-me-step">{t('authenticator.scan')}</p>
       <div className="fw-me-qr">
         <QrCode
@@ -337,7 +350,7 @@ function SetupForm({ card, model, onAction }: { card: Extract<MyProfileViewModel
       </Field>
       <div className="fw-me-actions">
         <Button type="submit" variant="primary" disabled={card.busy}>
-          {busyLabel(card.busy, t('authenticator.confirm'))}
+          {busyLabel(card.busy, t(card.replace ? 'authenticator.replaceConfirm' : 'authenticator.confirm'))}
         </Button>
         <Button disabled={card.busy} onClick={() => onAction?.({ type: 'totp-cancel' })}>
           {t('authenticator.cancel')}

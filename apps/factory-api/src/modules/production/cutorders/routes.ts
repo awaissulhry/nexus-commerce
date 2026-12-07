@@ -4,6 +4,8 @@ import { allocateRolls, removeRoll, rollCandidates } from './allocate'
 import {
   allocateRollsContract,
   cancelCutOrderContract,
+  cancelLayContract,
+  newTicketContract,
   createCutOrderContract,
   cutOrderRecordContract,
   finishTicketContract,
@@ -25,7 +27,7 @@ import {
   waitingTicketsContract,
 } from './contract'
 import { manifest } from './manifest'
-import { cancelCutOrder, createCutOrder, releaseCutOrder, replanCutOrder, unreleaseCutOrder } from './plan'
+import { cancelCutOrder, cancelLay, createCutOrder, newTicket, releaseCutOrder, replanCutOrder, unreleaseCutOrder } from './plan'
 import { makePlyRun, plyRunStickers, reprintPlyRun, voidPlyRun } from './plies'
 import { listCutOrders, readRecord, waitingCells } from './read'
 import { finishTicket, printTicket, scanTicket, startTicket, voidTicket, waitingTickets } from './tickets'
@@ -45,6 +47,9 @@ export default defineRoutes('production.cutorders', manifest, async (app) => {
   app.post('/production/cut-orders/:cutOrderId/release', { schema: releaseCutOrderContract }, async (request) => releaseCutOrder(request, request.params.cutOrderId, request.body, idempotencyKeyFrom(request)))
   app.post('/production/cut-orders/:cutOrderId/unrelease', { schema: unreleaseCutOrderContract }, async (request) => unreleaseCutOrder(request, request.params.cutOrderId, request.body, idempotencyKeyFrom(request)))
   app.post('/production/cut-orders/:cutOrderId/cancel', { schema: cancelCutOrderContract }, async (request) => cancelCutOrder(request, request.params.cutOrderId, request.body, idempotencyKeyFrom(request)))
+  // owr-s5-gh-lay (glitch hunt S5-04)
+  app.post('/production/cut-orders/:cutOrderId/lays/:layId/cancel', { schema: cancelLayContract }, async (request) => cancelLay(request, request.params.cutOrderId, request.params.layId, request.body, idempotencyKeyFrom(request)))
+  app.post('/production/cut-orders/:cutOrderId/tickets', { schema: newTicketContract }, async (request) => newTicket(request, request.params.cutOrderId, request.body, idempotencyKeyFrom(request)))
 
   app.get('/production/cut-orders/:cutOrderId/rolls', { schema: rollCandidatesContract }, async (request) => rollCandidates(request, request.params.cutOrderId, request.query))
   app.post('/production/cut-orders/:cutOrderId/lays/:layId/rolls', { schema: allocateRollsContract }, async (request, reply) =>

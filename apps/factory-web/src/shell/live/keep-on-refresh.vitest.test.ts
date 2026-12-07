@@ -72,7 +72,7 @@ function harness() {
 function downAfterLive(h: ReturnType<typeof harness>) {
   h.sources[0]!.fire('ready')
   h.sources[0]!.fire('error')
-  expect(h.bus.state()).toBe('offline')
+  expect(h.bus.state()).toBe('connecting') // gh-b-2: down, and no API asked here: not offline
 }
 
 describe('owr-b-40 — a background read that fails keeps the page as it is', () => {

@@ -54,7 +54,7 @@ describe('owb-of6 step 2: What changed = the ONE order log, with its chips', () 
   it('the section IS the log where the page gives its port (Restore as before… its one door); a design case keeps the revision rows', () => {
     const history = read('./view/HistorySection.tsx')
     expect(history).toContain('if (model.flow?.log) {')
-    expect(history).toContain('<WhatChangedLog read={model.flow.log} />')
+    expect(history).toContain('<WhatChangedLog read={model.flow.log} again={model.flow.logAgain} />') // gh-s1-reread (B4): read again as the order moves
     expect(read('./view/WhatChangedLog.tsx')).toContain('<ChangeLog model={{ rows, status: state.status, more: state.more, departments, picture: null }}')
   })
   it('a money row has no amount for sales: the log has no money value kind at all (words, days, counts, states, departments, pictures)', () => {

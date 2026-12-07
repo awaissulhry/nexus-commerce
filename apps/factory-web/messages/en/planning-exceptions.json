@@ -12,7 +12,7 @@
     "noSites": "This company has no site you plan at."
   },
   "live": {
-    "connecting": "Connecting to live updates…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: the queue is not updated by itself"
   },
@@ -116,7 +116,7 @@
     "forbidden": "Your role cannot read the plan of this site.",
     "offline": "No connection to the factory server.",
     "gone": "This exception no longer exists here.",
-    "noSite": "There is no site to plan in this company."
+    "noSite": "There is no site to plan in this company. Add a plant in Admin › Companies & sites."
   },
   "empty": {
     "noMatch": {

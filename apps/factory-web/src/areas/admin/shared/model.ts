@@ -105,6 +105,30 @@ export function problemKey(error: unknown): string {
   }
 }
 
+/**
+ * gh-b-12 (glitch hunt 2026-12-07, wave 3, the page sweep): the right each Admin page's own read needs, as its API manifest names it.
+ * A person without it who opens the address sees the page's refusal (`problem.forbidden`) at once and the page asks nothing: before,
+ * the read went out and came back 403.
+ */
+export const ADMIN_READ_RIGHTS = {
+  /** GET /org/companies, GET /org/companies/:companyId — Companies & sites, a company, Languages & formats. */
+  companies: 'companies.view',
+  /** GET /integrations/accounts — Connections & API. */
+  connections: 'integrations.view',
+  /** GET /auth/floor/devices — Devices & printers, a device. */
+  devices: 'devices.view',
+  /** GET /numbering/series — Documents & numbering. */
+  numbering: 'numbering.view',
+  /** GET /auth/roles, GET /auth/roles/templates — Roles & permissions. */
+  roles: 'roles.view',
+} as const
+export type AdminRead = keyof typeof ADMIN_READ_RIGHTS
+
+/** What a page does with one of its reads: make it, or (without its right) show its refusal at once and ask nothing. */
+export function adminReads(held: ReadonlySet<string>, read: AdminRead): 'read' | 'held' {
+  return held.has(ADMIN_READ_RIGHTS[read]) ? 'read' : 'held'
+}
+
 /** A refusal as a notice: the words for the kind, and for "in use" what still uses the row. */
 export function problemNotice(error: unknown): Notice {
   const key = problemKey(error)

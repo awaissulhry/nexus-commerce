@@ -8,7 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { createDevice, createPrinter, failedJobs, getSite, listCompanies, listDevices, listPrinters, listWorkers, renewEnrolment, revokeDevice, updatePrinter, type Device, type Printer } from '../shared/api'
 import { runBulk, type BulkResult } from '../shared/bulk'
 import { bulkNotice } from '../shared/reach'
-import { adminHref, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
+import { adminHref, adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { plantPlaces } from '../../plant/_shared/api'
 import { enrolBody, printerBody, type DevicesMode, type DeviceTile, type EnrolModel, type PersonChoice, type PrinterDialog, type SiteChoice } from './model'
 import { fetchFloorVersion } from './version'
@@ -110,7 +110,8 @@ export function DevicesPage() {
   const load = useCallback(async () => {
     setNow(new Date().toISOString())
     await Promise.all([
-      listDevices(api).then(
+      // gh-b-12: without devices.view the devices say so at once and are not asked (the read answered 403).
+      adminReads(held, 'devices') === 'held' ? Promise.resolve(setDevices(failed('problem.forbidden'))) : listDevices(api).then(
         (items) => setDevices(loaded(items)),
         (error: unknown) => setDevices(failed(problemKey(error))),
       ),

@@ -1,5 +1,7 @@
 import type { Tone } from '@nexus/ui/primitives'
+import { PERIOD_LOCK_ISSUES } from '@nexus/factory-domain/accounting/periods'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isEveryCustomerRefusal } from '../../production/_shared/customer/model'
 import type { CountLine, CountQuery, CountRecord, CountRow, CountStatus, CountTiles } from './api'
 
 /**
@@ -355,6 +357,13 @@ const countNumbers = (message: string): string => (message.match(/\b[A-Z][A-Z0-9
  * A refused count write in our words: the count's own refusal codes (issues `problem/<CODE>`), a field the API named
  * (`body/phrase`, `body/inventoryDate`, `body/lines/<i>/counted`), else by kind (`stock:problem.*`).
  */
+/**
+ * gh-s4 (glitch hunt SK-4): the API's period-lock refusals (accounting/period-guard): a SOFT lock names `period/SOFT_LOCKED` and
+ * goes in with a reason (periodLockOverride); a HARD lock ("closed for good") never does.
+ */
+export const softLockedOf = (error: unknown): boolean => isApiError(error) && error.issues.some((issue) => issuePath(issue) === PERIOD_LOCK_ISSUES.soft)
+const hardLockedOf = (error: unknown): boolean => isApiError(error) && error.issues.some((issue) => issue.message === 'Dated inside a month closed for good.')
+
 export function countProblem(error: unknown): Phrase {
   if (!isApiError(error)) return { key: 'stock:problem.write' }
   for (const issue of error.issues) {
@@ -367,6 +376,9 @@ export function countProblem(error: unknown): Phrase {
     if (/^body\/lines\/\d+\/reasonCode$/.test(path) || path === 'body/reasonCode') return { key: 'problem.reason' }
     if (path === 'body/reason') return { key: 'problem.reasonText' }
   }
+  // gh-s4 (glitch hunt SK-4): a month the books locked is said as such (never "someone changed it"); a soft lock asks why.
+  if (softLockedOf(error)) return { key: 'stock:problem.softLocked' }
+  if (hardLockedOf(error)) return { key: 'stock:problem.hardLocked' }
   switch (error.kind) {
     case 'conflict':
       // A newer version (the count's or a line's) is `conflict`; a state that does not allow it `invalid_state`.
@@ -390,6 +402,8 @@ export function countProblem(error: unknown): Phrase {
 /** A failed read in words (a key of `stock`): a failed read is never drawn as an empty list. */
 export function readProblem(error: unknown): string {
   if (!isApiError(error)) return 'problem.read'
+  // gh-s4 (SK-2): a person limited to some customers holds the right, yet counts mix every customer's stock (B-PR-10).
+  if (isEveryCustomerRefusal(error)) return 'problem.everyCustomer'
   if (error.kind === 'forbidden' || error.kind === 'step_up') return 'problem.forbidden'
   if (error.kind === 'unavailable') return 'problem.offline'
   if (error.kind === 'not_found') return 'problem.gone'

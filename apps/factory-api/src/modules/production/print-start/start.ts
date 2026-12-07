@@ -20,7 +20,7 @@ import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, designFilesOf, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, designFilesOf, designWaitsOf, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
 
 /**
@@ -69,6 +69,9 @@ function refusedPrint(code: string, words: string): never {
 
 /** createWorkOrderInCommand's `change`: the print has no change record to mark APPLIED (its id is never read). */
 const NO_CHANGE: ChangeWorkOrderSource = { changeId: 'print-and-start', inCommand: async () => {} }
+/** gh-s1-desk (E12): the print went on while the customer's design approval still waited (a note of the print's history row). */
+const DESIGN_WAITS = 'DESIGN_WAITS'
+const DESIGN_WAITS_WORDS = 'The customer had not approved the design yet: printed anyway.'
 
 export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string) {
   const { order, context } = await printOrder(caller, orderId)
@@ -139,7 +142,10 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // 9. One audit row, one event. The row names every warning the print went on past (`warnings`); the ones passed with a reason
         // are the override kit's note on every row of the print (owr-b-61: `after.overridden = { codes, reason }`).
         const workOrders = drafts.map((draft) => ({ id: draft.id, number: draft.number }))
-        const warnings = answer.problems.filter((problem) => problem.class === 'WARN').map((problem) => ({ code: problem.code, workOrderNumber: problem.workOrderNumber, words: problem.words }))
+        const warnings: { code: string; workOrderNumber: string | null; words: string }[] = answer.problems.filter((problem) => problem.class === 'WARN').map((problem) => ({ code: problem.code, workOrderNumber: problem.workOrderNumber, words: problem.words }))
+        // gh-s1-desk (glitch hunt 12-07, E12): the window says "The history keeps that you went on." — the print's row now names the
+        // design that still waited for the customer (the preview's own check), so the words are true.
+        if (await designWaitsOf(tx, current.id, lineIds)) warnings.push({ code: DESIGN_WAITS, workOrderNumber: null, words: DESIGN_WAITS_WORDS })
         tools.audit({
           action: 'production.printAndStart',
           recordType: 'SalesOrder',

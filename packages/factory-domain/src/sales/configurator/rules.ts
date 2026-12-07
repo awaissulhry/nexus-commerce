@@ -208,8 +208,10 @@ export function orderOptionsRefusal(status: string, workOrderCells: number): Wor
   }
   if (workOrderCells > 0) {
     return w(
-      "Gli ordini di lavoro di questa riga sono già fatti con le sue opzioni: cambiale con una modifica dell'ordine e rifai gli ordini di lavoro.",
-      'Work orders already make this line with its options: change them through an order change and make the work orders again.',
+      // gh-s4 (glitch hunt AP-6): the order change keeps a line's options ("change them in its Options"): the two windows sent people
+      // to each other. A path that works: cancel the line's work orders (a cancelled one no longer counts), or remove and add again.
+      "Gli ordini di lavoro di questa riga sono già fatti con le sue opzioni. Per cambiarle: annulla prima i suoi ordini di lavoro, poi cambiale qui; oppure togli la riga con una modifica dell'ordine e aggiungila di nuovo con le nuove opzioni.",
+      'Work orders already make this line with its options. To change them: cancel its work orders first, then change them here; or remove the line in an order change and add it again with the new options.',
     )
   }
   return null

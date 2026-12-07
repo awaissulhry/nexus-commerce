@@ -6,18 +6,21 @@
     "gone": "Non esiste più, o appartiene a un’altra azienda.",
     "write": "Non è stato salvato. Riprova.",
     "changed": "Qualcuno l’ha modificato nel frattempo: è stato riletto. Controlla e riprova.",
+    "softLocked": "Il suo giorno è in un mese che la contabilità ha bloccato in modo provvisorio: scrivi perché entra comunque, poi applica di nuovo. Non è cambiato nulla.",
+    "hardLocked": "Il suo giorno è in un mese che la contabilità ha chiuso in modo definitivo: non è cambiato nulla. Chiedi all'amministrazione di riaprire il mese.",
     "notEnough": "Quella giacenza non c’è più: la giacenza non scende mai sotto zero. Rileggi i numeri.",
     "notNow": "Non si può fare nello stato attuale.",
     "invalid": "Qualcosa non è stato accettato. Controlla i campi e riprova.",
     "slowDown": "Troppi tentativi insieme. Attendi un momento e riprova.",
     "retry": "Riprova",
-    "noPermission": "Il tuo ruolo non comprende il permesso «{right}». Chiedi a un amministratore se ti serve questa pagina."
+    "noPermission": "Il tuo ruolo non comprende il permesso «{right}». Chiedi a un amministratore se ti serve questa pagina.",
+    "everyCustomer": "Gli inventari sommano le scorte di tutti i clienti: serve l'accesso a tutti i clienti. Il tuo ruolo ne raggiunge solo alcuni."
   },
   "override": {
     "LOCATION_BLOCKED": "Un posto di questo spostamento è bloccato (danni, una pulizia o un altro motivo che non sia una conta): la merce entra o esce solo con un motivo."
   },
   "live": {
-    "connecting": "Collegamento agli aggiornamenti…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Aggiornamenti sospesi",
     "updated": "Aggiornato alle {time}"

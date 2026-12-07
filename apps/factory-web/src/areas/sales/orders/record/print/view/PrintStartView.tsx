@@ -13,7 +13,7 @@ import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell
 import type { PrintPreview } from '../api'
 import { BasketCardPrint } from '../card/BasketCardPrint'
 import { SampleCode } from '../card/SampleCode'
-import { A4_UPRIGHT, codeWordsOf, printSumOf, problemGroupsOf, reasonLabelKeyOf, reasonShown, REASON_MAX, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
+import { A4_UPRIGHT, codeWordsOf, printSumOf, problemGroupsOf, problemPhraseOf, reasonLabelKeyOf, reasonShown, REASON_MAX, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
 import type { PageMm, Place } from '../place/model'
 import { PageThumb } from './PageThumb'
 import '../print.css'
@@ -112,6 +112,12 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
   if (state === 'printed') return <Banner tone="info" title={t('start.printed', { day: preview.printedAt ? formatDate(preview.printedAt, { locale }) : '—' })}>{t('start.printedWhy')}</Banner>
   if (state === 'notConfirmed') return <Banner tone="warning" title={t('start.notConfirmed')} />
   const groups = problemGroupsOf(preview.problems)
+  // owr-gh-s2-print-words (glitch hunt T8): each problem in this app's words by its code; the API's (English) words only for a code
+  // this app does not know.
+  const problemWords = (problem: PrintPreview['problems'][number]): string => {
+    const phrase = problemPhraseOf(problem)
+    return phrase ? t(phrase.key, phrase.params) : problem.words
+  }
   const sum = printSumOf(preview)
   const parts = {
     pages: <b>{t('start.sum.pages', { count: sum.pages })}</b>,
@@ -140,7 +146,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
             {groups.mustFix.map((problem, index) => (
               <li key={`${problem.code}-${index}`}>
                 {problem.workOrderNumber ? <b>{problem.workOrderNumber}: </b> : null}
-                {problem.words}
+                {problemWords(problem)}
               </li>
             ))}
           </ul>
@@ -152,7 +158,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
             {groups.warnings.map((problem, index) => (
               <li key={`${problem.code}-${index}`}>
                 {problem.workOrderNumber ? <b>{problem.workOrderNumber}: </b> : null}
-                {problem.words}
+                {problemWords(problem)}
               </li>
             ))}
           </ul>

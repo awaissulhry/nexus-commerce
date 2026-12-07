@@ -208,6 +208,7 @@ const paths = (error: ApiError) => error.issues.map((issue) => issuePath(issue).
 /** Why a message did not go, as a card says it (a key of record-thread-card `reason.*`). */
 export function sendReason(error: unknown): string {
   if (!isApiError(error)) return 'reason.network'
+  if (paths(error).includes('refusal/NO_SENDER')) return 'reason.noSender' // glitch hunt C10: no mail can go from here yet
   if (error.kind === 'conflict' && paths(error).some((path) => path === 'refusal/OTHER_PARTY' || path === 'refusal/HIDDEN_OUTSIDE')) return 'reason.outside'
   switch (error.kind) {
     case 'unavailable':
@@ -233,6 +234,8 @@ export function sendReason(error: unknown): string {
 export function replyRefusal(error: unknown): string | null {
   if (!isApiError(error)) return null
   const where = paths(error)
+  // Glitch hunt C10: no mail can go from here yet (no ready sending address) — the text back in the box, never a Retry that fails the same way.
+  if (where.includes('refusal/NO_SENDER')) return 'notice.noSender'
   if (error.kind === 'conflict' && where.includes('refusal/OTHER_PARTY')) return 'notice.outside'
   if (error.kind === 'conflict' && where.includes('refusal/HIDDEN_OUTSIDE')) return 'notice.hidden'
   if (error.kind === 'invalid' && where.some((path) => /^body\/(to|cc|bcc)(\/|$)/.test(path))) return 'notice.badRecipient'

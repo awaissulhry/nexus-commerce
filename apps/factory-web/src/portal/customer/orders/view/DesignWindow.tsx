@@ -9,6 +9,7 @@ import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import type { ApprovalPage, OrderLine } from '../api'
 import { useOrderWords } from '../words'
 import { LinePage, lineName } from './overview/LookWhere'
+import { MockSheet } from '../../../../lib/mockup-view/MockupView' // gh-s1-words (E10): the request's own files
 import './overview/look.css'
 import './order-tabs.css'
 
@@ -28,6 +29,11 @@ export interface DesignWindowModel {
   /** "Your order 14 · Race suits 2027". */
   readonly head: string
   readonly lines: readonly OrderLine[]
+  /**
+   * gh-s1-words (glitch hunt 12-07, E10): what the request asks — its question and its own files (the mockup the office sent), drawn
+   * above the lines; before, the window drew only each line's newest page, which can differ from what the yes is recorded against.
+   */
+  readonly asked?: { readonly question: string; readonly files: readonly { readonly id: string; readonly name: string }[] } | null
   /** The lines' design pages (the Overview's own read). */
   readonly sheets: MockupSheets | null
   /** look: the two answers; change: "What must be different?" is open. */
@@ -126,6 +132,26 @@ export function DesignWindowBody({ model, actions }: { model: DesignWindowModel;
         <div className="fw-pdw-head">{model.head}</div>
         <div className="fw-pord-hint">{t('designWindow.line')}</div>
       </div>
+      {model.asked && model.asked.files.length > 0 ? (
+        <div>
+          <div className="fw-pdw-head">{t('designWindow.asked')}</div>
+          {model.asked.question ? <p className="fw-pord-hint">{model.asked.question}</p> : null}
+          <div className="fw-pdw-views">
+            {model.asked.files.map((file) => {
+              const sheet = model.sheets?.get(file.id) ?? null
+              return (
+                <figure key={file.id} className="fw-pdw-view">
+                  <span className="fw-pdw-page">
+                    <MockSheet src={sheet && sheet !== 'failed' ? sheet.src : null} width={sheet && sheet !== 'failed' ? sheet.width : 297} height={sheet && sheet !== 'failed' ? sheet.height : 210} waiting={sheet === 'failed' ? t('look.mock.failed') : t('look.mock.drawing')} alt={file.name} />
+                  </span>
+                  <figcaption>{file.name}</figcaption>
+                </figure>
+              )
+            })}
+          </div>
+          <div className="fw-pord-hint">{t('designWindow.linesBelow')}</div>
+        </div>
+      ) : null}
       <div className="fw-pdw-views">
         {model.lines.map((line) => {
           const name = lineName(line, t)

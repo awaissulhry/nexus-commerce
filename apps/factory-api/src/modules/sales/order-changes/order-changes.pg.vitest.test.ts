@@ -535,6 +535,16 @@ describe("the customer's own materials (SAL-306)", () => {
     expect(list.lots.find((lot: Json) => lot.id === lotId)).toMatchObject({ onHand: '8.0000' })
     expect((await outbox('customer_material.changed', w39.id)).map((payload) => payload.change)).toEqual(expect.arrayContaining(['PLANNED', 'RECOUNTED']))
   })
+
+  it('owr-s5-gh-server-p2 (glitch hunt S5-21): a reversed customer receipt leaves the order’s customer materials at once (no Recount)', async () => {
+    const received = async () => (await admin<Json>(`SELECT "receivedQuantity"::text AS received FROM "CustomerMaterial" WHERE "partyId" = $1 AND "itemId" = $2`, [p1, label.id])).reduce((sum, row) => sum + Number(row.received), 0)
+    const before = await received()
+    const extra = await ok('warehouse', 'POST', '/inventory/receipts/customer', { siteId: site, partyId: p1, orderId: w39.id, locationId: location, supplierDdtNumber: 'DDT-P1-310', lines: [{ itemId: label.id, quantity: '3' }] }, 201)
+    expect(await received()).toBe(before + 3)
+    const read = await ok('warehouse', 'GET', `/inventory/receipts/${extra.receipt.id}`)
+    await ok('warehouse', 'POST', `/inventory/receipts/${extra.receipt.id}/reverse`, { version: read.receipt.version, reason: 'Made-up: recorded twice.' }, 201)
+    expect(await received()).toBe(before)
+  })
 })
 
 // ---- B-PR-14: a customer's own freeze rules ---------------------------------------------------------------------------------

@@ -47,6 +47,8 @@ type Reader = FactoryClient
 const DESK_ORDER_STATUSES: readonly SalesOrderStatus[] = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED']
 const SEEN_MAX = 2000
 const ASKED_MAX = 200
+/** gh-s1-desk (E4): the newest design request's states that make a desk card: waits (OPEN), or a change is asked. */
+const DESK_STATES: ReadonlySet<string> = new Set(['OPEN', 'REFUSED', 'APPROVED_WITH_CHANGES'])
 const WHY_RANK = { HELP_ASKED: 0, GIVEN: 1, ON_IT: 2, CONFIRMED: 3 } as const
 type Why = keyof typeof WHY_RANK
 
@@ -129,17 +131,25 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     })
     const pictures = await picturesOf(client, actor, records.map((record) => ({ id: record.id, pictureFileId: record.pictureFileId, styleId: firstStyle.get(record.id) ?? null })))
 
-    // ---- (b) the open design approvals of the orders it sees ----
+    // ---- (b) the design approvals of the orders it sees ----
+    // gh-s1-desk (glitch hunt 12-07, E4): the NEWEST design request of each record decides its card — OPEN waits for approval; REFUSED or
+    // APPROVED_WITH_CHANGES (no newer ask) is "A change is asked". Before, only OPEN rows were read: the change cards and their tile were
+    // always empty, and the customer's change ask dropped off the desk. An older answer under a newer ask is history, not a card.
     const lineIds = lines.map((line) => line.id)
     const orderOfLine = new Map(lines.map((line) => [line.id, line.orderId]))
-    const approvals = orderIds.length > 0
+    const designRows = orderIds.length > 0
       ? await client.approvalRequest.findMany({
-          where: { status: 'OPEN', kind: { in: ['PROOF', 'ARTWORK'] }, OR: [{ recordType: 'SalesOrder', recordId: { in: orderIds } }, ...(lineIds.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: lineIds } }] : [])] },
+          where: { kind: { in: ['PROOF', 'ARTWORK'] }, OR: [{ recordType: 'SalesOrder', recordId: { in: orderIds } }, ...(lineIds.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: lineIds } }] : [])] },
           select: { id: true, recordType: true, recordId: true, kind: true, status: true, createdAt: true },
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          take: ASKED_MAX,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         })
       : []
+    const newestOf = new Map<string, (typeof designRows)[number]>()
+    for (const row of designRows) if (!newestOf.has(`${row.recordType}:${row.recordId}`)) newestOf.set(`${row.recordType}:${row.recordId}`, row)
+    const approvals = [...newestOf.values()]
+      .filter((row) => DESK_STATES.has(row.status))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+      .slice(0, ASKED_MAX)
     const orderOf = new Map(orders.map((order) => [order.id, order]))
     // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749): what "Send the design for approval" sends at once from an order's card — the order's
     // own picture (the mockup the customer approves) and its language; null: no picture yet (the card holds the send, as the order page).

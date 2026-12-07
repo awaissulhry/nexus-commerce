@@ -107,7 +107,9 @@ export function OptionsPage() {
       // A style's offers changed = W1's style.updated (B-W2b-229): counted for the style the link names.
       if (change.type === 'option_group.changed' || (change.type === 'style.updated' && filters.style !== '' && change.fields.styleId === filters.style)) setUpdates((count) => count + 1)
     },
-    onReconnect: () => setUpdates((count) => count + 1),
+    // gh-s4 (glitch hunt ST-2): a resync (the 30 s fallback poll, a reconnect) means "read everything again" (shell/live/bus.ts), never "one
+    // more update": counted, it said "N updates" every 30 s while nothing changed.
+    onReconnect: () => refresh(),
   })
 
   const refresh = () => {

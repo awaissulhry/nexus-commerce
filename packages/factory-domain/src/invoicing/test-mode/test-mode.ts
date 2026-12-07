@@ -108,7 +108,8 @@ export function testModeState(facts: TestModeFacts): TestModeState {
   const simulated = facts.connection !== null && (SIMULATED_MODES as readonly string[]).includes(facts.connection.mode)
   const who =
     facts.connection === null
-      ? 'No single SDI connection is set up yet: sends wait for one.'
+      ? // owr-gh-s2-sdi-words (glitch hunt I2): nothing waits and nothing is simulated with no connection — a send is refused.
+        'No SDI connection is set up yet (Nexus support connects the intermediary once it is chosen): a send is refused and nothing is simulated; invoices are still issued with their number and PDF.'
       : simulated
         ? `Sends are answered here, never by the intermediary. ${SIMULATED_OUTCOME_WORDS[facts.simulateOutcome]}`
         : `This connection is FAKE (local and test only): the fake intermediary answers ${FAKE_ANSWER_WORDS[facts.simulateOutcome]}, and nothing leaves the system.`
@@ -120,7 +121,7 @@ export type GoLiveProblem = (typeof GO_LIVE_PROBLEMS)[number]
 
 const GO_LIVE_WORDS: Readonly<Record<GoLiveProblem, string>> = Object.freeze({
   ALREADY_LIVE: 'The company is live already.',
-  NO_CONNECTION: 'The company has no SDI connection: an admin connects the intermediary first (Admin › Connections).',
+  NO_CONNECTION: 'The company has no SDI connection: Nexus support connects the intermediary first (then Admin › Connections lists it).',
   SEVERAL_CONNECTIONS: 'The company has more than one SDI connection: disable the ones not in use first.',
   CONNECTION_PAUSED: 'The SDI connection is paused: switch it on again first.',
   PROVIDER_NOT_CHOSEN: 'No SDI intermediary is chosen yet (Owner question Q21): live sending waits for it, so the company stays in test mode.',

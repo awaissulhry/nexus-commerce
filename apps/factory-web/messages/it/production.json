@@ -10,7 +10,7 @@
     "loading": "Caricamento…"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Non in linea: ricarica per vedere gli ultimi dati"
   },
@@ -1045,7 +1045,7 @@
       "everyMinute": "Aggiornato alle {time} · si aggiorna ogni minuto",
       "everySeconds": "Aggiornato alle {time} · si aggiorna ogni {count} secondi",
       "offline": "Non in linea · alle {time}",
-      "connecting": "Connessione…",
+      "connecting": "Si aggiorna ogni 30 s",
       "never": "Non ancora letto"
     }
   },

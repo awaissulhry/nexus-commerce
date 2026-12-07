@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
-import { customerSchema, fetchBook, linkOrder, type BookCustomer } from '../book/api'
+import { customerSchema, fetchAgreement, fetchBook, linkOrder, type BookCustomer } from '../book/api'
 
 /**
  * owr-s2-7 step 1 (R3 § 1 A; prototype crm.js `orderCustFact`, rec.js:111 Linked records, portal.js:98, core.js:557, sheet.js bulkcust;
@@ -151,6 +151,24 @@ export function useOrderBook(input: { readonly api: ApiClient; readonly order: B
   return { model, onPick, reload: () => void load() }
 }
 
+export type BookChoices = { readonly state: OrderBookState; readonly choices: readonly { readonly id: string; readonly name: string }[]; readonly manage: boolean }
+const BOOK_SHUT: BookChoices = { state: 'closed', choices: [], manage: false }
+
+/**
+ * gh-c (glitch hunt C13; BASE's sweep): the book's customers for the Orders pages — the agreement first (the one book route open before
+ * the brand accepts it, as the book's own page reads it: ../book/use-book.ts), the book only once accepted. Before, every open of Orders
+ * asked the book and met 409 `refusal/BOOK_NOT_ACCEPTED`. Any refusal: shut (no door, calm).
+ */
+export async function readBookChoices(api: ApiClient, signal?: AbortSignal): Promise<BookChoices> {
+  try {
+    if (!(await fetchAgreement(api, signal)).accepted) return BOOK_SHUT
+    const read = await fetchBook(api, false, signal)
+    return { state: 'ready', choices: bookChoicesOf(read.customers), manage: read.may.manage }
+  } catch {
+    return BOOK_SHUT
+  }
+}
+
 /** owr-s2-7 step 1: the book's customers for a select (the window, the sheet's bulk), read once; a shut book: `closed`. */
 export function useBookChoices(input: { readonly api: ApiClient; readonly enabled: boolean }): { readonly state: OrderBookState; readonly choices: readonly { readonly id: string; readonly name: string }[]; readonly manage: boolean } {
   const { api, enabled } = input
@@ -161,9 +179,7 @@ export function useBookChoices(input: { readonly api: ApiClient; readonly enable
       return
     }
     const controller = new AbortController()
-    fetchBook(api, false, controller.signal)
-      .then((read) => setBook({ state: 'ready', choices: bookChoicesOf(read.customers), manage: read.may.manage }))
-      .catch(() => setBook({ state: 'closed', choices: [], manage: false }))
+    void readBookChoices(api, controller.signal).then((read) => !controller.signal.aborted && setBook(read))
     return () => controller.abort()
   }, [api, enabled])
   return book

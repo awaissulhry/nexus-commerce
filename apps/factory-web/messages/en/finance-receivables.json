@@ -20,7 +20,7 @@
     "print": "Print statements"
   },
   "live": {
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: reading again when back"
   },
@@ -391,6 +391,7 @@
   },
   "problem": {
     "conflict": "Someone changed this meanwhile: it was read again. Check and try again.",
+    "noSender": "The statement could not be e-mailed: no mail can go from here yet (there is no ready sending address). Print it and send it yourself.",
     "signed_out": "You are signed out. Sign in again.",
     "forbidden": "You don't have the permission for this.",
     "not_found": "Not found: it may have been removed.",

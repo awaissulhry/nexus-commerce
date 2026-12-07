@@ -23,7 +23,7 @@ import {
   type ICellRendererParams,
 } from '@nexus/ui/grid'
 import { WithMessages } from '../../../record-panels/i18n'
-import { useOfficeApi } from '../../../lib/session/context'
+import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useT } from '../../../lib/i18n/provider'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../lib/i18n/messages'
@@ -31,7 +31,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import { readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
-import { NS, bulkStepOf, customerLetterOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, withEvery, withExtra, withTick, workRightOf } from './model'
+import { NS, bulkStepOf, byCustomerReads, customerLetterOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, withEvery, withExtra, withTick, workRightOf } from './model'
 import './people-by-customer.css'
 
 /**
@@ -74,6 +74,7 @@ function refusalOf(error: unknown, t: Translate): string {
 
 function Page() {
   const api = useOfficeApi()
+  const session = useOfficeSession()
   const t = useT(NS)
   const lists = useT('lists')
   const [read, setRead] = useState<Read>({ status: 'loading' })
@@ -85,13 +86,19 @@ function Page() {
   const readRef = useRef<ByCustomer | null>(null)
   readRef.current = read.status === 'ready' ? read.value : null
 
+  // gh-b-12: without roles.assign the page says so at once and asks nothing (the read answered 403).
+  const reads = byCustomerReads(session.permissions)
   const load = useCallback(() => {
+    if (reads === 'held') {
+      setRead({ status: 'failed', words: t('refused.forbidden') })
+      return () => undefined
+    }
     const control = new AbortController()
     readByCustomer(api, control.signal)
       .then((value) => !control.signal.aborted && setRead({ status: 'ready', value }))
       .catch((error: unknown) => !control.signal.aborted && setRead({ status: 'failed', words: refusalOf(error, t) }))
     return () => control.abort()
-  }, [api, t])
+  }, [api, t, reads])
   useEffect(() => load(), [load])
 
   const mark = (key: string, on: boolean) => setBusy((current) => {

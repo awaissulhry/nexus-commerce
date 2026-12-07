@@ -41,10 +41,12 @@ export const CUSTOMER_PAGES = [
 export type CustomerView = 'floor' | 'work-orders' | 'cutting' | 'bundles' | 'scrap' | 'calls' | 'instructions' | 'reports' | 'dispatch'
 
 /**
- * owr-s5-gh-reads (glitch hunt, BASE sweep P3): the right each view's customer list reads — the API's own
- * (modules/production/work-orders/customers.ts VIEW_PERMISSIONS). A person without it is never asked for the list (a 403 before).
+ * owr-a-gh10/11 (glitch hunt 2026-12-07, BASE's page sweep): the permission each page's customers are read with — the API's own
+ * `VIEW_PERMISSIONS` (factory-api modules/production/work-orders/customers.ts), which answers 403 without it. A person who may not
+ * open the page (Sales on Bundles or Calls, a Planner on Calls) sees the page's own "no permission" state; the filter then asks
+ * nothing (it sent GET /production/customers and got a 403 on every open).
  */
-export const CUSTOMER_VIEW_RIGHTS: Readonly<Record<CustomerView, string>> = Object.freeze({
+export const CUSTOMER_VIEW_PERMISSIONS: Readonly<Record<CustomerView, string>> = {
   floor: 'workorders.view',
   'work-orders': 'workorders.view',
   cutting: 'production.cutting.view',
@@ -54,7 +56,10 @@ export const CUSTOMER_VIEW_RIGHTS: Readonly<Record<CustomerView, string>> = Obje
   instructions: 'production.instructions.view',
   reports: 'production.reports.view',
   dispatch: 'production.dispatch.view',
-})
+}
+
+/** Whether the page's customer filter reads its options: only with the page's own permission. */
+export const readsCustomers = (permissions: readonly string[], view: CustomerView): boolean => permissions.includes(CUSTOMER_VIEW_PERMISSIONS[view])
 
 export interface CustomerOption {
   readonly id: string

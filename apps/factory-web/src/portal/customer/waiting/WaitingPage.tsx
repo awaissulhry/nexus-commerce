@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { ApprovalDecision } from '@nexus/factory-domain/approvals-out/kinds'
 import { isApiError } from '../../../lib/api/errors'
 import { formatTime } from '../../../lib/i18n/format'
@@ -12,7 +13,7 @@ import { NotInAccessHere } from '../../supplier/orders/parts'
 import { answerProblem, answerRefusal, isPdf, isPicture, neighbourOf, requestHeld } from '../home/model'
 import type { ApproveDialogModel } from '../home/view/ApproveDialog'
 import { answerApproval, approvalFileBytes, fetchApproval, fetchOpenItems, fetchWaiting, type ApprovalRead, type OpenItemsRead, type WaitingList } from './api'
-import { answerQueue, NS, pendingOf, sendRefusal, UNDO_MS, waitingGroupsOf, waitingRowsOf, type PendingAnswer, type WaitingRow } from './model'
+import { answerQueue, decideOf, NS, pendingOf, sendRefusal, UNDO_MS, waitingGroupsOf, waitingRowsOf, type PendingAnswer, type WaitingRow } from './model'
 import { WaitingView, type WaitingViewModel } from './view/WaitingView'
 
 /**
@@ -124,6 +125,19 @@ function WaitingContainer() {
       // Not one of the party's, or no longer waiting: said neutrally ("no longer waits"), never more.
       .catch((error: unknown) => setDialog((current) => (current?.requestId === requestId ? { ...current, state: isApiError(error) && error.kind === 'not_found' ? 'gone' : 'error' } : current)))
   }
+  // gh-c (glitch hunt C12): `?decide=<id>` (a task's, the bell's or a mail's link) opens the window once the list is read; closing it
+  // takes the id off the address.
+  const search = useSearchParams()
+  const router = useRouter()
+  const pathname = usePathname()
+  const asked = decideOf(search)
+  const openedFromAddress = useRef<string | null>(null)
+  useEffect(() => {
+    if (!asked || list.state !== 'ready' || openedFromAddress.current === asked) return
+    openedFromAddress.current = asked
+    readApproval(asked, queue.includes(asked) ? queue : [asked])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, list.state])
   const heldOf = (page: ApprovalRead | null, busy: boolean): string | null => {
     if (preview) return home('held.preview')
     if (!mayApprove) return admins.length > 0 ? home('held.mayApproveAsk', { admins: admins.join(', ') }) : home('held.mayApprove')
@@ -272,6 +286,7 @@ function WaitingContainer() {
             // A signed answer still waiting goes on its own time (the row keeps its Undo).
             dropFile()
             setDialog((current) => (current?.answer === 'busy' ? current : null))
+            if (asked) router.replace(pathname, { scroll: false }) // gh-c C12
           },
           onRetry: () => (dialog ? readApproval(dialog.requestId, dialog.queue) : undefined),
           onDecision: (decision) => setDialog((current) => (current ? { ...current, decision, problem: current.field === 'decision' ? null : current.problem, field: current.field === 'decision' ? null : current.field } : current)),

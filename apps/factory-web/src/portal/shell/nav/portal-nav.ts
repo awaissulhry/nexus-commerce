@@ -101,7 +101,8 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
       { id: 'home.overview', label: 'nav.home', href: '/', permission: 'portal.home.view', built: true },
       // F-PR-14 built /waiting (`app/(portal)/p/[party]/waiting`). owb-po4.1 (plan § 5 F): Waiting for you is Home's card now
       // ("What waits for you" → its page); the menu draws no row for it, its page and every link to it stay.
-      { id: 'home.waiting', label: 'nav.waiting', href: '/waiting', permission: 'portal.approvals.view', kinds: ['CUSTOMER'], menu: false, built: true /* F-PR-14 */ },
+      // gh-c (glitch hunt C12, lead 43's pick A): a supplier's and a workshop's approvals are answered there too (Home stays lit).
+      { id: 'home.waiting', label: 'nav.waiting', href: '/waiting', permission: 'portal.approvals.view', kinds: ['CUSTOMER', 'SUPPLIER', 'SUBCONTRACTOR'], menu: false, built: true /* F-PR-14 */ },
     ],
   },
   {
@@ -244,6 +245,11 @@ export const RECORD_PAGES: readonly PortalRecordPage[] = [
   { kinds: ['CUSTOMER'], type: 'PartyAddress', href: (id) => `/account?address=${encodeURIComponent(id)}#addresses`, built: true },
   // B-W2b-195: an invoice (a "Pay invoice" request, a notification) opens Documents on it: its Pay pop-up, or why not.
   { kinds: ['CUSTOMER'], type: 'Invoice', href: (id) => `/documents?invoice=${encodeURIComponent(id)}`, built: true },
+  // gh-c (glitch hunt C12, BASE's page sweep): an approval we ask (a task row, the bell, every mail) opens Waiting for you with its
+  // answer window — a brand's, and (lead 43's pick A) a supplier's or a workshop's; a declaration we ask a supplier or a workshop
+  // for opens its Documents on "We ask for", where its Upload answers it. Before, both read "Record not found".
+  { kinds: ['CUSTOMER', 'SUPPLIER', 'SUBCONTRACTOR'], type: 'ApprovalRequest', href: (id) => `/waiting?decide=${encodeURIComponent(id)}`, built: true },
+  { kinds: ['SUPPLIER', 'SUBCONTRACTOR'], type: 'SupplierDeclarationRequest', href: () => '/documents#requested', built: true },
   // ---- B-TH-253 (threads plan TH-5, PROJ.portal): a project the person was ADDED to opens its own page (the generic record page
   // grown: the summary and the thread as the main column) — the same page for a customer, a supplier and a workshop; a person
   // who is not a member reads "not found" there (the API's check).

@@ -252,7 +252,7 @@ export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLin
   return lines.flatMap((line) => {
     const fact = facts.get(line.id)
     const rest = fact ? piecesToFollow(fact) : 0
-    return rest > 0 ? [{ code: 'SIZES_TO_FOLLOW' as const, workOrderNumber: null, words: SIZES_TO_FOLLOW_WORDS.print(line.seq, rest) }] : []
+    return rest > 0 ? [{ code: 'SIZES_TO_FOLLOW' as const, workOrderNumber: null, words: SIZES_TO_FOLLOW_WORDS.print(line.seq, rest), params: { line: line.seq, count: rest } }] : []
   })
 }
 
@@ -280,3 +280,16 @@ export async function basketsAtPrintBySite(db: Reader, siteIds: readonly string[
 /** The baskets one cell makes at print (one garment a basket; a small-parts line one basket a cell; made-to-measure always one a garment). */
 export const basketsOfCell = (workOrder: { readonly smallParts: boolean; readonly kind: string }, quantity: number): number =>
   quantity < 1 ? 0 : workOrder.smallParts && workOrder.kind !== 'MADE_TO_MEASURE' ? 1 : quantity
+
+/**
+ * The design waits for the customer: its newest PROOF or ARTWORK approval (order or line; withdrawn ones aside) is OPEN. gh-s1-desk (E12): the
+ * preview says it, and the print's audit row names it when the print went on past it.
+ */
+export async function designWaitsOf(db: CommandTx, orderId: string, lineIds: readonly string[]): Promise<boolean> {
+  const newest = await db.approvalRequest.findFirst({
+    where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: [{ recordType: 'SalesOrder', recordId: orderId }, ...(lineIds.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: [...lineIds] } }] : [])] },
+    select: { status: true },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  })
+  return newest?.status === 'OPEN'
+}

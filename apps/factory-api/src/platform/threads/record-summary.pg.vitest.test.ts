@@ -201,3 +201,23 @@ describe('follow-up (th9-web-b): the record’s party, office only', { timeout: 
   })
 })
 // ---- end follow-up
+
+// Glitch hunt C14 (2026-12-07, BASE's page sweep): a library colour opens in its record panels (web lib/records/record-links.ts), but
+// GET /records/Colour/<id>/summary answered 404 — "You cannot see this record" even for the Owner. Colour is now a thread record: its
+// company (none: tenant-wide), no party — internal notes only; a portal has no view of it.
+describe('gh-c C14: a library colour’s summary row and thread', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the office reads its type in words, its code and its state; no parent; its thread opens', async () => {
+    const colour = await one<{ id: string; code: string }>(`SELECT id, code FROM "Colour" WHERE "tenantId" = $1 AND code LIKE '%BLK' ORDER BY code LIMIT 1`, [world.tenantId])
+    const answer = await asOffice('all', 'Colour', colour.id)
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(answer.body.summary).toMatchObject({ recordType: 'Colour', recordId: colour.id, type: { it: 'Colore', en: 'Colour' }, label: colour.code, state: { code: 'ACTIVE' }, parent: null })
+    const thread = await app.inject({ method: 'GET', url: `/threads/Colour/${colour.id}`, headers: { 'x-test-session': 'all' } })
+    expect(thread.statusCode, thread.body).toBe(200)
+    neutral404(await asOffice('all', 'Colour', newId()))
+  })
+
+  it('a portal person never reads it (no partner view of a colour)', async () => {
+    const colour = await one<{ id: string; code: string }>(`SELECT id, code FROM "Colour" WHERE "tenantId" = $1 AND code LIKE '%BLK' ORDER BY code LIMIT 1`, [world.tenantId])
+    neutral404(await asPortal(alpha, 'Colour', colour.id), colour.code)
+  })
+})
