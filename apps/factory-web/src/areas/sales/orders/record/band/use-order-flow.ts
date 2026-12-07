@@ -21,7 +21,7 @@ import { romeToday } from '../../model'
 import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
-import { designApprovedOf, designAskBodyOf, designStateOf, designWithHelpOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { designApprovedOf, designAskBodyOf, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
 import { peopleChanged } from '../../../../../lib/chat-panel/profile/bus' // gh-s1-reread (A11)
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
 import { askRecipientOf } from '../revised-order-ask' // gh-s1-ask-links: the design ask goes to the confirmation's recipient
@@ -163,7 +163,12 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
           setSolve({ busy: null, problem: null })
           onBaskets()
         })
-        .catch((error: unknown) => setSolve({ busy: null, problem: isApiError(error) && error.message ? error.message : 'solve.failed' }))
+        .catch((error: unknown) => {
+          // gh-s1-words-2 (A13): our words, never the API's English; a moved basket reads the baskets again.
+          const said = flowProblemOf(error, 'solve.failed')
+          setSolve({ busy: null, problem: said.key })
+          if (said.reread) onBaskets()
+        })
     },
     [api, maySolve, solve.busy, onBaskets],
   )
@@ -273,9 +278,12 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
           setDesignWarnings(warnings.map((warning) => (warning.code === 'REPLACES_WAITING' ? { ...warning, words: office('design.replaces') } : warning)))
           return setDesign((now) => ({ ...now, busy: false }))
         }
-        setDesign((now) => ({ ...now, busy: false, problem: isApiError(error) && error.message ? error.message : 'design.failed' }))
+        // gh-s1-words-2 (E8): by kind (the picture no longer a file of the order, the order moved on or ended), else design.failed.
+        const said = flowProblemOf(error, 'design.failed')
+        setDesign((now) => ({ ...now, busy: false, problem: said.key }))
+        if (said.reread) onReload()
       })
-  }, [api, order, permissions, orderId, pictureFileId, design.busy, mayDesign, language, number, readDesign, office])
+  }, [api, order, permissions, orderId, pictureFileId, design.busy, mayDesign, language, number, readDesign, office, onReload])
   const designOverride = useMemo<DesignOverride>(
     () => ({ warnings: designWarnings, onSend: (override: OverrideInput) => onSendDesign(override), onClose: () => setDesignWarnings(null) }),
     [designWarnings, onSendDesign],
@@ -306,7 +314,11 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
           setRestrict({ busy: false, problem: null })
           onReload()
         })
-        .catch((error: unknown) => setRestrict({ busy: false, problem: isApiError(error) && error.message ? error.message : 'restrict.failed' }))
+        .catch((error: unknown) => {
+          const said = flowProblemOf(error, 'restrict.failed') // gh-s1-words-2 (A13)
+          setRestrict({ busy: false, problem: said.key })
+          if (said.reread) onReload()
+        })
     },
     [api, order, restrict.busy, onReload],
   )
@@ -322,7 +334,11 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         onReload()
         peopleChanged({ recordType: 'SalesOrder', recordId: orderId }) // gh-s1-reread (A11): the designer shows on People at once
       })
-      .catch((error: unknown) => setGive({ busy: false, problem: isApiError(error) && error.message ? error.message : 'give.failed' }))
+      .catch((error: unknown) => {
+        const said = flowProblemOf(error, 'give.failed') // gh-s1-words-2 (A13): "no factory designer yet" in the reader's words
+        setGive({ busy: false, problem: said.key })
+        if (said.reread) onReload()
+      })
   }, [api, orderId, give.busy, onReload])
 
   if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs, again }

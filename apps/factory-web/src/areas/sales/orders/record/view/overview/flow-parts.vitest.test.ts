@@ -38,7 +38,7 @@ describe('owb-of5 step 2: Restrict on the floor', () => {
     const facts = read('./FactsCard.tsx')
     expect(facts).toContain("title={f('floor.by', { name: restrict.now.by, at: formatDate(restrict.now.at, { locale }) })}")
     expect(facts).toContain("<Lock size={12} aria-hidden /> {f('floor.restricted')}")
-    expect(facts).toContain("{restrict.problem ? <Banner tone=\"danger\" title={restrict.problem === 'restrict.failed' ? f('floor.failed') : restrict.problem} /> : null}")
+    expect(facts).toContain("{restrict.problem ? <Banner tone=\"danger\" title={restrict.problem === 'restrict.failed' ? f('floor.failed') : f(restrict.problem) /* gh-s1-words-2 (A13) */} /> : null}")
     expect(read('./FlowParts.tsx')).not.toContain('export function FloorFact(')
   })
   it('Order facts: its head door, held to who may and to an order that is not final; On the floor is the sixth fact (owr-s2-16, pin moved)', () => {
