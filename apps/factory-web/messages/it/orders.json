@@ -1403,8 +1403,8 @@
     "DEPOSIT_PART_PAID_invoiced": "L'acconto è stato pagato in parte e fatturato ({refs}): il resto non viene più chiesto; quanto pagato resta — un rimborso o una nota di credito spetta all'amministrazione.",
     "PAYMENT_STEPS_PAID_one": "{count} scadenza pagata del piano di pagamento resta pagata: un rimborso spetta all'amministrazione.",
     "PAYMENT_STEPS_PAID_other": "{count} scadenze pagate del piano di pagamento restano pagate: un rimborso spetta all'amministrazione.",
-    "CHANGE_REQUESTS_OPEN_one": "{count} richiesta di modifica del cliente aspetta ancora: l'annullamento non la risponde — rispondila in Modifiche.",
-    "CHANGE_REQUESTS_OPEN_other": "{count} richieste di modifica del cliente aspettano ancora: l'annullamento non le risponde — rispondi a ognuna in Modifiche."
+    "CHANGE_REQUESTS_OPEN_one": "{count} richiesta di modifica del cliente aspetta ancora: l'annullamento la rifiuta con il suo motivo (una controproposta ancora in attesa viene ritirata).",
+    "CHANGE_REQUESTS_OPEN_other": "{count} richieste di modifica del cliente aspettano ancora: l'annullamento le rifiuta con il suo motivo (una controproposta ancora in attesa viene ritirata)."
   },
   "copy": {
     "title": "Copia {number} come nuovo preventivo",
