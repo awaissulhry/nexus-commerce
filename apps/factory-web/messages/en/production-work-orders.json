@@ -195,6 +195,9 @@
       "reasonHint": "Kept with the report and in its history.",
       "go_one": "Take back {count} garment",
       "go_other": "Take back {count} garments",
+      "cancelled": "This work order is cancelled: what you take back can never be reported from it again. Do it only to put right a report made in error.",
+      "goAnyway_one": "Take back {count} garment anyway",
+      "goAnyway_other": "Take back {count} garments anyway",
       "gone": "This report is no longer in the list: close this window and look again.",
       "refused": "Not taken back: its garments are no longer all in the place it put them (shipped or moved), or someone took it back first. Nothing changed.",
       "held": {
@@ -202,7 +205,7 @@
         "noRight": "Taking a report back needs the production finish role.",
         "left_one": "{count} garment of this report left finished goods with a shipment: a report is taken back whole, so it stays.",
         "left_other": "{count} garments of this report left finished goods with a shipment: a report is taken back whole, so it stays.",
-        "closed": "Reopen the work order first: a closed work order's reports to stock stay as they are."
+        "closed": "This work order is closed: reopen it first (Reopen… on the band under its tabs), then take the report back."
       }
     }
   },

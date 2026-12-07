@@ -54,7 +54,7 @@ import { getAvailability, getFinished, getHold, getReadiness, getScrap, getYield
 import { liftProductionHold, listProductionHolds, placeProductionHold } from '../daily/api'
 import { reverseFinished } from '../daily/api' // owr-s4-ns-s9 (no-stops S9)
 import { beforeRelease, DAILY_NAMESPACE, dailyCan, dailyProblem, dailyReadProblem, FINISHABLE, LOADING, NO_DAILY, READINESS_STATUSES, type DailyDialog, type DailyModel } from '../daily/model'
-import { overReservedSizes, takeBackRefused, type DailyNotice } from '../daily/model' // owr-s4-ns-s9 (no-stops S9)
+import { overReservedSizes, takeBackRefusal, type DailyNotice } from '../daily/model' // owr-s4-ns-s9 (no-stops S9); gh-s4 WO-5b
 import type { Phrase } from '../../_shared/model' // owr-s4-ns-s9
 import { WorkOrderRecordView } from './view/WorkOrderRecordView'
 import { pictureReader } from '../../../../lib/record-picture/api' // owr-b-12 (12.4): the band's picture
@@ -211,9 +211,10 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
           .then(([row]) => patchDaily({ readiness: { value: row ?? null, problem: null } }))
           .catch(fail('readiness'))
       }
-      // gh-s4 (glitch hunt WO-5): a CLOSED work order keeps its Finished to stock card (what went in, where, what was taken back and
-      // why), read only; another state drops the card it showed before (never a stale card offering Take back…).
-      if (FINISHABLE.includes(wo.status) || wo.status === 'ON_HOLD' || wo.status === 'CLOSED') {
+      // gh-s4 (glitch hunt WO-5, WO-5b): a CLOSED or CANCELLED work order keeps its Finished to stock card (what went in, where, what
+      // was taken back and why): CLOSED holds Take back… with its door, CANCELLED warns (no door back); another state drops the card
+      // it showed before (never a stale card offering Take back…).
+      if (FINISHABLE.includes(wo.status) || wo.status === 'ON_HOLD' || wo.status === 'CLOSED' || wo.status === 'CANCELLED') {
         patchDaily({ finished: dailyRef.current.finished?.value ? dailyRef.current.finished : LOADING })
         getFinished(api, wo.id)
           .then((value) => patchDaily({ finished: { value, problem: null } }))
@@ -762,7 +763,7 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
                   ? { tone: 'warning', key: 'notice.takenBackReserved', params: { count: answer.reversed.pieces, sizes: sizes.join(', ') || '—' } }
                   : { key: 'notice.takenBack', params: { count: answer.reversed.pieces } }
               },
-              (error) => (takeBackRefused(error) ? { key: 'finished.takeBack.refused' } : null),
+              takeBackRefusal, // gh-s4 (glitch hunt WO-5b): a work order closed meanwhile names its door
             )
           },
           onReserve: (hideIds) => {

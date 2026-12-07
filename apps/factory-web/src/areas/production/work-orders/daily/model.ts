@@ -7,6 +7,7 @@ import type { Availability, Finished, Hold, HoldRecord, ProductionHolds, Readine
 // F-PR-05b: ONE "Put on hold" dialog — the picked reason's list decides the kind (a quality hold or a plain production hold, B-PR-21).
 import { holdKindOfList, type HoldDialogKind } from '@nexus/factory-domain/production/holds/rules'
 import { HOLD_BRAND_WORDS_MAX, HOLD_LIFT_REASON_MAX, HOLD_NOTE_MAX } from '@nexus/factory-domain/production/holds/kinds'
+import { isApiError, issuePath } from '../../../../lib/api/errors' // gh-s4 (glitch hunt WO-5b)
 
 /**
  * The work order every day (B-W2a-46), pure: who may do the W2a parts, why a button waits (held with its reason, in this
@@ -320,8 +321,10 @@ export const takeBackOffered = (report: Pick<FinishedReport, 'reversed' | 'open'
 /** Why a report's "Take back…" waits: the route's right, then garments of it a shipment took out (gh-s4 WO-1), then a write running. */
 export function takeBackHeld(can: Pick<DailyCan, 'finish'>, busy: boolean, report?: Pick<FinishedReport, 'left'>, status?: WorkOrderStatus): Phrase | null {
   if (!can.finish) return phrase('finished.takeBack.held.noRight')
-  // gh-s4 (glitch hunt WO-5): a closed (or cancelled) work order reports nothing more, so a report taken back could never go again.
-  if (status === 'CLOSED' || status === 'CANCELLED') return phrase('finished.takeBack.held.closed')
+  // gh-s4 (glitch hunt WO-5, WO-5b; lead 43): a CLOSED work order reports nothing more, so a report taken back could never go again —
+  // held in the API's words, which name the door (Reopen… on its closed band). A CANCELLED one has no door back: never held, its
+  // window warns and says "anyway" (the reason and the history row are the take back's own).
+  if (status === 'CLOSED') return phrase('finished.takeBack.held.closed')
   if ((report?.left ?? 0) > 0) return phrase('finished.takeBack.held.left', { count: report!.left! })
   if (busy) return phrase('held.busy')
   return null
@@ -345,6 +348,12 @@ export function takeBackLines(report: Pick<FinishedReport, 'cells'>): Array<{ la
 export function takeBackRefused(error: unknown): boolean {
   const kind = typeof error === 'object' && error !== null && 'kind' in error ? String((error as { kind: unknown }).kind) : ''
   return kind === 'conflict' || kind === 'invalid'
+}
+
+/** gh-s4 (glitch hunt WO-5b): the take back's refusal in the window's words — a work order closed meanwhile names its door (Reopen…). */
+export function takeBackRefusal(error: unknown): Phrase | null {
+  if (isApiError(error) && error.issues.map(issuePath).includes('refusal/WORK_ORDER_CLOSED')) return phrase('finished.takeBack.held.closed')
+  return takeBackRefused(error) ? phrase('finished.takeBack.refused') : null
 }
 
 /** The sizes the answer left with more reserved than in stock, in the report's own words (its receipts' items are the ones taken back). */
