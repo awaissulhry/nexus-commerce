@@ -95,14 +95,14 @@ describe('owr-gh-s2-visual — what a page says when there is nothing to show', 
       const back = at(words(lang, 'warehouse-dispatch'), 'window.back')
       for (const html of [
         render(createElement(PaperWindowView, { model: { prefix: '/w/SCA', read: { status: 'error', problem: 'notFound' }, pdf: null } }), lang),
-        render(createElement(ManifestWindowView, { model: { prefix: '/w/SCA', read: { status: 'error', problem: 'notFound' }, pdf: null } }), lang),
+        render(createElement(ManifestWindowView, { model: { prefix: '/w/SCA', read: { status: 'error', problem: 'notFound' }, pdf: null, readFiles: true } }), lang),
       ]) {
         expect(textOf(html), lang).toContain(at(words(lang, 'warehouse-dispatch'), 'window.problem.notFound'))
         expect(textOf(html), lang).toContain(back)
         expect(html).toContain('href="/w/SCA/warehouse/shipments"')
       }
     }
-    const failed = render(createElement(ManifestWindowView, { model: { prefix: '/w/SCA', read: { status: 'error', problem: 'failed' }, pdf: null } }))
+    const failed = render(createElement(ManifestWindowView, { model: { prefix: '/w/SCA', read: { status: 'error', problem: 'failed' }, pdf: null, readFiles: true } }))
     expect(textOf(failed)).toContain(at(words('en', 'warehouse-dispatch'), 'window.retry'))
     expect(failed).not.toContain('href="/w/SCA/warehouse/shipments"')
   })
