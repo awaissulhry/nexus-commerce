@@ -80,6 +80,9 @@ function Print({ model }: { model: IncidentsPrintModel }) {
             <SummaryTable
               label={t('print.tableLabel')}
               columns={[t('col.number'), t('col.kind'), t('col.occurredAt'), ...(model.allSites ? [t('col.site')] : []), t('col.where'), t('col.machine'), t('col.severity'), t('col.inail'), t('col.status'), t('col.actions')]}
+              // owr-gh-s2-nl-plant: the area (a room · its code, a free place) gets the room the one-digit "Actions open" does not need,
+              // so "Cutting room · CUT-01" stays whole instead of breaking at its hyphen.
+              widths={[undefined, undefined, undefined, ...(model.allSites ? [undefined] : []), '17%', undefined, undefined, undefined, undefined, '8%']}
               rows={rows.map((row) => ({
                 id: row.id,
                 cells: [

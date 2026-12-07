@@ -61,7 +61,8 @@ function DueList({ model, actions }: { model: DueListModel; actions?: DueListAct
           <span className="fw-tr-muted">{model.scope}</span>
         </span>
         <span className="fw-tr-row">
-          <SegmentedControl size="sm" ariaLabel={t('due.rows')} value={model.view} onChange={(value) => actions?.onTerms?.({ view: value as DueView })} options={DUE_VIEWS.map((view) => ({ value: view, label: t(`due.view.${view}`) }))} />
+          {/* owr-gh-s2-nl-people V05-P24: on a phone the views wrap (the DS `wrap`): "All" no longer off the edge */}
+          <SegmentedControl size="sm" wrap ariaLabel={t('due.rows')} value={model.view} onChange={(value) => actions?.onTerms?.({ view: value as DueView })} options={DUE_VIEWS.map((view) => ({ value: view, label: t(`due.view.${view}`) }))} />
           <Select size="sm" aria-label={t('due.course')} value={model.courseId ?? ''} onChange={(event) => actions?.onTerms?.({ courseId: event.target.value || null })}>
             <option value="">{t('due.allCourses')}</option>
             {model.courses.map((course) => (

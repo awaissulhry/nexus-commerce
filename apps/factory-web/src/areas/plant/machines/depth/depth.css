@@ -164,16 +164,18 @@ p.fw-md-muted[role='status'] {
 }
 
 /* The status wall: a column per line, wide screens show more of them. */
+/* owr-gh-s2-nl-plant: a tile is wide enough for "since 18/12/2026, 10:12" and "Clicking press · CUT-01" on one line each
+   (was ~140 px: "CUT- / 01", "10:12" alone), and a line's box still holds two tiles side by side. */
 .fw-md-wall {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
   gap: var(--nds-space-14);
   min-width: 0;
 }
 
 .fw-md-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   gap: var(--nds-space-8);
 }
 

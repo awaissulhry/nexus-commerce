@@ -1,6 +1,6 @@
 'use client'
 
-import { Banner, EmptyState, KeyValue, SummaryTable } from '@nexus/ui/components'
+import { Banner, EmptyState, KeyValue, SummaryTable, type SummaryTableAlign } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
@@ -108,6 +108,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  align={FIGURES_RIGHT}
                   label={t('intake.bucketsLabel')}
                   widths={['30%']}
                   columns={[t(`intake.byOption.${intake!.by}`), t('intake.col.orders'), t('intake.col.pieces'), ...(price ? [t('intake.col.value')] : [])]}
@@ -118,6 +119,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
                 />
                 {intake!.split !== 'none' ? (
                   <SummaryTable
+                    align={FIGURES_RIGHT}
                     label={t('intake.tableLabel', { split: t(`intake.splitOption.${intake!.split}`) })}
                     widths={['40%']}
                     columns={[t(`intake.col.${intake!.split}`), t('intake.col.orders'), t('intake.col.pieces'), ...(price ? [t('intake.col.value')] : [])]}
@@ -136,12 +138,14 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  align={FIGURES_RIGHT}
                   label={t('backlog.weeksLabel')}
                   widths={['34%']}
                   columns={[t('backlog.col.week'), t('backlog.series.pieces'), t('backlog.series.late'), ...(price ? [t('backlog.col.value')] : [])]}
                   rows={backlog!.weeks.map((week) => ({ id: week.key, cells: [backlogWeekLabel(week, locale, long), countText(week.figures.pieces, locale), countText(week.figures.late, locale), ...(price ? [valueText(week.figures, locale)] : [])] }))}
                 />
                 <SummaryTable
+                  align={FIGURES_RIGHT}
                   label={t('backlog.tableLabel', { by: t(`backlog.byOption.${backlog!.by}`) })}
                   widths={['28%']}
                   columns={[t(`backlog.col.${backlog!.by}`), ...BACKLOG_HORIZONS.map((horizon) => t(`backlog.horizon.${horizon}`)), t('backlog.col.total'), ...(price ? [t('backlog.col.value')] : [])]}
@@ -157,6 +161,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  align={FIGURES_RIGHT}
                   label={t('returns.byReason')}
                   widths={['40%']}
                   columns={[t('drill.col.reason'), t('drill.col.pieces'), t('returns.col.returns'), ...(price ? [t('drill.col.credited')] : [])]}
@@ -164,6 +169,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
                 />
                 {returns!.heatmap.styles.length > 0 ? (
                   <SummaryTable
+                    align={FIGURES_RIGHT}
                     label={t('returns.heatTitle')}
                     widths={['30%']}
                     columns={[t('drill.col.style'), ...returns!.heatmap.sizes.map((size) => (size === 'none' ? t('returns.noSize') : size))]}
@@ -179,6 +185,12 @@ function Print({ model }: { model: ReportsPrintModel }) {
     </PrintView>
   )
 }
+
+/**
+ * gh-s1-visual (glitch hunt 12-07, V03-P31): every print table names its row first and counts after it — the counts all sit right
+ * under their heads (the table's own rule put only the last column right: "Orders" left, "Value" right in one table).
+ */
+const FIGURES_RIGHT: ReadonlyArray<SummaryTableAlign | undefined> = Array.from({ length: 64 }, (_, index) => (index === 0 ? undefined : 'right'))
 
 // ── B-TH-235: requests received, quoted and ordered (the screen's every number opens Incoming; paper says the counts) ──────────
 function RequestsPrint({ answer }: { answer: Requests }) {
@@ -196,6 +208,7 @@ function RequestsPrint({ answer }: { answer: Requests }) {
       ) : (
         <>
           <SummaryTable
+            align={FIGURES_RIGHT}
             label={t(`requests.by.${answer.by}`)}
             widths={['22%']}
             columns={[t(`requests.col.${answer.by}`), ...columns]}
@@ -205,6 +218,7 @@ function RequestsPrint({ answer }: { answer: Requests }) {
             ]}
           />
           <SummaryTable
+            align={FIGURES_RIGHT}
             label={t('requests.byCustomer')}
             widths={['22%']}
             columns={[t('requests.col.customer'), ...columns]}

@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { PackWindow } from '../../../../../../../areas/compliance/techfiles/window/PackWindow'
 
-export const metadata: Metadata = { title: 'Evidence pack (PDF) · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.compliance.evidencePackPdf')
 
 /** Compliance › Technical files › Evidence pack (PDF) (SCR-326, a new tab, design tab:tf-pack-pdf): `?pack=<id>`. */
 export default function Page() {

@@ -231,7 +231,9 @@ describe('made-to-measure in the sheet: the term in the address and every read, 
 
   it('the mark under the number is a funnel door to the made-to-measure orders; the Riders column is only for a reader of measurements', () => {
     const view = readFileSync(new URL('./view/OrdersListView.tsx', import.meta.url), 'utf8')
-    expect(view).toContain("<MtmMark row={data} s={s} onNarrow={latest.current.model.kind ? undefined : () => act()?.onKind?.('mtm')} />")
+    // gh-s1-visual (V03-P21): on the made-to-measure page itself the number cell draws no mark (its own column says the units).
+    expect(view).toContain('{data.madeToMeasure && !latest.current.model.kind ? (')
+    expect(view).toContain("<MtmMark row={data} s={s} onNarrow={() => act()?.onKind?.('mtm')} />")
     expect(view).toContain("...(can.measurements ? [{ ...later({ colId: 'riders'")
     expect(view).toContain("colId: 'madeToMeasure'")
     // The built-in view "Made-to-measure" = kind=mtm with the open orders; it is the active one then.

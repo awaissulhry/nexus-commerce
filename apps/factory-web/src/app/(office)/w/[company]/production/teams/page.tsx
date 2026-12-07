@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { TeamsPage } from '../../../../../../areas/production/teams/TeamsPage'
 
-export const metadata: Metadata = { title: 'Teams · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.production.teams')
 
 /**
  * Production › Teams (owb-ss7 7.1; design plan § 5za; areas/production/nav.ts, permission workorders.view): one column a team and one

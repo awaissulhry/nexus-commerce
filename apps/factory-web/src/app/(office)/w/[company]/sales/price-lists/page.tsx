@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { PriceListsPage } from '../../../../../../areas/sales/pricelists/list/PriceListsPage'
 
-export const metadata: Metadata = { title: 'Price lists · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.sales.pricelists')
 
 /**
  * Sales › Pricing › Price lists & contracts (SCR-106; areas/sales/nav.ts, permission pricelists.view). The company layout

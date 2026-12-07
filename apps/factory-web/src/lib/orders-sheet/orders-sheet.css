@@ -31,11 +31,17 @@
   padding: var(--nds-space-6) var(--nds-space-12) 0;
   border-bottom: 1px solid var(--nds-border-subtle);
 }
-.fw-osh-tabrow > .nds-tabs {
+.fw-osh-tabrow > .nds-tabs-scroller {
   flex: 1 1 0;
   min-width: 0;
+}
+/* gh-s1-visual (glitch hunt 12-07, V03-P22): the tabs scroll in the design system's own strip (Tabs overflow="scroll"): an edge with
+   more tabs past it fades and shows an arrow — before, a phone cut "Confir" at the card edge with nothing saying there was more. The
+   strip keeps this row's look: no padding, no line of its own (the row draws it). */
+.fw-osh-tabrow .nds-tabs.scrollable {
   overflow-x: auto;
   scrollbar-width: thin;
+  padding: 0;
   border-bottom: 0;
 }
 /* a tab's count in a chip tinted with its tone; the open tab's chip filled (prototype .tabrow .cnt) */
@@ -622,3 +628,15 @@
   min-width: 0;
 }
 /* ---- end owr-s5-f1011 */
+/* gh-s1-visual (V03-P22 + V02-P21): a promised day already past — the day, and under it a short pill ("+12 d"), in the two-line row;
+   the full words are the pill's title. */
+.fw-osh-promised {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--nds-space-2);
+  height: 100%;
+  min-width: 0;
+  line-height: 1.15;
+}

@@ -1,7 +1,7 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { MailToSort } from '../../../../../../areas/home/mail-to-sort/MailToSort'
 
-export const metadata: Metadata = { title: 'Mail to sort · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.home.mailToSort')
 
 /**
  * Home › Mail to sort (SCR-019; areas/home/nav.ts, permission email.triage). The company layout above loaded the

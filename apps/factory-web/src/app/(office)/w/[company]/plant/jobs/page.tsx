@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { JobsPage } from '../../../../../../areas/plant/jobs/JobsPage'
 
-export const metadata: Metadata = { title: 'Maintenance jobs · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.plant.jobs')
 
 /**
  * Plant › Maintenance › Maintenance jobs (SCR-149; areas/plant/nav.ts, permission plant.view): corrective, preventive,

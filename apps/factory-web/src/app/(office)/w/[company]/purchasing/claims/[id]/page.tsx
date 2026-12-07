@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { ClaimRecord } from '../../../../../../../areas/purchasing/claims/record/ClaimRecord'
 
-export const metadata: Metadata = { title: 'Supplier claim · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.purchasing.supplierClaim')
 
 /**
  * Purchasing › a supplier claim or return (SCR-131 record; `?tab=claim|goods|credit|activity`). The company layout above

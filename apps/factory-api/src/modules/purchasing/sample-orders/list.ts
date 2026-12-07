@@ -9,7 +9,7 @@ import type { SampleKind, SampleStage } from '@nexus/factory-domain/sales/sample
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { dayOf, officeContextOf, type Reader } from '../store'
+import { dayOf, officeContextOf, orderPartyWhere, type Reader } from '../store'
 
 /**
  * GET /purchasing/sample-orders (purchasing.view; design purchasing.sourcing sec "Sample and development orders", SCR-222): the
@@ -104,6 +104,7 @@ export async function listSampleOrders(caller: CommandCaller, query: ListSampleO
   const where: Prisma.PurchaseOrderWhereInput = {
     AND: [
       scope,
+      orderPartyWhere(actorOf(context)), // gh-c WS-PU-6: a sample order for a brand the person does not reach is not listed
       { kind: SAMPLE_ORDER_KIND },
       query.companyId ? { companyId: query.companyId } : {},
       query.status ? { status: query.status } : query.rows === 'OPEN' ? { status: { notIn: [...CLOSED] } } : {},

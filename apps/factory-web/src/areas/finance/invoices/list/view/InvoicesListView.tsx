@@ -217,7 +217,9 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
       const type = data.deadline?.docType ?? (data.immediate.state === 'LATE' && data.monthDeadline?.state !== 'LATE' ? 'TD24' : (data.customer.months.find((month) => month.ddtIds.includes(data.ddtId))?.suggested ?? 'TD01'))
       return (
         <span className="fw-fin-cell">
-          <span>{t(`shipType.${type}`)}</span>
+          <span className="fw-fin-ellipsis" title={t(`shipType.${type}`)}>
+            {t(`shipType.${type}`)}
+          </span>
           <span className="fw-fin-cell-sub">{data.customer.invoiceTiming ? d(`deferred.timing.${data.customer.invoiceTiming}`, { code: type }) : type}</span>
         </span>
       )
@@ -248,19 +250,23 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
         )
       ) : null
     return [
-      { colId: 'customer', headerName: t('col.customer'), minWidth: 170, flex: 1.4, cellRenderer: CustomerCell },
+      // owr-gh-s2-visual (V03-P09): at 1440 the shipped table was 31 px wider than its card — the pinned "More" covered the draft link
+      // ("Open the d"), and Orders cut "SEED-SO-000(2)", Suggested type "Monthly deferred in". The widths below fit the card (1,303 of
+      // 1,310 px with the box column) and give each its words: an order number, the type, "Open the draft"; the customer and the money
+      // give back what they did not use (the customer ends in "…" with its code under it).
+      { colId: 'customer', headerName: t('col.customer'), minWidth: 140, flex: 1.4, cellRenderer: CustomerCell },
       { colId: 'ddt', headerName: t('col.ddt'), minWidth: 120, flex: 0.9, cellRenderer: DdtCell },
-      { colId: 'orders', headerName: t('col.orders'), minWidth: 120, flex: 0.9, cellRenderer: OrdersCell },
+      { colId: 'orders', headerName: t('col.orders'), minWidth: 132, flex: 0.9, cellRenderer: OrdersCell },
       { colId: 'pieces', headerName: t('col.toInvoice'), minWidth: 120, flex: 0.8, cellRenderer: PiecesCell },
       ...(model.can.price
         ? [
-            { colId: 'value', headerName: t('col.value'), minWidth: 140, flex: 0.9, type: 'rightAligned', cellRenderer: ValueCell },
-            { colId: 'deposit', headerName: t('col.depositPaid'), minWidth: 136, flex: 0.9, type: 'rightAligned', cellRenderer: DepositCell },
+            { colId: 'value', headerName: t('col.value'), minWidth: 118, flex: 0.9, type: 'rightAligned', cellRenderer: ValueCell },
+            { colId: 'deposit', headerName: t('col.depositPaid'), minWidth: 120, flex: 0.9, type: 'rightAligned', cellRenderer: DepositCell },
           ]
         : []),
-      { colId: 'type', headerName: t('col.suggested'), minWidth: 150, flex: 1, cellRenderer: TypeCell },
-      { colId: 'deadline', headerName: t('col.deadline'), minWidth: 160, flex: 1, cellRenderer: DeadlineCell },
-      { colId: 'draft', headerName: t('col.draft'), minWidth: 110, flex: 0.7, cellRenderer: DraftCell },
+      { colId: 'type', headerName: t('col.suggested'), minWidth: 178, flex: 1, cellRenderer: TypeCell },
+      { colId: 'deadline', headerName: t('col.deadline'), minWidth: 136, flex: 1, cellRenderer: DeadlineCell },
+      { colId: 'draft', headerName: t('col.draft'), minWidth: 124, flex: 0.7, cellRenderer: DraftCell },
       { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: ShippedMoreCell },
     ]
   }, [t, d, locale, model.prefix, model.can.price, model.can.viewOrders, ShippedMoreCell])

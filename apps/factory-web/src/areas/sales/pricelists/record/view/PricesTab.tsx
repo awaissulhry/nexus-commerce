@@ -11,7 +11,7 @@ import type { ListKey } from '../../../../../list-frame/model'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { percent, unitPrice } from '../../../quotes/model'
 import type { PriceEntry, PriceListDetail } from '../../api'
-import { entriesMatching, nextVersionHeld, priceColumnIds, pricesHeld, sortedEntries, versionToShow } from '../../model'
+import { costMoney, entriesMatching, nextVersionHeld, priceColumnIds, pricesHeld, sortedEntries, versionToShow } from '../../model'
 import '../../depth/depth.css'
 import { KindTag, PartState, useDay, useDepthWords, useValidity, useWords, VersionPill } from '../../parts'
 import type { CellState, PriceListRecordActions, PriceListRecordModel } from '../record-model'
@@ -119,7 +119,7 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
       style: { colId: 'style', headerName: t('prices.col.style'), minWidth: 160, flex: 1.4, cellRenderer: StyleCell, valueGetter: (params) => params.data?.style.code ?? '' },
       colour: { colId: 'colour', headerName: t('prices.col.colour'), minWidth: 160, flex: 1.4, cellRenderer: ColourCell, valueGetter: (params) => params.data?.colourway?.code ?? '' },
       price: { colId: 'price', headerName: t('prices.col.price'), minWidth: 170, flex: 1, type: 'rightAligned', cellRenderer: PriceCell, valueGetter: (params) => params.data?.unitPrice ?? '' },
-      cost: { colId: 'cost', headerName: t('prices.col.cost'), minWidth: 140, flex: 1, type: 'rightAligned', valueGetter: (params) => unitPrice(params.data?.standardCost, list.currency, locale) },
+      cost: { colId: 'cost', headerName: t('prices.col.cost'), minWidth: 140, flex: 1, type: 'rightAligned', valueGetter: (params) => costMoney(params.data?.standardCost, list.currency, locale) /* gh-s1-visual (V03-P26) */ },
       margin: { colId: 'margin', headerName: t('prices.col.margin'), minWidth: 170, flex: 1, cellRenderer: MarginCell, valueGetter: (params) => params.data?.marginPct ?? '' },
       days: { colId: 'days', headerName: d('days.col'), minWidth: 210, flex: 1.2, cellRenderer: DaysCell, valueGetter: (params) => params.data?.validFrom ?? '' },
     }
@@ -136,16 +136,8 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
       <Card padded>
         {/* owr-b-22a (brief owr-b-22 B3): the list's own facts, out of the band — its kind, currency, company and the list it falls back to
             (the New price list window's labels). */}
-        <KeyValue
-          dense
-          labelCase="sentence"
-          items={[
-            { label: t('new.kind'), value: <KindTag kind={list.kind} /> },
-            { label: t('new.currency'), value: list.currency },
-            { label: t('new.company'), value: list.companyId === null ? t('record.everyCompany') : t('record.ownCompany') },
-            ...(list.baseList ? [{ label: t('new.base'), value: <Link href={`${model.prefix}/sales/price-lists/${encodeURIComponent(list.baseList.id)}`}>{list.baseList.code}</Link> }] : []),
-          ]}
-        />
+        {/* gh-s1-visual (glitch hunt 12-07, V03-P26): ONE facts grid (the list's, then the shown version's), three columns on a wide page,
+            under the version picker — before, two lists side by side at different heights read as a staircase. */}
         <div className="fw-pl-tabhead">
           <div className="fw-pl-tabhead-fields">
             <Field label={t('prices.version')}>
@@ -157,19 +149,26 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
                 ))}
               </Select>
             </Field>
-            {version && (
-              <KeyValue
-                dense
-                labelCase="sentence"
-                items={[
+          </div>
+        </div>
+        <KeyValue
+          dense
+          labelCase="sentence"
+          columns={3}
+          items={[
+            { label: t('new.kind'), value: <KindTag kind={list.kind} /> },
+            { label: t('new.currency'), value: list.currency },
+            { label: t('new.company'), value: list.companyId === null ? t('record.everyCompany') : t('record.ownCompany') },
+            ...(list.baseList ? [{ label: t('new.base'), value: <Link href={`${model.prefix}/sales/price-lists/${encodeURIComponent(list.baseList.id)}`}>{list.baseList.code}</Link> }] : []),
+            ...(version
+              ? [
                   { label: t('prices.days'), value: validity(version.validFrom, version.validTo) },
                   { label: t('prices.status'), value: <VersionPill version={version} today={model.today} /> },
                   ...(version.activatedAt ? [{ label: t('prices.activatedAt'), value: day(version.activatedAt.slice(0, 10)) }] : []),
-                ]}
-              />
-            )}
-          </div>
-        </div>
+                ]
+              : []),
+          ]}
+        />
         {version?.note && <p className="fw-pl-hint">{version.note}</p>}
       </Card>
 

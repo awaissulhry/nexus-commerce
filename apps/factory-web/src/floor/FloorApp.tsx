@@ -496,6 +496,12 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       if (pathname !== DISPLAY && pathname !== ENROL) router.replace(DISPLAY)
       return
     }
+    // owr-a-gh-floor-pages (S2's visual review V15-P09): any other device that lands on the line board's page ("This device is not a
+    // board", no way out) goes Home, or to sign-in.
+    if (pathname === DISPLAY) {
+      router.replace(me ? HOME : SIGN_IN)
+      return
+    }
     if (!me) {
       if (pathname !== SIGN_IN && pathname !== ENROL && pathname !== CLOCK) router.replace(SIGN_IN)
       return

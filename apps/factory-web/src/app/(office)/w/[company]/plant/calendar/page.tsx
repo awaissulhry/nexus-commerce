@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { CalendarPage } from '../../../../../../areas/plant/calendar/CalendarPage'
 
-export const metadata: Metadata = { title: 'Safety calendar · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.plant.calendar')
 
 /**
  * Plant › Health & safety › Safety calendar (SCR-267; areas/plant/nav.ts, permission safety.view): every legal safety

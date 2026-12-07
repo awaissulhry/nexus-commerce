@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { MappingPage } from '../../../../../../../areas/finance/accounting/mapping/MappingPage'
 
-export const metadata: Metadata = { title: 'Account mapping · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.finance.accountMapping')
 
 /**
  * Finance › Close › Accounting export › Account mapping (SCR-480, B-W2b-426; the export's ⋯ Account mapping, a check's

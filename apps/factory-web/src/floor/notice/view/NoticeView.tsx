@@ -5,7 +5,7 @@ import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
 import { FloorActionBar, FloorButton, type FloorActions } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { useDsWords } from '../../../lib/i18n/ds-parts'
-import { LOCALE_NAMES, isLocale } from '../../../lib/i18n/locales'
+import { FLOOR_LOCALE_NAMES, isFloorLocale } from '../../../lib/i18n/locales'
 import { useT } from '../../../lib/i18n/provider'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
@@ -143,7 +143,7 @@ export function NoticeView({ model, onAction, onFrame }: NoticeViewProps) {
               <div className="fw-floor-locales-buttons">
                 {others.map((language) => (
                   <FloorButton key={language} size="sm" variant="secondary" lang={language} onClick={() => send({ type: 'language', locale: language })}>
-                    {isLocale(language) ? LOCALE_NAMES[language] : language.toUpperCase()}
+                    {isFloorLocale(language) ? FLOOR_LOCALE_NAMES[language] : language.toUpperCase()}
                   </FloorButton>
                 ))}
               </div>

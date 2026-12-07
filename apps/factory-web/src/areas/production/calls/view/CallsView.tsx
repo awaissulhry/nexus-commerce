@@ -24,6 +24,7 @@ import {
   CALLS_NAMESPACES,
   CHART_BY,
   chartParts,
+  chartAxes,
   chartRows,
   durationPhrase,
   personPhrase,
@@ -259,14 +260,16 @@ function ChartCard({ model, actions }: { model: CallsModel; actions?: CallsActio
       color: part.kind ? kindColour(part.kind) : LINE_SWATCHES[index % LINE_SWATCHES.length]!,
     }))
     const responses = responseRows(day.value)
+    const rows = chartRows(day.value, model.chartBy)
+    const axes = chartAxes(rows, parts)
     body = (
       <div className="fw-cl-chart">
         <figure className="fw-cl-figure" aria-label={t('chart.label', { site: model.site.name })}>
           <PerformanceGraph
-            data={chartRows(day.value, model.chartBy)}
+            data={rows}
             xKey="hour"
-            left={{ key: 'calls', label: t('chart.calls'), axisLabel: t('chart.calls'), color: chart.axis, axis: 'left', shape: 'bar', stack }}
-            right={{ key: 'sofar', label: t('chart.sofar'), axisLabel: t('chart.sofar'), color: chart.actual, axis: 'right' }}
+            left={{ key: 'calls', label: t('chart.calls'), axisLabel: t('chart.calls'), color: chart.axis, axis: 'left', shape: 'bar', stack, ...axes.left }}
+            right={{ key: 'sofar', label: t('chart.sofar'), axisLabel: t('chart.sofar'), color: chart.actual, axis: 'right', ...axes.right }}
             height={230}
           />
           <figcaption className="fw-cl-hint">{t('chart.caption', { count: totalCalls(day.value) })}</figcaption>
@@ -317,10 +320,13 @@ function RoutingCard({ model, settingsHref }: { model: CallsModel; settingsHref:
       rows.length === 0 ? (
         <EmptyState icon={<Users size={22} aria-hidden />} title={t('routing.none.title')} description={t('routing.none.body')} />
       ) : (
+        // owr-a-gh-prod-calls-board (V11-P05): a long type name wraps in its own (wider) column, never over the group's.
+        <div className="fw-cl-routing">
         <SummaryTable
           label={t('routing.title')}
           columns={[t('routing.col.type'), t('routing.col.group'), t('routing.col.members')]}
           align={[undefined, undefined, 'right']}
+          widths={['45%', undefined, '7rem']}
           stackOnPhone
           rows={rows.map((type) => ({
             id: type.id,
@@ -337,6 +343,7 @@ function RoutingCard({ model, settingsHref }: { model: CallsModel; settingsHref:
             ],
           }))}
         />
+        </div>
       )
   }
   return (

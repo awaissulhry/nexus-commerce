@@ -1,7 +1,7 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { ChainsPage } from '../../../../../../areas/production/chains/ChainsPage'
 
-export const metadata: Metadata = { title: 'Chains · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.production.chains')
 
 /**
  * Production › Chains (owb-fl9; design § 4.8; areas/production/nav.ts, permission workorders.view): every model and size of a chain at

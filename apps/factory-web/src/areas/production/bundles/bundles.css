@@ -92,3 +92,17 @@
   flex: 1 1 200px;
   min-width: 0;
 }
+
+/* owr-a-gh-prod-board-bundles (glitch hunt, S2's visual review V11-P03): at phone width the site code shrank and broke at its hyphen
+   ("PROTO-" / "WH-MI"). The code keeps one line; the sentence after it wraps. */
+.fw-bd-off {
+  align-items: baseline;
+}
+.fw-bd-off > svg,
+.fw-bd-off > b {
+  flex: none;
+  white-space: nowrap;
+}
+.fw-bd-off > span {
+  min-width: 0;
+}

@@ -265,7 +265,9 @@ describe('walk W-5, W-6, W-7, W-16: the row keeps its words beside the thread (8
     expect(promise).toMatch(/<span className="fw-sheet-wraps is-quiet">\s*<DoorCell door=\{cell\.door\} t=\{t\}>\s*\{words\.orders\('list\.noPromise'\)\}\s*<\/DoorCell>\s*<\/span>/)
     // owr-s2-39b step 3 (pin moved): the design grid's Promised is plain text (DesignPromised); every other host keeps the shared cell.
     expect(view).toContain("data ? design ? <DesignPromised day={data.promiseDate ? day(data.promiseDate) : null} /> : <SharedPromiseCell cell={{ face: 'office', day: data.promiseDate ? day(data.promiseDate) : null, door: linesDoor(prefix, data, true), lateDays: whereShown ? null : data.daysLate }} t={s} /> : null")
-    expect(view.match(/<span className="fw-sheet-sub fw-sheet-wraps">\{data\.customerRef \? t\('list\.customerRef'/g)?.length).toBe(2)
+    // gh-s1-visual (V03-P21, pin moved): a made-to-measure order's PO shares its line with the mark (one line, "…"); the others wrap.
+    expect(view.match(/<span className="fw-sheet-sub fw-sheet-wraps">\{data\.customerRef \? t\('list\.customerRef'/g)?.length).toBe(1)
+    expect(view).toContain('<span className="fw-sheet-mtmline-po">{data.customerRef ? t(\'list.customerRef\', { ref: data.customerRef }) : t(\'list.noCustomerRef\')}</span>')
     expect(view).toMatch(/<span className="fw-sheet-sub fw-sheet-wraps">\{data\.requestedDate \?/)
     expect(read('./sheet/parts.tsx').match(/<span className="fw-sheet-wraps">/g)?.length).toBe(3) // the three Waiting on forms that end with a time
   })

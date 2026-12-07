@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { PrivacyPage } from '../../../../../../areas/admin/privacy/PrivacyPage'
 
-export const metadata: Metadata = { title: 'Privacy & notices · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.admin.privacy')
 
 /**
  * Admin › Data › Privacy & notices (SCR-086; areas/admin/nav.ts, privacy.view): the privacy duties with the floor's gate

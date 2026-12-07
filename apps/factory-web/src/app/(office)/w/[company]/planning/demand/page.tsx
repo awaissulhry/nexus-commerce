@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { DemandPage } from '../../../../../../areas/planning/demand/DemandPage'
 
-export const metadata: Metadata = { title: 'Demand & forecast · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.planning.demand')
 
 /**
  * Planning › Long range › Demand & forecast (SCR-374; areas/planning/nav.ts, permission planning.view): the demand at a glance,

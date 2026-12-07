@@ -204,11 +204,15 @@
   font-family: var(--nds-font-mono);
   font-weight: var(--nds-font-weight-semibold);
 }
+/* owr-gh-s2-nl-people (V05-P05): the head is as wide as its cell at most, so a long customer name ends in "…" (the full name
+   is the column's tooltip) instead of being cut hard by the header's edge. */
 .fw-pbc-head {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--nds-space-6);
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 .fw-pbc-head-l {
   display: inline-flex;

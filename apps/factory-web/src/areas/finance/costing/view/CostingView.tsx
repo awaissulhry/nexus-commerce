@@ -202,19 +202,22 @@ function Costing({ model, actions, ppv, mass, variances }: { model: CostingModel
         </span>
       )
     }
+    // owr-gh-s2-nl-finance (V03-P07): with the cost grain the least widths were 1,300 px on a 1,267 px card — Status ran off the card and
+    // "Standard …", "Estimate at …", "Actual so …", "Nothing to comp…" were cut while Variance and Biggest reason sat empty. Now 1,264:
+    // Compared with holds "Nothing to compare with yet" (~176 px + 28), the money headers wrap to a second line.
     return [
-      { colId: 'workOrder', headerName: t('col.workOrder'), minWidth: 190, flex: 1.4, cellRenderer: WorkOrderCell },
-      { colId: 'pieces', headerName: t('col.pieces'), minWidth: 100, flex: 0.4, type: 'rightAligned', valueGetter: (params) => params.data?.workOrder.pieces },
-      { colId: 'basis', headerName: t('col.basis'), minWidth: 150, flex: 0.9, cellRenderer: BasisCell },
+      { colId: 'workOrder', headerName: t('col.workOrder'), minWidth: 176, flex: 1.4, cellRenderer: WorkOrderCell },
+      { colId: 'pieces', headerName: t('col.pieces'), minWidth: 92, flex: 0.4, type: 'rightAligned', valueGetter: (params) => params.data?.workOrder.pieces },
+      { colId: 'basis', headerName: t('col.basis'), minWidth: 204, flex: 0.9, cellRenderer: BasisCell },
       ...(can.cost
         ? [
-            { colId: 'standard', headerName: t('col.standard'), minWidth: 120, flex: 0.8, type: 'rightAligned', cellRenderer: money((row) => row.standardTotal) } satisfies ColDef<WorkOrderCostRow>,
-            { colId: 'estimate', headerName: t('col.estimate'), minWidth: 130, flex: 0.8, type: 'rightAligned', cellRenderer: EstimateCell } satisfies ColDef<WorkOrderCostRow>,
-            { colId: 'actual', headerName: t('col.actual'), minWidth: 120, flex: 0.8, type: 'rightAligned', cellRenderer: money((row) => row.actualTotal) } satisfies ColDef<WorkOrderCostRow>,
-            { colId: 'variance', headerName: t('col.variance'), minWidth: 170, flex: 1, cellRenderer: VarianceCell } satisfies ColDef<WorkOrderCostRow>,
+            { colId: 'standard', headerName: t('col.standard'), minWidth: 108, flex: 0.8, type: 'rightAligned', wrapHeaderText: true, autoHeaderHeight: true, cellRenderer: money((row) => row.standardTotal) } satisfies ColDef<WorkOrderCostRow>,
+            { colId: 'estimate', headerName: t('col.estimate'), minWidth: 120, flex: 0.8, type: 'rightAligned', wrapHeaderText: true, autoHeaderHeight: true, cellRenderer: EstimateCell } satisfies ColDef<WorkOrderCostRow>,
+            { colId: 'actual', headerName: t('col.actual'), minWidth: 108, flex: 0.8, type: 'rightAligned', wrapHeaderText: true, autoHeaderHeight: true, cellRenderer: money((row) => row.actualTotal) } satisfies ColDef<WorkOrderCostRow>,
+            { colId: 'variance', headerName: t('col.variance'), minWidth: 150, flex: 1, cellRenderer: VarianceCell } satisfies ColDef<WorkOrderCostRow>,
           ]
         : []),
-      { colId: 'reason', headerName: t('col.reason'), minWidth: 150, flex: 0.9, cellRenderer: ReasonCell },
+      { colId: 'reason', headerName: t('col.reason'), minWidth: 136, flex: 0.9, wrapHeaderText: true, autoHeaderHeight: true, cellRenderer: ReasonCell },
       { colId: 'state', headerName: t('col.state'), minWidth: 170, flex: 0.9, cellRenderer: StateCell },
     ]
   }, [t, locale, model.prefix, can, actions, stateWords])

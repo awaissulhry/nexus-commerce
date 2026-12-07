@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { SkillsPage } from '../../../../../../areas/people/skills/SkillsPage'
 
-export const metadata: Metadata = { title: 'Skills & training · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.people.skills')
 
 /**
  * People › Skills & training (SCR-160; areas/people/nav.ts, permission people.skills.view): the matrix of skills and machine

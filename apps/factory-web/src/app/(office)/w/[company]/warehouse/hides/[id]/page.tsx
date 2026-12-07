@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { HideRecord } from '../../../../../../../areas/warehouse/hides/record/HideRecord'
 
-export const metadata: Metadata = { title: 'Hide · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.warehouse.hide')
 
 /** Warehouse › a hide (SCR-200-record; `?tab=overview|cuts|moves`). The company layout above loaded the session and shell. */
 export default async function WarehouseHidePage({ params }: { params: Promise<{ id: string }> }) {

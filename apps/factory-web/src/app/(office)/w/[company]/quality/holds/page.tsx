@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { HoldsPage } from '../../../../../../areas/quality/holds/HoldsPage'
 
-export const metadata: Metadata = { title: 'Holds · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.quality.holds')
 
 /**
  * Quality › Holds (SCR-078; areas/quality/nav.ts, quality.holds.view). The company layout above loaded the session and

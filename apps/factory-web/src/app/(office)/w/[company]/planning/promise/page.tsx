@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PromisePage } from '../../../../../../areas/planning/promise/PromisePage'
 
-export const metadata: Metadata = { title: 'Promise dates · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.planning.promise')
 
 /**
  * Planning › Dates › Promise dates (SCR-109; areas/planning/nav.ts, permission planning.promise.view): the promise tiles, the

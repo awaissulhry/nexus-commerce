@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { AutomationPage } from '../../../../../../areas/admin/automation/AutomationPage'
 
-export const metadata: Metadata = { title: 'Approvals, automation & AI · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.admin.automation')
 
 /**
  * Admin › Platform › Approvals, automation & AI (SCR-167 W2a part, B-W2a-78; areas/admin/nav.ts, alerts.rules.manage): one

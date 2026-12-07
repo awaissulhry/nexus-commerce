@@ -49,7 +49,7 @@ import {
   type Reader,
   type RevisionRow,
 } from './store'
-import { customerOf, progressTotalsOf, workOrderView, type WorkOrderView } from './views'
+import { customerOf, progressTotalsOfMany, workOrderView, type WorkOrderView } from './views'
 // B-PR-03 (production plan, the brand wall): the work orders an office person reaches, by customer too.
 import { workOrderWhere } from './scope'
 // B-W2b-340 (CF1:03): a cell made from an order line names the option values chosen on it.
@@ -329,8 +329,8 @@ async function listRowsOf(
   /* B-PR-42a */ marks: ReadonlyMap<string, SupervisorMark | null>,
   /* B-PR-22b */ urgency: ReadonlyMap<string, WorkOrderUrgency>,
 ) {
-  const progress = new Map<string, Awaited<ReturnType<typeof progressTotalsOf>>>()
-  for (const row of page) progress.set(row.id, await progressTotalsOf(client, { id: row.id, siteId: row.siteId, styleId: row.style.id, status: row.status }))
+  // gh-s4 (speed sweep S4): the page's progress read once for all its work orders, not about 16 reads per row.
+  const progress = await progressTotalsOfMany(client, page.map((row) => ({ id: row.id, siteId: row.siteId, styleId: row.style.id, status: row.status })))
   return page.map((row) => {
     // B-W2b-275: a SAMPLE cell may name no order line.
     const orders = new Map(row.sizes.flatMap((cell) => (cell.salesOrderLine ? [[cell.salesOrderLine.order.id, cell.salesOrderLine.order] as const] : [])))

@@ -12,7 +12,7 @@ import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { OperationRow } from '../api'
 import { differenceText, type EfficiencyCan, operationHeld, operationHref, operationLabel, sparkValues, standardText, stateKey, stateTone, styleLabel } from '../model'
 import type { EfficiencyActions, EfficiencyModel, OperationPop } from './EfficiencyView'
-import { SectionFailed } from './FiguresPanels'
+import { idleWordsKey, SectionFailed } from './FiguresPanels'
 
 type Props = { model: EfficiencyModel; actions?: EfficiencyActions | undefined; days: readonly string[]; onHelp: () => void }
 
@@ -189,7 +189,7 @@ export function OperationsPanel({ model, actions, days, onHelp }: Props) {
           rows={rows}
           rowId={(row) => row.routingOperationId}
           columns={columns}
-          count={rows ? t('operations.count', { count: rows.length }) : t('common.loading')}
+          count={rows ? t('operations.count', { count: rows.length }) : read.status === 'loading' ? t('common.loading') : null /* owr-gh-s2-nl-people V05-P06: no "Loading…" while the list only waits */}
           listKey="people.efficiency.operations"
           tools={
             <>
@@ -230,7 +230,7 @@ export function OperationsPanel({ model, actions, days, onHelp }: Props) {
             read.status === 'error' ? (
               <SectionFailed title={t('operations.failed')} problem={read.problem} onRetry={actions?.onRetry} />
             ) : read.status === 'idle' ? (
-              <EmptyState title={t('common.waitsForPrivacy')} />
+              <EmptyState title={t(idleWordsKey(model.sight))} />
             ) : rows && rows.length === 0 ? (
               <EmptyState title={t('operations.empty')} />
             ) : null

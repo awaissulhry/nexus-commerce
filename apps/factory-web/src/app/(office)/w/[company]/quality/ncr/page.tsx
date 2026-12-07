@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { NcrPage } from '../../../../../../areas/quality/ncr/list/NcrPage'
 
-export const metadata: Metadata = { title: 'Nonconformances · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.quality.ncr')
 
 /**
  * Quality › Problems › Nonconformances (SCR-144; areas/quality/nav.ts, permission quality.ncr.view): every NCR as a list

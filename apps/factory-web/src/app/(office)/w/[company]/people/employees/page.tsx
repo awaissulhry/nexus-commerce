@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { EmployeesPage } from '../../../../../../areas/people/employees/EmployeesPage'
 
-export const metadata: Metadata = { title: 'Employees · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.people.employees')
 
 /**
  * People › Employees (SCR-084; areas/people/nav.ts, permission people.view): the HR register, teams with today's loans,
