@@ -50,6 +50,7 @@ import type { DoneWay } from '../undo/done'
 // owr-s5-pr2a (C12, C13, C19, C20, C22): BASE's floor "Do it anyway" window over the page — the pass of a hold, a take over, a switch.
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { passAnywayOf, passedOf, passOpenerOf, sendBasketAnyway, timingAnywayOf, type BasketAnyway } from '../anyway'
+import type { Translate } from '../../../lib/i18n/messages'
 
 /**
  * owb-fl5 steps 2–4 — the basket page's container (`/floor/basket/<code>`). It reads `GET /production/baskets/:code` (with `via=scan`
@@ -89,7 +90,7 @@ import { passAnywayOf, passedOf, passOpenerOf, sendBasketAnyway, timingAnywayOf,
 /** How long the dock's short message stands (P/ui.js toast). */
 const SAID_MS = 2600
 
-type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'refused'; readonly words: string } | { readonly state: 'ready'; readonly read: BasketRead; readonly at: number }
+type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'refused'; readonly say: (t: Translate) => string } | { readonly state: 'ready'; readonly read: BasketRead; readonly at: number }
 
 /** The step a timing action and a report name: the one it is at. */
 const hereOperationOf = (view: BasketView): string | null => view.route.steps.find((step) => step.state === 'HERE')?.operationId ?? view.place.operationId
@@ -144,18 +145,22 @@ export function BasketPage({ code }: { readonly code: string }) {
       const answer = await fetchBasket(api, code, asScan)
       if (answer.ok) {
         // owr-s5-24 step 9 (b): every refusal in the floor's own words (../refusal.ts), never the office's English or a card code.
-        if (answer.value.refusal) return setLoad({ state: 'refused', words: refusalWordsOf(answer.value.refusal.code, tb) })
+        // owr-a-gh-floor-words-2 (the Urdu walk W6): the words are said when drawn, in the language then — never fixed at the first read,
+        // which can answer before the person's language is known (an Urdu worker read the Italian "Nessun cesto…").
+        const refusal = answer.value.refusal
+        if (refusal) return setLoad({ state: 'refused', say: (t) => refusalWordsOf(refusal.code, t) })
         setSteps(answer.value.quality?.steps ?? [])
         // owr-s5-15: the read says whether the ask waits (`access.asked`) from here on.
         setAccessAsked(false)
         return setLoad({ state: 'ready', read: answer.value, at: Date.now() })
       }
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
-      if (answer.problem.kind === 'notFound') return setLoad({ state: 'refused', words: tb('page.notFound') })
-      if (answer.problem.kind === 'refused') return setLoad({ state: 'refused', words: problemWordsOf(answer.problem, tb) })
+      const problem = answer.problem
+      if (problem.kind === 'notFound') return setLoad({ state: 'refused', say: (t) => t('page.notFound') })
+      if (problem.kind === 'refused') return setLoad({ state: 'refused', say: (t) => problemWordsOf(problem, t) })
       setLoad({ state: answer.problem.kind === 'offline' ? 'offline' : 'unavailable' })
     },
-    [api, code, sessionEnded, tb],
+    [api, code, sessionEnded],
   )
 
   // The code a scan handed over (Home's router) says "the basket is in front of me": read once, as a scan.
@@ -641,7 +646,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         // owr-s5-17 (look row W-82 (4)): the frame's title names the basket by its name ("B-0001J1"), as its head.
         frame: { ...frame, title: tb('page.title', { code: basketNameOf(view?.basket.code ?? code) }) },
         state: ready && !view && !load.read.restricted ? 'unavailable' : load.state,
-        refusal: load.state === 'refused' ? load.words : null,
+        refusal: load.state === 'refused' ? load.say(tb) : null,
         read: ready ? load.read : null,
         view,
         bar: view ? stepBarOf(view, locale) : null,
