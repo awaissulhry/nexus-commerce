@@ -21,10 +21,10 @@
     }
   },
   "wrong": {
-    "notTicket": "{code} is no cut ticket. Scan the ticket on the lay sheet.",
-    "notRoll": "{code} is no roll label. Scan the label on the roll.",
-    "notBundle": "{code} is no bundle ticket. Scan a bundle.",
-    "notTrolley": "{code} is no trolley label: letters and digits, no spaces, at most 20.",
+    "notTicket": "{code} is not a cut ticket. Scan the ticket on the lay sheet.",
+    "notRoll": "{code} is not a roll label. Scan the label on the roll.",
+    "notBundle": "{code} is not a bundle ticket. Scan a bundle.",
+    "notTrolley": "{code} is not a trolley label: letters and digits, no spaces, at most 20.",
     "notFound": "Nothing with {code} at this site. Check the label, or ask the cutting office.",
     "notOnTablet": "{code} is not on this tablet and there is no network. Scan it again when the network is back.",
     "otherFactory": "{code} is a label of another factory.",
@@ -84,7 +84,7 @@
     "label": "Steps of this lay",
     "start": "Ticket",
     "spread": "Spread",
-    "check": "Check",
+    "check": "Count",
     "cut": "Cut",
     "stickers": "Stickers",
     "fabric": "Fabric used",
@@ -563,7 +563,7 @@
       "fix": "Ask the cutting office."
     },
     "REPLACEMENT_NOT_RECUT": {
-      "message": "The request is no recut.",
+      "message": "The request is not a recut.",
       "fix": "Ask the cutting office."
     },
     "REPLACEMENT_NOT_OPEN": {
@@ -603,7 +603,7 @@
       "fix": "Take it off the trolley first."
     },
     "NOT_A_WORK_CENTRE": {
-      "message": "This station is no work centre for this process.",
+      "message": "This station is not a work centre for this process.",
       "fix": "Do it at its own station."
     },
     "WORK_CENTRE_OUTSIDE": {
@@ -627,7 +627,7 @@
       "fix": "Ask the office."
     },
     "NOT_A_TROLLEY": {
-      "message": "This is no trolley label.",
+      "message": "This is not a trolley label.",
       "fix": "Scan the label on the trolley."
     },
     "TROLLEY_SENT": {
@@ -644,7 +644,7 @@
     },
     "TROLLEY_NOT_SENT": {
       "message": "This trolley is still being loaded.",
-      "fix": "It is received once it was sent."
+      "fix": "It can be received once it is sent."
     },
     "TROLLEY_EMPTY": {
       "message": "This trolley carries no bundle.",
