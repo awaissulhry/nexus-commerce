@@ -752,6 +752,7 @@
     "removeFilter": "Togli questo filtro",
     "clearAll": "Togli tutti",
     "failed": "Impossibile caricare i preventivi",
+    "noAccess": "Non hai accesso ai preventivi",
     "loading": "Lettura dei preventivi…",
     "noMatch": {
       "title": "Nessun preventivo corrisponde a questi filtri",
