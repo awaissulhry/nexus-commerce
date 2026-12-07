@@ -4,6 +4,7 @@ import type { Locale } from '../../../lib/i18n/locales'
 import type { FloorRequest, HandBackBody, JobRecord, MachineAfter, QueueEntry, StoredMedia, Symptom } from './api'
 import { TASK_ROUTES } from '../routes'
 import { afterHeld, WORDS_MAX } from './model'
+import { dataWords } from '../../../lib/floor-words/data-words'
 
 /**
  * The W2b parts of the machine problem (B-W2b-102 on the API of B-W2b-96; design floor.machine "Optional photo or voice
@@ -181,10 +182,10 @@ export interface CloseTile {
 }
 
 /** The action tiles (adjusted, replaced a part, cleaned, other) in the screen's language: factory-domain's own list. */
-export const actionTiles = (locale: Locale): CloseTile[] => HAND_BACK_ACTIONS.map((entry) => ({ code: entry.code, label: locale === 'it' ? entry.labelIt : entry.labelEn }))
+export const actionTiles = (language: string): CloseTile[] => HAND_BACK_ACTIONS.map((entry) => ({ code: entry.code, label: dataWords(entry, 'HAND_BACK', language) }))
 
 /** The failure code tiles (until QHS-188's list) in the screen's language: factory-domain's own list. */
-export const failureTiles = (locale: Locale): CloseTile[] => FAILURE_CODES.map((entry) => ({ code: entry.code, label: locale === 'it' ? entry.labelIt : entry.labelEn }))
+export const failureTiles = (language: string): CloseTile[] => FAILURE_CODES.map((entry) => ({ code: entry.code, label: dataWords(entry, 'FAILURE', language) }))
 
 export interface CloseDraft {
   readonly action: HandBackAction | null

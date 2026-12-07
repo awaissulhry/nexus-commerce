@@ -16,6 +16,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { HeldLine, TaskCard, TaskLine } from '../../shared/view/TaskParts'
 import { FLOOR_NOTE_LIMITS, FLOOR_NOTE_TILES, moreFiles, type FloorNoteTileCode, type NoteDraft } from '../notes'
 import { ClipCapture } from './ClipCapture'
+import { dataWords, useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * SCR-090 "Photo or comment" (MES-101, COL-017): what differs from the plan, on the work order's thread. A short tile first, then
@@ -60,6 +61,7 @@ function PhotoStep({ t, send }: { t: Translate; send: (action: NoteAction) => vo
 
 export function NoteBody({ draft, subject, online, t, send }: { draft: NoteDraft; subject: string; online: boolean; t: Translate; send: (action: NoteAction) => void }) {
   const locale = useLocale()
+  const lang = useDataLanguage()
   const words = useReasonWords()
   const reminder = t('note.reminder')
   if (draft.capture === 'photo') {
@@ -77,7 +79,7 @@ export function NoteBody({ draft, subject, online, t, send }: { draft: NoteDraft
       </div>
     )
   }
-  const tiles: ReasonTile[] = FLOOR_NOTE_TILES.map((tile) => ({ id: tile.code, label: locale === 'it' ? tile.label.it : tile.label.en, ...(TILE_LOOK[tile.code] ?? PLAIN_LOOK) }))
+  const tiles: ReasonTile[] = FLOOR_NOTE_TILES.map((tile) => ({ id: tile.code, label: dataWords({ code: tile.code, labelIt: tile.label.it, labelEn: tile.label.en }, 'FLOOR_NOTE', lang), ...(TILE_LOOK[tile.code] ?? PLAIN_LOOK) }))
   const held = !online ? t('note.offline') : !moreFiles(draft) ? t('note.full', { count: FLOOR_NOTE_LIMITS.filesPerNote }) : draft.busy ? t('note.uploading') : null
   return (
     <div className="fw-task-split">

@@ -43,11 +43,12 @@ describe('owr-b-64: the floor window (pins)', () => {
   it('the floor\'s dialog, no icon tile; the tiles; the act held until a reason; ONE icon map for every floor override window', () => {
     const sheet = read('./view/FloorDoItAnyway.tsx')
     expect(sheet).toContain('className="fw-floor-dialog" icon={null}')
-    expect(sheet).toContain('reasons={overrideTiles(OVERRIDE_REASONS, locale)}')
+    // owr-a-gh-floor-fixed-words (pin moved): the tiles in the floor's language, so their Urdu shows (the page locale hid it).
+    expect(sheet).toContain('reasons={overrideTiles(OVERRIDE_REASONS, lang)}')
     expect(sheet).toContain("const held = act.busy ? t('override.busy') : reason ? null : needsNote ? t('override.reasonFirst') : t('override.pickFirst')")
     expect(sheet).toContain('act.run({ reason, codes: warnings.map((warning) => warning.code) })')
     const tablet = read('../scans/view/OverrideDialog.tsx')
-    expect(tablet).toContain('overrideTiles(model?.reasons ?? [], locale)')
+    expect(tablet).toContain('overrideTiles(model?.reasons ?? [], lang)')
     expect(tablet).not.toContain('const TILE_ICON')
   })
 })
