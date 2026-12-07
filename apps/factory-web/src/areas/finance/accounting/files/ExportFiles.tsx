@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { fileLink, getExport, type ExportRecord } from '../api'
 import { downloadStored } from '../download'
@@ -18,6 +18,8 @@ export function ExportFiles() {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const params = useSearchParams()
+  // owr-gh-s2-nl-finance (V03-P03): the company's prefix, for the way back to the exports when no batch is named.
+  const prefix = usePathname().replace(/\/finance\/accounting\/files\/?$/, '')
   const ids = useMemo(() => filesAddressOf(params), [params])
   const can = useMemo(() => accountingCanOf(session.permissions), [session.permissions])
   const [batches, setBatches] = useState<Record<string, { value: ExportRecord | null; problem: string | null }>>({})
@@ -39,7 +41,7 @@ export function ExportFiles() {
 
   return (
     <ExportFilesView
-      model={{ can, ids, batches, problem }}
+      model={{ can, ids, batches, problem, prefix }}
       actions={{
         onDownload: (exportId, file) => {
           setProblem(null)
