@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { floorTimeZone, setFloorTimeZone } from './format'
 import { usePathname, useRouter } from 'next/navigation'
 import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-reducer-types'
 import { CircleAlert, RotateCcw, Smartphone } from 'lucide-react'
@@ -30,7 +31,6 @@ import { refreshKept } from './tasks/sds/refresh'
 import { warmPdfReader } from './tasks/sds/warm-pdf'
 import { browserKeptStorage, KeptClocks, type KeptSnapshot } from './tasks/clock/kept'
 import type { SignedOutWhy } from './sign-in/view/SignInView'
-import { DEFAULT_TIME_ZONE } from '../lib/i18n/format'
 import { leaveSignIn, noticeOnLoad } from './gate' // W1-BGF; owr-s5-n2: the due notice on a page load
 // owb-fl6: the Undo bar of every floor page (design § 5zg): this person's last move or give, undone here.
 import { giveBack, takeBack, undoMove } from './basket/api'
@@ -271,7 +271,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     if (page) lastPage.current = page
   }, [pathname])
   const numberKinds = useMemo(() => numberKindsOf(me?.permissions ?? []), [me?.permissions])
-  const shellQueue = shellQueueOf(queueSnapshot, { workerId: me?.worker.id ?? null, numberKinds }, { now: new Date(), timeZone: DEFAULT_TIME_ZONE })
+  // owr-a-gh7 (glitch hunt A3): the site's clock for every floor time (format.ts), set before the screens draw.
+  setFloorTimeZone(me?.site.timeZone ?? device?.site.timeZone)
+  const shellQueue = shellQueueOf(queueSnapshot, { workerId: me?.worker.id ?? null, numberKinds }, { now: new Date(), timeZone: floorTimeZone() })
 
   const reload = useCallback(async () => {
     // B-W2b-F56: the operator is asked only when the device says someone is signed in on it (no 401 logged before a sign-in).
