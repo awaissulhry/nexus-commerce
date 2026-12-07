@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
 import { useT } from '../../../../lib/i18n/provider'
+import '../../shared/admin.css' // glitch hunt C1: its .fw-adm-copy-link wherever the link is shown (the customer's Portal access too)
 
 /**
  * owr-b-95 (no-stops S10, the Owner's answer A of 2026-12-05): a one-time sign-in link to give by hand while no mail can

@@ -25,6 +25,7 @@
   "receipt": {
     "hide": "Nascondi",
     "invited": "Abbiamo inviato un invito a {name} ({email}). Vale fino al {date}.",
+    "invitedNotSent": "L'invito per {name} è pronto, ma la sua e-mail non è partita verso {email}. Rimandatelo più tardi.",
     "roleChanged": "{name} ora è {role}.",
     "deactivated_one": "{names} non può più accedere.",
     "deactivated_other": "{names} non possono più accedere.",
@@ -369,7 +370,8 @@
     "triedOut": "Troppi codici errati. Chiudete e ricominciate: vi inviamo un nuovo codice.",
     "expired": "Questo codice non vale più. Chiudete e ricominciate: vi inviamo un nuovo codice.",
     "wait": "Vi abbiamo inviato un codice poco fa: aspettate un minuto prima di chiederne uno nuovo.",
-    "sendFailed": "Non siamo riusciti a inviare il codice. Chiudete e riprovate."
+    "sendFailed": "Non siamo riusciti a inviare il codice. Chiudete e riprovate.",
+    "mailOff": "Il codice arriva per e-mail, e questo portale non può ancora inviare e-mail. Chiedete al vostro contatto in fabbrica di farlo per voi."
   },
   "dialog": {
     "cancel": "Annulla"
@@ -434,6 +436,7 @@
       }
     },
     "receipt": {
+      "notSent": "L'e-mail di invito non è partita verso {names}. Rimandatela più tardi.",
       "resend_one": "Abbiamo inviato di nuovo l'invito a {names}.",
       "resend_other": "Abbiamo inviato di nuovo gli inviti a {names}.",
       "revoke_one": "L'invito a {names} è stato ritirato.",

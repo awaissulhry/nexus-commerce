@@ -8,6 +8,10 @@
     "portal": "Partner portal",
     "stillLoading": "Still loading…"
   },
+  "mailOff": {
+    "line": "This portal cannot send e-mail yet, so no code can come by mail. Ask {company} for a sign-in link.",
+    "withContact": "This portal cannot send e-mail yet, so no code can come by mail. Ask {company} for a sign-in link: {contact}."
+  },
   "email": {
     "title": "Sign in to {portal}",
     "titleAnonymous": "Sign in to the portal",
