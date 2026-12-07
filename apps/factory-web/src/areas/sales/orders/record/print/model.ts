@@ -43,9 +43,68 @@ export function startStateOf(preview: Pick<PrintPreview, 'state' | 'refused' | '
   return 'ready'
 }
 
-/** The problems in two groups: what must be fixed first (it holds the act) and the warnings (it goes on). */
+/**
+ * owr-gh-s2-print-words (glitch hunt T8): the print's problem codes this app says in its own words (print-start `start.problem.<CODE>`;
+ * factory-domain production/print-start/checks CHECK_CLASS). The API's words are English: a code not named here (a product's own
+ * "Release as is" stop) keeps them.
+ */
+export const PROBLEM_WORD_CODES = [
+  'REVISION',
+  'LABEL_TEMPLATE',
+  'WORK_CENTRES',
+  'BOM',
+  'CELLS',
+  'BATCH_NUMBER',
+  'CERTIFICATE',
+  'COMPLIANCE_GATE',
+  'CREDIT_HOLD',
+  'HOLDS',
+  'MATERIAL',
+  'CREDIT_WARN',
+  'WORK_ORDERS',
+  'BASKETS',
+  'PRODUCT_RELEASE',
+  'SIZES_TO_FOLLOW',
+  'BOM_GAP',
+  'SIZE_RANGE',
+  'RELEASE_SCOPE',
+  'MEASUREMENTS',
+  'NO_LABEL',
+  'REVISION_DRAFT',
+  'LABEL_RETIRED',
+  'NO_WORK_CENTRE',
+] as const
+
+const worded: ReadonlySet<string> = new Set(PROBLEM_WORD_CODES)
+
+/** A problem in this app's words (its code's key and numbers), or null: the API's words say it. */
+export function problemPhraseOf(problem: Pick<PrintProblem, 'code' | 'params'>): { readonly key: string; readonly params: Readonly<Record<string, number>> } | null {
+  if (!worded.has(problem.code)) return null
+  // A number the words need and the API did not send: its words say it.
+  if (problem.code === 'SIZES_TO_FOLLOW' && (problem.params?.line === undefined || problem.params.count === undefined)) return null
+  if (problem.code === 'BASKETS' && (problem.params?.count === undefined || problem.params.max === undefined)) return null
+  return { key: `start.problem.${problem.code}`, params: problem.params ?? {} }
+}
+
+/** What a problem's row says, as one key: rows that say the same are one row (one cell after another of one check). */
+const rowKeyOf = (problem: PrintProblem): string => {
+  const phrase = problemPhraseOf(problem)
+  return JSON.stringify([problem.class === 'WARN', problem.workOrderNumber, phrase ? [phrase.key, phrase.params] : problem.words])
+}
+
+/**
+ * The problems in two groups: what must be fixed first (it holds the act) and the warnings (it goes on). owr-gh-s2-print-words (T8):
+ * the rows say each problem by its code, so the problems of one check of one work order (one per cell) say the same: one row.
+ */
 export function problemGroupsOf(problems: readonly PrintProblem[]): { readonly mustFix: readonly PrintProblem[]; readonly warnings: readonly PrintProblem[] } {
-  return { mustFix: problems.filter((problem) => problem.class !== 'WARN'), warnings: problems.filter((problem) => problem.class === 'WARN') }
+  const seen = new Set<string>()
+  const rows = problems.filter((problem) => {
+    const key = rowKeyOf(problem)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  return { mustFix: rows.filter((problem) => problem.class !== 'WARN'), warnings: rows.filter((problem) => problem.class === 'WARN') }
 }
 
 type ReasonAsk = Pick<PrintPreview, 'needsMaterialReason' | 'state' | 'refused'> & { readonly overrideCodes?: readonly string[] }

@@ -12,7 +12,8 @@ import { PRINT_AGAIN_REASONS } from '@nexus/factory-domain/production/print-star
 
 const orderParams = input({ orderId: id() })
 
-const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), words: z.string() })
+// owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words, so the window says them in its own language by the code.
+const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), words: z.string(), params: z.record(z.string(), z.number().int()).optional() })
 
 export const printStartPreviewContract = defineContract({
   params: orderParams,

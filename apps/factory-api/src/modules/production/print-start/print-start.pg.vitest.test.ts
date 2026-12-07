@@ -259,7 +259,8 @@ describe('owr-s2-ov2b: a line whose sizes are still to follow prints its known s
     const warning = { code: 'SIZES_TO_FOLLOW', class: 'WARN', workOrderNumber: null, words: `Line ${waiting.seq}: 5 pieces still follow.` }
     const preview = await ok('sales', 'GET', `/production/orders/${ids.follow}/print-start`)
     expect(preview).toMatchObject({ state: 'READY', refused: false })
-    expect(preview.problems).toContainEqual(warning)
+    // owr-gh-s2-print-words (glitch hunt T8): the numbers of the words, so the window says them in its own language.
+    expect(preview.problems).toContainEqual({ ...warning, params: { line: waiting.seq, count: 5 } })
     expect(preview.overrideCodes).not.toContain('SIZES_TO_FOLLOW')
     const printed = await ok('sales', 'POST', start(ids.follow), { version: await versionOf(ids.follow), materialReason: 'Test: leather on its way' })
     expect(printed.workOrders.length).toBeGreaterThan(0)
