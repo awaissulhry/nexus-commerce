@@ -170,6 +170,7 @@
     "noDecide": "Sales gives the word: it needs the right to change orders.",
     "mayNotDecide": "You cannot decide on this order.",
     "noTell": "Telling the customer needs the right to send mail.",
+    "noMail": "No e-mail can go out from this company yet (it has no sending address): accept without telling the customer, and tell them another way.",
     "noRecipient": "The customer has no e-mail address on the order or its contacts.",
     "notProposer": "Only the planner who proposed it takes it back.",
     "declineReason": "Say why the new date is declined (the planner reads it)."
@@ -190,6 +191,7 @@
     "NOT_PROPOSER": "Only the planner who proposed it takes it back.",
     "STALE": "The promise changed since this re-promise was proposed: propose it again from the dates now.",
     "NO_RECIPIENT": "The customer has no e-mail address on the order or its contacts: accept without telling them here, or add an address on the order.",
+    "NO_MAIL": "No e-mail can go out from this company yet (it has no sending address): nothing changed. Accept without telling the customer, and tell them another way.",
     "CERTIFICATE": "Only sizes a valid certificate covers through their day can be promised: the size is marked.",
     "changed": "Someone changed this line meanwhile: it was read again.",
     "invalid": "The request was refused as it is.",
