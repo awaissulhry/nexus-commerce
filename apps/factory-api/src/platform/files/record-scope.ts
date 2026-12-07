@@ -118,10 +118,18 @@ export const PRODUCTION_CHILD_RECORDS: Readonly<Record<string, (client: Reader, 
 const PARTY_COLUMN: Readonly<Record<string, string>> = Object.freeze({ Party: 'id', Style: 'brandPartyId', Invoice: 'buyerPartyId', Certificate: 'holderPartyId', Lot: 'supplierId', GoodsReceipt: 'supplierId', Capa: 'customerId' })
 const partyColumnOf = (recordType: string): string => (Object.hasOwn(PARTY_COLUMN, recordType) ? PARTY_COLUMN[recordType]! : 'partyId')
 
+/**
+ * gh-c WS-PY-1 (wall sweep 12-07): records that name no party but whose files are another party's papers — an SDI inbox item keeps
+ * the XML of a supplier's undelivered e-invoice (modules/payables/sdi.ts keepXml). A file is never wider than its record (the
+ * inbox reads only for every-party readers), so these files open only for a person who reaches every customer and site.
+ */
+const EVERY_PARTY_RECORDS: readonly string[] = Object.freeze(['SdiInboxItem'])
+
 export async function fileRecordScope(client: Reader, tenantId: string, record: { readonly recordType: string; readonly recordId: string }): Promise<FileRecordScope> {
   const own = await resolveRecord(client, record.recordType, record.recordId)
   if (own) return { kind: 'record', recordType: record.recordType, scope: own }
   if (!isUuid(record.recordId)) return { kind: 'none' }
+  if (EVERY_PARTY_RECORDS.includes(record.recordType)) return { kind: 'unknown' } // gh-c WS-PY-1
   // B-PR-08b: a production record's file through the record it hangs on (a work order, a style).
   const productionParentOf = Object.hasOwn(PRODUCTION_CHILD_RECORDS, record.recordType) ? PRODUCTION_CHILD_RECORDS[record.recordType]! : null
   if (productionParentOf) {
