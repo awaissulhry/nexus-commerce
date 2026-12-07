@@ -59,8 +59,10 @@ export interface SavedRepliesModel {
   companies: readonly CompanyChoice[]
   companyId: string | null
   read: ListRead<SavedRepliesAnswer>
-  /** The reader writes mail (email.send): may keep their own; without it the list is read only and says why. */
+  /** The reader writes mail (email.send): may keep their own; without it nothing is read and the section is held (`held`). */
   mayWrite: boolean
+  /** gh-b-11: why the list is not read (a `tpl.replies.held.*` key: no email.send), or null/absent: it is read. */
+  held?: string | null
   filter?: RepliesFilter
   selected?: readonly string[]
   /** The editor open (a new reply or a change), and why its last save was refused. */
@@ -138,6 +140,13 @@ export function saveHeld(state: { reply: SavedReply | null; draft: ReplyDraft; m
   if (state.reply && draftBody(state.reply, state.draft, state.companyId) === null) return 'tpl.held.nothingChanged'
   return null
 }
+
+/**
+ * gh-b-11 (glitch hunt 2026-12-07, BASE B23): the list is GET /templates/replies, which asks email.send (factory-api
+ * platform/templates/manifest.ts). Without it nothing is read: the section is held with the words saying why (before, the read
+ * was sent and its 403 shown as a load failure with Try again).
+ */
+export const repliesHeld = (permissions: readonly string[]): 'tpl.replies.held.noRead' | null => (permissions.includes('email.send') ? null : 'tpl.replies.held.noRead')
 
 /** The replies of a selection a person may delete (their own; a shared one with the share right): the rest are left out, said. */
 export function deleteReach(rows: readonly SavedReply[]): { applies: SavedReply[]; left: number } {

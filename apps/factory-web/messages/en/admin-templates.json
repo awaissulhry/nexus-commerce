@@ -502,7 +502,9 @@
         "sharedNoRight": "A shared reply is changed only by those who keep the shared replies.",
         "notYours": "Another person's own reply: only they change it.",
         "share": "Sharing with the office needs the right to keep the shared replies.",
-        "noneYours": "None of the selected replies is yours to delete."
+        "noneYours": "None of the selected replies is yours to delete.",
+        "noReadTitle": "Saved replies are not in your role",
+        "noRead": "Saved replies are read and kept by those who send e-mail. Ask an administrator if your work needs it."
       },
       "empty": {
         "title": "No saved reply yet",

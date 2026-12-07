@@ -6,7 +6,7 @@ import { queryWords, SEARCH_LIMITS } from '@nexus/factory-domain/search/text'
 import { useOfficeApi, useOfficeSession } from '../../lib/session/context'
 import { OFFICE_PAGES } from '../../shell/nav/office-nav'
 import { searchRecords, type SearchAnswer } from './api'
-import { canSearchSomething, companyCodeOf, readTerms, resultHref, termsQuery, type SearchTerms } from './model'
+import { canSearchSomething, companyCodeOf, readTerms, resultHref, rowsAfterMore, termsQuery, type SearchTerms } from './model'
 import { areaOfResult } from './labels/area'
 import { SearchResultsView, type SearchResultRow, type SearchResultsViewModel } from './view/SearchResultsView'
 
@@ -93,13 +93,18 @@ export function SearchPage() {
   }, [load])
 
   const more = async () => {
-    if (!answer?.nextOffset || loadingMore) return
+    // gh-b-11: Show more asks with the request of the search on screen; a new search aborts it and its late page is dropped.
+    const asked = request.current
+    if (!answer?.nextOffset || loadingMore || !asked) return
     setLoadingMore(true)
     try {
-      const page = await searchRecords(api, { q: terms.q, type: terms.type, limit: SEARCH_LIMITS.page, offset: answer.nextOffset })
+      const page = await searchRecords(api, { q: terms.q, type: terms.type, limit: SEARCH_LIMITS.page, offset: answer.nextOffset }, asked.signal)
+      const next = rowsAfterMore(rows, rowsOf(page), asked.signal)
+      if (!next) return
       setAnswer(page)
-      setRows((current) => [...current, ...rowsOf(page).filter((row) => !current.some((seen) => seen.recordId === row.recordId))])
-    } catch {
+      setRows(next)
+    } catch (error) {
+      if (asked.signal.aborted || (error as { name?: string } | null)?.name === 'AbortError') return
       setNotice({ tone: 'danger', key: 'state.errorTitle' })
     } finally {
       setLoadingMore(false)
