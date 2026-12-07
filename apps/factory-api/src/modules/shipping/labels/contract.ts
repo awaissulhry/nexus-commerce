@@ -33,8 +33,13 @@ const labelsView = {
   testMode: z.boolean(),
   /** Today's carrier cut-off of the site (Europe/Rome): after it, a parcel leaves the next working day. */
   cutOff: output({ time: z.string(), at: instant(), passed: z.boolean() }).nullable(),
-  /** Parcels without a label yet. */
+  /** Parcels without a label yet (0 for a carrier booked by hand: `byHand`). */
   toLabel: z.number().int(),
+  /**
+   * owr-gh-s2-typed-tracking (glitch hunt C4, C5): the carrier is booked by hand — the shipment's tracking number or a parcel's is typed —
+   * so no label is bought beside it (labels.ts buyStateProblems) and nothing is left to label. False on a floor device's read.
+   */
+  byHand: z.boolean(),
   parcels: z.array(
     output({
       parcelId: id(),

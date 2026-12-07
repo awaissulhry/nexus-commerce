@@ -93,5 +93,11 @@ export const portalSignInHead = output({
   branding: publicBranding,
   contact: output({ email: z.string().nullable() }),
   legal: output({ it: legalBlock, en: legalBlock }),
+  /**
+   * Glitch hunt C1: whether a sign-in code can go by mail now (the tenant has a ready sending identity). False on an own
+   * server before its mail: the page says to ask the company for a sign-in link. Company-wide, nothing about one address.
+   * Absent (an older API): it can.
+   */
+  mailReady: z.boolean().optional(),
 })
 export type PortalSignInHead = z.infer<typeof portalSignInHead>

@@ -111,7 +111,7 @@ export interface DesignUploads {
   cleaned: (available: ReadonlySet<string>) => void
 }
 
-export function useDesignUploads(api: ApiClient, orderId: string, words: { network: string; store: string; refused: string }): DesignUploads {
+export function useDesignUploads(api: ApiClient, orderId: string, words: { network: string; store: string; refused: string; closed?: string }): DesignUploads {
   const [held, setHeld] = useState<HeldFile[]>([])
   const [leftOut, setLeftOut] = useState(0)
   const files = useRef(new Map<string, File>())

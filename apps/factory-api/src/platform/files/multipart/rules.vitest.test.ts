@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { outsideUploadsRefusal } from './outside'
+import { DomainError } from '@nexus/factory-domain/core/errors'
+import { assertOutsideUploadsOpen, outsideUploadsRefusal, UPLOADS_CLOSED_ISSUE } from './outside'
 import { largeMaxOf, largeUploadProblems, missingParts, partCountOf, partSizeOf, partsDoneOf, PART_SIZE_DEFAULT } from './rules'
 
 const MIB = 1_048_576
@@ -47,5 +48,21 @@ describe('uploads from outside need the scanner (FV1:02)', () => {
     expect(outsideUploadsRefusal('own-server', 'fake')).toContain('virus scanner is not running')
     expect(outsideUploadsRefusal('own-server', 'clamav')).toBeNull()
     expect(outsideUploadsRefusal('some-new-environment', null)).toContain('virus scanner is not running')
+  })
+
+  // Glitch hunt C5–C8 (2026-12-07): a portal screen says the gate in the person's language, and knows a refused upload by its issue.
+  it('says it in Italian for an Italian reader, and a refused upload carries the issue refusal/UPLOADS_CLOSED (503 not_ready)', () => {
+    expect(outsideUploadsRefusal('own-server', null, 'it')).toBe('Per ora non si possono caricare file da fuori: qui il controllo antivirus non è ancora attivo. Inviate il file al vostro contatto per e-mail.')
+    expect(outsideUploadsRefusal('own-server', null, 'en')).toContain('Please send the file to your contact by e-mail.')
+    expect(outsideUploadsRefusal('own-server', 'clamav', 'it')).toBeNull()
+    let thrown: unknown = null
+    try {
+      assertOutsideUploadsOpen('own-server')
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toBeInstanceOf(DomainError)
+    expect((thrown as DomainError).code).toBe('not_ready')
+    expect((thrown as DomainError).issues).toEqual([{ path: UPLOADS_CLOSED_ISSUE, message: expect.stringContaining('virus scanner is not running') }])
   })
 })

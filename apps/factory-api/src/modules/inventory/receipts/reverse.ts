@@ -1,6 +1,7 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_REVERSE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -10,7 +11,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { differenceTolerance, lockOrderForReceipt, receiptTolerancesOf, setOrderReceiptProgress } from '../../purchasing/receiving'
 import { mayAt, officeContextOf, postedBy } from '../ledger/access'
 import { lockStock, postMoves, type PostedMove } from '../ledger/post-moves'
-import { blockersOf, receiptDetail } from './read'
+import { blockersOf, reachesSupplier, receiptDetail } from './read'
 // B-W2b-182: a reversed receipt's ship notice waits for the goods again.
 import { reopenNoticeAfterReversal } from '../receiving/from-ship-notice'
 import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS } from './store'
@@ -37,9 +38,11 @@ const STATE_WORDS = {
 
 export async function reverseReceipt(caller: CommandCaller, receiptId: string, body: { readonly version: number; readonly reason: string; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ receipt: Awaited<ReturnType<typeof receiptDetail>>; moves: PostedMove[] }> {
   const context = officeContextOf(caller)
-  const found = isUuid(receiptId) ? await caller.withClient((client) => client.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, companyId: true, siteId: true } })) : null
-  if (!found || !(mayAt(context, INVENTORY_STOCK_VIEW, found) || mayAt(context, INVENTORY_REVERSE, found))) throw new NotFoundError('Goods receipt not found.')
-  if (!mayAt(context, INVENTORY_REVERSE, found)) throw new ForbiddenError('Reversing a receipt needs the right to reverse stock moves.')
+  const found = isUuid(receiptId) ? await caller.withClient((client) => client.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, companyId: true, siteId: true, supplierId: true } })) : null
+  // owr-s5-gh-walls (S5-01, the brand wall): the receipt's supplier is its party, as visibleReceipt reads it.
+  const may = (permission: Permission) => found !== null && mayAt(context, permission, found) && reachesSupplier(context, permission, found)
+  if (!found || !(may(INVENTORY_STOCK_VIEW) || may(INVENTORY_REVERSE))) throw new NotFoundError('Goods receipt not found.')
+  if (!may(INVENTORY_REVERSE)) throw new ForbiddenError('Reversing a receipt needs the right to reverse stock moves.')
   const reason = body.reason.trim()
   const key = `inventory.reverseReceipt:${idempotencyKey ?? `g-${newId()}`}`
   const { result } = await command(

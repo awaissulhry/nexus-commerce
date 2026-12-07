@@ -14,14 +14,14 @@ describe('gh-s1-reread: the order page after my act and on the resync', () => {
   it('A9 · B3 · F3 · F4: every write of the page reads the production read, the work-order changes and the band again', () => {
     expect(page).toContain('        } else await load()\n        afterWriteRef.current() // gh-s1-reread (A9, B3, F3, F4)\n')
     expect(page).toContain('  afterWriteRef.current = () => {\n    production.again(PRODUCTION_PARTS)')
-    expect(page).toContain('    productionActs.rereadChanges() // F4')
-    expect(page).toContain('    flow.again() // A5, A6, B4, E3')
+    expect(page).toContain('    production.again(PRODUCTION_PARTS)\n    productionActs.rereadChanges()\n    flow.actions.onBaskets?.()\n    flow.again()\n  }')
   })
 
   it('A3: the resync reads the order BESIDE typed work (a newer version says "Changed by … · Reload"), never under it', () => {
     expect(page).toContain('  reconnectRef.current = () => {\n    if (typedOpen()) {')
     expect(page).toContain('if (!value || fresh.version <= value.version) return')
-    expect(page).toContain('    } else void load()\n    afterWriteRef.current()\n  }')
+    expect(page).toContain('    } else void load()\n    production.again(PRODUCTION_PARTS)')
+    expect(page).toContain('    setReadinessAgain((count) => count + 1)\n    flow.again() // gh-s1-reread (E3, B4)')
     // the live path and the resync share ONE rule of what holds typed work
     expect(page).toContain('  runPartsRef.current = (parts) => {\n    const typed = typedOpen()\n')
   })
@@ -30,27 +30,21 @@ describe('gh-s1-reread: the order page after my act and on the resync', () => {
     expect(page).toContain("if (dialogRef.current?.kind !== 'compare') setAmendments(null)")
   })
 
-  it('A6 · E3: a floor event reads the baskets again; an approval event reads the design again', () => {
-    expect(page).toContain("if (parts.includes('work') || parts.includes('quality')) flow.actions.onBaskets?.()")
+  it('E3: an approval event reads the design again (the floor events read the baskets: owr-gh-s2-order-reads)', () => {
     expect(page).toContain("if (parts.includes('changes')) flow.rereadDesign()")
   })
 
   it('A8: Print and start reads the baskets and the production read at once', () => {
-    expect(page).toContain('          void load()\n          afterWriteRef.current() // gh-s1-reread (A8)')
+    expect(page).toContain('        onPrintStarted: (said) => {\n          void load()\n          afterWriteRef.current()')
   })
 
-  it('A5: It arrived / Send on reads the page again (the leg window passes its done)', () => {
-    expect(read('./shipments/WarehouseLegWindow.tsx')).toContain('{...(onDone ? { onDone } : {})}')
-    expect(read('./band/ActWindows.tsx')).toContain('{...(onLegDone ? { onDone: onLegDone } : {})}')
-    expect(read('./view/OrderRecordView.tsx')).toContain('onLegDone={actions?.onReload /* gh-s1-reread (A5) */}')
-    expect(page).toContain('        onReload: () => {\n          void load()\n          afterWriteRef.current()\n        },')
+  it('Reload (and a leg act, Ship the whole order: owr-gh-s2-order-reads) reads the order and all beside it', () => {
+    expect(page).toContain('        onReload: () => {\n          void load()\n          flow.rereadLegs()\n          afterWriteRef.current()')
   })
 
-  it('the band reads its legs, baskets, notices and design again on the page’s word; the log follows the order', () => {
+  it('the band reads its notices and design again on the page’s word; the log follows the order', () => {
     const flow = read('./band/use-order-flow.ts')
     expect(flow).toContain('const again = useCallback(() => setTurn((count) => count + 1), [])')
-    expect(flow).toContain('}, [api, orderId, status, seesShipping, turn])')
-    expect(flow).toContain('}, [api, orderId, status, locale, basketsRead, turn])')
     expect(flow).toContain('}, [orderId, readNotices, turn])')
     expect(flow).toContain('}, [orderId, seesApprovals, readDesign, turn])')
     expect(flow).toContain('logAgain: `${order.version}:${turn}`')

@@ -80,7 +80,8 @@
     "failed": {
       "network": "la connessione si è interrotta",
       "store": "l'archivio dei file non l'ha accettato",
-      "refused": "è stato rifiutato così com'è"
+      "refused": "è stato rifiutato così com'è",
+      "closed": "per ora i file non possono arrivare da fuori (qui non c'è ancora il controllo antivirus): inviatelo al vostro contatto per e-mail"
     }
   },
   "details": {

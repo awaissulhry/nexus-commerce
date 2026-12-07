@@ -1,6 +1,6 @@
 import type { SizeGridValue } from '@nexus/ui/grid/size-grid/index'
 import { gridOf, type GridShape } from '../../../lib/jobs/grid'
-import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isApiError, issuePath, uploadsClosed } from '../../../lib/api/errors'
 import type { AcceptBody, DeclineBody, DeclineReason, Job, JobAct, JobChip, JobOperation, JobRow, JobState, KitBody, KitLine, NextStep, ProgressBody, ReturnBody } from './api'
 
 /**
@@ -459,6 +459,7 @@ export const kitDayOf = (job: Pick<Job, 'kit'>): string | null => job.kit.sentOn
 /** A write's refusal in words: the field it names first, then its kind. Never the API's English sentence. */
 export function writeProblem(error: unknown): Words {
   if (!isApiError(error)) return words('problem.write')
+  if (uploadsClosed(error)) return words('problem.uploadsClosed') // glitch hunt C7: no scanner here yet — never "no connection"
   const paths = error.issues.map((issue) => issuePath(issue))
   const has = (part: string) => paths.some((path) => path.includes(part))
   if (error.kind === 'invalid') {

@@ -59,12 +59,16 @@ export interface EventAnswer {
   readonly refusal: Refusal | null
 }
 
-/** The events of the next send: this tablet's waiting ones and the refused ones that may pass later, in queue order. */
-export function nextSend(items: readonly QueueItem[], deviceId: string, max = MAX_SYNC_EVENTS): QueueItem[] {
-  return items
-    .filter((item) => item.deviceId === deviceId && (item.state === 'waiting' || (item.state === 'refused' && item.refusal !== null && !item.refusal.final)))
-    .sort((a, b) => a.seq - b.seq)
-    .slice(0, max)
+/**
+ * The events of the next send: this tablet's waiting ones and the refused ones that may pass later, in queue order. owr-a-gh3 (glitch
+ * hunt 2026-12-07, row A6): with `workerId` (the person signed in), that person's own actions come first, then other people's (each in
+ * queue order): at a site that names workers the office answers another person's action `waiting` until they sign in here, so 50 of
+ * theirs filled every send and held the signed-in person's actions back for as long as they stayed away.
+ */
+export function nextSend(items: readonly QueueItem[], deviceId: string, max = MAX_SYNC_EVENTS, workerId: string | null = null): QueueItem[] {
+  const sendable = items.filter((item) => item.deviceId === deviceId && (item.state === 'waiting' || (item.state === 'refused' && item.refusal !== null && !item.refusal.final)))
+  const others = (item: QueueItem) => (workerId !== null && item.workerId !== workerId ? 1 : 0)
+  return sendable.sort((a, b) => others(a) - others(b) || a.seq - b.seq).slice(0, max)
 }
 
 /** The queue after the server's answers. */

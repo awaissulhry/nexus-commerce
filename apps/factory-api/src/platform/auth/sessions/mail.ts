@@ -12,6 +12,10 @@
  * only to the administrator who asked, after their fresh two-factor code (step-up), for them to give by hand. It works
  * once, for 72 hours. Still never stored (only its hash), never in a command result or receipt, an audit row, an event,
  * the ledger or a log; a repeat of the same request never shows it again. When mail can go, it goes by mail only.
+ * The same answer A holds for PORTAL people (glitch hunt C1, platform/auth/partners/hand-link.ts): the office's portal
+ * invitation, "the invitation again" and a portal person's sign-in link (`POST /partners/:partyId/people/:userId/
+ * sign-in-link`, partners.invite) answer the portal's own sign-in link ONCE, after a fresh code; it works once, for 15
+ * minutes (the database's rule for every portal code).
  *
  * A message lost after the commit (a crash, SES down) is sent again by asking again (a new invitation, a new reset):
  * the link is not stored anywhere it could be sent from later.

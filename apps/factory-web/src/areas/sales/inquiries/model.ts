@@ -42,6 +42,7 @@ import type { CustomerCheck, CustomerMade, RequestTaskKind } from './api'
 import type { MakeCustomerBody } from '@nexus/factory-domain/sales/inquiries/contracts'
 import { formatMoney } from '../../../lib/i18n/format'
 import { DEFAULT_LOCALE, localeOf } from '../../../lib/i18n/locales'
+import { parsePrice } from '../../../lib/typed-price'
 
 /**
  * Sales › Inquiries (SCR-105, B-W2b-322 on B-W2b-295's API), pure: who may do what, the page's address (the tiles = the API's
@@ -755,17 +756,8 @@ export const linePieces = (line: LineDraft): number => {
 
 // ---- money (the target price: a price) ----------------------------------------------------------------------------------------
 
-/** A target price typed in either language (`12,50`, `1.250,00`, `12.5`) → the API's decimal string, or null when it does not read. */
-export function parsePrice(text: string): string | null {
-  const trimmed = text.trim().replace(/\s/g, '')
-  if (trimmed === '') return null
-  let normal = trimmed
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(normal)) normal = normal.replace(/\./g, '').replace(',', '.')
-  else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(normal)) normal = normal.replace(/,/g, '')
-  else normal = normal.replace(',', '.')
-  if (!/^\d{1,12}(\.\d{1,6})?$/.test(normal)) return null
-  return normal
-}
+/** A target price typed in either language (`12,50`, `1.250,00`, `12.5`) → the API's decimal string, or null: the ONE reader (gh-s1-price-parse). */
+export { parsePrice }
 
 /** A price the API sent (`12.500000`) as typed back (`12.50`). */
 export function priceEditText(value: string | null | undefined): string {

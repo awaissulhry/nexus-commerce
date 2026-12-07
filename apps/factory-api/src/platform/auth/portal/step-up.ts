@@ -12,6 +12,7 @@ import {
 } from '@nexus/factory-domain/auth/portal/codes'
 import { portalStepUpUntil } from '@nexus/factory-domain/auth/portal/session'
 import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ApiError } from '../../../core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { portalSessionOf, type PortalSession } from './authenticator'
 import { answerFloor, portalOf } from './service'
@@ -47,6 +48,13 @@ export function requirePortalStepUp(app: FastifyInstance, request: FastifyReques
 
 const codeError = (path: string, message: string) => new DomainError('unauthenticated', message, [{ path, message }])
 
+/** Glitch hunt C3: why no "Confirm it's you" code can come, in the person's language (it or en). */
+export function stepUpMailOffWords(locale: string, company: string): string {
+  return locale === 'it'
+    ? `Il codice di conferma arriva per e-mail, e questo portale non può ancora inviare e-mail. Chiedete a ${company} di farlo per voi.`
+    : `The code to confirm it's you comes by e-mail, and this portal cannot send e-mail yet. Ask ${company} to do it for you.`
+}
+
 const contextOf = (app: FastifyInstance, request: FastifyRequest, session: PortalSession) => portalOf(app).auth.contextFor(request, session.tenantId, session.userId)
 
 export async function startStepUp(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply) {
@@ -54,6 +62,8 @@ export async function startStepUp(app: FastifyInstance, request: FastifyRequest,
   const session = portalSessionOf(request)
   await p.guard.check(request, reply, 'portal.stepup.start', { subject: session.userId })
   const answer = { status: 'sent' as const, to: session.person.email, expiresInSeconds: PORTAL_CODE.ttlMs / 1000, resendAfterSeconds: PORTAL_CODE.resendAfterMs / 1000 }
+  // Glitch hunt C3: no mail can go → the code could never arrive. Say so in words (503), never a 500 after the code is made.
+  if (!(await p.auth.mailReady(session.tenantId))) throw new ApiError('not_ready', stepUpMailOffWords(session.person.locale, session.company.name))
   // One new code a minute per person: a second press within it keeps the code already sent.
   if (!(await p.guard.claim('portal.stepup.code', 'gap', session.userId, PORTAL_CODE.resendAfterMs))) return answer
   const code = newPortalCode()
