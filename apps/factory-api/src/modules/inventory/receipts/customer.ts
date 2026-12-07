@@ -59,9 +59,10 @@ async function siteScope(caller: CommandCaller, siteId: string) {
   return { context, site }
 }
 
-async function customerOf(tools: CommandTools, partyId: string) {
+async function customerOf(tools: CommandTools, partyId: string, scope: { readonly context: ReturnType<typeof officeContextOf>; readonly site: { readonly id: string; readonly companyId: string } }) {
   const party = await tools.tx.party.findUnique({ where: { id: partyId }, select: { id: true, roles: true, legalName: true } })
-  if (!party) throw new NotFoundError('Customer not found.')
+  // owr-s5-gh-walls (S5-01, the brand wall): a customer the person's grants do not reach is not found (its name never shown).
+  if (!party || !can(actorOf(scope.context), INVENTORY_RECEIVE, { companyId: scope.site.companyId, siteId: scope.site.id, partyId: party.id })) throw new NotFoundError('Customer not found.')
   if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) throw new DomainError('validation_failed', `${party.legalName} is not a customer or a brand: goods it sends are bought, not its own.`, [{ path: 'body/partyId', message: 'A CUSTOMER or BRAND party.' }])
   return party
 }
@@ -87,7 +88,7 @@ export async function recordCustomerReceipt(caller: CommandCaller, body: Custome
   if (issues.length > 0) throw invalid(issues)
   const { result } = await command(caller, { name: 'inventory.receiveFromCustomer', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    const party = await customerOf(tools, body.partyId)
+    const party = await customerOf(tools, body.partyId, { context, site })
     const order = await orderOf(tools, { orderId: body.orderId, partyId: party.id, companyId: site.companyId })
     const at = receivedAt ?? now
     if (at > now) throw invalid([{ path: 'body/receivedAt', message: 'Not in the future.' }])
@@ -184,7 +185,7 @@ export interface CustomerReturnBody {
 
 /** POST /inventory/receipts/customer/returns */
 export async function returnToCustomer(caller: CommandCaller, body: CustomerReturnBody, idempotencyKey?: string) {
-  const { site } = await siteScope(caller, body.siteId)
+  const { context, site } = await siteScope(caller, body.siteId)
   const issues: Issue[] = []
   if (body.lines.length === 0 || body.lines.length > CUSTOMER_MATERIAL_LIMITS.returnLines) issues.push({ path: 'body/lines', message: `1 to ${CUSTOMER_MATERIAL_LIMITS.returnLines} lines.` })
   body.lines.forEach((line, index) => {
@@ -193,7 +194,7 @@ export async function returnToCustomer(caller: CommandCaller, body: CustomerRetu
   })
   if (issues.length > 0) throw invalid(issues)
   const { result } = await command(caller, { name: 'inventory.returnToCustomer', idempotencyKey, input: body }, async (tools) => {
-    const party = await customerOf(tools, body.partyId)
+    const party = await customerOf(tools, body.partyId, { context, site })
     const order = await orderOf(tools, { orderId: body.orderId, partyId: party.id, companyId: site.companyId })
     const lots = await tools.tx.lot.findMany({ where: { id: { in: body.lines.map((line) => line.lotId) } }, select: { id: true, code: true, itemId: true, itemColourId: true, siteId: true, ownerPartyId: true } })
     const lineIssues: Issue[] = []
