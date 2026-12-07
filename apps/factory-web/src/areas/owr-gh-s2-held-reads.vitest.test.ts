@@ -60,10 +60,11 @@ describe('owr-gh-s2-held-reads — Production › Dispatch › Print without pro
   })
 
   it('the held page says "no permission" at once, in both languages, and never "loading"', () => {
+    // owr-gh-s2-visual (V11-P11): the words are now the board's own no-permission screen (noPermission), not the red error.forbidden.
     const en = render(createElement(DispatchPrintView, { model: { papers: null, problem: 'error.forbidden' } }))
-    expect(en).toContain(String(at(words('en', 'dispatch'), 'error.forbidden')))
+    expect(en).toContain(String(at(words('en', 'dispatch'), 'noPermission.title')))
     expect(en).not.toContain('fw-dp-muted')
-    expect(render(createElement(DispatchPrintView, { model: { papers: null, problem: 'error.forbidden' } }), 'it')).toContain(String(at(words('it', 'dispatch'), 'error.forbidden')))
+    expect(render(createElement(DispatchPrintView, { model: { papers: null, problem: 'error.forbidden' } }), 'it')).toContain(String(at(words('it', 'dispatch'), 'noPermission.title')))
   })
 })
 

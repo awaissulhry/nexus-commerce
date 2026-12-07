@@ -1,7 +1,7 @@
 'use client'
 
 import { Printer } from 'lucide-react'
-import { Banner, SummaryTable } from '@nexus/ui/components'
+import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -31,6 +31,15 @@ export function DispatchPrintView({ model }: { model: DispatchPrintModel }) {
 
 function Print({ model }: { model: DispatchPrintModel }) {
   const t = useT(DISPATCH_NAMESPACE)
+  // owr-gh-s2-visual (V11-P11): without the right the print page drew a red "The board could not be read" under a held Print;
+  // it now says what the board says to the same person (DispatchView: noPermission), with nothing to print.
+  if (model.problem === 'error.forbidden') {
+    return (
+      <article className="fw-dp-print">
+        <EmptyState title={t('noPermission.title')} description={t('noPermission.body')} />
+      </article>
+    )
+  }
   return (
     <article className="fw-dp-print">
       <Button className="fw-dp-print-button" variant="secondary" heldReason={model.papers ? undefined : t('print.held')} onClick={() => window.print()}>
