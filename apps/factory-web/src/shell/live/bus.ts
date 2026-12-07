@@ -13,6 +13,20 @@
  *
  * The state in words is the frame's (design shell.frame h.status): `connecting`, `live`, `offline` (the browser's
  * EventSource reconnects by itself; until `ready` comes again the tab is offline).
+ *
+ * gh-b-2 (glitch hunt 12-07, BASE B1 + B8): a server with no server-sent events (the own server's quick tunnel buffers the
+ * stream, so `ready` never comes) or a stream the browser gave up on must still keep the screens fresh:
+ *   - the fallback poll runs whenever the stream is down, whether or not it was ever `ready` (before: only after a first
+ *     `ready`, so on the tunnel nothing read again until a reload);
+ *   - `offline` keeps its meaning "the stream was live and is lost" (the frame's "Updates paused", the portal's "No
+ *     connection", the actions held offline): a stream that never came up stays `connecting` — nothing is paused there,
+ *     the poll reads every 30 s;
+ *   - a stream that says nothing for `connectTimeoutMs` (10 s) starts the poll; if it never even connected (readyState 0:
+ *     no answer at all, as through the quick tunnel) it is closed and a new stream is tried later
+ *     (`reopenMs`, doubling up to 8×, so a dead channel costs one short try every few minutes and holds no connection of
+ *     the server's for ever);
+ *   - a stream the browser closed for good (an HTTP error answer, e.g. the web's 502 while the API restarts: EventSource
+ *     never retries those) is opened again after `reopenMs`; its `ready` tells every listener to read again.
  */
 
 /** What a listener receives: one hint. `companyId` and `siteId` are the record's, when it has them. */
@@ -49,6 +63,10 @@ export interface LiveBusOptions {
    * React's development double mount, takes it over instead of opening a new one. 0: closes at once.
    */
   graceMs?: number
+  /** gh-b-2: how long a new stream may stay silent before the tab counts it as down (default 10 s). */
+  connectTimeoutMs?: number
+  /** gh-b-2: how long before a new stream is tried after one was closed for good or timed out (default 30 s, doubling to 8×). */
+  reopenMs?: number
   /** Timers (a test passes fake ones). */
   setInterval?: (run: () => void, ms: number) => unknown
   clearInterval?: (handle: unknown) => void
@@ -95,6 +113,10 @@ export function parseLiveData(text: string): LiveChange | null {
 }
 
 export const LIVE_POLL_MS = 30_000
+/** gh-b-2: a new stream that says nothing (not even `ready`) this long counts as down. */
+export const LIVE_CONNECT_TIMEOUT_MS = 10_000
+/** gh-b-2: the first wait before a new stream after one was closed for good or timed out. */
+export const LIVE_REOPEN_MS = 30_000
 
 /**
  * owr-b-40: after a read-again (the fallback poll, a reconnect) the "could not refresh" mark waits this long before it goes: a
@@ -109,6 +131,16 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
   const stop = options.clearInterval ?? ((handle) => globalThis.clearInterval(handle as ReturnType<typeof setInterval>))
   const pollMs = options.pollMs ?? LIVE_POLL_MS
   const graceMs = options.graceMs ?? 1000
+  const connectTimeoutMs = options.connectTimeoutMs ?? LIVE_CONNECT_TIMEOUT_MS
+  const reopenMs = options.reopenMs ?? LIVE_REOPEN_MS
+  let connectTimer: ReturnType<typeof setTimeout> | null = null
+  let reopenTimer: ReturnType<typeof setTimeout> | null = null
+  let reopenTries = 0
+  /** gh-b-2: a `ready` came since the tab connected (kept across new tries; a fresh connection after the last listener resets it). */
+  let everLive = false
+  const startPoll = () => {
+    if (poll === null && listeners.size > 0) poll = every(readAgain, pollMs)
+  }
   let source: LiveSource | null = null
   let closing: ReturnType<typeof setTimeout> | null = null
   let current: LiveState = options.open ? 'connecting' : 'offline'
@@ -139,8 +171,8 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
     if (next === 'live' && poll !== null) {
       stop(poll)
       poll = null
-    } else if (next !== 'live' && poll === null && listeners.size > 0 && readyOnce) {
-      poll = every(readAgain, pollMs)
+    } else if (next !== 'live') {
+      startPoll()
     }
     notify()
   }
@@ -158,6 +190,9 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
     resyncAll()
   }
   const onReady = () => {
+    clearConnectTimer()
+    reopenTries = 0
+    everLive = true
     const again = readyOnce
     readyOnce = true
     setState('live')
@@ -170,7 +205,39 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
   }
   // The browser reconnects by itself (`retry: 5000`); until `ready` comes again the tab is offline. A closed source
   // (the server refused it) stays offline; the fallback poll keeps the screens fresh.
-  const onError = () => setState('offline')
+  const onError = () => {
+    clearConnectTimer()
+    // gh-b-2: lost after it was live → offline; never came up → still connecting, but the poll keeps the screens fresh.
+    if (everLive) setState('offline')
+    else startPoll()
+    // gh-b-2: closed for good (readyState 2: an HTTP error answer): the browser never retries it — a new one, later.
+    if (source && source.readyState === 2) dropAndReopen()
+  }
+  const clearConnectTimer = () => {
+    if (connectTimer !== null) clearTimeout(connectTimer)
+    connectTimer = null
+  }
+  const detach = () => {
+    if (!source) return
+    source.removeEventListener('ready', onReady)
+    source.removeEventListener('change', onChange)
+    source.removeEventListener('error', onError)
+    source.close()
+    source = null
+  }
+  /** gh-b-2: let this stream go and try a new one after the back-off (the poll keeps the screens fresh meanwhile). */
+  const dropAndReopen = () => {
+    detach()
+    if (reopenTimer !== null || listeners.size === 0) return
+    const wait = reopenMs * 2 ** Math.min(reopenTries, 3)
+    reopenTries += 1
+    reopenTimer = setTimeout(() => {
+      reopenTimer = null
+      if (listeners.size === 0 || source) return
+      connect()
+      readyOnce = true // its `ready` comes after a break: every listener reads again
+    }, wait)
+  }
 
   const connect = () => {
     if (source || !options.open) return
@@ -187,18 +254,33 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
     source.addEventListener('ready', onReady)
     source.addEventListener('change', onChange)
     source.addEventListener('error', onError)
+    // gh-b-2: a stream that never speaks (a quick tunnel buffers it) is down: offline, the poll, a new try later.
+    clearConnectTimer()
+    if (connectTimeoutMs > 0) {
+      connectTimer = setTimeout(() => {
+        connectTimer = null
+        if (current !== 'connecting' || !source) return
+        if (everLive) setState('offline')
+        else startPoll()
+        // only a stream that never even connected (no answer at all: a quick tunnel holds it) is let go; an open, quiet
+        // one stays (its `ready` may still come, and a page may take it over)
+        if (source.readyState === 0) dropAndReopen()
+      }, connectTimeoutMs)
+    }
   }
   const disconnect = () => {
     if (poll !== null) {
       stop(poll)
       poll = null
     }
-    if (!source) return
-    source.removeEventListener('ready', onReady)
-    source.removeEventListener('change', onChange)
-    source.removeEventListener('error', onError)
-    source.close()
-    source = null
+    clearConnectTimer()
+    if (reopenTimer !== null) clearTimeout(reopenTimer)
+    reopenTimer = null
+    reopenTries = 0
+    everLive = false
+    // gh-b-2: also when the stream was already let go (a new try was waiting): the tab starts afresh next time.
+    if (!source && current === (options.open ? 'connecting' : 'offline') && !staleNow) return
+    detach()
     readyOnce = false
     current = options.open ? 'connecting' : 'offline'
     // owr-b-40: no listener reads any more: the mark goes too.
