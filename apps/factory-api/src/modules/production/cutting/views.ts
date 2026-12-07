@@ -42,8 +42,10 @@ import {
   latestEntryOf,
   liveOf,
   readCells,
+  readCellsOf,
   readCutTotals,
   readEntries,
+  readEntriesOf,
   readHideAtWorkOrders,
   readHideByCode,
   readHideLedger,
@@ -53,6 +55,7 @@ import {
   readLot,
   readPieces,
   readPlannedParts,
+  readPlannedPartsOf,
   readStations,
   type CellRow,
   type CutHeader,
@@ -433,6 +436,26 @@ export async function cutCountsOf(db: Reader, workOrderId: string, styleId: stri
   const entries = material ? await entriesOfMaterial(db, live, material) : live
   const progress = cellProgress(cells, planned, await readPieces(db, entries.map((entry) => entry.id)))
   return new Map(progress.map((cell) => [cell.cellId, cell.cut]))
+}
+
+/**
+ * gh-s4 (speed sweep S4): `cutCountsOf` (no material) of several work orders, by work order: each kind of row read once for all
+ * of them (planned parts, cells, entries, pieces), then each work order counted as cutCountsOf counts it.
+ */
+export async function cutCountsOfMany(db: Reader, workOrders: readonly { readonly id: string; readonly styleId: string }[]): Promise<Map<string, Map<string, number | null>>> {
+  const workOrderIds = [...new Set(workOrders.map((workOrder) => workOrder.id))]
+  const planned = await readPlannedPartsOf(db, workOrderIds)
+  const cells = await readCellsOf(db, workOrders)
+  const entries = await readEntriesOf(db, workOrderIds)
+  const live = new Map(workOrderIds.map((workOrderId) => [workOrderId, liveOf(entries.get(workOrderId)!)]))
+  const pieces = await readPieces(db, [...live.values()].flatMap((rows) => rows.map((entry) => entry.id)))
+  return new Map(
+    workOrderIds.map((workOrderId) => {
+      const mine = new Set(live.get(workOrderId)!.map((entry) => entry.id))
+      const progress = cellProgress(cells.get(workOrderId) ?? [], planned.get(workOrderId) ?? [], pieces.filter((piece) => mine.has(piece.cutLogId)))
+      return [workOrderId, new Map(progress.map((cell) => [cell.cellId, cell.cut]))]
+    }),
+  )
 }
 
 /** owr-s5-gh-counts (S5-06): the entries cut from hides of this material (the hide's item, its lot's colour). */
