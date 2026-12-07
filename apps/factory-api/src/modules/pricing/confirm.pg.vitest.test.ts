@@ -286,8 +286,7 @@ describe('Confirm and New order take the one price function (owr-s4-1 step 1.3)'
 
     const held = await inject('PUT', `${line(0)}/options`, { version: await version(), picks: cow() })
     expect(held.statusCode, held.body).toBe(409)
-    expect(held.body).toContain(`The customer's agreed price for this leather is 405 a piece: ${Math.abs(405 - listPrice)} ${405 > listPrice ? 'more' : 'less'} than the accepted ${listPrice}.`)
-    expect(held.body).toContain('Keep the accepted price, or amend the order so the customer accepts the new one.')
+    expect(held.body).toContain(`The customer's agreed price for this leather is 405 a piece, ${Math.abs(405 - listPrice)} ${405 > listPrice ? 'more' : 'less'} than the accepted ${listPrice}: keep the accepted price, or amend the order so the customer accepts the new one.`)
     expect((await linesOf(made.id))[0]).toMatchObject({ priceSource: null, agreedUnitPrice: null })
 
     const kept = await inject('PUT', `${line(0)}/options`, { version: await version(), picks: cow(), keepPrice: true })

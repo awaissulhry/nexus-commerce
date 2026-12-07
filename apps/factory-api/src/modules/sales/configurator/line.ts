@@ -668,11 +668,13 @@ export async function saveOrderOptions(caller: CommandCaller, orderId: string, l
       // owr-s4-ns-14b1 (no-stops 14-b1; lead 43): true words — the figure is the options' LIST surcharges; the customer's agreed (or
       // offered) price of a new leather is named beside it (only a price holder reaches here: the blind hold above). gh-s4 AP-1b: with
       // the gap to the accepted price.
-      const list = orderChangeHeld(surcharges.change, false) ? `By the options' list surcharges, these options change what the options add by ${surcharges.change} a piece over what was accepted. ` : ''
       const kind = leather.price?.source === 'OFFER' ? 'offered' : 'agreed'
-      const differs = gap === null ? '' : `: ${priceText(new Dec(gap).abs())} ${new Dec(gap).isPositive() ? 'more' : 'less'} than the accepted ${priceText(line.unitPrice.toString())}`
-      const agreed = leather.price ? `The customer's ${kind} price for this leather is ${leather.price.unitPrice} a piece${differs}. ` : ''
-      const words = `${list}${agreed}Keep the accepted price, or amend the order so the customer accepts the new one.`
+      const differs = gap === null ? '' : `, ${priceText(new Dec(gap).abs())} ${new Dec(gap).isPositive() ? 'more' : 'less'} than the accepted ${priceText(line.unitPrice.toString())}`
+      const agreed = leather.price ? `The customer's ${kind} price for this leather is ${leather.price.unitPrice} a piece${differs}` : ''
+      const choice = 'keep the accepted price, or amend the order so the customer accepts the new one.'
+      const words = orderChangeHeld(surcharges.change, false)
+        ? `By the options' list surcharges, these options change what the options add by ${surcharges.change} a piece over what was accepted: ${choice}${agreed ? ` ${agreed}.` : ''}`
+        : `${agreed}: ${choice}`
       throw new DomainError('conflict', words, [{ path: 'body/keepPrice', message: words }])
     }
     const rows = rowsToWrite(check.check.chosen, body.picks, surcharges.rows)
