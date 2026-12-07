@@ -295,6 +295,8 @@
     "ready": "Mark ready…",
     "openQuote": "Open quote {number}",
     "copyNumber": "Copy the number",
+    "copiedNumber": "{number} copied.",
+    "copyFailed": "The number could not be copied: select it and copy it by hand.",
     "createShipment": "Create shipment",
     "amend": "Amend order",
     "closeLines": "Close remaining lines…",
