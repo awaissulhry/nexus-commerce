@@ -106,9 +106,9 @@
     "loading": "Reading the carrier accounts…",
     "empty": {
       "title": "Connect a carrier account to buy labels",
-      "body": "The company has no Sendcloud account yet. It is connected in Admin › Connections & API."
+      "body": "The company has no Sendcloud account yet. Nexus support connects one (then Admin › Connections & API lists it). Until then the labels are TEST labels: to ship by courier now, book the carrier yourself and type its tracking number (How it travels)."
     },
-    "where": "The account is connected, its keys replaced and disconnected in Admin › Connections & API.",
+    "where": "Admin › Connections & API lists the account, pauses it and resumes it; Nexus support connects it and replaces its keys.",
     "manage": "Open in Admin › Connections & API",
     "askAdmin": "Ask an administrator."
   },

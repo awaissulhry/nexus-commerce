@@ -3,6 +3,7 @@ import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
+import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
 import {
   closeDayRefusal,
   daySheetRefusalPath,
@@ -86,7 +87,8 @@ const SHIPMENT_SELECT = {
   manifestId: true,
   // B-OS-023 (order shipments 1/1): the numbers typed by hand (the shipment's, its parcels'), named; office only.
   manualTrackingNumber: true,
-  parcels: { select: { grossWeightKg: true, trackingNumber: true, manualTrackingNumber: true }, orderBy: { seq: 'asc' } },
+  // owr-gh-s2-test-carrier (glitch hunt C1): the label's provider id tells a TEST label (test mode) from a carrier's.
+  parcels: { select: { grossWeightKg: true, trackingNumber: true, carrierParcelId: true, manualTrackingNumber: true }, orderBy: { seq: 'asc' } },
   ddts: { where: { cancellations: { none: {} } }, select: { number: true }, take: 1 },
 } as const satisfies Prisma.ShipmentSelect
 
@@ -110,8 +112,9 @@ function shipmentOf(row: ShipmentRow, partyNames: ReadonlyMap<string, string>): 
     parcels: row.parcels.length,
     weightKg: kilograms.toFixed(3),
     // B-OS-023: the labels' numbers, then those typed by hand beside them (a parcel holds one or the other, never both).
+    // owr-gh-s2-test-carrier (glitch hunt C1): never a TEST label's number — no carrier knows it, and the driver signs this sheet.
     trackingNumbers: [
-      ...row.parcels.flatMap((parcel) => (parcel.trackingNumber ? [parcel.trackingNumber] : [])),
+      ...row.parcels.flatMap((parcel) => (parcel.trackingNumber && !isTestLabel(parcel.carrierParcelId) ? [parcel.trackingNumber] : [])),
       ...(row.manualTrackingNumber ? [row.manualTrackingNumber] : []),
       ...row.parcels.flatMap((parcel) => (parcel.manualTrackingNumber ? [parcel.manualTrackingNumber] : [])),
     ],
