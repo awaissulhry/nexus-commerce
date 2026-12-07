@@ -8,6 +8,7 @@ import { peopleByCustomerHref } from '../../../lib/chat-panel/profile/model' // 
 import { splitOfficePath } from '../../../lib/session/session' // owr-s1-19
 import { chatPrefixOf, hostOf, openHrefOf, rowOf } from './host' // owr-b-33: chatPrefixOf, rowOf
 import { OfficeChatPanel, OfficeChatPanelHost } from './OfficeChatPanel'
+import { chatReadsOf } from './state' // gh-b-17
 
 /**
  * owr-s1-4 step 4.3 — the office's chat panel: a list row → the docked thread's host (record, words, customer, company); General =
@@ -57,8 +58,34 @@ describe('the page\'s record goes to the record host — never a second thread',
     expect(source).toContain('if (now.isOpen && lastOffered.current !== key) now.openAt(targetOf(record))')
   })
   it('live: re-read on thread changes (debounced 1 s) and on reconnect', () => {
-    expect(source).toContain('timer.current = setTimeout(() => coreRef.current.refresh(), 1000)')
-    expect(source).toContain('onReconnect: () => coreRef.current.refresh()')
+    // gh-b-17 (moved pin): the read-again decides what it reads when it starts (see the gh-b-17 block below).
+    expect(source).toContain('timer.current = setTimeout(readAgain, 1000)')
+    expect(source).toContain('onReconnect: readAgain }, enabled)')
+  })
+})
+
+// ---- gh-b-17 (glitch hunt 12-07, S4's speed sweep row 8 "Shell"): a CLOSED panel keeps only its count fresh — GET /chat/count, not the
+// conversations (GET /chat/conversations, 21 queries) on every chat hint; the conversations when it opens and on the hints while open ----
+describe('gh-b-17 — a closed panel reads only its count; an open one the conversations too', () => {
+  const core = readFileSync(new URL('../../../lib/chat-panel/use-chat-panel.ts', import.meta.url), 'utf8')
+
+  it('closed: a chat hint, the reconnect, the tab\'s fallback poll read the count only', () => {
+    expect(chatReadsOf(false)).toEqual({ count: true, conversations: false })
+  })
+
+  it('open: the count and the conversations, as before', () => {
+    expect(chatReadsOf(true)).toEqual({ count: true, conversations: true })
+  })
+
+  it('the host asks it when the read starts (the panel opened during a hint\'s 1 s wait: the list too); opening the panel reads the conversations', () => {
+    expect(source).toMatch(/const readAgain = useCallback\(\(\) => \{\s*const now = coreRef\.current\s*if \(chatReadsOf\(now\.isOpen\)\.conversations\) now\.refresh\(\)\s*else now\.refreshCount\(\)\s*\}, \[\]\)/)
+    // the core: the count alone (the top bar's), the list on open and on each tab while open, and refresh = both (the panel's Retry)
+    expect(core).toContain('const refreshCount = useCallback(() => void readCount(), [readCount])')
+    expect(core).toContain('if (isOpen) void readList()')
+    expect(core).toMatch(/const refresh = useCallback\(\(\) => \{\s*void readCount\(\)\s*void readList\(\)/)
+    // the top bar's number is the count's, never the list's
+    expect(readFileSync(new URL('./state.ts', import.meta.url), 'utf8')).toContain('return useContext(OfficeChatStateContext)?.core.topCount ?? null')
+    expect(core).toContain('topCount: chatCountOf(count)')
   })
 })
 
