@@ -2,6 +2,7 @@ import type { Assignment, Role, User, Worker } from '../../shared/api'
 import { reachOf, type BulkReach } from '../../shared/reach'
 import type { Loaded, Notice, ScopeChoice, ScopeOption, StepUpModel } from '../../shared/model'
 import type { RevealModel } from '../../shared/view/OneTimeReveal'
+import { endOfDay, startOfDay } from '../partners/model'
 
 /**
  * SCR-011 a person's record (design 02 admin.users "Record: User"; PLT-019, PLT-032, PLT-070): an office person —
@@ -157,8 +158,10 @@ export function raises(roleId: string, held: readonly Assignment[], roles: reado
 }
 
 /** A date input's value (YYYY-MM-DD) as the start or end instant of that day (UTC). */
-export const dayStart = (date: string) => (date ? new Date(`${date}T00:00:00.000Z`).toISOString() : undefined)
-export const dayEnd = (date: string) => (date ? new Date(`${date}T23:59:59.000Z`).toISOString() : undefined)
+// gh-b-14 (glitch hunt B32): Give role's From / Until are days in the zone, as the invite's "until" (partners/model.ts) — before, UTC
+// days: "until 31 Dec" ended at 00:59 Rome on 1 Jan (and a summer start at 02:00).
+export const dayStart = (date: string) => (date ? startOfDay(date) : undefined)
+export const dayEnd = (date: string) => (date ? endOfDay(date) : undefined)
 
 // ---- a floor worker ----
 

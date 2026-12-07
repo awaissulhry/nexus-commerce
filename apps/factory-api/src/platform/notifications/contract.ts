@@ -84,6 +84,8 @@ const digest = output({
   lastSentAt: instant().nullable(),
   /** Send it back with a change (0: never turned on). */
   version: z.number().int(),
+  /** gh-b-15 (B10): a sender is ready for the digest (the run's own check, digestSender); false: mail is off on this server, no digest can be sent. */
+  mailReady: z.boolean(),
 })
 
 export const digestContract = defineContract({ response: { 200: output({ digest }) } })

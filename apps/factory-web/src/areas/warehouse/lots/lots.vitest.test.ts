@@ -312,6 +312,12 @@ describe('B-TH-264: the lot on RecordFrame — tabs 5 → 3, the docked thread, 
   const lotView = lotScreen.view as ComponentType<{ model: unknown }>
   const drawLot = (id: string, locale: 'it' | 'en' = 'en') => renderView(lotView, lotScreen.cases.find((item) => item.id === id)!.model, locale)
 
+  it('owr-s5-gh-lotholds (S5-26): a hold list stopped at its 200 newest says so; a whole one says nothing', () => {
+    expect(textOf(drawLot('quality-more'))).toContain('Only the 200 newest holds are shown here: older ones may exist.')
+    expect(textOf(drawLot('quality-more', 'it'))).toContain('Qui si vedono solo i 200 blocchi più recenti: possono esisterne di più vecchi.')
+    expect(textOf(drawLot('quality-none'))).not.toContain('200 newest')
+  })
+
   it('three tabs: Overview & quality · Trace · Moves (Activity and Quality status gone)', () => {
     expect(LOT_TABS).toEqual(['overview', 'trace', 'moves'])
     const html = drawLot('thread-docked')

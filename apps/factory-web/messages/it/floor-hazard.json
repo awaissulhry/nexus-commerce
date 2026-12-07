@@ -1,0 +1,18 @@
+{
+  "signal": {
+    "DANGER": "Pericolo",
+    "WARNING": "Attenzione"
+  },
+  "ghs": {
+    "none": "Nessun pittogramma",
+    "GHS01": "Bomba che esplode",
+    "GHS02": "Fiamma",
+    "GHS03": "Fiamma sopra un cerchio",
+    "GHS04": "Bombola per gas",
+    "GHS05": "Corrosione",
+    "GHS06": "Teschio e tibie incrociate",
+    "GHS07": "Punto esclamativo",
+    "GHS08": "Pericolo per la salute",
+    "GHS09": "Ambiente"
+  }
+}
