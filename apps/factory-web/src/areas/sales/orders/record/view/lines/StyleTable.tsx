@@ -110,8 +110,10 @@ const designPrice = (price: string | null, currency: string, locale: 'it' | 'en'
 export const rowName = (row: CardRow): string => (row.kind === 'new' ? row.row.colour : row.line.colourway ? `${row.line.colourway.code} · ${row.line.colourway.name}` : '—')
 
 /** A thin DS box: typing goes to the draft at once; Esc puts the box back as before this edit; Enter / Shift+Enter go down / up. */
-function Box({ id, label, value, decimal, onType, below, above, invalid, describedBy, lead }: { id: string; label: string; value: string; decimal?: boolean; onType: (text: string) => void; below?: string | null; above?: string | null; invalid?: boolean; describedBy?: string; lead?: ReactNode }) {
+function Box({ id, label, value, decimal, onType, below, above, invalid, describedBy, lead, refused }: { id: string; label: string; value: string; decimal?: boolean; onType: (text: string) => void; below?: string | null; above?: string | null; invalid?: boolean; describedBy?: string; lead?: ReactNode; /** gh-s1-lines (B9): words while the typed text is not taken (null: it is). */ refused?: (text: string) => string | null }) {
   const [text, setText] = useState<string | null>(null)
+  // gh-s1-lines (glitch hunt 12-07, B9): "2.5", "-3" or "abc" were shown and silently not taken; the box now says why while it holds them.
+  const notTaken = text !== null && refused ? refused(text) : null
   const start = useRef('')
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') {
@@ -133,8 +135,9 @@ function Box({ id, label, value, decimal, onType, below, above, invalid, describ
       inputMode={decimal ? 'decimal' : 'numeric'}
       autoComplete="off"
       aria-label={label}
-      aria-invalid={invalid || undefined}
+      aria-invalid={invalid || notTaken !== null || undefined}
       aria-describedby={describedBy}
+      title={notTaken ?? undefined}
       placeholder={decimal ? undefined : '–'}
       value={text ?? value}
       onFocus={(event) => {
@@ -518,6 +521,7 @@ function SizeCell({ row, size, ctx, offered, typeable, below, above }: { row: Ca
                 const pieces = piecesOfText(text)
                 if (pieces !== null) ctx.actions?.linesTab?.onCell?.(row.key, size, pieces)
               }}
+              refused={(text) => (piecesOfText(text) === null ? t('lines.cell.wholeOnly') : null)}
               below={below}
               above={above}
               invalid={under === 'shipped'}

@@ -93,6 +93,13 @@ export interface TabHost {
 }
 
 /** A failed read in this page's words. A failed read is never drawn as empty (design: every section's error state). */
+/**
+ * gh-s4 (glitch hunt SW-4, 2026-12-07): the plant calendar on paper reads only for planning.view — its first read, GET /planning/settings
+ * (the sites), asks it (factory-api planning/manifest.ts). Anyone else: the print's own "forbidden" words at once, no read (before: the
+ * read went out and came back 403, a console error behind the same words). Null: read.
+ */
+export const calendarPrintHeld = (can: Pick<SettingsCan, 'view'>): string | null => (can.view ? null : 'ps.problem.forbidden')
+
 export function readProblem(error: unknown): string {
   if (!isApiError(error)) return 'ps.problem.read'
   if (error.kind === 'forbidden' || error.kind === 'step_up') return 'ps.problem.forbidden'

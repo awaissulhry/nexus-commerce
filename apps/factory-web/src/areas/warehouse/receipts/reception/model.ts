@@ -165,3 +165,13 @@ export function waitingProblem(paths: readonly string[], error: { kind: string }
   if (error.kind === 'conflict') return phrase('waiting.problem.changed')
   return null
 }
+
+/**
+ * owr-s5-gh-unplanned-read (glitch hunt, BASE sweep P3): may this receipt be goods without a PO (read its waiting view)? Its kind says
+ * so (UNPLANNED; one already found stays, its order named since); an older answer without a kind keeps the old rule (no order).
+ */
+export function mayBeUnplanned(receipt: { readonly id: string; readonly kind?: string | undefined; readonly purchaseOrder: unknown } | null | undefined, known: string | null): boolean {
+  if (!receipt) return false
+  if (known === receipt.id) return true
+  return receipt.kind ? receipt.kind === 'UNPLANNED' : receipt.purchaseOrder === null
+}

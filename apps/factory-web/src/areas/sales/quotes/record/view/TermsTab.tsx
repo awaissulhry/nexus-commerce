@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { Input, RadioCard, Select, Toggle } from '@nexus/ui/primitives'
 import { DateField, EditModeBar } from '../../../../../lib/i18n/ds-parts'
@@ -8,7 +8,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { PartyAddress, QuoteDetail } from '../../api'
-import { addressChoices, isEditable, money, percent, termsDraftOf, termsPatch, termsProblems, type TermsDraft } from '../../model'
+import { addressChoices, isEditable, money, percent, rebaseTerms, termsDraftOf, termsPatch, termsProblems, type TermsDraft } from '../../model'
 import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 import type { QuoteDepthSlots } from '../lines-depth/slots'
 
@@ -25,9 +25,22 @@ export function TermsTab({ quote, model, actions, depth }: { quote: QuoteDetail;
   const editable = isEditable(quote, model.can)
   const before = useMemo(() => termsDraftOf(quote), [quote])
   const [draft, setDraft] = useState<TermsDraft>(before)
-  useEffect(() => setDraft(before), [before])
+  // gh-s1-quote (glitch hunt 12-07, D2): a re-read of the quote (the 30 s poll, a live change, the delivery card's save) no longer resets
+  // what I typed and did not save: my fields stay, the others follow the quote (rebaseTerms).
+  const shown = useRef(before)
+  useEffect(() => {
+    const old = shown.current
+    shown.current = before
+    setDraft((typed) => rebaseTerms(old, typed, before))
+  }, [before])
   const patch = termsPatch(before, draft)
   const count = Object.keys(patch).length
+  // D2: typed terms count as unsaved work on the page (a live change then says "changed meanwhile" instead of reading under them).
+  const onDirty = actions?.onTermsDirty
+  useEffect(() => {
+    onDirty?.(count > 0)
+  }, [onDirty, count])
+  useEffect(() => () => onDirty?.(false), [onDirty])
   const problems = termsProblems(draft, model.today)
   const problemCount = Object.keys(problems).length
   const [saving, setSaving] = useState(false)

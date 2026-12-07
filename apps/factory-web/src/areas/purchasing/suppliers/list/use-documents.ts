@@ -32,13 +32,16 @@ export function useSupplierDocuments() {
   const [suppliers, setSuppliers] = useState<Read<readonly SupplierRow[]>>(LOADING)
   const reading = useRef(false)
 
+  // owr-s5-gh-reads (glitch hunt, BASE sweep P3): the documents summary reads parties.view; without it, said at once, no read.
+  const mayViewParties = session.permissions.includes('parties.view')
   const load = useCallback(async () => {
+    if (!mayViewParties) return setSummary(failedRead('problem.forbidden'))
     try {
       setSummary(ready(await readDocumentsSummary(api, companyId)))
     } catch (error) {
       setSummary(failedAgain(problemOf(error)))
     }
-  }, [api, companyId])
+  }, [api, companyId, mayViewParties])
 
   const loadSuppliers = useCallback(async () => {
     if (reading.current) return

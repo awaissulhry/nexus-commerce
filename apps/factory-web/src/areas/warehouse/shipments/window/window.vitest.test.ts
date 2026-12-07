@@ -225,7 +225,8 @@ describe('owr-s3-10b: Mark delivered is ONE press', () => {
 
   it('the Warehouse\'s own status event, DELIVERED now by the person pressing; the design\'s toast; no window', () => {
     // owr-b-75 (pin moved): the same event, with the override when "Do it anyway…" sends it again (BLOCKS D48).
-    expect(container).toContain("await typeStatus(api, reads.shipment.id, { version: reads.shipment.version, status: 'DELIVERED', ...(override ? { override } : {}) }, newIdempotencyKey())")
+    // owr-gh-s2-press-after-typing (F7): the shipment as read after any typed field's save (`now`, readsRef), not the pressed render's.
+    expect(container).toContain("await typeStatus(api, now.shipment.id, { version: now.shipment.version, status: 'DELIVERED', ...(override ? { override } : {}) }, newIdempotencyKey())")
     expect(container).toContain("toast(t('done.delivered'), 'success')")
     expect(container).toContain("useState<'wait' | 'running' | 'shown'>(shipAtOnce || deliverAtOnce ? 'wait' : 'shown')")
     expect(container).toContain("else if (act.kind === 'delivered' && onMarkDelivered) void deliver().then(delivered)")
@@ -301,7 +302,8 @@ describe('owr-s3-17: a failed "Put more on this shipment" read is kept, never tu
     expect(container).toContain('? Promise.all([answered(readyToShip(api, { salesOrderId: shipment.salesOrderId, together: true }), readProblem), answered(readMoveTargets(api, shipmentId), readProblem)]).then(([ready, targets]) => moreReadOf(ready, targets))')
     expect(container).toContain(': Promise.resolve(MORE_NOT_ASKED),')
     // owr-s2-collect: the collection's read follows, kept the same way
-    expect(container).toContain('ready: more.ready, targets: more.targets, moreFailed: more.failed, collection: collection ? valueOf(collection) : null, collectionFailed: collection ? failedOf(collection) : null })')
+    // owr-gh-s2-press-after-typing (F7): the read is kept in `next` (and readsRef) before setReads(next).
+    expect(container).toContain('ready: more.ready, targets: more.targets, moreFailed: more.failed, collection: collection ? valueOf(collection) : null, collectionFailed: collection ? failedOf(collection) : null }\n')
     expect(container).not.toContain('.catch(() => [] as ReadyOrder[])')
     expect(container).not.toMatch(/readyToShip\([^\n]*\.catch\(/)
     expect(container).not.toMatch(/readMoveTargets\([^\n]*\.catch\(/)

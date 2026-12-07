@@ -386,6 +386,16 @@ export function workOrderWords(wo: StripWorkOrder, t: Translate, locale: 'it' | 
 /** The work orders an answer names, as numbers ("WO-0311, WO-0312"); one this reader does not reach reads "WO-…". */
 export const followedNumbers = (entries: readonly { readonly number: string | null }[]): string => entries.map((entry) => entry.number ?? 'WO-…').join(', ')
 
+/** gh-s1-cancel-words (F6): the cancel's notice — the work orders it changed and those that wait for production, as Close says them. */
+export function cancelledNoticeOf(followed: { readonly applied: readonly { readonly number: string | null }[]; readonly waiting: readonly { readonly number: string | null }[] }): Phrase {
+  const changed = followed.applied.length > 0 ? followedNumbers(followed.applied) : null
+  const waits = followed.waiting.length > 0 ? followedNumbers(followed.waiting) : null
+  if (changed && waits) return { key: 'notice.cancelledBoth', params: { changed, waits } }
+  if (changed) return { key: 'notice.cancelledChanged', params: { changed } }
+  if (waits) return { key: 'notice.cancelledWaits', params: { waits } }
+  return { key: 'notice.cancelled' }
+}
+
 /**
  * The notice after Apply: "Amendment 3 applied · WO-0311 changed · WO-0312 waits for production — decide on this page · <Customer>
  * told" — the work orders that followed in the same command and those that wait (B-OP-012's answer), and the customer when the words
@@ -471,6 +481,7 @@ export function impactWords(item: ImpactItem, check: Pick<CancelCheck, 'leatherC
       return phrase('impact.LEATHER_CUT', { count: (check?.leatherCut ?? []).reduce((sum, row) => sum + row.hides, 0), refs: refs || '—' })
     case 'DEPOSITS_CANCELLED':
     case 'STOCK_RESERVED':
+    case 'CHANGE_REQUESTS_OPEN': // gh-s1-cancel-words (F8)
     case 'PAYMENT_STEPS_CANCELLED':
     case 'PAYMENT_STEPS_PAID':
     case 'INVOICE_DRAFT':

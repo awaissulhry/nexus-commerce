@@ -55,6 +55,10 @@
     "loading": "Creazione del PDF…",
     "sentNote": "È la versione bloccata alle {time}."
   },
+  "noMail": {
+    "title": "Nessuna e-mail può ancora partire",
+    "body": "Questa azienda non ha ancora un indirizzo di invio. Invia blocca comunque il documento e crea il link; il link si vede poi una volta sola, da passare tu in una chat o in un messaggio."
+  },
   "result": {
     "sentTitle": "Inviato",
     "sentBody": "Inviato a {to} alle {time}.",
@@ -70,6 +74,7 @@
       "settled": "Fatto"
     },
     "linkNote": "Il link è solo nella mail del destinatario: qui nessuno ne vede l'indirizzo.",
+      "noMailTitle": "Segnato come inviato — nessuna e-mail è partita",
     "newLink": "Invia un nuovo link"
   },
   "outside": {

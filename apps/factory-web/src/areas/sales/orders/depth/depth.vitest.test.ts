@@ -317,6 +317,8 @@ describe('the list’s new view, tile and layout; the import; the new tab', () =
     expect(writeProblemOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'company/vatNumber' }, { path: 'company/rea' }]))).toEqual({ key: 'problem.write.letterhead', reload: false })
     expect(writeProblemOf(new ApiError('conflict', 409, 'conflict', 'x'))).toEqual({ key: 'problem.write.state', reload: true })
     expect(writeProblemOf(new ApiError('invalid', 400, 'validation_failed', 'x', null, [{ path: 'body/to' }])).key).toBe('problem.write.noRecipient')
+    // gh-s1-mail-links (glitch hunt D3): no sending address (mail off) is said, with the PDF by hand — never "check the fields".
+    expect(writeProblemOf(new ApiError('invalid', 400, 'validation_failed', 'No sending address for this company.', null, [{ path: 'body/identityId' }]))).toEqual({ key: 'problem.write.noMail', reload: false })
   })
 
   it('the confirmation tab is a built page', () => {

@@ -85,12 +85,14 @@ export const IMPACT_CODES = [
   'DEPOSITS_CANCELLED',
   'PAYMENT_STEPS_CANCELLED',
   'WORK_ORDERS_OPEN',
+  'WORK_ORDERS_MADE', // gh-s1-cancel-words (F7)
   'LEATHER_CUT',
   'STOCK_RESERVED',
   'PURCHASE_ORDERS',
   'DEPOSIT_PAID',
   'DEPOSIT_PART_PAID', // gh-s1-cancel-money: an OPEN request with money on it (factory-domain sales/orders/daily.ts)
   'PAYMENT_STEPS_PAID',
+  'CHANGE_REQUESTS_OPEN', // gh-s1-cancel-words (F8)
 ] as const
 export type ImpactCode = (typeof IMPACT_CODES)[number]
 /** The payment schedule's steps and states (factory-domain sales/orders/schedule). */
@@ -831,8 +833,10 @@ export async function closeOrder(api: ApiClient, id: string, body: { version: nu
 
 const linkAnswerSchema = z.object({
   link: z.object({ id: z.string(), expiresAt: instant, to: z.string(), revokedLinkIds: z.array(z.string()) }),
-  emailId: z.string(),
-  delivery: z.enum(['sent', 'failed', 'retry', 'settled', 'replayed']),
+  // gh-s1-mail-links (glitch hunt T1): no sending address (mail off) → no mail (emailId and delivery null), the page's link once.
+  emailId: z.string().nullable(),
+  delivery: z.enum(['sent', 'failed', 'retry', 'settled', 'replayed']).nullable(),
+  linkOnce: z.object({ url: z.string() }).nullable().default(null),
 })
 export type DepositLinkAnswer = z.infer<typeof linkAnswerSchema>
 

@@ -27,6 +27,8 @@ export const QUOTE_ACTS: Readonly<Record<QuoteDialog, QuoteAct>> = Object.freeze
     run: async (api, quote, _text, tell) => {
       const answer = await sendNewLink(api, quote)
       if (answer.delivery === 'failed') tell?.({ key: 'notice.linkFailed', tone: 'danger' })
+      // gh-s1-mail-links (glitch hunt T1): no sending address (mail off) — the link is made, and shown once to pass on.
+      if (answer.linkOnce) tell?.({ key: 'notice.linkNoMail', tone: 'warning', linkOnce: answer.linkOnce.url })
       return answer.quote
     },
     done: notice('notice.linkSent'),

@@ -371,7 +371,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
           return {
             label: t(`list.tile.${tile}`),
             value,
-            hint: tile === 'accepted' && model.grains.price && count.value !== undefined && count.value !== null ? money(count.value, 'EUR', locale) : undefined,
+            hint: tile === 'accepted' && model.grains.price && count.values && count.values.length > 0 ? count.values.map((sum) => money(sum.amount, sum.currency, locale)).join(' · ') : undefined, // gh-s1-quote (D8): per currency
             onClick: () => actions?.onTile?.(tile),
             active: pressed === tile,
           }

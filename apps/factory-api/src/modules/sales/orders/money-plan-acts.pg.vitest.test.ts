@@ -219,6 +219,31 @@ describe('B-OM-011 replace the deposit', () => {
   })
 })
 
+// gh-s1-mail-links (glitch hunt 12-07, T1, row S1-C1): with no sending address (mail off) "Send the page…" threw 400 "No sending address"
+// inside its command: no page, nothing to copy. Now the page is made, no mail, and its link answered once for the office to pass on.
+describe('gh-s1-mail-links: the deposit page with no sending address (mail off)', () => {
+  const mailOff = (on: boolean) => admin(`UPDATE "EmailIdentity" SET status = $3::"EmailIdentityStatus" WHERE "tenantId" = $1 AND "companyId" = $2 AND kind = 'CONVERSATION'`, [T, companyA, on ? 'DISABLED' : 'ACTIVE'])
+  afterAll(async () => {
+    await mailOff(false)
+  })
+  it('the page is made, no mail goes, its link is answered once and opens the page', async () => {
+    const order = await typedOrder('PO-GH-S1-MAIL')
+    const request = requestOf(await planOf(order.id), stepOf(await planOf(order.id), 'DEPOSIT').depositRequestId)
+    await mailOff(true)
+    const outbound = async () => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "EmailOutbound"'))[0]!.n
+    const before = await outbound()
+    const sent = await as('POST', `/payments/deposit-requests/${request.id}/link`, {}, 201)
+    expect(sent).toMatchObject({ emailId: null, delivery: null, link: { id: expect.any(String) } })
+    expect(sent.linkOnce.url).toMatch(/\/l#token=/)
+    expect(await outbound()).toBe(before)
+    const token = decodeURIComponent(/#token=(\S+)/.exec(sent.linkOnce.url)![1]!)
+    const page = await h.app.inject({ method: 'GET', url: '/payments/link/deposit', headers: { 'x-factory-link': token } })
+    expect(page.statusCode, page.body).toBe(200)
+    expect((await admin(`SELECT after FROM "AuditLog" WHERE action = 'payments.sendDepositLink' AND "recordId" = $1`, [request.id]))[0]).toMatchObject({ after: { outboundId: null, mailed: false } })
+    await mailOff(false)
+  })
+})
+
 describe('B-OM-012 move a due day; B-OM-013 ask again after a waive', () => {
   it('the balance and its open request move together; the plan read tags the step "Set by hand"', async () => {
     const order = await typedOrder('PO-OM-S2-03')

@@ -424,7 +424,11 @@ export function rebaseDraft(base: Pick<Order, 'lines'>, fresh: Pick<Order, 'line
     const next = normaliseEdit(edit, now)
     if (next) lines[lineId] = next
   }
-  const added = mine.added.filter((line) => !fresh.lines.some((entry) => entry.styleId === line.styleId && entry.colourwayId === line.colourwayId))
+  // gh-s1-lines (glitch hunt 12-07, B5): a new row leaves the draft only when the fresh order now holds the SAME line — style, colour AND
+  // leather, as Add a line checks it (another person added it: it flashes as moved). Before, the leather was ignored and a typed row in
+  // another leather vanished on any re-read.
+  const freshHave = new Set(fresh.lines.map((entry) => lineIdentity(entry.styleId, entry.colourwayId, entry.material?.valueId)))
+  const added = mine.added.filter((line) => !freshHave.has(lineIdentity(line.styleId, line.colourwayId, line.options?.[0]?.valueId)))
   return { draft: { ...mine, lines, added }, moved, clashes, gone }
 }
 
