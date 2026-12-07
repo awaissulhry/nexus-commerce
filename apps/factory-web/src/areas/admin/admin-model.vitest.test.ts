@@ -9,7 +9,7 @@ import { ApiError } from '../../lib/api/errors'
 import { ASSIGNMENTS, CATALOGUE, CENTRES, COMPANIES, DEVICES, LINES, NOW, PREFIX, PRINTERS, ROLES, SITES, STATIONS, USERS, WORKERS } from './shared/fixtures'
 import { archiveUses, floorBody, floorDraft, floorProblems, partProblems, sameFloor, structureGroups, takenCodes } from './sites/model'
 import { floorRows, givableRoles, giveRoleHeld, inviteByHand, inviteProblems, inviteWent, nameFromEmail, officeReach, officeRows, peopleFromPaste, takenEmails, tileCounts, userGrains, whereWords, workerProblems } from './users/model'
-import { endReach, giveRoleProblems, isLastAdmin, lifecycleHeld, ownerOnlyFor, ownWorker, raises } from './users/record/model'
+import { dayEnd, dayStart, endReach, giveRoleProblems, isLastAdmin, lifecycleHeld, ownerOnlyFor, ownWorker, raises } from './users/record/model'
 import { DEMO_USER } from '../../shell/design-data'
 
 /** The Admin pages' rules, pure (B-W0-27): rows, readiness, form checks, held reasons, the set-up checklist. */
@@ -275,6 +275,13 @@ describe('SCR-010 / SCR-011 people', () => {
     expect(problemKey(new ApiError('forbidden', 403, 'forbidden', 'x', null, [{ path: 'userId/ownerOnly', message: 'x' }]))).toBe('user.held.ownerOnly')
     expect(problemKey(new ApiError('conflict', 409, 'invalid_state', 'This person has not joined yet: invite them again.'))).toBe('problem.state')
     expect(problemKey(new ApiError('conflict', 409, 'stale_version', 'stale'))).toBe('problem.conflict')
+  })
+
+  it('gh-b-14 (B32): Give role\'s From / Until are days in Rome, as the invite\'s until — not UTC days', () => {
+    expect(dayEnd('2026-12-31')).toBe('2026-12-31T22:59:59.000Z') // winter, UTC+1: never 00:59 on 1 Jan
+    expect(dayStart('2026-07-01')).toBe('2026-06-30T22:00:00.000Z') // summer, UTC+2
+    expect([dayStart('2026-03-29'), dayEnd('2026-03-29')]).toEqual(['2026-03-28T23:00:00.000Z', '2026-03-29T21:59:59.000Z']) // the clock change
+    expect([dayStart(''), dayEnd('')]).toEqual([undefined, undefined])
   })
 
   it('giving a role: the scope is needed, the end after the start; it raises when it gives more than the person holds', () => {
