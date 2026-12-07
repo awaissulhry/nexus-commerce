@@ -106,9 +106,11 @@ export function viewCount(view: ErrorView, counts: { open: number; retried: numb
 
 /** A test answer in words: what happened, and the tone. */
 export function testWords(answer: TestAnswer): { key: string; tone: 'success' | 'warning' | 'danger'; params: Record<string, string | number> } {
-  if (answer.outcome === 'OK') return { key: answer.fake ? 'aih.test.okFake' : 'aih.test.ok', tone: 'success', params: { ms: answer.durationMs } }
+  // gh-b-6 (B14): the own server's files folder was really written and read back.
+  if (answer.outcome === 'OK') return { key: answer.serverFolder ? 'aih.test.okFolder' : answer.fake ? 'aih.test.okFake' : 'aih.test.ok', tone: 'success', params: { ms: answer.durationMs } }
   const reason = answer.reason ?? 'provider_error'
   if (answer.outcome === 'REFUSED') return { key: isKnownRefusal(reason) ? `aih.test.refused.${reason}` : 'aih.test.refused.other', tone: 'warning', params: { code: reason } }
+  if (answer.serverFolder) return { key: 'aih.test.failed.folder', tone: 'danger', params: { code: reason } }
   return { key: reason === 'timeout' ? 'aih.test.failed.timeout' : 'aih.test.failed.other', tone: 'danger', params: { code: reason } }
 }
 

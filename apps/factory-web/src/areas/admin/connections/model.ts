@@ -49,16 +49,27 @@ export function accountState(account: Pick<IntegrationAccount, 'status' | 'lastO
   return { key: 'notCalled', tone: 'neutral' }
 }
 
-/** Test and Fake modes reach nobody: invoices, labels and mail stay inside (the design's TEST MODE). */
-export const isTestMode = (mode: IntegrationMode) => mode !== 'LIVE'
+/**
+ * gh-b-6 (glitch hunt 12-07, B14): the mode as the page says it. The own server's files account is FAKE in the data (the API's
+ * `serverFolder`: the gateway's wall is unchanged) but it is the ONE real store, a folder on this server's disk: SERVER, never
+ * "Fake" or test mode.
+ */
+export type ModeShown = IntegrationMode | 'SERVER'
+export const modeShown = (account: Pick<IntegrationAccount, 'mode' | 'serverFolder'>): ModeShown => (account.serverFolder ? 'SERVER' : account.mode)
 
-export const MODE_TONE: Readonly<Record<IntegrationMode, 'success' | 'warning' | 'info'>> = { LIVE: 'success', SANDBOX: 'info', FAKE: 'warning' }
+/** Test and Fake modes reach nobody: invoices, labels and mail stay inside (the design's TEST MODE). This server's folder is real. */
+export const isTestMode = (mode: ModeShown) => mode !== 'LIVE' && mode !== 'SERVER'
+
+export const MODE_TONE: Readonly<Record<ModeShown, 'success' | 'warning' | 'info'>> = { LIVE: 'success', SANDBOX: 'info', FAKE: 'warning', SERVER: 'success' }
+
+/** A service's name (`conn.provider.<provider>.name`); the own server's files folder is not Cloudflare R2 (gh-b-6). */
+export const serviceNameKey = (account: Pick<IntegrationAccount, 'provider' | 'serverFolder'>): string => (account.serverFolder ? 'conn.serverFolder.name' : `conn.provider.${account.provider}.name`)
 
 export function tileMatch(tile: ConnectionTile, account: IntegrationAccount): boolean {
   const state = accountState(account)
   if (tile === 'working') return state.key === 'working'
   if (tile === 'failing') return state.key === 'failing'
-  if (tile === 'test') return account.status !== 'DISABLED' && isTestMode(account.mode)
+  if (tile === 'test') return account.status !== 'DISABLED' && isTestMode(modeShown(account))
   if (tile === 'paused') return account.status === 'PAUSED'
   return account.inboundWaiting > 0
 }
@@ -102,12 +113,12 @@ export function serviceRows(accounts: readonly IntegrationAccount[], companies: 
 }
 
 /** "Where your data lives": per account, its service and the region its settings name (never a guessed one). */
-export function residencyRows(accounts: readonly IntegrationAccount[]): Array<{ id: string; provider: IntegrationProvider; label: string; region: string | null; mode: IntegrationMode }> {
+export function residencyRows(accounts: readonly IntegrationAccount[]): Array<{ id: string; provider: IntegrationProvider; name: string; label: string; region: string | null; mode: ModeShown }> {
   return accounts
     .filter((account) => account.status !== 'DISABLED')
     .map((account) => {
       const region = account.settings.region
-      return { id: account.id, provider: account.provider, label: account.label, region: typeof region === 'string' && region.trim() !== '' ? region : null, mode: account.mode }
+      return { id: account.id, provider: account.provider, name: serviceNameKey(account), label: account.label, region: typeof region === 'string' && region.trim() !== '' ? region : null, mode: modeShown(account) }
     })
     .sort((a, b) => PROVIDER_ORDER.indexOf(a.provider) - PROVIDER_ORDER.indexOf(b.provider) || a.label.localeCompare(b.label))
 }

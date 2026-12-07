@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { OFFICE_PAGES } from '../../shell/nav/office-nav'
 import { companyDraft, companyPatch, companyProblems, newCompanyProblems, newSiteProblems, readiness, siteAddress, suggestCode, treeRows } from './companies/model'
 import { bindingBody, bindingOf, bindingProblem, deviceRows, deviceTileMatch, enrolBody, enrolProblems, printerBody, printerDraft, printerProblems } from './devices/model'
-import { setupSteps, type OverviewFacts } from './overview/model'
+import { ORDER_FLOW_KINDS, setupSteps, type OverviewFacts } from './overview/model'
 import { heldAreas, holdersOf, roleRows, templateGap } from './roles/model'
 import { grainsOf, problemKey, problemNotice, scopeWords, selectedAmong, shownOf, usesOf } from './shared/model'
 import { ApiError } from '../../lib/api/errors'
@@ -435,5 +435,24 @@ describe('SCR-165 the set-up checklist reads facts, never ticks', () => {
     expect(state).toMatchObject({ mail: 'waiting', people: 'done', tablets: 'waiting', printers: 'failed', roles: 'done' })
     expect(steps.find((step) => step.id === 'printers')!.detail).toEqual({ key: 'overview.detail.failed', need: 'problem.unavailable' })
     expect(setupSteps({ ...facts, companies: { state: 'checking' } }, PREFIX, OFFICE_PAGES).slice(0, 2).map((step) => step.state)).toEqual(['checking', 'checking'])
+  })
+
+  it('number series: done only when every active company has each kind an order needs; the missing kinds are named (gh-b-6, B11)', () => {
+    const numbering = (rows: ReadonlyArray<{ companyId: string; kind: string; status: string }>) => setupSteps({ ...facts, series: ok(rows) }, PREFIX, OFFICE_PAGES).find((step) => step.id === 'numbering')!
+    const all = (companyId: string) => ORDER_FLOW_KINDS.map((kind) => ({ companyId, kind, status: 'ACTIVE' }))
+    const kindWords = (kinds: readonly string[]) => kinds.map((kind) => `overview.detail.numbering.kind.${kind}`)
+    expect(ORDER_FLOW_KINDS).toEqual(['QUOTE', 'SALES_ORDER', 'WORK_ORDER', 'BATCH', 'SHIPMENT', 'DDT', 'INVOICE'])
+    // A fresh company that added its invoice series only: still open, naming the six other kinds.
+    expect(numbering([{ companyId: COMPANIES[0]!.id, kind: 'INVOICE', status: 'ACTIVE' }])).toMatchObject({
+      state: 'needs',
+      detail: { key: 'overview.detail.numbering.needs', params: { name: COMPANIES[0]!.legalName }, lists: { kinds: kindWords(ORDER_FLOW_KINDS.filter((kind) => kind !== 'INVOICE')) } },
+      href: `${PREFIX}/admin/documents?company=${COMPANIES[0]!.id}&new=series`,
+    })
+    // A closed series is not one; another kind (a purchase order's) does not count.
+    const closedShipment = all(COMPANIES[0]!.id).map((row) => (row.kind === 'SHIPMENT' ? { ...row, status: 'CLOSED' } : row))
+    expect(numbering([...closedShipment, { companyId: COMPANIES[0]!.id, kind: 'PURCHASE_ORDER', status: 'ACTIVE' }]).detail.lists).toEqual({ kinds: kindWords(['SHIPMENT']) })
+    // The first company is complete: the next one is named.
+    expect(numbering(all(COMPANIES[0]!.id)).detail).toMatchObject({ params: { name: COMPANIES[1]!.legalName }, lists: { kinds: kindWords(ORDER_FLOW_KINDS) } })
+    expect(numbering([...all(COMPANIES[0]!.id), ...all(COMPANIES[1]!.id)])).toMatchObject({ state: 'done', detail: { key: 'overview.detail.numbering.done', params: { count: ORDER_FLOW_KINDS.length * 2 } } })
   })
 })

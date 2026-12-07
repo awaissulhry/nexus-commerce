@@ -63,18 +63,30 @@ export function overallOf(status: readonly StatusLine[]): { key: string; params:
   return { key: 'sec.overall.all', params: { ok } }
 }
 
-/** Each part's line in words: a message key with its values (the drill's from the drill's own state). */
-export function statusWords(line: StatusLine, drill: DrillStatus): { key: string; params: Record<string, string | number> } {
+/**
+ * gh-b-6 (glitch hunt 12-07, B15): an own server (the API's `server: 'own'`) has no database or file provider. Its backups are
+ * the copies made on its own machine, which the page cannot see; its files are kept in a folder on its own disk (the files
+ * account is FAKE in the data, the one real store in truth); its disk is safe at rest only by the machine's own encryption.
+ */
+export const isOwnServer = (facts: Pick<SecurityFacts, 'server'>): boolean => facts.server === 'own'
+
+/** Each part's line in words: a message key with its values (the drill's from the drill's own state); `own`: an own server's. */
+export function statusWords(line: StatusLine, drill: DrillStatus, own = false): { key: string; params: Record<string, string | number> } {
   switch (line.part) {
     case 'jobs':
       if (line.state === 'failing') return { key: 'sec.status.jobs.failing', params: { count: line.count ?? 0 } }
       if (line.state === 'warning') return { key: 'sec.status.jobs.late', params: { count: line.count ?? 0, minutes: line.minutes ?? 0 } }
       return { key: 'sec.status.jobs.ok', params: { count: line.count ?? 0 } }
-    case 'files':
+    case 'files': {
       if (line.state === 'needs') return { key: 'sec.status.files.none', params: {} }
       if (line.state === 'failing') return { key: 'sec.status.files.paused', params: {} }
-      if (!line.count) return { key: line.mode === 'LIVE' ? 'sec.status.files.liveClean' : 'sec.status.files.testClean', params: {} }
-      return { key: line.mode === 'LIVE' ? 'sec.status.files.live' : 'sec.status.files.test', params: { count: line.count } }
+      // gh-b-6 (B14): the own server's FAKE store is its own folder, not a test.
+      const kind = line.mode === 'LIVE' ? 'live' : own && line.mode === 'FAKE' ? 'server' : 'test'
+      if (!line.count) return { key: `sec.status.files.${kind}Clean`, params: {} }
+      return { key: `sec.status.files.${kind}`, params: { count: line.count } }
+    }
+    case 'backups':
+      return { key: own ? 'sec.status.backups.own' : `sec.status.backups.${line.state}`, params: {} }
     case 'drill':
       return drillWords(drill)
     // B-W2b-415: every cron writes its run; failing, missed or stuck jobs are counted (Jobs and integrations, #jobs).

@@ -17,14 +17,14 @@ const supervisor = ordersCanAs('supervisor')
 const [LAY_1, LAY_2] = RECORD.lays as [CutOrderRecord['lays'][number], CutOrderRecord['lays'][number]]
 
 describe('owr-s5-gh-lay (S5-04) — a lay that will not be cut, a lay left without a ticket', () => {
-  it('"Cancel this lay…": a started cut order, a lay still to cut, never the last one; held with why', () => {
+  it('"Cancel this lay…": a started cut order, a lay still to cut (the last one too: owr-s5-gh-lastlay); held with why', () => {
     expect(cancelLayHeld(RECORD, LAY_2, manager, false)).toBeNull()
     expect(cancelLayHeld(RECORD, LAY_2, supervisor, false)).toEqual({ key: 'held.permission', params: { right: rightRef('production.cutorders.manage') } })
     expect(cancelLayHeld(RECORD, LAY_1, manager, false)).toEqual({ key: 'held.lay.done', params: { seq: 1 } })
     expect(cancelLayHeld(RECORD_PLANNED, RECORD_PLANNED.lays[1]!, manager, false)).toEqual({ key: 'held.lay.planned' })
     expect(cancelLayHeld(RECORD_CANCELLED, RECORD_CANCELLED.lays[1]!, manager, false)).toEqual({ key: 'held.lay.closed' })
     const lastOne: CutOrderRecord = { ...RECORD, lays: [{ ...LAY_1, status: 'CANCELLED' }, LAY_2] }
-    expect(cancelLayHeld(lastOne, LAY_2, manager, false)).toEqual({ key: 'held.lay.last', params: { seq: 2 } })
+    expect(cancelLayHeld(lastOne, LAY_2, manager, false)).toBeNull()
     expect(cancelLayHeld(RECORD, LAY_2, manager, true)).toEqual({ key: 'held.busy' })
   })
 
@@ -58,7 +58,7 @@ describe('owr-s5-gh-lay (S5-04) — a lay that will not be cut, a lay left witho
   })
 
   it('every new word is there in Italian and English', () => {
-    const keys = ['lays.newTicket', 'lays.cancel', 'cancelLay.title', 'cancelLay.body', 'cancelLay.go', 'held.lay.planned', 'held.lay.closed', 'held.lay.done', 'held.lay.last', 'held.ticket.notReleased', 'held.ticket.live', 'notice.layCancelled', 'notice.layCancelledCut', 'notice.ticketMade']
+    const keys = ['lays.newTicket', 'lays.cancel', 'cancelLay.title', 'cancelLay.body', 'cancelLay.go', 'held.lay.planned', 'held.lay.closed', 'held.lay.done', 'held.ticket.notReleased', 'held.ticket.live', 'notice.layCancelled', 'notice.layCancelledCut', 'notice.ticketMade']
     for (const locale of ['en', 'it'] as const) {
       const words = messagesFor(locale, [ORDERS_NAMESPACE])[ORDERS_NAMESPACE]!
       for (const key of keys) expect(words[key], `${locale} ${key}`).toBeTruthy()

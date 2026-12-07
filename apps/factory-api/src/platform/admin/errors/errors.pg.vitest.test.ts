@@ -1,4 +1,7 @@
 import { randomBytes } from 'node:crypto'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import type { Redis } from 'ioredis'
@@ -8,12 +11,15 @@ import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
+import { localFileStore } from '../../../adapters/local-files/local'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import type { DeadLetter } from '../../../core/queue'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { createGateway } from '../../gateway/gateway'
-import { useGateway } from '../../gateway/service'
+import { createFilesRuntime, useFiles } from '../../files/service'
+import { processGateway, useGateway } from '../../gateway/service'
+import { useOwnServer } from '../../local/own-server'
 import { testRedis, type TestRedis } from '../../outbox/testing'
 import { createSecretsService } from '../../secrets/envelope'
 import { localKeyProvider } from '../../secrets/local'
@@ -165,6 +171,8 @@ beforeAll(async () => {
 }, 120_000)
 
 afterAll(async () => {
+  useOwnServer(undefined)
+  useFiles(undefined)
   useGateway(undefined)
   useHealthRedis(undefined)
   useJobRetrier(undefined)
@@ -349,5 +357,47 @@ describe('Test and Reconnect', () => {
     expect((await call('viewer', 'POST', `/integrations/accounts/${sdiOne}/test`, {})).statusCode).toBe(403)
     expect((await call('admin-one', 'POST', `/integrations/accounts/${ses}/test`, {})).statusCode).toBe(403)
     expect((await call('admin', 'POST', `/integrations/accounts/${otherSdi}/test`, {})).statusCode).toBe(404)
+  })
+})
+
+describe('Test of the own server\'s files folder (gh-b-6, glitch hunt B14)', () => {
+  type Answer = { test: { outcome: string; reason: string | null; message: string | null; fake: boolean; serverFolder: boolean } }
+  const filesIn = (root: string) => useFiles(createFilesRuntime({ gateway: processGateway(), local: localFileStore({ root, environment: 'test' }) }))
+  /** Every file under a folder, at any depth. */
+  const filesUnder = (root: string): string[] => readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name)
+
+  it('writes a probe file in the folder, reads it back and deletes it; a folder that cannot be written fails in words', async () => {
+    const files = newId()
+    await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", "companyId", provider, code, label, mode) VALUES ($1, $2, NULL, 'R2', 'files', 'Files', 'FAKE')`, [files, tenantA])
+    const scratch = mkdtempSync(join(tmpdir(), 'factory-files-probe-'))
+    const test = async () => (await call('admin', 'POST', `/integrations/accounts/${files}/test`, {})).json() as Answer
+    try {
+      // Not an own server: the files account answers from the fake, as every FAKE account (nothing touches a folder).
+      expect((await test()).test).toMatchObject({ outcome: 'OK', fake: true, serverFolder: false })
+
+      useOwnServer(true)
+      const folder = join(scratch, 'files')
+      filesIn(folder)
+      expect((await test()).test).toMatchObject({ outcome: 'OK', fake: false, serverFolder: true, message: null })
+      // Written and read back under the tenant's own files, then deleted: nothing is left behind.
+      expect(readdirSync(folder)).toEqual(['t'])
+      expect(filesUnder(folder)).toEqual([])
+
+      // The folder's place is a plain file: nothing can be written there.
+      const blocked = join(scratch, 'not-a-folder')
+      writeFileSync(blocked, 'x')
+      filesIn(join(blocked, 'files'))
+      const failed = (await test()).test
+      expect(failed).toMatchObject({ outcome: 'FAILED', reason: 'provider_error', fake: false, serverFolder: true })
+      expect(failed.message).toMatch(/files folder cannot be written: uploads and documents cannot be kept.*\(ENOTDIR\)/)
+      expect(failed.message).not.toContain(scratch)
+      const [account] = await admin(`SELECT "lastError" FROM "IntegrationAccount" WHERE id = $1`, [files])
+      expect(account!.lastError).toMatch(/^connection\.test: .*files folder cannot be written/)
+      expect(await admin(`SELECT status::text FROM "IntegrationCall" WHERE "accountId" = $1 AND operation = 'connection.test' ORDER BY "startedAt", id`, [files])).toEqual([{ status: 'SUCCEEDED' }, { status: 'SUCCEEDED' }, { status: 'FAILED' }])
+    } finally {
+      useOwnServer(undefined)
+      useFiles(undefined)
+      rmSync(scratch, { recursive: true, force: true })
+    }
   })
 })

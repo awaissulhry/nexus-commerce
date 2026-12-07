@@ -94,6 +94,21 @@ describe('the page rules', () => {
     expect(statusWords(line('files', 'warning', { mode: 'LIVE', count: 2 }), drill)).toEqual({ key: 'sec.status.files.live', params: { count: 2 } })
   })
 
+  it('an own server says what is true: no provider keeps its backups; its files are on its disk, not a test (gh-b-6, B14 + B15)', () => {
+    const drill = { state: 'none' as const, lastOn: null, lastResult: null, daysAgo: null, dueOn: null, daysLeft: null }
+    expect(statusWords(line('backups', 'unknown'), drill)).toEqual({ key: 'sec.status.backups.unknown', params: {} })
+    expect(statusWords(line('backups', 'unknown'), drill, true)).toEqual({ key: 'sec.status.backups.own', params: {} })
+    expect(statusWords(line('files', 'ok', { mode: 'FAKE', count: 0 }), drill, true)).toEqual({ key: 'sec.status.files.serverClean', params: {} })
+    expect(statusWords(line('files', 'warning', { mode: 'FAKE', count: 3 }), drill, true)).toEqual({ key: 'sec.status.files.server', params: { count: 3 } })
+    expect(statusWords(line('files', 'ok', { mode: 'LIVE', count: 0 }), drill, true).key).toBe('sec.status.files.liveClean')
+    expect(statusWords(line('files', 'needs'), drill, true).key).toBe('sec.status.files.none')
+    const html = (locale: Locale) => render(designScreen as DesignScreen<unknown>, designScreen.cases.find((item) => item.id === 'own-server')!.model, locale)
+    const en = html('en')
+    for (const said of ['The nightly copy, made on this server', 'Nexus cannot see the copy, nor whether last night', 'Files are kept on this server', 'By this machine']) expect(en).toContain(said)
+    for (const untrue of ['Kept by the database provider', 'Continuous recovery', 'Test mode: files stay', 'By the provider']) expect(en).not.toContain(untrue)
+    expect(html('it')).toContain('La copia notturna, fatta sulla macchina di questo server')
+  })
+
   it('ticks and bulk actions: only roles that can take the change; held with the reason', () => {
     const roles = [role({ id: 'a' }), role({ id: 'b', requireMfa: true, lock: 'template' }), role({ id: 'c', requireMfa: true }), role({ id: 'd', heldByMe: true })]
     expect(rowHeld(roles[3]!, true)).toBe('sec.tf.held.mine')

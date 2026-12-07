@@ -13,6 +13,7 @@ import type { OfficeAuth } from '../../auth/sessions/office-auth'
 import type { StatusLine } from './contract'
 import { drillsOf } from './drills'
 import { scanningOn } from '../../files/scan/service'
+import { isOwnServer } from '../../local/own-server'
 import { scheduledStatus } from '../jobs/jobs'
 
 /**
@@ -25,6 +26,7 @@ import { scheduledStatus } from '../jobs/jobs'
  *   signIn      the fixed rules (passwords, lockout, sessions, the step-up's life) and, for a reader with roles.view, how
  *               many office roles ask for two-factor and how many of their holders have none yet
  *   backups     the drill's state and the last drills (the page's "Record a restore drill" with security.drills.record)
+ *   server      gh-b-6 (B15): `own` on an own server — no providers there: the web says where backups and files are instead
  *   protection  facts of the code and the providers: in transit (HSTS on every answer), at rest (the providers'),
  *               secrets sealed per field (how many), bank details (step-up and walls, not sealed per field), web
  *               security headers, virus scan on uploads (on when a scanner is configured: B-W2a-42; live ClamAV
@@ -97,6 +99,7 @@ export async function securityPage(auth: OfficeAuth, request: FastifyRequest) {
 
     return {
       asOf: toUtcIso(now),
+      server: isOwnServer() ? ('own' as const) : null,
       status: [
         line('api', 'ok', { at: toUtcIso(now) }),
         line('database', 'ok', { at: toUtcIso(now) }),

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { WORK_ROLE } from '@nexus/factory-domain/people/by-customer/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
@@ -65,7 +65,8 @@ export async function giveToDesigner(caller: CommandCaller, body: { readonly ord
     const designerOf = named ? null : await customersDesigners(tools.tx, [...orders, ...requests].map((record) => record.partyId))
     const personOf = (partyId: string): string => {
       const person = named?.id ?? designerOf?.get(partyId)
-      if (!person) throw new InvalidStateError(NO_FACTORY_DESIGNER.en)
+      // gh-s1-words-2 (glitch hunt 12-07, A13): the path lets the order page say it in the reader's words (the message is the log line).
+      if (!person) throw new DomainError('invalid_state', NO_FACTORY_DESIGNER.en, [{ path: 'designer/NONE', message: NO_FACTORY_DESIGNER.en }])
       return person
     }
     for (const record of [...orders, ...requests]) personOf(record.partyId)

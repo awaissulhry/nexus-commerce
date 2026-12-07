@@ -289,8 +289,17 @@
       "numbering": {
         "done_one": "1 numerazione è impostata.",
         "done_other": "{count} numerazioni sono impostate.",
-        "needs": "{name} non ha ancora una numerazione delle fatture.",
-        "needsLater": "{name} non ha ancora una numerazione delle fatture. La sua pagina arriva con Documenti e numerazioni (il prossimo passo)."
+        "needs": "{name} non ha ancora una numerazione per {kinds}: ognuno viene rifiutato al primo uso finché non ne ha una.",
+        "needsLater": "{name} non ha ancora una numerazione per {kinds}. La loro pagina arriva con Documenti e numerazioni (il prossimo passo).",
+        "kind": {
+          "QUOTE": "preventivi",
+          "SALES_ORDER": "ordini cliente",
+          "WORK_ORDER": "ordini di produzione",
+          "BATCH": "partite",
+          "SHIPMENT": "spedizioni",
+          "DDT": "DDT",
+          "INVOICE": "fatture"
+        }
       },
       "people": {
         "done_one": "Oltre a te può accedere 1 persona.",

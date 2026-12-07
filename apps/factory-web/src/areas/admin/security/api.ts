@@ -56,6 +56,8 @@ export type Drill = z.infer<typeof drill>
 
 const page = z.object({
   asOf: z.string(),
+  /** gh-b-6 (B15): `own` on an own server (no database or file provider there); null or absent elsewhere. */
+  server: z.enum(['own']).nullable().optional(),
   status: z.array(statusLine),
   signIn: z.object({
     password: z.object({ minLength: z.number(), maxLength: z.number() }),

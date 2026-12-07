@@ -32,8 +32,13 @@
     },
     "order": {
       "accepted": "L'ordine mantiene il prezzo accettato dal cliente.",
-      "more": "Queste opzioni aggiungono {amount} al pezzo in più rispetto all'accettato.",
-      "less": "Queste opzioni aggiungono {amount} al pezzo in meno rispetto all'accettato.",
+      "leatherAgreed": "Prezzo concordato con il cliente per questa pelle: {amount} al pezzo.",
+      "leatherOffered": "Prezzo offerto al cliente per questa pelle: {amount} al pezzo.",
+      "leatherMore": "Sono {amount} al pezzo in più rispetto al prezzo accettato.",
+      "leatherLess": "Sono {amount} al pezzo in meno rispetto al prezzo accettato.",
+      "keepHand": "Se lo mantieni, il prezzo della riga conta come inserito a mano: non è più il prezzo concordato.",
+      "more": "Secondo i sovrapprezzi di listino delle opzioni, queste opzioni aggiungono {amount} al pezzo in più rispetto all’accettato.",
+      "less": "Secondo i sovrapprezzi di listino delle opzioni, queste opzioni aggiungono {amount} al pezzo in meno rispetto all’accettato.",
       "keep": "Mantieni il prezzo accettato",
       "amend": "Per far pagare la differenza, modifica invece l'ordine: il cliente accetta il nuovo prezzo."
     }

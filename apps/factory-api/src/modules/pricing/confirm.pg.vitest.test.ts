@@ -100,6 +100,9 @@ beforeAll(async () => {
   await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [PEOPLE.owner, T, `owr-s4-1-owner-${run}@example.com`, 'Made-up owner'])
   await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") VALUES ($1, $2, $3, $4, true, '{}'::uuid[], now() - interval '30 days')`, [newId(), T, PEOPLE.owner, roleIds.get('owner')])
   SESSIONS.owner = { audience: 'office', tenantId: T, actorId: PEOPLE.owner, companyId: companyA, grants: grantsOf('owner') }
+  // owr-s4-ns-14b1: the owner's rights without the price grain (the money wall's reader)
+  const ownerTemplate = templateOf('owner')!
+  SESSIONS.noPrice = { audience: 'office', tenantId: T, actorId: PEOPLE.owner, companyId: companyA, grants: [{ permissions: [...ownerTemplate.permissions, ...ownerTemplate.grains.filter((grain) => grain !== 'price').map((grain) => grainPermission(grain) as Permission)], companies: 'all', sites: 'all', parties: 'all' }] }
   // P1's grid of THIS year (the seed's grid is next year's): steps 1 and 11; the jacket in Cowhide 405.00 agreed, 395.00 offered.
   const step1 = newId()
   const step11 = newId()
@@ -179,7 +182,7 @@ describe('Confirm and New order take the one price function (owr-s4-1 step 1.3)'
     expect(leatherRows.find((row) => row.seq === 10)?.surchargeAmount ?? null).toBeNull()
   })
 
-  // gh-s4 (glitch hunt AP-2): the line's leather changed while hides of the old one were reserved for it (Planning › Leather): the old
+  // gh-s4 (glitch hunt AP-2): the line's leather changed while hides of the old one were reserved for it (Planning › Leather & cut plan): the old
   // leather stayed held, unseen, for a line that no longer uses it. Released first now, as the order change's restyle asks.
   it('a line with material reserved for it changes its leather only once that is released', async () => {
     const made = (await ok('POST', '/sales/orders/manual', body('OWR-S4-AP2', [{ styleId: JKT01, colourwayId: JKT01_RED, sizes: grid(2), options: cow() }]), 201)).order
@@ -198,7 +201,7 @@ describe('Confirm and New order take the one price function (owr-s4-1 step 1.3)'
     const version = async () => (await ok('GET', `${url}/configurator`)).document.version as number
     const held = await call('PUT', `${url}/options`, { version: await version(), picks: kangaroo(), keepPrice: true })
     expect(held.statusCode, held.body).toBe(409)
-    expect(held.json().error.issues).toEqual([{ path: 'refusal/LEATHER_RESERVED', message: `Line ${line!.seq} has material reserved for it: release it first (Planning › Leather), then change its leather.` }])
+    expect(held.json().error.issues).toEqual([{ path: 'refusal/LEATHER_RESERVED', message: `Line ${line!.seq} has material reserved for it: release it first (Planning › Leather & cut plan), then change its leather.` }])
     expect(await admin(`SELECT o."valueId" FROM "SalesOrderLineOption" o WHERE o."lineId" = $1 AND o."valueId" = $2`, [line!.id, seeded.leather.cow])).toHaveLength(1)
     // Released, it stops nothing any more.
     await admin(`DO $$ BEGIN
@@ -222,6 +225,81 @@ describe('Confirm and New order take the one price function (owr-s4-1 step 1.3)'
       [405, 'AGREED'],
       [395, 'AGREED'],
     ])
+  })
+
+  // owr-s4-ns-14b1 (no-stops 14-b1; lead 43: keep the save rule, true words): the Options window's check names the customer's agreed
+  // (or offered) price of the product in the leather it picks — never a list price; the leather kept → none; a reader without the price
+  // grain gets no field (money.price); the save's refusal names it beside the options' LIST surcharges.
+  it('owr-s4-ns-14b1: the line check names the agreed price of a NEW leather (offer at its step; none when kept; dropped without prices)', async () => {
+    const made = (await ok('POST', '/sales/orders/manual', body('OWR-S4-NS-14B1', [{ styleId: JKT01, colourwayId: JKT01_BLK, sizes: grid(2), options: kangaroo() }]), 201)).order
+    const lineId = (await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1`, [made.id]))[0]!.id
+    const check = (picks: unknown, session = 'owner') =>
+      app.inject({ method: 'POST', url: `/sales/orders/${made.id}/lines/${lineId}/configurator/check`, headers: { 'x-test-session': session, 'idempotency-key': `owr-s4-ns-14b1-${run}-${++keys}` }, payload: { picks } as never })
+    const toCow = (await check(cow())).json() as Json
+    expect(toCow.pricing.leatherPrice.source).toBe('AGREED')
+    expect(Number(toCow.pricing.leatherPrice.unitPrice)).toBe(405)
+    // the leather kept: nothing to name
+    expect(((await check(kangaroo())).json() as Json).pricing.leatherPrice).toBeNull()
+    // a reader without the price grain: the field is dropped (the money wall), the check still answers
+    const blind = await check(cow(), 'noPrice')
+    expect(blind.statusCode, blind.body).toBe(200)
+    expect('leatherPrice' in (blind.json() as Json).pricing).toBe(false)
+    // 12 pieces of the jacket on the order reach the 11+ step: the OFFER (395) is named, and says so
+    const big = (await ok('POST', '/sales/orders/manual', body('OWR-S4-NS-14B1-BIG', [{ styleId: JKT01, colourwayId: JKT01_BLK, sizes: grid(12), options: kangaroo() }]), 201)).order
+    const bigLine = (await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1`, [big.id]))[0]!.id
+    const offered = await app.inject({ method: 'POST', url: `/sales/orders/${big.id}/lines/${bigLine}/configurator/check`, headers: { 'x-test-session': 'owner', 'idempotency-key': `owr-s4-ns-14b1-${run}-${++keys}` }, payload: { picks: cow() } as never })
+    expect((offered.json() as Json).pricing.leatherPrice).toMatchObject({ source: 'OFFER' })
+    expect(Number((offered.json() as Json).pricing.leatherPrice.unitPrice)).toBe(395)
+    // the save without keepPrice, Cowhide given a list surcharge (+25) for this case only: refused in true words — the options' LIST
+    // surcharges, and the customer's agreed price for the leather beside them
+    const effect = newId()
+    await admin(`INSERT INTO "OptionEffect" (id, "tenantId", "valueId", kind, "priceDelta", currency) VALUES ($1, $2, $3, 'PRICE', 25, 'EUR')`, [effect, T, seeded.leather.cow])
+    try {
+      const order = (await ok('GET', `/sales/orders/${made.id}`)).order
+      const save = await app.inject({ method: 'PUT', url: `/sales/orders/${made.id}/lines/${lineId}/options`, headers: { 'x-test-session': 'owner', 'idempotency-key': `owr-s4-ns-14b1-${run}-${++keys}` }, payload: { version: order.version, picks: cow() } as never })
+      expect(save.statusCode, save.body).toBe(409)
+      expect(save.body).toContain("By the options' list surcharges, these options change what the options add by 25")
+      expect(save.body).toContain("The customer's agreed price for this leather is 405")
+    } finally {
+      await admin(`DELETE FROM "OptionEffect" WHERE id = $1`, [effect])
+    }
+  })
+
+  // gh-s4 (glitch hunt AP-1b; lead 43 12-07: YES): a new leather whose agreed price is not the line's accepted price holds the save even
+  // with no list surcharge moving (keep or amend); kept, the line is HAND with the NEW leather's agreed price ("Back to the agreed price"
+  // takes it); an agreed line moved to a leather with no agreed price stops saying "agreed" (HAND, none).
+  it('gh-s4 AP-1b: the agreed price of a new leather holds the save; keep → HAND; no stale "agreed" tag', async () => {
+    const made = (await ok('POST', '/sales/orders/manual', body('GH-S4-AP1B', [{ styleId: JKT01, colourwayId: JKT01_BLK, sizes: grid(2), options: kangaroo() }, { styleId: JKT01, colourwayId: JKT01_RED, sizes: grid(2), options: cow() }]), 201)).order
+    const ids = (await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [made.id])).map((row) => row.id)
+    const before = await linesOf(made.id)
+    expect(before.map((line) => [line.priceSource, line.agreedUnitPrice === null ? null : Number(line.agreedUnitPrice)])).toEqual([[null, null], ['AGREED', 405]])
+    const listPrice = Number(before[0]!.unitPrice)
+    expect(listPrice).not.toBe(405)
+    const inject = (method: 'POST' | 'PUT', url: string, payload: unknown) => app.inject({ method, url, headers: { 'x-test-session': 'owner', 'idempotency-key': `gh-s4-ap1b-${run}-${++keys}` }, payload: payload as never })
+    const version = async () => (await ok('GET', `/sales/orders/${made.id}`)).order.version as number
+    const line = (index: number) => `/sales/orders/${made.id}/lines/${ids[index]}`
+
+    const check = (await inject('POST', `${line(0)}/configurator/check`, { picks: cow() })).json() as Json
+    expect(Number(check.pricing.leatherGap)).toBe(405 - listPrice)
+    expect(check.pricing.optionsMoveMoney).toBe(true)
+    expect(((await inject('POST', `${line(0)}/configurator/check`, { picks: kangaroo() })).json() as Json).pricing.leatherGap).toBeNull()
+
+    const held = await inject('PUT', `${line(0)}/options`, { version: await version(), picks: cow() })
+    expect(held.statusCode, held.body).toBe(409)
+    expect(held.body).toContain(`The customer's agreed price for this leather is 405 a piece, ${Math.abs(405 - listPrice)} ${405 > listPrice ? 'more' : 'less'} than the accepted ${listPrice}: keep the accepted price, or amend the order so the customer accepts the new one.`)
+    expect((await linesOf(made.id))[0]).toMatchObject({ priceSource: null, agreedUnitPrice: null })
+
+    const kept = await inject('PUT', `${line(0)}/options`, { version: await version(), picks: cow(), keepPrice: true })
+    expect(kept.statusCode, kept.body).toBe(200)
+    const moved = await inject('PUT', `${line(1)}/options`, { version: await version(), picks: kangaroo(), keepPrice: true })
+    expect(moved.statusCode, moved.body).toBe(200)
+    expect((await linesOf(made.id)).map((row) => [Number(row.unitPrice), row.priceSource, row.agreedUnitPrice === null ? null : Number(row.agreedUnitPrice)])).toEqual([
+      [listPrice, 'HAND', 405],
+      [405, 'HAND', null],
+    ])
+    const [audit] = await admin<{ before: Json; after: Json }>(`SELECT before, after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'orders.configureLine' ORDER BY at DESC, id DESC LIMIT 1`, [made.id])
+    expect(JSON.stringify(audit!.before)).toContain('AGREED')
+    expect(JSON.stringify(audit!.after)).toContain('HAND')
   })
 
   it('S2\'s readers: the office view of a SENT request and its accept take the line\'s agreed price for its leather', async () => {

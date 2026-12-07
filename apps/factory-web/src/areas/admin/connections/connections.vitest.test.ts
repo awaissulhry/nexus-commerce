@@ -13,10 +13,10 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { bulkHeld } from '../kit/bulk-model'
 import { runWithStepUp } from '../shared/step-up'
 import { checkIdentity, INBOUND_STATUSES, INTEGRATION_MODES, INTEGRATION_PROVIDERS, CALL_STATUSES, listAccounts, listCalls, setPaused, DISPLAY_NAME_POLICIES, IDENTITY_KINDS } from './api'
-import { ACCOUNTS, CALLS, CHOICES, designScreen as connectionsScreen, SCANNER, IDENTITY_FAILED, IDENTITY_READY, IDENTITY_WAITING } from './fixtures'
+import { ACCOUNTS, CALLS, CHOICES, designScreen as connectionsScreen, OWN_FILES, SCANNER, IDENTITY_FAILED, IDENTITY_READY, IDENTITY_WAITING } from './fixtures'
 import { designScreen as mailScreen } from './mail/fixtures'
 import { dnsRows, draftProblems, emptyDraft, fromAddressOf, identityState, recordStateOf, recordsText } from './mail/model'
-import { accountState, AWAITING_SPEND, CONNECTION_TILES, KNOWN_REASONS, KNOWN_SETTINGS, LATER_SERVICES, residencyRows, sameDay, serviceRows, switchReach, tileMatch } from './model'
+import { accountState, AWAITING_SPEND, CONNECTION_TILES, isTestMode, KNOWN_REASONS, KNOWN_SETTINGS, LATER_SERVICES, modeShown, residencyRows, sameDay, serviceNameKey, serviceRows, switchReach, tileMatch } from './model'
 // B-TH-269: the connection on RecordFrame (tabs 5 → 4, the docked thread behind integrations.view).
 import { CONNECTION_MERGED_TABS, CONNECTION_TABS, connectionTabOf, mayReadConnectionThread } from './model'
 import { textOf } from '../../../lib/record-thread/parts/testing'
@@ -96,6 +96,18 @@ describe('the services list', () => {
       ['SENDCLOUD', null],
       ['VIES', null],
     ])
+  })
+
+  it('an own server\'s files account is this server\'s disk, not a fake or a test (gh-b-6, B14)', () => {
+    const fake = { ...OWN_FILES, serverFolder: false }
+    expect([modeShown(OWN_FILES), modeShown(fake), modeShown({ ...OWN_FILES, serverFolder: undefined })]).toEqual(['SERVER', 'FAKE', 'FAKE'])
+    expect([isTestMode('SERVER'), isTestMode('FAKE'), isTestMode('SANDBOX'), isTestMode('LIVE')]).toEqual([false, true, true, false])
+    expect([tileMatch('test', OWN_FILES), tileMatch('test', fake)]).toEqual([false, true])
+    expect([serviceNameKey(OWN_FILES), serviceNameKey(fake)]).toEqual(['conn.serverFolder.name', 'conn.provider.R2.name'])
+    expect(residencyRows([OWN_FILES])).toEqual([expect.objectContaining({ provider: 'R2', name: 'conn.serverFolder.name', region: null, mode: 'SERVER' })])
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(ConnectionsMessages, null, createElement(ServiceCell, { row: { kind: 'account', id: OWN_FILES.id, account: OWN_FILES }, prefix: '/w/DEMO' }))))
+    expect(html).toContain('File storage (this server’s disk)')
+    expect(html).not.toContain('Cloudflare')
   })
 })
 

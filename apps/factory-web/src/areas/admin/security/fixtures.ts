@@ -232,6 +232,12 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'drill-overdue', label: 'Drill overdue', model: { model: model({ facts: ok(facts(OVERDUE, [PASSED_MAY])) }) } },
     { id: 'drill-none', label: 'No drill recorded yet', model: { model: model({ facts: ok(facts(NONE, [])) }) } },
     {
+      id: 'own-server',
+      label: 'An own server: no provider',
+      model: { model: model({ facts: ok(facts(DUE_SOON, [PASSED_AUG], { server: 'own', status: status(DUE_SOON, { files: { mode: 'FAKE' } }) })) }) },
+      note: 'gh-b-6 (B15): backups are the copies made on this server\'s machine, which the page cannot see (never "kept by the provider"); files are kept on its disk (not test mode); at rest it is the machine\'s disk encryption.',
+    },
+    {
       id: 'jobs-failing',
       label: 'Background events failed for good',
       model: { model: model({ facts: ok({ ...facts(DUE_SOON, [PASSED_AUG]), status: status(DUE_SOON, { jobs: { state: 'failing', count: 3 }, files: { state: 'warning', count: 2 } }) }) }) },
