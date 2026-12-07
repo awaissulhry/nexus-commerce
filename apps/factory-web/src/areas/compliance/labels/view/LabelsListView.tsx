@@ -153,11 +153,15 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
       column('label', t('list.col.label'), LabelCell, { flex: 1.6, minWidth: 190 }),
       column('kind', d('list.col.kind'), KindCell, { flex: 1, minWidth: 150 }),
       column('style', t('list.col.style'), StyleCell, { flex: 1.4, minWidth: 170 }),
-      column('languages', t('list.col.languages'), LanguagesCell, { flex: 0.8, minWidth: 110 }),
+      // owr-gh-s2-nl-compliance (V04-P09): "Cannot print for <markets>" was cut to "Cannot print fo" — the markets, the point of the
+      // line, were hidden: the words wrap and the row grows (AG autoHeight; the row height stays the floor); 140 holds the header
+      // "Languages" whole beside its menu. With Checks 165 the columns stay within the 1,267 px of a 1440 card.
+      { ...column('languages', t('list.col.languages'), LanguagesCell, { flex: 0.8, minWidth: 140 }), wrapText: true, autoHeight: true },
       column('maker', t('list.col.maker'), MakerCell, { flex: 1.4, minWidth: 170 }),
       column('status', t('list.col.status'), StatusCell, { flex: 0.8, minWidth: 110 }),
       { colId: 'size', headerName: t('list.col.size'), sortable: false, flex: 0.7, minWidth: 100, valueGetter: (params) => (params.data ? t('list.size', { width: mmWords(params.data.widthMm), height: mmWords(params.data.heightMm) }) : '') },
-      column('checks', t('list.col.checks'), ChecksCell, { flex: 1, minWidth: 140 }),
+      // owr-gh-s2-nl-compliance (V04-P09): 165 holds the "Proof waiting approval" chip whole (≈137 px + 2 × 14 px padding).
+      column('checks', t('list.col.checks'), ChecksCell, { flex: 1, minWidth: 165 }),
       { ...column('actions', t('list.col.actions'), ActionsCell, { width: 72, minWidth: 72 }), suppressHeaderMenuButton: true },
     ]
     // The W2b reads land after the list: new columns redraw the cells that show them.

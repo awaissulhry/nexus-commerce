@@ -100,11 +100,14 @@ function Page({ model, actions }: { model: RulesMarketsModel; actions?: RulesMar
       </div>
       {model.live === 'offline' && <Banner tone="warning" title={t('held.offline')} />}
       {notice && <NoticeBanner tone={notice.tone} title={t(notice.key, notice.params)} onClose={() => actions?.onDismissNotice?.()} />}
+      {/* owr-gh-s2-nl-compliance (V04-P19): seven tabs do not fit a phone — the strip scrolls with the fade and the "›" arrow
+          (the record pages' strips), so Markets, Phrases & translations, Operators and Templates are not hidden off the edge. */}
       <Tabs
         ariaLabel={t('tabs.label')}
         size="lg"
         tabs={tabs.map((id) => ({ id, label: t(`tabs.${id}`), href: `${model.prefix}/compliance/settings?tab=${id}` }))}
         active={tab}
+        overflow="scroll"
       />
       <div className="fw-rm-panel-body">
         {tab === 'cr6' && <Cr6Tab model={model} state={model.cr6} actions={actions?.cr6} />}
