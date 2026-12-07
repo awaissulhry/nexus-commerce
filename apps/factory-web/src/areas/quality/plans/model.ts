@@ -88,9 +88,13 @@ const whole = (value: string | null | undefined, fallback: number, min: number, 
 }
 const aqlOf = (value: string | null | undefined, fallback: string): string => (value && (AQL_VALUES as readonly string[]).includes(value) ? value : fallback)
 
-export function addressOf(params: Params): PlansAddress {
+/**
+ * The page's address. owr-gh-s2-nl-quality (V08-P19): with `can`, an address that names no tab opens the first tab this person may
+ * see (Sales: AQL profiles), never a locked Plans; a tab the address names stays, and its "not in your role" says why.
+ */
+export function addressOf(params: Params, can?: PlansCan): PlansAddress {
   const get = (name: string) => params?.get(name) ?? null
-  const tab = oneOf(PAGE_TABS, get('tab')) || 'plans'
+  const tab = oneOf(PAGE_TABS, get('tab')) || (can && PAGE_TABS.find((id) => tabAllowed(id, can))) || 'plans'
   return {
     tab,
     stage: oneOf(PLAN_STAGES, get('stage')),
