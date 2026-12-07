@@ -218,7 +218,7 @@ export function matrixColumnDefs(columns: readonly MatrixColumn[], words: { t: (
       return {
         colId: `course.${column.id}`,
         headerName: title,
-        headerTooltip: `${training('column.course')} · ${column.course.code}`,
+        headerTooltip: `${title} · ${training('column.course')} · ${column.course.code}` /* owr-gh-s2-nl-people V05-P22: the whole name of a cut head */,
         headerClass: 'fw-sk-head machine',
         minWidth: 190,
         flex: 1,
@@ -241,7 +241,7 @@ export function matrixColumnDefs(columns: readonly MatrixColumn[], words: { t: (
       return {
         colId: `skill.${column.id}`,
         headerName: title,
-        headerTooltip: `${t(`kind.${column.skill.kind}`)} · ${column.skill.code}`,
+        headerTooltip: `${title} · ${t(`kind.${column.skill.kind}`)} · ${column.skill.code}` /* owr-gh-s2-nl-people V05-P22: "Sew and assemble th…" whole on hover */,
         headerClass: 'fw-sk-head',
         minWidth: 188,
         flex: 1,
@@ -279,7 +279,7 @@ export function matrixColumnDefs(columns: readonly MatrixColumn[], words: { t: (
     return {
       colId: `machine.${column.id}`,
       headerName: title,
-      headerTooltip: t('column.machine'),
+      headerTooltip: `${title} · ${t('column.machine')}` /* owr-gh-s2-nl-people V05-P22: "Walking-foot machin…" whole on hover */,
       headerClass: 'fw-sk-head machine',
       minWidth: 200,
       flex: 1,
@@ -481,7 +481,8 @@ function Page({ model, actions }: { model: SkillsModel; actions?: SkillsActions 
   const lensHead =
     training && training.lenses.length > 1 ? (
       <div className="fw-tr-lenses">
-        <SegmentedControl ariaLabel={tr('lens.label')} value={lens} onChange={(next) => actions?.training?.onLens?.(next as Lens)} options={training.lenses.map((entry) => ({ value: entry, label: tr(`lens.${entry}`) }))} size="sm" />
+        {/* owr-gh-s2-nl-people V05-P22: on a phone the four lenses wrap (the DS `wrap`), never run off the edge as "Instructio…" */}
+        <SegmentedControl ariaLabel={tr('lens.label')} value={lens} onChange={(next) => actions?.training?.onLens?.(next as Lens)} options={training.lenses.map((entry) => ({ value: entry, label: tr(`lens.${entry}`) }))} size="sm" wrap />
       </div>
     ) : null
 

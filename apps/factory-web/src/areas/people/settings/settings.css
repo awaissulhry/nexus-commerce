@@ -129,8 +129,10 @@
   min-width: 0;
 }
 
+/* owr-gh-s2-nl-people (V05-P19): the audit log opens in the office shell, which gives the inset — no second padding of its own
+   (it started 16 px further in than every other People page). */
 .fw-ps-window {
-  padding: var(--nds-space-16);
+  padding: 0;
 }
 
 .fw-ps-window h1 {
@@ -140,6 +142,12 @@
 
 .fw-ps-fields .nds-nstep {
   max-width: 220px;
+}
+
+/* owr-gh-s2-nl-people (V05-P18): a stepper under its label is as wide as its content ("– 11 h +"), not stretched to the column
+   with an empty box tail. */
+.fw-ps-fields .nds-field-w > .nds-nstep {
+  align-self: flex-start;
 }
 
 .fw-ps-value {

@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { LabourPage } from '../../../../../../areas/production/labour/LabourPage'
 
-export const metadata: Metadata = { title: 'Labour & corrections · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.production.labour')
 
 /**
  * Production › Floor control › Labour & corrections (SCR-139, SCR-143; areas/production/nav.ts, permission

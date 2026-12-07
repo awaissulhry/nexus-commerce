@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { OptionsPage } from '../../../../../../areas/products/options/OptionsPage'
 
-export const metadata: Metadata = { title: 'Options & rules · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.products.options')
 
 /**
  * Products › Libraries › Options & rules (SCR-114, B-W2b-242; areas/products/nav.ts, product.styles.view): the option

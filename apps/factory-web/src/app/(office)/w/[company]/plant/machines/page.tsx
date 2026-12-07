@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { MachinesPage } from '../../../../../../areas/plant/machines/MachinesPage'
 
-export const metadata: Metadata = { title: 'Machines & tools · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.plant.machines')
 
 /**
  * Plant › Maintenance › Machines & tools (SCR-150; areas/plant/nav.ts, permission plant.view): the register of machines

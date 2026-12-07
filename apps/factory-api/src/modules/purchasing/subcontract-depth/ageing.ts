@@ -8,6 +8,7 @@ import type { SubcontractOrderStatus } from '@nexus/factory-domain/purchasing/su
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { viaWorkOrder } from '../../production/work-orders/scope' // gh-c WS-PU-8
 import { officeContextOf } from '../store'
 import { nameOf } from '../subcontracting/store'
 
@@ -154,6 +155,9 @@ export async function openBalances(caller: CommandCaller, query: BalancesQuery) 
       where: {
         AND: [
           scopeWhere(actorOf(context), PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.SubcontractOrderWhereInput,
+          // gh-c WS-PU-8 (wall sweep 12-07): a workshop's job for another customer's work order is not listed, as the subcontract
+          // order list (subcontracting/orders.ts, B-PR-10).
+          viaWorkOrder(actorOf(context), PURCHASING_VIEW) as Prisma.SubcontractOrderWhereInput,
           { status: { in: [...(query.open ? BACK_STATUSES : OPEN_STATUSES)] } },
           { kitLines: { some: { status: 'SENT' } } },
           query.siteId ? { siteId: query.siteId } : {},

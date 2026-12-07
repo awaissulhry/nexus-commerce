@@ -69,7 +69,8 @@
     "current": "Le scansioni vanno qui",
     "numbered": "Cartone {n} di {of}",
     "open": "Cartone {seq} · aperto",
-    "garments": "capi",
+    "garments_one": "capo",
+    "garments_other": "capi",
     "state": {
       "open": "Aperto",
       "closed": "Chiuso",

@@ -1403,8 +1403,8 @@
     "DEPOSIT_PART_PAID_invoiced": "The deposit was paid in part and invoiced ({refs}): the rest is no longer asked; what is paid stays — a refund or a credit note is Finance's.",
     "PAYMENT_STEPS_PAID_one": "{count} paid step of the payment schedule stays paid: a refund is Finance's.",
     "PAYMENT_STEPS_PAID_other": "{count} paid steps of the payment schedule stay paid: a refund is Finance's.",
-    "CHANGE_REQUESTS_OPEN_one": "{count} change request of the customer still waits: the cancel does not answer it — answer it on Changes.",
-    "CHANGE_REQUESTS_OPEN_other": "{count} change requests of the customer still wait: the cancel does not answer them — answer each on Changes."
+    "CHANGE_REQUESTS_OPEN_one": "{count} change request of the customer still waits: the cancel refuses it with its reason (a counter-offer still waiting is taken back).",
+    "CHANGE_REQUESTS_OPEN_other": "{count} change requests of the customer still wait: the cancel refuses them with its reason (a counter-offer still waiting is taken back)."
   },
   "copy": {
     "title": "Copy {number} as a new quote",

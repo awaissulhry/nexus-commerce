@@ -26,7 +26,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf, type OfficeContext, type RequestContext } from '../../core/context'
 import { ApiError } from '../../core/errors'
 import { workerGatesFor } from '../../modules/people/privacy/worker-gate'
-import { heldRoles } from '../auth/roles/access'
+import { heldRoles, heldRolesOf } from '../auth/roles/access'
 import { audienceSees, type FileAudience, type Viewer } from '../files/rules'
 import type { AttachmentView, MessageView, ThreadView } from './contract'
 import { followInCommand } from './followers'
@@ -1139,9 +1139,10 @@ export async function mentionablePeople(caller: CommandCaller, record: RecordRef
       select: { id: true, displayName: true },
     })
     const people: Array<{ id: string; name: string }> = []
+    const held = await heldRolesOf(client, users.map((user) => user.id), now) // gh-s4 (speed sweep S2): one read, not one per person
     for (const user of users) {
       // owr-s1-1: + the person (a chat group's people: the group wall; never a grant).
-      const reader: Actor = { audience: 'office', tenantId: context.tenantId, userId: user.id, grants: sessionGrants({ requireMfa: false }, await heldRoles(client, user.id, now), true) }
+      const reader: Actor = { audience: 'office', tenantId: context.tenantId, userId: user.id, grants: sessionGrants({ requireMfa: false }, held.get(user.id) ?? [], true) }
       if (mayOnThread(reader, THREADS_READ, record.type, scope)) people.push({ id: user.id, name: user.displayName })
     }
     // ---- T7 (production lane agreement): the tags a module registered (./people-tags: the record's production supervisor),

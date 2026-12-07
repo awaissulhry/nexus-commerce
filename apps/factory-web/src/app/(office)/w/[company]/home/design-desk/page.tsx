@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { DesignDeskPage } from '../../../../../../areas/home/design-desk/DesignDeskPage'
 
-export const metadata: Metadata = { title: 'Design desk · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.design.desk')
 
 /**
  * Home › Design desk (owb-of7 step 1; areas/home/nav.ts, permission orders.view.own). The page replaces the base's stub; its address

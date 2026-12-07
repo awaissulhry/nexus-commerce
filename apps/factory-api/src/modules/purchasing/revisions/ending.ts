@@ -4,9 +4,10 @@ import { orderStatusAfter } from '@nexus/factory-domain/inventory/receipts/rules
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
 import { MAX_TEXT, supplierLanguageOf, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { cancelLinesProblems, cancelOrderProblem, closeShortProblems, lineEndMail, mailsSupplier, supplierHolds, type ReachAction } from '@nexus/factory-domain/purchasing/orders/changes'
-import { PURCHASING_MANAGE, PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
+import { PURCHASING_MANAGE, PURCHASING_SEND, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import type { CommandCaller, CommandTools } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { assertPeggingReached } from '../plan-wall' // gh-c WS-PU-3
 import { sendEmail } from '../../../platform/email-out/outbound'
 import { detailInCommand, onOrder, refreshTotal, reopenPlanLines } from '../orders'
 import { lockOrderReceiving } from '../receiving'
@@ -89,6 +90,7 @@ async function endLines(caller: CommandCaller, orderId: string, body: EndBody, k
     const tells = mailsSupplier(from)
     if (tells && !mayOn(context, PURCHASING_SEND, current)) throw new ForbiddenError('The supplier holds this order: telling it of the change needs the right to send purchase orders.')
     const reach = await reachOf(tx, current, lines)
+    assertPeggingReached(actorOf(context), PURCHASING_MANAGE, current, reach) // gh-c WS-PU-3: an act on what the plan pegs needs every party
     const reopened = await reopenPlanLines(tools, current.id, wanted)
     const ending = new Set(wanted)
     for (const line of lines) {
@@ -156,6 +158,7 @@ export async function reachOfAction(caller: CommandCaller, orderId: string, quer
     const tells = query.action === 'CANCEL_ORDER' ? supplierHolds(status, order.revision) : mailsSupplier(status)
     const needs: Permission[] = tells ? [PURCHASING_MANAGE, PURCHASING_SEND] : [PURCHASING_MANAGE]
     const reach = await reachOf(client, order, chosen)
+    assertPeggingReached(actorOf(context), PURCHASING_VIEW, order, reach) // gh-c WS-PU-3: the plan's pegging mixes customers
     return {
       action: query.action,
       status,

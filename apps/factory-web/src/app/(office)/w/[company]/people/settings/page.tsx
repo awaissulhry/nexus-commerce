@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PeopleSettingsPage } from '../../../../../../areas/people/settings/PeopleSettingsPage'
 
-export const metadata: Metadata = { title: 'People settings · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.people.settings')
 
 /**
  * People › People settings (SCR-265; areas/people/nav.ts, permission people.privacy.view): rounding and grace, absence codes,

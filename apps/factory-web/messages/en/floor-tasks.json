@@ -13,7 +13,7 @@
     "label": "Your PIN",
     "entered": "{entered} of {total}",
     "clear": "Clear",
-    "back": "Back",
+    "back": "Delete",
     "busy": "Checking the PIN…",
     "problem": {
       "wrong": "Wrong PIN. Try again.",

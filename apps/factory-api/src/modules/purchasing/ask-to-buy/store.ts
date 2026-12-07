@@ -35,7 +35,7 @@ export const ASKED_COLUMNS = {
   cancelReason: true,
   version: true,
   createdAt: true,
-  workOrder: { select: { id: true, number: true } },
+  workOrder: { select: { id: true, number: true, companyId: true, siteId: true, partyId: true } }, // gh-c WS-PU-2: its customer, for the wall
 } as const satisfies Prisma.PurchaseRequestSelect
 export type AskedRow = Prisma.PurchaseRequestGetPayload<{ select: typeof ASKED_COLUMNS }>
 

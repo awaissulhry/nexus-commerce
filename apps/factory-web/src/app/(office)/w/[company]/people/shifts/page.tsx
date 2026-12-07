@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { ShiftsPage } from '../../../../../../areas/people/shifts/ShiftsPage'
 
-export const metadata: Metadata = { title: 'Shifts · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.people.shifts')
 
 /**
  * People › Shifts (SCR-263; areas/people/nav.ts, permission people.shifts.view): the roster sheet and the overtime requests.

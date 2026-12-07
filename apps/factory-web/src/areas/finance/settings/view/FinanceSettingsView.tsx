@@ -149,7 +149,8 @@ function Settings({ model, actions, currencies, depth }: { model: FinanceSetting
       )}
       {/* B-W2b-417: the e-invoice test-mode banner (in place of W1's FAKE-connection one). */}
       {depth?.banner ?? (company.sdi.accounts.some((account) => account.mode === 'FAKE') && <Banner tone="warning" title={t('settings.testMode')} />)}
-      <div className="fw-fin-cards">
+      {/* owr-gh-s2-nl-finance (V03-P20): `--fill` — the last card fills its row (with the terms section the Payment card is not drawn). */}
+      <div className="fw-fin-cards fw-fin-cards--fill">
         <CompanyCard company={company} model={model} />
         <BankCard model={model} actions={actions} />
         <SdiCard company={company} model={model} />

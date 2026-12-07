@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../../shell/office/page-title'
 import { EvidenceTrail } from '../../../../../../../../areas/quality/evidence/EvidenceTrail'
 
-export const metadata: Metadata = { title: 'Evidence trail · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.compliance.evidenceTrail')
 
 /**
  * The evidence trail of a garment serial or a batch (design compliance.techfiles#evidence-trail; Owner answer Q2 (a):

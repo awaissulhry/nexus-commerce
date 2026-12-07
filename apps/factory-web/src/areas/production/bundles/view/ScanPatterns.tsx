@@ -60,7 +60,7 @@ export function ScanPatterns({ model, actions }: { model: BundlesModel; actions?
         <>
           {state.off.map((entry) => (
             <p key={entry.site.id} className="fw-bd-off">
-              <ShieldAlert size={14} aria-hidden /> <b>{entry.site.code}</b> {t(entry.words.key, entry.words.params)}
+              <ShieldAlert size={14} aria-hidden /> <b>{entry.site.code}</b> <span>{t(entry.words.key, entry.words.params)}</span>
             </p>
           ))}
           {state.counts &&

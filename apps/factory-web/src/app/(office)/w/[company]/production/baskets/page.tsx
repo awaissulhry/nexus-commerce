@@ -1,7 +1,7 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { BasketsBoardPage } from '../../../../../../areas/production/baskets/BasketsBoardPage'
 
-export const metadata: Metadata = { title: 'Baskets board · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.production.baskets')
 
 /**
  * Production › Baskets board (owb-fl9; design § 2, § 6; areas/production/nav.ts, permission workorders.view): one column per department

@@ -4,9 +4,16 @@ import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { requestLocale } from '../../../../lib/i18n/server'
 import { addressNamesParty, localeOfPerson, portalPrefix, RESERVED_SEGMENTS } from '../../../../portal/shell/model'
+import { portalTitle } from '../../../../portal/shell/page-title'
 import { PortalGate } from '../../../../portal/shell/PortalGate'
 import { PortalShell } from '../../../../portal/shell/PortalShell'
 import { loadPortalSession } from '../../../../portal/shell/server'
+
+/**
+ * gh-b-16: the tab title of the portal's Home, a client page that cannot name itself (every other portal page names its own, in its
+ * page or its folder's layout).
+ */
+export const generateMetadata = portalTitle('portal:nav.home')
 
 /**
  * One partner's portal (`/p/<party code>/…`; B-W2b-173, SCR-027): the portal session (`GET /portal/me`, the portal cookie

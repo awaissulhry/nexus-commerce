@@ -35,7 +35,7 @@ import { assertMay, officeContextOf, unitsOf, type Reader } from '../store'
 import { askedRaws, buildRequests } from '../requests/build'
 import { markConverted } from './convert'
 import { ASKED_COLUMNS, namesOf, type AskedRow } from './store'
-import { workOrderWhere } from '../../production/work-orders/scope' // B-PR-10
+import { reachesWorkOrder, workOrderWhere } from '../../production/work-orders/scope' // B-PR-10; gh-c WS-PU-2
 
 /**
  * Ask to buy (B-W2b-332; SCM-035, SCM-037; design purchasing.requests pop-up "Ask to buy", planning.mrp "Short on open work
@@ -64,9 +64,13 @@ type Tools = CommandTools
 const day = (value: Date): string => value.toISOString().slice(0, 10)
 const dayValue = (value: string): Date => new Date(`${value}T00:00:00.000Z`)
 
-/** The caller sees the request: they asked it, or they read purchasing over its site. */
-const sees = (context: OfficeContext, row: Pick<AskedRow, 'companyId' | 'siteId' | 'requestedById'>): boolean =>
-  row.requestedById === context.actorId || can(actorOf(context), PURCHASING_VIEW, { companyId: row.companyId, siteId: row.siteId })
+/**
+ * The caller sees the request: they asked it, or they read purchasing over its site — and, for a request for a work order, they
+ * reach that work order's customer (gh-c WS-PU-2: the list's own wall, B-PR-10; another customer's request is not found).
+ */
+const sees = (context: OfficeContext, row: Pick<AskedRow, 'companyId' | 'siteId' | 'requestedById' | 'workOrder'>): boolean =>
+  row.requestedById === context.actorId ||
+  (can(actorOf(context), PURCHASING_VIEW, { companyId: row.companyId, siteId: row.siteId }) && (row.workOrder === null || reachesWorkOrder(actorOf(context), PURCHASING_VIEW, row.workOrder)))
 
 const isBuyer = (context: OfficeContext, row: Pick<AskedRow, 'companyId' | 'siteId'>): boolean => can(actorOf(context), PURCHASING_MANAGE, { companyId: row.companyId, siteId: row.siteId })
 

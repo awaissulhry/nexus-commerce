@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { canAs, EXPORT_DONE, inShell, RECORD_SEPTEMBER, type Role } from '../demo/fixtures'
+import { canAs, EXPORT_DONE, inShell, PREFIX, RECORD_SEPTEMBER, type Role } from '../demo/fixtures'
 import { ExportFilesView, type ExportFilesModel } from './view/ExportFilesView'
 
 /**
@@ -34,7 +34,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'download-refused', label: 'A download refused', model: base('finance', { problem: { key: 'problem.write.unavailable', reload: false } }) },
     { id: 'loading', label: 'Reading', model: base('finance', { batches: {} }) },
     { id: 'error', label: "Couldn't load this batch", model: base('finance', { batches: { [EXPORT_DONE.id]: { value: null, problem: 'problem.read.not_found' } } }) },
-    { id: 'none', label: 'No batch named', model: base('finance', { ids: [], batches: {} }) },
+    { id: 'none', label: 'No batch chosen · the way back to the exports', model: base('finance', { ids: [], batches: {}, prefix: PREFIX }) },
     { id: 'no-permission', label: 'Sales · no accounting permission', model: base('sales', { batches: {} }) },
   ],
 })

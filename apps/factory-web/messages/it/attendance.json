@@ -617,6 +617,7 @@
     "refresh": "Rileggi",
     "stale": "Offline: questa è l'ultima lista nota, delle {time}.",
     "title": "Appello · {site}",
+    "titleNoSite": "Appello",
     "who": "Solo sicurezza e HR: mai per altro"
   },
   "rule": {

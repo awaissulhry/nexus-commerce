@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { MarginsPage } from '../../../../../../areas/finance/margins/MarginsPage'
 
-export const metadata: Metadata = { title: 'Margins · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.finance.margins')
 
 /**
  * Finance › Costing › Margins (SCR-155; areas/finance/nav.ts, permission costing.view): each order's margin as quoted, as

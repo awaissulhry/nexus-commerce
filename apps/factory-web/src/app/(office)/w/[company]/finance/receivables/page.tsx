@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { ReceivablesPage } from '../../../../../../areas/finance/receivables/ReceivablesPage'
 
-export const metadata: Metadata = { title: 'Receivables & credit · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.finance.receivables')
 
 /**
  * Finance › Receivables & credit (SCR-151; areas/finance/nav.ts, permission receivables.view): what customers owe by age

@@ -1,5 +1,8 @@
 import { loadOfficeSession } from '../../../../lib/session/server'
 import { OfficeApproval } from '../../../../links/approve/office/OfficeApproval'
+import { pageTitle } from '../../../../lib/i18n/page-title'
+
+export const generateMetadata = pageTitle('titles:links.approveFromEmail')
 
 /**
  * `/l/approve#key=am1…` — an office approval opened from its e-mail (PLT-089, B-W2b-188): the quick office sign-in in the

@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { ColoursPage } from '../../../../../../areas/products/colours/ColoursPage'
 
-export const metadata: Metadata = { title: 'Colours & artwork · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.products.colours')
 
 /**
  * Products › Libraries › Colours & artwork (SCR-118, B-W2b-247; areas/products/nav.ts, product.styles.view): the colour

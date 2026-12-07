@@ -164,7 +164,7 @@ export const IMPACT_CODES = [
   // gh-s1-cancel-money (glitch hunt P0): an OPEN request with money on it — the rest is no longer asked, what is paid stays.
   'DEPOSIT_PART_PAID',
   'PAYMENT_STEPS_PAID',
-  // gh-s1-cancel-words (F8): the customer's open change requests — the cancel does not answer them; they are named, to answer.
+  // gh-s1-cancel-words (F8) + gh-s1-cancel-requests: the customer's change requests that still wait — the cancel refuses them.
   'CHANGE_REQUESTS_OPEN',
 ] as const
 export type ImpactCode = (typeof IMPACT_CODES)[number]
@@ -297,9 +297,9 @@ export function cancelImpact(facts: CancelFacts): CancelImpact {
   const settled = facts.milestones.filter((row) => row.status === 'PAID' && row.kind !== 'DEPOSIT' && !row.depositRequestId)
   if (settled.length > 0) leavesBehind.push(item('PAYMENT_STEPS_PAID', `${settled.length} paid step(s) of the payment schedule stay paid: a refund is Finance's.`, settled.map((row) => ({ type: 'SalesOrderMilestone', id: row.id, number: null })), total(settled)))
 
-  // gh-s1-cancel-words (F8): the customer's open change requests are not answered by the cancel — named, so the office answers them.
+  // gh-s1-cancel-words (F8) + gh-s1-cancel-requests: the customer's change requests that still wait are answered by the cancel.
   const asks = (facts.changeRequests ?? []).map((row) => ({ type: 'OrderChangeRequest', id: row.id, number: null }))
-  if (asks.length > 0) leavesBehind.push(item('CHANGE_REQUESTS_OPEN', `${asks.length} change request(s) of the customer still wait: the cancel does not answer them — answer each on Changes.`, asks))
+  if (asks.length > 0) leavesBehind.push(item('CHANGE_REQUESTS_OPEN', `${asks.length} change request(s) of the customer still wait: the cancel refuses them with its reason (a counter-offer still waiting is taken back).`, asks))
   return { cancellable: blocks.length === 0, blocks, touches, leavesBehind }
 }
 

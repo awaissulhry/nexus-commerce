@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { OrdersPage } from '../../../../../../areas/purchasing/orders/list/OrdersPage'
 
-export const metadata: Metadata = { title: 'Purchase orders · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.purchasing.orders')
 
 /**
  * Purchasing › Purchase orders (SCR-058; areas/purchasing/nav.ts, permission purchasing.view). The company layout above

@@ -88,7 +88,8 @@ function StaffList({ model }: { model: StaffPrintModel }) {
                     <tr key={row.id}>
                       <td>{row.name}</td>
                       <td>{row.displayName}</td>
-                      <td>{row.employeeCode ?? '—'}</td>
+                      {/* owr-gh-s2-nl-people V05-P11: a code is one token — never broken at its hyphen ("PROTO-A1-" / "CHEN") */}
+                      <td className="fw-pp-num">{row.employeeCode ?? '—'}</td>
                       <td>{t(`kind.${row.kind}`)}</td>
                       <td>{row.site.code}</td>
                       <td>{row.department ?? '—'}</td>

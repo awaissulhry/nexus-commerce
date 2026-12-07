@@ -4,7 +4,10 @@ import { expediteOrder, type ExpediteReason } from '@nexus/factory-domain/purcha
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
-import { dayOf, officeOrder, readLines, type Reader } from '../store'
+import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
+import { actorOf } from '../../../core/context'
+import { dayOf, officeContextOf, officeOrder, readLines, type Reader } from '../store'
+import { assertEveryPartyAt, assertPeggingReached } from '../plan-wall' // gh-c WS-PU-3
 import { atRiskOf, blocksOf, namesOf, orderFiltersOf, workLinesOf, type Blocked, type WorkLine } from './lines'
 
 /**
@@ -67,6 +70,8 @@ function rowOf(line: WorkLine, blocks: readonly Blocked[], names: Awaited<Return
 }
 
 export async function expeditingWorklist(caller: CommandCaller, query: WorklistQuery) {
+  // gh-c WS-PU-3: what each line blocks is the plan's pegging, which names every customer's orders: every party, as planning.
+  assertEveryPartyAt(actorOf(officeContextOf(caller)), PURCHASING_VIEW, query)
   const filters = orderFiltersOf(caller, query)
   const now = serverClock.now()
   const today = businessDate(now)
@@ -145,5 +150,7 @@ export async function demandOf(db: Reader, order: { readonly id: string; readonl
 export async function orderDemand(caller: CommandCaller, orderId: string) {
   const order = await officeOrder(caller, orderId)
   const now = serverClock.now()
-  return caller.withClient(async (client) => ({ demand: await demandOf(client, order, businessDate(now), now) }))
+  const demand = await caller.withClient((client) => demandOf(client, order, businessDate(now), now))
+  assertPeggingReached(actorOf(officeContextOf(caller)), PURCHASING_VIEW, order, demand) // gh-c WS-PU-3: the plan's pegging mixes customers
+  return { demand }
 }

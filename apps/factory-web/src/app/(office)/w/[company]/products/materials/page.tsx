@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { MaterialsPage } from '../../../../../../areas/products/materials/MaterialsPage'
 
-export const metadata: Metadata = { title: 'Materials & trims · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.products.materials')
 
 /**
  * Products › Materials & trims (SCR-047; areas/products/nav.ts, product.materials.view): leather, textiles, trims,

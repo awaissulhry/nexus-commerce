@@ -33,6 +33,15 @@ export function useOfficeChatCount(): number | null {
   return useContext(OfficeChatStateContext)?.core.topCount ?? null
 }
 
+/**
+ * gh-b-17 (glitch hunt 12-07, S4's speed sweep row 8 "Shell") — what the office's read-again reads (a live thread change, the reconnect,
+ * the tab's fallback poll): the count (`GET /chat/count`, the top bar's number) always; the conversations (`GET /chat/conversations`,
+ * 21 queries) only while the panel is open — closed, nothing draws them; opening the panel reads them (the core's open effect).
+ */
+export function chatReadsOf(panelOpen: boolean): { readonly count: true; readonly conversations: boolean } {
+  return { count: true, conversations: panelOpen }
+}
+
 /** The office chat port, for the band's People faces (web B's slot): null outside the office panel. */
 export function useOfficeChatApi(): ChatPanelApi | null {
   return useContext(OfficeChatStateContext)?.api ?? null

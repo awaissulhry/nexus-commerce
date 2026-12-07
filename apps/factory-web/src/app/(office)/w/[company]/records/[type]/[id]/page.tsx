@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { RecordPage } from '../../../../../../../areas/_shared/record-summary/RecordPage'
 
-export const metadata: Metadata = { title: 'Record · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.record')
 
 /**
  * The generic record page (SCR-006-generic; B-TH-272, PL5): any record whose area has not built its own page yet — a summary

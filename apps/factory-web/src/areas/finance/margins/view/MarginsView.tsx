@@ -158,14 +158,16 @@ function MarginsPageView({ model, actions }: { model: MarginsModel; actions?: Ma
         </span>
       ) : null
     return [
-      { colId: 'order', headerName: t('col.order'), minWidth: 140, flex: 0.9, cellRenderer: OrderCell },
+      // owr-gh-s2-nl-finance (V03-P11): 140 cut "SEED-SO-W39-02" to "SEED-SO-W39-0" — two orders read the same (a number is ~114 px + 28 padding).
+      { colId: 'order', headerName: t('col.order'), minWidth: 156, flex: 0.9, cellRenderer: OrderCell },
       { colId: 'customer', headerName: t('col.customer'), minWidth: 180, flex: 1.3, cellRenderer: CustomerCell },
       ...(can.price ? [{ colId: 'value', headerName: t('col.value'), minWidth: 120, flex: 0.8, type: 'rightAligned', cellRenderer: money((row) => row.value) } satisfies ColDef<OrderMarginRow>] : []),
+      // owr-gh-s2-nl-finance (V03-P11): the cost headers wrap to a second line instead of "Cost estimated…".
       ...(can.cost
         ? [
-            { colId: 'quotedCost', headerName: t('col.quotedCost'), minWidth: 150, flex: 0.8, type: 'rightAligned', cellRenderer: money((row) => row.quotedCost) } satisfies ColDef<OrderMarginRow>,
-            { colId: 'estimateCost', headerName: t('col.estimateCost'), minWidth: 150, flex: 0.8, type: 'rightAligned', cellRenderer: money((row) => row.estimateCost) } satisfies ColDef<OrderMarginRow>,
-            { colId: 'actualCost', headerName: t('col.actualCost'), minWidth: 170, flex: 0.9, type: 'rightAligned', cellRenderer: ActualCell } satisfies ColDef<OrderMarginRow>,
+            { colId: 'quotedCost', headerName: t('col.quotedCost'), minWidth: 150, flex: 0.8, type: 'rightAligned', wrapHeaderText: true, autoHeaderHeight: true, cellRenderer: money((row) => row.quotedCost) } satisfies ColDef<OrderMarginRow>,
+            { colId: 'estimateCost', headerName: t('col.estimateCost'), minWidth: 150, flex: 0.8, type: 'rightAligned', wrapHeaderText: true, autoHeaderHeight: true, cellRenderer: money((row) => row.estimateCost) } satisfies ColDef<OrderMarginRow>,
+            { colId: 'actualCost', headerName: t('col.actualCost'), minWidth: 170, flex: 0.9, type: 'rightAligned', wrapHeaderText: true, autoHeaderHeight: true, cellRenderer: ActualCell } satisfies ColDef<OrderMarginRow>,
           ]
         : []),
       ...(can.margin

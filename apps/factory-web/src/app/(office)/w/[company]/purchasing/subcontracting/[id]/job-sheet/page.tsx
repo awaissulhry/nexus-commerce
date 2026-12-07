@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { JobSheet } from '../../../../../../../../areas/purchasing/subcontracting/job-sheet/JobSheet'
 
-export const metadata: Metadata = { title: 'Job sheet · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.purchasing.jobSheet')
 
 /**
  * Purchasing › a subcontract order › Job sheet (design tab:job-sheet, "printed and sent with the kit"): opened in a new tab

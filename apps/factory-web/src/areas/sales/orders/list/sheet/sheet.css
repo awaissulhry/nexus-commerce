@@ -269,3 +269,20 @@
 .fw-sheet-quiet {
   color: var(--nds-text-3);
 }
+/* gh-s1-visual (V03-P21): a made-to-measure order's PO and its mark on ONE line under the number — the PO gives way ("…"), the mark
+   stays whole — so the row keeps the sheet's height (three lines in a two-line row glued the rows together). */
+.fw-sheet-sub.fw-sheet-mtmline {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-sheet-mtmline-po {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-sheet-mtmline > :not(.fw-sheet-mtmline-po) {
+  flex: none;
+}

@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PricesByCustomerPage } from '../../../../../../areas/finance/prices-by-customer/PricesByCustomerPage'
 
-export const metadata: Metadata = { title: 'Prices by customer · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.finance.pricesByCustomer')
 
 /**
  * Finance › Prices by customer (owr-s4-4, S4 web A; areas/finance/nav.ts row `finance-prices-by-customer`, permission pricelists.view AND

@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { OperationRecord } from '../../../../../../../areas/products/operations/record/OperationRecord'
 
-export const metadata: Metadata = { title: 'Operation · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.products.operation')
 
 /** Products › Libraries › Operations › an operation (SCR-049; `?tab=definition|minutes|whereused`). */
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
