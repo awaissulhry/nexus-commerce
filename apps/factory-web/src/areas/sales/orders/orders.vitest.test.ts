@@ -487,6 +487,18 @@ describe('the band’s daily verbs, held with this app’s words', () => {
     expect(closeChoiceProblem(partly, partly.lines.map((line) => line.id), ' ')).toBeNull()
     expect(closeChoiceProblem(partly, partly.lines.map((line) => line.id), 'non vuole il resto')).toBeNull()
   })
+  // gh-s1-cancel-money (glitch hunt P0): a charge line was listed and ticked — closed, it is never invoiced.
+  it('Close remaining lines never lists a charge line; the goods lines alone decide "the only line" and "every line"', () => {
+    const base = order('CONFIRMED')
+    const goods = lineOf(base, 10)
+    const charge = { ...goods, id: 'fee-1', seq: 90, kind: 'FEE', feeKind: 'TOOLING', quantity: 1, sizes: [], closedShort: false }
+    const withCharge = order('CONFIRMED', { lines: [goods, charge] })
+    expect(closableLines(withCharge).map((entry) => entry.line.id)).toEqual([goods.id])
+    expect(closeLinesHeld(withCharge, canOf('sales'))?.key).toBe('held.closeLinesOnly')
+    const two = order('CONFIRMED', { lines: [...base.lines, charge] })
+    expect(closableLines(two).map((entry) => entry.line.id)).not.toContain('fee-1')
+    expect(closeChoiceProblem(two, base.lines.map((line) => line.id), 'x')?.key).toBe('closeLines.problem.all')
+  })
   it('Reopen: only closed lines, not on a final order; Copy as quote needs quotes.manage', () => {
     const value = order('PARTLY_SHIPPED')
     expect(reopenHeld(value, canOf('sales'))?.key).toBe('held.reopenNone')
