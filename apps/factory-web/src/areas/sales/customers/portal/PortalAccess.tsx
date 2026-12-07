@@ -19,8 +19,10 @@ import {
   getPortalAccess,
   invitePartner,
   listRequests,
+  portalSignInLink, // glitch hunt C1
   resendInvitation,
   revokeInvitation,
+  type Invited, // glitch hunt C1–C2
   type PartnerPerson,
   type PortalAccess as Access,
 } from '../../../admin/users/partners/api'
@@ -30,6 +32,7 @@ import { limitsApply, productionPreviewAddress } from './limits/model' // F-PR-0
 import { useLimits } from './limits/use-limits' // F-PR-07
 import type { PortalAccessActions, PortalAccessModel, PortalDialog, PortalNotice, PortalSide, RequestRow } from './model'
 import { queryWithoutInvite } from './model' // F-CA-fx5 (walk W-11)
+import { invitedNotice, resendNotice } from './mail-off' // glitch hunt C1–C2
 import { PORTAL_PARTS, PortalAccessView, type PortalPart } from './view/PortalAccessView' // F-SA-274: + the parts
 import type { PortalFace } from './design' // owr-s2-10b step 2 (O9)
 import { pictureReader } from '../../../../lib/record-picture/api' // owr-s2-19 step 1: the waits' order pictures (the ONE batch read)
@@ -206,14 +209,14 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
     if (next?.kind !== 'ask') askKey.current = null
   }
 
-  /** One change after a fresh code when asked: done → its notice, the dialog closes, the tab is read again. */
-  const write = async (sentence: string, work: () => Promise<unknown>, done: PortalNotice, inDialog: boolean): Promise<boolean> => {
+  /** One change after a fresh code when asked: done → its notice (glitch hunt C1–C2: it may read the answer), the dialog closes, the tab is read again. */
+  const write = async (sentence: string, work: () => Promise<unknown>, done: PortalNotice | ((answer: unknown) => PortalNotice), inDialog: boolean): Promise<boolean> => {
     setBusy(true)
     setDialogProblem(null)
     try {
-      await guard(sentence, work)
+      const answer = await guard(sentence, work)
       setDialog(null)
-      setNotice(done)
+      setNotice(typeof done === 'function' ? done(answer) : done)
       await load()
       return true
     } catch (error) {
@@ -235,15 +238,17 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
     setDialogProblem(null)
     const done: PartnerPerson[] = []
     const refused: Array<{ name: string; problem: string }> = []
+    const resent: Array<{ person: PartnerPerson; answer: Invited }> = [] // glitch hunt C1–C2: what each invitation again answered
     try {
       for (const person of people) {
         try {
-          await guard<unknown>(SENTENCE[action], (): Promise<unknown> => {
+          const answer = await guard<unknown>(SENTENCE[action], (): Promise<unknown> => {
             if (action === 'resend') return resendInvitation(api, party.id, person.id)
             if (action === 'revoke') return revokeInvitation(api, party.id, person.id, person.version)
             return changePartnerStatus(api, party.id, person.id, action, { version: person.version, ...(reason ? { reason } : {}) })
           })
           done.push(person)
+          if (action === 'resend') resent.push({ person, answer: answer as Invited })
         } catch (error) {
           if (isStepUpCancelled(error)) throw error
           refused.push({ name: person.displayName, problem: partnerProblem(error) })
@@ -256,9 +261,26 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
     setBusy(false)
     setDialog(null)
     setSelected([])
-    setNotice({ key: `done.${action}`, tone: refused.length === 0 ? 'success' : done.length === 0 ? 'danger' : 'warning', params: { count: done.length }, ...(refused.length > 0 ? { refused } : {}) })
+    const plain: PortalNotice = { key: `done.${action}`, tone: refused.length === 0 ? 'success' : done.length === 0 ? 'danger' : 'warning', params: { count: done.length }, ...(refused.length > 0 ? { refused } : {}) }
+    // Glitch hunt C1–C2: never "sent again" when no mail went; the links to give by hand, once.
+    setNotice(action === 'resend' ? resendNotice(plain, resent.map(({ person, answer }) => ({ name: person.displayName, answer }))) : plain)
     await load()
     return true
+  }
+
+  /** Glitch hunt C1: a sign-in link by hand for a person who joined, while no mail can go — answered once, shown in the notice. */
+  const signInLink = async (person: PartnerPerson): Promise<boolean> => {
+    setBusy(true)
+    try {
+      const answer = await guard('stepUp.sentence.signInLink', () => portalSignInLink(api, party.id, person.id, newIdempotencyKey()))
+      setNotice(answer.delivery === 'link' && answer.link ? { key: 'done.signInLink', tone: 'warning', params: { name: person.displayName }, links: [{ name: person.displayName, link: answer.link }] } : { key: 'done.linkGiven', tone: 'warning', params: { name: person.displayName } })
+      return true
+    } catch (error) {
+      if (!isStepUpCancelled(error)) setNotice({ key: partnerProblem(error), tone: 'danger' })
+      return false
+    } finally {
+      setBusy(false)
+    }
   }
 
   const today = dayOf(now)
@@ -339,7 +361,8 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
         onInvite: (draft) => {
           inviteKey.current ??= newIdempotencyKey()
           const key = inviteKey.current
-          return write('stepUp.sentence.invite', () => invitePartner(api, party.id, inviteBody(draft), key), { key: 'done.invited', tone: 'success', params: { name: draft.name.trim(), email: draft.email.trim() } }, true)
+          // Glitch hunt C1–C2: the notice says what the answer says (sent · not sent · the link to give by hand, once).
+          return write('stepUp.sentence.invite', () => invitePartner(api, party.id, inviteBody(draft), key), (answer) => invitedNotice(answer as Invited, { name: draft.name.trim(), email: draft.email.trim() }), true)
         },
         onChangePerson: (person, draft) => {
           const body = personBody(person, draft)
@@ -347,6 +370,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
           return write('stepUp.sentence.person', () => changePartnerPerson(api, party.id, person.id, body, newIdempotencyKey()), { key: 'done.changed', tone: 'success', params: { name: person.displayName } }, true)
         },
         onRows: runRows,
+        onSignInLink: signInLink, // glitch hunt C1
         onPreview: () => {
           if (!access || previewing) return
           setPreviewing(true)
