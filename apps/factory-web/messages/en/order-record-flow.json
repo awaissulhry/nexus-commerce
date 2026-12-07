@@ -281,6 +281,7 @@
       "wanted": "Wanted for",
       "notGiven": "Not given",
       "promisedLater": "Set when the order is confirmed",
+      "notPromised": "Not set yet",
       "linked": "Linked records",
       "customer": "Customer",
       "facts": "Order facts",
