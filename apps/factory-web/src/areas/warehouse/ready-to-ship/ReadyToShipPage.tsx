@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useRouter } from 'next/navigation'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { useT } from '../../../lib/i18n/provider'
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -54,6 +58,11 @@ function Container(): ReactElement {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ReadyToShipViewModel['problem']>(null)
   const key = useRef<{ body: string; key: string } | null>(null)
+  // owr-gh-s2-ship-anyway (glitch hunt F6): a stop the person may pass (409 override/*, e.g. overs SHIP_OVER_ORDERED) opens "Do it
+  // anyway…" for the act pressed — One shipment or Add to SH-… — whose press sends that act again with the reason.
+  const s = useT('shipments')
+  const r = useT('ready-to-ship')
+  const [anyway, setAnyway] = useState<{ readonly warnings: readonly OverrideWarning[]; readonly words: string; readonly run: (override: OverrideInput) => void } | null>(null)
 
   const loadOrders = useCallback(() => {
     setOrders({ state: 'reading' })
@@ -98,18 +107,28 @@ function Container(): ReactElement {
   const held = oneShipmentHeld({ plan, selection, busy })
   const open = (shipmentId: string) => router.push(`${prefix}/warehouse/shipments/${encodeURIComponent(shipmentId)}`)
 
-  const oneShipment = async () => {
+  const oneShipment = async (override?: OverrideInput) => {
     if (held) return
-    const body = oneShipmentBody(rows, selection.orderIds)
-    if (!body) return
+    const made = oneShipmentBody(rows, selection.orderIds)
+    if (!made) return
+    // With a reason it is a new request (the body names the override): a new Idempotency-Key.
+    const body = { ...made, ...(override ? { override } : {}) }
     const text = JSON.stringify(body)
     if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
     setBusy(true)
     setProblem(null)
     try {
       const shipment = await createShipment(api, body, key.current.key)
+      setAnyway(null)
       open(shipment.id)
     } catch (error) {
+      const warnings = overrideWarningsOf(error)
+      if (warnings) {
+        const pieces = body.lines.reduce((sum, line) => sum + line.quantity, 0)
+        setAnyway({ warnings, words: s('new.create', { count: pieces }), run: (again) => void oneShipment(again) })
+        return
+      }
+      setAnyway(null)
       const said = writeProblem(error)
       setProblem({ key: said.key, detail: said.detail ?? null })
       if (said.reload) loadOrders()
@@ -118,15 +137,23 @@ function Container(): ReactElement {
     }
   }
 
-  const addTo = async (shipmentId: string) => {
+  const addTo = async (shipmentId: string, override?: OverrideInput) => {
     if (busy || !plan || selection.customers.length !== 1) return
     setBusy(true)
     setProblem(null)
     try {
       const shipment = await getShipment(api, shipmentId)
-      await addLines(api, shipmentId, shipment.version, addLinesOf(rows, selection.orderIds))
+      await addLines(api, shipmentId, shipment.version, addLinesOf(rows, selection.orderIds), override)
+      setAnyway(null)
       open(shipmentId)
     } catch (error) {
+      const warnings = overrideWarningsOf(error)
+      if (warnings) {
+        const number = drafts.find((draft) => draft.shipmentId === shipmentId)?.number ?? ''
+        setAnyway({ warnings, words: r('act.addTo', { number }), run: (again) => void addTo(shipmentId, again) })
+        return
+      }
+      setAnyway(null)
       const said = writeProblem(error)
       setProblem({ key: said.key, detail: said.detail ?? null })
       if (said.reload) loadOrders()
@@ -195,6 +222,7 @@ function Container(): ReactElement {
       />
     ) : null}
     {rowAct?.act === 'arrived' ? <LegActWindow open act="ARRIVED" shipmentId={rowAct.shipmentId} onClose={() => setRowAct(null)} onDone={loadShipments} /> : null}
+    <DoItAnywayWindow open={anyway !== null} onClose={() => setAnyway(null)} warnings={anyway?.warnings ?? []} act={{ words: anyway?.words ?? '', run: (override) => anyway?.run(override), busy }} />
     {shipping ? (
       <ShipWholeOrderWindow
         open
