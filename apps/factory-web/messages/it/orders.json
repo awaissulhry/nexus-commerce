@@ -493,6 +493,7 @@
     "floorsUnread": "Non siamo riusciti a leggere cosa è tagliato: si controlla quando rivedi.",
     "cell": {
       "label": "{colour}, taglia {size}",
+      "wholeOnly": "Solo pezzi interi: questo non è preso.",
       "notOffered": "non disponibile per questo colore",
       "min": "min {count}",
       "minShipped": "Minimo {count}: {shipped} già spediti",
@@ -3209,6 +3210,7 @@
       "noPrice": "Non visibile per te: gli importi (li vede chi vede i prezzi)."
     },
     "saved": {
+      "chargeWaitsYes": "Spesa aggiunta · il totale è salito: l’ordine ora aspetta il sì di {customer}. Chiedilo a {customer} da Modifiche › Accordo del cliente.",
       "plainEmail": "Salvato · chiesto a {customer} per e-mail.",
       "plainPortal": "Salvato · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
       "changedEmail": "Salvato · ordini di lavoro cambiati: {changed} · chiesto a {customer} per e-mail.",
