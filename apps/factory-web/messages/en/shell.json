@@ -559,6 +559,11 @@
     "back": "Back to Office",
     "close": "Close this window"
   },
+  "refusedArea": {
+    "title": "You cannot see {area}",
+    "body": "Your role opens none of its pages, so your first page opened instead. Ask an administrator if you need it.",
+    "dismiss": "Dismiss"
+  },
   "scope": {
     "chip": {
       "allSites": "All sites",

@@ -18,6 +18,8 @@ import { useBrowserNetwork } from './use-network' // owr-b-86 (G528)
 import { isWindowPage, officeNavFor } from '../nav/office-nav'
 // owr-b-9 (O13): the person menu's page rows (the designer's Approvals and My tasks) and where her pages sit outside her rail.
 import { officePlacesFor, personMenuPages } from '../nav/office-nav'
+// gh-b-23 (VS10): the whole manifest names a page the person's menu does not show; an area's address that opened none of its pages.
+import { OFFICE_NAV, REFUSED_AREA_PARAM } from '../nav/office-nav'
 import { useRecordSearch } from '../palette/use-record-search'
 import { OfficeScopeProvider, type OfficeScopeValue } from '../scope/scope-context'
 import { scopeOf } from '../scope/scope-model'
@@ -152,12 +154,21 @@ export function OfficeShell({ session, company, site: initialSite = null, childr
           paletteRecords: recordSearch.records,
           bell,
           counts, // F-SA-210
+          catalogue: OFFICE_NAV, // gh-b-23 (VS10)
+          refusedArea: search.get(REFUSED_AREA_PARAM), // gh-b-23 (VS10)
         }}
         // F-PR-02: a move between two Production pages keeps their one customer filter (`?party=`).
         onNavigate={(href) => router.push(carryParty(href, path, search))}
         onSiteChange={setSite}
         onPaletteQuery={recordSearch.onQuery}
         onRefresh={() => liveBus().resync()}
+        // gh-b-23 (VS10): Dismiss drops `?refused=` and keeps every other term of the address.
+        onDismissRefused={() => {
+          const rest = new URLSearchParams(search.toString())
+          rest.delete(REFUSED_AREA_PARAM)
+          const query = rest.toString()
+          router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+        }}
         onSignOut={() => {
           void signOut(browserApi())
             .catch(() => undefined)

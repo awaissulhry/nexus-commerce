@@ -28,8 +28,10 @@ export function DvrTab() {
   const show: 'pdf' | 'seal' = params.get('show') === 'seal' ? 'seal' : 'pdf'
   const [model, setModel] = useState<Omit<DvrTabModel, 'canView' | 'canReadFiles' | 'canKeep' | 'show'>>({ assessment: null, version: null, bytes: null, problem: null, keeping: false, keepProblem: null })
 
+  // gh-b-23 (VS12): the bare address names nothing to print: it asks nothing and says so.
+  const nothing = assessmentId === '' || versionId === ''
   const read = useCallback(async () => {
-    if (!can.view) return
+    if (!can.view || nothing) return
     setModel((current) => ({ ...current, bytes: null, problem: null }))
     try {
       const record = await readAssessment(api, assessmentId)
@@ -42,7 +44,7 @@ export function DvrTab() {
     } catch (error) {
       setModel((current) => ({ ...current, problem: readProblemOf(error) }))
     }
-  }, [api, assessmentId, can.readFiles, can.view, locale, show, versionId])
+  }, [api, assessmentId, can.readFiles, can.view, locale, nothing, show, versionId])
 
   useEffect(() => {
     void read()
@@ -62,7 +64,7 @@ export function DvrTab() {
 
   return (
     <DvrTabView
-      model={{ ...model, canView: can.view, canReadFiles: can.readFiles, canKeep: can.manage, show }}
+      model={{ ...model, canView: can.view, canReadFiles: can.readFiles, canKeep: can.manage, show, nothing }}
       actions={{
         onShow: (next) => router.replace(`${pathname}?assessment=${encodeURIComponent(assessmentId)}&version=${encodeURIComponent(versionId)}${next === 'seal' ? '&show=seal' : ''}`, { scroll: false }),
         onKeep: () => void keep(),
