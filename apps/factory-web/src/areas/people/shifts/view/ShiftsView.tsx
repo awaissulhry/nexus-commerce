@@ -88,6 +88,15 @@ function Shifts({ model, actions }: { model: ShiftsModel; actions?: ShiftsAction
     { id: 'keys', label: t('band.keys'), onSelect: openHelp },
   ]
 
+  // owr-gh-s2-nl-people V05-P20: a role that may neither see the roster nor ask for overtime gets the refusal alone — no range,
+  // filters, freshness or ⋯ for a roster it cannot see (as Employees' NoPeopleAccess).
+  if (!model.can.view && !model.can.overtime)
+    return (
+      <div className="fw-pp fw-rs">
+        <EmptyState icon={<ShieldOff size={22} aria-hidden />} title={t('problem.forbidden')} description={t('problem.noPermission')} />
+      </div>
+    )
+
   return (
     <div className="fw-pp fw-rs">
       <div className="fw-pp-head">
@@ -288,10 +297,8 @@ function RosterPhone({ model, actions }: { model: ShiftsModel; actions?: ShiftsA
             <li key={row.id} className="fw-rs-phone-card">
               <div>
                 <b>{row.row.name}</b>
-                <p className="fw-pp-hint">
-                  {[row.row.line?.code, row.row.team?.code].filter(Boolean).join(' › ')}
-                  {row.row.canEdit ? ` · ${said(t, valueWords(cell.value))}` : ''}
-                </p>
+                {/* owr-gh-s2-nl-people V05-P20: the parts joined once — no line and no team gives "Day 08–17", never "· Day 08–17" */}
+                <p className="fw-pp-hint">{[[row.row.line?.code, row.row.team?.code].filter(Boolean).join(' › '), row.row.canEdit ? said(t, valueWords(cell.value)) : ''].filter(Boolean).join(' · ')}</p>
               </div>
               {row.row.canEdit ? (
                 <Select size="sm" aria-label={t('sheet.setFor', { name: row.row.name })} value={optionOfCell(cell)} onChange={(event) => actions?.onSetOption(event.target.value, [{ employeeId: row.row.employeeId, date }])}>
