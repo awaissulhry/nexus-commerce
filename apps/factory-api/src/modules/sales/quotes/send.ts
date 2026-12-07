@@ -27,7 +27,7 @@ import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { companyLegalOf, documentFileName } from '../../../platform/documents/documents'
 import { renderDocumentPdf } from '../../../platform/documents/pdf'
-import { mailReady } from '../../../platform/email-out/outbound'
+import { companyMailReady } from '../../../platform/email-out/outbound'
 import { processEmail } from '../../../platform/email-out/service'
 import { putGeneratedFile, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
@@ -251,7 +251,7 @@ export async function sendCheck(caller: CommandCaller, quoteId: string) {
     ready: facts.checks.ready,
     checks: facts.checks.checks,
     recipient: facts.contact ? { contactId: quote.contactId, name: facts.contact.name, email: facts.contact.email } : null,
-    mailReady: await caller.withClient((client) => mailReady(client, quote.companyId)), // gh-s1-mail-links
+    mailReady: await caller.withClient((client) => companyMailReady(client, quote.companyId)), // gh-s1-mail-links
     documentNumber: number,
     language: languageOf(version.language),
     validUntil,
@@ -382,7 +382,7 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
       const link = await insertAcceptLink(tools, plan.link, current, { email: plan.to, terms: plan.terms, actorId: context.actorId })
       // gh-s1-mail-links (glitch hunt T1): no ready sending address (mail off) → the quote is sent all the same, no mail; the link is
       // answered once after the commit (linkOnce) for the office to pass on. Before, the mail's 400 rolled the whole send back.
-      const mail = (await mailReady(tx, current.companyId))
+      const mail = (await companyMailReady(tx, current.companyId))
         ? await queueLinkMail(tools, {
             quoteId: current.id,
             sender: await senderOf(tools, context),
@@ -513,7 +513,7 @@ export async function sendNewLink(request: FastifyRequest, quoteId: string, body
       const revoked = await revokeAcceptLinks(tools, current, context.actorId)
       const link = await insertAcceptLink(tools, plan.link, current, { email: plan.to, terms: plan.terms, actorId: context.actorId })
       // gh-s1-mail-links (glitch hunt T1): no ready sending address → the new link is made all the same and answered once (linkOnce).
-      const mail = (await mailReady(tools.tx, current.companyId)) ? await queueLinkMail(tools, { quoteId: current.id, sender: await senderOf(tools, context), to: plan.to, cc: body.cc ?? [], /* B-TH-004 */ sendOutside: body.sendOutside, subject: plan.mail.subject, storedText: plan.mail.stored, attachments: [plan.fileId], locale: languageOf(version.language) }) : null
+      const mail = (await companyMailReady(tools.tx, current.companyId)) ? await queueLinkMail(tools, { quoteId: current.id, sender: await senderOf(tools, context), to: plan.to, cc: body.cc ?? [], /* B-TH-004 */ sendOutside: body.sendOutside, subject: plan.mail.subject, storedText: plan.mail.stored, attachments: [plan.fileId], locale: languageOf(version.language) }) : null
       tools.audit({ action: 'quotes.sendLink', recordType: 'Quote', recordId: current.id, companyId: current.companyId, after: { versionId: version.id, linkId: link.linkId, linkExpiresAt: toUtcIso(link.expiresAt), revokedLinkIds: revoked, outboundId: mail?.outbound.id ?? null, mailed: mail !== null } })
       tools.emit({ type: 'quote.link_sent', subject: current.id, companyId: current.companyId, payload: { quoteId: current.id, versionId: version.id, linkId: link.linkId, revokedLinkIds: revoked, partyId: current.partyId /* B-SA-004b */ } })
       return { ...(await detailInCommand(tools, current.id)), link: { id: link.linkId, expiresAt: toUtcIso(link.expiresAt), to: plan.to, revokedLinkIds: revoked, emailId: mail?.outbound.id ?? null } }

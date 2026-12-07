@@ -175,6 +175,16 @@ const IDENTITY_SEND = {
 export type SendingIdentity = Prisma.EmailIdentityGetPayload<{ select: typeof IDENTITY_SEND }>
 
 /**
+ * gh-s4 (glitch hunt PL-6): whether a record thread's mail can go out from the company now — its default CONVERSATION address,
+ * active and ready (the same one `sendingIdentity` takes when none is named). An own server with mail off has none: a screen that
+ * offers "tell them by e-mail" holds it in words instead of failing the whole act at the end.
+ */
+export async function companyMailReady(db: FactoryClient | CommandTx, companyId: string): Promise<boolean> {
+  const identity = await db.emailIdentity.findFirst({ where: { companyId, kind: 'CONVERSATION', isDefault: true, status: 'ACTIVE' }, select: IDENTITY_SEND, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  return identity !== null && identityReady(identity)
+}
+
+/**
  * The identity a mail goes out from: the one named (it must be the company's), else the company's default of the kind;
  * it must be ready (active, domain and DKIM verified).
  */
@@ -192,17 +202,6 @@ export async function sendingIdentity(tx: CommandTx, companyId: string | null, i
   if (!identityReady(identity)) throw new InvalidStateError('This sending address is not verified in SES yet (domain and DKIM), or it is disabled.')
   // B-W2b-161: the company's branding names the mail it sends to partners (platform/branding sender.ts).
   return brandedIdentity(tx, identity)
-}
-
-/**
- * gh-s1-mail-links (glitch hunt 12-07, T1): whether the company can send mail now — its default identity of the kind exists and is
- * ready (as `sendingIdentity` would find it, without throwing). A live server with mail off (own-server: no SES identity) has none:
- * an act that sends a link (a quote, a deposit page) still happens there without the mail, and answers the link ONCE for the office
- * to pass on — never a 400 "No sending address" that rolls the whole act back.
- */
-export async function mailReady(db: FactoryClient | CommandTx, companyId: string, kind: 'CONVERSATION' | 'NOTIFICATION' = 'CONVERSATION'): Promise<boolean> {
-  const identity = await db.emailIdentity.findFirst({ where: { companyId, kind, isDefault: true, status: 'ACTIVE' }, select: IDENTITY_SEND, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-  return identity !== null && identityReady(identity)
 }
 
 /** The suppressed addresses among these (PLT-149). */

@@ -17,7 +17,7 @@ import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, COMMAND_SETTINGS, type CommandCaller, type CommandTools } from '../../core/command'
 import { companyLegalOf } from '../../platform/documents/documents'
-import { deliverOutbound, mailReady, sendEmail, type DeliveryOutcome } from '../../platform/email-out/outbound'
+import { companyMailReady, deliverOutbound, sendEmail, type DeliveryOutcome } from '../../platform/email-out/outbound'
 import type { EmailRuntime } from '../../platform/email-out/service'
 import { officeAuthOf } from '../../platform/auth/sessions/office-auth'
 import { systemCallerOf } from '../../platform/files/files'
@@ -166,7 +166,7 @@ export async function sendDepositLink(email: EmailRuntime, request: FastifyReque
       const mail = mailFor(terms.expiresAt, null)
       // gh-s1-mail-links (glitch hunt T1): no ready sending address (mail off) → the page is made all the same, no mail; its link is
       // answered once after the commit (linkOnce) for the office to pass on. Before, the mail's 400 rolled the page back.
-      const mailed = await mailReady(tx, row.companyId)
+      const mailed = await companyMailReady(tx, row.companyId)
       const sent = !mailed ? null : await queueLinkMail(tools, {
         // B-W2b-16: a request made on an order (no quote) writes on the order's thread.
         record: quote ? { type: 'Quote', id: quote.id } : { type: 'SalesOrder', id: order!.id },
