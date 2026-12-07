@@ -593,7 +593,7 @@ describe('owr-s5-gh-lay (glitch hunt S5-04): a lay that will not be cut; a lay o
     const made = await ok('planner', 'POST', '/production/cut-orders', fabric(workOrder, 8, [4, 4], 'MK-S5-1'), 201)
     const id = made.cutOrder.id as string
     // In planning a lay is changed by the plan, not cancelled.
-    expect(refusal(await refused('planner', 'POST', `/production/cut-orders/${id}/lays/${made.lays[1].id}/cancel`, { version: made.cutOrder.version, reason: 'Plan changed' }, 409))).toBe('refusal/NOT_OPEN')
+    expect(refusal(await refused('planner', 'POST', `/production/cut-orders/${id}/lays/${made.lays[1].id}/cancel`, { version: made.cutOrder.version, reason: 'Plan changed' }, 409))).toBe('refusal/LAY_IN_PLANNING')
     const released = await ok('planner', 'POST', `/production/cut-orders/${id}/release`, { version: made.cutOrder.version })
     const [lay1, lay2] = released.lays as Json[]
     const [ticket1, ticket2] = released.tickets as Json[]

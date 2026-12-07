@@ -379,7 +379,7 @@ export async function cancelLay(caller: CommandCaller, cutOrderId: string, layId
     const current = await currentOrder(tx, cutOrderId)
     if (current.kind !== 'FABRIC') refuse({ code: 'NOT_FABRIC', message: `Cut order ${current.number} cuts leather hide by hide: it has no lays.` })
     if (current.status !== 'RELEASED' && current.status !== 'IN_PROGRESS') {
-      refuse({ code: 'NOT_OPEN', message: current.status === 'PLANNED' ? `Cut order ${current.number} is in planning: change its plan instead.` : `Cut order ${current.number} is ${current.status.toLowerCase()}: its lays do not change.` })
+      refuse(current.status === 'PLANNED' ? { code: 'LAY_IN_PLANNING', message: `Cut order ${current.number} is in planning: change its plan instead.` } : { code: 'NOT_OPEN', message: `Cut order ${current.number} is ${current.status.toLowerCase()}: its lays do not change.` })
     }
     const lays = await readLays(tx, [cutOrderId])
     const lay = lays.find((row) => row.id === layId)
