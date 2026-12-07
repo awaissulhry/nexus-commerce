@@ -51,6 +51,9 @@
     "SHRINKAGE_ACROSS_LAYS": "The lays are cut from different shrinkage groups: keep each lay's garments together when bundling."
   },
   "refusal": {
+    "PLIES_IN_PLANNING": "This cut order is in planning: change its plan instead.",
+    "PLIES_COUNTED": "This lay is counted or cut: its plies stay.",
+    "PLIES_BELOW_ROLLS": "The lay's rolls already give more plies: take a roll off first, or plan more.",
     "NOT_PLANNED": "The plan changes only while the cut order is planned (send it back to planning first).",
     "NOT_AT_TABLE": "This cut order is not released to the cutting table.",
     "NOT_OPEN": "This cut order is cut, reconciled or cancelled: it does not change any more.",
@@ -114,6 +117,10 @@
     }
   },
   "held": {
+    "plies": {
+      "status": "A lay's plies change while the cut order is released or being cut (in planning: change its plan).",
+      "counted": "Lay {seq} is counted or cut: its plies stay."
+    },
     "permission": "This needs the right “{right}”.",
     "busy": "Working…",
     "loading": "Still loading",
@@ -334,6 +341,7 @@
     "count_one": "{count} lay",
     "count_other": "{count} lays",
     "layOf": "Lay {seq} of {of}",
+    "plies": "Change plies…",
     "ticket": "Ticket {number} · {status}",
     "noTicket": "No ticket yet (made at release)",
     "newTicket": "New ticket",
@@ -366,6 +374,13 @@
     "cancelled_one": "{count} lay was cancelled when the plan changed.",
     "cancelled_other": "{count} lays were cancelled when the plan changed.",
     "allocateHint": "Open a lay to allocate its rolls: the proposal fills each lay from one shade group, ends and part rolls first."
+  },
+  "plies": {
+    "title": "Change the plies of lay {seq} · {number}",
+    "body": "The lay plans {plies} plies; its rolls give {onRolls} already. The cut order's lines keep their garments: the reconciliation shows the difference.",
+    "field": "Plies planned",
+    "same": "The lay plans these plies already.",
+    "go": "Change plies"
   },
   "lines": {
     "title": "Work orders and sizes",
@@ -581,6 +596,7 @@
     "go": "Reconcile"
   },
   "notice": {
+    "pliesChanged": "Lay {seq} plans {plies} plies now.",
     "released_one": "{number} released: {count} ticket to print.",
     "released_other": "{number} released: {count} tickets to print.",
     "back": "{number} is back in planning.",

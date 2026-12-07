@@ -517,6 +517,8 @@ export const sendCheckContract = defineContract({
       checks: z.array(checkView),
       /** The quote's contact: the mail and its accept link go to them. */
       recipient: output({ contactId: id().nullable(), name: z.string(), email: z.string().nullable() }).nullable(),
+      /** gh-s1-mail-links: false = no ready sending address (mail off): Send marks it sent and gives the accept link once to pass on. */
+      mailReady: z.boolean(),
       /** The number the PDF prints (`Q-2026-0001 v2`). */
       documentNumber: z.string(),
       language: z.enum(['it', 'en']),
@@ -530,8 +532,14 @@ export const sendCheckContract = defineContract({
   },
 })
 
-/** Where the mail is: sent, failed (FAILED, with why: send a new link), or null on a repeated request. */
+/** Where the mail is: sent, failed (FAILED, with why: send a new link), or null on a repeated request — and when no mail went (linkOnce). */
 const delivery = z.enum(['sent', 'failed', 'retry', 'settled']).nullable()
+/**
+ * gh-s1-mail-links (glitch hunt T1): the company has no ready sending address (a live server with mail off): the act still happens,
+ * no mail goes, and the accept link's address comes back ONCE here for the office to pass on (null when a mail carries it, and on a
+ * replay: a link is never handed twice — Send a new link makes another).
+ */
+const linkOnce = output({ url: z.string() }).nullable()
 
 export const sendContract = defineContract({
   params: quoteParams,
@@ -557,12 +565,14 @@ export const sendContract = defineContract({
         documentSha256: z.string(),
         termsVersion: z.string(),
         to: z.string(),
-        /** The accept link (never its address: only the mail holds it). */
+        /** The accept link (never its address here: only the mail holds it, or linkOnce when no mail went). */
         link: output({ id: id(), expiresAt: instant() }),
-        emailId: id(),
+        /** gh-s1-mail-links: null when no mail went (no sending address). */
+        emailId: id().nullable(),
         supersededVersionIds: z.array(id()),
       }),
       delivery,
+      linkOnce,
     }),
   },
 })
@@ -573,8 +583,9 @@ export const sendLinkContract = defineContract({
   response: {
     200: output({
       quote: quoteView,
-      link: output({ id: id(), expiresAt: instant(), to: z.string(), revokedLinkIds: z.array(id()), emailId: id() }),
+      link: output({ id: id(), expiresAt: instant(), to: z.string(), revokedLinkIds: z.array(id()), /* gh-s1-mail-links: null, no mail went */ emailId: id().nullable() }),
       delivery,
+      linkOnce,
     }),
   },
 })

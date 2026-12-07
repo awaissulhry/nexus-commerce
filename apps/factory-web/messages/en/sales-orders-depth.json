@@ -142,6 +142,7 @@
       "step_up": "Confirm with a fresh authenticator code.",
       "internal": "Something went wrong on our side: nothing was saved.",
       "invalid": "The request was refused as it is: check the fields.",
+      "noMail": "No e-mail can go: this company has no sending address yet. Download the confirmation's PDF and pass it on yourself, or set an address up in Admin › Connections & API.",
       "moved": "Someone changed the order meanwhile: it was read again; try once more.",
       "state": "The order’s state does not allow this now.",
       "season": "That season is closed or belongs to another company.",

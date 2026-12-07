@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
-import { isApiError } from '../../../../../lib/api/errors'
+import { isApiError, issuePath } from '../../../../../lib/api/errors'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../../lib/window-shell/override'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -192,7 +192,12 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
           setNoticeAct({ busy: null, problem: null })
           void readNotices(orderId)
         })
-        .catch((error: unknown) => setNoticeAct({ busy: null, problem: isApiError(error) && error.message ? error.message : 'notices.failed' }))
+        .catch((error: unknown) => {
+          // gh-s1-money-tab (glitch hunt 12-07, C6): our words, never the API's English; answered or changed meanwhile: read again.
+          const changed = isApiError(error) && error.kind === 'conflict'
+          setNoticeAct({ busy: null, problem: changed ? 'notices.changed' : 'notices.failed' })
+          if (changed) void readNotices(orderId)
+        })
     },
     [api, orderId, notices, noticeAct.busy, readNotices],
   )
@@ -203,7 +208,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     if (!orderId || zip.busy) return
     setZip({ busy: true, leftOut: null, problem: null })
     downloadOrderZip(api, orderId)
-      .then(({ bytes, leftOut }) => {
+      .then(({ bytes, leftOut, missing }) => {
         const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/zip' }))
         const link = document.createElement('a')
         link.href = url
@@ -212,9 +217,9 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         link.click()
         link.remove()
         setTimeout(() => URL.revokeObjectURL(url), 60_000)
-        setZip({ busy: false, leftOut, problem: null })
+        setZip({ busy: false, leftOut, missing, problem: null })
       })
-      .catch((error: unknown) => setZip({ busy: false, leftOut: null, problem: isApiError(error) && error.message ? error.message : 'zip.failed' }))
+      .catch((error: unknown) => setZip({ busy: false, leftOut: null, problem: zipProblemOf(error) }))
   }, [api, orderId, number, zip.busy])
   const log = useMemo(() => (orderId ? orderLogReader(api, orderLogPath('office', 'order', orderId)) : null), [api, orderId])
   // ---- end owb-of6
@@ -353,4 +358,12 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     rereadLegs, // owr-gh-s2-order-reads (F1, T5)
     again, // gh-s1-reread
   }
+}
+
+/** gh-s1-money-tab (glitch hunt 12-07, C6): a zip refusal in the reader's words (zip/EMPTY, zip/TOO_BIG), never the API's English. */
+export function zipProblemOf(error: unknown): string {
+  const paths = isApiError(error) ? error.issues.map(issuePath) : []
+  if (paths.includes('zip/EMPTY')) return 'zip.empty'
+  if (paths.includes('zip/TOO_BIG')) return 'zip.tooBig'
+  return 'zip.failed'
 }

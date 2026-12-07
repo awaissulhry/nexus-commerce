@@ -21,6 +21,8 @@ export interface QuoteNotice {
   key: string
   tone: Tone
   params?: Record<string, string | number>
+  /** gh-s1-mail-links (glitch hunt T1): a link the act made while no mail could go — shown once, with Copy (lib/link-once). */
+  linkOnce?: string
 }
 
 export interface SaveState {
@@ -107,6 +109,8 @@ export interface QuoteRecordActions extends DuplicateActions {
   onComposerAdd?: () => void
   onComposerClear?: () => void
   onTermsSave?: (patch: Record<string, unknown>) => Promise<boolean>
+  /** gh-s1-quote (D2): Terms holds typed, unsaved changes (or none now) — the page counts them as unsaved work. Must be stable. */
+  onTermsDirty?: (dirty: boolean) => void
   onDialog?: (dialog: QuoteDialog | null) => void
   onAsk?: (note: string) => Promise<boolean>
   onWithdraw?: (reason: string) => Promise<boolean>

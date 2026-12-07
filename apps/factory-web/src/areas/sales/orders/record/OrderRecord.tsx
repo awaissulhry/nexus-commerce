@@ -424,13 +424,15 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // B-W2a-72: the Margin tab reads the order's margin while it is open.
   // F-SA-230: Margin is Money's last section (#margin), read while Money shows, with the margin grain.
   const margin = useOrderMargin(api, orderId, tab === 'money' && can.margin, session.permissions, order.status === 'ready' ? order.value.version : null)
+  // gh-s1-lines (B11): set below, once the Lines draft exists — Make the invoice leaves through its guard.
+  const leaveToRef = useRef<(href: string) => void>((href) => router.push(href))
   const money = useMoneyActs({
     ...actsBase,
     permissions: session.permissions,
     sdi,
     setSdi,
     stepUp: { ensureFresh, guard },
-    onInvoiced: (invoiceId) => router.push(`${prefix}/finance/invoices/${invoiceId}?tab=lines`),
+    onInvoiced: (invoiceId) => leaveToRef.current(`${prefix}/finance/invoices/${invoiceId}?tab=lines`), // gh-s1-lines (B11): through the leave guard
     // F-OM-203: the order as read and the page's address (Money's "Invoice shipped goods…" door into Finance).
     order: ready,
     prefix,
@@ -485,6 +487,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // change and this person may add lines (else the tab only, no window, no error) — then drops `add=1` (replace: no history entry).
   const addAsked = params?.get(ADD_TERM) ?? null
   const addDone = useRef(false)
+  leaveToRef.current = linesDraft.leaveTo // gh-s1-lines (B11)
   const openAddLine = linesDraft.actions.onAddLineOpen
   useEffect(() => {
     if (addDone.current) return

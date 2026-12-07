@@ -15,6 +15,7 @@ import { adminHref, EVERYWHERE, grainsOf, scopeWords, selectedAmong, STATUS_TONE
 import { BulkConfirm } from '../../../shared/view/BulkConfirm'
 import { AdminMessages, BulkButton, FrameState, GrainChips, heldText, ListKeysHelp, NoticeBanner, RecordProblem, StepUp, useRoleWords } from '../../../shared/view/parts'
 import { ScopePicker } from '../../../shared/view/ScopePicker'
+import { givableRoles, giveRoleHeld } from '../../model'
 // ---- B-TH-269: the person on RecordFrame (the band in the shell's row, the thread docked CLOSED — R-10 —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -293,7 +294,8 @@ function RoleOption({ role }: { role: Role }) {
 
 function GiveRoleModal({ model, open, onClose, actions }: { model: UserRecordModel; open: boolean; onClose: () => void; actions?: UserRecordActions }) {
   const t = useT('admin')
-  const officeRoles = (model.roles ?? []).filter((role) => role.audience === 'office')
+  // gh-b-3 (B20): an archived role is given to nobody; a role that sees prices only by an Owner (held with why).
+  const officeRoles = givableRoles(model.roles)
   const blank: GiveRoleDraft = { roleId: officeRoles[0]?.id ?? '', scope: EVERYWHERE, validFrom: '', validTo: '' }
   const [draft, setDraft] = useState<GiveRoleDraft>(blank)
   const [tried, setTried] = useState(false)
@@ -309,9 +311,10 @@ function GiveRoleModal({ model, open, onClose, actions }: { model: UserRecordMod
   const role = officeRoles.find((item) => item.id === draft.roleId)
   const words = useRoleWords()
   const raising = model.roles ? raises(draft.roleId, model.assignments.items ?? [], model.roles) : true
+  const held = role ? giveRoleHeld(role, model.giverIsOwner ?? false) : null
   const submit = () => {
     setTried(true)
-    if (ready && !model.busy) void actions?.onGiveRole?.(draft)
+    if (ready && !held && !model.busy) void actions?.onGiveRole?.(draft)
   }
   return (
     <Modal
@@ -323,7 +326,7 @@ function GiveRoleModal({ model, open, onClose, actions }: { model: UserRecordMod
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" onClick={submit} heldReason={tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length }) : model.busy ? t('common.saving') : null}>
+          <Button variant="primary" onClick={submit} heldReason={held ? t(held) : tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length }) : model.busy ? t('common.saving') : null}>
             {t('user.giveRole')}
           </Button>
         </>
@@ -351,6 +354,7 @@ function GiveRoleModal({ model, open, onClose, actions }: { model: UserRecordMod
           <p className="fw-adm-cell">
             <span className="fw-adm-intro">{words.description(role) ?? t('roles.noDescription')}</span>
             <GrainChips grains={role.grains} label={t('grains.labelOf', { name: words.name(role) })} />
+            {held && <span className="fw-adm-hint">{t(held)}</span>}
           </p>
         )}
         <fieldset className="fw-adm-pick">

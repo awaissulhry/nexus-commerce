@@ -267,6 +267,19 @@ export function matchCandidates(candidates: readonly RecordCandidate[], query: s
   return { shown: scored.slice(0, max).map((entry) => entry.candidate), total: scored.length }
 }
 
+/** The right the list and one mail are read with (`GET /email/inbound`, `GET /email/inbound/:id`: the API manifest's email.triage). */
+export const SORT_RIGHT = 'email.triage'
+
+/**
+ * gh-b-12 (glitch hunt 2026-12-07, wave 3, the page sweep): what the page does with the person — read the mail, or (without
+ * email.triage) say "You may not sort mail of this company" at once and ask nothing: before, the list was read and answered 403.
+ */
+export function mailReads(held: ReadonlySet<string>): 'read' | 'held' {
+  return held.has(SORT_RIGHT) ? 'read' : 'held'
+}
+/** The held page's words (the same key a 403 gave: api.ts readProblem). */
+export const MAY_NOT_SORT = 'mailToSort.problem.forbidden'
+
 /** The live message that changes this list: a mail's place was decided (`email.inbound_sorted`, live: email.triage). */
 export function isMailChange(change: { type: string }): boolean {
   return change.type === 'email.inbound_sorted'

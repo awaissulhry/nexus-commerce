@@ -6,6 +6,9 @@ import type { Order, Settlement } from '../../api'
 import { depositWordsOf, gapDoorOf, stillToPayOf, totalsOf } from './totals'
 import { amountsOf } from './word'
 
+/** gh-s1-money-tab (C8): plus and minus rows add up to the sum row ('aside' stays aside). */
+const sumOf = (adds: readonly { readonly sign: string; readonly amount: number }[]) => adds.reduce((sum, row) => (row.sign === 'plus' ? sum + row.amount : row.sign === 'minus' ? sum - row.amount : sum), 0) - adds.find((row) => row.sign === 'sum')!.amount
+
 /**
  * F-OM-102 (order MONEY tab, 10-design §4) — Totals: the four tiles by the server's figures only (the ONE still-to-pay rule, never the
  * web's gross − deposits), what is left with each gap's door, How it adds up, the facts (the deposit in paid words, M1-B11) and Close
@@ -91,11 +94,20 @@ describe('F-OM-102: the tiles — the server\'s figures only', () => {
   })
 
   it('How it adds up: Order total − never billed − credit notes − paid − written off = still to pay; rows only when not zero', () => {
-    const value = order('SHIPPED', { money: { stillToPay: 0, paid: 1218500, neverBilled: 0, credited: 12200, writtenOff: 1500, depositsPaid: 366000 } })
+    // gh-s1-money-tab (C8): an order whose figures add up (its total = credited + paid + written off), as the server's would.
+    const value = order('SHIPPED', { grossAmount: 1232200, money: { stillToPay: 0, paid: 1218500, neverBilled: 0, credited: 12200, writtenOff: 1500, depositsPaid: 366000 } })
     const written = settlement({ invoices: [{ id: 'i1', docType: 'TD24', number: 'FT-2026-00012', status: 'DELIVERED', grossTotal: 1220000, openAmount: 0, writtenOffAmount: 1500, freight: 4000 }] })
     const adds = totals(value, { settlement: written }).adds!
     expect(adds.map((row) => [row.words.key.replace('moneyTab.totals.adds.', ''), row.sign])).toEqual([['total', 'plus'], ['credited', 'minus'], ['paid', 'minus'], ['writtenOff', 'minus'], ['still', 'sum'], ['freight', 'aside']])
     expect(adds.find((row) => row.sign === 'sum')!.amount).toBe(0)
+    expect(sumOf(adds)).toBe(0)
+  })
+
+  it('gh-s1-money-tab (C8): paid 100 % up front, then closed short — "Paid too much" is its own row and the sum adds up', () => {
+    const value = order('SHIPPED', { grossAmount: 100000, money: { stillToPay: 0, paid: 100000, neverBilled: 20000, credited: 0, writtenOff: 0, depositsPaid: 100000 } })
+    const adds = totals(value, { settlement: settlement() }).adds!
+    expect(adds.map((row) => [row.words.key.replace('moneyTab.totals.adds.', ''), row.sign, row.amount])).toEqual([['total', 'plus', 100000], ['neverBilled', 'minus', 20000], ['paid', 'minus', 100000], ['paidTooMuch', 'plus', 20000], ['still', 'sum', 0]])
+    expect(sumOf(adds)).toBe(0)
   })
 
   it('without the price grain: no tile, no adds, no amount in any word (the head says the money wall once)', () => {

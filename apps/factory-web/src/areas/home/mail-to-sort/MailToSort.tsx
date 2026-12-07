@@ -10,7 +10,7 @@ import { answerProblem, assignMail, findRecords, getMail, listMail, readProblem,
 // B-TH-224: whether the open mail became a request ("Open in Incoming").
 import { requestMadeOf } from '../mail/create-inquiry/api'
 // B-TH-239: toSortCountOf — the "Mail to sort" tile's own count (one rule with Incoming's notice).
-import { isMailChange, toSortCountOf, type MailDetail, type MailFilter, type MailSummary, type MailToSortViewModel, type RecordCandidate, type ToSortCount } from './model'
+import { isMailChange, mailReads, MAY_NOT_SORT, toSortCountOf, type MailDetail, type MailFilter, type MailSummary, type MailToSortViewModel, type RecordCandidate, type ToSortCount } from './model'
 import { MailToSortView } from './view/MailToSortView'
 // B-W2b-397: the team inboxes, the capture address and Create an inquiry.
 import { companyPrefix } from '../../../lib/session/session'
@@ -48,6 +48,8 @@ export function MailToSort() {
   filterRef.current = filter
   const openRef = useRef(open)
   openRef.current = open
+  // gh-b-12: without email.triage the page says so at once and asks nothing (the list and a mail were read and answered 403).
+  const reads = mailReads(held)
 
   // B-TH-239: the tile counts the first page of what waits — read with the list when it shows all, else on its own (one more read).
   const [toSort, setToSort] = useState<ToSortCount>({ count: null, more: false })
@@ -60,6 +62,7 @@ export function MailToSort() {
   }, [api])
   const loadList = useCallback(
     async (more = false, cursor: string | null = null) => {
+      if (reads === 'held') return setMails({ items: null, cursor: null, problem: MAY_NOT_SORT })
       const wanted = filterRef.current
       if (!more && wanted !== 'all') void loadToSort()
       try {
@@ -71,12 +74,13 @@ export function MailToSort() {
         setMails((current) => ({ ...current, problem: readProblem(error) }))
       }
     },
-    [api, loadToSort],
+    [api, loadToSort, reads],
   )
   // B-TH-224: the request each opened mail became (null: none; absent: not read), for "Open in Incoming".
   const [made, setMade] = useState<Readonly<Record<string, { id: string; number: string } | null>>>({})
   const loadDetail = useCallback(
     async (id: string) => {
+      if (reads === 'held') return setOpen((current) => (current?.id === id ? { id, detail: null, problem: MAY_NOT_SORT } : current))
       try {
         const detail = await getMail(api, id)
         if (openRef.current?.id === id) setOpen({ id, detail, problem: null })
@@ -88,7 +92,7 @@ export function MailToSort() {
         if (openRef.current?.id === id) setOpen({ id, detail: null, problem: readProblem(error) })
       }
     },
-    [api, canInquiry],
+    [api, canInquiry, reads],
   )
 
   useEffect(() => {

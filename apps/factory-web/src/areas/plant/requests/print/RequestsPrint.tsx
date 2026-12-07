@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { listRequests, plantPlaces, type MaintenanceRequest } from '../../_shared/api'
-import { readProblem } from '../../_shared/model'
+import { plantCan, plantReads, readProblem } from '../../_shared/model'
 import { RequestsPrintView } from './view/RequestsPrintView'
 
 /**
@@ -19,7 +19,13 @@ export function RequestsPrint() {
   const [at] = useState(() => new Date().toISOString())
   const [site, setSite] = useState<string | null>(null)
   const [requests, setRequests] = useState<{ value: MaintenanceRequest[] | null; problem: string | null }>({ value: null, problem: null })
+  // gh-b-12: without plant.view the sheet says so at once and asks nothing (the requests and the sites answered 403).
+  const reads = plantReads(plantCan(session.permissions))
   useEffect(() => {
+    if (reads === 'held') {
+      setRequests({ value: null, problem: 'problem.forbidden' })
+      return
+    }
     let live = true
     listRequests(api, { open: true, siteId, limit: 200 })
       .then((answer) => live && setRequests({ value: answer.requests, problem: null }))
@@ -34,7 +40,7 @@ export function RequestsPrint() {
     return () => {
       live = false
     }
-  }, [api, siteId])
+  }, [api, siteId, reads])
   const model = useMemo(() => ({ person: session.user.displayName, site, at, requests }), [session.user.displayName, site, at, requests])
   return <RequestsPrintView model={model} />
 }

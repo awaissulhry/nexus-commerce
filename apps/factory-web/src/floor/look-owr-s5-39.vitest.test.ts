@@ -135,8 +135,8 @@ describe('step 3 — the departments in the floor\'s language (S5-8): the depart
   })
 
   it('every floor caller passes the floor\'s own language; none reads the page\'s', () => {
-    // owr-s5-44 (pin moved): the head also passes its signed-in person as the key.
-    expect(src('./frame/phone-head.ts')).toContain('const { departments } = useDepartments(api, { locale, key: person })')
+    // owr-s5-44 (pin moved): the head also passes its signed-in person as the key. gh-b-12 (pin moved): and reads only once someone is.
+    expect(src('./frame/phone-head.ts')).toContain('const { departments } = useDepartments(person ? api : null, { locale, key: person })')
     expect(src('./basket/help/HelpWindow.tsx')).toContain('const { departments } = useDepartments(api, { locale: floorLocale })')
     expect(src('./basket/help/HelpWindow.tsx')).toContain('const { api, queue, queueSnapshot, online, sessionEnded, me, floorLocale } = useFloor()')
     expect(src('./basket/page/BasketPage.tsx')).toContain('const { departments } = useDepartments(api, { locale })')

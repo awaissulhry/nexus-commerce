@@ -191,6 +191,8 @@ export const receiptView = output({
   id: id(),
   number: z.string(),
   status: z.enum(GOODS_RECEIPT_STATUSES),
+  /** owr-s5-gh-unplanned-read: what the receipt is (the record reads goods without a PO only for UNPLANNED). */
+  kind: z.enum(['STANDARD', 'UNPLANNED', 'CUSTOMER_SUPPLIED']),
   companyId: id(),
   siteId: id(),
   site: output({ code: z.string(), name: z.string() }),

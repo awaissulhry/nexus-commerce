@@ -69,6 +69,8 @@ export type AuthProblem =
   | 'rateLimited'
   | 'unavailable'
   | 'passwordRefused'
+  /** Glitch hunt B30: the API refused a new password that holds the person's name or email (its own rule, its own words). */
+  | 'passwordName'
   | 'changeExpired'
   | 'noCompany'
   | 'invalid'
@@ -90,13 +92,74 @@ export function signInProblem(error: ApiError, stage: 'password' | 'code'): Auth
   }
 }
 
+/**
+ * Glitch hunt B30: the API's words for its name rule (factory-domain auth/password `passwordProblems`, an issue at
+ * `password` with no code of its own; auth-model.vitest.test.ts holds this to the domain's answer). The reset and the
+ * required-change forms cannot check the name before they send (the page does not know it), so the API says it.
+ */
+export const API_PASSWORD_NAME_RULE = 'Do not use your name or email in the password.'
+
 /** Why a new password (reset link, forced change, invitation) was refused. */
 export function newPasswordProblem(error: ApiError): AuthProblem | 'link-invalid' {
   if (error.kind === 'not_found') return 'link-invalid'
-  if (error.kind === 'invalid' && error.issues.some((issue) => issuePath(issue) === 'password')) return 'passwordRefused'
+  const password = error.kind === 'invalid' ? error.issues.find((issue) => issuePath(issue) === 'password') : undefined
+  if (password) return password.message === API_PASSWORD_NAME_RULE ? 'passwordName' : 'passwordRefused'
   if (error.kind === 'invalid') return 'invalid'
   if (error.kind === 'rate_limited') return 'rateLimited'
   return 'unavailable'
+}
+
+/** Glitch hunt B24: a failed read that passes (the API away or restarting, a network blip, a 5xx, a version mid-deploy, too many tries). */
+const PASSING: ReadonlySet<ApiError['kind']> = new Set(['unavailable', 'internal', 'contract', 'rate_limited'])
+
+/**
+ * Why an invitation's preview could not be read (PLT-015; glitch hunt B24). A failure that passes is said with Try again
+ * (the page keeps the link's token in memory, so asking again needs no reload). Anything else — the API's one 404 for
+ * used, expired, withdrawn or unknown, or another refusal it would give again — is a link that opens nothing, in its own
+ * words.
+ */
+export function invitationReadProblem(error: ApiError): 'link-invalid' | 'rateLimited' | 'unavailable' {
+  if (!PASSING.has(error.kind)) return 'link-invalid'
+  return error.kind === 'rate_limited' ? 'rateLimited' : 'unavailable'
+}
+
+/** The office addresses a sign-in may return to: a company's pages, a tech pack. */
+const OFFICE_PATHS = ['/w/', '/tech-pack/'] as const
+const HERE = 'https://office.invalid'
+
+/**
+ * Glitch hunt B25 (design shell.signin: back to "the deep link that sent the person here"): the office page a signed-out
+ * person asked for, carried as `/sign-in?next=<path + query>`. Only an office address of this site: one leading `/`
+ * (never `//`), no scheme, no backslash, no control character, under `/w/<company>` or a tech pack. Null for anything
+ * else: the session then opens where it always does.
+ */
+export function officeNext(value: string | null | undefined): string | null {
+  if (!value || value.length > 2000 || !value.startsWith('/') || value.startsWith('//') || /[\\\u0000-\u001f\u007f]/.test(value)) return null
+  let url: URL
+  try {
+    url = new URL(value, HERE)
+  } catch {
+    return null
+  }
+  if (url.origin !== HERE) return null
+  const prefix = OFFICE_PATHS.find((path) => url.pathname.startsWith(path))
+  if (!prefix || url.pathname.length === prefix.length) return null
+  return `${url.pathname}${url.search}${url.hash}`
+}
+
+/** The sign-in for a signed-out office request (the office layouts): with `next` when it is an office address. */
+export function signInHref(next: string | null | undefined): string {
+  const safe = officeNext(next)
+  return safe ? `/sign-in?next=${encodeURIComponent(safe)}` : '/sign-in'
+}
+
+/**
+ * Where a session the sign-in opened goes (B25): the office page that sent the person here, unless their role needs the
+ * authenticator app they have not set up (that set-up first, as always); else where a session always opens.
+ */
+export function signedInDestination(opened: { to: string; entry: string }, next: string | null | undefined): string {
+  if (opened.to !== opened.entry) return opened.to
+  return officeNext(next) ?? opened.to
 }
 
 const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/i

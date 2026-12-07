@@ -72,6 +72,8 @@ export interface LinesTabModel {
   readonly addColour: AddColourState | null
   /** The ask "accept the new order" failed after a save (the save stands): "Ask again". */
   readonly askFailed: boolean
+  /** gh-s1-lines (B10): "Ask again" runs (held). */
+  readonly askAgainBusy?: boolean
   /** The options window of one saved line (today's OrderLineOptions, its own container), while open. */
   readonly options: ReactNode | null
   /** A save is running. */

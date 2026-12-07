@@ -120,6 +120,9 @@ export async function reportFinished(caller: CommandCaller, workOrderId: string,
   return result
 }
 
+/** gh-s4 (glitch hunt WO-5b): the take back of a CLOSED work order's report, refused in words that name the door (the web holds with the same). */
+export const CLOSED_TAKE_BACK = 'This work order is closed: reopen it first (Reopen… on the band under its tabs), then take the report back.'
+
 export async function reverseReport(caller: CommandCaller, workOrderId: string, reportId: string, body: { readonly reason: string }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const workOrder = await officeWorkOrder(caller, workOrderId, PRODUCTION_FINISH)
@@ -130,6 +133,9 @@ export async function reverseReport(caller: CommandCaller, workOrderId: string, 
   const { result } = await command(caller, { name: 'production.finishReverse', idempotencyKey, input: { workOrderId, reportId, ...body } }, async (tools) => {
     const { tx } = tools
     const current = (await readWorkOrder(tx, workOrder.id))!
+    // gh-s4 (glitch hunt WO-5b; lead 43: a stop names its way forward): a CLOSED work order reports nothing more, so garments taken
+    // back could never go to finished goods from it again. The way forward is a door: Reopen… on its closed band (workorders.reopen).
+    if (current.status === 'CLOSED') throw new DomainError('conflict', CLOSED_TAKE_BACK, [{ path: 'refusal/WORK_ORDER_CLOSED', message: CLOSED_TAKE_BACK }])
     const facts = await readCompletionFacts(tx, current)
     const report = reportsOf(facts.moves).find((entry) => entry.id === reportId)
     if (!report) throw new NotFoundError('Report not found.')

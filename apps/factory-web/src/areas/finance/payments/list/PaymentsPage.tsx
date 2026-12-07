@@ -11,7 +11,7 @@ import { downloadText, isStepUpCancelled, useCoalesced, useLive, useStepUp } fro
 import { abilitiesOf, allocationsOf, money, paymentsCsv, paymentsTouched, placedLabel, readProblem, romeToday, writeProblem } from '../../_shared/model'
 import { cancelRefund, listRefunds, openRefunds as readOpenRefunds, payRefund, recordRefund, voidRefund, type OpenRefunds, type Refund } from '../refunds/api'
 import { refundAbilitiesOf, refundAskOf, refundRowsFrom, refundRowsOf, refundsCsv, refundsTouched, settlesWords, targetOfNote, type RefundMove, type RefundRow, type RefundRows } from '../refunds/model'
-import { PAYMENT_ROWS_VIEWS, type PaymentRowsView, type PaymentsListModel, type PickedCustomer, type RecordInput } from './list-model'
+import { PAYMENT_ROWS_VIEWS, paymentsReads, type PaymentRowsView, type PaymentsListModel, type PickedCustomer, type RecordInput } from './list-model'
 import { PaymentsListView } from './view/PaymentsListView'
 import { getParty } from '../../../parties/_shared/api' // F-CM-204: `?new=1&party=` names the customer
 // B-W2b-425: what is not placed, what came back unpaid by Ri.Ba., the Ri.Ba. batch.
@@ -110,7 +110,10 @@ function PaymentsContainer() {
     void readRefunds()
   }, [readRefunds])
 
+  // gh-b-12: without payments.view the list says so at once and neither it nor the tiles is asked (both answered 403).
+  const reads = paymentsReads(can)
   const readTiles = useCallback(async () => {
+    if (reads === 'held') return setTiles(null)
     try {
       const page = await listPayments(api, { status: 'RECEIVED', limit: TILE_LIMIT })
       const month = romeToday().slice(0, 7)
@@ -120,12 +123,13 @@ function PaymentsContainer() {
     } catch {
       setTiles(null)
     }
-  }, [api, can.price])
+  }, [api, can.price, reads])
 
   const load = useCallback(async () => {
     const id = ++readId.current
     void readTiles()
     if (rows === 'refunds' || rows === 'notPlaced' || rows === 'ribaUnpaid') return
+    if (reads === 'held') return setList({ items: null, more: false, problem: 'problem.read.forbidden' })
     setList((current) => ({ ...current, problem: null }))
     try {
       const page = await listPayments(api, queryOf(rows))
@@ -138,7 +142,7 @@ function PaymentsContainer() {
       if (id !== readId.current) return
       setList({ items: null, more: false, problem: readProblem(error) })
     }
-  }, [api, rows, readTiles])
+  }, [api, rows, readTiles, reads])
 
   useEffect(() => {
     setList({ items: null, more: false, problem: null })

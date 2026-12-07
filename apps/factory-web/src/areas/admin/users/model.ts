@@ -1,6 +1,7 @@
 import type { Role, User, UserRole, Worker } from '../shared/api'
 import { reachOf, type BulkReach } from '../shared/reach'
 import { grainsOf, matches, scopeWords, type Grain, type Loaded, type Notice, type ScopeChoice, type ScopeOption, type StepUpModel } from '../shared/model'
+import { seesPrices } from '@nexus/factory-domain/auth/roles/roles'
 import { isLastAdmin, ownerOnlyFor } from './record/model'
 import type { PartnersAudienceModel } from './partners/view/PartnersPeople'
 
@@ -214,6 +215,19 @@ export function peopleFromPaste(text: string): InvitePerson[] {
     .filter((part) => EMAIL.test(part))
     .map((email) => ({ email, name: nameFromEmail(email) }))
 }
+
+/**
+ * gh-b-3 (B5): the addresses an invite refuses — an active or a suspended person's. The API invites an invited person again
+ * (a new link: the old one lapsed, or the window closed before Copy) and a deactivated one (they come back).
+ */
+export const takenEmails = (users: readonly Pick<User, 'email' | 'status'>[]): string[] =>
+  users.filter((user) => user.status === 'ACTIVE' || user.status === 'SUSPENDED').map((user) => user.email)
+
+/** gh-b-3 (B20): the office roles an administrator may pick — an archived role is given to nobody (the API refuses it). */
+export const givableRoles = (roles: readonly Role[] | null): Role[] => (roles ?? []).filter((role) => role.audience === 'office' && role.archivedAt === null)
+
+/** gh-b-3 (B20): why a role is held for this giver — a role that sees prices is given only by an Owner (B-CP-011). */
+export const giveRoleHeld = (role: Pick<Role, 'grains'>, giverIsOwner: boolean): string | null => (seesPrices(role.grains) && !giverIsOwner ? 'user.held.ownerGivesPrices' : null)
 
 /** Field → message key ("people.0.email": the first person's address). */
 export function inviteProblems(draft: InviteDraft, existing: readonly string[]): Record<string, string> {

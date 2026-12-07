@@ -165,6 +165,7 @@
       "asked": "Approval asked.",
       "orderMade": "Order {number} made.",
       "linkSent": "New link sent.",
+      "linkNoMail": "New link made; no e-mail went (no sending address yet). Pass it on yourself, it is shown only now: {url}",
       "lost": "Marked lost.",
       "askedInfo": "Asked: it waits for the customer."
     },

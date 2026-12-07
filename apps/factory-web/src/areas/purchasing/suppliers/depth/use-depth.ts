@@ -110,6 +110,7 @@ export function useSupplierDepth(partyId: string) {
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
 
   // ---- reads ----
+  const mayViewParties = session.permissions.includes('parties.view')
   const [profile, setProfile] = useState<Read<SupplierProfile>>(LOADING)
   const [vault, setVault] = useState<Read<Vault>>(LOADING)
   const [changes, setChanges] = useState<Read<readonly ChangeRequest[]> | null>(can.decideChanges ? LOADING : null)
@@ -126,8 +127,10 @@ export function useSupplierDepth(partyId: string) {
     }
   }, [])
 
-  const loadProfile = useCallback(() => readOne(() => readProfile(api, partyId), setProfile), [api, partyId, readOne])
-  const loadVault = useCallback(() => readOne(() => readVault(api, partyId), setVault), [api, partyId, readOne])
+  // owr-s5-gh-reads (glitch hunt, BASE sweep P3; BUILD-A owr-a-gh10's shape): the profile and the documents read parties.view; a person
+  // without it (a planner) is told so at once and sends no read (before: a 403 in the console behind the same words).
+  const loadProfile = useCallback(() => (mayViewParties ? readOne(() => readProfile(api, partyId), setProfile) : (setProfile(failedRead('problem.forbidden')), Promise.resolve())), [api, partyId, readOne, mayViewParties])
+  const loadVault = useCallback(() => (mayViewParties ? readOne(() => readVault(api, partyId), setVault) : (setVault(failedRead('problem.forbidden')), Promise.resolve())), [api, partyId, readOne, mayViewParties])
   const loadChanges = useCallback(() => (can.decideChanges ? readOne(() => readChanges(api, partyId).then((answer) => answer.requests), (read) => setChanges(read)) : Promise.resolve()), [api, can.decideChanges, partyId, readOne])
   const loadQualifications = useCallback(() => readOne(() => readQualifications(api, partyId), setQualifications), [api, partyId, readOne])
   const loadBank = useCallback(() => (can.bankView ? readOne(() => readBank(api, partyId), setBank) : Promise.resolve()), [api, can.bankView, partyId, readOne])

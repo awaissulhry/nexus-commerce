@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { listPlanningSites } from '../../board/api'
 import { getNeed } from '../api'
-import { controlsOf, readProblemOf } from '../model'
+import { controlsOf, cutPlanHeld, leatherCan, readProblemOf } from '../model'
 import { CutPlanPrintView, type CutPlanPrintModel } from './view/CutPlanPrintView'
 
 /**
@@ -20,7 +20,13 @@ export function CutPlanPrint() {
   const query = params?.toString() ?? ''
   const controls = useMemo(() => controlsOf(new URLSearchParams(query)), [query])
   const [model, setModel] = useState<CutPlanPrintModel>({ need: null, problem: null, controls, printedAt: new Date().toISOString() })
+  // gh-s4 (glitch hunt SW-4): without planning.view the print says "forbidden" at once and asks nothing.
+  const held = cutPlanHeld(leatherCan(session.permissions))
   useEffect(() => {
+    if (held) {
+      setModel({ need: null, problem: held, controls, printedAt: new Date().toISOString() })
+      return
+    }
     let live = true
     const siteOf = async () => controls.site ?? (await listPlanningSites(api, session.company?.id ?? null))[0]?.id ?? null
     siteOf()
@@ -33,6 +39,6 @@ export function CutPlanPrint() {
     return () => {
       live = false
     }
-  }, [api, controls, session.company?.id])
+  }, [api, controls, held, session.company?.id])
   return <CutPlanPrintView model={model} />
 }

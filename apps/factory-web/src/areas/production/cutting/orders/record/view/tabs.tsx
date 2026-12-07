@@ -36,6 +36,7 @@ import { useSay } from '../../view/parts'
 import type { CutOrderRecordActions, CutOrderRecordModel } from './CutOrderRecordView'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../../../lib/i18n/rights'
+import { pliesHeld } from '../../model' // owr-s5-gh-plies (S5-05)
 
 /** A part of the record still being read, or failed with Try again. */
 function PartState({ label, part, onRetry }: { label: string; part: Part<unknown>; onRetry?: () => void }) {
@@ -122,6 +123,8 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
           align="right"
           triggerProps={{ 'aria-label': t('lays.rowMenu', { seq: data.seq }) }}
           items={[
+            // owr-s5-gh-plies (glitch hunt S5-05): the plies this lay plans, while it is planned or being spread (the table asks for it).
+            { id: 'plies', label: t('lays.plies'), disabled: !!say(pliesHeld(record, data, model.can, model.busy)), description: say(pliesHeld(record, data, model.can, model.busy)) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'plies', layId: data.id }) },
             { id: 'rolls', label: t('lays.allocate'), disabled: !!held && data.rolls.length === 0, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'rolls', layId: data.id }) },
             { id: 'sheet', label: t('lays.sheet'), href: sheetHref(model.prefix, order.id, data.id), target: '_blank' as const },
             // owr-s5-gh-lay (glitch hunt S5-04): a lay left without a ticket takes a new one; a lay that will not be cut is cancelled.

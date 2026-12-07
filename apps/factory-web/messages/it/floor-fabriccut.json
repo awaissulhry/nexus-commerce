@@ -380,7 +380,7 @@
     },
     "LAY_FULL": {
       "message": "Con questi strati il materasso ne avrebbe più del previsto.",
-      "fix": "Abbassa gli strati da questo rotolo."
+      "fix": "Abbassa gli strati da questo rotolo, o chiedi all’ufficio di taglio di cambiare gli strati del materasso (Cambia strati…)."
     },
     "ROLL_SHORT": {
       "message": "Questo rotolo è troppo corto per questi strati.",

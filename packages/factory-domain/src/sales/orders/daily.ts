@@ -155,6 +155,8 @@ export const IMPACT_CODES = [
   'PAYMENT_STEPS_CANCELLED',
   // what it leaves behind
   'WORK_ORDERS_OPEN',
+  // gh-s1-cancel-words (glitch hunt 12-07, F7): a COMPLETED work order takes no change — its garments are made and stay.
+  'WORK_ORDERS_MADE',
   'LEATHER_CUT',
   'STOCK_RESERVED',
   'PURCHASE_ORDERS',
@@ -162,6 +164,8 @@ export const IMPACT_CODES = [
   // gh-s1-cancel-money (glitch hunt P0): an OPEN request with money on it — the rest is no longer asked, what is paid stays.
   'DEPOSIT_PART_PAID',
   'PAYMENT_STEPS_PAID',
+  // gh-s1-cancel-words (F8): the customer's open change requests — the cancel does not answer them; they are named, to answer.
+  'CHANGE_REQUESTS_OPEN',
 ] as const
 export type ImpactCode = (typeof IMPACT_CODES)[number]
 
@@ -196,6 +200,8 @@ export interface CancelFacts {
   readonly reservations: readonly { readonly id: string }[]
   /** Open purchase orders the latest planning counted on for its lines. */
   readonly purchaseOrders: readonly { readonly id: string; readonly number: string }[]
+  /** gh-s1-cancel-words (F8): the customer's change requests still OPEN or COUNTERED on it (absent: none read). */
+  readonly changeRequests?: readonly { readonly id: string }[] | undefined
 }
 
 export interface CancelImpact {
@@ -205,7 +211,9 @@ export interface CancelImpact {
   readonly leavesBehind: readonly ImpactItem[]
 }
 
-const OPEN_WORK_ORDERS = new Set(['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'])
+// gh-s1-cancel-words (F7): the work orders the cancel's follow changes (order-apply CHANGEABLE_STATUSES past DRAFT) apart from the made ones.
+const OPEN_WORK_ORDERS = new Set(['RELEASED', 'IN_PROGRESS', 'ON_HOLD'])
+const MADE_WORK_ORDERS = new Set(['COMPLETED'])
 const PREPARING = new Set(['DRAFT', 'PACKED'])
 const LEFT = new Set(['SHIPPED', 'DELIVERED'])
 const numbers = (refs: readonly ImpactRef[]): string => refs.map((ref) => ref.number ?? ref.id).join(', ')
@@ -256,12 +264,15 @@ export function cancelImpact(facts: CancelFacts): CancelImpact {
   const open = facts.workOrders.filter((row) => OPEN_WORK_ORDERS.has(row.status)).map((row) => ({ type: 'WorkOrder', id: row.id, number: row.number }))
   // owr-s1-s7-fx (no-stops S7): the cancel's own follow cancels a work order (nothing cut, or Scrap picked) or keeps what is cut (B-OP-012).
   if (open.length > 0) leavesBehind.push(item('WORK_ORDERS_OPEN', `Its open work orders (${numbers(open)}) follow the cancel: each is cancelled, or keeps what is already cut for Production to decide.`, open))
+  const made = facts.workOrders.filter((row) => MADE_WORK_ORDERS.has(row.status)).map((row) => ({ type: 'WorkOrder', id: row.id, number: row.number }))
+  if (made.length > 0) leavesBehind.push(item('WORK_ORDERS_MADE', `Its work orders already made (${numbers(made)}) take no change: their garments stay; Production decides what becomes of them (stock).`, made))
   const cut = facts.workOrders.filter((row) => row.cutHides > 0)
   if (cut.length > 0) {
     const hides = cut.reduce((sum, row) => sum + row.cutHides, 0)
     leavesBehind.push(item('LEATHER_CUT', `Leather was already cut for it: ${hides} hide(s) on ${numbers(cut.map((row) => ({ type: 'WorkOrder', id: row.id, number: row.number })))}.`, cut.map((row) => ({ type: 'WorkOrder', id: row.id, number: row.number }))))
   }
-  if (facts.reservations.length > 0) leavesBehind.push(item('STOCK_RESERVED', `${facts.reservations.length} reservation(s) of stock stay until the planner releases them.`, facts.reservations.map((row) => ({ type: 'Reservation', id: row.id, number: null }))))
+  // gh-s1-cancel-words (F12): the system releases them (the work order's cancel, and the nightly clean-up of a cancelled order's lines).
+  if (facts.reservations.length > 0) leavesBehind.push(item('STOCK_RESERVED', `${facts.reservations.length} reservation(s) of stock are released by the system: tonight, or when their work order is cancelled.`, facts.reservations.map((row) => ({ type: 'Reservation', id: row.id, number: null }))))
   if (facts.purchaseOrders.length > 0) {
     const refs = facts.purchaseOrders.map((row) => ({ type: 'PurchaseOrder', id: row.id, number: row.number }))
     leavesBehind.push(item('PURCHASE_ORDERS', `Planning counted on purchase orders for it (${numbers(refs)}): they stay open; the buyer decides.`, refs))
@@ -286,6 +297,9 @@ export function cancelImpact(facts: CancelFacts): CancelImpact {
   const settled = facts.milestones.filter((row) => row.status === 'PAID' && row.kind !== 'DEPOSIT' && !row.depositRequestId)
   if (settled.length > 0) leavesBehind.push(item('PAYMENT_STEPS_PAID', `${settled.length} paid step(s) of the payment schedule stay paid: a refund is Finance's.`, settled.map((row) => ({ type: 'SalesOrderMilestone', id: row.id, number: null })), total(settled)))
 
+  // gh-s1-cancel-words (F8): the customer's open change requests are not answered by the cancel — named, so the office answers them.
+  const asks = (facts.changeRequests ?? []).map((row) => ({ type: 'OrderChangeRequest', id: row.id, number: null }))
+  if (asks.length > 0) leavesBehind.push(item('CHANGE_REQUESTS_OPEN', `${asks.length} change request(s) of the customer still wait: the cancel does not answer them — answer each on Changes.`, asks))
   return { cancellable: blocks.length === 0, blocks, touches, leavesBehind }
 }
 
