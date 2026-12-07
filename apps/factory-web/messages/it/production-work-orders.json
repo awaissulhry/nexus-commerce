@@ -180,6 +180,8 @@
     "reversed": "Stornato",
     "open_one": "{count} ancora a magazzino",
     "open_other": "{count} ancora a magazzino",
+    "left_one": "{count} uscito con una spedizione",
+    "left_other": "{count} usciti con una spedizione",
     "noReports": "Nessun capo caricato nei prodotti finiti finora.",
     "hint": "Vanno a magazzino solo i capi rilasciati dalla qualità, per taglia, con il numero di lotto di produzione.",
     "hintSerial": "Vanno a magazzino solo i capi rilasciati dalla qualità, per taglia; ognuno mantiene la sua matricola.",
@@ -197,7 +199,9 @@
       "refused": "Non stornato: i suoi capi non sono più tutti nell’ubicazione in cui li ha caricati (spediti o spostati), oppure qualcuno l’ha già stornato. Non è cambiato nulla.",
       "held": {
         "reason": "Scrivi il perché, almeno 3 caratteri.",
-        "noRight": "Per stornare un carico serve il ruolo di chiusura produzione."
+        "noRight": "Per stornare un carico serve il ruolo di chiusura produzione.",
+        "left_one": "{count} capo di questo carico è uscito dal magazzino prodotti finiti con una spedizione: un carico si storna per intero, quindi resta.",
+        "left_other": "{count} capi di questo carico sono usciti dal magazzino prodotti finiti con una spedizione: un carico si storna per intero, quindi resta."
       }
     }
   },

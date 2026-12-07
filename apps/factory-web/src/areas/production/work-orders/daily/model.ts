@@ -317,9 +317,10 @@ type FinishedReport = Finished['reports'][number]
 /** A report still counted in stock (not taken back, garments of it still in finished goods) offers "Take back…". */
 export const takeBackOffered = (report: Pick<FinishedReport, 'reversed' | 'open'>): boolean => report.reversed === null && report.open > 0
 
-/** Why a report's "Take back…" waits: the route's right, then a write running. */
-export function takeBackHeld(can: Pick<DailyCan, 'finish'>, busy: boolean): Phrase | null {
+/** Why a report's "Take back…" waits: the route's right, then garments of it a shipment took out (gh-s4 WO-1), then a write running. */
+export function takeBackHeld(can: Pick<DailyCan, 'finish'>, busy: boolean, report?: Pick<FinishedReport, 'left'>): Phrase | null {
   if (!can.finish) return phrase('finished.takeBack.held.noRight')
+  if ((report?.left ?? 0) > 0) return phrase('finished.takeBack.held.left', { count: report!.left! })
   if (busy) return phrase('held.busy')
   return null
 }

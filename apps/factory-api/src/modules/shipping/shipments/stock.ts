@@ -168,6 +168,18 @@ export async function finishedInStockByCell(db: Reader, cells: readonly Pick<Shi
   return result
 }
 
+/**
+ * gh-s4 (glitch hunt WO-1): per item, ONE work order's garments still in finished goods (received + brought back by carriers −
+ * taken by its shipments, as `finishedInStockByCell`): what taking back one of its reports may take out. The place's balance is
+ * no measure of it: it also holds other work orders' garments of the same SKU, and returns.
+ */
+export async function finishedInStockByItem(db: Reader, workOrderId: string, itemIds: readonly string[]): Promise<Map<string, number>> {
+  const ids = [...new Set(itemIds)]
+  if (ids.length === 0) return new Map()
+  const { received, taken } = await inStockOf(db, [workOrderId], ids)
+  return new Map(ids.map((itemId) => [itemId, cellInStock(received.get(`${workOrderId}|${itemId}`) ?? 0, taken.get(`${workOrderId}|${itemId}`) ?? 0)]))
+}
+
 /** The leaving shipment's cells: garments per cell (its lines added up), with what the stock side needs. */
 export async function shippedCells(tx: CommandTx, shipmentId: string): Promise<ShippedCell[]> {
   const lines = await tx.shipmentLine.findMany({
