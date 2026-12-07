@@ -19,9 +19,9 @@ import { OPEN_PURCHASE_STATUSES, openQuantityOf, type LotFacts } from '@nexus/fa
 import { PRODUCTION_ORDER_KINDS } from '@nexus/factory-domain/purchasing/sample-orders/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../core/command'
-import { readLines } from '../product/bom/store'
+import { readLinesOf } from '../product/bom/store'
 // B-W2b-228 (PRD-084): a material the customer sends is not bought.
-import { withoutCustomerSupplied } from '../product/bom-lines/store'
+import { withoutCustomerSuppliedOf } from '../product/bom-lines/store'
 // B-W2b-GB29 (G226): the accepted cutting loss for planning.
 import { planningLossOf, withPlanningLoss } from './leather/planning-loss'
 
@@ -167,10 +167,10 @@ export async function readDemand(db: Reader, site: SiteRow): Promise<DemandRead>
       madeToMeasure: row.kind === 'MADE_TO_MEASURE',
     }
   })
-  const revisions: PlanRevision[] = []
-  for (const revisionId of [...new Set(orderLines.flatMap((line) => (line.revisionId ? [line.revisionId] : [])))].sort()) {
-    revisions.push({ id: revisionId, lines: await withoutCustomerSupplied(db, revisionId, await readLines(db, revisionId)) })
-  }
+  // gh-s4 (glitch hunt SW-5): every revision's lines in one read of each kind, then without the customer's material (one read).
+  const revisionIds = [...new Set(orderLines.flatMap((line) => (line.revisionId ? [line.revisionId] : [])))].sort()
+  const linesOf = await withoutCustomerSuppliedOf(db, await readLinesOf(db, revisionIds))
+  const revisions: PlanRevision[] = revisionIds.map((revisionId) => ({ id: revisionId, lines: linesOf.get(revisionId) ?? [] }))
   // B-W2b-GB29 (G226): an accepted cutting loss decided after a released revision's release reaches its leather lines.
   const loss = await planningLossOf(db, revisions.map((revision) => revision.id), revisions.flatMap((revision) => revision.lines.map((line) => line.itemId)))
   for (const [index, revision] of revisions.entries()) revisions[index] = { ...revision, lines: withPlanningLoss(loss, revision.id, revision.lines) }

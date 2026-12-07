@@ -4,8 +4,8 @@ import { explodeExact, materialTotals, roundExplosion, type ExplodeLine, type Ex
 import { MAX_BOM_LEVELS } from '@nexus/factory-domain/product/bom-structure/rules'
 import { decimalText, roundTo } from '@nexus/factory-domain/product/units/units'
 import type { CommandCaller } from '../../../core/command'
-import { readStructure, readTargets, type Reader } from '../bom-structure/store'
-import { readLines, readMaterials, readRevisionFor, ROUND, type MaterialFacts } from './store'
+import { readStructures, readTargets, type Reader, type StructureRecord, type TargetRecord } from '../bom-structure/store'
+import { readLinesOf, readMaterials, readRevisionFor, ROUND, type LineRecord, type MaterialFacts } from './store'
 
 /**
  * The multi-level BOM explosion (B-W2b-223; PRD-078): a revision and every sub-assembly below it read level by level (W1's
@@ -27,37 +27,66 @@ export interface ExplosionRead {
 
 /** A revision and its sub-assemblies to MAX_BOM_LEVELS, with every material they name (one revision not found: left out). */
 export async function readExplosion(db: Reader, revisionId: string): Promise<ExplosionRead | null> {
-  const revisions = new Map<string, ExplosionRevision>()
-  const itemIds = new Set<string>()
-  let frontier = [revisionId]
-  for (let level = 1; level <= MAX_BOM_LEVELS + 1 && frontier.length > 0; level += 1) {
-    const targets = await readTargets(db, frontier)
-    const next: string[] = []
-    for (const id of frontier) {
-      const target = targets.get(id)
-      if (!target) continue
-      const lines = await readLines(db, id, { sizes: target.sizes, colourwayIds: target.colourways.map((colourway) => colourway.id) })
-      const structure = new Map((await readStructure(db, id)).map((record) => [record.id, record]))
-      const explodeLines: ExplodeLine[] = lines.map((line) => {
-        const record = structure.get(line.id)
-        itemIds.add(line.itemId)
-        if (record?.subAssemblyRevisionId && !revisions.has(record.subAssemblyRevisionId) && !frontier.includes(record.subAssemblyRevisionId)) next.push(record.subAssemblyRevisionId)
-        return {
-          ...line,
-          subAssemblyRevisionId: record?.subAssemblyRevisionId ?? null,
-          customerSupplied: (record?.customerSuppliedByPartyId ?? null) !== null,
-          issueToSubcontract: record?.issueToSubcontract ?? false,
-          optionValueId: record?.optionValueId ?? null,
-        }
-      })
-      revisions.set(id, { ...target, lines: explodeLines })
+  return (await readExplosions(db, [revisionId])).get(revisionId) ?? null
+}
+
+/**
+ * Several revisions' explosions, each as `readExplosion` answers it (one not found: left out). gh-s4 (glitch hunt SW-5): each
+ * revision is walked level by level as before, but every level reads the targets, lines and structure of all the walks'
+ * revisions not read yet in one read of each kind (a sub-assembly several revisions share is read once), and the materials
+ * of all of them in one read: planning's garments read their order lines' revisions together, not one after another. With
+ * several revisions, each one's materials map holds the same entries as readExplosion's, maybe in another order (one read
+ * for all): read a material by its id.
+ */
+export async function readExplosions(db: Reader, revisionIds: readonly string[]): Promise<Map<string, ExplosionRead>> {
+  const walks = [...new Set(revisionIds)].map((revisionId) => ({ revisionId, revisions: new Map<string, ExplosionRevision>(), itemIds: new Set<string>(), frontier: [revisionId] }))
+  const targets = new Map<string, TargetRecord | null>()
+  const linesOf = new Map<string, LineRecord[]>()
+  const structure = new Map<string, StructureRecord>()
+  for (let level = 1; level <= MAX_BOM_LEVELS + 1 && walks.some((walk) => walk.frontier.length > 0); level += 1) {
+    const unread = [...new Set(walks.flatMap((walk) => walk.frontier))].filter((id) => !targets.has(id))
+    if (unread.length > 0) {
+      const found = await readTargets(db, unread)
+      for (const id of unread) targets.set(id, found.get(id) ?? null)
+      const known = unread.filter((id) => found.has(id))
+      const orderOf = (id: string) => {
+        const target = found.get(id)!
+        return { sizes: target.sizes, colourwayIds: target.colourways.map((colourway) => colourway.id) }
+      }
+      for (const [id, lines] of await readLinesOf(db, known, orderOf)) linesOf.set(id, lines)
+      for (const record of await readStructures(db, known)) structure.set(record.id, record)
     }
-    frontier = [...new Set(next)].filter((id) => !revisions.has(id))
+    for (const walk of walks) {
+      const { revisions, itemIds, frontier } = walk
+      const next: string[] = []
+      for (const id of frontier) {
+        const target = targets.get(id)
+        if (!target) continue
+        const explodeLines: ExplodeLine[] = (linesOf.get(id) ?? []).map((line) => {
+          const record = structure.get(line.id)
+          itemIds.add(line.itemId)
+          if (record?.subAssemblyRevisionId && !revisions.has(record.subAssemblyRevisionId) && !frontier.includes(record.subAssemblyRevisionId)) next.push(record.subAssemblyRevisionId)
+          return {
+            ...line,
+            subAssemblyRevisionId: record?.subAssemblyRevisionId ?? null,
+            customerSupplied: (record?.customerSuppliedByPartyId ?? null) !== null,
+            issueToSubcontract: record?.issueToSubcontract ?? false,
+            optionValueId: record?.optionValueId ?? null,
+          }
+        })
+        revisions.set(id, { ...target, lines: explodeLines })
+      }
+      walk.frontier = [...new Set(next)].filter((id) => !revisions.has(id))
+    }
   }
-  const top = revisions.get(revisionId)
-  if (!top) return null
-  const { materials } = await readMaterials(db, [...itemIds])
-  return { top, revisions, materials }
+  const out = new Map<string, ExplosionRead>()
+  const found = walks.filter((walk) => walk.revisions.has(walk.revisionId))
+  if (found.length === 0) return out
+  const { materials } = await readMaterials(db, found.flatMap((walk) => [...walk.itemIds]))
+  for (const walk of found) {
+    out.set(walk.revisionId, { top: walk.revisions.get(walk.revisionId)!, revisions: walk.revisions, materials: found.length === 1 ? materials : new Map([...materials].filter(([itemId]) => walk.itemIds.has(itemId))) })
+  }
+  return out
 }
 
 /** GET …/bom/explosion: the explosion of one colourway in each size asked, for a person (product.bom.view). */
