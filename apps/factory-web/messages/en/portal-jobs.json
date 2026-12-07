@@ -418,6 +418,7 @@
     "state": "The job no longer takes this: we read it again.",
     "forbidden": "Your access does not allow this: ask your admin.",
     "offline": "Not sent — no connection. What you typed stays; press Send again.",
+    "uploadsClosed": "We cannot take photos here yet: our virus check is not running. Send the photo to your contact by e-mail.",
     "slowDown": "Too many tries: wait a minute and send again.",
     "gone": "This job is no longer yours to answer.",
     "read": "The job could not be read."

@@ -13,7 +13,8 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { events as partnerEvents } from '@nexus/factory-domain/partners/events'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
-import { requireStepUp } from '../../../platform/auth/office/account'
+import { requireFreshStepUp, requireStepUp } from '../../../platform/auth/office/account'
+import { HAND_LINK_PATH, handLinkToken, writeHandLink } from '../../../platform/auth/partners/hand-link' // glitch hunt C1
 import { mailInvitation, settingsEventFields } from '../../../platform/auth/partners/office'
 import { holdsOwnerRole } from '../../../platform/auth/roles/assignments'
 import { changeInCommand, inviteInCommand, revokeInCommand, statusInCommand, STATUS_TARGET } from '../../../platform/auth/partners/people'
@@ -167,6 +168,10 @@ export async function inviteAccountant(app: FastifyInstance, request: FastifyReq
   const email = emailOrThrow(body.email)
   const template = partnerTemplateOf(ACCOUNTANT_ROLE_KEY)!
   const choice: AccessChoice = { kind: 'GUEST', roleKey: ACCOUNTANT_ROLE_KEY, capabilities: [...template.capabilities.byDefault], accessUntil: new Date(body.accessUntil) }
+  // Glitch hunt C1 (platform/auth/partners/hand-link.ts): no mail can go → the sign-in link is answered ONCE, after a fresh code.
+  const byHand = !(await auth.mailReady(context.tenantId))
+  if (byHand) requireFreshStepUp(auth, request)
+  const minted: { token: ReturnType<typeof handLinkToken> | null } = { token: null }
   const outcome = await auth.command(
     context,
     { name: 'accounting.inviteAccountant', idempotencyKey, input: { ...body, email } },
@@ -186,17 +191,22 @@ export async function inviteAccountant(app: FastifyInstance, request: FastifyReq
       const invited = await inviteInCommand(tools, { partyId: party.id, companyId: body.companyId, email, displayName: body.displayName, locale: body.locale, choice }, { actorId: context.actorId, byPartner: false })
       // The accountant's "Ask finance" is the firm's record thread: the person who gave access follows it.
       await followInCommand(tools, { type: 'Party', id: party.id, companyId: party.companyId, siteId: null }, context.actorId, 'CHOSE', context.actorId)
+      if (byHand) {
+        minted.token = handLinkToken({ tenantId: context.tenantId, companyId: body.companyId, userId: invited.invitation.userId })
+        await writeHandLink(tools, minted.token, { companyId: body.companyId, userId: invited.invitation.userId, why: 'INVITE' })
+      }
       return { ...invited, portalSwitchedOn }
     },
   )
   const { invitation } = outcome.result
   const answer = { invitation: { id: invitation.id, userId: invitation.userId, email: invitation.email, expiresAt: invitation.expiresAt, accessUntil: invitation.accessUntil }, portalSwitchedOn: outcome.result.portalSwitchedOn }
-  if (outcome.replayed) return { ...answer, delivery: 'already_sent' as const }
+  if (outcome.replayed) return { ...answer, delivery: byHand ? ('link_given' as const) : ('already_sent' as const) }
+  if (byHand && minted.token) return { ...answer, delivery: 'link' as const, link: auth.link(HAND_LINK_PATH, minted.token.value) }
   const company = await request.withClient((client) => client.company.findUnique({ where: { id: body.companyId }, select: { legalName: true, tradeName: true } }))
   const inviter = await request.withClient((client) => client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true } }))
   const companyName = company?.tradeName ?? company?.legalName ?? ''
-  await mailInvitation(auth, request, { tenantId: context.tenantId, companyId: body.companyId, invitedBy: inviter ? `${inviter.displayName} (${companyName})` : companyName, result: outcome.result, roleKey: ACCOUNTANT_ROLE_KEY })
-  return { ...answer, delivery: 'sent' as const }
+  const handed = await mailInvitation(auth, request, { tenantId: context.tenantId, companyId: body.companyId, invitedBy: inviter ? `${inviter.displayName} (${companyName})` : companyName, result: outcome.result, roleKey: ACCOUNTANT_ROLE_KEY })
+  return { ...answer, delivery: handed ? ('sent' as const) : ('not_sent' as const) } // glitch hunt C2: never "sent" when no mail went
 }
 
 /** The firm's accountant (a GUEST person of the firm), or 404. */

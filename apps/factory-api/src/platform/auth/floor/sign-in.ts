@@ -361,7 +361,8 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
     line,
     crew: crewViewOf(crew, auth.clock.now(), crewSize),
     speech: { lang: speechLang(session.worker.locale) },
-    site,
+    // owr-a-gh7 (A3): the site's clock (siteTiming: Site.timezone, or the default).
+    site: { ...site, timeZone: timing.timeZone },
     scanTag: tenantTag(device.tenantId),
     session: {
       startedAt: toUtcIso(session.startedAt),

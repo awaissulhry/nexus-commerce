@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../../lib/window-shell/override'
@@ -58,7 +58,7 @@ export function pictureChoicesOf(read: OrderFilesRead | null | undefined): Pictu
  * the request the order came from (its subject; "The order as it was written"), S5's baskets per department (the strip), and
  * Restrict on the floor (of1 step 4; the order is read again after it).
  */
-export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride; /* owr-buildc-ns3b */ rereadDesign: () => void } {
+export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride; /* owr-buildc-ns3b */ rereadDesign: () => void; /* owr-gh-s2-order-reads (F1, T5) */ rereadLegs: () => void } {
   const { api, order, permissions, files, onReload } = input
   const locale = useLocale()
   const orderId = order?.id ?? null
@@ -80,14 +80,28 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
 
   // S3's legs: only for a reader with shipping.view and an order that left (never asked for a draft or one in production).
   const seesShipping = permissions.includes('shipping.view')
+  // owr-gh-s2-order-reads (glitch hunt F1): "It arrived" changes the leg, not the order's status — the page asks for the legs again
+  // after a leg act, a shipment event and the poll (rereadLegs).
+  // A failed re-read keeps the legs shown for this order (owr-b-40); a failed first read shows none, as before.
+  const [legsRead, setLegsRead] = useState(0)
+  const rereadLegs = useCallback(() => setLegsRead((count) => count + 1), [])
+  const legsFor = useRef<string | null>(null)
   useEffect(() => {
-    if (!orderId || !status || !seesShipping || !LEG_STATUSES.has(status)) return setLegs(null)
+    if (!orderId || !status || !seesShipping || !LEG_STATUSES.has(status)) {
+      legsFor.current = null
+      return setLegs(null)
+    }
     const abort = new AbortController()
     readWarehouseLegs(api, orderId, abort.signal)
-      .then(setLegs)
-      .catch(() => setLegs(null))
+      .then((rows) => {
+        legsFor.current = orderId
+        setLegs(rows)
+      })
+      .catch(() => {
+        if (legsFor.current !== orderId) setLegs(null)
+      })
     return () => abort.abort()
-  }, [api, orderId, status, seesShipping])
+  }, [api, orderId, status, seesShipping, legsRead])
 
   // The request the order came from: its subject and, for an order that came as text, the words it was written with.
   useEffect(() => {
@@ -101,8 +115,14 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   }, [api, requestId])
 
   // S5's baskets per department (the strip): only while the order is on the floor.
+  // owr-gh-s2-order-reads (glitch hunt T4): the board is also read again on a floor event, after the print and on the poll
+  // (onBaskets); a failed re-read keeps the board shown for this order (owr-b-40), a failed first read shows none, as before.
+  const basketsFor = useRef<string | null>(null)
   useEffect(() => {
-    if (!orderId || !status || !FLOOR_STATUSES.has(status)) return setDepartments(null)
+    if (!orderId || !status || !FLOOR_STATUSES.has(status)) {
+      basketsFor.current = null
+      return setDepartments(null)
+    }
     const abort = new AbortController()
     // owr-s2-tiles (BUILD-A's Production walk; P rec.js:438 deptStrip over orderStages): the board names the six and every route in use;
     // the order's line routes keep only ITS departments (no route read: every column, as before).
@@ -114,8 +134,10 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         // `outside` (basketsOf, owr-a-f15b), so the band's chip never calls it ready.
         setBaskets(basketsOf(board, locale))
         setBasketPeople(board.people ?? null) // owr-ord-fin1
+        basketsFor.current = orderId
       })
       .catch(() => {
+        if (basketsFor.current === orderId) return // owr-gh-s2-order-reads: keep what is shown
         setDepartments(null)
         setBaskets(null)
         setBasketPeople(null)
@@ -297,7 +319,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       .catch((error: unknown) => setGive({ busy: false, problem: isApiError(error) && error.message ? error.message : 'give.failed' }))
   }, [api, orderId, give.busy, onReload])
 
-  if (!order) return { model: null, actions: {}, designOverride, rereadDesign }
+  if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs }
   return {
     model: {
       legs,
@@ -321,5 +343,6 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     actions: { onPictureSaved: onReload, onRestrict, onNotice, onZip, onSendDesign, onGiveDesigner, onBaskets /* owr-ord-fin1 */, onSolve /* owr-a-f8b */ },
     designOverride, // owr-ov-a7 (A47)
     rereadDesign, // owr-buildc-ns3b
+    rereadLegs, // owr-gh-s2-order-reads (F1, T5)
   }
 }

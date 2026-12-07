@@ -18,6 +18,21 @@ export interface Meta {
 
 export const EMPTY_META: Meta = Object.freeze({ nextSeq: 1, numbers: NO_NUMBERS, lastSentAt: null })
 
+/**
+ * owr-a-gh3 (glitch hunt 2026-12-07, row A7) — the meta two tabs of one device wrote, as one. The floor app open twice (the installed
+ * app and a browser tab) shares this store, but each tab held its own meta: both gave the same `seq` (a send that names a seq twice is
+ * refused, so the queue stuck for ever) and the same offline ticket number. Under the device's queue lock every write reads the stored
+ * meta first and keeps the higher of each: the next place, the number taken per block, the last answer; the blocks are the newest
+ * server list the writer holds (or the stored one when it holds none).
+ */
+export function mergeMeta(stored: Meta, mine: Meta): Meta {
+  const taken: Record<string, number> = { ...stored.numbers.taken }
+  for (const [block, ref] of Object.entries(mine.numbers.taken)) taken[block] = Math.max(taken[block] ?? 0, ref)
+  const numbers = mine.numbers.scanTag ? { ...mine.numbers, taken } : { ...stored.numbers, taken }
+  const lastSentAt = stored.lastSentAt === null ? mine.lastSentAt : mine.lastSentAt === null || stored.lastSentAt > mine.lastSentAt ? stored.lastSentAt : mine.lastSentAt
+  return { nextSeq: Math.max(stored.nextSeq, mine.nextSeq), numbers, lastSentAt }
+}
+
 export interface QueueStorage {
   load(): Promise<{ items: QueueItem[]; meta: Meta }>
   /** Writes these items (added or changed) and the meta, in one transaction. */

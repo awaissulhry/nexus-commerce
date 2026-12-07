@@ -276,6 +276,10 @@
     },
     "done": {
       "invited": "{name} è stato invitato: la pagina di accesso è stata inviata a {email}.",
+      "invitedLink": "L'accesso per {name} è pronto. Da qui non può ancora partire nessuna e-mail: date questo link di accesso a mano. Funziona una volta, per 15 minuti.",
+      "invitedNotSent": "L'accesso per {name} è pronto, ma la pagina di accesso non è partita verso {email}. Riprovate più tardi.",
+      "linkGiven": "Il link di accesso per {name} è stato mostrato una volta e non si mostra di nuovo.",
+      "linkFor": "Link di accesso per {name}",
       "invitedOn": "Il portale dello studio è attivo e {name} è stato invitato: la pagina di accesso è stata inviata a {email}.",
       "changed": "La fine dell'accesso di {name} è salvata.",
       "ended_one": "L'accesso di {name} è terminato.",

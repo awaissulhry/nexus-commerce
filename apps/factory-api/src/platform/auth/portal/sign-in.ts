@@ -141,6 +141,9 @@ export async function startSignIn(app: FastifyInstance, request: FastifyRequest,
     const target = await targetOf(p, body.tenant, body.company, email, p.auth.clock.now())
     if (!target) return
     const { tenantId, company, person } = target
+    // Glitch hunt C1: no mail can go → no code is made (it could never arrive), so a sign-in link the office gave by hand
+    // (partners/hand-link.ts) stays the person's live link. The answer is the same as ever; the page says mail is off.
+    if (!(await p.auth.mailReady(tenantId))) return
     // Minted outside the command: only the hashes go in; the code and the link reach the mail and nothing else.
     const code = newPortalCode()
     const link = mintPortalToken('link', { tenantId, scopeId: company.id, userId: person.id })
