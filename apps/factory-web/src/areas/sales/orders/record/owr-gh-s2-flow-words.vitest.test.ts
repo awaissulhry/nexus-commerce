@@ -38,7 +38,7 @@ describe('owr-gh-s2-flow-words: true words on the order page and the quote', () 
   })
 
   it('T9: the quote reads its Lines warnings again on the poll, and a failed re-read keeps them', () => {
-    expect(read('../../quotes/record/lines-depth/use-depth.tsx')).toMatch(/useLiveChanges\(\{\n\s+onReconnect: \(\) => \{\n\s+if \(tab === 'lines'\) loadWarnings\(\)/)
+    expect(read('../../quotes/record/lines-depth/use-depth.tsx')).toMatch(/useLiveBus\(\{\n\s+onReconnect: \(\) => \{\n\s+if \(tab === 'lines'\) loadWarnings\(\)/)
     expect(read('../../quotes/record/lines-depth/use-depth.tsx')).toContain("setWarnings((known) => (known.status === 'ready' ? known : { status: 'error', problem: readProblem(error) }))")
   })
 
