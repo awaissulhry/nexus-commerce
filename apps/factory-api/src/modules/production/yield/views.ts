@@ -51,11 +51,16 @@ export async function yieldEntries(db: Reader, entries: readonly EntryRow[]): Pr
   const pieces = entries.length === 0 ? [] : await db.cutLogPiece.findMany({ where: { cutLogId: { in: entries.map((entry) => entry.id) } }, select: { cutLogId: true, workOrderSizeId: true, part: true, pieces: true } })
   const hides = new Map((await db.hide.findMany({ where: { id: { in: unique(entries.map((entry) => entry.hideId)) } }, select: { id: true, itemId: true } })).map((row) => [row.id, row]))
   const lots = new Map((await db.lot.findMany({ where: { id: { in: unique(entries.map((entry) => entry.lotId)) } }, select: { id: true, itemColourId: true } })).map((row) => [row.id, row]))
-  for (const workOrderId of unique(entries.map((entry) => entry.workOrderId))) {
-    const materials = await db.workOrderMaterial.findMany({ where: { workOrderId }, select: { bomLineId: true, itemId: true, itemColourId: true, workOrderSizeId: true, baseQuantity: true } })
-    const items = new Map((await db.item.findMany({ where: { id: { in: unique(materials.map((row) => row.itemId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row]))
-    const lines = new Map((await db.bomLine.findMany({ where: { id: { in: unique(materials.map((row) => row.bomLineId)) } }, select: { id: true, placement: true, wastagePct: true } })).map((row) => [row.id, row]))
-    const cells = new Map((await db.workOrderSize.findMany({ where: { workOrderId }, select: { id: true, quantity: true } })).map((row) => [row.id, row.quantity]))
+  // gh-s4 (glitch hunt SW-2): the work orders' frozen BOM rows, their items and BOM lines, and their cells in one read each,
+  // not four reads per work order (the Leather & cut plan's yield read them per work order).
+  const workOrderIds = unique(entries.map((entry) => entry.workOrderId))
+  const everyMaterial = workOrderIds.length === 0 ? [] : await db.workOrderMaterial.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { workOrderId: true, bomLineId: true, itemId: true, itemColourId: true, workOrderSizeId: true, baseQuantity: true } })
+  const items = new Map((workOrderIds.length === 0 ? [] : await db.item.findMany({ where: { id: { in: unique(everyMaterial.map((row) => row.itemId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row]))
+  const lines = new Map((workOrderIds.length === 0 ? [] : await db.bomLine.findMany({ where: { id: { in: unique(everyMaterial.map((row) => row.bomLineId)) } }, select: { id: true, placement: true, wastagePct: true } })).map((row) => [row.id, row]))
+  const everyCell = workOrderIds.length === 0 ? [] : await db.workOrderSize.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, workOrderId: true, quantity: true } })
+  for (const workOrderId of workOrderIds) {
+    const materials = everyMaterial.filter((row) => row.workOrderId === workOrderId)
+    const cells = new Map(everyCell.filter((row) => row.workOrderId === workOrderId).map((row) => [row.id, row.quantity]))
     for (const entry of entries.filter((row) => row.workOrderId === workOrderId)) {
       const hide = hides.get(entry.hideId)
       const colour = lots.get(entry.lotId)?.itemColourId ?? null
