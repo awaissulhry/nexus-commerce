@@ -543,7 +543,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
     setReadiness((known) => known ?? PART_LOADING)
     getReadiness(api, workIds.split(','), abort.signal)
       .then((rows) => !abort.signal.aborted && setReadiness(part(rows)))
-      .catch((error: unknown) => !abort.signal.aborted && setReadiness({ value: null, problem: readProblem(error) }))
+      // owr-gh-s2-order-reads (T5): a failed re-read keeps the readiness shown; a failed first read says so.
+      .catch((error: unknown) => !abort.signal.aborted && setReadiness((known) => (known?.value ? known : { value: null, problem: readProblem(error) })))
     return () => abort.abort()
   }, [api, tab, workIds, readinessAgain])
   // ---- end F-SA-234
@@ -575,11 +576,12 @@ function RecordContainer({ orderId }: { orderId: string }) {
     setRequests((known) => known ?? PART_LOADING)
     listOrderRequests(api, readyId)
       .then((rows) => setRequests(part(rows)))
-      .catch((error: unknown) => setRequests({ value: null, problem: readProblem(error) }))
+      // owr-gh-s2-order-reads (T5): a failed re-read (the poll, an event) keeps the requests shown; a failed first read says so.
+      .catch((error: unknown) => setRequests((known) => (known?.value ? known : { value: null, problem: readProblem(error) })))
     if (!mayAsked) return
     readRecordRequests(api, { type: 'SalesOrder', id: readyId })
       .then((answer) => setAskedOfCustomer(part(answer.requests)))
-      .catch((error: unknown) => setAskedOfCustomer({ value: null, problem: readProblem(error) }))
+      .catch((error: unknown) => setAskedOfCustomer((known) => (known?.value ? known : { value: null, problem: readProblem(error) })))
   }, [api, readyId, mayAsked])
   // F-SA-243: read on every tab while the production read says a request waits or a change has steps left — the band notice and
   // Overview name them (none waiting: no read at all, as before).
@@ -812,10 +814,26 @@ function RecordContainer({ orderId }: { orderId: string }) {
       depth.actions.onRetry?.('materials')
       setReadinessAgain((count) => count + 1)
     }
+    // owr-gh-s2-order-reads (glitch hunt T4, F1): a floor event moves the baskets board (the department tiles, Production now, the
+    // Baskets rows); a shipment event may move a warehouse leg.
+    if (parts.includes('work') || parts.includes('lines') || parts.includes('quality')) flow.actions.onBaskets?.()
+    if (parts.includes('shipments') || parts.includes('order')) flow.rereadLegs()
   }
+  // owr-gh-s2-order-reads (glitch hunt T5): the fallback poll and a reconnect read again what an event could have touched — the order,
+  // Production, the band's legs and baskets, the floor's asks and the order's, the files, the requests (on Changes), the work-order
+  // changes and the readiness — with no events (a server that only polls) nothing else brings them. Each keeps what it shows while it
+  // reads and when a re-read fails (owr-b-40). Materials stays on its event: its part shows "loading" on every re-read (use-order-depth).
   reconnectRef.current = () => {
     void load()
     production.again()
+    flow.rereadLegs()
+    flow.actions.onBaskets?.()
+    floorAsks.again()
+    void asks.again()
+    orderFiles.reload()
+    if (tabRef.current === 'changes' || wantsRef.current) readRequests()
+    productionActs.rereadChanges()
+    setReadinessAgain((count) => count + 1)
   }
   // ---- end F-SA-239
 
@@ -975,10 +993,19 @@ function RecordContainer({ orderId }: { orderId: string }) {
           if (which === 'requests') return readRequests()
           if (value) loadParts(value)
         },
-        onReload: () => void load(),
+        // owr-gh-s2-order-reads (glitch hunt F1, F4): Reload — and the band's leg act or "Ship the whole order" — reads the order AND the
+        // band's own reads (the legs, the baskets board): "It arrived" moves the leg, not the order's status.
+        onReload: () => {
+          void load()
+          flow.rereadLegs()
+          flow.actions.onBaskets?.()
+        },
         // owr-s3-fin2 (audit row 48; app.js:166 printCards): the order opens on Production, and the page says where the baskets start
         onPrintStarted: (said) => {
           void load()
+          // owr-gh-s2-order-reads (glitch hunt T3): Production shows the work just started — its read and the baskets board again.
+          production.again()
+          flow.actions.onBaskets?.()
           if (recordTabs(can).includes('production')) router.replace(tabAddress(pathname, window.location.search, 'production', { narrow: narrowNow() }), { scroll: false })
           const departments = new Intl.ListFormat(locale, { type: 'conjunction' }).format(said.departments)
           setNotice({ tone: 'success', words: !said.cards ? { key: 'record.printStartedAtCutting' } : departments ? { key: 'record.printStarted', params: { departments } } : { key: 'record.printStartedPlain' } })
