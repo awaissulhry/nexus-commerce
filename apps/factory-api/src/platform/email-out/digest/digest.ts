@@ -1,4 +1,4 @@
-import type { FactoryDatabase } from '@nexus/factory-db'
+import type { FactoryClient, FactoryDatabase } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -59,8 +59,8 @@ import { goneGroupIds, notOnGoneGroups } from '../../threads/chat/gone-groups' /
  *      its quiet default), and a notification kept quiet (off in the app) is listed too;
  *   2. the mail is composed in memory in the person's language from each notification's own params (built for them,
  *      with only the amounts their grains reached), with the company's footer; one EmailOutbound row (record `User`,
- *      template `notifications.digest`, NO body) from the tenant's default NOTIFICATION identity, sent at once through
- *      deliverOutbound (suppression and identity checked again; FAKE accounts locally and in tests);
+ *      template `notifications.digest`, NO body) from the tenant's default NOTIFICATION identity (digestSender), sent at
+ *      once through deliverOutbound (suppression and identity checked again; FAKE accounts locally and in tests);
  *   3. ONE command logs a NotificationDelivery per notification listed (SENT with the mail's id, or FAILED with why) and
  *      the subscription's lastSentAt; event notification.digest_sent.
  *
@@ -75,7 +75,7 @@ const SUBSCRIPTION = { id: true, userId: true, locale: true, weekdays: true, sen
 
 // ---- the person's own settings --------------------------------------------------------------------------------------------
 
-function settingsView(row: { active: boolean; sendTime: string; weekdays: number[]; params: unknown; lastSentAt: Date | null; version: number; locale: string } | null) {
+function settingsView(row: { active: boolean; sendTime: string; weekdays: number[]; params: unknown; lastSentAt: Date | null; version: number; locale: string } | null, mailReady: boolean) {
   return {
     on: row?.active ?? false,
     sendTime: row?.sendTime ?? DIGEST_DEFAULT_TIME,
@@ -85,13 +85,28 @@ function settingsView(row: { active: boolean; sendTime: string; weekdays: number
     lastSentAt: row?.lastSentAt ? toUtcIso(row.lastSentAt) : null,
     /** 0: never turned on (nothing stored). */
     version: row?.version ?? 0,
+    mailReady,
   }
 }
 
-/** GET /notifications/digest: my digest (off until I turn it on). */
+/**
+ * gh-b-15 (B10): the sender of the daily digest — the tenant's default ACTIVE identity of kind NOTIFICATION (else
+ * CONVERSATION), of any company, that is ready to send (identityReady: verified, DKIM); null: mail is off on this server and
+ * no digest can be sent. The run sends from it and the person's read (GET /notifications/digest, `mailReady`) asks it: ONE
+ * check, so the page and the run never disagree.
+ */
+export async function digestSender(client: FactoryClient) {
+  const identities = await client.emailIdentity.findMany({ where: { status: 'ACTIVE', isDefault: true, kind: { in: ['NOTIFICATION', 'CONVERSATION'] } }, orderBy: [{ kind: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }], select: IDENTITY })
+  return identities.find((entry) => identityReady(entry)) ?? null
+}
+
+/** GET /notifications/digest: my digest (off until I turn it on); `mailReady` false: mail is off on this server (gh-b-15). */
 export async function readDigest(caller: CommandCaller, context: OfficeContext) {
-  const row = await caller.withClient((client) => client.reportSubscription.findFirst({ where: { userId: context.actorId, reportKey: DIGEST_REPORT_KEY }, orderBy: { createdAt: 'asc' }, select: SUBSCRIPTION }))
-  return { digest: settingsView(row) }
+  const { row, sender } = await caller.withClient(async (client) => ({
+    row: await client.reportSubscription.findFirst({ where: { userId: context.actorId, reportKey: DIGEST_REPORT_KEY }, orderBy: { createdAt: 'asc' }, select: SUBSCRIPTION }),
+    sender: await digestSender(client),
+  }))
+  return { digest: settingsView(row, sender !== null) }
 }
 
 /** PUT /notifications/digest: turn my digest on or off, its time, weekdays and kinds; the version as read (0: none yet). */
@@ -205,14 +220,15 @@ export async function sendDigest(caller: CommandCaller, subscription: Subscripti
     const user = await client.user.findUnique({ where: { id: subscription.userId }, select: { email: true, displayName: true } })
     const ids = [...new Set(open.flatMap((row) => peopleOf(row)))]
     const names = new Map(ids.length ? (await client.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName]) : [])
-    const identities = await client.emailIdentity.findMany({ where: { status: 'ACTIVE', isDefault: true, kind: { in: ['NOTIFICATION', 'CONVERSATION'] } }, orderBy: [{ kind: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }], select: IDENTITY })
+    // gh-b-15: the sender, by the ONE check the person's read asks too.
+    const identity = await digestSender(client)
     // The person's grains now (their live roles): an amount whose grain they lost since the fan-out is left out.
     const tenantId = 'tenantId' in (caller.factoryContext ?? {}) ? (caller.factoryContext as { tenantId: string }).tenantId : ''
     const grants = sessionGrants({ requireMfa: false }, await heldRoles(client, subscription.userId, now), true)
     const held = heldGrains({ audience: 'office', tenantId, grants })
     // B-TH-080: the messages the listed notifications are about, while the person may still read their threads.
     const quotes = await officeQuotes(client, { audience: 'office', tenantId, grants }, open.slice(0, DIGEST_MAX_ITEMS))
-    return { open: open.map((row) => ({ ...row, params: paramsFor(row.params, held) })), user, names, identity: identities.find((entry) => identityReady(entry)) ?? null, quotes }
+    return { open: open.map((row) => ({ ...row, params: paramsFor(row.params, held) })), user, names, identity, quotes }
   })
   const listed = facts.open.slice(0, DIGEST_MAX_ITEMS)
 
