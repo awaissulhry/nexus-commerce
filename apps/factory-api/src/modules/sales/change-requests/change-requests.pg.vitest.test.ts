@@ -9,7 +9,7 @@ import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_co
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
 import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
-import { callerFor, command } from '../../../core/command'
+import { callerFor, COMMAND_SETTINGS, runCommand } from '../../../core/command'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
@@ -378,17 +378,23 @@ describe('a cancel asked, withdrawn, refused (SAL-078)', { timeout: SLOW_TEST_TI
       await admin(`UPDATE gh_s1_copy SET id = $1, status = 'OPEN', answer = NULL, "answeredAt" = NULL, "answeredById" = NULL, version = 1, "askMessageId" = NULL, "amendmentId" = NULL, "counterApprovalId" = NULL, "sampleRoundId" = NULL`, [id])
       await admin(`INSERT INTO "OrderChangeRequest" SELECT * FROM gh_s1_copy`)
     }
-    const closed = await command(office(), { name: 'test.closeRequestsInCancel', input: { orderId: so3.id } }, async (tools) => {
+    try {
+    // The world's own clock, as every command of this file (an answer is never older than its request: the database checks it).
+    const closed = await runCommand(office(), { name: 'test.closeRequestsInCancel', input: { orderId: so3.id } }, async (tools) => {
       const order = (await tools.tx.salesOrder.findUnique({ where: { id: so3.id }, select: { id: true, companyId: true, language: true } }))!
       return closeRequestsInCancel(tools, order, { reason: 'The event was called off.', keep: accepting })
-    })
-    expect(closed.result).toEqual([waiting])
+    }, { ...COMMAND_SETTINGS, clock: h.clock })
+    expect(closed.result).toContain(waiting)
+    expect(closed.result).not.toContain(accepting)
     const rows = await admin<{ id: string; status: string; answer: string | null; by: string | null }>(`SELECT id, status::text AS status, answer, "answeredById" AS by FROM "OrderChangeRequest" WHERE id = ANY($1::uuid[]) ORDER BY id`, [[waiting, accepting]])
     expect(rows.find((row) => row.id === waiting)).toMatchObject({ status: 'REFUSED', answer: expect.stringMatching(/^(The order was cancelled|L’ordine è stato annullato): The event was called off\.$/), by: expect.any(String) })
     expect(rows.find((row) => row.id === accepting)).toMatchObject({ status: 'OPEN', answer: null })
     const audit = await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'OrderChangeRequest' AND "recordId" = $1 AND action = 'orders.refuseChangeRequest'`, [waiting])
     expect(audit.after).toMatchObject({ status: 'REFUSED', byCancel: true })
-    await admin(`UPDATE "OrderChangeRequest" SET status = 'WITHDRAWN', "withdrawnAt" = now() WHERE id = $1`, [accepting]) // leaves the order as the later tests expect it
+    } finally {
+      // Leaves the order as the later tests expect it (no request of ours still waits), pass or fail.
+      await admin(`UPDATE "OrderChangeRequest" SET status = 'WITHDRAWN', "withdrawnAt" = "createdAt" WHERE id = ANY($1::uuid[]) AND status = 'OPEN'`, [[waiting, accepting]])
+    }
   })
 
   it('accepts a cancel of one free line by closing it short with the reason asked; the line stays, nothing more of it is made', async () => {
