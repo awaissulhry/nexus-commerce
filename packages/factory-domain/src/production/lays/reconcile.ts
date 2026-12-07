@@ -122,3 +122,24 @@ export function reconcileWords(sum: { readonly ordered: number; readonly cut: nu
   const tail = difference === 0 ? '' : ` (${difference > 0 ? '+' : '−'}${Math.abs(difference)})`
   return `${sum.ordered} ${it ? 'ordinati' : 'ordered'} · ${sum.cut} ${it ? 'tagliati' : 'cut'}${tail}`
 }
+
+/**
+ * owr-s5-gh-server-rest (glitch hunt S5-14): the recut sets per cell that count on a cut order of material `itemId`. A recut counts
+ * when it was cut from a lot of that item; with no lot (end bits), when its part is cut from that item (the cell's pattern pieces
+ * or BOM placements, `partsOf`). A recut of whole garments (no part), or of a part the cell no longer names, counts on every
+ * material, as before.
+ */
+export function recutsOfMaterial(
+  itemId: string,
+  recuts: readonly { readonly workOrderSizeId: string | null; readonly quantity: number | null; readonly part: string | null; readonly lotItemId: string | null }[],
+  partsOf: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>,
+): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const row of recuts) {
+    if (!row.workOrderSizeId) continue
+    const items = row.lotItemId ? [row.lotItemId] : row.part ? partsOf.get(row.workOrderSizeId)?.get(row.part) : undefined
+    if (items && !items.includes(itemId)) continue
+    out.set(row.workOrderSizeId, (out.get(row.workOrderSizeId) ?? 0) + (row.quantity ?? 0))
+  }
+  return out
+}

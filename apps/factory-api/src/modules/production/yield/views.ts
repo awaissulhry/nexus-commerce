@@ -5,6 +5,7 @@ import { entryPattern, partOf } from '@nexus/factory-domain/production/cutting/r
 import { PRODUCTION_CUTTING_VIEW } from '@nexus/factory-domain/production/cutting/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { addTotals, netOfWastage, yieldFigures, yieldTotals, type YieldEntry, type YieldTotals } from '@nexus/factory-domain/production/yield/rules'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -51,11 +52,16 @@ export async function yieldEntries(db: Reader, entries: readonly EntryRow[]): Pr
   const pieces = entries.length === 0 ? [] : await db.cutLogPiece.findMany({ where: { cutLogId: { in: entries.map((entry) => entry.id) } }, select: { cutLogId: true, workOrderSizeId: true, part: true, pieces: true } })
   const hides = new Map((await db.hide.findMany({ where: { id: { in: unique(entries.map((entry) => entry.hideId)) } }, select: { id: true, itemId: true } })).map((row) => [row.id, row]))
   const lots = new Map((await db.lot.findMany({ where: { id: { in: unique(entries.map((entry) => entry.lotId)) } }, select: { id: true, itemColourId: true } })).map((row) => [row.id, row]))
-  for (const workOrderId of unique(entries.map((entry) => entry.workOrderId))) {
-    const materials = await db.workOrderMaterial.findMany({ where: { workOrderId }, select: { bomLineId: true, itemId: true, itemColourId: true, workOrderSizeId: true, baseQuantity: true } })
-    const items = new Map((await db.item.findMany({ where: { id: { in: unique(materials.map((row) => row.itemId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row]))
-    const lines = new Map((await db.bomLine.findMany({ where: { id: { in: unique(materials.map((row) => row.bomLineId)) } }, select: { id: true, placement: true, wastagePct: true } })).map((row) => [row.id, row]))
-    const cells = new Map((await db.workOrderSize.findMany({ where: { workOrderId }, select: { id: true, quantity: true } })).map((row) => [row.id, row.quantity]))
+  // gh-s4 (glitch hunt SW-2): the work orders' frozen BOM rows, their items and BOM lines, and their cells in one read each,
+  // not four reads per work order (the Leather & cut plan's yield read them per work order).
+  const workOrderIds = unique(entries.map((entry) => entry.workOrderId))
+  const everyMaterial = workOrderIds.length === 0 ? [] : await db.workOrderMaterial.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { workOrderId: true, bomLineId: true, itemId: true, itemColourId: true, workOrderSizeId: true, baseQuantity: true } })
+  const items = new Map((workOrderIds.length === 0 ? [] : await db.item.findMany({ where: { id: { in: unique(everyMaterial.map((row) => row.itemId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row]))
+  const lines = new Map((workOrderIds.length === 0 ? [] : await db.bomLine.findMany({ where: { id: { in: unique(everyMaterial.map((row) => row.bomLineId)) } }, select: { id: true, placement: true, wastagePct: true } })).map((row) => [row.id, row]))
+  const everyCell = workOrderIds.length === 0 ? [] : await db.workOrderSize.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, workOrderId: true, quantity: true } })
+  for (const workOrderId of workOrderIds) {
+    const materials = everyMaterial.filter((row) => row.workOrderId === workOrderId)
+    const cells = new Map(everyCell.filter((row) => row.workOrderId === workOrderId).map((row) => [row.id, row.quantity]))
     for (const entry of entries.filter((row) => row.workOrderId === workOrderId)) {
       const hide = hides.get(entry.hideId)
       const colour = lots.get(entry.lotId)?.itemColourId ?? null
@@ -140,9 +146,14 @@ export interface YieldQuery {
   readonly to?: Date | undefined
 }
 
+/** owr-s5-gh-server-rest (glitch hunt S5-20): with no dates, the yield of the last 90 days (said in the answer's `window`). */
+export const YIELD_DEFAULT_DAYS = 90
+
 /** GET /production/yield: the cutting room's yield per hide, per style and supplier lot, and in total. */
 export async function cuttingYield(caller: CommandCaller, query: YieldQuery) {
   const context = officeOf(caller)
+  // Before, a read with no dates took every cut ever: it slowed, then timed out as the history grew.
+  const from = query.from ?? (query.to ? undefined : new Date(Date.now() - YIELD_DEFAULT_DAYS * 86_400_000))
   // B-PR-07: a hide's yield counts every customer's cuts: only the sites where the caller reaches every customer.
   const actor = everyPartyActor(actorOf(context), PRODUCTION_CUTTING_VIEW)
   return caller.withClient(async (db) => {
@@ -151,7 +162,7 @@ export async function cuttingYield(caller: CommandCaller, query: YieldQuery) {
       select: { id: true, styleId: true, styleRevisionId: true },
     })
     const entries = await liveEntries(db, {
-      AND: [{ workOrderId: { in: orders.map((order) => order.id) } }, query.lotId ? { lotId: query.lotId } : {}, query.from ? { serverTime: { gte: query.from } } : {}, query.to ? { serverTime: { lt: query.to } } : {}],
+      AND: [{ workOrderId: { in: orders.map((order) => order.id) } }, query.lotId ? { lotId: query.lotId } : {}, from ? { serverTime: { gte: from } } : {}, query.to ? { serverTime: { lt: query.to } } : {}],
     })
     const figures = await yieldEntries(db, entries)
     const facts = await hideFacts(db, entries)
@@ -172,6 +183,7 @@ export async function cuttingYield(caller: CommandCaller, query: YieldQuery) {
       return values.length === 1 ? values[0]! : null
     }
     return {
+      window: { from: from ? toUtcIso(from) : null, to: query.to ? toUtcIso(query.to) : null },
       hides: hideRows(entries, figures, facts).map((row) => row.view),
       byStyleAndLot: [...groups.values()].map((group) => {
         const lot = facts.lots.get(group.lotId)

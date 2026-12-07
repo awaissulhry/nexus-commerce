@@ -126,6 +126,12 @@ export interface CheckerOptions {
   readonly subject?: { readonly type: 'WorkOrder' | 'Shipment'; readonly id: string } | null | undefined
   /** The company that makes it (the subject's; the style's when none): our company as the manufacturer by default. */
   readonly companyId?: string | null | undefined
+  /**
+   * gh-s4 (glitch hunt SW-2): the reader of the checker's own reads (the style's colourways, coverages, documents, label template,
+   * operators, maker), e.g. one that answers a read again from one request's first answer (planning/promise/certificates); the
+   * plugs read with `db`. Left out: `db`.
+   */
+  readonly reads?: Reader | undefined
 }
 
 export type Checker = (requirement: RequirementRow, check: CheckKey, target: GateTarget) => CheckResult
@@ -147,19 +153,20 @@ export async function styleLabelTemplateId(db: Reader, styleId: string): Promise
 export async function checkerFor(db: Reader, options: CheckerOptions): Promise<Checker> {
   const { style, day, checks } = options
   const styleId = style.row.id
+  const read = options.reads ?? db // gh-s4 (glitch hunt SW-2)
 
   // W1's certificate gate (QHS-051, MES-004): one read of the style's coverages, then the domain gate per colourway × size.
   let certificate: { request: GateRequest; colourways: { id: string; code: string }[] } | null = null
   const levels = new Map<string, Record<string, string> | null>()
   if (checks.has('certificate.coverage') || checks.has('certificate.gloveLevels')) {
-    const colourways = await db.colourway.findMany({ where: { styleId, status: 'ACTIVE' }, select: { id: true, code: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
-    const anyColourway = colourways[0] ?? (await db.colourway.findFirst({ where: { styleId }, select: { id: true, code: true } }))
+    const colourways = await read.colourway.findMany({ where: { styleId, status: 'ACTIVE' }, select: { id: true, code: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+    const anyColourway = colourways[0] ?? (await read.colourway.findFirst({ where: { styleId }, select: { id: true, code: true } }))
     if (anyColourway && style.row.sizes.length > 0) {
-      const { request } = await gateRequestFor(db, { styleId, colourwayId: anyColourway.id, size: style.row.sizes[0]! }, day)
+      const { request } = await gateRequestFor(read, { styleId, colourwayId: anyColourway.id, size: style.row.sizes[0]! }, day)
       certificate = { request, colourways }
       if (checks.has('certificate.gloveLevels')) {
         const ids = [...new Set(request.covers.map((cover) => cover.certificate.id))]
-        const rows = ids.length > 0 ? await db.certificate.findMany({ where: { id: { in: ids } }, select: { id: true, performanceLevels: true } }) : []
+        const rows = ids.length > 0 ? await read.certificate.findMany({ where: { id: { in: ids } }, select: { id: true, performanceLevels: true } }) : []
         for (const row of rows) levels.set(row.id, asLevels(row.performanceLevels))
       }
     }
@@ -170,7 +177,7 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
     ['USER_INFORMATION', []],
   ])
   if (checks.has('doc.languages') || checks.has('userInfo.languages')) {
-    const rows = await db.complianceDocument.findMany({
+    const rows = await read.complianceDocument.findMany({
       where: { styleId, status: 'ISSUED' },
       select: { id: true, kind: true, language: true, number: true, revision: true, marketCode: true },
       orderBy: [{ revision: 'desc' }, { id: 'asc' }],
@@ -180,7 +187,7 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
 
   const template =
     (checks.has('label.languages') || checks.has('gpsr.contact')) && options.labelTemplateId
-      ? await db.labelTemplate.findUnique({ where: { id: options.labelTemplateId }, select: { id: true, code: true, revision: true, languages: true, gpsrContact: true } })
+      ? await read.labelTemplate.findUnique({ where: { id: options.labelTemplateId }, select: { id: true, code: true, revision: true, languages: true, gpsrContact: true } })
       : null
 
   // The economic operators per market asked (B-W2b-249: most specific row wins), read on first need.
@@ -188,7 +195,7 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
   const operatorsOf = async (marketCode: string | null) => {
     const key = marketCode ?? ''
     if (!operators.has(key)) {
-      operators.set(key, (await operatorsFor(db, { id: styleId, code: style.row.code, name: style.row.name, companyId: style.row.companyId, brandPartyId: style.row.brandPartyId, soldUnderOurName: style.row.soldUnderOurName }, { marketCode, day })).resolved)
+      operators.set(key, (await operatorsFor(read, { id: styleId, code: style.row.code, name: style.row.name, companyId: style.row.companyId, brandPartyId: style.row.brandPartyId, soldUnderOurName: style.row.soldUnderOurName }, { marketCode, day })).resolved)
     }
     return operators.get(key)!
   }
@@ -199,11 +206,11 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
     await operatorsOf(null)
     for (const code of new Set(options.marketCodes)) await operatorsOf(code)
     if (style.row.brandPartyId && !style.row.soldUnderOurName) {
-      const party = await db.party.findUnique({ where: { id: style.row.brandPartyId }, select: { id: true, legalName: true, country: true } })
+      const party = await read.party.findUnique({ where: { id: style.row.brandPartyId }, select: { id: true, legalName: true, country: true } })
       if (party) maker = { recordType: 'Party', id: party.id, name: party.legalName, country: party.country }
     } else {
       const companyId = style.row.companyId ?? options.companyId ?? null
-      const company = companyId ? await db.company.findUnique({ where: { id: companyId }, select: { id: true, legalName: true, country: true } }) : null
+      const company = companyId ? await read.company.findUnique({ where: { id: companyId }, select: { id: true, legalName: true, country: true } }) : null
       if (company) maker = { recordType: 'Company', id: company.id, name: company.legalName, country: company.country }
     }
   }

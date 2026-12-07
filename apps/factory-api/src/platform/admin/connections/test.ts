@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
 import { INTEGRATIONS_MANAGE, INTEGRATIONS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -8,11 +9,15 @@ import { TEST_OPERATION } from '@nexus/factory-domain/integration-health/errors'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
+import type { LocalFileStore } from '../../../adapters/local-files/local'
 import { processEcb } from '../../currency/feed'
-import { GatewayCallFailed, GatewayRefusal, gatewayAccount, type GatewayCall } from '../../gateway/gateway'
+import { storageKeyFor } from '../../files/rules'
+import { processFiles } from '../../files/service'
+import { GatewayCallFailed, GatewayRefusal, gatewayAccount, ProviderError, type GatewayCall } from '../../gateway/gateway'
 import { GatewayLimits } from '../../gateway/limits'
 import { processGateway } from '../../gateway/service'
 import { processHealthRedis } from '../jobs/redis'
+import { isServerFolder } from './connections'
 
 /**
  * Test and Reconnect of a connection (B-W2b-415; PLT-196; design admin.connections pop:test, the record's Overview › State
@@ -21,6 +26,9 @@ import { processHealthRedis } from '../jobs/redis'
  * ledger row (IntegrationCall) and the account's last OK or last error, which the Connections page shows.
  *
  *   FAKE accounts      the call answers from the factory's own fake: no network, nothing leaves the factory (local, test)
+ *   own server's files gh-b-6 (B14): the files account of an own server (R2 FAKE = this machine's folder, the one real store)
+ *                      writes a small probe file in that folder, reads it back and deletes it; a folder that cannot be
+ *                      written, read or emptied fails the test in words
  *   ECB (live)         the ECB's daily rates file is read (a public file; nothing is kept by the test)
  *   other live / test  held with why until the service's adapter has a harmless read (NO_PROBE): never a call that sends
  *
@@ -47,6 +55,8 @@ export interface TestAnswer {
   readonly durationMs: number
   /** The account answered from the factory's own fake (nothing left the factory). */
   readonly fake: boolean
+  /** gh-b-6: the own server's files folder was really written, read back and emptied (errors/contract.ts `serverFolder`). */
+  readonly serverFolder: boolean
   readonly reconnected: boolean
   /** The circuit as it stood before the test: failures in a row, and until when it was rested. */
   readonly circuitBefore: { readonly failures: number; readonly openUntil: string | null } | null
@@ -110,10 +120,45 @@ async function circuitOf(accountId: string): Promise<TestAnswer['circuitBefore']
   }
 }
 
+/** The probe's bytes: a fixed small text, nothing of the factory's. */
+const PROBE = Buffer.from('Nexus Factory: a test of the files folder. It is deleted at once.\n')
+const PROBE_SHA256 = createHash('sha256').update(PROBE).digest('hex')
+
+/**
+ * gh-b-6 (B14): the own server's files folder, for real — a probe file at a fresh random key under the tenant's own files
+ * (storageKeyFor, as an upload's), through the local store the files use, inside the gateway's call: written, read back
+ * byte for byte, deleted (also when the read fails). A step that fails is the call's failure in words with the system's
+ * code (EACCES, ENOSPC …), never the folder's path.
+ */
+async function probeFolder(local: LocalFileStore, call: GatewayCall): Promise<void> {
+  const key = storageKeyFor({ tenantId: call.account.tenantId, companyId: null, kind: 'CONNECTION_TEST', now: new Date(), random: randomUUID() })
+  const step = async <T>(words: string, work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work()
+    } catch (error) {
+      if (error instanceof ProviderError) throw error
+      const code = (error as NodeJS.ErrnoException | null)?.code
+      throw new ProviderError(`${words}${code ? ` (${code})` : ''}.`, { retryable: false })
+    }
+  }
+  await step(
+    "This server's files folder cannot be written: uploads and documents cannot be kept. Check that the folder exists, belongs to the server's user and has free space",
+    () => local.put(call, { key, contentType: 'text/plain', body: PROBE, sha256: PROBE_SHA256 }),
+  )
+  const back = await step("This server's files folder cannot be read back", () => local.read(call, key, PROBE.length)).catch(async (error: unknown) => {
+    await local.remove(call, key).catch(() => undefined)
+    throw error
+  })
+  await step("This server's files folder keeps its test file: it cannot be deleted", () => local.remove(call, key))
+  if (!back?.equals(PROBE)) throw new ProviderError("This server's files folder gave back other bytes than were written: check the server's disk.", { retryable: false })
+}
+
 /** The one harmless call through the gateway. */
 async function testCall(caller: CommandCaller, account: AccountRow): Promise<Omit<TestAnswer, 'reconnected' | 'circuitBefore' | 'testedAt'>> {
   const started = Date.now()
-  const base = { accountId: account.id, fake: account.mode === 'FAKE' }
+  // gh-b-6 (B14): the own server's files account tests its folder, not the fake.
+  const folder = isServerFolder(account) ? processFiles().local : null
+  const base = { accountId: account.id, fake: account.mode === 'FAKE' && folder === null, serverFolder: folder !== null }
   try {
     if (account.mode !== 'FAKE' && account.provider === 'ECB') {
       const outcome = await processEcb().read(caller, account.id)
@@ -121,7 +166,10 @@ async function testCall(caller: CommandCaller, account: AccountRow): Promise<Omi
       return { ...base, outcome: 'OK', reason: null, message: null, httpStatus: 200, durationMs: Date.now() - started }
     }
     await processGateway().call(gatewayAccount(caller, account.id), { name: TEST_OPERATION, idempotent: true, maxAttempts: 1, request: { test: true } }, async (call: GatewayCall) => {
-      call.answer({ httpStatus: 200, response: { fake: true } })
+      if (folder) {
+        await probeFolder(folder, call)
+        call.answer({ httpStatus: 200, response: { folder: 'written, read back, deleted' } })
+      } else call.answer({ httpStatus: 200, response: { fake: true } })
       return true
     })
     return { ...base, outcome: 'OK', reason: null, message: null, httpStatus: 200, durationMs: Date.now() - started }

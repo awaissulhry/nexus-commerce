@@ -14,6 +14,7 @@ import {
   allocateHeld,
   allowedRolls,
   cancelLayHeld,
+  cancelsCutOrder,
   concededOf,
   decimalText,
   openLines,
@@ -430,6 +431,7 @@ export function ReasonDialog({ record, model, kind, actions }: { record: CutOrde
 /**
  * owr-s5-gh-lay (glitch hunt S5-04): "Cancel this lay…" — a lay that will not be cut (the fabric ran out, the plan changed), with the
  * reason. Its allocated rolls come off, its ticket is voided; once every other lay is cut the cut order is cut (then reconciled).
+ * owr-s5-gh-lastlay: the last lay still to cut (no lay cut) cancels the cut order with it; the dialog says so and names the button.
  */
 export function CancelLayDialog({ record, model, layId, actions }: { record: CutOrderRecord; model: CutOrderRecordModel; layId: string; actions?: CutOrderRecordActions }) {
   const t = useT(ORDERS_NAMESPACE)
@@ -437,6 +439,8 @@ export function CancelLayDialog({ record, model, layId, actions }: { record: Cut
   const [reason, setReason] = useState('')
   const lay = record.lays.find((row) => row.id === layId) ?? null
   const held = !lay ? t('held.loading') : (say(cancelLayHeld(record, lay, model.can, model.busy)) ?? (!reasonOk(reason) ? t('held.reason') : null))
+  // owr-s5-gh-lastlay: the last lay still to cut takes the cut order with it — said before the click.
+  const withOrder = lay !== null && cancelsCutOrder(record, lay)
   return (
     <Modal
       open
@@ -450,13 +454,14 @@ export function CancelLayDialog({ record, model, layId, actions }: { record: Cut
             {t('common.cancel')}
           </Button>
           <Button size="sm" variant="danger" heldReason={held} onClick={() => lay && actions?.onCancelLay?.(lay.id, reason.trim())}>
-            {model.busy ? <Spinner size={12} /> : <Ban size={13} aria-hidden />} {t('cancelLay.go')}
+            {model.busy ? <Spinner size={12} /> : <Ban size={13} aria-hidden />} {t(withOrder ? 'cancelLay.goLast' : 'cancelLay.go')}
           </Button>
         </>
       }
     >
       <div className="fw-ct-dialog">
         {model.problem && <Banner tone="danger" title={say(model.problem)} />}
+        {withOrder && <Banner tone="warning" title={t('cancelLay.last', { seq: lay!.seq, number: record.cutOrder.number })} />}
         <p>{t('cancelLay.body')}</p>
         <Field label={t('void.reason')}>
           <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} maxLength={500} />

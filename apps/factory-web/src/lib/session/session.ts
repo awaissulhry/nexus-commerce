@@ -7,6 +7,13 @@ import type { OfficeMe } from '../api/office'
  * The permission list only HIDES what a person cannot open (navigation, buttons); the API checks every call itself.
  */
 
+/**
+ * Glitch hunt B25: the address a page request asked for (path + query). src/proxy.ts writes it on every page request (a
+ * browser's own copy dropped), since a server layout cannot see its address; an office layout that finds no session
+ * sends the person to `/sign-in?next=<it>` (auth-model `signInHref`), so the sign-in returns there.
+ */
+export const REQUEST_PATH_HEADER = 'x-factory-request-path'
+
 export interface CompanyRef {
   id: string
   /** Unique in the tenant; the Office address `/w/<code>/…` uses it. */

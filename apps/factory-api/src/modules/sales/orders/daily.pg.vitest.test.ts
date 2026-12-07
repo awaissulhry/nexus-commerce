@@ -335,6 +335,12 @@ describe('amendments (SAL-209, SAL-217): a confirmed order changes only through 
     await expect(admin(`UPDATE "SalesOrderAmendment" SET reason = 'x' WHERE "orderId" = $1`, [manual.id])).rejects.toThrow(/append-only/)
     const list = await ok('sales', 'GET', `${orderUrl(manual.id)}/amendments`)
     expect(list.amendments.map((entry: Json) => [entry.revision, entry.reacceptance, entry.diff.lines.length])).toEqual([[1, 'NEEDED', 2]])
+    // gh-s1-reads (glitch hunt 12-07, F15, B13): Before → after reads the one it shows; the ask reads its state only (no snapshot).
+    const single = await ok('sales', 'GET', `${orderUrl(manual.id)}/amendments?amendmentId=${list.amendments[0].id}`)
+    expect(single.amendments.map((entry: Json) => entry.id)).toEqual([list.amendments[0].id])
+    expect(single.amendments[0]).toEqual(list.amendments[0])
+    const state = await ok('sales', 'GET', `${orderUrl(manual.id)}/amendments?only=askAcceptance`)
+    expect(state).toMatchObject({ amendments: [], askAcceptance: list.askAcceptance })
     manual = applied.order
   })
 

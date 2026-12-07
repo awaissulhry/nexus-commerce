@@ -826,6 +826,7 @@
       "inspections": "Incoming inspections of the lot come in a later release.",
       "noHolds": "No holds",
       "noHoldsBody": "No quality hold has named this lot or its hides.",
+      "holdsMore": "Only the 200 newest holds are shown here: older ones may exist.",
       "group": {
         "Lot": "On the lot: {count} ({active} active)",
         "Hide": "On its hides: {count} ({active} active)"

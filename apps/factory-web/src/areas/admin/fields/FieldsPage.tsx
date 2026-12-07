@@ -48,7 +48,7 @@ import {
 import { FieldsView, type FieldCell, type FieldsDialogState, type FieldsViewModel } from './view/FieldsView'
 // B-TH-242: the "For: one customer" picker reads the active customers of the field's company.
 import { findCustomers } from '../../sales/quotes/api'
-import { customerSearchFault } from './model'
+import { customerPickHeld, customerSearchFault } from './model'
 
 const SAVED_FADE_MS = 1500
 const LIVE_PAUSE_MS = 400
@@ -93,7 +93,9 @@ export function FieldsPage() {
   // ── B-TH-242: the customer picker (only while a new field is "For: one customer" and none is picked yet) ──
   const [customerQuery, setCustomerQuery] = useState('')
   const [customerFound, setCustomerFound] = useState<{ results: { id: string; code: string; legalName: string }[] | null; problem: string | null } | null>(null)
-  const picking = dialog?.kind === 'field' && dialog.mode === 'new' && dialog.draft.forCustomer === 'one' && dialog.draft.partyId === null
+  // gh-b-11: without the customers' right (parties.view) "One customer only" is held and nothing is searched.
+  const customerHeld = customerPickHeld(session.permissions)
+  const picking = !customerHeld && dialog?.kind === 'field' && dialog.mode === 'new' && dialog.draft.forCustomer === 'one' && dialog.draft.partyId === null
   const pickCompany = dialog?.kind === 'field' ? dialog.draft.companyId : null
   useEffect(() => {
     if (!picking) {
@@ -396,6 +398,7 @@ export function FieldsPage() {
     busy,
     dialog,
     customers: customerFound ? { query: customerQuery, ...customerFound } : null, // B-TH-242
+    customerHeld, // gh-b-11
   }
 
   return (

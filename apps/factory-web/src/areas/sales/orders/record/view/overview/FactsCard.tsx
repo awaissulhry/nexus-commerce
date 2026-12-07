@@ -199,7 +199,7 @@ function Facts({ order, model, actions }: { order: Order; model: OrderRecordMode
             </dd>
           </div>
         </dl>
-        {restrict.problem ? <Banner tone="danger" title={restrict.problem === 'restrict.failed' ? f('floor.failed') : restrict.problem} /> : null}
+        {restrict.problem ? <Banner tone="danger" title={restrict.problem === 'restrict.failed' ? f('floor.failed') : f(restrict.problem) /* gh-s1-words-2 (A13) */} /> : null}
         <Disclosure className="fw-flow-morefacts" summary={f('owr.facts.more')}>
           {today}
         </Disclosure>

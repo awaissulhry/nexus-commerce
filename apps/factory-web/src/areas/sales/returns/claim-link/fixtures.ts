@@ -16,7 +16,7 @@ const CONTACTS = [
 ]
 
 const model = (over: Partial<ClaimLinkModel> = {}): ClaimLinkModel => ({ record: { type: 'Shipment', id: uid(12), number: 'SEED-SH-0012' }, contacts: CONTACTS, to: '', email: '', busy: false, problem: null, sent: null, ...over })
-const sent = (delivery: 'SENT' | 'QUEUED' | 'FAILED') => ({ link: { id: uid(90), expiresAt: '2026-12-22T10:00:00.000Z', email: 'lia.cliente@example.com' }, delivery })
+const sent = (delivery: 'SENT' | 'QUEUED' | 'FAILED' | null, url: string | null = null) => ({ link: { id: uid(90), expiresAt: '2026-12-22T10:00:00.000Z', email: 'lia.cliente@example.com' }, delivery, url })
 
 export const designScreen = defineDesignScreen<ClaimLinkModel>({
   screen: 'SCR-111-claim',
@@ -32,6 +32,8 @@ export const designScreen = defineDesignScreen<ClaimLinkModel>({
     { id: 'reading', label: 'Reading the customer\'s contacts', model: model({ contacts: null }) },
     { id: 'sent', label: 'Sent: to whom and until when', model: model({ to: uid(1), sent: sent('SENT') }) },
     { id: 'sent-failed', label: 'Made, but the e-mail failed: send a new one later', model: model({ to: uid(1), sent: sent('FAILED') }) },
+    // gh-c C15 (glitch hunt 12-07): mail off (no sending address yet) — made, no e-mail; the link once, with Copy.
+    { id: 'link-once', label: 'Made, but no e-mail can go yet: the link shown once to copy', model: model({ to: uid(1), sent: sent(null, 'https://factory.example.com/l#token=demo-made-up-token') }) },
     { id: 'refused', label: 'Refused: the address bounced before', model: model({ to: OTHER_ADDRESS, email: 'lia.cliente@example.com', problem: 'claim.refusal.SUPPRESSED' }) },
   ],
 })

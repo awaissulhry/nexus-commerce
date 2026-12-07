@@ -552,6 +552,13 @@ describe('hide yield (MES-057): area in, pattern area cut, remnant and waste; pl
     const flowLot = result.byStyleAndLot.find((row: Json) => row.style.id === A.style && row.lot.id === bigLot)
     expect(flowLot).toMatchObject({ style: { code: 'SEED-JKT-02' }, hides: 3, used: '1162.8400', yieldPct: '89.35', plannedPct: '75.00', variancePct: '14.35' })
     expect(result.hides.map((row: Json) => row.hide.id)).toEqual(expect.arrayContaining([hides.H01!.id, hides.H02!.id, hides.H03!.id]))
+    // owr-s5-gh-server-rest (glitch hunt S5-20): no dates asked → the last 90 days, said in `window` (before: every cut ever).
+    expect(result.window.to).toBeNull()
+    expect(Math.abs(Date.parse(result.window.from) - (Date.now() - 90 * 86_400_000))).toBeLessThan(120_000)
+    const before = await ok('manager', 'GET', `/production/yield?siteId=${A.siteA1}&to=2020-01-01T00:00:00Z`)
+    expect(before.window.from).toBeNull()
+    expect(Date.parse(before.window.to)).toBe(Date.parse('2020-01-01T00:00:00Z'))
+    expect(before.hides).toEqual([])
     expect((await call('viewer', 'GET', '/production/yield')).statusCode).toBe(403)
   })
 })
