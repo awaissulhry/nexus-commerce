@@ -69,6 +69,8 @@ const SESSIONS: Record<string, SessionContext> = Object.fromEntries(
 const CUSTOMER_READS: Permission[] = [VIEW, 'parties.view']
 SESSIONS.customers = { audience: 'office', tenantId: tenantA, actorId: newId(), grants: [{ permissions: CUSTOMER_READS, companies: 'all', sites: 'all', parties: 'all' }] }
 SESSIONS.brandOnly = { audience: 'office', tenantId: tenantA, actorId: newId(), grants: [{ permissions: CUSTOMER_READS, companies: 'all', sites: 'all', parties: [brand] }] }
+// gh-s4 (glitch hunt ST-1): a person who keeps the products of the brand only (the right to make them, limited to that customer).
+SESSIONS.brandMaker = { audience: 'office', tenantId: tenantA, actorId: newId(), grants: [{ permissions: [VIEW, MANAGE], companies: 'all', sites: 'all', parties: [brand] }] }
 
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
@@ -534,6 +536,33 @@ describe('lists, archive, idempotency and the walls', () => {
     expect((await call('viewer', 'GET', `/product/styles?forCustomer=${brand}`)).statusCode).toBe(404)
     expect((await call('otherTenant', 'GET', `/product/styles?forCustomer=${brand}`)).statusCode).toBe(404)
     expect((await call('customers', 'GET', '/product/styles?forCustomer=not-an-id')).statusCode).toBe(400)
+  })
+
+  // gh-s4 (glitch hunt ST-1, B-PR-10 on the writes): a person limited to one brand made, re-branded or copied a product into ANOTHER
+  // brand (whose portal then served it), since only the right over the company was asked. Now refused in the words of an unknown brand.
+  it('a person limited to one brand makes, re-brands or copies no product into another brand, nor out of its brand (ST-1)', async () => {
+    const brandThree = newId()
+    await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles, status) VALUES ($1, $2, 'BRAND-3', 'ORGANISATION', 'Terzo Marchio Esempio S.r.l.', '{CUSTOMER,BRAND}', 'ACTIVE')`, [brandThree, tenantA])
+    const unknownBrand = [{ path: 'body/brandPartyId', message: 'No such brand.' }]
+    const jacketOf = (code: string, brandPartyId: string | null) => ({ code, name: 'Brand jacket (made up)', productType: 'JACKET', sizeScaleId: euScale.id, brandPartyId })
+    // Its own brand: made.
+    const made = (await ok('brandMaker', 'POST', '/product/styles', jacketOf('BM-JKT-01', brand), 201)).style
+    expect(made.brand.id).toBe(brand)
+    // Another brand: refused as an unknown one, nothing made.
+    expect((await refused('brandMaker', 'POST', '/product/styles', jacketOf('BM-JKT-02', brandThree), 400)).issues).toEqual(unknownBrand)
+    expect(await admin('SELECT id FROM "Style" WHERE code = $1', ['BM-JKT-02'])).toEqual([])
+    // Given to another brand, or taken out of its brand (every customer's people would see it): refused.
+    expect((await refused('brandMaker', 'PATCH', `/product/styles/${made.id}`, { version: made.version, brandPartyId: brandThree }, 400)).issues).toEqual(unknownBrand)
+    expect((await refused('brandMaker', 'PATCH', `/product/styles/${made.id}`, { version: made.version, brandPartyId: null }, 400)).issues).toEqual([
+      { path: 'body/brandPartyId', message: "A product without a brand is seen by every customer's people: only a role over every customer takes a product out of its brand." },
+    ])
+    // Copied into another brand, or out of its brand: refused, nothing made.
+    expect((await refused('brandMaker', 'POST', `/product/styles/${made.id}/duplicate`, { code: 'BM-JKT-03', name: 'Copy (made up)', brandPartyId: brandThree }, 400)).issues).toEqual(unknownBrand)
+    expect((await refused('brandMaker', 'POST', `/product/styles/${made.id}/duplicate`, { code: 'BM-JKT-04', name: 'Copy (made up)', brandPartyId: null }, 400)).issues[0].path).toBe('body/brandPartyId')
+    expect(await admin('SELECT id FROM "Style" WHERE code IN ($1, $2)', ['BM-JKT-03', 'BM-JKT-04'])).toEqual([])
+    expect(await admin('SELECT "brandPartyId" FROM "Style" WHERE id = $1', [made.id])).toEqual([{ brandPartyId: brand }])
+    // A person over every customer still gives it to another brand.
+    expect((await ok('maker', 'PATCH', `/product/styles/${made.id}`, { version: made.version, brandPartyId: brandThree })).style.brand.id).toBe(brandThree)
   })
 
   it('gives a style its record thread (COL-001): its company, and its brand as the party', async () => {

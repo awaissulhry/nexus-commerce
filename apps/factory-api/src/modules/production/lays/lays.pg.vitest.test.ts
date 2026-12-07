@@ -225,6 +225,13 @@ describe('the lay report at the table (MES-038)', () => {
     expect(two.spread).toMatchObject({ plies: 6, rolls: 2, needed: 0, used: '12.6000' })
     const full = await refused('floor', 'POST', url, { code: R.end!.code }, 409)
     expect(refusal(full)).toBe('refusal/LAY_FULL')
+    // owr-s5-gh-undo (S5-02): an undo the tablet kept offline names its roll by code. The end roll's own add was refused (LAY_FULL
+    // above), so the last roll is the second one, which IS spread: an undo of the end roll is refused and nothing is taken off.
+    const notLast = await refused('floor', 'POST', `${url}/undo`, { rollCode: R.end!.code }, 409)
+    expect(refusal(notLast)).toBe('refusal/NOT_LAST_ROLL')
+    expect(notLast.message).toBe(`Roll ${R.end!.code} is not on lay 1: undo roll ${R.two!.code} first.`)
+    expect(refusal(await refused('floor', 'POST', `${url}/undo`, { rollCode: R.one!.code }, 409))).toBe('refusal/NOT_LAST_ROLL')
+    expect(await admin(`SELECT count(*)::int AS n FROM "LayRoll" WHERE "layId" = $1`, [lay(0).id])).toEqual([{ n: 2 }])
     const undone = await ok('floor', 'POST', `${url}/undo`, { layRollId: two.rolls[1].id })
     expect(undone.rolls.map((roll: Json) => roll.code)).toEqual([R.one!.code])
     expect(refusal(await refused('floor', 'POST', `${url}/undo`, { layRollId: newId() }, 409))).toBe('refusal/NOT_LAST_ROLL')
@@ -317,12 +324,22 @@ describe('cut against ordered (MES-045)', () => {
     await ok('floor', 'POST', '/production/cut-tickets/start', { code: ticket(1).code })
     await ok('floor', 'POST', `/production/lays/${lay(1).id}/spread`, {})
     // Through the tablet's queue (kept offline, applied in its order): the roll, a count that differs, the count.
+    // owr-s5-gh-undo (S5-02): between them, a second roll kept offline and its undo. The roll is refused on arrival (the lay is full),
+    // so its undo, which names it, is refused too: the first roll, spread, stays on the lay.
     const queued = (seq: number, kind: string, payload: Json) => ({ clientEventId: `lay-${run}-q${seq}`, seq, kind, occurredAt: new Date(Date.now() - 60_000 + seq * 1000).toISOString(), workerId: A.operator, payload: { layId: lay(1).id, ...payload } })
     const sent = await ok('floor', 'POST', '/floor/sync', {
-      events: [queued(1, 'production.lay.roll', { code: R.two!.code, plies: 3, endReturned: '39.9' }), queued(2, 'production.lay.count', { left: 3, right: 2 }), queued(3, 'production.lay.count', { left: 3, right: 3 })],
+      events: [
+        queued(1, 'production.lay.roll', { code: R.two!.code, plies: 3, endReturned: '39.9' }),
+        queued(2, 'production.lay.roll', { code: R.end!.code, plies: 4 }),
+        queued(3, 'production.lay.undo', { rollCode: R.end!.code }),
+        queued(4, 'production.lay.count', { left: 3, right: 2 }),
+        queued(5, 'production.lay.count', { left: 3, right: 3 }),
+      ],
     })
     expect(sent.events.map((event: Json) => [event.status, event.refusal?.code ?? null])).toEqual([
       ['accepted', null],
+      ['refused', 'LAY_FULL'],
+      ['refused', 'NOT_LAST_ROLL'],
       ['refused', 'PLIES_DIFFER'],
       ['accepted', null],
     ])

@@ -87,6 +87,7 @@
     "outside": "Un indirizzo è di un altro cliente: l'email non è partita. Toglilo, o spunta “Invia fuori da questo cliente” nel controllo.",
     "hidden": "Una copia nascosta va solo ai nostri colleghi o ai contatti di questo cliente: l'email non è partita.",
     "badRecipient": "Non inviata: un indirizzo è stato rifiutato (non valido, o respinto o segnalato prima). Correggi l'indirizzo e invia di nuovo.",
+    "noSender": "Non inviata: da qui non può ancora partire nessuna email (non c'è un indirizzo di invio pronto). Il testo resta: scrivilo nella chat del portale, o tienilo come nota d'ufficio.",
     "takenBack": "Ripresa: la mail non è partita. Il tuo testo è di nuovo nel riquadro.",
     "undoFailed": "Non è stato possibile riprendere la mail: Nexus non risponde. Potrebbe essere già partita.",
     "undo": {

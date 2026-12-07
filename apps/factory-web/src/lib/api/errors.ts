@@ -41,6 +41,15 @@ export function issuePath(issue: ApiIssue): string {
   return Array.isArray(path) ? path.join('.') : ''
 }
 
+/**
+ * Glitch hunt C5–C8: the API closed uploads from outside here (503 with the issue `refusal/UPLOADS_CLOSED`: no virus scanner
+ * runs on this server yet). Not a lost connection and not a passing outage: a screen says so in its own words, with the
+ * way round (send the file to your contact by e-mail), never "try again".
+ */
+export function uploadsClosed(error: unknown): boolean {
+  return isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'refusal/UPLOADS_CLOSED' || issuePath(issue) === 'refusal.UPLOADS_CLOSED')
+}
+
 export class ApiError extends Error {
   override name = 'ApiError'
   constructor(

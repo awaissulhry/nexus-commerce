@@ -12,7 +12,7 @@ import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { ownerKey, workingCalendarsFor } from '../../../platform/calendars/service'
-import { assertMayAt, everyPartySiteFor, officeContextOf } from '../access'
+import { assertEveryPartyAt, assertMayAt, everyPartySiteFor, officeContextOf } from '../access'
 import type { Reader } from '../store'
 
 /**
@@ -213,6 +213,7 @@ async function rowFor(caller: CommandCaller, db: Reader, exceptionId: string, pe
   const context = officeContextOf(caller)
   const row = isUuid(exceptionId) ? await db.planningException.findUnique({ where: { id: exceptionId }, select: COLUMNS }) : null
   assertMayAt(context, permission, row, 'Exception')
+  assertEveryPartyAt(context, permission, row!) // gh-s4 (PL-3, B-PR-10): as the list, the plan's exceptions name every customer's orders
   return row!
 }
 
@@ -243,7 +244,10 @@ export async function acknowledgeExceptions(caller: CommandCaller, body: { reado
   if (rows.length !== ids.length) throw new NotFoundError('Exception not found.')
   const sites = [...new Set(rows.map((row) => row.siteId))]
   if (sites.length !== 1) throw new ValidationError('The exceptions are of different sites.', [{ path: 'body/exceptions', message: 'Acknowledge the exceptions of one site at a time.' }])
-  for (const row of rows) assertMayAt(context, PLANNING_EXCEPTIONS_MANAGE, row, 'Exception')
+  for (const row of rows) {
+    assertMayAt(context, PLANNING_EXCEPTIONS_MANAGE, row, 'Exception')
+    assertEveryPartyAt(context, PLANNING_EXCEPTIONS_MANAGE, row) // gh-s4 (PL-3, B-PR-10)
+  }
   const { replayed } = await command(caller, { name: 'planning.acknowledgeExceptions', idempotencyKey, input: body }, async (tools) => {
     for (const ref of body.exceptions) {
       const row = await tools.tx.planningException.findUniqueOrThrow({ where: { id: ref.id }, select: { id: true, companyId: true, siteId: true, status: true, version: true, ownerId: true } })

@@ -24,7 +24,9 @@ const locale = z.string().regex(/^[a-z]{2}(?:-[A-Z]{2})?$/, 'Expected a language
  * owb-fl-f1b (S5 fl7's ask, shared-asks 2026-11-28 09:32; pick J): the site as the floor answers carry it — its name and its floor
  * languages (Site.floorLocales). The floor app turns a language such as Urdu on for a tablet or a person only where the site lists it.
  */
-const floorSite = output({ id: id(), code: z.string(), name: z.string(), floorLocales: z.array(z.string()) })
+// owr-a-gh7 (glitch hunt 2026-12-07, row A3): + the site's clock (Site.timezone, IANA): the floor shows every time in it (a site in
+// Pakistan is Asia/Karachi), as the server already counts its shifts and days (store.ts siteTiming).
+const floorSite = output({ id: id(), code: z.string(), name: z.string(), floorLocales: z.array(z.string()), timeZone: z.string() })
 /** The work centre kinds of factory-db (WorkCentreKind): what the station does, so the tablet knows its mode. */
 export const WORK_CENTRE_KINDS = ['CUTTING', 'SEWING', 'ASSEMBLY', 'FINISHING', 'INSPECTION', 'PACKING', 'SUBCONTRACT'] as const
 /** The device's station, with the kind of its work centre. */

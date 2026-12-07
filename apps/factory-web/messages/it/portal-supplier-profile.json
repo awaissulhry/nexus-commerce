@@ -145,6 +145,7 @@
       "invalid": "Così com’è non è stato accettato. Controllate i campi e riprovate.",
       "wait": "Troppi tentativi in poco tempo. Attendete un minuto e riprovate.",
       "signedOut": "La sessione è terminata. Accedete di nuovo: ciò che avete scritto resta finché non uscite.",
+      "closed": "Per ora non possiamo ricevere documenti dal portale: il nostro controllo antivirus non è attivo. Inviate il documento al vostro contatto per e-mail.",
       "store": "Il file non ci è arrivato. Controllate la connessione e inviatelo di nuovo.",
       "network": "Non riusciamo a raggiungere il portale. Controllate la connessione e riprovate."
     }

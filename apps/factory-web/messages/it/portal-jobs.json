@@ -418,6 +418,7 @@
     "state": "La lavorazione non lo consente più: l'abbiamo riletta.",
     "forbidden": "Il vostro accesso non lo consente: chiedete al vostro amministratore.",
     "offline": "Non inviato — nessuna connessione. Quello che avete scritto resta; premete di nuovo Invia.",
+    "uploadsClosed": "Per ora qui non possiamo ricevere foto: il nostro controllo antivirus non è attivo. Inviate la foto al vostro contatto per e-mail.",
     "slowDown": "Troppi tentativi: aspettate un minuto e inviate di nuovo.",
     "gone": "Questa lavorazione non è più vostra da rispondere.",
     "read": "Non è stato possibile leggere la lavorazione."

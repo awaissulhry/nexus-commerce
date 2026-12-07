@@ -7,6 +7,8 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { postNote } from '../../../record-panels/api'
 import { downloadText, useCoalesced, useLive } from '../../_shared/buying/hooks'
+import { todayIn } from '../../_shared/buying/model'
+import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
 import { listPlanningSites, type PlanningSite } from '../board/api'
 import { draftFromPlan, runPlan } from '../mrp/api'
 import { acceptLoss, dismissLoss, getNeed, getProtectors, getYield, reserveLeather, type LeatherNeed, type LeatherProtectors, type LeatherYield, type NeedRow } from './api'
@@ -279,7 +281,7 @@ function LeatherContainer() {
         },
         onExport: (ids) => {
           const rows = need.status === 'ready' ? visibleNeed(need.value.rows, controlsRef.current).filter((row) => ids.length === 0 || ids.includes(row.id)) : []
-          downloadText(`leather-need-${new Date().toISOString().slice(0, 10)}.csv`, csvOfNeed(rows, words))
+          downloadText(`leather-need-${todayIn(DEFAULT_TIME_ZONE)}.csv`, csvOfNeed(rows, words)) // gh-s4 (PL-13): Rome's day
         },
         onKeys: () => setDialog({ kind: 'keys' }),
         onCloseDialog: () => setDialog(null),

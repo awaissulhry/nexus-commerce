@@ -28,6 +28,7 @@ import type { BulkLine, BulkReviewKind } from './view/BulkReview'
 import { depthSlots, type QuoteDepthActions, type QuoteDepthModel } from './view/DepthSlots'
 import type { BulkKind } from './view/LinesTable'
 import type { LinesView } from './view/LinesTop'
+import { useLiveBus } from '../../../../../shell/live/use-live' // owr-gh-s2-flow-words (T9): the tab's ONE live connection
 
 type Read<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string }
 
@@ -133,7 +134,8 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
     if (!quoteId) return
     readWarnings(api, quoteId)
       .then((value) => setWarnings({ status: 'ready', value }))
-      .catch((error: unknown) => setWarnings({ status: 'error', problem: readProblem(error) }))
+      // owr-gh-s2-flow-words (T9): a failed re-read (the poll) keeps the warnings shown; a failed first read says so (Retry).
+      .catch((error: unknown) => setWarnings((known) => (known.status === 'ready' ? known : { status: 'error', problem: readProblem(error) })))
   }, [api, quoteId])
   const loadTerms = useCallback(() => {
     if (!quoteId) return
@@ -145,6 +147,13 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
   useEffect(() => {
     if (tab === 'lines') loadWarnings()
   }, [tab, loadWarnings, version])
+  // owr-gh-s2-flow-words (glitch hunt T9): a style released elsewhere (another tab, a colleague) names no quote — the poll and a reconnect
+  // read the Lines warnings again (the tab's ONE live connection), so "not released for … yet" goes once it is released.
+  useLiveBus({
+    onReconnect: () => {
+      if (tab === 'lines') loadWarnings()
+    },
+  })
   useEffect(() => {
     if (termsWanted) loadTerms()
   }, [termsWanted, loadTerms, version])

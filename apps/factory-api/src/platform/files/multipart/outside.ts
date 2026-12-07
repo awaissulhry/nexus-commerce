@@ -1,4 +1,4 @@
-import { ApiError } from '../../../core/errors'
+import { DomainError } from '@nexus/factory-domain/core/errors'
 import { readFactoryVariables } from '../../../env'
 import { processScanner } from '../scan/service'
 
@@ -17,12 +17,21 @@ import { processScanner } from '../scan/service'
 
 export type ScannerKind = 'clamav' | 'fake' | null
 
-/** Why uploads from outside are closed here, in words; null when they are open. */
-export function outsideUploadsRefusal(environment: string | undefined, scanner: ScannerKind): string | null {
+/** Glitch hunt C8: the sentence in the reader's language (a portal person is Italian unless set otherwise); en for anyone else. */
+const CLOSED_WORDS = {
+  en: 'Uploads from outside are closed for now: the virus scanner is not running here yet. Please send the file to your contact by e-mail.',
+  it: 'Per ora non si possono caricare file da fuori: qui il controllo antivirus non è ancora attivo. Inviate il file al vostro contatto per e-mail.',
+} as const
+
+/** Glitch hunt C5–C8: the issue a refused upload carries, so a screen says the gate in its own words (not "no connection"). */
+export const UPLOADS_CLOSED_ISSUE = 'refusal/UPLOADS_CLOSED'
+
+/** Why uploads from outside are closed here, in words (`locale`: it or en, default en); null when they are open. */
+export function outsideUploadsRefusal(environment: string | undefined, scanner: ScannerKind, locale: string = 'en'): string | null {
   // GOLIVE: every known environment but local and test is live (own-server too), so a new one starts closed.
   const live = environment !== undefined && environment !== 'local' && environment !== 'test'
   if (!live || scanner === 'clamav') return null
-  return 'Uploads from outside are closed for now: the virus scanner is not running here yet. Please send the file to your contact by e-mail.'
+  return locale === 'it' ? CLOSED_WORDS.it : CLOSED_WORDS.en
 }
 
 /** The process's scanner, or null when it is off or its configuration is broken (then nothing is scanned). */
@@ -39,10 +48,15 @@ function scannerKind(): ScannerKind {
 export function outsideUploadsWords(environment: string | undefined = readFactoryVariables().FACTORY_ENV): string | null {
   return outsideUploadsRefusal(environment, scannerKind())
 }
+
+/** Glitch hunt C8: the same, in the reader's language — what a portal screen says before a file is dropped. */
+export function outsideUploadsWordsIn(locale: string): string | null {
+  return outsideUploadsRefusal(readFactoryVariables().FACTORY_ENV, scannerKind(), locale)
+}
 // ---- end B-TH-085
 
-/** 503 when uploads from outside are closed (above). */
+/** 503 when uploads from outside are closed (above); glitch hunt C5–C8: with the issue `refusal/UPLOADS_CLOSED`. */
 export function assertOutsideUploadsOpen(environment: string | undefined = readFactoryVariables().FACTORY_ENV): void {
   const refusal = outsideUploadsRefusal(environment, scannerKind())
-  if (refusal) throw new ApiError('not_ready', refusal)
+  if (refusal) throw new DomainError('not_ready', refusal, [{ path: UPLOADS_CLOSED_ISSUE, message: refusal }])
 }

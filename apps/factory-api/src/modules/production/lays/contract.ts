@@ -138,7 +138,8 @@ export const changeRollContract = defineContract({
   response: written,
 })
 
-export const undoRollContract = defineContract({ params: layParams, body: input({ version: version.optional(), layRollId: id().optional() }), response: written })
+// owr-s5-gh-undo (S5-02): the roll the tablet saw last: `layRollId` (a row the office holds) or `rollCode` (a roll the tablet kept offline).
+export const undoRollContract = defineContract({ params: layParams, body: input({ version: version.optional(), layRollId: id().optional(), rollCode: z.string().trim().min(1).max(60).optional() }), response: written })
 
 export const countLayContract = defineContract({
   params: layParams,

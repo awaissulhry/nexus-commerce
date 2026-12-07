@@ -256,14 +256,18 @@ export async function listPlannedOrders(caller: CommandCaller, query: ListQuery)
       const mine = open.filter((row) => reachedOpen.has(row.id))
       const listed = await db.plannedWorkOrder.findMany({ where, select: PLANNED_COLUMNS, orderBy: [{ startDate: 'asc' }, { dueDate: 'asc' }, { id: 'asc' }] })
       const reached = await reachedPlanned(db, office, PLANNING_VIEW, listed)
+      const shown = listed.filter((row) => reached.has(row.id))
       return {
         siteId: site.id,
         run: run ? { id: run.id, startedAt: toUtcIso(run.startedAt), finishedAt: run.finishedAt ? toUtcIso(run.finishedAt) : null } : null,
         counts: { make: mine.filter((row) => row.kind === 'MAKE').length, subcontract: mine.filter((row) => row.kind === 'SUBCONTRACT').length, firm: mine.filter((row) => row.firm).length },
-        plannedOrders: await viewsOf(db, listed.filter((row) => reached.has(row.id)).slice(0, 500), office),
+        plannedOrders: await viewsOf(db, shown.slice(0, PLANNED_PAGE), office),
+        truncated: shown.length > PLANNED_PAGE, // gh-s4 (glitch hunt PL-12)
       }
     }
-    const rows = await db.plannedWorkOrder.findMany({ where, select: PLANNED_COLUMNS, orderBy: [{ startDate: 'asc' }, { dueDate: 'asc' }, { id: 'asc' }], take: 500 })
+    // gh-s4 (glitch hunt PL-12): one more than the page, so the answer says when it was cut (the counts are the whole site's).
+    const read = await db.plannedWorkOrder.findMany({ where, select: PLANNED_COLUMNS, orderBy: [{ startDate: 'asc' }, { dueDate: 'asc' }, { id: 'asc' }], take: PLANNED_PAGE + 1 })
+    const rows = read.slice(0, PLANNED_PAGE)
     const all = await db.plannedWorkOrder.groupBy({ by: ['kind'], where: { siteId: site.id, status: 'PLANNED' }, _count: { _all: true } })
     const firm = await db.plannedWorkOrder.count({ where: { siteId: site.id, status: 'PLANNED', firm: true } })
     return {
@@ -271,9 +275,13 @@ export async function listPlannedOrders(caller: CommandCaller, query: ListQuery)
       run: run ? { id: run.id, startedAt: toUtcIso(run.startedAt), finishedAt: run.finishedAt ? toUtcIso(run.finishedAt) : null } : null,
       counts: { make: all.find((row) => row.kind === 'MAKE')?._count._all ?? 0, subcontract: all.find((row) => row.kind === 'SUBCONTRACT')?._count._all ?? 0, firm },
       plannedOrders: await viewsOf(db, rows, office),
+      truncated: read.length > PLANNED_PAGE,
     }
   })
 }
+
+/** gh-s4 (glitch hunt PL-12): the planned orders one list answer holds (the first ones by start day); `truncated` says there are more. */
+export const PLANNED_PAGE = 500
 
 /** The row the caller sees with planning.view and acts on with `permission` (else 404 / 403). */
 export async function plannedFor(caller: CommandCaller, id: string, permission: Permission = PLANNING_VIEW): Promise<PlannedRow> {

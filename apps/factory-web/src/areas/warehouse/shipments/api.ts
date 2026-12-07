@@ -721,6 +721,8 @@ export const trackingSchema = z.object({
       labelledAt: instant.nullable(),
       status: z.enum(TRACKING_STATUSES).nullable(),
       lastEventAt: instant.nullable(),
+      // owr-gh-s2-test-carrier (glitch hunt C6): a TEST label: no carrier tracks it.
+      test: z.boolean().optional(),
     }),
   ),
   events: z.array(

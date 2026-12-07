@@ -32,7 +32,7 @@ import { PORTAL_FILES_PER_RECORD, portalFileKindOf, portalUploadWords } from '@n
 import { SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
 import { completeUpload, requestUpload } from '../../files/files'
 import { keepVoiceLength } from '../floor/voice-length'
-import { assertOutsideUploadsOpen, outsideUploadsWords } from '../../files/multipart/outside'
+import { assertOutsideUploadsOpen, outsideUploadsWordsIn } from '../../files/multipart/outside'
 import { normaliseContentType } from '../../files/rules'
 import type { FilesRuntime } from '../../files/service'
 // ---- end B-TH-085
@@ -321,7 +321,7 @@ function uploadsFor(caller: PartnerCaller, scope: ScopedRecord, state: ReturnTyp
   const locale = caller.session.person.locale
   if (!state.canPost) return { open: false, words: state.reason ? partnerThreadWords(state.reason, locale, caller.session.company.name) : null }
   if (!can(caller.actor, PORTAL_UPLOAD, scope)) return { open: false, words: portalUploadWords('NO_UPLOAD', locale) }
-  const closed = outsideUploadsWords()
+  const closed = outsideUploadsWordsIn(locale) // glitch hunt C8: in the person's language, as the two reasons above
   return closed ? { open: false, words: closed } : { open: true, words: null }
 }
 // ---- end B-TH-085
