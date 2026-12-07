@@ -1389,6 +1389,8 @@
     "PURCHASE_ORDERS": "La pianificazione contava su ordini d'acquisto per questo ordine ({refs}): restano aperti; decide il compratore.",
     "DEPOSIT_PAID": "L'acconto è stato pagato: resta; un rimborso spetta all'amministrazione.",
     "DEPOSIT_PAID_invoiced": "L'acconto è stato pagato e fatturato ({refs}): resta; un rimborso o una nota di credito spetta all'amministrazione.",
+    "DEPOSIT_PART_PAID": "L'acconto è stato pagato in parte: il resto non viene più chiesto; quanto pagato resta — un rimborso spetta all'amministrazione.",
+    "DEPOSIT_PART_PAID_invoiced": "L'acconto è stato pagato in parte e fatturato ({refs}): il resto non viene più chiesto; quanto pagato resta — un rimborso o una nota di credito spetta all'amministrazione.",
     "PAYMENT_STEPS_PAID_one": "{count} scadenza pagata del piano di pagamento resta pagata: un rimborso spetta all'amministrazione.",
     "PAYMENT_STEPS_PAID_other": "{count} scadenze pagate del piano di pagamento restano pagate: un rimborso spetta all'amministrazione."
   },
