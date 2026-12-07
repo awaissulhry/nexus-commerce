@@ -245,7 +245,9 @@ export function resourceLanesOf(board: Pick<Board, 'lanes' | 'buckets'>, control
       id: laneKeyOf(lane),
       label: lane.name,
       detail: laneDetailOf(lane, words),
-      ...(lane.cells ? { capacity, capacityWords, closed } : { capacityWords: Object.fromEntries(board.buckets.map((bucket) => [bucket.key, words.t('capacity.workshop')])) }),
+      // gh-s4 (glitch hunt PL-7): no cells on a LINE / WORK_CENTRE lane = its load is withheld (it adds up every customer's work: the
+      // person reaches some customers only) — never "A workshop"; only a real WORKSHOP lane says that.
+      ...(lane.cells ? { capacity, capacityWords, closed } : { capacityWords: Object.fromEntries(board.buckets.map((bucket) => [bucket.key, words.t(lane.kind === 'WORKSHOP' ? 'capacity.workshop' : 'capacity.withheld')])) }),
     }
   })
 }
