@@ -1,3 +1,5 @@
+import { dataWords } from '../../../../lib/floor-words/data-words'
+
 /**
  * My work's repair queue (B-W2b-126; MES-132; design floor.mywork "Variants: … repair queue (W2b, MES-132)"), the rules
  * without a screen: the queue as `GET /production/repair/station` answers it, what this tablet did meanwhile (a scan kept in
@@ -13,7 +15,7 @@ export interface RepairRow {
   readonly cell: { readonly id: string; readonly colourwayCode: string; readonly size: string }
   readonly bundle: { readonly id: string; readonly code: string; readonly part: string | null } | null
   readonly quantity: number
-  readonly reason: { readonly code: string; readonly it: string | null; readonly en: string | null }
+  readonly reason: { readonly code: string; readonly it: string | null; readonly en: string | null; readonly labelI18n?: Readonly<Record<string, string>> }
   readonly description: string | null
   readonly foundAt: { readonly seq: number; readonly code: string; readonly name: string } | null
   readonly reworkAt: { readonly seq: number; readonly code: string; readonly name: string }
@@ -93,7 +95,10 @@ export function repairTile(queue: RepairQueue | null): { readonly count: number;
 
 /** The reason in the screen's language, else its code. */
 export function reasonWords(row: Pick<RepairRow, 'reason'>, language: string): string {
-  return (language === 'it' ? row.reason.it : row.reason.en) ?? row.reason.code
+  const { code, it, en, labelI18n } = row.reason
+  if (language === 'it' || language === 'en') return (language === 'it' ? it : en) ?? code
+  // owr-a-gh-floor-data-labels-2: another floor language (Urdu): the office's own words, else a standard rework reason's, else English.
+  return dataWords({ code, labelIt: it ?? '', labelEn: en ?? '', labelI18n }, 'REWORK', language)
 }
 
 /** Why a scan cannot go now (null: it goes, online or into the queue): a held work order, offline with nothing read. */

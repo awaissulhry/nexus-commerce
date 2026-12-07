@@ -12,7 +12,7 @@ import { floorRead, floorWrite, seg, type TaskOutcome } from '../shared/task-api
  */
 
 const place = z.object({ id: z.string(), code: z.string(), name: z.string() })
-const words = z.object({ labelIt: z.string(), labelEn: z.string() })
+const words = z.object({ labelIt: z.string(), labelEn: z.string(), labelI18n: z.record(z.string(), z.string()).optional() })
 const codeName = z.object({ code: z.string(), name: z.string() })
 
 const dockLine = z.object({
