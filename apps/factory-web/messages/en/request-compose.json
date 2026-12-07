@@ -80,7 +80,8 @@
     "failed": {
       "network": "the connection dropped",
       "store": "the file store did not take it",
-      "refused": "it was refused as it is"
+      "refused": "it was refused as it is",
+      "closed": "files cannot come in from outside yet (no virus check here): send it to your contact by e-mail"
     }
   },
   "details": {

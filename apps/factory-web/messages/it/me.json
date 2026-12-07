@@ -1,4 +1,15 @@
 {
+  "stepUp": {
+    "title": "Conferma che sei tu",
+    "sentenceReplace": "Per sostituire l'app di autenticazione: inserisci il codice attuale dell'app che usi ora.",
+    "sentenceCodes": "I nuovi codici di recupero fermano i vecchi: inserisci il codice attuale della tua app di autenticazione.",
+    "confirm": "Conferma",
+    "problem": {
+      "locked": "Troppi codici provati: aspetta qualche minuto.",
+      "unavailable": "Il codice non si può verificare ora: riprova.",
+      "wrong": "Quel codice non è stato accettato: inserisci il più recente."
+    }
+  },
   "title": "Il mio profilo",
   "subtitle": "{name} · {email} · {tenant}",
   "display": {
@@ -52,12 +63,18 @@
     "copyFailed": "Impossibile copiare. Seleziona i codici e copiali.",
     "codesDone": "Li ho salvati",
     "recoveryLeft": "Codici di recupero rimasti",
-    "recoveryLow": "Restano pochi codici di recupero. Disattiva e riattiva l'app per averne 10 nuovi.",
+    "recoveryLow": "Restano pochi codici di recupero. Prendine 10 nuovi con Nuovi codici di recupero.",
     "turnedOn": "L'app di autenticazione è attiva. Ora l'accesso chiede il suo codice.",
     "disable": "Disattiva",
     "disableBody": "Inserisci la password per disattivare l'app di autenticazione. I codici di recupero smettono di funzionare.",
     "disableSubmit": "Disattiva l'app",
-    "turnedOff": "L'app di autenticazione non è più attiva."
+    "turnedOff": "L'app di autenticazione non è più attiva.",
+    "replace": "Sostituisci l'app di autenticazione",
+    "renewCodes": "Nuovi codici di recupero",
+    "replaceBody": "Inquadra questo codice con l'app del tuo NUOVO telefono. La vecchia app funziona finché qui non viene accettato il codice della nuova.",
+    "replaceConfirm": "Usa la nuova app",
+    "replaced": "La nuova app di autenticazione è in uso. La vecchia e i vecchi codici di recupero non funzionano più.",
+    "renewed": "Sono in uso 10 nuovi codici di recupero. I vecchi non funzionano più."
   },
   "sessions": {
     "title": "Sessioni",

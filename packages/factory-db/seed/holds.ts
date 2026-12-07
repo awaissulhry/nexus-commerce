@@ -504,7 +504,9 @@ export async function seed(context: SeedContext): Promise<HoldsSeed> {
           freight: DdtFreight.FREE,
           sender: { name: 'Seed Factory A S.r.l.', vatNumber: 'IT00000000000', address: { line1: 'Via Seed 1', postalCode: '00000', city: 'Seedtown', province: 'MI', country: 'IT' } },
           recipient: { name: 'Seed Customer One S.r.l.', vatNumber: 'IT00000000001', address: { line1: 'Via Esempio 10', postalCode: '00000', city: 'Seedville', province: 'MI', country: 'IT' } },
-          lines: [{ seq: 1, description: 'Giacca moto in pelle SEED-JKT-02, taglia 52, maniche accorciate (vostra riparazione SEED-REP-0002)', quantity: '1', uom: 'PCS', size: '52' }],
+          // gh-b-10 (glitch hunt 12-07, BASE B29): every printed line carries the fields the app writes (modules/shipping/ddt
+          // contract `lines`): without them GET /shipping/ddts/:id answered 500 (the answer did not match its schema).
+          lines: [{ seq: 1, code: null, description: 'Giacca moto in pelle SEED-JKT-02, taglia 52, maniche accorciate (vostra riparazione SEED-REP-0002)', quantity: '1', uom: 'PCS', workOrderSizeId: null, salesOrderLineId: null, size: '52', batchNumber: null, serials: [] }],
           documentRefs: [{ kind: 'CUSTOMER_DDT', number: 'SEED-C1-R-9', date: seedHappenedDay('2026-11-24') }],
           remarks: 'Reso dopo lavorazione: nessun addebito per la merce.',
           issuedAt: T.ddt,

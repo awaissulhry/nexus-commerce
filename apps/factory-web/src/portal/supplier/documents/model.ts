@@ -312,6 +312,7 @@ export function uploadBody(draft: UploadDraft, target: UploadTarget, file: Picke
 
 /** A refusal of the upload in our words (a key), from the API's kind and issue paths. */
 export function sendRefusal(kind: string | null, paths: readonly string[] = []): string {
+  if (paths.includes('refusal/UPLOADS_CLOSED') || paths.includes('refusal.UPLOADS_CLOSED')) return 'upload.failed.closed' // glitch hunt C6: no scanner here yet
   if (kind === 'forbidden') return 'upload.failed.forbidden'
   if (kind === 'conflict') return 'upload.failed.answered'
   if (kind === 'not_found') return 'upload.failed.gone'

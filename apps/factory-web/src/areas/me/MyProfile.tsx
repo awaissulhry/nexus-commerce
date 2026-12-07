@@ -11,7 +11,9 @@ import { LOCALE_COOKIE, type Locale } from '../../lib/i18n/locales'
 import { useT } from '../../lib/i18n/provider'
 import { useOfficeApi } from '../../lib/session/context'
 import { useTheme } from '../../lib/theme/use-theme'
-import { changePassword, confirmTotp, disableTotp, setLocale, signOutHere, startTotpSetup } from './me-api'
+import { StepUpModal } from '../../lib/i18n/ds-parts'
+import { isStepUpCancelled, useStepUp } from '../finance/_shared/hooks'
+import { changePassword, confirmTotp, confirmTotpReplace, disableTotp, renewRecoveryCodes, setLocale, signOutHere, startTotpReplace, startTotpSetup } from './me-api'
 import { authenticatorAtRest, authenticatorWaits, profileModel, type AuthenticatorCard, type MeProblem, type MyProfileViewModel, type PasswordCard } from './me-model'
 import { MyProfileView, type MeAction } from './view/MyProfileView'
 import { StartPageCard } from '../../shell/scope/start/StartPageCard'
@@ -57,6 +59,18 @@ function Profile({ me }: { me: OfficeMe }) {
     authenticatorFirst,
   }
   const required = me.mfa.required
+  // gh-b-5: Replace authenticator and New recovery codes ask a fresh code (the shared step-up window).
+  const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
+  const stepT = useT('me')
+  const atRestOn = (): AuthenticatorCard => authenticatorAtRest(me.mfa)
+  const withCode = async <T,>(work: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await work()
+    } catch (error) {
+      if (isStepUpCancelled(error)) return null
+      throw error
+    }
+  }
 
   const onAction = async (action: MeAction) => {
     switch (action.type) {
@@ -85,10 +99,31 @@ function Profile({ me }: { me: OfficeMe }) {
       }
       case 'totp-cancel':
         return setAuthenticator(null)
+      case 'totp-replace': {
+        const card = atRestOn()
+        if (card.state !== 'on') return
+        setAuthenticator({ ...card, busy: true })
+        const answer = await withCode(() => startTotpReplace(api, guard))
+        if (answer === null) return setAuthenticator(null)
+        return setAuthenticator(answer.ok ? { state: 'setup', replace: true, ...answer.value } : { ...card, problem: answer.problem })
+      }
+      case 'codes-renew': {
+        const card = atRestOn()
+        if (card.state !== 'on') return
+        setAuthenticator({ ...card, busy: true })
+        const answer = await withCode(() => renewRecoveryCodes(api, guard))
+        if (answer === null) return setAuthenticator(null)
+        return setAuthenticator(answer.ok ? { state: 'codes', recoveryCodes: answer.value.recoveryCodes, renewed: true } : { ...card, problem: answer.problem })
+      }
       case 'totp-confirm': {
         const setup = model.authenticator
         if (setup.state !== 'setup') return
         setAuthenticator({ ...setup, busy: true, problem: null })
+        if (setup.replace) {
+          const replaced = await confirmTotpReplace(api, action.code)
+          if (!replaced.ok) return setAuthenticator({ ...setup, busy: false, problem: replaced.problem })
+          return setAuthenticator({ state: 'codes', recoveryCodes: replaced.value.recoveryCodes, replaced: true })
+        }
         const answer = await confirmTotp(api, action.code)
         if (!answer.ok) return setAuthenticator({ ...setup, busy: false, problem: answer.problem })
         setAuthenticator({ state: 'codes', recoveryCodes: answer.value.recoveryCodes })
@@ -97,7 +132,10 @@ function Profile({ me }: { me: OfficeMe }) {
       }
       case 'codes-saved': {
         const shown = model.authenticator
-        return setAuthenticator({ state: 'on', required, recoveryCodesLeft: shown.state === 'codes' ? shown.recoveryCodes.length : me.mfa.recoveryCodesLeft, turnedOn: true })
+        const left = shown.state === 'codes' ? shown.recoveryCodes.length : me.mfa.recoveryCodesLeft
+        // gh-b-5: after a replace or new codes the card says that, not "switched on"
+        if (shown.state === 'codes' && (shown.replaced || shown.renewed)) return setAuthenticator({ state: 'on', required, recoveryCodesLeft: left, replaced: shown.replaced, renewed: shown.renewed })
+        return setAuthenticator({ state: 'on', required, recoveryCodesLeft: left, turnedOn: true })
       }
       case 'totp-disable-open':
         return setAuthenticator({ state: 'disable' })
@@ -118,7 +156,21 @@ function Profile({ me }: { me: OfficeMe }) {
     }
   }
 
-  return <MyProfileView model={model} onAction={(action) => void onAction(action)} whereIWork={<StartPageCard />} signedIn={<MySessions />} myData={<MyData />} />
+  return (
+    <>
+      <MyProfileView model={model} onAction={(action) => void onAction(action)} whereIWork={<StartPageCard />} signedIn={<MySessions />} myData={<MyData />} />
+      <StepUpModal
+        open={stepUp.open}
+        title={stepT('stepUp.title')}
+        sentence={stepUp.sentence ? stepT(stepUp.sentence) : ''}
+        busy={stepUp.busy}
+        error={stepUp.problem ? stepT(stepUp.problem) : null}
+        onSubmit={(code) => void submitStepUp(code)}
+        onClose={cancelStepUp}
+        confirmLabel={stepT('stepUp.confirm')}
+      />
+    </>
+  )
 }
 
 /** The person could not be read (the API went away between the office's check and this page). */

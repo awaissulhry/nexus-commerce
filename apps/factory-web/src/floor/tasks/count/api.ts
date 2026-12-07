@@ -134,22 +134,28 @@ export interface ScanBody {
 }
 
 /** One unit, online first: a network failure keeps it on the tablet (inventory.count.scan) with the same body, under the try's id. */
-export const scanOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, countId: string, body: ScanBody) =>
-  onlineFirst(queue, {
+export const scanOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, countId: string, body: ScanBody) => {
+  // owr-a-gh6 (glitch hunt A8): ONE time for the try and the kept unit (the replay is then the same request: the try's receipt answers it).
+  const scannedAt = new Date().toISOString()
+  return onlineFirst(queue, {
     online,
     kind: 'inventory.count.scan',
-    payload: { countId, ...body },
-    attempt: (clientEventId) => write(api, `/inventory/stock-counts/${seg(countId)}/scans`, { ...body, scannedAt: new Date().toISOString() }, scanSchema, stepKey(deviceId, clientEventId)),
+    payload: { countId, ...body, scannedAt },
+    attempt: (clientEventId) => write(api, `/inventory/stock-counts/${seg(countId)}/scans`, { ...body, scannedAt }, scanSchema, stepKey(deviceId, clientEventId)),
   })
+}
 
 /** Bin done: the differences, the expected numbers shown now (online only: they are the office's). */
 export const fetchBinDone = (api: ApiClient, countId: string, locationId: string): Promise<TaskOutcome<BinDone>> => read(api, `/inventory/stock-counts/${seg(countId)}/bins/${seg(locationId)}`, {}, binDoneSchema)
 
 /** Finish bin, online first: a network failure keeps it on the tablet (inventory.count.finishBin), after the units it waits for. */
-export const finishOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, countId: string, locationId: string) =>
-  onlineFirst(queue, {
+export const finishOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, countId: string, locationId: string) => {
+  // owr-a-gh6 (A8): one time for the try and the kept act.
+  const occurredAt = new Date().toISOString()
+  return onlineFirst(queue, {
     online,
     kind: 'inventory.count.finishBin',
-    payload: { countId, locationId },
-    attempt: (clientEventId) => write(api, `/inventory/stock-counts/${seg(countId)}/bins/${seg(locationId)}/finish`, { occurredAt: new Date().toISOString() }, finishSchema, stepKey(deviceId, clientEventId)),
+    payload: { countId, locationId, occurredAt },
+    attempt: (clientEventId) => write(api, `/inventory/stock-counts/${seg(countId)}/bins/${seg(locationId)}/finish`, { occurredAt }, finishSchema, stepKey(deviceId, clientEventId)),
   })
+}

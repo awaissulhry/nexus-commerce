@@ -111,6 +111,9 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
                                                 # dist: node dist/platform/admin/first-company/cli.js (platform/admin/first-company);
                                                 # --new-owner-link --slug … --link-file …: a new 72 h link while the one
                                                 # Owner never signed in (owr-b-93: the first one lapsed)
+                                                # --owner-sign-in-link --slug … --email … --link-file …: a 72 h link to
+                                                # choose a new password for an ACTIVE Owner; --owner-reset-two-factor
+                                                # --slug … --email …: authenticator + codes cleared (gh-b-4: no mail)
     npm run typecheck -w @nexus/factory-api     # B-W2b-F52: typecheck.mjs = `tsc --noEmit -p tsconfig.json`, the same
                                                 # program and options, parsed once and checked in batches of whole folders
                                                 # (a module; modules/sales by its parts, of-fx1s) with a fresh checker
