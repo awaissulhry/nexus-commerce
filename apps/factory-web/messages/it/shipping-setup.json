@@ -106,9 +106,9 @@
     "loading": "Lettura degli account corriere…",
     "empty": {
       "title": "Collega un account corriere per comprare le etichette",
-      "body": "La società non ha ancora un account Sendcloud. Si collega in Sistema › Connessioni e API."
+      "body": "La società non ha ancora un account Sendcloud. Lo collega l'assistenza Nexus (poi compare in Sistema › Connessioni e API). Fino ad allora le etichette sono di TEST: per spedire subito con un corriere, prenotalo tu e inserisci il suo numero di tracciamento (Come viaggia)."
     },
-    "where": "L'account si collega, se ne sostituiscono le chiavi e si scollega in Sistema › Connessioni e API.",
+    "where": "Sistema › Connessioni e API mostra l'account, lo mette in pausa e lo riprende; l'assistenza Nexus lo collega e ne sostituisce le chiavi.",
     "manage": "Apri in Sistema › Connessioni e API",
     "askAdmin": "Chiedi a un amministratore."
   },

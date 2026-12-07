@@ -649,6 +649,8 @@
     "last": "Last event {when}",
     "noEvent": "No event yet",
     "waiting": "Waiting for the carrier",
+    "testWaiting": "TEST label: no carrier tracks it",
+    "testNoEvent": "TEST labels: no carrier tracks them, so no event comes. When the goods arrive, mark them delivered by hand.",
     "events": "The carrier's events",
     "noEventYet": "The carrier has sent no event yet.",
     "notLeft": "The goods have not left yet.",

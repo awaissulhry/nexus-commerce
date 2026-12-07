@@ -649,6 +649,8 @@
     "last": "Ultimo evento {when}",
     "noEvent": "Ancora nessun evento",
     "waiting": "In attesa del corriere",
+    "testWaiting": "Etichetta di TEST: nessun corriere la traccia",
+    "testNoEvent": "Etichette di TEST: nessun corriere le traccia, quindi non arriva nessun evento. Quando la merce arriva, segnala a mano come consegnata.",
     "events": "Gli eventi del corriere",
     "noEventYet": "Il corriere non ha ancora mandato eventi.",
     "notLeft": "La merce non è ancora partita.",
