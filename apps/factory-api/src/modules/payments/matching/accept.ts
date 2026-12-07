@@ -2,7 +2,7 @@ import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contra
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, EVERY_PARTY_WORDS, reachesEveryParty, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { PAYMENTS_BANK_MATCH } from '@nexus/factory-domain/payments/bank/permissions'
@@ -75,6 +75,10 @@ function mayOn(context: OfficeContext, permission: Permission, companyId: string
 /** The checks of the kind of match (money in with items, a payment, money out) for this caller. */
 function assertMayAccept(context: OfficeContext, line: Pick<LineRow, 'companyId' | 'amount'>, match: { readonly partyId: string; readonly items: number; readonly paymentId: string | null; readonly supplierInvoiceId: string | null }, writeOff: WriteOffAsk | undefined): void {
   if (!can(actorOf(context), PAYMENTS_BANK_MATCH, { companyId: line.companyId })) throw new ForbiddenError()
+  // gh-c WS-PA-1 (wall sweep 12-07): a bank line is the company's money before it is matched — every customer's — and every bank
+  // read refuses a person limited to some (bank/store.ts bankAccess). Matching, accepting or taking back a match writes on that
+  // line, so it asks the same: every party, else 403 in words that name none.
+  if (!reachesEveryParty(actorOf(context), PAYMENTS_BANK_MATCH, { companyId: line.companyId })) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
   if (line.amount > 0) {
     mayOn(context, PAYMENTS_VIEW, line.companyId, match.partyId)
     if (match.items > 0) mayOn(context, PAYMENTS_RECORD, line.companyId, match.partyId)
