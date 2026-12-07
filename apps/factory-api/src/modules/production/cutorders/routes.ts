@@ -31,6 +31,7 @@ import { cancelCutOrder, cancelLay, createCutOrder, newTicket, releaseCutOrder, 
 import { makePlyRun, plyRunStickers, reprintPlyRun, voidPlyRun } from './plies'
 import { listCutOrders, readRecord, waitingCells } from './read'
 import { finishTicket, printTicket, scanTicket, startTicket, voidTicket, waitingTickets } from './tickets'
+import { changeLayPlies, changeLayPliesContract } from './lay-plies' // owr-s5-gh-plies (S5-05)
 
 /**
  * Cut orders and cut tickets (B-W2b-112; MES-034 cut order plan, MES-037 rolls by shade, width and shrinkage, MES-041 the cut
@@ -45,6 +46,8 @@ export default defineRoutes('production.cutorders', manifest, async (app) => {
   app.post('/production/cut-orders', { schema: createCutOrderContract }, async (request, reply) => reply.code(201).send(await createCutOrder(request, request.body, idempotencyKeyFrom(request))))
   app.put('/production/cut-orders/:cutOrderId', { schema: replanCutOrderContract }, async (request) => replanCutOrder(request, request.params.cutOrderId, request.body, idempotencyKeyFrom(request)))
   app.post('/production/cut-orders/:cutOrderId/release', { schema: releaseCutOrderContract }, async (request) => releaseCutOrder(request, request.params.cutOrderId, request.body, idempotencyKeyFrom(request)))
+  // owr-s5-gh-plies (glitch hunt S5-05)
+  app.post('/production/cut-orders/:cutOrderId/lays/:layId/plies', { schema: changeLayPliesContract }, async (request) => changeLayPlies(request, request.params.cutOrderId, request.params.layId, request.body, idempotencyKeyFrom(request)))
   app.post('/production/cut-orders/:cutOrderId/unrelease', { schema: unreleaseCutOrderContract }, async (request) => unreleaseCutOrder(request, request.params.cutOrderId, request.body, idempotencyKeyFrom(request)))
   app.post('/production/cut-orders/:cutOrderId/cancel', { schema: cancelCutOrderContract }, async (request) => cancelCutOrder(request, request.params.cutOrderId, request.body, idempotencyKeyFrom(request)))
   // owr-s5-gh-lay (glitch hunt S5-04)

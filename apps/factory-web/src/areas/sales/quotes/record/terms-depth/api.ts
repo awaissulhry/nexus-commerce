@@ -22,7 +22,9 @@ export function saveTerms(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'versi
 
 const linkAnswerSchema = z.object({
   link: z.object({ id: z.string(), expiresAt: z.string(), to: z.string() }),
-  delivery: z.enum(['sent', 'failed', 'retry', 'settled', 'replayed']),
+  // gh-s1-mail-links (glitch hunt T1): no sending address (mail off) → no mail (delivery null), the page's link once.
+  delivery: z.enum(['sent', 'failed', 'retry', 'settled', 'replayed']).nullable(),
+  linkOnce: z.object({ url: z.string() }).nullable().default(null),
 })
 export type PayLinkAnswer = z.infer<typeof linkAnswerSchema>
 

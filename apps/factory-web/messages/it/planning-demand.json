@@ -28,7 +28,7 @@
     "MONTH": "Mese"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Non in linea: aggiornamenti in pausa"
   },

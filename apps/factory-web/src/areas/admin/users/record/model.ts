@@ -66,6 +66,8 @@ export interface UserRecordModel {
   lastAdmin: boolean
   /** gh-b-1: this person holds the Owner role and the viewer does not: their access changes only by an Owner. */
   ownerOnly?: boolean
+  /** gh-b-3 (B20): the viewer holds the Owner role (a role that sees prices is given only by an Owner). */
+  giverIsOwner?: boolean
   dialog?: UserDialog | null
   /** Role assignments ticked at first (design fixtures); the view keeps the ticks. "End N" reads them. */
   selected?: readonly string[]
@@ -113,9 +115,11 @@ export function lifecycleHeld(model: Pick<UserRecordModel, 'user' | 'me' | 'last
     suspend: !model.can.suspend ? 'right.users_suspend' : self ? 'user.held.self' : owner ?? (status !== 'ACTIVE' ? 'user.held.notActive' : model.lastAdmin ? 'user.held.lastAdmin' : null),
     reactivate: !model.can.reactivate ? 'right.users_reactivate' : owner ?? (status !== 'SUSPENDED' ? 'user.held.notSuspended' : null),
     deactivate: !model.can.deactivate ? 'right.users_deactivate' : self ? 'user.held.self' : owner ?? (status === 'DEACTIVATED' ? 'user.held.deactivated' : model.lastAdmin ? 'user.held.lastAdmin' : null),
-    password: !model.can.resetPassword ? 'right.users_resetPassword' : owner ?? (status !== 'ACTIVE' ? 'user.held.notActive' : null),
+    // gh-b-3 (B19): never one's own account (the API refuses it; Change password in Me is for that).
+    password: !model.can.resetPassword ? 'right.users_resetPassword' : self ? 'user.held.self' : owner ?? (status !== 'ACTIVE' ? 'user.held.notActive' : null),
     // owr-b-95: the same right as Force a new password; never one's own account (Change password is for that).
-    signInLink: !model.can.resetPassword ? 'right.users_resetPassword' : self ? 'user.held.self' : owner ?? (status !== 'ACTIVE' ? 'user.held.notActive' : null),
+    // gh-b-3 (B5): an invited person has no account to sign in to yet: they are invited again (Users › Invite people).
+    signInLink: !model.can.resetPassword ? 'right.users_resetPassword' : self ? 'user.held.self' : owner ?? (status === 'INVITED' ? 'user.held.notJoined' : status !== 'ACTIVE' ? 'user.held.notActive' : null),
     assign: !model.can.assign ? 'right.roles_assign' : self ? 'user.held.selfRoles' : status === 'DEACTIVATED' ? 'user.held.deactivated' : null,
   }
 }

@@ -175,11 +175,13 @@
       "forbidden": "Your role does not allow this change.",
       "not_found": "The quote or line no longer exists.",
       "invalid": "The server refused the values: check what you typed.",
+      "noMail": "No e-mail can go: this company has no sending address yet. Download the PDF and pass it on yourself, or set an address up in Admin › Connections & API.",
       "rate_limited": "Too many changes at once. Wait a moment and try again.",
       "unavailable": "The server is not answering: not saved. Try again.",
       "internal": "Not saved: something went wrong on the server.",
       "moved": "Someone changed this quote meanwhile: it was read again. Check and repeat your change.",
       "state": "The quote is in a state that does not allow this now: it was read again.",
+      "noSeries": "No order can be made yet: this company has no number series for orders. An administrator adds one under Numbering; then press Make the order now again.",
       "stepUp": "This needs a fresh authenticator code."
     }
   },
@@ -693,6 +695,7 @@
     "revised": "Revision {next} made as a draft: change it, then send it.",
     "linkSent": "A new link was sent.",
     "linkFailed": "The new link was made but the mail could not leave: try again.",
+    "linkNoMail": "New link made — no e-mail went",
     "orderMade": "Order {number} made from this quote."
   },
   "send": {
@@ -752,6 +755,7 @@
     "removeFilter": "Remove this filter",
     "clearAll": "Clear all",
     "failed": "Couldn't load quotes",
+    "noAccess": "You don't have access to quotes",
     "loading": "Reading quotes…",
     "noMatch": {
       "title": "No quotes match these filters",

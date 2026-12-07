@@ -117,3 +117,15 @@ describe('SCR-379 speaks both languages, with no key left and no money', () => {
     })
   }
 })
+
+describe('owr-s5-gh-unplanned-read (glitch hunt, BASE sweep P3): the waiting view is read only for goods without a PO', () => {
+  it('by the receipt\'s kind; one already found stays; an answer without a kind keeps the old rule', async () => {
+    const { mayBeUnplanned } = await import('./model')
+    expect(mayBeUnplanned({ id: 'r1', kind: 'UNPLANNED', purchaseOrder: null }, null)).toBe(true)
+    expect(mayBeUnplanned({ id: 'r2', kind: 'CUSTOMER_SUPPLIED', purchaseOrder: null }, null)).toBe(false)
+    expect(mayBeUnplanned({ id: 'r3', kind: 'STANDARD', purchaseOrder: { id: 'po' } }, null)).toBe(false)
+    expect(mayBeUnplanned({ id: 'r4', kind: 'STANDARD', purchaseOrder: { id: 'po' } }, 'r4')).toBe(true)
+    expect(mayBeUnplanned({ id: 'r5', purchaseOrder: null }, null)).toBe(true)
+    expect(mayBeUnplanned(null, null)).toBe(false)
+  })
+})

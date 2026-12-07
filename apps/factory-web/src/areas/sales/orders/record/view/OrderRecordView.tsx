@@ -6,7 +6,7 @@ import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the ba
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation' // F-OP-210: the tab links keep the dock's scope
 import { CheckCheck, FileX, Printer, Send, ShieldOff, Truck, Warehouse } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, Tabs, useToast, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -25,6 +25,7 @@ import { LinesTab } from './LinesTab'
 import { LeaveConfirm } from './lines/SaveBar' // F-OL-07
 import { MoneyTab } from '../money/view/MoneyTab' // F-OM-101: the Money tab's layout (moved; one file per section)
 import { MoneyDialogs } from '../money/view/MoneyDialogs' // F-OM-101: the payment plan's windows, mounted once
+import { TakingOut } from '../money/view/FlowMoney' // owr-s2-4 step 4 (O15); gh-s1-money-tab (C9): on every tab
 import { ProductionTab } from './ProductionTab'
 import { ShipmentsTab } from './ShipmentsTab'
 // ---- B-W2b-323 (orders in depth on screen) ----
@@ -105,6 +106,7 @@ import { useFlowWords } from '../flow-words'
 import { orderTitleWith } from '../../../../../lib/order-cells/order-title' // owr-s2-36 step 2: the ONE "<number> · <subject>" rule
 import { PeopleCard } from './overview/PeopleCard'
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-37a (S2's yes): the band's ref, the ONE rule of the customer's short name
+import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 // ---- end owb-of5
 
 export type { OrderRecordActions, OrderRecordModel } from '../record-model'
@@ -208,6 +210,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const t = useT('orders')
   const d = useT(DEPTH) // B-W2b-323
   const locale = useLocale()
+  const { toast } = useToast() // gh-s1-words (A16): Copy the number says it
   const frameRef = useRef<RecordFrameState | null>(null) // F-OP-102: the frame's doors for the band's ⋯ (FrameBridge fills it)
   const shellSlot = useBandSlot() // owb-of-lm20: the shell's Live, placed on the Overview by the design band's page (owr-s2-25: no Print)
   // owr-s1-14 (look r23; prototype chat.js:38 `peopleBtn` → app.js:119 `chatPeople`): inside the office chat panel's host the band's
@@ -476,7 +479,10 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
           id: 'copy',
           label: t('action.copyNumber'),
           onSelect: () => {
-            void navigator.clipboard?.writeText(order.number).catch(() => undefined)
+            // gh-s1-words (glitch hunt 12-07, A16): the copy says it went — or that it did not (before: nothing either way).
+            const said = (ok: boolean) => toast(ok ? t('action.copiedNumber', { number: order.number }) : t('action.copyFailed'), ok ? 'success' : 'danger')
+            if (!navigator.clipboard) said(false)
+            else navigator.clipboard.writeText(order.number).then(() => said(true), () => said(false))
           },
         },
         ...(model.can.manageQuotes || model.can.viewQuotes ? [{ id: 'copyQuote', label: t('action.copyAsQuote'), disabled: !!copyWait, description: held(copyWait), onSelect: () => actions?.onDialog?.({ kind: 'copyQuote' }) }] : []),
@@ -620,6 +626,9 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
 
         {/* B-TH-214: ONE notice in the body column; F-SA-230: the most serious first, the rest behind "N more notices". */}
         <RecordNotices>
+          {/* owr-s2-4 step 4 (O15; prototype rec.js qUndoToast): "Taking out… · Undo" for 6 s — nothing is sent before; Undo sends nothing.
+              gh-s1-money-tab (glitch hunt 12-07, C9): in the page's notices, so Undo stays in sight on every tab while the 6 s run. */}
+          {model.takingOut ? <TakingOut onUndo={actions?.onTakeOutUndo} /> : null}
           {model.notice && (
             <Banner
               tone={model.notice.tone}
@@ -644,6 +653,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
             >
               {/* F-OS-204: where the customer sees it, what they were told (no e-mail by default). */}
               {model.notice.told ? noticeSay(model.notice.told) : null}
+              {/* gh-s1-ask-links (glitch hunt B1): the ask's link, once, when no e-mail carried it. */}
+              {model.notice.linkOnce ? <LinkOnce url={model.notice.linkOnce} /> : null}
             </Banner>
           )}
           {/* B-TH-256: the result of an Accept / Decline of a re-promise. */}

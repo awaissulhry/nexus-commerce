@@ -66,6 +66,9 @@ export function useMoneyActs(
   const [terms, setTerms] = useState<Part<PaymentTerms[]> | null>(null)
   const [contacts, setContacts] = useState<Part<PartyContact[]> | null>(null)
   const [lockAsked, setLockAsked] = useState(false)
+  // gh-s1-money-tab (glitch hunt 12-07, C2): the payment whose take-out met a SOFT-locked month — its window, opened again, asks the lock's
+  // reason (before, opening it reset the flag: the reason was never asked, and the only undo door could never take the payment out).
+  const lockedPayment = useRef<string | null>(null)
   const [invoiceShipped, setInvoiceShipped] = useState<MoneyPlanState['invoiceShipped']>(null)
   const previewRead = useRef<AbortController | null>(null)
   // ---- owr-s2-4 step 4 (O15; prototype rec.js payTakeOut + qUndoToast): "Taking out… · Undo" for 6 s — the take-out is SENT only after
@@ -139,7 +142,10 @@ export function useMoneyActs(
         try {
           await undoDepositPayment(api, paymentId, { depositRequestId: requestId, reason: reason.trim(), ...(lockReason?.trim() ? { periodLockOverride: { reason: lockReason.trim() } } : {}) }, key)
         } catch (error) {
-          if (softLockedOf(error)) setLockAsked(true)
+          if (softLockedOf(error)) {
+            lockedPayment.current = paymentId
+            setLockAsked(true)
+          }
           throw error
         }
         return null
@@ -297,7 +303,7 @@ export function useMoneyActs(
       previewRead.current?.abort()
       setPreview(null)
       setRefused(null)
-      setLockAsked(false)
+      setLockAsked(next?.kind === 'undoPayment' && next.paymentId === lockedPayment.current) // C2
       const value = current.current
       if (next?.kind === 'depositLink' && value && permissions.includes('parties.view')) {
         setContacts({ value: null, problem: null })

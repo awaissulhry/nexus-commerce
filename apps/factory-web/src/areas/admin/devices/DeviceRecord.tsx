@@ -7,7 +7,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { editDevice, listDevices, renewEnrolment, revokeDevice, type Device } from '../shared/api'
-import { problemKey, problemNotice, type Notice } from '../shared/model'
+import { adminReads, problemKey, problemNotice, type Notice } from '../shared/model'
 import { personChoices, siteChoices, useEnrolWatch } from './DevicesPage'
 import { bindingBody, deviceTabOf, mayReadDeviceThread, type EnrolModel, type PersonChoice, type SiteChoice } from './model'
 // ---- B-TH-269: the docked thread on the device (RecordFrame; Activity's tools in its "⋯") ----
@@ -46,6 +46,8 @@ export function DeviceRecord({ deviceId }: { deviceId: string }) {
   const load = useCallback(async () => {
     setNow(new Date().toISOString())
     void fetchFloorVersion().then(setCurrentVersion)
+    // gh-b-12: without devices.view the record says so at once and asks nothing (the read answered 403).
+    if (adminReads(held, 'devices') === 'held') return setProblem('problem.forbidden')
     try {
       const found = (await listDevices(api)).find((item) => item.id === deviceId) ?? null
       setDevice(found)

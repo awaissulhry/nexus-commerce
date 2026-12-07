@@ -175,11 +175,13 @@
       "forbidden": "Il tuo ruolo non permette questa modifica.",
       "not_found": "Il preventivo o la riga non esistono più.",
       "invalid": "Il server ha rifiutato i valori: controlla ciò che hai scritto.",
+      "noMail": "Nessuna e-mail può partire: questa azienda non ha ancora un indirizzo di invio. Scarica il PDF e passalo tu, oppure imposta un indirizzo in Sistema › Connessioni e API.",
       "rate_limited": "Troppe modifiche insieme. Attendi un momento e riprova.",
       "unavailable": "Il server non risponde: non salvato. Riprova.",
       "internal": "Non salvato: qualcosa non ha funzionato sul server.",
       "moved": "Qualcuno ha modificato il preventivo nel frattempo: è stato riletto. Controlla e ripeti la modifica.",
       "state": "Il preventivo è in uno stato che ora non lo permette: è stato riletto.",
+      "noSeries": "Non si può ancora creare un ordine: questa azienda non ha una serie di numeri per gli ordini. Un amministratore la aggiunge in Numerazione; poi premi di nuovo Crea l'ordine ora.",
       "stepUp": "Serve un nuovo codice dell'autenticatore."
     }
   },
@@ -693,6 +695,7 @@
     "revised": "Revisione {next} creata in bozza: modificala, poi inviala.",
     "linkSent": "È stato inviato un nuovo link.",
     "linkFailed": "Il nuovo link è stato creato ma la mail non è partita: riprova.",
+    "linkNoMail": "Nuovo link creato — nessuna e-mail è partita",
     "orderMade": "Ordine {number} creato da questo preventivo."
   },
   "send": {
@@ -752,6 +755,7 @@
     "removeFilter": "Togli questo filtro",
     "clearAll": "Togli tutti",
     "failed": "Impossibile caricare i preventivi",
+    "noAccess": "Non hai accesso ai preventivi",
     "loading": "Lettura dei preventivi…",
     "noMatch": {
       "title": "Nessun preventivo corrisponde a questi filtri",

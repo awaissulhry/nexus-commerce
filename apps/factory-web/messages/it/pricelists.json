@@ -45,7 +45,7 @@
   "live": {
     "updated": "Aggiornato alle {time}",
     "notYet": "Non ancora letto",
-    "connecting": "Connessione in corso",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Non in linea — le modifiche aspettano di essere inviate"
   },

@@ -723,6 +723,8 @@ export const approvalPageSchema = z.object({
     version: z.number(),
   }),
   content: z.object({ revisedOrder: revisedOrderSchema.nullable() }),
+  // gh-s1-words (glitch hunt 12-07, E10): the request's own files (the mockup the office sent) — what the yes is about.
+  files: z.array(z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number() })).default([]),
   may: z.object({ answer: z.boolean(), withChanges: z.boolean(), held: z.string().nullable() }),
 })
 export type ApprovalPage = z.infer<typeof approvalPageSchema>

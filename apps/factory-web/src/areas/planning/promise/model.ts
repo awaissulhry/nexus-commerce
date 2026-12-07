@@ -122,13 +122,14 @@ export type DecisionHold = string | null
  * accepting and declining are sales' (orders.manage), telling the customer needs the right to send mail, taking it back is
  * only the proposer's.
  */
-export function decisionHolds(proposal: Pick<Proposal, 'state' | 'proposedBy' | 'may' | 'recipients'>, can: Pick<PromiseCan, 'decide' | 'tell' | 'manage'>, me: string): { accept: DecisionHold; decline: DecisionHold; tell: DecisionHold; withdraw: DecisionHold } {
+export function decisionHolds(proposal: Pick<Proposal, 'state' | 'proposedBy' | 'may' | 'recipients' | 'mailReady'>, can: Pick<PromiseCan, 'decide' | 'tell' | 'manage'>, me: string): { accept: DecisionHold; decline: DecisionHold; tell: DecisionHold; withdraw: DecisionHold } {
   const waiting = proposal.state === 'WAITING'
   const own = proposal.proposedBy?.id === me
   const notWaiting = waiting ? null : 'held.notWaiting'
   const accept = notWaiting ?? (own ? 'held.ownProposal' : !can.decide ? 'held.noDecide' : !proposal.may.accept ? 'held.mayNotDecide' : null)
   const decline = notWaiting ?? (own ? 'held.ownProposal' : !can.decide ? 'held.noDecide' : !proposal.may.decline ? 'held.mayNotDecide' : null)
-  const tell = accept ?? (!can.tell ? 'held.noTell' : proposal.recipients.length === 0 ? 'held.noRecipient' : !proposal.may.tell ? 'held.noTell' : null)
+  // gh-s4 (glitch hunt PL-6): no mail can go out (an own server with mail off): said as such, never as a missing right.
+  const tell = accept ?? (!can.tell ? 'held.noTell' : proposal.mailReady === false ? 'held.noMail' : proposal.recipients.length === 0 ? 'held.noRecipient' : !proposal.may.tell ? 'held.noTell' : null)
   const withdraw = notWaiting ?? (!own ? 'held.notProposer' : !can.manage || !proposal.may.withdraw ? 'held.noManage' : null)
   return { accept, decline, tell, withdraw }
 }
@@ -302,7 +303,7 @@ export function previewStale(draft: Pick<RepromiseDraft, 'proposed' | 'reasonCod
 
 // ---- refusals ----------------------------------------------------------------------------------------------------------------
 
-const KNOWN_REFUSALS = ['WAITING_EXISTS', 'NOT_WAITING', 'OWN_PROPOSAL', 'NOT_PROPOSER', 'STALE', 'NO_RECIPIENT'] as const
+const KNOWN_REFUSALS = ['WAITING_EXISTS', 'NOT_WAITING', 'OWN_PROPOSAL', 'NOT_PROPOSER', 'STALE', 'NO_RECIPIENT', 'NO_MAIL'] as const
 
 /** A refused write in words (a key of this catalogue), with the sizes and fields the API named (`body/sizes/<i>/…`). */
 export function refusalOf(error: unknown): { key: string; sizes: number[]; fields: string[] } {

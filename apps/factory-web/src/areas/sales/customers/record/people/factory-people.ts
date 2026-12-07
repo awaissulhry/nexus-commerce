@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
+import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { PEOPLE_BY_CUSTOMER_RIGHT } from '@nexus/factory-domain/people/by-customer/rules'
 import type { ApiClient } from '../../../../../lib/api/client'
 
@@ -28,6 +29,12 @@ export interface FactoryPeopleCard {
   /** The door to People › People by customer (owner / admin only). */
   readonly door: boolean
 }
+
+/**
+ * gh-c (glitch hunt C17, BASE's page sweep): whether the reader may make the card's read at all — its own right, `parties.view`
+ * (people/by-customer manifest). A person without it (a planner who opens a customer) sends no read: before, a 403 on every open.
+ */
+export const mayReadFactoryPeople = (permissions: readonly string[]): boolean => permissions.includes(PARTIES_VIEW)
 
 /** Whether the reader keeps People by customer (the page's own right): the door is drawn for them only. */
 export const mayKeepPeopleByCustomer = (permissions: readonly string[]): boolean => permissions.includes(PEOPLE_BY_CUSTOMER_RIGHT)

@@ -25,6 +25,8 @@ export const RECEIPT_COLUMNS = {
   number: true,
   supplierId: true,
   purchaseOrderId: true,
+  // owr-s5-gh-unplanned-read (glitch hunt, BASE sweep P3): the receipt says what it is, so the record reads goods without a PO only for those.
+  kind: true,
   supplierDdtNumber: true,
   supplierDdtDate: true,
   // B-W2b-14: the latest correction of the supplier DDT number/date on a posted receipt.

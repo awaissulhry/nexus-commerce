@@ -26,7 +26,7 @@
     "ticketNotOpen": "Il suo ordine di lavoro non è aperto: i cartellini cambiano solo mentre è rilasciato o in corso"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Non in linea: mi riconnetto"
   },

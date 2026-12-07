@@ -1,0 +1,23 @@
+/* gh-s1-mail-links: a link made while no mail could go — its words, then the link (read-only) beside its Copy button. */
+.fw-link-once {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  margin-top: var(--nds-space-4);
+}
+
+.fw-link-once-said {
+  margin: 0;
+}
+
+.fw-link-once-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+.fw-link-once-row > .nds-field {
+  flex: 1 1 280px;
+  min-width: 0;
+}

@@ -205,9 +205,12 @@ export const sendDepositLinkContract = defineContract({
   response: {
     201: output({
       link: output({ id: id(), expiresAt: instant(), to: z.string(), revokedLinkIds: z.array(id()) }),
-      emailId: id(),
-      /** How the mail went at once (email out's delivery outcome), or `replayed` for a repeat of the request. */
-      delivery: z.enum(['sent', 'failed', 'retry', 'settled', 'replayed']),
+      /** gh-s1-mail-links: null when no mail went (no ready sending address: mail off). */
+      emailId: id().nullable(),
+      /** How the mail went at once (email out's delivery outcome), `replayed` for a repeat of the request, null when no mail went. */
+      delivery: z.enum(['sent', 'failed', 'retry', 'settled', 'replayed']).nullable(),
+      /** gh-s1-mail-links (glitch hunt T1): the page's address ONCE when no mail carried it, for the office to pass on; else null. */
+      linkOnce: output({ url: z.string() }).nullable(),
     }),
   },
 })

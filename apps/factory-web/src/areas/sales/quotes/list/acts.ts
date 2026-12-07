@@ -95,6 +95,8 @@ export function quoteActOf(kind: Exclude<QuoteActKind, 'addTask'>, api: ApiClien
     run: async (row) => {
       try {
         const answer = await sendNewLink(api, row)
+        // gh-s1-mail-links (glitch hunt T1): no sending address (mail off) — the link is made and answered once: said with it, never lost.
+        if (answer.linkOnce) return { done: true, words: bo('acts.done.linkNoMail', { url: answer.linkOnce.url }) }
         return answer.delivery === 'failed' ? { done: false, why: bo('acts.why.mailFailed') } : { done: true, words: bo('acts.done.linkSent') }
       } catch (error) {
         return { done: false, why: refusedWords(error, row.number) }

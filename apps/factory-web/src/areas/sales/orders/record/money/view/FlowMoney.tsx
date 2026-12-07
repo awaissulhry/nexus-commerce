@@ -65,7 +65,7 @@ export function NoticesGroup({ notices, customer, may, price, busy, problem, rec
         {title}
         <span className="fw-om-pgrp-n">{open.length}</span>
       </div>
-      {problem ? <Banner tone="danger" title={problem === 'notices.failed' ? f('notices.failed') : problem} /> : null}
+      {problem ? <Banner tone="danger" title={problem.startsWith('notices.') ? f(problem) : problem} /> : null}
       <ul className="fw-flow-notices">
         {open.map((notice) => {
           const record = may ? (recordOf?.(notice) ?? null) : null

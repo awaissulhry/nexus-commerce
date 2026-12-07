@@ -26,7 +26,7 @@
     "ticketNotOpen": "Its work order is not open: tickets change only while it is released or in progress"
   },
   "live": {
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: reconnecting"
   },

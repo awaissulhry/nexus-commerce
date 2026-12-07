@@ -14,6 +14,7 @@
     "close": "Close",
     "notYet": "Not read yet",
     "showMore": "Show more",
+    "moreFailed": "Couldn’t load more · Try again",
     "shortcuts": "Keyboard shortcuts",
     "changed": "Changed by someone else at {time}",
     "reload": "Reload"

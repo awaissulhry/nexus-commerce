@@ -11,7 +11,7 @@
     "clearFilters": "Togli i filtri"
   },
   "live": {
-    "connecting": "connessione in corso",
+    "connecting": "si aggiorna ogni 30 s",
     "live": "in tempo reale",
     "offline": "offline — le modifiche aspettano di essere inviate"
   },

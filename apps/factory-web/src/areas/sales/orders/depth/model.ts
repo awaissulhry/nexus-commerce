@@ -381,6 +381,8 @@ export function writeProblemOf(error: unknown): Phrase & { reload: boolean } {
     if (paths.some((path) => path.includes('urgentReason'))) return { key: 'priority.problem.reason', reload: false }
     if (paths.some((path) => path.includes('seasonId'))) return { key: 'problem.write.season', reload: false }
     if (paths.some((path) => path.endsWith('/to') || path.includes('body/to'))) return { key: 'problem.write.noRecipient', reload: false }
+    // gh-s1-mail-links (glitch hunt D3): no sending address (mail off) — said, with what to do (the PDF by hand), never "check the fields".
+    if (paths.some((path) => path.includes('identity'))) return { key: 'problem.write.noMail', reload: false }
     if (paths.some((path) => path.includes('deposit'))) return { key: 'priced.problem.deposit', reload: false }
     if (paths.some((path) => path.includes('fee'))) return { key: 'priced.problem.fee', reload: false }
     return { key: 'problem.write.invalid', reload: false }

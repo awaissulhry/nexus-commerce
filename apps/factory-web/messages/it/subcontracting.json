@@ -99,7 +99,7 @@
     "countMore_other": "{count} ordini mostrati, altri da caricare"
   },
   "live": {
-    "connecting": "Connessione agli aggiornamenti in tempo reale…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Aggiornamenti in tempo reale in pausa"
   },

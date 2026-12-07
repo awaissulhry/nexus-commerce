@@ -15,7 +15,7 @@
     "truncated": "Sono mostrati solo i 400 ordini aperti con le date promesse più vicine: cerca un ordine per trovare gli altri."
   },
   "live": {
-    "connecting": "In collegamento",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Offline: le modifiche non si vedono finché la connessione non torna"
   },

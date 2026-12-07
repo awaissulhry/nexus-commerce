@@ -140,6 +140,8 @@ describe('the floor takes goods without a PO in: a holding place, no stock, a bu
     const row = await receiptOf(receiptId)
     expect(row).toMatchObject({ status: 'OPEN', kind: 'UNPLANNED', purchaseOrderId: null, holdingLocationId: A.holding })
     expect(await movesOf(receiptId)).toEqual([])
+    // owr-s5-gh-unplanned-read (glitch hunt, BASE sweep P3): the receipt's own view says what it is (the record reads the waiting view only then).
+    expect((await ok('buyer', 'GET', `/inventory/receipts/${receiptId}`)).receipt.kind).toBe('UNPLANNED')
     expect(await taskOf(row.buyerTaskId!)).toMatchObject({ status: 'OPEN', assigneeId: A.owner, recordType: 'GoodsReceipt', recordId: receiptId })
     // A resend of the same request is answered, never taken in twice.
     const again = await ok('floor', 'POST', '/inventory/receiving/unplanned', lining('15'), 201, key)

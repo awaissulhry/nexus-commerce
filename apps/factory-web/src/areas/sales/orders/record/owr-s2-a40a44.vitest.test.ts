@@ -126,7 +126,7 @@ describe('owr-s2-a40a44 A44: both doors send the SAME cancel again with the over
     expect(acts).toContain('...(override ? { override } : {})')
     expect(acts).toContain('onCancelOrder: (reason, typed, extraOutcome) => cancel({ reason, typed, extraOutcome: extraOutcome ?? null })')
     expect(acts).toContain('if (cancelAnyway) cancel(cancelAnyway.asked, override)')
-    expect(acts).toContain("setNotice({ tone: 'success', words: { key: 'notice.cancelled' } })")
+    expect(acts).toContain("setNotice({ tone: 'success', words: cancelledNoticeOf(answer.workOrders) })") // gh-s1-cancel-words (F6): + what followed
   })
 
   it('the Orders sheet’s row (use-order-command-door): the first send may open the window; the second sends the override', () => {

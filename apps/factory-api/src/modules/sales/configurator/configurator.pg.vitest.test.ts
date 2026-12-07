@@ -31,6 +31,7 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { carryOptionsAfterYes } from './copy'
+import { artworkOf, orderLinesArtwork } from './artwork' // gh-s1-reads (F13)
 
 /**
  * B-W2b-340 on the local stack, with the app's real routes (a throwaway PostgreSQL 17 database from the migrations, the
@@ -339,6 +340,11 @@ describe('the picks travel: to the order and the work order (CF1:03)', () => {
     // The quote line's artwork travels without a copy.
     expect(view.artwork.map((file: Json) => file.from)).toEqual(['QUOTE_LINE'])
     expect(view.may.configure).toBe(true)
+    // gh-s1-reads (glitch hunt 12-07, F13): the order read's batched artwork is the per-line read's, file for file, for every line.
+    const lines = await admin<{ id: string; quoteLineId: string | null }>(`SELECT id, "quoteLineId" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [orderId])
+    const [batched, single] = await system().withClient(async (client) => [await orderLinesArtwork(client, lines), await Promise.all(lines.map((line) => artworkOf(client, { kind: 'ORDER', line })))] as const)
+    expect(lines.map((line) => batched.get(line.id))).toEqual(single)
+    expect(batched.get(orderLineId)!.map((file) => file.from)).toEqual(['QUOTE_LINE'])
   })
 
   it('an order keeps its accepted price: a change of what the options add is held until the price is kept', async () => {
