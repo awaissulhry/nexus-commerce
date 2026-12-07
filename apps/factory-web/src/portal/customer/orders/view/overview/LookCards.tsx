@@ -246,6 +246,8 @@ export function AsksLook({ requests, items, you, factory, actions, inWindow = fa
 export interface DatesLookModel {
   readonly late: boolean
   readonly promised: string | null
+  /** gh-s1-walk (E5): the order is confirmed — no promise then means the factory has not set it yet, never "set when confirmed". */
+  readonly confirmed: boolean
   readonly wanted: string | null
   /** "Date moved 2 times" with its history (never who moved it), the promise's ONE place for it (L6); null: never moved. */
   readonly moved: WhereModel['moves']
@@ -309,7 +311,7 @@ export function DatesLook({ model }: { model: DatesLookModel }): ReactNode {
                 ) : null}
               </>
             ) : (
-              <span className="fw-plk-sub">{t('look.dates.setOnConfirm')}</span>
+              <span className="fw-plk-sub">{t(model.confirmed ? 'look.dates.notSetYet' : 'look.dates.setOnConfirm')}</span>
             ),
           ],
         ]}
