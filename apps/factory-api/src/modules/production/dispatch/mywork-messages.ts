@@ -101,13 +101,15 @@ export interface Reach {
 /** My work orders: what the tablet's station queue holds and what the day names the signed-in person for. */
 // B-OF-034 (order files tab): exported — the floor's asks for files read the same work orders (floornotes/asks.ts).
 export async function myWorkOrders(caller: CommandCaller, context: FloorContext, now: Date): Promise<Reach> {
-  const queue = await stationDispatch(caller, { material: false })
-  const person = await caller.withClient(async (db: Reader) => {
+  // gh-s4-speed-mywork: the site's world of today is built once, here: the person's cards come from it and the station's queue
+  // reads it too (stationDispatch `world`), where it used to build the same world a second time (every 30 s on each tablet).
+  const world = await caller.withClient(async (db: Reader) => {
     const site = await siteRowOf(db, context.siteId)
     if (!site) throw new NotFoundError('Site not found.')
-    const world = await dispatchWorld(db, site, businessDate(now, site.timezone), now)
-    return world.subject === 'WORKER' ? cardsOfPerson(world, context.actorId).cards.map((card) => ({ id: card.workOrder.id, number: card.workOrder.number })) : []
+    return dispatchWorld(db, site, businessDate(now, site.timezone), now)
   })
+  const queue = await stationDispatch(caller, { material: false, world })
+  const person = world.subject === 'WORKER' ? cardsOfPerson(world, context.actorId).cards.map((card) => ({ id: card.workOrder.id, number: card.workOrder.number })) : []
   return { numbers: new Map([...queue.entries.map((entry) => [entry.workOrder.id, entry.workOrder.number] as const), ...person.map((order) => [order.id, order.number] as const)]), station: queue.target?.code ?? null }
 }
 
