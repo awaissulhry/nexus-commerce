@@ -227,7 +227,7 @@ export function ReopenLinesDialog({ order, model, actions }: { order: Order; mod
 
 // ---- Cancel order -----------------------------------------------------------------------------------------------------
 
-function ImpactList({ title, items, order, model, tone }: { title: string; items: ImpactItem[]; order: Order; model: Pick<OrderRecordModel, 'cancelCheck' | 'can' | 'prefix'> /* F-CP-108: type only */; tone: 'danger' | 'info' | 'neutral' }) {
+function ImpactList({ title, items, order, model, tone, draftsGo = false }: { title: string; items: ImpactItem[]; order: Order; model: Pick<OrderRecordModel, 'cancelCheck' | 'can' | 'prefix'> /* F-CP-108: type only */; tone: 'danger' | 'info' | 'neutral'; /** gh-s1-cancel-words (F10): the drafts go with the order (said as a change). */ draftsGo?: boolean }) {
   const t = useT('orders')
   const locale = useLocale()
   if (items.length === 0) return null
@@ -237,7 +237,8 @@ function ImpactList({ title, items, order, model, tone }: { title: string; items
       <h3 className="fw-so-h3">{title}</h3>
       <ul className="fw-so-list">
         {items.map((item, index) => {
-          const words = impactWords(item, check)
+          const base = impactWords(item, check)
+          const words = draftsGo && item.code === 'DRAFT_WORK_ORDERS' ? { ...base, key: 'impact.DRAFT_WORK_ORDERS_withOrder' } : base
           const links = item.refs.filter((ref) => IMPACT_LINKED.has(ref.type) && ref.number)
           return (
             <li key={`${item.code}-${index}`}>
@@ -304,8 +305,10 @@ export function CancelDialog({ order, model, actions }: { order: Order; model: C
         {!goes && <Banner tone="danger" title={t('cancel.blocked')} />}
         {/* owr-s2-a40a44 (BLOCKS A44): only its draft work orders stop it — Cancel order asks why, then cancels them with the order. */}
         {cancelDraftsOnly(check) && <Banner tone="warning" title={t('cancel.draftsOnly')} />}
-        <ImpactList title={t('cancel.stopsTitle')} items={check.impact.blocks} order={order} model={model} tone="danger" />
-        <ImpactList title={t('cancel.changesTitle')} items={check.impact.touches} order={order} model={model} tone="info" />
+        {/* gh-s1-cancel-words (glitch hunt 12-07, F10): drafts only — they go WITH the order, so they are listed under what the cancellation
+            changes, never beside a red "Stops it" that said "go to Production first" under a banner that says "go on". */}
+        <ImpactList title={t('cancel.stopsTitle')} items={cancelDraftsOnly(check) ? [] : check.impact.blocks} order={order} model={model} tone="danger" />
+        <ImpactList title={t('cancel.changesTitle')} items={cancelDraftsOnly(check) ? [...check.impact.blocks, ...check.impact.touches] : check.impact.touches} order={order} model={model} tone="info" draftsGo={cancelDraftsOnly(check)} />
         <ImpactList title={t('cancel.leavesTitle')} items={check.impact.leavesBehind} order={order} model={model} tone="neutral" />
         {nothing && <p className="fw-so-hint">{t('cancel.nothing')}</p>}
         {goes /* owr-s2-a40a44 */ && (
