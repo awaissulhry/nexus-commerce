@@ -25,6 +25,7 @@ import { employeesOf } from '../terminal/store'
 import { asUnknownBasket, NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
 import type { Applied, QueuedEvent } from '../../../platform/floor-sync/kinds'
 import { moveBody, undoQueuedBody } from './contract'
+import { onlineTryOf } from './online-try'
 
 /**
  * Moving baskets by hand (owb- order workflow, S5 fl2; build/briefs/owb-fl2.md step 2; LF _owb-fl-common.md § 1 D, § 2 settles 7,
@@ -308,6 +309,9 @@ export async function applyBasketMove(caller: CommandCaller, event: QueuedEvent,
     case 'production.baskets.move': {
       const body = parsedQueued(moveBody, { ...event.payload, ...envelope })
       if (!body.ok) return refused(body.refusal)
+      // owr-a-gh1 (A5): the online try the office wrote (its answer lost) answers the replay: the baskets never move twice.
+      const tried = await onlineTryOf<{ readonly groupId: string }>(caller, 'production.baskets.move', event.clientEventId)
+      if (tried) return { status: 'duplicate', result: { type: 'BasketMove', id: tried.groupId } }
       const result = await moveBaskets(caller, body.value, key)
       return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'BasketMove', id: result.groupId } }
     }
@@ -315,6 +319,8 @@ export async function applyBasketMove(caller: CommandCaller, event: QueuedEvent,
       const body = parsedQueued(undoQueuedBody, { ...event.payload, ...envelope })
       if (!body.ok) return refused(body.refusal)
       const { groupId, ...undo } = body.value
+      const tried = await onlineTryOf<{ readonly groupId: string }>(caller, 'production.baskets.moveUndo', event.clientEventId)
+      if (tried) return { status: 'duplicate', result: { type: 'BasketMove', id: tried.groupId } }
       const result = await undoMoves(caller, groupId, undo, key)
       return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'BasketMove', id: result.groupId } }
     }
