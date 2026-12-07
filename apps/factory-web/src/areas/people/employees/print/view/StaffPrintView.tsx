@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { Printer } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
@@ -32,6 +33,18 @@ export function StaffPrintView({ model }: { model: StaffPrintModel }) {
       <StaffList model={model} />
     </PeopleMessages>
   )
+}
+
+/** A word of a name that is a code (upper-case letters and digits joined by hyphens: "A1-3", "B1-1"). */
+const CODE_WORD = /^[A-Z0-9]+(?:-[A-Z0-9]+)+$/
+
+/**
+ * A floor name keeps its code part whole: "Seed Agency A1-3" breaks as "Seed Agency" / "A1-3", never "A1-" / "3"
+ * (owr-gh-s2-open-nolane V05-P11). Only the code word is kept on one line; the name still wraps at its spaces, and a
+ * code word is no wider than the column's longest word, so the column keeps its width.
+ */
+export function floorName(name: string): ReactNode {
+  return name.split(/(\s+)/).map((word, index) => (CODE_WORD.test(word) ? <span key={index} className="fw-pp-keep">{word}</span> : word))
 }
 
 function StaffList({ model }: { model: StaffPrintModel }) {
@@ -87,7 +100,7 @@ function StaffList({ model }: { model: StaffPrintModel }) {
                   return (
                     <tr key={row.id}>
                       <td>{row.name}</td>
-                      <td>{row.displayName}</td>
+                      <td>{floorName(row.displayName)}</td>
                       {/* owr-gh-s2-nl-people V05-P11: a code is one token — never broken at its hyphen ("PROTO-A1-" / "CHEN") */}
                       <td className="fw-pp-num">{row.employeeCode ?? '—'}</td>
                       <td>{t(`kind.${row.kind}`)}</td>

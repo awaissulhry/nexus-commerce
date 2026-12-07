@@ -139,6 +139,11 @@ p.fw-pp-hint[role='status'] {
   white-space: nowrap;
 }
 
+/* A code inside a name stays whole ("A1-3", never "A1-" / "3"); the name around it still wraps (owr-gh-s2-open-nolane). */
+.fw-pp-keep {
+  white-space: nowrap;
+}
+
 .fw-pp-link {
   color: var(--nds-text-link);
   text-decoration: none;
