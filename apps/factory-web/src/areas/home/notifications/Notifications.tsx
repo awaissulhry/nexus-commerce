@@ -203,7 +203,8 @@ export function Notifications() {
     try {
       const digest = await saveDigest(api, draft, version)
       setDialog(null)
-      setNotice({ key: digest.on ? 'digest.saved.on' : 'digest.saved.off', tone: 'success', params: { time: digest.sendTime } })
+      // gh-b-15 (B10): a digest left on while mail is off on this server is not e-mailed: the notice says so, never "it is e-mailed at".
+      setNotice(digest.on && digest.mailReady === false ? { key: 'digest.mailOff', tone: 'warning' } : { key: digest.on ? 'digest.saved.on' : 'digest.saved.off', tone: 'success', params: { time: digest.sendTime } })
     } catch (error) {
       const problem = digestSaveProblem(error)
       setDialog((current) => (current?.kind === 'digest' ? { ...current, saving: false, problem } : current))

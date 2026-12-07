@@ -18,10 +18,9 @@ describe('gh-s1-reread: the order page after my act and on the resync', () => {
   })
 
   it('A3: the resync reads the order BESIDE typed work (a newer version says "Changed by … · Reload"), never under it', () => {
-    expect(page).toContain('  reconnectRef.current = () => {\n    if (typedOpen()) {')
-    expect(page).toContain('if (!value || fresh.version <= value.version) return')
-    expect(page).toContain('    } else void load()\n    production.again(PRODUCTION_PARTS)')
-    expect(page).toContain('    setReadinessAgain((count) => count + 1)\n    flow.again() // gh-s1-reread (E3, B4)')
+    // gh-s1-resync-light: the order read once; a newer version under typed work says "Changed by … · Reload", else it is set.
+    expect(page).toContain('        if (!value || fresh.version > value.version) {\n          if (typedOpen()) {')
+    expect(page).toContain('          } else if (setValue(fresh)) {\n            setChanged(null)\n            loadParts(fresh)\n          }')
     // the live path and the resync share ONE rule of what holds typed work
     expect(page).toContain('  runPartsRef.current = (parts) => {\n    const typed = typedOpen()\n')
   })

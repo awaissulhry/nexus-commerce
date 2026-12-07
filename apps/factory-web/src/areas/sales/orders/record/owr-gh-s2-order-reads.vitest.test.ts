@@ -58,7 +58,7 @@ describe('owr-gh-s2-order-reads: the order page reads itself again with no live 
     const page = read('./OrderRecord.tsx')
     const start = page.indexOf('reconnectRef.current = () => {')
     const body = page.slice(start, page.indexOf('\n  }', start))
-    for (const call of ['void load()', 'production.again(PRODUCTION_PARTS)' /* gh-s1-reread */, 'flow.again()' /* gh-s1-reread */, 'flow.rereadLegs()', 'flow.actions.onBaskets?.()', 'floorAsks.again()', 'void asks.again()', 'orderFiles.reload()', "if (tabRef.current === 'changes' || wantsRef.current) readRequests()", 'productionActs.rereadChanges()', 'setReadinessAgain((count) => count + 1)'])
+    for (const call of ['loadParts(fresh)' /* gh-s1-resync-light: the order read once, its parts when it moved */, 'production.again(PRODUCTION_PARTS)' /* gh-s1-reread */, 'flow.again()' /* gh-s1-reread */, 'flow.rereadLegs()', 'flow.actions.onBaskets?.()', 'floorAsks.again()', 'void asks.again()', 'orderFiles.reload()', "if (tabRef.current === 'changes' || wantsRef.current) readRequests()", 'productionActs.rereadChanges()', 'setReadinessAgain((count) => count + 1)'])
       expect(body, call).toContain(call)
     // a failed re-read keeps what is shown (owr-b-40): the requests, what was asked of the customer, the readiness
     expect(page).toContain('.catch((error: unknown) => setRequests((known) => (known?.value ? known : { value: null, problem: readProblem(error) })))')
