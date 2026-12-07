@@ -19,7 +19,8 @@ import { isPrinted, madeLinesOf, openOverridesOf, rulesOfCompany, structuresById
  * When the order is CONFIRMED, no team has it (no open OrderTeam row) and it was never printed (no FIRST OrderPrint): each made
  * line takes its structure (structureOf: by hand, else the first rule that fits), the structures' teams that are open and take
  * orders become the order's teams (planTeams: together, or split by the lines' pieces; one in charge; givenBy RULE, no person;
- * each row at its team's site), and the structures' office people are put on the order (S2's putPeopleOnOrder, as the system).
+ * each row at its team's site), and the structures' office people are put on the order (S2's putPeopleOnOrder, as the system);
+ * teams given: production.order_teams_changed (gh-b-27: the menu's Teams number reads again).
  * An order whose teams were given by hand is never touched; a repeat or a late event changes nothing (the facts are read again
  * under the order's teams lock, the same lock as PUT /production/orders/:orderId/teams).
  */
@@ -90,6 +91,8 @@ export async function structuresAtConfirm(caller: CommandCaller, orderId: string
         select: { id: true },
       })
     }
+    // gh-b-27: the live hint (the office menu's Teams number and the order's readers read again on it).
+    if (plan.rows.length > 0) tools.emit({ type: 'production.order_teams_changed', subject: orderId, companyId: plan.order.companyId, payload: { salesOrderId: orderId, partyId: plan.order.partyId, givenBy: 'RULE' } })
     const added = plan.people.length === 0 ? 0 : await putPeopleOnOrder(tools, { salesOrderId: orderId, userIds: plan.people, byUserId: null })
     tools.audit({
       action: 'production.structuresAtConfirm',
