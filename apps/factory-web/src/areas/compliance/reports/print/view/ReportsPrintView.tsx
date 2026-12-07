@@ -127,6 +127,8 @@ function Print({ model, actions }: { model: ReportsPrintModel; actions?: Reports
               <p>{t('tile.notInRole')}</p>
             ) : (
               <SummaryTable
+                // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                stackOnPhone
                 label={t('gaps.tableLabel')}
                 columns={[t('gaps.type'), t('gaps.count'), t('gaps.styles'), t('gaps.markets'), t('gaps.blocking'), t('gaps.requirements')]}
                 align={[undefined, 'right', 'right', 'right', 'right', 'left']}
@@ -162,6 +164,7 @@ function Print({ model, actions }: { model: ReportsPrintModel; actions?: Reports
               <p>{t('cr6.empty')}</p>
             ) : (
               <SummaryTable
+                stackOnPhone
                 label={t('cr6.tableLabel')}
                 columns={[t('cr6.supplier'), t('cr6.lots'), t('cr6.median'), t('cr6.highestShort'), t('cr6.limit'), t('cr6.fails')]}
                 align={[undefined, 'right', 'right', 'right', 'right', 'right']}
@@ -175,6 +178,7 @@ function Print({ model, actions }: { model: ReportsPrintModel; actions?: Reports
             ) : (
               <>
                 <SummaryTable
+                  stackOnPhone
                   label={t('register.tableLabel')}
                   columns={[t('register.kind'), t('register.opened'), t('register.closed'), t('register.openAtEnd'), t('register.median')]}
                   align={[undefined, 'right', 'right', 'right', 'right']}

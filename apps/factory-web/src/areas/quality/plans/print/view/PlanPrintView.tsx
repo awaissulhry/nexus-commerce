@@ -104,6 +104,8 @@ function Sheet({ checklist, titled }: { checklist: Checklist; titled: boolean })
         {checklist.notInForce && <Banner tone="warning" title={checklist.notInForce} />}
         <KeyValue columns={2} dense items={checklist.lines.map((line) => ({ label: line.label, value: line.value }))} />
         <SummaryTable
+          // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+          stackOnPhone
           label={checklist.subtitle}
           columns={['#', t('print.col.check'), t('print.col.kind'), t('print.col.spec'), t('print.col.answer'), ...samples]}
           align={['right', 'left', 'left', 'left', 'left', ...samples.map(() => 'left' as const)]}

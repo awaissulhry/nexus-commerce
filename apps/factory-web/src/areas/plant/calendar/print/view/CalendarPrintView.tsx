@@ -83,6 +83,8 @@ function Print({ model }: { model: CalendarPrintModel }) {
           {groups.map((group) => (
             <PrintSection key={group.month} title={monthText(group.month, locale)} className="fw-hs-print-group">
               <SummaryTable
+                // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                stackOnPhone
                 label={t('calPrint.tableLabel', { month: monthText(group.month, locale) })}
                 columns={[t('col.dueOn'), t('col.what'), ...(model.allSites ? [t('col.site')] : []), t('col.owner'), t('col.state')]}
                 widths={model.allSites ? ['12%', '44%', '14%', '14%', undefined] : ['12%', '52%', '18%', undefined]}

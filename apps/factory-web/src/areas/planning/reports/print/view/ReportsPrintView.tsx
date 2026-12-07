@@ -97,6 +97,8 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                  stackOnPhone
                   label={t('adherence.tableLabel')}
                   widths={['20%']}
                   columns={[t('adherence.col.line'), ...adherence!.weeks.map((week) => weekLabel(week, locale)), t('adherence.col.period')]}
@@ -113,6 +115,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
           </PrintSection>
           <PrintSection title={t('section.utilisation')}>
             <SummaryTable
+              stackOnPhone
               label={t('utilisation.tableLabel')}
               widths={['20%']}
               columns={[t('utilisation.col.lane'), ...utilisation!.weeks.map((week) => weekLabel(week, locale))]}
@@ -136,6 +139,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  stackOnPhone
                   label={t('section.cover')}
                   widths={['26%']}
                   columns={[t('cover.col.material'), t('cover.col.cover'), t('cover.col.when'), t('cover.col.stock'), t('cover.col.purchases')]}

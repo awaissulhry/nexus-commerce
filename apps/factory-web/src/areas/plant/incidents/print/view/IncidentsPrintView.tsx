@@ -78,6 +78,8 @@ function Print({ model }: { model: IncidentsPrintModel }) {
             <p>{t('list.emptyTitle')}</p>
           ) : (
             <SummaryTable
+              // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+              stackOnPhone
               label={t('print.tableLabel')}
               columns={[t('col.number'), t('col.kind'), t('col.occurredAt'), ...(model.allSites ? [t('col.site')] : []), t('col.where'), t('col.machine'), t('col.severity'), t('col.inail'), t('col.status'), t('col.actions')]}
               // owr-gh-s2-nl-plant: the area (a room · its code, a free place) gets the room the one-digit "Actions open" does not need,

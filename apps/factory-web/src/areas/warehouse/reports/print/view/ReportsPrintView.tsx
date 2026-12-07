@@ -96,6 +96,8 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                  stackOnPhone
                   label={t('ageing.tableLabel')}
                   widths={['14%']}
                   columns={[t('col.type'), ...AGE_BUCKETS.map((bucket) => t(`bucket.${bucket}`)), t('col.whole'), ...(cost ? [t('col.value')] : []), t('col.averageDays'), t('col.oldestDays')]}
@@ -119,6 +121,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
           {ageing!.types.map((type) => (
             <PrintSection key={type.type} title={t('ageing.articlesOf', { type: t(`type.${type.type}`) })}>
               <SummaryTable
+                stackOnPhone
                 label={t('ageing.articlesOf', { type: t(`type.${type.type}`) })}
                 widths={['26%']}
                 columns={[t('col.article'), ...AGE_BUCKETS.map((bucket) => t(`bucket.${bucket}`)), t('col.whole'), ...(cost ? [t('col.value')] : []), t('col.oldestDays')]}
@@ -145,6 +148,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  stackOnPhone
                   label={t('leather.tableLabel')}
                   widths={['20%', '5%']}
                   columns={[t('leather.col.article'), t('leather.col.unit'), ...QUANTITY_COLUMNS.map((key) => t(`leather.col.${key}`)), t('leather.col.hidesOnHand'), ...(cost ? [t('leather.col.valueReceived'), t('leather.col.valueCut'), t('leather.col.valueEnd')] : [])]}

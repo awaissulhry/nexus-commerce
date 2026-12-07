@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { DepartmentTone } from '../department/model'
 import '../department/department.css'
 import '../dept-solid/dept-solid.css'
@@ -31,6 +31,14 @@ export type KpiTileProps =
   | (KpiTileBase & { readonly href: string; readonly onClick?: never; readonly pressed?: never })
   | (KpiTileBase & { readonly onClick?: never; readonly href?: never; readonly pressed?: never })
 
+/**
+ * gh-b-21 (glitch hunt, S2's look V03-P01/P15, V13-P26): the number's length in characters, for kpi-tile.css — the number stays on ONE
+ * line ("€" never alone above "32,511") and a long one (an amount) is drawn smaller in a narrow tile so all of it stays inside.
+ */
+function kpiNumberStyle(value: ReactNode): CSSProperties | undefined {
+  return typeof value === 'string' || typeof value === 'number' ? ({ '--fw-kpi-chars': String(value).length } as CSSProperties) : undefined
+}
+
 export function KpiTile(props: KpiTileProps): ReactNode {
   const { tone, icon, value, label, className } = props
   const cls = ['fw-kpi', `fw-dept-tone-${tone}`, className ?? ''].filter(Boolean).join(' ')
@@ -40,7 +48,9 @@ export function KpiTile(props: KpiTileProps): ReactNode {
         {icon}
       </span>
       <span className="fw-kpi-body">
-        <span className="fw-kpi-n">{value}</span>
+        <span className="fw-kpi-n" style={kpiNumberStyle(value)}>
+          {value}
+        </span>
         <span className="fw-kpi-l">{label}</span>
       </span>
     </>

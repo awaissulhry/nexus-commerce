@@ -145,6 +145,8 @@ function Print({ model }: { model: ReportsPrintModel }) {
                   rows={backlog!.weeks.map((week) => ({ id: week.key, cells: [backlogWeekLabel(week, locale, long), countText(week.figures.pieces, locale), countText(week.figures.late, locale), ...(price ? [valueText(week.figures, locale)] : [])] }))}
                 />
                 <SummaryTable
+                  // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                  stackOnPhone
                   align={FIGURES_RIGHT}
                   label={t('backlog.tableLabel', { by: t(`backlog.byOption.${backlog!.by}`) })}
                   widths={['28%']}
@@ -169,6 +171,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
                 />
                 {returns!.heatmap.styles.length > 0 ? (
                   <SummaryTable
+                    stackOnPhone
                     align={FIGURES_RIGHT}
                     label={t('returns.heatTitle')}
                     widths={['30%']}
@@ -208,6 +211,7 @@ function RequestsPrint({ answer }: { answer: Requests }) {
       ) : (
         <>
           <SummaryTable
+            stackOnPhone
             align={FIGURES_RIGHT}
             label={t(`requests.by.${answer.by}`)}
             widths={['22%']}
@@ -218,6 +222,7 @@ function RequestsPrint({ answer }: { answer: Requests }) {
             ]}
           />
           <SummaryTable
+            stackOnPhone
             align={FIGURES_RIGHT}
             label={t('requests.byCustomer')}
             widths={['22%']}

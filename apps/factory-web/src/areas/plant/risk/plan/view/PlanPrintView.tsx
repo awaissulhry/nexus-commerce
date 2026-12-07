@@ -82,6 +82,8 @@ function Print({ model }: { model: PlanPrintModel }) {
           {[...groups.entries()].map(([id, group]) => (
             <PrintSection key={id} title={group.title}>
               <SummaryTable
+                // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                stackOnPhone
                 label={group.title}
                 columns={columns}
                 rows={group.rows.map((measure) => ({

@@ -356,8 +356,12 @@ body:has(.fw-office) > .fw-skip {
   text-decoration: underline;
 }
 
+/* gh-b-21 (glitch hunt VS7: at 390 the page's name was cut to "Safe…", "Shi…", "Plann…" while the live notice kept its whole line): the
+   name has the bar's room first — its whole width, up to 60 % of the bar (past that it ends in "…", its first word always shown) — and
+   the live notice second: it gives way, two lines and then "…" (its words stay whole for a screen reader). */
 .fw-window-title {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
+  max-width: 60%;
   min-width: 0;
   margin: 0;
   align-self: center;
@@ -367,6 +371,26 @@ body:has(.fw-office) > .fw-skip {
   color: var(--nds-topbar-fg-strong);
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-window-bar .fw-topbar-utility {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.fw-window-bar .fw-live {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.fw-window-bar .fw-live-word {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .fw-window-main {
@@ -397,9 +421,10 @@ body:has(.fw-office) > .fw-skip {
     display: none;
   }
 
-  /* A window page's bar keeps its switcher on a phone (it has no person menu): the name shortened, the site hidden. */
+  /* A window page's bar keeps its switcher on a phone (it has no person menu): the name shortened, the site hidden. gh-b-21 (VS7): the
+     chip keeps its size and no longer grows into the room the page's name and the live notice need. */
   .fw-window .fw-topbar-scope {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     padding-inline: 0;
   }
 
@@ -432,6 +457,14 @@ body:has(.fw-office) > .fw-skip {
   }
 
   .fw-window-back-word {
+    display: none;
+  }
+}
+
+/* gh-b-21 (VS7): on a phone the window bar's company chip is its factory icon (as the 390 shots already drew it, the name squeezed
+   out); the button's label and its menu still name the company and the site. */
+@media (max-width: 479px) {
+  .fw-window .fw-switcher-name {
     display: none;
   }
 }
