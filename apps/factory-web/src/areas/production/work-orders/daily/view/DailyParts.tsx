@@ -279,7 +279,7 @@ function ReportState({ report, daily, actions }: { report: Finished['reports'][n
       </span>
     )
   // gh-s4 (glitch hunt WO-4): "still in stock" is what a shipment did not take out; what it took is said under it.
-  const left = (report.left ?? 0) > 0 ? <span className="fw-pr-cell-sub">{t('finished.left', { count: report.left })}</span> : null
+  const left = (report.left ?? 0) > 0 ? <span className="fw-pr-cell-sub">{t('finished.left', { count: report.left ?? 0 })}</span> : null
   const open = left ? (
     <span className="fw-pr-cell">
       <span>{t('finished.open', { count: report.open })}</span>
