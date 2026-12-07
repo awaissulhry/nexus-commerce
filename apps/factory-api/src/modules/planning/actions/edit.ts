@@ -24,7 +24,7 @@ import { serverClock } from '../../../core/time'
 import { mayAt, officeContextOf, siteFor } from '../access'
 import { latestDoneRun } from '../inputs'
 import type { PlannedOrderView } from '../planned-orders/contract'
-import { plannedFor, viewsOf } from '../planned-orders/read'
+import { plannedFor, reachedPlanned, viewsOf } from '../planned-orders/read'
 import { PLANNED_COLUMNS, readPlanned, type PlannedRow } from '../planned-orders/store'
 import type { Reader } from '../store'
 import { columnsOf, fieldsOfRow, kitAtFor } from './fields'
@@ -220,11 +220,13 @@ export async function bulkEditPlannedOrders(caller: CommandCaller, body: BulkBod
   /** Every row checked at once (nothing written): its changes from → to and its problems. */
   const review = async (db: Reader) => {
     const rows = await db.plannedWorkOrder.findMany({ where: { id: { in: ids } }, select: PLANNED_COLUMNS })
+    // gh-s4 (PL-5, B-PR-07): another customer's planned order is as unknown, as PATCH / reset / firm / convert say (plannedFor).
+    const reached = await reachedPlanned(db, office, PLANNING_PLANNED_EDIT, rows)
     const out: { id: string; row: PlannedRow | null; changes: { field: ProtectableField; from: unknown; to: unknown }[]; problems: { field: string; message: string }[] }[] = []
     for (const [index, entry] of body.rows.entries()) {
       const row = rows.find((candidate) => candidate.id === entry.id) ?? null
       const at = `body/rows/${index}`
-      if (!row || row.siteId !== site.id || !mayAt(office, PLANNING_PLANNED_EDIT, row)) {
+      if (!row || row.siteId !== site.id || !mayAt(office, PLANNING_PLANNED_EDIT, row) || !reached.has(row.id)) {
         out.push({ id: entry.id, row: null, changes: [], problems: [{ field: `${at}/id`, message: 'This planned order is not found at the site.' }] })
         continue
       }
