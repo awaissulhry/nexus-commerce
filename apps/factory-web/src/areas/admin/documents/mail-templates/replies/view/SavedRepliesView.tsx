@@ -161,8 +161,11 @@ function SavedReplies({ model, actions }: { model: SavedRepliesModel; actions?: 
   const deleteHeld = !model.mayWrite ? t('tpl.replies.held.noRight') : reach.applies.length === 0 ? t('tpl.replies.held.noneYours') : model.busy ? t('tpl.held.busy') : null
   const filtered = filter.language !== null || filter.record !== null || filter.q.trim() !== ''
 
+  // gh-b-11: without email.send (the right the list's read asks) nothing is read, and the section says why.
   const state: ReactNode =
-    model.read.status === 'failed' ? (
+    model.held ? (
+      <FrameState empty={{ icon: <MessageSquareText size={24} aria-hidden />, title: t('tpl.replies.held.noReadTitle'), body: t(model.held) }} />
+    ) : model.read.status === 'failed' ? (
       <FrameState problem={model.read.problem} onRetry={actions?.onRetry} />
     ) : model.read.status === 'ready' && rows.length === 0 ? (
       filtered ? (
@@ -205,7 +208,7 @@ function SavedReplies({ model, actions }: { model: SavedRepliesModel; actions?: 
       )}
       <ListFrame<SavedReply>
         label={t('tpl.replies.label')}
-        rows={model.read.status === 'loading' ? null : state ? [] : rows}
+        rows={model.read.status === 'loading' && !model.held ? null : state ? [] : rows}
         rowId={(row) => row.id}
         columns={columns}
         count={answer ? t('tpl.replies.count', { count: rows.length, shared: rows.filter((row) => row.shared).length }) : '—'}

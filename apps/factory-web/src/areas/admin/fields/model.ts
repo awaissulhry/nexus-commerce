@@ -489,6 +489,13 @@ export function customerSearchFault(error: unknown): string {
   return 'customer.searchFailed'
 }
 
+/**
+ * gh-b-11 (glitch hunt 2026-12-07, BASE B22): the picker searches the customers with GET /parties, which asks parties.view
+ * (factory-api modules/parties/manifest.ts). Without it "One customer only" is held with the words saying why and no search is
+ * sent: before, the choice opened a search answered 403 and Add field waited for a customer for ever.
+ */
+export const customerPickHeld = (permissions: readonly string[]): 'customer.cannotSearch' | null => (permissions.includes('parties.view') ? null : 'customer.cannotSearch')
+
 /** The field's line in the grid: its customer ('Brand Alpha only'), or every customer. */
 export const customerLineOf = (field: Pick<EditorField, 'partyId' | 'partyName'>): { key: string; params?: Record<string, string> } =>
   field.partyId ? { key: 'customer.lineOne', params: { customer: field.partyName ?? '—' } } : { key: 'customer.lineEvery' }

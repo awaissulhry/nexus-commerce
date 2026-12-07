@@ -78,6 +78,8 @@ export interface FieldsViewModel {
   dialog: FieldsDialogState | null
   /** B-TH-242: the "For: one customer" picker's search while the field dialog is open. */
   customers?: FieldDialogModel['customers']
+  /** gh-b-11: why "One customer only" is held (no customers' right), or null/absent. */
+  customerHeld?: string | null
   /** Design cases: rows selected, the search typed, the "Still loading…" note at once. */
   selected?: readonly string[]
   query?: string
@@ -537,6 +539,7 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
             canManage,
             customerChoice: customerChoiceOn(record.key), // B-TH-242
             customers: model.customers ?? null,
+            customerHeld: model.customerHeld ?? null, // gh-b-11
           }}
           actions={{ ...actions?.field, onDraft: (draft) => actions?.onDialog?.({ ...fieldDialog, draft }), onClose: () => actions?.onDialog?.(null), onPicklists: () => actions?.field?.onPicklists?.() }}
         />

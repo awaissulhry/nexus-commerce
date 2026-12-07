@@ -94,6 +94,19 @@ export interface AutomationViewModel {
   readonly timersAllowed?: boolean
 }
 
+/**
+ * gh-b-11 (glitch hunt 2026-12-07, BASE B33): which lists the page reads, from the person's rights — Reminders & timers is GET
+ * /alerts/rules (alerts.view, factory-api platform/alerts/manifest.ts), Approval rules GET /approvals/rules and /approvals/kinds
+ * (approvals.view, platform/approvals/manifest.ts). A list the person may not read is never asked: not on open, not when a live
+ * change or a reconnect reads the page again (before, both lists were read again then, the one not held answered 403). With
+ * neither right the page is 'refused' (its "Not yours to open") and asks nothing.
+ */
+export function automationReads(permissions: ReadonlySet<string>): { readonly timers: boolean; readonly approvals: boolean; readonly access: 'open' | 'refused' } {
+  const timers = permissions.has('alerts.view')
+  const approvals = permissions.has('approvals.view')
+  return { timers, approvals, access: timers || approvals ? 'open' : 'refused' }
+}
+
 /** Why New rule is held (a `why.` key of `admin-automation`), or null. */
 export function newHeld(state: { readonly manage: boolean; readonly live: LiveState; readonly rules: PanelRead<RulesList> }): string | null {
   if (!state.manage) return 'why.noManage'
