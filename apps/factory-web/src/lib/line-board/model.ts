@@ -1,3 +1,4 @@
+import { dataWords } from '../floor-words/data-words'
 import { MATERIAL_REASON_TILES } from '@nexus/factory-domain/production/calls/rules'
 import { isApiError, issuePath } from '../api/errors'
 import { formatNumber } from '../i18n/format'
@@ -82,9 +83,12 @@ export function hourBars(hours: readonly BoardHour[]): HourBar[] {
   }))
 }
 
-/** A reason code's words in the screen's language; the code when it has none. */
-export function reasonWords(reason: Pick<BoardReason, 'code' | 'labelIt' | 'labelEn' | 'labelI18n'>, locale: Locale): string {
-  return reason.labelI18n[locale] ?? (locale === 'it' ? reason.labelIt : reason.labelEn) ?? reason.code
+/**
+ * A reason code's words in a language (the screen's; on the floor its own language, Urdu included); the code when it has none. With its
+ * list (`family`), a standard reason nobody renamed takes the floor's Urdu (owr-a-gh-floor-data-labels: lib/floor-words dataWords).
+ */
+export function reasonWords(reason: Pick<BoardReason, 'code' | 'labelIt' | 'labelEn' | 'labelI18n'>, locale: string, family: string | readonly string[] = ''): string {
+  return dataWords(reason, family, locale)
 }
 
 /** What a material call asks in the screen's language ("Ran out · 4"), or null: the tablet, Help calls and the line view (B-W2b-81; MES-137). */

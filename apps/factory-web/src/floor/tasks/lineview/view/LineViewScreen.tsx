@@ -62,6 +62,7 @@ import {
 } from '../model'
 import '../lineview.css'
 import type { HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
+import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * SCR-168 — Floor › Line view (B-W2b-70; design floor.supervisor, MES-033, -099, -128, -145, -196; Owner answer F2): tablet
@@ -343,6 +344,7 @@ interface PartProps {
 }
 
 function Now({ model, step, send, t, locale, time }: PartProps & { step: Extract<LineStep, { kind: 'now' }>; time: (value: string) => string }) {
+  const lang = useDataLanguage()
   const ds = useDsWords()
   const { board, line, can } = model
   const numbers = board ? lineNumbers(board, model.callsUnknown ? null : { calls: model.calls }) : null
@@ -398,7 +400,7 @@ function Now({ model, step, send, t, locale, time }: PartProps & { step: Extract
                   <FloorListRow
                     key={call.id}
                     icon={callIcon(call)}
-                    title={`${call.station.code} · ${reasonWords(call.type, locale)}`}
+                    title={`${call.station.code} · ${reasonWords(call.type, lang, 'HELP_CALL')}`}
                     meta={saved ? t('calls.saved') : [t(`status.${call.status}`), callAskWords(call, locale)].filter(Boolean).join(' · ')}
                     tone={call.status === 'SENT' ? 'warning' : 'info'}
                     selected={call.id === model.picked}
@@ -591,6 +593,7 @@ function Decide({ model, step, send, t, locale, time }: PartProps & { step: Extr
 }
 
 function Summary({ item, record, t, locale, time }: { item: WaitingItem; record: CorrectionRecord | null; t: Translate; locale: Locale; time: (value: string) => string }) {
+  const lang = useDataLanguage()
   const ds = useDsWords()
   if (item.kind === 'correction') {
     const { row } = item
@@ -599,7 +602,7 @@ function Summary({ item, record, t, locale, time }: { item: WaitingItem; record:
       const change = changes.find((entry) => entry.key === key)
       return { id: key, label: t(`fact.${key}`), value: change ? `${change.from} → ${change.to}` : String(row.asked[key]), ...(change ? { tone: 'warning' as const } : {}) }
     }
-    const lines = (reasons: CorrectionRecord['reasons']) => reasons.map((reason) => `${reasonWords(reason, locale)} · ${reason.quantity}`).join(', ') || null
+    const lines = (reasons: CorrectionRecord['reasons']) => reasons.map((reason) => `${reasonWords(reason, lang, ['SCRAP', 'REWORK'])} · ${reason.quantity}`).join(', ') || null
     return (
       <FloorCard
         icon={<PenLine />}
@@ -653,7 +656,7 @@ function Summary({ item, record, t, locale, time }: { item: WaitingItem; record:
           { id: 'scrap', label: t('fact.scrap'), value: String(row.scrapQuantity), tone: 'danger' },
           { id: 'rework', label: t('fact.rework'), value: String(row.reworkQuantity) },
           { id: 'limit', label: t('fact.limit'), value: row.approval.limit === null ? '—' : String(row.approval.limit) },
-          { id: 'reasons', label: t('fact.reasons'), value: row.reasons.map((reason) => `${reasonWords(reason, locale)} · ${reason.quantity}`).join(', ') || '—' },
+          { id: 'reasons', label: t('fact.reasons'), value: row.reasons.map((reason) => `${reasonWords(reason, lang, ['SCRAP', 'REWORK'])} · ${reason.quantity}`).join(', ') || '—' },
         ]}
         labels={ds.floorCard}
       />

@@ -49,6 +49,7 @@ import { CloseBody, type CloseAction } from './CloseBody'
 import { CaptureStep, PeekDialog, StoredList, TakenList, UploadList, type Peek } from './MediaParts'
 import { IncidentOffer, QueueList, RequestBody, StationRequests, type RequestDone } from './ProgressParts'
 import '../machine.css'
+import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * SCR-179 — Floor › Machine problem & jobs (B-W2a-73; B-W2b-102 for the W2b parts; design floor.machine, QHS-178, QHS-180,
@@ -240,6 +241,7 @@ function refusalWords(t: Translate, code: string): { message: string; fix: strin
 }
 
 function Screen({ model, onAction, onFrame, camera }: MachineViewProps) {
+  const lang = useDataLanguage()
   const t = useT('floor-machine')
   const locale = useLocale()
   const send = (action: MachineAction) => onAction?.(action)
@@ -308,7 +310,7 @@ function Screen({ model, onAction, onFrame, camera }: MachineViewProps) {
                       key={machine.id}
                       icon={<Icon />}
                       label={machine.assetNumber}
-                      hint={`${labelOf(machine.class, locale)} · ${t(statusKey(machine))}`}
+                      hint={`${labelOf(machine.class, lang, 'CLASS')} · ${t(statusKey(machine))}`}
                       tone={machine.status === 'DO_NOT_USE' ? 'danger' : machine.status === 'DOWN' ? 'warning' : 'neutral'}
                       heldReason={why ? t(why) : can.report ? null : t('held.noReport')}
                       onPress={() => send({ type: 'machine', id: machine.id })}
@@ -318,7 +320,7 @@ function Screen({ model, onAction, onFrame, camera }: MachineViewProps) {
               </FloorTileGrid>
             )}
           </section>
-          {can.report ? <StationRequests requests={step.requests ?? []} pending={step.requestsPending ?? 0} onShow={() => send({ type: 'showRequests' })} t={t} locale={locale} place={place} onOpen={(id) => send({ type: 'request', id })} /> : null}
+          {can.report ? <StationRequests requests={step.requests ?? []} pending={step.requestsPending ?? 0} onShow={() => send({ type: 'showRequests' })} t={t} place={place} onOpen={(id) => send({ type: 'request', id })} /> : null}
         </div>
       )
       if (can.work) actions = [{ label: t('action.myJobs'), icon: <ClipboardList />, onPress: () => send({ type: 'jobs' }) }]
@@ -348,7 +350,7 @@ function Screen({ model, onAction, onFrame, camera }: MachineViewProps) {
       body = (
         <div className="fw-floor-stack">
           {step.asOf ? <TaskLine tone="warning" icon={<History />}>{t('asOf', { time: formatTime(step.asOf, place) })}</TaskLine> : null}
-          <MachineCardView machine={machine} t={t} locale={locale} />
+          <MachineCardView machine={machine} t={t} />
           {!model.online ? <TaskLine tone="info" icon={<ShieldCheck />}>{t('symptom.offline')}</TaskLine> : null}
           <SymptomGrid machine={machine} value={draft.symptomId} onPick={(id) => send({ type: 'symptom', id })} t={t} />
           {asked ? (
@@ -467,7 +469,6 @@ function Screen({ model, onAction, onFrame, camera }: MachineViewProps) {
         <RequestBody
           record={record}
           t={t}
-          locale={locale}
           place={place}
           online={model.online}
           canReport={can.report}
@@ -503,7 +504,7 @@ function Screen({ model, onAction, onFrame, camera }: MachineViewProps) {
       body = (
         <div className="fw-floor-stack">
           {step.asOf ? <TaskLine tone="warning" icon={<History />}>{t('asOf', { time: formatTime(step.asOf, place) })}</TaskLine> : null}
-          {step.queue ? <QueueList entries={step.queue} pending={step.queuePending ?? 0} onShow={() => send({ type: 'showQueue' })} t={t} locale={locale} place={place} onOpen={(id) => send({ type: 'request', id })} /> : null}
+          {step.queue ? <QueueList entries={step.queue} pending={step.queuePending ?? 0} onShow={() => send({ type: 'showQueue' })} t={t} place={place} onOpen={(id) => send({ type: 'request', id })} /> : null}
           <h2 className="fw-floor-section-title">
             <span className="fw-floor-inline-icon" aria-hidden="true">
               <ClipboardList />
@@ -524,7 +525,7 @@ function Screen({ model, onAction, onFrame, camera }: MachineViewProps) {
                       tone={priorityTone(job)}
                       title={
                         <span>
-                          <span className="fw-floor-code">{job.machine.assetNumber}</span> · {job.symptom ? labelOf(job.symptom, locale) : labelOf(job.machine.class, locale)}
+                          <span className="fw-floor-code">{job.machine.assetNumber}</span> · {job.symptom ? labelOf(job.symptom, lang, 'SYMPTOM') : labelOf(job.machine.class, lang, 'CLASS')}
                         </span>
                       }
                       meta={[job.number, t(`jobStatus.${job.status}`), t(`priority.${job.priority}`), job.machine.line?.code ?? job.machine.station?.code ?? null, job.machine.locked ? t('status.LOCKED') : null, job.ownership === 'NOBODY' ? t('jobs.nobody') : null].filter(Boolean).join(' · ')}
@@ -574,7 +575,7 @@ function Screen({ model, onAction, onFrame, camera }: MachineViewProps) {
                     <span className="fw-floor-inline-icon" aria-hidden="true">
                       <Lock />
                     </span>
-                    {t('job.lock', { symptom: request.symptom ? labelOf(request.symptom, locale) : (request.description ?? t('job.noSymptom')), time: formatTime(request.reportedAt, place) })}
+                    {t('job.lock', { symptom: request.symptom ? labelOf(request.symptom, lang, 'SYMPTOM') : (request.description ?? t('job.noSymptom')), time: formatTime(request.reportedAt, place) })}
                   </span>
                   <FloorButton size="md" variant="danger" icon={<ShieldCheck />} heldReason={can.signSafe ? (!model.online ? t('held.offline') : step.busy ? t('held.busy') : null) : t('held.noSign')} onClick={() => send({ type: 'sign', requestId: request.id })}>
                     {t('action.signSafe')}
@@ -583,7 +584,7 @@ function Screen({ model, onAction, onFrame, camera }: MachineViewProps) {
               ))}
             </section>
           ) : null}
-          <JobCard record={record} t={t} locale={locale} place={place} age={age} />
+          <JobCard record={record} t={t} place={place} age={age} />
           <section className="fw-floor-section" aria-labelledby="fw-mc-job-media">
             <h2 id="fw-mc-job-media" className="fw-floor-subtitle">
               {t('media.title')}
@@ -651,7 +652,7 @@ function Screen({ model, onAction, onFrame, camera }: MachineViewProps) {
       const why = signHeld(draft, can, model.online, step.busy)
       const summary = (
         <p className="fw-floor-lead">
-          {t('sign.what', { machine: machine.assetNumber, symptom: request.symptom ? labelOf(request.symptom, locale) : (request.description ?? t('job.noSymptom')) })}
+          {t('sign.what', { machine: machine.assetNumber, symptom: request.symptom ? labelOf(request.symptom, lang, 'SYMPTOM') : (request.description ?? t('job.noSymptom')) })}
         </p>
       )
       body = step.pin ? (
@@ -714,13 +715,14 @@ function Screen({ model, onAction, onFrame, camera }: MachineViewProps) {
 
 // ---- the machine's card -------------------------------------------------------------------------------------------------
 
-function MachineCardView({ machine, t, locale }: { machine: FloorMachine; t: Translate; locale: 'it' | 'en' }) {
+function MachineCardView({ machine, t }: { machine: FloorMachine; t: Translate }) {
+  const lang = useDataLanguage()
   const Icon = iconOf(machine.class.icon)
   return (
     <TaskCard
       id="fw-mc-machine"
       icon={<Icon />}
-      type={labelOf(machine.class, locale)}
+      type={labelOf(machine.class, lang, 'CLASS')}
       code={machine.assetNumber}
       status={t(statusKey(machine))}
       statusTone={MACHINE_TONE[machine.status]}
@@ -761,7 +763,8 @@ function SymptomGrid({ machine, value, onPick, t }: { machine: StationMachine; v
 
 // ---- the job's card ---------------------------------------------------------------------------------------------------------
 
-function JobCard({ record, t, locale, place, age }: { record: JobRecord; t: Translate; locale: 'it' | 'en'; place: { locale: 'it' | 'en'; timeZone?: string }; age: (minutes: number) => string }) {
+function JobCard({ record, t, place, age }: { record: JobRecord; t: Translate; place: { locale: 'it' | 'en'; timeZone?: string }; age: (minutes: number) => string }) {
+  const lang = useDataLanguage()
   const { job, card, requests } = record
   const Icon = iconOf(job.symptom?.icon ?? job.machine.class.icon)
   const reporters = reporterWords(requests)
@@ -788,7 +791,7 @@ function JobCard({ record, t, locale, place, age }: { record: JobRecord; t: Tran
         </>
       }
       facts={[
-        { label: t('fact.symptom'), value: job.symptom ? labelOf(job.symptom, locale) : t('job.noSymptom') },
+        { label: t('fact.symptom'), value: job.symptom ? labelOf(job.symptom, lang, 'SYMPTOM') : t('job.noSymptom') },
         ...(beyond ? [{ label: t('fact.problem'), value: beyond }] : []),
         { label: t('fact.reporters'), value: reporters.length > 0 ? reporters.join(' · ') : '—' },
         { label: t('fact.priority'), value: `${t(`priority.${job.priority}`)}${job.overdue ? ` · ${t('job.overdue')}` : ''}` },

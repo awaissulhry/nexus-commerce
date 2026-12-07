@@ -1,6 +1,5 @@
 import { CALL_LIMITS, MATERIAL_REASON_TILES, MAX_REQUESTED_QUANTITY, type MaterialReason } from '@nexus/factory-domain/production/calls/rules'
 import type { FloorTone } from '@nexus/ui/floor'
-import type { Locale } from '../../../lib/i18n/locales'
 import { reasonWords } from '../../../lib/line-board/model'
 import type { QueueItem } from '../../queue/model'
 import type { PickerReason } from '../reasons/model'
@@ -20,7 +19,8 @@ export const NOTE_MAX = CALL_LIMITS.note
 export const WARN_AFTER_MS = CALL_LIMITS.waitingMinutes * 60_000
 export const DANGER_AFTER_MS = 2 * WARN_AFTER_MS
 
-export const callWords = (type: Pick<CallType, 'code' | 'labelIt' | 'labelEn' | 'labelI18n'>, locale: Locale): string => reasonWords(type, locale)
+/** A help-call type's words (the HELP_CALL list: the floor's Urdu for a standard type nobody renamed, owr-a-gh-floor-data-labels). */
+export const callWords = (type: Pick<CallType, 'code' | 'labelIt' | 'labelEn' | 'labelI18n'>, locale: string): string => reasonWords(type, locale, 'HELP_CALL')
 
 const COLOUR_TONE: Readonly<Record<string, FloorTone>> = { '#e5484d': 'danger', '#b87503': 'warning', '#ea580c': 'warning', '#1f6fde': 'info', '#6366f1': 'info', '#8b5cf6': 'info', '#059669': 'success' }
 

@@ -8,6 +8,7 @@ import { useLocale, useT } from '../../i18n/provider'
 import { BOARD_VIEWS, boardNoteLines, hourBars, reasonWords, waitingOperations, type BoardProblem, type HourBar } from '../model'
 import type { BoardOperation, BoardStation, LineBoard } from '../schema'
 import '../line-board.css'
+import { useDataLanguage } from '../../floor-words/data-words'
 
 /** SCR-173 — the line TV's view model: the one board, from the device's read or the Office's preview. */
 export interface LineBoardModel {
@@ -102,6 +103,7 @@ function StaleBand({ since, timeZone }: { since: string; timeZone: string }) {
 }
 
 function OutputView({ board }: { board: LineBoard }) {
+  const lang = useDataLanguage()
   const t = useT('line-board')
   const locale = useLocale()
   const output = board.output
@@ -135,7 +137,7 @@ function OutputView({ board }: { board: LineBoard }) {
           <ul className="fw-lb-reasons">
             {shortWords.slice(-3).map((bar) => (
               <li key={bar.hour}>
-                <span className="fw-lb-reason-hour">{bar.label}</span> {reasonWords(bar.reason!, locale)}
+                <span className="fw-lb-reason-hour">{bar.label}</span> {reasonWords(bar.reason!, lang, 'DOWNTIME')}
               </li>
             ))}
           </ul>

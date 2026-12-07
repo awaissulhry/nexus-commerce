@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import type { Locale } from '../i18n/locales'
-import { catalogueFor, createTranslator, type Reader, type Translate } from '../i18n/messages'
+import { catalogueFor, createTranslator, URDU, type Reader, type Translate } from '../i18n/messages'
 import { useLocale, useReader } from '../i18n/provider'
+import { useFloorLanguage } from '../floor-words/provider'
 
 /**
  * owb-b4 w4.2 — the department parts' own words (`messages/<locale>/department.json`: the fixed table's names, the bar's and the strip's
@@ -24,9 +25,24 @@ export function departmentWordsFor(locale: Locale, reader: Reader = 'office'): T
   return t
 }
 
-/** The department words of the page's language and reader. */
+/**
+ * owr-a-gh-floor-data-labels: the department words on the floor in Urdu — Urdu over English (the floor's catalogue; English's plural
+ * rules), as the floor app reads its own; built once per reader.
+ */
+export function departmentUrduWordsFor(reader: Reader = 'office'): Translate {
+  const key = `ur:${reader}`
+  let t = CACHE.get(key)
+  if (!t) {
+    t = createTranslator('en', { ...catalogueFor('en', DEPARTMENT_NS, reader), ...(URDU[DEPARTMENT_NS] ?? {}) })
+    CACHE.set(key, t)
+  }
+  return t
+}
+
+/** The department words of the page's language and reader (on the floor in Urdu, Urdu over English). */
 export function useDepartmentWords(): Translate {
   const locale = useLocale()
   const reader = useReader()
-  return useMemo(() => departmentWordsFor(locale, reader), [locale, reader])
+  const urdu = useFloorLanguage() === 'ur'
+  return useMemo(() => (urdu ? departmentUrduWordsFor(reader) : departmentWordsFor(locale, reader)), [urdu, locale, reader])
 }
