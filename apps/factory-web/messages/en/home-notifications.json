@@ -195,6 +195,7 @@
     "kinds": "It carries",
     "lastSent": "Last sent {at}.",
     "neverSent": "Never sent yet.",
+    "mailOff": "Mail is off on this server: no sending address is ready, so no digest can be e-mailed. Everything stays in the app.",
     "later": "How each kind reaches you (app, e-mail or push, at once or daily) is chosen in Preferences.",
     "problem": {
       "time": "Choose a time of day.",

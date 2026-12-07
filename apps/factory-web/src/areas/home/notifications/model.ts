@@ -76,6 +76,8 @@ export const digestSchema = z.object({
     locale: z.string().nullable(),
     lastSentAt: z.string().nullable(),
     version: z.number().int(),
+    /** gh-b-15 (B10): false — mail is off on this server (no sender ready): no digest can be sent. Absent: not said. */
+    mailReady: z.boolean().optional(),
   }),
 })
 export type Digest = z.infer<typeof digestSchema>['digest']
@@ -348,6 +350,14 @@ export function digestProblem(draft: DigestDraft): string | null {
   if (draft.weekdays.length === 0) return 'digest.problem.days'
   if (draft.categories.length === 0) return 'digest.problem.kinds'
   return null
+}
+
+/**
+ * gh-b-15 (B10): why the digest switch is held (a message key), or null. Mail is off on this server: the switch is held from
+ * turning the digest on; a digest that is on may still be switched off.
+ */
+export function digestSwitchHeld(stored: Pick<Digest, 'mailReady'> | null, on: boolean): string | null {
+  return stored?.mailReady === false && !on ? 'digest.mailOff' : null
 }
 
 /** The digest's times of day offered (every half hour, 06:00 to 20:00) and the stored one if it is another. */
