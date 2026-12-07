@@ -69,15 +69,18 @@ export function cardsOfPerson(world: Pick<DispatchWorld, 'rows' | 'stations' | '
   return { stationFor, cards: world.cards.filter((card) => card.rows.some((row) => row.workerId === workerId) || stationFor(card) !== undefined) }
 }
 
-/** GET /production/dispatch/mine. */
-export async function myWork(caller: CommandCaller) {
+/**
+ * GET /production/dispatch/mine. owr-a-gh-mywork-poll: the tablet's one poll (GET …/mywork) passes the site's world of today it built
+ * (`world`, its instant); the same site's and day's only, else the read builds its own, as before.
+ */
+export async function myWork(caller: CommandCaller, prebuilt: { readonly world?: DispatchWorld } = {}) {
   const context = floorOf(caller)
-  const now = serverClock.now()
+  const now = prebuilt.world?.now ?? serverClock.now()
   const read = await caller.withClient(async (db: Reader) => {
     const site = await siteRowOf(db, context.siteId)
     if (!site) throw new NotFoundError('Site not found.')
     const today = businessDate(now, site.timezone)
-    const world = await dispatchWorld(db, site, today, now)
+    const world = prebuilt.world && prebuilt.world.site.id === site.id && prebuilt.world.day === today ? prebuilt.world : await dispatchWorld(db, site, today, now)
     const open = world.subject === 'WORKER' ? await openCandidates(db, { siteId: site.id, workerId: context.actorId, stationId: null, now }) : []
     const rows = open.length > 0 ? await readBundlesRows(db, [...new Set(open.map((place) => place.bundleId))]) : []
     return { site, world, open, rows }

@@ -14,7 +14,7 @@ import { floorOf } from './access'
 import { stationDispatch } from './dispatch'
 import { cardsOfPerson } from './mine'
 import { siteRowOf, type Reader } from './store'
-import { dispatchWorld } from './world'
+import { dispatchWorld, type DispatchWorld } from './world'
 
 /**
  * Open messages on my work orders (B-W2b-71; COL-036 "My next task on the floor"; design floor.mywork "For your work", "Open
@@ -100,15 +100,18 @@ export interface Reach {
 
 /** My work orders: what the tablet's station queue holds and what the day names the signed-in person for. */
 // B-OF-034 (order files tab): exported — the floor's asks for files read the same work orders (floornotes/asks.ts).
-export async function myWorkOrders(caller: CommandCaller, context: FloorContext, now: Date): Promise<Reach> {
+export async function myWorkOrders(caller: CommandCaller, context: FloorContext, now: Date, prebuilt: MyWorkPrebuilt = {}): Promise<Reach> {
   // gh-s4-speed-mywork: the site's world of today is built once, here: the person's cards come from it and the station's queue
   // reads it too (stationDispatch `world`), where it used to build the same world a second time (every 30 s on each tablet).
-  const world = await caller.withClient(async (db: Reader) => {
-    const site = await siteRowOf(db, context.siteId)
-    if (!site) throw new NotFoundError('Site not found.')
-    return dispatchWorld(db, site, businessDate(now, site.timezone), now)
-  })
-  const queue = await stationDispatch(caller, { material: false, world })
+  // owr-a-gh-mywork-poll: the tablet's one poll (GET …/mywork) passes the world AND the station's queue it already read.
+  const world =
+    prebuilt.world ??
+    (await caller.withClient(async (db: Reader) => {
+      const site = await siteRowOf(db, context.siteId)
+      if (!site) throw new NotFoundError('Site not found.')
+      return dispatchWorld(db, site, businessDate(now, site.timezone), now)
+    }))
+  const queue = prebuilt.queue ?? (await stationDispatch(caller, { material: false, world }))
   const person = world.subject === 'WORKER' ? cardsOfPerson(world, context.actorId).cards.map((card) => ({ id: card.workOrder.id, number: card.workOrder.number })) : []
   return { numbers: new Map([...queue.entries.map((entry) => [entry.workOrder.id, entry.workOrder.number] as const), ...person.map((order) => [order.id, order.number] as const)]), station: queue.target?.code ?? null }
 }
@@ -124,12 +127,21 @@ async function inHand(caller: CommandCaller, context: FloorContext, workOrderId:
 }
 // ---- end F-SA-247
 
+/**
+ * What the tablet's one poll already read (owr-a-gh-mywork-poll): the site's world of today and the station's queue (its work orders
+ * and its station are the same whether it carries material flags or not).
+ */
+export interface MyWorkPrebuilt {
+  readonly world?: DispatchWorld
+  readonly queue?: Pick<Awaited<ReturnType<typeof stationDispatch>>, 'entries' | 'target'>
+}
+
 /** GET /production/dispatch/mine/messages (F-SA-247: `?workOrderId=`, one work order in hand). */
-export async function myWorkMessages(caller: CommandCaller, query: MyMessagesQuery = {}) {
+export async function myWorkMessages(caller: CommandCaller, query: MyMessagesQuery = {}, prebuilt: MyWorkPrebuilt = {}) {
   const context = floorOf(caller)
-  const now = serverClock.now()
+  const now = prebuilt.world?.now ?? serverClock.now()
   const answer = { asOf: toUtcIso(now), messages: [] as z.infer<typeof messageView>[] }
-  const { numbers, station } = query.workOrderId ? await inHand(caller, context, query.workOrderId) : await myWorkOrders(caller, context, now)
+  const { numbers, station } = query.workOrderId ? await inHand(caller, context, query.workOrderId) : await myWorkOrders(caller, context, now, prebuilt)
   if (numbers.size === 0) return answer
   return systemView(caller).withClient(async (db: Reader) => {
     const threads = await db.thread.findMany({ where: { recordType: 'WorkOrder', recordId: { in: [...numbers.keys()] }, siteId: context.siteId, status: 'OPEN' }, select: { id: true, recordId: true } })
