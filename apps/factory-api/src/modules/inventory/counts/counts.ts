@@ -34,7 +34,7 @@ import { serverClock, type Clock } from '../../../core/time'
 import { putGeneratedFile, recordGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { allocateNumber } from '../../../platform/numbering/allocate'
-import { officeContextOf, seesCost, siteFor } from '../ledger/access'
+import { wholeWarehouseContextOf, seesCost, siteFor } from '../ledger/access'
 import { postMoves, type MoveDraft, type PostedMove } from '../ledger/post-moves'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import type { AddLineBody, CountRecordView, CreateCountBody, EditCountBody, LineView, RecordLinesBody } from './contract'
@@ -111,7 +111,7 @@ function must(context: OfficeContext, permission: Permission, row: { readonly co
 
 /** A count the caller may view, or not found. */
 async function visibleCount(caller: CommandCaller, countId: string): Promise<CountRow> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   if (!isUuid(countId)) throw new NotFoundError('Stock count not found.')
   const row = await caller.withClient((client) => readCount(client, countId))
   if (!row || !can(actorOf(context), INVENTORY_COUNTS_VIEW, scopeOf(row))) throw new NotFoundError('Stock count not found.')
@@ -120,7 +120,7 @@ async function visibleCount(caller: CommandCaller, countId: string): Promise<Cou
 
 /** The record as the caller sees it now. */
 export async function countRecord(caller: CommandCaller, countId: string): Promise<CountRecordView> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   const row = await visibleCount(caller, countId)
   return caller.withClient((client) => recordView(client, row, context, clock.now()))
 }
@@ -172,7 +172,7 @@ function recorded(tools: Pick<CommandTools, 'emit'>, row: CountRow, change: 'COU
 
 /** inventory.counts.create: a count of a site's stock (DRAFT), or straight COUNTING with `start`. */
 export async function createCount(caller: CommandCaller, body: CreateCountBody, idempotencyKey?: string): Promise<CountRecordView> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   const site = await siteFor(caller, body.siteId, INVENTORY_COUNTS_MANAGE, 'body/siteId')
   const problems = createProblems({ kind: body.kind, inventoryDate: body.inventoryDate ?? null })
   const scope = await caller.withClient(async (client) => {
@@ -254,7 +254,7 @@ async function countNumber(tools: CommandTools, companyId: string, id: string, i
 
 /** inventory.counts.update: the team and the note, while DRAFT or COUNTING. */
 export async function editCount(caller: CommandCaller, countId: string, body: EditCountBody, idempotencyKey?: string): Promise<CountRecordView> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   must(context, INVENTORY_COUNTS_MANAGE, await visibleCount(caller, countId))
   await countsCommand(caller, { name: 'inventory.counts.update', idempotencyKey, input: { countId, ...body } }, async (tools) => {
     const row = await lockCount(tools.tx, countId, body.version)
@@ -271,7 +271,7 @@ export async function editCount(caller: CommandCaller, countId: string, body: Ed
 
 /** inventory.counts.start: freeze the expected quantities (the snapshot's lines) and start counting. */
 export async function startCount(caller: CommandCaller, countId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<CountRecordView> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   must(context, INVENTORY_COUNTS_MANAGE, await visibleCount(caller, countId))
   await countsCommand(
     caller,
@@ -377,7 +377,7 @@ async function hideAreas(tx: CommandTx, lines: readonly { readonly hideId: strin
 
 /** inventory.counts.record: counts, recounts and reasons typed (the count sheet's entry, or one cell). */
 export async function recordLines(caller: CommandCaller, countId: string, body: RecordLinesBody, idempotencyKey?: string): Promise<{ lines: LineView[]; counted: number; all: number }> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   must(context, INVENTORY_COUNTS_MANAGE, await visibleCount(caller, countId))
   const seen = new Set<string>()
   body.lines.forEach((line, index) => {
@@ -446,7 +446,7 @@ export async function recordLines(caller: CommandCaller, countId: string, body: 
  * their ids), inside the count's scope, at a location of it that takes stock, and in no other open count.
  */
 export async function addLine(caller: CommandCaller, countId: string, body: AddLineBody, idempotencyKey?: string): Promise<{ line: LineView }> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   must(context, INVENTORY_COUNTS_MANAGE, await visibleCount(caller, countId))
   const quantity = quantityProblem(body.counted, 'body/counted')
   if (quantity) throw new ValidationError(quantity.message, [quantity])
@@ -539,7 +539,7 @@ export async function addLine(caller: CommandCaller, countId: string, body: AddL
 
 /** inventory.counts.removeLine: a line found while counting taken back (the snapshot's lines stay: they are the frozen expectation). */
 export async function removeLine(caller: CommandCaller, countId: string, lineId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<{ removed: string }> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   must(context, INVENTORY_COUNTS_MANAGE, await visibleCount(caller, countId))
   if (!isUuid(lineId)) throw new NotFoundError('Line not found.')
   await countsCommand(caller, { name: 'inventory.counts.removeLine', idempotencyKey, input: { countId, lineId, ...body } }, async (tools) => {
@@ -557,7 +557,7 @@ export async function removeLine(caller: CommandCaller, countId: string, lineId:
 
 /** inventory.counts.recount: count these lines again (asked again: an earlier recount is replaced, kept in the audit). */
 export async function askRecounts(caller: CommandCaller, countId: string, body: { readonly lineIds: readonly string[] }, idempotencyKey?: string): Promise<{ lines: LineView[] }> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   must(context, INVENTORY_COUNTS_MANAGE, await visibleCount(caller, countId))
   const unique = [...new Set(body.lineIds)]
   await countsCommand(caller, { name: 'inventory.counts.recount', idempotencyKey, input: { countId, lineIds: unique } }, async (tools) => {
@@ -609,7 +609,7 @@ async function valueOf(tx: CommandTx, count: CountRow, lines: readonly LineRow[]
 
 /** inventory.counts.submit: every line counted, every recount done, every difference with its reason; then valued. */
 export async function submitCount(caller: CommandCaller, countId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<CountRecordView> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   must(context, INVENTORY_COUNTS_MANAGE, await visibleCount(caller, countId))
   await countsCommand(
     caller,
@@ -635,7 +635,7 @@ export async function submitCount(caller: CommandCaller, countId: string, body: 
 
 /** inventory.counts.approve: the differences approved; over the limit never by a person who counted one of them. */
 export async function approveCount(caller: CommandCaller, countId: string, body: { readonly version: number; readonly note?: string | undefined }, idempotencyKey?: string): Promise<CountRecordView> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   must(context, INVENTORY_COUNTS_APPROVE, await visibleCount(caller, countId))
   await countsCommand(caller, { name: 'inventory.counts.approve', idempotencyKey, input: { countId, ...body } }, async (tools) => {
     const row = await lockCount(tools.tx, countId, body.version)
@@ -654,7 +654,7 @@ export async function approveCount(caller: CommandCaller, countId: string, body:
 
 /** inventory.counts.sendBack: back to COUNTING with the reason (the submission cleared), lines to recount asked at once. */
 export async function sendBack(caller: CommandCaller, countId: string, body: { readonly version: number; readonly reason: string; readonly recountLineIds?: readonly string[] | undefined }, idempotencyKey?: string): Promise<CountRecordView> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   must(context, INVENTORY_COUNTS_APPROVE, await visibleCount(caller, countId))
   const recount = [...new Set(body.recountLineIds ?? [])]
   await countsCommand(caller, { name: 'inventory.counts.sendBack', idempotencyKey, input: { countId, ...body } }, async (tools) => {
@@ -680,7 +680,7 @@ export async function sendBack(caller: CommandCaller, countId: string, body: { r
 
 /** inventory.counts.cancel: before the differences are applied, with the reason. */
 export async function cancelCount(caller: CommandCaller, countId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string): Promise<CountRecordView> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   must(context, INVENTORY_COUNTS_MANAGE, await visibleCount(caller, countId))
   await countsCommand(caller, { name: 'inventory.counts.cancel', idempotencyKey, input: { countId, ...body } }, async (tools) => {
     const row = await lockCount(tools.tx, countId, body.version)
@@ -714,7 +714,7 @@ export interface AppliedMove {
  * is APPROVED, then the count APPLIED. A SUBMITTED count under the approval limit is approved by the same command.
  */
 export async function applyCount(caller: CommandCaller, countId: string, body: { readonly version: number; readonly periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ count: CountRecordView; moves: AppliedMove[] }> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   must(context, INVENTORY_ADJUST, await visibleCount(caller, countId), "Posting a count's differences needs the right to adjust stock.")
   const { result } = await countsCommand(
     caller,
@@ -798,7 +798,7 @@ const TEN_YEARS_MS = 10 * 366 * 24 * 60 * 60 * 1000
  * off naming the PDF. A put whose command fails leaves objects no row names (removed by a later sweep).
  */
 export async function signOffCount(caller: CommandCaller, countId: string, body: { readonly version: number; readonly phrase: string; readonly language?: DocumentLanguage | undefined }, idempotencyKey?: string): Promise<CountRecordView> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   const row = await visibleCount(caller, countId)
   must(context, INVENTORY_COUNTS_SIGNOFF, row)
   if (!seesCost(context)) throw new ForbiddenError('The valued list is a cost document: signing it off needs the cost grain.')
@@ -851,7 +851,7 @@ export async function signOffCount(caller: CommandCaller, countId: string, body:
 
 /** The valued list before the sign-off (a preview, with a banner, stored nowhere): a year-end inventory from SUBMITTED on. */
 export async function previewValuedList(caller: CommandCaller, countId: string, format: 'pdf' | 'xlsx', language: DocumentLanguage | undefined): Promise<{ body: Buffer; fileName: string; contentType: string }> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   const row = await visibleCount(caller, countId)
   if (!seesCost(context)) throw new ForbiddenError('The valued list shows costs: it needs the cost grain.')
   if (row.kind !== 'YEAR_END') throw refuse(`Count ${row.number} is a cycle count.`, 'NOT_YEAR_END', 'Only a year-end inventory has a valued list.')

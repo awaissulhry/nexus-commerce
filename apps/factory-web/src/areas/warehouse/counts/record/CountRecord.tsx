@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
+import { isEveryCustomerRefusal } from '../../../production/_shared/customer/model'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
@@ -152,7 +153,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
       setAsOf(new Date().toISOString())
     } catch (error) {
       if (isApiError(error) && error.kind === 'not_found') setRecord({ status: 'not_found' })
-      else if (isApiError(error) && error.kind === 'forbidden') setRecord({ status: 'forbidden' })
+      else if (isApiError(error) && error.kind === 'forbidden') setRecord({ status: 'forbidden', everyCustomer: isEveryCustomerRefusal(error) }) // gh-s4 (SK-2)
       else setRecord({ status: 'error', problem: readProblem(error) })
     }
   }, [api, can.view, countId, loadPlaces])

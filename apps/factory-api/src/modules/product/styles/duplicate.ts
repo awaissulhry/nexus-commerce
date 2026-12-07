@@ -42,6 +42,7 @@ import { applyMatrixPlan, emitSkus } from './skus'
 import {
   assertMayWrite,
   brandProblems,
+  brandReachProblems,
   colourProblems,
   COLOURWAY_COLUMNS,
   contextOf,
@@ -221,7 +222,9 @@ export async function duplicateStyle(caller: CommandCaller, styleId: string, bod
     const outcome = newStyle(copiedFields(fieldsOf(source), typed, parts, range) as StyleInput, scaleSizes)
     if (!outcome.ok) throw invalid(prefixed(outcome.issues))
     const style = outcome.style
-    const problems: Issue[] = [...(await brandProblems(tx, style.brandPartyId, companyId)), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
+    // gh-s4 (ST-1, B-PR-10 on the writes): the copy's brand is one the person reaches (asked first: a brand out of reach stays unknown).
+    const reach = brandReachProblems(context, companyId, style.brandPartyId, source.brandPartyId !== null)
+    const problems: Issue[] = [...(reach.length > 0 ? reach : await brandProblems(tx, style.brandPartyId, companyId)), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
     if (problems.length > 0) throw invalid(problems)
 
     // B-W2b-221 (PRD-008): the copy keeps its source's product type while that type is active (an archived one is not newly given).
