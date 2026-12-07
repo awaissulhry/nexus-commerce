@@ -430,7 +430,7 @@
       "description": "Indica cosa fattura la riga.",
       "discount": "Uno sconto sopra 0 e sotto 100.",
       "long": "Al massimo 1.000 caratteri.",
-      "price": "Un prezzo da 0 in su, al massimo 6 decimali.",
+      "price": "Un prezzo da 0 in su, al massimo 6 decimali, es. 1500 o 1.500,00.",
       "quantity": "Una quantità sopra 0, al massimo 4 decimali."
     },
     "refs": "Ordine del cliente",

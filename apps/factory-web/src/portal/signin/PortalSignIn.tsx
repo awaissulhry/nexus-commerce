@@ -67,6 +67,7 @@ function brandOf(head: SignInHead): SignInBrand {
     companyName: head.company.name,
     contactEmail: head.contact.email,
     legal: head.legal,
+    mailOff: head.mailReady === false, // glitch hunt C1
   }
 }
 

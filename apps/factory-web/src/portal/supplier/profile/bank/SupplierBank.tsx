@@ -7,7 +7,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import { usePortalFrame, usePortalLive } from '../../../shell/frame'
 import { proveStepUp, startStepUp } from '../../../shared/account/api'
 import { maskedEmail, stepUpFresh } from '../../../shared/account/model'
-import { stepUpWords } from '../../../shared/account/words'
+import { stepUpStartFailed, stepUpWords } from '../../../shared/account/words'
 import { useOffline } from '../../orders/parts'
 import { proposeSupplierBank, readSupplierBank, type PortalBank } from './api'
 import { BANK_NS, changeHeld, draftProblems, EMPTY_DRAFT, hasWaiting, proposalOf, sendFailed, type BankDraft } from './model'
@@ -59,7 +59,7 @@ export function SupplierBank() {
       await startStepUp(api)
       setDialog({ kind: 'stepUp', to, busy: false, error: null })
     } catch (error) {
-      setDialog({ kind: 'stepUp', to, busy: false, error: isApiError(error) && error.kind === 'rate_limited' ? account('stepUp.wait') : account('stepUp.sendFailed') })
+      setDialog({ kind: 'stepUp', to, busy: false, error: stepUpStartFailed(error, account) }) // glitch hunt C3
     }
   }
 

@@ -39,6 +39,15 @@ export interface SignInBrand extends BrandingTokens {
   companyName: string
   contactEmail: string | null
   legal: Readonly<Record<Locale, LegalBlock>> | null
+  /** Glitch hunt C1: no sign-in code can go by mail now (an own server before its mail): the person asks the company for a link. */
+  mailOff?: boolean
+}
+
+/** Glitch hunt C1: the line that says no code can come by mail now, and whom to ask for a sign-in link. */
+function MailOffLine({ brand }: { brand: SignInBrand | null }) {
+  const t = useT('portal-signin')
+  if (!brand?.mailOff) return null
+  return <Banner tone="warning">{brand.contactEmail ? t('mailOff.withContact', { company: brand.companyName, contact: brand.contactEmail }) : t('mailOff.line', { company: brand.companyName })}</Banner>
 }
 
 export type SignInScreen =
@@ -379,6 +388,7 @@ function EmailStep({ model, screen, portalName, onAction }: { model: PortalSignI
           <h1>{portalName ? t('email.title', { portal: portalName }) : t('email.titleAnonymous')}</h1>
           <p>{t('email.lead')}</p>
         </div>
+        <MailOffLine brand={model.brand} />
         {model.problem === 'sendFailed' && <Banner tone="danger">{t('email.failed')}</Banner>}
         {model.problem === 'checkFailed' && <Banner tone="danger">{t('check.failed')}</Banner>}
         <Field label={t('email.label')} hint={t('email.hint')} error={problem ? t(`email.${problem}`) : undefined}>
@@ -479,6 +489,7 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
           </p>
           <p>{t('code.lead')}</p>
         </div>
+        <MailOffLine brand={model.brand} />
         {model.problem === 'signInFailed' && <Banner tone="danger">{t('code.failed')}</Banner>}
         {model.problem === 'checkFailed' && <Banner tone="danger">{t('check.failed')}</Banner>}
         <CodeInput

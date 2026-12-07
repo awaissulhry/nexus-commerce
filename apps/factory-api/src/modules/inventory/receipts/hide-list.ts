@@ -127,7 +127,9 @@ async function checkList(client: CommandTx, rows: readonly CheckRow[], companyId
   own.forEach((issues, index) => answers[index]!.push(...issues))
   const number = String(rows[0]!.key.order ?? rows[0]!.values.order)
   const facts = await orderOf(client, companyId, number)
-  if (!facts) {
+  // owr-s5-gh-walls (S5-01, the brand wall): an order of a party the person's grants do not reach is not found (as record.ts B-PR-10).
+  const walled = facts !== null && can(actor, INVENTORY_RECEIVE, { companyId: facts.order.companyId, siteId: facts.order.siteId }) && !can(actor, INVENTORY_RECEIVE, { companyId: facts.order.companyId, siteId: facts.order.siteId, partyId: facts.order.partyId })
+  if (!facts || walled) {
     all({ column: 'order', message: `No purchase order ${number} in this company.` })
     return answers
   }
