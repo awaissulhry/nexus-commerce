@@ -40,7 +40,7 @@ function Paper({ model }: { model: RosterPrintModel }) {
       <header className="fw-pp-head">
         <div>
           <h1 className="fw-rs-print-title">{t('print.title', { range: rangeText(model.range, locale) })}</h1>
-          <p className="fw-pp-hint">{t('print.meta', { company: model.company, at: formatDateTime(model.at, { locale, timeZone: TIME_ZONE }), person: model.person })}</p>
+          <p className="fw-pp-hint" suppressHydrationWarning>{t('print.meta', { company: model.company, at: formatDateTime(model.at, { locale, timeZone: TIME_ZONE }), person: model.person })}</p>
         </div>
         <Button className="fw-rs-print-button" variant="secondary" onClick={() => window.print()} heldReason={lines.length > 0 ? null : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}

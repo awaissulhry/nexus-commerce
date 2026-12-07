@@ -47,7 +47,7 @@ function Tags({ model }: { model: HoldTagsModel }) {
     <article className="fw-hd-print">
       <header className="fw-hd-print-head">
         <h1 className="fw-hd-print-title">{t('tag.title', { count: holds?.length ?? 0 })}</h1>
-        <p className="fw-q-hint">{t('tag.meta', { at: formatDateTime(model.at, { locale }), person: model.person })}</p>
+        <p className="fw-q-hint" suppressHydrationWarning>{t('tag.meta', { at: formatDateTime(model.at, { locale }), person: model.person })}</p>
         <Button className="fw-hd-print-button" variant="secondary" onClick={() => window.print()} heldReason={holds && holds.length > 0 ? null : t('tag.held')}>
           <Printer size={14} aria-hidden /> {t('tag.print')}
         </Button>
