@@ -2,8 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { SYSTEM_ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { REASON_CODE_LISTS, REASON_LISTS, SCAN_REASON_LISTS, type ReasonList } from '@nexus/factory-domain/reasons/lists'
+import { standardReasonsOf } from '@nexus/factory-domain/reasons/standard'
 import { COMMAND_SETTINGS } from '../../../core/command'
 import { Browser, codeAt, enrolTotp, startHarness, WEB_ORIGIN, type Harness } from '../../auth/sessions/testing/harness'
+import { standardReasonsForNewTenants } from '../../reasons/standard'
 import { FirstCompanyError, makeFirstCompany, type FirstCompany, type FirstCompanyInput } from './first-company'
 
 /**
@@ -22,6 +25,8 @@ const INPUT: FirstCompanyInput = {
   vatNumber: 'IT00000000000',
   ownerEmail: ' Owner@Example.com ',
   ownerName: 'Ada Owner',
+  // gh-b-6 (B13): not the default, so the company's own language is seen to follow it.
+  locale: 'en',
   webOrigin: WEB_ORIGIN,
 }
 
@@ -46,11 +51,11 @@ describe('the first business of an empty database', () => {
   it('uses the tenant a failed run left, and makes one company, the system roles, the Owner and the files account', async () => {
     expect(made.tenantId).toBe(leftTenantId)
     expect(await admin(`SELECT slug, status::text FROM "Tenant"`)).toEqual([{ slug: 'acme-tailoring', status: 'ACTIVE' }])
-    expect(await admin(`SELECT id, code, "legalName", "vatNumber", country FROM "Company"`)).toEqual([
-      { id: made.companyId, code: 'ACME', legalName: 'Acme Tailoring S.r.l.', vatNumber: 'IT00000000000', country: 'IT' },
+    expect(await admin(`SELECT id, code, "legalName", "vatNumber", country, locale FROM "Company"`)).toEqual([
+      { id: made.companyId, code: 'ACME', legalName: 'Acme Tailoring S.r.l.', vatNumber: 'IT00000000000', country: 'IT', locale: 'en' },
     ])
-    expect(await admin(`SELECT id, email, status::text, "requireMfa", "passwordHash" FROM "User"`)).toEqual([
-      { id: made.ownerId, email: 'owner@example.com', status: 'INVITED', requireMfa: true, passwordHash: null },
+    expect(await admin(`SELECT id, email, status::text, "requireMfa", "passwordHash", locale FROM "User"`)).toEqual([
+      { id: made.ownerId, email: 'owner@example.com', status: 'INVITED', requireMfa: true, passwordHash: null, locale: 'en' },
     ])
     const systemRoles = await admin(`SELECT key FROM "Role" WHERE system ORDER BY key`)
     expect(systemRoles.map((row) => row.key)).toEqual(SYSTEM_ROLE_TEMPLATES.map((template) => template.key).sort())
@@ -66,11 +71,22 @@ describe('the first business of an empty database', () => {
     ])
   })
 
+  it('gives every reason list its standard reasons at once (gh-b-6, B12); the nightly job then has nothing left to add', async () => {
+    const count = (lists: readonly ReasonList[]) => lists.reduce((sum, list) => sum + standardReasonsOf(list).length, 0)
+    expect(count(REASON_LISTS)).toBeGreaterThan(0)
+    expect(made.reasonsAdded).toBe(count(REASON_LISTS))
+    expect(await admin(`SELECT count(*)::int AS n FROM "ReasonCode"`)).toEqual([{ n: count(REASON_CODE_LISTS) }])
+    expect(await admin(`SELECT count(*)::int AS n FROM "ScrapReason"`)).toEqual([{ n: count(SCAN_REASON_LISTS) }])
+    const silent = { info() {}, warn() {}, error() {} }
+    expect(await standardReasonsForNewTenants({ database: h.database, log: silent, clock: h.clock })).toMatchObject({ seeded: 0, added: 0, failed: 0 })
+  })
+
   it('audits every row it made, as one command of the new Owner', async () => {
-    const rows = await admin(`SELECT action, "recordType", "actorId" FROM "AuditLog" ORDER BY "recordType"`)
-    expect(new Set(rows.map((row) => row.action))).toEqual(new Set(['org.firstCompany']))
+    const rows = await admin(`SELECT action, "recordType", "actorId", "requestId" FROM "AuditLog" ORDER BY "recordType"`)
+    expect(new Set(rows.map((row) => row.action))).toEqual(new Set(['org.firstCompany', 'reasons.addStandard']))
     expect(new Set(rows.map((row) => row.actorId))).toEqual(new Set([made.ownerId]))
-    expect(rows.map((row) => row.recordType)).toEqual(expect.arrayContaining(['Company', 'Invitation', 'IntegrationAccount', 'Role', 'RoleAssignment', 'User']))
+    expect(new Set(rows.map((row) => row.requestId)).size).toBe(1)
+    expect(rows.map((row) => row.recordType)).toEqual(expect.arrayContaining(['Company', 'Invitation', 'IntegrationAccount', 'ReasonCode', 'Role', 'RoleAssignment', 'ScrapReason', 'User']))
   })
 
   it('gives a one-time link to the web, which keeps the token out of the server logs (after #)', () => {

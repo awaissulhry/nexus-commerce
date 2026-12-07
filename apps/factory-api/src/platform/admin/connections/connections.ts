@@ -8,6 +8,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { PROVIDER_SLUGS } from '../../inbound/receive'
+import { isOwnServer } from '../../local/own-server'
 import type { AccountView, CallView, InboundView } from './contract'
 
 /**
@@ -79,6 +80,9 @@ const secretOf = (secret: { createdAt: Date; rotatedAt: Date | null } | null) =>
   rotatedAt: secret?.rotatedAt ? toUtcIso(secret.rotatedAt) : null,
 })
 
+/** gh-b-6 (B14): the own server's files account, whose FAKE store is this machine's folder (contract.ts `serverFolder`). */
+export const isServerFolder = (account: { readonly provider: string; readonly mode: string }): boolean => account.provider === 'R2' && account.mode === 'FAKE' && isOwnServer()
+
 function viewOf(row: AccountRow, stats: { total: number; failed: number; waiting: number }): AccountView {
   const slug = SLUG_OF[row.provider]
   return {
@@ -105,6 +109,7 @@ function viewOf(row: AccountRow, stats: { total: number; failed: number; waiting
     calls24h: { total: stats.total, failed: stats.failed },
     inboundWaiting: stats.waiting,
     inboundPath: slug ? `/inbound/${slug}/${row.tenantId}/${row.id}` : null,
+    serverFolder: isServerFolder(row),
     version: row.version,
     createdAt: toUtcIso(row.createdAt),
     updatedAt: toUtcIso(row.updatedAt),
