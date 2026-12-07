@@ -200,9 +200,12 @@ export function OrderStructuresView({ model, actions }: { model: OrderStructures
           tone="danger"
           title={t('failed')}
           action={
-            <Button size="sm" onClick={() => actions?.onRetry()}>
-              {t('common.retry')}
-            </Button>
+            // gh-s4 (glitch hunt SW-4): "forbidden" is no read to try again (the page asks nothing of a person without the rights).
+            model.problem === 'error.forbidden' ? undefined : (
+              <Button size="sm" onClick={() => actions?.onRetry()}>
+                {t('common.retry')}
+              </Button>
+            )
           }
         >
           {t(model.problem ?? 'error.read')}

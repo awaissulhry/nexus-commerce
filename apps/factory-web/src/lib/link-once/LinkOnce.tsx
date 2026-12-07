@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
 import { useT } from '../i18n/provider'
+import { WithMessages } from '../../record-panels/i18n'
 import './link-once.css'
 
 /**
@@ -13,6 +14,16 @@ import './link-once.css'
  * The same shape as Admin › Users' sign-in link (owr-b-95).
  */
 export function LinkOnce({ url }: { url: string }) {
+  // gh-s1-mail-links (BUILD-C's catch on #2885): the office layouts load `shell` only — the box brings its own catalogue, else every
+  // office caller drew the raw keys ("label", "said", "copy"); the design index loads every catalogue, so it looked right there.
+  return (
+    <WithMessages namespaces={['link-once']}>
+      <LinkOnceBox url={url} />
+    </WithMessages>
+  )
+}
+
+function LinkOnceBox({ url }: { url: string }) {
   const t = useT('link-once')
   const [said, setSaid] = useState<'copied' | 'failed' | null>(null)
   const copy = async () => {

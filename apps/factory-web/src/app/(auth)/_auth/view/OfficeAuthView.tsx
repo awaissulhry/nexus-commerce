@@ -38,6 +38,8 @@ export type AuthScreen =
    * has no role yet, so there is nothing to open (an administrator gives the roles).
    */
   | { kind: 'invite-done'; mfaRequired: boolean; noCompany?: boolean }
+  /** Glitch hunt B31: the invitation was accepted, but the read after it failed: the person goes on to sign in. */
+  | { kind: 'invite-joined' }
   /** A mailed link that opens nothing: used, expired, replaced or withdrawn (one answer). */
   | { kind: 'link-invalid'; link: 'reset' | 'invite' }
   /** A reset or invitation address without its token. */
@@ -67,6 +69,8 @@ export type AuthAction =
   | { type: 'new-password'; password: string }
   | { type: 'forgot'; company: string; email: string }
   | { type: 'accept'; displayName: string; password: string }
+  /** Glitch hunt B24: read the invitation again after a read that failed in passing (the page keeps the token). */
+  | { type: 'retry' }
   | { type: 'enrol'; now: boolean }
 
 export interface OfficeAuthViewProps {
@@ -86,6 +90,7 @@ const TITLE: Record<AuthScreen['kind'], string> = {
   'invite-checking': 'invite.checking',
   invite: 'invite.title',
   'invite-done': 'inviteDone.title',
+  'invite-joined': 'inviteJoined.title',
   'link-invalid': 'link.resetInvalid.title',
   'link-missing': 'link.missing.title',
 }
@@ -207,13 +212,21 @@ function ScreenBody({ model, onAction }: OfficeAuthViewProps) {
         </Result>
       )
     case 'invite-checking':
-      // The title says what is happening; the spinner only shows it. A failure says why (open the mail's link again).
-      return (
-        problem ?? (
-          <div className="fw-auth-waiting">
-            <Spinner size={20} />
+      // The title says what is happening; the spinner only shows it. A read that failed in passing says why, with Try again
+      // (glitch hunt B24: the page keeps the link's token; the address no longer has it).
+      return problem ? (
+        <div className="fw-auth-form">
+          {problem}
+          <div className="fw-auth-actions">
+            <Button variant="primary" onClick={() => onAction?.({ type: 'retry' })}>
+              {t('invite.retry')}
+            </Button>
           </div>
-        )
+        </div>
+      ) : (
+        <div className="fw-auth-waiting">
+          <Spinner size={20} />
+        </div>
       )
     case 'invite-done':
       if (screen.noCompany) {
@@ -233,6 +246,13 @@ function ScreenBody({ model, onAction }: OfficeAuthViewProps) {
               {t('inviteDone.later')}
             </Button>
           )}
+        </Result>
+      )
+    case 'invite-joined':
+      // The session the invitation opened may hold: the bare address opens the office then, else the sign-in.
+      return (
+        <Result tone="success" body={t('inviteJoined.body')}>
+          <ButtonLink href="/" variant="primary" label={t('inviteJoined.action')} />
         </Result>
       )
     case 'link-invalid':

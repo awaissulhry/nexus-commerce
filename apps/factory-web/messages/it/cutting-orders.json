@@ -51,12 +51,14 @@
     "SHRINKAGE_ACROSS_LAYS": "I materassi sono tagliati da gruppi di ritiro diversi: tieni insieme i capi di ogni materasso nei fasci."
   },
   "refusal": {
+    "PLIES_IN_PLANNING": "Questo ordine di taglio è in pianificazione: cambia invece il suo piano.",
+    "PLIES_COUNTED": "Questo materasso è contato o tagliato: i suoi strati restano.",
+    "PLIES_BELOW_ROLLS": "I rotoli del materasso danno già più strati: togli prima un rotolo, o pianificane di più.",
     "NOT_PLANNED": "Il piano cambia solo mentre l’ordine di taglio è pianificato (prima rimandalo in pianificazione).",
     "NOT_AT_TABLE": "Questo ordine di taglio non è rilasciato al tavolo di taglio.",
     "NOT_OPEN": "Questo ordine di taglio è tagliato, riconciliato o annullato: non cambia più.",
     "LAY_IN_PLANNING": "Questo ordine di taglio è in pianificazione: cambia invece il suo piano.",
     "LAY_NOT_OPEN": "Questo materasso è già tagliato o annullato.",
-    "LAST_LAY": "È l’ultimo materasso ancora da tagliare: annulla invece l’ordine di taglio.",
     "TICKET_LIVE": "Un buono è attivo: se è perso, annullalo prima.",
     "TICKET_SCANNED": "Un buono di questo ordine è già stato scansionato al tavolo: non torna in pianificazione e non si annulla.",
     "NO_LINE": "Questo ordine di taglio non ha ancora taglie di ordini di lavoro.",
@@ -114,6 +116,10 @@
     }
   },
   "held": {
+    "plies": {
+      "status": "Gli strati di un materasso cambiano mentre l’ordine di taglio è rilasciato o in taglio (in pianificazione: cambia il suo piano).",
+      "counted": "Il materasso {seq} è contato o tagliato: i suoi strati restano."
+    },
     "permission": "Serve il permesso «{right}».",
     "busy": "In corso…",
     "loading": "Ancora in lettura",
@@ -148,8 +154,7 @@
     "lay": {
       "planned": "Un ordine di taglio pianificato cambia il suo piano: i materassi si pianificano lì.",
       "closed": "Questo ordine di taglio è chiuso: i suoi materassi non cambiano.",
-      "done": "Il materasso {seq} è già tagliato o annullato.",
-      "last": "Il materasso {seq} è l’ultimo ancora da tagliare: annulla invece l’ordine di taglio."
+      "done": "Il materasso {seq} è già tagliato o annullato."
     }
   },
   "plan": {
@@ -334,6 +339,7 @@
     "count_one": "{count} materasso",
     "count_other": "{count} materassi",
     "layOf": "Materasso {seq} di {of}",
+    "plies": "Cambia strati…",
     "ticket": "Buono {number} · {status}",
     "noTicket": "Nessun buono per ora (creato al rilascio)",
     "newTicket": "Nuovo buono",
@@ -366,6 +372,13 @@
     "cancelled_one": "{count} materasso è stato annullato quando il piano è cambiato.",
     "cancelled_other": "{count} materassi sono stati annullati quando il piano è cambiato.",
     "allocateHint": "Apri un materasso per assegnargli i rotoli: la proposta riempie ogni materasso da un gruppo di tonalità, prima code e rotoli iniziati."
+  },
+  "plies": {
+    "title": "Cambia gli strati del materasso {seq} · {number}",
+    "body": "Il materasso prevede {plies} strati; i suoi rotoli ne danno già {onRolls}. Le righe dell’ordine di taglio tengono i loro capi: la riconciliazione mostra la differenza.",
+    "field": "Strati previsti",
+    "same": "Il materasso prevede già questi strati.",
+    "go": "Cambia strati"
   },
   "lines": {
     "title": "Ordini di lavoro e taglie",
@@ -509,7 +522,9 @@
   "cancelLay": {
     "title": "Annulla il materasso {seq} · {number}",
     "body": "Questo materasso non si taglia. I rotoli assegnati si tolgono e il suo buono si annulla. Quando ogni altro materasso è tagliato, l’ordine di taglio è tagliato e si può riconciliare.",
-    "go": "Annulla il materasso"
+    "go": "Annulla il materasso",
+    "goLast": "Annulla il materasso e l’ordine di taglio",
+    "last": "Il materasso {seq} è l’ultimo ancora da tagliare e nessun materasso è tagliato: l’ordine di taglio {number} si annulla con lui."
   },
   "rolls": {
     "title": "Rotoli per il materasso {seq} · {number}",
@@ -581,6 +596,7 @@
     "go": "Riconcilia"
   },
   "notice": {
+    "pliesChanged": "Il materasso {seq} prevede ora {plies} strati.",
     "released_one": "{number} rilasciato: {count} buono da stampare.",
     "released_other": "{number} rilasciato: {count} buoni da stampare.",
     "back": "{number} è tornato in pianificazione.",
@@ -596,6 +612,7 @@
     "voidedReplaced": "{number} è annullato; {replacement} è stato creato per lo stesso materasso.",
     "layCancelled": "Il materasso {seq} è annullato.",
     "layCancelledCut": "Il materasso {seq} è annullato: {number} è tagliato, pronto da riconciliare.",
+    "layCancelledOrder": "Il materasso {seq} è annullato, e con lui l’ordine di taglio {number}.",
     "ticketMade": "Buono {number} creato: stampalo per il tavolo.",
     "reconciled": "{number} riconciliato: {ordered} ordinati, {cut} tagliati."
   },

@@ -5,8 +5,8 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { applyAmendment, cancelOrder, closeLines, getCancelCheck, reopenLines, type CancelCheck, type CloseLinesAnswer } from '../api'
 import { previewCloseLines, type ClosePreview } from '../api' // F-OP-107
-import { appliedNotice } from '../daily-model' // F-OO-144: the notice after the requested date's amendment
-import { readProblem } from '../model'
+import { appliedNotice, cancelledNoticeOf } from '../daily-model' // F-OO-144: the notice after the requested date's amendment
+import { readProblem, writeProblem } from '../model' // gh-s1-cancel-words (F9): + writeProblem
 // ---- F-OP-111: Split into new orders… (POST …/split; the customer's delivery addresses for a part's Ship to) ----
 import { listShipToAddresses, splitOrder, type ShipToAddress } from '../api'
 import { splitBodyOf, splitRefusals, type SplitRefusal } from '../model'
@@ -94,7 +94,9 @@ export function useLinesActs(
           const answer = await cancelOrder(api, orderId, { version: version(), reason: asked.reason, confirmNumber: asked.typed, ...(asked.extraOutcome ? { extraOutcome: asked.extraOutcome } : {}) /* F-OP-107 */, ...(override ? { override } : {}) })
           setCancelAnyway(null)
           setDialog(null)
-          setNotice({ tone: 'success', words: { key: 'notice.cancelled' } })
+          // gh-s1-cancel-words (glitch hunt 12-07, F6): the work orders that followed the cancel and those that wait for production are
+          // said, as Close remaining lines says them (before: only "The order was cancelled.").
+          setNotice({ tone: 'success', words: cancelledNoticeOf(answer.workOrders) })
           return answer.order
         } catch (error) {
           const warnings = override ? null : overrideWarningsOf(error)
@@ -103,6 +105,9 @@ export function useLinesActs(
             return null
           }
           setCancelAnyway(null)
+          // gh-s1-cancel-words (F9): refused because the order moved on (a shipment packed meanwhile…): the check is read again, so the
+          // dialog shows what stops it now (before: "Nothing else is touched" stayed, and a second press was refused the same way).
+          if (writeProblem(error).reload) readCancelCheck()
           throw error
         }
       },

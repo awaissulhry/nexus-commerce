@@ -16,12 +16,15 @@ import { adminHref, EVERYWHERE, scopeReady, selectedAmong, shownOf } from '../..
 import { BulkConfirm } from '../../shared/view/BulkConfirm'
 import { AdminMessages, BulkButton, FrameState, GrainChips, heldText, ListKeysHelp, ListSearch, NoticeBanner, PageHead, StepUp, useRoleWords } from '../../shared/view/parts'
 import { ScopePicker } from '../../shared/view/ScopePicker'
+import { holdsOwner } from '../record/model'
 import {
   blankWorkerDraft /* W1-BGF */,
   FLOOR_LOCALES,
   FLOOR_TILES,
   floorReach,
   floorRows,
+  givableRoles,
+  giveRoleHeld,
   inviteProblems,
   inviteByHand,
   invitees,
@@ -31,6 +34,7 @@ import {
   officeReach,
   officeRows,
   peopleFromPaste,
+  takenEmails,
   tileCounts,
   workerDraftWithSites /* W1-BGF */,
   workerProblems,
@@ -363,12 +367,13 @@ function UsersList({ model, actions }: { model: UsersViewModel; actions?: UsersA
 const BLANK_INVITE: InviteDraft = { people: [{ name: '', email: '' }], roleIds: [], scope: EVERYWHERE, locale: 'it', until: '' }
 
 /** One role card: its name and what it does in a plain line, with what money it sees. */
-function RoleCard({ role, checked, onChange }: { role: Role; checked: boolean; onChange: (checked: boolean) => void }) {
+function RoleCard({ role, checked, held, onChange }: { role: Role; checked: boolean; held?: string | null; onChange: (checked: boolean) => void }) {
   const t = useT('admin')
   const words = useRoleWords()
   return (
     <CheckboxCard
       variant="row"
+      disabled={!!held && !checked}
       checked={checked}
       selected={checked}
       onChange={(event) => onChange(event.target.checked)}
@@ -382,6 +387,7 @@ function RoleCard({ role, checked, onChange }: { role: Role; checked: boolean; o
         <span className="fw-adm-cell">
           <span>{words.description(role) ?? t('roles.noDescription')}</span>
           <GrainChips grains={role.grains} label={t('grains.labelOf', { name: words.name(role) })} />
+          {held && <span className="fw-adm-hint">{t(held)}</span>}
         </span>
       }
     />
@@ -401,8 +407,11 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
       setTried(false)
     }
   }, [open])
-  const officeRoles = (model.roles ?? []).filter((role) => role.audience === 'office')
-  const problems = inviteProblems(draft, (model.users.items ?? []).map((user) => user.email))
+  // gh-b-3 (B20): an archived role is offered to nobody; a role that sees prices is held for a giver who is not an Owner.
+  const officeRoles = givableRoles(model.roles)
+  const giverIsOwner = !!model.users.items && !!model.roles && holdsOwner(model.me, model.users.items, model.roles)
+  // gh-b-3 (B5): only an active or suspended person's address is taken (an invited or deactivated one is invited again).
+  const problems = inviteProblems(draft, takenEmails(model.users.items ?? []))
   const ready = Object.keys(problems).length === 0 && scopeReady(draft.scope)
   const count = invitees(draft).length
   const results = model.inviteResults ?? null
@@ -510,7 +519,15 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
           ) : officeRoles.length === 0 ? (
             <p className="fw-adm-hint">{t('users.invite.noRoles')}</p>
           ) : (
-            officeRoles.map((role) => <RoleCard key={role.id} role={role} checked={draft.roleIds.includes(role.id)} onChange={(on) => setDraft({ ...draft, roleIds: on ? [...draft.roleIds, role.id] : draft.roleIds.filter((id) => id !== role.id) })} />)
+            officeRoles.map((role) => (
+              <RoleCard
+                key={role.id}
+                role={role}
+                held={giveRoleHeld(role, giverIsOwner)}
+                checked={draft.roleIds.includes(role.id)}
+                onChange={(on) => setDraft({ ...draft, roleIds: on ? [...draft.roleIds, role.id] : draft.roleIds.filter((id) => id !== role.id) })}
+              />
+            ))
           )}
         </fieldset>
         {model.can.assign && draft.roleIds.length > 0 && (

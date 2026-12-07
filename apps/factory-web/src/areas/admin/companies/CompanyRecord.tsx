@@ -6,7 +6,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { editCompany, getCompany, type Company, type Site } from '../shared/api'
-import { adminHref, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
+import { adminHref, adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { CompanyCalendarsTab } from './calendars/CompanyCalendarsTab'
 import { companyPatch, companyTabOf, type CompanyDraft } from './model'
 import { CompanyRecordView } from './view/CompanyRecordView'
@@ -40,6 +40,12 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
   const [archiving, setArchiving] = useState(false)
 
   const load = useCallback(async () => {
+    // gh-b-12: without companies.view the record says so at once and asks nothing (the read answered 403).
+    if (adminReads(held, 'companies') === 'held') {
+      setProblem('problem.forbidden')
+      setSites(failed('problem.forbidden'))
+      return
+    }
     try {
       const answer = await getCompany(api, companyId)
       setCompany(answer.company)
@@ -49,7 +55,7 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
       setProblem(problemKey(error))
       setSites(failed(problemKey(error)))
     }
-  }, [api, companyId])
+  }, [api, companyId, held])
   useEffect(() => {
     void load()
   }, [load])

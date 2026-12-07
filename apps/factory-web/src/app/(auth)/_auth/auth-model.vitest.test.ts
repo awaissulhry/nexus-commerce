@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest'
+import { passwordProblems } from '@nexus/factory-domain/auth/password/password'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
 import { LOCALES } from '../../../lib/i18n/locales'
-import { checkCode, checkForgot, checkInvitation, checkSignIn, codeOf, newPasswordProblem, signInProblem, tokenFromFragment, type AuthProblem } from './auth-model'
+import {
+  API_PASSWORD_NAME_RULE,
+  checkCode,
+  checkForgot,
+  checkInvitation,
+  checkSignIn,
+  codeOf,
+  invitationReadProblem,
+  newPasswordProblem,
+  officeNext,
+  signedInDestination,
+  signInHref,
+  signInProblem,
+  tokenFromFragment,
+  type AuthProblem,
+} from './auth-model'
 
 const error = (kind: ConstructorParameters<typeof ApiError>[0], status: number, issues: { path: string }[] = []) =>
   new ApiError(kind, status, 'x', 'the API said something', null, issues as never)
@@ -72,7 +88,7 @@ describe('a mailed link\'s token comes from the fragment only', () => {
 })
 
 describe('every sentence the sign-in pages can show exists in Italian and English (PLT-127)', () => {
-  const problems: AuthProblem[] = ['wrongCredentials', 'wrongCode', 'suspended', 'rateLimited', 'unavailable', 'passwordRefused', 'changeExpired', 'noCompany', 'invalid']
+  const problems: AuthProblem[] = ['wrongCredentials', 'wrongCode', 'suspended', 'rateLimited', 'unavailable', 'passwordRefused', 'passwordName', 'changeExpired', 'noCompany', 'invalid']
   const fields = ['companyRequired', 'emailRequired', 'emailFormat', 'passwordRequired', 'codeFormat', 'recoveryFormat', 'nameRequired', 'passwordShort', 'passwordLong', 'passwordSimple', 'passwordName', 'repeatMismatch']
 
   it('the same keys in both languages, and every problem and field check named', () => {
@@ -82,6 +98,99 @@ describe('every sentence the sign-in pages can show exists in Italian and Englis
     for (const locale of LOCALES) {
       const auth = CATALOGUE[locale].auth ?? {}
       for (const key of [...problems.map((p) => `problem.${p}`), ...fields.map((f) => `field.${f}`)]) expect(auth[key], `${locale} ${key}`).toBeTruthy()
+      // glitch hunt B24 (Try again on a failed invitation read) and B31 (joined, then the read failed)
+      for (const key of ['invite.retry', 'inviteJoined.title', 'inviteJoined.body', 'inviteJoined.action']) expect(auth[key], `${locale} ${key}`).toBeTruthy()
     }
+  })
+})
+
+// ---- glitch hunt gh-b-9 (B24 B25 B30): the sign-in pages never strand a person ----
+describe('gh-b-9 B30 — a new password with the name or email in it is refused in those words', () => {
+  const refusal = (password: string) => new ApiError('invalid', 400, 'validation_failed', 'Choose another password.', null, passwordProblems(password, { email: 'alex.demo@example.com', displayName: 'Alex Demo' }))
+
+  it('the API\'s name rule (factory-domain passwordProblems) is the words this page knows', () => {
+    expect(passwordProblems('alex-demo-likes-tea', { email: 'alex.demo@example.com', displayName: 'Alex Demo' })).toEqual([{ path: 'password', message: API_PASSWORD_NAME_RULE }])
+    expect(passwordProblems('my alex.demo@example.com', { email: 'alex.demo@example.com' })).toEqual([{ path: 'password', message: API_PASSWORD_NAME_RULE }])
+  })
+
+  it('the name rule gets its own sentence; every other refusal of the password keeps "too easy to guess"', () => {
+    expect(newPasswordProblem(refusal('alex-demo-likes-tea'))).toBe('passwordName')
+    expect(newPasswordProblem(refusal('Alex Demo calm river'))).toBe('passwordName')
+    expect(newPasswordProblem(refusal('password1234'))).toBe('passwordRefused')
+    expect(newPasswordProblem(refusal('short'))).toBe('passwordRefused')
+    expect(newPasswordProblem(error('invalid', 400, [{ path: 'password' }]))).toBe('passwordRefused')
+    expect(newPasswordProblem(error('invalid', 400, [{ path: 'displayName' }]))).toBe('invalid')
+    expect(newPasswordProblem(error('not_found', 404))).toBe('link-invalid')
+  })
+})
+
+describe('gh-b-9 B24 — a failed invitation read offers Try again only when asking again can work', () => {
+  it('a passing failure (the API away or restarting, a network blip, a 5xx, a version mid-deploy, too many tries) retries', () => {
+    expect(invitationReadProblem(error('unavailable', 0))).toBe('unavailable')
+    expect(invitationReadProblem(error('unavailable', 503))).toBe('unavailable')
+    expect(invitationReadProblem(error('internal', 500))).toBe('unavailable')
+    expect(invitationReadProblem(error('contract', 200))).toBe('unavailable')
+    expect(invitationReadProblem(error('rate_limited', 429))).toBe('rateLimited')
+  })
+
+  it('the API\'s one answer for used, expired, withdrawn or unknown — or another refusal it would repeat — is a link that opens nothing', () => {
+    expect(invitationReadProblem(error('not_found', 404))).toBe('link-invalid')
+    for (const [kind, status] of [['invalid', 400], ['forbidden', 403], ['conflict', 409], ['signed_out', 401]] as const) expect(invitationReadProblem(error(kind, status)), kind).toBe('link-invalid')
+  })
+})
+
+describe('gh-b-9 B25 — the sign-in returns to the office page that sent the person here', () => {
+  it('takes an office address of this site: a company\'s page (with its query) or a tech pack', () => {
+    expect(officeNext('/w/DEMO')).toBe('/w/DEMO')
+    expect(officeNext('/w/DEMO/sales/orders/SO-1?tab=lines')).toBe('/w/DEMO/sales/orders/SO-1?tab=lines')
+    expect(officeNext('/w/DEMO/me#authenticator')).toBe('/w/DEMO/me#authenticator')
+    expect(officeNext('/tech-pack/ST-0001')).toBe('/tech-pack/ST-0001')
+    // dot segments are resolved first: what is left must still be an office address
+    expect(officeNext('/w/DEMO/../ACME/home')).toBe('/w/ACME/home')
+  })
+
+  it('never another site, a scheme, a backslash, a control character, the sign-in or a page outside the office', () => {
+    const refused = [
+      '//evil.example/w/DEMO',
+      '///evil.example/w/DEMO',
+      'https://evil.example/w/DEMO',
+      'javascript:alert(1)',
+      'JavaScript:alert(1)//w/x',
+      '/\\evil.example/w/DEMO',
+      '/w/DEMO\\..\\..\\evil',
+      '/w/a\nb',
+      '/w/a\tb',
+      '/\t/evil.example',
+      'w/DEMO',
+      '/w/',
+      '/w',
+      '/w/../evil',
+      '/w/DEMO/../../evil.example',
+      '/sign-in',
+      '/sign-in?next=/w/DEMO',
+      '/',
+      '/p/SEED-C1',
+      '/api/auth/office/me',
+      `/w/${'x'.repeat(2000)}`,
+      '',
+      null,
+      undefined,
+    ]
+    for (const value of refused) expect(officeNext(value), String(value)).toBeNull()
+  })
+
+  it('the office layouts send a signed-out person to /sign-in?next=… only with an office address', () => {
+    expect(signInHref('/w/DEMO/sales/orders/SO-1?tab=lines')).toBe('/sign-in?next=%2Fw%2FDEMO%2Fsales%2Forders%2FSO-1%3Ftab%3Dlines')
+    expect(signInHref(null)).toBe('/sign-in')
+    expect(signInHref('//evil.example/w/DEMO')).toBe('/sign-in')
+    expect(signInHref('/')).toBe('/sign-in')
+  })
+
+  it('after the sign-in (and its code): the page asked for; the authenticator set-up first when the role needs it; else the start, as without next', () => {
+    const opened = { entry: '/w/DEMO', to: '/w/DEMO' }
+    expect(signedInDestination(opened, '/w/DEMO/sales/orders/SO-1')).toBe('/w/DEMO/sales/orders/SO-1')
+    expect(signedInDestination(opened, null)).toBe('/w/DEMO')
+    expect(signedInDestination(opened, 'https://evil.example/w/DEMO')).toBe('/w/DEMO')
+    expect(signedInDestination({ entry: '/w/DEMO', to: '/w/DEMO/me#authenticator' }, '/w/DEMO/sales/orders/SO-1')).toBe('/w/DEMO/me#authenticator')
   })
 })

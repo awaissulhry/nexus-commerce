@@ -1142,6 +1142,9 @@ export function writeProblem(error: unknown): WriteProblem {
   if (error.kind === 'conflict') {
     const paths = error.issues.map(issuePath)
     // owr-gh-s2-sdi-words (glitch hunt I1): SDI is not connected or paused — say so (never "the order moved on meanwhile").
+    // gh-s1-money-tab (glitch hunt 12-07, C2, C5): a day in a SOFT-locked month — said as such (the window then asks why it goes in),
+    // never "the order moved on meanwhile".
+    if (paths.includes('period/SOFT_LOCKED')) return { key: 'problem.write.softLocked', reload: false }
     if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
     if (paths.includes('sdi/PAUSED')) return { key: 'problem.write.sdiPaused', reload: false }
     // (I3) an invoice the write issues (the TD02 with a payment) cannot be issued yet: its reason, and nothing was written.

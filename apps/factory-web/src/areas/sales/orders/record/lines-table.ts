@@ -239,10 +239,14 @@ export function cellOfRow(row: CardRow, size: string, input: { readonly draft: L
 
 // ---- a row's money (price readers only) ----------------------------------------------------------------------------------------
 
+/**
+ * A unit price in minor units, NOT rounded: gh-s1-lines (glitch hunt 12-07, B12) — a 4-decimal price (12,3456) × 100 pieces is multiplied
+ * first and rounded once, at the line's total, as the server does (rounding the unit price first was ≈ € 0,44 off until its figures came).
+ */
 const cents = (price: string | null | undefined): number | null => {
   if (price === null || price === undefined || price === '') return null
   const number = Number(price)
-  return Number.isFinite(number) ? Math.round(number * 100) : null
+  return Number.isFinite(number) ? number * 100 : null
 }
 
 /** The unit price a row shows: what I typed (when it is a price), else the saved one; a new row: typed, else the list's (null). */
@@ -303,7 +307,7 @@ export function lineAmountOf(row: CardRow, draft: LinesDraft, server: ServerFigu
   // ---- the client estimate (F-OL-09: only until the server's figures are back) ----
   if (row.kind === 'new') {
     const price = cents(parsePrice(row.row.price))
-    return { now: price === null ? null : piecesOfNew(row.row) * price, was: null }
+    return { now: price === null ? null : Math.round(piecesOfNew(row.row) * price), was: null }
   }
   const line = row.line
   const saved = line.netAmount ?? null
@@ -319,7 +323,8 @@ export function lineAmountOf(row: CardRow, draft: LinesDraft, server: ServerFigu
     total += cellOf(draft, line, size.size) * (own ?? linePrice)
   }
   for (const [size, pieces] of Object.entries(edit.sizes ?? {})) if (!line.sizes.some((entry) => entry.size === size)) total += pieces * linePrice
-  return { now: total, was: total !== saved ? saved : null }
+  const rounded = Math.round(total) // B12: once, at the end
+  return { now: rounded, was: rounded !== saved ? saved : null }
 }
 
 /** "{n} sizes priced apart": the sizes whose own price differs from the line's (price readers). */

@@ -7,7 +7,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { listCompanies } from '../shared/api'
-import { adminHref, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
+import { adminHref, adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { isStepUpCancelled, useStepUp } from '../shared/step-up'
 import { runBulk } from '../shared/bulk'
 import { bulkNotice, type BulkNotice } from '../kit/bulk-model'
@@ -87,11 +87,15 @@ export function ConnectionsPage() {
           .then((rows) => setCompanies(rows.filter((row) => row.status === 'ACTIVE').map((row) => ({ id: row.id, code: row.code, name: row.legalName }))))
           .catch(() => setCompanies(null))
       : Promise.resolve()
-    try {
-      setAccounts(loaded(await listAccounts(api)))
-      setAsOf(new Date().toISOString())
-    } catch (error) {
-      setAccounts(failed(problemKey(error)))
+    // gh-b-12: without integrations.view the accounts say so at once and are not asked (the read answered 403).
+    if (adminReads(held, 'connections') === 'held') setAccounts(failed('problem.forbidden'))
+    else {
+      try {
+        setAccounts(loaded(await listAccounts(api)))
+        setAsOf(new Date().toISOString())
+      } catch (error) {
+        setAccounts(failed(problemKey(error)))
+      }
     }
     await Promise.all([companiesRead, readIdentities()])
   }, [api, held, readIdentities])

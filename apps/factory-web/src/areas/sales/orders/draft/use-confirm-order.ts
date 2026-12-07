@@ -55,13 +55,13 @@ export interface ConfirmActions {
  * stops of today, L1). owr-s2-ov2a: a refusal of warnings only opens the "Do it anyway…" window; its act sends the body again with the
  * reason (`override`).
  */
-export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | null; locale: Locale; today: string; send: (body: Omit<ConfirmBody, 'version'>) => Promise<ConfirmAnswer>; onDone: (made: ConfirmAnswer['made']) => void }): { state: ConfirmState | null; details: Readonly<Record<string, StyleDetail>>; actions: ConfirmActions } {
+export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | null; locale: Locale; today: string; send: (body: Omit<ConfirmBody, 'version'>) => Promise<ConfirmAnswer>; onDone: (made: ConfirmAnswer['made']) => void; /** gh-s1-quote (D6): the host reads the draft again (a refusal said it changed). */ onReread?: () => void }): { state: ConfirmState | null; details: Readonly<Record<string, StyleDetail>>; actions: ConfirmActions } {
   const { api, record, locale, today, send, onDone } = input
   const router = useRouter() // owr-s1-f4c: a text order's "Open the sheet"
   const [state, setState] = useState<ConfirmState | null>(null)
   const [details, setDetails] = useState<Record<string, StyleDetail>>({})
-  const latest = useRef({ record, state, send, onDone })
-  latest.current = { record, state, send, onDone }
+  const latest = useRef({ record, state, send, onDone, onReread: input.onReread })
+  latest.current = { record, state, send, onDone, onReread: input.onReread }
 
   const onOpen = useCallback(() => {
     const current = latest.current.record
@@ -93,7 +93,11 @@ export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | n
       (error: unknown) => {
         const warnings = overrideWarningsOf(error)
         const { override: _sent, ...asked } = body
-        setState((then) => (then ? { ...then, busy: false, anyway: warnings ? { warnings, body: asked } : null, failed: warnings ? null : isApiError(error) && error.message ? error.message : 'cf.failed' } : then))
+        // gh-s1-quote (glitch hunt 12-07, D6): our own words per kind (the API's message is English, for logs); a conflict reads the
+        // draft again, so the next Confirm sends its new version.
+        const failed = warnings ? null : confirmProblemOf(error)
+        if (failed === 'cf.changed') latest.current.onReread?.()
+        setState((then) => (then ? { ...then, busy: false, anyway: warnings ? { warnings, body: asked } : null, failed } : then))
       },
     )
   }, [])
@@ -132,4 +136,14 @@ export function useConfirmOrder(input: { api: ApiClient; record: DraftRecord | n
       },
     },
   }
+}
+
+/** gh-s1-quote (D6): a Confirm refusal that is no "Do it anyway…" warning, in the window's own words (order-record-flow cf.*). */
+export function confirmProblemOf(error: unknown): string {
+  if (!isApiError(error)) return 'cf.failed'
+  if (error.kind === 'conflict') return 'cf.changed'
+  if (error.kind === 'forbidden') return 'cf.forbidden'
+  if (error.kind === 'not_found') return 'cf.gone'
+  if (error.kind === 'invalid') return 'cf.invalid'
+  return 'cf.failed'
 }

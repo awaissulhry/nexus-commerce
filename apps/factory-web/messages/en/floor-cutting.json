@@ -102,7 +102,7 @@
   "remnant": {
     "title": "The remnant",
     "area": "Remnant area",
-    "separator": "Comma",
+    "separator": "Decimal point",
     "range": "At most {max}",
     "other": "That is {other}.",
     "tooLarge": "Larger than what is left ({left}).",
@@ -129,7 +129,7 @@
     "less": "Less",
     "more": "More",
     "clear": "Clear",
-    "back": "Back"
+    "back": "Delete"
   },
   "last": {
     "undo": "Undo the cut",
@@ -237,7 +237,7 @@
       "fix": "Close the hide with No remnant · done."
     },
     "PHOTO_REQUIRED": {
-      "message": "This site asks a photo of the hide on the table before it is cut.",
+      "message": "This site asks for a photo of the hide on the table before it is cut.",
       "fix": "Take the photo of the hide, then cut."
     },
     "HIDE_USED_UP": {
@@ -419,7 +419,7 @@
     "label": "Photo of the hide on the table",
     "hint": "Lay the hide flat on the table, inside the frame. Keep faces out of the picture.",
     "taken": "Photo of the hide taken: it goes with the next cut of this hide.",
-    "required": "This site asks a photo of the hide before cutting.",
+    "required": "This site asks for a photo of the hide before cutting.",
     "heldFirst": "Take the photo of the hide first.",
     "sending": "Sending the photo…",
     "failed": "The photo did not reach the office. Try again, or cut without it.",

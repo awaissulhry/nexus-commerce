@@ -369,8 +369,8 @@ async function voidOpenTickets(tools: CommandTools, order: CutOrderRow, reason: 
  * POST /production/cut-orders/:cutOrderId/lays/:layId/cancel: a lay that will not be cut (the fabric ran out, the plan changed), with
  * the reason, while the cut order is released or started. Its allocated rolls come off (a planned lay); a spread roll stays on its
  * report (no fabric was issued for it, and a cancelled lay holds no metres of any roll any more); its live ticket is voided; once
- * every other lay is cut the cut order is CUT (then it is reconciled). The last lay that is not cut is never cancelled here: the cut
- * order is cancelled instead (Cancel, while nothing was started).
+ * every other lay is cut the cut order is CUT (then it is reconciled). The last lay still to cut, with no lay cut, cancels the cut
+ * order with it, released or started (owr-s5-gh-lastlay: its open tickets voided; the database allows it, 202612071530).
  */
 export async function cancelLay(caller: CommandCaller, cutOrderId: string, layId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   const { context, order } = await managedOrder(caller, cutOrderId)
@@ -386,7 +386,9 @@ export async function cancelLay(caller: CommandCaller, cutOrderId: string, layId
     if (!lay) return notFound('Lay')
     if (lay!.status === 'CUT' || lay!.status === 'CANCELLED') refuse({ code: 'LAY_NOT_OPEN', message: `Lay ${lay!.seq} is ${lay!.status.toLowerCase()}: it is not cancelled.` })
     const statuses = lays.map((row) => (row.id === layId ? 'CANCELLED' : row.status) as LayStatus)
-    if (statuses.every((status) => status === 'CANCELLED')) refuse({ code: 'LAST_LAY', message: `Lay ${lay!.seq} is the last lay of cut order ${current.number} still to cut: cancel the cut order instead.` })
+    // owr-s5-gh-lastlay (S5-04 rest): the last lay still to cut, with no lay cut, cancels the cut order with it (released or started;
+    // the database lets a started fabric cut order be cancelled once every lay of it is CANCELLED, 202612071530).
+    const last = statuses.every((status) => status === 'CANCELLED')
     const reason = cleanReason(body.reason)
     const removed = lay!.status === 'PLANNED' ? (await tx.layRoll.deleteMany({ where: { layId } })).count : 0
     await tx.lay.update({ where: { id: layId }, data: { status: 'CANCELLED', cancelledAt: now, cancelReason: reason, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
@@ -397,10 +399,15 @@ export async function cancelLay(caller: CommandCaller, cutOrderId: string, layId
     }
     const cut = current.status === 'IN_PROGRESS' && fabricOrderCut(statuses)
     if (cut) await tx.cutOrder.update({ where: { id: cutOrderId }, data: { status: 'CUT', cutAt: now, updatedAt: now }, select: { id: true } })
+    const voided = live.map((ticket) => ticket.number)
+    if (last) {
+      voided.push(...(await voidOpenTickets(tools, current, `Cut order cancelled with its last lay: ${reason}`)))
+      await tx.cutOrder.update({ where: { id: cutOrderId }, data: { status: 'CANCELLED', cancelledAt: now, cancelReason: `Last lay (${lay!.seq}) cancelled: ${reason}`, updatedAt: now }, select: { id: true } })
+    }
     const after = await currentOrder(tx, cutOrderId)
-    tools.audit({ action: 'production.cancelLay', recordType: 'CutOrder', recordId: cutOrderId, companyId: order.companyId, siteId: order.siteId, before: { status: current.status, lay: lay!.seq, layStatus: lay!.status }, after: { status: after.status, layStatus: 'CANCELLED', voided: live.map((ticket) => ticket.number), rollsRemoved: removed }, reason })
+    tools.audit({ action: 'production.cancelLay', recordType: 'CutOrder', recordId: cutOrderId, companyId: order.companyId, siteId: order.siteId, before: { status: current.status, lay: lay!.seq, layStatus: lay!.status }, after: { status: after.status, layStatus: 'CANCELLED', voided, rollsRemoved: removed, ...(last ? { cutOrderCancelled: true } : {}) }, reason })
     const workOrderIds = [...new Set((await readLines(tx, [cutOrderId])).map((line) => line.workOrderId))]
-    await emitOrder(tools, after, cut ? 'CUT' : 'PLAN_CHANGED', workOrderIds)
+    await emitOrder(tools, after, cut ? 'CUT' : last ? 'CANCELLED' : 'PLAN_CHANGED', workOrderIds)
     return recordOf(tx, context, after)
   })
   return result
