@@ -175,6 +175,16 @@ const IDENTITY_SEND = {
 export type SendingIdentity = Prisma.EmailIdentityGetPayload<{ select: typeof IDENTITY_SEND }>
 
 /**
+ * gh-s4 (glitch hunt PL-6): whether a record thread's mail can go out from the company now — its default CONVERSATION address,
+ * active and ready (the same one `sendingIdentity` takes when none is named). An own server with mail off has none: a screen that
+ * offers "tell them by e-mail" holds it in words instead of failing the whole act at the end.
+ */
+export async function companyMailReady(db: FactoryClient | CommandTx, companyId: string): Promise<boolean> {
+  const identity = await db.emailIdentity.findFirst({ where: { companyId, kind: 'CONVERSATION', isDefault: true, status: 'ACTIVE' }, select: IDENTITY_SEND, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  return identity !== null && identityReady(identity)
+}
+
+/**
  * The identity a mail goes out from: the one named (it must be the company's), else the company's default of the kind;
  * it must be ready (active, domain and DKIM verified).
  */
