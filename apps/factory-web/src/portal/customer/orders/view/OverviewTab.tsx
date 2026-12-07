@@ -178,7 +178,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
       <Flow>
         <div className="fw-plk-col">
         <AsksLook requests={cards.requests} items={model.requests.items} you={you} factory={factory} actions={actions} />
-        {order.status !== 'CANCELLED' ? <DatesLook model={{ late, promised: promise ? day(promise) : null, wanted: order.requestedDate ? day(order.requestedDate) : null, moved: cards.where.moves, plan, gates, none: cards.dates?.none ?? null, steps: gatesLevel ? stepsOf(order.status, words) : [] }} /> : null}
+        {order.status !== 'CANCELLED' ? <DatesLook model={{ late, promised: promise ? day(promise) : null, confirmed: order.status !== 'REQUESTED' /* gh-s1-walk (E5): REQUESTED = before the factory's confirm */, wanted: order.requestedDate ? day(order.requestedDate) : null, moved: cards.where.moves, plan, gates, none: cards.dates?.none ?? null, steps: gatesLevel ? stepsOf(order.status, words) : [] }} /> : null}
         {/* owr-s2-7 step 2 (prototype rec.js:115): the head says "Not equal to your price" / "✓ Equal to your price" from the order's own
             price check (the ONE price function's answer, read by the page; price holders only). */}
         <PayLook sentence={pay} moneyHref={record.seesPrices ? recordHref(model.prefix, order.id, 'money') : null} match={record.seesPrices ? matchOf(model) : null} />

@@ -1,9 +1,10 @@
-import { CrViEvidence, CrViStatus, FabricRollState, HideMarkKind, HideState, ItemKind, ItemSourcing, ItemTracking, LotQualityStatus, StockMoveReason, StockValuationMethod, Tannage, Uom } from '../src/generated/prisma/enums'
+import { CrViEvidence, CrViStatus, FabricRollState, HideMarkKind, HideState, ItemKind, ItemSourcing, ItemTracking, LabTest, LabVerdict, LotQualityStatus, StockMoveReason, StockValuationMethod, Tannage, Uom } from '../src/generated/prisma/enums'
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedHolds } from './holds'
 import { seed as seedInspectionPlans } from './inspection-plans'
 import { seed as seedQuality } from './quality'
 import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with their bytes
 
 /**
  * The leather and roll stock seed (W2b schema wave 12/16, B-W2b-80), per tenant of seed/_core.ts. The grades, rules and shade
@@ -26,6 +27,10 @@ import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future fo
  *               SEED-HIDE-0009, whose offcut of 14 ft² came back from WO-0001 (a REMNANT move, to the cutting rack, valued at the
  *               lot's cost as every move that changes the site's stock is: the month close counts an unvalued move): SEED-RM-0001
  *               (5 ft²) and SEED-RM-0002 (3 ft²).
+ *   lab         the lab result behind SEED-LOT-LEA-09's PASS, as seed/quality-lab.ts writes LEA-01's (gh-b-25: the lot said
+ *               PASS and RELEASED with no result, so its test page said "No result yet"): 0.8 mg/kg against its 3 mg/kg limit,
+ *               PASS, by EN ISO 17075-1, a lab report on the lot (SEED-LAB-0002) tested the day the lot says, with its report, a
+ *               CERTIFICATE file of the lot.
  *   rolls       lot SEED-LOT-LIN-01: SEED-RL-0001 (60 m, untouched) in the store, SEED-RL-0002 (60 m, 44.5 left), in shade group 1.
  *   protectors  lot SEED-LOT-PRO-01 of the shoulder protector (no stock: a lot record): held by batch WO-0001 and by WO-0003's
  *               first serial; a wrong row withdrawn.
@@ -35,12 +40,15 @@ import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future fo
  * The generated isolation tests (src/isolation.pg.vitest.test.ts) copy the FIRST row of each table by id and insert the copy:
  * an active rule is one per article and grade, a new mark or protector row is not withdrawn, and the live pieces of one move
  * never add up to more than the move. So the retired rule, the first mark, measure, roll and protector row and the 5 ft²
- * remnant get ids that start with eight zeros. Every name, number and value is invented. Idempotent: written once, skipped when
- * the first grade exists.
+ * remnant get ids that start with eight zeros; LEA-09's report file and lab result, rows of other modules' tables, ids that
+ * start with eight f's, so StoredFile's and LabResult's first rows stay the ones their seeds chose (the files seed's, LEA-01's).
+ * Every name, number and value is invented. Idempotent: written once, skipped when the first grade exists.
  */
 
 /** Fixed instants, so the seed never depends on the clock. */
 const T = {
+  /** The day SEED-LOT-LEA-09's Cr VI was tested: the lot's crViTestedAt and its result's testedOn. */
+  tested: seedAt('2026-11-17T00:00:00.000Z'),
   written: seedAt('2026-11-18T08:00:00.000Z'),
   measured: seedAt('2026-11-18T10:30:00.000Z'),
   remeasured: seedAt('2026-11-19T09:00:00.000Z'),
@@ -87,6 +95,7 @@ export async function seed(context: SeedContext): Promise<LeatherSeed> {
   const { inventory } = production
   const id = (key: string): string => seedUuid(namespace, key)
   const firstId = (key: string): string => `00000000${id(key).slice(8)}`
+  const lastId = (key: string): string => `ffffffff${id(key).slice(8)}`
   const tenantId = id('tenant')
   const actorId = id('actor')
   const companyA = id('company:A')
@@ -115,6 +124,7 @@ export async function seed(context: SeedContext): Promise<LeatherSeed> {
   const markIds = { defect: firstId('leather:mark:H2:scar'), zone: id('leather:mark:H2:zone'), withdrawn: id('leather:mark:H2:wrong') }
   const measureIds = [firstId('leather:measure:H1:bench'), id('leather:measure:H2:bench'), id('leather:measure:H2:office')] as const
   const offcut = { itemId: id('leather:item:LEA-110'), lotId: id('leather:lot:LEA-09'), hideId: id('leather:hide:0009'), moveId: id('leather:move:remnant:0009'), valuationId: id('leather:value:remnant:0009') }
+  const offcutLab = { reportFileId: lastId('leather:file:lab-report:LEA-09'), resultId: lastId('leather:lab-result:LEA-09') }
   const remnantIds = [firstId('leather:remnant:1'), id('leather:remnant:2')] as const
   const rollIds = { full: firstId('leather:roll:1'), partial: id('leather:roll:2') }
   const protectorLotId = id('leather:lot:PRO-01')
@@ -236,7 +246,7 @@ export async function seed(context: SeedContext): Promise<LeatherSeed> {
           crViStatus: CrViStatus.PASS,
           crViMgKg: '0.800',
           crViEvidence: CrViEvidence.LOT_REPORT,
-          crViTestedAt: seedAt('2026-11-17T00:00:00.000Z'),
+          crViTestedAt: T.tested,
           qualityStatus: LotQualityStatus.RELEASED,
           qualityNote: 'Cr VI 0.8 mg/kg on the lab report of this lot, below the 3 mg/kg limit.',
           qualityDecidedAt: T.written,
@@ -244,6 +254,53 @@ export async function seed(context: SeedContext): Promise<LeatherSeed> {
           ...stamp(T.written),
         },
         select: { id: true },
+      })
+      // The result behind that PASS, as the lab step records it (seed/quality-lab.ts writes LEA-01's the same way): the report,
+      // a CERTIFICATE file of the lot, then the result the lot's Cr VI columns repeat (value, evidence, the day tested).
+      await tx.storedFile.createMany({
+        data: [
+          seedFile(tenantId, {
+            id: offcutLab.reportFileId,
+            companyId: companyA,
+            recordType: 'Lot',
+            recordId: offcut.lotId,
+            kind: 'CERTIFICATE',
+            originalName: 'Seed lab report LEA-09.pdf',
+            contentType: 'application/pdf',
+            sizeBytes: 3072,
+            storeAccountId: id('files:account:r2'),
+            storageKey: `t/${tenantId}/c/${companyA}/2026/${id('leather:file-key:lab-report:LEA-09')}`,
+            status: 'AVAILABLE',
+            visibility: ['OFFICE'],
+            retainUntil: new Date('2036-11-18T00:00:00.000Z'),
+            availableAt: T.written,
+            ...stamp(T.written),
+          }),
+        ],
+      })
+      await tx.labResult.createMany({
+        data: [
+          {
+            id: offcutLab.resultId,
+            companyId: companyA,
+            siteId: siteA,
+            itemId: offcut.itemId,
+            lotId: offcut.lotId,
+            test: LabTest.CR_VI,
+            method: 'EN ISO 17075-1',
+            valueMgKg: '0.800',
+            unit: 'mg/kg',
+            limitMgKg: '3.000',
+            verdict: LabVerdict.PASS,
+            lab: 'Seed Test Lab',
+            reportNumber: 'SEED-LAB-0002',
+            testedOn: T.tested,
+            evidence: CrViEvidence.LOT_REPORT,
+            fileId: offcutLab.reportFileId,
+            createdAt: T.written,
+            createdById: actorId,
+          },
+        ],
       })
       await tx.hide.create({
         data: {

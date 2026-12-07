@@ -97,8 +97,8 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
       if (!data) return null
       const scope = scopeText(t, data.scope)
       return (
-        <span className="fw-st-cell" title={scope}>
-          <span className="fw-st-ellipsis">{scope}</span>
+        <span className="fw-st-cell fw-st-grow" title={scope}>
+          <span className="fw-st-wrap">{scope}</span>
           {data.countTeam && <span className="fw-st-sub">{t('list.team', { team: data.countTeam })}</span>}
         </span>
       )
@@ -171,7 +171,9 @@ function CountsList({ model, actions }: { model: CountsListModel; actions?: Coun
     const base: ColDef<CountRow>[] = [
       { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 0.9, cellRenderer: NumberCell },
       { colId: 'kind', headerName: t('col.kind'), minWidth: 140, flex: 0.8, cellRenderer: KindCell },
-      { colId: 'scope', headerName: t('col.scope'), minWidth: 220, flex: 1.7, cellRenderer: ScopeCell },
+      // owr-gh-s2-s4v-warehouse (V12-P02): the scope ("A1-CNT-01 · Count bay and u…") wraps and the row grows (AG autoHeight; the row
+      // height stays the floor). Kind keeps its 140: a year-end count's second line is "As of 31/12/2026" ("Alla data …" in it).
+      { colId: 'scope', headerName: t('col.scope'), minWidth: 220, flex: 1.7, autoHeight: true, cellRenderer: ScopeCell },
       { colId: 'status', headerName: t('col.status'), minWidth: 180, flex: 1.1, cellRenderer: StatusCell },
       { colId: 'lines', headerName: t('col.lines'), minWidth: 140, flex: 0.8, type: 'rightAligned', cellRenderer: LinesCell },
       { colId: 'diffs', headerName: t(model.can.cost ? 'col.diffsValue' : 'col.diffs'), minWidth: 170, flex: 0.9, type: 'rightAligned', cellRenderer: DiffCell },

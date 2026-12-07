@@ -137,7 +137,7 @@ async function dockView(db: Reader, rma: FloorRmaRow, garments: Garments) {
         ppe,
         safety: isSafetyReturn({ ppe, reasonCode: line.reasonCode, cause: line.cause as ReturnCause | null }),
         reasonCode: line.reasonCode,
-        reason: reason ? { labelIt: reason.labelIt, labelEn: reason.labelEn } : null,
+        reason: reason ? { labelIt: reason.labelIt, labelEn: reason.labelEn, labelI18n: reason.labelI18n } : null,
         reasonNote: line.reasonNote,
         quantity: line.quantity,
         receivedQuantity: line.receivedQuantity,

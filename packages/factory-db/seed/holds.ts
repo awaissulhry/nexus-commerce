@@ -39,8 +39,8 @@ import { seedAt, seedHappened, seedHappenedDay } from '../src/seed-calendar' // 
  *                 the move to A1's quarantine shelf asked; the office decides it in SEED-NCR-0002. Numbered HLD-2026-0001
  *                 from company A's HOLD series by the cutting table's tablet, as the bench numbers a hold it places
  *                 (B-W2b-F1: a new hold always has its number).
- *   SEED-NCR-0001 OPEN: skipped stitches on a sleeve found at the final inspection of SEED-WO-0001 (one garment,
- *                 minor).
+ *   SEED-NCR-0001 OPEN: skipped stitches on the left sleeve (zone SLEEVE_L of the garment map, factory-domain
+ *                 GARMENT_ZONES) found at the final inspection of SEED-WO-0001 (one garment, minor).
  *   SEED-NCR-0002 CONTAINED: the grain crack on SEED-HIDE-0002 (51.8 ft² of P2's lot SEED-LOT-LEA-01, major), found at
  *                 cutting; containment: the hide held (done, it names the hold) and the work in progress checked (done);
  *                 one decision: 12 ft² scrapped (decided, not carried out yet: 39.8 ft² left to decide); linked to the
@@ -341,7 +341,7 @@ export async function seed(context: SeedContext): Promise<HoldsSeed> {
           uom: Uom.PCS,
           defectCodeId: defectCodeIds['STITCH-SKIP'],
           severity: DefectClass.MINOR,
-          zone: 'SLEEVE',
+          zone: 'SLEEVE_L',
           styleId: production.styleId,
           workOrderId: production.workOrderId,
           ownerId: actorId,

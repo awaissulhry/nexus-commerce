@@ -67,10 +67,13 @@ export function StrategySection({ model, actions, words }: { model: MpsModel; ac
   const columns = useMemo<ColDef<StrategyItem>[]>(() => {
     const plain = { sortable: false, suppressHeaderMenuButton: true } as const
     return [
-      { ...plain, colId: 'item', headerName: t('col.item'), minWidth: 260, flex: 1.6, cellRenderer: ItemCell },
+      // owr-gh-s2-s4v-planning (visual review V09-P10): "SEED-CMP-500 · Seed removable thermal liner" / "SEED-JKT-02-BLK-52 · Seed jacket
+      // 02, black, 52" whole (~340 px) — the room comes from Colours ("Every colour alike"; colours apart end in "…" with their words on
+      // hover) and Reason (mostly "—"; a typed reason on hover): 1,106 px of the card's 1,267 at 1440
+      { ...plain, colId: 'item', headerName: t('col.item'), minWidth: 360, flex: 1.6, cellRenderer: ItemCell },
       { ...plain, colId: 'strategy', headerName: t('col.strategy'), minWidth: 230, flex: 1.1, cellRenderer: StrategyCell },
-      { ...plain, colId: 'colours', headerName: t('col.colours'), minWidth: 170, flex: 1, cellRenderer: ColoursCell },
-      { ...plain, colId: 'reason', headerName: t('col.reason'), minWidth: 200, flex: 1.3, cellRenderer: ReasonCell },
+      { ...plain, colId: 'colours', headerName: t('col.colours'), minWidth: 140, flex: 1, cellRenderer: ColoursCell },
+      { ...plain, colId: 'reason', headerName: t('col.reason'), minWidth: 160, flex: 1.3, cellRenderer: ReasonCell },
       { ...plain, colId: 'changed', headerName: t('col.changed'), minWidth: 220, flex: 1.2, cellRenderer: ChangedCell },
     ]
   }, [t])

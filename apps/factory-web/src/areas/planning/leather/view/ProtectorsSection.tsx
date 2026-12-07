@@ -38,14 +38,15 @@ export function ProtectorsSection({ model, actions, words }: { model: LeatherMod
         <span className="fw-lp-ellipsis">
           {data.style.code} · {data.colourway?.name ?? '—'}
         </span>
-        <span className="fw-lp-sub fw-lp-ellipsis">{data.sizes.map((size) => `${size.size} × ${size.pieces}`).join(' · ')}</span>
+        {/* owr-gh-s2-s4v-planning (visual review V09-P07): a protector for every size comes as size "*": said in words ("all sizes × 8"), never a bare "* × 8" */}
+        <span className="fw-lp-sub fw-lp-ellipsis">{data.sizes.map((size) => (size.size === '*' ? t('protectors.everySize', { pieces: size.pieces }) : `${size.size} × ${size.pieces}`)).join(' · ')}</span>
       </span>
     ) : null
   const PartCell = ({ data }: ICellRendererParams<ProtectorRow>) =>
     data ? (
       <span className="fw-lp-cell">
         <span className="fw-lp-ellipsis">{data.placement ?? t('protectors.noPlacement')}</span>
-        <span className="fw-lp-sub fw-lp-ellipsis">
+        <span className="fw-lp-sub fw-lp-ellipsis" title={`${data.item.code} · ${data.item.name}`}>
           {data.item.code} · {data.item.name}
         </span>
       </span>
@@ -88,11 +89,14 @@ export function ProtectorsSection({ model, actions, words }: { model: LeatherMod
     ) : null
 
   const columns: ColDef<ProtectorRow>[] = [
-    { colId: 'order', headerName: t('col.order'), minWidth: 170, flex: 1, cellRenderer: OrderCell },
-    { colId: 'style', headerName: t('col.style'), minWidth: 180, flex: 1.1, cellRenderer: StyleCell },
+    // owr-gh-s2-s4v-planning (visual review V09-P07): "SEED-SO-0001 · line 10" whole (two lines of one order read the same as "… · line…"),
+    // the head "Still needed" whole with its ⋮, "SEED-CERT-0002 · EN 1621-1:2012" whole; Style gives 8 px ("all sizes × 8" fits). The table
+    // already scrolls inside its card at 1440 (its edge hint is the shared VS1)
+    { colId: 'order', headerName: t('col.order'), minWidth: 196, flex: 1, cellRenderer: OrderCell },
+    { colId: 'style', headerName: t('col.style'), minWidth: 172, flex: 1.1, cellRenderer: StyleCell },
     { colId: 'part', headerName: t('col.protector'), minWidth: 200, flex: 1.2, cellRenderer: PartCell },
-    { colId: 'need', headerName: t('col.needed'), minWidth: 110, flex: 0.6, cellRenderer: NeedCell },
-    { colId: 'certificate', headerName: t('col.certificate'), minWidth: 230, flex: 1.3, cellRenderer: CertificateCell },
+    { colId: 'need', headerName: t('col.needed'), minWidth: 132, flex: 0.6, cellRenderer: NeedCell },
+    { colId: 'certificate', headerName: t('col.certificate'), minWidth: 246, flex: 1.3, cellRenderer: CertificateCell },
     { colId: 'lots', headerName: t('col.lots'), minWidth: 170, flex: 1, cellRenderer: LotsCell },
     { colId: 'state', headerName: t('col.state'), minWidth: 170, flex: 0.9, cellRenderer: StateCell },
     { colId: 'substitute', headerName: t('col.substitute'), minWidth: 170, flex: 0.9, cellRenderer: SubstituteCell },

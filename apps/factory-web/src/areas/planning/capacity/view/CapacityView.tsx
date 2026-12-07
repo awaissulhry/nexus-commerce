@@ -195,21 +195,23 @@ function CapacityScreen({ model, actions }: { model: CapacityModel; actions?: Ca
   }
 
   const columns: ColDef<CapacityRow>[] = [
-    { colId: 'lane', headerName: t('col.lane'), minWidth: 210, flex: 1.4, pinned: 'left', cellRenderer: LaneCell },
+    // owr-gh-s2-s4v-planning (visual review V09-P04): a week's head "Wk 53 · 28 Dec–3 Jan" whole with its ⋮ (180, was 150: "…3 J…"); the
+    // room for four weeks comes from Lane (its "ASM · Work centre · ASSEMBLY" fits 204) and Whole period: 1,264 of the card's 1,267 px
+    { colId: 'lane', headerName: t('col.lane'), minWidth: 204, flex: 1.4, pinned: 'left', cellRenderer: LaneCell },
     ...(data?.buckets ?? []).map((bucket) => {
       const name = bucketLabel(bucket, words)
       return {
         colId: `b:${bucket.key}`,
         headerName: name,
         headerTooltip: t('col.bucketTip', { bucket: name }),
-        minWidth: bucket.kind === 'DAY' ? 128 : 150,
+        minWidth: bucket.kind === 'DAY' ? 128 : bucket.kind === 'WEEK' ? 180 : 150,
         flex: 1,
         sortable: false,
         cellRenderer: ({ data: row }: ICellRendererParams<CapacityRow>) =>
           !row ? null : row.kind === 'lane' ? LoadCell(row.lane, row.lane.cells.find((cell) => cell.key === bucket.key), name) : WorkshopLoadCell(row.line, row.line.cells.find((cell) => cell.key === bucket.key), name),
       } satisfies ColDef<CapacityRow>
     }),
-    { colId: 'overall', headerName: t('col.overall'), minWidth: 150, flex: 1, sortable: false, cellRenderer: OverallCell },
+    { colId: 'overall', headerName: t('col.overall'), minWidth: 140, flex: 1, sortable: false, cellRenderer: OverallCell },
     { colId: 'end', headerName: t('col.end'), minWidth: 200, flex: 1.1, sortable: false, cellRenderer: EndCell },
   ]
 
