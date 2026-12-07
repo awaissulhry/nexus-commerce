@@ -91,6 +91,11 @@ export const SUMMARY_READERS: Readonly<Record<string, SummaryReader>> = Object.f
     const row = await client.style.findUnique({ where: { id }, select: { status: true } })
     return row ? facts(row.status) : null
   },
+  // gh-c (glitch hunt C14): a library colour — active or archived; no parent.
+  Colour: async (client, id) => {
+    const row = await client.colour.findUnique({ where: { id }, select: { status: true } })
+    return row ? facts(row.status) : null
+  },
   Invoice: async (client, id) => {
     const row = await client.invoice.findUnique({ where: { id }, select: { status: true, salesOrderId: true } })
     return row ? facts(row.status, ref('SalesOrder', row.salesOrderId)) : null

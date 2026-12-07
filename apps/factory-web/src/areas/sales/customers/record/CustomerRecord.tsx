@@ -63,7 +63,7 @@ import { TermsTab } from './view/terms/TermsTab'
 import { TermsNotices } from './view/terms/TermsNotices'
 import { useCustomerTerms } from '../depth/CustomerDepth'
 import { useCustomerHold } from '../depth/CustomerDepth' // owr-s2-20: the ONE hold window, mounted once per record
-import { mayKeepPeopleByCustomer, useFactoryPeople } from './people/factory-people' // owb-of7 step 3: the card "Factory people"
+import { mayKeepPeopleByCustomer, mayReadFactoryPeople, useFactoryPeople } from './people/factory-people' // owb-of7 step 3: the card "Factory people"
 import { FactoryPeopleCard } from './view/people/FactoryPeopleCard'
 // F-CT-405: end
 import { useBandHold } from './use-band-hold' // owr-b-5a (D12 sample band 1): the band's ONE status says On hold
@@ -233,7 +233,8 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   // owb-of7 step 3: "Factory people" — who of the factory is given to this customer, read while People shows (owb-of-f1c: the one-customer
   // read, sales too); the door to People by customer only for who keeps it (owner / admin).
   // owr-s2-32 step 3: read on every tab — the People & addresses tab counts the factory's people too (as its answer line).
-  const factoryPeople = useFactoryPeople(api, partyId, true, mayKeepPeopleByCustomer(session.permissions))
+  // gh-c (glitch hunt C17, BASE's sweep): only for who holds the read's own right (parties.view) — never a refused read (a planner).
+  const factoryPeople = useFactoryPeople(api, partyId, mayReadFactoryPeople(session.permissions), mayKeepPeopleByCustomer(session.permissions))
   const peopleTab =
     named && record.party && tab === 'people' ? (
       <PeopleTab
