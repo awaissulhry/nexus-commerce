@@ -34,7 +34,17 @@ export function dayOf(instant: string | Date, timeZone = DEFAULT_TIME_ZONE): str
 
 /** The last second of a day in the site's zone, as an instant (an end of access chosen as a day lasts the whole day). */
 export function endOfDay(day: string, timeZone = DEFAULT_TIME_ZONE): string {
-  const wall = Date.parse(`${day}T23:59:59.000Z`)
+  return wallTimeIn(day, '23:59:59.000', timeZone)
+}
+
+/** gh-b-14 (glitch hunt B32): the first second of a day in the site's zone, as an instant (a start chosen as a day starts at its midnight). */
+export function startOfDay(day: string, timeZone = DEFAULT_TIME_ZONE): string {
+  return wallTimeIn(day, '00:00:00.000', timeZone)
+}
+
+/** A wall-clock time of a day in a zone, as an instant. */
+function wallTimeIn(day: string, time: string, timeZone: string): string {
+  const wall = Date.parse(`${day}T${time}Z`)
   const p = partsIn(new Date(wall), timeZone)
   const offset = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - wall
   const first = wall - offset
