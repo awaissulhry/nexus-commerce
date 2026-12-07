@@ -55,7 +55,7 @@ export type SdsAction = { type: 'open'; sheetId: string; fileId: string; title: 
  */
 export function SdsView({ model, onFrame, onAction }: { model: SdsModel; onFrame?: (action: FrameAction) => void; onAction?: (action: SdsAction) => void }) {
   return (
-    <WithMessages namespaces={['floor', 'floor-sds', 'plant-chemicals', 'shell']}>
+    <WithMessages namespaces={['floor', 'floor-sds', 'floor-hazard', 'plant-chemicals', 'shell']}>
       <Reader model={model} onFrame={onFrame} onAction={onAction} />
     </WithMessages>
   )
@@ -143,15 +143,17 @@ function Reader({ model, onFrame, onAction }: { model: SdsModel; onFrame?: ((act
 function Item({ chemical, model, chem, t, onAction }: { chemical: FloorChemical; model: SdsModel; chem: Translate; t: Translate; onAction?: ((action: SdsAction) => void) | undefined }) {
   const first = firstSheetOf(chemical, model.readerLanguage, model.pack?.language ?? 'it')
   const sheets = keptSheets(chemical, model.kept)
+  // owr-a-ur11: the signal word and the pictograms' names in the floor's languages (Urdu too): a worker reads them at once.
+  const hazard = useT('floor-hazard')
   const unit = (code: QuantityUnit) => chem(`unit.${code}`)
   const most = chemical.maxQuantity && chemical.maxQuantityUnit ? `${chemical.maxQuantity.replace('.', ',')} ${unit(chemical.maxQuantityUnit)}` : null
   return (
     <article className="fw-sds-item" aria-label={chemical.name}>
       <span className="fw-sds-row">
         <h3 className="fw-sds-title">{chemical.name}</h3>
-        <SignalWord word={chemical.signalWord} say={chem} />
+        <SignalWord word={chemical.signalWord} say={hazard} />
       </span>
-      <GhsMarks codes={chemical.ghsPictograms} say={chem} big />
+      <GhsMarks codes={chemical.ghsPictograms} say={hazard} big />
       <span className="fw-sds-codes">{chemical.hazardStatements.join(' ') || '—'}</span>
       <span className="fw-sds-codes">{chemical.precautionStatements.join(' ') || '—'}</span>
       <span className="fw-sds-muted">{t('ppe', { ppe: chemical.ppe.join(', ') || t('noPpe') })}</span>
