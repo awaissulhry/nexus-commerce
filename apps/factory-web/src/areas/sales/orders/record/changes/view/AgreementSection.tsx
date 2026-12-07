@@ -221,7 +221,11 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
     answer
   )
   // The head's doors: Ask <customer> to accept (G2) · Send the design for approval (the same door as Overview's).
-  const send = flow.design.may ? <SendDesignDoor key="send-design" design={flow.design} onSend={actions?.flow?.onSendDesign} bare /> : null
+  // gh-s1-desk (glitch hunt 12-07, E7; P rec.js:592): the send is drawn where the design is to ask — help, a change asked, none yet, or one
+  // that waits (its "Do it anyway…" replaces it, owr-ov-a7) — never on an approved design (a press asked again with no word and the band
+  // went back to "Waits") nor on a cancelled or closed order (the press met the server's raw "SO-… is cancelled.").
+  const gone = order.status === 'CANCELLED' || order.status === 'CLOSED'
+  const send = flow.design.may && !gone && flow.design.state !== 'APPROVED' ? <SendDesignDoor key="send-design" design={flow.design} onSend={actions?.flow?.onSendDesign} bare /> : null
   const portal = order.chain.portalOrder ?? null
   const quote = order.chain.quote
   const theirs = portal
