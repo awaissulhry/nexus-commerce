@@ -669,13 +669,13 @@
       "tag": {
         "waiting": "Attende che il cliente accetti",
         "notConfirmed": "Non ancora confermato",
-        "design": "Il design attende l’approvazione",
+        "design": "La grafica attende l’approvazione",
         "agreed": "D’accordo"
       },
       "waiting": "Hai cambiato l’ordine. Al cliente si chiede di accettarlo.",
       "notConfirmed": "Non hai ancora confermato l’ordine.",
       "agreed": "Il cliente e voi siete d’accordo su questo ordine.",
-      "designWaits": "Il design attende ancora l’approvazione del cliente.",
+      "designWaits": "La grafica attende ancora l’approvazione del cliente.",
       "theirs": "Il loro ordine",
       "design": "La loro approvazione della grafica",
       "accepted": "Hanno accettato l’ordine modificato",
@@ -692,14 +692,14 @@
       "none": "Ancora nessun campo personalizzato."
     },
     "make": {
-      "design": "Il design:",
+      "design": "La grafica:",
       "state": {
-        "NONE": "Non inviato per l’approvazione",
-        "APPROVED": "Approvato dal cliente",
+        "NONE": "Non inviata per l’approvazione",
+        "APPROVED": "Approvata dal cliente",
         "WAITS": "Attende l’approvazione del cliente",
         "CHANGE": "Il cliente chiede una modifica"
       },
-      "chat": "Modifica del design: apri la chat"
+      "chat": "Modifica della grafica: apri la chat"
     },
     "files": {
       "none": "Ancora nessun file, e niente è richiesto",

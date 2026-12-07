@@ -295,6 +295,8 @@
     "ready": "Segna come pronto…",
     "openQuote": "Apri il preventivo {number}",
     "copyNumber": "Copia il numero",
+    "copiedNumber": "{number} copiato.",
+    "copyFailed": "Non è stato possibile copiare il numero: selezionalo e copialo a mano.",
     "createShipment": "Crea spedizione",
     "amend": "Modifica ordine",
     "closeLines": "Chiudi le righe rimaste…",

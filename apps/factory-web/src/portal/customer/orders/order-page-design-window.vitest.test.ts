@@ -57,6 +57,7 @@ const rowsOf = (model: OrderRecordViewModel) => {
 const page = (over: { status?: ApprovalPage['request']['status']; answer?: boolean } = {}): ApprovalPage => ({
   request: { id: REQUEST_ID, kind: 'ARTWORK', question: 'Please confirm the design.', dueAt: '2026-12-10T17:00:00Z', status: over.status ?? 'OPEN', answer: null, version: 3 },
   content: { revisedOrder: null },
+  files: [], // gh-s1-words (E10): the request's own files
   may: { answer: over.answer ?? true, withChanges: true, held: null },
 })
 
