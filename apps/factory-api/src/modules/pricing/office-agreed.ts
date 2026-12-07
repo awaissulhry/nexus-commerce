@@ -307,7 +307,7 @@ async function stepOwner(caller: CommandCaller, stepId: string, sheet: { readonl
   // only the step, so it is looked for among the customers this person reaches, in the year each one's sheet shows.
   const context = officeOf(caller)
   const actor = actorOf(context)
-  const customers = await reachedCustomers(caller, actor)
+  const { customers } = await reachedCustomers(caller, actor) // gh-s4 (AP-8): the first 500 by legal name, as the read shows them
   const today = todayYear()
   const years = await caller.withClient((client) => sheetYearsOf(client, customers.map((party) => party.id), undefined, today))
   for (const party of customers) {
