@@ -14,7 +14,7 @@
     "no": "No"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Non si aggiorna"
   },

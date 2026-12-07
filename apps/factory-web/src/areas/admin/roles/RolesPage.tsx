@@ -1,11 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { listRoles, roleCatalogue, type PermissionCatalogue, type Role } from '../shared/api'
-import { adminHref, failed, loaded, loading, problemKey, type Loaded } from '../shared/model'
+import { adminHref, adminReads, failed, loaded, loading, problemKey, type Loaded } from '../shared/model'
 import { useNewRole } from './new-role/use-new-role'
 import type { RolesViewModel } from './model'
 import { RolesView } from './view/RolesView'
@@ -21,6 +21,7 @@ export function RolesPage() {
   const session = useOfficeSession()
   const router = useRouter()
   const prefix = companyPrefix(session.company?.code ?? '')
+  const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const [roles, setRoles] = useState<Loaded<Role>>(loading())
   const [catalogue, setCatalogue] = useState<PermissionCatalogue | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
@@ -45,6 +46,8 @@ export function RolesPage() {
   // ---- end F-CP-145
 
   const load = useCallback(async () => {
+    // gh-b-12: without roles.view the roles say so at once, and neither the roles nor the catalogue is asked (both answered 403).
+    if (adminReads(held, 'roles') === 'held') return setRoles(failed('problem.forbidden'))
     try {
       setRoles(loaded(await listRoles(api)))
       setAsOf(new Date().toISOString())
@@ -52,7 +55,7 @@ export function RolesPage() {
       setRoles(failed(problemKey(error)))
     }
     roleCatalogue(api).then(setCatalogue, () => setCatalogue(null))
-  }, [api])
+  }, [api, held])
   useEffect(() => {
     void load()
   }, [load])

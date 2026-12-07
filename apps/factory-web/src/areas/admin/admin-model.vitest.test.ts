@@ -8,7 +8,7 @@ import { grainsOf, problemKey, problemNotice, scopeWords, selectedAmong, shownOf
 import { ApiError } from '../../lib/api/errors'
 import { ASSIGNMENTS, CATALOGUE, CENTRES, COMPANIES, DEVICES, LINES, NOW, PREFIX, PRINTERS, ROLES, SITES, STATIONS, USERS, WORKERS } from './shared/fixtures'
 import { archiveUses, floorBody, floorDraft, floorProblems, partProblems, sameFloor, structureGroups, takenCodes } from './sites/model'
-import { floorRows, inviteByHand, inviteProblems, inviteWent, nameFromEmail, officeReach, officeRows, peopleFromPaste, tileCounts, userGrains, whereWords, workerProblems } from './users/model'
+import { floorRows, givableRoles, giveRoleHeld, inviteByHand, inviteProblems, inviteWent, nameFromEmail, officeReach, officeRows, peopleFromPaste, takenEmails, tileCounts, userGrains, whereWords, workerProblems } from './users/model'
 import { endReach, giveRoleProblems, isLastAdmin, lifecycleHeld, ownerOnlyFor, ownWorker, raises } from './users/record/model'
 import { DEMO_USER } from '../../shell/design-data'
 
@@ -217,7 +217,7 @@ describe('SCR-010 / SCR-011 people', () => {
     expect([linkHeld(USERS[1]!), linkHeld(USERS[0]!), linkHeld(USERS[4]!), linkHeld(USERS[5]!), linkHeld(USERS[1]!, { ...can, resetPassword: false })]).toEqual([
       null,
       'user.held.self',
-      'user.held.notActive',
+      'user.held.notJoined', // gh-b-3 (B5): an invited person is invited again, not given a link
       'user.held.notActive',
       'right.users_resetPassword',
     ])
@@ -242,6 +242,39 @@ describe('SCR-010 / SCR-011 people', () => {
     const abilities = { viewUsers: true, invite: true, assign: true, viewWorkers: true, manageWorkers: true, workerRoles: true, suspend: true, reactivate: true, deactivate: true }
     const office = { me: bea.id, can: abilities, users: USERS, roles: ROLES }
     expect(officeReach('suspend', [owner, carlo], office).items.map((user) => user.id)).toEqual([carlo.id])
+  })
+
+  it('gh-b-3: an invited or a deactivated address is invited again; Force a new password never on oneself; an invited person is invited again, not given a link', () => {
+    const [, , , , invited, suspended, deactivated] = USERS
+    expect([invited!.status, suspended!.status, deactivated!.status]).toEqual(['INVITED', 'SUSPENDED', 'DEACTIVATED'])
+    const taken = takenEmails(USERS)
+    expect(taken).toContain(suspended!.email)
+    expect(taken).not.toContain(invited!.email)
+    expect(taken).not.toContain(deactivated!.email)
+    const draft = (email: string) => ({ people: [{ name: 'Someone', email }], roleIds: [], scope: { allCompanies: true, companyIds: [], siteIds: [] }, locale: 'it' })
+    expect(inviteProblems(draft(invited!.email), taken)).toEqual({})
+    expect(inviteProblems(draft(deactivated!.email), taken)).toEqual({})
+    expect(inviteProblems(draft(suspended!.email.toUpperCase()), taken)).toEqual({ 'people.0.email': 'users.invite.exists' })
+    const can = { suspend: true, reactivate: true, deactivate: true, resetPassword: true, assign: true }
+    const me = USERS[1]!
+    expect(lifecycleHeld({ user: me, me: me.id, lastAdmin: false, can }).password).toBe('user.held.self')
+    expect(lifecycleHeld({ user: invited!, me: me.id, lastAdmin: false, can }).signInLink).toBe('user.held.notJoined')
+    expect(lifecycleHeld({ user: suspended!, me: me.id, lastAdmin: false, can }).signInLink).toBe('user.held.notActive')
+  })
+
+  it('gh-b-3: an archived role is given to nobody; a role that sees prices only by an Owner; the Owner refusals and a state refusal in their own words', () => {
+    const archived = { ...ROLES[3]!, id: 'archived-role', archivedAt: '2026-11-01T08:00:00.000Z' }
+    const roles = [...ROLES, archived]
+    expect(givableRoles(roles).map((role) => role.id)).not.toContain('archived-role')
+    expect(givableRoles(roles).every((role) => role.audience === 'office')).toBe(true)
+    expect(givableRoles(null)).toEqual([])
+    const sales = ROLES.find((role) => role.key === 'sales')!
+    const planner = ROLES.find((role) => role.key === 'planner')!
+    expect([giveRoleHeld(sales, false), giveRoleHeld(sales, true), giveRoleHeld(planner, false)]).toEqual(['user.held.ownerGivesPrices', null, null])
+    expect(problemKey(new ApiError('forbidden', 403, 'forbidden', 'x', null, [{ path: 'roleId/onlyOwnerGivesPrices', message: 'x' }]))).toBe('user.held.ownerGivesPrices')
+    expect(problemKey(new ApiError('forbidden', 403, 'forbidden', 'x', null, [{ path: 'userId/ownerOnly', message: 'x' }]))).toBe('user.held.ownerOnly')
+    expect(problemKey(new ApiError('conflict', 409, 'invalid_state', 'This person has not joined yet: invite them again.'))).toBe('problem.state')
+    expect(problemKey(new ApiError('conflict', 409, 'stale_version', 'stale'))).toBe('problem.conflict')
   })
 
   it('giving a role: the scope is needed, the end after the start; it raises when it gives more than the person holds', () => {

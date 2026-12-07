@@ -122,8 +122,11 @@ export function cuttingTabCount(bundles: Pick<WorkOrderBundles, 'bundles'> | nul
 
 // ---- the cut orders of this work order: its fabric lays (O-WO-cut-lays) -------------------------------------------------------
 
-/** The cut orders read for the tab: every state, found by this work order's number (the API matches its own scope only). */
-export const cutOrdersQuery = (number: string): { view: CutOrderView; q: string; limit: number } => ({ view: 'all', q: number, limit: 50 })
+/**
+ * The cut orders read for the tab: every state, of THIS work order (owr-s5-gh-office-p2, glitch hunt S5-27: by its id — a search by its
+ * number also found later numbers, WO-1 → WO-10 …, and the newest 50 could leave its own out: "No cut order names this work order").
+ */
+export const cutOrdersQuery = (workOrderId: string): { view: CutOrderView; workOrderId: string; limit: number } => ({ view: 'all', workOrderId, limit: 50 })
 
 export interface CutOrderOfWorkOrder {
   readonly order: CutOrderSummary

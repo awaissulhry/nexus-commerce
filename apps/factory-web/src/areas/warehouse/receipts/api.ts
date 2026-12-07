@@ -170,6 +170,8 @@ const blockerSchema = z.object({ code: z.enum(REVERSAL_BLOCKERS), where: z.strin
 export type ReversalBlocker = z.infer<typeof blockerSchema>
 
 export const receiptSchema = z.object({
+  /** owr-s5-gh-unplanned-read: what the receipt is; an older API leaves it out. */
+  kind: z.enum(['STANDARD', 'UNPLANNED', 'CUSTOMER_SUPPLIED']).optional(),
   id: z.string(),
   number: z.string(),
   status: z.enum(GOODS_RECEIPT_STATUSES),

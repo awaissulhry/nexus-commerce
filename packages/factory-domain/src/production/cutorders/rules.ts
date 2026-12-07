@@ -67,6 +67,10 @@ export const CUT_ORDER_LIMITS = Object.freeze({
 
 export const CUT_ORDER_REFUSALS = [
   'NOT_PLANNED',
+  // owr-s5-gh-plies (glitch hunt S5-05): the office's "Change plies…" of one lay.
+  'PLIES_IN_PLANNING',
+  'PLIES_COUNTED',
+  'PLIES_BELOW_ROLLS',
   'NOT_AT_TABLE',
   'NOT_OPEN',
   'TICKET_SCANNED',

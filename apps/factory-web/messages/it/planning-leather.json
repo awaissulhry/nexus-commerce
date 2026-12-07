@@ -21,7 +21,7 @@
     "show": "Mostra"
   },
   "live": {
-    "connecting": "connessione…",
+    "connecting": "si aggiorna ogni 30 s",
     "live": "in tempo reale",
     "offline": "non in tempo reale: le modifiche si vedono ricaricando"
   },

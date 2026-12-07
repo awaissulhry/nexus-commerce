@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { createCompany, createSite, listCompanies, type CompanyWithSites } from '../shared/api'
-import { adminHref, failed, loaded, loading, problemKey, type Loaded, type Notice } from '../shared/model'
+import { adminHref, adminReads, failed, loaded, loading, problemKey, type Loaded, type Notice } from '../shared/model'
 import { useNewParam } from '../shared/record-hooks'
 import { siteAddress, type OrgDialog } from './model'
 import { CompaniesView } from './view/CompaniesView'
@@ -35,13 +35,15 @@ export function CompaniesPage() {
   const dialog: OrgDialog | null = asked === 'company' ? 'new-company' : asked === 'site' ? 'new-site' : null
 
   const load = useCallback(async () => {
+    // gh-b-12: without companies.view the page says so at once and asks nothing (the read answered 403).
+    if (adminReads(held, 'companies') === 'held') return setCompanies(failed('problem.forbidden'))
     try {
       setCompanies(loaded(await listCompanies(api, true)))
       setAsOf(new Date().toISOString())
     } catch (error) {
       setCompanies(failed(problemKey(error)))
     }
-  }, [api])
+  }, [api, held])
   useEffect(() => {
     void load()
   }, [load])

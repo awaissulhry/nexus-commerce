@@ -177,6 +177,8 @@ export const proposalSchema = z.object({
   /** F-PR-20: the customer's answer when sales asked it (null or absent: not asked). The words are the web's (it + en). */
   customerAnswer: customerAnswer.nullable().optional(),
   may: z.object({ accept: z.boolean(), tell: z.boolean(), decline: z.boolean(), withdraw: z.boolean() }),
+  /** gh-s4 (glitch hunt PL-6): an e-mail can go out from the order's company now (absent: as before). */
+  mailReady: z.boolean().optional(),
 })
 export type Proposal = z.infer<typeof proposalSchema>
 

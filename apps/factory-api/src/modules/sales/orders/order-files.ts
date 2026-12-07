@@ -23,7 +23,7 @@ import { mayOnThread } from '../../../platform/threads/records'
 import { BODY_DATA_CATEGORIES } from '../../production/order-files/read'
 import { seesEveryCustomer } from '../../quality/wall'
 import { reachesWorkOrder } from '../../production/work-orders/scope'
-import { artworkOf } from '../configurator/artwork'
+import { orderLinesArtwork } from '../configurator/artwork'
 import { PROFILE_RECORD } from '../mtm/store'
 import { officeContextOf } from './access'
 import { officeOrder } from './moves'
@@ -298,10 +298,10 @@ async function readFiles(db: Db, tenantId: string, actor: Actor, order: OrderRow
   const lineIds = lines.map((line) => line.id)
   const lineOf = new Map(lines.map((line) => [line.id, line]))
   const upstream = new Map<string, string>() // quote-line artwork file → the order line it travels with
-  for (const line of lines) {
-    if (!line.quoteLineId) continue
-    for (const entry of await artworkOf(db, { kind: 'ORDER', line: { id: line.id, quoteLineId: line.quoteLineId } })) if (entry.from === 'QUOTE_LINE') upstream.set(entry.fileId, line.id)
-  }
+  // gh-s1-reads (F13): one batched artwork read for the lines (was up to 3 queries per line).
+  const withQuote = lines.filter((line) => line.quoteLineId)
+  const artwork = await orderLinesArtwork(db, withQuote)
+  for (const line of withQuote) for (const entry of artwork.get(line.id) ?? []) if (entry.from === 'QUOTE_LINE') upstream.set(entry.fileId, line.id)
   const requests = await db.orderChangeRequest.findMany({ where: { orderId: order.id }, select: { id: true, kind: true } })
   const requestLines = requests.length === 0 ? [] : await db.orderChangeRequestLine.findMany({ where: { requestId: { in: requests.map((row) => row.id) } }, select: { id: true, requestId: true } })
   const cells = lineIds.length === 0 ? [] : await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: lineIds }, workOrder: { kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } }, select: { workOrderId: true, measurementProfileId: true, salesOrderLineId: true } })

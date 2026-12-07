@@ -424,13 +424,15 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // B-W2a-72: the Margin tab reads the order's margin while it is open.
   // F-SA-230: Margin is Money's last section (#margin), read while Money shows, with the margin grain.
   const margin = useOrderMargin(api, orderId, tab === 'money' && can.margin, session.permissions, order.status === 'ready' ? order.value.version : null)
+  // gh-s1-lines (B11): set below, once the Lines draft exists — Make the invoice leaves through its guard.
+  const leaveToRef = useRef<(href: string) => void>((href) => router.push(href))
   const money = useMoneyActs({
     ...actsBase,
     permissions: session.permissions,
     sdi,
     setSdi,
     stepUp: { ensureFresh, guard },
-    onInvoiced: (invoiceId) => router.push(`${prefix}/finance/invoices/${invoiceId}?tab=lines`),
+    onInvoiced: (invoiceId) => leaveToRef.current(`${prefix}/finance/invoices/${invoiceId}?tab=lines`), // gh-s1-lines (B11): through the leave guard
     // F-OM-203: the order as read and the page's address (Money's "Invoice shipped goods…" door into Finance).
     order: ready,
     prefix,
@@ -485,6 +487,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // change and this person may add lines (else the tab only, no window, no error) — then drops `add=1` (replace: no history entry).
   const addAsked = params?.get(ADD_TERM) ?? null
   const addDone = useRef(false)
+  leaveToRef.current = linesDraft.leaveTo // gh-s1-lines (B11)
   const openAddLine = linesDraft.actions.onAddLineOpen
   useEffect(() => {
     if (addDone.current) return
@@ -682,6 +685,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const flow = useOrderFlow({ api, order: order.status === 'ready' ? order.value : null, permissions: session.permissions, files: orderRead, onReload: () => void load() })
   claimSubject.current = flow.model?.subject ?? null // owr-s2-33 (W-14f)
   const flowWords = useFlowWords() // owr-s2-mounts (A47): the design window's act, "Send the design for approval"
+  // gh-s1-desk (E9): a design sent anyway and refused says why in its window (the flow's problem: a key of ours, else the server's words).
+  const designProblem = flow.model?.design.problem ? (flow.model.design.problem === 'design.failed' ? flowWords('design.failed') : flow.model.design.problem) : null
   // ---- end owb-of5
   const depthFiles = useMemo(() => (orderRead ? orderFilesOf(orderRead).filter((file) => file.version !== undefined).map((file) => ({ id: file.id, originalName: file.name, contentType: file.contentType, version: file.version! })) : null), [orderRead])
   // fx3w: `fileDepth` (the page's `depth` is the orders in depth, B-W2b-323).
@@ -1063,7 +1068,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     <DepthDialogs depth={fileDepth.model} actions={fileDepth.actions} />
     {/* owr-s2-mounts (BLOCKS A47): the customer already has a design to approve (409 override/REPLACES_WAITING) — sent again with a
         reason, the new one replaces the waiting one in the same step (use-order-flow.ts onSendDesign). */}
-    <DoItAnywayWindow open={flow.designOverride.warnings !== null} onClose={flow.designOverride.onClose} warnings={flow.designOverride.warnings ?? []} act={{ words: flowWords('design.send'), run: flow.designOverride.onSend, busy: flow.model?.design.busy ?? false }} />
+    <DoItAnywayWindow open={flow.designOverride.warnings !== null} onClose={flow.designOverride.onClose} warnings={flow.designOverride.warnings ?? []} act={{ words: flowWords('design.send'), run: flow.designOverride.onSend, busy: flow.model?.design.busy ?? false }} problem={designProblem /* gh-s1-desk (E9) */} />
     </CustomerOverrideProvider>
   )
 }

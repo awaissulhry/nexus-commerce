@@ -115,12 +115,22 @@ function Container() {
   }, [address.period])
 
   // Replace scrapped quantity follows the address (`?replace=`).
+  const fillWhenRead = useRef<string | null>(null)
   useEffect(() => {
     if (address.replace && replace?.rowId !== address.replace) {
       const row = (rows.items ?? []).find((entry) => entry.id === address.replace)
       writeKey.current = newIdempotencyKey()
       setProblem(null)
       setReplace({ rowId: address.replace, draft: { kind: 'RECUT', quantity: String(row ? Math.max(1, leftToReplace(row)) : 1), reason: '' } })
+      fillWhenRead.current = row ? null : address.replace
+    } else if (address.replace && fillWhenRead.current === address.replace && replace?.draft.quantity === '1' && !replace.draft.reason) {
+      // owr-s5-gh-office-p2 (glitch hunt S5-35): opened by a link before the rows were read — once its row is here, the quantity left fills
+      // in (as a click from the list gives), unless the person typed meanwhile.
+      const row = (rows.items ?? []).find((entry) => entry.id === address.replace)
+      if (row) {
+        fillWhenRead.current = null
+        setReplace({ ...replace, draft: { ...replace.draft, quantity: String(Math.max(1, leftToReplace(row))) } })
+      }
     }
     if (!address.replace && replace) setReplace(null)
   }, [address.replace, rows.items])
@@ -185,6 +195,9 @@ function Container() {
       } catch (error) {
         setProblem(writeProblem(error))
         setNotice({ tone: 'danger', words: writeProblem(error) })
+        // owr-s5-gh-office-p2 (glitch hunt S5-24): a list that half went (one approved, the next refused) is read again, so the screen
+        // shows what was decided and a retry never sends the approved one again at its old version.
+        void load()
       } finally {
         setBusy(false)
       }

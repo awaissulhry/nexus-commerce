@@ -107,7 +107,7 @@
     "read": "The options could not be read.",
     "check": "The combination could not be checked: try again.",
     "write": "The options could not be saved.",
-    "leatherReserved": "Leather is still reserved for this line: release it first (Planning › Leather), then change its leather. Nothing changed.",
+    "leatherReserved": "Leather is still reserved for this line: release it first (Planning › Leather & cut plan), then change its leather. Nothing changed.",
     "stale": "Someone changed this line in the meantime: it was read again.",
     "forbidden": "You may not change these options.",
     "refused": "Refused: {reason}"

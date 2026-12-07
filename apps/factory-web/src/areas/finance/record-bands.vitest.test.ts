@@ -158,7 +158,7 @@ describe('owr-b-6a — the supplier invoice: the design band, its parts in order
   it('no Live word in the band (W12): the page\'s own live word is gone, and the model no longer carries it', () => {
     const band = bandOf(page('approval-ready').html)
     expect(band).not.toContain('fw-fin-status')
-    for (const word of ['Live', 'Connecting…', 'Offline — reading again when back']) expect(textOf(band), word).not.toContain(word)
+    for (const word of ['Live', 'Connecting…', 'Refreshes every 30 s', 'Offline — reading again when back']) expect(textOf(band), word).not.toContain(word)
     expect(readFileSync(new URL('./payables/record/record-model.ts', import.meta.url), 'utf8')).not.toMatch(/^\s+readonly live: /m)
     expect(readFileSync(new URL('./payables/record/SupplierInvoiceRecord.tsx', import.meta.url), 'utf8')).not.toContain('const live = useLive(')
   })

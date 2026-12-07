@@ -66,6 +66,8 @@ export const designScreen = defineDesignScreen<CuttingCase>({
     { id: 'open', label: 'Production manager: open cut orders and cuts, the tiles, one on hold', model: page('manager'), note: 'A tile is a saved filter (Waiting to cut, Cutting now: the fabric cut orders added); c opens New cut order; a row opens its record.' },
     { id: 'owner', label: 'Owner', model: page('owner') },
     { id: 'all', label: 'All (Rows ▾): a cut order cut, a cut done', model: page('manager', { rows: { items: listRows('all', [...ORDER_ROWS, ORDER_CUT], CUTS), more: true, problem: null } }, 'view=all') },
+    // owr-s5-gh-cutlist (glitch hunt S5-22): at the API's 200 rows Show more goes and the count says to search.
+    { id: 'capped', label: 'All at the 200 cap: no Show more, "search to narrow"', model: page('manager', { rows: { items: listRows('all', [...ORDER_ROWS, ORDER_CUT], CUTS), more: true, problem: null, capped: true } }, 'view=all') },
     { id: 'waiting', label: 'Tile Waiting to cut pressed: planned and released cut orders, cuts waiting', model: page('manager', { rows: { items: listRows('waiting', [ORDER_PLANNED, ORDER_LEATHER], [WAITING, WAITING_TMO, WAITING_PNT]), more: false, problem: null } }, 'view=waiting') },
     { id: 'held', label: 'Held: the work order on hold says why (no cut order is held)', model: page('manager', { rows: { items: listRows('held', [], [HELD]), more: false, problem: null } }, 'view=held'), note: 'The cutting table refuses every cut of a held work order in the hold’s words (409); the list says the reason.' },
     { id: 'selected', label: 'Two rows selected: Export 2; Print tickets held (one row)', model: page('manager', { selected: [`CO:${ORDER_CUTTING.id}`, `WO:${CUTTING.workOrder.id}`] }) },

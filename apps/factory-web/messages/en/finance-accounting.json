@@ -19,7 +19,7 @@
     "cancelled": "The draft export of {month} is cancelled."
   },
   "live": {
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: reading again when back",
     "fixed_one": "{count} check fixed since you opened this",

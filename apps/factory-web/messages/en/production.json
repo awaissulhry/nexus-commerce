@@ -10,7 +10,7 @@
     "loading": "Loading…"
   },
   "live": {
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: reload to see the latest"
   },
@@ -1045,7 +1045,7 @@
       "everyMinute": "Updated {time} · refreshes every minute",
       "everySeconds": "Updated {time} · refreshes every {count} seconds",
       "offline": "Offline · as of {time}",
-      "connecting": "Connecting…",
+      "connecting": "Refreshes every 30 s",
       "never": "Not read yet"
     }
   },

@@ -39,6 +39,15 @@ export function plantCan(permissions: readonly string[]): PlantCan {
   return Object.fromEntries(Object.entries(PLANT_PERMISSIONS).map(([name, permission]) => [name, held.has(permission)])) as unknown as PlantCan
 }
 
+/**
+ * gh-b-12 (glitch hunt 2026-12-07, wave 3, the page sweep): the machines, the requests and the sites are read with plant.view (`GET
+ * /plant/machines`, `GET /plant/requests`, `GET /plant/places`: the API manifests). Without it a print sheet says so at once
+ * (`problem.forbidden`) and asks nothing: before, its read went out and came back 403.
+ */
+export function plantReads(can: Pick<PlantCan, 'view'>): 'read' | 'held' {
+  return can.view ? 'read' : 'held'
+}
+
 // ---- states and tones -----------------------------------------------------------------------------------------------------
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'

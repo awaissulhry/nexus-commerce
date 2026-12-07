@@ -13,7 +13,7 @@ import { runBulk } from '../../shared/bulk'
 import { bulkNotice } from '../../shared/reach'
 import { failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice, type ScopeOption } from '../../shared/model'
 import { isStepUpCancelled, useStepUp } from '../../shared/step-up'
-import { dayEnd, dayStart, isLastAdmin, ownerOnlyFor, personThreadMounted, userTabOf, type GiveRoleDraft, type UserDialog } from './model'
+import { dayEnd, dayStart, holdsOwner, isLastAdmin, ownerOnlyFor, personThreadMounted, userTabOf, type GiveRoleDraft, type UserDialog } from './model'
 import { UserRecordView } from './view/UserRecordView'
 // ---- B-TH-269: the docked thread on the person (RecordFrame, docked CLOSED — R-10; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -51,6 +51,12 @@ export function UserRecord({ userId }: { userId: string }) {
   const user = users?.find((item) => item.id === userId) ?? null
 
   const load = useCallback(async () => {
+    // gh-b-3 (the page sweep, wave 3, owr-a-gh10's shape): without users.view the record is held at once and asks nothing
+    // (before: GET /auth/users answered 403 on every open, e.g. for Sales).
+    if (!held.has('users.view')) {
+      setProblem('problem.forbidden')
+      return
+    }
     try {
       const all = await listUsers(api)
       setUsers(all)
@@ -114,6 +120,7 @@ export function UserRecord({ userId }: { userId: string }) {
         can: { suspend: held.has('users.suspend'), reactivate: held.has('users.reactivate'), deactivate: held.has('users.deactivate'), resetPassword: held.has('users.resetPassword'), assign: held.has('roles.assign') },
         lastAdmin: !!users && !!roles && isLastAdmin(userId, users, roles),
         ownerOnly: ownerOnlyFor(userId, session.user.id, users ?? null, roles ?? null),
+        giverIsOwner: !!users && !!roles && holdsOwner(session.user.id, users, roles),
         dialog,
         busy,
         dialogProblem,

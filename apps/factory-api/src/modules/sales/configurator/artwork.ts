@@ -67,6 +67,57 @@ export async function artworkOf(db: Reader, target: Target) {
   }))
 }
 
+/**
+ * gh-s1-reads (glitch hunt 12-07, F13): `artworkOf` for every line of an order at once — the same files in the same order, in three
+ * queries (the quote lines they were made from, those lines on every version of their quote, the files) instead of up to three per
+ * line on every order read (a 30-line order cost ≈ 90 queries on each page load, write answer and 30 s poll).
+ */
+export async function orderLinesArtwork(db: Reader, lines: readonly { readonly id: string; readonly quoteLineId: string | null }[]): Promise<Map<string, Awaited<ReturnType<typeof artworkOf>>>> {
+  const out = new Map<string, Awaited<ReturnType<typeof artworkOf>>>()
+  if (lines.length === 0) return out
+  const quoteLineIds = [...new Set(lines.flatMap((line) => (line.quoteLineId ? [line.quoteLineId] : [])))]
+  const quoteLines = quoteLineIds.length > 0 ? await db.quoteLine.findMany({ where: { id: { in: quoteLineIds } }, select: { id: true, seq: true, styleId: true, quoteVersion: { select: { quoteId: true } } } }) : []
+  const keyOf = (quoteId: string, seq: number, styleId: string) => `${quoteId}:${seq}:${styleId}`
+  const keys = new Map(quoteLines.map((line) => [keyOf(line.quoteVersion.quoteId, line.seq, line.styleId), { quoteId: line.quoteVersion.quoteId, seq: line.seq, styleId: line.styleId }]))
+  // The same line (seq and style) on every version of its quote — the quote line itself among them, as artworkOf's [it, ...earlier].
+  const sameLines = keys.size > 0 ? await db.quoteLine.findMany({ where: { OR: [...keys.values()].map((key) => ({ quoteVersion: { quoteId: key.quoteId }, seq: key.seq, styleId: key.styleId })) }, select: { id: true, seq: true, styleId: true, quoteVersion: { select: { quoteId: true } } } }) : []
+  const upstreamOfKey = new Map<string, string[]>()
+  for (const line of sameLines) {
+    const key = keyOf(line.quoteVersion.quoteId, line.seq, line.styleId)
+    upstreamOfKey.set(key, [...(upstreamOfKey.get(key) ?? []), line.id])
+  }
+  const keyOfQuoteLine = new Map(quoteLines.map((line) => [line.id, keyOf(line.quoteVersion.quoteId, line.seq, line.styleId)]))
+  const upstreamOf = (line: { readonly quoteLineId: string | null }): readonly string[] => (line.quoteLineId ? (upstreamOfKey.get(keyOfQuoteLine.get(line.quoteLineId) ?? '') ?? []) : [])
+  const allUpstream = [...new Set(lines.flatMap((line) => upstreamOf(line)))]
+  const files = await db.storedFile.findMany({
+    where: {
+      category: 'ARTWORK',
+      status: { in: [...LIVE] },
+      OR: [{ recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }, ...(allUpstream.length > 0 ? [{ recordType: 'QuoteLine', recordId: { in: allUpstream } }] : [])],
+    },
+    select: { id: true, recordType: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, status: true, createdAt: true, visibility: true },
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+  })
+  for (const line of lines) {
+    const upstream = new Set(upstreamOf(line))
+    const mine = files.filter((file) => (file.recordType === 'SalesOrderLine' && file.recordId === line.id) || (file.recordType === 'QuoteLine' && upstream.has(file.recordId))).slice(0, CONFIGURATOR_LIMITS.artwork * 3)
+    out.set(
+      line.id,
+      mine.map((file) => ({
+        fileId: file.id,
+        name: file.originalName,
+        contentType: file.contentType,
+        sizeBytes: file.sizeBytes,
+        status: file.status,
+        createdAt: toUtcIso(file.createdAt),
+        from: file.recordType === 'SalesOrderLine' && file.recordId === line.id ? ('LINE' as const) : ('QUOTE_LINE' as const),
+        portal: file.visibility.includes('PARTNER'),
+      })),
+    )
+  }
+  return out
+}
+
 function bodyProblems(body: ArtworkBody): void {
   const problem = artworkTypeProblem(body.contentType)
   if (problem) throw new ValidationError(problem, [{ path: 'body/contentType', message: problem }])

@@ -85,12 +85,14 @@ export const IMPACT_CODES = [
   'DEPOSITS_CANCELLED',
   'PAYMENT_STEPS_CANCELLED',
   'WORK_ORDERS_OPEN',
+  'WORK_ORDERS_MADE', // gh-s1-cancel-words (F7)
   'LEATHER_CUT',
   'STOCK_RESERVED',
   'PURCHASE_ORDERS',
   'DEPOSIT_PAID',
   'DEPOSIT_PART_PAID', // gh-s1-cancel-money: an OPEN request with money on it (factory-domain sales/orders/daily.ts)
   'PAYMENT_STEPS_PAID',
+  'CHANGE_REQUESTS_OPEN', // gh-s1-cancel-words (F8)
 ] as const
 export type ImpactCode = (typeof IMPACT_CODES)[number]
 /** The payment schedule's steps and states (factory-domain sales/orders/schedule). */

@@ -155,7 +155,7 @@
   "live": {
     "on": "In diretta",
     "offline": "Offline: le modifiche compaiono quando torna la connessione",
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "asOf": "Letto alle {time}",
     "signedIn": "{name} ha fatto l'accesso alle {time}",
     "firstSignIn": "{name} ha fatto il primo accesso alle {time}"

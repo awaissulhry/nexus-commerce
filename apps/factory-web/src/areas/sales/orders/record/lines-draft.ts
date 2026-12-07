@@ -424,7 +424,11 @@ export function rebaseDraft(base: Pick<Order, 'lines'>, fresh: Pick<Order, 'line
     const next = normaliseEdit(edit, now)
     if (next) lines[lineId] = next
   }
-  const added = mine.added.filter((line) => !fresh.lines.some((entry) => entry.styleId === line.styleId && entry.colourwayId === line.colourwayId))
+  // gh-s1-lines (glitch hunt 12-07, B5): a new row leaves the draft only when the fresh order now holds the SAME line — style, colour AND
+  // leather, as Add a line checks it (another person added it: it flashes as moved). Before, the leather was ignored and a typed row in
+  // another leather vanished on any re-read.
+  const freshHave = new Set(fresh.lines.map((entry) => lineIdentity(entry.styleId, entry.colourwayId, entry.material?.valueId)))
+  const added = mine.added.filter((line) => !freshHave.has(lineIdentity(line.styleId, line.colourwayId, line.options?.[0]?.valueId)))
   return { draft: { ...mine, lines, added }, moved, clashes, gone }
 }
 
@@ -566,13 +570,14 @@ export function askDefaultOf(preview: { readonly amountChanges?: boolean; readon
  * address on file); not asked, or the ask could not be sent (its own banner says so): the save alone. Never an amendment number,
  * never an amount.
  */
-export function savedNotice(followed: Followed, asked: 'email' | 'portal' | null, customer = ''): Phrase {
+export function savedNotice(followed: Followed, asked: 'email' | 'portal' | 'link' | null, customer = ''): Phrase {
   const numbers = (entries: readonly { readonly number: string | null }[]) => entries.map((entry) => entry.number ?? 'WO-…').join(', ')
   const changed = numbers(followed.applied)
   const waits = numbers(followed.waiting)
   const which = changed && waits ? 'both' : changed ? 'changed' : waits ? 'waits' : 'plain'
   const params = { ...(changed ? { changed } : {}), ...(waits ? { waits } : {}) }
   if (asked === null) return phrase(`save.done.${which}`, params)
+  // gh-s1-ask-links: `link` (no e-mail went) is asked in the portal — the notice shows the link once beside these words.
   return phrase(`changesTab.saved.${which}${asked === 'email' ? 'Email' : 'Portal'}`, { ...params, customer })
 }
 

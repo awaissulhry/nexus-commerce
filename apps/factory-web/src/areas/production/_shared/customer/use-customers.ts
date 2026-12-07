@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { z } from 'zod'
 import type { ApiClient } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
-import { partyOf, withParty, type CustomerFilterState, type CustomerOption, type CustomerView } from './model'
+import { partyOf, readsCustomers, withParty, type CustomerFilterState, type CustomerOption, type CustomerView } from './model'
 
 /**
  * F-PR-02 — the customer filter of one production page (the container's part; the view draws `CustomerFilter`): the options
@@ -37,8 +37,11 @@ export function useProductionCustomers(view: CustomerView): ProductionCustomers 
   const params = useSearchParams()
   const party = partyOf(params)
   const [read, setRead] = useState<{ options: readonly CustomerOption[] | null; everyCustomer: boolean | null }>({ options: null, everyCustomer: null })
+  // owr-a-gh11: without the page's own permission the API answers 403; the page says "no permission" and the filter asks nothing.
+  const reads = readsCustomers(session.permissions, view)
 
   useEffect(() => {
+    if (!reads) return
     const controller = new AbortController()
     getProductionCustomers(api, view, controller.signal)
       .then((answer) => setRead({ options: answer.customers, everyCustomer: answer.everyCustomer }))
@@ -46,7 +49,7 @@ export function useProductionCustomers(view: CustomerView): ProductionCustomers 
         if (!controller.signal.aborted) setRead({ options: null, everyCustomer: null })
       })
     return () => controller.abort()
-  }, [api, view])
+  }, [api, view, reads])
 
   const names = session.permissions.includes('parties.view')
   const state = useMemo<CustomerFilterState>(() => ({ options: read.options, everyCustomer: read.everyCustomer, party, names }), [read, party, names])

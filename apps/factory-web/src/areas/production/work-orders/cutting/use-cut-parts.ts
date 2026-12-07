@@ -11,7 +11,7 @@ import { cutOrdersOf, cutOrdersQuery, type CutOrderOfWorkOrder } from './model'
 /**
  * F-PR-06 — what the Cut record read beside the work order's own parts, now on its Cutting & bundles tab: the recuts asked for
  * scrapped pieces (`GET /production/replacements?workOrderId=`, production.scrap.view) with Mark cut (production.scrap, by a cut
- * log entry of its cell), and the cut orders that cut for this work order (`GET /production/cut-orders?q=<its number>`,
+ * log entry of its cell), and the cut orders that cut for this work order (`GET /production/cut-orders?workOrderId=<its id>`, owr-s5-gh-office-p2,
  * production.cutting.view; only those naming its id are kept). Read while the tab is open, after the release, and again when the
  * work order changes (its version). Each part fails on its own. Only this work order's id and number are ever sent (PW-03).
  */
@@ -62,7 +62,7 @@ export function useCutParts(api: ApiClient, workOrder: Pick<WorkOrder, 'id' | 'n
   const readOrders = useCallback(() => {
     if (!id || !number || !can.view) return
     const mine = ++turn.current.orders
-    listCutOrders(api, cutOrdersQuery(number))
+    listCutOrders(api, cutOrdersQuery(id))
       .then((page) => mine === turn.current.orders && setOrders({ value: cutOrdersOf(page.rows, id), problem: null }))
       .catch((error: unknown) => mine === turn.current.orders && setOrders({ value: null, problem: readProblem(error) }))
   }, [api, id, number, can.view])

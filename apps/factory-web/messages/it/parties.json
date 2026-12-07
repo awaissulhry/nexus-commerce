@@ -22,7 +22,7 @@
     "internal": "Qualcosa è andato storto da parte nostra. Riprova; se succede ancora, avvisa l’amministratore."
   },
   "live": {
-    "connecting": "Collegamento…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Offline — le modifiche attendono l’invio"
   },

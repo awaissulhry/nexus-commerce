@@ -61,6 +61,7 @@
     "stepUp": "This change needs a fresh code from your authenticator app.",
     "notFound": "This does not exist, or it is not yours to see.",
     "conflict": "Someone else changed this meanwhile. It was read again: check it and try once more.",
+    "state": "Not possible as it is now (for example, it already ended or they have not joined yet). It was read again: check it.",
     "inUse": "Still in use: archive or move what uses it first.",
     "invalid": "Something in it is not valid. Check the fields and try again.",
     "rateLimited": "Too many tries. Wait a few minutes, then try again.",
@@ -716,12 +717,12 @@
     }
   },
   "users": {
-    "intro": "Everyone who signs in: office people (invited by e-mail, two-factor), floor workers (a badge and a PIN, no e-mail) and the people of partner organisations (their portal, a code by e-mail).",
+    "intro": "Everyone who signs in: office people (a sign-in link — by e-mail, or from you when mail is off — and two-factor), floor workers (a badge and a PIN, no e-mail) and the people of partner organisations (their portal, a code by e-mail).",
     "addWorker": "Add floor worker",
     "invite": {
       "action": "Invite people",
       "title": "Invite people",
-      "hint": "Who they are, what they do and where. The invite comes by e-mail.",
+      "hint": "Who they are, what they do and where. Each gets a sign-in link: by e-mail, or from you when mail is off.",
       "valid": "The invite works for 72 hours.",
       "until": "Until (optional)",
       "untilHint": "Their roles end at the end of that day; leave it empty for no end.",
@@ -760,7 +761,7 @@
       "done_other": "{count} invitations sent.",
       "byHand": {
         "title": "Mail is off: give each person their link yourself",
-        "body": "Each link works once, for 72 hours. It shows only in this window: copy it before you close."
+        "body": "Each link works once, for 72 hours, while the server keeps this address. It shows only in this window: copy it before you close. A lost link: invite the person again."
       },
       "copy": "Copy link",
       "copied": "Copied",
@@ -844,7 +845,7 @@
     "tableFloor": "Floor workers",
     "empty": {
       "office": "Invite the people who work in the office",
-      "officeBody": "Each gets an e-mail with a link that works for 72 hours.",
+      "officeBody": "Each gets a sign-in link that works for 72 hours: by e-mail, or from you when mail is off.",
       "floor": "Add the floor workers",
       "floorBody": "No e-mail needed: a name, a site, a badge and a PIN."
     },
@@ -937,7 +938,7 @@
       "body": "At the next sign-in they choose a new password.",
       "action": "Force new password",
       "confirm": "Force a new password for {name}?",
-      "consequence": "At the next sign-in they must choose a new password; their sessions go on until then."
+      "consequence": "Every session of theirs ends now. At the next sign-in they must choose a new password."
     },
     "signInLink": {
       "title": "New sign-in link",
@@ -946,7 +947,7 @@
       "confirm": "New sign-in link for {name}",
       "consequence": "Their earlier links stop. The new link works once, for 72 hours: it sets a new password and ends their sessions. Two-factor stays.",
       "go": "Make the link",
-      "byHand": "Mail is off: give this link to {name} yourself. It works once. It shows only now.",
+      "byHand": "Mail is off: give this link to {name} yourself. It works once, while the server keeps this address. It shows only now.",
       "linkFor": "Sign-in link for {name}",
       "until": "It works until {when}.",
       "notSent": "No mail went out: try again later.",
@@ -987,6 +988,8 @@
       "ownerOnly": "Only an Owner changes an Owner's access.",
       "selfRoles": "Nobody gives roles to themselves.",
       "notActive": "Only for an active person.",
+      "notJoined": "Not joined yet: invite them again (Users › Invite people) for a new link.",
+      "ownerGivesPrices": "Only the Owner gives a role that sees prices.",
       "notSuspended": "Only for a suspended person.",
       "deactivated": "This person is deactivated.",
       "lastAdmin": "Held: the last administrator. Give another person the administrator role first.",

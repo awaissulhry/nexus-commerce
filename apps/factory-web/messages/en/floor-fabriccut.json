@@ -380,7 +380,7 @@
     },
     "LAY_FULL": {
       "message": "With these plies the lay would have more than it plans.",
-      "fix": "Lower the plies from this roll."
+      "fix": "Lower the plies from this roll, or ask the cutting office to change the lay's plies (Change plies…)."
     },
     "ROLL_SHORT": {
       "message": "This roll is too short for these plies.",

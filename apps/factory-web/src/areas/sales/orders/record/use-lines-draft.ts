@@ -81,7 +81,7 @@ const REVIEW_EMPTY = { phase: 'reading', preview: null, problem: null, words: ''
 /** F-OL-09: the server's figures of the draft are asked this long after the last edit (one call at a time; a stale answer dropped). */
 const FIGURES_AFTER_MS = 600
 
-export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; actions: LinesTabActions; hasDraft: () => boolean } {
+export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; actions: LinesTabActions; hasDraft: () => boolean; /** gh-s1-lines (B11) */ leaveTo: (href: string) => void } {
   const { api, orderId, current, write, setNotice, load, order, can, freeze, language, showLines, focus, options, go } = input
   const [history, setHistoryState] = useState<DraftHistory>(EMPTY_HISTORY)
   const historyRef = useRef(history)
@@ -105,6 +105,10 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
   const [addColour, setAddColour] = useState<{ styleId: string } | null>(null)
   // F-OC-201: the ask that could not be sent — its revision and the question, for "Ask again".
   const [askFailed, setAskFailed] = useState<{ readonly amendmentId: string; readonly question: string } | null>(null)
+  // gh-s1-lines (glitch hunt 12-07, B10): "Ask again" is held while its ask runs (a second press sent it twice). Every end of the ask sets
+  // askFailed (null when it went, a new failure when not), so that change ends the busy state.
+  const [askingAgain, setAskingAgain] = useState(false)
+  useEffect(() => setAskingAgain(false), [askFailed])
   const [optionsFor, setOptionsFor] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   // F-OL-09: the last preview of a draft (its key): the table's server figures while it is THIS draft's.
@@ -293,7 +297,8 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
           // default in the order's language), never the office's. F-OC-304: the notice says where the ask went, once it went.
           const target = askTargetOf(done)
           const reach = ask && target ? await askCustomer(target, customerQuestionOf(value, question), value) : null
-          if (reach !== 'waits') setNotice({ tone: 'success', words: savedNotice(done.workOrders, reach?.reach ?? null, value.party?.legalName ?? '') })
+          // gh-s1-ask-links (B1): no e-mail went — the link, once, in the notice (asked in the portal all the same).
+          if (reach !== 'waits') setNotice({ tone: 'success', words: savedNotice(done.workOrders, reach?.reach ?? null, value.party?.legalName ?? ''), ...(reach?.reach === 'link' ? { linkOnce: reach.url } : {}) })
           // owr-s2-42 (item 4, the S2 lead's review; prototype rec.js leSave: the words go with the ask ONLY — `say(id, words || …)` when
           // the tick is on): no second message in the order's conversation; the window has no conversation tick.
           return done.order
@@ -409,8 +414,10 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
     },
     onAnywayClose: () => setReview((known) => (known ? { ...known, anyway: null } : known)),
     onAskAgain: () => {
+      if (askingAgain) return
       const value = order0()
-      if (value && askFailed !== null) void askCustomer(askFailed.amendmentId, askFailed.question, value).then((reach) => reach && reach !== 'waits' && setNotice({ tone: 'success', words: savedNotice(NOTHING_FOLLOWED, reach.reach, value.party?.legalName ?? '') }))
+      if (value && askFailed !== null) setAskingAgain(true)
+      if (value && askFailed !== null) void askCustomer(askFailed.amendmentId, askFailed.question, value).then((reach) => reach && reach !== 'waits' && setNotice({ tone: 'success', words: savedNotice(NOTHING_FOLLOWED, reach.reach, value.party?.legalName ?? ''), ...(reach.reach === 'link' ? { linkOnce: reach.url } : {}) }))
     },
     onAskDismiss: () => setAskFailed(null),
     // ---- two people ----
@@ -481,8 +488,11 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
   }
 
   return {
-    model: { draft: history.draft, canUndo: history.undo.length > 0, clashes, moved, styles, unlisted, review, addLine, addColour, askFailed: askFailed !== null, options: optionsNode, saving, leaving: leaving !== null, figures },
+    model: { draft: history.draft, canUndo: history.undo.length > 0, clashes, moved, styles, unlisted, review, addLine, addColour, askFailed: askFailed !== null, askAgainBusy: askingAgain /* B10 */, options: optionsNode, saving, leaving: leaving !== null, figures },
     actions,
     hasDraft: () => !isEmptyDraft(historyRef.current.draft),
+    // gh-s1-lines (glitch hunt 12-07, B11): a page's own move to another address (Make the invoice → the invoice) passes the same leave guard
+    // as a link: with changes not saved it asks first ("Leave with n changes not saved?"); none: it goes at once.
+    leaveTo: (href: string) => (isEmptyDraft(historyRef.current.draft) ? go(href) : setLeaving(href)),
   }
 }

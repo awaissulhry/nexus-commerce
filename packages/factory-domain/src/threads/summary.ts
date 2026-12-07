@@ -24,6 +24,8 @@ export const RECORD_TYPE_WORDS: Readonly<Record<string, Words>> = Object.freeze(
   IntegrationAccount: { it: 'Collegamento', en: 'Connection' },
   Certificate: { it: 'Certificato', en: 'Certificate' },
   Style: { it: 'Modello', en: 'Style' },
+  // gh-c (glitch hunt C14): a library colour opens in its record panels (web lib/records/record-links.ts).
+  Colour: { it: 'Colore', en: 'Colour' },
   Invoice: { it: 'Fattura', en: 'Invoice' },
   PaymentReminder: { it: 'Sollecito di pagamento', en: 'Payment reminder' },
   Quote: { it: 'Offerta', en: 'Quote' },

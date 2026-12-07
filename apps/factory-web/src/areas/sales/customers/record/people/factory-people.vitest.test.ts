@@ -7,7 +7,7 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../../../orders/record/flow-words'
 import { FactoryPeopleCard } from '../view/people/FactoryPeopleCard'
-import { factoryPeopleOf, mayKeepPeopleByCustomer, readFactoryPeople, type FactoryPeopleRead } from './factory-people'
+import { factoryPeopleOf, mayKeepPeopleByCustomer, mayReadFactoryPeople, readFactoryPeople, type FactoryPeopleRead } from './factory-people'
 import type { ApiClient } from '../../../../../lib/api/client'
 
 /**
@@ -32,6 +32,11 @@ describe('owb-of7 step 3: the card lists the given people; no door for sales', (
     expect(factoryPeopleOf({ people: [] }, false).people).toEqual([])
     expect(read('./factory-people.ts')).not.toMatch(/\.filter\(|partyId\s*[!=]==/)
   })
+  it('gh-c C17: the read goes only with its own right (parties.view) — a planner sends none (no 403 on every open)', () => {
+    expect(mayReadFactoryPeople(['parties.view', 'orders.view'])).toBe(true)
+    expect(mayReadFactoryPeople(['orders.view', 'planning.view'])).toBe(false)
+    expect(mayReadFactoryPeople([])).toBe(false)
+  })
   it('sales (no roles.assign): the names, no door; the owner / admin: the door to People by customer', () => {
     expect(mayKeepPeopleByCustomer(['parties.view', 'orders.manage'])).toBe(false)
     expect(mayKeepPeopleByCustomer(['parties.view', 'roles.assign'])).toBe(true)
@@ -46,7 +51,7 @@ describe('owb-of7 step 3: the card lists the given people; no door for sales', (
   it('the People tab draws it after People; the base\'s structure part stays on Terms; words in English and Italian', () => {
     expect(read('../view/people/PeopleTab.tsx')).toContain('{factory}')
     // owr-s2-32 step 3 (pin moved): read on every tab — the People & addresses tab counts the factory's people too (faces.ts peopleCountOf).
-    expect(read('../CustomerRecord.tsx')).toContain('const factoryPeople = useFactoryPeople(api, partyId, true, mayKeepPeopleByCustomer(session.permissions))')
+    expect(read('../CustomerRecord.tsx')).toContain('const factoryPeople = useFactoryPeople(api, partyId, mayReadFactoryPeople(session.permissions), mayKeepPeopleByCustomer(session.permissions))')
     expect(read('../view/terms/TermsTab.tsx')).toContain('<CustomerStructurePart ')
     for (const locale of LOCALES) for (const key of ['factoryPeople.title', 'factoryPeople.count_one', 'factoryPeople.count_other', 'factoryPeople.door', 'factoryPeople.info', 'factoryPeople.none']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })

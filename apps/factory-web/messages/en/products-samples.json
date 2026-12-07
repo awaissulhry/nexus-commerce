@@ -11,7 +11,7 @@
     "clearFilters": "Clear filters"
   },
   "live": {
-    "connecting": "connecting",
+    "connecting": "refreshes every 30 s",
     "live": "live",
     "offline": "offline — changes wait to be sent"
   },
