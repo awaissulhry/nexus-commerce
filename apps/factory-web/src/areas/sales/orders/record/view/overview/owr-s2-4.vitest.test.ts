@@ -263,7 +263,7 @@ describe('owr-s2-4 step 4 (O15): "Taking out… · Undo" — the take-out is sen
   })
   it('the window closes at once; the Money tab says "Taking out…" with Undo while the 6 s run', () => {
     expect(read('../../money/view/MoneyDialogs.tsx')).toContain("actions?.onUndoPayment?.({ paymentId, requestId, reason, ...(lockAsked ? { lockReason } : {}) })\n        actions?.onDialog?.(null)")
-    expect(read('../../money/view/MoneyTab.tsx')).toContain('{model.takingOut ? <TakingOut onUndo={actions?.onTakeOutUndo} /> : null}')
+    expect(read('../OrderRecordView.tsx')).toContain('{model.takingOut ? <TakingOut onUndo={actions?.onTakeOutUndo} /> : null}') // gh-s1-money-tab (C9): the page's notices, every tab
     for (const key of ['owr.money.takingOut', 'owr.money.takingOutHint', 'owr.money.undo']) has(key)
   })
 })

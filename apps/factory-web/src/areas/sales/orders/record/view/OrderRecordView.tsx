@@ -25,6 +25,7 @@ import { LinesTab } from './LinesTab'
 import { LeaveConfirm } from './lines/SaveBar' // F-OL-07
 import { MoneyTab } from '../money/view/MoneyTab' // F-OM-101: the Money tab's layout (moved; one file per section)
 import { MoneyDialogs } from '../money/view/MoneyDialogs' // F-OM-101: the payment plan's windows, mounted once
+import { TakingOut } from '../money/view/FlowMoney' // owr-s2-4 step 4 (O15); gh-s1-money-tab (C9): on every tab
 import { ProductionTab } from './ProductionTab'
 import { ShipmentsTab } from './ShipmentsTab'
 // ---- B-W2b-323 (orders in depth on screen) ----
@@ -625,6 +626,9 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
 
         {/* B-TH-214: ONE notice in the body column; F-SA-230: the most serious first, the rest behind "N more notices". */}
         <RecordNotices>
+          {/* owr-s2-4 step 4 (O15; prototype rec.js qUndoToast): "Taking out… · Undo" for 6 s — nothing is sent before; Undo sends nothing.
+              gh-s1-money-tab (glitch hunt 12-07, C9): in the page's notices, so Undo stays in sight on every tab while the 6 s run. */}
+          {model.takingOut ? <TakingOut onUndo={actions?.onTakeOutUndo} /> : null}
           {model.notice && (
             <Banner
               tone={model.notice.tone}

@@ -241,7 +241,7 @@ export interface OrderFlowModel {
   /** The customer's "I paid" notices (of1): the rows (null before read or before of1), the one being answered, a refusal, who may answer. */
   readonly notices: { readonly rows: readonly PaymentNotice[] | null; readonly busy: string | null; readonly problem: string | null; readonly may: boolean }
   /** Download all (of1's zip): running, the files it left out (null: not run yet), a refusal in words. */
-  readonly zip: { readonly busy: boolean; readonly leftOut: number | null; readonly problem: string | null }
+  readonly zip: { readonly busy: boolean; readonly leftOut: number | null; /** gh-s1-money-tab (C7): files the store could not give (x-missing). */ readonly missing?: number | null; readonly problem: string | null }
   // ---- end owb-of6
   /**
    * owb-of7 step 2: the design's approval — its state (the latest ARTWORK / PROOF request on the order: the band's Design tag), the
@@ -354,10 +354,15 @@ export function designAskBodyOf(input: { readonly orderId: string; readonly numb
 /** The open notices (the Waiting entry and the Money row count them). */
 export const openNoticesOf = (rows: readonly { readonly state: string }[] | null | undefined): number => (rows ?? []).filter((row) => row.state === 'OPEN').length
 
-/** "Paid too much" when the order's total went below what is paid (price grain only): the amount over, in minor units; else null. */
-export function paidTooMuchOf(input: { readonly total: number | null | undefined; readonly paid: number | null | undefined }): number | null {
+/**
+ * "Paid too much" (price grain only): the amount paid over what the order asks, in minor units; else null. gh-s1-money-tab (glitch hunt
+ * 12-07, C8): what it asks is its total less what is never billed (closed short), credited and written off — the same parts as "Still to
+ * pay" — not the gross alone (a 100 % paid order closed short said nothing, and its sum did not add up).
+ */
+export function paidTooMuchOf(input: { readonly total: number | null | undefined; readonly paid: number | null | undefined; readonly neverBilled?: number | null; readonly credited?: number | null; readonly writtenOff?: number | null }): number | null {
   if (input.total == null || input.paid == null) return null
-  return input.paid > input.total ? input.paid - input.total : null
+  const asked = input.total - (input.neverBilled ?? 0) - (input.credited ?? 0) - (input.writtenOff ?? 0)
+  return input.paid > asked ? input.paid - asked : null
 }
 
 /**
