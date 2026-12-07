@@ -8,7 +8,7 @@ import { portalReader } from '../portal-orders/access'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads'
-import { outsideUploadsWords } from '../../../platform/files/multipart/outside'
+import { outsideUploadsWordsIn } from '../../../platform/files/multipart/outside'
 // ---- end B-TH-085
 
 /**
@@ -31,7 +31,7 @@ export async function requestsOpen(app: FastifyInstance, request: FastifyRequest
   const open = await reader.inTenant((client) => takesRequests(client, company.id))
   // B-TH-085: said before the customer drops a file (T6-F07), the first reason that holds.
   const mayUpload = !reader.session.preview && can(reader.actor, PORTAL_UPLOAD, { companyId: company.id, partyId: reader.session.partyId })
-  const closed = outsideUploadsWords()
+  const closed = outsideUploadsWordsIn(reader.session.person.locale) // glitch hunt C8: in the person's language
   const files = !mayUpload ? { open: false, words: portalUploadWords('NO_UPLOAD', reader.session.person.locale) } : closed ? { open: false, words: closed } : { open: true, words: null }
   return { open, reason: open ? null : PORTAL_REQUESTS_CLOSED(company.name), files }
 }

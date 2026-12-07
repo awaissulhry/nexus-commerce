@@ -95,7 +95,7 @@ function ComposeContainer() {
 
   const [open, setOpen] = useState<{ state: 'loading' | 'error' | 'ready'; open: boolean; reason: string | null; files: { open: boolean; words: string | null } }>({ state: 'loading', open: true, reason: null, files: { open: false, words: null } })
   // ---- B-TH-282: the files held in the page until Send (a file cannot exist before its request).
-  const fileWords = useMemo(() => ({ network: tc('files.failed.network'), store: tc('files.failed.store'), refused: tc('files.failed.refused') }), [tc])
+  const fileWords = useMemo(() => ({ network: tc('files.failed.network'), store: tc('files.failed.store'), refused: tc('files.failed.refused'), closed: tc('files.failed.closed') }), [tc]) // glitch hunt C8: + closed
   const files = useRequestFiles(api, fileWords)
   // ---- end B-TH-282
   const [addresses, setAddresses] = useState<Async<ShipToChoice[]>>({ state: can('portal.addresses.view') ? 'loading' : 'none', value: [] })
