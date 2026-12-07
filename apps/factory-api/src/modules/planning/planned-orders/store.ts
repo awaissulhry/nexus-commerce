@@ -5,7 +5,7 @@ import { decimalText } from '@nexus/factory-domain/product/units/units'
 import type { GarmentSource } from '@nexus/factory-domain/planning/planned-orders/explosion'
 import type { Garments } from '@nexus/factory-domain/planning/planned-orders/multilevel'
 import { itemPlanningFor } from '@nexus/factory-domain/planning/settings/items'
-import { readExplosion, type ExplosionRead } from '../../product/bom/explode'
+import { readExplosions, type ExplosionRead } from '../../product/bom/explode'
 import type { DemandRead, Reader, SiteRow } from '../store'
 // B-W2b-GB29 (G226): the accepted cutting loss for planning.
 import { planningLossOf, withPlanningLoss } from '../leather/planning-loss'
@@ -14,7 +14,7 @@ import { planningLossOf, withPlanningLoss } from '../leather/planning-loss'
  * What the planned orders read (B-W2b-293), in one client, one query after another.
  *
  *   garments     per order line of the plan: its revision with every sub-assembly below it (THE multi-level reader,
- *                product/bom/explode `readExplosion`), the option values chosen on the line (SalesOrderLineOption) and their
+ *                product/bom/explode `readExplosions`), the option values chosen on the line (SalesOrderLineOption) and their
  *                BOM effects (OptionEffect BOM_ADD, BOM_REPLACE, BOM_REMOVE; no price is read), the site's phantom
  *                components (ItemPlanning.phantom), the colourways' codes; with every material they name (so the run reads
  *                their stock, purchase lines and sources) and the supplier of every line below the revision's own
@@ -37,9 +37,11 @@ export interface GarmentRead {
 export async function readGarments(db: Reader, site: SiteRow, demand: DemandRead): Promise<GarmentRead | null> {
   const revisionIds = [...new Set(demand.orderLines.flatMap((line) => (line.revisionId ? [line.revisionId] : [])))].sort()
   if (revisionIds.length === 0) return null
+  // gh-s4 (glitch hunt SW-5): every revision's explosion read together (each kind of row once per level), not one after another.
   const reads = new Map<string, ExplosionRead>()
+  const exploded = await readExplosions(db, revisionIds)
   for (const revisionId of revisionIds) {
-    const read = await readExplosion(db, revisionId)
+    const read = exploded.get(revisionId)
     if (read) reads.set(revisionId, read)
   }
   // B-W2b-GB29 (G226): an accepted cutting loss decided after a released revision's release reaches its leather lines (every

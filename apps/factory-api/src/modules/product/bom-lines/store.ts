@@ -366,3 +366,10 @@ export async function withoutCustomerSupplied<Line extends { readonly id: string
   const ids = new Set(sent.map((row) => row.id))
   return lines.filter((line) => !ids.has(line.id))
 }
+
+/** gh-s4 (glitch hunt SW-5): `withoutCustomerSupplied` for several revisions' lines (by revision) in one read. */
+export async function withoutCustomerSuppliedOf<Line extends { readonly id: string }>(db: Reader, linesOf: ReadonlyMap<string, readonly Line[]>): Promise<Map<string, Line[]>> {
+  const sent = linesOf.size === 0 ? [] : await db.bomLine.findMany({ where: { revisionId: { in: [...linesOf.keys()] }, customerSuppliedByPartyId: { not: null } }, select: { id: true } })
+  const ids = new Set(sent.map((row) => row.id))
+  return new Map([...linesOf].map(([revisionId, lines]) => [revisionId, lines.filter((line) => !ids.has(line.id))]))
+}
