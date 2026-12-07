@@ -1,0 +1,93 @@
+{
+  "PAUSE": {
+    "MATERIAL_WAIT": "Waiting for material",
+    "MACHINE": "Machine stopped",
+    "INSTRUCTIONS": "Waiting for instructions",
+    "BREAK": "Break",
+    "OTHER": "Other"
+  },
+  "HELP_CALL": {
+    "TEAM_LEADER": "Team leader",
+    "QUALITY": "Quality",
+    "MAINTENANCE": "Maintenance",
+    "MATERIAL": "Material",
+    "SAFETY": "Safety",
+    "DAMAGED": "Damaged piece",
+    "UNCLEAR": "Design not clear",
+    "MACHINE": "Machine problem",
+    "PAPER": "Page lost or damaged",
+    "ASK_LOGO": "Ask: logo missing",
+    "ASK_PATCH": "Ask: patch missing",
+    "ASK_TO_PATCH": "Ask: send it to the patch team",
+    "ASK_UNCLEAR": "Ask: design not clear",
+    "ASK_OTHER": "Ask: something else",
+    "TEAM_PEOPLE": "Team: more people today",
+    "TEAM_OTHER_TEAM": "Team: another team for an order",
+    "TEAM_LESS_WORK": "Team: too much work this week"
+  },
+  "DOWNTIME": {
+    "BREAKDOWN": "Breakdown",
+    "SETUP": "Set-up",
+    "PLANNED_MAINTENANCE": "Planned maintenance",
+    "POWER": "Power cut",
+    "OTHER": "Other"
+  },
+  "HOLD": {
+    "QUALITY_CHECK": "Quality check",
+    "MISSING_CERTIFICATE": "Missing certificate",
+    "CUSTOMER_REQUEST": "Customer request",
+    "SUPPLIER_CHECK": "Supplier check",
+    "OTHER": "Other"
+  },
+  "RETURN": {
+    "WRONG_SIZE": "Wrong size",
+    "DEFECT": "Defect",
+    "DAMAGED_IN_TRANSIT": "Damaged in transit",
+    "WRONG_ITEM": "Wrong item",
+    "OTHER": "Other"
+  },
+  "SCRAP": {
+    "LEATHER_FLAW": "Leather flaw",
+    "CUT_WRONG": "Cut wrong",
+    "STITCHING": "Stitching beyond repair",
+    "STAIN": "Stain",
+    "TEAR": "Tear or hole",
+    "MACHINE": "Machine damage",
+    "OTHER": "Other"
+  },
+  "REWORK": {
+    "RESTITCH": "Stitching to redo",
+    "ALIGNMENT": "Panels not aligned",
+    "HARDWARE": "Zip or hardware",
+    "PROTECTOR": "Protector to refit",
+    "CLEANING": "Needs cleaning",
+    "OTHER": "Other"
+  },
+  "CLASS": {
+    "LOCKSTITCH": "Lockstitch",
+    "POST_BED": "Post-bed",
+    "WALKING_FOOT": "Walking-foot",
+    "CUTTING_TABLE": "Cutting table",
+    "CLICKING_PRESS": "Clicking press",
+    "HEAT_PRESS": "Heat press",
+    "BAR_TACK": "Bar-tack",
+    "ZIG_ZAG": "Zig-zag",
+    "CNC_CUTTER": "CNC cutter",
+    "SKIVING": "Skiving machine",
+    "SPLITTING": "Splitting machine",
+    "COMPRESSOR": "Compressor",
+    "STEAM_IRON": "Steam iron",
+    "LABEL_PRINTER": "Label printer"
+  },
+  "SYMPTOM": {
+    "WONT_START": "Won't start",
+    "NOISE": "Noise",
+    "OIL_LEAK": "Oil leak",
+    "GUARD_MISSING": "Guard missing",
+    "OTHER": "Other",
+    "THREAD_BREAKS": "Thread breaks",
+    "SKIPPED_STITCHES": "Skipped stitches",
+    "TWO_HAND_CONTROL": "Two-hand control fails",
+    "ELECTRICAL_FAULT": "Electrical fault"
+  }
+}

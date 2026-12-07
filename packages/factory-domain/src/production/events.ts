@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineEvent, /* B-PR-09 */ livePartyId } from '../events/define'
+import { defineEvent, /* B-PR-09 */ livePartyId, /* gh-b-27 */ livePartyIds } from '../events/define'
 import { HIDE_STATES } from '../inventory/issue/rules'
 import { GARMENT_TRACKINGS } from './serials/rules'
 import { SCAN_SUBJECTS } from './settings/monitoring'
@@ -1073,4 +1073,38 @@ export const events = [
     payload: z.strictObject({ workOrderId: z.uuid(), number: z.string(), siteId: z.uuid(), partyId: livePartyId(), threadId: z.uuid(), messageId: z.uuid() }),
     live: { permission: 'workorders.view', fields: ['workOrderId', 'number', 'threadId', 'messageId'] },
   }),
+  // ---- gh-b-27 (glitch hunt 12-07): the office menu's Teams and Order structures numbers (GET /shell/nav-counts) changed with no live
+  // change, so on a tab with the live stream they waited for a reload. Now their writes send a "record changed" hint the shell reads
+  // the counts again on (apps/factory-web shell/office/use-nav-counts.ts NAV_COUNT_EVENTS). Ids and kinds only: never a team's or a
+  // structure's name, a person, a reason or money; the customer's id for the office's live wall (B-PR-09), never a live field.
+  /** An order's teams changed (apps/factory-api production/order-teams/write.ts; structures/handlers.ts at Confirm, replan.ts). */
+  defineEvent({
+    type: 'production.order_teams_changed',
+    context: 'production',
+    description: "An order's teams changed: given or changed by hand, or given by its structures (at Confirm, or a rule, a structure or its choice by hand changed).",
+    payload: z.strictObject({
+      salesOrderId: z.uuid(),
+      partyId: livePartyId(),
+      /** USER: by hand (PUT /production/orders/:orderId/teams); RULE: by the order's structures. */
+      givenBy: z.enum(['USER', 'RULE']),
+    }),
+    live: { permission: 'orders.view', also: 'workorders.view', fields: ['salesOrderId', 'givenBy'] },
+  }),
+  /** An order structure or a structure rule of a company changed (apps/factory-api production/structures/structures.ts, rules.ts). */
+  defineEvent({
+    type: 'production.order_structure_changed',
+    context: 'production',
+    description: 'An order structure was made, changed, closed or opened again, or a structure rule was made, changed, closed, opened again or the rules moved.',
+    payload: z.strictObject({
+      /** The structure changed, or the changed rule's; null: the rules moved. */
+      structureId: z.uuid().nullable(),
+      /** The rule changed; null: a structure changed, or the rules moved. */
+      ruleId: z.uuid().nullable(),
+      /** A rule's customer, before and after the change (events/live.ts partyIdsOf: [] for a rule of any customer, a structure, a move). */
+      partyIds: livePartyIds(),
+      change: z.enum(['CREATED', 'CHANGED', 'CLOSED', 'OPENED', 'MOVED']),
+    }),
+    live: { permission: 'production.structures.manage', also: 'production.structures.rules', fields: ['structureId', 'ruleId', 'change'] },
+  }),
+  // ---- end gh-b-27
 ] as const

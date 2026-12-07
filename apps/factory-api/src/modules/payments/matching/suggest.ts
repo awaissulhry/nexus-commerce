@@ -1,12 +1,11 @@
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { PAYMENTS_BANK_MATCH, PAYMENTS_BANK_VIEW } from '@nexus/factory-domain/payments/bank/permissions'
+import { PAYMENTS_BANK_MATCH } from '@nexus/factory-domain/payments/bank/permissions'
 import { sameSuggestion, suggest, type LineFacts, type MatchFacts } from '@nexus/factory-domain/payments/matching/match'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
-import { actorOf, type RequestContext } from '../../../core/context'
+import type { RequestContext } from '../../../core/context'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
-import { officeContextOf } from '../store'
+import { bankAccess } from '../bank/store' // gh-c WS-PA-2
 import { matchFacts } from './facts'
 
 /**
@@ -109,9 +108,8 @@ export async function linesNaming(tx: CommandTx, companyId: string, names: { rea
 
 /** POST /payments/bank/suggestions/refresh (payments.bank.match): look at the company's open lines again now. */
 export async function refreshRoute(caller: CommandCaller, body: { readonly companyId: string }, idempotencyKey?: string) {
-  const context = officeContextOf(caller)
-  if (!can(actorOf(context), PAYMENTS_BANK_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.')
-  if (!can(actorOf(context), PAYMENTS_BANK_MATCH, { companyId: body.companyId })) throw new ForbiddenError()
+  // gh-c WS-PA-2 (wall sweep 12-07): the suggestions of every line of the company's bank — every customer's money — as its reads.
+  bankAccess(caller, body.companyId, PAYMENTS_BANK_MATCH)
   const { result } = await command(caller, { name: 'payments.bank.suggest', idempotencyKey, input: body }, async (tools) => {
     const changed = await refreshSuggestions(tools, body.companyId)
     // Every command records at least one audit row: an unchanged look says so on the company.

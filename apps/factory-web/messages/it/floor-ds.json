@@ -1,0 +1,107 @@
+{
+  "floorCard": {
+    "cachedAt": "Salvato su questo tablet · aggiornato alle {time}",
+    "facts": "Dettagli",
+    "flags": "Segnalazioni",
+    "status": "Stato"
+  },
+  "floorElapsed": {
+    "minutes_one": "{count} minuto",
+    "minutes_other": "{count} minuti",
+    "hours_one": "{count} ora",
+    "hours_other": "{count} ore",
+    "underMinute": "meno di un minuto",
+    "join": "{hours} e {minutes}",
+    "over": "{time} in più",
+    "paused": "In pausa",
+    "overWord": "Oltre",
+    "hourUnit": "h",
+    "minuteUnit": "min"
+  },
+  "readAloud": {
+    "read": "Leggi ad alta voce",
+    "stop": "Ferma la lettura",
+    "voice": "Voce: {name}"
+  },
+  "timeline": {
+    "needsAttention": "Da guardare: ",
+    "problem": "Problema: ",
+    "notYet": "non ancora"
+  },
+  "asOf": {
+    "notChecked": "non controllato",
+    "never": "mai"
+  },
+  "pinSignBlock": {
+    "meaningTitle": "Cosa significa firmare",
+    "signingAs": "Firmi come {name}",
+    "notYou": "Non sei tu?",
+    "records": "Con la firma vengono registrati il tuo nome, l’ora e questo tablet.",
+    "pin": "Firma con il tuo PIN",
+    "entered": "{entered} di {total}",
+    "clear": "Cancella",
+    "back": "Indietro",
+    "busy": "Verifica in corso…",
+    "cancel": "Annulla"
+  },
+  "floorListUpdates": {
+    "changedUnknown": "Elenco cambiato",
+    "changed_one": "Elenco cambiato: {count} aggiornamento",
+    "changed_other": "Elenco cambiato: {count} aggiornamenti",
+    "show": "Mostra",
+    "announce": "L’elenco è cambiato. Premi Mostra per vederlo."
+  },
+  "floorNamePicker": {
+    "recent": "Hanno lavorato qui di recente",
+    "letters": "Vai a una lettera",
+    "jumpTo": "Nomi che iniziano con {letter}",
+    "noneFor": "Nessun nome inizia con {letter}",
+    "empty": "Qui non è ancora configurato nessuno. Chiedi all’ufficio."
+  },
+  "floorChecklist": {
+    "groups": "Gruppi",
+    "states": {
+      "open": "Da iniziare",
+      "partly": "In corso",
+      "passed": "Conforme",
+      "failed": "Non conforme"
+    },
+    "passed": "Conforme",
+    "failed": "Non conforme",
+    "notChecked": "Da controllare",
+    "failedBecause": "Non conforme: {reason}",
+    "withPhoto": "con foto",
+    "optional": "Facoltativo",
+    "pass": "Conforme",
+    "fail": "Non conforme",
+    "groupPasses": "Gruppo conforme",
+    "groupAnswered": "Ogni controllo di questo gruppo ha già una risposta",
+    "progress": "{done} di {total} gruppi completati",
+    "checked": "{answered} di {total} controllati",
+    "failedCount_one": "{count} non conforme",
+    "failedCount_other": "{count} non conformi",
+    "whatIsWrong": "Cosa non va in “{item}”?",
+    "reasons": "Motivi",
+    "photo": "Fai una foto di “{item}”",
+    "photoNeeded": "Per questo motivo serve una foto",
+    "skipPhoto": "Senza foto",
+    "back": "Indietro",
+    "cancel": "Annulla",
+    "announcePass": "{item}: conforme",
+    "announceFail": "{item}: non conforme",
+    "announceGroup_one": "{group}: {count} controllo conforme",
+    "announceGroup_other": "{group}: {count} controlli conformi",
+    "left_one": "Manca {count} controllo obbligatorio: {names}",
+    "left_other": "Mancano {count} controlli obbligatori: {names}",
+    "namesJoin": ", ",
+    "none": "Non è indicato nessun controllo"
+  },
+  "modal": {
+    "close": "Chiudi"
+  },
+  "textarea": {
+    "counter": "{used} / {limit}",
+    "tooLong_one": "{n} carattere di troppo",
+    "tooLong_other": "{n} caratteri di troppo"
+  }
+}

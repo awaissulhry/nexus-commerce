@@ -46,6 +46,7 @@ import {
   type RovingDraft,
 } from '../model'
 import '../inline.css'
+import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * SCR-176 — Floor › In-line inspection (design floor.inline; QHS-039 first piece, QHS-040 cutting, QHS-041 roving, QHS-042 end of
@@ -197,6 +198,7 @@ function defectTiles(defects: readonly StageDefect[], locale: Locale, critical: 
 }
 
 export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps) {
+  const lang = useDataLanguage()
   const t = useT('floor-inline')
   const shared = useT('floor-tasks')
   const locale = useLocale()
@@ -658,7 +660,7 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
               <ReasonGrid
                 label={t('eol.whyRework')}
                 hideLabel
-                reasons={tilesOf(step.reworkReasons, locale).map((tile) => ({ id: tile.id, label: tile.label, icon: glyphOf(tile.icon), tone: tile.tone }))}
+                reasons={tilesOf(step.reworkReasons, lang).map((tile) => ({ id: tile.id, label: tile.label, icon: glyphOf(tile.icon), tone: tile.tone }))}
                 value={draft.reasonCode}
                 onChange={(code) => send({ type: 'eolReason', code })}
                 words={reasonWords}

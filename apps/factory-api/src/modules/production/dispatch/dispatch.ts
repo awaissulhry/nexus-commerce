@@ -20,7 +20,7 @@ import type { OfficeDispatchQuery } from './contract'
 import { entryOfCard, nextOf } from './mine'
 import { assignmentsOf } from './store'
 import { assertEveryCustomer } from './access' // B-PR-07
-import { cardAt, customerCodesOf, dispatchWorld, materialFlags, NO_MATERIAL_FLAGS, plannedOperations, WORK_ORDER_SELECT, type CustomerCodes, type MaterialFlags, type WorkOrderRow } from './world'
+import { cardAt, customerCodesOf, dispatchWorld, materialFlags, NO_MATERIAL_FLAGS, plannedOperations, WORK_ORDER_SELECT, type CustomerCodes, type DispatchWorld, type MaterialFlags, type WorkOrderRow } from './world'
 
 /**
  * The dispatch list per line or station (B-W2a-34; MES-021; design floor.mywork "Next" and "Then"; Owner answer P3): what
@@ -69,10 +69,13 @@ type FlagsOf = (workOrderIds: readonly string[]) => Promise<MaterialFlags>
 /** B-PR-11: the customers' codes of the listed work orders, read where the Party table is readable. */
 type CodesOf = (workOrderIds: readonly string[]) => Promise<CustomerCodes>
 
-/** The list of one target. */
-async function listFor(db: Reader, target: Target, now: Date, flagsOf: FlagsOf, codesOf: CodesOf) {
+/**
+ * The list of one target. gh-s4-speed-mywork: `built` is the target site's world of today at `now`, already read by the caller
+ * (My work's messages): its plan, its day's rows, its sequence rule and its cards stand in for the same reads here (the same answer).
+ */
+async function listFor(db: Reader, target: Target, now: Date, flagsOf: FlagsOf, codesOf: CodesOf, built: DispatchWorld | null = null) {
   const site = target.site
-  const { current, upcoming } = await floorVersionsOf(db, site.id, now)
+  const { current, upcoming } = built ? { current: built.plan, upcoming: built.upcoming } : await floorVersionsOf(db, site.id, now)
   const base = {
     site: { id: site.id, code: site.code, name: site.name, timeZone: site.timezone },
     target: { kind: target.kind, id: target.id, code: target.code, name: target.name, line: await lineName(db, target.lineId), workCentre: await centreName(db, target.workCentreId) },
@@ -100,7 +103,7 @@ async function listFor(db: Reader, target: Target, now: Date, flagsOf: FlagsOf, 
     .map((entry) => ({ slot: entry.slot, operationId: entry.operation.id, garments: entry.garments }))
   const wips = new Map<string, Awaited<ReturnType<typeof wipFor>>>()
   for (const workOrderId of new Set(picked.map((entry) => entry.slot.workOrderId))) wips.set(workOrderId, await wipFor(db, { id: workOrderId, siteId: site.id }))
-  const sequenceRule = (await floorChecksFor(db, site.id)).skippedOperationRule
+  const sequenceRule = built ? built.sequenceRule : (await floorChecksFor(db, site.id)).skippedOperationRule
   const entries = picked.map(({ slot, operationId, garments }) => {
     const workOrder = byId.get(slot.workOrderId)!
     const operation = workOrder.operations.find((candidate) => candidate.id === operationId)!
@@ -144,8 +147,8 @@ async function listFor(db: Reader, target: Target, now: Date, flagsOf: FlagsOf, 
   })
   // B-W2b-49: an operation with assignments of today shows where the board put it.
   const today = businessDate(now, site.timezone)
-  const touched = new Set((await assignmentsOf(db, site.id, today)).flatMap((row) => (row.workOrderOperationId ? [row.workOrderOperationId] : [])))
-  const world = touched.size > 0 ? await dispatchWorld(db, site, today, now) : null
+  const touched = new Set((built ? built.rows : await assignmentsOf(db, site.id, today)).flatMap((row) => (row.workOrderOperationId ? [row.workOrderOperationId] : [])))
+  const world = touched.size > 0 ? (built ?? (await dispatchWorld(db, site, today, now))) : null
   const placed = world ? world.cards.filter((card) => touched.has(card.operation.id) && cardAt(card, target, stations)) : []
   const listed = [...new Set([...entries.map((entry) => entry.view.workOrder.id), ...placed.map((card) => card.workOrder.id)])]
   const flags = await flagsOf(listed)
@@ -210,16 +213,19 @@ function floorOf(caller: CommandCaller): FloorContext {
 /**
  * GET /production/dispatch/station (floor, floor.work): the device's own station's list, in the floor's scope. Whoever needs
  * only its work orders (B-W2b-71, the tablet's messages) leaves the material flag out: it nets the site's plan.
+ * gh-s4-speed-mywork: that reader also passes the site's world of today it built anyway (`world`, read in the same scope): the
+ * list reads its plan and cards from it at its instant, never a second build of the same world. Another site's or day's is not used.
  */
-export async function stationDispatch(caller: CommandCaller, options: { readonly material?: boolean } = {}) {
+export async function stationDispatch(caller: CommandCaller, options: { readonly material?: boolean; readonly world?: DispatchWorld } = {}) {
   const context = floorOf(caller)
-  const now = serverClock.now()
+  const now = options.world?.now ?? serverClock.now()
   return caller.withClient(async (db) => {
     const device = isUuid(context.deviceId) ? await db.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true, site: { select: SITE } } }) : null
     if (!device) throw new NotFoundError('Device not found.')
+    const built = options.world && options.world.site.id === device.site.id && options.world.day === options.world.today ? options.world : null
     const station = device.stationId ? await db.station.findUnique({ where: { id: device.stationId }, select: { id: true, code: true, name: true, lineId: true, workCentreId: true, status: true } }) : null
     if (!station) {
-      const { current, upcoming } = await floorVersionsOf(db, device.site.id, now)
+      const { current, upcoming } = built ? { current: built.plan, upcoming: built.upcoming } : await floorVersionsOf(db, device.site.id, now)
       return {
         site: { id: device.site.id, code: device.site.code, name: device.site.name, timeZone: device.site.timezone },
         target: null,
@@ -231,6 +237,6 @@ export async function stationDispatch(caller: CommandCaller, options: { readonly
         words: 'This tablet is not placed at a station: ask the office to place it at one. Scan a bundle to work on it.',
       }
     }
-    return listFor(db, { kind: 'STATION', id: station.id, code: station.code, name: station.name, lineId: station.lineId, workCentreId: station.workCentreId, site: device.site }, now, (ids) => (options.material === false ? Promise.resolve(NO_MATERIAL_FLAGS) : systemView(caller).withClient((system: Reader) => materialFlags(system, device.site, ids))), (ids) => systemView(caller).withClient((system: Reader) => customerCodesOf(system, ids)))
+    return listFor(db, { kind: 'STATION', id: station.id, code: station.code, name: station.name, lineId: station.lineId, workCentreId: station.workCentreId, site: device.site }, now, (ids) => (options.material === false ? Promise.resolve(NO_MATERIAL_FLAGS) : systemView(caller).withClient((system: Reader) => materialFlags(system, device.site, ids))), (ids) => systemView(caller).withClient((system: Reader) => customerCodesOf(system, ids)), built)
   })
 }
