@@ -7,7 +7,8 @@
       "office": "Riprova",
       "portal": "Riprovate"
     },
-    "empty": "Ancora nessun cliente. Qui compaiono i prezzi concordati di un cliente."
+    "empty": "Ancora nessun cliente. Qui compaiono i prezzi concordati di un cliente.",
+    "truncated": "Qui sono mostrati solo i primi {count} clienti per nome."
   },
   "shut": {
     "title": {

@@ -31,7 +31,7 @@ import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { contextOf } from '../parties/store'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
-import { defaultStepId, ensureSteps, isChoiceOf, readSheet, readSheets, refKey, sellingCompanyOf, sheetPartiesOf, sheetYearsOf, stepsOf, type SheetParty, type StepRow } from './sheet'
+import { defaultStepId, ensureSteps, isChoiceOf, readSheet, readSheets, refKey, sellingCompaniesOf, sellingCompanyOf, sheetPartiesOf, sheetYearsOf, stepsOf, type SheetParty, type StepRow } from './sheet'
 
 /**
  * owr-s4-2 step 2.1 — FINANCE › AGREED PRICES, the office's read and commands (§ Shape; design § 5e "Owner: types every price, changes
@@ -72,14 +72,19 @@ function officeOf(caller: CommandCaller): OfficeContext {
 
 const todayYear = (): number => yearOf(businessDate(serverClock.now()))
 
+/** gh-s4 (glitch hunt AP-8): the customers one office read holds (the first by legal name); `truncated` says there are more. */
+export const AGREED_CUSTOMERS_PAGE = 500
+
 /** The customers this person reaches under pricelists.view: ACTIVE parties that are customers. */
-async function reachedCustomers(caller: CommandCaller, actor: Actor): Promise<SheetParty[]> {
+async function reachedCustomers(caller: CommandCaller, actor: Actor): Promise<{ customers: SheetParty[]; truncated: boolean }> {
   const scope = scopeWhere(actor, PRICE_LISTS_VIEW, { company: { field: 'companyId', nullable: true }, party: 'id' })
-  if (scope === NO_ROWS) return []
-  const rows = await caller.withClient((client) =>
-    client.party.findMany({ where: { AND: [scope as Prisma.PartyWhereInput, { status: 'ACTIVE', roles: { has: 'CUSTOMER' } }] }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true }, take: 500 }),
+  if (scope === NO_ROWS) return { customers: [], truncated: false }
+  // gh-s4 (AP-8): a fixed order (it was any 500), one more than the page to know it was cut.
+  const read = await caller.withClient((client) =>
+    client.party.findMany({ where: { AND: [scope as Prisma.PartyWhereInput, { status: 'ACTIVE', roles: { has: 'CUSTOMER' } }] }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true }, orderBy: [{ legalName: 'asc' }, { id: 'asc' }], take: AGREED_CUSTOMERS_PAGE + 1 }),
   )
-  return rows.map((row) => ({ id: row.id, code: row.code, name: row.tradeName?.trim() || row.legalName, companyId: row.companyId })).sort((a, b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code))
+  const rows = read.slice(0, AGREED_CUSTOMERS_PAGE)
+  return { customers: rows.map((row) => ({ id: row.id, code: row.code, name: row.tradeName?.trim() || row.legalName, companyId: row.companyId })).sort((a, b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code)), truncated: read.length > AGREED_CUSTOMERS_PAGE }
 }
 
 /** The customer, checked: reached with `permission` (else "Customer not found.", the brand wall) and the price grain (else 403). */
@@ -97,20 +102,22 @@ export async function readOfficeAgreed(caller: CommandCaller, query: OfficeAgree
   const actor = actorOf(context)
   if (query.year !== undefined && !isAgreedYear(query.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'querystring/year', message: 'A year from 2000 to 2999.' }])
   let customers: SheetParty[]
+  let truncated = false
   if (query.partyId !== undefined) customers = [(await customerFor(caller, actor, query.partyId, PRICE_LISTS_VIEW, context)).party]
   else {
     if (!holds(actor, 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
-    customers = await reachedCustomers(caller, actor)
+    ;({ customers, truncated } = await reachedCustomers(caller, actor))
   }
   const today = todayYear()
   return caller.withClient(async (client) => {
     const { yearOf: years, years: all } = await sheetYearsOf(client, customers.map((party) => party.id), query.year, today)
-    const companies = await Promise.all(customers.map((party) => sellingCompanyOf(client, party, context.companyId)))
+    // gh-s4 (glitch hunt AP-8): one read for every customer's selling company (it was one query per customer).
+    const companies = await sellingCompaniesOf(client, customers, context.companyId)
     const sheets = await readSheets(
       client,
-      customers.map((party, index) => ({ party, year: years.get(party.id) ?? today, companyId: companies[index] ?? null })),
+      customers.map((party) => ({ party, year: years.get(party.id) ?? today, companyId: companies.get(party.id) ?? null })),
     )
-    return { year: query.year ?? today, years: all, customers: customers.map((party) => ({ id: party.id, code: party.code, name: party.name })), sheets }
+    return { year: query.year ?? today, years: all, customers: customers.map((party) => ({ id: party.id, code: party.code, name: party.name })), sheets, truncated }
   })
 }
 
