@@ -36,6 +36,20 @@ describe('close remaining lines (SAL-210)', () => {
     expect(closeShortPlan('IN_PRODUCTION', none, [])).toEqual([{ path: 'body/lineIds', message: 'Nothing has shipped: closing every line would leave an empty order. Cancel the order instead.' }])
   })
 
+  // gh-s1-cancel-money (glitch hunt P0): a charge ships nothing, so it was "left" and closed with the rest — and never invoiced.
+  it('never closes a charge line: not with every open line, refused by name, and the goods lines alone decide done / empty', () => {
+    const charge: ShortLine = { ...line('F', 90, 1, 0), kind: 'FEE' }
+    expect(closeShortPlan('PARTLY_SHIPPED', [...lines, charge], [])).toEqual({
+      close: [
+        { id: 'L1', seq: 10, closedShortQuantity: 2 },
+        { id: 'L3', seq: 30, closedShortQuantity: 4 },
+      ],
+      done: true,
+    })
+    expect(closeShortPlan('PARTLY_SHIPPED', [...lines, charge], ['F'])).toEqual([{ path: 'body/lineIds/0', message: 'Line 90 is a charge: it ships nothing and is never closed short (it is invoiced with the goods).' }])
+    expect(closeShortPlan('IN_PRODUCTION', [line('A', 10, 5, 0), charge], ['A'])).toEqual([{ path: 'body/lineIds', message: 'Nothing has shipped: closing every line would leave an empty order. Cancel the order instead.' }])
+  })
+
   it('reopens closed lines while the order is not closed', () => {
     const closed = [line('L1', 10, 50, 48, true), line('L2', 20, 6, 6)]
     expect(reopenPlan('SHIPPED', closed, [])).toEqual({ reopen: ['L1'] })
@@ -74,6 +88,23 @@ describe('the cancel impact check (SAL-211)', () => {
     expect(impact.leavesBehind.map((item) => item.code)).toEqual(['WORK_ORDERS_OPEN', 'LEATHER_CUT', 'STOCK_RESERVED', 'PURCHASE_ORDERS', 'DEPOSIT_PAID'])
     expect(impact.leavesBehind.find((item) => item.code === 'DEPOSIT_PAID')).toMatchObject({ amount: 228_384, message: expect.stringContaining('invoiced (FT-1)') })
     for (const item of [...impact.touches, ...impact.leavesBehind]) expect(item.message).not.toMatch(/\d{3,}/)
+  })
+
+  // gh-s1-cancel-money (glitch hunt P0): a deposit paid in part was said "not paid yet … no longer asked" — its money went unnamed.
+  it('a deposit paid in part is not "not paid yet": the rest is no longer asked, what is paid stays (the paid amount beside it)', () => {
+    const impact = cancelImpact({
+      ...base,
+      deposits: [{ id: 'd1', status: 'OPEN', amount: 100_000, paid: 40_000 }, { id: 'd2', status: 'OPEN', amount: 50_000, paid: 0 }],
+      invoices: [{ id: 'i1', number: 'FT-2', docType: 'TD02', status: 'DELIVERED' }],
+    })
+    expect(impact.cancellable).toBe(true)
+    expect(impact.touches.map((item) => [item.code, item.amount, item.refs.map((ref) => ref.id)])).toEqual([['DEPOSITS_CANCELLED', 50_000, ['d2']]])
+    const part = impact.leavesBehind.find((item) => item.code === 'DEPOSIT_PART_PAID')
+    expect(part).toMatchObject({ amount: 40_000, message: 'The deposit was paid in part and invoiced (FT-2): the rest is no longer asked; what is paid stays — a refund or a credit note is Finance\'s.' })
+    expect(part!.refs.map((ref) => ref.id)).toEqual(['d1', 'i1'])
+    // A TD02 is named once: with the paid request when there is one.
+    const both = cancelImpact({ ...base, deposits: [{ id: 'd1', status: 'PAID', amount: 10_000, paid: 10_000 }, { id: 'd3', status: 'OPEN', amount: 9_000, paid: 1_000 }], invoices: [{ id: 'i1', number: 'FT-2', docType: 'TD02', status: 'DELIVERED' }] })
+    expect(both.leavesBehind.map((item) => [item.code, item.refs.map((ref) => ref.id)])).toEqual([['DEPOSIT_PAID', ['d1', 'i1']], ['DEPOSIT_PART_PAID', ['d3']]])
   })
 
   it('stops at drafts, packed shipments, invoices and a state that shipped', () => {

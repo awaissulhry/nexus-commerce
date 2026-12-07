@@ -557,6 +557,22 @@ export async function checkOrderLine(caller: CommandCaller, orderId: string, lin
 }
 
 /** PUT /sales/orders/:orderId/lines/:lineId/options (orders.manage): see the file's head. */
+/**
+ * gh-s4 (glitch hunt AP-2): the line's leather (the value of its MATERIAL group) moves while material is still reserved for the line
+ * (Planning › Leather reserves hides of the old leather for it). Released first, as the order change's restyle asks (owr-ov-a5, the
+ * lead's decision 12-04: one clear step, no hidden stock move) — else the old leather stays held for a line that no longer uses it,
+ * unseen, until the order ships, closes or is cancelled. Released or issued reservations do not stop it.
+ */
+async function leatherReservedProblem(db: Reader, line: { readonly id: string; readonly seq: number }, before: readonly { readonly groupId: string; readonly valueId: string }[], after: readonly { readonly groupId: string; readonly valueId: string }[]): Promise<string | null> {
+  const groups = [...new Set([...before, ...after].map((row) => row.groupId))]
+  if (groups.length === 0) return null
+  const material = new Set((await db.optionGroup.findMany({ where: { id: { in: groups }, takes: 'MATERIAL' }, select: { id: true } })).map((group) => group.id))
+  const leatherOf = (rows: readonly { readonly groupId: string; readonly valueId: string }[]) => rows.filter((row) => material.has(row.groupId)).map((row) => row.valueId).sort().join(',')
+  if (leatherOf(before) === leatherOf(after)) return null
+  if ((await db.reservation.count({ where: { salesOrderLineId: line.id, status: 'ACTIVE' } })) === 0) return null
+  return `Line ${line.seq} has material reserved for it: release it first (Planning › Leather), then change its leather.`
+}
+
 export async function saveOrderOptions(caller: CommandCaller, orderId: string, lineId: string, body: SaveOrderOptionsBody, idempotencyKey?: string) {
   invalidPicks(body.picks)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
@@ -575,6 +591,8 @@ export async function saveOrderOptions(caller: CommandCaller, orderId: string, l
     // B-W2b-374 (XF3:05)
     await assertPicksTake(tx, body.picks)
     const current = await orderOptions(tx, line.id)
+    const reserved = await leatherReservedProblem(tx, line, current, check.check.chosen) // gh-s4 (AP-2)
+    if (reserved) throw new DomainError('conflict', reserved, [{ path: 'refusal/LEATHER_RESERVED', message: reserved }])
     const surcharges = await orderSurchargesOf(tx, order, line, current, check.check.chosen)
     if (!surcharges.ok) throw new DomainError('conflict', surcharges.message.en, [{ path: 'body/picks', message: surcharges.message.en }])
     // ── B-CP-026 (Owner answer A): what the options add moves on an accepted order — keeping the accepted price (keepPrice) gives

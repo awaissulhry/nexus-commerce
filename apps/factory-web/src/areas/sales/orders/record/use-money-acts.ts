@@ -56,7 +56,7 @@ export function useMoneyActs(
     readonly me?: string | null
   },
 ): { model: MoneyActsModel; actions: MoneyActsActions; opened: (next: RecordDialog | null) => void } {
-  const { api, orderId, current, write, setNotice, loadParts, permissions, sdi, setSdi, stepUp, onInvoiced, order, prefix, rereads, me } = input
+  const { api, orderId, current, write, setNotice, load, permissions, sdi, setSdi, stepUp, onInvoiced, order, prefix, rereads, me } = input
   const { ensureFresh, guard } = stepUp
   const [sentLink, setSentLink] = useState<DepositLinkAnswer | null>(null)
   const [recorded, setRecorded] = useState<DepositReceived | null>(null)
@@ -111,10 +111,9 @@ export function useMoneyActs(
     api,
     orderId,
     permissions,
-    reload: () => {
-      const value = current.current
-      if (value) loadParts(value)
-    },
+    // gh-s1-reread (C3, C4): a waive or "Open for payment" moves the order (its version, its deposit chain): the order is read again with
+    // its parts — the band and Totals stop saying "waits", the opened step's row shows its acts, the next write sends the new version.
+    reload: () => void load(),
     onNotice: (words, tone) => setNotice({ tone, words }),
     onInvoiced,
     // B-W2b-16: the owner's waive asks a fresh code (the record's step-up).

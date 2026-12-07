@@ -6,7 +6,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import type { Prisma } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
-import { assertMayAt, officeContextOf, siteFor } from '../access'
+import { assertEveryPartyAt, assertMayAt, everyPartySiteFor, officeContextOf } from '../access'
 import { pegDemand } from '../contract'
 import { PEG_COLUMNS, pegTreeView } from './read'
 
@@ -50,14 +50,16 @@ export async function pegging(caller: CommandCaller, query: PeggingQuery) {
     if (by === 'requirementId') {
       const row = isUuid(query.requirementId!) ? await db.materialRequirement.findUnique({ where: { id: query.requirementId! }, select: { runId: true, run: { select: { companyId: true, siteId: true } } } }) : null
       assertMayAt(context, PLANNING_VIEW, row ? row.run : null, 'Requirement')
+      assertEveryPartyAt(context, PLANNING_VIEW, row!.run) // gh-s4 (PL-1, B-PR-07): its demands are every customer's orders
       runId = row!.runId
     } else if (query.runId) {
       const row = await db.planningRun.findUnique({ where: { id: query.runId }, select: { id: true, companyId: true, siteId: true } })
       assertMayAt(context, PLANNING_VIEW, row, 'Planning run')
+      assertEveryPartyAt(context, PLANNING_VIEW, row!) // gh-s4 (PL-1, B-PR-07): a run's plan mixes customers
       runId = row!.id
     } else {
       if (!query.siteId) throw new ValidationError('Name the site (or the run).', [{ path: 'querystring/siteId', message: 'The site whose latest plan to read.' }])
-      const site = await siteFor(caller, query.siteId, PLANNING_VIEW, db)
+      const site = await everyPartySiteFor(caller, query.siteId, PLANNING_VIEW, db) // gh-s4 (PL-1, B-PR-07)
       runId = (await db.planningRun.findFirst({ where: { siteId: site.id, status: 'DONE' }, select: { id: true }, orderBy: [{ finishedAt: 'desc' }, { id: 'desc' }] }))?.id ?? null
     }
     if (runId === null) return { run: null, demands: [] }

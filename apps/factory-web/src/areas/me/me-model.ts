@@ -25,11 +25,12 @@ export type PasswordCard =
 
 export type AuthenticatorCard =
   | { state: 'off'; required: boolean; busy?: boolean; problem?: MeProblem | null; turnedOff?: boolean }
-  | { state: 'setup'; secret: string; otpauthUri: string; busy?: boolean; problem?: MeProblem | null; fieldErrors?: Readonly<Record<string, MeFieldProblem>> }
-  /** Shown once, right after the app was switched on. */
-  | { state: 'codes'; recoveryCodes: readonly string[] }
+  /** gh-b-5: `replace` — the new phone's app (Replace authenticator); the old app works until its code is accepted. */
+  | { state: 'setup'; secret: string; otpauthUri: string; replace?: boolean; busy?: boolean; problem?: MeProblem | null; fieldErrors?: Readonly<Record<string, MeFieldProblem>> }
+  /** Shown once, right after the app was switched on (or replaced, or the codes renewed: gh-b-5). */
+  | { state: 'codes'; recoveryCodes: readonly string[]; replaced?: boolean; renewed?: boolean }
   /** B-W2b-F58: `proved` false — the app is on, but this session never proved a code (it began before): the role opens nothing yet. */
-  | { state: 'on'; required: boolean; recoveryCodesLeft: number; turnedOn?: boolean; proved?: boolean }
+  | { state: 'on'; required: boolean; recoveryCodesLeft: number; turnedOn?: boolean; proved?: boolean; replaced?: boolean; renewed?: boolean; busy?: boolean; problem?: MeProblem | null }
   | { state: 'disable'; busy?: boolean; problem?: MeProblem | null; fieldErrors?: Readonly<Record<string, MeFieldProblem>> }
 
 export interface MyProfileViewModel {

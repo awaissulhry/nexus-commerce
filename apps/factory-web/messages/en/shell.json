@@ -1,4 +1,12 @@
 {
+  "problem": {
+    "errorTitle": "This page could not be shown",
+    "errorBody": "Something went wrong while it was drawn. Nothing you saved is lost. Try again, or go back to the start.",
+    "retry": "Try again",
+    "start": "Go to the start",
+    "notFoundTitle": "This page does not exist",
+    "notFoundBody": "The address may be old, or a letter may be missing. Check it, or go back to the start."
+  },
   "a11y": {
     "skipToContent": "Skip to content"
   },
@@ -542,7 +550,7 @@
     "paused": "Updates paused — reconnecting…",
     "noNetwork": "No network — nothing can be saved until it is back",
     "noNetworkTip": "Nothing reads or saves until the network is back.",
-    "offline": "Not live: reading again every 30 s",
+    "offline": "The server does not answer: trying again every 30 s",
     "stale": "Couldn't refresh",
     "staleTip": "What you see is the last read that answered; your typing is kept. Retry reads the page again.",
     "retry": "Retry"

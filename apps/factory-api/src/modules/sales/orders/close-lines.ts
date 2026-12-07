@@ -46,7 +46,7 @@ function invalid(issues: Issue[]): ValidationError {
 
 /** The lines as the close's plan reads them (B-W2b-183's change requests preview a cancel of lines with it). */
 export const shortLinesOf = (facts: OrderFacts): ShortLine[] =>
-  facts.lines.map((line) => ({ id: line.id, seq: line.seq, quantity: line.quantity, shipped: facts.progress.lines.find((entry) => entry.lineId === line.id)?.shipped ?? 0, closedShort: line.closedShortQuantity !== null }))
+  facts.lines.map((line) => ({ id: line.id, seq: line.seq, quantity: line.quantity, shipped: facts.progress.lines.find((entry) => entry.lineId === line.id)?.shipped ?? 0, closedShort: line.closedShortQuantity !== null, kind: line.kind }))
 
 // B-SA-001: the payloads name the order's customer, the order row's own (read on the server), never a caller's value.
 function statusChanged(tools: CommandTools, order: Pick<OrderRow, 'id' | 'number' | 'companyId' | 'partyId'>, from: string, to: string): void {

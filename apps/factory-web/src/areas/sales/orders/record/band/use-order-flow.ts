@@ -22,6 +22,7 @@ import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
 import { designApprovedOf, designAskBodyOf, designStateOf, designWithHelpOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { peopleChanged } from '../../../../../lib/chat-panel/profile/bus' // gh-s1-reread (A11)
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
 
 /**
@@ -57,7 +58,7 @@ export function pictureChoicesOf(read: OrderFilesRead | null | undefined): Pictu
  * the request the order came from (its subject; "The order as it was written"), S5's baskets per department (the strip), and
  * Restrict on the floor (of1 step 4; the order is read again after it).
  */
-export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride; /* owr-buildc-ns3b */ rereadDesign: () => void; /* owr-gh-s2-order-reads (F1, T5) */ rereadLegs: () => void } {
+export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride; /* owr-buildc-ns3b */ rereadDesign: () => void; /* owr-gh-s2-order-reads (F1, T5) */ rereadLegs: () => void; /* gh-s1-reread */ again: () => void } {
   const { api, order, permissions, files, onReload } = input
   const locale = useLocale()
   const orderId = order?.id ?? null
@@ -71,6 +72,10 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   // `people`), and a re-read of the baskets after the window moved, gave or solved one.
   const [basketPeople, setBasketPeople] = useState<OrderFlowModel['basketPeople']>(null)
   const [basketsRead, setBasketsRead] = useState(0)
+  // gh-s1-reread (glitch hunt 12-07, T2): the page's word "read them again" — after MY act, on Reload and on the resync (the poll): the
+  // "I paid" notices, the design's state and the log follow the order (the legs and baskets have their own: rereadLegs, onBaskets).
+  const [turn, setTurn] = useState(0)
+  const again = useCallback(() => setTurn((count) => count + 1), [])
   const [notices, setNotices] = useState<PaymentNotice[] | null>(null) // owb-of6
   const [noticeAct, setNoticeAct] = useState<{ busy: string | null; problem: string | null }>({ busy: null, problem: null })
   const [zip, setZip] = useState<OrderFlowModel['zip']>({ busy: false, leftOut: null, problem: null })
@@ -175,7 +180,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     const abort = new AbortController()
     void readNotices(orderId, abort.signal)
     return () => abort.abort()
-  }, [orderId, readNotices])
+  }, [orderId, readNotices, turn])
   const onNotice = useCallback(
     (noticeId: string, state: 'RECORDED' | 'DISMISSED') => {
       const notice = notices?.find((row) => row.id === noticeId)
@@ -238,7 +243,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     const abort = new AbortController()
     void readDesign(orderId, abort.signal)
     return () => abort.abort()
-  }, [orderId, seesApprovals, readDesign])
+  }, [orderId, seesApprovals, readDesign, turn])
   // owr-buildc-ns3b (the wave 1 look): the design's state read again on the page's word — after "Decide for <customer>" recorded the
   // customer's yes, the band and the agreement say "approved" at once (no stale "waits for the customer's approval").
   const rereadDesign = useCallback(() => {
@@ -316,11 +321,12 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       .then(() => {
         setGive({ busy: false, problem: null })
         onReload()
+        peopleChanged({ recordType: 'SalesOrder', recordId: orderId }) // gh-s1-reread (A11): the designer shows on People at once
       })
       .catch((error: unknown) => setGive({ busy: false, problem: isApiError(error) && error.message ? error.message : 'give.failed' }))
   }, [api, orderId, give.busy, onReload])
 
-  if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs }
+  if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs, again }
   return {
     model: {
       legs,
@@ -334,6 +340,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       basketPeople, // owr-ord-fin1
       solve: { may: maySolve, busy: solve.busy, problem: solve.problem }, // owr-a-f8b (row 30)
       log,
+      logAgain: `${order.version}:${turn}`, // gh-s1-reread (B4)
       notices: { rows: notices, busy: noticeAct.busy, problem: noticeAct.problem, may: permissions.includes('payments.record') },
       zip,
       // owr-s2-f1 (finish row 2): no approval yet and the customer's designer on it = HELP, "The designer helps".
@@ -345,6 +352,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     designOverride, // owr-ov-a7 (A47)
     rereadDesign, // owr-buildc-ns3b
     rereadLegs, // owr-gh-s2-order-reads (F1, T5)
+    again, // gh-s1-reread
   }
 }
 

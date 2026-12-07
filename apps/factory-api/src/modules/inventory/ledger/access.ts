@@ -80,4 +80,14 @@ export function assertWholeWarehouse(context: StockContext): void {
   // Whatever the route's own permission: a person none of whose grants reaches every customer is limited to some.
   if (context.audience === 'office' && !context.grants.some((grant) => grant.parties === 'all')) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
 }
+/**
+ * gh-s4 (glitch hunt SK-1..SK-3): the office context of a module whose EVERY route reads or writes the whole warehouse (the stock
+ * counts, the transfers between sites, finished goods on hand), with the check above: they list every customer's items, garments
+ * and stock, so a person limited to some customers gets the 403 in words that name none of them, as `GET /inventory/stock` does.
+ */
+export function wholeWarehouseContextOf(caller: CommandCaller): OfficeContext {
+  const context = officeContextOf(caller)
+  assertWholeWarehouse(context)
+  return context
+}
 // ── end B-PR-10 ──────────────────────────────────────────────────────────────────────────────────────────────────────────

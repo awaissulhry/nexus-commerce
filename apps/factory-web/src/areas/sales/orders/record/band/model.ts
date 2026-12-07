@@ -236,6 +236,8 @@ export interface OrderFlowModel {
   readonly solve?: { readonly may: boolean; readonly busy: string | null; readonly problem: string | null }
   /** The ONE order log's read port (Changes › What changed; the base's `GET /sales/orders/:id/log`). */
   readonly log: ReadOrderLog | null
+  /** gh-s1-reread (B4): moves with the order's version and the page's "read it all again": the log reads its first page again (rows kept). */
+  readonly logAgain?: string
   /** The customer's "I paid" notices (of1): the rows (null before read or before of1), the one being answered, a refusal, who may answer. */
   readonly notices: { readonly rows: readonly PaymentNotice[] | null; readonly busy: string | null; readonly problem: string | null; readonly may: boolean }
   /** Download all (of1's zip): running, the files it left out (null: not run yet), a refusal in words. */
