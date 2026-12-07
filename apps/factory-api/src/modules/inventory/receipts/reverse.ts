@@ -14,6 +14,7 @@ import { blockersOf, receiptDetail } from './read'
 // B-W2b-182: a reversed receipt's ship notice waits for the goods again.
 import { reopenNoticeAfterReversal } from '../receiving/from-ship-notice'
 import { readOrderLines, readReceiptMoves, RECEIPT_COLUMNS } from './store'
+import { recountInCommand } from '../../sales/customer-materials/store' // owr-s5-gh-server-p2 (S5-21)
 
 /**
  * Reverse a posted goods receipt (B-W1-32; SCM-121; design rc-reverse): the office, with inventory.reverse and the
@@ -112,6 +113,13 @@ export async function reverseReceipt(caller: CommandCaller, receiptId: string, b
         siteId: receipt.siteId,
         payload: { receiptId: receipt.id, number: receipt.number, purchaseOrderId: receipt.purchaseOrderId, purchaseOrderStatus: orderStatus, lotIds: lots.map((lot) => lot.id), moveIds: posted.map((move) => move.id), postedBy: by.audience },
       })
+      // owr-s5-gh-server-p2 (glitch hunt S5-21): a customer's own goods reversed — its orders' customer materials are counted again in the
+      // same command (as the customer receipt and return do), not left "received" until someone presses Recount.
+      const { kind } = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: { kind: true } }))!
+      if (kind === 'CUSTOMER_SUPPLIED') {
+        const counted = await recountInCommand(tools, receipt.supplierId)
+        for (const changed of counted.orders) tools.emit({ type: 'customer_material.changed', subject: changed.id, companyId: changed.companyId, payload: { orderId: changed.id, number: changed.number, change: 'RECOUNTED', rows: changed.rows, partyId: changed.partyId } })
+      }
       const updated = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: RECEIPT_COLUMNS }))!
       return { receipt: await receiptDetail(tx, tools.context, updated), moves: posted }
     },

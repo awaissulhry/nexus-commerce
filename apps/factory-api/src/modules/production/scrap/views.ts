@@ -65,6 +65,10 @@ interface Row {
 }
 
 /** GET /production/scrap: the newest rows first (at most `limit`), with the tiles of the same scope. */
+/** owr-s5-gh-server-p2 (S5-19): a period's bounds on one instant column. */
+const period = (from: Date | undefined | null, to: Date | undefined | null): { gte?: Date; lt?: Date } => ({ ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) })
+const within = (at: Date, from: Date | undefined | null, to: Date | undefined | null): boolean => (!from || at >= from) && (!to || at < to)
+
 export async function scrapList(caller: CommandCaller, query: ScrapQuery) {
   const context = officeOf(caller)
   const actor = actorOf(context)
@@ -108,15 +112,17 @@ export async function scrapList(caller: CommandCaller, query: ScrapQuery) {
     }
     // Rework orders (kind REWORK), and the scrap of finished ones (kind SCRAP); none waits for an approval (B-W2b-53).
     const reworks = waitingIds ? [] : await db.reworkOrder.findMany({
-      where: { AND: [{ workOrder: { is: scope } }, ...filters, query.from ? { createdAt: { gte: query.from } } : {}, query.to ? { createdAt: { lt: query.to } } : {}] },
+      // owr-s5-gh-server-p2 (glitch hunt S5-19): a REWORK row is in the period by its creation, its scrap by doneAt (as the query field
+      // and the "Scrap today" tile say): either one brings the rework in, each row is kept by its own instant below.
+      where: { AND: [{ workOrder: { is: scope } }, ...filters, query.from || query.to ? { OR: [{ createdAt: period(query.from, query.to) }, { doneAt: period(query.from, query.to) }] } : {}] },
       select: { id: true, companyId: true, siteId: true, workOrderId: true, workOrderSizeId: true, bundleId: true, foundAtOperationId: true, reworkAtOperationId: true, quantity: true, scrapQuantity: true, reasonCode: true, status: true, doneAt: true, createdAt: true },
       orderBy: { id: 'desc' },
       take: query.limit,
     })
     for (const rework of reworks) {
       const base = { companyId: rework.companyId, siteId: rework.siteId, workOrderId: rework.workOrderId, bundleId: rework.bundleId, cellId: rework.workOrderSizeId, reasonCode: rework.reasonCode, stationId: null, approval: null }
-      if (query.kind !== 'SCRAP') rows.push({ ...base, id: `rework:${rework.id}`, kind: 'REWORK', source: { type: 'REWORK', id: rework.id }, at: rework.createdAt, operationId: rework.foundAtOperationId ?? rework.reworkAtOperationId, pieces: rework.quantity, status: rework.status })
-      if (query.kind !== 'REWORK' && rework.status === 'DONE' && rework.scrapQuantity > 0) {
+      if (query.kind !== 'SCRAP' && within(rework.createdAt, query.from, query.to)) rows.push({ ...base, id: `rework:${rework.id}`, kind: 'REWORK', source: { type: 'REWORK', id: rework.id }, at: rework.createdAt, operationId: rework.foundAtOperationId ?? rework.reworkAtOperationId, pieces: rework.quantity, status: rework.status })
+      if (query.kind !== 'REWORK' && rework.status === 'DONE' && rework.scrapQuantity > 0 && within(rework.doneAt!, query.from, query.to)) {
         rows.push({ ...base, id: `rework-scrap:${rework.id}`, kind: 'SCRAP', source: { type: 'REWORK', id: rework.id }, at: rework.doneAt!, operationId: rework.reworkAtOperationId, pieces: rework.scrapQuantity, status: rework.status })
       }
     }

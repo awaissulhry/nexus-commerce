@@ -127,6 +127,9 @@ async function askInCommand(tools: CommandTools, workOrderId: string, body: AskI
   const workOrder = (await tx.workOrder.findUnique({ where: { id: workOrderId }, select: { id: true, companyId: true, siteId: true, number: true, status: true, /* B-PR-09 */ partyId: true } }))!
   let cellId = body.workOrderSizeId ?? null
   let source: AskFacts['source'] = null
+  // owr-s5-gh-server-p2 (glitch hunt S5-18): one source only — a scan and a rework together stored the rework on another work order's
+  // request, using up that rework's scrap to replace.
+  if (body.sourceScanId && body.reworkOrderId) throw new ValidationError('Name one source: the scan or the rework, not both.', [{ path: 'body/reworkOrderId', message: 'Name one source: the scan or the rework, not both.' }])
   if (body.sourceScanId) {
     const scan = (await tx.operationScan.findUnique({ where: { id: body.sourceScanId }, select: { id: true, bundleId: true, scrapQuantity: true, kind: true } }))!
     const bundle = await tx.bundle.findUnique({ where: { id: scan.bundleId }, select: { workOrderSizeId: true, code: true } })
