@@ -495,6 +495,7 @@
     "floorsUnread": "Non siamo riusciti a leggere cosa è tagliato: si controlla quando rivedi.",
     "cell": {
       "label": "{colour}, taglia {size}",
+      "wholeOnly": "Solo pezzi interi: questo non è preso.",
       "notOffered": "non disponibile per questo colore",
       "min": "min {count}",
       "minShipped": "Minimo {count}: {shipped} già spediti",
@@ -955,6 +956,7 @@
     "go": "Invia la pagina",
     "sentTo": "Inviata a {to}: la pagina si apre fino al {until}.",
     "sentFailed": "La pagina è pronta per {to}, ma l'e-mail non è partita: inviala di nuovo.",
+    "madeNoMail": "La pagina è pronta per {to}, valida fino al {until}. Nessuna e-mail è partita: questa azienda non ha ancora un indirizzo di invio.",
     "revoked_one": "La pagina precedente ha smesso di aprirsi.",
     "revoked_other": "{count} pagine precedenti hanno smesso di aprirsi.",
     "contactTyped": "il contatto amministrativo del cliente"
@@ -3221,6 +3223,7 @@
       "noPrice": "Non visibile per te: gli importi (li vede chi vede i prezzi)."
     },
     "saved": {
+      "chargeWaitsYes": "Spesa aggiunta · il totale è salito: l’ordine ora aspetta il sì di {customer}. Chiedilo a {customer} da Modifiche › Accordo del cliente.",
       "plainEmail": "Salvato · chiesto a {customer} per e-mail.",
       "plainPortal": "Salvato · chiesto nel portale di {customer}: nessun indirizzo e-mail in archivio.",
       "changedEmail": "Salvato · ordini di lavoro cambiati: {changed} · chiesto a {customer} per e-mail.",

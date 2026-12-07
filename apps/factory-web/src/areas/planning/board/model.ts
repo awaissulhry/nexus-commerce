@@ -659,6 +659,13 @@ export function readProblemOf(error: unknown): ReadProblem {
   return 'failed'
 }
 
+/**
+ * gh-s4 (glitch hunt SW-4, 2026-12-07): the board reads only for planning.view. Its first read, GET /planning/settings (the sites the
+ * person plans), asks it (factory-api planning/manifest.ts). Anyone else sees the board's own "forbidden" state at once and the page
+ * asks nothing (before: the read went out and came back 403, a console error behind the same words).
+ */
+export const boardReads = (permissions: readonly string[]): 'read' | 'forbidden' => (permissions.includes('planning.view') ? 'read' : 'forbidden')
+
 // ---- publish ----------------------------------------------------------------------------------------------------------
 
 export type PublishHeld = { code: 'permission' } | { code: 'nothingChanged'; version: number } | { code: 'nothingOnDays' } | { code: 'cannot' } | { code: 'noPlan' }

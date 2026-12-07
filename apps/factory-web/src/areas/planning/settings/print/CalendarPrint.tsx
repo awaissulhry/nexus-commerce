@@ -7,7 +7,7 @@ import { companyPrefix } from '../../../../lib/session/session'
 import { listCalendars, listLanes, listPatterns, listPlanningSites, workingTime, type PlanningSite } from '../api'
 import { yearRange } from '../calendars/kinds'
 import { ownCalendarOf, siteToday } from '../calendars/model'
-import { readProblem } from '../model'
+import { calendarPrintHeld, readProblem, settingsCan } from '../model'
 import { CalendarPrintView, type CalendarPrintModel, type LaneDays } from './view/CalendarPrintView'
 
 /**
@@ -27,7 +27,13 @@ export function CalendarPrint() {
   const printedAt = useMemo(() => new Date().toISOString(), [])
   const year = Number.isInteger(yearParam) && yearParam >= 2000 && yearParam <= 2100 ? yearParam : Number(siteToday(site?.timeZone ?? 'Europe/Rome').slice(0, 4))
 
+  // gh-s4 (glitch hunt SW-4): without planning.view the print says "forbidden" at once and asks nothing.
+  const held = calendarPrintHeld(settingsCan(session.permissions))
   useEffect(() => {
+    if (held) {
+      setLoad({ status: 'error', problem: held })
+      return
+    }
     let live = true
     setLoad({ status: 'loading' })
     void (async () => {
@@ -58,7 +64,7 @@ export function CalendarPrint() {
     return () => {
       live = false
     }
-  }, [api, companyId, siteParam, year])
+  }, [api, companyId, held, siteParam, year])
 
   return <CalendarPrintView model={{ prefix: companyPrefix(session.company?.code ?? ''), person: session.user.displayName, companyName: session.company?.name ?? null, site, year, printedAt, load }} />
 }

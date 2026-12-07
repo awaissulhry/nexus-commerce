@@ -5,7 +5,7 @@ import { fetchOfficeMe, type OfficeMe } from '../../../lib/api/office'
 import { pickLocale, type Locale } from '../../../lib/i18n/locales'
 import { companyPrefix } from '../../../lib/session/session'
 import { landingCompany } from '../../../lib/session/scope-memory'
-import { newPasswordProblem, signInProblem, type AuthProblem } from './auth-model'
+import { invitationReadProblem, newPasswordProblem, signInProblem, type AuthProblem } from './auth-model'
 
 /**
  * SCR-001's calls to the office sign-in API (apps/factory-api platform/auth/{office,invitations,sessions}), each turned
@@ -138,23 +138,29 @@ export async function confirmReset(api: ApiClient, input: { token: string; passw
   }
 }
 
-/** What an invitation link opens (PLT-015): one 404 for used, expired, withdrawn or unknown. */
+/**
+ * What an invitation link opens (PLT-015): one 404 for used, expired, withdrawn or unknown. A read that failed in passing
+ * is a problem the page offers to ask again (glitch hunt B24, auth-model `invitationReadProblem`).
+ */
 export async function previewInvitation(api: ApiClient, token: string): Promise<{ kind: 'invitation'; invitation: InvitationPreview } | { kind: 'link-invalid' } | Refused> {
   try {
     return { kind: 'invitation', invitation: await api.post('/auth/invitations/preview', { body: { token }, schema: invitationPreview }) }
   } catch (error) {
-    const kind = apiErrorOf(error).kind
-    if (kind === 'not_found') return { kind: 'link-invalid' }
-    return refused(kind === 'rate_limited' ? 'rateLimited' : 'unavailable')
+    const problem = invitationReadProblem(apiErrorOf(error))
+    return problem === 'link-invalid' ? { kind: 'link-invalid' } : refused(problem)
   }
 }
 
-/** Accepting sets the password and opens a session at once; the authenticator set-up is offered next. */
+/**
+ * Accepting sets the password and opens a session at once; the authenticator set-up is offered next. `joined` (glitch hunt
+ * B31): the invitation was accepted (the account is active, the link used), only the read of where the session goes
+ * failed: the form must not come back, the person is told they joined and goes on to sign in.
+ */
 export async function acceptInvitation(
   api: ApiClient,
   input: { token: string; displayName: string; password: string },
   scopeCookie?: string | null,
-): Promise<OpenSession | { kind: 'link-invalid' } | Refused> {
+): Promise<OpenSession | { kind: 'link-invalid' } | { kind: 'joined' } | Refused> {
   try {
     await api.get('/auth/csrf')
     await api.post('/auth/invitations/accept', { body: { token: input.token, password: input.password, displayName: input.displayName.trim() }, schema: done })
@@ -165,6 +171,7 @@ export async function acceptInvitation(
   try {
     return await openSession(api, scopeCookie)
   } catch (error) {
-    return refused(signInProblem(apiErrorOf(error), 'password'))
+    apiErrorOf(error) // a bug is rethrown, so it is seen
+    return { kind: 'joined' }
   }
 }

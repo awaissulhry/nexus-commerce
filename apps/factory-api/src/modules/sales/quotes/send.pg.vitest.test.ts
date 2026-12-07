@@ -533,6 +533,49 @@ describe('the acceptance confirmation and an archived contact (R-B11)', () => {
 })
 // ── F-CA-S3 end ──
 
+// gh-s1-mail-links (glitch hunt 12-07, T1): a live server with mail off (own-server: no SES identity). The send's mail threw 400 "No
+// sending address" inside its one command, so nothing was frozen, no link was made and no quote could ever be accepted.
+describe('gh-s1-mail-links: no sending address (mail off) — the quote is sent all the same, its link answered once', () => {
+  const mailOff = (on: boolean) => admin(`UPDATE "EmailIdentity" SET status = $3::"EmailIdentityStatus" WHERE "tenantId" = $1 AND "companyId" = $2 AND kind = 'CONVERSATION'`, [tenant, companyA, on ? 'DISABLED' : 'ACTIVE'])
+  afterAll(async () => {
+    await mailOff(false)
+  })
+
+  it('send-check says so; Send freezes, makes the link and answers it once; no mail; a replay hands nothing; Send a new link the same', async () => {
+    let quote = await newQuote()
+    await mailOff(true)
+    expect(await as(owner, 'GET', `${quoteUrl(quote.id)}/send-check`)).toMatchObject({ ready: true, mailReady: false })
+    const mails = h.ses.mails.length
+    const outbound = async () => (await one<{ n: number }>('SELECT count(*)::int AS n FROM "EmailOutbound"')).n
+    const outboundBefore = await outbound()
+    const sendKey = key('mail-off-send')
+    const answer = await as(owner, 'POST', `${quoteUrl(quote.id)}/send`, { version: quote.version }, 200, { 'idempotency-key': sendKey })
+    expect(answer).toMatchObject({ delivery: null, quote: { status: 'SENT', current: { status: 'SENT', revision: 1 } }, sent: { emailId: null, to: BUYER } })
+    expect(answer.linkOnce.url).toMatch(/\/l#token=/)
+    expect(h.ses.mails.length).toBe(mails)
+    expect(await outbound()).toBe(outboundBefore)
+    const token = decodeURIComponent(/#token=(\S+)/.exec(answer.linkOnce.url)![1]!)
+    tokens.push(token)
+    // The link the office passes on is the real one: the customer opens the quote with it.
+    expect((await link(token, 'GET', '/link/quote')).body.state).toBe('OPEN')
+    expect((await one('SELECT after FROM "AuditLog" WHERE action = $1 AND "recordId" = $2', ['quotes.send', quote.id])).after).toMatchObject({ outboundId: null, mailed: false })
+    // A replay of the same key never hands the link twice.
+    const again = await as(owner, 'POST', `${quoteUrl(quote.id)}/send`, { version: quote.version }, 200, { 'idempotency-key': sendKey })
+    expect(again).toMatchObject({ delivery: null, linkOnce: null })
+    quote = answer.quote
+    // Send a new link: made, the old one revoked, answered once; still no mail.
+    const renewed = await as(owner, 'POST', `${quoteUrl(quote.id)}/send-link`, { version: quote.version }, 200, { 'idempotency-key': key('mail-off-link') })
+    expect(renewed).toMatchObject({ delivery: null, link: { revokedLinkIds: [answer.sent.link.id], emailId: null } })
+    const second = decodeURIComponent(/#token=(\S+)/.exec(renewed.linkOnce.url)![1]!)
+    tokens.push(second)
+    expect((await link(token, 'GET', '/link/quote')).status).toBe(404)
+    expect((await link(second, 'GET', '/link/quote')).body.state).toBe('OPEN')
+    expect(h.ses.mails.length).toBe(mails)
+    expect(await outbound()).toBe(outboundBefore)
+    await mailOff(false)
+  })
+})
+
 describe('walls (A1 §2.2, §2.6)', () => {
   it('a link session sees only its own quote: another party is behind the wall, another purpose opens no quote', async () => {
     const quote = (await as(sales, 'POST', '/sales/quotes', { companyId: companyA, partyId: P3 }, 201)).quote

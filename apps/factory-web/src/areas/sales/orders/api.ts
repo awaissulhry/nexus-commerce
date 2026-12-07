@@ -833,8 +833,10 @@ export async function closeOrder(api: ApiClient, id: string, body: { version: nu
 
 const linkAnswerSchema = z.object({
   link: z.object({ id: z.string(), expiresAt: instant, to: z.string(), revokedLinkIds: z.array(z.string()) }),
-  emailId: z.string(),
-  delivery: z.enum(['sent', 'failed', 'retry', 'settled', 'replayed']),
+  // gh-s1-mail-links (glitch hunt T1): no sending address (mail off) → no mail (emailId and delivery null), the page's link once.
+  emailId: z.string().nullable(),
+  delivery: z.enum(['sent', 'failed', 'retry', 'settled', 'replayed']).nullable(),
+  linkOnce: z.object({ url: z.string() }).nullable().default(null),
 })
 export type DepositLinkAnswer = z.infer<typeof linkAnswerSchema>
 
