@@ -607,7 +607,7 @@
       "problem": {
         "label": "Type what the charge is for.",
         "long": "The words of a charge have at most 120 characters.",
-        "amount": "Type the amount of the charge: a number above 0. A discount is a lower price on the line."
+        "amount": "Type the amount of the charge: a number above 0, e.g. 1500 or 1,500.00. A discount is a lower price on the line."
       }
     },
     "info": {

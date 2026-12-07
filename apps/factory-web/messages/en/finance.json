@@ -430,7 +430,7 @@
       "description": "Say what the line bills.",
       "discount": "A discount above 0 and below 100.",
       "long": "At most 1,000 characters.",
-      "price": "A price of 0 or more, at most 6 decimals.",
+      "price": "A price of 0 or more, at most 6 decimals, e.g. 1500 or 1,500.00.",
       "quantity": "A quantity above 0, at most 4 decimals."
     },
     "refs": "Customer’s order",
