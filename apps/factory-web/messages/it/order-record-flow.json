@@ -106,6 +106,10 @@
     "pickProductWhy": "La riga {seq} non ha ancora un prodotto. Sceglilo qui o nel foglio; poi puoi confermare.",
     "noProduct": "Ancora nessun prodotto",
     "failed": "Non è stato possibile confermare l’ordine. Riprova.",
+    "changed": "Questo ordine è cambiato nel frattempo, oppure non si può più confermare così: è stato riletto. Controllalo e conferma di nuovo.",
+    "forbidden": "Il tuo ruolo non ti permette di confermare questo ordine.",
+    "gone": "Questa richiesta d’ordine non esiste più.",
+    "invalid": "Qualcosa nella finestra non è stato accettato. Controlla ogni riga e il giorno promesso, poi conferma di nuovo.",
     "readFailed": "Non è stato possibile leggere questo ordine. Chiudi e riprova."
   },
   "production": {
@@ -168,6 +172,7 @@
     "waits": "Il cliente ha già la grafica da approvare.",
     "replaces": "Il cliente ha già una grafica da approvare: inviando questa, quella viene ritirata e risponde solo alla nuova.",
     "failed": "Non è stato possibile inviare la grafica. Riprova.",
+    "linkOnce": "Chiesto nel portale del cliente. Nessuna e-mail è partita (nessun indirizzo registrato, o ancora nessun indirizzo di invio): passa tu questo link se non usa il portale.",
     "question": "Vi chiediamo di approvare la grafica dell’ordine {number}. Il lavoro intanto va avanti; la vostra approvazione lo rende sicuro.",
     "state": {
       "HELP": "Grafica: il designer aiuta",
@@ -668,13 +673,13 @@
       "tag": {
         "waiting": "Attende che il cliente accetti",
         "notConfirmed": "Non ancora confermato",
-        "design": "Il design attende l’approvazione",
+        "design": "La grafica attende l’approvazione",
         "agreed": "D’accordo"
       },
       "waiting": "Hai cambiato l’ordine. Al cliente si chiede di accettarlo.",
       "notConfirmed": "Non hai ancora confermato l’ordine.",
       "agreed": "Il cliente e voi siete d’accordo su questo ordine.",
-      "designWaits": "Il design attende ancora l’approvazione del cliente.",
+      "designWaits": "La grafica attende ancora l’approvazione del cliente.",
       "theirs": "Il loro ordine",
       "design": "La loro approvazione della grafica",
       "accepted": "Hanno accettato l’ordine modificato",
@@ -691,14 +696,14 @@
       "none": "Ancora nessun campo personalizzato."
     },
     "make": {
-      "design": "Il design:",
+      "design": "La grafica:",
       "state": {
-        "NONE": "Non inviato per l’approvazione",
-        "APPROVED": "Approvato dal cliente",
+        "NONE": "Non inviata per l’approvazione",
+        "APPROVED": "Approvata dal cliente",
         "WAITS": "Attende l’approvazione del cliente",
         "CHANGE": "Il cliente chiede una modifica"
       },
-      "chat": "Modifica del design: apri la chat"
+      "chat": "Modifica della grafica: apri la chat"
     },
     "files": {
       "none": "Ancora nessun file, e niente è richiesto",

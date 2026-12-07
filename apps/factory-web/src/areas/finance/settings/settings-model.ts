@@ -5,6 +5,15 @@ import type { Loaded, Part } from '../invoices/record/record-model'
 import type { CostingCardActions, CostingCardModel } from './costing/view/CostingCard'
 import type { TermsSectionActions, TermsSectionModel } from './terms/view/TermsSection'
 
+/**
+ * gh-b-12 (glitch hunt 2026-12-07, wave 3, the page sweep): what invoicing reads per company (`GET /invoicing/settings`) needs
+ * invoices.view (the API manifest). Without it the page shows its "forbidden" state at once and the read is not made: before, it went
+ * out and came back 403.
+ */
+export function settingsReads(can: Pick<FinanceAbilities, 'viewInvoices'>): 'read' | 'held' {
+  return can.viewInvoices ? 'read' : 'held'
+}
+
 /** SCR-083 — the finance settings' view model (FinanceSettingsView draws it and fetches nothing). */
 export interface FinanceSettingsModel {
   prefix: string

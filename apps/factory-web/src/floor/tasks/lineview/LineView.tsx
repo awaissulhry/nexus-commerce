@@ -60,7 +60,9 @@ import {
   handoverPayload,
   isOverridable,
   lineCan,
+  lineReads,
   nextItem,
+  NOT_THE_LEADS,
   openOperations,
   overrideBody,
   overrideHeld,
@@ -196,12 +198,15 @@ export function FloorLineView() {
     return next
   }, [api, ended])
 
+  // owr-a-gh10: only the team leader's Line view reads the line; anyone else gets the "No permission" step and no request.
+  const reads = lineReads(Boolean(me), can)
   useEffect(() => {
-    if (me) void read()
-  }, [me, online, read])
+    if (reads === 'notYours') setStep({ kind: 'problem', problem: NOT_THE_LEADS })
+    else if (reads === 'read') void read()
+  }, [me, reads, online, read])
 
   useEffect(() => {
-    if (!me || !online) return
+    if (reads !== 'read' || !online) return
     const again = () => {
       if (document.visibilityState === 'visible') void read()
     }
@@ -211,7 +216,7 @@ export function FloorLineView() {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', again)
     }
-  }, [me, online, read])
+  }, [me, reads, online, read])
 
   const soon = useCallback(() => {
     if (liveTimer.current !== null) return
@@ -226,7 +231,7 @@ export function FloorLineView() {
     },
     [],
   )
-  useLiveChanges({ onChange: (change) => (LIVE.has(change.type) ? soon() : undefined), onReconnect: soon }, Boolean(me) && online)
+  useLiveChanges({ onChange: (change) => (LIVE.has(change.type) ? soon() : undefined), onReconnect: soon }, reads === 'read' && online)
 
   // Rows never move under the finger: what arrives waits behind "2 new · Show"; the lead's own decision shows at once.
   const callRows = useFloorListUpdates(data?.value.calls?.calls ?? null, { key: (call) => call.id, version: (call) => call.status })

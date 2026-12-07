@@ -169,6 +169,20 @@ describe('report finished to stock (GAP-003, MES-011)', () => {
     expect(walled.json().error.message).toBe(EVERY_PARTY_WORDS.en)
   })
 
+  // gh-s4 (glitch hunt WO-5b; lead 43): a CLOSED work order's report is not taken back — the refusal names the door (Reopen…).
+  it('a CLOSED work order keeps its report: refused in words that name Reopen…; nothing moves', async () => {
+    const reportId = (await finished(wo1())).reports[0].id as string
+    const [before] = await admin<{ status: string }>(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1`, [wo1()])
+    const setStatus = (status: string, closed: boolean) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET status = '${status}', "closedAt" = ${closed ? 'now()' : 'NULL'} WHERE id = '${wo1()}'; END $$`)
+    await setStatus('CLOSED', true)
+    const moves = await admin(`SELECT count(*)::text AS n FROM "StockMove" WHERE "workOrderId" = $1`, [wo1()])
+    const refusal = await refused('warehouse', 'POST', `/production/work-orders/${wo1()}/finished/${reportId}/reverse`, { reason: 'Counted twice' }, 409)
+    expect(refusal.message).toBe('This work order is closed: reopen it first (Reopen… on the band under its tabs), then take the report back.')
+    expect(JSON.stringify(refusal)).toContain('refusal/WORK_ORDER_CLOSED')
+    expect(await admin(`SELECT count(*)::text AS n FROM "StockMove" WHERE "workOrderId" = $1`, [wo1()])).toEqual(moves)
+    await setStatus(before!.status, false)
+  })
+
   it('takes a report back with the reason (its garments leave stock); once', async () => {
     const reportId = (await finished(wo1())).reports[0].id as string
     expect((await refused('warehouse', 'POST', `/production/work-orders/${wo1()}/finished/${newId()}/reverse`, { reason: 'Counted twice' }, 404)).code).toBe('not_found')

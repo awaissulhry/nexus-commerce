@@ -33,6 +33,8 @@ export function writeProblem(error: unknown): WriteProblem {
   if (!isApiError(error)) return { key: 'problem.write.internal', reload: false }
   // F-CP-160: "It changes a price you cannot see: someone who sees prices does it." (nothing was changed; no read again).
   if (isBlindPriceRefusal(error)) return { key: BLIND_PRICE_KEY, reload: false }
+  // gh-s1-quote (glitch hunt 12-07, D7): no order number series (`numbering/SALES_ORDER`) — the real reason and where to fix it.
+  if (error.kind === 'conflict' && error.issues.some((issue) => issuePath(issue).startsWith('numbering'))) return { key: 'problem.write.noSeries', reload: false }
   if (error.kind === 'conflict') {
     const moved = error.code === 'version_conflict' || error.issues.some((issue) => issuePath(issue).split(/[./]/).includes('version'))
     return { key: moved ? 'problem.write.moved' : 'problem.write.state', reload: true }

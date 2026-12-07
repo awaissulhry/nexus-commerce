@@ -7,6 +7,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { readProblem, writeProblem, type Phrase } from '../../../_shared/buying/model'
 import type { Receipt } from '../api'
 import { askBuyer, getReport, getUnplanned, nameOrder, reserveFromReport, sendBack, sendReport, type Unplanned } from './api'
+import { mayBeUnplanned } from './model'
 import { defaultChoice, namingBody, namingFor, reportProblem, reserveBody, serveRows, suggestedOrder, waitingProblem } from './model'
 import { ReceptionDialog, type ReceptionDialogModel } from './view/ReceptionDialog'
 import { WaitingBanner, WaitingDialogs, type WaitingDialog } from './view/WaitingPanel'
@@ -95,7 +96,9 @@ export function useReceiptDepth({ api, receipt, prefix, timeZone, label, onChang
   // Only a receipt without an order may be goods without one (a customer's goods have none either: the API says 404); once
   // found, it is read again after its order is named (the banner says what became of it).
   const known = useRef<string | null>(null)
-  const maybe = Boolean(receipt && (receipt.purchaseOrder === null || known.current === receipt.id))
+  // owr-s5-gh-unplanned-read (glitch hunt, BASE sweep P3): the receipt says its kind — a customer's goods (no order either) are never
+  // asked for as goods without a PO (that read answered 404 on every such record).
+  const maybe = mayBeUnplanned(receipt, known.current)
   const version = receipt ? `${receipt.status}` : ''
 
   const loadUnplanned = useCallback(() => {

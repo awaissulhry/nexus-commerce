@@ -28,6 +28,9 @@ export function ShippingSettingsPage() {
 
 const LOADING = { value: null, problem: null }
 
+/** The page held for a person without shipping.settings.view (the view's own "No permission"). */
+const NOT_YOURS: ShippingSettingsViewModel['sites'] = { status: 'error', problem: 'read.problem.forbidden' }
+
 function Container() {
   const api = useOfficeApi()
   const session = useOfficeSession()
@@ -39,8 +42,10 @@ function Container() {
   const siteId = params?.get('site') ?? null
   const companyId = session.company?.id ?? null
 
-  const [sites, setSites] = useState<ShippingSettingsViewModel['sites']>({ status: 'loading' })
-  const [accounts, setAccounts] = useState<Part<CarrierAccount[]> | null>(can.accounts ? LOADING : null)
+  // owr-gh-s2-held-reads (glitch hunt, BASE sweep P3): without shipping.settings.view every read here is refused (403): the page
+  // says "No permission" at once and asks nothing (the carrier accounts and the printers neither).
+  const [sites, setSites] = useState<ShippingSettingsViewModel['sites']>(can.view ? { status: 'loading' } : NOT_YOURS)
+  const [accounts, setAccounts] = useState<Part<CarrierAccount[]> | null>(can.view && can.accounts ? LOADING : null)
   const [printers, setPrinters] = useState<Part<Printer[]> | null>(can.printers ? LOADING : null)
   const [formKey, setFormKey] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -52,6 +57,10 @@ function Container() {
   const attempt = useRef<{ body: string; key: string } | null>(null)
 
   const loadSites = useCallback(async () => {
+    if (!can.view) {
+      setSites(NOT_YOURS)
+      return null
+    }
     try {
       const items = await listSiteSettings(api, companyId)
       setSites({ status: 'ready', items })
@@ -60,15 +69,15 @@ function Container() {
       setSites({ status: 'error', problem: readProblem(error) })
       return null
     }
-  }, [api, companyId])
+  }, [api, companyId, can.view])
 
   const loadAccounts = useCallback(() => {
-    if (!can.accounts) return
+    if (!can.view || !can.accounts) return
     setAccounts(LOADING)
     listCarrierAccounts(api)
       .then((value) => setAccounts({ value, problem: null }))
       .catch((error: unknown) => setAccounts({ value: null, problem: readProblem(error) }))
-  }, [api, can.accounts])
+  }, [api, can.view, can.accounts])
 
   useEffect(() => {
     void loadSites()

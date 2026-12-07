@@ -195,6 +195,9 @@
       "reasonHint": "Resta con il carico e nella sua cronologia.",
       "go_one": "Storna {count} capo",
       "go_other": "Storna {count} capi",
+      "cancelled": "Questo ordine di lavoro è annullato: ciò che storni non potrà più essere caricato da questo ordine. Fallo solo per correggere un carico fatto per errore.",
+      "goAnyway_one": "Storna comunque {count} capo",
+      "goAnyway_other": "Storna comunque {count} capi",
       "gone": "Questo carico non è più nell’elenco: chiudi questa finestra e guarda di nuovo.",
       "refused": "Non stornato: i suoi capi non sono più tutti nell’ubicazione in cui li ha caricati (spediti o spostati), oppure qualcuno l’ha già stornato. Non è cambiato nulla.",
       "held": {
@@ -202,7 +205,7 @@
         "noRight": "Per stornare un carico serve il ruolo di chiusura produzione.",
         "left_one": "{count} capo di questo carico è uscito dal magazzino prodotti finiti con una spedizione: un carico si storna per intero, quindi resta.",
         "left_other": "{count} capi di questo carico sono usciti dal magazzino prodotti finiti con una spedizione: un carico si storna per intero, quindi resta.",
-        "closed": "Riapri prima l’ordine di lavoro: i carichi a magazzino di un ordine chiuso restano come sono."
+        "closed": "Questo ordine di lavoro è chiuso: riaprilo prima (Riapri… sulla fascia sotto le sue schede), poi storna il carico."
       }
     }
   },
@@ -230,7 +233,7 @@
       "over": "Una taglia chiede più di quanto si può caricare ora.",
       "none": "Indica almeno un capo.",
       "place": "Scegli un’ubicazione dei prodotti finiti.",
-      "noSku": "{cell} non ha ancora uno SKU: crea prima la matrice SKU del modello (Prodotti › Modelli), oppure carica le altre taglie."
+      "noSku": "{cell} non ha ancora uno SKU: crea prima la matrice SKU del modello (Prodotti › Prodotti: apri il modello), oppure carica le altre taglie."
     }
   },
   "yield": {

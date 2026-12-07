@@ -123,7 +123,7 @@
     "copied_other": "{count} numeri copiati"
   },
   "live": {
-    "connecting": "collegamento…",
+    "connecting": "si aggiorna ogni 30 s",
     "live": "aggiornamenti in tempo reale",
     "offline": "offline: quello che è stato letto"
   },

@@ -9,7 +9,7 @@
     "working": "Working…"
   },
   "live": {
-    "connecting": "connecting",
+    "connecting": "refreshes every 30 s",
     "live": "live",
     "offline": "offline"
   },

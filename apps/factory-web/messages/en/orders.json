@@ -10,7 +10,7 @@
     "working": "Working…"
   },
   "live": {
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: reload to see the latest"
   },
@@ -295,6 +295,8 @@
     "ready": "Mark ready…",
     "openQuote": "Open quote {number}",
     "copyNumber": "Copy the number",
+    "copiedNumber": "{number} copied.",
+    "copyFailed": "The number could not be copied: select it and copy it by hand.",
     "createShipment": "Create shipment",
     "amend": "Amend order",
     "closeLines": "Close remaining lines…",
@@ -1111,9 +1113,9 @@
       "moved": "Someone changed this order meanwhile: it was read again, check it and try once more.",
       "state": "The order moved on meanwhile: it was read again.",
       "sdiNotConnected": "SDI is not connected yet (the intermediary is still to be chosen, Nexus support connects it): nothing can be sent. The invoice keeps its number and its PDF; send it once SDI is connected.",
-      "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections).",
+      "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections & API).",
       "issue": {
-        "numbering": "The invoice can’t be issued yet: this company has no number series for it (an admin sets one up under Admin › Documents). Nothing was recorded.",
+        "numbering": "The invoice can’t be issued yet: this company has no number series for it (an admin sets one up under Admin › Documents & numbering). Nothing was recorded.",
         "company": "The invoice can’t be issued yet: the company’s data for invoices is not complete (VAT number, tax regime, registered office). Nothing was recorded.",
         "taxIdentity": "The invoice can’t be issued yet: the customer has no tax identity (VAT number or tax code) on its record. Nothing was recorded."
       },

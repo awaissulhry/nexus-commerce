@@ -23,6 +23,7 @@ import { floorAskDoorOf, type FloorAnswering } from '../../../sales/orders/recor
 import { FloorAnswerWindow } from '../../../sales/orders/record/view/production/FloorAsks'
 import { useFlowWords } from '../../../sales/orders/record/flow-words'
 import { DeskChat } from './DeskChat'
+import { LinkOnce } from '../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 import './design-desk.css'
 
 /** The page's own words (messages/<locale>/design-desk.json). */
@@ -52,6 +53,8 @@ export interface DesignDeskModel {
   /** An ask being taken (its id), a refusal of the last take. */
   readonly taking: string | null
   readonly problem: string | null
+  /** gh-s1-ask-links (glitch hunt E1): the design ask's link, once, when no e-mail carried it (the portal task only). */
+  readonly linkOnce?: string | null
   /** Place the scan code… open on this order. */
   readonly place: string | null
   /** owb-of-lm1: Print and start the work… open on this order. */
@@ -223,6 +226,11 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
         {`${t('intro.body')} ${prints ? t('intro.production') : t('intro.noProduction')}`}
       </Note>
       {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
+      {model.linkOnce ? (
+        <Banner tone="warning" title={t('design.linkOnce')}>
+          <LinkOnce url={model.linkOnce} />
+        </Banner>
+      ) : null}
 
       <OfficeCard id={deskAnchorOf('floor')} icon={Factory} tone="red" quiet={read.floor.length === 0} title={t('floor.title')} count={read.floor.length} sub={t('floor.sub')}>
         {read.floor.length === 0 ? (

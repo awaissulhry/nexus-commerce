@@ -69,7 +69,7 @@
     "style": "Apri il modello {code}"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Non in diretta"
   },

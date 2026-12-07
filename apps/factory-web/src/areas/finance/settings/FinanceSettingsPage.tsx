@@ -13,7 +13,7 @@ import type { Loaded, Part } from '../invoices/record/record-model'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import { chooseMethod, readMethod, type DecidedMethod, type MethodState } from './costing/api'
 import { chooseProblem, costingAbilitiesOf, costingTouched } from './costing/model'
-import type { BankInput, FinanceSettingsModel } from './settings-model'
+import { settingsReads, type BankInput, type FinanceSettingsModel } from './settings-model'
 import { createTerms, listTerms, moveTerms, updateTerms, type PaymentTerms } from './terms/api'
 import { fieldsOf, patchOf, rulesChanged, termsAbilitiesOf, termsStatusOf, termsTouched, termsWriteProblem, type TermsDraft, type TermsRows } from './terms/model'
 import type { TermsSectionModel } from './terms/view/TermsSection'
@@ -107,7 +107,10 @@ function SettingsContainer() {
     () => reread(),
   )
 
+  // gh-b-12: without invoices.view the page shows its "forbidden" state at once and asks nothing (the read answered 403).
+  const reads = settingsReads(can)
   const load = useCallback(async () => {
+    if (reads === 'held') return setSettings({ status: 'forbidden' })
     try {
       const answer = await getFinanceSettings(api)
       setSettings({ status: 'ready', value: answer })
@@ -116,7 +119,7 @@ function SettingsContainer() {
       if (isApiError(error) && error.kind === 'forbidden') setSettings({ status: 'forbidden' })
       else setSettings({ status: 'error', problem: readProblem(error) })
     }
-  }, [api])
+  }, [api, reads])
 
   const readBank = useCallback(async () => {
     if (!can.viewBank || !companyId) return

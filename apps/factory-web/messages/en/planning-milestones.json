@@ -15,7 +15,7 @@
     "truncated": "Only the 400 open orders with the earliest promise dates are shown: search for an order to find the others."
   },
   "live": {
-    "connecting": "Connecting",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: what changes is not shown until the connection is back"
   },

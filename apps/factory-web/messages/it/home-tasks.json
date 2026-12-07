@@ -11,7 +11,7 @@
     "new": "Nuova attività"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Offline — le modifiche aspettano di essere inviate"
   },

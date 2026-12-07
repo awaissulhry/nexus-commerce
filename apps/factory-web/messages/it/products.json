@@ -1318,7 +1318,7 @@
       "pictures_other": "{count} immagini del prodotto, delle varianti e della revisione, ognuna con una copia del file"
     },
     "reason": {
-      "OPTIONS": "Le opzioni del prodotto non si copiano: impostale sulla copia (Prodotti › Opzioni).",
+      "OPTIONS": "Le opzioni del prodotto non si copiano: impostale sulla copia (Prodotti › Opzioni e regole).",
       "noRight": {
         "BOM": "Copiare la distinta richiede il permesso di modificare le distinte: non nel tuo ruolo.",
         "ROUTING": "Copiare il ciclo richiede il permesso di modificare i cicli: non nel tuo ruolo.",

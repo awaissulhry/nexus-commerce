@@ -271,6 +271,27 @@ describe('the re-promise workflow (PLN-175)', { timeout: 300_000 }, () => {
     expect(withdrawn.proposal).toMatchObject({ state: 'WITHDRAWN', task: { status: 'CANCELLED' } })
   })
 
+  // gh-s4 (glitch hunt PL-6): an own server with mail off has no sending address. "Tell" was on by default, failed at the end and
+  // took the accept back with it ("The request was refused as it is"). Now Tell is held (mailReady false), and asked anyway it is
+  // refused first, in words that say what to do; nothing changes.
+  it('with no sending address, Tell is held and an accept that asks it is refused in words; nothing changes', async () => {
+    const disabled = await admin<{ id: string }>(
+      `UPDATE "EmailIdentity" SET status = 'DISABLED' WHERE "companyId" = (SELECT "companyId" FROM "SalesOrder" WHERE id = $1) AND kind = 'CONVERSATION' AND "isDefault" AND status = 'ACTIVE' RETURNING id`,
+      [A.so2],
+    )
+    try {
+      const waiting = (await ok('sales', 'GET', `/planning/promises/re-promises/${proposalId}`))
+      expect(waiting).toMatchObject({ state: 'WAITING', mailReady: false, may: { accept: true, tell: false } })
+      const noMail = await refused('sales', 'POST', `/planning/promises/re-promises/${proposalId}/accept`, { tell: true }, 409)
+      expect(noMail.message).toBe('No e-mail can go out from this company yet (it has no sending address): accept without telling the customer here, and tell them another way.')
+      expect(noMail.issues).toEqual([{ path: 'refusal/NO_MAIL', message: noMail.message }])
+      expect((await ok('sales', 'GET', `/planning/promises/re-promises/${proposalId}`))).toMatchObject({ state: 'WAITING', task: { status: 'OPEN' } })
+    } finally {
+      if (disabled.length > 0) await admin(`UPDATE "EmailIdentity" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [disabled.map((row) => row.id)])
+    }
+    expect((await ok('sales', 'GET', `/planning/promises/re-promises/${proposalId}`))).toMatchObject({ mailReady: true, may: { tell: true } })
+  })
+
   it('sales accepts and tells the customer: the rows, the line date, the mail on the order thread, the task done', async () => {
     const accepted = await ok('sales', 'POST', `/planning/promises/re-promises/${proposalId}/accept`, { tell: true }, key())
     expect(accepted).toMatchObject({ told: true, outboundId: expect.any(String), proposal: { state: 'ACCEPTED', decision: { decision: 'ACCEPTED', told: true }, task: { status: 'DONE' } } })

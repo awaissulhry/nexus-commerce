@@ -19,6 +19,15 @@ import type { NotPlacedListActions, NotPlacedListModel } from '../write-off/view
 export const PAYMENT_ROWS_VIEWS = ['all', 'received', 'voided', 'refunds', 'notPlaced', 'ribaUnpaid'] as const
 export type PaymentRowsView = (typeof PAYMENT_ROWS_VIEWS)[number]
 
+/**
+ * gh-b-12 (glitch hunt 2026-12-07, wave 3, the page sweep): the payments and their tiles are read with payments.view (`GET /payments`,
+ * the API manifest). Without it the list says "Your role does not show this." at once and nothing is asked: before, both reads went
+ * out and came back 403.
+ */
+export function paymentsReads(can: Pick<FinanceAbilities, 'viewPayments'>): 'read' | 'held' {
+  return can.viewPayments ? 'read' : 'held'
+}
+
 /** The customer a payment is recorded for, in the company it is recorded in. */
 export interface PickedCustomer {
   id: string

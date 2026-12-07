@@ -579,6 +579,15 @@ export type PersonTab = (typeof PERSON_TABS)[number]
  * /people/employees/:id/history). Sales opens the structure with people.structure.view alone: no History tab, never a 403.
  */
 export const HISTORY_RIGHT = 'people.view'
+/**
+ * gh-b-12 (glitch hunt 2026-12-07, wave 3, the page sweep): the structure and a unit's profile are read with people.view OR
+ * people.structure.view (factory-api people/units manifest: `signed-in`, its handler asks either). A person with neither sees the page's
+ * "You may not do this." at once and the page asks nothing: before, GET /people/structure went out and came back 403.
+ */
+export const STRUCTURE_READ_RIGHTS = ['people.view', 'people.structure.view'] as const
+export function structureReads(permissions: readonly string[]): 'read' | 'held' {
+  return STRUCTURE_READ_RIGHTS.some((right) => permissions.includes(right)) ? 'read' : 'held'
+}
 /** owb-ss-lm3e: the person band's acts on today's reads and commands (their own rights). owr-s3-fin3: "Can work in" reads with people.view. */
 export const LOANS_RIGHT = 'people.loans.manage'
 /**

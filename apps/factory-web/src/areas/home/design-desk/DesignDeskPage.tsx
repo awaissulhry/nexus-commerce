@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isApiError } from '../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
@@ -8,7 +8,8 @@ import { useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { WithMessages } from '../../../record-panels/i18n'
 import { answerAsk, readDesk, takeAsk } from './api'
-import { floorAskOfDeskRow, mayAnswerFloor, mayPlaceCode, mayPrintStart, type DeskMockup } from './model'
+import { floorAskOfDeskRow, mayAnswerFloor, mayPlaceCode, mayPrintStart, movesDesk, type DeskMockup } from './model'
+import { useLiveChanges } from '../../../record-panels/live' // gh-s1-desk (E6)
 // owr-s5-f1 (FLOOR finish audit row 1; P fplus.js:176-180, :235-238): the order page's own two acts on a floor ask, on the desk.
 import { askFloorCustomer, giveFloorAnswer } from '../../sales/orders/record/production/use-floor-asks'
 import { answerProblemOf, type FloorAnswering } from '../../sales/orders/record/production/floor-asks'
@@ -47,6 +48,7 @@ function DeskContainer() {
   const [answer, setAnswer] = useState<DesignDeskModel['answer']>(null)
   const [taking, setTaking] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [linkOnce, setLinkOnce] = useState<string | null>(null) // gh-s1-ask-links (E1): the design ask's link, once
   const [place, setPlace] = useState<string | null>(null)
   const [print, setPrint] = useState<string | null>(null) // owb-of-lm1: Print and start the work… (S3's window)
   const [mockup, setMockup] = useState<DeskMockup | null>(null) // owr-s2-5 (O6): the order's picture big
@@ -63,11 +65,14 @@ function DeskContainer() {
     if (sending) return
     setSending(card.orderId)
     setProblem(null)
+    setLinkOnce(null)
     const say = flowWordsFor(card.send.language, 'outside')
     askApproval(api, { ...designAskBodyOf({ orderId: card.orderId, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say('design.question', { number: n }) }), ...(override ? { override } : {}) })
-      .then(() => {
+      .then((answer) => {
         setDesignWait(null)
         toast(t('design.sent'), 'success') // P app.js:224 designAsk: "The customer is asked to approve the design."
+        // gh-s1-ask-links (E1): no recipient here — the portal task, and the link once for the office to pass on.
+        setLinkOnce(answer.url)
         load()
       })
       .catch((error: unknown) => {
@@ -86,7 +91,8 @@ function DeskContainer() {
         .then((value) => setRead({ status: 'ready', value }))
         .catch((error: unknown) => {
           if (signal?.aborted) return
-          setRead({ status: 'failed', problem: isApiError(error) && error.message ? error.message : t('failed') })
+          // gh-s1-desk (E6): a failed live re-read keeps the desk as last read; a failed first read says so.
+          setRead((now) => (now.status === 'ready' ? now : { status: 'failed', problem: isApiError(error) && error.message ? error.message : t('failed') }))
         })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,12 +103,26 @@ function DeskContainer() {
     load(abort.signal)
     return () => abort.abort()
   }, [load])
+  // gh-s1-desk (glitch hunt 12-07, E6): the desk follows the live stream and the tab's resync (its fallback poll on a server without the
+  // stream) — one read 700 ms after the last change, as the order page coalesces its parts.
+  const soon = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const again = useCallback(() => {
+    if (soon.current) clearTimeout(soon.current)
+    soon.current = setTimeout(() => {
+      soon.current = null
+      load()
+    }, 700)
+  }, [load])
+  useEffect(() => () => {
+    if (soon.current) clearTimeout(soon.current)
+  }, [])
+  useLiveChanges({ onChange: (change) => (movesDesk(change.type) ? again() : undefined), onReconnect: again })
   const pictures = useMemo(() => pictureReader(api), [api])
 
   return (
     <>
     <DesignDeskView
-      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), answer, taking, problem, place, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions) /* owr-s1-f12b */, sending }}
+      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), answer, taking, problem, linkOnce, place, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions) /* owr-s1-f12b */, sending }}
       actions={{
         onRetry: () => {
           setRead({ status: 'loading' })
@@ -183,7 +203,7 @@ function DeskContainer() {
       }}
     />
     {/* owr-s1-f12b: the order page's ONE "Do it anyway…" window when a design already waits (the reason sends it again, the waiting one withdrawn). */}
-    <DoItAnywayWindow open={designWait !== null} onClose={() => setDesignWait(null)} warnings={designWait?.warnings ?? []} act={{ words: office('design.send'), run: (override: OverrideInput) => designWait && sendDesign(designWait.card, override), busy: sending !== null }} />
+    <DoItAnywayWindow open={designWait !== null} onClose={() => setDesignWait(null)} warnings={designWait?.warnings ?? []} act={{ words: office('design.send'), run: (override: OverrideInput) => designWait && sendDesign(designWait.card, override), busy: sending !== null }} problem={designWait ? problem : null /* gh-s1-desk (E9) */} />
     </>
   )
 }

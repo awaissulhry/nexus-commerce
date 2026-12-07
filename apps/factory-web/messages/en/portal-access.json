@@ -155,7 +155,7 @@
   "live": {
     "on": "Live",
     "offline": "Offline: changes show when the connection is back",
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "asOf": "Read at {time}",
     "signedIn": "{name} signed in at {time}",
     "firstSignIn": "{name} signed in for the first time at {time}"

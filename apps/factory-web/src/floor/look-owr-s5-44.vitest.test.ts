@@ -40,6 +40,7 @@ describe('owr-s5-44 — after a sign-in on the floor page the department tiles c
   })
 
   it('the floor head passes its signed-in person as the key', () => {
-    expect(src('./frame/phone-head.ts')).toContain('useDepartments(api, { locale, key: person })')
+    // gh-b-12 (pin moved): and its client only once someone is signed in (no read, no 401, before).
+    expect(src('./frame/phone-head.ts')).toContain('useDepartments(person ? api : null, { locale, key: person })')
   })
 })

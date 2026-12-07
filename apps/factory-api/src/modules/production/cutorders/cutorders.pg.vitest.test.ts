@@ -543,6 +543,33 @@ describe('leather cut orders, back to planning and cancel', () => {
   })
 })
 
+describe('owr-s5-gh-plies (glitch hunt S5-05): "Change plies…" of one lay — the office plans one ply more than released', () => {
+  it('changes a planned or spreading lay\'s plies with the reason, never below its rolls, never a counted lay, never in planning', async () => {
+    const workOrder = await releasedWorkOrder('S5P', { '50': 4 })
+    const made = await ok('planner', 'POST', '/production/cut-orders', { siteId: A.siteA1, kind: 'FABRIC', itemId: A.lining, itemColourId: A.liningGrey, stationId: A.station, marker: { name: 'MK-S5-P', length: '2', uom: 'M', widthCm: '140' }, plies: 4, lays: [2, 2], lines: [{ workOrderSizeId: cellOf(workOrder, '50'), ratio: 1 }] }, 201)
+    const id = made.cutOrder.id as string
+    const url = (layId: string) => `/production/cut-orders/${id}/lays/${layId}/plies`
+    expect(refusal(await refused('planner', 'POST', url(made.lays[1].id), { version: made.cutOrder.version, plies: 3, reason: 'One ply for spares' }, 409))).toBe('refusal/PLIES_IN_PLANNING')
+    const released = await ok('planner', 'POST', `/production/cut-orders/${id}/release`, { version: made.cutOrder.version })
+    const [lay1, lay2] = released.lays as Json[]
+    // The floor may not; the office's planner with a reason: lay 2 plans 3 (one for spares), audited.
+    expect((await call('floor', 'POST', url(lay2!.id), { version: released.cutOrder.version, plies: 3, reason: 'Spares' }, idem())).statusCode).toBe(403)
+    expect((await call('planner', 'POST', url(lay2!.id), { version: released.cutOrder.version, plies: 0, reason: 'x' }, idem())).statusCode).toBe(400)
+    const changed = await ok('planner', 'POST', url(lay2!.id), { version: released.cutOrder.version, plies: 3, reason: 'One ply for spares' })
+    expect(changed.lays.find((lay: Json) => lay.id === lay2!.id)).toMatchObject({ plies: 3 })
+    expect(await admin<{ action: string; reason: string | null }>(`SELECT action, reason FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.changeLayPlies'`, [id])).toEqual([{ action: 'production.changeLayPlies', reason: 'One ply for spares' }])
+    // Never below what its rolls give.
+    await ok('planner', 'POST', `/production/cut-orders/${id}/lays/${lay1!.id}/rolls`, { version: lay1!.version, rolls: [{ rollId: R.shrinks!.id, plies: 2 }] }, 201)
+    const below = await refused('planner', 'POST', url(lay1!.id), { version: changed.cutOrder.version, plies: 1, reason: 'Less' }, 409)
+    expect(refusal(below)).toBe('refusal/PLIES_BELOW_ROLLS')
+    // A counted lay keeps its plies (the table counts them).
+    await ok('floor', 'POST', '/production/cut-tickets/start', { code: (released.tickets as Json[])[0]!.code })
+    await countLay(lay1!.id, 2)
+    const now = await ok('viewer', 'GET', `/production/cut-orders/${id}`)
+    expect(refusal(await refused('planner', 'POST', url(lay1!.id), { version: now.cutOrder.version, plies: 3, reason: 'More' }, 409))).toBe('refusal/PLIES_COUNTED')
+  })
+})
+
 describe('search and export of cut orders', () => {
   it('indexes a cut order by number, material and work orders; exports the list as it reads', async () => {
     const [entry] = await asOffice((tx) => cutOrderIndexer.read(tx, { ids: [CO.fabric!.cutOrder.id] }, 10))
@@ -555,6 +582,14 @@ describe('search and export of cut orders', () => {
     expect((page.rows as Json[]).map((row) => row.number)).toEqual([CO.fabric!.cutOrder.number])
     const words = (code: string) => (cutOrdersExport.words!.en as Record<string, string>)[code] ?? code
     expect(cutOrdersExport.columns.lays!.value(page.rows[0], words)).toBe('2 of 2 cut')
+  })
+
+  it('owr-s5-gh-office-p2 (glitch hunt S5-27): lists exactly one work order’s cut orders by its id (a number search found later numbers too)', async () => {
+    const listed = (await ok('viewer', 'GET', `/production/cut-orders?view=all&workOrderId=${WO.a.id}&limit=200`)).rows as Json[]
+    const own = await admin<{ id: string }>(`SELECT DISTINCT "cutOrderId" AS id FROM "CutOrderLine" WHERE "workOrderId" = $1`, [WO.a.id])
+    expect(own.length).toBeGreaterThan(0)
+    expect(new Set(listed.map((row) => row.id))).toEqual(new Set(own.map((row) => row.id)))
+    expect(listed.map((row) => row.number)).toContain(CO.fabric!.cutOrder.number)
   })
 })
 

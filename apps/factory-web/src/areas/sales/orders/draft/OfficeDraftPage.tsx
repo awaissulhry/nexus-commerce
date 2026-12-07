@@ -596,6 +596,15 @@ function OfficeDraftContainer() {
           .then(apply)
           .catch(() => undefined)
     },
+    // gh-s1-quote (D6): a refusal said the draft changed meanwhile — read again, so the next Confirm sends its new version.
+    onReread: () => {
+      const id = recordRef.current?.request.id
+      if (id)
+        void port
+          .read(id)
+          .then(apply)
+          .catch(() => undefined)
+    },
   })
   const confirm = confirmOrder.state
   // ---- owb-of6 (lead S2, shared-asks 09:04): `/sales/orders/new?draft=<id>&confirm=1` — the orders sheet's "Confirm the order…" lands

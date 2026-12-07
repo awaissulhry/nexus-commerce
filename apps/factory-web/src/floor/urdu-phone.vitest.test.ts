@@ -19,7 +19,7 @@ import { FLOOR_NAMESPACES } from './tasks/routes'
  */
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
-const PHONE_DIRS = ['basket', 'leader', 'board', 'chains', 'me', 'scan', 'frame', 'sign-in', /* the pages Me opens on a phone */ 'tasks/help', 'tasks/incident', 'tasks/myday', 'tasks/reasons', /* owr-a-gh8 (glitch hunt A12): the frame's "Open queue" — the refused actions' one door */ 'queue']
+const PHONE_DIRS = ['basket', 'leader', 'board', 'chains', 'me', 'scan', 'frame', 'sign-in', /* the pages Me opens on a phone */ 'tasks/help', 'tasks/incident', 'tasks/myday', 'tasks/reasons', /* owr-a-gh8 (glitch hunt A12): the frame's "Open queue" — the refused actions' one door */ 'queue', /* owr-a-gh9b (A4 part 2): a phone's setup and its home */ 'enrol', 'home']
 const sources = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name)

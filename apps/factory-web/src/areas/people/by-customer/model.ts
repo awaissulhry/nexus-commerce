@@ -10,6 +10,17 @@ import { RIGHTS_OF_WORK, type CustomerWork } from '@nexus/factory-domain/people/
 
 export const NS = 'people-by-customer'
 
+/** The right the page's one read needs (`GET /people/by-customer`: the API manifest's roles.assign — the owner and an admin). */
+export const BY_CUSTOMER_RIGHT = 'roles.assign'
+
+/**
+ * gh-b-12 (glitch hunt 2026-12-07, wave 3, the page sweep): read the page, or (without roles.assign) show its refusal ("Only the owner
+ * and an admin change this.") at once and ask nothing — before, the read went out and came back 403.
+ */
+export function byCustomerReads(permissions: readonly string[]): 'read' | 'held' {
+  return permissions.includes(BY_CUSTOMER_RIGHT) ? 'read' : 'held'
+}
+
 export const givenKey = (partyId: string, userId: string): string => `${partyId}:${userId}`
 
 /** The ticks as a set (`<partyId>:<userId>`). */

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -53,6 +53,9 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 // B-CP-018 (customer page plan C2d): the price check's term and columns (the price grain only).
 import type { PriceMatch } from '@nexus/factory-domain/sales/brand-prices/match'
 import { orderPriceColumns, priceMatchWhere } from '../brand-prices/columns'
+
+/** gh-s1-quote (D7): no SALES_ORDER number series — said with its path `numbering/SALES_ORDER`. */
+const NO_ORDER_SERIES = 'The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.'
 
 /**
  * The office's sales orders (B-W1-25; SAL-200, SAL-204, SAL-206, SAL-214; A2 SCR-038 "Orders", SCR-039 "Order record"):
@@ -568,7 +571,9 @@ export async function makeOrder(caller: CommandCaller, body: { readonly quoteVer
     // B-W2b-290 / owr-s2-ov3 (BLOCKS A16, A17): the customer on hold for the company and its PO number missing where its terms require
     // one are the kit's warnings here — ONE 409 naming both, passed with the body's reason (makeOrderInCommand's `office`).
     const made = await makeOrderInCommand(tools, body.quoteVersionId, body.customerRef, { override: body.override })
-    if (!made.order) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.')
+    // gh-s1-quote (glitch hunt 12-07, D7): the refusal names its path, so the quote page says the real reason (no number series) and where
+    // to fix it, never "the quote is in a state that does not allow this".
+    if (!made.order) throw new DomainError('conflict', NO_ORDER_SERIES, [{ path: 'numbering/SALES_ORDER', message: NO_ORDER_SERIES }])
     if (!made.created) tools.audit({ action: 'orders.make', recordType: 'SalesOrder', recordId: made.order.id, companyId: scope!.companyId, after: { existing: true, linkedDepositRequestIds: made.linkedDepositRequestIds } })
     return { created: made.created, orderId: made.order.id }
   })

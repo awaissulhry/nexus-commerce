@@ -44,6 +44,8 @@ export const REPROMISE_REFUSALS = Object.freeze({
   NOT_PROPOSER: 'Only the person who proposed it takes it back.',
   STALE: 'The promise changed since this re-promise was proposed: propose it again from the dates now.',
   NO_RECIPIENT: 'The customer has no e-mail address on the order or its contacts: name one, or accept without telling them here.',
+  /** gh-s4 (glitch hunt PL-6): an own server with mail off, or a company with no sending address yet. */
+  NO_MAIL: 'No e-mail can go out from this company yet (it has no sending address): accept without telling the customer here, and tell them another way.',
 })
 
 export interface ProposalSize {
