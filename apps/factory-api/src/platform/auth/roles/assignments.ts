@@ -1,4 +1,4 @@
-import { isAdminAssignment, isLive, ONLY_OWNER_GIVES_PRICES, priceGiverProblems, scopeProblems, seesPrices, uncoveredScope } from '@nexus/factory-domain/auth/roles/roles'
+import { isAdminAssignment, isLive, ONLY_OWNER_GIVES_PRICES, OWNER_ONLY, priceGiverProblems, scopeProblems, seesPrices, uncoveredScope } from '@nexus/factory-domain/auth/roles/roles'
 import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
@@ -143,6 +143,13 @@ export async function assertOwnerGivesPrices(tx: CommandTx, grains: readonly str
   if (problems.length > 0) throw new DomainError('forbidden', ONLY_OWNER_GIVES_PRICES.message, problems)
 }
 // ── end B-CP-011 ──
+
+/** gh-b-1: refuses (403, `<path>/ownerOnly`) a change to the access of a person who holds the Owner role, by an actor who does not. */
+export async function assertOwnerActsOnOwner(tx: CommandTx, targetUserId: string, actorId: string, now: Date, path: string): Promise<void> {
+  if (!(await holdsOwnerRole(tx, targetUserId, now))) return
+  if (await holdsOwnerRole(tx, actorId, now)) return
+  throw new DomainError('forbidden', OWNER_ONLY.message, [{ path: `${path}/${OWNER_ONLY.code}`, message: OWNER_ONLY.message }])
+}
 
 /**
  * Ends the person's assignments that are live or still to start (a deactivation, a revoked or a new invitation), and
