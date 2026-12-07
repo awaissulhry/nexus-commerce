@@ -79,6 +79,45 @@ export async function readPlannedParts(db: Reader, workOrderId: string): Promise
   })
 }
 
+/**
+ * gh-s4 (speed sweep S4): `readCells` and `readPlannedParts` of several work orders, one read of each kind for all of them, by
+ * work order (each work order's rows in the order the read gave them; the cells sorted as readCells sorts them).
+ */
+export async function readCellsOf(db: Reader, workOrders: readonly { readonly id: string; readonly styleId: string }[]): Promise<Map<string, CellRow[]>> {
+  const out = new Map<string, CellRow[]>()
+  if (workOrders.length === 0) return out
+  const cells = await db.workOrderSize.findMany({ where: { workOrderId: { in: ids(workOrders.map((workOrder) => workOrder.id)) } }, select: { workOrderId: true, id: true, colourwayId: true, size: true, quantity: true } })
+  const colourways = byId(await db.colourway.findMany({ where: { id: { in: ids(cells.map((cell) => cell.colourwayId)) } }, select: { id: true, code: true } }))
+  const styles = byId(await db.style.findMany({ where: { id: { in: ids(workOrders.map((workOrder) => workOrder.styleId)) } }, select: { id: true, sizes: true } }))
+  for (const workOrder of workOrders) {
+    const sizes = styles.get(workOrder.styleId)?.sizes ?? []
+    const order = (size: string) => (sizes.indexOf(size) < 0 ? sizes.length : sizes.indexOf(size))
+    out.set(
+      workOrder.id,
+      cells
+        .filter((cell) => cell.workOrderId === workOrder.id)
+        .map((cell) => ({ id: cell.id, colourwayId: cell.colourwayId, colourwayCode: colourways.get(cell.colourwayId)?.code ?? '', size: cell.size, quantity: cell.quantity }))
+        .sort((a, b) => (a.colourwayCode < b.colourwayCode ? -1 : a.colourwayCode > b.colourwayCode ? 1 : order(a.size) - order(b.size))),
+    )
+  }
+  return out
+}
+
+/** gh-s4 (speed sweep S4): see readCellsOf. */
+export async function readPlannedPartsOf(db: Reader, workOrderIds: readonly string[]): Promise<Map<string, PlannedPart[]>> {
+  const out = new Map<string, PlannedPart[]>(workOrderIds.map((workOrderId) => [workOrderId, []]))
+  if (workOrderIds.length === 0) return out
+  const rows = await db.workOrderMaterial.findMany({ where: { workOrderId: { in: ids(workOrderIds) } }, select: { workOrderId: true, bomLineId: true, itemId: true, itemColourId: true, workOrderSizeId: true, baseQuantity: true } })
+  if (rows.length === 0) return out
+  const items = byId(await db.item.findMany({ where: { id: { in: ids(rows.map((row) => row.itemId)) }, tracking: 'HIDE' }, select: { id: true, code: true } }))
+  const lines = byId(await db.bomLine.findMany({ where: { id: { in: ids(rows.map((row) => row.bomLineId)) } }, select: { id: true, placement: true } }))
+  for (const row of rows) {
+    const item = items.get(row.itemId)
+    if (item) out.get(row.workOrderId)?.push({ cellId: row.workOrderSizeId, itemId: row.itemId, itemColourId: row.itemColourId, part: partOf(lines.get(row.bomLineId)?.placement, item.code), baseQuantity: row.baseQuantity.toString() })
+  }
+  return out
+}
+
 // ---- the cut log --------------------------------------------------------------------------------------------------------------
 
 export const ENTRY_COLUMNS = {
@@ -120,6 +159,17 @@ export async function readEntry(db: Reader, cutLogId: string): Promise<EntryRow 
 export async function readEntries(db: Reader, workOrderId: string, hideIds?: readonly string[]): Promise<{ entries: EntryRow[]; reversed: Set<string> }> {
   const entries = await db.cutLog.findMany({ where: { workOrderId, ...(hideIds ? { hideId: { in: [...hideIds] } } : {}) }, select: ENTRY_COLUMNS, orderBy: { id: 'asc' } })
   return { entries, reversed: new Set(entries.flatMap((entry) => (entry.reversalOfId ? [entry.reversalOfId] : []))) }
+}
+
+/** gh-s4 (speed sweep S4): `readEntries` of several work orders (every entry, oldest first), one read for all, by work order. */
+export async function readEntriesOf(db: Reader, workOrderIds: readonly string[]): Promise<Map<string, { entries: EntryRow[]; reversed: Set<string> }>> {
+  const rows = workOrderIds.length === 0 ? [] : await db.cutLog.findMany({ where: { workOrderId: { in: ids(workOrderIds) } }, select: ENTRY_COLUMNS, orderBy: { id: 'asc' } })
+  return new Map(
+    workOrderIds.map((workOrderId) => {
+      const entries = rows.filter((row) => row.workOrderId === workOrderId)
+      return [workOrderId, { entries, reversed: new Set(entries.flatMap((entry) => (entry.reversalOfId ? [entry.reversalOfId] : []))) }]
+    }),
+  )
 }
 
 /** The live entries: neither a reversal nor reversed. */

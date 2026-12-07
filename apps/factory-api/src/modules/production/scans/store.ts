@@ -61,6 +61,14 @@ export async function readOperations(db: Reader, workOrderId: string): Promise<O
   return rows.map(({ routingSeq, ...row }) => ({ ...row, unplanned: routingSeq === null, workCentreKind: centres.get(row.workCentreId) ?? 'SEWING' }))
 }
 
+/** gh-s4 (speed sweep S4): `readOperations` of several work orders, one read of each kind for all of them, by work order. */
+export async function readOperationsOf(db: Reader, workOrderIds: readonly string[]): Promise<Map<string, OperationRow[]>> {
+  const ids = [...new Set(workOrderIds)]
+  const rows = ids.length === 0 ? [] : await db.workOrderOperation.findMany({ where: { workOrderId: { in: ids } }, select: { workOrderId: true, id: true, seq: true, routingSeq: true, code: true, name: true, scanRequired: true, parallelGroup: true, workCentreId: true, plannedQuantity: true }, orderBy: { seq: 'asc' } })
+  const centres = new Map((rows.length === 0 ? [] : await db.workCentre.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.workCentreId))] } }, select: { id: true, kind: true } })).map((row) => [row.id, row.kind as WorkCentreKind]))
+  return new Map(ids.map((id) => [id, rows.filter((row) => row.workOrderId === id).map(({ workOrderId: _workOrderId, routingSeq, ...row }) => ({ ...row, unplanned: routingSeq === null, workCentreKind: centres.get(row.workCentreId) ?? 'SEWING' }))]))
+}
+
 export const SCAN_COLUMNS = {
   id: true,
   siteId: true,
@@ -102,6 +110,13 @@ export async function readBundleScans(db: Reader, bundleId: string): Promise<Sca
 /** Every scan of the work order, oldest first. */
 export async function readWorkOrderScans(db: Reader, workOrderId: string): Promise<ScanRow[]> {
   return (await db.operationScan.findMany({ where: { workOrderId, ...COUNTS }, select: SCAN_COLUMNS, orderBy: [...ORDER] })) as ScanRow[]
+}
+
+/** gh-s4 (speed sweep S4): `readWorkOrderScans` of several work orders (oldest first), one read for all, by work order. */
+export async function readWorkOrderScansOf(db: Reader, workOrderIds: readonly string[]): Promise<Map<string, ScanRow[]>> {
+  const ids = [...new Set(workOrderIds)]
+  const rows = ids.length === 0 ? [] : ((await db.operationScan.findMany({ where: { workOrderId: { in: ids }, ...COUNTS }, select: SCAN_COLUMNS, orderBy: [...ORDER] })) as ScanRow[])
+  return new Map(ids.map((id) => [id, rows.filter((row) => row.workOrderId === id)]))
 }
 
 export async function readScan(db: Reader, scanId: string): Promise<ScanRow | null> {
@@ -179,6 +194,14 @@ export async function readCells(db: Reader, workOrderId: string) {
   const cells = await db.workOrderSize.findMany({ where: { workOrderId }, select: { id: true, colourwayId: true, size: true, quantity: true }, orderBy: [{ colourwayId: 'asc' }, { size: 'asc' }] })
   const colourways = new Map((await db.colourway.findMany({ where: { id: { in: [...new Set(cells.map((cell) => cell.colourwayId))] } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
   return cells.map((cell) => ({ id: cell.id, colourwayCode: colourways.get(cell.colourwayId) ?? '', size: cell.size, quantity: cell.quantity }))
+}
+
+/** gh-s4 (speed sweep S4): `readCells` of several work orders, one read of each kind for all of them, by work order. */
+export async function readCellsOfWorkOrders(db: Reader, workOrderIds: readonly string[]) {
+  const ids = [...new Set(workOrderIds)]
+  const cells = ids.length === 0 ? [] : await db.workOrderSize.findMany({ where: { workOrderId: { in: ids } }, select: { workOrderId: true, id: true, colourwayId: true, size: true, quantity: true }, orderBy: [{ colourwayId: 'asc' }, { size: 'asc' }] })
+  const colourways = new Map((cells.length === 0 ? [] : await db.colourway.findMany({ where: { id: { in: [...new Set(cells.map((cell) => cell.colourwayId))] } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
+  return new Map(ids.map((id) => [id, cells.filter((cell) => cell.workOrderId === id).map((cell) => ({ id: cell.id, colourwayCode: colourways.get(cell.colourwayId) ?? '', size: cell.size, quantity: cell.quantity }))]))
 }
 
 // ---- locks ---------------------------------------------------------------------------------------------------------------------

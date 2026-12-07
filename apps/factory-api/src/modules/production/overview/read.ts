@@ -25,7 +25,7 @@ import { customerFacts, type CustomerFact } from '../work-orders/customers'
 import { decodeCursor, pageOf, riskFactsOf, riskRank, type SortKey } from '../work-orders/risk'
 import { workOrderWhere } from '../work-orders/scope'
 import { dayOrNull, type Reader } from '../work-orders/store'
-import { progressTotalsOf } from '../work-orders/views'
+import { progressTotalsOfMany } from '../work-orders/views'
 import { groupId, groupOf, groupsOf, requestsByKind, stageShareOf, tallyOf, type GroupKey, type OverviewFact, type ProgressCounts, type RequestCounts } from './tally'
 
 /**
@@ -48,7 +48,7 @@ import { groupId, groupOf, groupsOf, requestsByKind, stageShareOf, tallyOf, type
  *     supervisor (B-PR-42a: `?supervisor=me` keeps the work orders whose supervisor — their order's own, else the customer's
  *     default — is the reader, as the list's "Mine");
  *   - the pieces of each per WIP stage (./tally): started ones through the record's own progress (work-orders views
- *     progressTotalsOf) and the bundles out at a workshop on open subcontract orders and not back;
+ *     progressTotalsOfMany) and the bundles out at a workshop on open subcontract orders and not back;
  *   - the customers' requests that wait (OPEN or COUNTERED; B-PR-26's reach: orders.view or workorders.view over the request's
  *     company and customer) by kind and customer; and the ones THIS reader answers: the rows of Home › Approvals' 'Customer
  *     request' source (insights portal-change-requests, read in full here, matched to the reader by Today's own rule — the right
@@ -190,8 +190,8 @@ export async function productionOverview(caller: CommandCaller, query: OverviewQ
     const gates = await gateHoldsOf(db, ids)
     const urgency = await workOrderCustomerUrgency(db, ids)
     const started = rows.filter((row) => row.status === 'IN_PROGRESS')
-    const progress = new Map<string, ProgressCounts | null>()
-    for (const row of started) progress.set(row.id, await progressTotalsOf(db, { id: row.id, siteId: row.siteId, styleId: row.styleId, status: row.status, heldFromStatus: row.heldFromStatus }))
+    // gh-s4 (speed sweep S4): the started work orders' progress read once for all of them, not about 16 reads per work order.
+    const progress: ReadonlyMap<string, ProgressCounts | null> = await progressTotalsOfMany(db, started.map((row) => ({ id: row.id, siteId: row.siteId, styleId: row.styleId, status: row.status, heldFromStatus: row.heldFromStatus })))
     const atWorkshop = await atWorkshopOf(
       db,
       started.map((row) => row.id),
