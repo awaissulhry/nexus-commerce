@@ -7,6 +7,7 @@ import { createPasswordReset, PARTNER_NO_PASSWORD } from '../office/password-res
 import type { OfficeAuth } from '../sessions/office-auth'
 import { mintToken, tokenHash } from '../sessions/secrets'
 import { assertEveryCustomer } from '../every-customer'
+import { assertOwnerActsOnOwner } from '../roles/assignments'
 
 /**
  * owr-b-95 (no-stops S10, the Owner's answer A of 2026-12-05; sessions/mail.ts says the rule): Admin › Users › a person ›
@@ -43,6 +44,7 @@ export async function makeSignInLink(auth: OfficeAuth, request: FastifyRequest, 
   const token = mintToken(context.tenantId, userId)
   const outcome = await auth.command(context, { name: 'users.signInLink', idempotencyKey, input: { userId } }, async ({ tx, now, audit }) => {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`
+    await assertOwnerActsOnOwner(tx, userId, context.actorId, now, 'userId') // gh-b-1
     const current = await tx.user.findUnique({ where: { id: userId }, select: { status: true } })
     if (current?.status !== 'ACTIVE') throw new InvalidStateError('This person cannot sign in now: no sign-in link.')
     const stopped = await tx.passwordReset.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } })

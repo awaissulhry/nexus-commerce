@@ -1,7 +1,7 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -58,8 +58,16 @@ const sumOf = (values: Iterable<Decimal>): Decimal => [...values].reduce((sum, v
 export async function visibleReceipt(caller: CommandCaller, receiptId: string, permission: Permission = INVENTORY_STOCK_VIEW): Promise<{ context: StockContext; receipt: ReceiptRow }> {
   const context = officeContextOf(caller)
   const receipt = isUuid(receiptId) ? await caller.withClient((client) => client.goodsReceipt.findUnique({ where: { id: receiptId }, select: RECEIPT_COLUMNS })) : null
-  if (!receipt || !mayAt(context, permission, receipt)) throw new NotFoundError('Goods receipt not found.')
+  // owr-s5-gh-walls (S5-01, the brand wall): the receipt's party is its supplier (a customer's own goods: that customer; an order to a
+  // customer who also supplies: that customer), as the expected lines (op-fx10) and the posting (record.ts B-PR-10) wall it.
+  if (!receipt || !mayAt(context, permission, receipt) || !reachesSupplier(context, permission, receipt)) throw new NotFoundError('Goods receipt not found.')
   return { context, receipt }
+}
+
+/** owr-s5-gh-walls (S5-01): may the caller meet this receipt's supplier (its party)? The system passes. */
+export function reachesSupplier(context: StockContext, permission: Permission, receipt: { readonly companyId: string; readonly siteId: string; readonly supplierId: string }): boolean {
+  if (context.audience === 'system') return true
+  return can(actorOf(context), permission, { companyId: receipt.companyId, siteId: receipt.siteId, partyId: receipt.supplierId })
 }
 
 /** A lot's holds while it is in quarantine, from what it carries. */
@@ -336,7 +344,8 @@ const WAITING: Prisma.GoodsReceiptWhereInput = { status: 'POSTED', lines: { some
 /** The list's walls and filters (the list and its counts read the same ones). */
 function receiptsWhere(context: OfficeContext, query: Omit<ListReceiptsQuery, 'limit' | 'cursor'>): Prisma.GoodsReceiptWhereInput[] {
   return [
-    scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.GoodsReceiptWhereInput,
+    // owr-s5-gh-walls (S5-01, the brand wall): the supplier is the receipt's party (visibleReceipt reads the same).
+    scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId', party: 'supplierId' }) as Prisma.GoodsReceiptWhereInput,
     query.siteId ? { siteId: query.siteId } : {},
     query.purchaseOrderId ? { purchaseOrderId: query.purchaseOrderId } : {},
     query.supplierId ? { supplierId: query.supplierId } : {},

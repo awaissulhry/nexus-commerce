@@ -61,14 +61,16 @@ describe('G3: the row\'s own check — the design\'s words', () => {
   it('a name, then an amount above 0 and at most 999 999 (either language\'s way of typing it)', () => {
     expect(chargeBodyOf({ label: '  ', amount: '40' })).toEqual({ problem: { key: 'owr.charge.problem.label' } })
     expect(chargeBodyOf({ label: 'x'.repeat(121), amount: '40' })).toEqual({ problem: { key: 'owr.charge.problem.long' } })
-    for (const amount of ['', '0', '-5', 'abc', String(CHARGE_AMOUNT_MAX + 1)]) expect(chargeBodyOf({ label: 'Rush fee', amount }), amount).toEqual({ problem: { key: 'owr.charge.problem.amount' } })
+    // gh-s1-price-parse: '1.500' / '1,500' mean 1500 or 1.5 — refused with the words, never written as 1.50.
+    for (const amount of ['', '0', '-5', 'abc', String(CHARGE_AMOUNT_MAX + 1), '1.500', '1,500']) expect(chargeBodyOf({ label: 'Rush fee', amount }), amount).toEqual({ problem: { key: 'owr.charge.problem.amount' } })
     expect(chargeBodyOf({ label: ' Rush fee ', amount: '40' })).toEqual({ label: 'Rush fee', amount: '40' })
     expect(chargeBodyOf({ label: 'Special logo', amount: '40,50' })).toEqual({ label: 'Special logo', amount: '40.50' })
     expect(chargeBodyOf({ label: 'Special logo', amount: '€ 999999' })).toEqual({ label: 'Special logo', amount: '999999' })
+    expect(chargeBodyOf({ label: 'Rush fee', amount: '1.500,00' })).toEqual({ label: 'Rush fee', amount: '1500.00' })
   })
   it('the words, en + it', () => {
     expect(flow('en', 'owr.charge.problem.label')).toBe('Type what the charge is for.')
-    expect(flow('en', 'owr.charge.problem.amount')).toBe('Type the amount of the charge: a number above 0. A discount is a lower price on the line.')
+    expect(flow('en', 'owr.charge.problem.amount')).toBe('Type the amount of the charge: a number above 0, e.g. 1500 or 1,500.00. A discount is a lower price on the line.')
     expect(flow('en', 'owr.charge.add')).toBe('Add a charge')
     expect(flow('en', 'owr.charge.labelHint')).toBe('For example: rush fee')
     expect(flow('en', 'owr.charge.info')).toBe('Extra costs, like a rush fee or a special logo. Only people who see prices read the amounts.')
