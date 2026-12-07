@@ -45,6 +45,8 @@ export async function readCancelFacts(db: Reader, order: Pick<OrderRow, 'id' | '
   const pegged = lineIds.length > 0 ? await db.requirementPegging.findMany({ where: { salesOrderLineId: { in: lineIds }, supplyKind: 'PURCHASE_ORDER', purchaseOrderLineId: { not: null } }, select: { purchaseOrderLineId: true }, distinct: ['purchaseOrderLineId'] }) : []
   const poLines = pegged.length > 0 ? await db.purchaseOrderLine.findMany({ where: { id: { in: pegged.map((row) => row.purchaseOrderLineId!) } }, select: { purchaseOrderId: true } }) : []
   const purchaseOrders = poLines.length > 0 ? await db.purchaseOrder.findMany({ where: { id: { in: [...new Set(poLines.map((row) => row.purchaseOrderId))] }, status: { in: [...OPEN_PO] } }, select: { id: true, number: true }, orderBy: { number: 'asc' } }) : []
+  // gh-s1-cancel-words (F8): the customer's change requests still waiting on it (named in what the cancel leaves behind).
+  const changeRequests = await db.orderChangeRequest.findMany({ where: { orderId: order.id, status: { in: ['OPEN', 'COUNTERED'] } }, select: { id: true }, orderBy: { createdAt: 'asc' } })
   return {
     status: order.status,
     workOrders: facts.workOrders.map((row) => {
@@ -58,6 +60,7 @@ export async function readCancelFacts(db: Reader, order: Pick<OrderRow, 'id' | '
     milestones,
     reservations,
     purchaseOrders: purchaseOrders.map((row) => ({ id: row.id, number: row.number })),
+    changeRequests,
   }
 }
 
