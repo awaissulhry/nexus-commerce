@@ -258,11 +258,13 @@ function BoughtIn({ model, can, prefix, actions, onEnd, endHeld }: { model: Dept
             part.supplier ? part.supplier.name : <span key="s" className="fw-q-hint">{d('parts.noSupplier')}</span>,
             <span key="a" className="fw-q-code">{dash(part.supplierArticleCode)}</span>,
             dash(part.note),
+            // The row's buttons in the DS base look (white + border): borderless, "Article code" / "End coverage…" read as
+            // header words in a column with no name (owr-gh-s2-open-nolane V04-P03).
             <span key="b" className="fw-cd-row">
-              <Button size="sm" variant="quiet" heldReason={manageHeld} onClick={() => actions?.onDialog?.({ kind: 'supplier', coverageId: part.coverageId })}>
+              <Button size="sm" variant="secondary" heldReason={manageHeld} onClick={() => actions?.onDialog?.({ kind: 'supplier', coverageId: part.coverageId })}>
                 {d(`parts.${supplierVerb(part)}`)}
               </Button>
-              <Button size="sm" variant="quiet" heldReason={endHeld ?? null} onClick={() => onEnd?.(part.coverageId)}>
+              <Button size="sm" variant="secondary" heldReason={endHeld ?? null} onClick={() => onEnd?.(part.coverageId)}>
                 {t('coverage.end')}
               </Button>
             </span>,
