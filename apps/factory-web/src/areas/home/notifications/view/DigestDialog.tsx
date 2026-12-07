@@ -7,7 +7,7 @@ import { Button, Checkbox, Select, Skeleton, Toggle } from '@nexus/ui/primitives
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { digestProblem, digestTimes, NOTIFICATION_CATEGORIES, type Digest, type DigestDraft, type Loaded } from '../model'
+import { digestProblem, digestSwitchHeld, digestTimes, NOTIFICATION_CATEGORIES, type Digest, type DigestDraft, type Loaded } from '../model'
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const
 
@@ -48,6 +48,11 @@ export function DigestDialog({
   const toggle = <T,>(list: readonly T[], value: T, on: boolean): T[] => (on ? [...new Set([...list, value])] : list.filter((entry) => entry !== value))
   const wrong = draft ? digestProblem(draft) : null
   const saveHeld = held ? t(held) : saving ? t('held.busy') : wrong ? t(wrong) : null
+  // gh-b-15 (B10): mail is off on this server: the dialog says so above the switch, and the switch is held from turning the
+  // digest on (aria-disabled, never `disabled`: it keeps its focus and says why); a digest that is on can still be switched off.
+  // ONE switch element either way, so switching off keeps the keyboard focus.
+  const mailOff = stored?.mailReady === false
+  const switchHeld = draft ? digestSwitchHeld(stored, draft.on) : null
 
   return (
     <Modal
@@ -80,8 +85,15 @@ export function DigestDialog({
         ) : draft ? (
           <>
             {problem && <Banner tone="warning" title={t(problem)} />}
+            {mailOff && <Banner tone="warning" title={t('digest.mailOff')} />}
             <label className="fw-ntf-switch">
-              <Toggle checked={draft.on} onChange={(on) => setDraft({ ...draft, on })} aria-label={t('digest.on')} />
+              <Toggle
+                checked={draft.on}
+                onChange={(on) => (switchHeld ? undefined : setDraft({ ...draft, on }))}
+                aria-label={t('digest.on')}
+                aria-disabled={switchHeld ? true : undefined}
+                aria-description={switchHeld ? t(switchHeld) : undefined}
+              />
               <span>
                 <Mail size={14} aria-hidden /> {t(draft.on ? 'digest.onWords' : 'digest.offWords')}
               </span>

@@ -2,6 +2,8 @@ import { addDays } from '@nexus/factory-domain/sales/quotes/quotes'
 import { activationPlan, marginPctOf, raiseByPct, type VersionFacts } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import { parsePrice } from '../quotes/model'
+import { formatNumber } from '../../../lib/i18n/format'
+import type { Locale } from '../../../lib/i18n/locales'
 import { PRICE_LIST_KINDS, type PriceEntry, type PriceListDetail, type PriceListKind, type PriceListRow, type PriceListState, type PriceVersion } from './api'
 
 /**
@@ -362,4 +364,15 @@ export function listsCsv(rows: readonly PriceListRow[], words: { header: (key: s
     [row.code, row.name, words.kind(row.kind), row.currency, row.customers, row.shownVersion?.validFrom ?? '', row.shownVersion?.validTo ?? '', row.stylesPriced, row.shownVersion?.revision ?? '', words.state(row.state)].map(csvCell).join(';'),
   )
   return [head.join(';'), ...body].join('\n')
+}
+
+/**
+ * gh-s1-visual (glitch hunt 12-07, V03-P26): a standard cost shown as money — two decimals ("€ 290.44"), never the three or four a unit
+ * price may carry ("€ 290.439" beside "€ 450" read as a typo). The cost sheet keeps its own figure; this is only how the column says it.
+ */
+export function costMoney(value: string | null | undefined, currency: string, locale: Locale): string {
+  if (value === null || value === undefined || value === '') return '—'
+  const number = Number(value)
+  if (!Number.isFinite(number)) return '—'
+  return formatNumber(number, locale, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }

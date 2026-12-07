@@ -55,6 +55,19 @@ export function warningWords(warning: Pick<QuoteWarning, 'code' | 'details'>): W
   return { key: 'warn.code.other' }
 }
 
+/**
+ * gh-s1-visual (glitch hunt 12-07, V03-P28): a minimum order quantity's own figures — what the line asks and the rule's minimum, per
+ * order, colourway or line — so two minimums on one line (its style's and its material's, say) read as two, never the same row twice.
+ */
+export function minimumOf(warning: Pick<QuoteWarning, 'code' | 'details'>): { readonly per: 'ORDER' | 'COLOURWAY' | 'LINE'; readonly min: number; readonly quantity: number } | null {
+  if (warning.code !== 'BELOW_MINIMUM') return null
+  const per = detailOf(warning, 'per')
+  const min = detailOf(warning, 'minQuantity')
+  const quantity = detailOf(warning, 'quantity')
+  if ((per !== 'ORDER' && per !== 'COLOURWAY' && per !== 'LINE') || typeof min !== 'number' || typeof quantity !== 'number') return null
+  return { per, min, quantity }
+}
+
 /** The overdue account's facts (price grain: the amounts are absent without it). */
 export function overdueOf(warning: Pick<QuoteWarning, 'code' | 'details'>): { amounts: Array<{ currency: string; amount: number }>; daysLate: number | null; invoices: number | null } | null {
   if (warning.code !== 'ACCOUNT_OVERDUE') return null

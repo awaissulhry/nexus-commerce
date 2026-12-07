@@ -606,7 +606,8 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
     } else if (partlyShipped) {
       for (const line of (await closeLinesInCommand(tools, context, order, { reason, reasonCode: row.reasonCode ?? undefined, lineIds: [] }, later)).closed) touched.add(line.lineId)
     } else if (row.kind === 'CANCEL' && cells.length === 0) {
-      await cancelOrderInCommand(tools, context.tenantId, order, { reason }, later)
+      // gh-s1-cancel-requests: this request is answered by its own accept; the cancel closes the others that still wait.
+      await cancelOrderInCommand(tools, context.tenantId, order, { reason }, { ...later, answering: requestId })
       for (const line of await tx.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true } })) touched.add(line.id)
       orderCancelled = true
     } else if (row.kind === 'CANCEL') {

@@ -842,27 +842,59 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // reads and when a re-read fails (owr-b-40). Materials stays on its event: its part shows "loading" on every re-read (use-order-depth).
   // gh-s1-reread (glitch hunt 12-07, A3): under typed work the order is read BESIDE it, as the live path does — never under it (the save
   // would carry the new version and silently overwrite the other person's change): a newer version says "Changed by … · Reload".
+  // gh-s1-resync-light (lead 43's speed sweep: the resync cost 377 queries / 627 ms every 30 s — every production part, the forecast,
+  // Money's parts on every tab): the resync reads the order first (one read). Its version moved → the order and everything beside it,
+  // as a live change does (under typed work: "Changed by … · Reload", never read under it). The same version → only what moves
+  // without the order: the floor (the headline, work, quality), its baskets and asks, and the tab on screen's own parts; the dates'
+  // forecast (≈ 70 queries) every 4th resync (≈ 2 min on the poll) or while Production shows.
+  const resyncs = useRef(0)
   reconnectRef.current = () => {
-    if (typedOpen()) {
-      getOrder(api, orderId)
-        .then((fresh) => {
-          const value = current.current
-          if (!value || fresh.version <= value.version) return
-          const by = changedBy(fresh.lastChange, ORDER_PARTS, locale === 'en' ? 'en' : 'it')
-          setChanged({ at: by.at ?? new Date().toISOString(), parts: ORDER_PARTS, by: by.name })
-        })
-        .catch(() => undefined)
-    } else void load()
-    production.again(PRODUCTION_PARTS) // gh-s1-reread: every part, named — the figures stay shown while it reads (no "Loading…" flash)
-    flow.rereadLegs()
-    flow.actions.onBaskets?.()
-    floorAsks.again()
-    void asks.again()
-    orderFiles.reload()
-    if (tabRef.current === 'changes' || wantsRef.current) readRequests()
-    productionActs.rereadChanges()
-    setReadinessAgain((count) => count + 1)
-    flow.again() // gh-s1-reread (E3, B4): the design's state, the notices, the log
+    const turn = resyncs.current++
+    getOrder(api, orderId)
+      .then((fresh) => {
+        const value = current.current
+        if (!value || fresh.version > value.version) {
+          if (typedOpen()) {
+            if (value) {
+              const by = changedBy(fresh.lastChange, ORDER_PARTS, locale === 'en' ? 'en' : 'it')
+              setChanged({ at: by.at ?? new Date().toISOString(), parts: ORDER_PARTS, by: by.name })
+            }
+          } else if (setValue(fresh)) {
+            setChanged(null)
+            loadParts(fresh)
+          }
+          production.again(PRODUCTION_PARTS) // every part, named: the figures stay shown while it reads (no "Loading…" flash)
+          flow.rereadLegs()
+          flow.actions.onBaskets?.()
+          floorAsks.again()
+          void asks.again()
+          orderFiles.reload()
+          if (tabRef.current === 'changes' || wantsRef.current) readRequests()
+          productionActs.rereadChanges()
+          setReadinessAgain((count) => count + 1)
+          flow.again() // the design's state, the notices, the log
+          return
+        }
+        const tab = tabRef.current
+        production.again(tab === 'production' || turn % 4 === 0 ? ['headline', 'work', 'quality', 'dates'] : ['headline', 'work', 'quality'])
+        flow.actions.onBaskets?.()
+        floorAsks.again()
+        void asks.again()
+        // The tab on screen's own parts (the others are read when they open, or when the order moves).
+        if (tab === 'money') loadParts(value)
+        if (tab === 'files') orderFiles.reload()
+        if (tab === 'shipments') flow.rereadLegs()
+        if (tab === 'production') {
+          productionActs.rereadChanges()
+          setReadinessAgain((count) => count + 1)
+        }
+        if (tab === 'changes') {
+          readRequests()
+          productionActs.rereadChanges()
+          flow.again()
+        }
+      })
+      .catch(() => undefined)
   }
   // gh-s1-reread (A9, B3, F3, F4, E3): what MY write moves beside the order — the production read (by named parts: no "Loading…" flash),
   // the work-order changes, the baskets, the design's state, the notices and the log.

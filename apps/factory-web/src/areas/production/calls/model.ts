@@ -347,6 +347,29 @@ export function chartRows(day: CallsByHour, by: ChartBy): Array<Record<string, n
   })
 }
 
+/**
+ * owr-a-gh-prod-calls-board (glitch hunt, S2's visual review V11-P05): a call count is whole. The axis counts in whole calls — step 1
+ * up to 4, else a quarter of the top rounded up — and its top is one step above the highest value, so no tick reads 0.25 and the
+ * top tick never sits under the line.
+ */
+export function wholeAxis(max: number): { domain: [number, number]; ticks: number[] } {
+  const top = Math.max(0, Math.ceil(Number.isFinite(max) ? max : 0))
+  const step = top <= 4 ? 1 : Math.ceil(top / 4)
+  const end = (Math.floor(top / step) + 1) * step
+  const ticks: number[] = []
+  for (let value = 0; value <= end; value += step) ticks.push(value)
+  return { domain: [0, end], ticks }
+}
+
+/** The chart's two axes in whole calls: the busiest hour (its parts stacked) on the left, the calls so far today on the right. */
+export function chartAxes(rows: ReadonlyArray<Record<string, number | string>>, parts: readonly ChartPart[]): { left: ReturnType<typeof wholeAxis>; right: ReturnType<typeof wholeAxis> } {
+  const hour = (row: Record<string, number | string>) => parts.reduce((sum, part) => sum + (typeof row[part.key] === 'number' ? (row[part.key] as number) : 0), 0)
+  return {
+    left: wholeAxis(Math.max(0, ...rows.map(hour))),
+    right: wholeAxis(Math.max(0, ...rows.map((row) => (typeof row.sofar === 'number' ? row.sofar : 0)))),
+  }
+}
+
 /** "Response times by type": each kind's median response time with how many were answered of how many. */
 export function responseRows(day: CallsByHour): Array<{ kind: CallKind; median: number | null; calls: number; answered: number }> {
   return day.byKind.map((entry) => ({ kind: entry.kind, median: entry.medianResponseSeconds, calls: entry.calls, answered: entry.answered }))
