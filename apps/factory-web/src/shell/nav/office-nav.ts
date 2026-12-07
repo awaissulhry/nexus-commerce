@@ -681,6 +681,8 @@ export const WINDOW_PAGES: ReadonlySet<string> = new Set(['/planning/board', /* 
   /* B-W2b-269 */ '/compliance/techfiles/pack', '/compliance/techfiles/pack/link',
   // B-W2b-361: the W2b-5 report print views open in a new tab (design tab:print), drawn as window pages like the W2b-2…4 ones.
   '/sales/reports/print', '/planning/reports/print', '/purchasing/reports/print', '/warehouse/reports/print',
+  // glitch hunt gh-b-26 (V08-P23): the quality report print view (design tab:qr-pdf, a new tab) gets the window bar as its siblings.
+  '/quality/reports/print',
   // B-W2b-398: the Return label PDF window (design sales.returns tab:returns.label).
   '/sales/returns/label',
   // B-W2b-434: a dashboard's Present (design home.dashboards tab:present: the meeting view on a TV or a projector).
