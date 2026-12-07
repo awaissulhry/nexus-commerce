@@ -553,6 +553,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         station,
         titleKey,
         online,
+        // owr-a-gh5 (A10): the queue's last send got no answer while the browser says online (the office out of reach).
+        unreachable: online && queueSnapshot.problem === 'unavailable',
         moveHeld,
         pending: shellQueue.pending,
         refused: shellQueue.refused,
@@ -627,7 +629,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, online, queue, moveHeld, ui, idle, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, online, queue, queueSnapshot.problem, moveHeld, ui, idle, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
