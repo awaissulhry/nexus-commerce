@@ -6,6 +6,8 @@
     "gone": "Non esiste più, o appartiene a un’altra azienda.",
     "write": "Non è stato salvato. Riprova.",
     "changed": "Qualcuno l’ha modificato nel frattempo: è stato riletto. Controlla e riprova.",
+    "softLocked": "Il suo giorno è in un mese che la contabilità ha bloccato in modo provvisorio: scrivi perché entra comunque, poi applica di nuovo. Non è cambiato nulla.",
+    "hardLocked": "Il suo giorno è in un mese che la contabilità ha chiuso in modo definitivo: non è cambiato nulla. Chiedi all'amministrazione di riaprire il mese.",
     "notEnough": "Quella giacenza non c’è più: la giacenza non scende mai sotto zero. Rileggi i numeri.",
     "notNow": "Non si può fare nello stato attuale.",
     "invalid": "Qualcosa non è stato accettato. Controlla i campi e riprova.",
