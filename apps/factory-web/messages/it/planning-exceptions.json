@@ -116,7 +116,7 @@
     "forbidden": "Il tuo ruolo non può leggere la pianificazione di questo sito.",
     "offline": "Nessuna connessione al server della fabbrica.",
     "gone": "Questa eccezione non esiste più qui.",
-    "noSite": "Non c’è alcun sito da pianificare in questa società."
+    "noSite": "Non c’è alcun sito da pianificare in questa società. Aggiungi uno stabilimento in Sistema › Società e stabilimenti."
   },
   "empty": {
     "noMatch": {

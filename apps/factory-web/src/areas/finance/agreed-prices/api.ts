@@ -14,6 +14,8 @@ export const officeAgreedReadSchema = z.object({
   years: z.array(z.number()),
   customers: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })),
   sheets: z.array(agreedSheetSchema),
+  /** gh-s4 (glitch hunt AP-8): more customers than one read holds (the first 500 by legal name). */
+  truncated: z.boolean().optional(),
 })
 export type OfficeAgreedRead = z.infer<typeof officeAgreedReadSchema>
 

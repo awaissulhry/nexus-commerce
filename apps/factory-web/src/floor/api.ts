@@ -20,7 +20,8 @@ const named = z.object({ id: z.string(), code: z.string(), name: z.string() })
  * owb-fl7: the site, with its floor languages (Site.floorLocales). GET /floor/device and GET /floor/me send them (owb-fl-f1b);
  * still optional, so an answer without them (an older API) parses and offers no Urdu.
  */
-const siteRef = named.extend({ floorLocales: z.array(z.string()).optional() })
+// owr-a-gh7 (glitch hunt A3): + the site's clock (IANA); optional, so an older API's answer parses (the floor then shows Rome time).
+const siteRef = named.extend({ floorLocales: z.array(z.string()).optional(), timeZone: z.string().optional() })
 const station = z.object({ id: z.string(), code: z.string(), name: z.string(), workCentreKind: z.enum(WORK_CENTRE_KINDS) })
 const workerRef = z.object({ id: z.string(), displayName: z.string(), locale: z.string() })
 const session = z.object({

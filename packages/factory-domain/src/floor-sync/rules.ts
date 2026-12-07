@@ -267,8 +267,9 @@ export function summaryOf(kind: FloorSyncKind, payload: unknown): EventSummary {
       const plies = whole(p.plies)
       return { code: text(p.code) ?? text(p.rollId, 40), target: text(p.layId, 40), ...(plies !== undefined ? { quantity: plies } : {}) }
     }
+    // owr-s5-gh-undo (S5-02): and the roll it takes off, when the tablet named it.
     case 'production.lay.undo':
-      return { target: text(p.layId, 40) }
+      return { code: text(p.rollCode), target: text(p.layId, 40) }
     case 'production.lay.count': {
       const counted = whole(p.left)
       return { target: text(p.layId, 40), ...(counted !== undefined ? { quantity: counted } : {}) }

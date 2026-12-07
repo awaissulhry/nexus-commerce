@@ -15,7 +15,7 @@ import {
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { allocateScanIds } from '../../../platform/numbering/scan-ids'
-import { officeContextOf } from '../ledger/access'
+import { wholeWarehouseContextOf } from '../ledger/access'
 import { InsufficientStockError, postMoves, type MoveDraft } from '../ledger/post-moves'
 import { lotNumber } from '../receipts/numbers'
 import { decOf, differenceReasons, inTransitByLine, invalid, LINE_SELECT, lineMoves, mustManage, refuse, today, visibleTransfer, type LineRowData, type Reader, type TransferRowData } from './store'
@@ -187,7 +187,7 @@ async function arrivingLot(tools: CommandTools, row: TransferRowData, line: Line
 
 /** inventory.transfers.manage at the receiving site: what arrived now, line by line (see the file's comment). */
 export async function receiveTransfer(caller: CommandCaller, transferId: string, body: ReceiveBody, idempotencyKey?: string): Promise<TransferView> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   const before = await caller.withClient(async (client) => {
     const row = await visibleTransfer(client, context, transferId)
     mustManage(context, row, 'to')
@@ -325,7 +325,7 @@ export async function receiveTransfer(caller: CommandCaller, transferId: string,
 
 /** inventory.transfers.manage at the receiving site: a short line's difference settled (see the file's comment). */
 export async function settleDifference(caller: CommandCaller, transferId: string, lineId: string, body: SettleBody, idempotencyKey?: string): Promise<TransferView> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   const check = async (client: Reader, row: TransferRowData) => {
     const line = isUuid(lineId) ? await client.transferLine.findFirst({ where: { id: lineId, transferId }, select: LINE_SELECT }) : null
     if (!line) throw new NotFoundError('Line not found.')

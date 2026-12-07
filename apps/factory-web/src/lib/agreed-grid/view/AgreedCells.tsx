@@ -379,6 +379,8 @@ export interface StepHeadParams {
   readonly step: AgreedStep
   readonly index: number
   readonly steps: readonly AgreedStep[]
+  /** gh-s4 (AP-4): the sheet's rows (a step with a price or an ask at it is never taken out). */
+  readonly rows?: readonly Pick<AgreedRow, 'cells'>[]
   readonly door: AgreedDoor
   readonly mayPrice: boolean
   readonly t: Translate
@@ -391,7 +393,7 @@ export interface StepHeadParams {
  * A step's head: the office types where a step ends ("1 –" [50] "pieces", Tab or Enter saves; × "Take this quantity step out" while
  * more than two steps remain); the last (open) step and the portal read "101 and more pieces" / "1 – 50 pieces".
  */
-export function StepHead({ step, index, steps, door, mayPrice, t, busy, onUpTo, onOut }: StepHeadParams) {
+export function StepHead({ step, index, steps, rows, door, mayPrice, t, busy, onUpTo, onOut }: StepHeadParams) {
   const words = stepWordsOf(step)
   const [text, setText] = useState(step.upTo === null ? '' : String(step.upTo))
   const [refused, setRefused] = useState(false)
@@ -439,7 +441,7 @@ export function StepHead({ step, index, steps, door, mayPrice, t, busy, onUpTo, 
         }}
       />
       <span>{t('head.piecesWord')}</span>
-      {mayTakeOut(steps, step) && (
+      {mayTakeOut(steps, step, rows) && (
         <Button size="xs" variant="quiet" className="fw-agr-out" title={t('head.out')} aria-label={t('head.out')} heldReason={busy ? t('busy') : null} onClick={() => onOut(step)}>
           <X size={12} aria-hidden />
         </Button>

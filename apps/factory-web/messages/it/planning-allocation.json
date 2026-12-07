@@ -93,7 +93,7 @@
     "forbidden": "Non puoi vedere le assegnazioni di questo stabilimento.",
     "offline": "Il server non ha risposto. Non si disegna nulla, così un tabellone vuoto non appare mai per errore.",
     "failed": "Non è stato possibile leggere le assegnazioni. Non si disegna nulla, così un tabellone vuoto non appare mai per errore.",
-    "noSite": "Questa società non ha ancora uno stabilimento da pianificare.",
+    "noSite": "Questa società non ha ancora uno stabilimento da pianificare. Aggiungi uno stabilimento in Sistema › Società e stabilimenti.",
     "retry": "Riprova"
   },
   "refusal": {

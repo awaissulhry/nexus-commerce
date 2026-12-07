@@ -100,6 +100,7 @@
   "reason": {
     "network": "la connessione è caduta",
     "refused": "la fabbrica lo ha rifiutato così com'è",
+    "noSender": "da qui non può ancora partire nessuna email",
     "forbidden": "non puoi scrivere qui",
     "conflict": "il thread è cambiato nel frattempo",
     "unavailable": "Nexus non è raggiungibile",

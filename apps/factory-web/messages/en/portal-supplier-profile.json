@@ -145,6 +145,7 @@
       "invalid": "This was not accepted as it is. Check the fields and try again.",
       "wait": "Too many tries in a short time. Wait a minute and try again.",
       "signedOut": "Your session ended. Sign in again: what you typed is kept until you leave.",
+      "closed": "We cannot take documents from the portal yet: our virus check is not running. Send the document to your contact by e-mail.",
       "store": "The file did not reach us. Check your connection and send it again.",
       "network": "We could not reach the portal. Check your connection and try again."
     }
