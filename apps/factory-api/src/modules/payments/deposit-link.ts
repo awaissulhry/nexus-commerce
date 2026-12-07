@@ -47,8 +47,10 @@ import { assertMay, officeContextOf } from './store'
 
 export interface DepositLinkAnswer {
   readonly link: { readonly id: string; readonly expiresAt: string; readonly to: string; readonly revokedLinkIds: string[] }
-  readonly emailId: string
-  readonly delivery: DeliveryOutcome | 'replayed'
+  /** gh-s1-mail-links: null when no mail went (no ready sending address); delivery null then, and the link comes back once. */
+  readonly emailId: string | null
+  readonly delivery: DeliveryOutcome | 'replayed' | null
+  readonly linkOnce: { readonly url: string } | null
 }
 
 interface Facts {
