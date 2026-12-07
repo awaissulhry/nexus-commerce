@@ -668,6 +668,7 @@
     "noSubject": "No subject yet",
     "late_one": "{count} day late",
     "late_other": "{count} days late",
+    "lateShort": "+{count} d",
     "promisedLater": "The factory promises a day when it confirms the order",
     "onHold": "On hold",
     "problem": "Problem",
