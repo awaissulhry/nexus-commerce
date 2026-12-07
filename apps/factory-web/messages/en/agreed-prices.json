@@ -161,6 +161,7 @@
     "percent": "Type a number of percent, for example 5 or -3.",
     "percentRange": "Type a change from -99 to 1000 percent. A change of -100 leaves no price.",
     "duplicate": "This product is in the list already.",
+    "notOffered": "This product in this leather is not offered any more (archived): its prices stay as they were.",
     "forbidden": {
       "office": "Shown to people who see prices.",
       "portal": "Prices are not part of your access."
