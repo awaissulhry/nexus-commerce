@@ -70,7 +70,9 @@ function ReportPrint({ model }: { model: ReportPrintModel }) {
               return (
                 <section key={`${lane.kind}:${lane.id}`} className="fw-prr-lane" aria-label={title}>
                   <div className="fw-prr-lane-head">
-                    <h2 className="fw-prr-h3">{`${title} (${t(`kind.${lane.kind}`)})`}</h2>
+                    {/* owr-gh-s2-s4v-products (visual review V11-P20#2): the kind after a "·", not in brackets — a name with its own
+                        brackets read "L1 · Line 1 (A1) (Line)" */}
+                    <h2 className="fw-prr-h3">{`${title} · ${t(`kind.${lane.kind}`)}`}</h2>
                     <span className="fw-prr-muted">{t('lane.figures', { good: lane.good, scrap: lane.scrap, rework: lane.rework })}</span>
                     {lane.kind === 'LINE' && (
                       <span className="fw-prr-muted">

@@ -334,9 +334,33 @@
   overflow-wrap: anywhere;
 }
 
+/* owr-gh-s2-s4v-products (visual review V10-P09#1): a read field's hint wraps (.fw-lib-sub stays one line in a grid cell) */
+.fw-lib-sub.fw-lib-readfield-hint {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* owr-gh-s2-s4v-products (visual review V10-P17#1): a size's lock stays beside its code ("10" and its lock on one line) */
+.fw-lib-sizes th[scope='row'] .fw-lib-inline {
+  flex-wrap: nowrap;
+}
+
 @media (max-width: 719px) {
   .fw-lib-hide-phone {
     display: none;
+  }
+
+  /* owr-gh-s2-s4v-products (visual review V10-P17#1): the sizes table at phone width — ↑ ↓ and the pencil on one line (they stacked
+     on two), cells 6 px a side so Size · Label shown · Offered · Actions fit 390 */
+  .fw-lib-sizes th,
+  .fw-lib-sizes td {
+    padding-inline: var(--nds-space-6);
+  }
+
+  .fw-lib-sizes .fw-lib-actions {
+    flex-wrap: nowrap;
+    gap: var(--nds-space-4);
   }
 
   .fw-lib-row {

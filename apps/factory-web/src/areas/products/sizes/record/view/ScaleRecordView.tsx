@@ -234,7 +234,9 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
         <p className="fw-lib-hint">{[t('sizes.list.sizeCount', { count: scale.codes.length }), rangeText(scale.codes), ...(lockLine ? [] : [t('sizes.list.styles', { count: scale.styleCount })])].join(' · ')}</p>
         {lockLine && <p className="fw-lib-hint">{t('scale.held.order', { count: scale.styleCount })}</p>}
         <div className="fw-lib-scroll">
-          <table className="fw-lib-measures" aria-label={t('scale.sizes.title')}>
+          {/* owr-gh-s2-s4v-products (visual review V10-P17#1): at phone width the sizes table keeps one line a row — the Actions header
+              stays, the arrows are icon buttons, the lock stays beside its size, the actions do not wrap (fw-lib-sizes, library.css) */}
+          <table className="fw-lib-measures fw-lib-sizes" aria-label={t('scale.sizes.title')}>
             <thead>
               <tr>
                 <th scope="col">{t('scale.sizes.col.size')}</th>
@@ -245,9 +247,7 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
                   </th>
                 ))}
                 <th scope="col">{t('scale.sizes.col.status')}</th>
-                <th scope="col">
-                  <span className="fw-lib-hide-phone">{t('scale.sizes.col.actions')}</span>
-                </th>
+                <th scope="col">{t('scale.sizes.col.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -272,10 +272,10 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
                     </td>
                     <td>
                       <span className="fw-lib-actions">
-                        <Button size="sm" variant="quiet" aria-label={t('scale.sizes.up', { code: size.code })} heldReason={orderHeld ? t(orderHeld, { count: scale.styleCount }) : index === 0 ? t('scale.sizes.first') : model.busy ? t('held.busy') : null} onClick={() => { const next = moved(order, size.code, -1); if (next) void actions?.onReorder?.(next) }}>
+                        <Button size="sm" variant="quiet" className="icon" aria-label={t('scale.sizes.up', { code: size.code })} heldReason={orderHeld ? t(orderHeld, { count: scale.styleCount }) : index === 0 ? t('scale.sizes.first') : model.busy ? t('held.busy') : null} onClick={() => { const next = moved(order, size.code, -1); if (next) void actions?.onReorder?.(next) }}>
                           <ArrowUp size={14} aria-hidden />
                         </Button>
-                        <Button size="sm" variant="quiet" aria-label={t('scale.sizes.down', { code: size.code })} heldReason={orderHeld ? t(orderHeld, { count: scale.styleCount }) : index === sizes.length - 1 ? t('scale.sizes.last') : model.busy ? t('held.busy') : null} onClick={() => { const next = moved(order, size.code, 1); if (next) void actions?.onReorder?.(next) }}>
+                        <Button size="sm" variant="quiet" className="icon" aria-label={t('scale.sizes.down', { code: size.code })} heldReason={orderHeld ? t(orderHeld, { count: scale.styleCount }) : index === sizes.length - 1 ? t('scale.sizes.last') : model.busy ? t('held.busy') : null} onClick={() => { const next = moved(order, size.code, 1); if (next) void actions?.onReorder?.(next) }}>
                           <ArrowDown size={14} aria-hidden />
                         </Button>
                         <Button size="sm" aria-label={t('scale.sizes.edit', { code: size.code })} heldReason={manage ? null : scale.status !== 'ACTIVE' ? t('scale.held.archived') : t('held.noManage')} onClick={() => actions?.onDialog?.({ kind: 'size', sizeId: size.id })}>
