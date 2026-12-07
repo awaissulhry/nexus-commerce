@@ -582,7 +582,7 @@ export function OrderTextCard({ card, remake = null }: { readonly card: TextCard
  * Drawn only for who may (band/model.ts maySendDesign: partners.approvals.ask + orders.manage, or the office designer on the order —
  * owb-b8); held in words while the order has no picture or a request waits.
  */
-export function SendDesignDoor({ design, onSend, bare = false }: { readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }; readonly onSend?: () => void; /** owr-s2-16b: the button alone (a card head's door; the card says the state and a refusal itself). */ readonly bare?: boolean }) {
+export function SendDesignDoor({ design, onSend, bare = false }: { readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null; /* gh-s1-ask-links */ readonly linkOnce?: string | null }; readonly onSend?: () => void; /** owr-s2-16b: the button alone (a card head's door; the card says the state and a refusal itself). */ readonly bare?: boolean }) {
   const f = useFlowWords()
   if (!design.may) return null
   if (bare)

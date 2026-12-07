@@ -725,7 +725,7 @@ describe('gh-s1-ask-links: no sending address (mail off) — the ask is made and
     expect(made).toMatchObject({ delivery: null, request: { status: 'OPEN' } })
     expect(made.url).toMatch(/\/l#token=/)
     expect(await outbound()).toBe(before)
-    expect((await one('SELECT after FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2 ORDER BY "createdAt" LIMIT 1', ['ApprovalRequest', made.request.id])).after).toMatchObject({ mailed: false })
+    expect((await one(`SELECT after FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2 AND after->>'mailed' IS NOT NULL`, ['ApprovalRequest', made.request.id])).after).toMatchObject({ mailed: false })
     const answered = await viaLink(tokenOf(made.url), 'POST', '/link/approval/approve', { decision: 'APPROVED', typedName: 'Paolo Demo' })
     expect(answered.receipt).toBeNull()
     expect(await outbound()).toBe(before)
