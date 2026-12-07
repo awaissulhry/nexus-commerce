@@ -2,6 +2,8 @@ import { useMemo } from 'react'
 import type { Locale } from '../i18n/locales'
 import { catalogueFor, createTranslator, type Reader, type Translate } from '../i18n/messages'
 import { useLocale, useReader } from '../i18n/provider'
+import { useFloorLanguage } from '../floor-words/provider'
+import { urduWordsFor } from '../floor-words/urdu-words'
 import { ORDER_LIST_NS } from '../order-groups/groups'
 
 /**
@@ -44,5 +46,7 @@ export function cellWordsFor(locale: Locale, reader: Reader): CellWords {
 export function useCellWords(): CellWords {
   const locale = useLocale()
   const reader = useReader()
-  return useMemo(() => cellWordsFor(locale, reader), [locale, reader])
+  // owr-a-gh-floor-words-3: on the floor in Urdu, the life words (order-life, a floor catalogue) in Urdu; the rest as the page's.
+  const urdu = useFloorLanguage() === 'ur'
+  return useMemo(() => (urdu ? Object.freeze({ ...cellWordsFor(locale, reader), life: urduWordsFor(ORDER_LIFE_NS, reader) }) : cellWordsFor(locale, reader)), [urdu, locale, reader])
 }
