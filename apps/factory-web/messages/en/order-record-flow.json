@@ -120,6 +120,7 @@
   "baskets": {
     "label": "The baskets of this order",
     "ready": "Ready to ship",
+    "closedShort": "Closed short",
     "step": "Step {done} of {total}",
     "byHand": "Set by hand",
     "state": {
@@ -381,6 +382,7 @@
     "now": {
       "before": "Not followed yet: production starts when the order is confirmed.",
       "noBasket": "No basket yet. Print and start the work: the pages and the basket cards.",
+      "atCutting": "Printed: on this site the basket cards are made at cutting, so there is no basket yet.",
       "allReady": "Every piece is ready.",
       "lead": "{now} → {next} next{since}.",
       "leadOnly": "{now} now.",

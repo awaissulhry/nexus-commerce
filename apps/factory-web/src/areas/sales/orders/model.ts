@@ -1140,6 +1140,14 @@ export function writeProblem(error: unknown): WriteProblem {
   const shared = error.issues.find((issue) => issuePath(issue) === 'check/DRAFT_WORK_ORDER_SHARED')
   if (shared) return { key: 'cancel.sharedDraft', params: { words: shared.message ?? '' }, reload: false }
   if (error.kind === 'conflict') {
+    const paths = error.issues.map(issuePath)
+    // owr-gh-s2-sdi-words (glitch hunt I1): SDI is not connected or paused — say so (never "the order moved on meanwhile").
+    if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
+    if (paths.includes('sdi/PAUSED')) return { key: 'problem.write.sdiPaused', reload: false }
+    // (I3) an invoice the write issues (the TD02 with a payment) cannot be issued yet: its reason, and nothing was written.
+    if (paths.includes('numbering')) return { key: 'problem.write.issue.numbering', reload: false }
+    if (paths.includes('party/taxIdentity')) return { key: 'problem.write.issue.taxIdentity', reload: false }
+    if (paths.some((path) => path.startsWith('company/'))) return { key: 'problem.write.issue.company', reload: false }
     const moved = error.issues.some((issue) => issuePath(issue).split(/[./]/).includes('version'))
     if (moved) return { key: 'problem.write.moved', reload: true }
     if (error.issues.some((issue) => issuePath(issue).includes('externalRef'))) return { key: 'problem.write.reference', reload: false }

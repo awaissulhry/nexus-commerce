@@ -161,6 +161,7 @@
     "percent": "Serve una percentuale, per esempio 5 o -3.",
     "percentRange": "La variazione va da -99 a 1000 per cento. Con -100 non resta nessun prezzo.",
     "duplicate": "Questo prodotto è già nell'elenco.",
+    "notOffered": "Questo prodotto in questa pelle non è più offerto (archiviato): i suoi prezzi restano come erano.",
     "forbidden": {
       "office": "Visibile solo a chi vede i prezzi.",
       "portal": "I prezzi non fanno parte del vostro accesso."

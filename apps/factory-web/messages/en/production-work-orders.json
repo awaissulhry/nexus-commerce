@@ -180,6 +180,8 @@
     "reversed": "Taken back",
     "open_one": "{count} still in stock",
     "open_other": "{count} still in stock",
+    "left_one": "{count} left with a shipment",
+    "left_other": "{count} left with a shipment",
     "noReports": "Nothing reported to finished goods yet.",
     "hint": "Only garments quality released go into stock, per size, under the batch number.",
     "hintSerial": "Only garments quality released go into stock, per size; each keeps its serial.",
@@ -197,7 +199,10 @@
       "refused": "Not taken back: its garments are no longer all in the place it put them (shipped or moved), or someone took it back first. Nothing changed.",
       "held": {
         "reason": "Say why, in 3 characters or more.",
-        "noRight": "Taking a report back needs the production finish role."
+        "noRight": "Taking a report back needs the production finish role.",
+        "left_one": "{count} garment of this report left finished goods with a shipment: a report is taken back whole, so it stays.",
+        "left_other": "{count} garments of this report left finished goods with a shipment: a report is taken back whole, so it stays.",
+        "closed": "Reopen the work order first: a closed work order's reports to stock stay as they are."
       }
     }
   },

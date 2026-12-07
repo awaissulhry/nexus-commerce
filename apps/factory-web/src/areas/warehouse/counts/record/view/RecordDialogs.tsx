@@ -8,6 +8,7 @@ import { ConfirmPhraseField, Modal, Textarea } from '../../../../../lib/i18n/ds-
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { quantity } from '../../../../_shared/stock/model'
+import { PERIOD_LOCK_OVERRIDE_REASON } from '@nexus/factory-domain/accounting/periods'
 import type { CountRecord } from '../../api'
 import { readCount } from '../../model'
 import { Money, say, useWords } from '../../parts'
@@ -177,7 +178,12 @@ function ApplyDialog({ value, model, actions }: { value: CountRecord; model: Cou
   const t = useWords()
   const locale = useLocale()
   const lines = model.diffs.items
-  const held = say(t, value.actions.apply.allowed ? null : { key: value.status === 'SUBMITTED' && value.approvalRequired ? 'held.approveFirst' : model.can.apply ? 'held.notApproved' : 'held.noAdjust' })
+  const dialog = model.dialog?.kind === 'apply' ? model.dialog : null
+  // gh-s4 (glitch hunt SK-4): asked once the API said the snapshot's month is soft-locked; Apply waits for 3 characters or more.
+  const asked = typeof dialog?.lockReason === 'string'
+  const held =
+    say(t, value.actions.apply.allowed ? null : { key: value.status === 'SUBMITTED' && value.approvalRequired ? 'held.approveFirst' : model.can.apply ? 'held.notApproved' : 'held.noAdjust' }) ??
+    (asked && dialog!.lockReason!.trim().length < PERIOD_LOCK_OVERRIDE_REASON.min ? t('held.reasonFirst') : null)
   const rows = (lines ?? []).map((line) => {
     const words = lineWords(t, line)
     const moving = line.move
@@ -213,6 +219,11 @@ function ApplyDialog({ value, model, actions }: { value: CountRecord; model: Cou
         <p className="fw-cn-text">
           {t('apply.total')} <Money minor={value.summary.differenceAmount} currency={value.currency} />
         </p>
+      )}
+      {asked && (
+        <Field label={t('apply.lockReason')} hint={t('apply.lockReasonHint')} required>
+          <Textarea autoFocus value={dialog!.lockReason ?? ''} maxLength={PERIOD_LOCK_OVERRIDE_REASON.max} rows={2} onChange={(event) => actions?.onDialog?.({ kind: 'apply', lockReason: event.target.value })} />
+        </Field>
       )}
       <Banner tone="info" title={t('apply.reversal')} />
     </Frame>

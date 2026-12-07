@@ -16,7 +16,7 @@ import { NS, refusalWhyOf, type AgreedAct, type AgreedAnswer, type AgreedMay } f
 import type { AgreedSheet } from '../../../lib/agreed-grid/schema'
 import { readAgreed, runOfficeAct, type OfficeAgreedRead } from './api'
 import { FinancePageHead } from './FinancePageHead'
-import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, chosenIn, officeDoorOf, shownSheets, withSheet } from './model'
+import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, chosenIn, headYear, keepAdded, officeDoorOf, shownSheets, withKept, withSheet, type KeptRows } from './model'
 
 /**
  * owr-s4-3 step 3.2 — Finance › Agreed prices (design § 5e; prototype sheet.js `priceListPage('office')`, office.js:113): the page head
@@ -64,6 +64,7 @@ function Open({ may }: { may: AgreedMay }) {
   const [read, setRead] = useState<Read>({ status: 'loading' })
   const [reloading, setReloading] = useState(false)
   const [chosen, setChosen] = useState<string | null>(null)
+  const [kept, setKept] = useState<KeptRows>({}) // gh-s4 (AP-3)
   const control = useRef<AbortController | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -100,6 +101,7 @@ function Open({ may }: { may: AgreedMay }) {
     async (sheet: AgreedSheet, act: AgreedAct): Promise<AgreedAnswer> => {
       try {
         const answer = await runOfficeAct(api, sheet, act)
+        if (act.kind === 'rowAdd') setKept((current) => keepAdded(current, sheet, answer.sheet)) // gh-s4 (AP-3)
         setRead((current) => (current.status === 'ready' ? { status: 'ready', value: withSheet(current.value, answer.sheet) } : current))
         return { ok: true, count: answer.count }
       } catch (error) {
@@ -112,11 +114,11 @@ function Open({ may }: { may: AgreedMay }) {
   )
 
   const value = read.status === 'ready' ? read.value : null
-  const sheets = value ? shownSheets(value, chosen) : []
+  const sheets = value ? shownSheets(value, chosen).map((sheet) => withKept(sheet, kept)) : []
   const prefix = companyPrefix(session.company?.code ?? '')
   return (
     <>
-      <FinancePageHead title={t('page.title', { year: value ? value.year : new Date().getFullYear() })} />
+      <FinancePageHead title={t('page.title', { year: value ? headYear(value, sheets) : new Date().getFullYear() })} />
       <div className="fw-agr-page">
         {value && value.customers.length > 0 && <CustomerChips customers={value.customers} chosen={chosen} onChoose={setChosen} />}
         <AgreedNote door="office" pricesHref={`${prefix}${PRICES_BY_CUSTOMER_PATH}`} />

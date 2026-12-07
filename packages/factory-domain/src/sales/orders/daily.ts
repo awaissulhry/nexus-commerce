@@ -37,8 +37,14 @@ export interface ShortLine {
   readonly quantity: number
   readonly shipped: number
   readonly closedShort: boolean
+  /**
+   * gh-s1-cancel-money (glitch hunt P0): FEE = a charge line. It ships nothing, so it always had "something left" and was closed
+   * with the rest — and a closed charge is never invoiced (price-waterfall/fee-invoicing.ts). It is never closed short.
+   */
+  readonly kind?: string | undefined
 }
 
+const isCharge = (line: Pick<ShortLine, 'kind'>): boolean => line.kind === 'FEE'
 const leftOf = (line: ShortLine): number => Math.max(0, line.quantity - line.shipped)
 const lineWord = (seq: number): string => `Line ${seq}`
 
@@ -86,7 +92,7 @@ export function closeShortPlan(status: SalesOrderStatus, lines: readonly ShortLi
   const byId = new Map(lines.map((line) => [line.id, line]))
   const chosen: ShortLine[] = []
   if (lineIds.length === 0) {
-    chosen.push(...lines.filter((line) => !line.closedShort && leftOf(line) > 0))
+    chosen.push(...lines.filter((line) => !line.closedShort && !isCharge(line) && leftOf(line) > 0))
     if (chosen.length === 0) issues.push({ path: 'body/lineIds', message: 'Nothing is left to close: every line shipped in full or is closed already.' })
   }
   const seen = new Set<string>()
@@ -97,13 +103,15 @@ export function closeShortPlan(status: SalesOrderStatus, lines: readonly ShortLi
     if (seen.has(lineId)) return void issues.push({ path: at, message: 'This line is named twice.' })
     seen.add(lineId)
     if (line.closedShort) return void issues.push({ path: at, message: `${lineWord(line.seq)} is closed short already.` })
+    if (isCharge(line)) return void issues.push({ path: at, message: `${lineWord(line.seq)} is a charge: it ships nothing and is never closed short (it is invoiced with the goods).` })
     if (leftOf(line) === 0) return void issues.push({ path: at, message: `${lineWord(line.seq)} shipped in full: nothing is left to close.` })
     chosen.push(line)
   })
   if (issues.length > 0) return issues
   const closing = new Set(chosen.map((line) => line.id))
   const anyShipped = lines.some((line) => line.shipped > 0)
-  const after = lines.map((line) => ({ ...line, closedShort: line.closedShort || closing.has(line.id) }))
+  // The goods lines decide whether the order is left empty or done: a charge line ships nothing and stays (invoiced with the goods).
+  const after = lines.filter((line) => !isCharge(line)).map((line) => ({ ...line, closedShort: line.closedShort || closing.has(line.id) }))
   if (!anyShipped && after.every((line) => line.closedShort)) return [{ path: 'body/lineIds', message: 'Nothing has shipped: closing every line would leave an empty order. Cancel the order instead.' }]
   return {
     close: chosen.sort((a, b) => a.seq - b.seq).map((line) => ({ id: line.id, seq: line.seq, closedShortQuantity: leftOf(line) })),
@@ -151,6 +159,8 @@ export const IMPACT_CODES = [
   'STOCK_RESERVED',
   'PURCHASE_ORDERS',
   'DEPOSIT_PAID',
+  // gh-s1-cancel-money (glitch hunt P0): an OPEN request with money on it — the rest is no longer asked, what is paid stays.
+  'DEPOSIT_PART_PAID',
   'PAYMENT_STEPS_PAID',
 ] as const
 export type ImpactCode = (typeof IMPACT_CODES)[number]
@@ -178,7 +188,8 @@ export interface CancelFacts {
   readonly shipments: readonly { readonly id: string; readonly number: string; readonly status: string }[]
   readonly invoices: readonly { readonly id: string; readonly number: string | null; readonly docType: string; readonly status: string }[]
   /** B-W2a-F2: `stepKind` BEFORE_SHIPPING for a before-shipping step's own request (the balance), else the deposit. */
-  readonly deposits: readonly { readonly id: string; readonly status: string; readonly amount: MinorUnits; readonly stepKind?: string | null | undefined }[]
+  // gh-s1-cancel-money: `paid` = what its allocations placed on it (reversals counted); absent or 0: nothing paid on it.
+  readonly deposits: readonly { readonly id: string; readonly status: string; readonly amount: MinorUnits; readonly stepKind?: string | null | undefined; readonly paid?: MinorUnits | undefined }[]
   /** B-W2a-F2: `depositRequestId` when the step is paid through a request of its own (the request is named instead). */
   readonly milestones: readonly { readonly id: string; readonly kind: string; readonly status: string; readonly amount: MinorUnits; readonly depositRequestId?: string | null | undefined }[]
   /** ACTIVE reservations held for its lines or its work orders. */
@@ -233,7 +244,8 @@ export function cancelImpact(facts: CancelFacts): CancelImpact {
   const issued = goodsInvoices.filter((row) => row.status !== 'DRAFT').map((row) => ({ type: 'Invoice', id: row.id, number: row.number }))
   if (issued.length > 0) blocks.push(item('INVOICE_ISSUED', `Invoices of the order were issued (${numbers(issued)}): a fiscal document is never deleted; Finance issues a credit note first.`, issued))
 
-  const openDeposits = facts.deposits.filter((row) => row.status === 'OPEN')
+  // gh-s1-cancel-money (glitch hunt P0): only a request with nothing paid on it is "not paid yet"; one paid in part is named below.
+  const openDeposits = facts.deposits.filter((row) => row.status === 'OPEN' && !((row.paid ?? 0) > 0))
   if (openDeposits.length > 0) {
     const asked = askedWords(openDeposits)
     touches.push(item('DEPOSITS_CANCELLED', `${asked.what} not paid yet ${asked.verb} cancelled with the order: the customer is no longer asked for ${asked.it}.`, openDeposits.map((row) => ({ type: 'DepositRequest', id: row.id, number: null })), total(openDeposits)))
@@ -255,11 +267,20 @@ export function cancelImpact(facts: CancelFacts): CancelImpact {
     leavesBehind.push(item('PURCHASE_ORDERS', `Planning counted on purchase orders for it (${numbers(refs)}): they stay open; the buyer decides.`, refs))
   }
   const paid = facts.deposits.filter((row) => row.status === 'PAID')
+  const td02 = facts.invoices.filter((row) => row.docType === 'TD02' && row.status !== 'DRAFT').map((row) => ({ type: 'Invoice', id: row.id, number: row.number }))
   if (paid.length > 0) {
-    const td02 = facts.invoices.filter((row) => row.docType === 'TD02' && row.status !== 'DRAFT').map((row) => ({ type: 'Invoice', id: row.id, number: row.number }))
     const refs = [...paid.map((row) => ({ type: 'DepositRequest', id: row.id, number: null })), ...td02]
     const asked = askedWords(paid)
     leavesBehind.push(item('DEPOSIT_PAID', `${asked.what} ${asked.verb === 'is' ? 'was' : 'were'} paid${td02.length > 0 ? ` and invoiced (${numbers(td02)})` : ''}: ${asked.it} ${asked.verb === 'is' ? 'stays' : 'stay'}; a refund or a credit note is Finance's.`, refs, total(paid)))
+  }
+  // gh-s1-cancel-money: the cancel still cancels it (the customer is no longer asked for the rest); the money on it stays where it is,
+  // as on a paid one (a TD02 may be issued for it) — Finance gives it back. The amount beside it: what is paid, not what was asked.
+  const partPaid = facts.deposits.filter((row) => row.status === 'OPEN' && (row.paid ?? 0) > 0)
+  if (partPaid.length > 0) {
+    const invoiced = paid.length > 0 ? [] : td02
+    const refs = [...partPaid.map((row) => ({ type: 'DepositRequest', id: row.id, number: null })), ...invoiced]
+    const asked = askedWords(partPaid)
+    leavesBehind.push(item('DEPOSIT_PART_PAID', `${asked.what} ${asked.verb === 'is' ? 'was' : 'were'} paid in part${invoiced.length > 0 ? ` and invoiced (${numbers(invoiced)})` : ''}: the rest is no longer asked; what is paid stays — a refund or a credit note is Finance's.`, refs, partPaid.reduce((sum, row) => sum + (row.paid ?? 0), 0)))
   }
   // A step paid through its own request is named with the request above (B-W2a-F2), not twice.
   const settled = facts.milestones.filter((row) => row.status === 'PAID' && row.kind !== 'DEPOSIT' && !row.depositRequestId)
