@@ -265,6 +265,8 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
     id: receipt.id,
     number: receipt.number,
     status: receipt.status,
+    // owr-s5-gh-unplanned-read: STANDARD, UNPLANNED (goods without a PO) or CUSTOMER_SUPPLIED (a customer's own goods).
+    kind: receipt.kind,
     companyId: receipt.companyId,
     siteId: receipt.siteId,
     site,
