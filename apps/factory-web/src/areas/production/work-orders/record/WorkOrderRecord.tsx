@@ -345,7 +345,11 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
         await load()
       } catch (error) {
         if (isStepUpCancelled(error)) patchDaily({ busy: false })
-        else patchDaily({ busy: false, problem: refused?.(error) ?? dailyProblem(error) })
+        else {
+          patchDaily({ busy: false, problem: refused?.(error) ?? dailyProblem(error) })
+          // gh-s4 (glitch hunt WO-2): "the page reads it again" — now it does: the open dialog shows the figures as they are now.
+          if (isApiError(error) && error.kind === 'conflict') void load()
+        }
       }
     },
     [patchDaily, load],

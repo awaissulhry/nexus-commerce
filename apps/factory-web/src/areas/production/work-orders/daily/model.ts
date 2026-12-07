@@ -280,16 +280,23 @@ export function finishHeld(workOrder: Pick<WorkOrder, 'status' | 'kind'>, finish
   if (workOrder.kind === 'REPAIR') return phrase('held.repairNoStock')
   if (workOrder.status === 'ON_HOLD') return phrase('held.onHold')
   if (!FINISHABLE.includes(workOrder.status)) return phrase('held.notOpen', { status: `status.${workOrder.status}` })
+  // gh-s4 (glitch hunt WO-3): the route takes garments from a work order in progress only (its first issue, cut or scan starts it).
+  if (workOrder.status === 'RELEASED') return phrase('held.notStarted')
   if (!finished) return phrase('held.loading')
   if (finished.places.length === 0) return phrase('held.noFinishedPlace')
   if (finished.garments.canReport === 0) return finished.garments.netReleased === 0 ? phrase('held.nothingReleased') : phrase('held.allInStock')
+  // gh-s4 (glitch hunt WO-3): what else the route refuses it for (a quality hold on a COMPLETED work order …), in its own words.
+  if (finished.blockers.length > 0) return phrase('held.notReportable', { why: finished.blockers.join(' ') })
   return null
 }
 
-/** The dialog's rows: per cell what can go now and the quantity asked (default: all it can). */
+/**
+ * The dialog's rows: per cell what can go now and the quantity asked (default: all it can). gh-s4 (glitch hunt WO-3): a size with
+ * no SKU yet asks none by default — the route refuses it until the style's SKU matrix is made.
+ */
 export function finishRows(finished: Finished, asked: Readonly<Record<string, number>>): Array<Finished['cells'][number] & { asked: number; over: boolean }> {
   return finished.cells.map((cell) => {
-    const value = asked[cell.cellId] ?? cell.canReport
+    const value = asked[cell.cellId] ?? (cell.sku === null ? 0 : cell.canReport)
     return { ...cell, asked: value, over: value > cell.canReport || value < 0 || !Number.isInteger(value) }
   })
 }
@@ -298,6 +305,8 @@ export function finishRows(finished: Finished, asked: Readonly<Record<string, nu
 export function reportHeld(rows: ReturnType<typeof finishRows>, placeId: string | null, busy: boolean): Phrase | null {
   if (busy) return phrase('held.busy')
   if (rows.some((row) => row.over)) return phrase('finish.held.over')
+  const noSku = rows.find((row) => row.sku === null && row.asked > 0)
+  if (noSku) return phrase('finish.held.noSku', { cell: `${noSku.colourwayCode} ${noSku.size}` }) // gh-s4 (WO-3)
   if (rows.reduce((sum, row) => sum + row.asked, 0) === 0) return phrase('finish.held.none')
   if (!placeId) return phrase('finish.held.place')
   return null

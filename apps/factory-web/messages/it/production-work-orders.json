@@ -217,13 +217,15 @@
     "place": "Ubicazione prodotti finiti",
     "placeHint": "Un’ubicazione dei prodotti finiti di {site}.",
     "noPlace": "La sede non ha un’ubicazione per i prodotti finiti",
+    "pickPlace": "Scegli un’ubicazione…",
     "note": "Nota",
     "go_one": "Carica {count} capo finito",
     "go_other": "Carica {count} capi finiti",
     "held": {
       "over": "Una taglia chiede più di quanto si può caricare ora.",
       "none": "Indica almeno un capo.",
-      "place": "Scegli un’ubicazione dei prodotti finiti."
+      "place": "Scegli un’ubicazione dei prodotti finiti.",
+      "noSku": "{cell} non ha ancora uno SKU: crea prima la matrice SKU del modello (Prodotti › Modelli), oppure carica le altre taglie."
     }
   },
   "yield": {
@@ -376,6 +378,8 @@
     "noFinish": "Per caricare a magazzino serve il ruolo di chiusura produzione.",
     "repairNoStock": "Il capo di una riparazione torna al cliente, mai a magazzino.",
     "onHold": "È in sospeso.",
+    "notStarted": "Entra nei prodotti finiti quando è in corso: il primo prelievo, taglio o scansione lo avvia.",
+    "notReportable": "Non ora: {why}",
     "noFinishedPlace": "La sede non ha un’ubicazione per i prodotti finiti.",
     "nothingReleased": "La qualità non ha ancora rilasciato nessun capo.",
     "allInStock": "Ogni capo rilasciato è già a magazzino.",
