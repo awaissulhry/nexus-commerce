@@ -232,10 +232,11 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // F-SA-236: the amendments' snapshots for "Before → after" (read when the dialog opens; a line the order no longer holds is named
   // by its style: those styles are read too).
   const readAmendments = useCallback(
-    (value: Order) => {
+    // gh-s1-reads (glitch hunt 12-07, F15): the one amendment "Before → after" shows (was every amendment with both snapshots).
+    (value: Order, amendmentId?: string) => {
       if (value.amendments.count === 0) return setAmendments(part({ orderId: value.id, number: value.number, reapprovalNeededAt: value.reapprovalNeededAt, amendments: [] }))
       setAmendments((known) => known ?? PART_LOADING)
-      listAmendments(api, value.id)
+      listAmendments(api, value.id, undefined, amendmentId ? { amendmentId } : {})
         .then((answer) => {
           setAmendments(part(answer))
           const own = new Set(value.lines.map((line) => line.styleId))
@@ -1020,7 +1021,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         depth: depth.actions,
         onRetryPart: (which) => {
           if (which === 'cancelCheck') return lines.readCancelCheck() // F-OP-134: the cancel's impact check is use-lines-acts'
-          if (which === 'amendments' && value) return readAmendments(value)
+          if (which === 'amendments' && value) return readAmendments(value, dialogRef.current?.kind === 'compare' ? dialogRef.current.amendmentId : undefined)
           if (which === 'requests') return readRequests()
           if (value) loadParts(value)
         },
@@ -1048,7 +1049,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
           lines.opened(next)
           money.opened(next)
           // F-SA-236: Before → after reads the amendments' snapshots as it opens.
-          if (next?.kind === 'compare' && current.current && !amendments?.value) readAmendments(current.current)
+          if (next?.kind === 'compare' && current.current && !amendments?.value?.amendments.some((entry) => entry.id === next.amendmentId)) readAmendments(current.current, next.amendmentId)
         },
         onStepUpSubmit: (code) => void submitStepUp(code),
         onStepUpCancel: cancelStepUp,
