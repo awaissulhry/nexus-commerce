@@ -7,7 +7,7 @@ import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules
 import { SCAN_KINDS, scannedOperations, standingKey, standingScans, type ScanFact, type ScanKind } from '@nexus/factory-domain/production/scans/rules'
 import { openStretchOf, stretchesOf, type TimingRow } from '@nexus/factory-domain/production/terminal/rules'
 import { customerCodesOf } from '../dispatch/world'
-import { readOperations, type OperationRow, type Reader } from '../scans/store'
+import { readOperationsOf, type OperationRow, type Reader } from '../scans/store'
 import { basketMaterialsFor, basketTeamsOf, basketWordsFor, designChangedOf, orderTeamsOf, type SmallPartsReads } from './store'
 
 /**
@@ -252,8 +252,8 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
   const bundleIds = bundles.map((bundle) => bundle.id)
   const workOrderIds = [...new Set(bundles.map((bundle) => bundle.workOrderId))]
 
-  const operationsOf = new Map<string, OperationRow[]>()
-  for (const workOrderId of workOrderIds) operationsOf.set(workOrderId, await readOperations(db, workOrderId))
+  // gh-s4 (speed sweep S5): every work order's operations in one read of each kind, not two reads per work order.
+  const operationsOf = await readOperationsOf(db, workOrderIds)
   const departmentOf = await stepDepartments(db, operationsOf, departments)
 
   const edits = groupBy(await db.basketRouteEdit.findMany({ where: { bundleId: { in: bundleIds } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { bundleId: true, kind: true, operationId: true } }), (row) => row.bundleId)
@@ -409,8 +409,7 @@ export async function basketPlacesOf(db: Reader, bundleIds: readonly string[]): 
   const moves = groupBy(await db.basketMove.findMany({ where: { bundleId: { in: ids } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { id: true, bundleId: true, kind: true, fromOperationId: true, toOperationId: true, undoesId: true, serverTime: true } }), (row) => row.bundleId)
   const counts = (await db.operationScan.findMany({ where: { bundleId: { in: ids }, kind: { in: [...SCAN_KINDS] } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: SCAN })) as unknown as (ScanFact & { kind: ScanKind })[]
   const standing = standingScans(counts)
-  const operationsOf = new Map<string, OperationRow[]>()
-  for (const workOrderId of new Set(bundles.map((bundle) => bundle.workOrderId))) operationsOf.set(workOrderId, await readOperations(db, workOrderId))
+  const operationsOf = await readOperationsOf(db, [...new Set(bundles.map((bundle) => bundle.workOrderId))]) // gh-s4 (speed sweep S5)
   for (const bundle of bundles) {
     const route = basketRoute(operationsOf.get(bundle.workOrderId) ?? [], (edits.get(bundle.id) ?? []) as RouteEditFact[])
     out.set(bundle.id, { workOrderId: bundle.workOrderId, operationId: basketPlace(route, standing, bundle.id, (moves.get(bundle.id) ?? []) as MoveFact[]).operationId })
