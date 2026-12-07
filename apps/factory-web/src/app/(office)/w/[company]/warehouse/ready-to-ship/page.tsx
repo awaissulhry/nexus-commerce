@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { ReadyToShipPage } from '../../../../../../areas/warehouse/ready-to-ship/ReadyToShipPage'
 
-export const metadata: Metadata = { title: 'Ready to ship · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.shipping.readyToShip')
 
 /**
  * Warehouse › Outbound › Ready to ship (owb- order workflow; areas/warehouse/nav.ts, permission shipping.view): every order with ready

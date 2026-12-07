@@ -430,7 +430,9 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
       case 'customer':
         return order.customer ? (
           <span className="fw-osh-cellrow">
-            <span className="fw-osh-ell">{order.customer.name}</span>
+            <span className="fw-osh-ell" title={order.customer.name /* gh-s1-visual (V03-P22): a name cut to "Apex Mot…" reads whole on hover */}>
+              {order.customer.name}
+            </span>
             <span className="fw-osh-code">{order.customer.code}</span>
           </span>
         ) : (
@@ -440,10 +442,20 @@ export const ValueCell = memo(function ValueCell(params: CellParams & { readonly
         return <span className="fw-osh-cellrow">{order.wantedFor ? dayWords(order.wantedFor, locale) : <span className="fw-osh-muted">—</span>}</span>
       case 'promised':
         return order.promised && order.life !== 'DRAFT' && order.life !== 'SENT' ? (
-          <span className="fw-osh-cellrow">
-            {dayWords(order.promised, locale)}
-            {order.daysLate !== null && order.daysLate > 0 && <Pill tone="danger">{t('part.late', { count: order.daysLate })}</Pill>}
-          </span>
+          // gh-s1-visual (glitch hunt 12-07, V03-P22 + V02-P21): a "12 giorni di ritardo" pill beside the day was cut to a sliver in the
+          // 108 px column (both doors). The day, and under it a short pill "+12 d" / "+12 g": its full words in its title and for a
+          // screen reader. The phone card keeps the long pill (it has the room).
+          order.daysLate !== null && order.daysLate > 0 ? (
+            <span className="fw-osh-promised">
+              <span>{dayWords(order.promised, locale)}</span>
+              <Pill tone="danger" title={t('part.late', { count: order.daysLate })}>
+                <span aria-hidden="true">{t('part.lateShort', { count: order.daysLate })}</span>
+                <span className="nds-vh">{t('part.late', { count: order.daysLate })}</span>
+              </Pill>
+            </span>
+          ) : (
+            <span className="fw-osh-cellrow">{dayWords(order.promised, locale)}</span>
+          )
         ) : (
           <span className="fw-osh-muted" title={t('part.promisedLater')}>
             —

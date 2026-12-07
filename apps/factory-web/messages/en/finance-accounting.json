@@ -475,7 +475,7 @@
     "title_one": "Export files of {count} batch",
     "title_other": "Export files of {count} batches",
     "none": {
-      "title": "No batch named",
+      "title": "No batch chosen",
       "body": "Open the files from Finance › Accounting export."
     },
     "failed": "Couldn't load this batch",

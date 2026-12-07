@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { BoardPage } from '../../../../../../areas/planning/board/BoardPage'
 
-export const metadata: Metadata = { title: 'Planning board · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.planning.board')
 
 /**
  * Planning › Planning board (SCR-122; areas/planning/nav.ts, permission planning.view). The company layout above loaded

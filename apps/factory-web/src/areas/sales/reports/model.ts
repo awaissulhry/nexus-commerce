@@ -134,6 +134,18 @@ const numberFormat = (locale: Locale, digits = 0) => new Intl.NumberFormat(local
 /** A count ("1.234"). */
 export const countText = (value: number, locale: Locale): string => numberFormat(locale).format(value)
 
+/**
+ * gh-s1-visual (glitch hunt 12-07, V03-P30): a count's axis (orders, pieces) in whole steps — 0, 1, 2 … or 0, 5, 10 …, never
+ * 0.25 orders. The step is 1, 2 or 5 × a power of ten, so at most five steps reach the highest value (0 → 1 when all are 0).
+ */
+export function countAxis(values: readonly number[]): { domain: [number, number]; ticks: number[] } {
+  const high = Math.max(0, ...values.filter((value) => Number.isFinite(value)))
+  let step = 1
+  for (let power = 1; high / step > 5; power *= 10) step = [1, 2, 5].map((each) => each * power).find((each) => high / each <= 5) ?? power * 10
+  const top = Math.max(step, Math.ceil(high / step) * step)
+  return { domain: [0, top], ticks: Array.from({ length: top / step + 1 }, (_, index) => index * step) }
+}
+
 /** The figures' amount: one currency as "€ 1.234,50", several each ("€ 1.000,00 · $ 200,00"); without the grain "—". */
 export function valueText(figures: Pick<ValueFigures, 'byCurrency' | 'value' | 'currency' | 'mixedCurrencies'>, locale: Locale): string {
   if (figures.mixedCurrencies) {

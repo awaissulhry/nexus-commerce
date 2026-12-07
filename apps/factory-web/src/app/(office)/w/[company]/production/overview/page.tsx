@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { OverviewPage } from '../../../../../../areas/production/overview/OverviewPage'
 
-export const metadata: Metadata = { title: 'Production overview · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.production.overview')
 
 /**
  * Production › Overview (F-PR-04; areas/production/nav.ts, permission workorders.view): the area's first page — `/production` opens

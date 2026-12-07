@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { CutOrderRecord } from '../../../../../../../../areas/production/cutting/orders/record/CutOrderRecord'
 
-export const metadata: Metadata = { title: 'Cut order · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.production.cutOrder')
 
 /**
  * Production › Cutting › a cut order (SCR-238-order, B-W2b-129: a cut order of several work orders with its lays, pieces, yield

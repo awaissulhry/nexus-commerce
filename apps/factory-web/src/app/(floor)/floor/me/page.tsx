@@ -1,4 +1,7 @@
 import { FloorMe } from '../../../../floor/me/Me'
+import { pageTitle } from '../../../../lib/i18n/page-title'
+
+export const generateMetadata = pageTitle('floor:tile.me')
 
 /** B-W2b-F6: visited once, a phone opens this page with no network for a day (floor/moves.ts). */
 export const unstable_dynamicStaleTime = 86_400

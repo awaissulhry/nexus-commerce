@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../../shell/office/page-title'
 import { RepairRecord } from '../../../../../../../../areas/sales/returns/repair/RepairRecord'
 
-export const metadata: Metadata = { title: 'Repair · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.sales.repair')
 
 /** Sales › Returns & repairs › a repair or alteration (SCR-112; `?tab=intake|estimate|work|safety|return`; B-TH-259: an old `?tab=activity` opens the thread). */
 export default async function RepairRoute({ params }: { params: Promise<{ id: string }> }) {

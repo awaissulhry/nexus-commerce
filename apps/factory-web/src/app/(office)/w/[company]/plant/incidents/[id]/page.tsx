@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { IncidentRecord } from '../../../../../../../areas/plant/incidents/record/IncidentRecord'
 
-export const metadata: Metadata = { title: 'Incident · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.plant.incident')
 
 /** Plant › an incident (SCR-210-record; `?tab=report|actions|authority`). The company layout above loaded the shell. */
 export default async function IncidentRecordRoute({ params }: { params: Promise<{ id: string }> }) {

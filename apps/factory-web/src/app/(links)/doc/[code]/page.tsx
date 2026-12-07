@@ -1,4 +1,7 @@
 import { PublicDoc } from '../../../../links/public-doc/PublicDoc'
+import { pageTitle } from '../../../../lib/i18n/page-title'
+
+export const generateMetadata = pageTitle('titles:links.declarationOfConformity')
 
 /**
  * `/doc/<code>` — the public DoC (B-W2b-166, SCR-102; PRD-294, PRD-356): the permanent address the QR on a garment label

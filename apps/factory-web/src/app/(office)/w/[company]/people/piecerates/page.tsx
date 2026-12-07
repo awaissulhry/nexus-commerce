@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PieceRatesPage } from '../../../../../../areas/people/piecerates/PieceRatesPage'
 
-export const metadata: Metadata = { title: 'Piece rates · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.people.piecerates')
 
 /**
  * People › Piece rates (SCR-158; areas/people/nav.ts, permission people.piecerates.view): the legal switch first; rates, the

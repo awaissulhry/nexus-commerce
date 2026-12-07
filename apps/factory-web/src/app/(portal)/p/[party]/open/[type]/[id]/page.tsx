@@ -5,6 +5,9 @@ import { RecordPage } from '../../../../../../../portal/shell/record/RecordPage'
 // B-TH-274 (P-ANY): `?view=conversation` keeps a record's conversation as its own page (an invoice's "Ask about this invoice").
 import { opensOwnPage } from '../../../../../../../portal/shell/record/model'
 import { loadPortalSession } from '../../../../../../../portal/shell/server'
+import { portalTitle } from '../../../../../../../portal/shell/page-title'
+
+export const generateMetadata = portalTitle('titles:portal.record')
 
 /**
  * `/p/<party>/open/<type>/<id>` — where the API's links point (notifications, tasks, mails; factory-domain portal/home/links):

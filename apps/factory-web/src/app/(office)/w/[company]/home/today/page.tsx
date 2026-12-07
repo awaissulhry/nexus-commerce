@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { Today } from '../../../../../../areas/home/today/Today'
 
-export const metadata: Metadata = { title: 'Today · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.home.today')
 
 /**
  * Home › Today (SCR-029; areas/home/nav.ts, permission home.view). The company layout above loaded the session and

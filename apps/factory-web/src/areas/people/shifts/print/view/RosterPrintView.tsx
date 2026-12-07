@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, type CSSProperties } from 'react'
 import { Printer } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
@@ -64,7 +64,7 @@ function Paper({ model }: { model: RosterPrintModel }) {
               {line.site.name} · {line.line ? `${line.line.code} ${line.line.name}` : t('sheet.noLine')}
             </h2>
             <div className="fw-rs-print-wrap">
-              <table>
+              <table className="fw-rs-print-table" style={{ '--fw-rs-days': dates.length } as CSSProperties}>
                 <thead>
                   <tr>
                     <th scope="col">{t('sheet.person')}</th>

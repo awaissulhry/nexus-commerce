@@ -30,6 +30,13 @@ export interface CostingPrintModel {
 }
 
 /**
+ * owr-gh-s2-nl-finance (V03-P08): the report's columns — Work order, Pieces, Compared with, (Standard total, Estimate at release, Actual
+ * so far, Variance, Variance %,) Biggest reason, Status.
+ */
+const REPORT_WIDTHS_COST: readonly string[] = ['17%', '6%', '15%', '9%', '10%', '9%', '9%', '7%', '10%', '8%']
+const REPORT_WIDTHS: readonly string[] = ['34%', '10%', '28%', '16%', '12%']
+
+/**
  * Finance › Costing › Variance report (print) (design finance.costing tab:print, "print stylesheet with scope written at
  * the top"): the company, the scope (rows view, search, period), when it was read and by whom, the costing method in
  * words (provisional while the accountant has not chosen), then one row per work order — basis, standard, estimate at
@@ -91,6 +98,9 @@ function CostingPrint({ model }: { model: CostingPrintModel }) {
             label={t('list.title')}
             columns={[t('col.workOrder'), t('col.pieces'), t('col.basis'), ...(cost ? [t('col.standard'), t('col.estimate'), t('col.actual'), t('col.variance'), t('col.variancePct')] : []), t('col.reason'), t('col.state')]}
             align={[undefined, 'right', undefined, ...(cost ? (['right', 'right', 'right', 'right', 'right'] as const) : []), undefined, undefined]}
+            // owr-gh-s2-nl-finance (V03-P08): equal shares broke "PROTO-WO-0103- / 2 · ST-0009" while Variance and Biggest reason had room —
+            // the work order takes the room its number and style code need.
+            widths={cost ? REPORT_WIDTHS_COST : REPORT_WIDTHS}
             rows={[
               ...rows.map((row) => ({
                 id: row.workOrder.id,
