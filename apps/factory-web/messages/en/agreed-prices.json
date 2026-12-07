@@ -7,7 +7,8 @@
       "office": "Try again",
       "portal": "Try again"
     },
-    "empty": "No customer yet. A customer's agreed prices show here."
+    "empty": "No customer yet. A customer's agreed prices show here.",
+    "truncated": "Only the first {count} customers by name are shown here."
   },
   "shut": {
     "title": {

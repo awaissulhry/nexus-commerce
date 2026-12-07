@@ -11,7 +11,7 @@
     "more": "More actions",
     "export": "Export the open lines (CSV)",
     "keys": "Keyboard shortcuts",
-    "noSites": "No site to promise from yet: set up a plant in Planning settings.",
+    "noSites": "No site to promise from yet: add a plant in Admin › Companies & sites.",
     "sitesFailed": "Couldn’t load the sites"
   },
   "live": {

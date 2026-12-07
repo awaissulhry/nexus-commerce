@@ -17,7 +17,7 @@
     "exportGrid": "Esporta la griglia (CSV)",
     "strategy": "Strategia di produzione per articolo",
     "keys": "Scorciatoie da tastiera",
-    "noSites": "Nessuna sede pianifica ancora: imposta uno stabilimento in Impostazioni pianificazione.",
+    "noSites": "Nessuna sede pianifica ancora: aggiungi uno stabilimento in Sistema › Società e stabilimenti.",
     "sitesFailed": "Impossibile caricare le sedi",
     "truncated": "Sono mostrati i primi {count} modelli-colore per codice: cerca un modello per vedere gli altri.",
     "unplacedTitle": "Parte della domanda non ha una sede di produzione",
@@ -272,7 +272,7 @@
     "offline": "Nessuna connessione al server. Controlla la rete e riprova.",
     "gone": "Questa sede non c’è più.",
     "moved": "La domanda è cambiata mentre la leggevi: l’elenco riparte.",
-    "noSite": "Nessuna sede da pianificare: imposta uno stabilimento in Impostazioni pianificazione."
+    "noSite": "Nessuna sede da pianificare: aggiungi uno stabilimento in Sistema › Società e stabilimenti."
   },
   "mps": {
     "noAccess": {
@@ -286,7 +286,7 @@
       "more": "Altre azioni",
       "demand": "Domanda e previsioni",
       "keys": "Scorciatoie da tastiera",
-      "noSites": "Nessuna sede pianifica ancora: imposta uno stabilimento in Impostazioni pianificazione.",
+      "noSites": "Nessuna sede pianifica ancora: aggiungi uno stabilimento in Sistema › Società e stabilimenti.",
       "readOnly": "Puoi leggere le strategie; per cambiarle serve il permesso di gestire le strategie di produzione (lo hanno pianificatori e responsabili di produzione)."
     },
     "list": {
@@ -391,7 +391,7 @@
       "forbidden": "Non puoi vedere la pianificazione di questa sede.",
       "offline": "Nessuna connessione al server. Controlla la rete e riprova.",
       "gone": "Questa sede non c’è più.",
-      "noSite": "Nessuna sede da pianificare: imposta uno stabilimento in Impostazioni pianificazione."
+      "noSite": "Nessuna sede da pianificare: aggiungi uno stabilimento in Sistema › Società e stabilimenti."
     },
     "notice": {
       "bulkDone_one": "{count} articolo ha una nuova strategia.",

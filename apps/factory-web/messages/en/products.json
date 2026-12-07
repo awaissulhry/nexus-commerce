@@ -1273,10 +1273,10 @@
     "parts": "Parts to copy",
     "reading": "Reading what the copy can take…",
     "offerFailed": "What the copy can take could not be read.",
-    "later": "W2b",
+    "later": "Not copied",
     "notNow": "Not now",
     "refusedPart": "Refused",
-    "always": "Always copied: identity, size range, PPE, customs data, garment tracking and the active colourways. Not copied: SKUs (made on request), names per language, pictures.",
+    "always": "Always copied: identity, size range, PPE, customs data, garment tracking and the active colourways. Not copied: SKUs (made on request), names per language.",
     "linked": "The copy starts as a draft linked to its source: its revision 1 and its history say \"copied from\" it.",
     "skus": "Make its SKUs now",
     "skusHint_one": "One SKU per size of its {count} colourway; else later from Overview & variants.",
@@ -1291,7 +1291,8 @@
       "bomLines": "BOM lines",
       "routingSteps": "Routing steps",
       "label": "Garment label",
-      "skus": "SKUs made"
+      "skus": "SKUs made",
+      "pictures": "Pictures copied"
     },
     "notesTitle_one": "{count} thing was left out",
     "notesTitle_other": "{count} things were left out",
@@ -1317,7 +1318,7 @@
       "pictures_other": "{count} pictures of the product, its colourways and the revision, each file copied"
     },
     "reason": {
-      "OPTIONS": "Product options are copied once option groups arrive (W2b).",
+      "OPTIONS": "Product options are not copied: set them on the copy (Products › Options).",
       "noRight": {
         "BOM": "Copying the BOM needs the right to change BOMs: not in your role.",
         "ROUTING": "Copying the routing needs the right to change routings: not in your role.",

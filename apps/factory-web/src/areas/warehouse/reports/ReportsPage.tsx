@@ -98,23 +98,33 @@ export function ReportsPage() {
 
   const query = useMemo(() => ({ siteId, from: address.from, to: address.to }), [siteId, address.from, address.to])
 
+  // gh-s4 (glitch hunt SK-8): an answer older than the latest read of its panel (another period or site meanwhile) is dropped, never
+  // shown under the new label.
+  const ageingRead = useRef(0)
+  const leatherRead = useRef(0)
   const readAgeing = useCallback(async () => {
     if (!enabled) return
+    const id = ++ageingRead.current
     try {
       const value = await getAgeing(api, query)
+      if (id !== ageingRead.current) return
       setAgeing({ status: 'ready', value })
       setAsOf(value.asOf)
     } catch (error) {
+      if (id !== ageingRead.current) return
       setAgeing({ status: 'error', problem: readProblem(error) })
     }
   }, [api, enabled, query])
   const readLeather = useCallback(async () => {
     if (!enabled) return
+    const id = ++leatherRead.current
     try {
       const value = await getLeather(api, query)
+      if (id !== leatherRead.current) return
       setLeather({ status: 'ready', value })
       setAsOf(value.asOf)
     } catch (error) {
+      if (id !== leatherRead.current) return
       setLeather({ status: 'error', problem: readProblem(error) })
     }
   }, [api, enabled, query])

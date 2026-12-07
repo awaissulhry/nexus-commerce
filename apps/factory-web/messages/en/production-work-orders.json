@@ -222,13 +222,15 @@
     "place": "Finished-goods place",
     "placeHint": "A finished-goods place of {site}.",
     "noPlace": "The site has no finished-goods place",
+    "pickPlace": "Choose a place…",
     "note": "Note",
     "go_one": "Report {count} finished",
     "go_other": "Report {count} finished",
     "held": {
       "over": "A size asks for more than can go now.",
       "none": "Ask for at least one garment.",
-      "place": "Choose a finished-goods place."
+      "place": "Choose a finished-goods place.",
+      "noSku": "{cell} has no SKU yet: make the style's SKU matrix (Products › Styles) first, or report the other sizes."
     }
   },
   "yield": {
@@ -381,6 +383,8 @@
     "noFinish": "Reporting to stock needs the production finish role.",
     "repairNoStock": "A repair’s garment goes back to its customer, never into stock.",
     "onHold": "It is on hold.",
+    "notStarted": "It goes into finished goods once it is in progress: its first issue, cut or scan starts it.",
+    "notReportable": "Not now: {why}",
     "noFinishedPlace": "The site has no finished-goods place.",
     "nothingReleased": "No garment is released by quality yet.",
     "allInStock": "Every released garment is in stock already.",
