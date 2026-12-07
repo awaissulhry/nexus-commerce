@@ -93,7 +93,7 @@
     "forbidden": "You may not see the allocation of this site.",
     "offline": "The server did not answer. Nothing is drawn, so an empty board is never shown by mistake.",
     "failed": "The allocation could not be read. Nothing is drawn, so an empty board is never shown by mistake.",
-    "noSite": "This company has no site to plan yet.",
+    "noSite": "This company has no site to plan yet. Add a plant in Admin › Companies & sites.",
     "retry": "Try again"
   },
   "refusal": {

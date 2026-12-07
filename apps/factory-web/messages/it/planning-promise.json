@@ -11,7 +11,7 @@
     "more": "Altre azioni",
     "export": "Esporta le righe aperte (CSV)",
     "keys": "Scorciatoie da tastiera",
-    "noSites": "Ancora nessuna sede da cui promettere: imposta uno stabilimento in Impostazioni pianificazione.",
+    "noSites": "Ancora nessuna sede da cui promettere: aggiungi uno stabilimento in Sistema › Società e stabilimenti.",
     "sitesFailed": "Impossibile caricare le sedi"
   },
   "live": {

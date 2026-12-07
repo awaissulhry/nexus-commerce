@@ -8,12 +8,12 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { draftWarningsInWords } from '../../purchasing/requests/model'
-import { useT } from '../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { findSuppliers, listSites, type SiteOption } from '../../_shared/buying/api'
 import { downloadText, useCoalesced, useLive } from '../../_shared/buying/hooks'
-import { DEFAULT_TIME_ZONE } from '../../../lib/i18n/format'
+import { DEFAULT_TIME_ZONE, formatDate } from '../../../lib/i18n/format'
 import { buyingCan, csvOf, phrase, readProblem, todayIn, writeProblem, type Loaded } from '../../_shared/buying/model'
 import { draftFromPlan, explainLine, firmLine, getLatestPlan, getShortages, listRuns, openDrafts, reopen, runPlan, sendChecks, sendMany, setAside, undoDraft, unfirmLine /* W1-BGF */, unusableStock, type Explain, type Plan, type PlanLine, type Shortages, type StockLine } from './api'
 import { draftable, moveFirmProblem, MRP_NAMESPACE, sendable, shortageAskKey, unfirmHeld /* W1-BGF */, viewOf, type DraftDialog, type PlanDialog, type PlanModel, type PlanNotice, type PlanView as PlanViewName } from './model'
@@ -68,6 +68,7 @@ function PlanContainer() {
   const [explain, setExplain] = useState<{ lineId: string; explain: Loaded<Explain> } | null>(null)
   const [shortages, setShortages] = useState<Loaded<Shortages> | null>(null)
   const today = useMemo(() => todayIn(DEFAULT_TIME_ZONE), [])
+  const locale = useLocale()
   const canFirm = session.permissions.includes('planning.firm')
   // B-W2b-332: Ask to buy on a shortage; the shortages asked already (their request waits for the buyers or for a yes).
   const tAsk = useT(ASK_NAMESPACE)
@@ -393,7 +394,7 @@ function PlanContainer() {
   const moveFirm = useCallback(async () => {
     if (dialog?.kind !== 'moveFirm' || dialog.busy) return
     const line = linesById([dialog.requirementId])[0] ?? null
-    const problem = moveFirmProblem(line, dialog.date, today)
+    const problem = moveFirmProblem(line, dialog.date, todayIn(DEFAULT_TIME_ZONE)) // gh-s4 (PL-15): today when it is pressed (a page open past midnight)
     if (problem || !line?.firm) {
       setDialog({ ...dialog, problem: problem ?? 'held.notFirm' })
       return
@@ -402,13 +403,13 @@ function PlanContainer() {
     try {
       await firmLine(api, line.id, { version: line.version, quantity: line.firm.quantity, date: dialog.date, ...(line.firm.supplier ? { supplierId: line.firm.supplier.id } : {}) })
       setDialog(null)
-      setNotice({ tone: 'success', words: phrase('mrp:notice.moved', { material: line.item.code, date: dialog.date }) })
+      setNotice({ tone: 'success', words: phrase('mrp:notice.moved', { material: line.item.code, date: formatDate(dialog.date, { locale }) }) }) // gh-s4 (PL-14): the date in words
       void load()
     } catch (error) {
       setDialog({ ...dialog, busy: false, problem: isApiError(error) && error.kind === 'conflict' ? 'move.changed' : isApiError(error) && error.kind === 'invalid' ? 'move.refused' : 'move.failed' })
       void load()
     }
-  }, [api, dialog, load, today])
+  }, [api, dialog, load, locale])
 
   // ── W1-BGF: Plan it again (not firm): the line's firm planned order taken back, so Draft PO buys what the plan suggests ──
   const unfirm = useCallback(
@@ -482,7 +483,7 @@ function PlanContainer() {
         line.orders.map((order) => order.number).join(' '),
         line.decision,
       ])
-      downloadText(`what-to-buy-${new Date().toISOString().slice(0, 10)}.csv`, csvOf(header, rows))
+      downloadText(`what-to-buy-${todayIn(DEFAULT_TIME_ZONE)}.csv`, csvOf(header, rows)) // gh-s4 (PL-13): Rome's day, never the UTC one
     },
     [can.cost, t],
   )
@@ -571,7 +572,7 @@ function PlanContainer() {
         onUnfirm: (lineId) => void unfirm(lineId), // W1-BGF
         onMoveFirm: (requirementId) => {
           const line = linesById([requirementId])[0]
-          setDialog({ kind: 'moveFirm', requirementId, date: line?.firm?.date ?? today, busy: false, problem: null })
+          setDialog({ kind: 'moveFirm', requirementId, date: line?.firm?.date ?? todayIn(DEFAULT_TIME_ZONE), busy: false, problem: null })
         },
         moveFirm: {
           onDate: (date) => setDialog((current) => (current?.kind === 'moveFirm' ? { ...current, date, problem: null } : current)),

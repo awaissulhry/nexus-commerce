@@ -235,6 +235,10 @@ export function readProblem(error: unknown): string {
 const REFUSALS: Readonly<Record<string, string>> = {
   NOT_A_RECUT: 'problem.recut.notRecut',
   CUT_NOT_OF_CELL: 'problem.recut.notOfCell',
+  // owr-s5-gh-counts (glitch hunt S5-08): a recut is done only by a cut made for it.
+  CUT_BEFORE_REQUEST: 'problem.recut.beforeRequest',
+  CUT_USED: 'problem.recut.used',
+  CUT_TOO_FEW: 'problem.recut.tooFew',
   WRONG_STATE: 'problem.recut.state',
   // The reservation's rules (B-W2a-11, a line's `body/lines/<i>/refusal/<CODE>`): Allocate hides.
   HIDE_RESERVED: 'problem.alloc.reserved',

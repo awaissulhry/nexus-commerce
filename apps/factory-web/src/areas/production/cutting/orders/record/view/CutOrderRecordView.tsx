@@ -8,9 +8,9 @@ import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { Part, Phrase } from '../../../model'
 import type { CutOrderRecord, Printer, PrintAnswer, Reconciliation, RollCandidates } from '../../api'
-import { backHeld, cancelHeld, liveLays, ORDER_TABS, ORDER_TONE, ORDERS_NAMESPACE, orderMaterial, planPhrase, releaseHeld, sheetHref, type OrderTab, type OrdersCan, type ReconcileDraft } from '../../model'
+import { backHeld, cancelHeld, liveLays, newLeatherTicketHeld, ORDER_TABS, ORDER_TONE, ORDERS_NAMESPACE, orderMaterial, planPhrase, releaseHeld, sheetHref, type OrderTab, type OrdersCan, type ReconcileDraft } from '../../model'
 import { OrdersMessages, useSay } from '../../view/parts'
-import { PrintDialog, ReasonDialog, ReconcileDialog, RollsDialog, VoidDialog } from './dialogs'
+import { CancelLayDialog, PrintDialog, ReasonDialog, ReconcileDialog, RollsDialog, VoidDialog } from './dialogs'
 import { LaysTab, PiecesTab, TicketsTab, YieldTab } from './tabs'
 import '../../../cutting.css'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
@@ -28,6 +28,8 @@ export type OrderDialog =
   | { readonly kind: 'void'; readonly ticketId: string }
   | { readonly kind: 'back' }
   | { readonly kind: 'cancel' }
+  /** owr-s5-gh-lay (glitch hunt S5-04): one lay that will not be cut. */
+  | { readonly kind: 'cancelLay'; readonly layId: string }
 
 export interface CutOrderRecordModel {
   readonly prefix: string
@@ -62,6 +64,9 @@ export interface CutOrderRecordActions {
   onRelease?: () => void
   onBack?: (reason: string) => void
   onCancel?: (reason: string) => void
+  /** owr-s5-gh-lay (glitch hunt S5-04): a lay that will not be cut (with the reason); a new ticket for a lay, or (none) a leather cut order. */
+  onCancelLay?: (layId: string, reason: string) => void
+  onNewTicket?: (layId: string | null) => void
   onAllocate?: (layId: string, rolls: { rollId: string; plies: number }[]) => void
   onRemoveRoll?: (layId: string, layRollId: string) => void
   onPrint?: (ticketIds: readonly string[], printerId: string | null | undefined, language: 'it' | 'en') => void
@@ -154,6 +159,7 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
   const reconcileWhy = !model.can.manage ? t('held.permission', { right: rightRef('production.cutorders.manage') }) : order.status === 'RECONCILED' ? t('held.reconcile.done') : order.status !== 'CUT' ? t('held.reconcile.notCut') : null
   const backWhy = say(backHeld(record, model.can, model.busy))
   const cancelWhy = say(cancelHeld(record, model.can, model.busy))
+  const leatherTicketWhy = say(newLeatherTicketHeld(record, model.can, model.busy))
   const held = record.lines.filter((line) => line.workOrder.status === 'ON_HOLD')
   // ONE main: Release (a planned cut order) │ Reconcile cut (else; the primary once cut) — today's. The lay sheet / cut ticket PDF (a paper,
   // today the button beside it) is the ⋯'s TOP line, a link that opens it in a new tab; then today's lines: Back to planning, Cancel,
@@ -162,6 +168,10 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
     { id: 'sheet', label: t('record.sheet'), icon: <FileText size={14} aria-hidden />, href: sheetHref(model.prefix, order.id), target: '_blank' as const },
     { id: 'back', label: t('record.toPlanning'), disabled: !!backWhy, description: backWhy ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'back' }) },
     { id: 'cancel', label: t('record.cancelAction'), tone: 'danger' as const, disabled: !!cancelWhy, description: cancelWhy ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancel' }) },
+    // owr-s5-gh-lay (glitch hunt S5-04): a leather cut order whose only ticket was voided takes a new one (a fabric lay: its row's ⋯).
+    ...(order.kind === 'LEATHER'
+      ? [{ id: 'newTicket', label: t('lays.newTicket'), disabled: !!leatherTicketWhy, description: leatherTicketWhy ?? undefined, onSelect: () => actions?.onNewTicket?.(null) }]
+      : []),
     {
       id: 'copy',
       label: t('record.copyNumber'),
@@ -243,6 +253,7 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
       {model.dialog?.kind === 'print' && <PrintDialog record={record} model={model} ticketIds={model.dialog.ticketIds} actions={actions} />}
       {model.dialog?.kind === 'void' && <VoidDialog record={record} model={model} ticketId={model.dialog.ticketId} actions={actions} />}
       {(model.dialog?.kind === 'back' || model.dialog?.kind === 'cancel') && <ReasonDialog record={record} model={model} kind={model.dialog.kind} actions={actions} />}
+      {model.dialog?.kind === 'cancelLay' && <CancelLayDialog record={record} model={model} layId={model.dialog.layId} actions={actions} />}
     </div>
     </RecordFrame>
   )

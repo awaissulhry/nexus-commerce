@@ -52,6 +52,11 @@ export interface FrameModel {
   /** owb-fl6: the Undo bar of this person's last move or give (null: none); in the foot, above the screen's actions. */
   undo?: UndoBarModel | null
   online: boolean
+  /**
+   * owr-a-gh5 (glitch hunt 2026-12-07, row A10): the network is there but the office is out of reach — the queue's last send got no
+   * answer (the server or its tunnel down). The foot's "No network" line shows then too (the work IS saved on the phone).
+   */
+  unreachable?: boolean
   /** The person's actions saved on this tablet and not yet recorded by the office (floor/shell/banner.ts). */
   pending: number
   /** The person's actions the office refused. */
@@ -136,7 +141,9 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
     </>
   ) : null
   // owr-s5-25 step 7 (P floor.js:122 `fl-foot`: fNet() first): no network → ONE line first in the foot, the queue's count in its chip.
-  const offline = frame.operator && !frame.online ? <FloorOfflineLine online={frame.online} waiting={frame.pending} /> : null
+  // owr-a-gh5 (A10): the office out of reach counts as no network here too.
+  const reachable = frame.online && !frame.unreachable
+  const offline = frame.operator && !reachable ? <FloorOfflineLine online={reachable} waiting={frame.pending} /> : null
   // owb-fl-lm1: on a phone the bottom bar stands under the dock (the screen's actions), in the same sticky foot.
   const foot = phone ? (
     <>

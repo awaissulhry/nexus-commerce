@@ -246,6 +246,16 @@ export function cancelCutOrder(api: ApiClient, cutOrderId: string, body: { versi
   return api.post(`${path(cutOrderId)}/cancel`, { body, schema: cutOrderRecordSchema, idempotencyKey })
 }
 
+/** owr-s5-gh-lay (glitch hunt S5-04): one lay that will not be cut, with the reason (the cut order's version). */
+export function cancelLay(api: ApiClient, cutOrderId: string, layId: string, body: { version: number; reason: string }, idempotencyKey = newIdempotencyKey()): Promise<CutOrderRecord> {
+  return api.post(`${path(cutOrderId)}/lays/${encodeURIComponent(layId)}/cancel`, { body, schema: cutOrderRecordSchema, idempotencyKey })
+}
+
+/** owr-s5-gh-lay (glitch hunt S5-04): a new ticket for a lay left without one (`layId`), or for a leather cut order (none). */
+export function newTicket(api: ApiClient, cutOrderId: string, body: { version: number; layId?: string }, idempotencyKey = newIdempotencyKey()): Promise<CutOrderRecord> {
+  return api.post(`${path(cutOrderId)}/tickets`, { body, schema: cutOrderRecordSchema, idempotencyKey })
+}
+
 // ---- rolls ---------------------------------------------------------------------------------------------------------------------
 
 export const candidateSchema = z.object({

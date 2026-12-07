@@ -179,6 +179,9 @@
     "recut": {
       "notRecut": "Questo non è un ritaglio.",
       "notOfCell": "Quella registrazione di taglio non ha pezzi di questa taglia e parte.",
+      "beforeRequest": "Quella registrazione di taglio è precedente alla richiesta di ritaglio: scegli il taglio fatto per il ritaglio.",
+      "used": "Quella registrazione di taglio segna già un altro ritaglio come tagliato: scegli il taglio fatto per questo.",
+      "tooFew": "Quella registrazione di taglio ha meno pezzi di quanti ne chiede questo ritaglio: scegli il taglio fatto per esso.",
       "state": "Questo ritaglio non è più aperto."
     }
   },

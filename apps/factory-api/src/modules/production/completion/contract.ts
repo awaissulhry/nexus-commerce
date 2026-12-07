@@ -67,8 +67,10 @@ export const completionSchema = output({
       note: z.string().nullable(),
       cells: z.array(output({ moveId: id(), cellId: id().nullable(), label: z.string(), itemId: id(), quantity: z.number().int(), reversedById: id().nullable() })),
       pieces: z.number().int(),
-      /** Garments of it still counted in stock (not taken back). */
+      /** Garments of it still in finished goods: not taken back, and not taken out by the work order's shipments (gh-s4 WO-4). */
       open: z.number().int(),
+      /** gh-s4 (WO-1): garments of it not taken back that a shipment took out of finished goods: while any, it is not taken back. */
+      left: z.number().int(),
       reversed: output({ at: instant(), byId: id().nullable(), reason: z.string().nullable() }).nullable(),
     }),
   ),

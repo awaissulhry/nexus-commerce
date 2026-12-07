@@ -15,9 +15,9 @@ import { LOG_CHIPS, logChipCounts, rowsOfChip, type LogChip } from '../log-chips
  * Asks · Lines · Dates · Design · Status over the rows read, then the base's ChangeLog view (its "Load more", its icons). The log holds
  * no amount at all (its values are words, days, counts, states): a money step is a row in words for every reader. Draws its port.
  */
-export function WhatChangedLog({ read }: { readonly read: ReadOrderLog }) {
+export function WhatChangedLog({ read, again }: { readonly read: ReadOrderLog; /** gh-s1-reread (B4): a new value reads the log again. */ readonly again?: string | undefined }) {
   const f = useFlowWords()
-  const { state, onMore, onRetry } = useChangeLog(read)
+  const { state, onMore, onRetry } = useChangeLog(read, again)
   const { departments } = useDepartments(null)
   const [chip, setChip] = useState<LogChip>('all')
   const counts = logChipCounts(state.rows)

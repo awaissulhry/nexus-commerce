@@ -166,6 +166,8 @@ export function saveHeld(state: SaveState, draft: readonly DraftPick[], groups: 
  */
 export function saveProblemOf(error: unknown): { words: Say; stale: boolean; blind: boolean } {
   if (isBlindPriceRefusal(error)) return { words: { key: BLIND_PRICE_KEY }, stale: false, blind: true }
+  // gh-s4 (glitch hunt AP-2): the old leather is still reserved for the line: released first (Planning › Leather), in words.
+  if (isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'refusal/LEATHER_RESERVED')) return { words: { key: 'problem.leatherReserved' }, stale: false, blind: false }
   const stale = isApiError(error) && error.kind === 'conflict' && (error.code === 'version_conflict' || error.issues.some((issue) => issuePath(issue).split(/[./]/).includes('version')))
   return { words: { key: stale ? 'problem.stale' : isApiError(error) && error.kind === 'forbidden' ? 'problem.forbidden' : 'problem.write' }, stale, blind: false }
 }
