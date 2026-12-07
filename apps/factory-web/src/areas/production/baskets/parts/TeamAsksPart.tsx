@@ -9,7 +9,7 @@ import { doneTeamAsk, readTeamAsks, type TeamAsk } from '../api'
 import { BASKETS_NAMESPACE, BASKETS_NAMESPACES } from '../model'
 // The base's slot rule (as OrderTeamPart / FromTheFloorPart): no office session (a server-drawn page, a test) → draw nothing.
 import { useOfficeOrNull } from '../../teams/use-office'
-import { showsTeamAsks } from './team-asks/model'
+import { readsTeamAsks, showsTeamAsks } from './team-asks/model'
 import { TeamAsksView } from './team-asks/TeamAsksView'
 
 /**
@@ -17,7 +17,7 @@ import { TeamAsksView } from './team-asks/TeamAsksView'
  * asks ("Ask the office for help" on the leader's Team card): one row per ask, team · "asks: more people today" · when · Done. Owner:
  * S5. MOUNTED by S3 on the Teams page (areas/production/teams/TeamsPage.tsx: `<TeamAsksPart siteId={siteId} />`, asked in
  * LF/shared-asks.md), right after the page's answer line, as the prototype. Drawn only while an ask is open (never an empty section);
- * nothing for a reader without production.calls.view (the read answers 403); Done only for production.calls.answer (`canDone`).
+ * nothing for a reader without production.calls.view (gh-s4: not even the read, which answers 403); Done only for production.calls.answer (`canDone`).
  * Done is today's POST /production/calls/:callId/solve: the leader's card shows its button again.
  */
 export interface TeamAsksPartProps {
@@ -26,7 +26,9 @@ export interface TeamAsksPartProps {
 }
 
 export function TeamAsksPart(props: TeamAsksPartProps) {
-  if (!useOfficeOrNull()) return null
+  const office = useOfficeOrNull()
+  // gh-s4 (glitch hunt SW-4): without production.calls.view nothing is asked (the read answers 403) and nothing is drawn, as before.
+  if (!office || !readsTeamAsks(office.session.permissions)) return null
   return (
     <WithMessages namespaces={BASKETS_NAMESPACES}>
       <Part {...props} />

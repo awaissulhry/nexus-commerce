@@ -142,6 +142,7 @@
       "step_up": "Conferma con un nuovo codice dell’app di autenticazione.",
       "internal": "Qualcosa è andato storto da parte nostra: nulla è stato salvato.",
       "invalid": "La richiesta è stata rifiutata così com’è: controlla i campi.",
+      "noMail": "Nessuna e-mail può partire: questa azienda non ha ancora un indirizzo di invio. Scarica il PDF della conferma e passalo tu, oppure imposta un indirizzo in Sistema › Connessioni e API.",
       "moved": "Qualcuno ha cambiato l’ordine nel frattempo: è stato riletto; riprova.",
       "state": "Lo stato dell’ordine ora non lo permette.",
       "season": "Quella stagione è chiusa o appartiene a un’altra azienda.",

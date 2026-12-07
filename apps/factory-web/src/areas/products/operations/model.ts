@@ -18,6 +18,13 @@ export type OperationListView = (typeof OPERATION_VIEWS)[number]
 export const OPERATION_TILES = ['unused', 'differs'] as const satisfies readonly OperationListView[]
 export type OperationTile = (typeof OPERATION_TILES)[number]
 
+/**
+ * gh-s4 (glitch hunt SW-4, 2026-12-07): the list and its tiles are read only for product.routing.view — GET /product/operations asks it
+ * (factory-api product/operations/manifest.ts). Anyone else (sales) sees the list's own "forbidden" state at once and nothing is asked
+ * (before: the list and the 2 tile counts went out and came back 403, console errors behind the same words). Null: read.
+ */
+export const operationsHeld = (can: Pick<LibraryCan, 'operations'>): string | null => (can.operations ? null : 'problem.read.forbidden')
+
 export const viewOf = (value: string | null | undefined): OperationListView => ((OPERATION_VIEWS as readonly string[]).includes(value ?? '') ? (value as OperationListView) : 'open')
 
 export function viewQuery(view: OperationListView): OperationQuery {

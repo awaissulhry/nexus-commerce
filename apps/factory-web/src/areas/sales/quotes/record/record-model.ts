@@ -21,6 +21,8 @@ export interface QuoteNotice {
   key: string
   tone: Tone
   params?: Record<string, string | number>
+  /** gh-s1-mail-links (glitch hunt T1): a link the act made while no mail could go — shown once, with Copy (lib/link-once). */
+  linkOnce?: string
 }
 
 export interface SaveState {

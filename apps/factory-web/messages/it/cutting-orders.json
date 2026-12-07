@@ -59,7 +59,6 @@
     "NOT_OPEN": "Questo ordine di taglio è tagliato, riconciliato o annullato: non cambia più.",
     "LAY_IN_PLANNING": "Questo ordine di taglio è in pianificazione: cambia invece il suo piano.",
     "LAY_NOT_OPEN": "Questo materasso è già tagliato o annullato.",
-    "LAST_LAY": "È l’ultimo materasso ancora da tagliare: annulla invece l’ordine di taglio.",
     "TICKET_LIVE": "Un buono è attivo: se è perso, annullalo prima.",
     "TICKET_SCANNED": "Un buono di questo ordine è già stato scansionato al tavolo: non torna in pianificazione e non si annulla.",
     "NO_LINE": "Questo ordine di taglio non ha ancora taglie di ordini di lavoro.",
@@ -155,8 +154,7 @@
     "lay": {
       "planned": "Un ordine di taglio pianificato cambia il suo piano: i materassi si pianificano lì.",
       "closed": "Questo ordine di taglio è chiuso: i suoi materassi non cambiano.",
-      "done": "Il materasso {seq} è già tagliato o annullato.",
-      "last": "Il materasso {seq} è l’ultimo ancora da tagliare: annulla invece l’ordine di taglio."
+      "done": "Il materasso {seq} è già tagliato o annullato."
     }
   },
   "plan": {
@@ -524,7 +522,9 @@
   "cancelLay": {
     "title": "Annulla il materasso {seq} · {number}",
     "body": "Questo materasso non si taglia. I rotoli assegnati si tolgono e il suo buono si annulla. Quando ogni altro materasso è tagliato, l’ordine di taglio è tagliato e si può riconciliare.",
-    "go": "Annulla il materasso"
+    "go": "Annulla il materasso",
+    "goLast": "Annulla il materasso e l’ordine di taglio",
+    "last": "Il materasso {seq} è l’ultimo ancora da tagliare e nessun materasso è tagliato: l’ordine di taglio {number} si annulla con lui."
   },
   "rolls": {
     "title": "Rotoli per il materasso {seq} · {number}",
@@ -612,6 +612,7 @@
     "voidedReplaced": "{number} è annullato; {replacement} è stato creato per lo stesso materasso.",
     "layCancelled": "Il materasso {seq} è annullato.",
     "layCancelledCut": "Il materasso {seq} è annullato: {number} è tagliato, pronto da riconciliare.",
+    "layCancelledOrder": "Il materasso {seq} è annullato, e con lui l’ordine di taglio {number}.",
     "ticketMade": "Buono {number} creato: stampalo per il tavolo.",
     "reconciled": "{number} riconciliato: {ordered} ordinati, {cut} tagliati."
   },

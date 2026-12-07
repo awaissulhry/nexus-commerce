@@ -346,18 +346,24 @@ export const sendCheckSchema = z.object({
   linkExpiresAt: instant.nullable(),
   subject: z.string().nullable(),
   message: z.string().nullable(),
+  // gh-s1-mail-links (glitch hunt T1): false = no sending address yet (mail off) — Send marks it sent and gives the link once to pass on.
+  mailReady: z.boolean().default(true),
 })
 export type SendCheck = z.infer<typeof sendCheckSchema>
+/** gh-s1-mail-links: the link an act made while no mail could go, answered ONCE (null: a mail carries it, or a replay). */
+const linkOnceSchema = z.object({ url: z.string() }).nullable().default(null)
 const sendSchema = z.object({
   quote: quoteSchema,
-  sent: z.object({ versionId: z.string(), revision: z.number(), sentAt: instant, documentFileId: z.string(), documentSha256: z.string(), termsVersion: z.string(), to: z.string(), link: z.object({ id: z.string(), expiresAt: instant }), emailId: z.string() }),
+  sent: z.object({ versionId: z.string(), revision: z.number(), sentAt: instant, documentFileId: z.string(), documentSha256: z.string(), termsVersion: z.string(), to: z.string(), link: z.object({ id: z.string(), expiresAt: instant }), emailId: z.string().nullable() }),
   delivery: z.enum(['sent', 'failed', 'retry', 'settled']).nullable(),
+  linkOnce: linkOnceSchema,
 })
 export type SendAnswer = z.infer<typeof sendSchema>
 const sendLinkSchema = z.object({
   quote: quoteSchema,
   link: z.object({ id: z.string(), expiresAt: instant, to: z.string() }),
   delivery: z.enum(['sent', 'failed', 'retry', 'settled']).nullable(),
+  linkOnce: linkOnceSchema,
 })
 
 // ---- parties and styles (pickers) -----------------------------------------------------------------------------------

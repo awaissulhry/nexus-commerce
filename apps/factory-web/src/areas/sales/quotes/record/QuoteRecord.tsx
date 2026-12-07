@@ -465,6 +465,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
               recipient: check.recipient ? { name: check.recipient.name, email: check.recipient.email } : null,
               language: check.language,
               how: { kind: 'acceptLink', until: check.linkExpiresAt },
+              noMail: !check.mailReady, // gh-s1-mail-links (glitch hunt T1): said before the button
               fields: { ...model.fields, subject: model.fields.subject || check.subject || '', message: model.fields.message },
               checks: { status: 'ready', items: sendItems(check, t, tabHref, { units, t: fixT, prefix, mayOpen: session.permissions.includes(MTM_PERMISSIONS.view) }, grains /* F-CP-146 */) },
             }
@@ -508,7 +509,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       .then((answer) => {
         setSendAnyway(null)
         setValue(answer.quote)
-        setSend((state) => (state ? { ...state, sending: false, result: { delivery: answer.delivery, to: answer.sent.to, at: answer.sent.sentAt, linkUntil: answer.sent.link.expiresAt } } : state))
+        setSend((state) => (state ? { ...state, sending: false, result: { delivery: answer.delivery, to: answer.sent.to, at: answer.sent.sentAt, linkUntil: answer.sent.link.expiresAt, linkOnce: answer.linkOnce?.url ?? null /* gh-s1-mail-links */ } } : state))
         void loadVersions()
       })
       .catch((error: unknown) => {

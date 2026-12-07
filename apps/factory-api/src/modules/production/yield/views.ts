@@ -52,21 +52,16 @@ export async function yieldEntries(db: Reader, entries: readonly EntryRow[]): Pr
   const pieces = entries.length === 0 ? [] : await db.cutLogPiece.findMany({ where: { cutLogId: { in: entries.map((entry) => entry.id) } }, select: { cutLogId: true, workOrderSizeId: true, part: true, pieces: true } })
   const hides = new Map((await db.hide.findMany({ where: { id: { in: unique(entries.map((entry) => entry.hideId)) } }, select: { id: true, itemId: true } })).map((row) => [row.id, row]))
   const lots = new Map((await db.lot.findMany({ where: { id: { in: unique(entries.map((entry) => entry.lotId)) } }, select: { id: true, itemColourId: true } })).map((row) => [row.id, row]))
-  // owr-s5-gh-server-rest (glitch hunt S5-20): the work orders' BOM rows, items, BOM lines and cells in one read each, for every
-  // work order together. Before: four reads per work order, so a long period read slowly and then timed out.
+  // gh-s4 (glitch hunt SW-2): the work orders' frozen BOM rows, their items and BOM lines, and their cells in one read each,
+  // not four reads per work order (the Leather & cut plan's yield read them per work order).
   const workOrderIds = unique(entries.map((entry) => entry.workOrderId))
-  if (workOrderIds.length === 0) return out
-  const allMaterials = await db.workOrderMaterial.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { workOrderId: true, bomLineId: true, itemId: true, itemColourId: true, workOrderSizeId: true, baseQuantity: true } })
-  const [itemRows, lineRows, cellRows] = await Promise.all([
-    db.item.findMany({ where: { id: { in: unique(allMaterials.map((row) => row.itemId)) } }, select: { id: true, code: true } }),
-    db.bomLine.findMany({ where: { id: { in: unique(allMaterials.map((row) => row.bomLineId)) } }, select: { id: true, placement: true, wastagePct: true } }),
-    db.workOrderSize.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, workOrderId: true, quantity: true } }),
-  ])
-  const items = new Map(itemRows.map((row) => [row.id, row]))
-  const lines = new Map(lineRows.map((row) => [row.id, row]))
+  const everyMaterial = workOrderIds.length === 0 ? [] : await db.workOrderMaterial.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { workOrderId: true, bomLineId: true, itemId: true, itemColourId: true, workOrderSizeId: true, baseQuantity: true } })
+  const items = new Map((workOrderIds.length === 0 ? [] : await db.item.findMany({ where: { id: { in: unique(everyMaterial.map((row) => row.itemId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row]))
+  const lines = new Map((workOrderIds.length === 0 ? [] : await db.bomLine.findMany({ where: { id: { in: unique(everyMaterial.map((row) => row.bomLineId)) } }, select: { id: true, placement: true, wastagePct: true } })).map((row) => [row.id, row]))
+  const everyCell = workOrderIds.length === 0 ? [] : await db.workOrderSize.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, workOrderId: true, quantity: true } })
   for (const workOrderId of workOrderIds) {
-    const materials = allMaterials.filter((row) => row.workOrderId === workOrderId)
-    const cells = new Map(cellRows.filter((row) => row.workOrderId === workOrderId).map((row) => [row.id, row.quantity]))
+    const materials = everyMaterial.filter((row) => row.workOrderId === workOrderId)
+    const cells = new Map(everyCell.filter((row) => row.workOrderId === workOrderId).map((row) => [row.id, row.quantity]))
     for (const entry of entries.filter((row) => row.workOrderId === workOrderId)) {
       const hide = hides.get(entry.hideId)
       const colour = lots.get(entry.lotId)?.itemColourId ?? null

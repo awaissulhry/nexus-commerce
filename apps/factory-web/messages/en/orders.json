@@ -495,6 +495,7 @@
     "floorsUnread": "We could not read what is cut: it is checked when you review.",
     "cell": {
       "label": "{colour}, size {size}",
+      "wholeOnly": "Whole pieces only: this is not taken.",
       "notOffered": "not offered for this colour",
       "min": "min {count}",
       "minShipped": "Lowest {count}: {shipped} already shipped",
@@ -955,6 +956,7 @@
     "go": "Send the page",
     "sentTo": "Sent to {to}: the page opens until {until}.",
     "sentFailed": "The page was made for {to}, but the e-mail did not leave: send it again.",
+    "madeNoMail": "The page is made for {to}, valid until {until}. No e-mail went: this company has no sending address yet.",
     "revoked_one": "The older page stopped opening.",
     "revoked_other": "{count} older pages stopped opening.",
     "contactTyped": "the customer’s invoices contact"
@@ -3221,6 +3223,7 @@
       "noPrice": "Not shown to you: the amounts (people who see prices see them)."
     },
     "saved": {
+      "chargeWaitsYes": "Charge added · the total went up: the order now waits for {customer}'s yes. Ask {customer} on Changes › Customer's agreement.",
       "plainEmail": "Saved · asked {customer} by e-mail.",
       "plainPortal": "Saved · asked in {customer}'s portal: no e-mail address on file.",
       "changedEmail": "Saved · {changed} changed · asked {customer} by e-mail.",

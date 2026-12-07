@@ -86,7 +86,6 @@ export const CUT_ORDER_REFUSALS = [
   // owr-s5-gh-lay (glitch hunt S5-04): a lay cancelled by the office; a new ticket for a lay or a leather cut order.
   'LAY_IN_PLANNING',
   'LAY_NOT_OPEN',
-  'LAST_LAY',
   'TICKET_LIVE',
 ] as const
 export type CutOrderRefusalCode = (typeof CUT_ORDER_REFUSALS)[number]
