@@ -146,6 +146,7 @@ function Open({ may }: { may: AgreedMay }) {
           />
         )}
         {value && value.sheets.length === 0 && <EmptyState title={t('page.empty')} />}
+        {value?.truncated && <Banner tone="warning" title={t('page.truncated', { count: value.customers.length })} /> /* gh-s4 (glitch hunt AP-8) */}
         {sheets.map((sheet) => (
           <AgreedGrid key={sheet.party.id} door="office" sheet={sheet} may={may} reloading={reloading} onAct={(act) => onAct(sheet, act)} />
         ))}
