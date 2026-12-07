@@ -27,6 +27,7 @@ import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { companyLegalOf, documentFileName } from '../../../platform/documents/documents'
 import { renderDocumentPdf } from '../../../platform/documents/pdf'
+import { mailReady } from '../../../platform/email-out/outbound'
 import { processEmail } from '../../../platform/email-out/service'
 import { putGeneratedFile, recordGeneratedFile, systemCallerOf, type PreparedGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
@@ -250,6 +251,7 @@ export async function sendCheck(caller: CommandCaller, quoteId: string) {
     ready: facts.checks.ready,
     checks: facts.checks.checks,
     recipient: facts.contact ? { contactId: quote.contactId, name: facts.contact.name, email: facts.contact.email } : null,
+    mailReady: await caller.withClient((client) => mailReady(client, quote.companyId)), // gh-s1-mail-links
     documentNumber: number,
     language: languageOf(version.language),
     validUntil,
@@ -378,17 +380,21 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
       await quoteCreditInCommand(tools, version.id)
       await freezeProofsInCommand(tools, { companyId: current.companyId, partyId: current.partyId, number: current.number, versionId: version.id, revision: version.revision })
       const link = await insertAcceptLink(tools, plan.link, current, { email: plan.to, terms: plan.terms, actorId: context.actorId })
-      const mail = await queueLinkMail(tools, {
-        quoteId: current.id,
-        sender: await senderOf(tools, context),
-        to: plan.to,
-        cc: body.cc ?? [],
-        sendOutside: body.sendOutside, // B-TH-004
-        subject: body.subject?.trim() ? body.subject.trim() : plan.mail.subject,
-        storedText: plan.mail.stored,
-        attachments: [file.id],
-        locale: plan.customer.language,
-      })
+      // gh-s1-mail-links (glitch hunt T1): no ready sending address (mail off) → the quote is sent all the same, no mail; the link is
+      // answered once after the commit (linkOnce) for the office to pass on. Before, the mail's 400 rolled the whole send back.
+      const mail = (await mailReady(tx, current.companyId))
+        ? await queueLinkMail(tools, {
+            quoteId: current.id,
+            sender: await senderOf(tools, context),
+            to: plan.to,
+            cc: body.cc ?? [],
+            sendOutside: body.sendOutside, // B-TH-004
+            subject: body.subject?.trim() ? body.subject.trim() : plan.mail.subject,
+            storedText: plan.mail.stored,
+            attachments: [file.id],
+            locale: plan.customer.language,
+          })
+        : null
       tools.audit({
         action: 'quotes.send',
         recordType: 'Quote',
@@ -404,7 +410,8 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
           termsVersion: plan.customer.terms.termsVersion,
           linkId: link.linkId,
           linkExpiresAt: toUtcIso(link.expiresAt),
-          outboundId: mail.outbound.id,
+          outboundId: mail?.outbound.id ?? null,
+          mailed: mail !== null,
           supersededVersionIds: superseded,
         },
       })
@@ -426,15 +433,18 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
           termsVersion: plan.customer.terms.termsVersion,
           to: plan.to,
           link: { id: link.linkId, expiresAt: toUtcIso(link.expiresAt) },
-          emailId: mail.outbound.id,
+          emailId: mail?.outbound.id ?? null,
           supersededVersionIds: superseded,
         },
       }
     },
   )
-  // Step 4: the mail leaves with the link, once (a replay sends nothing again).
-  const delivery = replayed || !plan ? null : await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.sent.emailId, { text: plan.mail.withLink(officeAuthOf(request.server).link('/l', plan.link.token)), attachment: { filename: plan.fileName, content: plan.pdf } })
-  return { ...forCaller(result, grainsOf(context)), delivery }
+  // Step 4: the mail leaves with the link, once (a replay sends nothing again) — or, with no mail (gh-s1-mail-links), the link is answered once.
+  const fresh = !replayed && plan ? plan : null
+  const url = fresh ? officeAuthOf(request.server).link('/l', fresh.link.token) : null
+  const emailId = result.sent.emailId
+  const delivery = fresh && url && emailId ? await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), emailId, { text: fresh.mail.withLink(url), attachment: { filename: fresh.fileName, content: fresh.pdf } }) : null
+  return { ...forCaller(result, grainsOf(context)), delivery, linkOnce: url && emailId === null ? { url } : null }
 }
 
 /** The office user who sends, as their mail and the thread show them (the company's name when they have no user row). */
@@ -502,14 +512,18 @@ export async function sendNewLink(request: FastifyRequest, quoteId: string, body
       const current = (await readQuote(tools.tx, quote.id))!
       const revoked = await revokeAcceptLinks(tools, current, context.actorId)
       const link = await insertAcceptLink(tools, plan.link, current, { email: plan.to, terms: plan.terms, actorId: context.actorId })
-      const mail = await queueLinkMail(tools, { quoteId: current.id, sender: await senderOf(tools, context), to: plan.to, cc: body.cc ?? [], /* B-TH-004 */ sendOutside: body.sendOutside, subject: plan.mail.subject, storedText: plan.mail.stored, attachments: [plan.fileId], locale: languageOf(version.language) })
-      tools.audit({ action: 'quotes.sendLink', recordType: 'Quote', recordId: current.id, companyId: current.companyId, after: { versionId: version.id, linkId: link.linkId, linkExpiresAt: toUtcIso(link.expiresAt), revokedLinkIds: revoked, outboundId: mail.outbound.id } })
+      // gh-s1-mail-links (glitch hunt T1): no ready sending address → the new link is made all the same and answered once (linkOnce).
+      const mail = (await mailReady(tools.tx, current.companyId)) ? await queueLinkMail(tools, { quoteId: current.id, sender: await senderOf(tools, context), to: plan.to, cc: body.cc ?? [], /* B-TH-004 */ sendOutside: body.sendOutside, subject: plan.mail.subject, storedText: plan.mail.stored, attachments: [plan.fileId], locale: languageOf(version.language) }) : null
+      tools.audit({ action: 'quotes.sendLink', recordType: 'Quote', recordId: current.id, companyId: current.companyId, after: { versionId: version.id, linkId: link.linkId, linkExpiresAt: toUtcIso(link.expiresAt), revokedLinkIds: revoked, outboundId: mail?.outbound.id ?? null, mailed: mail !== null } })
       tools.emit({ type: 'quote.link_sent', subject: current.id, companyId: current.companyId, payload: { quoteId: current.id, versionId: version.id, linkId: link.linkId, revokedLinkIds: revoked, partyId: current.partyId /* B-SA-004b */ } })
-      return { ...(await detailInCommand(tools, current.id)), link: { id: link.linkId, expiresAt: toUtcIso(link.expiresAt), to: plan.to, revokedLinkIds: revoked, emailId: mail.outbound.id } }
+      return { ...(await detailInCommand(tools, current.id)), link: { id: link.linkId, expiresAt: toUtcIso(link.expiresAt), to: plan.to, revokedLinkIds: revoked, emailId: mail?.outbound.id ?? null } }
     },
   )
-  const delivery = replayed || !plan ? null : await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), result.link.emailId, { text: plan.mail.withLink(officeAuthOf(request.server).link('/l', plan.link.token)), attachment: { filename: plan.fileName, content: plan.pdf } })
-  return { ...forCaller(result, grainsOf(context)), delivery }
+  const fresh = !replayed && plan ? plan : null
+  const url = fresh ? officeAuthOf(request.server).link('/l', fresh.link.token) : null
+  const emailId = result.link.emailId
+  const delivery = fresh && url && emailId ? await deliverLinkMail(processEmail(), systemCallerOf(request)(context.tenantId), emailId, { text: fresh.mail.withLink(url), attachment: { filename: fresh.fileName, content: fresh.pdf } }) : null
+  return { ...forCaller(result, grainsOf(context)), delivery, linkOnce: url && emailId === null ? { url } : null }
 }
 
 // ---- revise ---------------------------------------------------------------------------------------------------------

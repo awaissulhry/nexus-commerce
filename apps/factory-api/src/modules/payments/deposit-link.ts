@@ -17,7 +17,7 @@ import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
 import { command, COMMAND_SETTINGS, type CommandCaller, type CommandTools } from '../../core/command'
 import { companyLegalOf } from '../../platform/documents/documents'
-import { deliverOutbound, sendEmail, type DeliveryOutcome } from '../../platform/email-out/outbound'
+import { deliverOutbound, mailReady, sendEmail, type DeliveryOutcome } from '../../platform/email-out/outbound'
 import type { EmailRuntime } from '../../platform/email-out/service'
 import { officeAuthOf } from '../../platform/auth/sessions/office-auth'
 import { systemCallerOf } from '../../platform/files/files'
@@ -162,7 +162,10 @@ export async function sendDepositLink(email: EmailRuntime, request: FastifyReque
       })
       const sender = await tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
       const mail = mailFor(terms.expiresAt, null)
-      const sent = await queueLinkMail(tools, {
+      // gh-s1-mail-links (glitch hunt T1): no ready sending address (mail off) → the page is made all the same, no mail; its link is
+      // answered once after the commit (linkOnce) for the office to pass on. Before, the mail's 400 rolled the page back.
+      const mailed = await mailReady(tx, row.companyId)
+      const sent = !mailed ? null : await queueLinkMail(tools, {
         // B-W2b-16: a request made on an order (no quote) writes on the order's thread.
         record: quote ? { type: 'Quote', id: quote.id } : { type: 'SalesOrder', id: order!.id },
         sender: { userId: context.actorId, name: sender?.displayName ?? 'Ufficio amministrazione', email: sender?.email ?? null },
@@ -176,16 +179,17 @@ export async function sendDepositLink(email: EmailRuntime, request: FastifyReque
         recordType: 'DepositRequest',
         recordId: row.id,
         companyId: row.companyId,
-        after: { linkId, linkExpiresAt: toUtcIso(terms.expiresAt), revokedLinkIds, outboundId: sent.outbound.id, to: contact.email },
+        after: { linkId, linkExpiresAt: toUtcIso(terms.expiresAt), revokedLinkIds, outboundId: sent?.outbound.id ?? null, mailed, to: contact.email },
       })
       tools.emit({ type: 'deposit_request.link_sent', subject: row.id, companyId: row.companyId, payload: { depositRequestId: row.id, quoteId: quote?.id ?? null, orderId: order?.id ?? null, partyId: row.partyId, linkId } })
-      return { link: { id: linkId, expiresAt: toUtcIso(terms.expiresAt), to: contact.email, revokedLinkIds }, emailId: sent.outbound.id }
+      return { link: { id: linkId, expiresAt: toUtcIso(terms.expiresAt), to: contact.email, revokedLinkIds }, emailId: sent?.outbound.id ?? null }
     },
   )
-  if (replayed) return { ...result, delivery: 'replayed' }
+  if (replayed) return { ...result, delivery: 'replayed', linkOnce: null }
   const url = officeAuthOf(request.server).link('/l', token)
+  if (result.emailId === null) return { ...result, delivery: null, linkOnce: { url } }
   const delivery = await deliverLinkMail(email, systemCallerOf(request)(context.tenantId), result.emailId, mailFor(new Date(result.link.expiresAt), url).body)
-  return { ...result, delivery }
+  return { ...result, delivery, linkOnce: null }
 }
 
 /** One live deposit page per address: the address's older live DEPOSIT_INFO links of the request are revoked. */

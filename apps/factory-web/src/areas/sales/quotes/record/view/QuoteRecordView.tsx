@@ -26,6 +26,7 @@ import { TermsTab } from './TermsTab'
 import { VersionsTab } from './VersionsTab'
 // ---- B-TH-257: the quote on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
+import { LinkOnce } from '../../../../../lib/link-once/LinkOnce'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import '../../quotes.css'
 // owr-b-5b (plan § 3 D12; owr-b-12's rule): every band chip is the design's flag in its tone — the ONE flag part (prototype v2.css:78 `.flag`).
@@ -332,7 +333,10 @@ function ReadyRecord({ quote, model, actions, thread, fields, sendActions, proof
                   </Button>
                 ) : undefined
               }
-            />
+            >
+              {/* gh-s1-mail-links: a link made while no mail could go, once, with Copy. */}
+              {model.notice.linkOnce ? <LinkOnce url={model.notice.linkOnce} /> : null}
+            </Banner>
           )}
           {/* B-W2b-316: a W2b part's notice. */}
           {depth?.notice}

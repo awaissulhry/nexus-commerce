@@ -194,6 +194,17 @@ export async function sendingIdentity(tx: CommandTx, companyId: string | null, i
   return brandedIdentity(tx, identity)
 }
 
+/**
+ * gh-s1-mail-links (glitch hunt 12-07, T1): whether the company can send mail now — its default identity of the kind exists and is
+ * ready (as `sendingIdentity` would find it, without throwing). A live server with mail off (own-server: no SES identity) has none:
+ * an act that sends a link (a quote, a deposit page) still happens there without the mail, and answers the link ONCE for the office
+ * to pass on — never a 400 "No sending address" that rolls the whole act back.
+ */
+export async function mailReady(db: FactoryClient | CommandTx, companyId: string, kind: 'CONVERSATION' | 'NOTIFICATION' = 'CONVERSATION'): Promise<boolean> {
+  const identity = await db.emailIdentity.findFirst({ where: { companyId, kind, isDefault: true, status: 'ACTIVE' }, select: IDENTITY_SEND, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  return identity !== null && identityReady(identity)
+}
+
 /** The suppressed addresses among these (PLT-149). */
 export async function suppressedAmong(tx: CommandTx, addresses: readonly string[]): Promise<Set<string>> {
   if (addresses.length === 0) return new Set()

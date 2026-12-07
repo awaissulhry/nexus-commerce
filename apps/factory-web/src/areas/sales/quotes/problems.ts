@@ -38,6 +38,8 @@ export function writeProblem(error: unknown): WriteProblem {
     return { key: moved ? 'problem.write.moved' : 'problem.write.state', reload: true }
   }
   if (error.kind === 'step_up') return { key: 'problem.write.stepUp', reload: false }
+  // gh-s1-mail-links (glitch hunt D3): no sending address (mail off) is not "check what you typed" — say it, and what to do.
+  if (error.kind === 'invalid' && error.issues.some((issue) => issuePath(issue).includes('identity'))) return { key: 'problem.write.noMail', reload: false }
   if (['signed_out', 'forbidden', 'not_found', 'invalid', 'rate_limited', 'unavailable'].includes(error.kind)) return { key: `problem.write.${error.kind}`, reload: error.kind === 'not_found' }
   return { key: 'problem.write.internal', reload: false }
 }

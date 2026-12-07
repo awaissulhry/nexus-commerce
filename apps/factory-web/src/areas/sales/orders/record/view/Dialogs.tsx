@@ -9,6 +9,7 @@ import { Button, Checkbox, Input, RadioCard, Select, Spinner } from '@nexus/ui/p
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import type { WindowWidth } from '../../../../../lib/window-shell/model' // owr-s2-24: the design's window widths (owr-b-18)
 import { formatDate } from '../../../../../lib/i18n/format'
+import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // gh-s1-mail-links
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { money } from '../../../quotes/model'
@@ -424,7 +425,16 @@ export /* F-CM-k2 */ function LinkDialog({ order, requestId, model, actions }: {
   const sent = model.sentLink
   const held = model.busy ? t('held.busy') : null
   if (!request) return null
-  const done = sent ? (
+  // gh-s1-mail-links (glitch hunt T1): no sending address (mail off) — the page is made, its link shown once with Copy.
+  const done = sent?.linkOnce ? (
+    <div className="fw-so-done" role="status">
+      <span>
+        {t('link.madeNoMail', { to: sent.link.to, until: formatDate(sent.link.expiresAt, { locale }) })}
+        {sent.link.revokedLinkIds.length > 0 ? ` ${t('link.revoked', { count: sent.link.revokedLinkIds.length })}` : ''}
+      </span>
+      <LinkOnce url={sent.linkOnce.url} />
+    </div>
+  ) : sent ? (
     <div className="fw-so-done" role="status">
       <CheckCircle2 size={20} className="fw-so-ico is-ok" aria-hidden />
       <span>

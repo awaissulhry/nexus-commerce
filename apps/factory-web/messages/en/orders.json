@@ -953,6 +953,7 @@
     "go": "Send the page",
     "sentTo": "Sent to {to}: the page opens until {until}.",
     "sentFailed": "The page was made for {to}, but the e-mail did not leave: send it again.",
+    "madeNoMail": "The page is made for {to}, valid until {until}. No e-mail went: this company has no sending address yet.",
     "revoked_one": "The older page stopped opening.",
     "revoked_other": "{count} older pages stopped opening.",
     "contactTyped": "the customer’s invoices contact"

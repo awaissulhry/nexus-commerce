@@ -165,6 +165,7 @@
       "asked": "Approvazione chiesta.",
       "orderMade": "Ordine {number} creato.",
       "linkSent": "Nuovo link inviato.",
+      "linkNoMail": "Nuovo link creato; nessuna e-mail è partita (ancora nessun indirizzo di invio). Passalo tu, si vede solo ora: {url}",
       "lost": "Segnata come persa.",
       "askedInfo": "Chiesto: aspetta il cliente."
     },
