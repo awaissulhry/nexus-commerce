@@ -13,6 +13,7 @@ import { decimalText } from '@nexus/factory-domain/product/units/units'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { contextOf } from '../../product/bom/store'
+import { sheetStyleReached } from '../store' // gh-c WS-CS-1
 
 /**
  * The cost sheet versions' reads (B-W2b-420): the sheet as the caller may see it, its lines as the components' shape, the
@@ -140,6 +141,7 @@ export async function readSheetFor(caller: CommandCaller, sheetId: string): Prom
   const context = contextOf(caller)
   const row = isUuid(sheetId) ? await caller.withClient((db) => db.costSheet.findUnique({ where: { id: sheetId }, select: SHEET_COLUMNS })) : null
   if (!row || !can(actorOf(context), COSTING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Cost sheet not found.')
+  if (!(await caller.withClient((db) => sheetStyleReached(db, actorOf(context), row.styleId)))) throw new NotFoundError('Cost sheet not found.') // gh-c WS-CS-1
   return row
 }
 

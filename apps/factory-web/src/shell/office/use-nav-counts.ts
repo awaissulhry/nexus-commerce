@@ -22,9 +22,9 @@ import { useLiveChanges } from '../../record-panels/live'
  * S4's count; absent until owr-s4-2). Plain numbers: the design's colours wait for owr-b-7 (the DS badge has no tone yet). Read again
  * on the live changes `movesTheCounts` names, after a reconnect, on the tab's fallback poll while the stream is down and on the frame's
  * Retry (the bus's read-again) — gh-b-17 (glitch hunt 12-07, S4's speed sweep row 8): never because another page opened (the read is 11
- * queries; before, every page change read it, for Teams and Order structures, which change without a live change: their numbers now
- * wait for the next of these — `readsTheCountsAgain`). Was Incoming's own read (GET /sales/incoming/waiting-count, F-SA-210): its
- * number now comes in the shell's read.
+ * queries; before, every page change read it, for Teams and Order structures, which changed without a live change — `readsTheCountsAgain`).
+ * gh-b-27: their writes now send one (production.order_teams_changed, production.order_structure_changed: NAV_COUNT_EVENTS). Was
+ * Incoming's own read (GET /sales/incoming/waiting-count, F-SA-210): its number now comes in the shell's read.
  *
  * owb-fl-lm9 (LM look row 28; the prototype's number on Production › Baskets board, P/ui.js pageCount 'board'): the baskets on the board
  * keep their own read (GET /production/baskets/board/count: the board's columns, Ready to ship left out, under the board's own brand
@@ -92,6 +92,11 @@ export const NAV_COUNT_EVENTS: readonly string[] = Object.freeze([
   'order_change_request.answered',
   'order_change_request.countered',
   'order_change_request.counter_answered',
+  // gh-b-27 (glitch hunt 12-07): Teams (an order's teams given, by hand or by its structures) and Order structures (a structure or a
+  // rule changed: which rules are "Never used"); a structure, a move of the rules and a rule of any customer name no customer, so
+  // they reach people of every customer only (factory-domain events/live.ts).
+  'production.order_teams_changed',
+  'production.order_structure_changed',
 ])
 
 /**
@@ -118,7 +123,7 @@ export function fetchNavCounts(api: ApiClient, siteId: string | null, signal?: A
 export const navCountsWanted = (permissions: readonly string[]): boolean =>
   COUNTED_RIGHTS.some((right) => permissions.includes(right)) || (permissions.includes('pricelists.view') && permissions.includes('money.price'))
 
-/** The changes the shell read follows: Incoming's events and the order, request and shipment families. */
+/** The changes the shell read follows: Incoming's events, an order's teams and the order structures (gh-b-27), and the order, request and shipment families. */
 export const movesTheCounts = (type: string): boolean => NAV_COUNT_EVENTS.includes(type) || COUNT_FAMILIES.some((family) => type.startsWith(family))
 
 /** A count by its badge key: unknown (no answer, a null count) → no key. */

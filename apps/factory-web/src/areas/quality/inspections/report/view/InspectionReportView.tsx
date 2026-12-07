@@ -72,6 +72,30 @@ function Report({ model, actions }: { model: ReportModel; actions?: ReportAction
   const reports = model.reports.value
   const number = reports?.inspection.number ?? ''
   const title = number ? td('report.title', { number }) : td('report.titlePlain')
+  // owr-gh-s2-nl-quality (V08-P15, the P1 leftover): a read that failed with nothing read — the bare address with no ?id= above all —
+  // shows only its error: no "Making the report…" / "Kept versions · Loading…" turning under it, no language, Keep or Print over an
+  // empty page, and no Try again on an address that names no inspection (trying again cannot help).
+  if (!reports && model.reports.problem)
+    return (
+      <div className="fw-qd-report">
+        <div className="fw-qd-band fw-qd-noprint">
+          <h1 className="fw-qd-h">{title}</h1>
+        </div>
+        <Banner
+          tone="danger"
+          title={td('report.failed')}
+          action={
+            model.reports.problem === 'problem.noInspection' ? undefined : (
+              <Button size="sm" onClick={() => actions?.onRetry?.()}>
+                {t('common.retry')}
+              </Button>
+            )
+          }
+        >
+          {t(model.reports.problem)}
+        </Banner>
+      </div>
+    )
   const keepReason = keepHeld({ canMake: reports?.may.make ?? false, signed: reports?.inspection.signed ?? false, pdf: model.pdf !== null, busy: model.keeping })
   const share = model.share
   const shipment = reports?.shipments.find((entry) => entry.id === share.shipmentId) ?? null

@@ -18,6 +18,7 @@ import { cardSubOf, chipsOf, columnsOf, listOf, lookOf, READY_CHIP, boardDeptOf 
 import { basketNameOf } from '../../basket/model'
 import '../../leader/leader.css'
 import '../board.css'
+import { useDataLanguage } from '../../../lib/floor-words/data-words'
 
 /**
  * owb-fl9 step 2, owb-fl-lm3a (look match: design § 5zf C, § 5zg C, § 5zl "the open tab is in view"; P/floor.js floorBoard, P/ui.js
@@ -97,6 +98,8 @@ export function FloorBoardView({ model, onAction }: { model: FloorBoardModel; on
   const t = useT('floor-board')
   const tb = useT(BASKET_NS)
   const locale = useLocale()
+  // owr-a-gh-floor-data-labels: the departments in the floor's language (Urdu: the office's own, else the fixed nine's).
+  const lang = useDataLanguage()
   const chipsRef = useRef<HTMLDivElement>(null)
   const chips = model.board ? chipsOf(model.board) : []
   const picked = model.chip ?? chips[0]?.key ?? READY_CHIP
@@ -143,7 +146,7 @@ export function FloorBoardView({ model, onAction }: { model: FloorBoardModel; on
           <div className="fw-fb-phone">
             <div className="fw-fb-chips" ref={chipsRef} role="group" aria-label={t('chips.label')}>
               {chips.map((chip) => {
-                const dept = chip.department ? boardDeptOf(chip.department, locale) : null
+                const dept = chip.department ? boardDeptOf(chip.department, lang) : null
                 return (
                   <FloorButton key={chip.key} className={`fw-fb-dchip ${departmentToneClass(dept ? dept.tone : 'emerald')}`} aria-pressed={chip.key === picked} onClick={() => onAction({ type: 'chip', key: chip.key })}>
                     <DeptIconDisc dept={dept} />

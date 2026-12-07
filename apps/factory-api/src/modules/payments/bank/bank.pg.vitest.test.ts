@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { EVERY_PARTY_WORDS, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedBank, type BankSeed } from '../../../../../../packages/factory-db/seed/bank'
@@ -53,6 +53,8 @@ const SESSIONS: Record<string, SessionContext> = {
   viewer: office(['payments.view', 'payments.bank.view', 'money.price']),
   matcher: office(['payments.view', 'payments.bank.view', 'payments.bank.match', 'money.price']),
   blind: office(['payments.view', 'payments.bank.view']),
+  /** gh-c WS-PA-1: the finance rights over the customer P1 only (never every customer). */
+  kept: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: FINANCE, companies: 'all', sites: 'all', parties: [A.P1] }] },
 }
 
 type Json = Record<string, any>
@@ -214,6 +216,25 @@ describe('matching with how sure and why, the unapplied queue, write-offs (FIN-1
   let lineId = ''
   let matchId = ''
   let paymentId = ''
+
+  // gh-c wall sweep (lead 43, 12-07; WS-PA-1, WS-PA-2): a bank line is the company's money before it is matched — every customer's —
+  // and every bank read refuses a person limited to some. Matching, accepting (one or many) and the suggestions' refresh wrote on it
+  // with the match's own customer checked only. Now they need every party too: 403 in the every-party words; nothing is written.
+  it('a person limited to the customer P1 neither matches, accepts nor refreshes: 403 in the every-party words, the line untouched', async () => {
+    const line = (await admin<{ id: string }>('SELECT id FROM "BankLine" WHERE "bankReference" = $1', ['BNK-T393-0001']))[0]!.id
+    const best = (await lineOf(line)).suggestions[0]
+    const inWords = async (url: string, payload: unknown) => {
+      const response = await call('kept', 'POST', url, payload)
+      expect(response.statusCode, response.body).toBe(403)
+      expect(response.json().error.message).toBe(EVERY_PARTY_WORDS.en)
+    }
+    await inWords(`/payments/bank/matches/${best.id}/accept`, { version: best.version })
+    await inWords('/payments/bank/matches/accept', { companyId: A.company, matches: [{ matchId: best.id, version: best.version }] })
+    await inWords(`/payments/bank/lines/${line}/match`, { partyId: A.P1, items: [{ invoiceId: invoice1.id }] })
+    await inWords('/payments/bank/suggestions/refresh', { companyId: A.company })
+    expect((await lineOf(line)).state).toBe('TO_MATCH')
+    expect(await admin(`SELECT id FROM "Payment" WHERE "externalRef" = 'BNK-T393-0001'`)).toEqual([])
+  })
 
   it('the line quoting the invoice 0.30 short is a HIGH suggestion; accepting it records, places and writes off 0.30', async () => {
     lineId = (await admin<{ id: string }>('SELECT id FROM "BankLine" WHERE "bankReference" = $1', ['BNK-T393-0001']))[0]!.id

@@ -1,0 +1,93 @@
+{
+  "PAUSE": {
+    "MATERIAL_WAIT": "مٹیریل کا انتظار",
+    "MACHINE": "مشین رک گئی",
+    "INSTRUCTIONS": "ہدایات کا انتظار",
+    "BREAK": "وقفہ",
+    "OTHER": "دیگر"
+  },
+  "HELP_CALL": {
+    "TEAM_LEADER": "ٹیم لیڈر",
+    "QUALITY": "کوالٹی",
+    "MAINTENANCE": "مرمت والے",
+    "MATERIAL": "مٹیریل",
+    "SAFETY": "حفاظت",
+    "DAMAGED": "ٹکڑا خراب ہے",
+    "UNCLEAR": "ڈیزائن واضح نہیں",
+    "MACHINE": "مشین کا مسئلہ",
+    "PAPER": "صفحہ گم یا خراب ہے",
+    "ASK_LOGO": "سوال: لوگو نہیں ہے",
+    "ASK_PATCH": "سوال: پیچ نہیں ہے",
+    "ASK_TO_PATCH": "سوال: پیچ ٹیم کو بھیجیں",
+    "ASK_UNCLEAR": "سوال: ڈیزائن واضح نہیں",
+    "ASK_OTHER": "سوال: کچھ اور",
+    "TEAM_PEOPLE": "ٹیم: آج زیادہ لوگ چاہییں",
+    "TEAM_OTHER_TEAM": "ٹیم: کسی آرڈر کے لیے دوسری ٹیم",
+    "TEAM_LESS_WORK": "ٹیم: اس ہفتے کام بہت زیادہ ہے"
+  },
+  "DOWNTIME": {
+    "BREAKDOWN": "خرابی",
+    "SETUP": "سیٹ اپ",
+    "PLANNED_MAINTENANCE": "طے شدہ مرمت",
+    "POWER": "بجلی بند",
+    "OTHER": "دیگر"
+  },
+  "HOLD": {
+    "QUALITY_CHECK": "کوالٹی چیک",
+    "MISSING_CERTIFICATE": "سرٹیفکیٹ نہیں ہے",
+    "CUSTOMER_REQUEST": "گاہک کی درخواست",
+    "SUPPLIER_CHECK": "سپلائر کی جانچ",
+    "OTHER": "دیگر"
+  },
+  "RETURN": {
+    "WRONG_SIZE": "غلط سائز",
+    "DEFECT": "نقص",
+    "DAMAGED_IN_TRANSIT": "راستے میں خراب ہوا",
+    "WRONG_ITEM": "غلط چیز",
+    "OTHER": "دیگر"
+  },
+  "SCRAP": {
+    "LEATHER_FLAW": "چمڑے میں نقص",
+    "CUT_WRONG": "غلط کٹائی",
+    "STITCHING": "سلائی ٹھیک نہیں ہو سکتی",
+    "STAIN": "داغ",
+    "TEAR": "پھٹا یا سوراخ",
+    "MACHINE": "مشین سے نقصان",
+    "OTHER": "دیگر"
+  },
+  "REWORK": {
+    "RESTITCH": "دوبارہ سلائی",
+    "ALIGNMENT": "پینل سیدھے نہیں",
+    "HARDWARE": "زپ یا دھاتی سامان",
+    "PROTECTOR": "حفاظتی پیڈ دوبارہ لگانا",
+    "CLEANING": "صفائی چاہیے",
+    "OTHER": "دیگر"
+  },
+  "CLASS": {
+    "LOCKSTITCH": "لاک اسٹچ",
+    "POST_BED": "پوسٹ بیڈ",
+    "WALKING_FOOT": "واکنگ فٹ",
+    "CUTTING_TABLE": "کٹنگ ٹیبل",
+    "CLICKING_PRESS": "کلکنگ پریس",
+    "HEAT_PRESS": "ہیٹ پریس",
+    "BAR_TACK": "بار ٹیک",
+    "ZIG_ZAG": "زگ زیگ",
+    "CNC_CUTTER": "سی این سی کٹر",
+    "SKIVING": "اسکائیونگ مشین",
+    "SPLITTING": "اسپلٹنگ مشین",
+    "COMPRESSOR": "کمپریسر",
+    "STEAM_IRON": "بھاپ والی استری",
+    "LABEL_PRINTER": "لیبل پرنٹر"
+  },
+  "SYMPTOM": {
+    "WONT_START": "چالو نہیں ہوتی",
+    "NOISE": "شور کرتی ہے",
+    "OIL_LEAK": "تیل ٹپکتا ہے",
+    "GUARD_MISSING": "حفاظتی کور نہیں ہے",
+    "OTHER": "دیگر",
+    "THREAD_BREAKS": "دھاگا ٹوٹتا ہے",
+    "SKIPPED_STITCHES": "ٹانکے چھوٹتے ہیں",
+    "TWO_HAND_CONTROL": "دو ہاتھ والا بٹن کام نہیں کرتا",
+    "ELECTRICAL_FAULT": "بجلی کی خرابی"
+  }
+}

@@ -58,6 +58,10 @@ export function LibrarySection({ model, actions, onHelp }: { model: ChemicalsPag
         headerName: t('library.col.superseded'),
         minWidth: 190,
         flex: 1,
+        // "Superseded versions kept" / "Versioni sostituite conservate" on two lines, not "Superseded versions …": no wider
+        // column in a library that has no room to give (owr-gh-s2-open-nolane V06-P05)
+        wrapHeaderText: true,
+        autoHeaderHeight: true,
         valueGetter: (params) => (params.data ? (params.data.superseded.length === 0 ? t('library.noneSuperseded') : params.data.superseded.map((old) => t('library.supersededItem', { version: old.versionLabel, date: day(old.revisedOn) })).join(' · ')) : ''),
       },
       { colId: 'file', headerName: t('library.col.file'), minWidth: 200, flex: 1.2, valueGetter: (params) => params.data?.fileName ?? '', cellRenderer: FileCell },

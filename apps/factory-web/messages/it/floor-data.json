@@ -1,0 +1,93 @@
+{
+  "PAUSE": {
+    "MATERIAL_WAIT": "Attesa materiale",
+    "MACHINE": "Macchina ferma",
+    "INSTRUCTIONS": "Attesa istruzioni",
+    "BREAK": "Pausa",
+    "OTHER": "Altro"
+  },
+  "HELP_CALL": {
+    "TEAM_LEADER": "Capo reparto",
+    "QUALITY": "Qualità",
+    "MAINTENANCE": "Manutenzione",
+    "MATERIAL": "Materiale",
+    "SAFETY": "Sicurezza",
+    "DAMAGED": "Pezzo rovinato",
+    "UNCLEAR": "Disegno non chiaro",
+    "MACHINE": "Problema alla macchina",
+    "PAPER": "Pagina persa o rovinata",
+    "ASK_LOGO": "Domanda: manca il logo",
+    "ASK_PATCH": "Domanda: manca la toppa",
+    "ASK_TO_PATCH": "Domanda: mandarlo al reparto toppe",
+    "ASK_UNCLEAR": "Domanda: disegno non chiaro",
+    "ASK_OTHER": "Domanda: altro",
+    "TEAM_PEOPLE": "Squadra: più persone oggi",
+    "TEAM_OTHER_TEAM": "Squadra: un'altra squadra per un ordine",
+    "TEAM_LESS_WORK": "Squadra: troppo lavoro questa settimana"
+  },
+  "DOWNTIME": {
+    "BREAKDOWN": "Guasto",
+    "SETUP": "Attrezzaggio",
+    "PLANNED_MAINTENANCE": "Manutenzione programmata",
+    "POWER": "Mancanza di corrente",
+    "OTHER": "Altro"
+  },
+  "HOLD": {
+    "QUALITY_CHECK": "Verifica qualità",
+    "MISSING_CERTIFICATE": "Certificato mancante",
+    "CUSTOMER_REQUEST": "Richiesta del cliente",
+    "SUPPLIER_CHECK": "Verifica fornitore",
+    "OTHER": "Altro"
+  },
+  "RETURN": {
+    "WRONG_SIZE": "Taglia errata",
+    "DEFECT": "Difetto",
+    "DAMAGED_IN_TRANSIT": "Danneggiato nel trasporto",
+    "WRONG_ITEM": "Articolo errato",
+    "OTHER": "Altro"
+  },
+  "SCRAP": {
+    "LEATHER_FLAW": "Difetto della pelle",
+    "CUT_WRONG": "Taglio sbagliato",
+    "STITCHING": "Cucitura irrecuperabile",
+    "STAIN": "Macchia",
+    "TEAR": "Strappo o foro",
+    "MACHINE": "Danno della macchina",
+    "OTHER": "Altro"
+  },
+  "REWORK": {
+    "RESTITCH": "Cucitura da rifare",
+    "ALIGNMENT": "Pezzi non allineati",
+    "HARDWARE": "Zip o accessorio",
+    "PROTECTOR": "Protezione da sistemare",
+    "CLEANING": "Da pulire",
+    "OTHER": "Altro"
+  },
+  "CLASS": {
+    "LOCKSTITCH": "Lineare",
+    "POST_BED": "Colonna",
+    "WALKING_FOOT": "Triplo trasporto",
+    "CUTTING_TABLE": "Tavolo di taglio",
+    "CLICKING_PRESS": "Trancia",
+    "HEAT_PRESS": "Pressa a caldo",
+    "BAR_TACK": "Travettatrice",
+    "ZIG_ZAG": "Zig-zag",
+    "CNC_CUTTER": "Taglio automatico",
+    "SKIVING": "Scarnitrice",
+    "SPLITTING": "Spaccatrice",
+    "COMPRESSOR": "Compressore",
+    "STEAM_IRON": "Ferro da stiro a vapore",
+    "LABEL_PRINTER": "Stampante etichette"
+  },
+  "SYMPTOM": {
+    "WONT_START": "Non parte",
+    "NOISE": "Rumore",
+    "OIL_LEAK": "Perdita d’olio",
+    "GUARD_MISSING": "Protezione mancante",
+    "OTHER": "Altro",
+    "THREAD_BREAKS": "Il filo si rompe",
+    "SKIPPED_STITCHES": "Salta i punti",
+    "TWO_HAND_CONTROL": "Comando a due mani guasto",
+    "ELECTRICAL_FAULT": "Guasto elettrico"
+  }
+}

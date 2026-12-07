@@ -6,7 +6,7 @@ import type { CommandTx } from '../../../core/command'
 import { readDepartments, type RoutingDepartment } from '../routing/read'
 import { readRoutes, type RouteData } from '../routes/store'
 // owr-s3-4 (S3, R6 B6; LF2/shared-asks.md to S4): the route of the line's order structure (the STRUCTURE and RULE levels).
-import { structureRouteFactsOf } from '../../production/structures/route'
+import { structureRouteFactsOfOrders } from '../../production/structures/route'
 
 /**
  * The facts of the route of each line of ONE sales order (owb-pd2 2.4; S4 settle 3): `lineRouteFacts(db, salesOrderId)` — exported
@@ -90,10 +90,22 @@ interface OperationRef {
 
 /** The route facts of every goods line of the order, in line order (see the header). */
 export async function lineRouteFacts(db: Reader, salesOrderId: string): Promise<LineRouteFacts[]> {
-  const order = await db.salesOrder.findUnique({ where: { id: salesOrderId }, select: { id: true, partyId: true } })
-  if (!order) return []
-  const lines = await db.salesOrderLine.findMany({ where: { orderId: salesOrderId, kind: { not: 'FEE' } }, select: { id: true, seq: true, styleId: true, styleRevisionId: true }, orderBy: { seq: 'asc' } })
-  if (lines.length === 0) return []
+  return (await lineRouteFactsOf(db, [salesOrderId])).get(salesOrderId) ?? []
+}
+
+/**
+ * gh-s4 (speed sweep S3): `lineRouteFacts` of several orders, by order: each kind of row read once for all of them (the orders,
+ * their goods lines, the styles' RELEASED revisions, the routing steps, the style routes, the lines' route rows, the
+ * departments, the structure routes, the operations), then each order's lines answered as for one order, in line order. The
+ * orders sheet and the portal's department bars read a page of orders at once (they read one order after another, ~15 reads each).
+ */
+export async function lineRouteFactsOf(db: Reader, salesOrderIds: readonly string[]): Promise<Map<string, LineRouteFacts[]>> {
+  const ids = [...new Set(salesOrderIds)]
+  const out = new Map<string, LineRouteFacts[]>(ids.map((id) => [id, []]))
+  const orders = ids.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, partyId: true } })
+  if (orders.length === 0) return out
+  const lines = await db.salesOrderLine.findMany({ where: { orderId: { in: orders.map((order) => order.id) }, kind: { not: 'FEE' } }, select: { id: true, orderId: true, seq: true, styleId: true, styleRevisionId: true }, orderBy: { seq: 'asc' } })
+  if (lines.length === 0) return out
   // The revision of each line: the one it fixes, else its style's RELEASED one.
   const released = await db.styleRevision.findMany({ where: { styleId: { in: [...new Set(lines.map((line) => line.styleId))] }, status: 'RELEASED' }, select: { id: true, styleId: true } })
   const releasedOf = new Map(released.map((revision) => [revision.styleId, revision.id]))
@@ -105,7 +117,7 @@ export async function lineRouteFacts(db: Reader, salesOrderId: string): Promise<
   const rows = await db.salesOrderLineRoute.findMany({ where: { salesOrderLineId: { in: lines.map((line) => line.id) } }, select: LINE_ROUTE_COLUMNS })
   const departments: RoutingDepartment[] = await readDepartments(db)
   // owr-s3-4: each line's order structure route (by hand / by a rule; the kept one once printed).
-  const structureRoutes = await structureRouteFactsOf(db, salesOrderId)
+  const structureRoutes = await structureRouteFactsOfOrders(db, [...new Set(lines.map((line) => line.orderId))])
 
   // The operations the style route steps name, and the default operation of each department an exception names.
   const exceptionDepartments = [...new Set(rows.flatMap((row) => exceptionStepsOf(row.exceptionSteps).map((step) => step.departmentId)))]
@@ -118,32 +130,41 @@ export async function lineRouteFacts(db: Reader, salesOrderId: string): Promise<
   const defaultOf = new Map(operations.filter((operation) => operation.departmentDefault && operation.departmentId).map((operation) => [operation.departmentId!, operation]))
   const rowOf = new Map(rows.map((row) => [row.salesOrderLineId, row]))
 
-  return lines.map((line): LineRouteFacts => {
-    const revisionId = revisionOf(line)
-    const row = rowOf.get(line.id) ?? null
-    const own = routes.filter((route) => route.revisionId === revisionId)
-    const models = own.filter((route) => route.kind === 'MODEL' && (route.partyId === null || route.partyId === order.partyId))
-    const picked = row?.styleRouteId ? own.find((route) => route.id === row.styleRouteId && route.kind === 'MODEL') : undefined
-    const customer = own.find((route) => route.kind === 'CUSTOMER' && route.partyId === order.partyId)
-    const exception = row && row.exceptionReason
-      ? {
-          reason: row.exceptionReason,
-          steps: exceptionStepsOf(row.exceptionSteps).flatMap((step, index): RouteLevelStep[] => {
-            const operation = defaultOf.get(step.departmentId)
-            return operation ? [{ id: null, seq: (index + 1) * 10, departmentId: step.departmentId, operationId: operation.id, code: operation.code, name: operation.name, workCentreKind: operation.workCentreKind, minutes: step.minutes }] : []
-          }),
-        }
-      : null
-    const facts: RouteOfLineFacts = {
-      steps: steps
-        .filter((step) => step.revisionId === revisionId)
-        .map((step) => ({ id: step.id, seq: step.seq, operationId: step.operationId, code: step.code, name: step.name, workCentreKind: step.workCentreKind, departmentId: step.departmentId, parallelGroup: step.parallelGroup, standardMinutes: decimalText(step.standardMinutes.toString()) })),
-      departments,
-      exception,
-      picked: picked ? styleRouteFacts(picked, operationOf) : null,
-      customer: customer ? styleRouteFacts(customer, operationOf) : null,
-      structure: structureRoutes.get(line.id) ?? null, // owr-s3-4
-    }
-    return { lineId: line.id, seq: line.seq, styleId: line.styleId, revisionId, route: routeOfLine(facts), facts, choices: models.map((route) => ({ routeId: route.id, name: route.name })), row }
-  })
+  for (const order of orders) {
+    const structure = structureRoutes.get(order.id) ?? new Map()
+    out.set(
+      order.id,
+      lines
+        .filter((line) => line.orderId === order.id)
+        .map((line): LineRouteFacts => {
+          const revisionId = revisionOf(line)
+          const row = rowOf.get(line.id) ?? null
+          const own = routes.filter((route) => route.revisionId === revisionId)
+          const models = own.filter((route) => route.kind === 'MODEL' && (route.partyId === null || route.partyId === order.partyId))
+          const picked = row?.styleRouteId ? own.find((route) => route.id === row.styleRouteId && route.kind === 'MODEL') : undefined
+          const customer = own.find((route) => route.kind === 'CUSTOMER' && route.partyId === order.partyId)
+          const exception = row && row.exceptionReason
+            ? {
+                reason: row.exceptionReason,
+                steps: exceptionStepsOf(row.exceptionSteps).flatMap((step, index): RouteLevelStep[] => {
+                  const operation = defaultOf.get(step.departmentId)
+                  return operation ? [{ id: null, seq: (index + 1) * 10, departmentId: step.departmentId, operationId: operation.id, code: operation.code, name: operation.name, workCentreKind: operation.workCentreKind, minutes: step.minutes }] : []
+                }),
+              }
+            : null
+          const facts: RouteOfLineFacts = {
+            steps: steps
+              .filter((step) => step.revisionId === revisionId)
+              .map((step) => ({ id: step.id, seq: step.seq, operationId: step.operationId, code: step.code, name: step.name, workCentreKind: step.workCentreKind, departmentId: step.departmentId, parallelGroup: step.parallelGroup, standardMinutes: decimalText(step.standardMinutes.toString()) })),
+            departments,
+            exception,
+            picked: picked ? styleRouteFacts(picked, operationOf) : null,
+            customer: customer ? styleRouteFacts(customer, operationOf) : null,
+            structure: structure.get(line.id) ?? null, // owr-s3-4
+          }
+          return { lineId: line.id, seq: line.seq, styleId: line.styleId, revisionId, route: routeOfLine(facts), facts, choices: models.map((route) => ({ routeId: route.id, name: route.name })), row }
+        }),
+    )
+  }
+  return out
 }

@@ -1,0 +1,107 @@
+{
+  "floorCard": {
+    "cachedAt": "Saved on this tablet · as of {time}",
+    "facts": "Details",
+    "flags": "Flags",
+    "status": "Status"
+  },
+  "floorElapsed": {
+    "minutes_one": "{count} minute",
+    "minutes_other": "{count} minutes",
+    "hours_one": "{count} hour",
+    "hours_other": "{count} hours",
+    "underMinute": "under a minute",
+    "join": "{hours} {minutes}",
+    "over": "{time} over",
+    "paused": "Paused",
+    "overWord": "Over",
+    "hourUnit": "h",
+    "minuteUnit": "min"
+  },
+  "readAloud": {
+    "read": "Read aloud",
+    "stop": "Stop reading",
+    "voice": "Voice: {name}"
+  },
+  "timeline": {
+    "needsAttention": "Needs attention: ",
+    "problem": "Problem: ",
+    "notYet": "not yet"
+  },
+  "asOf": {
+    "notChecked": "not checked",
+    "never": "never"
+  },
+  "pinSignBlock": {
+    "meaningTitle": "What signing means",
+    "signingAs": "Signing as {name}",
+    "notYou": "Not you?",
+    "records": "Your name, the time and this tablet are recorded with what you sign.",
+    "pin": "Sign with your PIN",
+    "entered": "{entered} of {total}",
+    "clear": "Clear",
+    "back": "Back",
+    "busy": "Checking…",
+    "cancel": "Cancel"
+  },
+  "floorListUpdates": {
+    "changedUnknown": "List changed",
+    "changed_one": "List changed: {count} update",
+    "changed_other": "List changed: {count} updates",
+    "show": "Show",
+    "announce": "The list changed. Press Show to see it."
+  },
+  "floorNamePicker": {
+    "recent": "Worked here recently",
+    "letters": "Jump to a letter",
+    "jumpTo": "Names starting with {letter}",
+    "noneFor": "No names start with {letter}",
+    "empty": "No one is set up here yet. Ask the office."
+  },
+  "floorChecklist": {
+    "groups": "Groups",
+    "states": {
+      "open": "Not started",
+      "partly": "In progress",
+      "passed": "Passed",
+      "failed": "Failed"
+    },
+    "passed": "Passed",
+    "failed": "Failed",
+    "notChecked": "Not checked",
+    "failedBecause": "Failed: {reason}",
+    "withPhoto": "with photo",
+    "optional": "Optional",
+    "pass": "Pass",
+    "fail": "Fail",
+    "groupPasses": "Group passes",
+    "groupAnswered": "Every check in this group is answered",
+    "progress": "{done} of {total} groups done",
+    "checked": "{answered} of {total} checked",
+    "failedCount_one": "{count} failed",
+    "failedCount_other": "{count} failed",
+    "whatIsWrong": "What is wrong with “{item}”?",
+    "reasons": "Reasons",
+    "photo": "Take a photo of “{item}”",
+    "photoNeeded": "This reason needs a photo",
+    "skipPhoto": "No photo",
+    "back": "Back",
+    "cancel": "Cancel",
+    "announcePass": "{item}: passed",
+    "announceFail": "{item}: failed",
+    "announceGroup_one": "{group}: {count} check passed",
+    "announceGroup_other": "{group}: {count} checks passed",
+    "left_one": "{count} required check left: {names}",
+    "left_other": "{count} required checks left: {names}",
+    "namesJoin": ", ",
+    "none": "No checks are listed"
+  },
+  "modal": {
+    "close": "Close"
+  },
+  "textarea": {
+    "counter": "{used} / {limit}",
+    "tooLong_one": "{n} character too long",
+    "tooLong_other": "{n} characters too long"
+  }
+}

@@ -256,7 +256,9 @@ function Record({ model, actions }: { model: PlanRecordModel; actions?: PlanReco
             title={say(held)}
             action={
               current.status === 'APPROVED' && model.can.manage ? (
-                <Button size="sm" onClick={() => actions?.onNewVersion?.()}>
+                // owr-gh-s2-nl-quality (V08-P20): the same held state as the head's "Start version N" (offline, busy) — never one held
+                // and one live for the same act.
+                <Button size="sm" disabled={model.busy === 'newVersion'} heldReason={offline ? t('held.offline') : null} onClick={() => actions?.onNewVersion?.()}>
                   {t('record.newVersion', { number: nextNumber })}
                 </Button>
               ) : undefined

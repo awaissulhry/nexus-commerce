@@ -1,0 +1,25 @@
+{
+  "chip": {
+    "number": "شعبہ {no}:",
+    "long": "({name})"
+  },
+  "unknown": "شعبہ {no}",
+  "bar": {
+    "label_one": "راستہ: {count} مرحلہ",
+    "label_other": "راستہ: {count} مرحلے",
+    "done": "مکمل",
+    "now": "ابھی یہاں",
+    "next": "آنے والا"
+  },
+  "strip": {
+    "label": {
+      "baskets": "ٹوکریاں کہاں ہیں، شعبہ بہ شعبہ",
+      "pieces": "پیس کہاں ہیں، شعبہ بہ شعبہ"
+    },
+    "baskets_one": "ٹوکری",
+    "baskets_other": "ٹوکریاں",
+    "pieces_one": "پیس",
+    "pieces_other": "پیس",
+    "none": "یہاں کوئی نہیں"
+  }
+}

@@ -87,6 +87,21 @@ export async function openCandidates(db: Reader, where: { readonly siteId: strin
   return rows
 }
 
+/** gh-s4 (speed sweep S5): `openCandidates` of several workers at the site, one read for all of them, by worker. */
+export async function openCandidatesOfWorkers(db: Reader, where: { readonly siteId: string; readonly workerIds: readonly string[]; readonly now: Date }): Promise<Map<string, OpenPlace[]>> {
+  const ids = [...new Set(where.workerIds)]
+  const out = new Map<string, OpenPlace[]>(ids.map((id) => [id, []]))
+  if (ids.length === 0) return out
+  const since = new Date(where.now.getTime() - TERMINAL_LIMITS.openLookBackDays * 86_400_000)
+  const rows = await db.operationScan.findMany({
+    where: { siteId: where.siteId, workerId: { in: ids }, kind: { in: ['START', 'RESUME', 'PAUSE'] }, serverTime: { gte: since } },
+    select: { workerId: true, bundleId: true, workOrderOperationId: true, workOrderId: true },
+    distinct: ['workerId', 'bundleId', 'workOrderOperationId'],
+  })
+  for (const { workerId, ...row } of rows) if (workerId) out.get(workerId)?.push(row)
+  return out
+}
+
 /** The workers each scan names as a team's members (OperationScanMember), by scan id. */
 export async function readMembers(db: Reader, scanIds: readonly string[]): Promise<Map<string, string[]>> {
   const ids = [...new Set(scanIds)]

@@ -1,7 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { linePlaceOf, type LinePlace } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s5-f1011 (row 40): a line's place
 import { basketFacts, type BasketFact } from '../../production/baskets/board-store'
-import { lineRouteFacts } from '../../product/line-routes/facts'
+import { lineRouteFactsOf } from '../../product/line-routes/facts'
 import type { PortalReader } from './access'
 
 /**
@@ -95,6 +95,13 @@ export async function orderDepartmentsIn(client: FactoryClient, orders: readonly
   const parties = [...new Set(going.map((order) => order.partyId))]
   const { facts, departments } = going.length > 0 ? await basketFacts(client, { workOrder: { partyId: { in: parties } }, workOrderSize: { salesOrderLine: { orderId: { in: going.map((order) => order.id) } } } }, now) : { facts: [], departments: [] }
   const numberOf = new Map<string, number>(departments.map((department) => [department.id, department.number]))
+  // gh-s4 (speed sweep S3): the orders with no basket read their lines' routes and their work orders together (one read of
+  // each kind for the page, not ~15 reads per order).
+  const bare = going.filter((order) => !facts.some((basket) => basket.salesOrderId === order.id))
+  const routesOf = await lineRouteFactsOf(client, bare.map((order) => order.id))
+  const routeOf = new Map(bare.map((order) => [order.id, [...new Set((routesOf.get(order.id) ?? []).flatMap((line) => line.route.steps.flatMap((step) => (step.departmentNo !== null ? [step.departmentNo] : []))))]]))
+  const routed = bare.filter((order) => routeOf.get(order.id)!.length > 0)
+  const cells = routed.length === 0 ? [] : await client.workOrderSize.findMany({ where: { salesOrderLine: { orderId: { in: routed.map((order) => order.id) } }, workOrder: { status: { not: 'CANCELLED' } } }, select: { workOrderId: true, salesOrderLine: { select: { orderId: true } }, workOrder: { select: { partyId: true, status: true } } } })
   for (const order of orders) {
     if (NO_BAR.has(order.status)) {
       out.set(order.id, null)
@@ -109,13 +116,13 @@ export async function orderDepartmentsIn(client: FactoryClient, orders: readonly
       continue
     }
     // No basket: the route of its lines by department number (outside work left out), its state from its work orders.
-    const lines = await lineRouteFacts(client, order.id)
-    const route = [...new Set(lines.flatMap((line) => line.route.steps.flatMap((step) => (step.departmentNo !== null ? [step.departmentNo] : []))))]
+    const route = routeOf.get(order.id) ?? []
     if (route.length === 0) {
       out.set(order.id, null)
       continue
     }
-    const work = await client.workOrder.findMany({ where: { partyId: order.partyId, status: { not: 'CANCELLED' }, sizes: { some: { salesOrderLine: { orderId: order.id } } } }, select: { status: true } })
+    // Its own customer's work orders (not CANCELLED) with a cell of one of its lines, each once.
+    const work = [...new Map(cells.filter((cell) => cell.salesOrderLine?.orderId === order.id && cell.workOrder.partyId === order.partyId).map((cell) => [cell.workOrderId, { status: cell.workOrder.status }])).values()]
     const allDone = MADE.has(order.status) || (work.length > 0 && work.every((row) => DONE_WORK.has(row.status)))
     const started = work.some((row) => LIVE_WORK.has(row.status))
     out.set(order.id, route.map((no, at) => ({ no, state: allDone ? ('DONE' as const) : started && at === 0 ? ('NOW' as const) : ('TO_COME' as const) })))

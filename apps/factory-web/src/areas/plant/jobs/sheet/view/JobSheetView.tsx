@@ -43,7 +43,7 @@ function JobSheet({ model }: { model: JobSheetModel }) {
     <article className="fw-pl-print">
       <header className="fw-pl-print-head">
         <h1 className="fw-pl-print-title">{job ? t('sheet.title', { number: job.number, machine: job.machine.assetNumber }) : t('sheet.titleLoading')}</h1>
-        <p className="fw-pl-hint">{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>
+        <p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>
         <Button className="fw-pl-print-button" variant="secondary" onClick={() => window.print()} heldReason={job ? null : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}
         </Button>

@@ -40,13 +40,14 @@ function Tags({ model }: { model: HoldTagsModel }) {
   const t = useT('holds')
   const q = useT('quality')
   const locale = useLocale()
+  const stock = useT('stock') // owr-gh-s2-nl-quality (V08-P08): the units' words ("ft²")
   const holds = model.holds.value
   const labels = { copy: t('tag.copy'), copied: t('tag.copied'), copyFailed: t('tag.copyFailed'), loading: q('common.loading'), tooLong: t('tag.tooLong') }
   return (
     <article className="fw-hd-print">
       <header className="fw-hd-print-head">
         <h1 className="fw-hd-print-title">{t('tag.title', { count: holds?.length ?? 0 })}</h1>
-        <p className="fw-q-hint">{t('tag.meta', { at: formatDateTime(model.at, { locale }), person: model.person })}</p>
+        <p className="fw-q-hint" suppressHydrationWarning>{t('tag.meta', { at: formatDateTime(model.at, { locale }), person: model.person })}</p>
         <Button className="fw-hd-print-button" variant="secondary" onClick={() => window.print()} heldReason={holds && holds.length > 0 ? null : t('tag.held')}>
           <Printer size={14} aria-hidden /> {t('tag.print')}
         </Button>
@@ -93,7 +94,7 @@ function Tags({ model }: { model: HoldTagsModel }) {
                   {hold.quantity && (
                     <div className="fw-q-fact">
                       <dt>{t('tag.quantity')}</dt>
-                      <dd>{quantityWords(hold.quantity, t)}</dd>
+                      <dd>{quantityWords(hold.quantity, t, { locale, stock })}</dd>
                     </div>
                   )}
                   {hold.quarantineLocation && (

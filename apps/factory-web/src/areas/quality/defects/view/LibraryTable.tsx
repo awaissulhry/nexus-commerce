@@ -162,7 +162,9 @@ export function LibraryTable({
     const StagesCell = ({ data }: ICellRendererParams<LibraryRow>) => {
       if (!data) return null
       const stages = stagesOf(data.code)
-      return <span className={stages.length === 0 ? 'fw-df-sub' : undefined}>{stages.length === 0 ? t('stages.every') : stages.map((stage) => t(`stage.${stage}`)).join(' · ')}</span>
+      // owr-gh-s2-nl-quality (V08-P07): the stages are the meaning — on two lines where the column is narrow ("In-line · Final ·" / "Customer"),
+      // never cut to "In-line · Final · Custo…".
+      return <span className={stages.length === 0 ? 'fw-df-sub' : 'fw-df-stages'}>{stages.length === 0 ? t('stages.every') : stages.map((stage) => t(`stage.${stage}`)).join(' · ')}</span>
     }
     const UsedCell = ({ data }: ICellRendererParams<LibraryRow>) =>
       data ? <span className={data.code.usedCount === 0 ? 'fw-df-sub' : undefined}>{data.code.usedCount === 0 ? t('used.none') : t('used.count', { count: data.code.usedCount })}</span> : null

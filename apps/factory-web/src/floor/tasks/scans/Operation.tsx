@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { FeedbackKind } from '@nexus/ui/floor'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { useLocale, useT } from '../../../lib/i18n/provider'
+import { useT } from '../../../lib/i18n/provider'
 import { zxingCamera } from '../../camera'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
@@ -156,7 +156,6 @@ export function FloorOperation() {
   // owr-s5-pr2a (C22): the act the "Do it anyway" window holds (as it was sent), and its send under way.
   const [anyway, setAnyway] = useState<OperationAnyway | null>(null)
   const [anywayBusy, setAnywayBusy] = useState(false)
-  const locale = useLocale()
   const [handingBack, setHandingBack] = useState(false)
   const [leavingStack, setLeavingStack] = useState(false)
   const [done, setDone] = useState<(Omit<DoneLine, 'ticks'> & { readonly queued: string | null }) | null>(null)
@@ -1311,7 +1310,7 @@ export function FloorOperation() {
         running,
         override,
         // owr-s5-pr2a (C22): the window's lines (this screen's words) and its button (Start, Resume, or the tile's own words).
-        anyway: anyway ? { warnings: anyway.warnings, words: anyway.kind === 'tile' ? wordOf(tileReason(anyway.tile, 0), locale) : t(anyway.route === 'start' ? 'timing.start' : 'timing.resume'), busy: anywayBusy } : null,
+        anyway: anyway ? { warnings: anyway.warnings, words: anyway.kind === 'tile' ? wordOf(tileReason(anyway.tile, 0), store.floorLocale) : t(anyway.route === 'start' ? 'timing.start' : 'timing.resume'), busy: anywayBusy } : null,
         handBack: handingBack && step.kind === 'counts' ? { bundleCode: step.card.bundle.code, operationSeq: step.operation.seq } : null,
         stackLeave: leavingStack && step.kind === 'stack' ? stackTotals(step.rows) : null,
         done: doneLine,
