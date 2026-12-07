@@ -458,6 +458,11 @@ describe('replace scrapped quantity (MES-130): a recut, or a lower order quantit
   it('a lower order quantity is approved by another person, never by the one who asked', async () => {
     const parent = BN.flow[0]!
     scrapScan = await reported('sew1', parent, 3, { scrap: [{ reason: 'STAIN', quantity: 1 }] })
+    // owr-s5-gh-server-p2 (glitch hunt S5-18): one source only — a scan and a rework together are refused, nothing is written.
+    const [doneRework] = (await ok('manager', 'GET', `/production/rework?workOrderId=${WO.flow.id}&status=DONE`)).rework
+    const both = await post('approver', '/production/replacements', { kind: 'REDUCE', quantity: 1, sourceScanId: scrapScan.id, reworkOrderId: doneRework.id, reason: 'Both sources' })
+    expect(both.statusCode, both.body).toBe(400)
+    expect(both.json().error.issues).toEqual([{ path: 'body/reworkOrderId', message: 'Name one source: the scan or the rework, not both.' }])
     const asked = await post('approver', '/production/replacements', { kind: 'REDUCE', quantity: 1, sourceScanId: scrapScan.id, reason: 'The customer takes one less' })
     expect(asked.statusCode, asked.body).toBe(201)
     reduce = asked.json().replacement
