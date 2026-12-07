@@ -92,11 +92,14 @@ export function TimePhasedGrid({ model, actions, words }: { model: DemandModel; 
     return [
       { ...plain, colId: 'line', headerName: t('grid.col.line'), minWidth: 230, flex: 1.6, pinned: 'left', cellRenderer: LineCell },
       { ...plain, colId: 'strategy', headerName: t('grid.col.strategy'), minWidth: 132, flex: 0.8, cellRenderer: StrategyCell },
-      { ...plain, colId: 'total', headerName: t('grid.col.total'), headerTooltip: t('grid.col.totalTip'), minWidth: 96, flex: 0.6, cellRenderer: TotalCell },
+      // owr-gh-s2-s4v-planning (visual review V09-P05): a number stands right in its cell (.fw-dm-num), so its head stands right too — the
+      // "1" sat under the line between "Wk 51" and "Wk 52" with the heads on the left: which week was it?
+      { ...plain, colId: 'total', headerName: t('grid.col.total'), headerTooltip: t('grid.col.totalTip'), minWidth: 96, flex: 0.6, type: 'rightAligned', cellRenderer: TotalCell },
       ...buckets.map(
         (key) =>
           ({
             ...plain,
+            type: 'rightAligned',
             colId: `b:${key}`,
             headerName: bucketLabel(key, horizon, words),
             headerTooltip: bucketSpan(key, horizon, words),

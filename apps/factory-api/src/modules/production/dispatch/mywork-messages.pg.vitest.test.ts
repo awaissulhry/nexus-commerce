@@ -381,3 +381,42 @@ describe("one work order in hand: its notes at the tablet's own site, whatever i
   })
 })
 // ---- end F-SA-247
+
+// ---- owr-a-gh-mywork-poll: the tablet's My work poll in ONE read --------------------------------------------------------------
+describe('GET /production/dispatch/mywork: the station list, my list and my messages in one read, each exactly as its own read (owr-a-gh-mywork-poll)', () => {
+  const three = async (session: string) => ({
+    station: await ok(session, 'GET', '/production/dispatch/station'),
+    mine: await ok(session, 'GET', '/production/dispatch/mine'),
+    messages: await ok(session, 'GET', '/production/dispatch/mine/messages'),
+  })
+
+  it('answers the three reads byte for byte: a station with its queue and notes, the person assigned, a tablet at no station', async () => {
+    await writeRaw(workOrder, { text: 'One for the floor: the zip is in box 3.', at: new Date(NOW.getTime() - 300_000), ...FOR_FLOOR })
+    // the work queued at a station (the station's list and its notes) …
+    await clearDay()
+    await move({ workOrderOperationId: sewing, from: REST_CARD, to: { stationId: sew1 } })
+    for (const session of ['operatorTablet', 'otherStation', 'shelf']) {
+      const one = await ok(session, 'GET', '/production/dispatch/mywork')
+      expect(JSON.stringify(one), session).toBe(JSON.stringify(await three(session)))
+    }
+    const queued = await ok('operatorTablet', 'GET', '/production/dispatch/mywork')
+    expect(queued.station.entries.length).toBeGreaterThan(0)
+    expect(queued.messages.messages.length).toBeGreaterThan(0)
+    // … and the day naming a person (their list and their notes)
+    await clearDay()
+    await assign({ workerId: lead, workOrderOperationId: sewing })
+    for (const session of ['operatorTablet', 'otherStation', 'shelf']) {
+      const one = await ok(session, 'GET', '/production/dispatch/mywork')
+      expect(JSON.stringify(one), session).toBe(JSON.stringify(await three(session)))
+    }
+    expect((await ok('shelf', 'GET', '/production/dispatch/mywork')).messages.messages.length).toBeGreaterThan(0)
+    await clearDay()
+    await move({ workOrderOperationId: sewing, from: REST_CARD, to: { stationId: sew1 } })
+  })
+
+  it('keeps the rules of a floor read: floor.work and the floor only', async () => {
+    expect((await call('noWork', 'GET', '/production/dispatch/mywork')).statusCode).toBe(403)
+    expect((await call('supervisor', 'GET', '/production/dispatch/mywork')).statusCode).toBe(403)
+  })
+})
+// ---- end owr-a-gh-mywork-poll

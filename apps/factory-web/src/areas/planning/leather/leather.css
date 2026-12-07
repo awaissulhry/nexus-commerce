@@ -145,6 +145,12 @@
   min-width: 0;
 }
 
+/* owr-gh-s2-s4v-planning (visual review V09-P08): Print keeps its own size at the start of the sheet — as a direct child of the column it
+   stretched into a bar across the page (held, the DS wraps it and it stood small) */
+.fw-lp-print-button {
+  align-self: flex-start;
+}
+
 @media print {
   .fw-lp-print-button {
     display: none;

@@ -123,9 +123,9 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
     ) : null
   const WhatCell = ({ data }: ICellRendererParams<PlanningException>) =>
     data ? (
-      <span className="fw-px-cell" title={sentenceOf(data, words)}>
+      <span className="fw-px-cell fw-px-what" title={sentenceOf(data, words)}>
         <span className="fw-px-ellipsis">{whatOf(data, words)}</span>
-        <span className="fw-px-cell-sub fw-px-ellipsis">{sentenceOf(data, words)}</span>
+        <span className="fw-px-cell-sub fw-px-wrap">{sentenceOf(data, words)}</span>
       </span>
     ) : null
   const ImpactCell = ({ data }: ICellRendererParams<PlanningException>) =>
@@ -166,7 +166,8 @@ function ExceptionsScreen({ model, actions }: { model: ExceptionsModel; actions?
     ) : null
   const columns: ColDef<PlanningException>[] = [
     { colId: 'type', headerName: t('col.type'), minWidth: 200, flex: 1, cellRenderer: KindCell },
-    { colId: 'what', headerName: t('col.what'), minWidth: 300, flex: 2.6, cellRenderer: WhatCell },
+    // owr-gh-s2-s4v-planning (visual review V09-P06): the row grows with the sentence (its key fact — the need date, the safety stock — at its end)
+    { colId: 'what', headerName: t('col.what'), minWidth: 300, flex: 2.6, autoHeight: true, cellRenderer: WhatCell },
     { colId: 'impact', headerName: t('col.impact'), minWidth: 150, flex: 0.9, cellRenderer: ImpactCell },
     { colId: 'owner', headerName: t('col.owner'), minWidth: 130, flex: 0.8, cellRenderer: OwnerCell },
     { colId: 'age', headerName: t('col.age'), minWidth: 150, flex: 0.9, cellRenderer: AgeCell },

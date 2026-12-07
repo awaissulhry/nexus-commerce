@@ -92,21 +92,25 @@ const KEPT_MESSAGES = new AsOfMemory<MyMessages>(1)
 const KEPT_HELP = new AsOfMemory<StationHelp>(1)
 const KEY = 'station'
 
-/**
- * The list to work from, kept for the visit: the person's when the day names them for open work, else the station's queue.
- * The station's answer decides (place, plan, states); a person's list that cannot be read leaves the station's queue.
- */
-export async function fetchWorkList(api: ApiClient): Promise<TaskOutcome<DispatchList>> {
-  const [station, mine] = await Promise.all([floorRead(api, '/production/dispatch/station', { schema: dispatchSchema }), floorRead(api, '/production/dispatch/mine', { schema: mineSchema })])
-  if (!station.ok) return station
-  const value = listOf(station.value, mine.ok ? mine.value : null)
-  KEPT.keep(KEY, value)
-  return { ok: true, value }
-}
-
 /** The list this tablet read last in this visit, with its as-of time; null when none. */
 export function keptWorkList(): Remembered<DispatchList> | null {
   return KEPT.get(KEY)
+}
+
+/**
+ * owr-a-gh-mywork-poll (glitch hunt, lead 43's P1 from S4's speed sweep): the poll's ONE read (`GET /production/dispatch/mywork`): the
+ * station's list, the person's list and the open messages on my work orders, each exactly as its own read answers, from one dispatch
+ * world on the server (it was three reads every 30 s on every tablet). Both are kept for the visit as their own reads keep them.
+ */
+const pollSchema = z.object({ station: dispatchSchema, mine: mineSchema, messages: messagesSchema })
+
+export async function fetchMyWorkPoll(api: ApiClient): Promise<TaskOutcome<{ list: DispatchList; messages: MyMessages }>> {
+  const answer = await floorRead(api, '/production/dispatch/mywork', { schema: pollSchema })
+  if (!answer.ok) return answer
+  const list = listOf(answer.value.station, answer.value.mine)
+  KEPT.keep(KEY, list)
+  KEPT_MESSAGES.keep(KEY, answer.value.messages)
+  return { ok: true, value: { list, messages: answer.value.messages } }
 }
 
 /** The open messages on my work orders, kept for the visit. */

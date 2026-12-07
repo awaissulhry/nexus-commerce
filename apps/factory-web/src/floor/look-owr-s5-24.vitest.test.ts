@@ -287,7 +287,8 @@ describe('step 9 (b) — EVERY refusal of the floor\'s basket screens in the flo
     expect(found).toEqual([])
     for (const [file, call] of [
       ['./basket/page/BasketPage.tsx', 'const said = (found: TaskProblem): string => problemWordsOf(found, tb)'],
-      ['./basket/page/BasketPage.tsx', "words: refusalWordsOf(answer.value.refusal.code, tb)"],
+      // owr-a-gh-floor-words-2 (pin moved, the Urdu walk W6): the basket page keeps HOW to say its refusal and says it when drawn.
+      ['./basket/page/BasketPage.tsx', "say: (t) => refusalWordsOf(refusal.code, t)"],
       ['./basket/steps/StepsWindow.tsx', 'const said$ = (found: TaskProblem): string => problemWordsOf(found, tb)'],
       ['./leader/GiveWindow.tsx', 'setSaid(problemWordsOf(answer.problem, tb))'],
       ['./basket/leader/LeaderRow.tsx', 'const failed = (problem: TaskProblem) => problemWordsOf(problem, tb)'],

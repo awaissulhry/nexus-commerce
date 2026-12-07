@@ -128,10 +128,20 @@ function Machines({ model, actions }: { model: MachinesListModel; actions?: Mach
     const StationCell = ({ data }: ICellRendererParams<Machine>) => {
       if (!data) return null
       const site = siteOf(data)
-      if (!canEdit || data.status === 'RETIRED' || !site) return <span className="fw-pl-ellipsis">{data.station ? `${data.station.code} · ${data.station.name}` : t('machine.noStation')}</span>
+      // owr-gh-s2-open-nolane V07-P01: the code over the station's name (as the requests list draws it), not "SEW-01 · Sewing …"
+      // in one line that hid the name; the owner's select ends in "…" (and says it whole on hover), not cut mid-letter.
+      if (!canEdit || data.status === 'RETIRED' || !site)
+        return data.station ? (
+          <span className="fw-pl-cell" title={`${data.station.code} · ${data.station.name}`}>
+            <span className="fw-pl-ellipsis">{data.station.code}</span>
+            <span className="fw-pl-sub">{data.station.name}</span>
+          </span>
+        ) : (
+          <span className="fw-pl-ellipsis">{t('machine.noStation')}</span>
+        )
       return (
         <span className="fw-pl-row">
-          <Select size="sm" aria-label={t('cell.station', { machine: data.assetNumber })} value={data.station?.id ?? ''} onChange={(event) => act.current?.onPlace?.(data, { stationId: event.target.value || null })}>
+          <Select size="sm" className="fw-pl-ellipsis" title={data.station ? `${data.station.code} · ${data.station.name}` : undefined} aria-label={t('cell.station', { machine: data.assetNumber })} value={data.station?.id ?? ''} onChange={(event) => act.current?.onPlace?.(data, { stationId: event.target.value || null })}>
             <option value="">{t('machine.noStation')}</option>
             {site.stations.map((entry) => (
               <option key={entry.id} value={entry.id}>

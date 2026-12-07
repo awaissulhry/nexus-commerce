@@ -62,7 +62,7 @@ function Cards({ model }: { model: CardTabModel }) {
           <Card key={entry.id} card={entry.value} />
         ),
       )}
-      <p className="fw-ppe-muted">{t('card.printed', { at: when(model.at), person: model.person })}</p>
+      <p className="fw-ppe-muted" suppressHydrationWarning>{t('card.printed', { at: when(model.at), person: model.person })}</p>
     </article>
   )
 }

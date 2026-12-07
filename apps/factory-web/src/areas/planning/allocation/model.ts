@@ -88,7 +88,8 @@ export function cardOf(card: AllocationCard, words: Words): PlanningCard {
   return {
     id: card.id,
     label: card.workOrder.number,
-    detail: t('card.detail', { style: card.workOrder.style.name, pieces: number(card.pieces, locale), due: card.workOrder.dueDate ? t('card.due', { date: dayWords(card.workOrder.dueDate, locale) }) : t('card.noDue') }),
+    // owr-gh-s2-s4v-planning (visual review V09-P02): "1 pc", never "1 pcs" (`count` picks card.detail_one / _other)
+    detail: t('card.detail', { style: card.workOrder.style.name, count: card.pieces, pieces: number(card.pieces, locale), due: card.workOrder.dueDate ? t('card.due', { date: dayWords(card.workOrder.dueDate, locale) }) : t('card.noDue') }),
     minutes: Number(card.minutes),
     laneId: card.lane ? laneKeyOf(card.lane) : null,
     bucketId: WINDOW,
