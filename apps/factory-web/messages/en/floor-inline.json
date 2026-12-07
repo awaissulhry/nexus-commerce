@@ -8,7 +8,7 @@
   },
   "scan": {
     "read": "Read {code}",
-    "type": "Type",
+    "type": "Type a code",
     "camera": {
       "start": "Camera",
       "stop": "Stop camera",

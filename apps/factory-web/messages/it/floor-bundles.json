@@ -7,7 +7,7 @@
     "read": "Letto {code}",
     "type": "Digita un codice",
     "camera": {
-      "start": "Usa la fotocamera",
+      "start": "Fotocamera",
       "stop": "Ferma la fotocamera",
       "error": "La fotocamera non si apre: usa lo scanner o digita il codice."
     },
