@@ -214,7 +214,8 @@
       "many_one": "{count} ritiro: {times}",
       "many_other": "{count} ritiri: {times}",
       "manyWaiting_one": "{count} ritiro: {times} (uno in attesa)",
-      "manyWaiting_other": "{count} ritiri: {times} (uno in attesa)"
+      "manyWaiting_other": "{count} ritiri: {times} (uno in attesa)",
+      "test": "Ritiro di TEST {time}: niente prenotato, nessun autista arriva"
     }
   },
   "eod": {
@@ -665,7 +666,7 @@
       "NO_SETTINGS": "Il sito non ha ancora le impostazioni di spedizione: impostale prima sopra.",
       "ALREADY_LIVE": "Il sito acquista già etichette reali.",
       "ALREADY_TEST": "Il sito è già in modalità test.",
-      "NO_CARRIER_ACCOUNT": "L'azienda non ha ancora una connessione vettore utilizzabile (Admin › Connessioni e API): non si potrebbe acquistare nulla."
+      "NO_CARRIER_ACCOUNT": "L'azienda non ha ancora una connessione vettore utilizzabile (la collega l'assistenza Nexus): non si potrebbe acquistare nulla. Fino ad allora prenota tu un corriere e inserisci il suo numero di tracciamento (Come viaggia)."
     },
     "held": {
       "noRight": "Il tuo ruolo non può cambiare le impostazioni di spedizione.",

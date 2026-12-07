@@ -1,4 +1,12 @@
 {
+  "problem": {
+    "errorTitle": "This page could not be shown",
+    "errorBody": "Something went wrong while it was drawn. Nothing you saved is lost. Try again, or go back to the start.",
+    "retry": "Try again",
+    "start": "Go to the start",
+    "notFoundTitle": "This page does not exist",
+    "notFoundBody": "The address may be old, or a letter may be missing. Check it, or go back to the start."
+  },
   "a11y": {
     "skipToContent": "Skip to content"
   },

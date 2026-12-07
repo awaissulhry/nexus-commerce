@@ -1,4 +1,12 @@
 {
+  "problem": {
+    "errorTitle": "Questa pagina non si è potuta mostrare",
+    "errorBody": "Qualcosa è andato storto mentre veniva disegnata. Niente di ciò che hai salvato è perso. Riprova, oppure torna all'inizio.",
+    "retry": "Riprova",
+    "start": "Torna all'inizio",
+    "notFoundTitle": "Questa pagina non esiste",
+    "notFoundBody": "L'indirizzo può essere vecchio, oppure manca una lettera. Controllalo, oppure torna all'inizio."
+  },
   "a11y": {
     "skipToContent": "Vai al contenuto"
   },
