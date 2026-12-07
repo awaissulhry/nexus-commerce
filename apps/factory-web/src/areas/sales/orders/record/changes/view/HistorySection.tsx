@@ -117,7 +117,7 @@ function History({ order, model, actions }: { order: Order; model: OrderRecordMo
       ) : null
     return (
       <Section id="history" {...sectionMarkOf(model.flow, 'history')} title={title} buttons={restoreButton ? [restoreButton] : []} info={info}>
-        <WhatChangedLog read={model.flow.log} />
+        <WhatChangedLog read={model.flow.log} again={model.flow.logAgain} />
         {pointer}
       </Section>
     )

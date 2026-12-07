@@ -516,6 +516,7 @@
     },
     "refusal": {
       "SUPPRESSED": "Questo indirizzo è rimbalzato o ha segnalato spam: prima correggilo.",
+      "NO_SENDER": "Da qui non può ancora partire nessuna e-mail (non c'è un indirizzo di invio pronto): il link non è partito. Registralo tu con Registra un reclamo o un reso…, da quello che ti ha detto il cliente.",
       "email": "Quell'indirizzo non può ricevere il link: controllalo.",
       "notFound": "Un link di reclamo indica una spedizione partita o un ordine aperto: questo ora non lo è.",
       "other": "Il link non è partito: riprova tra un momento."

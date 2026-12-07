@@ -1,5 +1,6 @@
 import type { Tone } from '@nexus/ui/primitives'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isEveryCustomerRefusal } from '../../production/_shared/customer/model'
 import type { CountLine, CountQuery, CountRecord, CountRow, CountStatus, CountTiles } from './api'
 
 /**
@@ -390,6 +391,8 @@ export function countProblem(error: unknown): Phrase {
 /** A failed read in words (a key of `stock`): a failed read is never drawn as an empty list. */
 export function readProblem(error: unknown): string {
   if (!isApiError(error)) return 'problem.read'
+  // gh-s4 (SK-2): a person limited to some customers holds the right, yet counts mix every customer's stock (B-PR-10).
+  if (isEveryCustomerRefusal(error)) return 'problem.everyCustomer'
   if (error.kind === 'forbidden' || error.kind === 'step_up') return 'problem.forbidden'
   if (error.kind === 'unavailable') return 'problem.offline'
   if (error.kind === 'not_found') return 'problem.gone'

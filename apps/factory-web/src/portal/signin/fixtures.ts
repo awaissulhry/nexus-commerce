@@ -67,6 +67,8 @@ export const designScreen = defineDesignScreen<PortalSignInViewModel>({
   view: PortalSignInView,
   cases: [
     { id: 'email', label: 'Step 1 — work e-mail (branded)', model: base(email()), note: 'The company’s logo (the dark one in dark), the portal’s name, the accent where it passes 7:1; language; one field, one button; the foot: by invitation, whom to ask, the privacy notice in a new tab, the legal block.' },
+    // Glitch hunt C1: an own server before its mail — no code can come by mail; the page says whom to ask for a sign-in link.
+    { id: 'email-mail-off', label: 'Step 1 — no mail can go yet (ask for a sign-in link)', model: base(email(), { brand: { ...BRAND, mailOff: true } }), note: 'The tenant has no ready sending identity: a warning line under the lead names the company and its contact; the e-mail step stays (a link the office gave still works).' },
     { id: 'email-unbranded', label: 'Step 1 — a company without branding', model: base(email(), { brand: PLAIN }), note: 'The name in text, the design system’s colours; no contact address yet: "ask your contact" without an e-mail.' },
     { id: 'loading', label: 'Reading whose portal', model: { brand: null, screen: { kind: 'loading' } }, note: 'Skeleton in the card’s shape; "Still loading…" after about a second.' },
     { id: 'brand-failed', label: 'Branding could not load', model: { brand: null, brandFailed: true, screen: email() }, note: 'The page still works with the address it was given: generic name, DS colours.' },

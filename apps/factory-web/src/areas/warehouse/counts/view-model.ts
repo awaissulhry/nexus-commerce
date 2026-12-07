@@ -10,7 +10,7 @@ import type { CountSchedulesActions, CountSchedulesModel } from './depth/use-cou
  */
 
 export type LiveState = 'connecting' | 'live' | 'offline'
-export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'not_found' } | { status: 'forbidden' } | { status: 'error'; problem: string }
+export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'not_found' } | { status: 'forbidden'; everyCustomer?: boolean } | { status: 'error'; problem: string }
 export interface Notice {
   tone: 'success' | 'info' | 'warning' | 'danger'
   words: Phrase

@@ -128,6 +128,7 @@
     "confirm": "Conferma",
     "sentence": {
       "default": "Scrivi il codice a 6 cifre della tua app di autenticazione per fare questa modifica.",
+      "signInLink": "Un link di accesso da dare a mano chiede un codice nuovo della tua app di autenticazione.",
       "invite": "Invitare persone dei partner (o fermare un invito) chiede un codice nuovo della tua app di autenticazione.",
       "settings": "Cambiare il portale di un partner chiede un codice nuovo della tua app di autenticazione.",
       "person": "Cambiare l'accesso di una persona di un partner chiede un codice nuovo della tua app di autenticazione.",
@@ -247,6 +248,7 @@
   "row": {
     "change": "Cambia accesso…",
     "resend": "Rimanda l'invito",
+    "signInLink": "Link di accesso…",
     "revoke": "Revoca l'invito",
     "suspend": "Sospendi",
     "reactivate": "Riattiva",
@@ -300,6 +302,14 @@
   "done": {
     "settings": "Il portale è salvato.",
     "invited": "Invito mandato a {name} ({email}).",
+    "invitedLink": "Invito creato per {name}. Da qui non può ancora partire nessuna e-mail: date questo link di accesso a mano. Funziona una volta, per 15 minuti.",
+    "invitedNotSent": "Invito creato per {name}, ma l'e-mail di invito non è partita verso {email}. Rimanda l'invito più tardi.",
+    "linkGiven": "Il link di accesso per {name} è stato mostrato una volta e non si mostra di nuovo. Per uno nuovo: Rimanda l'invito, oppure Link di accesso… dopo il primo accesso.",
+    "signInLink": "Da qui non può ancora partire nessuna e-mail: dai a {name} questo link di accesso. Funziona una volta, per 15 minuti.",
+    "resendLinks_one": "Da qui non può ancora partire nessuna e-mail: dai a questa persona il link di accesso. Funziona una volta, per 15 minuti.",
+    "resendLinks_other": "Da qui non può ancora partire nessuna e-mail: dai a ciascuna delle {count} persone il suo link di accesso. Ognuno funziona una volta, per 15 minuti.",
+    "resendNotSent_one": "L'e-mail di invito non è partita verso 1 persona. Rimandala più tardi.",
+    "resendNotSent_other": "L'e-mail di invito non è partita verso {count} persone. Rimandala più tardi.",
     "changed": "L'accesso di {name} è salvato.",
     "until": "La fine dell'accesso di {name} è salvata.",
     "removed": "{name} è stato tolto dall'organizzazione.",
@@ -324,6 +334,7 @@
     "previewProduction": "La mia produzione di {name} si è aperta in una nuova scheda, in sola lettura, per un'ora."
   },
   "notice": {
+    "linkFor": "Link di accesso per {name}",
     "refused_one": "1 rifiutata",
     "refused_other": "{count} rifiutate"
   },

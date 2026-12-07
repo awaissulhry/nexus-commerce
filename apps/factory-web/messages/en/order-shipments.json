@@ -516,6 +516,7 @@
     },
     "refusal": {
       "SUPPRESSED": "This address bounced or complained: correct it first.",
+      "NO_SENDER": "No mail can go from here yet (there is no ready sending address): the link was not sent. Log it yourself with Log a complaint or a return…, from what the customer told you.",
       "email": "That address cannot take the link: check it.",
       "notFound": "A claim link names a shipment that left or an open order: this one is neither now.",
       "other": "The link could not go: try again in a moment."

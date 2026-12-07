@@ -28,6 +28,11 @@ export interface PortalNotice {
   params?: Record<string, string | number>
   /** A run over many people: who was refused, with the problem (a key). */
   refused?: ReadonlyArray<{ name: string; problem: string }>
+  /**
+   * Glitch hunt C1: the portal sign-in links answered ONCE while no mail can go, each with Copy, to give by hand. Kept only in
+   * this notice (Dismiss forgets them).
+   */
+  links?: ReadonlyArray<{ name: string; link: string }>
 }
 
 /** A request with where its record opens in the office (the container's: record-links). */
@@ -93,6 +98,8 @@ export interface PortalAccessActions {
   onInvite?: (draft: PartnerInviteDraft) => Promise<boolean>
   onChangePerson?: (person: PartnerPerson, draft: PersonDraft) => Promise<boolean>
   onRows?: (action: RowAction, people: readonly PartnerPerson[], reason: string) => Promise<boolean>
+  /** Glitch hunt C1: a sign-in link by hand for a person who joined, while no mail can go (a fresh code first). */
+  onSignInLink?: (person: PartnerPerson) => Promise<boolean>
   onPreview?: () => void
   onAsk?: (kind: Askable, due: string) => Promise<boolean>
   onCancelRequests?: (requests: readonly PartnerRequest[]) => Promise<boolean>

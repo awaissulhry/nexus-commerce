@@ -181,7 +181,9 @@ export type EndAccountantBody = z.infer<typeof endAccountantBody>
 
 export const invitedAccountantAnswer = output({
   invitation: output({ id: id(), userId: id(), email: z.string(), expiresAt: instant(), accessUntil: instant().nullable() }),
-  delivery: z.enum(['sent', 'already_sent']),
+  /** Glitch hunt C1–C2: not_sent = no mail went; while no mail can go, `link` + the portal sign-in link ONCE, `link_given` for a repeat. */
+  delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
+  link: z.string().optional(),
   portalSwitchedOn: z.boolean(),
 })
 export const changedAccountantAnswer = output({ id: id(), accessUntil: instant().nullable() })

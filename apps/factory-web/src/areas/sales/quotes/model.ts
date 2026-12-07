@@ -131,14 +131,8 @@ export function percent(value: string | null | undefined, locale: Locale): strin
   return formatNumber(number / 100, locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
 }
 
-/** A typed price in either language's way ("450,50" or "450.50") as the API takes it; null when it is not one. */
-export function parsePrice(text: string): string | null {
-  const trimmed = text.trim().replace(/\s/g, '').replace(/^€/, '')
-  if (trimmed === '') return null
-  const normalised = /,\d{1,6}$/.test(trimmed) ? trimmed.replace(/\./g, '').replace(',', '.') : trimmed.replace(/,/g, '')
-  if (!/^\d{1,9}(\.\d{1,6})?$/.test(normalised)) return null
-  return normalised
-}
+/** A typed price in either language's way, as the API takes it (gh-s1-price-parse: one rule for every screen, lib/typed-price.ts). */
+export { parsePrice } from '../../../lib/typed-price'
 
 /** A typed percentage 0–100 ("30", "12,5") as the API takes it; null when it is not one. */
 export function parsePercent(text: string): string | null {

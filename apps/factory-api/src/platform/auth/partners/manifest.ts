@@ -15,6 +15,8 @@ export const manifest = defineManifest({
   'POST /partners/:partyId/people': { audiences: ['office'], permission: 'partners.invite', scope: 'record' },
   'POST /partners/:partyId/people/:userId/invitation': { audiences: ['office'], permission: 'partners.invite', scope: 'record' },
   'POST /partners/:partyId/people/:userId/invitation/revoke': { audiences: ['office'], permission: 'partners.invite', scope: 'record' },
+  // Glitch hunt C1 (hand-link.ts): a portal sign-in link by hand while no mail can go (a fresh code in the handler).
+  'POST /partners/:partyId/people/:userId/sign-in-link': { audiences: ['office'], permission: 'partners.invite', scope: 'record' },
   'PATCH /partners/:partyId/people/:userId': { audiences: ['office'], permission: 'partners.manage', scope: 'record' },
   'POST /partners/:partyId/people/:userId/suspend': { audiences: ['office'], permission: 'partners.manage', scope: 'record' },
   'POST /partners/:partyId/people/:userId/reactivate': { audiences: ['office'], permission: 'partners.manage', scope: 'record' },

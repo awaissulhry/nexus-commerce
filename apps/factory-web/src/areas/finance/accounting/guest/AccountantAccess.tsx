@@ -75,7 +75,12 @@ export function AccountantAccess() {
       void guarded(() => inviteAccountant(api, inviteBody(companyId, draft), key.current ?? newIdempotencyKey()))
         .then((answer) => {
           setInvite(null)
-          setNotice({ key: answer.portalSwitchedOn ? 'office.done.invitedOn' : 'office.done.invited', params: { name: draft.displayName.trim(), email: answer.invitation.email }, tone: 'success' })
+          const params = { name: draft.displayName.trim(), email: answer.invitation.email }
+          // Glitch hunt C1–C2: never "the sign-in page went" when no mail went; the link to give by hand, once.
+          if (answer.delivery === 'link' && answer.link) setNotice({ key: 'office.done.invitedLink', params, tone: 'warning', link: answer.link })
+          else if (answer.delivery === 'link_given' || answer.delivery === 'link') setNotice({ key: 'office.done.linkGiven', params, tone: 'warning' })
+          else if (answer.delivery === 'not_sent') setNotice({ key: 'office.done.invitedNotSent', params, tone: 'warning' })
+          else setNotice({ key: answer.portalSwitchedOn ? 'office.done.invitedOn' : 'office.done.invited', params, tone: 'success' })
           void load()
         })
         .catch((error: unknown) => setInvite((current) => (current ? { ...current, busy: false, problem: isStepUpCancelled(error) ? null : writeProblemKey(error) } : current)))

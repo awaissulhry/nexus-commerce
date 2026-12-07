@@ -8,6 +8,10 @@
     "portal": "Portale partner",
     "stillLoading": "Ancora un momento…"
   },
+  "mailOff": {
+    "line": "Questo portale non può ancora inviare e-mail, quindi nessun codice può arrivare per posta. Chiedete a {company} un link di accesso.",
+    "withContact": "Questo portale non può ancora inviare e-mail, quindi nessun codice può arrivare per posta. Chiedete a {company} un link di accesso: {contact}."
+  },
   "email": {
     "title": "Accedi a {portal}",
     "titleAnonymous": "Accedi al portale",

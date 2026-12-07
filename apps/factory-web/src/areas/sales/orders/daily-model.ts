@@ -66,7 +66,8 @@ export function closeLinesHeld(order: Order, can: OrderAbilities): Phrase | null
   const open = closableLines(order)
   if (open.length === 0) return phrase('held.closeLinesNone')
   const anyShipped = order.lines.some((line) => line.progress.shipped > 0)
-  if (!anyShipped && open.length === 1 && order.lines.filter((line) => !line.closedShort).length === 1) return phrase('held.closeLinesOnly')
+  // gh-s1-cancel-money: the goods lines decide (a charge line ships nothing and is never closed: the server's closeShortPlan).
+  if (!anyShipped && open.length === 1 && order.lines.filter((line) => !line.closedShort && line.kind !== 'FEE').length === 1) return phrase('held.closeLinesOnly')
   const daily = dailyOf(order, 'closeLines')
   if (daily && !daily.allowed) return phrase('held.closeLinesState')
   return null
@@ -93,11 +94,14 @@ export interface ClosableLine {
   sizes: { size: string; left: number }[]
 }
 
-/** The open lines with something left (what "Close remaining lines" may close), in line order. */
+/**
+ * The open lines with something left (what "Close remaining lines" may close), in line order. gh-s1-cancel-money (glitch hunt P0): never
+ * a charge line (FEE) — it ships nothing, and a closed charge is never invoiced (the server refuses one in words).
+ */
 export function closableLines(order: Pick<Order, 'lines'>): ClosableLine[] {
   return [...order.lines]
     .sort((a, b) => a.seq - b.seq)
-    .filter((line) => !line.closedShort && leftOf(line) > 0)
+    .filter((line) => !line.closedShort && line.kind !== 'FEE' && leftOf(line) > 0)
     .map((line) => ({
       line,
       left: leftOf(line),
@@ -117,8 +121,10 @@ export const closedLines = (order: Pick<Order, 'lines'>): OrderLine[] => [...ord
 export function closeChoiceProblem(order: Pick<Order, 'lines'>, chosen: readonly string[], reason: string, reasonCode = '', reasons: readonly { readonly code: string; readonly needsDetail?: boolean }[] | null = null): Phrase | null {
   if (chosen.length === 0) return phrase('closeLines.problem.none')
   const anyShipped = order.lines.some((line) => line.progress.shipped > 0)
-  const stillOpen = order.lines.filter((line) => !line.closedShort && !chosen.includes(line.id) && leftOf(line) > 0)
-  if (!anyShipped && stillOpen.length === 0 && order.lines.filter((line) => !line.closedShort && !chosen.includes(line.id)).length === 0) return phrase('closeLines.problem.all')
+  // gh-s1-cancel-money: a charge line stays open and is no goods left — the goods lines alone decide "every line" (closeShortPlan).
+  const goods = order.lines.filter((line) => line.kind !== 'FEE')
+  const stillOpen = goods.filter((line) => !line.closedShort && !chosen.includes(line.id) && leftOf(line) > 0)
+  if (!anyShipped && stillOpen.length === 0 && goods.filter((line) => !line.closedShort && !chosen.includes(line.id)).length === 0) return phrase('closeLines.problem.all')
   // F-OL-04 (ol-s1, B-OL-004): the code and the words are optional (none: the server's automatic words); a code picked must be one of
   // the list, and a code that asks for detail still wants a few words (the API's own rule: 3 characters).
   if (reasonCode !== '' && reasons && reasons.length > 0 && !reasons.some((entry) => entry.code === reasonCode)) return phrase('closeLines.problem.reasonCode')
@@ -472,6 +478,11 @@ export function impactWords(item: ImpactItem, check: Pick<CancelCheck, 'leatherC
     case 'DEPOSIT_PAID': {
       const invoices = item.refs.filter((ref) => ref.type === 'Invoice').map((ref) => ref.number ?? '—')
       return invoices.length > 0 ? phrase('impact.DEPOSIT_PAID_invoiced', { refs: invoices.join(', ') }) : phrase('impact.DEPOSIT_PAID')
+    }
+    // gh-s1-cancel-money (glitch hunt P0): paid in part — the rest is no longer asked, what is paid stays (the paid amount beside it).
+    case 'DEPOSIT_PART_PAID': {
+      const invoices = item.refs.filter((ref) => ref.type === 'Invoice').map((ref) => ref.number ?? '—')
+      return invoices.length > 0 ? phrase('impact.DEPOSIT_PART_PAID_invoiced', { refs: invoices.join(', ') }) : phrase('impact.DEPOSIT_PART_PAID')
     }
     default:
       return phrase(`impact.${item.code}`, { refs: refs || '—', count })

@@ -65,7 +65,7 @@ export interface InviteBody {
   roleKey: string
   capabilities?: Capability[]
 }
-const invited = z.object({ invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string() }), delivery: z.enum(['sent', 'already_sent']) })
+const invited = z.object({ invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string() }), delivery: z.enum(['sent', 'not_sent', 'already_sent']) }) // glitch hunt C2: not_sent = no mail went
 /** One key per dialog: a retry of the same invite is the same invitation (no second mail). */
 export const inviteColleague = (api: ApiClient, body: InviteBody, idempotencyKey: string) => api.post('/portal/colleagues', { body, schema: invited, idempotencyKey })
 export const changeColleague = (api: ApiClient, userId: string, body: { roleKey?: string; capabilities?: Capability[]; version: number }) =>

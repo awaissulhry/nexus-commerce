@@ -29,6 +29,8 @@ export type LineWhere =
   | { readonly kind: 'ready' }
   /** owr-buildc-f6 (row 25): a line not shipped of a partly shipped order, no basket read, its pieces not all released: In production. */
   | { readonly kind: 'making' }
+  /** owr-gh-s2-flow-words (glitch hunt T7): every piece still to make was closed short and none shipped — never "Ready to ship". */
+  | { readonly kind: 'closed' }
 
 export interface LineProgressRow {
   readonly id: string
@@ -56,6 +58,7 @@ export const lineNameOf = (line: Pick<Line, 'style' | 'description' | 'kind' | '
 /** Where a line's pieces are (prototype rec.js:48-51 pieceWhere, the office door of an order in production). */
 export function lineWhereOf(line: Pick<Line, 'progress'>, baskets: Baskets): LineWhere {
   const total = Math.max(0, line.progress.ordered - line.progress.closedShort)
+  if (total === 0 && line.progress.shipped === 0 && line.progress.closedShort > 0) return { kind: 'closed' } // owr-gh-s2-flow-words (T7)
   if (line.progress.shipped > 0) return line.progress.shipped >= total ? { kind: 'shipped' } : { kind: 'partlyShipped', shipped: line.progress.shipped, total }
   return basketsWhereOf(baskets) ?? { kind: 'life' }
 }

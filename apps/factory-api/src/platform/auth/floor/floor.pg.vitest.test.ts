@@ -215,7 +215,9 @@ describe('badge + PIN, name + PIN, and the lockout (PLT-057, PLT-058)', () => {
     // offers a language (Urdu) to a tablet or a person only where its site lists it.
     const before = (await admin('SELECT "floorLocales" FROM "Site" WHERE id = $1::uuid', [p1.id]))[0]!.floorLocales as string[]
     await admin(`UPDATE "Site" SET "floorLocales" = '{it,en,ro}' WHERE id = $1::uuid`, [p1.id])
-    expect((await me(device)).body.site).toEqual({ id: p1.id, code: expect.any(String), name: expect.any(String), floorLocales: ['it', 'en', 'ro'] })
+    // owr-a-gh7 (pin moved; glitch hunt A3): + the site's clock (Site.timezone; a new site's default Europe/Rome).
+    expect((await me(device)).body.site).toEqual({ id: p1.id, code: expect.any(String), name: expect.any(String), floorLocales: ['it', 'en', 'ro'], timeZone: 'Europe/Rome' })
+    expect((await device.browser.get('/floor/device')).body.site.timeZone).toBe('Europe/Rome')
     expect((await device.browser.get('/floor/device')).body.site.floorLocales).toEqual(['it', 'en', 'ro'])
     await admin('UPDATE "Site" SET "floorLocales" = $2::text[] WHERE id = $1::uuid', [p1.id, before])
     expect((await device.browser.post('/floor/sign-out')).status).toBe(200)

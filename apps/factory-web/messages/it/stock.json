@@ -11,7 +11,8 @@
     "invalid": "Qualcosa non è stato accettato. Controlla i campi e riprova.",
     "slowDown": "Troppi tentativi insieme. Attendi un momento e riprova.",
     "retry": "Riprova",
-    "noPermission": "Il tuo ruolo non comprende il permesso «{right}». Chiedi a un amministratore se ti serve questa pagina."
+    "noPermission": "Il tuo ruolo non comprende il permesso «{right}». Chiedi a un amministratore se ti serve questa pagina.",
+    "everyCustomer": "Gli inventari sommano le scorte di tutti i clienti: serve l'accesso a tutti i clienti. Il tuo ruolo ne raggiunge solo alcuni."
   },
   "override": {
     "LOCATION_BLOCKED": "Un posto di questo spostamento è bloccato (danni, una pulizia o un altro motivo che non sia una conta): la merce entra o esce solo con un motivo."

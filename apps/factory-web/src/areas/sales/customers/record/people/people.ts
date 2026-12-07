@@ -171,7 +171,7 @@ export const tickable = (row: PersonRow): boolean => row.portal !== null && row.
 // ---- the row's ⋯ -------------------------------------------------------------------------------------------------------------
 
 /** What an item of a row's ⋯ does (the view runs it through the tab's container). */
-export type PersonAct = 'edit' | 'addContact' | 'copyEmail' | 'invite' | RowAction | 'change' | 'archive' | 'restore' | 'link' | PrivacyAct // F-CA-217: + the personal-data acts
+export type PersonAct = 'edit' | 'addContact' | 'copyEmail' | 'invite' | RowAction | 'change' | 'archive' | 'restore' | 'link' | PrivacyAct | 'signInLink' // F-CA-217: + the personal-data acts; glitch hunt C1: + signInLink
 
 /** F-CA-217 (ca-w2 W2.4; Z14): the personal-data acts on a person's ⋯ (the depth provider's own windows). */
 export type PrivacyAct = 'basis' | 'objection' | 'copy' | 'erase'
@@ -237,6 +237,8 @@ export function personMenu(row: PersonRow, context: PersonMenuContext): PersonIt
         portal.push({ id: 'resend', label: said('portal-access:row.resend'), act: 'resend' })
         if (person.invitation !== null) portal.push({ id: 'revoke', label: said('portal-access:row.revoke'), act: 'revoke', danger: true })
       }
+      // Glitch hunt C1: while no mail can go, a person who joined gets a sign-in link by hand (a fresh code; the link once).
+      if (person.status === 'ACTIVE' && can.invite && access.mailReady === false) portal.push({ id: 'signInLink', label: said('portal-access:row.signInLink'), act: 'signInLink' })
       if (can.portalManage) {
         if (person.status === 'ACTIVE') portal.push({ id: 'suspend', label: said('portal-access:row.suspend'), act: 'suspend' })
         if (person.status === 'SUSPENDED') portal.push({ id: 'reactivate', label: said('portal-access:row.reactivate'), act: 'reactivate' })

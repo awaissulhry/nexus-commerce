@@ -38,6 +38,16 @@ export function inviteFailed(error: unknown, t: Translate): string {
   return failedWords(error, t)
 }
 
+/**
+ * Glitch hunt C3: "Confirm it's you" could not send its code. The API says 503 `not_ready` when no mail can go here (an own
+ * server before its mail): that is not a passing failure, so we say it and whom to ask; anything else as before.
+ */
+export function stepUpStartFailed(error: unknown, t: Translate): string {
+  if (isApiError(error) && error.kind === 'rate_limited') return t('stepUp.wait')
+  if (isApiError(error) && error.kind === 'unavailable' && error.code === 'not_ready') return t('stepUp.mailOff')
+  return t('stepUp.sendFailed')
+}
+
 export function stepUpWords(error: unknown, t: Translate): string {
   if (!isApiError(error)) return t('failed.network')
   if (error.kind === 'rate_limited') return t('stepUp.wait')

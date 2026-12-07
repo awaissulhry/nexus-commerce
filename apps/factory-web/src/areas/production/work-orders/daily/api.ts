@@ -249,6 +249,8 @@ export const finishedSchema = z.object({
       locationCode: z.string().nullable(),
       pieces: z.number(),
       open: z.number(),
+      /** gh-s4 (glitch hunt WO-1, WO-4): garments of it a shipment took out of finished goods (while any, it is not taken back). */
+      left: z.number().optional(),
       note: z.string().nullable(),
       reversed: z.object({ at: z.string(), reason: z.string().nullable() }).nullable(),
       // owr-s4-ns-s9 (no-stops S9): each receipt of the report (its size, its SKU's item, garments; taken back: its mirror) — the
