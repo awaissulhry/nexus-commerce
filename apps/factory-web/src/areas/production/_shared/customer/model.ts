@@ -40,6 +40,22 @@ export const CUSTOMER_PAGES = [
 /** The API's page names (GET /production/customers?view=). */
 export type CustomerView = 'floor' | 'work-orders' | 'cutting' | 'bundles' | 'scrap' | 'calls' | 'instructions' | 'reports' | 'dispatch'
 
+/**
+ * owr-s5-gh-reads (glitch hunt, BASE sweep P3): the right each view's customer list reads — the API's own
+ * (modules/production/work-orders/customers.ts VIEW_PERMISSIONS). A person without it is never asked for the list (a 403 before).
+ */
+export const CUSTOMER_VIEW_RIGHTS: Readonly<Record<CustomerView, string>> = Object.freeze({
+  floor: 'workorders.view',
+  'work-orders': 'workorders.view',
+  cutting: 'production.cutting.view',
+  bundles: 'production.bundles.view',
+  scrap: 'production.scrap.view',
+  calls: 'production.calls.view',
+  instructions: 'production.instructions.view',
+  reports: 'production.reports.view',
+  dispatch: 'production.dispatch.view',
+})
+
 export interface CustomerOption {
   readonly id: string
   readonly code: string

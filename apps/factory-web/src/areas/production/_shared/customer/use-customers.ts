@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { z } from 'zod'
 import type { ApiClient } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
-import { partyOf, withParty, type CustomerFilterState, type CustomerOption, type CustomerView } from './model'
+import { CUSTOMER_VIEW_RIGHTS, partyOf, withParty, type CustomerFilterState, type CustomerOption, type CustomerView } from './model'
 
 /**
  * F-PR-02 — the customer filter of one production page (the container's part; the view draws `CustomerFilter`): the options
@@ -38,7 +38,10 @@ export function useProductionCustomers(view: CustomerView): ProductionCustomers 
   const party = partyOf(params)
   const [read, setRead] = useState<{ options: readonly CustomerOption[] | null; everyCustomer: boolean | null }>({ options: null, everyCustomer: null })
 
+  // owr-s5-gh-reads (glitch hunt, BASE sweep P3): only for a person who holds the view's right (its page is held otherwise).
+  const mayRead = session.permissions.includes(CUSTOMER_VIEW_RIGHTS[view])
   useEffect(() => {
+    if (!mayRead) return
     const controller = new AbortController()
     getProductionCustomers(api, view, controller.signal)
       .then((answer) => setRead({ options: answer.customers, everyCustomer: answer.everyCustomer }))
@@ -46,7 +49,7 @@ export function useProductionCustomers(view: CustomerView): ProductionCustomers 
         if (!controller.signal.aborted) setRead({ options: null, everyCustomer: null })
       })
     return () => controller.abort()
-  }, [api, view])
+  }, [api, view, mayRead])
 
   const names = session.permissions.includes('parties.view')
   const state = useMemo<CustomerFilterState>(() => ({ options: read.options, everyCustomer: read.everyCustomer, party, names }), [read, party, names])
