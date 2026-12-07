@@ -182,7 +182,7 @@ describe('Confirm and New order take the one price function (owr-s4-1 step 1.3)'
     expect(leatherRows.find((row) => row.seq === 10)?.surchargeAmount ?? null).toBeNull()
   })
 
-  // gh-s4 (glitch hunt AP-2): the line's leather changed while hides of the old one were reserved for it (Planning › Leather): the old
+  // gh-s4 (glitch hunt AP-2): the line's leather changed while hides of the old one were reserved for it (Planning › Leather & cut plan): the old
   // leather stayed held, unseen, for a line that no longer uses it. Released first now, as the order change's restyle asks.
   it('a line with material reserved for it changes its leather only once that is released', async () => {
     const made = (await ok('POST', '/sales/orders/manual', body('OWR-S4-AP2', [{ styleId: JKT01, colourwayId: JKT01_RED, sizes: grid(2), options: cow() }]), 201)).order
@@ -201,7 +201,7 @@ describe('Confirm and New order take the one price function (owr-s4-1 step 1.3)'
     const version = async () => (await ok('GET', `${url}/configurator`)).document.version as number
     const held = await call('PUT', `${url}/options`, { version: await version(), picks: kangaroo(), keepPrice: true })
     expect(held.statusCode, held.body).toBe(409)
-    expect(held.json().error.issues).toEqual([{ path: 'refusal/LEATHER_RESERVED', message: `Line ${line!.seq} has material reserved for it: release it first (Planning › Leather), then change its leather.` }])
+    expect(held.json().error.issues).toEqual([{ path: 'refusal/LEATHER_RESERVED', message: `Line ${line!.seq} has material reserved for it: release it first (Planning › Leather & cut plan), then change its leather.` }])
     expect(await admin(`SELECT o."valueId" FROM "SalesOrderLineOption" o WHERE o."lineId" = $1 AND o."valueId" = $2`, [line!.id, seeded.leather.cow])).toHaveLength(1)
     // Released, it stops nothing any more.
     await admin(`DO $$ BEGIN
