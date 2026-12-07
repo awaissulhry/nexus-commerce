@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
-import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { addDays } from '@nexus/factory-domain/planning/buy'
@@ -15,6 +15,7 @@ import { serverClock } from '../../../core/time'
 import { officeContextOf, quantityText, seesCost, type Reader } from '../store'
 import { activeSourcesOf } from '../supplier-items/store'
 import { askedRaws, buildRequests, latestRuns, planRaws, planWhy, reorderRaws, type Built } from './build'
+import { askedWall, assertEveryPartyAt } from '../plan-wall' // gh-c WS-PU-1
 
 /**
  * The buyer's queue (B-W2a-10; SCM-034; design purchasing.requests "To handle" tiles, "Requests", the Request detail):
@@ -151,12 +152,14 @@ interface QueueScope {
 
 /** Every request of the scope the caller reaches, built and in the queue's order. */
 async function queueOf(db: Reader, actor: Actor, scope: QueueScope, today: BusinessDate): Promise<Built[]> {
-  const runs = (await latestRuns(db, scope.siteId)).filter((run) => can(actor, PURCHASING_VIEW, { companyId: run.companyId, siteId: run.siteId }))
+  // gh-c WS-PU-1: the plan mixes customers (its lines name every customer's orders): its lines only where the caller reaches every
+  // party, as planning (B-PR-07); the reorder rows and the requests asked are listed as before.
+  const runs = (await latestRuns(db, scope.siteId)).filter((run) => can(actor, PURCHASING_VIEW, { companyId: run.companyId, siteId: run.siteId }) && reachesEveryParty(actor, PURCHASING_VIEW, { companyId: run.companyId, siteId: run.siteId }))
   const only = (kind: RequestKind) => scope.kind === undefined || scope.kind === kind
   const plans = only('PLAN') && scope.plan !== null ? await planRaws(db, runs, { AND: [TO_BUY, scope.plan] }) : []
   const ruleScope = scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.ItemPlanningWhereInput
   const reorders = !only('REORDER') || !scope.withReorder ? [] : await reorderRaws(db, { AND: [ruleScope, scope.siteId ? { siteId: scope.siteId } : {}] })
-  const askedScope = scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.PurchaseRequestWhereInput
+  const askedScope = { AND: [scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.PurchaseRequestWhereInput, askedWall(actor)] } // gh-c WS-PU-1
   const asked = !only('ASKED') || scope.asked === null ? [] : await askedRaws(db, { AND: [askedScope, scope.asked, scope.siteId ? { siteId: scope.siteId } : {}] })
   const built = await buildRequests(db, [...plans, ...reorders, ...asked], { today, triggeredOnly: true })
   return built.filter((entry) => reaches(actor, entry)).sort((a, b) => compareRequests({ ...a, orderBy: a.orderBy.date, code: a.item.code }, { ...b, orderBy: b.orderBy.date, code: b.item.code }))
@@ -236,9 +239,10 @@ export async function getRequest(caller: CommandCaller, kindSegment: string, ref
   const kind = kindOfPath(kindSegment)
   const now = serverClock.now()
   return caller.withClient(async (client) => {
-    const raws = kind === 'PLAN' ? await planRaws(client, null, { id: refId, action: 'BUY' }) : kind === 'REORDER' ? await reorderRaws(client, { id: refId }) : kind === 'ASKED' ? await askedRaws(client, { id: refId }) : []
+    const raws = kind === 'PLAN' ? await planRaws(client, null, { id: refId, action: 'BUY' }) : kind === 'REORDER' ? await reorderRaws(client, { id: refId }) : kind === 'ASKED' ? await askedRaws(client, { AND: [{ id: refId }, askedWall(actor)] }) : []
     const [built] = await buildRequests(client, raws, { today: businessDate(now), triggeredOnly: false })
     if (!built || !reaches(actor, built)) throw new NotFoundError('Request not found.')
+    if (built.kind === 'PLAN') assertEveryPartyAt(actor, PURCHASING_VIEW, built) // gh-c WS-PU-1: a line of the plan that mixes customers
     const withCost = seesCost(context)
     const sources = rankedSources(await activeSourcesOf(client, [built.item.id]), { companyId: built.companyId, itemId: built.item.id, itemColourId: built.colour?.id ?? null })
     const parties = new Map((sources.length === 0 ? [] : await client.party.findMany({ where: { id: { in: sources.map((source) => source.partyId) } }, select: { id: true, code: true, legalName: true, tradeName: true, status: true } })).map((party) => [party.id, party]))

@@ -69,6 +69,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   hr: () => office(PEOPLE.hr, [ASK]),
   nobody: () => office(newId(), ['home.view']),
   otherTenant: () => office(newId(), BUY, OTHER_TENANT),
+  /** gh-c WS-PU-2: a buyer kept to the supplier P2 (never the work order's customer). */
+  kept: () => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: BUY, companies: 'all', sites: 'all', parties: [idOf('party:P2')] }] }),
 }
 
 type Json = Record<string, any>
@@ -294,6 +296,12 @@ describe('buy from a shortage (SCM-037)', { timeout: 120_000 }, () => {
     // Not short: refused in words.
     const gone = await no('planner', 'POST', '/purchasing/ask-to-buy/from-shortage', { siteId: A.siteA1, workOrderId: shortage.workOrder.id, itemId: A.protector, itemColourId: null, reason: 'x' }, 409)
     expect(gone.message).toMatch(/not short of this material/)
+    // gh-c WS-PU-2 (wall sweep 12-07): a request for a work order is the work order's customer's: a buyer kept to other parties
+    // neither reads it nor cancels nor refuses it — not found, as the list beside it (B-PR-10); the buyer of every customer does.
+    await no('kept', 'GET', `/purchasing/ask-to-buy/${answer.request.id}`, undefined, 404)
+    await no('kept', 'POST', '/purchasing/ask-to-buy/cancel', { requests: [{ id: answer.request.id, version: answer.request.version }], reason: 'Made-up: not mine.' }, 404)
+    await no('kept', 'POST', '/purchasing/ask-to-buy/reject', { requests: [{ id: answer.request.id, version: answer.request.version }], reason: 'Made-up: not mine.' }, 404)
+    expect((await ok('buyer', 'GET', `/purchasing/ask-to-buy/${answer.request.id}`)).request).toMatchObject({ status: 'OPEN', version: answer.request.version })
     // Taken back, so the buyer may draft it in one step below.
     await ok('planner', 'POST', '/purchasing/ask-to-buy/cancel', { requests: [{ id: answer.request.id, version: answer.request.version }], reason: 'Lo prepara il buyer (made-up).' })
   })
