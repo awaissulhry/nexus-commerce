@@ -638,8 +638,9 @@ function PrintersCard({
       </p>
     )
   } else {
+    // owr-gh-s2-visual (V12-P27): two by two, the selects cut "None: labels print as PD" — the printers take a row each.
     body = (
-      <div className="fw-shipset-fields">
+      <div className="fw-shipset-fields is-one">
         {slots.map(({ slot, kind }) => {
           const options = printersFor(printers, kind)
           const current = draft[slot]

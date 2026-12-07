@@ -198,13 +198,15 @@ function PickingList({ model, actions }: { model: PickingListModel; actions?: Pi
       { colId: 'number', headerName: t('col.workOrder'), minWidth: 130, flex: 0.9, cellRenderer: NumberCell },
       { colId: 'style', headerName: t('col.style'), minWidth: 150, flex: 1.3, cellRenderer: StyleCell },
       { colId: 'cut', headerName: t('col.cutDate'), minWidth: 110, flex: 0.7, cellRenderer: CutCell },
-      { colId: 'readiness', headerName: t('col.readiness'), minWidth: 130, flex: 0.8, cellRenderer: ReadinessCell },
+      // owr-gh-s2-visual (V12-P13): a date is ~76 px; 100 px less the 2 × 14 px cell padding left 72 → "16/11/202(". Started and Finished
+      // take 108; Readiness gives back 14 (its widest chip, "Not planned", is ~75 px), so Style keeps room for "Seed production jacket" at 1440.
+      { colId: 'readiness', headerName: t('col.readiness'), minWidth: 116, flex: 0.8, cellRenderer: ReadinessCell },
       { colId: 'lines', headerName: t('col.lines'), minWidth: 84, flex: 0.5, type: 'rightAligned', cellRenderer: LinesCell },
       { colId: 'place', headerName: t('col.kitPlace'), minWidth: 110, flex: 0.6, cellRenderer: PlaceCell },
       { colId: 'kit', headerName: t('col.kit'), minWidth: 120, flex: 0.8, cellRenderer: KitCell },
       { colId: 'team', headerName: t('col.team'), minWidth: 120, flex: 0.8, cellRenderer: TeamCell },
-      { colId: 'started', headerName: t('col.started'), minWidth: 100, flex: 0.6, cellRenderer: TimeCell((row) => row.startedAt) },
-      { colId: 'finished', headerName: t('col.finished'), minWidth: 100, flex: 0.6, cellRenderer: TimeCell((row) => row.finishedAt) },
+      { colId: 'started', headerName: t('col.started'), minWidth: 108, flex: 0.6, cellRenderer: TimeCell((row) => row.startedAt) },
+      { colId: 'finished', headerName: t('col.finished'), minWidth: 108, flex: 0.6, cellRenderer: TimeCell((row) => row.finishedAt) },
       { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]
   }, [t, locale, model.prefix, model.can.workOrders, model.timeZone, links, readiness])
