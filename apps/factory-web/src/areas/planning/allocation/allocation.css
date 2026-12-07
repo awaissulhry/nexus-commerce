@@ -47,6 +47,12 @@
   min-width: 0;
 }
 
+/* owr-gh-s2-s4v-planning (visual review V09-P02): a card's facts wrap onto a second line in the board's narrow columns — "Seed production
+   jacket · 7 pcs · due 1 Jan" keeps its due day, never "due 1 …" (the DS card cuts its one line with "…") */
+.fw-al-board .nds-pb-card-detail {
+  white-space: normal;
+}
+
 .fw-al-section-head {
   display: flex;
   flex-wrap: wrap;
