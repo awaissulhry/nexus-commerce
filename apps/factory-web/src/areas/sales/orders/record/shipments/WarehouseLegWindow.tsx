@@ -22,9 +22,11 @@ export interface WarehouseLegWindowProps {
   readonly orderId: string
   /** Which act the window does: the order arrived at our warehouse, or it is sent on to the customer. */
   readonly act: 'ARRIVED' | 'SEND_ON'
+  /** gh-s1-reread (A5): the act was done — the page reads the order and its legs again (the band moves on at once). */
+  readonly onDone?: () => void
 }
 
-export function WarehouseLegWindow({ open, onClose, orderId, act }: WarehouseLegWindowProps): ReactElement | null {
+export function WarehouseLegWindow({ open, onClose, orderId, act, onDone }: WarehouseLegWindowProps): ReactElement | null {
   if (!open) return null
-  return <LegActWindow open={open} onClose={onClose} act={act} salesOrderId={orderId} />
+  return <LegActWindow open={open} onClose={onClose} act={act} salesOrderId={orderId} {...(onDone ? { onDone } : {})} />
 }

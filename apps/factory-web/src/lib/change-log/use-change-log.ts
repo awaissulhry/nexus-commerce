@@ -9,24 +9,28 @@ import { CHANGE_LOG_START, withPage, type ChangeLogState } from './model'
  * it mounts (and again when the port changes: another order), "Load more" by the answer's cursor, "Try again" after a failed read.
  * NOT in `view/`: a view fetches nothing. No port: nothing is read (the log says it reads).
  */
-export function useChangeLog(read: ReadOrderLog | null | undefined): { readonly state: ChangeLogState; readonly onMore: () => void; readonly onRetry: () => void } {
+export function useChangeLog(read: ReadOrderLog | null | undefined, again?: string): { readonly state: ChangeLogState; readonly onMore: () => void; readonly onRetry: () => void } {
   const [state, setState] = useState<ChangeLogState>(CHANGE_LOG_START)
   const [turn, setTurn] = useState(0)
   const latest = useRef(state)
   latest.current = state
   const more = useRef<AbortController | null>(null)
+  const shown = useRef<ReadOrderLog | null>(null)
 
   useEffect(() => {
     if (!read) return
     const controller = new AbortController()
     more.current?.abort()
-    setState(CHANGE_LOG_START)
+    // gh-s1-reread (glitch hunt 12-07, B4): `again` moved (the order changed: my write, another's, the poll) — the same log reads its
+    // first page again and keeps the rows it shows until the answer (no "Reading…" flash); another log starts from the start.
+    if (shown.current !== read || latest.current.status !== 'ready') setState(CHANGE_LOG_START)
+    shown.current = read
     read(null, controller.signal).then(
       (page) => !controller.signal.aborted && setState((current) => withPage(current, page, true)),
       () => !controller.signal.aborted && setState((current) => ({ ...current, status: 'failed' })),
     )
     return () => controller.abort()
-  }, [read, turn])
+  }, [read, turn, again])
 
   useEffect(() => () => more.current?.abort(), [])
 

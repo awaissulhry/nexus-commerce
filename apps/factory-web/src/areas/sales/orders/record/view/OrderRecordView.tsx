@@ -742,7 +742,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
 
       <OrderDialogs order={order} model={model} actions={actions} />
       {/* owb-of5 step 1: the band's ONE act opens S3's window (the base's stubs, mounted once for the page). */}
-      <OrderActWindows open={actOpen} onClose={() => setActOpen(null)} companyId={order.companyId} orderId={order.id} onPrintStarted={actions?.onPrintStarted} deliver={step.kind === 'deliver' && step.shipmentId ? { shipmentId: step.shipmentId, onChanged: actions?.onReload, onMarkDelivered: () => actions?.shipmentsTab?.onAct?.(step.shipmentId as string, 'delivered') } : null} />
+      <OrderActWindows open={actOpen} onClose={() => setActOpen(null)} companyId={order.companyId} orderId={order.id} onPrintStarted={actions?.onPrintStarted} onLegDone={actions?.onReload /* gh-s1-reread (A5) */} deliver={step.kind === 'deliver' && step.shipmentId ? { shipmentId: step.shipmentId, onChanged: actions?.onReload, onMarkDelivered: () => actions?.shipmentsTab?.onAct?.(step.shipmentId as string, 'delivered') } : null} />
       {/* owr-buildc-f5 (row 12): over a carrier's labels the server asks why — the Shipments tab's own delivered window opens wherever the
           band's "The carrier says: delivered" was pressed (on Shipments its row draws it). */}
       {model.tab !== 'shipments' ? (model.shipmentDoor ?? null) : null}

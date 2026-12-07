@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { OWN_ORDER_PARTS } from './overview/api' // owb-of-lm12: the Overview's parts a designer on the order reads
+import { OWN_ORDER_PARTS, PRODUCTION_PARTS } from './overview/api' // owb-of-lm12: the Overview's parts a designer on the order reads
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -221,8 +221,10 @@ function RecordContainer({ orderId }: { orderId: string }) {
         .then((answer) => setSchedule(part(answer)))
         .catch((error: unknown) => setSchedule({ value: null, problem: readProblem(error) }))
       // F-SA-236: the amendments (with their frozen snapshots) are read when "Before → after" opens, no longer on every read: Changes'
-      // history comes from the ONE `…/changes` read (the depth's).
-      setAmendments(null)
+      // history comes from the ONE `…/changes` read (the depth's). gh-s1-reread (A4): while "Before → after" is open its snapshots stay
+      // (a re-read under it — the poll, a live event — no longer turns the window into an endless "Reading…"); closed, they are read again
+      // when it next opens.
+      if (dialogRef.current?.kind !== 'compare') setAmendments(null)
     },
     [api, can.viewWorkOrders, can.viewInvoices, can.viewQuotes],
   )
@@ -326,6 +328,10 @@ function RecordContainer({ orderId }: { orderId: string }) {
   }, [tab])
   // ---- end F-SA-239
 
+  // gh-s1-reread (glitch hunt 12-07, T2): what MY write moves beside the order — the production read (headline, work, dates, still to do,
+  // Asks & changes), the work-order changes list and the band's own reads (legs, baskets, design, notices, log) — is read again at once,
+  // not at the next poll (≤ 30 s on a server without the stream). Set below, once those hooks exist.
+  const afterWriteRef = useRef<() => void>(() => undefined)
   /** One write; the order it answers (when it answers one) replaces the page's, then the parts are read again. */
   const write = useCallback(
     async (run: () => Promise<Order | null>, success: string | null, keepDialog = false) => {
@@ -339,6 +345,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
           setValue(next)
           loadParts(next)
         } else await load()
+        afterWriteRef.current() // gh-s1-reread (A9, B3, F3, F4)
         if (!keepDialog) setDialog(null)
         if (success) setNotice({ tone: 'success', words: { key: success } })
       } catch (error) {
@@ -776,12 +783,15 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- end F-SA-244
 
   // ---- F-SA-239: what a due part reads (the latest closures, through a ref the timer calls) ----
-  runPartsRef.current = (parts) => {
+  // Z02 cleanup (W11's note): the credit's Check again dialog holds nothing typed (it only says what the check does): a live change
+  // reads the order under it, as under the deposit's and Before → after.
+  // F-OL-03: the Lines draft no longer holds the order back — it is rebased on the fresh order (use-lines-draft.ts).
+  const typedOpen = (): boolean => {
     const open = dialogRef.current
-    // Z02 cleanup (W11's note): the credit's Check again dialog holds nothing typed (it only says what the check does): a live change
-    // reads the order under it, as under the deposit's and Before → after.
-    // F-OL-03: the Lines draft no longer holds the order back — it is rebased on the fresh order (use-lines-draft.ts).
-    const typed = !!open && (open.kind !== 'depositLink' && open.kind !== 'depositPayment' && open.kind !== 'compare' && open.kind !== 'creditCheck')
+    return !!open && (open.kind !== 'depositLink' && open.kind !== 'depositPayment' && open.kind !== 'compare' && open.kind !== 'creditCheck')
+  }
+  runPartsRef.current = (parts) => {
+    const typed = typedOpen()
     const orderParts = parts.filter((part) => ORDER_PARTS.includes(part))
     if (orderParts.length > 0) {
       // Under typed work the order is not read under it: "Changed by <name> at hh:mm · Reload" (the draft is kept).
@@ -804,6 +814,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
         .catch(() => undefined)
     if (parts.includes('changes') && (tabRef.current === 'changes' || wantsRef.current /* F-SA-243 */)) readRequests()
     if (parts.includes('changes')) productionActs.rereadChanges() // F-OP-116: a work-order change proposed, applied or left as is
+    if (parts.includes('changes')) flow.rereadDesign() // gh-s1-reread (E3): the customer approved or asked a change (approval_request.*)
+    if (parts.includes('work') || parts.includes('quality')) flow.actions.onBaskets?.() // gh-s1-reread (A6): the floor moved a basket
     if (parts.includes('quality')) asks.again() // F-PT-103: an ask raised, answered or escalated (production_issue.*)
     if (parts.includes('quality') || parts.includes('work')) floorAsks.again() // owr-s2-9w G1: the floor's asks move with the baskets
     if (parts.includes('files')) orderFiles.reload() // F-OP-125: read again when shown, else the next time it is wanted
@@ -813,9 +825,26 @@ function RecordContainer({ orderId }: { orderId: string }) {
       setReadinessAgain((count) => count + 1)
     }
   }
+  // gh-s1-reread (glitch hunt 12-07): the resync (the stream came back, or the poll on a server without it) reads what a live event would.
+  // A3: under typed work it reads the order BESIDE it, as the live path does — never under it (the save would carry the new version and
+  // silently overwrite the other person's change): a newer version says "Changed by … · Reload"; the same version says nothing.
   reconnectRef.current = () => {
-    void load()
-    production.again()
+    if (typedOpen()) {
+      getOrder(api, orderId)
+        .then((fresh) => {
+          const value = current.current
+          if (!value || fresh.version <= value.version) return
+          const by = changedBy(fresh.lastChange, ORDER_PARTS, locale === 'en' ? 'en' : 'it')
+          setChanged({ at: by.at ?? new Date().toISOString(), parts: ORDER_PARTS, by: by.name })
+        })
+        .catch(() => undefined)
+    } else void load()
+    afterWriteRef.current()
+  }
+  afterWriteRef.current = () => {
+    production.again(PRODUCTION_PARTS) // every part, named: a re-read keeps the figures shown until it answers (no "Loading…" flash)
+    productionActs.rereadChanges() // F4: the work-order changes list (a cancel / close may propose one)
+    flow.again() // A5, A6, B4, E3: legs, baskets, notices, the design's state, the log
   }
   // ---- end F-SA-239
 
@@ -975,10 +1004,15 @@ function RecordContainer({ orderId }: { orderId: string }) {
           if (which === 'requests') return readRequests()
           if (value) loadParts(value)
         },
-        onReload: () => void load(),
+        // gh-s1-reread: Reload (after "Changed by …"), a shipment delivered, a leg's act done (A5) — the order and all beside it again.
+        onReload: () => {
+          void load()
+          afterWriteRef.current()
+        },
         // owr-s3-fin2 (audit row 48; app.js:166 printCards): the order opens on Production, and the page says where the baskets start
         onPrintStarted: (said) => {
           void load()
+          afterWriteRef.current() // gh-s1-reread (A8): the baskets and the production read show at once (the order stays CONFIRMED until the worker moves it)
           if (recordTabs(can).includes('production')) router.replace(tabAddress(pathname, window.location.search, 'production', { narrow: narrowNow() }), { scroll: false })
           const departments = new Intl.ListFormat(locale, { type: 'conjunction' }).format(said.departments)
           setNotice({ tone: 'success', words: !said.cards ? { key: 'record.printStartedAtCutting' } : departments ? { key: 'record.printStarted', params: { departments } } : { key: 'record.printStartedPlain' } })

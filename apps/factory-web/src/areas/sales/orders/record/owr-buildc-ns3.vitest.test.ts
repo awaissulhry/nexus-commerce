@@ -86,7 +86,7 @@ describe('owr-buildc-ns3b: after "Decide for <customer>" the page reads the wait
     expect(page).toContain("        door.refresh()\n        readRequests()\n        production.again(['headline', 'changes'])\n        flow.rereadDesign()\n")
     const flow = read('./band/use-order-flow.ts')
     expect(flow).toContain('if (orderId && seesApprovals) void readDesign(orderId)')
-    expect(flow).toContain("if (!order) return { model: null, actions: {}, designOverride, rereadDesign }")
+    expect(flow).toContain("if (!order) return { model: null, actions: {}, designOverride, rereadDesign, again }") // gh-s1-reread: + again
     expect(flow).toContain('rereadDesign, // owr-buildc-ns3b')
   })
 })
