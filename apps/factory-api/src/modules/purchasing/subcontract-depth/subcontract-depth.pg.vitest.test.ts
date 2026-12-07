@@ -378,6 +378,16 @@ describe('the material balance per job (SCM-144) and its adjustment after the re
     expect((await ok('otherWorkshop', 'GET', `/purchasing/subcontracting/ageing?partyId=${A.P2}`)).rows).toEqual([])
   })
 
+  // gh-c wall sweep (lead 43, 12-07; WS-PU-8): a workshop's job is for a work order of a customer. A role kept to the workshop listed
+  // its jobs' balances with the work orders of every customer; the subcontract order list beside it was walled (B-PR-10). Now the
+  // balances keep only the jobs of work orders the person reaches.
+  it('a role kept to the workshop lists no balance of a job for a customer it does not reach, as the subcontract order list', async () => {
+    const current = await fresh()
+    expect((await ok('planner', 'GET', '/purchasing/subcontracting/balances')).items.map((row: Json) => row.order.id)).toContain(current.id)
+    const kept = await ok('workshopOnly', 'GET', '/purchasing/subcontracting/balances')
+    expect(kept.items.map((row: Json) => row.order.id)).not.toContain(current.id)
+  })
+
   it('counts the job as Balance open once every piece is back with material still out, until the rest is declared', async () => {
     let current = await fresh()
     expect((await ok('planner', 'GET', '/purchasing/subcontracting/balances')).items.map((row: Json) => row.order.id)).toContain(current.id)
@@ -391,16 +401,6 @@ describe('the material balance per job (SCM-144) and its adjustment after the re
     open = await ok('planner', 'GET', '/purchasing/subcontracting/balances?open=true')
     expect(open.counts.balanceOpen).toBe(0)
     expect(await atWorkshop()).toBe('0.0000')
-  })
-
-  // gh-c wall sweep (lead 43, 12-07; WS-PU-8): a workshop's job is for a work order of a customer. A role kept to the workshop listed
-  // its jobs' balances with the work orders of every customer; the subcontract order list beside it was walled (B-PR-10). Now the
-  // balances keep only the jobs of work orders the person reaches.
-  it('a role kept to the workshop lists no balance of a job for a customer it does not reach, as the subcontract order list', async () => {
-    const current = await fresh()
-    expect((await ok('planner', 'GET', '/purchasing/subcontracting/balances')).items.map((row: Json) => row.order.id)).toContain(current.id)
-    const kept = await ok('workshopOnly', 'GET', '/purchasing/subcontracting/balances')
-    expect(kept.items.map((row: Json) => row.order.id)).not.toContain(current.id)
   })
 })
 
