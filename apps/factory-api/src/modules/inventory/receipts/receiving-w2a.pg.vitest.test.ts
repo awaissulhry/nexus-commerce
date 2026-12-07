@@ -459,6 +459,18 @@ describe('what was wrong with a delivery, reported to the supplier, tracked to i
     const reported = (again.discrepancies as Json[]).find((entry) => entry.id === short.id)!
     expect((await refused('warehouse', 'DELETE', `${url()}/${short.id}?version=${reported.version}`, undefined, 409)).message).toMatch(/never removed/)
     expect((await refused('warehouse', 'POST', `/inventory/receipts/${receipt.id}/discrepancy-report`, { contactIds: [newId()] }, 400)).issues[0].path).toBe('body/contactIds/0')
+    // owr-s5-gh-pdfoff (glitch hunt S5-34): with no sending address the send is refused in words BEFORE the PDF is made: no file
+    // is left in the store that no record names.
+    const filesOf = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "StoredFile" WHERE "recordType" = 'GoodsReceipt' AND "recordId" = $1`, [receipt.id]))[0]!.n
+    const filesBefore = await filesOf()
+    const disabled = await admin<{ id: string }>(`UPDATE "EmailIdentity" SET status = 'DISABLED' WHERE "companyId" = $1 AND kind = 'CONVERSATION' AND status = 'ACTIVE' RETURNING id`, [A.companyA])
+    try {
+      const noMail = await refused('warehouse', 'POST', `/inventory/receipts/${receipt.id}/discrepancy-report`, { discrepancyIds: [missing.id], contactIds: [A.orderDesk] }, 409)
+      expect(noMail.issues).toEqual([{ path: 'identity', message: 'This company sends no mail from here yet (no sending address ready). Print the report and give it to the supplier yourself, then mark each discrepancy reported by hand.' }])
+      expect(await filesOf()).toBe(filesBefore)
+    } finally {
+      if (disabled.length > 0) await admin(`UPDATE "EmailIdentity" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [disabled.map((row) => row.id)])
+    }
     // owr-s5-gh-mailoff (glitch hunt S5-09): mail off on the server, by phone, on paper — marked reported by hand (saying how), then agreed.
     expect((await refused('warehouse', 'POST', `${url()}/${missing.id}/status`, { version: missing.version, to: 'SENT' }, 400)).issues).toEqual([{ path: 'body/note', message: 'Say how the supplier was told (by phone, on paper, by your own mail).' }])
     const byHand = (await ok('warehouse', 'POST', `${url()}/${missing.id}/status`, { version: missing.version, to: 'SENT', note: 'Told the supplier by phone.' })).discrepancy

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, output, quantity } from '@nexus/factory-domain/core/contracts'
+import { defineContract, id, input, instant, output, quantity } from '@nexus/factory-domain/core/contracts'
 import { HIDE_STATES } from '@nexus/factory-domain/inventory/issue/rules'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { WORK_ORDER_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
@@ -64,6 +64,8 @@ export const cuttingYieldContract = defineContract({
   }),
   response: {
     200: output({
+      /** owr-s5-gh-server-rest (S5-20): the period read — with no dates asked, the last 90 days (`from` set, `to` null). */
+      window: output({ from: instant().nullable(), to: instant().nullable() }),
       hides: z.array(hideRow),
       /** Planned against actual per style and supplier lot (MES-057). */
       byStyleAndLot: z.array(
