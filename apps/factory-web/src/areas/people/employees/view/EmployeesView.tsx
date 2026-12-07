@@ -11,6 +11,7 @@ import type { ListKey } from '../../../../list-frame/model'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { siteColumn } from '../../../../shell/scope/scope-context'
+import { siteNameOf } from '../../../../shell/scope/scope-model'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
 import type { Employee } from '../../_shared/api'
 import { currentNotice, employeesAddressText, hoursText, isFiltered, LIST_TILES, noticeKey, ROW_CHOICES, type RowChoice } from '../../_shared/model'
@@ -197,9 +198,9 @@ function Employees({ model, actions, extra, teamThread, teamThreadEmpty }: { mod
     }
     const list: ColDef<Employee>[] = [
       { colId: 'name', headerName: t('col.name'), minWidth: 200, flex: 1.3, cellRenderer: NameCell },
-      { colId: 'code', headerName: t('col.code'), minWidth: 110, flex: 0.5, valueGetter: (params) => params.data?.employeeCode ?? '—', cellClass: 'fw-pp-code' },
+      { colId: 'code', headerName: t('col.code'), minWidth: 150 /* owr-gh-s2-nl-people V05-P08: "Employee code" and a code such as PROTO-A1-CARLA whole */, flex: 0.5, valueGetter: (params) => params.data?.employeeCode ?? '—', cellClass: 'fw-pp-code' },
       { colId: 'kind', headerName: t('col.kind'), minWidth: 130, flex: 0.6, cellRenderer: KindCell },
-      { colId: 'company', headerName: t('col.company'), minWidth: 100, flex: 0.4, valueGetter: (params) => params.data?.companyCode ?? '' },
+      { colId: 'company', headerName: t('col.company'), minWidth: 120 /* owr-gh-s2-nl-people V05-P08: "Company" whole */, flex: 0.4, valueGetter: (params) => params.data?.companyCode ?? '' },
       { colId: 'department', headerName: t('col.department'), minWidth: 130, flex: 0.6, valueGetter: (params) => params.data?.department ?? '—' },
       { colId: 'homeLine', headerName: t('col.homeLine'), minWidth: can.manageEmployees ? 190 : 140, flex: 0.8, cellRenderer: LineCell },
       { colId: 'team', headerName: t('col.team'), minWidth: can.manageTeams ? 200 : 150, flex: 0.9, cellRenderer: TeamCell },
@@ -215,7 +216,8 @@ function Employees({ model, actions, extra, teamThread, teamThreadEmpty }: { mod
       { colId: 'more', headerName: t('col.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]
     const site = siteColumn<Employee>(scope, (row) => row.site.id, t('col.site'))
-    if (site) list.splice(4, 0, site)
+    // owr-gh-s2-nl-people V05-P08: a person of another company's site (not in this scope's sites) shows their own site's name, not a blank.
+    if (site) list.splice(4, 0, { ...site, valueGetter: (params) => (params.data ? (siteNameOf(scope, params.data.site.id) ?? params.data.site.name) : '') })
     return list
   }, [t, locale, model.prefix, model.timeZone, model.lines, model.teams.items, model.cells, can.manageEmployees, can.manageTeams, can.manageLoans, can.manageLeavers, scope])
 

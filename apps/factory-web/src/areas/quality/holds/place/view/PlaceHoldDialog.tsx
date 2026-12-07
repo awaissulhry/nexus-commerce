@@ -34,6 +34,7 @@ function Dialog({ model, onDraft, onPlace, onClose }: { model: PlaceModel; onDra
   const t = useT('holds')
   const q = useT('quality')
   const locale = useLocale()
+  const stock = useT('stock') // owr-gh-s2-nl-quality (V08-P08): the units' words ("ft²")
   const draft = model.draft
   const preview = model.preview?.value ?? null
   const reasons = model.reasons.value ?? []
@@ -122,7 +123,7 @@ function Dialog({ model, onDraft, onPlace, onClose }: { model: PlaceModel; onDra
               {count > 0 && (
                 <p className="fw-hd-blocks">
                   <strong>{t('place.blocks', { what: t(blocksKey(draft.subjectType)), count, noun })}</strong>
-                  {preview.quantity ? <span className="fw-q-hint"> {t('place.amount', { quantity: quantityWords(preview.quantity, t) ?? '' })}</span> : null}
+                  {preview.quantity ? <span className="fw-q-hint"> {t('place.amount', { quantity: quantityWords(preview.quantity, t, { locale, stock }) ?? '' })}</span> : null}
                 </p>
               )}
               <ul className="fw-q-lines" aria-label={t('place.records')}>
@@ -134,7 +135,7 @@ function Dialog({ model, onDraft, onPlace, onClose }: { model: PlaceModel; onDra
                         — {t('place.recordProblem')} <span className="fw-q-hint fw-hd-api">{row.problem}</span>
                       </>
                     ) : (
-                      <span className="fw-q-hint">— {quantityWords(row.quantity, t) ?? t('place.recordOk')}</span>
+                      <span className="fw-q-hint">— {quantityWords(row.quantity, t, { locale, stock }) ?? t('place.recordOk')}</span>
                     )}
                   </li>
                 ))}

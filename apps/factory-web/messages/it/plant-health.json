@@ -82,6 +82,7 @@
     "failed": "Non è stato possibile leggere la copia",
     "fileName": "copia-giudizio.pdf",
     "imageAlt": "Il giudizio su carta del medico",
+    "none": "Nessuna copia scelta.",
     "note": "L’apertura della copia del medico viene registrata",
     "recorded": "Aperta alle {time}: questa consultazione è stata registrata",
     "title": "Copia del giudizio",

@@ -14,6 +14,9 @@ import '../../chemicals.css'
 import { quantityOf } from '../../model'
 import { CabinetQr, CHEMICALS_NAMESPACES, GhsMarks, NoChemicalsAccess, SignalWord, useDay, useWords } from '../../view/parts'
 
+/** The bare address names no cabinet (no ?site=&code=): said as such, not as a server failure (owr-gh-s2-nl-plant). */
+export const NO_CABINET = 'cabinetTab.none'
+
 /** SCR-213-cabinet — one cabinet's sheet for the wall: one view model, nothing fetched. */
 export interface CabinetTabModel {
   readonly canView: boolean
@@ -48,7 +51,9 @@ function Sheet({ model }: { model: CabinetTabModel }) {
   const unit = (code: QuantityUnit) => t(`unit.${code}`)
   return (
     <article className="fw-ch-tab">
-      {model.cabinet.problem ? (
+      {model.cabinet.problem === NO_CABINET ? (
+        <Banner tone="info" title={t(NO_CABINET)} />
+      ) : model.cabinet.problem ? (
         <Banner tone="danger" title={t('cabinetTab.failed')}>
           {t(model.cabinet.problem)}
         </Banner>

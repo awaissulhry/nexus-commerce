@@ -38,7 +38,7 @@ export type GroupKey = { readonly kind: 'CUSTOMER'; readonly partyId: string } |
 
 export const groupId = (group: GroupKey): string => (group.kind === 'CUSTOMER' ? `customer:${group.partyId}` : group.kind)
 
-/** A work order's progress summed over its cells (work-orders views progressTotalsOf): null where a step is not counted. */
+/** A work order's progress summed over its cells (work-orders views progressTotalsOfMany): null where a step is not counted. */
 export interface ProgressCounts {
   readonly cut: number | null
   readonly bundled: number | null

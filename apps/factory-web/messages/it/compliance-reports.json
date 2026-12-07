@@ -70,7 +70,7 @@
     "gaps": "Lacune aperte",
     "refusals": "Blocchi dei controlli nel periodo",
     "registerOpen": "Voci di registro aperte",
-    "crViLots": "Lotti usati con prova cromo VI",
+    "crViLots": "Lotti usati con prova cromo VI",
     "failed": "Non è stato possibile leggere i KPI di copertura",
     "hint": "Copertura dei certificati e lacune aperte sono a oggi, dai controlli del quadro di stato per modello e mercato; gli altri indicatori sono del periodo.",
     "partial": "Sono stati letti solo i primi {count} modelli (il limite del quadro di stato).",

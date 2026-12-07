@@ -175,6 +175,11 @@ div.fw-pk-sheet-place {
   font-size: var(--nds-font-size-xl);
 }
 
+/* owr-gh-s2-visual (V12-P14): the head's lines are sentences — `.fw-st-sub` is one line with "…", which cut the how-to at 390. */
+.fw-pk-print-head > .fw-st-sub {
+  white-space: normal;
+}
+
 .fw-pk-print-button {
   align-self: flex-start;
 }

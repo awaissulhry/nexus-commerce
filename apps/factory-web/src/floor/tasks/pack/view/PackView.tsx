@@ -237,7 +237,7 @@ export function PackView({ model, onAction, onFrame, camera }: PackViewProps) {
                     meta={[row.carrier ? t('list.carrier', { carrier: row.carrier }) : t('list.noCarrier'), t('list.cartons', { count: row.cartons })].join(' · ')}
                     status={row.status === 'PACKED' ? t('list.waiting') : t('list.toPack')}
                     count={row.garments}
-                    countLabel={t('list.garments')}
+                    countLabel={t('list.garments', { count: row.garments })}
                     onPress={() => send({ type: 'open', id: row.id })}
                   />
                 ))}

@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { readCabinet } from '../api'
 import { chemicalsCan, readProblemOf } from '../model'
-import { CabinetTabView, type CabinetTabModel } from './view/CabinetTabView'
+import { CabinetTabView, NO_CABINET, type CabinetTabModel } from './view/CabinetTabView'
 
 /**
  * `/w/<company>/plant/chemicals/cabinet?site=<id>&code=<cabinet>` (SCR-213-cabinet, design plant.chemicals/tab:cabinet
@@ -19,13 +19,15 @@ export function CabinetTab() {
   const can = useMemo(() => chemicalsCan(session.permissions), [session.permissions])
   const siteId = params.get('site') ?? ''
   const code = params.get('code') ?? ''
+  // The bare address (no ?site=&code=) names no cabinet: it says so instead of asking the server (owr-gh-s2-nl-plant).
+  const chosen = siteId !== '' && code !== ''
   const [at] = useState(() => new Date().toISOString())
   const [origin, setOrigin] = useState('')
   const [cabinet, setCabinet] = useState<CabinetTabModel['cabinet']>({ value: null, problem: null })
   useEffect(() => setOrigin(window.location.origin), [])
 
   useEffect(() => {
-    if (!can.view) return
+    if (!can.view || !chosen) return
     let live = true
     setCabinet({ value: null, problem: null })
     readCabinet(api, siteId, code).then(
@@ -35,7 +37,7 @@ export function CabinetTab() {
     return () => {
       live = false
     }
-  }, [api, can.view, siteId, code])
+  }, [api, can.view, chosen, siteId, code])
 
-  return <CabinetTabView model={{ canView: can.view, person: session.user.displayName, at, origin, cabinet }} />
+  return <CabinetTabView model={{ canView: can.view, person: session.user.displayName, at, origin, cabinet: chosen ? cabinet : { value: null, problem: NO_CABINET } }} />
 }

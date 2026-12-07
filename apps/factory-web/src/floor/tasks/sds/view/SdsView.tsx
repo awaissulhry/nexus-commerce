@@ -3,7 +3,6 @@
 import { ArrowLeft, CloudOff, FileText, House, RefreshCw, ShieldAlert } from 'lucide-react'
 import { FloorActionBar, FloorButton } from '@nexus/ui/floor'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
-import { Select } from '@nexus/ui/primitives'
 import { cabinetCodeOf, type QuantityUnit } from '@nexus/factory-domain/safety/chemicals/rules'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import type { Translate } from '../../../../lib/i18n/messages'
@@ -100,16 +99,20 @@ function Reader({ model, onFrame, onAction }: { model: SdsModel; onFrame?: ((act
             {group && <span className="fw-sds-muted">{group.places.join(' · ')}</span>}
           </span>
           {pack && (
-            <Select size="md" value={model.cabinet ?? ''} aria-label={t('pickCabinet')} onChange={(event) => onAction?.({ type: 'cabinet', code: event.target.value || null })}>
-              <option value="">{t('allCabinets')}</option>
+            // owr-a-gh-floor-pages (S2's visual review V15-P32): the cabinet pick was an office-size select (its chevron also sat over
+            // the words in Urdu); on the floor it is a row of floor buttons, the one shown pressed.
+            <div role="group" aria-label={t('pickCabinet')} className="fw-sds-cabinets">
+              <FloorButton size="sm" variant={model.cabinet === null ? 'primary' : 'secondary'} aria-pressed={model.cabinet === null} onClick={() => onAction?.({ type: 'cabinet', code: null })}>
+                {t('allCabinets')}
+              </FloorButton>
               {cabinetsOf(pack)
                 .filter((entry) => entry.code !== null)
                 .map((entry) => (
-                  <option key={entry.code!} value={entry.code!}>
-                    {entry.code}
-                  </option>
+                  <FloorButton key={entry.code!} size="sm" variant={model.cabinet === entry.code ? 'primary' : 'secondary'} aria-pressed={model.cabinet === entry.code} onClick={() => onAction?.({ type: 'cabinet', code: entry.code })}>
+                    <bdi>{entry.code}</bdi>
+                  </FloorButton>
                 ))}
-            </Select>
+            </div>
           )}
         </header>
         {status && <TaskLine tone={status.tone} icon={status.icon}>{status.text}</TaskLine>}
@@ -156,8 +159,8 @@ function Item({ chemical, model, chem, t, onAction }: { chemical: FloorChemical;
       <GhsMarks codes={chemical.ghsPictograms} say={hazard} big />
       <span className="fw-sds-codes">{chemical.hazardStatements.join(' ') || '—'}</span>
       <span className="fw-sds-codes">{chemical.precautionStatements.join(' ') || '—'}</span>
-      <span className="fw-sds-muted">{t('ppe', { ppe: chemical.ppe.join(', ') || t('noPpe') })}</span>
-      {most && <span className="fw-sds-muted">{t('most', { quantity: most })}</span>}
+      <span className="fw-sds-fact">{t('ppe', { ppe: chemical.ppe.join(', ') || t('noPpe') })}</span>
+      {most && <span className="fw-sds-fact">{t('most', { quantity: most })}</span>}
       {sheets.length === 0 ? (
         <TaskLine tone="warning" icon={<ShieldAlert size={18} aria-hidden />}>
           {t('noSheet')}

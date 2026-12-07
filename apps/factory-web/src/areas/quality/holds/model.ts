@@ -3,6 +3,9 @@ import type { LiveState, Notice, QualityCan, Read } from '../_shared/model'
 import type { Hold, HoldCheck, HoldCounts, HoldDetail, HoldPreview, HoldSettings, HoldSettingsAnswer, HoldsQuery, PlaceBody, Person } from './api'
 import type { ListMode } from '../../../list-frame/w2b/model'
 import type { HoldsDepthModel } from './depth/model'
+import { UOMS } from '@nexus/factory-domain/product/units/units'
+import type { Locale } from '../../../lib/i18n/locales'
+import { quantity } from '../../_shared/stock/model'
 
 /**
  * The rules of Quality › Holds (SCR-078) without React and without the API: the saved views and their address (the
@@ -199,14 +202,20 @@ export function reasonText(hold: Pick<Hold, 'reasonCode' | 'reason'>, reasons: R
 /**
  * The quantity on hold in the reader's words: the API says it in English ("412.0000 FT2 + 30 garments"); an amount with
  * its unit stays as data, garments become our words (`quantity.garments` with the count). Null: nothing counted.
+ * owr-gh-s2-nl-quality (V08-P08): with `unit` (the page's language and the `stock` catalogue) an amount is said as the NCR list says
+ * it — "51.8000 FT2" → "51.8 ft²" ("51,8 ft²" in Italian); a unit the catalogue does not know stays as data. The CSV keeps the API's.
  */
-export function quantityWords(text: string | null, t: (key: string, params?: Record<string, string | number>) => string): string | null {
+export function quantityWords(text: string | null, t: (key: string, params?: Record<string, string | number>) => string, unit?: { locale: Locale; stock: (key: string) => string }): string | null {
   if (!text) return null
   return text
     .split(' + ')
     .map((part) => {
       const garments = /^(\d+) garments?$/.exec(part.trim())
-      return garments ? t('quantity.garments', { count: Number(garments[1]) }) : part.trim()
+      if (garments) return t('quantity.garments', { count: Number(garments[1]) })
+      const measured = unit ? /^(-?\d+(?:\.\d+)?) ([A-Z][A-Z0-9]*)$/.exec(part.trim()) : null
+      if (!unit || !measured) return part.trim()
+      const uom = measured[2] ?? ''
+      return `${quantity(measured[1], unit.locale, 4)} ${(UOMS as readonly string[]).includes(uom) ? unit.stock(`uom.${uom}`) : uom}`
     })
     .join(' + ')
 }

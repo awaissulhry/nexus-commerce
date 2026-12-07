@@ -184,7 +184,9 @@ function CertificatesList({ model, actions }: { model: CertificatesListModel; ac
     const column = (colId: string, header: string, cellRenderer: ColDef<Certificate>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<Certificate> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('number', t('list.col.number'), NumberCell, { flex: 1.4, minWidth: 180 }),
-      column('standard', t('list.col.standard'), StandardCell, { flex: 1.5, minWidth: 190 }),
+      // owr-gh-s2-nl-compliance (V04-P02): 212 fits "EN 17092 garment · class AAA" (≈181 px of words + 2 × 14 px padding): at 190
+      // the class was cut to "class A" — AA and A looked the same.
+      column('standard', t('list.col.standard'), StandardCell, { flex: 1.5, minWidth: 212 }),
       column('holder', t('list.col.holder'), HolderCell, { flex: 1.3, minWidth: 160 }),
       column('body', t('list.col.body'), BodyCell, { flex: 1.3, minWidth: 160 }),
       { colId: 'covers', headerName: t('list.col.covers'), sortable: false, flex: 1, minWidth: 150, valueGetter: (params) => (params.data ? t('list.covers', { count: params.data.coverageCount }) : '') },

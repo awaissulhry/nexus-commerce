@@ -3,7 +3,7 @@ import type { RouteLevelStep, StructureRouteFacts } from '@nexus/factory-domain/
 import type { WorkCentreKind } from '@nexus/factory-domain/product/routing/operations'
 import { structureOf } from '@nexus/factory-domain/production/structures/rules'
 import type { CommandTx } from '../../../core/command'
-import { madeLinesOf, openOverridesOf, rulesOfCompany } from './facts'
+import { madeLinesOf, openOverridesOf, rulesOfCompany, type OverrideRecord } from './facts'
 
 /**
  * An order structure's own route (owr-s3-4 step 4; research R6 B6; design rules.js "1 · The route": As the product says · a
@@ -123,16 +123,35 @@ async function levelStepsOf(db: Client, routes: ReadonlyMap<string, readonly Sto
 
 /** The structure route of each made line of the order (see the module's head); a line with none is absent. */
 export async function structureRouteFactsOf(db: Client, salesOrderId: string): Promise<Map<string, StructureRouteFacts>> {
-  const order = await db.salesOrder.findUnique({ where: { id: salesOrderId }, select: { id: true, companyId: true, partyId: true } })
-  if (!order) return new Map()
-  const lines = await madeLinesOf(db, [order.id])
-  if (lines.length === 0) return new Map()
-  const kept = await db.orderLineStructureKept.findMany({ where: { salesOrderId: order.id }, select: { salesOrderLineId: true, structureId: true, keptFrom: true, snapshot: true } })
+  return (await structureRouteFactsOfOrders(db, [salesOrderId])).get(salesOrderId) ?? new Map()
+}
+
+/**
+ * gh-s4 (speed sweep S3): `structureRouteFactsOf` of several orders, by order: each kind of row read once for all of them (the
+ * orders, their made lines, the kept structures, each company's rules, the open overrides, the structures' routes, the
+ * departments' default operations), then each order's lines answered as for one order, in line order.
+ */
+export async function structureRouteFactsOfOrders(db: Client, salesOrderIds: readonly string[]): Promise<Map<string, Map<string, StructureRouteFacts>>> {
+  const ids = [...new Set(salesOrderIds)]
+  const out = new Map<string, Map<string, StructureRouteFacts>>(ids.map((id) => [id, new Map()]))
+  const orders = ids.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true, partyId: true } })
+  if (orders.length === 0) return out
+  const orderOf = new Map(orders.map((order) => [order.id, order]))
+  const lines = await madeLinesOf(db, orders.map((order) => order.id))
+  if (lines.length === 0) return out
+  const kept = await db.orderLineStructureKept.findMany({ where: { salesOrderId: { in: [...new Set(lines.map((line) => line.orderId))] } }, select: { salesOrderLineId: true, structureId: true, keptFrom: true, snapshot: true } })
   const keptOf = new Map(kept.map((row) => [row.salesOrderLineId, row]))
   const live = lines.filter((line) => !keptOf.has(line.id))
-  const rules = live.length > 0 ? await rulesOfCompany(db, order.companyId) : []
-  const override = live.length > 0 ? ((await openOverridesOf(db, [order.id])).get(order.id) ?? null) : null
-  const taken = new Map(live.map((line) => [line.id, structureOf({ partyId: order.partyId, category: line.category }, rules, override)]))
+  const liveOrders = [...new Set(live.map((line) => line.orderId))]
+  const rulesOf = new Map<string, Awaited<ReturnType<typeof rulesOfCompany>>>()
+  for (const companyId of new Set(liveOrders.map((orderId) => orderOf.get(orderId)!.companyId))) rulesOf.set(companyId, await rulesOfCompany(db, companyId))
+  const overrides = liveOrders.length > 0 ? await openOverridesOf(db, liveOrders) : new Map<string, OverrideRecord>()
+  const taken = new Map(
+    live.map((line) => {
+      const order = orderOf.get(line.orderId)!
+      return [line.id, structureOf({ partyId: order.partyId, category: line.category }, rulesOf.get(order.companyId) ?? [], overrides.get(order.id) ?? null)]
+    }),
+  )
   const routeById = await structureRoutes(db, [...taken.values()].map((entry) => entry.structureId))
 
   // Each line's structure, where it came from and its stored steps.
@@ -149,5 +168,9 @@ export async function structureRouteFactsOf(db: Client, salesOrderId: string): P
     if (at && route && (at.from === 'ORDER' || at.from === 'RULE') && route.steps.length > 0) raw.set(line.id, { id: at.structureId!, name: route.name, from: at.from, steps: route.steps })
   }
   const steps = await levelStepsOf(db, new Map([...raw].map(([lineId, entry]) => [lineId, entry.steps])))
-  return new Map([...raw].map(([lineId, entry]) => [lineId, { id: entry.id, name: entry.name, from: entry.from, steps: steps.get(lineId) ?? [] }]))
+  for (const line of lines) {
+    const entry = raw.get(line.id)
+    if (entry) out.get(line.orderId)?.set(line.id, { id: entry.id, name: entry.name, from: entry.from, steps: steps.get(line.id) ?? [] })
+  }
+  return out
 }

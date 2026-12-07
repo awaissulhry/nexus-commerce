@@ -40,6 +40,7 @@ function Tags({ model }: { model: HoldTagsModel }) {
   const t = useT('holds')
   const q = useT('quality')
   const locale = useLocale()
+  const stock = useT('stock') // owr-gh-s2-nl-quality (V08-P08): the units' words ("ft²")
   const holds = model.holds.value
   const labels = { copy: t('tag.copy'), copied: t('tag.copied'), copyFailed: t('tag.copyFailed'), loading: q('common.loading'), tooLong: t('tag.tooLong') }
   return (
@@ -93,7 +94,7 @@ function Tags({ model }: { model: HoldTagsModel }) {
                   {hold.quantity && (
                     <div className="fw-q-fact">
                       <dt>{t('tag.quantity')}</dt>
-                      <dd>{quantityWords(hold.quantity, t)}</dd>
+                      <dd>{quantityWords(hold.quantity, t, { locale, stock })}</dd>
                     </div>
                   )}
                   {hold.quarantineLocation && (
