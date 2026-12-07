@@ -1,4 +1,5 @@
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { latestByParcel, trackingMoveOf, trackingNews, trackingPageOf, type TrackingFact, type TrackingMove, type TrackingSource, type TrackingStatus } from '@nexus/factory-domain/shipping/labels/tracking'
@@ -140,7 +141,8 @@ export async function getTracking(caller: CommandCaller, shipmentId: string) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_VIEW)
   return caller.withClient(async (client) => {
     const events = await readTracking(client, shipment.id)
-    const parcels = await client.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true, trackingNumber: true, trackingUrl: true, labelledAt: true }, orderBy: { seq: 'asc' } })
+    // owr-gh-s2-test-carrier (glitch hunt C6): the label's provider id tells a TEST label (no carrier tracks it).
+    const parcels = await client.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true, trackingNumber: true, trackingUrl: true, labelledAt: true, carrierParcelId: true }, orderBy: { seq: 'asc' } })
     const latest = latestStatuses(events)
     const seqOf = new Map(parcels.map((parcel) => [parcel.id, parcel.seq]))
     const move = trackingMoveOf(shipment.status, parcels.filter((parcel) => parcel.trackingNumber !== null), statusMap(latest))
@@ -168,6 +170,8 @@ export async function getTracking(caller: CommandCaller, shipmentId: string) {
           labelledAt: parcel.labelledAt ? toUtcIso(parcel.labelledAt) : null,
           status: last?.status ?? null,
           lastEventAt: last ? toUtcIso(last.occurredAt) : null,
+          // owr-gh-s2-test-carrier (C6): a TEST label (test mode): never polled, no webhook — no carrier event ever comes.
+          test: isTestLabel(parcel.carrierParcelId),
         }
       }),
       events: [...events].reverse().map((event) => ({
