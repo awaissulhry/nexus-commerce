@@ -8,7 +8,7 @@
   "live": {
     "updated": "Aggiornato alle {time}",
     "notYet": "Non ancora letto",
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Offline",
     "changedTitle": "Qualcun altro ha cambiato queste impostazioni",

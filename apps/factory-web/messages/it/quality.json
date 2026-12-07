@@ -19,7 +19,7 @@
     "back": "Indietro"
   },
   "live": {
-    "connecting": "Connessione in corso",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Offline – la pagina mostra l'ultima copia"
   },

@@ -12,7 +12,7 @@
     "noSites": "Questa società non ha siti che pianifichi."
   },
   "live": {
-    "connecting": "Connessione agli aggiornamenti in corso…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Offline: la coda non si aggiorna da sola"
   },
