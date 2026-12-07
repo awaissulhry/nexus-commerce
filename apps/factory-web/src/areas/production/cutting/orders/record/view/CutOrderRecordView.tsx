@@ -20,9 +20,12 @@ import { customersText } from '../../../../_shared/customer/model'
 // ---- owr-b-6c (plan § 3 D12, pattern M): the cut order on the shared record frame (the design band in the shell's band row) ----
 import { RecordFrame } from '../../../../../_shared/record-frame/RecordFrame'
 import { chipClassOf } from '../../../../../_shared/record-frame/band-chip'
+import { PliesDialog } from './PliesDialog' // owr-s5-gh-plies (S5-05)
 
 export type OrderDialog =
   | { readonly kind: 'rolls'; readonly layId: string }
+  /** owr-s5-gh-plies (glitch hunt S5-05): "Change plies…" of one lay. */
+  | { readonly kind: 'plies'; readonly layId: string }
   | { readonly kind: 'reconcile' }
   | { readonly kind: 'print'; readonly ticketIds: readonly string[] }
   | { readonly kind: 'void'; readonly ticketId: string }
@@ -62,6 +65,8 @@ export interface CutOrderRecordActions {
   onRetryPart?: (part: 'recon' | 'candidates' | 'printers') => void
   onDialog?: (dialog: OrderDialog | null) => void
   onRelease?: () => void
+  /** owr-s5-gh-plies (S5-05): the plies one lay plans, with the reason. */
+  onChangePlies?: (layId: string, plies: number, reason: string) => void
   onBack?: (reason: string) => void
   onCancel?: (reason: string) => void
   /** owr-s5-gh-lay (glitch hunt S5-04): a lay that will not be cut (with the reason); a new ticket for a lay, or (none) a leather cut order. */
@@ -249,6 +254,7 @@ function Ready({ record, model, actions }: { record: CutOrderRecord; model: CutO
       </div>
 
       {model.dialog?.kind === 'rolls' && <RollsDialog record={record} model={model} layId={model.dialog.layId} actions={actions} />}
+      {model.dialog?.kind === 'plies' && <PliesDialog record={record} model={model} layId={model.dialog.layId} actions={actions} />}
       {model.dialog?.kind === 'reconcile' && <ReconcileDialog record={record} model={model} actions={actions} />}
       {model.dialog?.kind === 'print' && <PrintDialog record={record} model={model} ticketIds={model.dialog.ticketIds} actions={actions} />}
       {model.dialog?.kind === 'void' && <VoidDialog record={record} model={model} ticketId={model.dialog.ticketId} actions={actions} />}
