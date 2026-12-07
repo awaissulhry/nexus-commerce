@@ -61,6 +61,7 @@
     "stepUp": "Questa modifica richiede un codice nuovo dall'app di autenticazione.",
     "notFound": "Non esiste, oppure non hai il permesso di vederlo.",
     "conflict": "Qualcun altro l'ha modificato nel frattempo. È stato riletto: controlla e riprova.",
+    "state": "Non è possibile così com'è ora (per esempio è già finito, o la persona non è ancora entrata). È stato riletto: controlla.",
     "inUse": "Ancora in uso: prima archivia o sposta ciò che lo usa.",
     "invalid": "Qualcosa non è valido. Controlla i campi e riprova.",
     "rateLimited": "Troppi tentativi. Attendi qualche minuto e riprova.",
@@ -707,12 +708,12 @@
     }
   },
   "users": {
-    "intro": "Tutti quelli che accedono: persone d'ufficio (invitate per e-mail, con doppio fattore), operatori di reparto (badge e PIN, senza e-mail) e le persone delle organizzazioni partner (il loro portale, un codice per e-mail).",
+    "intro": "Tutti quelli che accedono: persone d'ufficio (un link di accesso — per e-mail, o da te quando la posta è spenta — e doppio fattore), operatori di reparto (badge e PIN, senza e-mail) e le persone delle organizzazioni partner (il loro portale, un codice per e-mail).",
     "addWorker": "Aggiungi operatore",
     "invite": {
       "action": "Invita persone",
       "title": "Invita persone",
-      "hint": "Chi sono, cosa fanno e dove. L'invito arriva per e-mail.",
+      "hint": "Chi sono, cosa fanno e dove. Ognuno riceve un link di accesso: per e-mail, o da te quando la posta è spenta.",
       "valid": "L'invito vale 72 ore.",
       "until": "Fino al (facoltativo)",
       "untilHint": "I suoi ruoli finiscono alla fine di quel giorno; lascialo vuoto per nessuna scadenza.",
@@ -751,7 +752,7 @@
       "done_other": "{count} inviti inviati.",
       "byHand": {
         "title": "La posta è spenta: dai tu il link a ogni persona",
-        "body": "Ogni link funziona una volta, per 72 ore. Si vede solo in questa finestra: copialo prima di chiudere."
+        "body": "Ogni link funziona una volta, per 72 ore, finché il server tiene questo indirizzo. Si vede solo in questa finestra: copialo prima di chiudere. Link perso: invita di nuovo la persona."
       },
       "copy": "Copia link",
       "copied": "Copiato",
@@ -835,7 +836,7 @@
     "tableFloor": "Operatori di reparto",
     "empty": {
       "office": "Invita le persone che lavorano in ufficio",
-      "officeBody": "Ognuno riceve una e-mail con un link valido 72 ore.",
+      "officeBody": "Ognuno riceve un link di accesso valido 72 ore: per e-mail, o da te quando la posta è spenta.",
       "floor": "Aggiungi gli operatori di reparto",
       "floorBody": "Nessuna e-mail: nome, stabilimento, badge e PIN."
     },
@@ -928,7 +929,7 @@
       "body": "Al prossimo accesso sceglierà una nuova password.",
       "action": "Imponi nuova password",
       "confirm": "Imporre una nuova password a {name}?",
-      "consequence": "Al prossimo accesso dovrà scegliere una nuova password; le sessioni proseguono fino ad allora."
+      "consequence": "Ogni sua sessione finisce ora. Al prossimo accesso dovrà scegliere una nuova password."
     },
     "signInLink": {
       "title": "Nuovo link di accesso",
@@ -937,7 +938,7 @@
       "confirm": "Nuovo link di accesso per {name}",
       "consequence": "I link precedenti smettono di funzionare. Il nuovo link funziona una volta, per 72 ore: imposta una nuova password e chiude le sue sessioni. L'autenticazione a due fattori resta.",
       "go": "Crea il link",
-      "byHand": "La posta è spenta: dai tu questo link a {name}. Funziona una volta. Si vede solo ora.",
+      "byHand": "La posta è spenta: dai tu questo link a {name}. Funziona una volta, finché il server tiene questo indirizzo. Si vede solo ora.",
       "linkFor": "Link di accesso per {name}",
       "until": "Funziona fino al {when}.",
       "notSent": "Nessuna e-mail è partita: riprova più tardi.",
@@ -978,6 +979,8 @@
       "ownerOnly": "Solo un Titolare cambia l'accesso di un Titolare.",
       "selfRoles": "Nessuno si dà ruoli da solo.",
       "notActive": "Solo per una persona attiva.",
+      "notJoined": "Non è ancora entrata: invitala di nuovo (Utenti › Invita persone) per un nuovo link.",
+      "ownerGivesPrices": "Solo il Titolare dà un ruolo che vede i prezzi.",
       "notSuspended": "Solo per una persona sospesa.",
       "deactivated": "Questa persona è disattivata.",
       "lastAdmin": "Bloccato: è l'ultimo amministratore. Prima dai il ruolo di amministratore a un'altra persona.",
