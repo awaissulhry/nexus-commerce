@@ -340,7 +340,7 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
           ),
         }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
-        more={model.rows.more && model.rows.items && model.rows.items.length > 0 ? { label: t('rec.showMore'), onMore: () => actions?.onMore?.() } : null}
+        more={model.rows.more && model.rows.items && model.rows.items.length > 0 ? { label: t(model.rows.moreFailed ? 'rec.moreFailed' : 'rec.showMore'), onMore: () => actions?.onMore?.() } : null}
         keys={ownKeys}
         onHelp={() => setHelp(true)}
         onOpen={(row) => actions?.onOpen?.(row.id)}

@@ -244,10 +244,13 @@ export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
               setProblem(null)
               let printed = 0
               let last: PrintAnswer | null = null
+              // owr-s5-gh-office-p2 (glitch hunt S5-23): what went out before a failure is never printed again by a second Print.
+              const sent: string[] = []
               try {
                 // One after the other: one print job (and one key) each.
                 for (const ticketId of ticketIds) {
                   last = await printTicket(api, ticketId, { ...(printerId !== undefined ? { printerId } : {}), language }, newIdempotencyKey())
+                  sent.push(ticketId)
                   if (last.job) printed += 1
                 }
                 setDialog(null)
@@ -261,6 +264,9 @@ export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
                 void load()
               } catch (error) {
                 setProblem(orderProblem(error))
+                // owr-s5-gh-office-p2 (S5-23): the record read again (printed ones say so), the window keeps only the ones not sent.
+                if (sent.length > 0) setDialog((now) => (now?.kind === 'print' ? { ...now, ticketIds: now.ticketIds.filter((id) => !sent.includes(id)) } : now))
+                void load()
               } finally {
                 setBusy(false)
               }

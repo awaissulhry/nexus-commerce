@@ -37,6 +37,8 @@ export interface ListQuery {
   readonly q?: string | undefined
   /** B-PR-04b: the cut orders with a cell of this customer (inside the caller's reach). */
   readonly partyId?: string | undefined
+  /** owr-s5-gh-office-p2 (S5-27): the cut orders of this work order. */
+  readonly workOrderId?: string | undefined
   readonly limit: number
   readonly cursor?: string | undefined
 }
@@ -51,6 +53,8 @@ export async function listCutOrders(caller: CommandCaller, query: ListQuery) {
       scopeWhere(actorOf(context), PRODUCTION_CUTTING_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.CutOrderWhereInput,
       cutOrderWall(context, PRODUCTION_CUTTING_VIEW),
       query.partyId ? { lines: { some: { workOrderSize: { is: { workOrder: { is: { partyId: query.partyId } } } } } } } : {},
+      // owr-s5-gh-office-p2 (glitch hunt S5-27): exactly this work order's cut orders (a number search found later numbers too).
+      query.workOrderId ? { lines: { some: { workOrderId: query.workOrderId } } } : {},
     ],
   }
   const q = query.q?.trim()

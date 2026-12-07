@@ -171,9 +171,10 @@ const listSchema = z.object({ rows: z.array(cutOrderSummarySchema), nextCursor: 
 export type CutOrderPage = z.infer<typeof listSchema>
 
 /** production.cutting.view: the cut orders of the caller's scope, newest first, with the counts per status. */
-export function listCutOrders(api: ApiClient, query: { view: CutOrderView; q?: string; limit: number; kind?: CutOrderKind; partyId?: string | undefined }, signal?: AbortSignal): Promise<CutOrderPage> {
+export function listCutOrders(api: ApiClient, query: { view: CutOrderView; q?: string; limit: number; kind?: CutOrderKind; partyId?: string | undefined; workOrderId?: string | undefined }, signal?: AbortSignal): Promise<CutOrderPage> {
   // F-PR-02: partyId = the customer filter (`?party=`): the cut orders with a cell of that customer.
-  return api.get('/production/cut-orders', { query: { view: query.view, q: query.q?.trim() || undefined, limit: query.limit, kind: query.kind, partyId: query.partyId }, schema: listSchema, signal })
+  // owr-s5-gh-office-p2 (S5-27): workOrderId = one work order's cut orders (its Cutting & bundles tab).
+  return api.get('/production/cut-orders', { query: { view: query.view, q: query.q?.trim() || undefined, limit: query.limit, kind: query.kind, partyId: query.partyId, workOrderId: query.workOrderId }, schema: listSchema, signal })
 }
 
 // ---- New cut order ----------------------------------------------------------------------------------------------------------
