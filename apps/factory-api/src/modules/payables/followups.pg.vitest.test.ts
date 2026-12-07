@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { EVERY_PARTY_WORDS, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { supplierInvoiceXml } from '@nexus/factory-domain/payables/testing'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -61,6 +61,8 @@ const SESSIONS: Record<string, SessionContext> = {
   listed: office(['payables.view', 'payables.approve', 'money.cost'], LISTED),
   /** Reads without the settings permission. */
   viewer: office(['payables.view']),
+  /** gh-c WS-PY-1: the finance rights and files.read, limited to one party (the seeds' supplier P2). */
+  limited: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: ['payables.view', 'payables.manage', 'payables.settings', 'files.read', 'purchasing.view'], companies: 'all', sites: 'all', parties: [A.P2] }] },
 }
 
 type Json = Record<string, any>
@@ -266,5 +268,36 @@ describe('a supplier credit note matched to its claim (Z8:07)', () => {
     expect(twice.issues[0].path).toBe('refusal/CLAIM_NAMED')
     const events = await admin(`SELECT type FROM "OutboxEvent" WHERE subject = $1 AND type LIKE 'supplier_invoice.claim_%'`, [noteId])
     expect(events.map((row) => row.type)).toEqual(['supplier_invoice.claim_settled'])
+  })
+})
+
+// gh-c WS-PY-1 (wall sweep 12-07): the SDI inbox holds every supplier's undelivered e-invoices (file names with their VAT numbers, the
+// kept XML). A person limited to some parties read the whole list and opened any supplier's XML by the id the list gave. Now the
+// inbox, the SDI status and Pick up now are every-party only (403 in words that name none, as the bank), and the kept XML opens
+// only for an every-party reader (files record-scope: never wider than its record). Finance (every party) reads it as before.
+describe('gh-c WS-PY-1: the SDI inbox is every party only — its list, its moves, its XML', () => {
+  it('a person limited to one party: list, status, pick up, dismiss, reopen and the XML are refused; finance still reads them', async () => {
+    const [item] = await admin<{ id: string; version: number; xmlFileId: string | null }>(`SELECT id, version, "xmlFileId" FROM "SdiInboxItem" WHERE "companyId" = $1 AND "xmlFileId" IS NOT NULL ORDER BY "firstSeenAt" LIMIT 1`, [A.company])
+    expect(item, 'the Z8:06 delivery is kept with its XML').toBeTruthy()
+    const words = (response: { statusCode: number; json(): Json }) => {
+      expect(response.statusCode).toBe(403)
+      expect(response.json().error.message).toBe(EVERY_PARTY_WORDS.en)
+    }
+    words(await call('limited', 'GET', `/payables/sdi/inbox?companyId=${A.company}`))
+    words(await call('limited', 'GET', '/payables/sdi/inbox'))
+    words(await call('limited', 'GET', `/payables/sdi?companyId=${A.company}`))
+    words(await call('limited', 'POST', '/payables/sdi/pickup', { companyId: A.company }))
+    words(await call('limited', 'POST', `/payables/sdi/inbox/${item!.id}/dismiss`, { version: item!.version, reason: 'Made-up: not ours.' }))
+    words(await call('limited', 'POST', `/payables/sdi/inbox/${item!.id}/reopen`, { version: item!.version }))
+    for (const path of ['download', 'preview']) {
+      const file = await call('limited', 'GET', `/files/${item!.xmlFileId}/${path}`)
+      expect([403, 404], file.body).toContain(file.statusCode)
+      expect(file.body).not.toContain(FAKE_VAT.stranger)
+    }
+    expect(await admin(`SELECT status::text AS status, version FROM "SdiInboxItem" WHERE id = $1`, [item!.id])).toEqual([{ status: expect.any(String), version: item!.version }])
+    // The every-party reader is unchanged.
+    expect((await ok('finance', 'GET', `/payables/sdi/inbox?companyId=${A.company}`)).items.map((row: Json) => row.id)).toContain(item!.id)
+    expect((await ok('finance', 'GET', `/payables/sdi?companyId=${A.company}`)).companies).toHaveLength(1)
+    expect((await ok('finance', 'GET', `/files/${item!.xmlFileId}/download`)).download.url).toEqual(expect.any(String))
   })
 })

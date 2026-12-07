@@ -29,6 +29,7 @@ import { invoicesBilling, rematchInCommand } from './matching'
 import { RefusedError } from './invoices'
 import { actorOf } from '../../core/context'
 import { asSystem, dayDate, lockInvoiceRow, officeOf, RECORD, type Reader } from './store'
+import { assertEveryPartyInbox } from './inbox' // gh-c WS-PY-1
 
 /**
  * Supplier invoices from SDI (B-W2a-62; FIN-136; design finance.payables: the tile "New from SDI", the band's "Last SDI
@@ -529,6 +530,7 @@ export async function pickUpNow(caller: CommandCaller, input: { readonly company
   const context = officeOf(caller)
   if (!can(actorOf(context), PAYABLES_VIEW, { companyId: input.companyId })) throw new NotFoundError('Company not found.')
   if (!can(actorOf(context), PAYABLES_MANAGE, { companyId: input.companyId })) throw new ForbiddenError()
+  assertEveryPartyInbox(actorOf(context), input.companyId) // gh-c WS-PY-1: the answer names every supplier's deliveries
   try {
     return await pickUp(caller, input.companyId)
   } catch (error) {
@@ -540,10 +542,12 @@ export async function pickUpNow(caller: CommandCaller, input: { readonly company
 /** payables.view: per company the caller reaches, its SDI account and the last pickup (when, what it recorded, what waits). */
 export async function sdiStatus(caller: CommandCaller, query: { readonly companyId?: string | undefined }) {
   const context = officeOf(caller)
-  const runtime = processPayablesSdi()
   return caller.withClient(async (client) => {
     const companies = await client.company.findMany({ where: query.companyId ? { id: query.companyId } : {}, select: { id: true, code: true, legalName: true }, orderBy: { code: 'asc' } })
     const reached = companies.filter((company) => can(actorOf(context), PAYABLES_VIEW, { companyId: company.id }))
+    // gh-c WS-PY-1: what waits names every supplier's deliveries (file names, the kept XML): every party only, before anything is read.
+    for (const company of reached) assertEveryPartyInbox(actorOf(context), company.id)
+    const runtime = processPayablesSdi()
     const out = []
     for (const company of reached) {
       const accounts = await client.integrationAccount.findMany({ where: { provider: 'SDI', companyId: company.id, status: { not: 'DISABLED' } }, select: { id: true, mode: true, status: true }, orderBy: { id: 'asc' } })
