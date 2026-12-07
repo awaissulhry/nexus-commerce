@@ -51,7 +51,7 @@ function StaffList({ model }: { model: StaffPrintModel }) {
     <article className="fw-pp-print">
       <header className="fw-pp-print-head">
         <h1 className="fw-pp-print-title">{t('staff.title', { count: rows?.length ?? 0 })}</h1>
-        <p className="fw-pp-hint">{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>
+        <p className="fw-pp-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>
         <Button className="fw-pp-print-button" variant="secondary" onClick={() => window.print()} heldReason={rows && rows.length > 0 ? null : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}
         </Button>
