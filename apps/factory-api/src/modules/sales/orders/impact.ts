@@ -29,11 +29,15 @@ export async function readCancelFacts(db: Reader, order: Pick<OrderRow, 'id' | '
   const cuts = workOrderIds.length > 0 ? await db.cutLog.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, workOrderId: true, hideId: true, baseAreaUsed: true, reversalOfId: true } }) : []
   const reversed = new Set(cuts.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
   const standing = cuts.filter((row) => row.reversalOfId === null && !reversed.has(row.id))
-  const requests = await db.depositRequest.findMany({ where: { OR: [{ orderId: order.id }, ...(order.quoteVersionId ? [{ quoteVersionId: order.quoteVersionId }] : [])] }, select: { id: true, status: true, amount: true }, orderBy: { id: 'asc' } })
+  // gh-s1-cancel-money: the version's requests that name no order yet, as the cancel itself reads them (moves.ts) — a split order never
+  // names its sibling's deposits (F5); with what is paid on each (allocations, reversals counted), so one paid in part is named.
+  const requests = await db.depositRequest.findMany({ where: { OR: [{ orderId: order.id }, ...(order.quoteVersionId ? [{ quoteVersionId: order.quoteVersionId, orderId: null }] : [])] }, select: { id: true, status: true, amount: true }, orderBy: { id: 'asc' } })
+  const placed = requests.length > 0 ? await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requests.map((row) => row.id) } }, _sum: { amount: true } }) : []
+  const paidOn = new Map(placed.map((row) => [row.depositRequestId, row._sum.amount ?? 0]))
   const milestones = await db.salesOrderMilestone.findMany({ where: { orderId: order.id }, select: { id: true, kind: true, status: true, amount: true, depositRequestId: true }, orderBy: { seq: 'asc' } })
   // B-W2a-F2: a before-shipping step's own request is the balance, named as such.
   const balances = new Set(milestones.flatMap((row) => (row.kind === 'BEFORE_SHIPPING' && row.depositRequestId ? [row.depositRequestId] : [])))
-  const deposits = requests.map((row) => ({ ...row, stepKind: balances.has(row.id) ? 'BEFORE_SHIPPING' : null }))
+  const deposits = requests.map((row) => ({ ...row, stepKind: balances.has(row.id) ? 'BEFORE_SHIPPING' : null, paid: paidOn.get(row.id) ?? 0 }))
   const reservations =
     lineIds.length + workOrderIds.length > 0
       ? await db.reservation.findMany({ where: { status: 'ACTIVE', OR: [...(lineIds.length > 0 ? [{ salesOrderLineId: { in: lineIds } }] : []), ...(workOrderIds.length > 0 ? [{ workOrderId: { in: workOrderIds } }] : [])] }, select: { id: true }, orderBy: { id: 'asc' } })
