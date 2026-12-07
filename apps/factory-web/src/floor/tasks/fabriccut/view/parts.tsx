@@ -94,7 +94,9 @@ export function TicketFacts({ card, asOf, t, num, day, time, locale }: { card: T
       title={<span className="fw-fc-card-title">{styles.join(', ')}</span>}
       status={{ label: t(`ticketStatus.${card.ticket.status}`), tone: card.ticket.status === 'STARTED' ? 'info' : card.ticket.status === 'DONE' ? 'success' : card.ticket.status === 'VOID' ? 'danger' : 'neutral' }}
       facts={[
-        { id: 'garments', label: t('fact.garments'), value: num(card.cutOrder.garments) },
+        // owr-s5-gh-walkfix (end-to-end walk E11): a lay's ticket shows ITS garments (the cut order's × its plies ÷ the order's), not
+        // the whole cut order's next to "Lay 1 of 2".
+        { id: 'garments', label: t('fact.garments'), value: num(card.lay && card.cutOrder.plies ? Math.round((card.cutOrder.garments * card.lay.plies) / card.cutOrder.plies) : card.cutOrder.garments) },
         { id: 'lay', label: t('fact.lay'), value: card.lay ? t('ticket.layOf', { seq: card.lay.seq, of: card.lay.of }) : null },
         { id: 'marker', label: t('fact.marker'), value: card.cutOrder.marker ? `${card.cutOrder.marker.name} · ${card.cutOrder.marker.words[locale]}` : null },
         { id: 'material', label: t('fact.material'), value: material },
@@ -134,7 +136,7 @@ export function SpreadSums({ lay, t, num }: { lay: LayView; t: Translate; num: N
   return (
     <dl className="fw-fc-sums" aria-label={t('spread.sums')}>
       <div className="fw-fc-sum" data-tone={lay.spread.needed === 0 ? 'success' : 'neutral'}>
-        <dt>{t('spread.plies')}</dt>
+        <dt>{t(lay.lay.status === 'PLANNED' ? 'spread.pliesPlanned' : 'spread.plies')}</dt>
         <dd>
           <span className="fw-fc-sum-big">{num(lay.spread.plies)}</span>
           <span className="fw-fc-sum-of">{t('spread.of', { planned: num(lay.lay.plies) })}</span>
