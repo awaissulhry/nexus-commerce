@@ -230,7 +230,7 @@ function LinesNotices({ order, model, actions }: { order: Order; model: OrderRec
           tone="warning"
           title={t('save.askFailed', { customer: order.party?.legalName ?? '' })}
           action={
-            <Button size="sm" onClick={() => actions?.linesTab?.onAskAgain?.()}>
+            <Button size="sm" heldReason={tab.askAgainBusy ? t('held.busy') : null} onClick={() => actions?.linesTab?.onAskAgain?.()}>
               {t('save.askAgain')}
             </Button>
           }
