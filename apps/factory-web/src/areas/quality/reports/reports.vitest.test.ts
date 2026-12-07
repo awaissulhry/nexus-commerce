@@ -28,6 +28,7 @@ import {
   trendCsvRows,
   trendRows,
 } from './model'
+import { isWindowPage, OFFICE_PAGES, WINDOW_PAGES } from '../../../shell/nav/office-nav'
 
 const params = (text: string) => new URLSearchParams(text)
 const ALL = reportsCan(['quality.reports.view', 'quality.inspections.view', 'quality.ncr.view', 'quality.holds.view', 'quality.capa.view', 'parties.view', 'product.styles.view', 'product.routing.view', 'workorders.view'])
@@ -48,6 +49,15 @@ describe('quality reports: the address', () => {
     expect(reportsAddressOf(params('by=worker&from=bad'))).toEqual({ from: null, to: null, compare: true, by: 'line', lineId: null })
     expect(reportsAddressText(reportsAddressOf(params('')))).toBe('')
     expect(printAddress('/w/DEMO', reportsAddressOf(params('by=style')))).toBe('/w/DEMO/quality/reports/print?by=style')
+  })
+
+  // glitch hunt gh-b-26 (V08-P23): the print view opened in the office shell (rail, search, phone bar); its siblings have the window bar.
+  it('the print view is a built window page, as the other report print views: the shell draws it with the window bar', () => {
+    expect(OFFICE_PAGES.has('/quality/reports/print')).toBe(true)
+    expect(WINDOW_PAGES.has('/quality/reports/print')).toBe(true)
+    expect(isWindowPage(printAddress('', reportsAddressOf(params('by=style'))))).toBe(true)
+    for (const sibling of ['/sales/reports/print', '/planning/reports/print', '/purchasing/reports/print', '/warehouse/reports/print']) expect(WINDOW_PAGES.has(sibling), sibling).toBe(true)
+    expect(isWindowPage('/quality/reports')).toBe(false)
   })
 
   it('the period shown: the address, else the answer, else the 30 days up to today', () => {
