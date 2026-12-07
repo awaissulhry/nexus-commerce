@@ -201,7 +201,8 @@
         "reason": "Say why, in 3 characters or more.",
         "noRight": "Taking a report back needs the production finish role.",
         "left_one": "{count} garment of this report left finished goods with a shipment: a report is taken back whole, so it stays.",
-        "left_other": "{count} garments of this report left finished goods with a shipment: a report is taken back whole, so it stays."
+        "left_other": "{count} garments of this report left finished goods with a shipment: a report is taken back whole, so it stays.",
+        "closed": "Reopen the work order first: a closed work order's reports to stock stay as they are."
       }
     }
   },

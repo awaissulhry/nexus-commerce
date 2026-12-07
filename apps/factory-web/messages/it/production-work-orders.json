@@ -201,7 +201,8 @@
         "reason": "Scrivi il perché, almeno 3 caratteri.",
         "noRight": "Per stornare un carico serve il ruolo di chiusura produzione.",
         "left_one": "{count} capo di questo carico è uscito dal magazzino prodotti finiti con una spedizione: un carico si storna per intero, quindi resta.",
-        "left_other": "{count} capi di questo carico sono usciti dal magazzino prodotti finiti con una spedizione: un carico si storna per intero, quindi resta."
+        "left_other": "{count} capi di questo carico sono usciti dal magazzino prodotti finiti con una spedizione: un carico si storna per intero, quindi resta.",
+        "closed": "Riapri prima l’ordine di lavoro: i carichi a magazzino di un ordine chiuso restano come sono."
       }
     }
   },

@@ -139,6 +139,13 @@ describe('gh-s4 — a report a shipment took garments of', () => {
     expect(takeBackHeld({ finish: true }, false, {})).toBeNull()
   })
 
+  it('WO-5: a CLOSED or CANCELLED work order holds Take back… (it could never report the garments again)', () => {
+    expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'CLOSED')).toEqual({ key: 'finished.takeBack.held.closed' })
+    expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'CANCELLED')).toEqual({ key: 'finished.takeBack.held.closed' })
+    expect(takeBackHeld({ finish: false }, false, { left: 0 }, 'CLOSED')).toEqual({ key: 'finished.takeBack.held.noRight' })
+    expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'COMPLETED')).toBeNull()
+  })
+
   it('the row says what is still in stock and what left with a shipment; its Take back… says why it waits', () => {
     const html = draw('w2a-take-back-shipped')
     const text = textOf(html)

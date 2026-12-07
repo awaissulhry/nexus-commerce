@@ -292,7 +292,7 @@ function ReportState({ report, daily, actions }: { report: Finished['reports'][n
   return (
     <span className="fw-wd-takeback">
       <span>{open}</span>
-      <Button size="sm" variant="quiet" heldReason={say(t, takeBackHeld(daily.can, daily.busy, report))} onClick={() => actions?.onDialog?.({ kind: 'takeBack', reportId: report.id })}>
+      <Button size="sm" variant="quiet" heldReason={say(t, takeBackHeld(daily.can, daily.busy, report, daily.finished?.value?.status))} onClick={() => actions?.onDialog?.({ kind: 'takeBack', reportId: report.id })}>
         <Undo2 size={13} aria-hidden /> {t('finished.takeBack.open')}
       </Button>
     </span>
