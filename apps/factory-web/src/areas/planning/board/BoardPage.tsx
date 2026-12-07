@@ -12,6 +12,7 @@ import { useCoalesced, useLive } from '../../_shared/buying/hooks'
 import { BOARD_KIT_NAMESPACE } from '../../_shared/planning-board/words'
 import { getBarDetail, getBoard, getPublishPreview, listPlanningSites, listVersions, moveSlot, placeByDueDate, placeSlot, publishPlan, removeSlot, type Board, type PlanningSite, type PublishRange } from './api'
 import {
+  boardReads,
   controlsOf,
   drawBoard,
   laneKeyOf,
@@ -181,7 +182,14 @@ function BoardContainer() {
     [router, pathname],
   )
 
+  // gh-s4 (glitch hunt SW-4): without planning.view the board says "forbidden" at once and asks nothing (GET /planning/settings asks it).
+  const reads = boardReads(session.permissions)
   useEffect(() => {
+    if (reads !== 'read') {
+      setSites({ status: 'error', problem: reads })
+      setRead({ status: 'error', problem: reads })
+      return
+    }
     let gone = false
     listPlanningSites(api, session.company?.id ?? null)
       .then((value) => !gone && setSites({ status: 'ready', value }))
@@ -193,7 +201,7 @@ function BoardContainer() {
     return () => {
       gone = true
     }
-  }, [api, session.company?.id])
+  }, [api, reads, session.company?.id])
 
   const today = site ? businessDate(new Date(), site.timeZone) : null
   const from = today ? windowFrom(controls, today) : undefined
@@ -307,12 +315,12 @@ function BoardContainer() {
     [api, setControls],
   )
   useEffect(() => {
-    if (controls.whatIf) void loadWhatIf(controls.whatIf)
+    if (controls.whatIf && reads === 'read') void loadWhatIf(controls.whatIf)
     else {
       scenarioRef.current = null
       setWhatIf(null)
     }
-  }, [controls.whatIf, loadWhatIf])
+  }, [controls.whatIf, loadWhatIf, reads])
 
   const onWhatIf = useCallback(
     async (on: boolean) => {

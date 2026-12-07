@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { z } from 'zod'
 import type { ApiClient } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
-import { partyOf, withParty, type CustomerFilterState, type CustomerOption, type CustomerView } from './model'
+import { partyOf, readsCustomers, withParty, type CustomerFilterState, type CustomerOption, type CustomerView } from './model'
 
 /**
  * F-PR-02 — the customer filter of one production page (the container's part; the view draws `CustomerFilter`): the options
@@ -38,7 +38,13 @@ export function useProductionCustomers(view: CustomerView): ProductionCustomers 
   const party = partyOf(params)
   const [read, setRead] = useState<{ options: readonly CustomerOption[] | null; everyCustomer: boolean | null }>({ options: null, everyCustomer: null })
 
+  // gh-s4 (glitch hunt SW-4): without the page's own right the choices are not asked (the API answers 403); the filter draws nothing, as before.
+  const reads = readsCustomers(session.permissions, view)
   useEffect(() => {
+    if (!reads) {
+      setRead({ options: null, everyCustomer: null })
+      return
+    }
     const controller = new AbortController()
     getProductionCustomers(api, view, controller.signal)
       .then((answer) => setRead({ options: answer.customers, everyCustomer: answer.everyCustomer }))
@@ -46,7 +52,7 @@ export function useProductionCustomers(view: CustomerView): ProductionCustomers 
         if (!controller.signal.aborted) setRead({ options: null, everyCustomer: null })
       })
     return () => controller.abort()
-  }, [api, view])
+  }, [api, reads, view])
 
   const names = session.permissions.includes('parties.view')
   const state = useMemo<CustomerFilterState>(() => ({ options: read.options, everyCustomer: read.everyCustomer, party, names }), [read, party, names])

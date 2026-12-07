@@ -40,6 +40,26 @@ export const CUSTOMER_PAGES = [
 /** The API's page names (GET /production/customers?view=). */
 export type CustomerView = 'floor' | 'work-orders' | 'cutting' | 'bundles' | 'scrap' | 'calls' | 'instructions' | 'reports' | 'dispatch'
 
+/**
+ * gh-s4 (glitch hunt SW-4, 2026-12-07): the right each page's GET /production/customers?view= asks — the manifest says signed-in, the
+ * handler checks the page's own permission (factory-api production/work-orders/customers.ts VIEW_PERMISSIONS). A person without it got
+ * a 403 (a console error) and the filter drew no choices; now the read is not sent and the filter draws the same nothing.
+ */
+export const CUSTOMER_VIEW_RIGHTS: Readonly<Record<CustomerView, string>> = {
+  floor: 'workorders.view',
+  'work-orders': 'workorders.view',
+  cutting: 'production.cutting.view',
+  bundles: 'production.bundles.view',
+  scrap: 'production.scrap.view',
+  calls: 'production.calls.view',
+  instructions: 'production.instructions.view',
+  reports: 'production.reports.view',
+  dispatch: 'production.dispatch.view',
+}
+
+/** Whether the page's customer filter reads its choices for this person (they hold the page's own right). */
+export const readsCustomers = (permissions: readonly string[], view: CustomerView): boolean => permissions.includes(CUSTOMER_VIEW_RIGHTS[view])
+
 export interface CustomerOption {
   readonly id: string
   readonly code: string
