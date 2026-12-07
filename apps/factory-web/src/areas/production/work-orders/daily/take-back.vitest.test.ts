@@ -3,12 +3,13 @@ import { Trash2 } from 'lucide-react'
 import { createElement, type ComponentType } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from '../../../../lib/api/client'
+import { ApiError } from '../../../../lib/api/errors' // gh-s4 (glitch hunt WO-5b)
 import { leftKeys, renderView, textOf } from '../../../../lib/record-thread/parts/testing'
 import { windowIconOf } from '../../../../lib/window-shell/window-icons'
 import { designScreen as cuttingScreen } from '../cutting/fixtures'
 import { reverseFinished } from './api'
 import { FINISHED_REPORTS } from './demo/fixtures'
-import { overReservedSizes, TAKE_BACK_REASON_MAX, TAKE_BACK_REASON_MIN, takeBackGoHeld, takeBackHeld, takeBackLines, takeBackOffered, takeBackRefused } from './model'
+import { overReservedSizes, TAKE_BACK_REASON_MAX, TAKE_BACK_REASON_MIN, takeBackGoHeld, takeBackHeld, takeBackLines, takeBackOffered, takeBackRefusal, takeBackRefused } from './model'
 
 /**
  * owr-s4-ns-s9 (no-stops S9; lead 43 wave 1): "Take back…" a report to finished goods. The route was ready
@@ -93,7 +94,7 @@ const TAKE_BACK_CASES = cuttingScreen.cases.filter((item) => item.id.startsWith(
 
 describe('owr-s4-ns-s9 — the screens', () => {
   it('draws its 6 cases in both languages with no key left on screen', () => {
-    expect(TAKE_BACK_CASES).toHaveLength(7)
+    expect(TAKE_BACK_CASES).toHaveLength(8)
     for (const id of TAKE_BACK_CASES) for (const locale of ['en', 'it'] as const) expect(leftKeys(draw(id, locale), ['finished', 'finish', 'notice', 'held', 'problem']), `${id} (${locale})`).toEqual([])
   })
 
@@ -139,9 +140,9 @@ describe('gh-s4 — a report a shipment took garments of', () => {
     expect(takeBackHeld({ finish: true }, false, {})).toBeNull()
   })
 
-  it('WO-5: a CLOSED or CANCELLED work order holds Take back… (it could never report the garments again)', () => {
+  it('WO-5, WO-5b: a CLOSED work order holds Take back… with its door; a CANCELLED one is never held (it warns instead)', () => {
     expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'CLOSED')).toEqual({ key: 'finished.takeBack.held.closed' })
-    expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'CANCELLED')).toEqual({ key: 'finished.takeBack.held.closed' })
+    expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'CANCELLED')).toBeNull()
     expect(takeBackHeld({ finish: false }, false, { left: 0 }, 'CLOSED')).toEqual({ key: 'finished.takeBack.held.noRight' })
     expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'COMPLETED')).toBeNull()
   })
@@ -153,6 +154,38 @@ describe('gh-s4 — a report a shipment took garments of', () => {
     expect(text).toContain('1 left with a shipment')
     expect(html).toContain('1 garment of this report left finished goods with a shipment: a report is taken back whole, so it stays.')
     expect(textOf(draw('w2a-take-back-shipped', 'it'))).toContain('1 uscito con una spedizione')
+  })
+})
+
+// gh-s4 (glitch hunt WO-5b; lead 43: a stop names its way forward, never a dead stop).
+describe('gh-s4 — a closed or cancelled work order’s take back', () => {
+  it('CLOSED: the hold and the API refusal say the same words, and they name the door (Reopen… on the closed band)', () => {
+    const api = readFileSync(new URL('../../../../../../factory-api/src/modules/production/completion/finished.ts', import.meta.url), 'utf8')
+    const words = /export const CLOSED_TAKE_BACK = '([^']+)'/.exec(api)?.[1]
+    expect(words).toBe('This work order is closed: reopen it first (Reopen… on the band under its tabs), then take the report back.')
+    const en = JSON.parse(readFileSync(new URL('../../../../../messages/en/production-work-orders.json', import.meta.url), 'utf8')) as { finished: { takeBack: { held: { closed: string } } } }
+    const it = JSON.parse(readFileSync(new URL('../../../../../messages/it/production-work-orders.json', import.meta.url), 'utf8')) as { finished: { takeBack: { held: { closed: string } } } }
+    expect(en.finished.takeBack.held.closed).toBe(words)
+    expect(it.finished.takeBack.held.closed).toContain('Riapri…')
+    const close = JSON.parse(readFileSync(new URL('../../../../../messages/en/costing-close.json', import.meta.url), 'utf8')) as { reopen: { open: string } }
+    expect(words).toContain(close.reopen.open)
+  })
+
+  it('a work order closed meanwhile: the refusal names the door; another refusal keeps the window’s words', () => {
+    const apiError = (status: number, path: string) => new ApiError('conflict', status, 'conflict', 'Refused.', null, [{ path, message: 'Refused.' }])
+    expect(takeBackRefusal(apiError(409, 'refusal/WORK_ORDER_CLOSED'))).toEqual({ key: 'finished.takeBack.held.closed' })
+    expect(takeBackRefusal(apiError(409, 'body/reason'))).toEqual({ key: 'finished.takeBack.refused' })
+    expect(takeBackRefusal(new Error('network'))).toBeNull()
+  })
+
+  it('CANCELLED: the window warns that nothing can be reported from it again, and its button says "anyway" — in both languages', () => {
+    const en = textOf(draw('w2a-take-back-cancelled'))
+    expect(en).toContain('This work order is cancelled: what you take back can never be reported from it again.')
+    expect(en).toContain('Take back 3 garments anyway')
+    const it = textOf(draw('w2a-take-back-cancelled', 'it'))
+    expect(it).toContain('Questo ordine di lavoro è annullato')
+    expect(it).toContain('Storna comunque 3 capi')
+    expect(textOf(draw('w2a-take-back-dialog'))).not.toContain('anyway')
   })
 })
 
