@@ -133,7 +133,8 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
     if (!quoteId) return
     readWarnings(api, quoteId)
       .then((value) => setWarnings({ status: 'ready', value }))
-      .catch((error: unknown) => setWarnings({ status: 'error', problem: readProblem(error) }))
+      // owr-gh-s2-flow-words (T9): a failed re-read (the poll) keeps the warnings shown; a failed first read says so (Retry).
+      .catch((error: unknown) => setWarnings((known) => (known.status === 'ready' ? known : { status: 'error', problem: readProblem(error) })))
   }, [api, quoteId])
   const loadTerms = useCallback(() => {
     if (!quoteId) return

@@ -31,6 +31,8 @@ export type NextOfLead = { readonly kind: 'dept'; readonly short: string } | { r
 export type NowSentence =
   | { readonly kind: 'before' }
   | { readonly kind: 'noBasket' }
+  /** owr-gh-s2-flow-words (glitch hunt T6): printed, no basket yet — this site makes the basket cards at cutting (basketsAtPrint off). */
+  | { readonly kind: 'atCutting' }
   | { readonly kind: 'allReady' }
   | { readonly kind: 'lead'; readonly dept: string; readonly next: NextOfLead; readonly since: string | null }
   | { readonly kind: 'none' }
@@ -42,13 +44,14 @@ export type NowSentence =
  * baskets (the newest card `since`; none: no "since"). Baskets not read (null): no sentence (never "Not followed yet" on an order in
  * production, M-3). `locale` names the next department (its short name in the page's language, as the board's columns).
  */
-export function nowSentenceOf(input: { readonly status: string; readonly baskets: Baskets; readonly locale: string }): NowSentence {
+export function nowSentenceOf(input: { readonly status: string; readonly baskets: Baskets; readonly locale: string; /** owr-gh-s2-flow-words (T6): the order was printed once (print/model.ts printedOnceOf). */ readonly printed?: boolean }): NowSentence {
   if (BEFORE.includes(input.status)) return { kind: 'before' }
   if (input.baskets === null) return { kind: 'none' }
   // owr-s2-16 (look round 2 S2-14; prototype rec.js:440 `!n ? 'No basket yet. Print and start the work…'`): any started order with no basket.
   // owr-a-f8a (W6): not one past the work — a READY order with none: every piece is ready (its status says so); part of it shipped: no
   // sentence (what is left may still be made; the board names nothing).
-  if (input.baskets.length === 0) return input.status === 'READY' ? { kind: 'allReady' } : PAST_WORK.includes(input.status) ? { kind: 'none' } : { kind: 'noBasket' }
+  // owr-gh-s2-flow-words (glitch hunt T6): printed already, no basket — the cards come at cutting; never "Print and start" again.
+  if (input.baskets.length === 0) return input.status === 'READY' ? { kind: 'allReady' } : PAST_WORK.includes(input.status) ? { kind: 'none' } : input.printed ? { kind: 'atCutting' } : { kind: 'noBasket' }
   const lead = leadEntryOf(input.baskets)
   // owr-a-f15b (F15): baskets only at an outside step (leadOf: nothing to say) — never "Every piece is ready.": no sentence.
   if (!lead) return { kind: 'none' }

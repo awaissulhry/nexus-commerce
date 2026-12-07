@@ -116,6 +116,7 @@
   "baskets": {
     "label": "I cesti di questo ordine",
     "ready": "Pronto da spedire",
+    "closedShort": "Chiusa in anticipo",
     "step": "Passo {done} di {total}",
     "byHand": "Impostato a mano",
     "state": {
@@ -377,6 +378,7 @@
     "now": {
       "before": "Non ancora seguito: la produzione parte quando l'ordine è confermato.",
       "noBasket": "Ancora nessun cesto. Stampa e avvia il lavoro: le pagine e le schede dei cesti.",
+      "atCutting": "Stampato: in questo sito le schede dei cesti si fanno al taglio, quindi ancora nessun cesto.",
       "allReady": "Ogni pezzo è pronto.",
       "lead": "{now} → poi {next}{since}.",
       "leadOnly": "Ora in {now}.",
