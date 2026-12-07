@@ -319,6 +319,19 @@ describe('one live bus per browser tab (B-W2b-05, COL-077)', () => {
     vi.unstubAllGlobals()
   })
 
+  it('gh-b-29: the API check reads its answer to the end (an unread body holds the browser connection)', async () => {
+    let read = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ status: 200, arrayBuffer: async () => ((read += 1), new ArrayBuffer(0)) }) as unknown as Response),
+    )
+    expect(await apiAnswers()).toBe(true)
+    expect(read).toBe(1)
+    vi.stubGlobal('fetch', vi.fn(async () => ({ status: 502, arrayBuffer: async () => Promise.reject(new Error('reset')) }) as unknown as Response))
+    expect(await apiAnswers()).toBe(false) // a body that fails to read changes nothing
+    vi.unstubAllGlobals()
+  })
+
   it('reads a change message; anything else is not one', () => {
     expect(parseLiveData('{"type":"x"}')).toEqual({ type: 'x', fields: {}, companyId: null, siteId: null })
     expect(parseLiveData('{"fields":{}}')).toBeNull()
