@@ -57,7 +57,7 @@ export function PdfWindow() {
 
   return (
     <PdfWindowView
-      model={{ prefix, read, shownId: show, pdf }}
+      model={{ prefix, read, shownId: show, pdf, nothing: !id /* gh-b-23 (VS12) */ }}
       actions={{
         onShow: (next) => router.replace(`${pathname}?id=${encodeURIComponent(id ?? '')}&show=${encodeURIComponent(next)}`, { scroll: false }),
         onRetry: () => setTurn((n) => n + 1),

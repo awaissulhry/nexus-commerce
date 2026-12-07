@@ -8,6 +8,10 @@
   "selectAll": "Seleziona tutte le righe caricate",
   "loading": "Caricamento…",
   "morePage": "Mostra altri",
+  "refused": {
+    "title": "Non puoi vedere questo elenco",
+    "body": "Il tuo ruolo non lo mostra. Chiedi a un amministratore se ti serve."
+  },
   "keys": {
     "trigger": "Tasti di questo elenco",
     "title": "Tasti",

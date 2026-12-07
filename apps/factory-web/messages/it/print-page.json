@@ -1,0 +1,11 @@
+{
+  "refused": {
+    "title": "Non puoi vedere questo documento",
+    "body": "Il tuo ruolo non lo mostra, quindi non si può stampare. Chiedi a un amministratore se ti serve."
+  },
+  "none": {
+    "title": "Niente da stampare",
+    "body": "Aprilo dal suo elenco: scegli lì cosa stampare, poi stampalo da qui."
+  },
+  "back": "Torna all'elenco"
+}
