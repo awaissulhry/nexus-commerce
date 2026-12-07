@@ -391,6 +391,7 @@
   },
   "problem": {
     "conflict": "Qualcuno lo ha cambiato nel frattempo: è stato riletto. Controlla e riprova.",
+    "noSender": "L'estratto conto non è partito per e-mail: da qui non può ancora partire nessuna e-mail (non c'è un indirizzo di invio pronto). Stampalo e invialo tu.",
     "signed_out": "Sei uscito. Accedi di nuovo.",
     "forbidden": "Non hai il permesso per questo.",
     "not_found": "Non trovato: potrebbe essere stato rimosso.",

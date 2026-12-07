@@ -637,7 +637,8 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         setOverrideAsk(null)
       },
       null,
-      { keepDialog: true, key: 'buyLabels', onRefused: askOverride(t('step.buyLabels', { count }), (next) => buy(next)) },
+      // owr-gh-s2-test-carrier (glitch hunt C7): in test mode the window says what was pressed, "Make N test labels" (CarrierTab, the step).
+      { keepDialog: true, key: 'buyLabels', onRefused: askOverride(t(labels?.value?.testMode ? 'step.buyLabelsTest' : 'step.buyLabels', { count }), (next) => buy(next)) },
     )
   }
 

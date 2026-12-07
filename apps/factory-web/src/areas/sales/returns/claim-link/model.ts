@@ -54,6 +54,7 @@ export function claimLinkRefusal(error: unknown): string {
   if (!isApiError(error)) return 'claim.refusal.other'
   const paths = error.issues.map((issue) => issuePath(issue))
   if (paths.includes('refusal/SUPPRESSED')) return 'claim.refusal.SUPPRESSED'
+  if (paths.includes('refusal/NO_SENDER')) return 'claim.refusal.NO_SENDER' // glitch hunt C9: no mail can go from here yet — never "try again in a moment"
   if (paths.some((path) => path === 'body/email' || path === 'body/contactId')) return 'claim.refusal.email'
   if (error.status === 404) return 'claim.refusal.notFound'
   return 'claim.refusal.other'

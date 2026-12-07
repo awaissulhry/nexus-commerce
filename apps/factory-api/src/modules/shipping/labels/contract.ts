@@ -150,6 +150,8 @@ export const trackingContract = defineContract({
           labelledAt: instant().nullable(),
           status: z.enum(TRACKING_STATUSES).nullable(),
           lastEventAt: instant().nullable(),
+          /** owr-gh-s2-test-carrier (glitch hunt C6): a TEST label (test mode): no carrier tracks it, no event ever comes. */
+          test: z.boolean(),
         }),
       ),
       events: z.array(

@@ -6,7 +6,7 @@ import { PLANNING_LEATHER_MANAGE } from '@nexus/factory-domain/planning/leather/
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { lockDraft, lockStyleRow, readLines, writeLine } from '../../product/bom/store'
-import { officeContextOf, siteFor } from '../access'
+import { everyPartySiteFor, officeContextOf } from '../access'
 import type { SiteRow } from '../store'
 import { ACCEPT_ACTION, DISMISS_ACTION, lockStyleLoss, refuse } from './facts'
 import { styleYields, windowStart } from './yield'
@@ -52,7 +52,7 @@ export async function acceptLoss(caller: CommandCaller, styleId: string, body: D
   const toPct = new Dec(body.toPct).toFixed(2)
   const { result } = await command(caller, { name: ACCEPT_ACTION, idempotencyKey, input: { styleId, ...body } }, async (tools) => {
     const { tx } = tools
-    const site = await siteFor(caller, body.siteId, PLANNING_LEATHER_MANAGE, tx)
+    const site = await everyPartySiteFor(caller, body.siteId, PLANNING_LEATHER_MANAGE, tx) // gh-s4 (PL-11): walled as its read (every customer's cuts)
     const style = await lockStyleRow(tx, styleId)
     await lockStyleLoss(tx, context.tenantId, styleId)
     const facts = await standingProposal(tools, site, styleId, { ...body, toPct })
@@ -119,7 +119,7 @@ export async function dismissLoss(caller: CommandCaller, styleId: string, body: 
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: DISMISS_ACTION, idempotencyKey, input: { styleId, ...body } }, async (tools) => {
     const { tx } = tools
-    const site = await siteFor(caller, body.siteId, PLANNING_LEATHER_MANAGE, tx)
+    const site = await everyPartySiteFor(caller, body.siteId, PLANNING_LEATHER_MANAGE, tx) // gh-s4 (PL-11): walled as its read (every customer's cuts)
     const style = await lockStyleRow(tx, styleId)
     await lockStyleLoss(tx, context.tenantId, styleId)
     const facts = await standingProposal(tools, site, styleId, { ...body, toPct })

@@ -11,7 +11,8 @@
     "invalid": "Something in it was not accepted. Check the fields and try again.",
     "slowDown": "Too many tries at once. Wait a moment and try again.",
     "retry": "Try again",
-    "noPermission": "Your role does not include the right “{right}”. Ask an administrator if you need this page."
+    "noPermission": "Your role does not include the right “{right}”. Ask an administrator if you need this page.",
+    "everyCustomer": "Stock counts add up every customer's stock: they need access to all customers. Your role reaches only some."
   },
   "override": {
     "LOCATION_BLOCKED": "A place of this move is blocked (damage, a clean-up or another reason than a count): stock moves in or out of it only with a reason."

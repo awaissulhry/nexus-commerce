@@ -95,6 +95,11 @@ export const totpConfirmContract = defineContract({
   response: { 200: output({ recoveryCodes: z.array(z.string()) }) },
 })
 
+/** gh-b-5: 10 new recovery codes after a fresh code; shown once (the old ones stop). */
+export const recoveryCodesContract = defineContract({
+  response: { 200: output({ recoveryCodes: z.array(z.string()) }) },
+})
+
 export const totpDisableContract = defineContract({
   body: input({ password: passwordText }),
   response: { 200: output({ status: z.literal('off') }) },

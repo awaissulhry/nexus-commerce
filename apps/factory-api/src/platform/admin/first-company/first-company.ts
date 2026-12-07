@@ -2,11 +2,14 @@ import type { FactoryDatabase } from '@nexus/factory-db'
 import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { callerFor, COMMAND_SETTINGS, runCommand, type CommandSettings } from '../../../core/command'
+import { callerFor, COMMAND_SETTINGS, runCommand, type CommandSettings, type CommandTx } from '../../../core/command'
 import { completeContext } from '../../../core/context'
 import { INVITATION_TTL_MS } from '../../auth/invitations/invitations'
 import { syncRolesInCommand } from '../../auth/roles/sync'
+import { createPasswordReset } from '../../auth/office/password-reset'
 import { mintToken, tokenHash } from '../../auth/sessions/secrets'
+import { endSessions } from '../../auth/sessions/session-store'
+import { SIGN_IN_LINK_TTL_MS } from '../../auth/users/sign-in-link'
 import { normalizeEmail } from '../../auth/users/email'
 import { ORG_CODE } from '../org/contract'
 
@@ -250,6 +253,104 @@ export async function newOwnerLink(
     invitationsRevoked: result.invitationsRevoked,
     link: `${webOrigin}/accept-invitation#token=${encodeURIComponent(token.value)}`,
   }
+}
+
+/**
+ * gh-b-4 (glitch hunt 12-07, BASE B3): the Owner, alone on the own server, forgot the password, or lost the phone and the
+ * recovery codes. Forgot password only mails (no mail there), "New sign-in link…" is never for oneself, and --new-owner-link
+ * is only for an Owner who never signed in: no path back but the database. Whoever runs a command on the server machine is
+ * the root of trust already (the first link came from here), so the machine gives the way back:
+ *   ownerSignInLink     a single-use 72-hour link to choose a new password (the Admin's "New sign-in link…"), earlier
+ *                       links stopped; two-factor stays
+ *   ownerResetTwoFactor the authenticator and the recovery codes cleared, every session ended: at the next sign-in the
+ *                       Owner sets up a new authenticator (the role requires it)
+ * Only for an ACTIVE office person of the business who holds the Owner role; one command each, audited, as the Owner.
+ */
+export interface OwnerRecovery {
+  readonly tenantId: string
+  readonly ownerId: string
+}
+
+async function activeOwner(database: FactoryDatabase, input: { readonly slug: string; readonly email: string }, what: string): Promise<OwnerRecovery> {
+  const slug = (input.slug ?? '').trim()
+  const email = normalizeEmail(input.email ?? '')
+  const problems: string[] = []
+  if (!SLUG.test(slug)) problems.push('slug: 2-40 lower-case letters, digits or hyphens, starting with a letter')
+  if (!EMAIL.test(email)) problems.push('email: the Owner\'s e-mail address')
+  if (problems.length > 0) throw new FirstCompanyError(`No ${what}: ${problems.join('; ')}.`)
+  const tenant = await database.withScope({ audience: 'platform' }, (client) => client.tenant.findUnique({ where: { slug }, select: { id: true } }))
+  if (!tenant) throw new FirstCompanyError(`No business ${slug} on this database. Nothing was changed.`)
+  const person = await database.withScope({ audience: 'office', tenantId: tenant.id, actorId: newId() }, (client) =>
+    client.user.findFirst({ where: { email, audience: 'OFFICE' }, select: { id: true, status: true } }),
+  )
+  if (!person) throw new FirstCompanyError(`Nobody in ${slug} signs in as ${email}. Nothing was changed.`)
+  if (person.status !== 'ACTIVE') throw new FirstCompanyError(`${email} is ${person.status.toLowerCase()} in ${slug}: this command is for an active Owner (an Owner who never signed in: --new-owner-link). Nothing was changed.`)
+  return { tenantId: tenant.id, ownerId: person.id }
+}
+
+/** Inside the command: the person still is an active Owner (the row lock first, as every access change takes it). */
+async function stillAnActiveOwner(tx: CommandTx, ownerId: string, now: Date, slug: string): Promise<void> {
+  await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${ownerId}::uuid FOR UPDATE`
+  const current = await tx.user.findUnique({ where: { id: ownerId }, select: { status: true } })
+  if (current?.status !== 'ACTIVE') throw new FirstCompanyError(`The person changed meanwhile in ${slug}: nothing was changed.`)
+  const owner = await tx.roleAssignment.count({
+    where: { userId: ownerId, endedAt: null, validFrom: { lte: now }, OR: [{ validTo: null }, { validTo: { gt: now } }], role: { key: OWNER_TEMPLATE, system: true } },
+  })
+  if (owner === 0) throw new FirstCompanyError(`This person does not hold the Owner role in ${slug}: an Owner of the business gives them a sign-in link in Admin › Users. Nothing was changed.`)
+}
+
+export interface OwnerSignInLink extends OwnerRecovery {
+  readonly expiresAt: string
+  readonly earlierLinksStopped: number
+  /** The single-use link to choose a new password: a secret, never logged. */
+  readonly link: string
+}
+
+export async function ownerSignInLink(
+  database: FactoryDatabase,
+  input: { readonly slug: string; readonly email: string; readonly webOrigin: string },
+  settings: CommandSettings = COMMAND_SETTINGS,
+): Promise<OwnerSignInLink> {
+  const webOrigin = (input.webOrigin ?? '').trim()
+  if (!isOrigin(webOrigin)) throw new FirstCompanyError('No Owner sign-in link: web origin: an origin such as https://factory.example.com.')
+  const slug = (input.slug ?? '').trim()
+  const { tenantId, ownerId } = await activeOwner(database, input, 'Owner sign-in link')
+  const token = mintToken(tenantId, ownerId)
+  const context = completeContext({ audience: 'office', tenantId, actorId: ownerId, grants: [] }, `first-company-sign-in-${newId()}`)
+  const { result } = await runCommand(callerFor(database, context), { name: 'org.firstCompany.ownerSignInLink', input: { slug } }, async ({ tx, now, audit }) => {
+    await stillAnActiveOwner(tx, ownerId, now, slug)
+    const stopped = await tx.passwordReset.updateMany({ where: { userId: ownerId, usedAt: null }, data: { usedAt: now } })
+    const created = await createPasswordReset(tx, { userId: ownerId, tokenHash: tokenHash(token.value), kind: 'REQUESTED', now, ttlMs: SIGN_IN_LINK_TTL_MS })
+    audit({ recordType: 'PasswordReset', recordId: created.id, after: { userId: ownerId, kind: 'REQUESTED', expiresAt: created.expiresAt, fromTheServer: true, earlierLinksStopped: stopped.count } })
+    return { expiresAt: created.expiresAt, earlierLinksStopped: stopped.count }
+  }, settings)
+  return { tenantId, ownerId, expiresAt: result.expiresAt, earlierLinksStopped: result.earlierLinksStopped, link: `${webOrigin}/reset-password#token=${encodeURIComponent(token.value)}` }
+}
+
+export interface OwnerTwoFactorReset extends OwnerRecovery {
+  readonly sessionsEnded: number
+}
+
+export async function ownerResetTwoFactor(
+  database: FactoryDatabase,
+  input: { readonly slug: string; readonly email: string },
+  settings: CommandSettings = COMMAND_SETTINGS,
+): Promise<OwnerTwoFactorReset> {
+  const slug = (input.slug ?? '').trim()
+  const { tenantId, ownerId } = await activeOwner(database, input, 'two-factor reset')
+  const context = completeContext({ audience: 'office', tenantId, actorId: ownerId, grants: [] }, `first-company-two-factor-${newId()}`)
+  const { result } = await runCommand(callerFor(database, context), { name: 'org.firstCompany.ownerResetTwoFactor', input: { slug } }, async ({ tx, now, audit }) => {
+    await stillAnActiveOwner(tx, ownerId, now, slug)
+    const before = await tx.user.findUniqueOrThrow({ where: { id: ownerId }, select: { totpConfirmedAt: true } })
+    await tx.user.update({
+      where: { id: ownerId },
+      data: { totpSecretEnc: null, totpPendingSecretEnc: null, totpConfirmedAt: null, totpLastStep: null, recoveryCodeHashes: { set: [] } },
+    })
+    const sessionsEnded = await endSessions(tx, { userId: ownerId, now, reason: 'ENDED_BY_ADMIN' })
+    audit({ recordType: 'User', recordId: ownerId, before: { twoFactor: before.totpConfirmedAt !== null }, after: { twoFactor: false, recoveryCodes: 0, sessionsEnded, fromTheServer: true } })
+    return { sessionsEnded }
+  }, settings)
+  return { tenantId, ownerId, sessionsEnded: result.sessionsEnded }
 }
 
 function isOrigin(value: string): boolean {

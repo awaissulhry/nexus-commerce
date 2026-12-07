@@ -968,6 +968,7 @@
     "note": "Nota per l'ufficio (facoltativa)",
     "issue": "Emetti ora la fattura di acconto (TD02)",
     "issueHint": "La TD02 prende ora il suo numero; ti viene chiesto il codice dell'app di autenticazione.",
+    "untick": "Per registrare subito il pagamento, togli la spunta da “Emetti ora la fattura di acconto (TD02)”: il pagamento entra e il TD02 si emette quando il motivo sopra è risolto.",
     "issueOff": "Il pagamento viene registrato ora; la TD02 segue da sola poco dopo (se i suoi controlli la rifiutano, la emette l'amministrazione dall'acconto).",
     "issueByFinance": "La TD02 segue da sola poco dopo il pagamento; se i suoi controlli la rifiutano, la emette una persona con il diritto di emettere fatture.",
     "noInvoice": "A questo acconto non segue alcuna fattura di acconto (per la sua regola IVA).",
@@ -1044,7 +1045,7 @@
     "NOT_INVOICED": "La merce spedita non è ancora fatturata.",
     "OVER_INVOICED": "È fatturato più dello spedito: lo corregge una nota di credito.",
     "NO_INVOICE": "Non è ancora emessa alcuna fattura.",
-    "AT_SDI": "Una fattura non è ancora consegnata dallo SDI.",
+    "AT_SDI": "Una fattura non è ancora consegnata dallo SDI (ancora da inviare, o in attesa della risposta dello SDI): aprila e guarda la sua scheda SDI.",
     "DEPOSIT_NOT_DEDUCTED": "Una fattura di acconto non è stornata per intero.",
     "DEPOSIT_NOT_INVOICED": "Un acconto pagato non ha ancora la sua fattura di acconto.",
     "BALANCE_DUE": "Le fatture non sono pagate per intero.",
@@ -1109,6 +1110,13 @@
     "write": {
       "moved": "Qualcuno ha cambiato questo ordine nel frattempo: è stato riletto, controllalo e riprova.",
       "state": "L'ordine è andato avanti nel frattempo: è stato riletto.",
+      "sdiNotConnected": "Lo SDI non è ancora collegato (l’intermediario è da scegliere, lo collega l’assistenza Nexus): non si può inviare nulla. La fattura tiene il suo numero e il suo PDF; inviala quando lo SDI è collegato.",
+      "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni).",
+      "issue": {
+        "numbering": "La fattura non si può ancora emettere: questa società non ha una numerazione per lei (la imposta un amministratore in Sistema › Documenti). Non è stato registrato nulla.",
+        "company": "La fattura non si può ancora emettere: i dati della società per le fatture non sono completi (partita IVA, regime fiscale, sede legale). Non è stato registrato nulla.",
+        "taxIdentity": "La fattura non si può ancora emettere: il cliente non ha un’identità fiscale (partita IVA o codice fiscale) nella sua scheda. Non è stato registrato nulla."
+      },
       "reference": "Questo riferimento bancario è già registrato: controlla l'estratto conto.",
       "invalid": "Qualcosa di inserito non è accettato: controlla i campi.",
       "signed_out": "Sei uscito: accedi di nuovo.",
@@ -1381,6 +1389,8 @@
     "PURCHASE_ORDERS": "La pianificazione contava su ordini d'acquisto per questo ordine ({refs}): restano aperti; decide il compratore.",
     "DEPOSIT_PAID": "L'acconto è stato pagato: resta; un rimborso spetta all'amministrazione.",
     "DEPOSIT_PAID_invoiced": "L'acconto è stato pagato e fatturato ({refs}): resta; un rimborso o una nota di credito spetta all'amministrazione.",
+    "DEPOSIT_PART_PAID": "L'acconto è stato pagato in parte: il resto non viene più chiesto; quanto pagato resta — un rimborso spetta all'amministrazione.",
+    "DEPOSIT_PART_PAID_invoiced": "L'acconto è stato pagato in parte e fatturato ({refs}): il resto non viene più chiesto; quanto pagato resta — un rimborso o una nota di credito spetta all'amministrazione.",
     "PAYMENT_STEPS_PAID_one": "{count} scadenza pagata del piano di pagamento resta pagata: un rimborso spetta all'amministrazione.",
     "PAYMENT_STEPS_PAID_other": "{count} scadenze pagate del piano di pagamento restano pagate: un rimborso spetta all'amministrazione."
   },

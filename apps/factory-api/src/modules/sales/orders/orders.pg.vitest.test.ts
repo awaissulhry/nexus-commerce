@@ -941,6 +941,19 @@ describe('what the order screens read (SCR-039): the deposit as paid and sent, t
     expect((await call('a.viewer', 'POST', `/links/${second.link.id}/revoke`, {})).status).toBe(403)
   })
 
+  // gh-s1-cancel-money (glitch hunt P0): the deposit above is paid in part (1000.00 of 2283.84). The cancel check said it "not paid yet …
+  // no longer asked" — its money went unnamed. Now: the rest is no longer asked, what is paid stays (Finance's), the paid amount beside it.
+  it('gh-s1-cancel-money: the cancel check names a deposit paid in part as such, with what is paid on it', async () => {
+    // The check is orders.manage (the cancel's own right); the amount beside each item needs the price grain.
+    SESSIONS['a.cancelMoney'] = office('a', ['orders.view', 'orders.manage', 'money.price'])
+    const check = await ok('a.cancelMoney', 'GET', `${orderUrl(order.id)}/cancel-check`)
+    expect(check.impact.touches.map((item: Json) => item.code)).not.toContain('DEPOSITS_CANCELLED')
+    const part = check.impact.leavesBehind.find((item: Json) => item.code === 'DEPOSIT_PART_PAID')
+    expect(part).toMatchObject({ amount: 100000, message: expect.stringContaining('paid in part') })
+    expect(part.message).toContain('the rest is no longer asked; what is paid stays')
+    expect(part.refs[0]).toMatchObject({ type: 'DepositRequest' })
+  })
+
   it('the margin % follows the margin grain; the people the record names come with their names', async () => {
     const named = (await ok('a.named', 'GET', orderUrl(order.id))).order
     const cost = await one<{ netAmount: number; costAmount: number | null }>('SELECT "netAmount", "costAmount" FROM "SalesOrder" WHERE id = $1', [order.id])
