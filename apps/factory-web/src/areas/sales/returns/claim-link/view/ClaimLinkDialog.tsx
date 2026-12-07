@@ -22,7 +22,7 @@ import { claimLinkHeld, OTHER_ADDRESS, type ClaimLinkActions, type ClaimLinkMode
  */
 export function ClaimLinkDialog({ model, actions }: { model: ClaimLinkModel; actions?: ClaimLinkActions }) {
   return (
-    <WithMessages namespaces={['order-shipments', 'link-once']}>
+    <WithMessages namespaces={['order-shipments']}>
       <Claim model={model} actions={actions} />
     </WithMessages>
   )

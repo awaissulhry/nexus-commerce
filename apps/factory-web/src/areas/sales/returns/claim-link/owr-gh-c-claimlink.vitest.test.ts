@@ -18,8 +18,8 @@ vi.mock('@nexus/ui/components', async (original) => {
 /**
  * gh-c C15 (glitch hunt 12-07): Send a claim link… on a live server with mail off (no sending address yet). The API makes the link
  * all the same, sends no mail and answers its address ONCE (`url`); the sent window says no e-mail went and gives the link with Copy
- * (S1's LinkOnce). Drawn as the office draws it: only the shell's words around it, so the window must bring its own (the link box's
- * included). Made-up data only (example.com).
+ * (S1's LinkOnce). Drawn as the office draws it: only the shell's words around it, so the window and the link box must bring
+ * their own (LinkOnce loads `link-once` itself since #2910). Made-up data only (example.com).
  */
 
 const View = designScreen.view as ComponentType<{ model: unknown }>
