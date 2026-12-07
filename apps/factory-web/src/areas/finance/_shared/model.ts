@@ -21,6 +21,7 @@ import {
   type SdiFix,
   type SdiStateCode,
 } from './api'
+import { parsePrice } from '../../../lib/typed-price'
 
 /**
  * The Finance screens' pure rules (SCR-080 invoices, SCR-081 the invoice record, SCR-082 payments, SCR-083 settings): what
@@ -133,13 +134,8 @@ export function parseAmount(text: string): number | null {
   return minor > 0 ? minor : null
 }
 
-/** A typed unit price ("450,50", "450.5") as the API takes it (a decimal string, up to 6 decimals), or null. */
-export function parsePrice(text: string): string | null {
-  const trimmed = text.trim().replace(/\s/g, '').replace(/^€/, '').replace(/€$/, '')
-  if (trimmed === '') return null
-  const normalised = /,\d{1,6}$/.test(trimmed) ? trimmed.replace(/\./g, '').replace(',', '.') : trimmed.replace(/,/g, '')
-  return /^\d{1,9}(\.\d{1,6})?$/.test(normalised) ? normalised : null
-}
+/** A typed unit price as the API takes it (a decimal string, up to 6 decimals), or null: the ONE reader (gh-s1-price-parse; "1.500" was read as 1.50). */
+export { parsePrice }
 
 /** A typed quantity above 0 with at most 4 decimals, or null. */
 export function parseQuantity(text: string): string | null {
