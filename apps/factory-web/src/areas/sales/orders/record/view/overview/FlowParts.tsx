@@ -299,6 +299,8 @@ export function LineWhereChip({ where, life }: { readonly where: LineWhere; read
       )
     case 'making':
       return <StateChip life="IN_PRODUCTION" />
+    case 'closed':
+      return <Tag tone="neutral">{f('baskets.closedShort')}</Tag> // owr-gh-s2-flow-words (T7)
     case 'life':
       return <StateChip life={life} />
   }

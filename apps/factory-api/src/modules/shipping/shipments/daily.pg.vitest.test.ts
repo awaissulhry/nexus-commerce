@@ -98,6 +98,8 @@ const SESSIONS: Record<string, SessionContext> = {
   warehouseB: office(B.tenant, [grant([...SHIPPING, 'files.read'])]),
   /** B-W2b-19: a SHIPMENT move is never reversed on its own. */
   reverser: office(A.tenant, [grant(['inventory.reverse', 'inventory.stock.view'])]),
+  /** gh-s4 (glitch hunt WO-1): finds a garment on the shelf (an adjustment in, valued). */
+  adjuster: office(A.tenant, [grant(['inventory.adjust', 'inventory.stock.view', 'money.cost'])]),
   /** B-W2b-19: the carrier's freight cost needs the cost grain too. */
   freightCost: office(A.tenant, [grant(['shipping.view', 'shipping.freight.manage', 'money.cost'])]),
   /** Finance's standards (B-W2a-21): the shipped garment's frozen standard (B-W2a-F7). */
@@ -371,6 +373,21 @@ describe('a partial shipment from finished-goods stock and its backorder (LOG-00
     const stock = await ok('production', 'GET', `/inventory/finished?workOrderId=${wo1()}`)
     const item = (stock.items as Json[]).find((entry) => entry.id === scheduleA.finishedItemId || entry.itemId === scheduleA.finishedItemId)
     expect(item?.onHand ?? 0).toBe(0)
+  })
+
+  // gh-s4 (glitch hunt WO-1, WO-4): SB took WO-0001's reported BLK 52 out of finished goods. A garment of the same SKU that is not
+  // WO-0001's then lies in the place (here: found on the shelf). Taking WO-0001's report back was judged on the place's balance
+  // alone, so it went through and took that garment. Now the report says its garment left with a shipment, and stays.
+  it("WO-0001's report whose garment SB shipped is not taken back, even with another garment of the SKU in the place", async () => {
+    const found = await ok('adjuster', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: scheduleA.finishedItemId, locationId: scheduleA.finishedLocationId, direction: 'IN', quantity: '1', unitCost: '290', note: 'A garment found on the shelf (made up).' }, 201)
+    const view = (await ok('production', 'GET', `/production/work-orders/${wo1()}/finished`)).finished
+    const report = (view.reports as Json[]).find((entry) => entry.reversed === null && entry.cells.some((cell: Json) => cell.itemId === scheduleA.finishedItemId))!
+    expect(report).toMatchObject({ open: 0, left: 1 })
+    const refusedBack = await refused('production', 'POST', `/production/work-orders/${wo1()}/finished/${report.id}/reverse`, { reason: 'Reported by mistake' }, 409)
+    expect(refusedBack.message).toBe("This report's garments are not all in finished goods any more (BLK 52: 1 of 1 left with a shipment). A report is taken back whole, so it stays.")
+    expect(await admin(`SELECT 1 FROM "StockMove" WHERE "reversalOfId" = ANY($1::uuid[])`, [report.cells.map((cell: Json) => cell.moveId)])).toEqual([])
+    // The found garment stays in the place; it goes again (the later cases count this place).
+    await ok('reverser', 'POST', `/inventory/moves/${found.move.id}/reverse`, { note: 'Counted twice (made up).' }, 201)
   })
 
   it('owr-s2-21: SB left while its customer was on hold (planned, packed and shipped under it); the hold is then released', async () => {
@@ -660,6 +677,13 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
     expect((await admin(`SELECT after FROM "AuditLog" WHERE action = 'shipping.carrierReturnReceived' AND "recordId" = $1`, [S.sc]))[0]!.after.serialIds).toEqual([])
     const ready = await ok('warehouse', 'GET', `/shipping/ready?salesOrderId=${so2()}`)
     expect(ready.orders[0].cells.find((cell: Json) => cell.workOrderSizeId === blk52())).toMatchObject({ shippable: 1, inStock: 1 })
+    // owr-gh-s2-ready-closed (glitch hunt F5): the line closed short, its garment is not ready to ship any more (the create would stop on
+    // it, ORDER_LINE_CLOSED_SHORT, and "Ship the whole order" sends every listed cell); reopened, it is ready again.
+    await ok('sales', 'POST', `/sales/orders/${so2()}/close-lines`, { version: await orderVersion(), reason: 'The customer takes no more black (made-up)', lineIds: [await blkLine()] })
+    const closedReady = await ok('warehouse', 'GET', `/shipping/ready?salesOrderId=${so2()}`)
+    expect((closedReady.orders as Json[]).flatMap((order) => order.cells as Json[]).find((cell) => cell.workOrderSizeId === blk52())).toBeUndefined()
+    await ok('sales', 'POST', `/sales/orders/${so2()}/reopen-lines`, { version: await orderVersion(), reason: 'Back on (made-up)', lineIds: [await blkLine()] })
+    expect((await ok('warehouse', 'GET', `/shipping/ready?salesOrderId=${so2()}`)).orders[0].cells.find((cell: Json) => cell.workOrderSizeId === blk52())).toMatchObject({ shippable: 1, inStock: 1 })
     const sd = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: so2(), lines: [{ workOrderSizeId: blk52(), quantity: 1 }] }, 201)).shipment
     const parcelId = (await ok('warehouse', 'POST', `/shipping/packing/${sd.id}/parcels`, { grossWeightKg: '2.4' }, 201)).parcelId
     const line = (await ok('warehouse', 'GET', `/shipping/shipments/${sd.id}`)).shipment.lines[0]

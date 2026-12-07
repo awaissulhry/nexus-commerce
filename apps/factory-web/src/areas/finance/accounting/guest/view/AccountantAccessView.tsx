@@ -11,6 +11,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { DialogFrame } from '../../../_shared/parts'
+import { CopyLink } from '../../../../admin/users/view/CopyLink' // glitch hunt C1
 import type { Download, Firm } from '../api'
 import { changeHeld, changeSaveHeld, endHeld, inviteHeld, NS, rowHeld, STATUS_TONE, type AccountantRow, type InviteDraft } from '../model'
 import '../accountant-access.css'
@@ -39,7 +40,8 @@ export interface AccountantAccessModel {
   selected: readonly string[]
   /** The act running (a row id or `invite`), or null. */
   busy: string | null
-  notice: { key: string; params?: Readonly<Record<string, string | number>>; tone: 'success' | 'danger' | 'info' } | null
+  /** Glitch hunt C1–C2: `warning` (no mail went); `link`: the portal sign-in link answered once while no mail can go, with Copy. */
+  notice: { key: string; params?: Readonly<Record<string, string | number>>; tone: 'success' | 'warning' | 'danger' | 'info'; link?: string } | null
   invite: { draft: InviteDraft; problems: Readonly<Record<string, string>>; problem: string | null; busy: boolean; today: string } | null
   change: { row: AccountantRow; until: string; problem: string | null; busy: boolean; today: string } | null
   end: { rows: readonly AccountantRow[]; reason: string; problem: string | null; busy: boolean } | null
@@ -157,7 +159,16 @@ function AccessSection({ model, actions }: { model: AccountantAccessModel; actio
           <UserPlus size={14} aria-hidden /> {t('office.give')}
         </Button>
       </div>
-      {model.notice ? <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} action={<Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>{t('notice.hide')}</Button>} /> : null}
+      {model.notice ? (
+        <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} action={<Button size="sm" variant="quiet" onClick={() => actions?.onDismissNotice?.()}>{t('notice.hide')}</Button>}>
+          {model.notice.link ? (
+            // Glitch hunt C1: the ONE CopyLink of Admin › Users (owr-b-95), with its own words.
+            <WithMessages namespaces={['admin']}>
+              <CopyLink link={model.notice.link} label={t('office.done.linkFor', model.notice.params)} />
+            </WithMessages>
+          ) : null}
+        </Banner>
+      ) : null}
       <ListFrame<AccountantRow>
         label={t('office.listLabel')}
         title={t('office.title')}

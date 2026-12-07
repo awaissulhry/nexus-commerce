@@ -489,6 +489,28 @@ describe('B-OL-012: an order with a charge line takes an amendment; the charge s
     expect(next).toMatchObject({ ok: true })
     expect(next.diff.lines.map((line: Json) => [line.lineId, line.change])).toEqual([[red.id, 'CHANGED']])
   })
+
+  // gh-s1-cancel-money (glitch hunt P0): a charge ships nothing, so Close remaining lines took it with the rest — and a closed charge
+  // is never invoiced (price-waterfall/fee-invoicing.ts). It is never closed short: refused by name, and the goods decide "every line".
+  it('gh-s1-cancel-money: Close remaining lines never closes the charge line', async () => {
+    const order = (await ok('owner', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-GH-S1-FEE' }, 201)).order
+    const [blk, red] = order.lines
+    const feeId = newId()
+    await planted([
+      copyRow('SalesOrderLine', red.id, { id: feeId, seq: 90, kind: 'FEE', feeKind: 'TOOLING', quantity: 1, unitPrice: '50.000000', netAmount: 5_000, vatAmount: 1_100, costAmount: null, unitCost: null, description: 'Made-up tooling charge', note: null, quoteLineId: null, version: 1 }),
+      { sql: 'UPDATE "SalesOrder" SET "netAmount" = "netAmount" + 5000, "vatAmount" = "vatAmount" + 1100, "grossAmount" = "grossAmount" + 6100 WHERE id = $1', values: [order.id] },
+    ])
+    const fee = await ok('owner', 'POST', `${orderUrl(order.id)}/close-lines/preview`, { lineIds: [feeId] })
+    expect(fee).toMatchObject({ ok: false, problems: [{ path: 'body/lineIds/0', message: 'Line 90 is a charge: it ships nothing and is never closed short (it is invoiced with the goods).' }] })
+    // Both goods lines of an order that shipped nothing: the charge alone would stay — an empty order, so Cancel instead.
+    const goods = await ok('owner', 'POST', `${orderUrl(order.id)}/close-lines/preview`, { lineIds: [blk.id, red.id] })
+    expect(goods).toMatchObject({ ok: false, problems: [{ path: 'body/lineIds', message: expect.stringContaining('closing every line would leave an empty order') }] })
+    const one_ = await ok('owner', 'POST', `${orderUrl(order.id)}/close-lines/preview`, { lineIds: [red.id] })
+    expect(one_).toMatchObject({ ok: true, closed: [{ lineId: red.id }] })
+    const record = await recordOf(order.id, 'owner')
+    await refused('owner', 'POST', `${orderUrl(order.id)}/close-lines`, { version: record.version, reason: 'Made-up: no tooling after all.', lineIds: [feeId] }, 400)
+    expect((await one('SELECT "closedShortQuantity" FROM "SalesOrderLine" WHERE id = $1', [feeId])).closedShortQuantity).toBeNull()
+  })
 })
 // ── end B-OL-012 ──
 

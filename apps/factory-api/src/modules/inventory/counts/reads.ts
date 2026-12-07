@@ -4,7 +4,7 @@ import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_COUNTS_VIEW } from '@nexus/factory-domain/inventory/counts/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { officeContextOf } from '../ledger/access'
+import { wholeWarehouseContextOf } from '../ledger/access'
 import type { CountListView, CountItemKind } from '@nexus/factory-domain/inventory/counts/rules'
 import { differs } from '@nexus/factory-domain/inventory/counts/rules'
 import type { CountView, LineView } from './contract'
@@ -31,7 +31,7 @@ export interface ListQuery {
 
 /** The counts the caller may see, newest first. */
 export async function listCounts(caller: CommandCaller, query: ListQuery): Promise<{ counts: CountView[]; nextCursor: string | null }> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   return caller.withClient(async (client) => {
     const rows = await client.stockCount.findMany({
       where: { AND: [listWhere(context, query), query.cursor ? { id: { lt: query.cursor } } : {}] },
@@ -46,7 +46,7 @@ export async function listCounts(caller: CommandCaller, query: ListQuery): Promi
 
 /** The list's tiles (the same scope as the list). */
 export async function countTiles(caller: CommandCaller, siteId: string | undefined) {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   const scope = { AND: [scopeWhere(actorOf(context), INVENTORY_COUNTS_VIEW, COUNT_SCOPE), siteId ? { siteId } : {}] }
   return caller.withClient(async (client) => {
     const count = (where: object) => client.stockCount.count({ where: { AND: [scope, where] } })
@@ -62,7 +62,7 @@ export async function countTiles(caller: CommandCaller, siteId: string | undefin
 
 /** The adjustment reasons a difference is given (the tenant's ADJUSTMENT list, active, in its order). */
 export async function countReasons(caller: CommandCaller) {
-  officeContextOf(caller)
+  wholeWarehouseContextOf(caller)
   return caller.withClient(async (client) => ({
     reasons: await client.reasonCode.findMany({
       where: { list: 'ADJUSTMENT', active: true },
@@ -82,7 +82,7 @@ export interface LinesQuery {
 
 /** A page of a count's lines in sheet order. */
 export async function listLines(caller: CommandCaller, countId: string, query: LinesQuery): Promise<{ lines: LineView[]; nextCursor: number | null }> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   if (!isUuid(countId)) throw new NotFoundError('Stock count not found.')
   return caller.withClient(async (client) => {
     const count = await readCount(client, countId)
@@ -97,7 +97,7 @@ export async function listLines(caller: CommandCaller, countId: string, query: L
  * lines at (not only those of the page read so far), with how many lines, how many are counted and how many differ.
  */
 export async function countPlaces(caller: CommandCaller, countId: string) {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   if (!isUuid(countId)) throw new NotFoundError('Stock count not found.')
   return caller.withClient(async (client) => {
     const count = await readCount(client, countId)
@@ -133,7 +133,7 @@ export interface ItemsQuery {
  * active, with their colours (in use). inventory.counts.view at the site; no cost.
  */
 export async function countItems(caller: CommandCaller, query: ItemsQuery) {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   return caller.withClient(async (client) => {
     const site = await client.site.findUnique({ where: { id: query.siteId }, select: { id: true, companyId: true } })
     if (!site || !can(actorOf(context), INVENTORY_COUNTS_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError('Site not found.')

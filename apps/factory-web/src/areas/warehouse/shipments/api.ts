@@ -671,6 +671,8 @@ export const labelsSchema = z.object({
   testMode: z.boolean(),
   cutOff: z.object({ time: z.string(), at: instant, passed: z.boolean() }).nullable(),
   toLabel: z.number(),
+  // owr-gh-s2-typed-tracking (glitch hunt C4, C5): the carrier is booked by hand (a tracking number typed): nothing to label.
+  byHand: z.boolean().optional(),
   parcels: z.array(labelParcelSchema),
 })
 export type Labels = z.infer<typeof labelsSchema>
@@ -719,6 +721,8 @@ export const trackingSchema = z.object({
       labelledAt: instant.nullable(),
       status: z.enum(TRACKING_STATUSES).nullable(),
       lastEventAt: instant.nullable(),
+      // owr-gh-s2-test-carrier (glitch hunt C6): a TEST label: no carrier tracks it.
+      test: z.boolean().optional(),
     }),
   ),
   events: z.array(

@@ -44,6 +44,7 @@ import { applyMatrixPlan, emitSkus } from './skus'
 import {
   assertMayWrite,
   brandProblems,
+  brandReachProblems,
   clearStyleNames,
   colourProblems,
   COLOURWAY_COLUMNS,
@@ -213,6 +214,9 @@ export async function prepareStyle(caller: CommandCaller, body: CreateStyleBody)
   // owb-pd1 1.4: product.styles.manage, or the designer (product.drafts.edit) — a new product has no revision yet; its SKUs are
   // made by the person who keeps the products.
   assertMayEditDraft(context, companyId, null)
+  // gh-s4 (ST-1, B-PR-10 on the writes): the brand it is made for is one the person reaches.
+  const reach = brandReachProblems(context, companyId, body.brandPartyId ?? null, false)
+  if (reach.length > 0) throw invalid(reach)
   if (body.generateSkus && !mayManage(context, companyId)) throw draftRefusal('SKUS_NOT_HERE')
   return prepareStyleFacts(caller, body)
 }
@@ -338,7 +342,11 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
         if (shared) throw new ConflictError("The style's thread is shared with its brand: its brand stays (another brand's style is a new style).")
       }
       const problems: Issue[] = []
-      if (changed.includes('brandPartyId')) problems.push(...(await brandProblems(tx, next.brandPartyId, row.companyId)))
+      if (changed.includes('brandPartyId')) {
+        // gh-s4 (ST-1): the brand it goes to is one the person reaches (asked first: a brand out of reach stays unknown).
+        const reach = brandReachProblems(context, row.companyId, next.brandPartyId, current.brandPartyId !== null)
+        problems.push(...(reach.length > 0 ? reach : await brandProblems(tx, next.brandPartyId, row.companyId)))
+      }
       if (changed.includes('measurementTemplateId') || changed.includes('productType')) problems.push(...(await templateProblems(tx, next.measurementTemplateId, next, row.companyId)))
       if (problems.length > 0) throw invalid(problems)
       if (changed.includes('code') && (await codeTaken(tx, next.code, styleId))) throw codeConflict(next.code)

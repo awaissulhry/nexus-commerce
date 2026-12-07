@@ -5,7 +5,7 @@ import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permission
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { officeContextOf } from '../ledger/access'
+import { wholeWarehouseContextOf } from '../ledger/access'
 import { PRODUCTION_RECEIPT, type Reader } from './post'
 
 /**
@@ -39,7 +39,7 @@ export async function receivedByWorkOrder(db: Reader, where: Prisma.StockMoveWhe
 }
 
 export async function listFinished(caller: CommandCaller, query: FinishedQuery) {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   const scope = scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StockMoveWhereInput
   return caller.withClient(async (client) => {
     const q = query.q?.trim()

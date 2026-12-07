@@ -23,8 +23,8 @@ import type { FactoryClient } from '@nexus/factory-db'
 /**
  * What is ready to ship (SCR-066; LOG-001, LOG-002, GAP-002): per sales order, each work order cell that quality
  * released and that shipments do not hold yet, i.e. its releases less their reversals less its lines on shipments
- * that are not CANCELLED. Only open orders (not CANCELLED, not CLOSED). Office only: a cell reaches the caller when its
- * grants reach its company, site and party.
+ * that are not CANCELLED. Only open orders (not CANCELLED, not CLOSED) and open lines (owr-gh-s2-ready-closed: not closed short).
+ * Office only: a cell reaches the caller when its grants reach its company, site and party.
  *
  * B-W2a-48 (W1's gap: the list was read whole, in memory): a page of orders at a time, chosen in SQL (the orders with a
  * cell that can still ship, by number; `cursor` = the last order of the page before), then each order's cells read and
@@ -80,6 +80,8 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
              JOIN "WorkOrder" w ON w.id = c."workOrderId"
             WHERE l."orderId" = o.id
               AND w.kind::text <> 'REPAIR'
+              -- owr-gh-s2-ready-closed (glitch hunt F5): a line closed short ships nothing more (orderCapChecks' stop): its cells are not ready
+              AND l."closedShortQuantity" IS NULL
               AND (${query.siteId ?? null}::uuid IS NULL OR c."siteId" = ${query.siteId ?? null}::uuid)
               AND (${scope.companies === null}::boolean OR w."companyId" = ANY(${scope.companies ?? []}::uuid[]))
               AND (${scope.sites === null}::boolean OR c."siteId" = ANY(${scope.sites ?? []}::uuid[]))
@@ -108,7 +110,9 @@ export async function readyToShip(caller: CommandCaller, query: ReadyQuery) {
     // One query after another: a scoped client's transaction has one connection.
     const cells = await client.workOrderSize.findMany({
       // B-W2a-12: a repaired garment goes back with its repair's DDT (B-W2a-17), never on a shipment of the order.
-      where: { salesOrderLine: { orderId: { in: orderIds } }, workOrder: { kind: { not: 'REPAIR' } }, ...(query.siteId ? { siteId: query.siteId } : {}) },
+      // owr-gh-s2-ready-closed (glitch hunt F5): nor a line closed short — "Ship the whole order" and One shipment send every listed cell,
+      // and a closed line's cell is a stop that cannot be passed (backorder.ts orderCapChecks).
+      where: { salesOrderLine: { orderId: { in: orderIds }, closedShortQuantity: null }, workOrder: { kind: { not: 'REPAIR' } }, ...(query.siteId ? { siteId: query.siteId } : {}) },
       select: {
         id: true,
         siteId: true,

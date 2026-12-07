@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { DEFAULT_TIME_ZONE, formatNumber } from '../../../lib/i18n/format'
+import { formatNumber } from '../../../lib/i18n/format'
+import { floorTimeZone } from '../../format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { zxingCamera } from '../../camera'
 import { useFloor, useFloorRouter } from '../../FloorApp'
@@ -894,7 +895,7 @@ export function FloorCut() {
         wrongType,
         asOf,
         notice,
-        timeZone: DEFAULT_TIME_ZONE,
+        timeZone: floorTimeZone(), // owr-a-gh7 (A3): the site's clock
         // B-W2b-110
         stopped: stage === 'check' && stops ? { held, waiting } : null,
         // owr-ov-c5c6-web (C58): the clean card's "Cut anyway" for "Cut extra" (a size with nothing left picked).

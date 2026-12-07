@@ -481,7 +481,9 @@
       "move": "Move"
     },
     "total": "Total value of the differences:",
-    "reversal": "Reverse each move in Movements: an applied count is not undone as a whole."
+    "reversal": "Reverse each move in Movements: an applied count is not undone as a whole.",
+    "lockReason": "Why it goes into the soft-locked month",
+    "lockReasonHint": "The count's day is in a month the books have soft-locked. Finance reads this reason with the moves."
   },
   "signOff": {
     "title": "Year-end sign-off",

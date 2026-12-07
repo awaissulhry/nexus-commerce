@@ -64,6 +64,8 @@ export interface UserRecordModel {
   can: UserAbilities
   /** This person is the tenant's last administrator (an active person who gives roles over every company). */
   lastAdmin: boolean
+  /** gh-b-1: this person holds the Owner role and the viewer does not: their access changes only by an Owner. */
+  ownerOnly?: boolean
   dialog?: UserDialog | null
   /** Role assignments ticked at first (design fixtures); the view keeps the ticks. "End N" reads them. */
   selected?: readonly string[]
@@ -91,24 +93,37 @@ export const isLastAdmin = (userId: string, users: readonly User[], roles: reado
   return admins.length === 1 && admins[0] === userId
 }
 
+/** gh-b-1: the person holds the system Owner role (only an Owner changes an Owner's access: the API's OWNER_ONLY). */
+export const holdsOwner = (userId: string, users: readonly User[], roles: readonly Role[]) => {
+  const owner = new Set(roles.filter((role) => role.system && role.key === 'owner').map((role) => role.id))
+  return (users.find((user) => user.id === userId)?.roles ?? []).some((held) => owner.has(held.roleId))
+}
+
+/** gh-b-1: the viewer may not change this person's access: the person holds the Owner role and the viewer does not. */
+export const ownerOnlyFor = (userId: string, me: string, users: readonly User[] | null, roles: readonly Role[] | null) =>
+  !!users && !!roles && userId !== me && holdsOwner(userId, users, roles) && !holdsOwner(me, users, roles)
+
 /** What a person may do with this record now, each with its reason when not (held, never hidden). */
-export function lifecycleHeld(model: Pick<UserRecordModel, 'user' | 'me' | 'lastAdmin' | 'can'>): Record<'suspend' | 'reactivate' | 'deactivate' | 'password' | 'signInLink' | 'assign', string | null> {
+export function lifecycleHeld(model: Pick<UserRecordModel, 'user' | 'me' | 'lastAdmin' | 'can' | 'ownerOnly'>): Record<'suspend' | 'reactivate' | 'deactivate' | 'password' | 'signInLink' | 'assign', string | null> {
   const self = model.user?.id === model.me
   const status = model.user?.status
+  // gh-b-1: an Owner's access changes only by an Owner (held with why, as the API refuses it).
+  const owner = model.ownerOnly ? 'user.held.ownerOnly' : null
   return {
-    suspend: !model.can.suspend ? 'right.users_suspend' : self ? 'user.held.self' : status !== 'ACTIVE' ? 'user.held.notActive' : model.lastAdmin ? 'user.held.lastAdmin' : null,
-    reactivate: !model.can.reactivate ? 'right.users_reactivate' : status !== 'SUSPENDED' ? 'user.held.notSuspended' : null,
-    deactivate: !model.can.deactivate ? 'right.users_deactivate' : self ? 'user.held.self' : status === 'DEACTIVATED' ? 'user.held.deactivated' : model.lastAdmin ? 'user.held.lastAdmin' : null,
-    password: !model.can.resetPassword ? 'right.users_resetPassword' : status !== 'ACTIVE' ? 'user.held.notActive' : null,
+    suspend: !model.can.suspend ? 'right.users_suspend' : self ? 'user.held.self' : owner ?? (status !== 'ACTIVE' ? 'user.held.notActive' : model.lastAdmin ? 'user.held.lastAdmin' : null),
+    reactivate: !model.can.reactivate ? 'right.users_reactivate' : owner ?? (status !== 'SUSPENDED' ? 'user.held.notSuspended' : null),
+    deactivate: !model.can.deactivate ? 'right.users_deactivate' : self ? 'user.held.self' : owner ?? (status === 'DEACTIVATED' ? 'user.held.deactivated' : model.lastAdmin ? 'user.held.lastAdmin' : null),
+    password: !model.can.resetPassword ? 'right.users_resetPassword' : owner ?? (status !== 'ACTIVE' ? 'user.held.notActive' : null),
     // owr-b-95: the same right as Force a new password; never one's own account (Change password is for that).
-    signInLink: !model.can.resetPassword ? 'right.users_resetPassword' : self ? 'user.held.self' : status !== 'ACTIVE' ? 'user.held.notActive' : null,
+    signInLink: !model.can.resetPassword ? 'right.users_resetPassword' : self ? 'user.held.self' : owner ?? (status !== 'ACTIVE' ? 'user.held.notActive' : null),
     assign: !model.can.assign ? 'right.roles_assign' : self ? 'user.held.selfRoles' : status === 'DEACTIVATED' ? 'user.held.deactivated' : null,
   }
 }
 
 /** Which ticked role assignments "End N" reaches: the live ones; held while the person may not end roles here. */
-export function endReach(selected: readonly Assignment[], model: Pick<UserRecordModel, 'user' | 'me' | 'lastAdmin' | 'can'>): BulkReach<Assignment> {
-  return reachOf(selected, (assignment) => assignment.live, { held: lifecycleHeld(model).assign, none: 'user.bulk.held.end' })
+export function endReach(selected: readonly Assignment[], model: Pick<UserRecordModel, 'user' | 'me' | 'lastAdmin' | 'can' | 'ownerOnly'>): BulkReach<Assignment> {
+  // gh-b-1: the Owner role of an Owner ends only by an Owner.
+  return reachOf(selected, (assignment) => assignment.live && !(model.ownerOnly && assignment.roleKey === 'owner'), { held: lifecycleHeld(model).assign, none: 'user.bulk.held.end' })
 }
 
 export interface GiveRoleDraft {

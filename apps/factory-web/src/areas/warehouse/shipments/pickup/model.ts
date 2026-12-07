@@ -174,13 +174,15 @@ export function pickupsByCarrier(rows: readonly PickupRow[]): Map<string, Pickup
   return byCarrier
 }
 
-/** What a carrier's cut-off card says of its pickups today ("Pickup booked 16:00"; a failure first); null: none. */
+/** What a carrier's cut-off card says of its pickups today ("Pickup booked 16:00"; a failure first; TEST pickups only: "TEST pickup 16:00: nothing booked"); null: none. */
 export function cardPickup(rows: readonly PickupRow[] | undefined): { words: Words; tone: 'success' | 'info' | 'danger' } | null {
   const live = (rows ?? []).filter((row) => row.status !== 'CANCELLED')
   if (live.length === 0) return null
   const failed = live.find((row) => row.status === 'FAILED')
   if (failed) return { words: words('pickup.card.failed', { time: failed.readyTime }), tone: 'danger' }
   const times = live.map((row) => row.readyTime).join(', ')
+  // owr-gh-s2-test-carrier (glitch hunt C2): a TEST pickup (test mode) books nothing and no driver comes — never a green "booked".
+  if (live.every((row) => row.test)) return { words: words('pickup.card.test', { time: times }), tone: 'info' }
   const waiting = live.some((row) => row.status === 'REQUESTED')
   if (live.length > 1) return { words: words(waiting ? 'pickup.card.manyWaiting' : 'pickup.card.many', { count: live.length, times }), tone: waiting ? 'info' : 'success' }
   return { words: words(waiting ? 'pickup.card.waiting' : 'pickup.card.booked', { time: times }), tone: waiting ? 'info' : 'success' }

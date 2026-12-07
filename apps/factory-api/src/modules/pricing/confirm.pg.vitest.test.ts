@@ -43,7 +43,7 @@ import { readCatalogue } from '../sales/portal-ordering/catalogue'
  */
 
 type Json = Record<string, any>
-type Method = 'GET' | 'POST'
+type Method = 'GET' | 'POST' | 'PUT' // gh-s4 (AP-2): PUT …/options
 
 const SEED_DIR = fileURLToPath(new URL('../../../../../packages/factory-db/seed', import.meta.url))
 const NS = 'owr-s4-1-confirm'
@@ -177,6 +177,36 @@ describe('Confirm and New order take the one price function (owr-s4-1 step 1.3)'
       [made.id, seeded.leather.cow],
     )
     expect(leatherRows.find((row) => row.seq === 10)?.surchargeAmount ?? null).toBeNull()
+  })
+
+  // gh-s4 (glitch hunt AP-2): the line's leather changed while hides of the old one were reserved for it (Planning › Leather): the old
+  // leather stayed held, unseen, for a line that no longer uses it. Released first now, as the order change's restyle asks.
+  it('a line with material reserved for it changes its leather only once that is released', async () => {
+    const made = (await ok('POST', '/sales/orders/manual', body('OWR-S4-AP2', [{ styleId: JKT01, colourwayId: JKT01_RED, sizes: grid(2), options: cow() }]), 201)).order
+    const [line] = await admin<{ id: string; seq: number; companyId: string; partyId: string; status: string }>(`SELECT l.id, l.seq, o."companyId", o."partyId", o.status::text AS status FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" WHERE o.id = $1`, [made.id])
+    const [site] = await admin<{ id: string }>(`SELECT id FROM "Site" WHERE "companyId" = $1 ORDER BY id LIMIT 1`, [line!.companyId])
+    const [item] = await admin<{ id: string }>(`SELECT id FROM "Item" ORDER BY id LIMIT 1`)
+    const reservationId = newId()
+    // Test data written past the guards (the planner's reserve is another module's), as sales/orders/daily.pg does; a confirmed order.
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = '${made.id}' AND status NOT IN ('CONFIRMED', 'PENDING_APPROVAL');
+      INSERT INTO "Reservation" (id, "tenantId", "companyId", "siteId", kind, "itemId", quantity, "salesOrderLineId", "partyId", status, "createdAt", "updatedAt")
+        VALUES ('${reservationId}', (SELECT "tenantId" FROM "SalesOrder" WHERE id = '${made.id}'), '${line!.companyId}', '${site!.id}', 'QUANTITY', '${item!.id}', 1, '${line!.id}', '${line!.partyId}', 'ACTIVE', now(), now());
+    END $$`)
+    const url = `/sales/orders/${made.id}/lines/${line!.id}`
+    const version = async () => (await ok('GET', `${url}/configurator`)).document.version as number
+    const held = await call('PUT', `${url}/options`, { version: await version(), picks: kangaroo(), keepPrice: true })
+    expect(held.statusCode, held.body).toBe(409)
+    expect(held.json().error.issues).toEqual([{ path: 'refusal/LEATHER_RESERVED', message: `Line ${line!.seq} has material reserved for it: release it first (Planning › Leather), then change its leather.` }])
+    expect(await admin(`SELECT o."valueId" FROM "SalesOrderLineOption" o WHERE o."lineId" = $1 AND o."valueId" = $2`, [line!.id, seeded.leather.cow])).toHaveLength(1)
+    // Released, it stops nothing any more.
+    await admin(`DO $$ BEGIN
+      SET LOCAL session_replication_role = replica;
+      UPDATE "Reservation" SET status = 'RELEASED', "releasedAt" = now(), "releaseReason" = 'Made-up: not needed.' WHERE id = '${reservationId}';
+    END $$`)
+    const saved = await call('PUT', `${url}/options`, { version: await version(), picks: kangaroo(), keepPrice: true })
+    expect(saved.statusCode, saved.body).toBe(200)
   })
 
   it('a NEW line of an amendment takes the agreed price (the kept lines\' pieces count for its step)', async () => {

@@ -27,7 +27,7 @@ import { weigh } from '../../admin/security/two-factor'
 import { requireStepUp } from '../office/account'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { activeAdmins, heldRoles, liveAssignment } from './access'
-import { assertKeepsAnAdmin, assertOwnerGivesPrices, assertWithinAssignerScope, assignmentAudit, assignmentViewOf, ASSIGNMENT_SELECT, createAssignment, findAssignment, listAssignments } from './assignments'
+import { assertKeepsAnAdmin, assertOwnerActsOnOwner, assertOwnerGivesPrices, assertWithinAssignerScope, assignmentAudit, assignmentViewOf, ASSIGNMENT_SELECT, createAssignment, findAssignment, listAssignments } from './assignments'
 import type { AssignBody, CreateRoleBody, EditRoleBody, EndAssignmentBody } from './contract'
 import { syncRolesInCommand } from './sync'
 import { isOutdated, systemRoleChanges } from './system-roles'
@@ -342,6 +342,7 @@ export async function endAssignment(auth: OfficeAuth, request: FastifyRequest, a
       if (row.userId === context.actorId) throw new ForbiddenError('You cannot end your own role: ask another administrator.')
       if (row.endedAt !== null) throw new InvalidStateError('This role assignment has ended already.')
       await assertWithinAssignerScope(tx, row, context.grants)
+      if (row.role.key === OWNER_TEMPLATE) await assertOwnerActsOnOwner(tx, row.userId, context.actorId, now, 'assignmentId') // gh-b-1
       await assertKeepsAnAdmin(tx, row, now)
       const ended = await tx.roleAssignment.update({ where: { id: assignmentId }, data: { endedAt: now, endedById: context.actorId }, select: ASSIGNMENT_SELECT })
       const view = assignmentViewOf(ended, now)

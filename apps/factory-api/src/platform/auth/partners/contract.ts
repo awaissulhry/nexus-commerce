@@ -113,6 +113,8 @@ export const portalAccessContract = defineContract({
        * commands' own check, holdsOwnerRole; they still refuse 403 `roleKey/onlyOwnerGivesPrices`). A yes/no, never a price.
        */
       mayGivePriceRole: notMoney(z.boolean()),
+      /** Glitch hunt C1: whether a portal mail can go now; false → the office gives sign-in links by hand (hand-link.ts). */
+      mailReady: z.boolean(),
     }),
   },
 })
@@ -140,8 +142,13 @@ const choice = {
 
 const invited = output({
   invitation: output({ id: id(), userId: id(), email: z.string(), expiresAt: instant(), roleKeys: z.array(z.string()), accessUntil: instant().nullable() }),
-  /** `already_sent`: a repeated Idempotency-Key, answered from its receipt (no second mail). */
-  delivery: z.enum(['sent', 'already_sent']),
+  /**
+   * `sent`: the mail went; `not_sent`: the mailer refused it (no mail went, glitch hunt C2); `already_sent`: a repeated
+   * Idempotency-Key, answered from its receipt (no second mail). Glitch hunt C1 (hand-link.ts), only while no mail can go:
+   * `link` with the portal sign-in link ONCE (15 minutes, one use), `link_given` for a repeat (never the link again).
+   */
+  delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
+  link: z.string().optional(),
 })
 
 export const inviteContract = defineContract({
@@ -169,6 +176,13 @@ export const resendContract = defineContract({
 const changed = output({ id: id(), status: z.enum(STATUSES), version: z.number().int() })
 
 export const revokeContract = defineContract({ params: personParams, body: input({ version: z.number().int().min(1) }), response: { 200: changed } })
+
+/** Glitch hunt C1 (hand-link.ts): a portal sign-in link by hand, only while no mail can go (partners.invite + a fresh code). */
+export const signInLinkContract = defineContract({
+  params: personParams,
+  body: input({ companyId: id().optional() }),
+  response: { 200: output({ userId: id(), expiresAt: instant(), delivery: z.enum(['link', 'link_given']), link: z.string().optional() }) },
+})
 
 export const changeContract = defineContract({
   params: personParams,
