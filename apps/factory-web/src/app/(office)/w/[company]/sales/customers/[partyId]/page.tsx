@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { CustomerRecord } from '../../../../../../../areas/sales/customers/record/CustomerRecord'
 
-export const metadata: Metadata = { title: 'Customer · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.sales.customer')
 
 /**
  * Sales › Customers › a customer (SCR-033; F-SA-270: the customer's own view; F-SA-271: `?tab=work|quotes|overview|money|people|terms|portal`,

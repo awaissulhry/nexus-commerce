@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PickingPage } from '../../../../../../areas/warehouse/picking/list/PickingPage'
 
-export const metadata: Metadata = { title: 'Picking & kits · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.warehouse.picking')
 
 /**
  * Warehouse › In the warehouse › Picking & kits (SCR-237; areas/warehouse/nav.ts, permission inventory.stock.view): what

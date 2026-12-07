@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { FloorRulesPage } from '../../../../../../areas/production/settings/FloorRulesPage'
 
-export const metadata: Metadata = { title: 'Floor rules & codes · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.production.floorRules')
 
 /**
  * Production › Settings › Floor rules & codes (SCR-074; areas/production/nav.ts, permission production.settings.view):

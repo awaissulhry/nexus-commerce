@@ -182,14 +182,15 @@ function SitesSection({ model, actions }: { model: PieceModel; actions?: PieceAc
         valueGetter: (params) => (params.data ? `${params.data.site.code} · ${params.data.site.name}` : ''),
         cellRenderer: (params: ICellRendererParams<OverviewSite>) =>
           params.data ? (
-            <button type="button" className="fw-pp-link" onClick={() => actions?.onSelectSite(params.data!.site.id)}>
+            // owr-gh-s2-nl-people V05-P14: the DS link button, not a bare <button> (a grey browser box with blue words in dark).
+            <Button size="sm" variant="link" inline onClick={() => actions?.onSelectSite(params.data!.site.id)}>
               {params.data.site.code} · {params.data.site.name}
-            </button>
+            </Button>
           ) : null,
       },
       { colId: 'state', headerName: t('sites.state'), width: 240, valueGetter: (params) => (params.data ? (params.data.switch.state === 'ON' ? t('band.on', { day: dayText(params.data.switch.onFrom, locale) ?? '' }) : t(everOnRow(params.data) ? 'sites.stopped' : 'sites.never')) : '') },
       { colId: 'missing', headerName: t('sites.missing'), width: 170, type: 'numericColumn', valueGetter: (params) => (params.data?.switch.state === 'ON' ? '' : (params.data?.switch.missing ?? 0)) },
-      { colId: 'drafts', headerName: t('sites.drafts'), width: 130, type: 'numericColumn', valueGetter: (params) => params.data?.tiles.drafts ?? 0 },
+      { colId: 'drafts', headerName: t('sites.drafts'), width: 170 /* owr-gh-s2-nl-people V05-P14: "Draft versions" whole, as "Missing to start" */, type: 'numericColumn', valueGetter: (params) => params.data?.tiles.drafts ?? 0 },
       { colId: 'unread', headerName: t('tiles.unread'), width: 200, type: 'numericColumn', valueGetter: (params) => params.data?.tiles.unread ?? 0 },
     ],
     [t, locale, actions],

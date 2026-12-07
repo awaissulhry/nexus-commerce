@@ -13,9 +13,9 @@
   },
   "scan": {
     "read": "Letto: {code}",
-    "type": "Scrivi il codice",
+    "type": "Digita un codice",
     "camera": {
-      "start": "Scansiona con la fotocamera",
+      "start": "Fotocamera",
       "stop": "Ferma la fotocamera",
       "error": "La fotocamera non parte. Scrivi il codice."
     }

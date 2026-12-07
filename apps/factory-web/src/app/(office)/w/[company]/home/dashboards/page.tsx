@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { DashboardsPage } from '../../../../../../areas/home/dashboards/DashboardsPage'
 
-export const metadata: Metadata = { title: 'Dashboards · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.home.dashboards')
 
 /**
  * Home › Insights › Dashboards (SCR-031 the role dashboards, SCR-103 the Owner's group view; areas/home/nav.ts, permission

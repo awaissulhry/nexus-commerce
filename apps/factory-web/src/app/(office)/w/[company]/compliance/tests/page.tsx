@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { LotsPage } from '../../../../../../areas/compliance/tests/LotsPage'
 
-export const metadata: Metadata = { title: 'Tests & substances · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.compliance.tests')
 
 /**
  * Compliance › Tests & substances (SCR-054; areas/compliance/nav.ts, quality.lots.view): the lots with their Cr VI

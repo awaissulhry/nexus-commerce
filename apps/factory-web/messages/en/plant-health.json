@@ -82,6 +82,7 @@
     "failed": "The copy could not be read",
     "fileName": "judgement-copy.pdf",
     "imageAlt": "The doctor’s paper judgement",
+    "none": "No copy was chosen.",
     "note": "Opening the doctor’s copy is recorded",
     "recorded": "Opened at {time}: this view was recorded",
     "title": "Judgement copy",

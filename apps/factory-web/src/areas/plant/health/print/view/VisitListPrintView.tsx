@@ -9,7 +9,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { VisitListPrintModel } from '../../view-model'
 import '../../health.css'
-import { HEALTH_NAMESPACES, NoHealthAccess, personText, useWhen, useWords } from '../../view/parts'
+import { HEALTH_NAMESPACES, NoHealthAccess, useWhen, useWords } from '../../view/parts'
 
 export type { VisitListPrintModel } from '../../view-model'
 
@@ -34,6 +34,7 @@ function Print({ model }: { model: VisitListPrintModel }) {
   const rows = model.list.rows
   const waiting = model.canView && !rows && !model.list.problem
   if (!model.canView) return <NoHealthAccess />
+  const columns = [t('col.person'), ...(model.allSites ? [t('col.site')] : []), t('col.role'), t('col.type'), t('col.due'), t('col.booked'), t('col.risks')]
   return (
     <PrintView
       title={t('print.title')}
@@ -60,11 +61,22 @@ function Print({ model }: { model: VisitListPrintModel }) {
           ) : (
             <SummaryTable
               label={t('print.title')}
-              columns={[t('col.person'), ...(model.allSites ? [t('col.site')] : []), t('col.role'), t('col.type'), t('col.due'), t('col.booked'), t('col.risks')]}
+              columns={columns}
+              // owr-gh-s2-nl-plant: the person's code on its own line (never "SEED- / A1-1" at its hyphen), the risks read from the left
+              // like the rest (the default puts a last column on the right) and get the room the short columns leave.
+              align={columns.map(() => 'left' as const)}
+              widths={['18%', ...(model.allSites ? ['11%'] : []), '11%', '14%', '9%', '14%', undefined]}
               rows={rows.map((row) => ({
                 id: row.id,
                 cells: [
-                  personText(row.employee),
+                  row.employee.employeeCode ? (
+                    <>
+                      {row.employee.name}
+                      <span className="nds-summary-sub">{row.employee.employeeCode}</span>
+                    </>
+                  ) : (
+                    row.employee.name
+                  ),
                   ...(model.allSites ? [row.employee.site.name] : []),
                   row.role ? `${row.role.code} · ${row.role.name}` : '—',
                   t(`visitType.${row.type}`),

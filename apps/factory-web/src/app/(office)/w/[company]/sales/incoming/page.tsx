@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { InquiriesPage } from '../../../../../../areas/sales/inquiries/InquiriesPage'
 
-export const metadata: Metadata = { title: 'Incoming · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.sales.incoming')
 
 /**
  * Sales › Incoming (SCR-105; B-TH-216, threads plan TH-1b: Sales › Inquiries renamed — every request of every customer on one

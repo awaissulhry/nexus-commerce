@@ -1,7 +1,7 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { PeopleByCustomerPage } from '../../../../../../areas/people/by-customer/PeopleByCustomerPage'
 
-export const metadata: Metadata = { title: 'People by customer · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.people.byCustomer')
 
 /**
  * People › People by customer (owb- order workflow, base settle 7; areas/people/nav.ts, permission roles.assign): which office people

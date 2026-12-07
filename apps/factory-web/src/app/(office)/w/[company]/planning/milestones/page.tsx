@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { MilestonesPage } from '../../../../../../areas/planning/milestones/MilestonesPage'
 
-export const metadata: Metadata = { title: 'Time & action · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.planning.milestones')
 
 /**
  * Planning › Dates › Time & action (SCR-253; areas/planning/nav.ts, permission planning.view): the pre-production gates of the

@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { StructurePage } from '../../../../../../areas/people/structure/StructurePage'
 
-export const metadata: Metadata = { title: 'Factory structure · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.people.structure')
 
 /**
  * People › Factory structure (owb-ss8 8.1 + 8.2; design plan § 5zb; areas/people/nav.ts, permission people.view): the chart and the list of

@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { CustomersPage as CustomersList } from '../../../../../../areas/sales/customers/CustomersPage'
 
-export const metadata: Metadata = { title: 'Customers · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.sales.customers')
 
 /**
  * Sales › Customers (SCR-032; areas/sales/nav.ts, parties.view). The company layout above loaded the session and draws

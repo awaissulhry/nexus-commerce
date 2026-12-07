@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { NoticePdfWindow } from '../../../../../../../areas/compliance/register/depth/notice-pdf/NoticePdfWindow'
 
-export const metadata: Metadata = { title: 'Authority notice PDF · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.compliance.authorityNoticePdf')
 
 /**
  * Compliance › PPE register › an authority notice as its PDF (SCR-329, B-W2b-271; a window page: WINDOW_PAGES; design

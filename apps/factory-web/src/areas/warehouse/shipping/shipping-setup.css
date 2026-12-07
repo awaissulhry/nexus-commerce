@@ -107,6 +107,10 @@
   min-width: 0;
 }
 
+.fw-shipset-fields.is-one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .fw-shipset-wide {
   column-span: all;
 }

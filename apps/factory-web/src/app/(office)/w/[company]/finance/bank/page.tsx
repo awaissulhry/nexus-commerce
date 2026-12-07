@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { BankPage } from '../../../../../../areas/finance/bank/BankPage'
 
-export const metadata: Metadata = { title: 'Bank · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.finance.bank')
 
 /**
  * Finance › Payables & bank › Bank (SCR-152; areas/finance/nav.ts, permission payments.bank.view): the statements imported

@@ -14,7 +14,7 @@ import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ReviewEntry } from '../api'
 import { decisionHeld, differenceText, leftOutWeight, operationLabel, reviewHeld, standardText, styleLabel } from '../model'
 import type { BulkState, EfficiencyActions, EfficiencyModel } from './EfficiencyView'
-import { SectionFailed } from './FiguresPanels'
+import { idleWordsKey, SectionFailed } from './FiguresPanels'
 
 type Props = { model: EfficiencyModel; actions?: EfficiencyActions | undefined; onHelp: () => void }
 
@@ -78,7 +78,7 @@ export function ReviewPanel({ model, actions, onHelp }: Props) {
         rows={rows}
         rowId={(row) => row.routingOperationId}
         columns={columns}
-        count={rows ? t('review.count', { count: rows.length }) : t('common.loading')}
+        count={rows ? t('review.count', { count: rows.length }) : read.status === 'loading' ? t('common.loading') : null /* owr-gh-s2-nl-people V05-P06: no "Loading…" while the list only waits */}
         tools={<b className="fw-ef-list-title">{t('section.review')}</b>}
         listKey="people.efficiency.review"
         isRowSelectable={(row) => {
@@ -105,7 +105,7 @@ export function ReviewPanel({ model, actions, onHelp }: Props) {
           read.status === 'error' ? (
             <SectionFailed title={t('review.failed')} problem={read.problem} onRetry={actions?.onRetryReview} />
           ) : read.status === 'idle' ? (
-            <EmptyState title={t('common.waitsForPrivacy')} />
+            <EmptyState title={t(idleWordsKey(model.sight))} />
           ) : rows && rows.length === 0 ? (
             <EmptyState title={weight === 'none' ? t('review.empty') : t('review.emptyLeftOut')} />
           ) : null

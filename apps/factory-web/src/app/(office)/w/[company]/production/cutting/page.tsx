@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { CuttingPage } from '../../../../../../areas/production/cutting/CuttingPage'
 
-export const metadata: Metadata = { title: 'Cutting · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.production.cutting')
 
 /**
  * Production › Cutting room › Cutting (SCR-238; areas/production/nav.ts, permission production.cutting.view): the cuts

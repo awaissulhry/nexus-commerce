@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { Banner, EmptyState, Field, SummaryTable } from '@nexus/ui/components'
 import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Button, Spinner } from '@nexus/ui/primitives'
@@ -79,8 +79,13 @@ function Print({ model, onPeriod }: { model: RegisterPrintModel; onPeriod?: ((pe
       tools={
         model.canView && !model.chosen ? (
           <span className="fw-pv-period">
-            <DateField value={period.from} onChange={(from) => setPeriod((current) => ({ ...current, from }))} ariaLabel={t('print.from')} />
-            <DateField value={period.to} onChange={(to) => setPeriod((current) => ({ ...current, to }))} ariaLabel={t('print.to')} />
+            {/* owr-gh-s2-nl-plant: the two days say which is which on screen too (From / To), not only to a screen reader */}
+            <Field label={t('print.from')}>
+              <DateField value={period.from} onChange={(from) => setPeriod((current) => ({ ...current, from }))} ariaLabel={t('print.from')} />
+            </Field>
+            <Field label={t('print.to')}>
+              <DateField value={period.to} onChange={(to) => setPeriod((current) => ({ ...current, to }))} ariaLabel={t('print.to')} />
+            </Field>
             <Button size="sm" heldReason={periodHeld ? t(periodHeld) : null} onClick={() => onPeriod?.(period)}>
               {t('print.show')}
             </Button>

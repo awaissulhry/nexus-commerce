@@ -20,7 +20,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { OfficeRecordThread } from '../record-thread/OfficeRecordThread'
 import { officeChatApi } from './api'
 import { chatPrefixOf, hostOf, openHrefOf, rowOf } from './host'
-import { OfficeChatStateContext, type OfficeChatState } from './state'
+import { chatReadsOf, OfficeChatStateContext, type OfficeChatState } from './state'
 
 export { useOfficeChatApi, useOfficeChatCount } from './state'
 
@@ -31,7 +31,8 @@ export { useOfficeChatApi, useOfficeChatCount } from './state'
  *     open · offer · release · toggle · showing · recordHost · isOpen · panelId), the top bar's count (`useOfficeChatCount`), and the place
  *     of the shown chat for the thread the frame portals into the panel (rt/head/panel-place PanelHostContext);
  *   - `OfficeChatPanel` (after the page) draws the panel: `GET /chat/conversations?tab=` (paged), `GET /chat/count`, re-read on the live
- *     thread changes (debounced 1 s) and on reconnect. The page's own record goes to the record host (the frame portals its thread
+ *     thread changes (debounced 1 s) and on reconnect — gh-b-17: while the panel is closed only the count (state.ts `chatReadsOf`); the
+ *     conversations when it opens and on the changes while open. The page's own record goes to the record host (the frame portals its thread
  *     there: every dock door rides along); any other chat is `<OfficeRecordThread docked …hostOf(row)>`.
  * No session (a design case, a unit render of the shell): no context at all — every record frame keeps today's dock.
  */
@@ -87,14 +88,20 @@ function Host({ session, prefix, children }: { readonly session: OfficeSession; 
   const [place, setPlace] = useState<PanelPlace | null>(null)
   const showing = core.shown && offered && sameTarget(core.shown, offered) ? offered : null
 
-  // ── live: the list and the count follow the thread changes (debounced 1 s) and come back after a reconnect ──
+  // ── live: the count follows the thread changes (debounced 1 s) and comes back after a reconnect (and on the tab's fallback poll); the
+  // list too, only while the panel is open (gh-b-17, chatReadsOf: asked when the read starts; opening the panel reads the list) ──
+  const readAgain = useCallback(() => {
+    const now = coreRef.current
+    if (chatReadsOf(now.isOpen).conversations) now.refresh()
+    else now.refreshCount()
+  }, [])
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const soon = useCallback(() => {
     if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => coreRef.current.refresh(), 1000)
-  }, [])
+    timer.current = setTimeout(readAgain, 1000)
+  }, [readAgain])
   useEffect(() => () => (timer.current ? clearTimeout(timer.current) : undefined), [])
-  useLiveChanges({ onChange: (change) => (THREAD_CHANGE.test(change.type) ? soon() : undefined), onReconnect: () => coreRef.current.refresh() }, enabled)
+  useLiveChanges({ onChange: (change) => (THREAD_CHANGE.test(change.type) ? soon() : undefined), onReconnect: readAgain }, enabled)
 
   const value = useMemo<FramePanel>(
     () => ({

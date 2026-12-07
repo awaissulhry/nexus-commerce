@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { DashboardsPage } from '../../../../../../../areas/home/dashboards/DashboardsPage'
 
-export const metadata: Metadata = { title: 'Dashboard · Present · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.home.dashboardPresent')
 
 /**
  * Home › Insights › Dashboards › Present (SCR-490; design home.dashboards tab:present): the same dashboard in its own window for a

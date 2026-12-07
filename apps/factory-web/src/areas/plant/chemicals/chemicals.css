@@ -119,6 +119,14 @@
   overflow-wrap: anywhere;
 }
 
+/* One line that ends in "…" at its cell's edge (the SDS library's file name). */
+.fw-ch-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
 .fw-ch-codes {
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-sm);
