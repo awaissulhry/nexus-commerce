@@ -21,6 +21,7 @@ import './changes.css'
 import { SendDesignDoor } from '../../view/overview/FlowParts' // owb-of7 step 2; owr-s2-16b: its bare button in the head
 import { askAcceptanceDoorOf } from '../ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
 import { useFlowWords } from '../../flow-words' // owr-s2-9w G2
+import { LinkOnce } from '../../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 
 /**
  * F-OC-203 (order CHANGES tab, 10-design §6; 18-lead-settles L5, L9, L10) — section 4, Customer's agreement (#confirmation: the band's,
@@ -243,6 +244,12 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
   return (
     <Section id="confirmation" {...sectionMarkOf(model.flow, 'confirmation')} title={title} answer={said} info={info} buttons={[askButton, send].filter((door) => door !== null)}>
       {flow.design.problem ? <Banner tone="danger" title={flow.design.problem === 'design.failed' ? f('design.failed') : flow.design.problem} /> : null}
+      {/* gh-s1-ask-links (glitch hunt E1): the ask's link, once, when no e-mail carried it. */}
+      {flow.design.linkOnce ? (
+        <Banner tone="warning" title={f('design.linkOnce')}>
+          <LinkOnce url={flow.design.linkOnce} />
+        </Banner>
+      ) : null}
       <dl className="fw-flow-kv">
         <div>
           <dt>{f('owr.agree.theirs')}</dt>

@@ -95,7 +95,8 @@ export type FabricStep =
       /** owr-s5-ov-c3b-web (C63): another line's trolley a team leader receives here — the "Do it anyway…" window over the receipt. */
       readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly busy?: boolean } | null
     }
-  | { readonly kind: 'problem'; readonly problem: TaskProblem; readonly code: string | null }
+  /** owr-s5-gh-fabric-p2 (glitch hunt S5-36): `retry` — the read that failed, run again by Try again (none: back to the start list). */
+  | { readonly kind: 'problem'; readonly problem: TaskProblem; readonly code: string | null; readonly retry?: () => void }
 
 export interface FabricCutViewModel {
   readonly frame: FrameModel

@@ -27,6 +27,7 @@ import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owr
 import type { DesignState, TextCard } from '../../band/model'
 import { DeptChip } from '../../../../../../lib/department/view/DeptChip' // owr-buildc-f6 (row 25): a line's department
 import type { LineWhere } from '../../overview/lines-progress' // owr-buildc-f6 (row 25): where each line is
+import { LinkOnce } from '../../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 import './flow-parts.css'
 import '../../band/view/band.css' // owr-buildc-f5f6s (row 13): the band's violet tag class (the written card's Remake flag)
 
@@ -583,7 +584,7 @@ export function OrderTextCard({ card, remake = null }: { readonly card: TextCard
  * Drawn only for who may (band/model.ts maySendDesign: partners.approvals.ask + orders.manage, or the office designer on the order —
  * owb-b8); held in words while the order has no picture or a request waits.
  */
-export function SendDesignDoor({ design, onSend, bare = false }: { readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }; readonly onSend?: () => void; /** owr-s2-16b: the button alone (a card head's door; the card says the state and a refusal itself). */ readonly bare?: boolean }) {
+export function SendDesignDoor({ design, onSend, bare = false }: { readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null; /* gh-s1-ask-links */ readonly linkOnce?: string | null }; readonly onSend?: () => void; /** owr-s2-16b: the button alone (a card head's door; the card says the state and a refusal itself). */ readonly bare?: boolean }) {
   const f = useFlowWords()
   if (!design.may) return null
   if (bare)
@@ -599,6 +600,12 @@ export function SendDesignDoor({ design, onSend, bare = false }: { readonly desi
       </Button>
       {design.state ? <span className="fw-so-hint">{f(`design.state.${design.state}`)}</span> : null}
       {design.problem ? <Banner tone="danger" title={design.problem === 'design.failed' ? f('design.failed') : design.problem} /> : null}
+      {/* gh-s1-ask-links (glitch hunt E1): the ask's link, once, when no e-mail carried it. */}
+      {design.linkOnce ? (
+        <Banner tone="warning" title={f('design.linkOnce')}>
+          <LinkOnce url={design.linkOnce} />
+        </Banner>
+      ) : null}
     </div>
   )
 }

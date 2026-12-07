@@ -69,4 +69,13 @@ describe('replacing scrapped garments (MES-130)', () => {
     expect(recutDoneRefusal({ kind: 'RECUT', status: 'OPEN', part: null, cellLabel: 'BLK 50', entry: { ...entry, live: false }, cellId: 'c1' })?.code).toBe('CUT_NOT_OF_CELL')
     expect(recutDoneRefusal({ kind: 'REDUCE', status: 'APPROVED', part: null, cellLabel: 'BLK 50', entry, cellId: 'c1' })?.code).toBe('NOT_A_RECUT')
   })
+
+  it('owr-s5-gh-counts (S5-08): only a cut made for the recut marks it done — after the request, not used by another, enough pieces', () => {
+    const entry = { live: true, pieces: [{ cellId: 'c1', part: 'sleeve', pieces: 2 }] }
+    const base = { kind: 'RECUT', status: 'OPEN', part: 'sleeve', cellLabel: 'BLK 50', entry, cellId: 'c1', quantity: 2, entryAfterRequest: true, entryUsedByOther: false } as const
+    expect(recutDoneRefusal(base)).toBeNull()
+    expect(recutDoneRefusal({ ...base, entryAfterRequest: false })?.code).toBe('CUT_BEFORE_REQUEST')
+    expect(recutDoneRefusal({ ...base, entryUsedByOther: true })?.code).toBe('CUT_USED')
+    expect(recutDoneRefusal({ ...base, quantity: 3 })).toEqual({ code: 'CUT_TOO_FEW', message: 'That cut log entry cut 2 of BLK 50 (sleeve); this recut asks 3.' })
+  })
 })

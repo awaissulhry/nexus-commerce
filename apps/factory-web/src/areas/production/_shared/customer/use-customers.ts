@@ -37,14 +37,11 @@ export function useProductionCustomers(view: CustomerView): ProductionCustomers 
   const params = useSearchParams()
   const party = partyOf(params)
   const [read, setRead] = useState<{ options: readonly CustomerOption[] | null; everyCustomer: boolean | null }>({ options: null, everyCustomer: null })
-
-  // gh-s4 (glitch hunt SW-4): without the page's own right the choices are not asked (the API answers 403); the filter draws nothing, as before.
+  // owr-a-gh11: without the page's own permission the API answers 403; the page says "no permission" and the filter asks nothing.
   const reads = readsCustomers(session.permissions, view)
+
   useEffect(() => {
-    if (!reads) {
-      setRead({ options: null, everyCustomer: null })
-      return
-    }
+    if (!reads) return
     const controller = new AbortController()
     getProductionCustomers(api, view, controller.signal)
       .then((answer) => setRead({ options: answer.customers, everyCustomer: answer.everyCustomer }))
@@ -52,7 +49,7 @@ export function useProductionCustomers(view: CustomerView): ProductionCustomers 
         if (!controller.signal.aborted) setRead({ options: null, everyCustomer: null })
       })
     return () => controller.abort()
-  }, [api, reads, view])
+  }, [api, view, reads])
 
   const names = session.permissions.includes('parties.view')
   const state = useMemo<CustomerFilterState>(() => ({ options: read.options, everyCustomer: read.everyCustomer, party, names }), [read, party, names])
