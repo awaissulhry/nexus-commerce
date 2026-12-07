@@ -275,9 +275,6 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     },
     onReconnect: () => {
       if (!unsaved && inFlight.current === 0) loadAll()
-      // owr-gh-s2-flow-words (glitch hunt T9): a style released elsewhere (another tab, a colleague) names no quote — the poll and a
-      // reconnect read the Lines warnings again, so "not released for … yet" goes once it is released.
-      if (tab === 'lines') depth.actions.onRetryWarnings?.()
     },
   })
 

@@ -14,7 +14,7 @@ import { nowSentenceOf } from './production/flow-now'
  */
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
-const progress = (over: Partial<{ ordered: number; released: number; shipped: number; closedShort: number }>) => ({ ordered: 4, released: 0, shipped: 0, closedShort: 0, ...over })
+const progress = (over: Partial<{ ordered: number; released: number; shipped: number; closedShort: number }>) => ({ ordered: 4, inWorkOrders: 4, made: null, released: 0, shipped: 0, invoiced: '0', toShip: 0, closedShort: 0, ...over })
 
 describe('owr-gh-s2-flow-words: true words on the order page and the quote', () => {
   it('T6: printed, no basket → "basket cards at cutting"; not printed → "Print and start" as before', () => {
@@ -38,7 +38,7 @@ describe('owr-gh-s2-flow-words: true words on the order page and the quote', () 
   })
 
   it('T9: the quote reads its Lines warnings again on the poll, and a failed re-read keeps them', () => {
-    expect(read('../../quotes/record/QuoteRecord.tsx')).toContain("if (tab === 'lines') depth.actions.onRetryWarnings?.()")
+    expect(read('../../quotes/record/lines-depth/use-depth.tsx')).toMatch(/useLiveChanges\(\{\n\s+onReconnect: \(\) => \{\n\s+if \(tab === 'lines'\) loadWarnings\(\)/)
     expect(read('../../quotes/record/lines-depth/use-depth.tsx')).toContain("setWarnings((known) => (known.status === 'ready' ? known : { status: 'error', problem: readProblem(error) }))")
   })
 

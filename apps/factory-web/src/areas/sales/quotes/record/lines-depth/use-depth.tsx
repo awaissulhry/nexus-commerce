@@ -28,6 +28,7 @@ import type { BulkLine, BulkReviewKind } from './view/BulkReview'
 import { depthSlots, type QuoteDepthActions, type QuoteDepthModel } from './view/DepthSlots'
 import type { BulkKind } from './view/LinesTable'
 import type { LinesView } from './view/LinesTop'
+import { useLiveChanges } from '../../../../../record-panels/live' // owr-gh-s2-flow-words (T9)
 
 type Read<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string }
 
@@ -146,6 +147,13 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
   useEffect(() => {
     if (tab === 'lines') loadWarnings()
   }, [tab, loadWarnings, version])
+  // owr-gh-s2-flow-words (glitch hunt T9): a style released elsewhere (another tab, a colleague) names no quote — the poll and a reconnect
+  // read the Lines warnings again (the tab's ONE live connection), so "not released for … yet" goes once it is released.
+  useLiveChanges({
+    onReconnect: () => {
+      if (tab === 'lines') loadWarnings()
+    },
+  })
   useEffect(() => {
     if (termsWanted) loadTerms()
   }, [termsWanted, loadTerms, version])
