@@ -83,7 +83,7 @@ function List({ model, actions }: { model: TransfersListModel; actions?: Transfe
   const columns = useMemo<ColDef<TransferRow>[]>(() => {
     const NumberCell = ({ data }: ICellRendererParams<TransferRow>) =>
       data ? (
-        <span className="fw-trf-cell">
+        <span className="fw-trf-cell is-grow">
           <Link className="fw-trf-link fw-trf-code" href={href(data)}>
             {data.number}
           </Link>
@@ -127,15 +127,20 @@ function List({ model, actions }: { model: TransfersListModel; actions?: Transfe
         />
       ) : null
     return [
-      { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 0.7, valueGetter: (params) => params.data?.number ?? '', cellRenderer: NumberCell },
-      { colId: 'from', headerName: t('col.from'), minWidth: 160, flex: 0.9, valueGetter: (params) => params.data?.from.code ?? '', cellRenderer: FromCell },
-      { colId: 'to', headerName: t('col.to'), minWidth: 160, flex: 0.9, valueGetter: (params) => params.data?.to.code ?? '', cellRenderer: ToCell },
+      // owr-gh-s2-s4v-warehouse (V12-P29): the header "Expected arri…", the DDT "SEED-DDT-…" and "Between two comp…" were cut while
+      // Lines and Differences had room. Expected arrival takes 150 and the DDT number 140; Lines (a count) gives 16, Differences 10,
+      // From and To 10 each ("A1 · Seed plant A1" is ~118 px) and Ship date 10. A header longer than its column (Italian "Data
+      // spedizione") wraps rather than cut; "Between two companies" wraps under the number and the row grows (AG autoHeight). The
+      // columns now fit the card at 1440 (1,262 of 1,267 px): the pinned More no longer covers Differences.
+      { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 0.7, autoHeight: true, valueGetter: (params) => params.data?.number ?? '', cellRenderer: NumberCell },
+      { colId: 'from', headerName: t('col.from'), minWidth: 150, flex: 0.9, valueGetter: (params) => params.data?.from.code ?? '', cellRenderer: FromCell },
+      { colId: 'to', headerName: t('col.to'), minWidth: 150, flex: 0.9, valueGetter: (params) => params.data?.to.code ?? '', cellRenderer: ToCell },
       { colId: 'status', headerName: t('col.status'), minWidth: 140, flex: 0.6, valueGetter: (params) => (params.data ? t(`lifecycle.${rowLifecycle(params.data)}`) : ''), cellRenderer: StatusCell },
-      { colId: 'lines', headerName: t('col.lines'), minWidth: 96, flex: 0.35, type: 'rightAligned', valueGetter: (params) => params.data?.lines ?? null },
-      { colId: 'shipOn', headerName: t('col.shipOn'), minWidth: 120, flex: 0.5, valueGetter: (params) => params.data?.shipOn ?? '', valueFormatter: (params) => day(params.value as string | null) },
-      { colId: 'expectedOn', headerName: t('col.expectedOn'), minWidth: 140, flex: 0.55, valueGetter: (params) => params.data?.expectedOn ?? '', cellRenderer: ExpectedCell },
-      { colId: 'ddt', headerName: t('col.ddt'), minWidth: 120, flex: 0.5, valueGetter: (params) => params.data?.ddtNumber ?? '', cellRenderer: DdtCell },
-      { colId: 'differences', headerName: t('col.differences'), minWidth: 130, flex: 0.5, valueGetter: (params) => params.data?.differences ?? 0, cellRenderer: DifferencesCell },
+      { colId: 'lines', headerName: t('col.lines'), minWidth: 80, flex: 0.35, type: 'rightAligned', valueGetter: (params) => params.data?.lines ?? null },
+      { colId: 'shipOn', headerName: t('col.shipOn'), minWidth: 110, flex: 0.5, wrapHeaderText: true, autoHeaderHeight: true, valueGetter: (params) => params.data?.shipOn ?? '', valueFormatter: (params) => day(params.value as string | null) },
+      { colId: 'expectedOn', headerName: t('col.expectedOn'), minWidth: 150, flex: 0.55, wrapHeaderText: true, autoHeaderHeight: true, valueGetter: (params) => params.data?.expectedOn ?? '', cellRenderer: ExpectedCell },
+      { colId: 'ddt', headerName: t('col.ddt'), minWidth: 140, flex: 0.5, valueGetter: (params) => params.data?.ddtNumber ?? '', cellRenderer: DdtCell },
+      { colId: 'differences', headerName: t('col.differences'), minWidth: 120, flex: 0.5, valueGetter: (params) => params.data?.differences ?? 0, cellRenderer: DifferencesCell },
       { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]
     // The cells read the model through these values only.

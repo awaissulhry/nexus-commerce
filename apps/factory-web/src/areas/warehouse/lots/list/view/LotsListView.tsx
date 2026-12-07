@@ -79,16 +79,16 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
       const main = `${data.item.code} · ${data.item.name}`
       const sub = [data.colour ? `${data.colour.code} ${data.colour.name}` : t('lt.noColour'), data.dyeBatch, data.shade ? t('lt.shade', { shade: data.shade }) : null].filter(Boolean).join(' · ')
       return (
-        <span className="fw-st-cell" title={`${main}\n${sub}`}>
-          <span className="fw-st-ellipsis">{main}</span>
+        <span className="fw-st-cell fw-st-grow" title={`${main}\n${sub}`}>
+          <span className="fw-st-wrap">{main}</span>
           <span className="fw-st-sub">{sub}</span>
         </span>
       )
     }
     const SupplierCell = ({ data }: ICellRendererParams<LotRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis" title={data.supplier?.name ?? undefined}>
+        <span className="fw-st-cell fw-st-grow">
+          <span className="fw-st-wrap" title={data.supplier?.name ?? undefined}>
             {data.supplier?.name ?? t('lt.noSupplier')}
           </span>
           <span className="fw-st-sub">{data.supplierLotRef ? t('lt.supplierLot', { ref: data.supplierLotRef }) : '—'}</span>
@@ -96,7 +96,7 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
       ) : null
     const ReceivedCell = ({ data }: ICellRendererParams<LotRow>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-st-cell fw-st-grow">
           <span className="fw-st-num" title={data.receivedAt ? t('lt.age', { count: daysSince(data.receivedAt) ?? 0 }) : undefined}>
             {data.receivedAt ? formatDate(data.receivedAt, place) : '—'}
           </span>
@@ -118,7 +118,7 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
       if (!data) return null
       const wait = lotWaitKey(data)
       return (
-        <span className="fw-st-cell">
+        <span className="fw-st-cell fw-st-grow">
           <span>
             <QualityPill status={data.qualityStatus} />
           </span>
@@ -181,15 +181,20 @@ function LotsList({ model, actions }: { model: LotsListModel; actions?: LotsList
         />
       ) : null
     return [
-      { colId: 'lot', headerName: t('lt.col.lot'), minWidth: 120, flex: 0.8, cellRenderer: LotCell },
-      { colId: 'material', headerName: t('lt.col.material'), minWidth: 170, flex: 1.5, cellRenderer: MaterialCell },
-      { colId: 'supplier', headerName: t('lt.col.supplier'), minWidth: 140, flex: 1.1, cellRenderer: SupplierCell },
-      { colId: 'received', headerName: t('lt.col.received'), minWidth: 120, flex: 0.8, cellRenderer: ReceivedCell },
-      { colId: 'quality', headerName: t('lt.col.quality'), minWidth: 160, flex: 1.3, cellRenderer: QualityCell },
+      // owr-gh-s2-s4v-warehouse (V12-P08): at 1440 almost every text was cut and the header "Wor…". The table is wider than its card
+      // (the pinned Actions and a scroll), so the room is moved, never added: the first nine columns still end where they ended (1,185
+      // px). A lot code takes 135 (16 mono characters: "SEED-LOT-LEA-01" and "…-09" no longer look the same), Received 140 (a receipt
+      // number, "SEED-GR-W39-01"), "Work orders" 120; Supplier gives 20, Quality 30 and On hand 15 ("1 hide · 51.8 ft²" is ~96 px).
+      // The material, the supplier and the second lines wrap and the row grows to them (AG autoHeight; the row height stays the floor).
+      { colId: 'lot', headerName: t('lt.col.lot'), minWidth: 135, flex: 0.8, cellRenderer: LotCell },
+      { colId: 'material', headerName: t('lt.col.material'), minWidth: 170, flex: 1.5, autoHeight: true, cellRenderer: MaterialCell },
+      { colId: 'supplier', headerName: t('lt.col.supplier'), minWidth: 120, flex: 1.1, autoHeight: true, cellRenderer: SupplierCell },
+      { colId: 'received', headerName: t('lt.col.received'), minWidth: 140, flex: 0.8, autoHeight: true, cellRenderer: ReceivedCell },
+      { colId: 'quality', headerName: t('lt.col.quality'), minWidth: 130, flex: 1.3, autoHeight: true, cellRenderer: QualityCell },
       { colId: 'crVi', headerName: t('lt.col.crVi'), minWidth: 115, flex: 0.9, cellRenderer: CrViCell },
       { colId: 'evidence', headerName: t('lt.col.evidence'), minWidth: 120, flex: 0.8, cellRenderer: EvidenceCell },
-      { colId: 'onHand', headerName: t('lt.col.onHand'), minWidth: 150, flex: 0.9, type: 'rightAligned', cellRenderer: OnHandCell },
-      { colId: 'issued', headerName: t('lt.col.issued'), minWidth: 90, flex: 0.6, type: 'rightAligned', cellRenderer: IssuedCell },
+      { colId: 'onHand', headerName: t('lt.col.onHand'), minWidth: 135, flex: 0.9, type: 'rightAligned', cellRenderer: OnHandCell },
+      { colId: 'issued', headerName: t('lt.col.issued'), minWidth: 120, flex: 0.6, type: 'rightAligned', cellRenderer: IssuedCell },
       { colId: 'lifecycle', headerName: td('ld.list.col'), minWidth: 130, flex: 0.9, cellRenderer: LifecycleCell },
       { colId: 'more', headerName: t('rec.actions'), minWidth: 84, maxWidth: 84, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]

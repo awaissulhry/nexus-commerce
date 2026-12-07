@@ -198,8 +198,8 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
     const past = t('st.asOf.notKept')
     const MaterialCell = ({ data }: ICellRendererParams<StockLine>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis" title={`${data.item.code} · ${data.item.name}`}>
+        <span className="fw-st-cell fw-st-grow">
+          <span className="fw-st-wrap" title={`${data.item.code} · ${data.item.name}`}>
             {data.item.code} · {data.item.name}
           </span>
           <span className="fw-st-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : t(`st.tracking.${data.item.tracking}`)}</span>
@@ -231,7 +231,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
       const held = holdWords(data)
       const wait = held ?? (data.lot.qualityStatus === 'RELEASED' ? null : s(crViLots.has(data.lot.id) ? 'wait.crVi' : data.lot.qualityStatus === 'QUARANTINE' ? 'wait.release' : data.lot.qualityStatus === 'BLOCKED' ? 'wait.blocked' : 'wait.rejected'))
       return (
-        <span className="fw-st-cell">
+        <span className="fw-st-cell fw-st-grow">
           <span className="fw-stk-pills">
             <QualityPill status={data.lot.qualityStatus} />
           </span>
@@ -246,7 +246,7 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
     }
     const LocationCell = ({ data }: ICellRendererParams<StockLine>) =>
       data ? (
-        <span className="fw-st-cell">
+        <span className="fw-st-cell fw-st-grow">
           <span className="fw-st-ellipsis">{data.location.code}</span>
           <span className="fw-st-sub">{several ? `${data.siteCode} · ${data.location.name}` : data.location.name}</span>
         </span>
@@ -317,10 +317,13 @@ function Stock({ model, actions, adjustActions, holdActions, moveActions }: { mo
       )
     }
     return [
-      { colId: 'material', headerName: t('st.col.material'), minWidth: 190, flex: 1.5, cellRenderer: MaterialCell },
+      // owr-gh-s2-s4v-warehouse (V12-P01/P28): the table has no room to give at 1440 (its least widths already pass the card), so a
+      // long material name ("SEED-LIN-W36 · Seed …" four times: which one?), a hold's reason ("On hold: Quality che…") and a place's
+      // name ("In transit to pl…") wrap and the row grows to them (AG autoHeight; the row height stays the floor): nothing is cut.
+      { colId: 'material', headerName: t('st.col.material'), minWidth: 190, flex: 1.5, autoHeight: true, cellRenderer: MaterialCell },
       { colId: 'lot', headerName: t('st.col.lot'), minWidth: 165, flex: 1.1, cellRenderer: LotCell },
-      { colId: 'quality', headerName: t('st.col.quality'), minWidth: 160, flex: 0.9, cellRenderer: QualityCell },
-      { colId: 'location', headerName: t('st.col.location'), minWidth: 120, flex: 0.9, cellRenderer: LocationCell },
+      { colId: 'quality', headerName: t('st.col.quality'), minWidth: 160, flex: 0.9, autoHeight: true, cellRenderer: QualityCell },
+      { colId: 'location', headerName: t('st.col.location'), minWidth: 120, flex: 0.9, autoHeight: true, cellRenderer: LocationCell },
       { colId: 'onHand', headerName: t('st.col.onHand'), minWidth: 155, flex: 0.9, type: 'rightAligned', cellRenderer: OnHandCell },
       { colId: 'inTransit', headerName: w('wd.transit.col'), minWidth: 110, flex: 0.6, type: 'rightAligned', cellRenderer: InTransitCell },
       { colId: 'reserved', headerName: t('st.col.reserved'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: ReservedCell },
