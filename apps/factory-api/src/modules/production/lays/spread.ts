@@ -336,7 +336,7 @@ export async function changeRoll(caller: CommandCaller, layId: string, layRollId
 }
 
 /** POST /production/lays/:layId/rolls/undo: the last roll of the report taken off (it was not spread, or not on this lay). */
-export async function undoRoll(caller: CommandCaller, layId: string, body: { readonly version?: number | undefined; readonly layRollId?: string | undefined }, idempotencyKey?: string) {
+export async function undoRoll(caller: CommandCaller, layId: string, body: { readonly version?: number | undefined; readonly layRollId?: string | undefined; readonly rollCode?: string | undefined }, idempotencyKey?: string) {
   return tableCommand(caller, layId, { name: 'production.undoLayRoll', input: { ...body }, version: body.version }, idempotencyKey, async (tools, state) => {
     const { tx } = tools
     assertAtTable(state)
@@ -345,6 +345,13 @@ export async function undoRoll(caller: CommandCaller, layId: string, body: { rea
     if (body.layRollId && body.layRollId !== last!.id) {
       const named = state.rows.find((row) => row.id === body.layRollId)
       refuse({ code: 'NOT_LAST_ROLL', message: `${named ? `Roll ${named.roll.code} is not the last one on lay ${state.lay.seq}` : `That roll is not on lay ${state.lay.seq}`}: undo roll ${last!.roll.code} first.` })
+    }
+    // owr-s5-gh-undo (S5-02): an undo the tablet kept offline names the roll it took off by its code. When that roll never reached the
+    // lay (its own add was refused), the last row is another roll that IS spread: refused, nothing deleted.
+    const rollCode = body.rollCode?.trim()
+    if (rollCode && rollCode.toLowerCase() !== last!.roll.code.toLowerCase()) {
+      const named = state.rows.find((row) => row.roll.code.toLowerCase() === rollCode.toLowerCase())
+      refuse({ code: 'NOT_LAST_ROLL', message: `${named ? `Roll ${named.roll.code} is not the last one on lay ${state.lay.seq}` : `Roll ${rollCode} is not on lay ${state.lay.seq}`}: undo roll ${last!.roll.code} first.` })
     }
     const change = await toSpreading(tools, state, null)
     await tx.layRoll.delete({ where: { id: last!.id }, select: { id: true } })

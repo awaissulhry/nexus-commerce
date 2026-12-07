@@ -116,6 +116,7 @@
   "baskets": {
     "label": "I cesti di questo ordine",
     "ready": "Pronto da spedire",
+    "closedShort": "Chiusa in anticipo",
     "step": "Passo {done} di {total}",
     "byHand": "Impostato a mano",
     "state": {
@@ -167,6 +168,7 @@
     "waits": "Il cliente ha già la grafica da approvare.",
     "replaces": "Il cliente ha già una grafica da approvare: inviando questa, quella viene ritirata e risponde solo alla nuova.",
     "failed": "Non è stato possibile inviare la grafica. Riprova.",
+    "linkOnce": "Chiesto nel portale del cliente. Nessuna e-mail è partita (nessun indirizzo registrato, o ancora nessun indirizzo di invio): passa tu questo link se non usa il portale.",
     "question": "Vi chiediamo di approvare la grafica dell’ordine {number}. Il lavoro intanto va avanti; la vostra approvazione lo rende sicuro.",
     "state": {
       "HELP": "Grafica: il designer aiuta",
@@ -377,6 +379,7 @@
     "now": {
       "before": "Non ancora seguito: la produzione parte quando l'ordine è confermato.",
       "noBasket": "Ancora nessun cesto. Stampa e avvia il lavoro: le pagine e le schede dei cesti.",
+      "atCutting": "Stampato: in questo sito le schede dei cesti si fanno al taglio, quindi ancora nessun cesto.",
       "allReady": "Ogni pezzo è pronto.",
       "lead": "{now} → poi {next}{since}.",
       "leadOnly": "Ora in {now}.",

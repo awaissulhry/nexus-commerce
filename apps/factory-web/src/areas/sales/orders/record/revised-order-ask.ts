@@ -24,8 +24,12 @@ import { customerLocaleOf } from './lines-draft'
 /** The customer's answer is asked for within a week (the kind allows up to 60 days). */
 export const ASK_DAYS = 7
 
-/** Where the ask went: an e-mail to the recipient (and the portal task), or the portal task only (no e-mail address on file). */
-export type AskReach = { readonly reach: 'email'; readonly email: string } | { readonly reach: 'portal' }
+/**
+ * Where the ask went: an e-mail to the recipient (and the portal task), or the portal task only (no e-mail address on file).
+ * gh-s1-ask-links (glitch hunt B1): `link` = no e-mail went (no address on file, or the company has no sending address yet: mail off) —
+ * the portal task, and the link the API answered once, for the office to pass on. Before, with mail off the ask's 400 asked nobody.
+ */
+export type AskReach = { readonly reach: 'email'; readonly email: string } | { readonly reach: 'portal' } | { readonly reach: 'link'; readonly url: string }
 
 /**
  * The revision a save asks the customer about — a plain change saved with the tick (`reacceptance: NEEDED`), a priced change the
@@ -69,7 +73,8 @@ export async function askRecipientOf(api: ApiClient, order: Pick<Order, 'partyId
  */
 export async function askRevisedOrder(api: ApiClient, order: Pick<Order, 'language' | 'partyId' | 'chain'>, amendmentId: string, question: string, read: { readonly quotes: boolean }, known?: { readonly name: string; readonly email: string } | null): Promise<AskReach> {
   const recipient = known !== undefined ? known : await askRecipientOf(api, order, read)
-  await askApproval(api, revisedOrderAskBody(order, amendmentId, question, recipient))
+  const answer = await askApproval(api, revisedOrderAskBody(order, amendmentId, question, recipient))
+  if (answer.url) return { reach: 'link', url: answer.url }
   return recipient ? { reach: 'email', email: recipient.email } : { reach: 'portal' }
 }
 

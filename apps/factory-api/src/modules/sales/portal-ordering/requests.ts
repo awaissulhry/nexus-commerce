@@ -71,7 +71,7 @@ import { PORTAL_ORDER_REQUESTS_MANAGE } from '@nexus/factory-domain/sales/portal
 import { draftFilesByPart } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads'
-import { outsideUploadsWords } from '../../../platform/files/multipart/outside'
+import { outsideUploadsWords, outsideUploadsWordsIn } from '../../../platform/files/multipart/outside'
 // B-CP-075: every kind of line, the people of a by-person line, the parts sent later, who saved it last, a 409 that names them.
 import { StaleVersionError } from '../../../core/command'
 import { PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
@@ -540,7 +540,8 @@ const DISCARD_HELD = 'Only the colleague who started this draft, or one who may 
 
 /** B-CP-072: why files cannot go up onto this request now, in the person's words (null: they can) — said before one is dropped. */
 function uploadsClosed(writer: DraftWriter, row: Pick<RequestRow, 'status' | 'companyId' | 'partyId'>): string | null {
-  const gate = outsideUploadsWords()
+  // Glitch hunt C8: the gate in the person's language (the office's door keeps its English, as its other words here).
+  const gate = writer.door === 'office' ? outsideUploadsWords() : outsideUploadsWordsIn(writer.locale)
   if (gate !== null) return gate
   const scope = { companyId: row.companyId, partyId: row.partyId }
   // od-s s.2: the office uploads onto a customer's draft with files.upload over it (Owner yes 1a), in its own words.

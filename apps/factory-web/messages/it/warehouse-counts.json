@@ -481,7 +481,9 @@
       "move": "Movimento"
     },
     "total": "Valore totale delle differenze:",
-    "reversal": "Storna ogni movimento in Movimenti: un inventario applicato non si annulla in blocco."
+    "reversal": "Storna ogni movimento in Movimenti: un inventario applicato non si annulla in blocco.",
+    "lockReason": "Perché entra nel mese bloccato in modo provvisorio",
+    "lockReasonHint": "Il giorno dell'inventario è in un mese che la contabilità ha bloccato in modo provvisorio. L'amministrazione legge questo motivo con i movimenti."
   },
   "signOff": {
     "title": "Firma di fine anno",

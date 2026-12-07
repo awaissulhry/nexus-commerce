@@ -969,6 +969,7 @@
     "note": "Note for the office (optional)",
     "issue": "Issue the deposit invoice (TD02) now",
     "issueHint": "The TD02 gets its number now; your authenticator code is asked.",
+    "untick": "To record the payment now, untick “Issue the deposit invoice (TD02) now”: the payment goes in, and the TD02 is issued once the reason above is fixed.",
     "issueOff": "The payment is recorded now; the TD02 follows by itself a moment later (if its checks refuse it, finance issues it from the deposit).",
     "issueByFinance": "The TD02 follows by itself a moment after the payment; if its checks refuse it, a person with the right to issue invoices issues it.",
     "noInvoice": "No deposit invoice follows this deposit (its VAT rule).",
@@ -1045,7 +1046,7 @@
     "NOT_INVOICED": "Shipped goods are not invoiced yet.",
     "OVER_INVOICED": "More is invoiced than shipped: a credit note corrects it.",
     "NO_INVOICE": "No invoice is issued yet.",
-    "AT_SDI": "An invoice is not delivered by SDI yet.",
+    "AT_SDI": "An invoice is not delivered by SDI yet (still to send, or waiting for SDI’s answer): open it and look at its SDI tab.",
     "DEPOSIT_NOT_DEDUCTED": "A deposit invoice is not deducted in full.",
     "DEPOSIT_NOT_INVOICED": "A deposit paid has no deposit invoice yet.",
     "BALANCE_DUE": "The invoices are not paid in full.",
@@ -1110,6 +1111,13 @@
     "write": {
       "moved": "Someone changed this order meanwhile: it was read again, check it and try once more.",
       "state": "The order moved on meanwhile: it was read again.",
+      "sdiNotConnected": "SDI is not connected yet (the intermediary is still to be chosen, Nexus support connects it): nothing can be sent. The invoice keeps its number and its PDF; send it once SDI is connected.",
+      "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections).",
+      "issue": {
+        "numbering": "The invoice can’t be issued yet: this company has no number series for it (an admin sets one up under Admin › Documents). Nothing was recorded.",
+        "company": "The invoice can’t be issued yet: the company’s data for invoices is not complete (VAT number, tax regime, registered office). Nothing was recorded.",
+        "taxIdentity": "The invoice can’t be issued yet: the customer has no tax identity (VAT number or tax code) on its record. Nothing was recorded."
+      },
       "reference": "This bank reference was recorded already: check the statement.",
       "invalid": "Something typed is not accepted: check the fields.",
       "signed_out": "You were signed out: sign in again.",
@@ -1382,6 +1390,8 @@
     "PURCHASE_ORDERS": "Planning counted on purchase orders for it ({refs}): they stay open; the buyer decides.",
     "DEPOSIT_PAID": "The deposit was paid: it stays; a refund is Finance's.",
     "DEPOSIT_PAID_invoiced": "The deposit was paid and invoiced ({refs}): it stays; a refund or a credit note is Finance's.",
+    "DEPOSIT_PART_PAID": "The deposit was paid in part: the rest is no longer asked; what is paid stays — a refund is Finance's.",
+    "DEPOSIT_PART_PAID_invoiced": "The deposit was paid in part and invoiced ({refs}): the rest is no longer asked; what is paid stays — a refund or a credit note is Finance's.",
     "PAYMENT_STEPS_PAID_one": "{count} paid step of the payment schedule stays paid: a refund is Finance's.",
     "PAYMENT_STEPS_PAID_other": "{count} paid steps of the payment schedule stay paid: a refund is Finance's."
   },

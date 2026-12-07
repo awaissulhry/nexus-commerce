@@ -46,6 +46,10 @@ export const REPLACEMENT_REFUSALS = [
   'NOT_A_RECUT',
   'NOT_A_REDUCE',
   'CUT_NOT_OF_CELL',
+  // owr-s5-gh-counts (glitch hunt S5-08): a recut is done only by a cut made for it.
+  'CUT_BEFORE_REQUEST',
+  'CUT_USED',
+  'CUT_TOO_FEW',
   // B-W2b-53 (MES-128): a scan's scrap above the site's limit posts only once the team leader approved it.
   'SCRAP_WAITS_APPROVAL',
   'SCRAP_REFUSED',
@@ -128,12 +132,25 @@ export function recutDoneRefusal(facts: {
   /** The entry: of this work order, live (no reversal, not reversed), its pieces per cell and part. */
   readonly entry: { readonly live: boolean; readonly pieces: readonly { readonly cellId: string; readonly part: string; readonly pieces: number }[] } | null
   readonly cellId: string
+  /**
+   * owr-s5-gh-counts (glitch hunt S5-08): a recut is done only by a cut made for it — the entry cut after the request was made, not
+   * naming another recut already, with the request's pieces at least. (Before, the cell's original cut closed any number of recuts.)
+   */
+  readonly quantity?: number
+  readonly entryAfterRequest?: boolean
+  readonly entryUsedByOther?: boolean
 }): ReplacementRefusal | null {
   if (facts.kind !== 'RECUT') return { code: 'NOT_A_RECUT', message: 'An order reduction is not cut: it is approved, then the order line is lowered.' }
   if (facts.status !== 'OPEN') return { code: 'WRONG_STATE', message: `This recut is ${facts.status}.` }
   const cut = facts.entry?.live ? facts.entry.pieces.filter((piece) => piece.cellId === facts.cellId && (facts.part === null || piece.part === facts.part)) : []
   if (cut.length === 0) {
     return { code: 'CUT_NOT_OF_CELL', message: `That cut log entry cut no pieces of ${facts.cellId ? facts.cellLabel : 'this cell'}${facts.part ? ` (${facts.part})` : ''}, or it is a reversal or reversed.` }
+  }
+  if (facts.entryAfterRequest === false) return { code: 'CUT_BEFORE_REQUEST', message: 'That cut log entry was cut before this recut was asked: pick the cut made for the recut.' }
+  if (facts.entryUsedByOther) return { code: 'CUT_USED', message: 'That cut log entry already marks another recut as cut: pick the cut made for this one.' }
+  const most = Math.max(...cut.map((piece) => piece.pieces))
+  if (facts.quantity !== undefined && most < facts.quantity) {
+    return { code: 'CUT_TOO_FEW', message: `That cut log entry cut ${most} of ${facts.cellLabel}${facts.part ? ` (${facts.part})` : ''}; this recut asks ${facts.quantity}.` }
   }
   return null
 }

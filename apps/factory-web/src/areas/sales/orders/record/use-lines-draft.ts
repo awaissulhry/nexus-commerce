@@ -293,7 +293,8 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
           // default in the order's language), never the office's. F-OC-304: the notice says where the ask went, once it went.
           const target = askTargetOf(done)
           const reach = ask && target ? await askCustomer(target, customerQuestionOf(value, question), value) : null
-          if (reach !== 'waits') setNotice({ tone: 'success', words: savedNotice(done.workOrders, reach?.reach ?? null, value.party?.legalName ?? '') })
+          // gh-s1-ask-links (B1): no e-mail went — the link, once, in the notice (asked in the portal all the same).
+          if (reach !== 'waits') setNotice({ tone: 'success', words: savedNotice(done.workOrders, reach?.reach ?? null, value.party?.legalName ?? ''), ...(reach?.reach === 'link' ? { linkOnce: reach.url } : {}) })
           // owr-s2-42 (item 4, the S2 lead's review; prototype rec.js leSave: the words go with the ask ONLY — `say(id, words || …)` when
           // the tick is on): no second message in the order's conversation; the window has no conversation tick.
           return done.order
@@ -410,7 +411,7 @@ export function useLinesDraft(input: LinesDraftInput): { model: LinesTabModel; a
     onAnywayClose: () => setReview((known) => (known ? { ...known, anyway: null } : known)),
     onAskAgain: () => {
       const value = order0()
-      if (value && askFailed !== null) void askCustomer(askFailed.amendmentId, askFailed.question, value).then((reach) => reach && reach !== 'waits' && setNotice({ tone: 'success', words: savedNotice(NOTHING_FOLLOWED, reach.reach, value.party?.legalName ?? '') }))
+      if (value && askFailed !== null) void askCustomer(askFailed.amendmentId, askFailed.question, value).then((reach) => reach && reach !== 'waits' && setNotice({ tone: 'success', words: savedNotice(NOTHING_FOLLOWED, reach.reach, value.party?.legalName ?? ''), ...(reach.reach === 'link' ? { linkOnce: reach.url } : {}) }))
     },
     onAskDismiss: () => setAskFailed(null),
     // ---- two people ----

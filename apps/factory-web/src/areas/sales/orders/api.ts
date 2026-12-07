@@ -89,6 +89,7 @@ export const IMPACT_CODES = [
   'STOCK_RESERVED',
   'PURCHASE_ORDERS',
   'DEPOSIT_PAID',
+  'DEPOSIT_PART_PAID', // gh-s1-cancel-money: an OPEN request with money on it (factory-domain sales/orders/daily.ts)
   'PAYMENT_STEPS_PAID',
 ] as const
 export type ImpactCode = (typeof IMPACT_CODES)[number]

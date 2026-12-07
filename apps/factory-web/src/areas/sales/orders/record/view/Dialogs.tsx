@@ -543,6 +543,9 @@ export /* F-CM-k2 */ function PaymentDialog({ order, requestId, model, actions, 
       done={done}
     >
       <p className="fw-so-hint">{t('payment.body')}</p>
+      {/* owr-gh-s2-sdi-words (glitch hunt I3): the TD02 issued with the payment was refused (numbering, the company's or the customer's tax
+          data), so the payment was not recorded either: the way out — untick it, and the payment goes in while the TD02 follows. */}
+      {model.dialogProblem?.key.startsWith('problem.write.issue.') && asksInvoice && mayIssue && issue ? <Banner tone="info" title={t('payment.untick')} /> : null}
       {/* owr-s4-f9 (row 32; P rec.js:701): "<customer> says it paid €X · how · day · ref …. Check the bank first." */}
       {notice ? <Banner tone="info" title={f('notices.window', { says: noticeLineOf(notice, { customer: order.party ? customerNameOf(order.party) : '', price: model.can.price, locale, f }) })} /> : null}
       <div className="fw-so-two">

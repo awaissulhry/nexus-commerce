@@ -268,7 +268,7 @@ function SettleDialog({ receipt, daily, actions, dialog }: Props & { dialog: Ext
   return (
     <Frame title={t(`settle.title.${dialog.to}`, { seq: row.seq })} subtitle={`${receipt.number} · ${reasonWords(row, t, locale)} · ${lineWords(row, t)}`} held={held} label={t(`settle.confirm.${dialog.to}`)} onConfirm={() => actions?.onSettle?.()} daily={daily} actions={actions}>
       <p className="fw-by-text">{t(`settle.body.${dialog.to}`)}</p>
-      <Field label={t(dialog.to === 'CLOSED' ? 'settle.noteClose' : 'settle.note')} required={dialog.to === 'CLOSED'} hint={t('settle.noteHint')}>
+      <Field label={t(dialog.to === 'CLOSED' ? 'settle.noteClose' : dialog.to === 'SENT' ? 'settle.noteSent' : 'settle.note')} required={dialog.to === 'CLOSED' || dialog.to === 'SENT'} hint={t('settle.noteHint')}>
         <Textarea rows={3} maxLength={DISCREPANCY_LIMITS.resolution} value={dialog.note} onChange={(event) => actions?.onDialog?.({ ...dialog, note: event.target.value })} autoFocus />
       </Field>
       {row.claims.length > 0 && dialog.to === 'CLOSED' && <Banner tone="info" title={t('settle.claimNote', { numbers: row.claims.map((claim) => claim.number).join(', ') })} />}

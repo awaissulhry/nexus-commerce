@@ -100,6 +100,7 @@
   "reason": {
     "network": "the connection dropped",
     "refused": "the factory refused it as it is",
+    "noSender": "no mail can go from here yet",
     "forbidden": "you may not write here",
     "conflict": "the thread changed meanwhile",
     "unavailable": "Nexus could not be reached",

@@ -8,7 +8,7 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { failedRead, problemKey, qualityCan, ready, reading, type Read } from '../../_shared/model'
 import { fileAddress, getReports, keepReport, previewReport, shareReport, type Reports } from '../depth/api'
-import { depthCan } from '../depth/model'
+import { depthCan, reportIdProblem } from '../depth/model'
 import { InspectionReportView, type ReportModel } from './view/InspectionReportView'
 import { certificateRefusal, keepCertificate, shareCertificate } from './certificate' // B-TH-232
 
@@ -61,6 +61,11 @@ export function InspectionReport() {
 
   const loadReports = useCallback(async () => {
     if (!can.inspectionsView) return null
+    const noId = reportIdProblem(inspectionId) // gh-s4 (glitch hunt SW-3)
+    if (noId) {
+      setReports(failedRead(noId))
+      return null
+    }
     try {
       const answer = await getReports(api, inspectionId)
       setReports(ready(answer))

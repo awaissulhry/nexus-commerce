@@ -34,7 +34,8 @@ export interface CuttingModel {
   readonly orders: OrdersCan
   readonly address: CutAddress
   /** The cut orders (W2b) and the work orders' leather cuts (W2a) of the saved filter, in one list. */
-  readonly rows: { readonly items: readonly ListRow[] | null; readonly more: boolean; readonly problem: string | null }
+  /** owr-s5-gh-cutlist (glitch hunt S5-22): `capped` — the list reads at most 200 rows: Show more no longer reads more; search narrows it. */
+  readonly rows: { readonly items: readonly ListRow[] | null; readonly more: boolean; readonly problem: string | null; readonly capped?: boolean }
   /** The cut orders' read failed while the cuts were read (a message key): said above the list. */
   readonly ordersProblem: string | null
   readonly tiles: CutTiles | null
@@ -475,7 +476,7 @@ function CutsList({
         rows={state ? [] : items}
         rowId={(row) => row.key}
         columns={columns}
-        count={items ? t(model.rows.more ? 'common.countMore' : 'common.count', { count: items.length }) : '—'}
+        count={items ? t(model.rows.more ? (model.rows.capped ? 'common.countCapped' : 'common.countMore') : 'common.count', { count: items.length }) : '—'}
         search={
           <Input
             size="sm"
@@ -517,7 +518,7 @@ function CutsList({
           ),
         }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
-        more={model.rows.more && items && items.length > 0 ? { label: t('common.more'), onMore: () => actions?.onMore?.() } : null}
+        more={model.rows.more && !model.rows.capped && items && items.length > 0 ? { label: t('common.more'), onMore: () => actions?.onMore?.() } : null}
         keys={ownKeys}
         onHelp={onHelp}
         onOpen={(row) => actions?.onOpen?.(row)}

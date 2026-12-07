@@ -47,6 +47,7 @@ function DeskContainer() {
   const [answer, setAnswer] = useState<DesignDeskModel['answer']>(null)
   const [taking, setTaking] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [linkOnce, setLinkOnce] = useState<string | null>(null) // gh-s1-ask-links (E1): the design ask's link, once
   const [place, setPlace] = useState<string | null>(null)
   const [print, setPrint] = useState<string | null>(null) // owb-of-lm1: Print and start the work… (S3's window)
   const [mockup, setMockup] = useState<DeskMockup | null>(null) // owr-s2-5 (O6): the order's picture big
@@ -63,11 +64,14 @@ function DeskContainer() {
     if (sending) return
     setSending(card.orderId)
     setProblem(null)
+    setLinkOnce(null)
     const say = flowWordsFor(card.send.language, 'outside')
     askApproval(api, { ...designAskBodyOf({ orderId: card.orderId, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say('design.question', { number: n }) }), ...(override ? { override } : {}) })
-      .then(() => {
+      .then((answer) => {
         setDesignWait(null)
         toast(t('design.sent'), 'success') // P app.js:224 designAsk: "The customer is asked to approve the design."
+        // gh-s1-ask-links (E1): no recipient here — the portal task, and the link once for the office to pass on.
+        setLinkOnce(answer.url)
         load()
       })
       .catch((error: unknown) => {
@@ -102,7 +106,7 @@ function DeskContainer() {
   return (
     <>
     <DesignDeskView
-      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), answer, taking, problem, place, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions) /* owr-s1-f12b */, sending }}
+      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), answer, taking, problem, linkOnce, place, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions) /* owr-s1-f12b */, sending }}
       actions={{
         onRetry: () => {
           setRead({ status: 'loading' })

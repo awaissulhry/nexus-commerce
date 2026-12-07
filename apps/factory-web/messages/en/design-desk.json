@@ -96,6 +96,7 @@
   "tileTip": "Go to this part of the page",
   "design": {
     "sent": "The customer is asked to approve the design.",
+      "linkOnce": "Asked in the customer’s portal. No e-mail went from here: pass this link on if they do not use the portal.",
     "help": "The designer helps",
     "change": "The customer asks a change",
     "waiting": "Waits for the customer’s approval",

@@ -215,3 +215,14 @@ describe('every design case draws in both languages with no key left on screen',
     }
   })
 })
+
+describe('owr-s5-gh-cutlist (glitch hunt S5-22): the list at its 200 cap', () => {
+  it('has no Show more (it read nothing more) and its count says to search, in both languages', () => {
+    const capped = listScreen.cases.find((item) => item.id === 'capped')!
+    const open = listScreen.cases.find((item) => item.id === 'all')!
+    const en = render(listScreen as unknown as DesignScreen<unknown>, capped.model, 'en')
+    expect(en).toContain('more match: search to narrow')
+    expect(render(listScreen as unknown as DesignScreen<unknown>, open.model, 'en')).not.toContain('search to narrow')
+    expect(render(listScreen as unknown as DesignScreen<unknown>, capped.model, 'it')).toContain('cerca per restringere')
+  })
+})

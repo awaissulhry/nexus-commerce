@@ -116,6 +116,7 @@
   "baskets": {
     "label": "The baskets of this order",
     "ready": "Ready to ship",
+    "closedShort": "Closed short",
     "step": "Step {done} of {total}",
     "byHand": "Set by hand",
     "state": {
@@ -167,6 +168,7 @@
     "waits": "The customer already has the design to approve.",
     "replaces": "The customer already has a design to approve: sending this one withdraws it, and they answer only the new one.",
     "failed": "The design could not be sent. Try again.",
+    "linkOnce": "Asked in the customer’s portal. No e-mail went (no address on file, or no sending address yet): pass this link on if they do not use the portal.",
     "question": "Please approve the design of order {number}. The work goes on meanwhile; your approval makes it sure.",
     "state": {
       "HELP": "Design: the designer helps",
@@ -377,6 +379,7 @@
     "now": {
       "before": "Not followed yet: production starts when the order is confirmed.",
       "noBasket": "No basket yet. Print and start the work: the pages and the basket cards.",
+      "atCutting": "Printed: on this site the basket cards are made at cutting, so there is no basket yet.",
       "allReady": "Every piece is ready.",
       "lead": "{now} → {next} next{since}.",
       "leadOnly": "{now} now.",

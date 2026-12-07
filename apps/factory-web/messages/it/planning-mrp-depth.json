@@ -102,6 +102,7 @@
     "title": "Da produrre",
     "hint": "Ordini di lavoro e di terzista che la pianificazione propone.",
     "counts": "{make} da produrre internamente · {subcontract} dai terzisti · {firm} confermati",
+    "truncated": "Qui sono elencati solo i primi {count} per data di inizio: i conteggi sopra li comprendono tutti.",
     "table": "Ordini di lavoro e di terzista pianificati",
     "count_one": "{count} ordine pianificato",
     "count_other": "{count} ordini pianificati",

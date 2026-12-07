@@ -203,6 +203,9 @@ export function printHeld(entries: readonly ListRow[]): string | null {
 export const reportAddress = (prefix: string, id: string, options: { share?: boolean } = {}): string =>
   `${prefix}/quality/inspections/report?id=${encodeURIComponent(id)}${options.share ? '&share=1' : ''}`
 
+/** gh-s4 (glitch hunt SW-3): the report window's address names no inspection (`?id=` missing or empty): said in words, never asked (the API answered 400 to `…/inspections//reports`). */
+export const reportIdProblem = (id: string): string | null => (id.trim() === '' ? 'problem.noInspection' : null)
+
 /** The bulk print window: every report of the selection, one after the other. */
 export const reportsAddress = (prefix: string, ids: readonly string[]): string => `${prefix}/quality/inspections/reports?ids=${ids.map(encodeURIComponent).join(',')}`
 

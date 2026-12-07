@@ -91,7 +91,7 @@
       "forbidden": "You may not see this at this site.",
       "offline": "The server did not answer: nothing is shown so that nothing is shown wrong.",
       "failed": "It could not be read. Try again.",
-      "noSite": "This company has no site to plan yet."
+      "noSite": "This company has no site to plan yet. Add a plant in Admin › Companies & sites."
     },
     "kit": {
       "title": "Send to {workshop}",

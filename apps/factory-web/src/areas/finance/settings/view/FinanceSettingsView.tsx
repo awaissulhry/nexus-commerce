@@ -336,7 +336,8 @@ function SdiCard({ company, model }: { company: CompanySettings; model: FinanceS
           stackOnPhone
         />
       )}
-      <p className="fw-fin-hint">{t('settings.sdi.intermediary')}</p>
+      {/* owr-gh-s2-sdi-words (glitch hunt I2): with no connection nothing is simulated — every send is refused until one exists. */}
+      <p className="fw-fin-hint">{t(company.sdi.state === 'NONE' ? 'settings.sdi.intermediaryNone' : 'settings.sdi.intermediary')}</p>
       {adminHref ? (
         <Button size="sm" asChild>
           <Link href={adminHref}>{t('settings.sdi.open')}</Link>
