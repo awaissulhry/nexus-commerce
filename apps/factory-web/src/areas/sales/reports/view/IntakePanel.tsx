@@ -6,7 +6,7 @@ import { chart, palette } from '@nexus/ui/tokens'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { INTAKE_BUCKETS, INTAKE_SPLITS, type Intake } from '../api'
-import { bucketLabel, countText, groupName, intakeChartRows, intakeMeasure, OTHERS, pctText, stackParts, valueText } from '../model'
+import { bucketLabel, countAxis, countText, groupName, intakeChartRows, intakeMeasure, OTHERS, pctText, stackParts, valueText } from '../model'
 import { Head, NAMESPACE, Opens, stateOf } from './Parts'
 import type { ReportsActions, ReportsModel } from './types'
 // B-TH-235: the request figure.
@@ -108,9 +108,10 @@ export function IntakePanel({ model, actions }: Props) {
             axis: 'left',
             shape: 'bar',
             format,
+            ...(measure === 'pieces' ? countAxis(rows.map((row) => Number(row.total) || 0)) : {}), // gh-s1-visual (V03-P30): whole pieces
             ...(parts.length > 0 ? { stack: parts.map((part, index) => ({ key: part.key, label: part.label, color: part.key === OTHERS ? chart.reference : STACK_COLOURS[index % STACK_COLOURS.length]! })) } : {}),
           }}
-          right={{ key: 'orders', label: t('intake.series.orders'), axisLabel: t('intake.axis.orders'), color: chart.reference, axis: 'right', format: (value) => countText(value, locale) }}
+          right={{ key: 'orders', label: t('intake.series.orders'), axisLabel: t('intake.axis.orders'), color: chart.reference, axis: 'right', format: (value) => countText(value, locale), ...countAxis(answer.buckets.map((bucket) => bucket.figures.orders)) }}
           height={240}
         />
         <figcaption className="fw-slr-hint">{t(measure === 'value' ? 'intake.captionValue' : 'intake.captionPieces')}</figcaption>
