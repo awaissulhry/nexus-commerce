@@ -11,7 +11,7 @@
     "hint": "Foglio di lavoro, cartellino fascio o seriale",
     "label": "Scansiona o digita il codice",
     "read": "Letto: {code}",
-    "type": "Scrivi",
+    "type": "Digita un codice",
     "camera": {
       "start": "Fotocamera",
       "stop": "Ferma la fotocamera",

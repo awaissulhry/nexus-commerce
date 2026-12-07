@@ -1,5 +1,6 @@
 import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
@@ -7,6 +8,7 @@ import { PURCHASING_MANAGE } from '@nexus/factory-domain/purchasing/permissions'
 import { developmentStyleRefusal, sampleLineDescription, sampleLineRefusal, sampleRoundRefusal, type SampleLineKind } from '@nexus/factory-domain/purchasing/sample-orders/rules'
 import type { SampleStage } from '@nexus/factory-domain/sales/samples/rules'
 import { command, type CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { insertLine, linesChanged } from '../lines'
 import { assertBuyable, insertDraft } from '../orders'
 import { assertMay, ITEM_COLUMNS, officeContextOf, PARTY_COLUMNS, readOrder, SITE_COLUMNS, type ItemRow } from '../store'
@@ -81,8 +83,9 @@ export async function createSampleOrder(caller: CommandCaller, body: CreateSampl
       assertBuyable(party)
 
       // The development project: a style the company may develop, and one of its open rounds of the company.
-      const style = await tx.style.findUnique({ where: { id: body.developmentStyleId }, select: { id: true, companyId: true, code: true, name: true, status: true, lifecycle: true } })
-      if (!style || (style.companyId !== null && style.companyId !== body.companyId)) invalid('body/developmentStyleId', 'Style not found: choose a style of this company.')
+      const style = await tx.style.findUnique({ where: { id: body.developmentStyleId }, select: { id: true, companyId: true, code: true, name: true, status: true, lifecycle: true, brandPartyId: true } })
+      // gh-c WS-PU-7: another brand's style (one the person does not reach) reads as not found, as the picker (choices.ts) leaves it out.
+      if (!style || (style.companyId !== null && style.companyId !== body.companyId) || (style.brandPartyId !== null && !can(actorOf(context), PURCHASING_MANAGE, { companyId: body.companyId, partyId: style.brandPartyId }))) invalid('body/developmentStyleId', 'Style not found: choose a style of this company.')
       refuseSample(developmentStyleRefusal(style!), 'body/developmentStyleId')
       let round: { id: string; number: string } | null = null
       if (body.sampleRoundId) {

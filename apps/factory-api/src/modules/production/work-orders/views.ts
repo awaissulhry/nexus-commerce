@@ -3,8 +3,8 @@ import { daysLate, nextActions } from '@nexus/factory-domain/production/work-ord
 import type { PlannedMaterial, PlannedOperation } from '@nexus/factory-domain/production/work-orders/spec'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
-import { cutCountsOf } from '../cutting/views'
-import { scanProgressOf } from '../scans/progress'
+import { cutCountsOf, cutCountsOfMany } from '../cutting/views'
+import { scanProgressOf, scanProgressOfMany } from '../scans/progress'
 import { planSpec, readBasics, readIssued, readSpecParts, type Basics, type SpecParts } from './facts'
 import { dayOrNull, type Header, type Reader } from './store'
 
@@ -167,21 +167,30 @@ function sumOrNull(values: Iterable<number | null>): number | null {
   return total
 }
 
-/**
- * The list's progress of one work order (SCR-069): the record's cells' cut, bundled, sewn and finished garments, summed;
- * null for a draft (nothing is frozen to count against, never a made-up 0). The same counts as the record (cutCountsOf,
- * scanProgressOf), so the list and the record never disagree.
- */
-export async function progressTotalsOf(db: Reader, workOrder: Pick<Header, 'id' | 'siteId' | 'styleId' | 'status'> & { readonly heldFromStatus?: string | null }): Promise<ProgressTotals | null> {
-  if (workOrder.status === 'DRAFT' || (workOrder.status === 'ON_HOLD' && workOrder.heldFromStatus === 'DRAFT')) return null
-  const cut = await cutCountsOf(db, workOrder.id, workOrder.styleId)
-  const scanned = [...(await scanProgressOf(db, workOrder)).values()]
+type ProgressWorkOrder = Pick<Header, 'id' | 'siteId' | 'styleId' | 'status'> & { readonly heldFromStatus?: string | null }
+const notCounted = (workOrder: ProgressWorkOrder): boolean => workOrder.status === 'DRAFT' || (workOrder.status === 'ON_HOLD' && workOrder.heldFromStatus === 'DRAFT')
+const totalsOf = (cut: ReadonlyMap<string, number | null>, scan: ReadonlyMap<string, { readonly bundled: number; readonly sewn: number | null; readonly finished: number | null }>): ProgressTotals => {
+  const scanned = [...scan.values()]
   return {
     cut: sumOrNull(cut.values()),
     bundled: sumOrNull(scanned.map((cell) => cell.bundled)),
     sewn: sumOrNull(scanned.map((cell) => cell.sewn)),
     finished: sumOrNull(scanned.map((cell) => cell.finished)),
   }
+}
+
+/**
+ * The list's progress of each work order, by id (SCR-069): the record's cells' cut, bundled, sewn and finished garments, summed;
+ * null for a draft (nothing is frozen to count against, never a made-up 0). The same counts as the record (cutCountsOf,
+ * scanProgressOf), so the list and the record never disagree. gh-s4 (speed sweep S4): for many work orders at once (a list's
+ * page, the overview's started ones): each kind of row read once for all of them (cutCountsOfMany, scanProgressOfMany), not
+ * about 16 reads per work order.
+ */
+export async function progressTotalsOfMany(db: Reader, workOrders: readonly ProgressWorkOrder[]): Promise<Map<string, ProgressTotals | null>> {
+  const counted = workOrders.filter((workOrder) => !notCounted(workOrder))
+  const cut = counted.length === 0 ? new Map<string, Map<string, number | null>>() : await cutCountsOfMany(db, counted)
+  const scan = counted.length === 0 ? new Map() : await scanProgressOfMany(db, counted)
+  return new Map(workOrders.map((workOrder) => [workOrder.id, notCounted(workOrder) ? null : totalsOf(cut.get(workOrder.id)!, scan.get(workOrder.id)!)]))
 }
 
 /**

@@ -1,9 +1,9 @@
-import type { Metadata } from 'next'
+import { pageTitle } from '../../../lib/i18n/page-title'
 import { cookies } from 'next/headers'
 import { officeNext, TENANT_COOKIE } from '../_auth/auth-model'
 import { OfficeAuth } from '../_auth/OfficeAuth'
 
-export const metadata: Metadata = { title: 'Nexus Factory' }
+export const generateMetadata = pageTitle('titles:auth.signIn')
 
 type Search = Promise<Record<string, string | string[] | undefined>>
 

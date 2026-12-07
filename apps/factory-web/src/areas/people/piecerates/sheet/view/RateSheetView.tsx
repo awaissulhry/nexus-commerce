@@ -46,20 +46,33 @@ export function RateSheetView({ model }: { model: RateSheetModel }) {
   )
 }
 
+/**
+ * Why Print is held (owr-gh-s2-nl-people, V05-P15): while the sheet reads, when it could not be read, and when it has no rate —
+ * the page then says "No rates to print", so Print says it too. null: there is a sheet to print.
+ */
+export function printHeldKey(sheet: RateSheetModel['sheet']): 'common.reading' | 'common.failed' | 'sheet.empty' | null {
+  if (sheet.status === 'loading') return 'common.reading'
+  if (sheet.status === 'failed') return 'common.failed'
+  return sheet.value.length > 0 ? null : 'sheet.empty'
+}
+
 function Sheet({ model }: { model: RateSheetModel }) {
   const t = usePieceWords()
   const locale = useLocale()
   if (!model.allowed) return <EmptyState title={t('sheet.noRight')} description={t('sheet.noRightBody', { right: rightRef('money.pay') })} />
+  const printHeld = printHeldKey(model.sheet)
   return (
     <div className="fw-pr8-sheet">
-      <div className="fw-pp-head">
+      {/* owr-gh-s2-nl-people V05-P15: the area's own head (people.css is not on this page: "fw-pp-head" drew nothing, Print fell
+          under the line with no gap); no site → "Rate sheet", never "Rate sheet:". */}
+      <div className="fw-pr8-section-head">
         <span>
-          <h1 className="fw-pr8-h2">{t('sheet.title', { site: model.site })}</h1>
+          <h1 className="fw-pr8-h2">{model.site ? t('sheet.title', { site: model.site }) : t('sheet.titleNoSite')}</h1>
           <p className="fw-pr8-hint">
             {model.company} · {t('sheet.printed', { when: formatDateTime(model.printedAt, { locale, timeZone: TIME_ZONE }) })}
           </p>
         </span>
-        <Button className="fw-pr8-noprint" size="sm" variant="primary" onClick={() => window.print()}>
+        <Button className="fw-pr8-noprint" size="sm" variant="primary" heldReason={printHeld ? t(printHeld) : null} onClick={() => window.print()}>
           <Printer size={13} aria-hidden /> {t('sheet.print')}
         </Button>
       </div>

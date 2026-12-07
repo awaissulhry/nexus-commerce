@@ -511,6 +511,7 @@ export function SheetFilterTabs({ filters, filtersEnd }: Pick<OrdersSheetProps, 
     <div className="fw-osh-tabrow">
       <Tabs
         ariaLabel={t('part.filters')}
+        overflow="scroll" /* gh-s1-visual (V03-P22): the shared strip's fade + arrow say more tabs wait past an edge ("Confir" at 390) */
         active={filters.active}
         onChange={(id) => filters.onPick(id)}
         tabs={filters.items.map((item) => ({

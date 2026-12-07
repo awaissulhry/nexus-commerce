@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../shell/office/page-title'
 import { SearchPage } from '../../../../../areas/search/SearchPage'
 
-export const metadata: Metadata = { title: 'Search · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.search')
 
 /**
  * All results (SCR-248; B-W2a-32; design shell.search "All results"): the full results of a search, opened from the

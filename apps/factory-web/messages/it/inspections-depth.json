@@ -184,7 +184,7 @@
     "preview": "Preparato ora e non conservato finché non tieni una versione (lo dice la sua fascia).",
     "language": "Lingua del rapporto",
     "it": "Italiano",
-    "en": "English",
+    "en": "Inglese",
     "keep": "Tieni una versione",
     "print": "Stampa",
     "reading": "Preparo il rapporto…",
@@ -695,7 +695,6 @@
       "worst": "Difetto peggiore",
       "decision": "Decisione"
     },
-    "area": "{area} {uom}",
     "measuredHere": "misurata qui",
     "received": "come ricevuta",
     "areaCheck": {

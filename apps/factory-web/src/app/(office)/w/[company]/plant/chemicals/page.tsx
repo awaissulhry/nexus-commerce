@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { ChemicalsPage } from '../../../../../../areas/plant/chemicals/ChemicalsPage'
 
-export const metadata: Metadata = { title: 'Chemicals & waste · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.plant.chemicals')
 
 /**
  * Plant › Health & safety › Chemicals & waste (SCR-213; areas/plant/nav.ts, permission safety.view): the chemical register,

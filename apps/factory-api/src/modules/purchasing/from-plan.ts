@@ -12,7 +12,7 @@ import { lineAudit, linesChanged, insertLine, itemFor, removeLines } from './lin
 import { assertBuyable, insertDraft } from './orders'
 import { requestIdOf, type RequestHoldCode } from '@nexus/factory-domain/purchasing/requests/requests'
 import { buildRequests, planRaws, type Built } from './requests/build'
-import { assertMay, mayOn, officeContextOf, ORDER_COLUMNS, PARTY_COLUMNS, readOrder, type OrderRow, type Reader } from './store'
+import { assertMay, mayOn, officeContextOf, ORDER_COLUMNS, PARTY_COLUMNS, readOrder, orderReached, type OrderRow, type Reader } from './store'
 import { assertEveryPartyAt } from './plan-wall' // gh-c WS-PU-10
 // owr-ov-f2 (BLOCKS F1, F9 the draft side; the override kit): the holds of a Draft PO passed with a reason.
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -309,6 +309,7 @@ export async function undoDraftFromPlan(caller: CommandCaller, body: UndoDraftIn
     for (const orderId of orderIds) {
       const order = (await readOrder(tx, orderId))!
       assertMay(context, PURCHASING_MANAGE, order, 'Line')
+      if (!(await orderReached(tx, actorOf(context), order))) throw new NotFoundError('Line not found.') // gh-c WS-PU-4
       await lockDraft(tools, order)
       const own = lines.filter((line) => line.purchaseOrderId === orderId).map((line) => line.id)
       const removed = await removeLines(tools, order, own)

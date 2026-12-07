@@ -50,11 +50,12 @@ export function DueSection({ model, actions, onHelp }: { model: HealthPageModel;
       const value = data.status === 'DONE' ? { state: 'done' as const, doneOn: data.doneOn } : { due: dueDayOf(data) }
       return <DueCell value={value} today={model.today} formatDate={(iso) => when.day(iso)} labels={{ ...ds.dueCell, validUntil: (text) => t('due.dueOn', { date: text }) }} />
     }
+    // owr-gh-s2-nl-plant: Due 200 holds "Overdue by 12 days" whole (was "Overdue by 3 da…"); Person, Role and Status give the 25 px.
     const built: ColDef<VisitRow>[] = [
-      { colId: 'person', headerName: t('col.person'), minWidth: 190, flex: 1.4, valueGetter: (params) => (params.data ? personText(params.data.employee) : ''), cellRenderer: PersonCell },
-      { colId: 'role', headerName: t('col.role'), minWidth: 160, flex: 1.2, valueGetter: (params) => (params.data ? (params.data.role ? `${params.data.role.code} · ${params.data.role.name}` : '—') : '') },
+      { colId: 'person', headerName: t('col.person'), minWidth: 185, flex: 1.4, valueGetter: (params) => (params.data ? personText(params.data.employee) : ''), cellRenderer: PersonCell },
+      { colId: 'role', headerName: t('col.role'), minWidth: 150, flex: 1.2, valueGetter: (params) => (params.data ? (params.data.role ? `${params.data.role.code} · ${params.data.role.name}` : '—') : '') },
       { colId: 'type', headerName: t('col.type'), minWidth: 170, flex: 1.2, valueGetter: (params) => (params.data ? t(`visitType.${params.data.type}`) : '') },
-      { colId: 'due', headerName: t('col.due'), minWidth: 175, flex: 1.1, valueGetter: (params) => (params.data ? dueDayOf(params.data) : ''), cellRenderer: DueCellOf },
+      { colId: 'due', headerName: t('col.due'), minWidth: 200, flex: 1.1, valueGetter: (params) => (params.data ? dueDayOf(params.data) : ''), cellRenderer: DueCellOf },
       {
         colId: 'booked',
         headerName: t('col.booked'),
@@ -62,7 +63,7 @@ export function DueSection({ model, actions, onHelp }: { model: HealthPageModel;
         flex: 1.2,
         valueGetter: (params) => (params.data?.booked ? [when.day(params.data.booked.on), params.data.booked.place].filter(Boolean).join(' · ') : params.data ? '—' : ''),
       },
-      { colId: 'status', headerName: t('col.status'), minWidth: 120, flex: 0.9, valueGetter: (params) => (params.data ? t(`visitState.${params.data.state}`) : ''), cellRenderer: ({ data }: ICellRendererParams<VisitRow>) => (data ? <VisitStateTag state={data.state} /> : null) },
+      { colId: 'status', headerName: t('col.status'), minWidth: 110, flex: 0.9, valueGetter: (params) => (params.data ? t(`visitState.${params.data.state}`) : ''), cellRenderer: ({ data }: ICellRendererParams<VisitRow>) => (data ? <VisitStateTag state={data.state} /> : null) },
     ]
     if (scope.allSites) built.splice(2, 0, { colId: 'site', headerName: t('col.site'), minWidth: 140, flex: 1, valueGetter: (params) => params.data?.employee.site.name ?? '' })
     if (views) {
@@ -72,6 +73,8 @@ export function DueSection({ model, actions, onHelp }: { model: HealthPageModel;
         minWidth: 90,
         maxWidth: 110,
         sortable: false,
+        // an icon-only column: its name "Who looked" whole, no menu to cut it to "Who loo…" (owr-gh-s2-nl-plant)
+        suppressHeaderMenuButton: true,
         valueGetter: () => '',
         cellRenderer: ({ data }: ICellRendererParams<VisitRow>) =>
           data ? <WhoLooked of={{ recordType: 'HEALTH_VISIT', recordId: data.id }} state={model.whoLooked} onOpen={actions?.onWhoLooked} label={t('who.visit', { name: data.employee.name })} compact /> : null,

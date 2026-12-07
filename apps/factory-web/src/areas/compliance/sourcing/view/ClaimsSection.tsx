@@ -62,7 +62,10 @@ export function ClaimsSection({ model, actions, onHelp }: { model: SourcingPageM
       { colId: 'wording', headerName: t('claims.col.wording'), minWidth: 220, flex: 2, valueGetter: (params) => (params.data ? wordsIn(params.data.wording, locale) : ''), cellRenderer: WordingCell },
       { colId: 'scope', headerName: t('claims.col.scope'), minWidth: 150, flex: 1.1, valueGetter: (params) => (params.data ? scopeText(params.data, t('scope.COMPANY')) : '') },
       { colId: 'evidence', headerName: t('claims.col.evidence'), minWidth: 150, flex: 1.1, valueGetter: (params) => (params.data ? (params.data.evidence.length === 0 ? t('claims.noEvidence') : params.data.evidence.map((file) => file.name).join(', ')) : '') },
-      { colId: 'validUntil', headerName: t('claims.col.validUntil'), minWidth: 160, flex: 1, valueGetter: (params) => params.data?.validUntil ?? '', cellRenderer: ValidCell },
+      // owr-gh-s2-nl-compliance (V04-P20): at 160 "233 days left · 28/07/2027" lost its year ("28/07/2("): 210 holds the days-left
+      // words whole in en and it (the columns stay within the 1,267 px of a 1440 card), and a longer "Expired … ago" wraps — the
+      // row grows (AG autoHeight; the row height stays the floor) — rather than cut the date.
+      { colId: 'validUntil', headerName: t('claims.col.validUntil'), minWidth: 210, flex: 1, wrapText: true, autoHeight: true, valueGetter: (params) => params.data?.validUntil ?? '', cellRenderer: ValidCell },
       { colId: 'approver', headerName: t('claims.col.approver'), minWidth: 120, flex: 0.8, valueGetter: (params) => (params.data ? (params.data.approvedBy?.name ?? '—') : '') },
       { colId: 'state', headerName: t('claims.col.state'), minWidth: 150, flex: 1, valueGetter: (params) => (params.data ? t(`state.${params.data.state}`) : ''), cellRenderer: StateCell },
       { colId: 'uses', headerName: t('claims.col.uses'), minWidth: 130, flex: 1, valueGetter: (params) => (params.data ? params.data.uses.kinds.map((kind) => t(`use.${kind}`)).join(', ') || t('claims.notUsed') : '') },

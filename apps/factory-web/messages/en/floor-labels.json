@@ -11,7 +11,7 @@
     "hint": "Traveller, bundle ticket or serial",
     "label": "Scan or type the code",
     "read": "Read: {code}",
-    "type": "Type",
+    "type": "Type a code",
     "camera": {
       "start": "Camera",
       "stop": "Stop the camera",

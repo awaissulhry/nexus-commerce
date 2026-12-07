@@ -471,7 +471,8 @@ function ResultsCard({ model, actions, count, shortcut }: { model: RulesModel; a
                 onChange={(event) => set({ ...draft, benchUndoSeconds: event.target.checked ? null : preview.benchUndoSeconds.value })}
               />
             ) : null}
-            <Source source={preview.benchUndoSeconds.source} />
+            {/* owr-gh-s2-nl-quality (V08-P24): not the ticked box's own words again beside it ("As for every company" + "as for every company"). */}
+            {!(isCompany && draft.benchUndoSeconds === null && preview.benchUndoSeconds.source === 'TENANT') && <Source source={preview.benchUndoSeconds.source} />}
           </div>
         </Field>
         <div className="fw-qr-locked">

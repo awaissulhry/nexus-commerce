@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { AccountingPage } from '../../../../../../areas/finance/accounting/AccountingPage'
 
-export const metadata: Metadata = { title: 'Accounting export · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.finance.accounting')
 
 /**
  * Finance › Close › Accounting export (SCR-156; areas/finance/nav.ts, permission accounting.view): the numbered batches

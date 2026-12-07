@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { CertificatesPage } from '../../../../../../areas/compliance/certificates/CertificatesPage'
 
-export const metadata: Metadata = { title: 'Certificates · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.compliance.certificates')
 
 /**
  * Compliance › Certificates (SCR-050; compliance.certificates.view): the EN 17092 garment and EN 1621 protector

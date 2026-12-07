@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { FieldsPage } from '../../../../../../areas/admin/fields/FieldsPage'
 
-export const metadata: Metadata = { title: 'Fields & lists · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.admin.fields')
 
 /**
  * Admin › Platform › Fields & lists (SCR-164, B-W2b-431; areas/admin/nav.ts, fields.view): the record types that take

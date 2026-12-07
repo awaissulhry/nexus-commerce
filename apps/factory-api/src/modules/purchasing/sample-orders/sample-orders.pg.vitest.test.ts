@@ -61,6 +61,8 @@ async function as(method: Method, url: string, body?: unknown, status = 200): Pr
 const grant = (permissions: Permission[]): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
 const SESSIONS: Record<string, () => SessionContext> = {
   planner: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view'])] }),
+  /** gh-c WS-PU-6: kept to the supplier P2, never the brand the style is developed for. */
+  kept: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['purchasing.view', 'purchasing.manage', 'money.cost'], companies: 'all', sites: 'all', parties: [P2] }] }),
 }
 const wall = async (session: string, method: Method, url: string, payload?: unknown, status = 200) => {
   const answer = await walls.inject({ method, url, headers: { 'x-test-session': session, 'idempotency-key': key('wall') }, ...(payload === undefined ? {} : { payload: payload as object }) })
@@ -211,5 +213,33 @@ describe('New sample order (SCM-043)', () => {
     expect(open?.id).not.toBe(second.id)
     expect(open?.id).toBeDefined()
     await expect(h.database.withScope({ audience: 'office', tenantId: tenant, actorId }, (client) => assertTakesPlanLines(client, { id: second.id, number: second.number }))).rejects.toMatchObject({ refusal: { code: 'SAMPLE_ORDER_TAKES_NO_PLAN_LINES' } })
+  })
+})
+
+// gh-c wall sweep (lead 43, 12-07; WS-PU-6, WS-PU-7): a sample order buys for a brand's development style and names it (its code,
+// its name, its round). A role kept to the supplier listed it, searched it by the style's code and opened it, and could make one for
+// any brand's style. Now, for a style of a brand the person does not reach, the order is neither listed nor opened (not found), and
+// the style reads as not found on a new one — as the picker (choices.ts) already leaves it out. The every-party buyer is unchanged.
+describe('gh-c WS-PU-6 / WS-PU-7: a brand’s sample orders are that brand’s', () => {
+  it('a role kept to the supplier neither lists, finds nor opens a sample order for a brand it does not reach, nor makes one', async () => {
+    const brand = seedId('party:P1')
+    const [order] = await admin<{ id: string }>(`SELECT id FROM "PurchaseOrder" WHERE kind = 'SAMPLE' AND "developmentStyleId" = $1 ORDER BY "createdAt" LIMIT 1`, [jkt01])
+    expect(order, 'the sample order of SEED-JKT-01').toBeDefined()
+    const [style] = await admin<{ brandPartyId: string | null }>(`SELECT "brandPartyId" FROM "Style" WHERE id = $1`, [jkt01])
+    await admin(`UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1`, [jkt01, brand])
+    try {
+      expect((await wall('kept', 'GET', '/purchasing/sample-orders')).json().orders.map((row: Json) => row.id)).not.toContain(order!.id)
+      expect((await wall('kept', 'GET', '/purchasing/sample-orders?q=JKT-01')).json().orders).toEqual([])
+      expect((await wall('kept', 'GET', `/purchasing/orders/${order!.id}`, undefined, 404)).json().error.message).toBe('Purchase order not found.')
+      expect((await wall('kept', 'GET', '/purchasing/orders')).json().orders.map((row: Json) => row.id)).not.toContain(order!.id)
+      const made = (await wall('kept', 'POST', '/purchasing/sample-orders', body(), 400)).json()
+      expect(made.error.issues.map((issue: Json) => issue.path)).toContain('body/developmentStyleId')
+      expect(JSON.stringify(made)).not.toContain('JKT-01')
+      // The every-party reader is unchanged.
+      expect((await wall('planner', 'GET', '/purchasing/sample-orders')).json().orders.map((row: Json) => row.id)).toContain(order!.id)
+      expect((await wall('planner', 'GET', `/purchasing/orders/${order!.id}`)).json().order.sample).toMatchObject({ style: { code: 'SEED-JKT-01' } })
+    } finally {
+      await admin(`UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1`, [jkt01, style!.brandPartyId])
+    }
   })
 })

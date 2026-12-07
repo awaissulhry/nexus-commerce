@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { JobSheet } from '../../../../../../../../areas/plant/jobs/sheet/JobSheet'
 
-export const metadata: Metadata = { title: 'Job sheet · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.plant.jobSheet')
 
 /** Plant › a maintenance job › its job sheet (a new tab, printed for the technician with a QR that opens the job). */
 export default async function PlantJobSheetPage({ params }: { params: Promise<{ id: string }> }) {

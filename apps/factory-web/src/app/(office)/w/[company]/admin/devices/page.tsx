@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { DevicesPage } from '../../../../../../areas/admin/devices/DevicesPage'
 
-export const metadata: Metadata = { title: 'Devices & printers · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.admin.devices')
 
 /** Admin › Devices & printers (SCR-013; areas/admin/nav.ts, devices.view). `?mode=printers`, `?enrol=1`. */
 export default function Page() {

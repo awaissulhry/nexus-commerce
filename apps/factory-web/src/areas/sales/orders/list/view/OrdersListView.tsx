@@ -1250,11 +1250,13 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
     return (
       <span className="fw-sheet-cell">
         {numberDoor(data)}
-        {data.madeToMeasure ? (
+        {data.madeToMeasure && !latest.current.model.kind ? (
           // F-SA-221: the made-to-measure mark under the number — a funnel door to the made-to-measure orders (never a rider's name).
-          <span className="fw-so-inline">
-            <span className="fw-sheet-sub fw-sheet-wraps">{data.customerRef ? t('list.customerRef', { ref: data.customerRef }) : t('list.noCustomerRef')}</span>
-            <MtmMark row={data} s={s} onNarrow={latest.current.model.kind ? undefined : () => act()?.onKind?.('mtm')} />
+          // gh-s1-visual (V03-P21): the PO and the mark share the ONE line under the number (the PO gives way with "…"), so the row keeps
+          // its height; the made-to-measure page draws no mark (every row of it is one), only the PO line.
+          <span className="fw-sheet-sub fw-sheet-mtmline">
+            <span className="fw-sheet-mtmline-po">{data.customerRef ? t('list.customerRef', { ref: data.customerRef }) : t('list.noCustomerRef')}</span>
+            <MtmMark row={data} s={s} onNarrow={() => act()?.onKind?.('mtm')} />
           </span>
         ) : (
           // cw fx5 (walk W-14): the PO line wraps inside the cell (two lines at the most), never cut ("Senza ordine del clie…").

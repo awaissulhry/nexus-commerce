@@ -317,6 +317,18 @@
   font-size: var(--nds-font-size-sm);
 }
 
+/* owr-gh-s2-nl-people (V05-P21): one column plan for every line's table — the person column a set width, the days share the
+   rest evenly — so a day stands under the same day in every table. Below the days' room (--fw-rs-days days of 6rem) the table
+   scrolls in its own box: a shift ("Day 08–17") is never broken over three lines. On paper it fits the page as before. */
+.fw-rs-print .fw-rs-print-table {
+  table-layout: fixed;
+  min-width: calc(14rem + var(--fw-rs-days, 7) * 6rem);
+}
+
+.fw-rs-print .fw-rs-print-table thead th:first-child {
+  width: 14rem;
+}
+
 .fw-rs-print th,
 .fw-rs-print td {
   padding: var(--nds-space-4) var(--nds-space-6);
@@ -344,5 +356,9 @@
 
   .fw-rs-print-wrap {
     overflow: visible;
+  }
+
+  .fw-rs-print .fw-rs-print-table {
+    min-width: 0;
   }
 }

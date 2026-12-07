@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { EmployeeRecord } from '../../../../../../../areas/people/employees/record/EmployeeRecord'
 
-export const metadata: Metadata = { title: 'Employee · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.people.employee')
 
 /** People › an employee (SCR-085; `?tab=profile|job|documents|activity`). The company layout above loaded the shell. */
 export default async function PeopleEmployeePage({ params }: { params: Promise<{ id: string }> }) {

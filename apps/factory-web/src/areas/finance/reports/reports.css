@@ -120,6 +120,25 @@ p.fw-frv-muted[role='status'] {
   white-space: nowrap;
 }
 
+/* owr-gh-s2-nl-finance (V03-P18): a cell's first line with a chip — chip and words on ONE line, the words end in "…" (a wrap made three
+   lines in a two-line row). */
+.fw-frv-line {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+
+.fw-frv-line > * {
+  flex: none;
+}
+
+.fw-frv-line > .fw-frv-ellipsis {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 /* The value cell opens "How this lot is valued". */
 .fw-frv-value-trigger {
   font-variant-numeric: tabular-nums;

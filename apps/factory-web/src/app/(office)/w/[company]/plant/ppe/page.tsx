@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PpePage } from '../../../../../../areas/plant/ppe/PpePage'
 
-export const metadata: Metadata = { title: 'PPE for workers · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.plant.ppe')
 
 /**
  * Plant › Health & safety › PPE for workers (SCR-211; areas/plant/nav.ts, permission safety.view): who lacks what, every issue

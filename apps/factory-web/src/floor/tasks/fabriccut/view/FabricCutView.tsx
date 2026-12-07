@@ -240,7 +240,7 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
         <>
           {scanField(t('start.scan'), t('start.scanHint'))}
           {wrongLine(step.wrong)}
-          <FloorTileGrid label={t('start.more')}>
+          <FloorTileGrid label={t('start.more')} columns={2}>
             <FloorTile icon={<Scissors />} label={t('start.recuts')} hint={t('start.recutsHint')} count={recuts && recuts > 0 ? recuts : undefined} countLabel={recuts ? t('start.recutsCount', { count: recuts }) : undefined} tone={recuts ? 'warning' : 'neutral'} onPress={() => send({ type: 'openRecuts' })} />
             <FloorTile icon={<Truck />} label={t('start.sewing')} hint={t('start.sewingHint')} heldReason={model.may.trolleys ? null : t('held.trolleys')} onPress={() => send({ type: 'openTrolleys' })} />
           </FloorTileGrid>

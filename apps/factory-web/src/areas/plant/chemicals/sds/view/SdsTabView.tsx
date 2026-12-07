@@ -13,6 +13,9 @@ import type { Chemical, Sheet } from '../../api'
 import '../../chemicals.css'
 import { CHEMICALS_NAMESPACES, NoChemicalsAccess, SignalWord, useDay, useWords } from '../../view/parts'
 
+/** The bare address names no sheet (no ?chemical=&sheet=): said as such, not as a server failure (owr-gh-s2-nl-plant). */
+export const NO_SHEET = 'sdsTab.none'
+
 /** SCR-213-sds — one sheet's PDF in its own tab: one view model, nothing fetched. */
 export interface SdsTabModel {
   readonly canView: boolean
@@ -46,7 +49,8 @@ function Tab({ model }: { model: SdsTabModel }) {
     <article className="fw-ch-tab">
       <header className="fw-ch-head">
         <span className="fw-ch-head-title">
-          <h1 className="fw-ch-h">{chemical ? t('sdsTab.title', { name: chemical.name }) : t('sdsTab.reading')}</h1>
+          {/* "Reading the sheet…" only while it reads: a failed or bare address names the page, not a read (owr-gh-s2-nl-plant) */}
+          <h1 className="fw-ch-h">{chemical ? t('sdsTab.title', { name: chemical.name }) : model.problem ? t('add.sheetTitle') : t('sdsTab.reading')}</h1>
           {chemical && <SignalWord word={chemical.signalWord} say={t} />}
         </span>
         <LawRef law={SDS_LAW} plain={t('law.sds')} labels={ds.lawRef} />
@@ -59,7 +63,9 @@ function Tab({ model }: { model: SdsTabModel }) {
         </p>
       )}
       {sheet && sheet.status === 'SUPERSEDED' && <Banner tone="warning" title={t('sdsTab.superseded')} />}
-      {model.problem ? (
+      {model.problem === NO_SHEET ? (
+        <Banner tone="info" title={t(NO_SHEET)} />
+      ) : model.problem ? (
         <Banner tone="danger" title={t('sdsTab.failed')}>
           {t(model.problem)}
         </Banner>

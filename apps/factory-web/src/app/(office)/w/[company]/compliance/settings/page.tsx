@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { RulesMarketsPage } from '../../../../../../areas/compliance/settings/RulesMarketsPage'
 
-export const metadata: Metadata = { title: 'Rules & markets · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.compliance.settings')
 
 /**
  * Compliance › Settings › Rules & markets (SCR-262; areas/compliance/nav.ts, permission compliance.certificates.view): the

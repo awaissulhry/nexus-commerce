@@ -47,7 +47,22 @@ function Body({ model, onRetry }: { model: PaperWindowModel; onRetry?: () => voi
     return (
       <div className="fw-dsp-window">
         <Card padded>
-          <Banner tone={model.read.problem === 'failed' ? 'danger' : 'warning'} title={t(`window.problem.${model.read.problem}`)} action={model.read.problem === 'failed' ? <Button size="sm" onClick={() => onRetry?.()}>{t('window.retry')}</Button> : undefined} />
+          {/* owr-gh-s2-visual (V12-P25/P26): a paper that is not there said only "There is no such paper." — now with the way back. */}
+          <Banner
+            tone={model.read.problem === 'failed' ? 'danger' : 'warning'}
+            title={t(`window.problem.${model.read.problem}`)}
+            action={
+              model.read.problem === 'failed' ? (
+                <Button size="sm" onClick={() => onRetry?.()}>
+                  {t('window.retry')}
+                </Button>
+              ) : (
+                <Link className="fw-sh-link" href={`${model.prefix}/warehouse/shipments`}>
+                  {t('window.back')}
+                </Link>
+              )
+            }
+          />
         </Card>
       </div>
     )

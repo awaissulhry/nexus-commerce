@@ -668,6 +668,7 @@
     "noSubject": "Ancora nessun oggetto",
     "late_one": "{count} giorno di ritardo",
     "late_other": "{count} giorni di ritardo",
+    "lateShort": "+{count} g",
     "promisedLater": "La fabbrica promette un giorno quando conferma l’ordine",
     "onHold": "In sospeso",
     "problem": "Problema",

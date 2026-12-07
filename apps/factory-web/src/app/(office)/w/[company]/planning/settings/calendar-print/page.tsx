@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { CalendarPrint } from '../../../../../../../areas/planning/settings/print/CalendarPrint'
 
-export const metadata: Metadata = { title: 'Plant calendar · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.planning.plantCalendar')
 
 /**
  * Planning › Planning settings › Plant calendar (print) (SCR-124-print; design planning.settings tab:calendar-print, "posted
