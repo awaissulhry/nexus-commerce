@@ -25,6 +25,7 @@
   "receipt": {
     "hide": "Hide",
     "invited": "We e-mailed an invitation to {name} ({email}). It works until {date}.",
+    "invitedNotSent": "The invitation for {name} is made, but its e-mail did not go to {email}. Send it again later.",
     "roleChanged": "{name} is now {role}.",
     "deactivated_one": "{names} can no longer sign in.",
     "deactivated_other": "{names} can no longer sign in.",
@@ -369,7 +370,8 @@
     "triedOut": "Too many wrong codes. Close this and start again: we send a new code.",
     "expired": "This code no longer works. Close this and start again: we send a new code.",
     "wait": "We sent a code a moment ago: wait a minute before asking for a new one.",
-    "sendFailed": "We could not send the code. Close this and try again."
+    "sendFailed": "We could not send the code. Close this and try again.",
+    "mailOff": "The code comes by e-mail, and this portal cannot send e-mail yet. Ask your contact at the factory to do this for you."
   },
   "dialog": {
     "cancel": "Cancel"
@@ -434,6 +436,7 @@
       }
     },
     "receipt": {
+      "notSent": "The invitation e-mail did not go to {names}. Send it again later.",
       "resend_one": "We e-mailed the invitation to {names} again.",
       "resend_other": "We e-mailed the invitations to {names} again.",
       "revoke_one": "The invitation to {names} was withdrawn.",

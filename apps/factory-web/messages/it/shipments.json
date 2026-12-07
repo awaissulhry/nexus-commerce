@@ -285,6 +285,7 @@
     "previewFirst": "Controlla prima il DDT",
     "buyState": "Le etichette si comprano a imballo fatto, prima che la merce parta",
     "allLabelled": "Ogni collo ha la sua etichetta",
+    "byHand": "Il corriere è prenotato a mano (il numero di tracciamento è inserito): non serve un'etichetta",
     "noPrint": "Serve il permesso di stampare etichette",
     "noLabelPrinter": "Questo stabilimento non ha una stampante di etichette: scarica i PDF",
     "noLabels": "Nessuna etichetta comprata",
@@ -429,7 +430,8 @@
       "open_one": "{count} collo senza etichetta",
       "open_other": "{count} colli senza etichetta",
       "SENDER": "Nostro furgone: nessuna etichetta del corriere",
-      "RECIPIENT": "Ritira il cliente: nessuna etichetta del corriere"
+      "RECIPIENT": "Ritira il cliente: nessuna etichetta del corriere",
+      "BY_HAND": "Corriere prenotato a mano: nessuna etichetta"
     },
     "fix": {
       "lines": "Vai a Righe e colli",

@@ -975,6 +975,7 @@
     },
     "held": {
       "self": "Non sul tuo account.",
+      "ownerOnly": "Solo un Titolare cambia l'accesso di un Titolare.",
       "selfRoles": "Nessuno si dà ruoli da solo.",
       "notActive": "Solo per una persona attiva.",
       "notSuspended": "Solo per una persona sospesa.",

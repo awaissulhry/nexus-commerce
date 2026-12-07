@@ -20,6 +20,7 @@ import {
   productionContract,
   resendContract,
   revokeContract,
+  signInLinkContract,
   settingsContract,
   statusContract,
   // B-CP-078
@@ -30,7 +31,7 @@ import {
 } from './contract'
 import { manifest } from './manifest'
 import { factoryDesigner, factoryDesignerChoices, portalFactoryDesigner, setFactoryDesigner } from './designer' // B-CP-078
-import { changePerson, changeProduction, changeSettings, changeStatus, invitePerson, organisations, portalAccess, preview, productionLimits, resendInvitation, revokeInvitation } from './office'
+import { changePerson, changeProduction, changeSettings, changeStatus, invitePerson, organisations, portalAccess, preview, productionLimits, resendInvitation, revokeInvitation, signInLink } from './office'
 
 /**
  * Partner organisations, their people and roles (B-W2b-162; PLT-006, PLT-021, PLT-022, SAL-060, SCM-092):
@@ -43,6 +44,7 @@ import { changePerson, changeProduction, changeSettings, changeStatus, invitePer
  * POST  /partners/:partyId/people                              invite a person (role, capabilities, end of access)
  * POST  /partners/:partyId/people/:userId/invitation           the invitation again
  * POST  /partners/:partyId/people/:userId/invitation/revoke    the open invitation stops
+ * POST  /partners/:partyId/people/:userId/sign-in-link         glitch hunt C1: a portal sign-in link by hand while no mail can go
  * PATCH /partners/:partyId/people/:userId                      role, capabilities, end of access
  * POST  /partners/:partyId/people/:userId/{suspend|reactivate|deactivate}
  * POST  /partners/:partyId/preview                             the party's portal, read-only, in this browser
@@ -70,6 +72,8 @@ export default defineRoutes('auth-partners', manifest, async (app) => {
   app.post('/partners/:partyId/people', { schema: inviteContract }, (request) => invitePerson(auth(), request, request.params.partyId, request.body, idempotencyKeyFrom(request)))
   app.post('/partners/:partyId/people/:userId/invitation', { schema: resendContract }, (request) => resendInvitation(auth(), request, request.params.partyId, request.params.userId, request.body))
   app.post('/partners/:partyId/people/:userId/invitation/revoke', { schema: revokeContract }, (request) => revokeInvitation(auth(), request, request.params.partyId, request.params.userId, request.body))
+  // Glitch hunt C1: a portal sign-in link by hand while no mail can go (hand-link.ts).
+  app.post('/partners/:partyId/people/:userId/sign-in-link', { schema: signInLinkContract }, (request) => signInLink(auth(), request, request.params.partyId, request.params.userId, request.body, idempotencyKeyFrom(request)))
   app.patch('/partners/:partyId/people/:userId', { schema: changeContract }, (request) => changePerson(auth(), request, request.params.partyId, request.params.userId, request.body, idempotencyKeyFrom(request)))
   app.post('/partners/:partyId/people/:userId/suspend', { schema: statusContract }, (request) => changeStatus(auth(), request, request.params.partyId, request.params.userId, request.body, 'suspend'))
   app.post('/partners/:partyId/people/:userId/reactivate', { schema: statusContract }, (request) => changeStatus(auth(), request, request.params.partyId, request.params.userId, request.body, 'reactivate'))

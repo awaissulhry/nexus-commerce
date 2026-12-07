@@ -4,7 +4,7 @@ import type { ApiClient } from '../../lib/api/client'
 import { isApiError } from '../../lib/api/errors'
 import { discardRefused, fetchMine, sendQueue, type MineAnswer } from './api'
 import { applyAnswers, applyClosed, isLow, nextSend, pruned, remainingOf, takeNumber, withBlocks, type ClockCheck, type Numbers, type QueueItem, type StorageState } from './model'
-import { EMPTY_META, type Meta, type QueueStorage } from './storage'
+import { EMPTY_META, mergeMeta, type Meta, type QueueStorage } from './storage'
 import { addSent, sentEntryOf, type SentNote } from '../me/sent-log' // owr-s5-20 step 14: My record keeps what went at once, on the device
 
 /**
@@ -53,6 +53,15 @@ export interface QueueContext {
 export interface QueueOptions {
   readonly now?: () => Date
   readonly newId?: () => string
+  /** owr-a-gh3 (A7): runs a write alone on this device (default: the browser's Web Locks; a test passes its own). */
+  readonly lock?: <T>(work: () => Promise<T>) => Promise<T>
+}
+
+/** owr-a-gh3 (A7): the device's queue lock — every tab of the floor app on this browser shares it (one writer at a time). */
+export const QUEUE_LOCK = 'nexus-floor-queue'
+const webLock = <T,>(work: () => Promise<T>): Promise<T> => {
+  const locks = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { locks?: LockManager }).locks
+  return locks ? (locks.request(QUEUE_LOCK, work) as Promise<T>) : work()
 }
 
 export class FloorQueue {
@@ -66,6 +75,7 @@ export class FloorQueue {
   private refreshedAt = 0
   private readonly now: () => Date
   private readonly newId: () => string
+  private readonly lock: <T>(work: () => Promise<T>) => Promise<T>
 
   constructor(
     private readonly storage: QueueStorage,
@@ -74,6 +84,7 @@ export class FloorQueue {
   ) {
     this.now = options.now ?? (() => new Date())
     this.newId = options.newId ?? (() => globalThis.crypto.randomUUID())
+    this.lock = options.lock ?? webLock
     this.snapshot = { ready: false, online: true, sending: false, items: [], lastSentAt: null, clock: null, numbers: EMPTY_META.numbers, server: null, storage: { persisted: null, freeMb: null, durable: storage.durable }, problem: null }
   }
 
@@ -103,7 +114,13 @@ export class FloorQueue {
     const gone = items.filter((item) => !kept.includes(item)).map((item) => item.clientEventId)
     if (gone.length > 0) await this.storage.remove(gone)
     this.meta = meta
-    this.set({ ready: true, items: kept, lastSentAt: meta.lastSentAt, numbers: meta.numbers })
+    // owr-a-gh3 (A7): two tabs before this fix may have given one place twice: the later action takes a new place (a send names each once).
+    const renumbered = renumberedOf(kept, meta.nextSeq)
+    if (renumbered.changed.length > 0) {
+      this.meta = { ...this.meta, nextSeq: renumbered.nextSeq }
+      await this.storage.save(renumbered.changed, this.meta)
+    }
+    this.set({ ready: true, items: renumbered.items, lastSentAt: meta.lastSentAt, numbers: meta.numbers })
   }
 
   setContext(context: QueueContext): void {
@@ -122,9 +139,35 @@ export class FloorQueue {
     this.set({ storage: { ...storage, durable: this.snapshot.storage.durable } })
   }
 
-  private async persist(changed: readonly QueueItem[], items: readonly QueueItem[], meta: Partial<Meta> = {}): Promise<void> {
-    this.meta = { ...this.meta, ...meta }
+  /**
+   * Saves the changed actions, then puts them into the list. owr-a-gh3 (glitch hunt 2026-12-07, row A9): into the list as it is AFTER
+   * the save — an action kept while a send saved its answers (or answers saved while an action was kept) stays; before, the list made
+   * before the save was set back over it, and the new action waited unseen until a reload.
+   */
+  private persist(changed: readonly QueueItem[], meta: Partial<Meta> = {}): Promise<void> {
+    return this.lock(async () => {
+      await this.freshMeta()
+      await this.write(changed, meta)
+    })
+  }
+
+  /** owr-a-gh3 (A7): the stored meta (another tab of this device may have written it) merged into this tab's. Inside the lock. */
+  private async freshMeta(): Promise<void> {
+    try {
+      this.meta = mergeMeta((await this.storage.load()).meta, this.meta)
+    } catch {
+      // The browser refused its storage: this tab's own meta (the screen says the data may not be kept).
+    }
+  }
+
+  /** Saves and lists the changed actions (inside the lock; `meta` merged so nothing taken goes back). */
+  private async write(changed: readonly QueueItem[], meta: Partial<Meta> = {}): Promise<void> {
+    this.meta = mergeMeta(this.meta, { ...this.meta, ...meta })
     await this.storage.save(changed, this.meta)
+    const byId = new Map(changed.map((entry) => [entry.clientEventId, entry]))
+    const current = this.snapshot.items
+    const known = new Set(current.map((entry) => entry.clientEventId))
+    const items = [...current.map((entry) => byId.get(entry.clientEventId) ?? entry), ...changed.filter((entry) => !known.has(entry.clientEventId))]
     this.set({ items, numbers: this.meta.numbers, lastSentAt: this.meta.lastSentAt })
   }
 
@@ -150,6 +193,17 @@ export class FloorQueue {
     if (!deviceId || !workerId) throw new Error('A floor action is saved for the person signed in on an enrolled tablet.')
     const held = clientEventId ? this.snapshot.items.find((entry) => entry.clientEventId === clientEventId) : undefined
     if (held) return held
+    // owr-a-gh3 (A7): the place and the ticket number are taken alone on this device, from the stored meta (another tab's too).
+    const item = await this.lock(async () => {
+      await this.freshMeta()
+      return this.keep(kind, payload, clientEventId, deviceId, workerId)
+    })
+    void this.sync()
+    return item
+  }
+
+  /** The action saved with the next place (and a ticket number from the tablet's block). Inside the lock. */
+  private async keep(kind: FloorSyncKind, payload: Readonly<Record<string, unknown>>, clientEventId: string | undefined, deviceId: string, workerId: string): Promise<QueueItem> {
     let body: Record<string, unknown> = { ...payload }
     let numbered: QueueItem['numbered'] = null
     let numbers = this.meta.numbers
@@ -178,8 +232,7 @@ export class FloorQueue {
       result: null,
       numbered,
     }
-    await this.persist([item], [...this.snapshot.items, item], { nextSeq: this.meta.nextSeq + 1, numbers })
-    void this.sync()
+    await this.write([item], { nextSeq: this.meta.nextSeq + 1, numbers })
     return item
   }
 
@@ -207,14 +260,14 @@ export class FloorQueue {
     if (!this.snapshot.ready || !this.snapshot.online || !deviceId || !workerId) return
     // Nothing to send and no label numbers to top up: only the refused list is read again now and then.
     const due = (numbers: Numbers) => numberKinds.filter((kind) => !numbers.scanTag || isLow(numbers, kind))
-    if (nextSend(this.snapshot.items, deviceId).length === 0 && due(this.meta.numbers).length === 0) {
+    if (nextSend(this.snapshot.items, deviceId, undefined, workerId).length === 0 && due(this.meta.numbers).length === 0) {
       if (this.now().getTime() - this.refreshedAt >= REFRESH_EVERY_MS || this.snapshot.items.some((item) => item.state === 'refused')) await this.refresh().catch(() => undefined)
       return
     }
     this.set({ sending: true })
     try {
       for (let round = 0; round < 20; round++) {
-        const batch = nextSend(this.snapshot.items, deviceId)
+        const batch = nextSend(this.snapshot.items, deviceId, undefined, workerId)
         // The tablet's own counts only for the kinds running low (or before it knows its blocks): each top-up is audited.
         const blocks = due(this.meta.numbers).map((kind) => ({ kind, remaining: remainingOf(this.meta.numbers, kind) }))
         if (batch.length === 0 && (round > 0 || blocks.length === 0)) break
@@ -226,12 +279,13 @@ export class FloorQueue {
         const items = applyAnswers(this.snapshot.items, answer.events)
         const changed = items.filter((item, index) => item !== this.snapshot.items[index])
         const numbers = answer.blocks ? withBlocks(this.meta.numbers, answer.blocks.scanTag, answer.blocks.blocks) : this.meta.numbers
-        await this.persist(changed, items, { lastSentAt: answer.serverTime, numbers })
+        await this.persist(changed, { lastSentAt: answer.serverTime, numbers })
         this.set({ clock: answer.clock, problem: null })
         // Everything answered was taken; another round only when the send was full.
         if (batch.length < 50 || answer.events.every((event) => event.status === 'waiting')) break
       }
-      await this.refresh()
+      // owr-a-gh3 (glitch hunt A13): the refused list read after a send that landed — its failure is no "the office did not answer".
+      await this.refresh().catch(() => undefined)
     } catch (error) {
       this.set({ problem: isApiError(error) && error.kind === 'signed_out' ? 'signedOut' : 'unavailable' })
     } finally {
@@ -253,7 +307,7 @@ export class FloorQueue {
     }
     if (closed.size > 0) {
       const items = applyClosed(this.snapshot.items, closed)
-      await this.persist(items.filter((item, index) => item !== this.snapshot.items[index]), items)
+      await this.persist(items.filter((item, index) => item !== this.snapshot.items[index]))
     }
     this.set({ server })
   }
@@ -265,7 +319,7 @@ export class FloorQueue {
     if (!item || item.state !== 'refused' || !refusedId || !this.snapshot.online) return false
     await discardRefused(this.api, refusedId)
     const items = this.snapshot.items.map((entry) => (entry === item ? { ...entry, state: 'discarded' as const } : entry))
-    await this.persist([items.find((entry) => entry.clientEventId === clientEventId)!], items)
+    await this.persist([items.find((entry) => entry.clientEventId === clientEventId)!])
     await this.refresh().catch(() => undefined)
     return true
   }
@@ -275,4 +329,23 @@ export class FloorQueue {
     await discardRefused(this.api, refusedId)
     await this.refresh()
   }
+}
+
+/**
+ * owr-a-gh3 (A7): the actions that may still be sent with a place another one holds get new places after every place in use (the
+ * earlier action, by the tablet's clock, keeps its own); the rest stay as they are.
+ */
+export function renumberedOf(items: readonly QueueItem[], nextSeq: number): { readonly items: QueueItem[]; readonly changed: QueueItem[]; readonly nextSeq: number } {
+  const open = (item: QueueItem) => item.state === 'waiting' || (item.state === 'refused' && item.refusal !== null && !item.refusal.final)
+  let next = Math.max(nextSeq, ...items.map((item) => item.seq + 1))
+  const seen = new Set<number>()
+  const moved = new Map<string, QueueItem>()
+  for (const item of [...items].filter(open).sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.seq - b.seq)) {
+    if (!seen.has(item.seq)) {
+      seen.add(item.seq)
+      continue
+    }
+    moved.set(item.clientEventId, { ...item, seq: next++ })
+  }
+  return { items: items.map((item) => moved.get(item.clientEventId) ?? item), changed: [...moved.values()], nextSeq: next }
 }

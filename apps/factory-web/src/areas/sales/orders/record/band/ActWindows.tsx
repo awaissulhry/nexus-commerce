@@ -13,13 +13,13 @@ import type { BandActKind } from '../../model'
  * owr-buildc-f5 (row 12; P ship.js:120 `deliver`): "The carrier says: delivered" — the shipment window's Mark delivered at once on the
  * band's shipment (the Shipments row's own one press: no new write path); the window shows only when refused or a stop asks why.
  */
-export function OrderActWindows({ open, onClose, companyId, orderId, onPrintStarted, deliver = null }: { readonly open: BandActKind | null; readonly onClose: () => void; readonly companyId: string; readonly orderId: string; /* owr-s3-fin2 (row 48) */ readonly onPrintStarted?: PrintStartWindowProps['onStarted']; /** owr-buildc-f5 (row 12): the shipment the band delivers, the page's read again, the Shipments tab's window that asks why. */ readonly deliver?: { readonly shipmentId: string; readonly onChanged?: () => void; readonly onMarkDelivered?: () => void } | null }) {
+export function OrderActWindows({ open, onClose, companyId, orderId, onPrintStarted, onDone, deliver = null }: { readonly open: BandActKind | null; readonly onClose: () => void; readonly companyId: string; readonly orderId: string; /* owr-s3-fin2 (row 48) */ readonly onPrintStarted?: PrintStartWindowProps['onStarted']; /** owr-gh-s2-order-reads (glitch hunt F1, F4): a leg act went through or a draft shipment was made — the page reads itself again. */ readonly onDone?: () => void; /** owr-buildc-f5 (row 12): the shipment the band delivers, the page's read again, the Shipments tab's window that asks why. */ readonly deliver?: { readonly shipmentId: string; readonly onChanged?: () => void; readonly onMarkDelivered?: () => void } | null }) {
   return (
     <>
       {deliver ? <ShipmentWindow open={open === 'deliver'} shipmentId={deliver.shipmentId} deliverAtOnce onClose={onClose} {...(deliver.onChanged ? { onChanged: deliver.onChanged } : {})} {...(deliver.onMarkDelivered ? { onMarkDelivered: deliver.onMarkDelivered } : {})} /> : null}
       <PrintStartWindow open={open === 'printStart'} onClose={onClose} companyId={companyId} orderId={orderId} onStarted={onPrintStarted} />
-      <ShipWholeOrderWindow open={open === 'ship'} onClose={onClose} companyId={companyId} orderId={orderId} />
-      <WarehouseLegWindow open={open === 'arrived' || open === 'sendOn'} onClose={onClose} companyId={companyId} orderId={orderId} act={open === 'arrived' ? 'ARRIVED' : 'SEND_ON'} />
+      <ShipWholeOrderWindow open={open === 'ship'} onClose={onClose} companyId={companyId} orderId={orderId} {...(onDone ? { onMade: onDone } : {})} />
+      <WarehouseLegWindow open={open === 'arrived' || open === 'sendOn'} onClose={onClose} companyId={companyId} orderId={orderId} act={open === 'arrived' ? 'ARRIVED' : 'SEND_ON'} {...(onDone ? { onDone } : {})} />
     </>
   )
 }

@@ -91,9 +91,17 @@ export function taskProblemOf(error: unknown): TaskProblem {
     case 'rate_limited':
       return { kind: 'rateLimited' }
     default:
-      return error.code === 'network' ? { kind: 'offline' } : { kind: 'unavailable' }
+      return gatewayDown(error.code) ? { kind: 'offline' } : { kind: 'unavailable' }
   }
 }
+
+/**
+ * owr-a-gh5 (glitch hunt 2026-12-07, row A11): no answer from the office counts as no network — no answer at all (`network`), this
+ * web's proxy with the API down (502 `api_unreachable`, lib/api/proxy.ts), or a gateway's own page instead of the API's JSON (`http_5xx`:
+ * the tunnel's 502 / 524 / 530 when the server is down). Online-first acts are then KEPT on the phone (same client id; the office's
+ * `duplicate` protects a replay) instead of an error the person must redo. The API's own 5xx answers (JSON, a code) stay "unavailable".
+ */
+export const gatewayDown = (code: string): boolean => code === 'network' || code === 'api_unreachable' || /^http_5\d\d$/.test(code)
 
 export interface ReadOptions<T> {
   readonly query?: Readonly<Record<string, string | number | boolean | null | undefined>>

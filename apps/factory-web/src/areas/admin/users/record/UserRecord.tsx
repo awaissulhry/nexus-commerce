@@ -13,7 +13,7 @@ import { runBulk } from '../../shared/bulk'
 import { bulkNotice } from '../../shared/reach'
 import { failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice, type ScopeOption } from '../../shared/model'
 import { isStepUpCancelled, useStepUp } from '../../shared/step-up'
-import { dayEnd, dayStart, isLastAdmin, personThreadMounted, userTabOf, type GiveRoleDraft, type UserDialog } from './model'
+import { dayEnd, dayStart, isLastAdmin, ownerOnlyFor, personThreadMounted, userTabOf, type GiveRoleDraft, type UserDialog } from './model'
 import { UserRecordView } from './view/UserRecordView'
 // ---- B-TH-269: the docked thread on the person (RecordFrame, docked CLOSED — R-10; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -113,6 +113,7 @@ export function UserRecord({ userId }: { userId: string }) {
         companies,
         can: { suspend: held.has('users.suspend'), reactivate: held.has('users.reactivate'), deactivate: held.has('users.deactivate'), resetPassword: held.has('users.resetPassword'), assign: held.has('roles.assign') },
         lastAdmin: !!users && !!roles && isLastAdmin(userId, users, roles),
+        ownerOnly: ownerOnlyFor(userId, session.user.id, users ?? null, roles ?? null),
         dialog,
         busy,
         dialogProblem,
