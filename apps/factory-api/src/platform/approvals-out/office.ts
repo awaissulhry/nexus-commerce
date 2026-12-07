@@ -29,7 +29,7 @@ import { passChecks } from '../overrides/overrides'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
 import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
 import type { RecordAdapter } from './adapter'
-import { deliverMail, queueMail } from './mail'
+import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
 import { adapterFor, adapterOf } from './records'
 import { filesOf, localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
@@ -379,7 +379,8 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
         dueAt: dueAt!,
         askedBy: sender ? { id: sender.userId, name: sender.name } : null,
       })
-      const outboundId = body.send && to ? await queueMail(tools, { companyId: record.companyId, record: { type: 'OneOffLink', id: linkId }, template: APPROVAL_MAIL_TEMPLATES.request, to, locale, subject: requestMail(locale, mailFacts, '').subject, sender }) : null
+      // gh-s1-ask-links (glitch hunt T1): no sending address (mail off) → the ask is made all the same, no mail; the link is answered once.
+      const outboundId = body.send && to && (await mailReadyFor(tools, record.companyId, sender === null)) ? await queueMail(tools, { companyId: record.companyId, record: { type: 'OneOffLink', id: linkId }, template: APPROVAL_MAIL_TEMPLATES.request, to, locale, subject: requestMail(locale, mailFacts, '').subject, sender }) : null
       tools.audit({
         recordType: RECORD,
         recordId: requestId,

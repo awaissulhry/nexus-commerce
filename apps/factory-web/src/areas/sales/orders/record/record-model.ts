@@ -311,7 +311,7 @@ export interface OrderRecordModel {
   /** F-SA-239: the parts that changed under typed work (their last change names who: the order read's `lastChange`). */
   changed: { at: string; parts?: readonly string[]; by?: string | null } | null
   // F-OS-204: + the words of another catalogue (the Shipments tab's `order-shipments`) and, where the customer sees it, what they were told.
-  notice: { tone: 'success' | 'warning' | 'danger' | 'info'; words: NoticeWords; /* F-OP-121: a door the notice offers (Pack and ship it in Warehouse ›) */ door?: { href: string; words: NoticeWords }; /* F-OS-204 */ told?: NoticeWords } | null
+  notice: { tone: 'success' | 'warning' | 'danger' | 'info'; words: NoticeWords; /* F-OP-121: a door the notice offers (Pack and ship it in Warehouse ›) */ door?: { href: string; words: NoticeWords }; /* F-OS-204 */ told?: NoticeWords; /* gh-s1-ask-links: a link no e-mail carried, shown once with Copy */ linkOnce?: string } | null
   busy: boolean
   dialog: RecordDialog | null
   /** A refused write while its dialog is open: said inside the dialog (what was typed stays). */

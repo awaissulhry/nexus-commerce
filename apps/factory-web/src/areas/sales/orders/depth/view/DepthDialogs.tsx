@@ -15,6 +15,7 @@ import { confirmationHref, NAMESPACE, urgentReasonProblem, URGENT_REASON_MAX, wi
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow'
 import type { OrderDepthActions, OrderDepthModel } from '../use-order-depth'
 import { ASK_DAYS } from '../../record/revised-order-ask' // F-OC-203: the ask's own answer-by
+import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 
 /**
  * The depth's dialogs on the order studio (B-W2b-323): Set priority (URGENT asks its reason), Set season (the company's open
@@ -208,7 +209,14 @@ function AskRevisionDialog({ order, model, actions }: { order: Order; model: Ord
       onClose={closeOf(actions)}
       problem={<Problem model={model} />}
       size="md"
-      done={reach ? <Banner tone="success" title={reach.reach === 'email' ? t('changesTab.ask.doneEmail', { customer, email: reach.email }) : t('changesTab.ask.donePortal', { customer })} /> : undefined}
+      done={
+        reach ? (
+          <Banner tone="success" title={reach.reach === 'email' ? t('changesTab.ask.doneEmail', { customer, email: reach.email }) : t('changesTab.ask.donePortal', { customer })}>
+            {/* gh-s1-ask-links (glitch hunt B1): no e-mail went — the link, once, with Copy. */}
+            {reach.reach === 'link' ? <LinkOnce url={reach.url} /> : null}
+          </Banner>
+        ) : undefined
+      }
     >
       <p className="fw-sod-hint">{t('changesTab.ask.body', { customer, number: order.number })}</p>
       <KeyValue
