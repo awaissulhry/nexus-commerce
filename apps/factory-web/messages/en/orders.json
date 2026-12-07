@@ -227,7 +227,7 @@
       "cancel": "The customer asks to cancel the order",
       "held": "The order is on hold: {why}",
       "heldBare": "The order is on hold",
-      "designHelp": "The customer asks for help with the graphics",
+      "designHelp": "The designer helps with the graphics",
       "designChange": "The customer asks a change of the design",
       "floor": "The floor asks the {to}: {what} ({basket})",
       "floorBare": "The floor asks the {to}: {what}",
