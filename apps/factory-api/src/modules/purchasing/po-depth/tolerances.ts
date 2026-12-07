@@ -79,8 +79,13 @@ function viewOf(context: OfficeContext, row: Row) {
 }
 export type ToleranceView = ReturnType<typeof viewOf>
 
-/** The rows the caller may read: every company's, and those of the companies it may see purchasing of. */
-const visible = (context: OfficeContext, row: Pick<Row, 'companyId'>): boolean => row.companyId === null || can(actorOf(context), PURCHASING_VIEW, { companyId: row.companyId })
+/**
+ * The rows the caller may read: every company's, and those of the companies it may see purchasing of — and a supplier's own rule
+ * only with that supplier reached (gh-c WS-PU-11, wall sweep 12-07: as supplier-items; a rule of every supplier names none).
+ */
+const visible = (context: OfficeContext, row: Pick<Row, 'companyId' | 'supplierId'>): boolean =>
+  (row.companyId === null || can(actorOf(context), PURCHASING_VIEW, { companyId: row.companyId })) &&
+  (row.supplierId === null || can(actorOf(context), PURCHASING_VIEW, { ...(row.companyId ? { companyId: row.companyId } : {}), partyId: row.supplierId }))
 
 export async function listTolerances(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly supplierId?: string | undefined; readonly itemId?: string | undefined; readonly status?: 'ACTIVE' | 'ARCHIVED' | undefined }) {
   const context = officeContextOf(caller)
@@ -133,6 +138,8 @@ async function assertScope(tools: CommandTools, body: Pick<ToleranceBody, 'compa
 export async function createTolerance(caller: CommandCaller, body: ToleranceBody, idempotencyKey?: string): Promise<{ tolerance: ToleranceView }> {
   const context = officeContextOf(caller)
   if (body.companyId !== null && !can(actorOf(context), PURCHASING_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.')
+  // gh-c WS-PU-11: a rule for a supplier the person does not reach names it: not found, as an unknown supplier.
+  if (body.supplierId !== null && !can(actorOf(context), PURCHASING_TOLERANCES_MANAGE, { ...(body.companyId ? { companyId: body.companyId } : {}), partyId: body.supplierId })) throw new NotFoundError('Supplier not found.')
   if (!mayAt(context, PURCHASING_TOLERANCES_MANAGE, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'A tolerance of every company is kept only by a role over every company.' : 'Keeping delivery tolerances needs the right to keep delivery tolerances.')
   const note = blank(body.note)
   const problems = toleranceProblems({ itemId: body.itemId, itemKind: body.itemKind, overPct: body.overPct, underPct: body.underPct, note })
