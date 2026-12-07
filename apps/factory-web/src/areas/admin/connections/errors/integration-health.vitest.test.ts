@@ -104,6 +104,9 @@ describe('the error queue rules', () => {
     expect(testWords({ ...answer, outcome: 'REFUSED', reason: 'circuit_open' }).key).toBe('aih.test.refused.circuit_open')
     expect(testWords({ ...answer, outcome: 'REFUSED', reason: 'odd' }).key).toBe('aih.test.refused.other')
     expect(testWords({ ...answer, outcome: 'FAILED', reason: 'timeout' }).key).toBe('aih.test.failed.timeout')
+    // gh-b-6 (B14): the own server's files folder was really written and read back — or could not be.
+    expect(testWords({ ...answer, fake: false, serverFolder: true })).toEqual({ key: 'aih.test.okFolder', tone: 'success', params: { ms: 14 } })
+    expect(testWords({ ...answer, fake: false, serverFolder: true, outcome: 'FAILED', reason: 'provider_error' })).toMatchObject({ key: 'aih.test.failed.folder', tone: 'danger' })
     const account = { status: 'ACTIVE' as const, mode: 'FAKE' as const, provider: 'SDI' }
     expect(testHeldKey(account, false, true)).toBeNull()
     expect(testHeldKey(account, false, false)).toBe('aih.test.held.right')

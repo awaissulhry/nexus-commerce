@@ -1,7 +1,7 @@
 import type { FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { REASON_LISTS, type ReasonList } from '@nexus/factory-domain/reasons/lists'
-import { callerFor, COMMAND_SETTINGS, runCommand } from '../../core/command'
+import { callerFor, COMMAND_SETTINGS, runCommand, type CommandTools } from '../../core/command'
 import { defineCron, type CronJob } from '../../core/cron'
 import type { Log } from '../../core/queue'
 import { serverClock, type Clock } from '../../core/time'
@@ -33,6 +33,17 @@ async function emptyLists(client: Prisma.TransactionClient): Promise<ReasonList[
   return empty
 }
 
+/**
+ * Inside a command of the tenant: every list still EMPTY gets its standard reasons (none in use is touched); the reasons added.
+ * The job below runs it per tenant; gh-b-6 (glitch hunt 12-07, BASE B12): the first-company command too, so a new business has
+ * its reason pickers at once instead of after the next 03:25 run. A list the other one filled is not empty: nothing twice.
+ */
+export async function standardReasonsInCommand(tools: CommandTools): Promise<number> {
+  let count = 0
+  for (const list of await emptyLists(tools.tx)) count += (await addStandardInCommand(tools, list)).length
+  return count
+}
+
 export async function standardReasonsForNewTenants(options: { readonly database: FactoryDatabase; readonly log: Log; readonly clock?: Clock }): Promise<StandardForTenantsResult> {
   const settings = { ...COMMAND_SETTINGS, clock: options.clock ?? serverClock }
   const requestId = `reasons-standard-${newId()}`
@@ -49,9 +60,8 @@ export async function standardReasonsForNewTenants(options: { readonly database:
         caller,
         { name: 'reasons.addStandard', input: { lists: pending } },
         async (tools) => {
-          let count = 0
           // Inside the transaction again: only a list still empty gets the standard reasons.
-          for (const list of await emptyLists(tools.tx)) count += (await addStandardInCommand(tools, list)).length
+          const count = await standardReasonsInCommand(tools)
           if (count === 0) tools.audit({ recordType: 'Tenant', recordId: tenantId, companyId: null, after: { added: 0 } })
           return count
         },

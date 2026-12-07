@@ -60,6 +60,11 @@ export const pageContract = defineContract({
   response: {
     200: output({
       asOf: instant(),
+      /**
+       * gh-b-6 (glitch hunt 12-07, B15): `own` on an own server (FACTORY_ENV=own-server: no database or file provider; the
+       * backups are the copies made on that machine, the files are kept in its own folder); null elsewhere (as before).
+       */
+      server: z.enum(['own']).nullable(),
       status: z.array(statusLine),
       signIn: output({
         password: output({ minLength: z.number().int(), maxLength: z.number().int() }),

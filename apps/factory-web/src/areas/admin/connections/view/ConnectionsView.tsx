@@ -24,9 +24,11 @@ import {
   isTestMode,
   LATER_SERVICES,
   MODE_TONE,
+  modeShown,
   PROVIDER_ORDER,
   residencyRows,
   sameDay,
+  serviceNameKey,
   serviceRows,
   switchReach,
   tileMatch,
@@ -94,7 +96,7 @@ export function useStateWords(now: string) {
 /** A row of the services list: the service (a link to its record) with its label and code, or "Not connected". */
 export function ServiceCell({ row, prefix }: { row: ServiceRow; prefix: string }) {
   const t = useT('admin-connections')
-  const name = t(`conn.provider.${row.kind === 'account' ? row.account.provider : row.provider}.name`)
+  const name = t(row.kind === 'account' ? serviceNameKey(row.account) : `conn.provider.${row.provider}.name`)
   if (row.kind === 'missing') return <IdentityCell noImage title={name} titleAttr={name} sub={<Tag>{t('conn.notConnected')}</Tag>} />
   return (
     <IdentityCell
@@ -168,7 +170,7 @@ export function useServiceColumns(model: Pick<ConnectionsViewModel, 'prefix' | '
         flex: 0.8,
         minWidth: 120,
         cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) =>
-          data?.kind === 'account' ? <Pill tone={MODE_TONE[data.account.mode]}>{t(`conn.mode.${data.account.mode}`)}</Pill> : data ? '—' : null,
+          data?.kind === 'account' ? <Pill tone={MODE_TONE[modeShown(data.account)]}>{t(`conn.mode.${modeShown(data.account)}`)}</Pill> : data ? '—' : null,
       },
       { colId: 'state', headerName: t('conn.col.state'), flex: 1.6, minWidth: 185, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data ? <StateCell row={data} now={now} /> : null) },
       { colId: 'calls', headerName: t('conn.col.calls'), flex: 1, minWidth: 150, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data?.kind === 'account' ? <CallsCell account={data.account} /> : data ? '—' : null) },
@@ -259,7 +261,7 @@ function Connections({ model, actions, errorQueue }: { model: ConnectionsViewMod
 
   const accounts = model.accounts.items
   const live = (accounts ?? []).filter((account) => account.status !== 'DISABLED')
-  const testing = live.filter((account) => isTestMode(account.mode))
+  const testing = live.filter((account) => isTestMode(modeShown(account)))
   // serviceRows reads the provider names through `t`; the rows change with the accounts, companies and filters.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const rows = useMemo(() => (accounts ? serviceRows(accounts, model.companies, model.tile, model.query, providerName) : []), [accounts, model.companies, model.tile, model.query, t])
@@ -399,14 +401,23 @@ export function useResidencyColumns(): ColDef<ResidencyRow>[] {
   const t = useT('admin-connections')
   return useMemo<ColDef<ResidencyRow>[]>(
     () => [
-      { colId: 'service', headerName: t('conn.col.service'), flex: 1, minWidth: 160, cellClass: 'fw-adm-name', valueGetter: ({ data }) => (data ? t(`conn.provider.${data.provider}.name`) : '') },
+      { colId: 'service', headerName: t('conn.col.service'), flex: 1, minWidth: 160, cellClass: 'fw-adm-name', valueGetter: ({ data }) => (data ? t(data.name) : '') },
       { colId: 'account', headerName: t('conn.residency.account'), flex: 1.4, minWidth: 200, valueGetter: ({ data }) => data?.label ?? '' },
       {
         colId: 'region',
         headerName: t('conn.col.region'),
         flex: 1,
         minWidth: 140,
-        cellRenderer: ({ data }: ICellRendererParams<ResidencyRow>) => (data ? data.region ? <span className="fw-adm-code">{data.region}</span> : <span className="fw-adm-hint">{t('conn.residency.unknown')}</span> : null),
+        cellRenderer: ({ data }: ICellRendererParams<ResidencyRow>) =>
+          data ? (
+            data.region ? (
+              <span className="fw-adm-code">{data.region}</span>
+            ) : data.mode === 'SERVER' ? (
+              t('conn.serverFolder.region') /* gh-b-6: the own server's folder: its data lives on this machine */
+            ) : (
+              <span className="fw-adm-hint">{t('conn.residency.unknown')}</span>
+            )
+          ) : null,
       },
       { colId: 'mode', headerName: t('conn.col.mode'), flex: 0.8, minWidth: 120, valueGetter: ({ data }) => (data ? t(`conn.mode.${data.mode}`) : '') },
     ],
@@ -486,7 +497,7 @@ function BulkSwitchConfirm({ model, rows, actions }: { model: ConnectionsViewMod
         <p className="fw-adm-intro">{t(`conn.bulk.${verb}Body`)}</p>
         <BulkReach
           label={t('conn.bulk.listLabel')}
-          names={reach.applies.map((row) => `${t(`conn.provider.${row.account.provider}.name`)} — ${row.account.label}`)}
+          names={reach.applies.map((row) => `${t(serviceNameKey(row.account))} — ${row.account.label}`)}
           left={leftCounts(reach).map((entry) => ({ ...entry, words: t(entry.why, { count: entry.count }) }))}
         />
         <p className="fw-adm-hint">{t(`conn.bulk.${verb}Undo`)}</p>
@@ -560,7 +571,7 @@ export function SwitchConfirm({
   useEffect(() => setReason(''), [confirm?.accountId, confirm?.pause])
   if (!confirm || !account) return null
   const verb = confirm.pause ? 'pause' : 'resume'
-  const name = t(`conn.provider.${account.provider}.name`)
+  const name = t(serviceNameKey(account))
   const short = reason.trim().length > 0 && reason.trim().length < 3
   return (
     <Modal

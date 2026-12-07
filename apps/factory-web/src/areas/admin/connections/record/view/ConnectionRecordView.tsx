@@ -12,7 +12,7 @@ import { useKeysHelp } from '../../../kit/list'
 import { adminHref } from '../../../shared/model'
 import { FrameState, RecordProblem } from '../../../shared/view/parts'
 import { INBOUND_STATUSES, type InboundDelivery, type IntegrationAccount, type IntegrationCall } from '../../api'
-import { CALL_TONE, CONNECTION_TABS, FAILED_CALL, INBOUND_TONE, KNOWN_REASONS, KNOWN_SETTINGS, MODE_TONE, isTestMode, nextSwitch, providerNameParts, type ConnectionRecordModel, type PauseConfirm } from '../../model'
+import { CALL_TONE, CONNECTION_TABS, FAILED_CALL, INBOUND_TONE, KNOWN_REASONS, KNOWN_SETTINGS, MODE_TONE, isTestMode, modeShown, nextSwitch, providerNameParts, serviceNameKey, type ConnectionRecordModel, type PauseConfirm } from '../../model'
 // ---- B-TH-269: the connection on RecordFrame (the band in the shell's row, the docked thread — notes only —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -98,7 +98,8 @@ function ConnectionRecord({ model, actions, thread, tester, testCard }: { model:
   const tabs: TabItem[] = CONNECTION_TABS.map((tab) => ({ id: tab, label: t(`conn.tab.${tab}`), href: `${href(`/connections/${account.id}`)}?tab=${tab}` }))
   const verb = nextSwitch(account.status)
   const state = stateWords(account)
-  const named = providerNameParts(t(`conn.provider.${account.provider}.name`)) // owr-b-22b (B4)
+  const named = providerNameParts(t(serviceNameKey(account))) // owr-b-22b (B4); gh-b-6: the own server's folder is not Cloudflare R2
+  const mode = modeShown(account) // gh-b-6 (B14): the own server's files folder reads "This server", never "Fake"
   // owr-b-6a (plan § 3 D12, R6 / R7): ONE main — Resume while paused (the primary act), else Test (this record's first act that is not
   // danger); Reconnect and Pause (danger) — and Test while Resume leads — are lines of the band's ⋯, with the same words and held reasons.
   const lines = tester ? connectionTestLines(tester.model, tester.actions, th) : null
@@ -131,7 +132,7 @@ function ConnectionRecord({ model, actions, thread, tester, testCard }: { model:
           title: named.title,
           ref: [named.sub, account.label, model.companyName ?? t('conn.everyCompany')].filter(Boolean).join(' · '),
           status: <Pill tone={state.tone} className={chipClassOf(state.tone)}>{state.words}</Pill>,
-          meta: <Tag tone={MODE_TONE[account.mode]} className={chipClassOf(MODE_TONE[account.mode])}>{t(`conn.mode.${account.mode}`)}</Tag>,
+          meta: <Tag tone={MODE_TONE[mode]} className={chipClassOf(MODE_TONE[mode])}>{t(`conn.mode.${mode}`)}</Tag>,
           primary:
             verb === 'resume' ? (
               <Button size="sm" variant="primary" onClick={() => actions?.onConfirm?.({ accountId: account.id, pause: false })} heldReason={switchHeld}>
@@ -152,7 +153,7 @@ function ConnectionRecord({ model, actions, thread, tester, testCard }: { model:
             {model.notice && <ConnNotice notice={model.notice} onDismiss={actions?.onDismissNotice} />}
             {account.status === 'PAUSED' && <Banner tone="warning" title={t('conn.pausedBanner')} />}
             {account.status === 'DISABLED' && <Banner tone="neutral" title={t('conn.disabledBanner')} />}
-            {isTestMode(account.mode) && account.status !== 'DISABLED' && <Banner tone="info" title={t(`conn.modeBanner.${account.mode}`)} />}
+            {isTestMode(mode) && account.status !== 'DISABLED' && <Banner tone="info" title={t(`conn.modeBanner.${mode}`)} />}
           </RecordNotices>
           {model.tab === 'overview' && <OverviewTab model={model} account={account} testCard={testCard} />}
           {model.tab === 'settings' && <SettingsTab model={model} account={account} />}
@@ -179,7 +180,7 @@ function OverviewTab({ model, account, testCard }: { model: ConnectionRecordMode
             columns={2}
             labelCase="sentence"
             items={[
-              { label: t('conn.col.mode'), value: t(`conn.mode.${account.mode}`), hint: t(`conn.modeHint.${account.mode}`) },
+              { label: t('conn.col.mode'), value: t(`conn.mode.${modeShown(account)}`), hint: t(`conn.modeHint.${modeShown(account)}`) },
               { label: t('conn.overview.lastOk'), value: account.lastOkAt ? formatDateTime(account.lastOkAt, { locale }) : t('conn.overview.never') },
               { label: t('conn.overview.lastError'), value: account.lastErrorAt ? formatDateTime(account.lastErrorAt, { locale }) : t('conn.overview.noError') },
               {
@@ -241,7 +242,7 @@ function SettingsTab({ model, account }: { model: ConnectionRecordModel; account
             { label: t('conn.settings.label'), value: account.label },
             { label: t('conn.settings.code'), value: <span className="fw-adm-code">{account.code}</span> },
             { label: t('conn.col.company'), value: model.companyName ?? t('conn.everyCompany') },
-            { label: t('conn.col.mode'), value: t(`conn.mode.${account.mode}`) },
+            { label: t('conn.col.mode'), value: t(`conn.mode.${modeShown(account)}`) },
             { label: t('conn.settings.created'), value: formatDateTime(account.createdAt, { locale }) },
             { label: t('conn.settings.changed'), value: formatDateTime(account.updatedAt, { locale }) },
             ...settings.map(([key, value]) => ({

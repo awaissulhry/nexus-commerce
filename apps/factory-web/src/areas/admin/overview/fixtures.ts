@@ -4,7 +4,7 @@ import { DEMO_USER } from '../../../shell/design-data'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { COMPANIES, DEVICES, inShell, NOW, PREFIX, PRINTERS, ROLES, USERS } from '../shared/fixtures'
 import type { Attention } from '../security/api'
-import { setupSteps, type OverviewFacts, type OverviewViewModel, type Read } from './model'
+import { ORDER_FLOW_KINDS, setupSteps, type OverviewFacts, type OverviewViewModel, type Read } from './model'
 import { AdminOverviewView } from './view/AdminOverviewView'
 
 /** SCR-165 (W0 part: the set-up checklist) with made-up facts: each case is one set of reads the checklist met. */
@@ -33,6 +33,8 @@ const model = (over: Partial<OverviewFacts>, extra: Partial<OverviewViewModel> =
 const checking: Read<never> = { state: 'checking' }
 const allReady = model({
   companies: ok([COMPANIES[0]!].map((company) => ({ ...company, sites: company.sites }))),
+  // gh-b-6 (B11): a series of every kind an order needs.
+  series: ok(ORDER_FLOW_KINDS.map((kind) => ({ companyId: COMPANIES[0]!.id, kind, status: 'ACTIVE' }))),
   identities: ok([{ domain: 'officina-demo.example.com', ready: true, status: 'ACTIVE' }]),
   roles: ok(ROLES.map((role) => ({ ...role, outdated: false, templateAdds: { permissionsAdded: [], grainsAdded: [] } }))),
   privacy: ok([{ company: { id: COMPANIES[0]!.id }, duties: [{ done: true }] }]),
@@ -67,7 +69,7 @@ export const designScreen = defineDesignScreen<OverviewViewModel>({
       id: 'normal',
       label: 'Set-up under way',
       model: model({}),
-      note: 'Each state is read from the API: Esempio cannot invoice yet and has no SDI connection, the mail domain waits for DNS, one tablet waits to be enrolled, an opening-stock import waits to be applied.',
+      note: 'Each state is read from the API: Esempio cannot invoice yet and has no SDI connection, the mail domain waits for DNS, one tablet waits to be enrolled, an opening-stock import waits to be applied; the first company has only its invoice series, so the numbering step names the kinds an order still needs.',
     },
     { id: 'checking', label: 'Checking', model: model({ companies: checking, identities: checking, series: checking, users: checking, roles: checking, devices: checking, printers: checking, privacy: checking, accounts: checking, imports: checking }, { checkedAt: null }) },
     {

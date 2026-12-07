@@ -5,6 +5,7 @@ import { DRILL_TIMER_KEY } from '@nexus/factory-domain/ops/drills'
 import { TWO_FACTOR_ACTION } from '@nexus/factory-domain/ops/two-factor'
 import { systemRoleChanges } from '../../auth/roles/system-roles'
 import { addTenant, addUser, Browser, codeAt, enrolTotp, startHarness, stepUp, START, type Harness, type TestTenant, type TestUser } from '../../auth/sessions/testing/harness'
+import { useOwnServer } from '../../local/own-server'
 
 /**
  * Security & health on the local stack (B-W2a-36; PLT-045, PLT-214), through the real app, sign-in and authenticator:
@@ -64,6 +65,7 @@ beforeAll(async () => {
 }, 90_000)
 
 afterAll(async () => {
+  useOwnServer(undefined)
   await h?.close()
 })
 
@@ -77,6 +79,22 @@ describe('the page (SCR-166)', () => {
     expect(answer.body.signIn.twoFactor.asking).toBeGreaterThan(0)
     expect(answer.body.backups).toMatchObject({ drill: { state: 'none' }, drills: [], canRecord: true })
     expect((answer.body.protection as { fact: string; state: string }[]).map((fact) => `${fact.fact}:${fact.state}`)).toEqual(['inTransit:on', 'atRest:provider', 'secrets:on', 'bank:partly', 'headers:on', 'virusScan:off'])
+    expect(answer.body.server).toBeNull()
+  })
+
+  it('says it is an own server there (gh-b-6, glitch hunt B15): no provider keeps its backups; the lines are the same facts', async () => {
+    const before = (await owner.get('/admin/security')).body
+    try {
+      useOwnServer(true)
+      const answer = await owner.get('/admin/security')
+      expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+      expect(answer.body.server).toBe('own')
+      expect(answer.body.status.map((line: { part: string; state: string; mode: string | null }) => [line.part, line.state, line.mode])).toEqual(
+        before.status.map((line: { part: string; state: string; mode: string | null }) => [line.part, line.state, line.mode]),
+      )
+    } finally {
+      useOwnServer(undefined)
+    }
   })
 
   it('is read with security.view; recording a drill needs security.drills.record', async () => {

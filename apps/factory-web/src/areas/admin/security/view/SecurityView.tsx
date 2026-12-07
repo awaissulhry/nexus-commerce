@@ -16,7 +16,7 @@ import { cellOf } from '../../shared/view/cells'
 import { BulkButton, heldText, ListKeysHelp, StepUp, useRoleWords } from '../../shared/view/parts'
 import type { StepUpModel } from '../../shared/model'
 import type { Drill, FingerprintAnswer, SecurityFacts, StatusLine, TwoFactorList, TwoFactorRole } from '../api'
-import { bulkHeld, drillWords, grouped, matchedOf, overallOf, rowHeld, STATUS_LINKS, STATUS_TONE, statusWords, withoutTwoFactor, type Read, type SecurityViewModel } from '../model'
+import { bulkHeld, drillWords, grouped, isOwnServer, matchedOf, overallOf, rowHeld, STATUS_LINKS, STATUS_TONE, statusWords, withoutTwoFactor, type Read, type SecurityViewModel } from '../model'
 import { DayTimeField, DrillDialog, TwoFactorDialog, type DrillActions, type TwoFactorActions } from './SecurityDialogs'
 import { SecurityDepth, type SecurityDepthActions } from '../sessions/view/SecurityDepth'
 import { PriceHoldersCard } from './PriceHoldersCard' // F-CP-145
@@ -168,7 +168,7 @@ function StatusCard({ facts, prefix, onRetry }: { facts: Read<SecurityFacts>; pr
           <ul className="fw-sec-lines">
             {facts.value.status.map((line: StatusLine) => {
               const Icon = STATE_ICON[line.state]
-              const words = statusWords(line, facts.value.backups.drill)
+              const words = statusWords(line, facts.value.backups.drill, isOwnServer(facts.value))
               const link = STATUS_LINKS[line.part]
               return (
                 <li key={line.part} className={`fw-sec-line is-${line.state}`}>
@@ -212,16 +212,20 @@ function ProtectionCard({ facts }: { facts: Read<SecurityFacts> }) {
         ) : (
           <KeyValue
             labelCase="sentence"
-            items={facts.value.protection.map((fact) => ({
-              label: t(`sec.protection.label.${fact.fact}`),
-              value: (
-                <span className="fw-sec-fact">
-                  <Tag tone={fact.state === 'on' ? 'success' : fact.state === 'off' ? 'warning' : 'neutral'}>{t(`sec.protection.state.${fact.state}`)}</Tag>
-                  {fact.fact === 'virusScan' && fact.count !== null && fact.count > 0 && <span className="fw-adm-hint">{t('sec.protection.quarantined', { count: fact.count })}</span>}
-                </span>
-              ),
-              hint: t(`sec.protection.hint.${fact.fact}`, { count: fact.count ?? 0 }),
-            }))}
+            items={facts.value.protection.map((fact) => {
+              // gh-b-6 (B15): an own server has no provider: its disk is safe at rest only by the machine's own encryption.
+              const machine = isOwnServer(facts.value) && fact.fact === 'atRest' && fact.state === 'provider'
+              return {
+                label: t(`sec.protection.label.${fact.fact}`),
+                value: (
+                  <span className="fw-sec-fact">
+                    <Tag tone={fact.state === 'on' ? 'success' : fact.state === 'off' ? 'warning' : 'neutral'}>{t(machine ? 'sec.protection.state.machine' : `sec.protection.state.${fact.state}`)}</Tag>
+                    {fact.fact === 'virusScan' && fact.count !== null && fact.count > 0 && <span className="fw-adm-hint">{t('sec.protection.quarantined', { count: fact.count })}</span>}
+                  </span>
+                ),
+                hint: t(machine ? 'sec.protection.hintOwn.atRest' : `sec.protection.hint.${fact.fact}`, { count: fact.count ?? 0 }),
+              }
+            })}
           />
         )}
       </Card>
@@ -431,6 +435,8 @@ function BackupsCard({ model, actions }: { model: SecurityViewModel; actions?: S
   const [asOf, setAsOf] = useState('')
   const columns = useMemo(() => drillColumns({ t, locale }), [t, locale])
   const value = model.facts.state === 'ok' ? model.facts.value.backups : null
+  // gh-b-6 (B15): no database provider on an own server — the copies are the machine's own, which this page cannot see.
+  const own = model.facts.state === 'ok' && isOwnServer(model.facts.value)
   const last: Drill | undefined = value?.drills[0]
   const drill = value?.drill
   const words = drill ? drillWords(drill) : null
@@ -457,9 +463,13 @@ function BackupsCard({ model, actions }: { model: SecurityViewModel; actions?: S
               labelCase="sentence"
               columns={2}
               items={[
-                { label: t('sec.backups.recovery'), value: t('sec.backups.recoveryValue'), hint: t('sec.backups.recoveryHint') },
-                { label: t('sec.backups.secondCopy'), value: t('sec.backups.secondCopyValue'), hint: t('sec.backups.secondCopyHint') },
-                { label: t('sec.backups.files'), value: t('sec.backups.filesValue'), hint: t('sec.backups.filesHint') },
+                own
+                  ? { label: t('sec.backups.own.copies'), value: t('sec.backups.own.copiesValue'), hint: t('sec.backups.own.copiesHint') }
+                  : { label: t('sec.backups.recovery'), value: t('sec.backups.recoveryValue'), hint: t('sec.backups.recoveryHint') },
+                own
+                  ? { label: t('sec.backups.own.away'), value: t('sec.backups.own.awayValue'), hint: t('sec.backups.own.awayHint') }
+                  : { label: t('sec.backups.secondCopy'), value: t('sec.backups.secondCopyValue'), hint: t('sec.backups.secondCopyHint') },
+                { label: t('sec.backups.files'), value: t('sec.backups.filesValue'), hint: t(own ? 'sec.backups.own.filesHint' : 'sec.backups.filesHint') },
                 {
                   label: t('sec.backups.lastDrill'),
                   value: last ? (

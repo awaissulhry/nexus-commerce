@@ -1,3 +1,4 @@
+import type { DocumentKind } from '@nexus/factory-domain/numbering/kinds'
 import type { SetupStep } from '../shared/view/SetupChecklist'
 import { adminHref } from '../shared/model'
 import type { Attention } from '../security/api'
@@ -11,7 +12,7 @@ import type { Read as SecurityRead } from '../security/model'
  *   legal     GET /org/companies          every active company can issue invoices (platform/admin/org `invoicing`)
  *   sites     GET /org/companies          every active company has a site; every plant has a station
  *   mail      GET /email/identities       a sending domain is verified (`ready`)
- *   numbering GET /numbering/series       every active company has an invoice number series
+ *   numbering GET /numbering/series       every active company has a series of each kind an order needs (ORDER_FLOW_KINDS)
  *   people    GET /auth/users             someone besides me is active or invited
  *   roles     GET /auth/roles             no ready-made role is out of date; no custom copy misses what its template gained
  *   tablets   GET /auth/floor/devices     a tablet is enrolled (active); one waiting for its tablet is "Waiting"
@@ -39,6 +40,16 @@ export interface OverviewFacts {
 }
 
 export type ReadName = Exclude<keyof OverviewFacts, 'me'>
+
+/**
+ * gh-b-6 (glitch hunt 12-07, B11): the series kinds an order needs on its way. Without an active series of its company each
+ * one is refused at its first use (apps/factory-api platform/numbering/allocate.ts: "This company has no active … series;
+ * an admin sets it up under numbering"): a new quote (QUOTE), an order made by hand or from an accepted quote (SALES_ORDER),
+ * a work order (WORK_ORDER) and its batch number at release (BATCH), a shipment (SHIPMENT), its transport document (DDT), an
+ * invoice (INVOICE: deposit invoices and credit notes take it too while they have no series of their own). The other kinds
+ * (purchasing, quality, compliance …) are asked for by their own pages.
+ */
+export const ORDER_FLOW_KINDS = ['QUOTE', 'SALES_ORDER', 'WORK_ORDER', 'BATCH', 'SHIPMENT', 'DDT', 'INVOICE'] as const satisfies readonly DocumentKind[]
 
 /** The opening-stock importer's key (factory-domain inventory/opening, B-W1-35). */
 export const OPENING_STOCK = 'inventory.opening'
@@ -152,18 +163,23 @@ export function setupSteps(facts: OverviewFacts, prefix: string, built: Readonly
     else steps.push(step('mail', { state: 'needs', detail: { key: mail ? 'overview.detail.mail.none' : 'overview.detail.mail.noneLater' }, href: mail }))
   }
 
-  // Number series start values.
+  // Number series start values: each kind an order needs, for every active company (gh-b-6, B11: one invoice series is not enough).
   const series = facts.series
   if (series.state !== 'ok') steps.push(step('numbering', pending('numbering', series)!))
   else if (companies.state === 'ok') {
     const active = companies.value.filter((company) => company.status === 'ACTIVE')
-    const missing = active.filter((company) => !series.value.some((row) => row.companyId === company.id && row.kind === 'INVOICE' && row.status === 'ACTIVE'))
-    if (missing.length > 0)
+    const missingOf = (companyId: string) => ORDER_FLOW_KINDS.filter((kind) => !series.value.some((row) => row.companyId === companyId && row.kind === kind && row.status === 'ACTIVE'))
+    const missing = active.find((company) => missingOf(company.id).length > 0)
+    if (missing)
       steps.push(
         step('numbering', {
           state: 'needs',
-          detail: { key: href('/documents') ? 'overview.detail.numbering.needs' : 'overview.detail.numbering.needsLater', params: { name: missing[0]!.legalName } },
-          href: href(`/documents?company=${missing[0]!.id}&new=series`, '/documents'),
+          detail: {
+            key: href('/documents') ? 'overview.detail.numbering.needs' : 'overview.detail.numbering.needsLater',
+            params: { name: missing.legalName },
+            lists: { kinds: missingOf(missing.id).map((kind) => `overview.detail.numbering.kind.${kind}`) },
+          },
+          href: href(`/documents?company=${missing.id}&new=series`, '/documents'),
         }),
       )
     else steps.push(step('numbering', { state: 'done', detail: { key: 'overview.detail.numbering.done', params: { count: series.value.length } }, href: href('/documents') }))

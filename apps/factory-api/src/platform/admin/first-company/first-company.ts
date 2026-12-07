@@ -11,6 +11,7 @@ import { mintToken, tokenHash } from '../../auth/sessions/secrets'
 import { endSessions } from '../../auth/sessions/session-store'
 import { SIGN_IN_LINK_TTL_MS } from '../../auth/users/sign-in-link'
 import { normalizeEmail } from '../../auth/users/email'
+import { standardReasonsInCommand } from '../../reasons/standard'
 import { ORG_CODE } from '../org/contract'
 
 /**
@@ -20,10 +21,12 @@ import { ORG_CODE } from '../org/contract'
  * app would:
  *   1. the tenant (platform scope: the business people sign in to, by its slug);
  *   2. in ONE command of the tenant, as its first Owner (audited, like every write): the Owner's user (INVITED, two-factor
- *      required), the first company (code, legal name, VAT number, country: the rest is set in Admin), the system roles
- *      from their templates (the worker's sync, roles/sync.ts), the Owner role over every company (written straight in:
- *      nobody exists who could give it), the files account (R2 in FAKE mode: the local file store, which own-server keeps in
- *      FACTORY_LOCAL_FILES_DIR; nothing else can make it) and the Owner's invitation (72 hours);
+ *      required), the first company (code, legal name, VAT number, country, and the language its own notes are written in:
+ *      --locale, gh-b-6; the rest is set in Admin), the system roles from their templates (the worker's sync, roles/sync.ts),
+ *      the standard reasons of every empty reason list (gh-b-6: the nightly job's code, reasons/standard.ts, so the pickers
+ *      are full at once), the Owner role over every company (written straight in: nobody exists who could give it), the
+ *      files account (R2 in FAKE mode: the local file store, which own-server keeps in FACTORY_LOCAL_FILES_DIR; nothing else
+ *      can make it) and the Owner's invitation (72 hours);
  *   3. the invitation link `<web origin>/accept-invitation#token=…`, returned to the caller (the CLI writes it to a file
  *      only the server's user reads). The Owner opens it, sets a password, then sets up two-factor: until then the
  *      session holds no permission (invitations.ts accept, office/account.ts).
@@ -50,7 +53,7 @@ export interface FirstCompanyInput {
   readonly country?: string
   readonly ownerEmail: string
   readonly ownerName: string
-  /** The tenant's default and the Owner's language; default it. */
+  /** The tenant's default, the first company's and the Owner's language; default it. */
   readonly locale?: 'it' | 'en'
   /** FACTORY_WEB_ORIGIN: the link points at the web. */
   readonly webOrigin: string
@@ -61,6 +64,8 @@ export interface FirstCompany {
   readonly companyId: string
   readonly ownerId: string
   readonly rolesCreated: number
+  /** gh-b-6: the standard reasons added to the empty reason lists. */
+  readonly reasonsAdded: number
   readonly invitationExpiresAt: string
   /** The one-time sign-up link of the Owner: a secret, never logged. */
   readonly link: string
@@ -151,12 +156,14 @@ export async function makeFirstCompany(
 
     const companyId = newId()
     await tx.company.create({
-      data: { id: companyId, code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country, createdAt: now, updatedAt: now, createdById: ownerId },
+      data: { id: companyId, code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country, locale: checked.locale, createdAt: now, updatedAt: now, createdById: ownerId },
       select: { id: true },
     })
-    audit({ recordType: 'Company', recordId: companyId, companyId, after: { code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country } })
+    audit({ recordType: 'Company', recordId: companyId, companyId, after: { code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country, locale: checked.locale } })
 
     const roles = await syncRolesInCommand(tools)
+    // gh-b-6 (B12): the reason pickers are full from the first sign-in, not after the next nightly run (03:25).
+    const reasonsAdded = await standardReasonsInCommand(tools)
     const owner = await tx.role.findFirst({ where: { key: OWNER_TEMPLATE, system: true, audience: 'OFFICE' }, select: { id: true } })
     if (!owner) throw new FirstCompanyError('The owner role was not made by the template sync.')
     const assignmentId = newId()
@@ -174,7 +181,7 @@ export async function makeFirstCompany(
     const expiresAt = toUtcIso(new Date(now.getTime() + INVITATION_TTL_MS))
     await tx.invitation.create({ data: { id: invitationId, userId: ownerId, email: checked.ownerEmail, tokenHash: tokenHash(token.value), invitedById: null, createdAt: now, expiresAt }, select: { id: true } })
     audit({ recordType: 'Invitation', recordId: invitationId, after: { userId: ownerId, email: checked.ownerEmail, expiresAt } })
-    return { companyId, rolesCreated: roles.created, expiresAt }
+    return { companyId, rolesCreated: roles.created, reasonsAdded, expiresAt }
   }, settings)
 
   return {
@@ -182,6 +189,7 @@ export async function makeFirstCompany(
     companyId: result.companyId,
     ownerId,
     rolesCreated: result.rolesCreated,
+    reasonsAdded: result.reasonsAdded,
     invitationExpiresAt: result.expiresAt,
     link: `${checked.webOrigin}/accept-invitation#token=${encodeURIComponent(token.value)}`,
   }

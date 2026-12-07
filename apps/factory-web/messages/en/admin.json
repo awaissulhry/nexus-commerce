@@ -288,8 +288,17 @@
       "numbering": {
         "done_one": "1 number series is set.",
         "done_other": "{count} number series are set.",
-        "needs": "{name} has no invoice number series yet.",
-        "needsLater": "{name} has no invoice number series yet. Its page comes with Documents & numbering (the next step)."
+        "needs": "{name} has no number series yet for {kinds}: each is refused at its first use until it has one.",
+        "needsLater": "{name} has no number series yet for {kinds}. Their page comes with Documents & numbering (the next step).",
+        "kind": {
+          "QUOTE": "quotes",
+          "SALES_ORDER": "sales orders",
+          "WORK_ORDER": "work orders",
+          "BATCH": "batches",
+          "SHIPMENT": "shipments",
+          "DDT": "DDTs",
+          "INVOICE": "invoices"
+        }
       },
       "people": {
         "done_one": "1 person besides you can sign in.",
