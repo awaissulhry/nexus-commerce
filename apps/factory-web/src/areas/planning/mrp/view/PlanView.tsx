@@ -125,7 +125,8 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
     const MaterialCell = ({ data }: ICellRendererParams<PlanLine>) =>
       data ? (
         <span className="fw-by-cell">
-          <span className="fw-by-ellipsis">
+          {/* owr-gh-s2-s4v-planning (visual review V09-P01): the whole name on hover — the 8 columns' widths already pass the card at 1440 */}
+          <span className="fw-by-ellipsis" title={`${data.item.code} · ${data.item.name}`}>
             {data.item.code} · {data.item.name}
           </span>
           <span className="fw-by-cell-sub">
@@ -180,7 +181,13 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
     const SupplierCell = ({ data }: ICellRendererParams<PlanLine>) =>
       data ? (
         <span className="fw-by-cell">
-          {data.supplier ? <span className="fw-by-ellipsis">{data.supplier.name}</span> : <span className="fw-by-warning fw-by-ellipsis">{t(data.action === 'BUY' ? 'plan.noSupplier' : 'plan.made')}</span>}
+          {data.supplier ? (
+            <span className="fw-by-ellipsis" title={data.supplier.name}>
+              {data.supplier.name}
+            </span>
+          ) : (
+            <span className="fw-by-warning fw-by-ellipsis">{t(data.action === 'BUY' ? 'plan.noSupplier' : 'plan.made')}</span>
+          )}
           <span className="fw-by-cell-sub">
             {data.orders.length > 2
               ? t('plan.forOrdersMore', { orders: data.orders.slice(0, 2).map((order) => order.number).join(', '), count: data.orders.length - 2 })
@@ -240,8 +247,10 @@ function PlanScreen({ model, actions }: { model: PlanModel; actions?: PlanAction
       ) : null
     return [
       { colId: 'material', headerName: t('plan.col.material'), minWidth: 220, flex: 1.5, cellRenderer: MaterialCell },
-      { colId: 'why', headerName: t('plan.col.why'), minWidth: 260, flex: 1.8, cellRenderer: WhyCell },
-      { colId: 'dates', headerName: t('plan.col.dates'), minWidth: 200, flex: 1.2, cellRenderer: DatesCell },
+      // owr-gh-s2-s4v-planning (visual review V09-P01): "order by 28/11/2026 · 14 days lead time" whole (~205 px of words + 28), never
+      // "14 days l…"; most of the room comes from Why (its head "Need − usable − on order = short" and its ⋮ still fit 240)
+      { colId: 'why', headerName: t('plan.col.why'), minWidth: 240, flex: 1.8, cellRenderer: WhyCell },
+      { colId: 'dates', headerName: t('plan.col.dates'), minWidth: 240, flex: 1.2, cellRenderer: DatesCell },
       { colId: 'buy', headerName: t('plan.col.buy'), minWidth: 120, flex: 0.8, cellRenderer: BuyCell },
       { colId: 'supplier', headerName: t('plan.col.supplier'), minWidth: 190, flex: 1.3, cellRenderer: SupplierCell },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('plan.col.value'), minWidth: 104, flex: 0.6, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<PlanLine>] : []),

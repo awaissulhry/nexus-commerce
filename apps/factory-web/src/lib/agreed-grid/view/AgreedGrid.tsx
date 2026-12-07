@@ -44,7 +44,6 @@ import {
   cellKey,
   gridRowsOf,
   hasRow,
-  isNarrowRoom,
   mayAdd,
   mayAddStep,
   mayTick,
@@ -53,8 +52,10 @@ import {
   pickOf,
   priceTyped,
   pricedRefsOf,
+  productWidthOf,
   refKey,
   refusalToastOf,
+  roomOf,
   stepTyped,
   stepWordsOf,
   tickedRowsOf,
@@ -119,7 +120,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const lists = useT('lists')
   const locale = useLocale()
   const { toast } = useToast()
-  const { ref, value: narrow } = useRoomWidth(isNarrowRoom, false)
+  const { ref, value: room } = useRoomWidth(roomOf, 0)
   const apiRef = useRef<GridApi<GridRow> | null>(null)
   const sheetRef = useRef(sheet)
   sheetRef.current = sheet
@@ -267,12 +268,15 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
     // at all — the DS head itself, `--nds-surface-raised` (#f7f9fb light / #1f2c3d dark) with the 11.5 px / 700 words, as the design's
     // (prototype css/v2.css:437 `.sheet thead th{font-size:11.5px;font-weight:700;background:var(--nds-surface-raised)}`) — never the
     // slate strip's tint (#f1f5f9); only the strip's bands are tinted (bandClass, below).
-    const productWidth = narrow ? WIDTHS.productNarrow : WIDTHS.product
+    // owr-gh-s2-s4v-planning (visual review V03-P05 / V13-P11): the product column follows the grid's room (model.ts productWidthOf: 230,
+    // up to 300 at 1440) — a fixed column, so NexusGrid hands its `width` to AG on every change (a pinned column never flexes)
+    const productWidth = productWidthOf(room, steps.length, door === 'office' ? WIDTHS.stepOffice : WIDTHS.stepPortal)
     const product: ColDef<GridRow> = {
       colId: 'product',
       headerName: t('head.product'),
       pinned: 'left',
       lockPinned: true,
+      resizable: false,
       width: productWidth,
       minWidth: productWidth,
       cellRenderer: ProductCell,
@@ -320,7 +324,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
     ]
     return bands
     // `stepBusyKey` stands for `stepBusy` (a new Set on every render): the heads are drawn again only when a step's wait changes.
-  }, [steps, sheet.rows, door, may.price, t, narrow, stepBusyKey, onStepUpTo, onStepOut]) // gh-s4 (AP-4): a price typed or an ask hides its step's ×
+  }, [steps, sheet.rows, door, may.price, t, room, stepBusyKey, onStepUpTo, onStepOut]) // gh-s4 (AP-4): a price typed or an ask hides its step's ×
 
   // ---- the ticks --------------------------------------------------------------------------------------------------------------
   const ticks = mayTick(door, may)

@@ -64,6 +64,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A code in a tile title stays whole: "(ANA-025)", never "(ANA-" / "025)" (owr-gh-s2-open-nolane V04-P17). */
+.fw-cr-keep {
+  white-space: nowrap;
+}
+
 .fw-cr-panel {
   display: flex;
   flex-direction: column;

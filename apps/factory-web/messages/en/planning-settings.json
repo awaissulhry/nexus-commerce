@@ -12,7 +12,7 @@
     "site": "Site",
     "siteOption": "{code} · {name}",
     "print": "Plant calendar (print)",
-    "changedBy": "Changed by …",
+    "changedBy": "History (audit log)",
     "retry": "Try again",
     "stillLoading": "Still loading…",
     "sitesFailed": "Couldn't load the sites you plan at",

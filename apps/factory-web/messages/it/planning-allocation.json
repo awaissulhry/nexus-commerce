@@ -32,7 +32,8 @@
   },
   "window": "Prossime 4 settimane",
   "card": {
-    "detail": "{style} · {pieces} pz · {due}",
+    "detail_one": "{style} · {pieces} pz · {due}",
+    "detail_other": "{style} · {pieces} pz · {due}",
     "due": "consegna {date}",
     "noDue": "senza data di consegna",
     "gone": "Questa scheda non è più sul tabellone",

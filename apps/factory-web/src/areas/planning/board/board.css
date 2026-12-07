@@ -87,6 +87,19 @@
   outline: none;
 }
 
+/* owr-gh-s2-s4v-planning (visual review V09-P03): a week of days fits the schedule's box at 1440 — the DS's 168 px lanes + 7 × 132 px days
+   (1,092 px) passed the 1,070 px box beside the "Not on the board" tray by 22 px, so "Sun 13 Dec" ran under the box's edge with no
+   hint; 7 × 128 = 896 + 168 = 1,064 px fits, and "0 / 6,324 min" / "No working time" still sit in a day. A narrower window still scrolls. */
+.fw-pb-board .nds-pb {
+  --nds-pb-cell-min: 128px;
+}
+
+/* owr-gh-s2-s4v-planning (visual review V09-P03): a card in the tray wraps its facts onto a second line — "due 8 Jan · 1 operation
+   without a slot" whole, never "due 8 Jan · 1 op…" (the DS card cuts its one line with "…") */
+.fw-pb-board .nds-pb-tray .nds-pb-card-detail {
+  white-space: normal;
+}
+
 .fw-pb-section-head {
   display: flex;
   flex-wrap: wrap;

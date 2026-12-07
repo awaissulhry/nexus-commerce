@@ -12,7 +12,7 @@
     "site": "Stabilimento",
     "siteOption": "{code} · {name}",
     "print": "Calendario di stabilimento (stampa)",
-    "changedBy": "Modificato da …",
+    "changedBy": "Cronologia (registro delle modifiche)",
     "retry": "Riprova",
     "stillLoading": "Caricamento ancora in corso…",
     "sitesFailed": "Impossibile caricare gli stabilimenti che pianifichi",

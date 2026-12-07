@@ -48,7 +48,7 @@ function Sheet({ model }: { model: BadgeSheetModel }) {
     <article className="fw-pp-print">
       <header className="fw-pp-print-head">
         <h1 className="fw-pp-print-title">{t('sheet.title', { count: people?.length ?? 0 })}</h1>
-        <p className="fw-pp-hint">{t('print.meta', { at: formatDateTime(model.at, { locale, timeZone: TIME_ZONE }), person: model.person })}</p>
+        <p className="fw-pp-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, { locale, timeZone: TIME_ZONE }), person: model.person })}</p>
         <Button className="fw-pp-print-button" variant="secondary" onClick={() => window.print()} heldReason={people && people.length > 0 ? null : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}
         </Button>

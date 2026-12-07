@@ -42,7 +42,7 @@ function RequestsPrint({ model }: { model: RequestsPrintModel }) {
     <article className="fw-pl-print">
       <header className="fw-pl-print-head">
         <h1 className="fw-pl-print-title">{t('print.requestsTitle', { site: model.site ?? t('common.allSites') })}</h1>
-        <p className="fw-pl-hint">{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>
+        <p className="fw-pl-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>
         <Button className="fw-pl-print-button" variant="secondary" onClick={() => window.print()} heldReason={rows ? null : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}
         </Button>

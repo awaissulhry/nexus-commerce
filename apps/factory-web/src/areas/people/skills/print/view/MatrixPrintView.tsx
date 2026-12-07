@@ -61,7 +61,7 @@ function Sheet({ model }: { model: MatrixPrintModel }) {
         <div>
           <h1>{t('print.title')}</h1>
           <p>{filters.join(' · ')}</p>
-          <p>{t('print.by', { name: model.person, at: formatDateTime(model.at, { locale, timeZone: TIME_ZONE }) })}</p>
+          <p suppressHydrationWarning>{t('print.by', { name: model.person, at: formatDateTime(model.at, { locale, timeZone: TIME_ZONE }) })}</p>
         </div>
         <Button size="sm" className="fw-sk-noprint" onClick={() => window.print()}>
           <Printer size={14} aria-hidden /> {t('print.print')}

@@ -397,7 +397,8 @@ function CoverageTab({ certificate, model, actions }: { certificate: Certificate
                       ),
                       dash(coverage.note),
                       <Since key="s" at={coverage.createdAt} />,
-                      <Button key="e" size="sm" variant="quiet" heldReason={can.manage ? null : t('held.manage')} onClick={() => actions?.onDialog?.({ kind: 'endCoverage', coverageId: coverage.id })}>
+                      // a bordered button, as in the parts table once its depth is read (owr-gh-s2-open-nolane V04-P03)
+                      <Button key="e" size="sm" variant="secondary" heldReason={can.manage ? null : t('held.manage')} onClick={() => actions?.onDialog?.({ kind: 'endCoverage', coverageId: coverage.id })}>
                         {t('coverage.end')}
                       </Button>,
                     ],

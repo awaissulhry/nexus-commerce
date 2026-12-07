@@ -339,7 +339,7 @@
     "count_one": "{count} lay",
     "count_other": "{count} lays",
     "layOf": "Lay {seq} of {of}",
-    "plies": "Change plies…",
+    "changePlies": "Change plies…",
     "ticket": "Ticket {number} · {status}",
     "noTicket": "No ticket yet (made at release)",
     "newTicket": "New ticket",
