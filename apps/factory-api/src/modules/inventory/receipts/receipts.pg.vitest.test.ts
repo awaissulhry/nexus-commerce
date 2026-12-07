@@ -43,6 +43,7 @@ const A = {
   siteA1: idOf(ns.a, 'site:A1'),
   siteB1: idOf(ns.a, 'site:B1'),
   supplier: idOf(ns.a, 'party:P2'),
+  customer: idOf(ns.a, 'party:P1'),
   leather: idOf(ns.a, 'product:item:leather'),
   lining: idOf(ns.a, 'product:item:lining'),
   protector: idOf(ns.a, 'product:item:protector'),
@@ -72,6 +73,9 @@ const SESSIONS: Record<string, SessionContext> = {
   companyB: office(A.tenant, [grant([...RECEIVE, 'money.cost'], [A.companyB])]),
   otherTenant: office(B.tenant, [grant([...RECEIVE, 'money.cost'])]),
   floor: { audience: 'floor', tenantId: A.tenant, actorId: A.operatorA1, siteId: A.siteA1, deviceId: A.deviceA1, grants: [grant(['floor.work', 'inventory.receive', 'inventory.locations.view'], [A.companyA], [A.siteA1])] },
+  /** owr-s5-gh-walls (S5-01, the brand wall): a person whose grants reach only the supplier P2, and one who reaches only the customer P1. */
+  limitedOwn: office(A.tenant, [{ permissions: RECEIVE, companies: 'all', sites: 'all', parties: [A.supplier] }]),
+  limitedOther: office(A.tenant, [{ permissions: RECEIVE, companies: 'all', sites: 'all', parties: [A.customer] }]),
 }
 
 type Json = Record<string, any>
@@ -565,5 +569,28 @@ describe('the walls: office only, the caller\'s companies and sites, its tenant'
       expect((await ok(session, 'GET', `/inventory/receipts/expected?purchaseOrderId=${order.id}`)).lines).toEqual([])
     }
     expect(await receiptsOf(order.id)).toBe(1)
+  })
+
+  it('owr-s5-gh-walls (S5-01, the brand wall): a person limited to other parties never meets the receipt, nor a customer it does not reach', async () => {
+    // The receipt's party is its supplier (P2): a person who reaches P2 reads it.
+    expect((await ok('limitedOwn', 'GET', `/inventory/receipts/${receipt.id}`)).receipt.id).toBe(receipt.id)
+    expect((await ok('limitedOwn', 'GET', '/inventory/receipts')).receipts.map((row: Json) => row.id)).toContain(receipt.id)
+    // A person limited to the customer P1: not found, not listed, not counted, not reversed.
+    expect((await call('limitedOther', 'GET', `/inventory/receipts/${receipt.id}`)).statusCode).toBe(404)
+    expect((await call('limitedOther', 'GET', `/inventory/receipts/${receipt.id}/lots`)).statusCode).toBe(404)
+    expect((await call('limitedOther', 'GET', `/inventory/receipts/${receipt.id}/discrepancies`)).statusCode).toBe(404)
+    expect((await ok('limitedOther', 'GET', '/inventory/receipts')).receipts.map((row: Json) => row.id)).not.toContain(receipt.id)
+    expect((await ok('limitedOther', 'GET', '/inventory/receipts/counts')).counts.posted).toBe(0)
+    expect((await refused('limitedOther', 'POST', `/inventory/receipts/${receipt.id}/reverse`, { version: receipt.version, reason: 'Not mine' }, 404)).message).toBe('Goods receipt not found.')
+    // A customer's own goods: recorded only for a customer the person reaches; another one is not found, its name never shown.
+    const goods = { siteId: A.siteA1, partyId: A.customer, locationId: A.dock, lines: [{ itemId: A.lining, itemColourId: A.liningGRY, quantity: '2' }] }
+    const walled = await refused('limitedOwn', 'POST', '/inventory/receipts/customer', goods, 404)
+    expect(walled.message).toBe('Customer not found.')
+    expect(JSON.stringify(walled)).not.toMatch(/Seed Customer/)
+    const own = (await ok('limitedOther', 'POST', '/inventory/receipts/customer', goods, 201, freshKey())).receipt
+    expect(own).toMatchObject({ kind: 'CUSTOMER_SUPPLIED', partyId: A.customer })
+    // …and the person limited to the supplier P2 never meets that customer's receipt.
+    expect((await call('limitedOwn', 'GET', `/inventory/receipts/${own.id}`)).statusCode).toBe(404)
+    expect((await ok('limitedOwn', 'GET', '/inventory/receipts')).receipts.map((row: Json) => row.id)).not.toContain(own.id)
   })
 })
