@@ -11,7 +11,6 @@ import { PriceCheckSection } from './PriceCheckSection' // F-CP-142 → F-OM-301
 import { TotalsSection } from './TotalsSection'
 import { PaidTooMuch } from './FlowMoney' // owb-of6 step 3: "Paid too much" (owr-s4-f9: the notices are in Payments)
 import { paidTooMuchOf } from '../../band/model'
-import { TakingOut } from './FlowMoney' // owr-s2-4 step 4 (O15)
 import './money.css'
 
 /**
@@ -24,13 +23,12 @@ import './money.css'
  * once by the page (MoneyDialogs, OrderRecordView).
  */
 export function MoneyTab({ order, model, actions }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions }) {
-  const over = model.can.price ? paidTooMuchOf({ total: order.grossAmount, paid: order.money?.paid }) : null // owb-of6
+  const over = model.can.price ? paidTooMuchOf({ total: order.grossAmount, paid: order.money?.paid, neverBilled: order.money?.neverBilled, credited: order.money?.credited, writtenOff: order.money?.writtenOff }) : null // owb-of6; gh-s1-money-tab (C8)
   return (
     <div className="fw-pt fw-om">
       {/* owr-s2-37a step 4 (look round 6 S2-15): on the design face the cards draw no ⋯ — their acts are in the tab's ONE More menu (D12). */}
       <MoneyHead order={order} model={model} doors={model.flow ? <MoneyMore order={order} model={model} actions={actions} /> : undefined} />
-      {/* owr-s2-4 step 4 (O15; prototype rec.js qUndoToast): "Taking out… · Undo" for 6 s — nothing is sent before; Undo sends nothing. */}
-      {model.takingOut ? <TakingOut onUndo={actions?.onTakeOutUndo} /> : null}
+      {/* owr-s2-4 step 4 (O15): "Taking out… · Undo" — gh-s1-money-tab (C9): drawn in the page's notices (OrderRecordView), on every tab. */}
       <TotalsSection order={order} model={model} actions={actions} />
       {/* owb-of6 step 3 (design § 5m): the total went below what is paid — the price grain only. */}
       {over !== null ? <PaidTooMuch over={over} currency={order.currency} /> : null}

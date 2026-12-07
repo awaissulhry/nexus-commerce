@@ -148,15 +148,20 @@
     "noRequest": "Questo passo non ha una richiesta di pagamento qui. Registra il pagamento in Finanza.",
     "window": "{says}. Controlla prima la banca.",
     "failed": "Non è stato possibile rispondere all’avviso. Riprova.",
+    "changed": "Questo avviso è stato risposto o cambiato nel frattempo: è stato riletto.",
     "busy": "Salvataggio…"
   },
   "money": {
-    "paidTooMuch": "{amount} pagati in più: il totale dell’ordine è sceso sotto quanto pagato."
+    "paidTooMuch": "{amount} pagati in più: è pagato più di quanto l’ordine chiede (il suo totale meno quanto mai fatturato, accreditato o abbuonato)."
   },
   "zip": {
     "all": "Scarica tutto",
     "busy": "Preparazione dello zip…",
     "failed": "Non è stato possibile preparare lo zip. Riprova.",
+    "empty": "Non c’è nessun file di questo ordine che puoi aprire: niente da scaricare.",
+    "tooBig": "Questi file sono più di 200 o insieme superano 25 MiB, il massimo di un download: scaricali uno alla volta, o i più grandi a parte.",
+    "missing_one": "{count} file non si è potuto leggere dall’archivio dei file: non è nello zip.",
+    "missing_other": "{count} file non si sono potuti leggere dall’archivio dei file: non sono nello zip.",
     "leftOut_one": "{count} file è rimasto fuori dallo zip: non puoi aprirlo.",
     "leftOut_other": "{count} file sono rimasti fuori dallo zip: non puoi aprirli."
   },

@@ -1110,6 +1110,7 @@
     "write": {
       "moved": "Someone changed this order meanwhile: it was read again, check it and try once more.",
       "state": "The order moved on meanwhile: it was read again.",
+      "softLocked": "This day is in a month closed softly in the books: nothing was written. Open the window again and say why it goes in anyway.",
       "sdiNotConnected": "SDI is not connected yet (the intermediary is still to be chosen, Nexus support connects it): nothing can be sent. The invoice keeps its number and its PDF; send it once SDI is connected.",
       "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections).",
       "issue": {
@@ -3311,6 +3312,7 @@
         "credited": "Credit notes",
         "paid": "Paid",
         "writtenOff": "Written off",
+        "paidTooMuch": "Paid too much",
         "still": "Still to pay",
         "freight": "Freight on the invoices, in no order"
       },

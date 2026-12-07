@@ -1110,6 +1110,7 @@
     "write": {
       "moved": "Qualcuno ha cambiato questo ordine nel frattempo: è stato riletto, controllalo e riprova.",
       "state": "L'ordine è andato avanti nel frattempo: è stato riletto.",
+      "softLocked": "Questo giorno è in un mese chiuso in modo leggero nella contabilità: non è stato scritto nulla. Apri di nuovo la finestra e scrivi perché va dentro lo stesso.",
       "sdiNotConnected": "Lo SDI non è ancora collegato (l’intermediario è da scegliere, lo collega l’assistenza Nexus): non si può inviare nulla. La fattura tiene il suo numero e il suo PDF; inviala quando lo SDI è collegato.",
       "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni).",
       "issue": {
@@ -3311,6 +3312,7 @@
         "credited": "Note di credito",
         "paid": "Pagato",
         "writtenOff": "Abbuonato",
+        "paidTooMuch": "Pagato in più",
         "still": "Ancora da pagare",
         "freight": "Trasporto in fattura, in nessun ordine"
       },
