@@ -52,6 +52,44 @@
   font-weight: var(--nds-font-weight-medium);
 }
 
+/* ── owr-a-gh-floorparts-b (glitch hunt, S2's visual review VS23 + V15-P19 + V15-P33; lead 43): more of the design system's floor
+   parts, scoped here inside the floor frame (packages/ui is frozen for this app). ──────────────────────────────────────────────── */
+
+/* VS23 — a list of pressable rows took the 48 px target gap between its rows (meant for targets side by side): the floor's gap. */
+.nds-floor-frame .nds-floor-list:has(> li > .is-pressable) {
+  gap: var(--nds-density-gap);
+}
+/* VS23 — tile labels sat at the bottom of their tile, so a short label stood lower than its neighbours' two-line ones (a help card
+   "with no title" in the shot): every label starts at the top. Home's grid has no data-columns and keeps its own. */
+.nds-floor-frame .nds-floor-tiles[data-columns] .nds-floor-tile-label {
+  align-self: start;
+}
+@container nds-floor-frame (max-width: 479.98px) {
+  /* VS23 — at phone width a two-column grid of tiles broke its words ("formazio-ne"): one tile a row. */
+  .nds-floor-frame .nds-floor-tiles[data-columns='2'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container nds-floor-frame (max-width: 759.98px) {
+  /* VS23 — a list row's count column took its label's full width ("righe in arrivo"), squeezing the text so codes broke at their
+     hyphens: the count column is as narrow as it can be, its label wraps at the end. */
+  .nds-floor-frame .nds-floor-row {
+    grid-template-columns: auto minmax(0, 1fr) min-content;
+  }
+  .nds-floor-frame .nds-floor-row-count-label {
+    text-align: end;
+  }
+}
+/* V15-P19 — the page's note (e.g. "That page opens when the network is back") sat 8 px over the page's first line. */
+.fw-floor-job > .fw-floor-notice {
+  margin-block-end: var(--nds-density-gap);
+}
+/* V15-P33 — the frame's banner ran the whole window while the page sits in its 1100 px column: the banner keeps to the column. */
+.nds-floor-frame:not(.fw-floor-phone) > .nds-floor-frame-banner > * {
+  max-inline-size: 1100px;
+  margin-inline: auto;
+}
+
 /* ── the one job ──────────────────────────────────────────────────────────────────────────────────────────────────── */
 .fw-floor-job {
   max-width: 1100px;
