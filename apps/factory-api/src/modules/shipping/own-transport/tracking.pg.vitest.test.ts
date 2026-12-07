@@ -34,6 +34,8 @@ const grant = (permissions: Permission[]): Grant => ({ permissions, companies: '
 const SESSIONS: Record<string, SessionContext> = {
   desk: { audience: 'office', tenantId: T, actorId: newId(), grants: [grant(['shipping.view', 'shipping.manage'])] },
   viewer: { audience: 'office', tenantId: T, actorId: newId(), grants: [grant(['shipping.view'])] },
+  // owr-gh-s2-typed-tracking: the office packer reads the labels view (GET …/labels needs shipping.pack)
+  packer: { audience: 'office', tenantId: T, actorId: newId(), grants: [grant(['shipping.view', 'shipping.pack'])] },
 }
 
 type Json = Record<string, any>
@@ -333,6 +335,13 @@ describe('B-OS-022: a tracking number typed by hand per parcel', () => {
     expect(same.statusCode, same.body).toBe(200)
     expect(await eventsOf(sh2())).toHaveLength(events)
     expect(await parcelAudits()).toHaveLength(1)
+  })
+
+  it('owr-gh-s2-typed-tracking (glitch hunt C4, C5): the labels view says the carrier is booked by hand — nothing is left to label', async () => {
+    const answer = await call('packer', 'GET', `/shipping/shipments/${sh2()}/labels`)
+    expect(answer.statusCode, answer.body).toBe(200)
+    // three parcels, none with a carrier label, each with a number typed: the next step is the hand-over, never "Buy 3 labels"
+    expect(answer.json()).toMatchObject({ byHand: true, toLabel: 0 })
   })
 
   it('a number the customer could read changes or is cleared only with a reason; then audited with it', async () => {

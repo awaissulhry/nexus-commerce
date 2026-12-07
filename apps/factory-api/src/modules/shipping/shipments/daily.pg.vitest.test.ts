@@ -660,6 +660,13 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
     expect((await admin(`SELECT after FROM "AuditLog" WHERE action = 'shipping.carrierReturnReceived' AND "recordId" = $1`, [S.sc]))[0]!.after.serialIds).toEqual([])
     const ready = await ok('warehouse', 'GET', `/shipping/ready?salesOrderId=${so2()}`)
     expect(ready.orders[0].cells.find((cell: Json) => cell.workOrderSizeId === blk52())).toMatchObject({ shippable: 1, inStock: 1 })
+    // owr-gh-s2-ready-closed (glitch hunt F5): the line closed short, its garment is not ready to ship any more (the create would stop on
+    // it, ORDER_LINE_CLOSED_SHORT, and "Ship the whole order" sends every listed cell); reopened, it is ready again.
+    await ok('sales', 'POST', `/sales/orders/${so2()}/close-lines`, { version: await orderVersion(), reason: 'The customer takes no more black (made-up)', lineIds: [await blkLine()] })
+    const closedReady = await ok('warehouse', 'GET', `/shipping/ready?salesOrderId=${so2()}`)
+    expect((closedReady.orders as Json[]).flatMap((order) => order.cells as Json[]).find((cell) => cell.workOrderSizeId === blk52())).toBeUndefined()
+    await ok('sales', 'POST', `/sales/orders/${so2()}/reopen-lines`, { version: await orderVersion(), reason: 'Back on (made-up)', lineIds: [await blkLine()] })
+    expect((await ok('warehouse', 'GET', `/shipping/ready?salesOrderId=${so2()}`)).orders[0].cells.find((cell: Json) => cell.workOrderSizeId === blk52())).toMatchObject({ shippable: 1, inStock: 1 })
     const sd = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: so2(), lines: [{ workOrderSizeId: blk52(), quantity: 1 }] }, 201)).shipment
     const parcelId = (await ok('warehouse', 'POST', `/shipping/packing/${sd.id}/parcels`, { grossWeightKg: '2.4' }, 201)).parcelId
     const line = (await ok('warehouse', 'GET', `/shipping/shipments/${sd.id}`)).shipment.lines[0]

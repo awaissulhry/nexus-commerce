@@ -54,7 +54,7 @@ function RequestContainer({ id }: { id: string }) {
   const tc = useT(COMPOSE_NS)
   const mayOrder = frame.me.permissions.includes('portal.orderRequests.manage')
   const [gate, setGate] = useState<{ open: boolean; words: string | null } | null>(null)
-  const fileWords = useMemo(() => ({ network: tc('files.failed.network'), store: tc('files.failed.store'), refused: tc('files.failed.refused') }), [tc])
+  const fileWords = useMemo(() => ({ network: tc('files.failed.network'), store: tc('files.failed.store'), refused: tc('files.failed.refused'), closed: tc('files.failed.closed') }), [tc]) // glitch hunt C8: + closed
   const files = useRequestFiles(api, fileWords)
   useEffect(() => {
     if (!allowed || !mayOrder) return

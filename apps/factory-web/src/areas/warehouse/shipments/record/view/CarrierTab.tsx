@@ -37,7 +37,7 @@ export function CarrierTab({ shipment, model, actions, depth }: { shipment: Ship
       ? t('held.buyState')
       : // owr-ov-d2 (BLOCKS D39, its second half): no DDT yet holds nothing — the buy asks why ("Do it anyway…").
         toLabel === 0
-          ? t('held.allLabelled')
+          ? t(labels?.byHand ? 'held.byHand' : 'held.allLabelled') // owr-gh-s2-typed-tracking (C4)
           : model.busy
             ? t('held.busy')
             : null
@@ -82,7 +82,7 @@ export function CarrierTab({ shipment, model, actions, depth }: { shipment: Ship
                 </Button>
               </span>
             )}
-            {!left && toLabel === 0 && shipment.parcels.length > 0 && <p className="fw-sh-hint">{t('held.allLabelled')}</p>}
+            {!left && toLabel === 0 && shipment.parcels.length > 0 && <p className="fw-sh-hint">{t(labels?.byHand ? 'held.byHand' : 'held.allLabelled')}</p>}
           </>
         ) : depth?.noLabels ? null : (
           <p className="fw-sh-hint">{t(`carrier.noLabel.${shipment.transportBy}`)}</p>

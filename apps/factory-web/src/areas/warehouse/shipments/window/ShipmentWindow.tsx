@@ -175,6 +175,13 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     } catch (error) {
       const found = warningsOf(error)
       const passable = found ? null : overrideWarningsOf(error) // owr-ov-d1 (BLOCKS D15)
+      // owr-gh-s2-ship-window (glitch hunt F2): a warned answer may come after part of the act went through — Ship it on a DRAFT packs it
+      // first, then the ship is warned — so the shipment is read again (and the host told): the next press ships the PACKED shipment at
+      // its new version, never a 409 "changed meanwhile" on the stale DRAFT.
+      if (found || passable) {
+        onChanged?.()
+        void load()
+      }
       if (found) setWarnings(found)
       else if (passable) setLeaving({ warnings: passable, ...(again ?? { words: s('step.handOver'), run: (override: OverrideInput) => void ship(false, override) }) })
       else {
@@ -374,7 +381,15 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
             (row) => splitByHand(api, row.id, { version: row.version, reason: 'OTHER', lines: row.lines.filter((line) => lineIds.includes(line.id)).map((line) => ({ lineId: line.id, quantity: line.quantity })) }, key()),
             t('done.split'),
           ),
-        onAdd: (order: MoreOrder) => void run((row) => addLines(api, row.id, row.version, [...order.cells]), t('done.added', { count: order.pieces })),
+        // owr-gh-s2-ship-window (glitch hunt F3): overs (409 override/SHIP_OVER_ORDERED) open "Do it anyway…" for THIS Add — its own words and
+        // its resend with the reason — never the fallback Ship ("Mark handed over" would pack and may ship instead of adding).
+        onAdd: (order: MoreOrder) => {
+          const addIt = (override?: OverrideInput) =>
+            void run((row) => addLines(api, row.id, row.version, [...order.cells], override), t('done.added', { count: order.pieces }), { words: t('more.add', { count: order.pieces }), run: (next) => addIt(next) }).then((ok) => {
+              if (ok) setLeaving(null)
+            })
+          addIt()
+        },
         onMerge: (draftId) =>
           void run(async (row) => {
             const other = await getShipment(api, draftId)

@@ -304,6 +304,7 @@ describe('buying labels (LOG-025, LOG-032; the company pays)', () => {
     expect(first).toMatchObject({ seq: 1, trackingNumber: expect.stringMatching(/^FK[0-9A-F]{12}$/), files: [expect.objectContaining({ format: 'PDF' }), expect.objectContaining({ format: 'ZPL' })] })
     expect(second).toMatchObject({ seq: 2, trackingNumber: null, files: [] })
     expect(answer.toLabel).toBe(1)
+    expect(answer.byHand).toBe(false) // owr-gh-s2-typed-tracking: no number typed by hand on this shipment
     const [row] = await parcelsOf(sh2())
     expect(row).toMatchObject({ trackingNumber: first.trackingNumber, carrierParcelId: expect.stringMatching(/^fk-[0-9a-f]{8}:\d+$/), labelledAt: expect.any(Date) })
     const files = await admin('SELECT kind::text AS kind, "contentType", visibility::text[] AS visibility, "floorSiteId", "companyId" FROM "StoredFile" WHERE "recordType" = $1 AND "recordId" = $2 ORDER BY "contentType"', ['Parcel', S.p1])

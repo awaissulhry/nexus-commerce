@@ -1,7 +1,7 @@
 import type { MilestoneStep } from '@nexus/ui/components/MilestoneTracker/index'
 import { stageReachedWords } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { STAGES } from '@nexus/factory-domain/quality/capa/rules'
-import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isApiError, issuePath, uploadsClosed } from '../../../lib/api/errors'
 import { EMPTY_REPAIR_DRAFT, repairDirty, repairStartProblems, type RepairDraft } from './repair/model'
 import type { Locale } from '../../../lib/i18n/locales'
 import type {
@@ -345,6 +345,7 @@ export function orderFact(order: NonNullable<ReturnableItem['order']>, t: Transl
 /** The key of what went wrong with a write (the API's English message is for logs). */
 export function refusalKey(error: unknown): string {
   if (!isApiError(error)) return 'problem.internal'
+  if (uploadsClosed(error)) return 'photos.problem.closed' // glitch hunt C5: no scanner here yet — never "we cannot be reached"
   if (error.kind === 'forbidden') return 'problem.forbidden'
   if (error.kind === 'not_found') return 'problem.missing'
   if (error.kind === 'conflict') {

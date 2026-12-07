@@ -24,7 +24,7 @@ import { ShipWaysView, type ShipWaysViewModel } from './ways/view/ShipWaysView'
  * released and on no shipment (`GET /shipping/ready?salesOrderId=&together=1`) and the company's own warehouses
  * (`GET /shipping/our-warehouses`), then makes ONE DRAFT shipment through today's create (`POST /shipping/shipments`, its own
  * Idempotency-Key per choice) — never more: the person packs and sends in Warehouse (weights, the DDT, the holds). Mounted only while
- * open; the page reads itself again on the shipment's event.
+ * open; the host reads its page again through `onMade` (owr-gh-s2-order-reads F4: a server that polls sends no shipment event).
  */
 export interface ShipWholeOrderWindowProps {
   readonly open: boolean
@@ -33,6 +33,11 @@ export interface ShipWholeOrderWindowProps {
   readonly companyId: string
   /** The order (SalesOrder id). */
   readonly orderId: string
+  /**
+   * owr-gh-s2-order-reads (glitch hunt F4): the draft was made — the host reads its page again at once (no live event comes when the
+   * server only polls).
+   */
+  readonly onMade?: () => void
 }
 
 export function ShipWholeOrderWindow(props: ShipWholeOrderWindowProps): ReactElement | null {
@@ -46,7 +51,7 @@ export function ShipWholeOrderWindow(props: ShipWholeOrderWindowProps): ReactEle
 
 const NO_CHOICE: WaysChoice = Object.freeze({ way: null, ticked: [], siteId: null })
 
-function Container({ open, onClose, companyId, orderId }: ShipWholeOrderWindowProps): ReactElement {
+function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrderWindowProps): ReactElement {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const rights = useMemo(() => shipRightsOf(session.permissions), [session.permissions])
@@ -107,6 +112,7 @@ function Container({ open, onClose, companyId, orderId }: ShipWholeOrderWindowPr
     try {
       const shipment = await createShipment(api, body, key.current.key)
       setMade({ number: shipment.number, href: shipmentHref(prefix, shipment.companyId || companyId, { id: shipment.id, number: shipment.number }), way })
+      onMade?.() // owr-gh-s2-order-reads (F4)
     } catch (error) {
       const said = writeProblem(error)
       setProblem({ key: said.key, detail: said.detail ?? null })

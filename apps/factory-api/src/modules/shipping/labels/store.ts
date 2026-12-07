@@ -47,6 +47,13 @@ export const labelParcelOf = (row: LabelParcelRow): LabelParcel & { readonly lab
 
 export const readLabelParcels = (db: CommandTx, shipmentId: string) => db.parcel.findMany({ where: { shipmentId }, select: LABEL_PARCEL_SELECT, orderBy: { seq: 'asc' } })
 
+/** owr-gh-s2-typed-tracking: the carrier is booked by hand — the shipment's tracking number typed, or one of its parcels' (an office read). */
+async function bookedByHand(db: CommandTx, shipmentId: string): Promise<boolean> {
+  const shipment = await db.shipment.findUnique({ where: { id: shipmentId }, select: { manualTrackingNumber: true } })
+  if (shipment?.manualTrackingNumber) return true
+  return (await db.parcel.count({ where: { shipmentId, manualTrackingNumber: { not: null } } })) > 0
+}
+
 /**
  * The Sendcloud account of a shipment: the one it names (its labels were bought with it), else its site's (shipping
  * settings), else the company's only one that is not disabled. Null: none.
@@ -210,6 +217,10 @@ export async function voidedLabelsOf(db: CommandTx, parcels: readonly { readonly
  */
 export async function labelsView(db: CommandTx, shipment: ShipmentHeader, now: Date, withVoided = true) {
   const rows = await readLabelParcels(db, shipment.id)
+  // owr-gh-s2-typed-tracking (glitch hunt C4, C5): a carrier booked by hand (the shipment's tracking number typed, or a parcel's) takes no
+  // label beside it, so nothing is left to label and the next step is the hand-over. The office's read only: a floor device has no grant
+  // on a parcel's typed number (and never buys a label).
+  const byHand = withVoided && (await bookedByHand(db, shipment.id))
   const files = await labelFilesOf(db, rows)
   const prints = await printsOf(db, rows)
   const settings = await db.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { cutOffTime: true, labelPrinterId: true, testMode: true } })
@@ -232,7 +243,8 @@ export async function labelsView(db: CommandTx, shipment: ShipmentHeader, now: D
     // B-W2b-390 (LOG-035): the site's test mode (the bench's TEST MODE pill; no settings: test mode, the default).
     testMode: settings?.testMode ?? true,
     cutOff: cutOff ? { time: cutOff.time, at: toUtcIso(cutOff.at), passed: cutOff.passed } : null,
-    toLabel: parcels.filter((parcel) => !isLabelled(parcel)).length,
+    toLabel: byHand ? 0 : parcels.filter((parcel) => !isLabelled(parcel)).length,
+    byHand,
     parcels: parcels.map((parcel) => ({
       parcelId: parcel.id,
       seq: parcel.seq,
