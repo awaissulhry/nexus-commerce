@@ -4,6 +4,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import type { PortalSignInHead } from '@nexus/factory-domain/branding/contracts'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { identityReady } from '@nexus/factory-domain/email/rules'
 import { legalLines, legalName } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import { SYSTEM_ACTOR_ID } from '../../core/context'
@@ -56,12 +57,17 @@ const missing = () => new NotFoundError('No portal is known at this address.')
 async function headOf(client: Reader, tenantSlug: string, companyId: string): Promise<PortalSignInHead | null> {
   const branding = await publicBrandingOf(client, companyId)
   if (!branding) return null
-  const [company, identity] = await Promise.all([
+  const [company, identity, senders] = await Promise.all([
     client.company.findUniqueOrThrow({ where: { id: companyId }, select: { code: true, ...LEGAL_COLUMNS } }),
     client.emailIdentity.findFirst({
       where: { companyId, kind: 'CONVERSATION', status: 'ACTIVE', isDefault: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { fromAddress: true },
+    }),
+    // Glitch hunt C1: the portal code mail's own sender rule (auth/portal/mail.ts): any ready default identity of the tenant.
+    client.emailIdentity.findMany({
+      where: { status: 'ACTIVE', isDefault: true, kind: { in: ['NOTIFICATION', 'CONVERSATION'] } },
+      select: { status: true, verificationStatus: true, dkimStatus: true },
     }),
   ])
   const address = officeAddress.safeParse(company.address)
@@ -86,6 +92,7 @@ async function headOf(client: Reader, tenantSlug: string, companyId: string): Pr
     branding,
     contact: { email: identity?.fromAddress ?? null },
     legal: { it: block('it'), en: block('en') },
+    mailReady: senders.some((entry) => identityReady(entry)),
   }
 }
 

@@ -8,6 +8,7 @@ import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { StepUpModel } from '../../../../admin/shared/model'
 import { NS } from '../../../../admin/users/partners/model'
+import { CopyLink } from '../../../../admin/users/view/CopyLink' // glitch hunt C1
 import type { PortalNotice } from '../model'
 import '../portal.css'
 
@@ -49,6 +50,14 @@ export function NoticeLine({ notice, onDismiss }: { notice: PortalNotice | null 
             </li>
           ))}
         </ul>
+      )}
+      {notice.links && notice.links.length > 0 && (
+        // Glitch hunt C1: a one-time portal sign-in link to give by hand — the ONE CopyLink of Admin › Users (owr-b-95), with its words.
+        <WithMessages namespaces={['admin']}>
+          {notice.links.map((row, index) => (
+            <CopyLink key={`${row.name}-${index}`} link={row.link} label={t('notice.linkFor', { name: row.name })} />
+          ))}
+        </WithMessages>
       )}
     </Banner>
   )

@@ -6,6 +6,7 @@ import { suggestionBody } from '../floornotes/contract'
 import { tellOffice } from '../floornotes/suggestions'
 import { setFlags } from './flags'
 import { sayLate } from './late'
+import { onlineTryOf } from './online-try'
 import { flagsBody, lateBody } from './signals-contract'
 import { askOffice, setMissing } from './team-day'
 import { askBody, missingBody } from './team-day-contract'
@@ -47,6 +48,9 @@ export async function applyBasketSignal(caller: CommandCaller, event: QueuedEven
     case 'production.baskets.late': {
       const body = parsedBody(lateBody, { ...event.payload, ...envelope })
       if (!body.ok) return refused(body.refusal)
+      // owr-a-gh1 (A5): the online try the office wrote (its answer lost) answers the replay: no second command, no 500.
+      const tried = await onlineTryOf<{ readonly warnings: readonly { readonly id: string }[] }>(caller, 'production.sayLate', event.clientEventId)
+      if (tried) return { status: 'duplicate', result: { type: 'FloorLateWarning', id: tried.warnings[0]?.id ?? body.value.bundleIds[0]! } }
       const result = await sayLate(caller, body.value, key)
       return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'FloorLateWarning', id: result.warnings[0]?.id ?? body.value.bundleIds[0]! } }
     }
@@ -54,6 +58,10 @@ export async function applyBasketSignal(caller: CommandCaller, event: QueuedEven
       const body = parsedBody(suggestionBody, { ...event.payload, ...envelope })
       if (!body.ok) return refused(body.refusal)
       if (!body.value.withName) return refused(moduleRefusal({ code: 'ANON_ONLINE', message: 'A message without your name goes only when the network is there.', fix: 'Send it again when the network is back.', final: true }))
+      // owr-a-gh1 (A5): the named online try the office wrote answers the replay (after the refusal above: a message without the name
+      // is never looked up, so the queue's ledger never links it to this device).
+      const tried = await onlineTryOf<{ readonly suggestion: { readonly id: string } }>(caller, 'production.tellOffice', event.clientEventId)
+      if (tried) return { status: 'duplicate', result: { type: 'FloorSuggestion', id: tried.suggestion.id } }
       const result = await tellOffice(caller, body.value, key, { queued: true })
       return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'FloorSuggestion', id: result.suggestion.id } }
     }

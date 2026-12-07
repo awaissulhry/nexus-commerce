@@ -83,6 +83,17 @@ export const ONLY_OWNER_GIVES_PRICES = Object.freeze({
   message: 'Only the Owner gives a role that sees prices.',
 } as const)
 
+/**
+ * glitch hunt 12-07 (gh-b-1): only an Owner changes the access of an Owner — suspend, reactivate, deactivate, force a new
+ * password, a new sign-in link, or end the Owner role. Without it an administrator could remove the only Owner, and nobody
+ * could give the Owner role again (it sees prices: only an Owner gives it). With "never on yourself" this also keeps one
+ * Owner for good: an Owner acts on an Owner only when there are two. 403, issue path `<path>/ownerOnly`.
+ */
+export const OWNER_ONLY = Object.freeze({
+  code: 'ownerOnly',
+  message: 'Only an Owner changes the access of an Owner.',
+} as const)
+
 /** The grain only the Owner gives. */
 export const OWNER_GIVEN_GRAIN: Grain = 'price'
 

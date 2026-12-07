@@ -6,7 +6,7 @@ import { requireContext, type OfficeContext } from '../../../core/context'
 import { requireStepUp } from '../office/account'
 import { PARTNER_NO_PASSWORD, PARTNER_STATUS_ELSEWHERE } from '../office/password-reset'
 import type { OfficeAuth } from '../sessions/office-auth'
-import { endAllAssignments, liveAssignmentsOf } from '../roles/assignments'
+import { assertOwnerActsOnOwner, endAllAssignments, liveAssignmentsOf } from '../roles/assignments'
 import { endSessions } from '../sessions/session-store'
 import { handBackInCommand } from '../../portal/tasks/people'
 import type { UserChangeBody } from './contract'
@@ -101,6 +101,7 @@ export async function changeUser(auth: OfficeAuth, request: FastifyRequest, user
       context,
       { name: 'users.resetPassword', input: body, record: { type: 'User', id: userId, expectedVersion: body.version } },
       async ({ tx, now, audit, record }) => {
+        await assertOwnerActsOnOwner(tx, userId, context.actorId, now, 'userId') // gh-b-1
         const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { status: true, audience: true } })
         // B-W2b-159: a partner person has no password (the portal's e-mail code, Owner answer C3).
         if (user.audience !== 'OFFICE') throw new InvalidStateError(PARTNER_NO_PASSWORD)
@@ -125,6 +126,7 @@ export async function changeUser(auth: OfficeAuth, request: FastifyRequest, user
     },
     async (tools) => {
       const { tx, now, audit, record } = tools
+      await assertOwnerActsOnOwner(tx, userId, context.actorId, now, 'userId') // gh-b-1
       const { audience } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { audience: true } })
       if (audience !== 'OFFICE') throw new InvalidStateError(PARTNER_STATUS_ELSEWHERE)
       let sessionsEnded = 0

@@ -607,7 +607,7 @@
       "problem": {
         "label": "Scrivi per che cosa è il costo.",
         "long": "Le parole di un costo hanno al massimo 120 caratteri.",
-        "amount": "Scrivi l’importo del costo: un numero sopra 0. Uno sconto è un prezzo più basso sulla riga."
+        "amount": "Scrivi l’importo del costo: un numero sopra 0, es. 1500 o 1.500,00. Uno sconto è un prezzo più basso sulla riga."
       }
     },
     "info": {
