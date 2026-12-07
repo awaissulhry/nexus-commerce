@@ -230,7 +230,7 @@
       "over": "A size asks for more than can go now.",
       "none": "Ask for at least one garment.",
       "place": "Choose a finished-goods place.",
-      "noSku": "{cell} has no SKU yet: make the style's SKU matrix (Products › Styles) first, or report the other sizes."
+      "noSku": "{cell} has no SKU yet: make the style's SKU matrix (Products › Products: open the style) first, or report the other sizes."
     }
   },
   "yield": {

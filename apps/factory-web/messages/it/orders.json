@@ -1113,9 +1113,9 @@
       "moved": "Qualcuno ha cambiato questo ordine nel frattempo: è stato riletto, controllalo e riprova.",
       "state": "L'ordine è andato avanti nel frattempo: è stato riletto.",
       "sdiNotConnected": "Lo SDI non è ancora collegato (l’intermediario è da scegliere, lo collega l’assistenza Nexus): non si può inviare nulla. La fattura tiene il suo numero e il suo PDF; inviala quando lo SDI è collegato.",
-      "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni).",
+      "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni e API).",
       "issue": {
-        "numbering": "La fattura non si può ancora emettere: questa società non ha una numerazione per lei (la imposta un amministratore in Sistema › Documenti). Non è stato registrato nulla.",
+        "numbering": "La fattura non si può ancora emettere: questa società non ha una numerazione per lei (la imposta un amministratore in Sistema › Documenti e numerazioni). Non è stato registrato nulla.",
         "company": "La fattura non si può ancora emettere: i dati della società per le fatture non sono completi (partita IVA, regime fiscale, sede legale). Non è stato registrato nulla.",
         "taxIdentity": "La fattura non si può ancora emettere: il cliente non ha un’identità fiscale (partita IVA o codice fiscale) nella sua scheda. Non è stato registrato nulla."
       },
