@@ -1390,6 +1390,8 @@
     "PURCHASE_ORDERS": "Planning counted on purchase orders for it ({refs}): they stay open; the buyer decides.",
     "DEPOSIT_PAID": "The deposit was paid: it stays; a refund is Finance's.",
     "DEPOSIT_PAID_invoiced": "The deposit was paid and invoiced ({refs}): it stays; a refund or a credit note is Finance's.",
+    "DEPOSIT_PART_PAID": "The deposit was paid in part: the rest is no longer asked; what is paid stays — a refund is Finance's.",
+    "DEPOSIT_PART_PAID_invoiced": "The deposit was paid in part and invoiced ({refs}): the rest is no longer asked; what is paid stays — a refund or a credit note is Finance's.",
     "PAYMENT_STEPS_PAID_one": "{count} paid step of the payment schedule stays paid: a refund is Finance's.",
     "PAYMENT_STEPS_PAID_other": "{count} paid steps of the payment schedule stay paid: a refund is Finance's."
   },

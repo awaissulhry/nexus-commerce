@@ -7,7 +7,7 @@ import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools, ty
 import type { Clock } from '../../core/time'
 import { ensureThread, writeMessage } from '../threads/threads'
 import { readOwnMessage } from '../threads/reads' // pg-s1 S1.4
-import { deliverMail, queueMail } from './mail'
+import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { adapterOf } from './records'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // fix-pr-10
 import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // fix-pr-10
@@ -107,7 +107,9 @@ export async function settleInCommand(tools: CommandTools, requestId: string, an
   const to = forParty !== null ? null : await answererAddress(tx, row)
   let outboundId: string | null = null
   let body: string | null = null
-  if (to && row.answeredAt && row.typedName) {
+  // gh-s1-ask-links (glitch hunt E2): no sending address (mail off) → no receipt; the answer is settled all the same (before, the
+  // receipt's 400 rolled the whole settle back: nothing reached the order's thread, the customer read "something is not right").
+  if (to && row.answeredAt && row.typedName && (await mailReadyFor(tools, row.companyId, true))) {
     const company = await tx.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } })
     const mail = receiptMail(locale, { companyName: company?.tradeName ?? company?.legalName ?? '', kind, label: theirs?.[locale] ?? '' /* fix-pr-10 */, status, typedName: row.typedName, answeredAt: row.answeredAt, answer: row.answer })
     outboundId = await queueMail(tools, { companyId: row.companyId, record: { type: RECORD, id: requestId }, template: APPROVAL_MAIL_TEMPLATES.receipt, to, locale, subject: mail.subject, sender: null })

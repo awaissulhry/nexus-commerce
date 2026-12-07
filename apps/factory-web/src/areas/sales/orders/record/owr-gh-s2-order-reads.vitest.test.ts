@@ -19,7 +19,7 @@ describe('owr-gh-s2-order-reads: the order page reads itself again with no live 
     expect(flow).toContain('const rereadLegs = useCallback(() => setLegsRead((count) => count + 1), [])')
     expect(flow).toContain('}, [api, orderId, status, seesShipping, legsRead])')
     expect(flow).toContain('if (legsFor.current !== orderId) setLegs(null)')
-    expect(flow).toContain('if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs }')
+    expect(flow).toContain('if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs, again }') // gh-s1-reread: + again
     expect(flow).toContain('rereadLegs, // owr-gh-s2-order-reads (F1, T5)')
   })
 
@@ -35,12 +35,14 @@ describe('owr-gh-s2-order-reads: the order page reads itself again with no live 
     expect(ways.indexOf('onMade?.() // owr-gh-s2-order-reads (F4)')).toBeLessThan(ways.indexOf('const said = writeProblem(error)'))
     expect(read('./view/OrderRecordView.tsx')).toContain('onPrintStarted={actions?.onPrintStarted} {...(actions?.onReload ? { onDone: actions.onReload } : {})} deliver=')
     const page = read('./OrderRecord.tsx')
-    expect(page).toMatch(/onReload: \(\) => \{\n\s+void load\(\)\n\s+flow\.rereadLegs\(\)\n\s+flow\.actions\.onBaskets\?\.\(\)\n\s+\},/)
+    // gh-s1-reread: the baskets come with the rest of what a write moves (afterWriteRef: production, the work-order changes, the baskets, the design)
+    expect(page).toMatch(/onReload: \(\) => \{\n\s+void load\(\)\n\s+flow\.rereadLegs\(\)\n\s+afterWriteRef\.current\(\)[^\n]*\n\s+\},/)
+    expect(page).toContain('  afterWriteRef.current = () => {\n    production.again(PRODUCTION_PARTS)\n    productionActs.rereadChanges()\n    flow.actions.onBaskets?.()')
   })
 
   it('T3: after Print and start, the production read and the baskets board are read again', () => {
     const page = read('./OrderRecord.tsx')
-    expect(page).toMatch(/onPrintStarted: \(said\) => \{\n\s+void load\(\)\n(?:\s+\/\/[^\n]*\n)*\s+production\.again\(\)\n\s+flow\.actions\.onBaskets\?\.\(\)/)
+    expect(page).toMatch(/onPrintStarted: \(said\) => \{\n\s+void load\(\)\n\s+afterWriteRef\.current\(\)/) // gh-s1-reread: production (all parts) + the baskets, in afterWriteRef
   })
 
   it('T4: a floor event (work, lines, quality) reads the baskets board; a shipment event reads the legs', () => {
@@ -56,7 +58,7 @@ describe('owr-gh-s2-order-reads: the order page reads itself again with no live 
     const page = read('./OrderRecord.tsx')
     const start = page.indexOf('reconnectRef.current = () => {')
     const body = page.slice(start, page.indexOf('\n  }', start))
-    for (const call of ['void load()', 'production.again()', 'flow.rereadLegs()', 'flow.actions.onBaskets?.()', 'floorAsks.again()', 'void asks.again()', 'orderFiles.reload()', "if (tabRef.current === 'changes' || wantsRef.current) readRequests()", 'productionActs.rereadChanges()', 'setReadinessAgain((count) => count + 1)'])
+    for (const call of ['void load()', 'production.again(PRODUCTION_PARTS)' /* gh-s1-reread */, 'flow.again()' /* gh-s1-reread */, 'flow.rereadLegs()', 'flow.actions.onBaskets?.()', 'floorAsks.again()', 'void asks.again()', 'orderFiles.reload()', "if (tabRef.current === 'changes' || wantsRef.current) readRequests()", 'productionActs.rereadChanges()', 'setReadinessAgain((count) => count + 1)'])
       expect(body, call).toContain(call)
     // a failed re-read keeps what is shown (owr-b-40): the requests, what was asked of the customer, the readiness
     expect(page).toContain('.catch((error: unknown) => setRequests((known) => (known?.value ? known : { value: null, problem: readProblem(error) })))')

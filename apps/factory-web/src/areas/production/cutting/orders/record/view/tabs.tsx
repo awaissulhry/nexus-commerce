@@ -14,12 +14,14 @@ import type { Part } from '../../../model'
 import type { CutOrderRecord, CutTicket, LayView } from '../../api'
 import {
   allocateHeld,
+  cancelLayHeld,
   decimalText,
   layLength,
   layRollsText,
   layShade,
   LAY_TONE,
   liveLays,
+  newLayTicketHeld,
   ORDERS_NAMESPACE,
   printHeld,
   printManyHeld,
@@ -112,6 +114,8 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
     const MoreCell = ({ data }: ICellRendererParams<LayView>) => {
       if (!data) return null
       const held = say(allocateHeld(record, data, model.can))
+      const ticketHeld = say(newLayTicketHeld(record, data, model.can, model.busy))
+      const cancelHeldWhy = say(cancelLayHeld(record, data, model.can, model.busy))
       return (
         <Menu
           label={<MoreHorizontal size={16} aria-hidden />}
@@ -120,6 +124,9 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
           items={[
             { id: 'rolls', label: t('lays.allocate'), disabled: !!held && data.rolls.length === 0, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'rolls', layId: data.id }) },
             { id: 'sheet', label: t('lays.sheet'), href: sheetHref(model.prefix, order.id, data.id), target: '_blank' as const },
+            // owr-s5-gh-lay (glitch hunt S5-04): a lay left without a ticket takes a new one; a lay that will not be cut is cancelled.
+            { id: 'newTicket', label: t('lays.newTicket'), disabled: !!ticketHeld, description: ticketHeld ?? undefined, onSelect: () => actions?.onNewTicket?.(data.id) },
+            { id: 'cancelLay', label: t('lays.cancel'), tone: 'danger' as const, disabled: !!cancelHeldWhy, description: cancelHeldWhy ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancelLay', layId: data.id }) },
           ]}
         />
       )

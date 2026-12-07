@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { EVERY_PARTY_WORDS, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedFiles } from '../../../../../../packages/factory-db/seed/files'
 import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
@@ -83,6 +83,8 @@ const SESSIONS: Record<string, SessionContext> = {
   viewer: office(ids.other, [grant(['inventory.counts.view'])]),
   /** Company B only. */
   'company-b': office(ids.other, [grant(['inventory.counts.view', 'inventory.counts.manage'], [ids.companyB])]),
+  /** gh-s4 (glitch hunt SK-2): every count right, limited to ONE customer (counts mix every customer's stock: B-PR-10). */
+  'one-customer': office(ids.other, [{ permissions: ['inventory.counts.view', 'inventory.counts.manage', 'inventory.stock.view'], companies: 'all', sites: 'all', parties: [newId()] }]),
 }
 
 let db: MigratedDatabase
@@ -431,5 +433,19 @@ describe('the walls', () => {
     expect((await call('company-b', 'POST', '/inventory/stock-counts', { siteId: ids.siteA, kind: 'CYCLE' })).statusCode).toBe(403)
     const reasons = await ok(call('viewer', 'GET', '/inventory/stock-counts/reasons'))
     expect(reasons.reasons.map((reason: Json) => reason.code)).toEqual(expect.arrayContaining(['COUNT_ERROR', 'FOUND', 'DAMAGED', 'OTHER']))
+  })
+
+  // gh-s4 (glitch hunt SK-2, B-PR-10): a person limited to some customers listed every count, its lines and the item search (every
+  // ACTIVE item, finished garments of every brand included), since the scope holds no party. Now 403 in words that name none.
+  it('a person limited to some customers gets 403 on the count routes, in words that name no customer (SK-2)', async () => {
+    const reads = ['/inventory/stock-counts', '/inventory/stock-counts/counts', '/inventory/stock-counts/reasons', `/inventory/stock-counts/items?siteId=${ids.siteA}&q=ma`, `/inventory/stock-counts/${cycle.id}`, `/inventory/stock-counts/${cycle.id}/lines`, `/inventory/stock-counts/${cycle.id}/places`]
+    for (const url of reads) {
+      const response = await call('one-customer', 'GET', url)
+      expect(response.statusCode, url).toBe(403)
+      expect(response.json().error.message, url).toBe(EVERY_PARTY_WORDS.en)
+    }
+    const made = await call('one-customer', 'POST', '/inventory/stock-counts', { siteId: ids.siteA, kind: 'CYCLE' })
+    expect(made.statusCode, made.body).toBe(403)
+    expect(made.json().error.message).toBe(EVERY_PARTY_WORDS.en)
   })
 })

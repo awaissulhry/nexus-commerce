@@ -282,7 +282,8 @@ function Container() {
     can,
     orders,
     address,
-    rows,
+    // owr-s5-gh-cutlist (glitch hunt S5-22): at the API's 200 the button goes and the count says to search (it did nothing before).
+    rows: { ...rows, capped: limit >= 200 },
     ordersProblem: !cuts.problem && orderRows.problem ? orderRows.problem : null,
     tiles,
     fabric,

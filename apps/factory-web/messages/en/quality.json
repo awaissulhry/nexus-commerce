@@ -28,6 +28,7 @@
     "forbidden": "Your role does not allow this.",
     "stepUp": "This needs a fresh code from your authenticator app.",
     "notFound": "It is not there any more, or it belongs to another company.",
+    "noInspection": "This address names no inspection. Open the report from the inspection (Quality › Inspections).",
     "conflict": "Someone changed it in the meantime. It has been read again.",
     "invalid": "It was refused as it is: check the fields.",
     "rateLimited": "Too many tries. Wait a minute.",

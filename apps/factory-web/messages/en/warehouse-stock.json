@@ -75,7 +75,7 @@
       "crVi_other": "{count} lots wait for a Cr VI result: their stock cannot be issued.",
       "quarantine_one": "{count} lot is in quarantine and waits for quality’s release.",
       "quarantine_other": "{count} lots are in quarantine and wait for quality’s release.",
-      "truncated": "Too many rows for one answer: pick a site or a view to see them all.",
+      "truncated": "Too many rows for one answer: only the first 5,000 are shown, and the views, tiles and search look inside those only.",
       "unvalued_one": "{count} move is not valued yet: the values here leave it out.",
       "unvalued_other": "{count} moves are not valued yet: the values here leave them out.",
       "overReserved_one": "{count} material has more reserved than there is: release or move a reservation.",

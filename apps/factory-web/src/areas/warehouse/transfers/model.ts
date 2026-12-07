@@ -170,6 +170,8 @@ export function newDraftHeld(draft: NewDraft, sites: readonly OptionSite[] | nul
   const from = sites.find((site) => site.id === draft.fromSiteId)
   if (!from) return { key: 'held.pickFrom' }
   if (from.transitPlaces.length === 0) return { key: 'refusal.NO_TRANSIT_PLACE' }
+  // gh-s4 (glitch hunt SK-7): no other active site to send to (a company with one site): said as such, never "Pick the site".
+  if (!draft.toSiteId && !sites.some((site) => site.active && site.id !== from.id)) return { key: 'new.noDestinations' }
   if (!draft.toSiteId) return { key: 'held.pickTo' }
   if (draft.toSiteId === draft.fromSiteId) return { key: 'refusal.SAME_SITE' }
   if (from.transitPlaces.length > 1 && !draft.transitLocationId) return { key: 'held.pickTransit' }

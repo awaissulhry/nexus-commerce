@@ -10,7 +10,7 @@ import { runOfficeAct, type OfficeAgreedRead } from './api'
 import { FinancePageHead } from './FinancePageHead'
 import { PricesShut } from '../../../lib/agreed-grid/view/PricesShut'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
-import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, chosenIn, officeDoorOf, shownSheets, withSheet } from './model'
+import { AGREED_EVENT, PRICES_BY_CUSTOMER_PATH, chosenIn, headYear, keepAdded, officeDoorOf, shownSheets, withKept, withSheet } from './model'
 
 /**
  * owr-s4-3 step 3.2 — Finance › Agreed prices: who opens it (the price right = pricelists.view AND the price grain; Sam of Sales holds the
@@ -161,7 +161,8 @@ describe('owr-s4-10 — the page head (A7)', () => {
     const source = readFileSync(new URL('./AgreedPricesPage.tsx', import.meta.url), 'utf8')
     expect(source).not.toContain('titleNoYear')
     expect(source).toContain("<FinancePageHead title={t('page.title', { year: new Date().getFullYear() })} />")
-    expect(source).toContain("<FinancePageHead title={t('page.title', { year: value ? value.year : new Date().getFullYear() })} />")
+    // gh-s4 (glitch hunt AP-7): the read's head names the year its cards show (headYear), not today's.
+    expect(source).toContain("<FinancePageHead title={t('page.title', { year: value ? headYear(value, sheets) : new Date().getFullYear() })} />")
   })
 
   it('a shell with no band row (Dina: no Finance page) still shows the title, on top of the page', () => {
@@ -213,5 +214,31 @@ describe('owr-s4-15a — the shut Finance pages wear the design’s flat card (l
     expect(card).toContain('box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.05), 0 2px 8px rgb(var(--nds-shadow-rgb) / 0.04);')
     expect(card).not.toContain('--nds-shadow-card')
     expect(css).toMatch(/\.fw-agr-shut \.nds-empty \{[^}]*text-align: start;/)
+  })
+})
+
+// gh-s4 (glitch hunt AP-3, AP-7): a row "Add this product" made vanished at the next read of its customer (never stored until a price is
+// typed); the head said today's year while the cards showed and saved another.
+describe('gh-s4 — the office page keeps a just-added row and names the cards\' year', () => {
+  const added = { ...SEED_SHEET.rows[0]!, styleId: 'st-new', materialValueId: 'mv-new', product: { code: 'NEW-1', name: 'New suit (made up)', picture: null }, linesUsing: 0, cells: SEED_SHEET.steps.map((step) => ({ stepId: step.id, priceId: null, price: null, state: null, ask: null, version: null })) }
+  const answered = { ...SEED_SHEET, rows: [...SEED_SHEET.rows, added] }
+
+  it('AP-3: keeps the added row under every read until the sheet holds it, its cells empty for the steps as they are', () => {
+    const kept = keepAdded({}, SEED_SHEET, answered)
+    const reread = withKept(SEED_SHEET, kept)
+    expect(reread.rows).toHaveLength(SEED_SHEET.rows.length + 1)
+    expect(reread.rows.at(-1)).toMatchObject({ styleId: 'st-new', materialValueId: 'mv-new' })
+    expect(reread.rows.at(-1)!.cells.every((cell) => cell.price === null && cell.ask === null)).toBe(true)
+    // A price landed: the sheet holds the row, it is not put back twice.
+    const priced = { ...answered, rows: [...SEED_SHEET.rows, { ...added, cells: added.cells.map((cell, index) => (index === 0 ? { ...cell, price: '500.00', state: 'OFFER' as const, version: 1 } : cell)) }] }
+    expect(withKept(priced, kept).rows).toHaveLength(SEED_SHEET.rows.length + 1)
+    // Another customer or year: untouched.
+    expect(withKept({ ...SEED_SHEET, year: 2026 }, kept)).toEqual({ ...SEED_SHEET, year: 2026 })
+  })
+
+  it('AP-7: the head names the year the cards show; mixed years fall back to the read\'s', () => {
+    const read = OFFICE_READ as unknown as OfficeAgreedRead
+    expect(headYear({ ...read, year: 2028 }, [SEED_SHEET])).toBe(2027)
+    expect(headYear({ ...read, year: 2028 }, [SEED_SHEET, { ...SEED_SHEET, year: 2026 }])).toBe(2028)
   })
 })

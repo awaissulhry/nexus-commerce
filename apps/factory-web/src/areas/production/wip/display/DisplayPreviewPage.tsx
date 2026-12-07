@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useOfficeApi } from '../../../../lib/session/context'
+import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useBoardRotation, useLineBoard } from '../../../../lib/line-board/use-line-board'
 import { useCoalesced, useLive } from '../../_shared/hooks'
 import { getLines } from '../../reports/api'
 import { getTvBoard } from '../api'
-import { boardTouched } from '../model'
+import { boardTouched, floorBoardsCan } from '../model'
+import { noBoardAccess } from './model'
 import { DisplayPreviewView, type PreviewLine } from './view/DisplayPreviewView'
 
 /**
@@ -17,6 +18,7 @@ import { DisplayPreviewView, type PreviewLine } from './view/DisplayPreviewView'
  */
 export function DisplayPreviewPage() {
   const api = useOfficeApi()
+  const boards = floorBoardsCan(useOfficeSession().permissions).boards
   const params = useSearchParams()
   const router = useRouter()
   const pathname = usePathname()
@@ -31,6 +33,8 @@ export function DisplayPreviewPage() {
 
   const lineId = asked ?? lines?.[0]?.id ?? null
   const onLine = useCallback((id: string) => router.replace(`${pathname}?line=${encodeURIComponent(id)}`, { scroll: false }), [pathname, router])
+  // owr-a-gh11: the board is read with production.boards.view; without it the design's "No permission" board, and no read.
+  if (!boards) return <DisplayPreviewView model={noBoardAccess(lines, lineId)} actions={{ onLine }} />
   return <Preview key={lineId ?? 'none'} lineId={lineId} lines={lines} onLine={onLine} api={api} />
 }
 

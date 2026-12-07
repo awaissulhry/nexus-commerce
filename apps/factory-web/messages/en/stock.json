@@ -6,12 +6,15 @@
     "gone": "It no longer exists, or it belongs to another company.",
     "write": "It was not saved. Try again.",
     "changed": "Someone changed it meanwhile: it was read again. Check and try again.",
+    "softLocked": "Its day is in a month the books have soft-locked: say why it goes in anyway, then apply again. Nothing changed.",
+    "hardLocked": "Its day is in a month the books have closed for good: nothing changed. Ask finance to reopen the month.",
     "notEnough": "That stock is not there any more: stock never goes below zero. Read the figures again.",
     "notNow": "This cannot be done in its present state.",
     "invalid": "Something in it was not accepted. Check the fields and try again.",
     "slowDown": "Too many tries at once. Wait a moment and try again.",
     "retry": "Try again",
-    "noPermission": "Your role does not include the right “{right}”. Ask an administrator if you need this page."
+    "noPermission": "Your role does not include the right “{right}”. Ask an administrator if you need this page.",
+    "everyCustomer": "Stock counts add up every customer's stock: they need access to all customers. Your role reaches only some."
   },
   "override": {
     "LOCATION_BLOCKED": "A place of this move is blocked (damage, a clean-up or another reason than a count): stock moves in or out of it only with a reason."

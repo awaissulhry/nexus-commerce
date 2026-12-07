@@ -272,6 +272,7 @@ function PlannedList({ model, actions, prefix, timeZone, tools }: { model: Depth
           <h2 className="fw-mrd-h2">{t('make.title')}</h2>
           <span className="fw-mrd-hint">{list ? t('make.counts', { make: list.counts.make, subcontract: list.counts.subcontract, firm: list.counts.firm }) : t('make.hint')}</span>
         </div>
+        {list?.truncated && <p className="fw-mrd-hint" role="status">{t('make.truncated', { count: list.plannedOrders.length })}</p> /* gh-s4 (PL-12) */}
         <ListFrame<PlannedOrder>
           label={t('make.table')}
           listKey={null}
