@@ -1,4 +1,4 @@
-import type { Prisma } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -65,6 +65,17 @@ export interface ListQuery {
   readonly groupId?: string | undefined
   /** B-PR-06: the customer filter (the holds of that customer's goods). */
   readonly partyId?: string | undefined
+  /** owr-s5-gh-lotholds (glitch hunt S5-26): the holds of the hides of this lot (the lot record's hide holds). */
+  readonly hidesOfLot?: string | undefined
+}
+
+/**
+ * owr-s5-gh-lotholds (S5-26): the holds that name a hide of the lot. Before, the lot record read the site's 200 newest hide holds
+ * and kept its own hides' (of its first 200 hides): an older hold of the lot's hides, active or not, was not shown.
+ */
+async function hidesOfLotWhere(client: FactoryClient, lotId: string): Promise<Prisma.QualityHoldWhereInput> {
+  const ids = (await client.hide.findMany({ where: { lotId }, select: { id: true } })).map((row) => row.id)
+  return ids.length > 0 ? { subjectType: 'Hide', subjectIds: { hasSome: ids } } : { id: { in: [] } }
 }
 
 function whereOf(caller: CommandCaller, query: ListQuery): Prisma.QualityHoldWhereInput {
@@ -94,7 +105,9 @@ export async function listHolds(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
   return caller.withClient(async (client) => {
     // B-PR-06: less the holds of goods of a customer the caller does not reach (several customers: every customer only).
-    const where = await holdListWhere(client, actorOf(context), QUALITY_HOLDS_VIEW, whereOf(caller, query), query.partyId)
+    const base = whereOf(caller, query)
+    const asked = query.hidesOfLot ? { AND: [base, await hidesOfLotWhere(client, query.hidesOfLot)] } : base
+    const where = await holdListWhere(client, actorOf(context), QUALITY_HOLDS_VIEW, asked, query.partyId)
     const rows = await client.qualityHold.findMany({ where, select: HOLD_COLUMNS, orderBy: [{ placedAt: 'desc' }, { id: 'desc' }], take: LIST_LIMIT + 1 })
     const shown = rows.slice(0, LIST_LIMIT)
     const facts = await viewFactsOf(client, shown, serverClock.now())

@@ -54,12 +54,13 @@ describe('the floor languages', () => {
   it('a key Urdu lacks shows in English; Urdu files exist only for floor catalogues', () => {
     // owr-a-gh9b (glitch hunt A4 part 2): the floor catalogue itself is whole in Urdu now (the enrol screen's, the modes…), so the rule
     // is held on a floor catalogue Urdu still lacks keys of (the first one in FLOOR_NAMESPACES): EVERY key it lacks shows in English.
-    const partial = (FLOOR_NAMESPACES as readonly string[]).find((namespace) => URDU[namespace] && Object.keys(CATALOGUE.en[namespace] ?? {}).some((key) => !(key in URDU[namespace]!)))!
-    expect(partial).toBeDefined()
+    // owr-a-ur9 (the floor in Urdu, PR 9 of 10): once every floor catalogue is whole in Urdu there is no partial one left; the rule is
+    // then held on a catalogue Urdu has no file for (the office's shell: messagesFor('ur') reads it, every key in English).
+    const partial = (FLOOR_NAMESPACES as readonly string[]).find((namespace) => URDU[namespace] && Object.keys(CATALOGUE.en[namespace] ?? {}).some((key) => !(key in URDU[namespace]!))) ?? 'shell'
     const words = messagesFor('ur', ['floor-basket', 'floor', partial])
     expect(words['floor-basket']!['dock.start']).toBe(URDU['floor-basket']!['dock.start'])
     // owr-s5-18: "Open queue" has its Urdu since owr-s5-4 (the phone frame names it; urdu-phone.vitest: every phone word has its Urdu).
-    const lacks = Object.keys(CATALOGUE.en[partial]!).filter((key) => !(key in URDU[partial]!))
+    const lacks = Object.keys(CATALOGUE.en[partial]!).filter((key) => !(key in (URDU[partial] ?? {})))
     expect(lacks.length).toBeGreaterThan(0)
     for (const key of lacks) expect(words[partial]![key], key).toBe(CATALOGUE.en[partial]![key])
     for (const key of Object.keys(CATALOGUE.en.floor!)) expect(words.floor![key], key).toBe(URDU.floor![key])

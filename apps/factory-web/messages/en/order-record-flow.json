@@ -1,4 +1,12 @@
 {
+  "flowProblem": {
+    "changed": "The order changed meanwhile: it was read again. Check it and try once more.",
+    "state": "The order's state does not allow this now (cancelled or closed, for example): it was read again.",
+    "forbidden": "Your role does not allow this here.",
+    "gone": "It no longer exists: the page was read again.",
+    "fileGone": "The order's picture is no longer one of its files: choose the picture again, then send.",
+    "noDesigner": "This customer has no factory designer yet. Choose one in the customer’s portal settings, or give the order to a person."
+  },
   "back": {
     "designDesk": "Design desk"
   },

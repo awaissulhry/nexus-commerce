@@ -28,7 +28,7 @@ export function useAskAcceptance(input: { readonly base: RecordActsBase; readonl
       return
     }
     const abort = new AbortController()
-    listAmendments(api, orderId, abort.signal)
+    listAmendments(api, orderId, abort.signal, { only: 'askAcceptance' }) // gh-s1-reads (B13): the state only, no snapshots
       .then((answer) => !abort.signal.aborted && setState(answer.askAcceptance ?? null))
       .catch(() => !abort.signal.aborted && setState(null))
     return () => abort.abort()

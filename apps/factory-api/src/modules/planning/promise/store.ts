@@ -10,9 +10,9 @@ import { sizesOf } from '@nexus/factory-domain/planning/planned-orders/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { finishedPlaces, PRODUCTION_RECEIPT } from '../../inventory/finished/post'
-import { readLines } from '../../product/bom/store'
+import { readLinesOf } from '../../product/bom/store'
 // B-W2b-228 (PRD-084): a material the customer sends is not bought.
-import { withoutCustomerSupplied } from '../../product/bom-lines/store'
+import { withoutCustomerSuppliedOf } from '../../product/bom-lines/store'
 import { officeContextOf } from '../access'
 import { dayOf, SITE_COLUMNS, type DemandRead, type Reader, type SiteRow } from '../store'
 import type { PlanOrderLine } from '@nexus/factory-domain/planning/explode'
@@ -144,10 +144,10 @@ export function withPromiseLines(db: Reader, lines: readonly Omit<PlanOrderLine,
       if (values && values.length > 0) chosenOptions.set(line.orderLineId, [...values])
     }
     const known = new Set(demand.revisions.map((revision) => revision.id))
-    const revisions = [...demand.revisions]
-    for (const revisionId of [...new Set(added.flatMap((line) => (line.revisionId && !known.has(line.revisionId) ? [line.revisionId] : [])))].sort()) {
-      revisions.push({ id: revisionId, lines: await withoutCustomerSupplied(db, revisionId, await readLines(db, revisionId)) })
-    }
+    // gh-s4 (glitch hunt SW-5): the added revisions' lines in one read of each kind (store.ts readDemand's way).
+    const addedIds = [...new Set(added.flatMap((line) => (line.revisionId && !known.has(line.revisionId) ? [line.revisionId] : [])))].sort()
+    const linesOf = await withoutCustomerSuppliedOf(db, await readLinesOf(db, addedIds))
+    const revisions = [...demand.revisions, ...addedIds.map((revisionId) => ({ id: revisionId, lines: linesOf.get(revisionId) ?? [] }))]
     return { ...demand, orderLines: [...demand.orderLines, ...added], revisions, unplaced: demand.unplaced, ...(chosenOptions.size > 0 ? { chosenOptions } : {}) } // B-W2b-GB29: ...demand keeps what else the demand carries
   }
 }

@@ -32,7 +32,7 @@ import type { RecordAdapter } from './adapter'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
 import { adapterFor, adapterOf } from './records'
-import { filesOf, localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
+import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
 
 /**
  * The office's side of approval requests (B-W2b-184; COL-064; design links.approve conn "Office: sales.orders › Changes,
@@ -128,20 +128,54 @@ export async function pendingOverrideOf(client: Client, requestId: string): Prom
 
 // B-W2b-F16: codes (kind, status, dueAt) and the record's label in both languages (`words`); the screens say the rest in
 // their own words. No kindName, stateWords or dueWords any more (they were English only).
-async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer | null = null) {
+const LINK_COLUMNS = { id: true, recordId: true, email: true, expiresAt: true, uses: true, maxUses: true, revokedAt: true, lastUsedAt: true } as const
+const peopleOf = (row: OfficeRow): string[] => [row.createdById, row.withdrawnById, row.answeredByUserId, row.decidedForPartyById, row.reversedById].filter((id): id is string => id !== null)
+
+/**
+ * gh-s1-reads (glitch hunt 12-07, E14): what the office views of several requests read, read ONCE for all of them — the record's label
+ * (one adapter read per kind and party), the parties, the links, the people's names, the markups, the waiting overrides and the files.
+ * Before, a record's list (up to 100 rows) ran each view in its own connection with about 7 queries (the order page's design read).
+ */
+async function officeReads(client: Client, rows: readonly OfficeRow[]) {
+  const ids = rows.map((row) => row.id)
+  const labels = new Map<string, Awaited<ReturnType<NonNullable<ReturnType<typeof adapterOf>>['read']>> | null>()
+  for (const row of rows) {
+    const key = `${row.kind}:${row.recordType}:${row.recordId}:${row.partyId}`
+    if (labels.has(key)) continue
+    const adapter = adapterOf(row.kind as ApprovalKind, row.recordType)
+    labels.set(key, adapter ? await adapter.read(client, row.recordId, row.kind as ApprovalKind, { partyId: row.partyId, now: new Date() }) : null)
+  }
+  const parties = new Map((await client.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, legalName: true } })).map((party) => [party.id, party.legalName]))
+  const links = await client.oneOffLink.findMany({ where: { purpose: 'APPROVAL', recordType: RECORD, recordId: { in: ids } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: LINK_COLUMNS })
+  const names = new Map((await client.user.findMany({ where: { id: { in: [...new Set(rows.flatMap(peopleOf))] } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
+  const marked = rows.filter((row) => row.markupFileId !== null)
+  const markups = marked.length > 0 ? await client.fileMarkup.findMany({ where: { OR: marked.map((row) => ({ fileId: row.markupFileId!, partyId: row.partyId })) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { fileId: true, partyId: true, page: true, shapes: true, note: true, createdAt: true } }) : []
+  const tasks = await client.approvalTask.findMany({ where: { kind: OVERRIDE_TASK_KIND, recordType: RECORD, recordId: { in: ids }, status: 'PENDING' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, preview: true } })
+  const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
+  return (row: OfficeRow) => {
+    const task = tasks.find((entry) => entry.recordId === row.id) ?? null
+    const order = task ? overrideOrderOf(parsePreview(task.preview).changes) : null
+    return {
+      record: labels.get(`${row.kind}:${row.recordType}:${row.recordId}:${row.partyId}`) ?? null,
+      party: parties.has(row.partyId) ? { legalName: parties.get(row.partyId)! } : null,
+      links: links.filter((link) => link.recordId === row.id),
+      names,
+      markup: row.markupFileId ? (markups.find((entry) => entry.fileId === row.markupFileId && entry.partyId === row.partyId) ?? null) : null,
+      pending: task ? { taskId: task.id, act: order?.act ?? ('DECIDE_FOR' as const) } : null,
+      files: files.filter((file) => file.recordId === row.id),
+    }
+  }
+}
+
+async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer | null = null, read?: Awaited<ReturnType<typeof officeReads>>) {
   const kind = row.kind as ApprovalKind
-  const adapter = adapterOf(kind, row.recordType)
-  const record = adapter ? await adapter.read(client, row.recordId, kind, { partyId: row.partyId, now: new Date() }) : null
-  const party = await client.party.findUnique({ where: { id: row.partyId }, select: { legalName: true } })
-  const links = await client.oneOffLink.findMany({ where: { purpose: 'APPROVAL', recordType: RECORD, recordId: row.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, email: true, expiresAt: true, uses: true, maxUses: true, revokedAt: true, lastUsedAt: true } })
-  // B-PR-30a/30b: + who decided for the party and who put its answer back.
-  const people = [row.createdById, row.withdrawnById, row.answeredByUserId, row.decidedForPartyById, row.reversedById].filter((id): id is string => id !== null)
-  const names = new Map((await client.user.findMany({ where: { id: { in: people } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
-  const markup = row.markupFileId ? await client.fileMarkup.findFirst({ where: { fileId: row.markupFileId, partyId: row.partyId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { page: true, shapes: true, note: true, createdAt: true } }) : null
+  // gh-s1-reads (E14): one request reads its own; a list hands every view what it read once for all (officeReads).
+  const reads = (read ?? (await officeReads(client, [row])))(row)
+  const { record, party, links, names, markup } = reads
   const status = row.status as ApprovalStatus
   // B-PR-30a/30b: what the reader may do for the party (production.brand.override over its company and customer; never the
   // person who asked; not while an override waits for a second person). The record's own hold is said by the route, in words.
-  const pending = await pendingOverrideOf(client, row.id)
+  const pending = reads.pending
   const overrides = viewer !== null && can(viewer.actor, PRODUCTION_BRAND_OVERRIDE, { companyId: row.companyId, partyId: row.partyId }) && pending === null
   const reversedReason = row.reversedAt ? row.reverseReason : null
   return {
@@ -173,7 +207,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
     override: pending,
     askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
     createdAt: toUtcIso(row.createdAt),
-    files: (await filesOf(client, row.id)).map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })),
+    files: reads.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })),
     links: links.map((link) => ({ id: link.id, email: link.email, expiresAt: toUtcIso(link.expiresAt), used: link.uses >= link.maxUses, revoked: link.revokedAt !== null, lastUsedAt: link.lastUsedAt ? toUtcIso(link.lastUsedAt) : null })),
     may: {
       withdraw: status === 'OPEN',
@@ -231,12 +265,17 @@ export async function recordRequests(request: FastifyRequest, recordType: string
   const rows = await request.withClient((client) =>
     client.approvalRequest.findMany({ where: { recordType, recordId, ...(designOnly ? { kind: { in: [...DESIGN_KINDS] } } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100, select: OFFICE_COLUMNS }),
   )
-  const views = []
   const viewer = { actor, actorId: context.actorId }
-  for (const row of rows) {
-    const view = await request.withClient((client) => officeView(client, row, viewer))
-    views.push(designOnly ? withoutWithdraw(view) : view)
-  }
+  // gh-s1-reads (E14): one connection, one batch of reads for the whole list (was one connection and ≈ 7 queries per row).
+  const views = await request.withClient(async (client) => {
+    const read = await officeReads(client, rows)
+    const out = []
+    for (const row of rows) {
+      const view = await officeView(client, row, viewer, read)
+      out.push(designOnly ? withoutWithdraw(view) : view)
+    }
+    return out
+  })
   const kinds = designOnly ? adapter.kinds.filter((kind) => DESIGN_KINDS.includes(kind)) : [...adapter.kinds]
   return { record: { type: recordType, id: recordId, words: record.label }, kinds, held: record.held, requests: views }
 }

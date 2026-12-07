@@ -1232,8 +1232,9 @@ export const amendmentsSchema = z.object({ orderId: z.string(), number: z.string
 export type AmendmentsAnswer = z.infer<typeof amendmentsSchema>
 
 /** The Changes tab: every amendment, newest last as numbered, with its difference and snapshots (prices, never cost). */
-export function listAmendments(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<AmendmentsAnswer> {
-  return api.get(`${orderPath(orderId)}/amendments`, { schema: amendmentsSchema, signal })
+/** gh-s1-reads (F15, B13): `amendmentId` — that one only; `only: 'askAcceptance'` — the ask's state, no amendment read. */
+export function listAmendments(api: ApiClient, orderId: string, signal?: AbortSignal, query: { readonly amendmentId?: string; readonly only?: 'askAcceptance' } = {}): Promise<AmendmentsAnswer> {
+  return api.get(`${orderPath(orderId)}/amendments`, { query: { amendmentId: query.amendmentId, only: query.only }, schema: amendmentsSchema, signal })
 }
 
 // ---- owr-s2-9w G2 (walks 44, 50; prototype rec.js:566-569 orderAskAccept, :592 the button): "Ask <customer> to accept" — the order's

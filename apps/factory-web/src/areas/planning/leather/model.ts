@@ -66,6 +66,13 @@ export function leatherCan(permissions: readonly string[]): LeatherCan {
   return { view: has('planning.view'), manage: has('planning.leather.manage'), run: has('planning.run'), reserve: has('inventory.reserve'), draftPo: has('purchasing.manage'), note: has('threads.post') }
 }
 
+/**
+ * gh-s4 (glitch hunt SW-4, 2026-12-07): the cut plan on paper reads only for planning.view — GET /planning/settings (the first site) and
+ * GET /planning/leather/need both ask it (factory-api planning/manifest.ts). Anyone else: the print's own "forbidden" words at once, no
+ * read (before: the read went out and came back 403, a console error behind the same words). Null: read.
+ */
+export const cutPlanHeld = (can: Pick<LeatherCan, 'view'>): string | null => (can.view ? null : 'error.forbidden')
+
 // ---- the tiles -------------------------------------------------------------------------------------------------------------
 
 export const needsLeather = (row: NeedRow): boolean => Number(row.toFind) > 0

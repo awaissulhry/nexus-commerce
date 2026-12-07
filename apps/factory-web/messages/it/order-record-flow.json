@@ -1,4 +1,12 @@
 {
+  "flowProblem": {
+    "changed": "L’ordine è cambiato nel frattempo: è stato riletto. Controllalo e riprova.",
+    "state": "Lo stato dell’ordine ora non lo permette (annullato o chiuso, per esempio): è stato riletto.",
+    "forbidden": "Il tuo ruolo non lo permette qui.",
+    "gone": "Non esiste più: la pagina è stata riletta.",
+    "fileGone": "L’immagine dell’ordine non è più uno dei suoi file: scegli di nuovo l’immagine, poi invia.",
+    "noDesigner": "Questo cliente non ha ancora un designer della fabbrica. Sceglilo nelle impostazioni del portale del cliente, o affida l’ordine a una persona."
+  },
   "back": {
     "designDesk": "Scrivania design"
   },

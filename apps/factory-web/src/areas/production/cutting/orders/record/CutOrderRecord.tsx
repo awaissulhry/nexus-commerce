@@ -210,7 +210,7 @@ export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
           // owr-s5-gh-lay (glitch hunt S5-04): a lay that will not be cut; a new ticket for a lay (or a leather cut order) left without one.
           onCancelLay: (layId, reason) => {
             const seq = value?.lays.find((lay) => lay.id === layId)?.seq ?? 0
-            if (value) void write((key) => cancelLay(api, value.cutOrder.id, layId, { version: value.cutOrder.version, reason }, key), (answer) => ({ tone: 'success', words: answer.cutOrder.status === 'CUT' ? phrase('notice.layCancelledCut', { seq, number: answer.cutOrder.number }) : phrase('notice.layCancelled', { seq }) }))
+            if (value) void write((key) => cancelLay(api, value.cutOrder.id, layId, { version: value.cutOrder.version, reason }, key), (answer) => ({ tone: 'success', words: answer.cutOrder.status === 'CUT' ? phrase('notice.layCancelledCut', { seq, number: answer.cutOrder.number }) : answer.cutOrder.status === 'CANCELLED' ? phrase('notice.layCancelledOrder', { seq, number: answer.cutOrder.number }) : phrase('notice.layCancelled', { seq }) }))
           },
           onNewTicket: (layId) => {
             if (!value || busy) return

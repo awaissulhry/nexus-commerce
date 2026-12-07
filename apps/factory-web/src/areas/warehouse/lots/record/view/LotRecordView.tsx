@@ -670,6 +670,8 @@ function HoldLinks({ holds, model }: { holds: LotHolds; model: LotRecordModel })
   if (groups.length === 0) return <EmptyState title={t('lt.quality.noHolds')} description={t('lt.quality.noHoldsBody')} />
   return (
     <div className="fw-wl-stack">
+      {/* owr-s5-gh-lotholds (S5-26): the list stopped at the 200 newest — said, never hidden. */}
+      {holds.more && <span className="fw-st-sub">{t('lt.quality.holdsMore')}</span>}
       {groups.map((group) => (
         <div key={group.kind} className="fw-wl-stack tight">
           <h4 className="fw-wl-h3">{t(`lt.quality.group.${group.kind}`, { count: group.rows.length, active: group.active })}</h4>

@@ -232,10 +232,11 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // F-SA-236: the amendments' snapshots for "Before → after" (read when the dialog opens; a line the order no longer holds is named
   // by its style: those styles are read too).
   const readAmendments = useCallback(
-    (value: Order) => {
+    // gh-s1-reads (glitch hunt 12-07, F15): the one amendment "Before → after" shows (was every amendment with both snapshots).
+    (value: Order, amendmentId?: string) => {
       if (value.amendments.count === 0) return setAmendments(part({ orderId: value.id, number: value.number, reapprovalNeededAt: value.reapprovalNeededAt, amendments: [] }))
       setAmendments((known) => known ?? PART_LOADING)
-      listAmendments(api, value.id)
+      listAmendments(api, value.id, undefined, amendmentId ? { amendmentId } : {})
         .then((answer) => {
           setAmendments(part(answer))
           const own = new Set(value.lines.map((line) => line.styleId))
@@ -686,7 +687,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   claimSubject.current = flow.model?.subject ?? null // owr-s2-33 (W-14f)
   const flowWords = useFlowWords() // owr-s2-mounts (A47): the design window's act, "Send the design for approval"
   // gh-s1-desk (E9): a design sent anyway and refused says why in its window (the flow's problem: a key of ours, else the server's words).
-  const designProblem = flow.model?.design.problem ? (flow.model.design.problem === 'design.failed' ? flowWords('design.failed') : flow.model.design.problem) : null
+  const designProblem = flow.model?.design.problem ? flowWords(flow.model.design.problem) : null // gh-s1-words-2 (E8): always a key of ours
   // ---- end owb-of5
   const depthFiles = useMemo(() => (orderRead ? orderFilesOf(orderRead).filter((file) => file.version !== undefined).map((file) => ({ id: file.id, originalName: file.name, contentType: file.contentType, version: file.version! })) : null), [orderRead])
   // fx3w: `fileDepth` (the page's `depth` is the orders in depth, B-W2b-323).
@@ -1025,7 +1026,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
         depth: depth.actions,
         onRetryPart: (which) => {
           if (which === 'cancelCheck') return lines.readCancelCheck() // F-OP-134: the cancel's impact check is use-lines-acts'
-          if (which === 'amendments' && value) return readAmendments(value)
+          if (which === 'amendments' && value) return readAmendments(value, dialogRef.current?.kind === 'compare' ? dialogRef.current.amendmentId : undefined)
           if (which === 'requests') return readRequests()
           if (value) loadParts(value)
         },
@@ -1053,7 +1054,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
           lines.opened(next)
           money.opened(next)
           // F-SA-236: Before → after reads the amendments' snapshots as it opens.
-          if (next?.kind === 'compare' && current.current && !amendments?.value) readAmendments(current.current)
+          if (next?.kind === 'compare' && current.current && !amendments?.value?.amendments.some((entry) => entry.id === next.amendmentId)) readAmendments(current.current, next.amendmentId)
         },
         onStepUpSubmit: (code) => void submitStepUp(code),
         onStepUpCancel: cancelStepUp,

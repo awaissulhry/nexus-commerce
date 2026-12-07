@@ -1,0 +1,93 @@
+{
+  "title": "لائن بورڈ {line}",
+  "shift": "شفٹ: {shift}",
+  "noShift": "ابھی کوئی شفٹ نہیں",
+  "updated": "{time} پر اپ ڈیٹ ہوا",
+  "viewOf": "صفحہ {view} از {count}",
+  "stale": "{time} سے اپ ڈیٹ نہیں ہوا",
+  "output": {
+    "title": "آج کی پیداوار",
+    "doneOfTarget": "مکمل / آج لائن کا ٹارگٹ",
+    "doneNoTarget": "آج مکمل · کوئی ٹارگٹ طے نہیں",
+    "soFar": "اب تک کا ٹارگٹ: {count}",
+    "hours": "گھنٹہ بہ گھنٹہ",
+    "noHours": "آج کام کے کوئی گھنٹے نہیں",
+    "hour": "{hour}: {done} مکمل، ٹارگٹ {target}",
+    "hourShort": "{hour}: {done} مکمل، ٹارگٹ {target}، کم",
+    "hourNoTarget": "{hour}: {done} مکمل، کوئی ٹارگٹ نہیں",
+    "hourlyTarget": "فی گھنٹہ ٹارگٹ"
+  },
+  "pace": {
+    "ON_PACE": "ٹارگٹ کے مطابق",
+    "BEHIND": "پیچھے",
+    "NO_TARGET": "کوئی ٹارگٹ نہیں"
+  },
+  "stations": {
+    "title": "جگہیں",
+    "none": "اس لائن میں کوئی جگہ نہیں",
+    "material": "مٹیریل کا انتظار",
+    "state": {
+      "MACHINE_DOWN": "مشین بند",
+      "CALLING": "کال",
+      "COMING": "مدد آ رہی ہے",
+      "CLEAR": "سب ٹھیک"
+    }
+  },
+  "wip": {
+    "title": "جاری کام",
+    "bundles_one": "بنڈل",
+    "bundles_other": "بنڈل",
+    "stuck_one": "پھنسا ہوا بنڈل",
+    "stuck_other": "پھنسے ہوئے بنڈل",
+    "none": "اس لائن پر کچھ انتظار میں نہیں",
+    "opBundles_one": "{count} بنڈل",
+    "opBundles_other": "{count} بنڈل",
+    "opStuck_one": "{count} پھنسا ہوا",
+    "opStuck_other": "{count} پھنسے ہوئے",
+    "pile": "ڈھیر"
+  },
+  "quality": {
+    "title": "کوالٹی",
+    "dhu": "آج کا DHU",
+    "none": "آج ابھی کوئی گارمنٹ مکمل نہیں ہوا",
+    "counts_one": "{units} گارمنٹ میں {count} نقص",
+    "counts_other": "{units} گارمنٹ میں {count} نقص"
+  },
+  "note": {
+    "title": "ٹیم لیڈر کی طرف سے",
+    "topic": {
+      "PROBLEMS": "مسائل",
+      "HALF_DONE_BUNDLES": "ادھورے بنڈل",
+      "MACHINES": "مشینیں",
+      "MATERIAL": "مٹیریل",
+      "QUALITY": "کوالٹی",
+      "OTHER": "دیگر"
+    }
+  },
+  "state": {
+    "loading": {
+      "title": "لائن بورڈ کھل رہا ہے",
+      "body": "لائن پڑھی جا رہی ہے…"
+    },
+    "offline": {
+      "title": "لائن بورڈ سے رابطہ نہیں ہو رہا",
+      "body": "یہ خود کوشش کرتا رہتا ہے۔"
+    },
+    "notABoard": {
+      "title": "یہ ڈیوائس لائن بورڈ نہیں ہے",
+      "body": "«Admin › Devices & printers» میں اس کا موڈ «Display» رکھیں۔"
+    },
+    "noLine": {
+      "title": "اس بورڈ پر کوئی لائن نہیں",
+      "body": "«Admin › Devices & printers» میں وہ لائن چنیں جو یہ اسکرین دکھائے۔"
+    },
+    "noAccess": {
+      "title": "آپ یہ لائن بورڈ نہیں کھول سکتے",
+      "body": "اس سائٹ کے لائن بورڈ کھولنے کی اجازت کسی ایڈمن سے مانگیں۔"
+    },
+    "signedOut": {
+      "title": "یہ اسکرین اب سیٹ اپ نہیں",
+      "body": "«Admin › Devices & printers» سے اسے دوبارہ رجسٹر کریں۔"
+    }
+  }
+}

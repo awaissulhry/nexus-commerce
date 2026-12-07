@@ -900,7 +900,10 @@ describe('F-SA-236: Changes — waiting on us, waiting on the customer, the hist
 
   it('one changes read: the page reads the amendments only when Before → after opens; the confirmation is a row, never the 70vh PDF', () => {
     const container = readFileSync(new URL('./record/OrderRecord.tsx', import.meta.url), 'utf8')
-    expect(container).toContain("if (next?.kind === 'compare' && current.current && !amendments?.value) readAmendments(current.current)")
+    // gh-s1-reads (F15): the one amendment the window shows, read when it is not the one held.
+    expect(container).toContain("if (next?.kind === 'compare' && current.current && !amendments?.value?.amendments.some((entry) => entry.id === next.amendmentId)) readAmendments(current.current, next.amendmentId)")
+    expect(container).toContain('listAmendments(api, value.id, undefined, amendmentId ? { amendmentId } : {})')
+    expect(readFileSync(new URL('./record/changes/use-ask-acceptance.ts', import.meta.url), 'utf8')).toContain("listAmendments(api, orderId, abort.signal, { only: 'askAcceptance' })")
     const loadParts = container.slice(container.indexOf('const loadParts = useCallback('), container.indexOf('const readAmendments = useCallback('))
     expect(loadParts).not.toContain('listAmendments(')
     const card = readFileSync(new URL('./confirmation/view/ConfirmationCard.tsx', import.meta.url), 'utf8')

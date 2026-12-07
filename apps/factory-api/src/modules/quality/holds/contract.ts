@@ -80,6 +80,8 @@ export const listContract = defineContract({
     status: z.enum([...HOLD_STATUSES, 'ALL']).optional(),
     subjectType: kind.optional(),
     subjectId: id().optional(),
+    /** owr-s5-gh-lotholds (glitch hunt S5-26): the holds of the hides of this lot. */
+    hidesOfLot: id().optional(),
     siteId: id().optional(),
     ownerId: z.string().max(40).optional(),
     overdue: flag,

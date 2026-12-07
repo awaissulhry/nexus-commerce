@@ -6,12 +6,13 @@ import { readCookie, writeCookie } from '../../../lib/cookies'
 import { LOCALE_COOKIE } from '../../../lib/i18n/locales'
 import { SCOPE_COOKIE } from '../../../lib/session/scope-memory'
 import { acceptInvitation, chooseRequiredPassword, confirmReset, previewInvitation, requestReset, signIn, type OpenSession, type SignInOutcome } from './auth-api'
-import { TENANT_COOKIE, tokenFromFragment } from './auth-model'
+import { signedInDestination, TENANT_COOKIE, tokenFromFragment } from './auth-model'
 import { OfficeAuthView, type AuthAction, type AuthScreen, type OfficeAuthViewModel } from './view/OfficeAuthView'
 
 /**
  * The live SCR-001: one flow per entry address, drawn by `OfficeAuthView`.
  *   /sign-in            company, email, password → the code (app or recovery) → or a required new password → office
+ *                       (`?next=`: the office page that sent the person here, glitch hunt B25)
  *   /forgot-password    a reset link by email; the same answer for every address
  *   /reset-password     `#token=…` from the mail → a new password → sign in
  *   /accept-invitation  `#token=…` from the mail → name and password → signed in → the authenticator offered
@@ -47,8 +48,11 @@ interface Held {
   opened?: OpenSession
 }
 
-/** `company`: the sign-in name remembered on this device (the page reads its cookie on the server). */
-export function OfficeAuth({ start, company = '' }: { start: AuthStart; company?: string }) {
+/**
+ * `company`: the sign-in name remembered on this device (the page reads its cookie on the server). `next`: the office page
+ * a signed-out person asked for (`/sign-in?next=`, glitch hunt B25): a session the sign-in opens goes there.
+ */
+export function OfficeAuth({ start, company = '', next = null }: { start: AuthStart; company?: string; next?: string | null }) {
   const api = useMemo(() => browserApi(), [])
   const [model, setModel] = useState<OfficeAuthViewModel>(() => ({ screen: firstScreen(start, company), autoFocus: true }))
   const held = useRef<Held>({})
@@ -78,7 +82,7 @@ export function OfficeAuth({ start, company = '' }: { start: AuthStart; company?
       const { email = '' } = held.current
       switch (outcome.kind) {
         case 'open':
-          return enter(outcome)
+          return enter(outcome, signedInDestination(outcome, next))
         case 'code':
           return show({ kind: 'code', email, recovery: false })
         case 'change':
@@ -93,7 +97,24 @@ export function OfficeAuth({ start, company = '' }: { start: AuthStart; company?
           return refuse(outcome.problem)
       }
     },
-    [enter, refuse, show],
+    [enter, next, refuse, show],
+  )
+
+  /**
+   * What an invitation opens. Glitch hunt B24: the token stays in this page's memory (never back in the address), so a read
+   * that failed in passing (the API away or restarting, a network blip, too many tries) is asked again with Try again.
+   */
+  const readInvitation = useCallback(
+    (token: string) => {
+      void previewInvitation(api, token).then((answer) => {
+        if (answer.kind === 'invitation') {
+          held.current.inviteEmail = answer.invitation.email
+          show({ kind: 'invite', tenant: answer.invitation.tenant.name, email: answer.invitation.email, displayName: answer.invitation.displayName, expiresAt: answer.invitation.expiresAt })
+        } else if (answer.kind === 'link-invalid') show({ kind: 'link-invalid', link: 'invite' })
+        else show({ kind: 'invite-checking' }, { problem: answer.problem })
+      })
+    },
+    [api, show],
   )
 
   // A mailed link's first screen: its token, read once and then gone from the address bar.
@@ -104,16 +125,8 @@ export function OfficeAuth({ start, company = '' }: { start: AuthStart; company?
     if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
     if (!token) return show({ kind: 'link-missing' })
     held.current.linkToken = token
-    if (start === 'invite') {
-      void previewInvitation(api, token).then((answer) => {
-        if (answer.kind === 'invitation') {
-          held.current.inviteEmail = answer.invitation.email
-          show({ kind: 'invite', tenant: answer.invitation.tenant.name, email: answer.invitation.email, displayName: answer.invitation.displayName, expiresAt: answer.invitation.expiresAt })
-        } else if (answer.kind === 'link-invalid') show({ kind: 'link-invalid', link: 'invite' })
-        else show({ kind: 'invite-checking' }, { problem: answer.problem })
-      })
-    }
-  }, [api, show, start])
+    if (start === 'invite') readInvitation(token)
+  }, [readInvitation, show, start])
 
   const onAction = async (action: AuthAction) => {
     const scope = readCookie(SCOPE_COOKIE)
@@ -153,10 +166,21 @@ export function OfficeAuth({ start, company = '' }: { start: AuthStart; company?
         if (answer.kind === 'problem') return refuse(answer.problem)
         return show({ kind: 'forgot-sent', email: action.email.trim() })
       }
+      case 'retry': {
+        const token = held.current.linkToken
+        if (!token) return show({ kind: 'link-missing' })
+        show({ kind: 'invite-checking' })
+        return readInvitation(token)
+      }
       case 'accept': {
         wait()
         const answer = await acceptInvitation(api, { token: held.current.linkToken ?? '', displayName: action.displayName, password: action.password }, scope)
         if (answer.kind === 'link-invalid') return show({ kind: 'link-invalid', link: 'invite' })
+        // B31: joined (the link is used now), only the read after it failed: the form does not come back.
+        if (answer.kind === 'joined') {
+          held.current = {}
+          return show({ kind: 'invite-joined' })
+        }
         // Joined, but no role yet: the invitation is used, so the form does not come back.
         if (answer.kind === 'problem' && answer.problem === 'noCompany') return show({ kind: 'invite-done', mfaRequired: false, noCompany: true })
         if (answer.kind === 'problem') return refuse(answer.problem)

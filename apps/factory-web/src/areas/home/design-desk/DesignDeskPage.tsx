@@ -19,7 +19,7 @@ import { DESK_NS, DesignDeskView, type DesignDeskModel, type DeskSendCard } from
 import { useToast } from '@nexus/ui/components'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { askApproval } from '../../../record-panels/approvals/api'
-import { designAskBodyOf, maySendDesign } from '../../sales/orders/record/band/model'
+import { designAskBodyOf, flowProblemOf, maySendDesign } from '../../sales/orders/record/band/model'
 import { flowWordsFor, useFlowWords } from '../../sales/orders/record/flow-words'
 import { romeToday } from '../../sales/orders/model'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
@@ -79,7 +79,11 @@ function DeskContainer() {
         const warnings = overrideWarningsOf(error)
         // A design already waits (409 override/REPLACES_WAITING): the order page's ONE window, with the order page's words.
         if (warnings && !override) return setDesignWait({ card, warnings: warnings.map((warning) => (warning.code === 'REPLACES_WAITING' ? { ...warning, words: office('design.replaces') } : warning)) })
-        setProblem(words(error))
+        // gh-s1-words-2 (glitch hunt 12-07, E8): the order page's words by kind, never the API's English; the desk reads itself again when
+        // the order moved on or ended.
+        const said = flowProblemOf(error, 'design.failed')
+        setProblem(office(said.key))
+        if (said.reread) load()
       })
       .finally(() => setSending(null))
   }

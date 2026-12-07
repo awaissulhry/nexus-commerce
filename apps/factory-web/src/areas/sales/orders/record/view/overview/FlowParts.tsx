@@ -451,7 +451,7 @@ export function PeopleDoors({ onFollowers, designer, onGive, give }: { readonly 
       ) : null}
       {designer && give?.problem ? (
         <p className="fw-pt-sub" role="alert">
-          {give.problem === 'give.failed' ? f('people.giveFailed') : give.problem}
+          {give.problem === 'give.failed' ? f('people.giveFailed') : f(give.problem) /* gh-s1-words-2 (A13) */}
         </p>
       ) : null}
     </div>
@@ -599,7 +599,7 @@ export function SendDesignDoor({ design, onSend, bare = false }: { readonly desi
         <Send size={14} aria-hidden /> {f('design.send')}
       </Button>
       {design.state ? <span className="fw-so-hint">{f(`design.state.${design.state}`)}</span> : null}
-      {design.problem ? <Banner tone="danger" title={design.problem === 'design.failed' ? f('design.failed') : design.problem} /> : null}
+      {design.problem ? <Banner tone="danger" title={f(design.problem) /* gh-s1-words-2 (E8) */} /> : null}
       {/* gh-s1-ask-links (glitch hunt E1): the ask's link, once, when no e-mail carried it. */}
       {design.linkOnce ? (
         <Banner tone="warning" title={f('design.linkOnce')}>

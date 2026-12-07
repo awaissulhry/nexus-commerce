@@ -430,6 +430,15 @@ export function orderHeldOf(draft: OrderDraft, structures: readonly StructureRow
 }
 
 /** A failed call as a key of the catalogue. */
+/**
+ * gh-s4 (glitch hunt SW-4, 2026-12-07): the page's reads — GET /production/order-structures, …/changes, …/customer-routes and GET
+ * /production/structure-rules — are for holders of production.structures.manage OR production.structures.rules (factory-api
+ * production/structures/manifest.ts `either`: signed-in, and the handler refuses the holder of neither). Anyone else (a planner) sees
+ * the page's own "forbidden" words at once and the page asks nothing (before: 4 reads, each answered 403). Null: read.
+ */
+export const structuresHeld = (permissions: readonly string[]): string | null =>
+  permissions.includes('production.structures.manage') || permissions.includes('production.structures.rules') ? null : 'error.forbidden'
+
 export function problemKeyOf(error: unknown, write: boolean): string {
   const kind = typeof error === 'object' && error !== null && 'kind' in error ? String((error as { kind: unknown }).kind) : ''
   if (kind === 'forbidden' || kind === 'step_up') return 'error.forbidden'

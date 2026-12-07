@@ -11,7 +11,7 @@ import { useLocale } from '../../../../../../lib/i18n/provider'
 import { Swatch } from '../../../../../products/_shared/Swatch'
 import { percent, unitPrice, type Grains } from '../../../model'
 import type { ArtworkFile, BenchCheck, CheckAnswer, Choices, OptionGroupView, OptionValueView, StyleConfigurator } from '../api'
-import { findingsOf, groupRules, nameIn, orderChange, priceSummary, surchargeWords, textProblem, type DraftPick, type PriceSummary, type Say, type Tone } from '../model'
+import { findingsOf, groupRules, nameIn, orderChange, orderLeatherGap, orderLeatherPrice, priceSummary, surchargeWords, textProblem, type DraftPick, type PriceSummary, type Say, type Tone } from '../model'
 import { ConfiguratorMessages, useConfiguratorWords } from '../words'
 import type { LineConfigurator } from '../api'
 import '../configurator.css'
@@ -188,6 +188,8 @@ function PriceCard({ model, actions }: { model: ConfiguratorModel; actions?: Con
     )
   }
   const change = model.mode === 'ORDER' ? orderChange(model.preview.value) : null
+  const leather = model.mode === 'ORDER' ? orderLeatherPrice(model.preview.value) : null // owr-s4-ns-14b1
+  const gap = model.mode === 'ORDER' ? orderLeatherGap(model.preview.value) : null // gh-s4 (glitch hunt AP-1b)
   const items = [
     { label: t('price.now'), value: unitPrice(summary.before, currency, locale) },
     ...(model.mode === 'QUOTE' ? [{ label: t('price.after'), value: checking ? <Spinner size={12} /> : <b>{unitPrice(summary.after, currency, locale)}</b> }] : []),
@@ -204,10 +206,15 @@ function PriceCard({ model, actions }: { model: ConfiguratorModel; actions?: Con
       {model.mode === 'ORDER' && (
         <div className="fw-cfg-order-price">
           <p className="fw-cfg-note">{t('price.order.accepted')}</p>
-          {change !== null && (
+          {/* owr-s4-ns-14b1 (no-stops 14-b1): the customer's agreed (or offered) price of the product in the new leather */}
+          {leather && <p className="fw-cfg-note">{t(leather.source === 'AGREED' ? 'price.order.leatherAgreed' : 'price.order.leatherOffered', { amount: unitPrice(leather.unitPrice, currency, locale) })}</p>}
+          {/* gh-s4 (glitch hunt AP-1b): its gap to the accepted price, then the same choice as a list surcharge */}
+          {gap !== null && <p className="fw-cfg-note">{t(Number(gap) > 0 ? 'price.order.leatherMore' : 'price.order.leatherLess', { amount: unitPrice(String(Math.abs(Number(gap))), currency, locale) })}</p>}
+          {(change !== null || gap !== null) && (
             <>
-              <p className="fw-cfg-note">{t(Number(change) > 0 ? 'price.order.more' : 'price.order.less', { amount: unitPrice(String(Math.abs(Number(change))), currency, locale) })}</p>
+              {change !== null && <p className="fw-cfg-note">{t(Number(change) > 0 ? 'price.order.more' : 'price.order.less', { amount: unitPrice(String(Math.abs(Number(change))), currency, locale) })}</p>}
               <Checkbox label={t('price.order.keep')} checked={model.keepPrice} disabled={!line?.may.configure} onChange={(event) => actions?.onKeepPrice?.(event.currentTarget.checked)} />
+              {gap !== null && <p className="fw-cfg-hint">{t('price.order.keepHand')}</p>}
               <p className="fw-cfg-hint">{t('price.order.amend')}</p>
             </>
           )}

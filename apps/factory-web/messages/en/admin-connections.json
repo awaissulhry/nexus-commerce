@@ -79,12 +79,18 @@
     "mode": {
       "LIVE": "Live",
       "SANDBOX": "Test",
-      "FAKE": "Fake"
+      "FAKE": "Fake",
+      "SERVER": "This server"
     },
     "modeHint": {
       "LIVE": "Calls reach the real service.",
       "SANDBOX": "Calls reach the service’s test system: nothing is real.",
-      "FAKE": "Nexus answers in place of the service: nothing leaves the factory."
+      "FAKE": "Nexus answers in place of the service: nothing leaves the factory.",
+      "SERVER": "Files are kept in a folder on this server’s own disk: this is the real store, not a test."
+    },
+    "serverFolder": {
+      "name": "File storage (this server’s disk)",
+      "region": "This server’s disk"
     },
     "modeBanner": {
       "SANDBOX": "Test mode: this service’s test system answers. Nothing done through it is real.",

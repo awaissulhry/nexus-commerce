@@ -102,6 +102,10 @@ export const ACCOUNTS: IntegrationAccount[] = [
 /** B-W2b-24: a virus-scan account in test mode (made-up; none exists before the Owner's spend yes): read like any other. */
 export const SCANNER: IntegrationAccount = account(6, { provider: 'CLAMAV', code: 'virus-scan', label: 'Virus scan (fake)', mode: 'FAKE', lastOkAt: at(27, 15, 2), calls24h: { total: 14, failed: 0 } })
 
+/** gh-b-6 (B14): an own server — its files account is FAKE in the data and a folder on the server's own disk in truth. */
+export const OWN_FILES: IntegrationAccount = { ...ACCOUNTS[1]!, mode: 'FAKE', label: "Files (this server's own folder)", settings: {}, credentials: { saved: false, savedAt: null, rotatedAt: null }, serverFolder: true }
+const OWN_SERVER: IntegrationAccount[] = ACCOUNTS.map((item) => (item.id === OWN_FILES.id ? OWN_FILES : item))
+
 export const LIVE_ONLY: IntegrationAccount[] = [ACCOUNTS[1]!, { ...ACCOUNTS[2]!, mode: 'LIVE', label: 'SDI Officina Demo', credentials: { saved: true, savedAt: at(5, 9), rotatedAt: null } }]
 
 const call = (n: number, minute: number, extra: Partial<IntegrationCall>): IntegrationCall => ({
@@ -306,6 +310,12 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'live-only', label: 'Everything live: no test-mode note', model: list({ accounts: loaded(LIVE_ONLY), mail: { ...MAIL, identities: loaded([IDENTITY_READY]) } }) },
     { id: 'empty', label: 'No service connected yet', model: list({ accounts: loaded([]), mail: { ...MAIL, identities: loaded([]), sesAccounts: [] } }), note: 'Every service shows "Not connected"; the mail domain says to connect e-mail first.' },
     // B-W2b-24: the virus scanner and error tracking are listed only when an account exists (they wait for the Owner's spend yes).
+    {
+      id: 'own-server',
+      label: 'An own server: the files are kept on its disk',
+      model: list({ accounts: loaded(OWN_SERVER) }),
+      note: 'gh-b-6 (B14): the files account reads "This server" (not Fake), is left out of the test-mode note and tile, and its data lives on this server\'s disk.',
+    },
     { id: 'scanner-account', label: 'A virus-scan account in test mode', model: list({ accounts: loaded([...ACCOUNTS, SCANNER]) }), note: 'B-W2b-24: CLAMAV / ERROR_TRACKING read without failing the page; no "Not connected" row for them (GATE-SPEND).' },
     { id: 'connect', label: 'Connect a service: the catalogue', model: list({ connect: true }), note: 'Honest: connecting from this page comes later (no route adds an account yet); Nexus support connects it, test mode first.' },
     { id: 'pause-confirm', label: 'Pause a service: confirm', model: list({ confirm: { accountId: ACCOUNTS[3]!.id, pause: true } }) },
@@ -377,6 +387,12 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'record-failing', label: 'Connection: failing (carrier, test)', model: record(3) },
     { id: 'record-paused', label: 'Connection: paused (VAT check)', model: record(4) },
     { id: 'record-live', label: 'Connection: live (files)', model: record(1) },
+    {
+      id: 'record-own-server',
+      label: 'Connection: files on an own server',
+      model: record(1, { account: OWN_FILES }),
+      note: 'gh-b-6 (B14): FAKE in the data, said as what it is — this server\'s disk, the real store: "This server", no test-mode banner, Test writes and reads back a file in the folder.',
+    },
     { id: 'record-settings', label: 'Connection: settings & secrets', model: record(3, { tab: 'settings' }), note: 'Secrets are write-only: saved or not, when — never their value. Replace is held.' },
     { id: 'record-settings-none', label: 'Connection: settings, no secret saved', model: record(0, { tab: 'settings' }) },
     { id: 'record-calls', label: 'Connection: calls', model: record(3, { tab: 'calls' }) },

@@ -7,6 +7,7 @@ import type { Department } from '../../../../../lib/department/model'
 import type { BasketCard } from '../../../../../lib/production/baskets-board'
 import type { ReadOrderLog } from '../../../../../lib/change-log/api'
 import type { PaymentNotice } from './api'
+import { isApiError, issuePath } from '../../../../../lib/api/errors' // gh-s1-words-2: flowProblemOf
 
 /**
  * owb-of5 step 1 (design plan § 5i "ONE frame for every record page"; prototype rec.js orderBand, office.js officeNext) — the order
@@ -374,3 +375,22 @@ export type OrderMembers =
   | { readonly state: 'ready'; readonly people: ChatPeople['people'] }
   | { readonly state: 'hidden' }
   | { readonly state: 'failed' }
+
+/**
+ * gh-s1-words-2 (glitch hunt 12-07, A13, E8): a refusal of the band's own acts (Restrict on the floor, Give the graphics to the designer,
+ * Solved, Send the design for approval) in the page's words — a key of order-record-flow, never the API's English — and whether the
+ * page reads itself again (the order moved on, or it no longer exists). `fallback`: the act's own "could not" key.
+ */
+export function flowProblemOf(error: unknown, fallback: string): { readonly key: string; readonly reread: boolean } {
+  if (!isApiError(error)) return { key: fallback, reread: false }
+  const paths = error.issues.map(issuePath)
+  if (paths.includes('designer/NONE')) return { key: 'flowProblem.noDesigner', reread: false }
+  if (paths.some((path) => path.startsWith('body/fileIds'))) return { key: 'flowProblem.fileGone', reread: true }
+  if (error.kind === 'conflict') {
+    const moved = error.code === 'version_conflict' || paths.some((path) => path.split(/[./]/).includes('version'))
+    return { key: moved ? 'flowProblem.changed' : 'flowProblem.state', reread: true }
+  }
+  if (error.kind === 'forbidden') return { key: 'flowProblem.forbidden', reread: false }
+  if (error.kind === 'not_found') return { key: 'flowProblem.gone', reread: true }
+  return { key: fallback, reread: false }
+}
