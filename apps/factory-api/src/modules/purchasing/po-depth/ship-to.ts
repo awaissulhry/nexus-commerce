@@ -1,13 +1,15 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { can } from '@nexus/factory-domain/core/permissions'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { PartyRole, PartyStatus } from '@nexus/factory-domain/parties/rules'
 import { defaultAddressOf, shipToPartyProblem, shipToProblems, workshopPlaceOf } from '@nexus/factory-domain/purchasing/po-depth/ship-to'
 import { PURCHASING_MANAGE } from '@nexus/factory-domain/purchasing/permissions'
 import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { assertDraft, onOrder } from '../orders'
-import { officeOrder } from '../store'
+import { officeContextOf, officeOrder } from '../store'
 import { depthOf, type DepthView } from './read'
-import { asPlace } from './store'
+import { asPlace, shipToHidesParty } from './store'
 
 /**
  * Ship to a third party, or straight to a subcontractor (B-W2b-296; SCM-066, SCM-147): a DRAFT order delivered to a workshop,
@@ -34,10 +36,13 @@ export async function putShipTo(caller: CommandCaller, orderId: string, body: Sh
     assertDraft(current)
     const { tx } = tools
     const before = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: current.id }, select: { shipToPartyId: true, shipToAddressId: true, shipToLocationId: true } })
+    // gh-c WS-PU-5 (wall sweep 12-07): a customer's or a brand's ship-to is that party's business — one the person does not reach is
+    // not named (the party reads as not found). An order already shipping to one is not found for them at all (officeOrder).
+    const reaches = (party: { readonly id: string; readonly roles: readonly string[] }): boolean => !shipToHidesParty(party.roles) || can(actorOf(officeContextOf(caller)), PURCHASING_MANAGE, { companyId: current.companyId, partyId: party.id })
     let data: { shipToPartyId: string | null; shipToAddressId: string | null; shipToLocationId: string | null } = { shipToPartyId: null, shipToAddressId: null, shipToLocationId: null }
     if (body.partyId !== null) {
       const party = isUuid(body.partyId) ? await tx.party.findUnique({ where: { id: body.partyId }, select: { id: true, legalName: true, roles: true, status: true } }) : null
-      if (!party) throw new NotFoundError('Party not found.')
+      if (!party || !reaches(party)) throw new NotFoundError('Party not found.')
       const facts = { id: party.id, name: party.legalName, roles: party.roles as PartyRole[], status: party.status as PartyStatus }
       const partyProblem = shipToPartyProblem(facts, current.partyId)
       if (partyProblem) throw new ValidationError(partyProblem, [{ path: 'body/partyId', message: partyProblem }])

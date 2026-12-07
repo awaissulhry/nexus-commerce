@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { anyOf, can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import type { CommandCaller, CommandTools, CommandTx } from '../../core/command'
@@ -50,6 +50,8 @@ export const ORDER_COLUMNS = {
   siteId: true,
   number: true,
   partyId: true,
+  shipToPartyId: true, // gh-c WS-PU-4: the ship-to wall (officeOrder)
+  developmentStyleId: true, // gh-c WS-PU-6: the development style's brand (officeOrder)
   contactId: true,
   status: true,
   revision: true,
@@ -193,11 +195,40 @@ export const readOrder = (db: Reader, id: string): Promise<OrderRow | null> => (
 
 export const readLines = (db: Reader, orderId: string): Promise<LineRow[]> => db.purchaseOrderLine.findMany({ where: { purchaseOrderId: orderId }, orderBy: { seq: 'asc' }, select: LINE_COLUMNS })
 
+/**
+ * gh-c wall sweep (12-07; lead 43): a purchase order is the supplier's, and also the business of a customer it names —
+ *   - WS-PU-4: it ships to a customer's or a brand's address (po-depth shipToHidesParty): its depth names the party, the address,
+ *     the contact and the phone (a workshop's ship-to names no customer);
+ *   - WS-PU-6: a sample order buys for a brand's development style: it names the style.
+ * A person whose role does not reach that customer neither lists nor opens the order (not found, as another customer's record):
+ * the list and the order answer the same way. The list's filter:
+ */
+export function orderPartyWhere(actor: Actor): Prisma.PurchaseOrderWhereInput {
+  const shipTo = anyOf([{ shipToPartyId: null }, { shipToParty: { is: { NOT: { roles: { hasSome: ['CUSTOMER', 'BRAND'] } } } } }, scopeWhere(actor, PURCHASING_VIEW, { party: 'shipToPartyId' })]) as Prisma.PurchaseOrderWhereInput
+  const brand = scopeWhere(actor, PURCHASING_VIEW, { party: { field: 'brandPartyId', nullable: true } }) as Prisma.StyleWhereInput // product styles' styleBrandWhere
+  const style: Prisma.PurchaseOrderWhereInput = Object.keys(brand).length === 0 ? {} : { OR: [{ developmentStyleId: null }, { developmentStyle: { is: brand } }] }
+  return { AND: [shipTo, style] }
+}
+
+/** The same rule on one order. */
+export async function orderReached(db: Reader, actor: Actor, order: { readonly companyId: string; readonly shipToPartyId: string | null; readonly developmentStyleId: string | null }): Promise<boolean> {
+  if (order.shipToPartyId) {
+    const party = await db.party.findUnique({ where: { id: order.shipToPartyId }, select: { roles: true } })
+    if (party && (party.roles.includes('CUSTOMER') || party.roles.includes('BRAND')) && !can(actor, PURCHASING_VIEW, { companyId: order.companyId, partyId: order.shipToPartyId })) return false
+  }
+  if (order.developmentStyleId) {
+    const style = await db.style.findUnique({ where: { id: order.developmentStyleId }, select: { brandPartyId: true } })
+    if (style?.brandPartyId && !can(actor, PURCHASING_VIEW, { companyId: order.companyId, partyId: style.brandPartyId })) return false
+  }
+  return true
+}
+
 /** The order the caller may see, and act on with `permission` (default: see). */
 export async function officeOrder(caller: CommandCaller, orderId: string, permission: Permission = PURCHASING_VIEW): Promise<OrderRow> {
   const context = officeContextOf(caller)
   const order = await caller.withClient((client) => readOrder(client, orderId))
   assertMay(context, permission, order)
+  if (!(await caller.withClient((client) => orderReached(client, actorOf(context), order!)))) throw new NotFoundError('Purchase order not found.') // gh-c WS-PU-4, WS-PU-6
   return order!
 }
 

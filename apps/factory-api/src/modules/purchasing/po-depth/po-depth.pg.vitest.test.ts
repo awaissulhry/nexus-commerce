@@ -65,6 +65,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   manager: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['inventory.receive', 'inventory.stock.view', 'money.cost', 'files.read', 'files.upload'])] }),
   planner: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view'])] }),
   manageOnly: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'money.cost'])] }),
+  /** gh-c WS-PU-4: kept to the supplier P2 (its orders), never its customers. */
+  supplierOnly: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['purchasing.view', 'purchasing.manage'], companies: 'all', sites: 'all', parties: [P2] }] }),
 }
 const wall = async (session: string, method: Method, url: string, payload?: unknown, status = 200): Promise<Json> => {
   const answer = await walls.inject({ method, url, headers: { 'x-test-session': session, 'idempotency-key': key('wall') }, ...(payload === undefined ? {} : { payload: payload as object }) })
@@ -284,6 +286,27 @@ describe('ship to a third party, straight to a workshop (SCM-066, SCM-147)', () 
     const receipt = (await wall('manager', 'POST', '/inventory/receipts', { purchaseOrderId: order.id, supplierDdtNumber: 'DDT-W9-1', supplierDdtDate: today(), lines: [{ purchaseOrderLineId: confirmed.lines[0].id, lots: [{ quantity: '20' }] }] }, 201)).receipt
     const moves = await admin<{ location: string }>(`SELECT "toLocationId"::text AS location FROM "StockMove" WHERE "receiptLineId" = ANY($1::uuid[])`, [receipt.lines.map((line: Json) => line.id)])
     expect(moves).toEqual([{ location: workshopPlace }])
+  })
+
+  // gh-c wall sweep (lead 43, 12-07; WS-PU-4, WS-PU-5): an order of P2 shipped to the customer P1 names P1 in its depth (name,
+  // address, contact, phone). A role kept to P2 listed it and read that. Now such an order is neither listed nor opened by a person
+  // who does not reach P1 (not found, as another customer's record: the list and the order answer the same way), and that person
+  // cannot point its own order at P1 (the party reads as not found). The every-party buyer is unchanged.
+  it('an order shipped to a customer: not listed nor opened by a role kept to its supplier, which names no customer as ship-to either', async () => {
+    const P1 = seedId('party:P1')
+    const order = await draft([{ itemId: lining, colourId: liningGRY, quantity: '3', uom: 'M', days: 15 }])
+    expect((await as('PUT', `${orderUrl(order.id)}/ship-to`, { version: order.version, partyId: P1 })).depth.shipTo).toMatchObject({ partyId: P1 })
+    const own = await draft([{ itemId: lining, colourId: liningGRY, quantity: '4', uom: 'M', days: 15 }])
+    for (const url of [orderUrl(order.id), `${orderUrl(order.id)}/depth`]) expect((await wall('supplierOnly', 'GET', url, undefined, 404)).error.message).toBe('Purchase order not found.')
+    const listed = (await wall('supplierOnly', 'GET', '/purchasing/orders')).orders.map((row: Json) => row.id)
+    expect(listed).not.toContain(order.id)
+    expect(listed).toContain(own.id)
+    expect((await wall('supplierOnly', 'GET', `${orderUrl(own.id)}/depth`)).depth.shipTo).toBeNull()
+    expect((await wall('supplierOnly', 'PUT', `${orderUrl(own.id)}/ship-to`, { version: own.version, partyId: P1 }, 404)).error.message).toBe('Party not found.')
+    expect((await admin<{ shipToPartyId: string | null }>(`SELECT "shipToPartyId" FROM "PurchaseOrder" WHERE id = $1`, [own.id]))[0]).toEqual({ shipToPartyId: null })
+    // The every-party buyer reads and lists it as before.
+    expect((await wall('manageOnly', 'GET', `${orderUrl(order.id)}/depth`)).depth.shipTo).toMatchObject({ partyId: P1 })
+    expect((await wall('manageOnly', 'GET', '/purchasing/orders')).orders.map((row: Json) => row.id)).toContain(order.id)
   })
 
   it('the order goes back to its own site with null', async () => {

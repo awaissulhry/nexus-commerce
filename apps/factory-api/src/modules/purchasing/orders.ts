@@ -37,6 +37,7 @@ import {
   PARTY_COLUMNS,
   readOrder,
   senderOf,
+  orderPartyWhere,
   SITE_COLUMNS,
   type OrderRow,
   type PartyRow,
@@ -383,6 +384,7 @@ function listFiltersOf(caller: CommandCaller, query: Pick<ListOrdersQuery, 'comp
   const scope = scopeWhere(actorOf(context), PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput
   return [
     scope,
+    orderPartyWhere(actorOf(context)), // gh-c WS-PU-4, WS-PU-6: an order naming a customer the person does not reach is not listed
     query.companyId ? { companyId: query.companyId } : {},
     query.siteId ? { siteId: query.siteId } : {},
     query.partyId ? { partyId: query.partyId } : {},
