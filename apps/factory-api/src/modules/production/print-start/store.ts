@@ -252,7 +252,7 @@ export async function sizesToFollowProblems(db: Reader, lines: readonly PrintLin
   return lines.flatMap((line) => {
     const fact = facts.get(line.id)
     const rest = fact ? piecesToFollow(fact) : 0
-    return rest > 0 ? [{ code: 'SIZES_TO_FOLLOW' as const, workOrderNumber: null, words: SIZES_TO_FOLLOW_WORDS.print(line.seq, rest) }] : []
+    return rest > 0 ? [{ code: 'SIZES_TO_FOLLOW' as const, workOrderNumber: null, words: SIZES_TO_FOLLOW_WORDS.print(line.seq, rest), params: { line: line.seq, count: rest } }] : []
   })
 }
 
