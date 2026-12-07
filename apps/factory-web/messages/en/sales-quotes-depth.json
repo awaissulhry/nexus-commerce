@@ -439,6 +439,7 @@
     "confirmBodyNoContact": "It goes to the customer’s invoices or orders contact. An older page sent to that address stops working.",
     "confirmTitle": "Send the pay-online page?",
     "failed": "The mail to {to} did not go: try again later (the page stays open until {until}).",
+    "noMail": "The page is made for {to}, open until {until}. No e-mail went: this company has no sending address yet.",
     "held": {
       "notOpen": "The deposit is no longer open.",
       "right": "Finance sends it: it needs the right to record payments."

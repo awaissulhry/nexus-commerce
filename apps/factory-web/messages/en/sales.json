@@ -175,6 +175,7 @@
       "forbidden": "Your role does not allow this change.",
       "not_found": "The quote or line no longer exists.",
       "invalid": "The server refused the values: check what you typed.",
+      "noMail": "No e-mail can go: this company has no sending address yet. Download the PDF and pass it on yourself, or set an address up in Admin › Connections & API.",
       "rate_limited": "Too many changes at once. Wait a moment and try again.",
       "unavailable": "The server is not answering: not saved. Try again.",
       "internal": "Not saved: something went wrong on the server.",
@@ -694,6 +695,7 @@
     "revised": "Revision {next} made as a draft: change it, then send it.",
     "linkSent": "A new link was sent.",
     "linkFailed": "The new link was made but the mail could not leave: try again.",
+    "linkNoMail": "New link made — no e-mail went",
     "orderMade": "Order {number} made from this quote."
   },
   "send": {

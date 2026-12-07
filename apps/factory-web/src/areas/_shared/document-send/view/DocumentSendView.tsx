@@ -8,6 +8,7 @@ import { Button, Checkbox, Input, Kbd, Spinner, Tag } from '@nexus/ui/primitives
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { LinkOnce } from '../../../../lib/link-once/LinkOnce'
 import { pdfViewerLabels } from '../../../../lib/pdf/labels'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { orderedChecks, parseCc, sendHeld, type DocumentSendActions, type DocumentSendModel, type SendCheckItem } from '../model'
@@ -200,6 +201,8 @@ function DocumentSend({ open, model, actions, extra, parts }: { open: boolean; m
               </section>
 
               <p className="fw-send-freeze">{model.freezeNote}</p>
+              {/* gh-s1-mail-links (glitch hunt T1): mail off — said before the button, not found out after. */}
+              {model.noMail && <Banner tone="warning" title={t('noMail.title')}>{t('noMail.body')}</Banner>}
               {model.problem && <Banner tone="danger" title={model.problem} />}
               {model.outside && (
                 // B-TH-202 (the brand wall): an address of another customer is refused by the send itself; the tick is recorded.
@@ -251,6 +254,25 @@ function Result({ model, actions }: { model: DocumentSendModel; actions?: Docume
   const result = model.result!
   const place = { locale, timeZone: model.timeZone }
   const failed = result.delivery === 'failed'
+  // gh-s1-mail-links (glitch hunt T1): no mail went (no sending address) — the link, once, with Copy; nothing says "sent by e-mail".
+  if (result.linkOnce) {
+    return (
+      <div className="fw-send-result" role="status">
+        <Banner tone="warning" title={t('result.noMailTitle')}>
+          <LinkOnce url={result.linkOnce} />
+        </Banner>
+        <KeyValue
+          dense
+          labelCase="sentence"
+          items={[
+            { label: t('to.label'), value: result.to },
+            { label: t('result.at'), value: formatDateTime(result.at, place) },
+            ...(result.linkUntil ? [{ label: t('result.linkUntil'), value: formatDate(result.linkUntil, place) }] : []),
+          ]}
+        />
+      </div>
+    )
+  }
   return (
     <div className="fw-send-result" role="status">
       <Banner tone={failed ? 'danger' : 'success'} title={failed ? t('result.failedTitle') : t('result.sentTitle')}>

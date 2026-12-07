@@ -6,6 +6,7 @@ import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../../lib/i18n/provider'
+import { LinkOnce } from '../../../../../../lib/link-once/LinkOnce' // gh-s1-mail-links
 import type { Words } from '../../lines-depth/model'
 import { useDepthWords } from '../../lines-depth/words'
 
@@ -18,7 +19,8 @@ export interface DepositPayLinkModel {
   to: string | null
   confirm: boolean
   sending: boolean
-  sent: { to: string; expiresAt: string; delivery: 'sent' | 'failed' | 'retry' | 'settled' | 'replayed' } | null
+  /** gh-s1-mail-links: `linkOnce` = no mail went (no sending address): the page's link, once, with Copy. */
+  sent: { to: string; expiresAt: string; delivery: 'sent' | 'failed' | 'retry' | 'settled' | 'replayed' | null; linkOnce?: string | null } | null
   problem: Words | null
 }
 
@@ -46,7 +48,13 @@ export function DepositPayLink({ model, actions }: { model: DepositPayLinkModel;
         </Button>
         <span className="fw-q-hint">{t('pay.hint')}</span>
       </div>
-      {model.sent && <Banner tone={model.sent.delivery === 'failed' ? 'danger' : 'success'} title={t(model.sent.delivery === 'failed' ? 'pay.failed' : 'pay.sent', { to: model.sent.to, until: formatDateTime(model.sent.expiresAt, { locale }) })} />}
+      {model.sent?.linkOnce ? (
+        <Banner tone="warning" title={t('pay.noMail', { to: model.sent.to, until: formatDateTime(model.sent.expiresAt, { locale }) })}>
+          <LinkOnce url={model.sent.linkOnce} />
+        </Banner>
+      ) : model.sent ? (
+        <Banner tone={model.sent.delivery === 'failed' ? 'danger' : 'success'} title={t(model.sent.delivery === 'failed' ? 'pay.failed' : 'pay.sent', { to: model.sent.to, until: formatDateTime(model.sent.expiresAt, { locale }) })} />
+      ) : null}
       {model.problem && <Banner tone="danger" title={say(model.problem)} />}
       {model.confirm && (
         <Modal

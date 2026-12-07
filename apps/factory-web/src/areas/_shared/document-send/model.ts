@@ -42,7 +42,10 @@ export interface DocumentSendModel {
   sending: boolean
   /** The send was refused (host words), shown above the button. */
   problem: string | null
-  result: { delivery: SendDelivery; to: string; at: string; linkUntil: string | null } | null
+  /** gh-s1-mail-links (glitch hunt T1): `linkOnce` = no mail went (no sending address): the link the send made, shown once with Copy. */
+  result: { delivery: SendDelivery; to: string; at: string; linkUntil: string | null; linkOnce?: string | null } | null
+  /** gh-s1-mail-links: the company has no sending address yet (mail off) — said before the button: it is sent, the link is given once. */
+  noMail?: boolean
   /** The person may send (else the dialog is read-only and says why). */
   canSend: boolean
   /** Where the time is shown (the site's zone). */
