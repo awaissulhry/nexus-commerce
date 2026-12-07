@@ -11,6 +11,7 @@ import type { Translate } from '../../../../../lib/i18n/messages'
 import { FloorState } from '../../../../frame/view/FloorState'
 import { ListFooter, TaskLine, Ticks, type TickState } from '../../../shared/view/TaskParts'
 import { KNOWN_REPAIR_REFUSALS, outCounts, reasonWords, repairHeld, type RepairQueue, type RepairRow } from '../model'
+import { useDataLanguage } from '../../../../../lib/floor-words/data-words'
 
 /**
  * My work's repair queue (B-W2b-126; MES-132; design floor.mywork "Variants: … repair queue (W2b, MES-132)", "Confirm by scan,
@@ -60,6 +61,7 @@ export function RepairList({ queue, asOf, onOpen, timeZone }: { queue: RepairQue
   const t = useT('floor-mywork')
   const shared = useT('floor-tasks')
   const locale = useLocale()
+  const dataLanguage = useDataLanguage()
   const { group, onKeyDown } = useRowKeys()
   const time = (value: string) => formatTime(value, { locale, timeZone })
   return (
@@ -102,7 +104,7 @@ export function RepairList({ queue, asOf, onOpen, timeZone }: { queue: RepairQue
                   }
                   meta={[
                     t('op', { seq: row.reworkAt.seq, name: row.reworkAt.name }),
-                    reasonWords(row, locale),
+                    reasonWords(row, dataLanguage),
                     row.state === 'IN_REPAIR' && row.inAt ? t('repair.inAt', { station: row.station?.code ?? '', time: time(row.inAt) }) : t('repair.since', { time: formatDateTime(row.since, { locale, timeZone }) }),
                   ].join(' · ')}
                   status={stateWord(t, row)}
@@ -132,6 +134,7 @@ export function RepairCard({ row, asOf, timeZone, onStartWithout }: { row: Repai
   const t = useT('floor-mywork')
   const ds = useDsWords()
   const locale = useLocale()
+  const dataLanguage = useDataLanguage()
   const held = repairHeld(row)
   const day = (value: string) => formatDate(`${value}T12:00:00.000Z`, { locale, timeZone: 'UTC' })
   return (
@@ -153,7 +156,7 @@ export function RepairCard({ row, asOf, timeZone, onStartWithout }: { row: Repai
       status={{ label: stateWord(t, row), tone: row.held ? 'danger' : row.state === 'IN_REPAIR' ? 'primary' : 'info' }}
       facts={[
         { id: 'garments', label: t('repair.garments', { count: row.quantity }), value: formatNumber(row.quantity, locale) },
-        { id: 'reason', label: t('repair.fact.reason'), value: reasonWords(row, locale) },
+        { id: 'reason', label: t('repair.fact.reason'), value: reasonWords(row, dataLanguage) },
         { id: 'found', label: t('repair.fact.found'), value: row.foundAt ? t('op', { seq: row.foundAt.seq, name: row.foundAt.name }) : t('repair.fact.foundOutside') },
         { id: 'since', label: t('repair.fact.since'), value: formatDateTime(row.since, { locale, timeZone }) },
         { id: 'due', label: t('fact.due'), value: row.workOrder.dueDate ? day(row.workOrder.dueDate) : null },

@@ -52,6 +52,20 @@
   white-space: nowrap;
 }
 
+/* owr-gh-s2-s4v-warehouse (visual review V12): a cell whose words may need more lines than the row has — a long material
+   name, a place's name, a hold's reason, a third line. Its column is `autoHeight`: the lines wrap and the row grows to them
+   (the row's height stays the floor), with a little room above and below so a grown row's lines never touch its rules.
+   `fw-st-wrap` is a first line that wraps (in place of `fw-st-ellipsis`); a code alone on its line keeps `fw-st-ellipsis`. */
+.fw-st-cell.fw-st-grow {
+  padding-block: var(--nds-space-4);
+}
+
+.fw-st-wrap,
+.fw-st-grow > .fw-st-sub {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 .fw-st-num {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

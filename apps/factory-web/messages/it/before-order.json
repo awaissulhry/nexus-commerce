@@ -124,9 +124,12 @@
     },
     "go": {
       "askApproval": "Chiedi l’approvazione per {count}",
-      "makeOrders": "Crea {count} ordini",
-      "newLink": "Invia {count} nuovi link",
-      "markLost": "Segna {count} come perse",
+      "makeOrders_one": "Crea {count} ordine",
+      "makeOrders_other": "Crea {count} ordini",
+      "newLink_one": "Invia {count} nuovo link",
+      "newLink_other": "Invia {count} nuovi link",
+      "markLost_one": "Segna {count} come persa",
+      "markLost_other": "Segna {count} come perse",
       "askInfo": "Chiedi su {count}"
     },
     "body": {

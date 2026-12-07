@@ -74,6 +74,17 @@
   white-space: nowrap;
 }
 
+/* owr-gh-s2-s4v-warehouse (V12-P29): a second line that may need two ("Between two companies" under a transfer's number) wraps and
+   the row grows to it (the column is autoHeight), with room above and below so a grown row's lines never touch its rules. */
+.fw-trf-cell.is-grow {
+  padding-block: var(--nds-space-4);
+}
+
+.fw-trf-cell.is-grow > .fw-trf-hint {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 .fw-trf-code,
 .fw-trf-num {
   font-variant-numeric: tabular-nums;

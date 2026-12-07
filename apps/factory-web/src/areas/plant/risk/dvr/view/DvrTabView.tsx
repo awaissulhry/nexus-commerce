@@ -9,6 +9,8 @@ import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS12): opened with no version named — what to do and the way back to Risk assessment.
+import { PrintNothingChosen, useOfficeHref } from '../../../../../lib/print-page/PrintPageState'
 import type { Assessment, DvrVersion } from '../../api'
 import { byRole, versionNo, type Problem } from '../../model'
 import { RISK_NAMESPACES, useDay, useWhen, useWords, VersionStatePill } from '../../view/parts'
@@ -31,6 +33,8 @@ export interface DvrTabModel {
   problem: string | null
   keeping: boolean
   keepProblem: Problem | null
+  /** gh-b-23 (VS12): the address names no assessment or version: nothing to print, said as such (nothing is read). */
+  nothing?: boolean
 }
 
 export interface DvrTabActions {
@@ -59,7 +63,10 @@ function Dvr({ model, actions }: { model: DvrTabModel; actions?: DvrTabActions |
   const ds = useDsWords()
   const day = useDay()
   const when = useWhen()
+  const officeHref = useOfficeHref()
   if (!model.canView) return <EmptyState title={t('access.title')} description={t('access.body')} />
+  // gh-b-23 (VS12): not a red "It could not be read. Check the connection and try again." with Try again and Print on.
+  if (model.nothing) return <PrintNothingChosen back={{ href: officeHref('/plant/risk') }} />
   const { version, assessment } = model
   const title = version && assessment ? `${assessment.name} · ${versionNo(version)}${version.label ? ` · ${version.label}` : ''}` : t('dvr.title')
   const keepHeld = !model.canKeep ? t('held.manage') : model.keeping ? t('held.saving') : version && version.status !== 'SIGNED' ? t('refusal.NOT_SIGNED') : null

@@ -86,22 +86,37 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
         <span className="fw-fs-ans-i" aria-hidden>
           <Users size={17} />
         </span>
-        <p className="fw-fs-ans-p" role="status">
-          {board ? (
-            <>
-              <b>{t('head.teams', { count: board.teams })}</b>
-              {' · '}
-              {t('head.withTeam', { count: board.withTeam })}
-              {board.noTeam > 0 ? (
-                <>
-                  {' · '}
-                  <b>{t('head.noTeam', { count: board.noTeam })}</b>
-                </>
-              ) : null}
-              {'.'}
-            </>
-          ) : null}
-        </p>
+        {/* owr-gh-s2-s4v-products (visual review V11-P23#1): "All sites" with several sites — the band asks for the site (the words and
+            the site buttons stand in it, no more an empty band with only its icon); while the board is read, a line of skeleton. */}
+        {model.state === 'site' ? (
+          <div className="fw-fs-ans-p fw-tm-sites">
+            <span>{t('site.choose')}</span>
+            {model.sites.map((site) => (
+              <Button key={site.id} size="sm" onClick={() => actions?.onSite(site.id)}>
+                {site.name}
+              </Button>
+            ))}
+          </div>
+        ) : (
+          <p className="fw-fs-ans-p" role="status">
+            {board ? (
+              <>
+                <b>{t('head.teams', { count: board.teams })}</b>
+                {' · '}
+                {t('head.withTeam', { count: board.withTeam })}
+                {board.noTeam > 0 ? (
+                  <>
+                    {' · '}
+                    <b>{t('head.noTeam', { count: board.noTeam })}</b>
+                  </>
+                ) : null}
+                {'.'}
+              </>
+            ) : model.state === 'reading' ? (
+              <Skeleton width={240} height={14} />
+            ) : null}
+          </p>
+        )}
         <span className="fw-fs-ans-c">
           {model.rights.newTeam ? (
             <Button size="sm" onClick={() => actions?.onNewTeam()}>
@@ -135,16 +150,7 @@ export function TeamsBoardView({ model, actions, asks }: { model: TeamsBoardView
         />
       ) : null}
 
-      {model.state === 'site' ? (
-        <div className="fw-tm-sites">
-          <span>{t('site.choose')}</span>
-          {model.sites.map((site) => (
-            <Button key={site.id} size="sm" onClick={() => actions?.onSite(site.id)}>
-              {site.name}
-            </Button>
-          ))}
-        </div>
-      ) : model.state === 'reading' ? (
+      {model.state === 'site' ? null : model.state === 'reading' ? (
         <div className="fw-tm-board" aria-busy="true">
           {[0, 1, 2].map((index) => (
             <div key={index} className="fw-tm-col">

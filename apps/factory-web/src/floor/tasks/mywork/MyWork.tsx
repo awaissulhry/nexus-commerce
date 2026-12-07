@@ -450,7 +450,7 @@ export function FloorMyWork() {
       feedback('warning')
       return
     }
-    const next = withPutLast(putLast, { slotId: step.slotId, code: picked.code, labelIt: picked.labelIt, labelEn: picked.labelEn, at: new Date().toISOString() })
+    const next = withPutLast(putLast, { slotId: step.slotId, code: picked.code, labelIt: picked.labelIt, labelEn: picked.labelEn, labelI18n: picked.labelI18n, at: new Date().toISOString() })
     setPutLast(next)
     savePutLast(next)
     setPutLastDone({ slotId: step.slotId })

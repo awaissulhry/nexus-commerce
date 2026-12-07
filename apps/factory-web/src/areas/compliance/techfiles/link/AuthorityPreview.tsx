@@ -37,7 +37,7 @@ export function AuthorityPreview() {
 
   return (
     <AuthorityPreviewView
-      model={{ canView: can.view, sender: session.company?.name ?? session.tenant.name, pack, step, preview, now: new Date().toISOString() }}
+      model={{ canView: can.view, sender: session.company?.name ?? session.tenant.name, pack, step, preview, now: new Date().toISOString(), nothing: packId === '' /* gh-b-23 (VS12) */ }}
       actions={{
         onStep: setStep,
         onRetry: read,

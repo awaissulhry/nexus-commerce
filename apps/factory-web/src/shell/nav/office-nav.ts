@@ -755,6 +755,62 @@ export function officeCrumbs(nav: AreaNav, path: string): Crumb[] {
   return crumbs
 }
 
+// ---- gh-b-23 (glitch hunt 2026-12-07, S2 visual review VS10): a page outside the person's menu keeps its own title ----
+
+/** The band on top of a page: its title, and the person's own area whose pages its button opens. */
+export interface OfficePageHead {
+  /** The page's name ("Companies & sites"), else its area's ("Today") when no row names it. */
+  title: string
+  /** The person's own area (their rows only), or null: the band holds the title alone (no pages button that opens nothing). */
+  area: AreaNavArea | null
+}
+
+/**
+ * gh-b-23 (VS10): where a page's head comes from. The person's own navigation first (`own`: their crumbs, their area's pages
+ * button). A page their menu does not show — a role that reads the page but has no row for it, an area not on their rail —
+ * still names itself: its row's name in the whole office manifest (`all`, OFFICE_NAV before any person's filter), beside the
+ * person's own pages of that area when they hold that area, else alone. Never the area word for a page ("Admin" on Companies &
+ * sites, "Today" on Mail to sort) and never no head. The most precise row wins (a row of the manifest under a row of theirs).
+ * Null: the address is in neither (no band, as before).
+ */
+export function officePageHead(own: AreaNav, all: AreaNav | null | undefined, path: string): OfficePageHead | null {
+  const mine = findAreaNavPlace(own, path)
+  const whole = all ? findAreaNavPlace(all, path) : null
+  const ownArea = (id: string): AreaNavArea | null => own.areas.find((area) => area.id === id) ?? null
+  const length = (href: string | undefined) => (href ?? '').replace(/\/+$/, '').length
+  if (whole?.item && (!mine?.item || length(whole.item.href) > length(mine.item.href))) {
+    const crumbs = officeCrumbs(all!, path)
+    return { title: crumbs[crumbs.length - 1]?.name ?? whole.item.label, area: ownArea(whole.area.id) }
+  }
+  if (mine) {
+    const crumbs = officeCrumbs(own, path)
+    return { title: crumbs.length > 1 ? crumbs[crumbs.length - 1]!.name : mine.area.label, area: mine.area }
+  }
+  return whole ? { title: whole.area.label, area: ownArea(whole.area.id) } : null
+}
+
+/** gh-b-23 (VS10): the address term that tells the landing page an area's own address opened none of that area's pages. */
+export const REFUSED_AREA_PARAM = 'refused'
+
+/**
+ * gh-b-23 (VS10): an office entry (`firstOfficePage`) that also says when an area's own address (`/admin`, `/people`) opens none of
+ * that area's pages for this person — the landing then says "You cannot see …" instead of landing in silence. Never for the
+ * office's own start area (Today: the brand link and a new session go there) nor for the company's entry.
+ */
+export function officeEntryOf(nav: AreaNav, options: { areaId?: string; built?: ReadonlySet<string> } = {}): { href: string; refused: string | null } {
+  const href = firstOfficePage(nav, options)
+  const areaId = options.areaId
+  if (!areaId || areaId === START_AREA) return { href, refused: null }
+  return { href, refused: findAreaNavPlace(nav, href)?.area.id === areaId ? null : areaId }
+}
+
+/** gh-b-23 (VS10): the entry's address with the refused area named (`?refused=<area id>`), else the page alone. */
+export function officeEntryHref(entry: { href: string; refused: string | null }): string {
+  if (!entry.refused) return entry.href
+  return `${entry.href}${entry.href.includes('?') ? '&' : '?'}${REFUSED_AREA_PARAM}=${encodeURIComponent(entry.refused)}`
+}
+// ---- end gh-b-23
+
 /** The pages of a manifest as a flat list (the palette jumps to them): every row, with its area. */
 export function navPages(nav: AreaNav): Array<{ id: string; label: string; area: string; href: string }> {
   const pages: Array<{ id: string; label: string; area: string; href: string }> = []
