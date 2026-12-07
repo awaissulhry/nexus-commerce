@@ -1,3 +1,5 @@
+import type { CutBody } from './api'
+import type { FrameAction } from '../../frame/view/FloorFrameView'
 import { CUT_OVERRIDE_REASONS, CUT_WARNING_KINDS, measuredThicknessProblem, thicknessCheck, type CutOverrideReasonCode, type CutWarningKind } from '@nexus/factory-domain/production/cutting/checks'
 import { minimumRemnantIn } from '@nexus/factory-domain/inventory/remnants/rules'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
@@ -374,3 +376,12 @@ export function lotReasonOf(lot: { readonly qualityStatus: string; readonly crVi
       return 'REJECTED'
   }
 }
+
+// ---- owr-s5-gh-cuthide (glitch hunt S5-10, S5-11, S5-28) ----------------------------------------------------------------------
+
+/** owr-s5-gh-cuthide (S5-10): the frame's actions that leave this screen. */
+export const LEAVING_ACTIONS = new Set<FrameAction['type']>(['home', 'help', 'sign-out', 'clock', 'myday', 'crew-add', 'crew-chip', 'queue', 'nav', 'back'])
+/** owr-s5-gh-cuthide (S5-28): an undo's refusals said in the floor's words. */
+export const UNDO_WORDS: readonly string[] = ['NOT_LAST_ACTION', 'IN_BUNDLE', 'REVERSED_ALREADY']
+/** owr-s5-gh-cuthide (S5-11): the same cut (hide, lines, done) as one sent before. */
+export const sameCut = (a: CutBody, b: CutBody): boolean => JSON.stringify([a.hideId, a.lines, a.done ?? null]) === JSON.stringify([b.hideId, b.lines, b.done ?? null])

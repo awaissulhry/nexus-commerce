@@ -247,6 +247,11 @@ export const releaseCutOrderContract = defineContract({ params: cutOrderParams, 
 export const unreleaseCutOrderContract = defineContract({ params: cutOrderParams, body: input({ version, reason }), response: { 200: cutOrderRecord } })
 export const cancelCutOrderContract = defineContract({ params: cutOrderParams, body: input({ version, reason }), response: { 200: cutOrderRecord } })
 
+// owr-s5-gh-lay (glitch hunt S5-04): one lay that will not be cut, cancelled with the reason; a new ticket for a lay (or a leather cut
+// order) left without a live one. Both answer the cut order's record.
+export const cancelLayContract = defineContract({ params: input({ cutOrderId: id(), layId: id() }), body: input({ version, reason }), response: { 200: cutOrderRecord } })
+export const newTicketContract = defineContract({ params: cutOrderParams, body: input({ version, layId: id().optional() }), response: { 200: cutOrderRecord } })
+
 // ---- rolls --------------------------------------------------------------------------------------------------------------------
 
 const allowanceCm = z.coerce.number().int().min(0).max(CUT_ORDER_LIMITS.allowanceCm)

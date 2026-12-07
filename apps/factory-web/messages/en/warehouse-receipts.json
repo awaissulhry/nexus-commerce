@@ -237,6 +237,7 @@
     "closedNoPhoto": "Closed: it takes no more photos.",
     "photosFull": "At most {max} photos.",
     "closeNote": "Say what settled it, or why it is not pursued.",
+    "sentNote": "Say how the supplier was told.",
     "nothingOpen": "Nothing is open to report: every discrepancy was reported or closed.",
     "selectionAnswered": "The supplier answered the ones selected already.",
     "pickForClaim": "Select the discrepancies the claim is about.",
@@ -332,27 +333,32 @@
   },
   "settle": {
     "menu": {
+      "SENT": "Reported by hand…",
       "AGREED": "Supplier agreed",
       "CREDITED": "Credit received",
       "CLOSED": "Close…"
     },
     "title": {
+      "SENT": "Discrepancy {seq}: reported to the supplier",
       "AGREED": "Discrepancy {seq}: the supplier agreed",
       "CREDITED": "Discrepancy {seq}: credited",
       "CLOSED": "Close discrepancy {seq}"
     },
     "body": {
+      "SENT": "The supplier was told another way (by phone, on paper, by your own mail): say how. Then record the supplier’s answer.",
       "AGREED": "The supplier accepts it: the credit or the replacement is owed.",
       "CREDITED": "The supplier’s credit for it arrived.",
       "CLOSED": "Closed is final: say what settled it, or why it is not pursued."
     },
     "confirm": {
+      "SENT": "Mark as reported",
       "AGREED": "Mark as agreed",
       "CREDITED": "Mark as credited",
       "CLOSED": "Close discrepancy"
     },
     "note": "Note (optional)",
     "noteClose": "What settled it",
+    "noteSent": "How the supplier was told",
     "noteHint": "Added to how it was settled; the supplier does not see it.",
     "claimNote": "Claims that pursue it: {numbers}. A claim closes its discrepancies when it closes."
   },

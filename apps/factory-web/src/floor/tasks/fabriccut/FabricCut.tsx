@@ -169,7 +169,7 @@ export function FloorFabricCut() {
       setStep({ kind: 'spread', card, lay: kept?.value ?? null, asOf: online ? null : (kept?.asOf ?? null), draft: null, field: 'plies' })
       const found = await layOf(layId)
       setStep((now) => (now.kind === 'spread' && now.card.ticket.id === card.ticket.id ? { ...now, lay: found?.lay ?? now.lay, asOf: found?.asOf ?? now.asOf } : now))
-      if (!found && !kept) setStep({ kind: 'problem', problem: { kind: online ? 'unavailable' : 'offline' }, code: card.ticket.number })
+      if (!found && !kept) setStep({ kind: 'problem', problem: { kind: online ? 'unavailable' : 'offline' }, code: card.ticket.number, retry: () => void openSpread(card) })
     },
     [layOf, online],
   )
@@ -235,7 +235,7 @@ export function FloorFabricCut() {
         const back = WAITING.get('site')
         return setStep({ kind: 'start', tickets: back?.value ?? null, asOf: null, recuts: RECUTS.get('site')?.value.rows.length ?? null, wrong })
       }
-      setStep({ kind: 'problem', problem: answer.problem, code })
+      setStep({ kind: 'problem', problem: answer.problem, code, retry: () => void openTicket(code) })
     },
     [api, online, feedback, ended],
   )
@@ -251,7 +251,7 @@ export function FloorFabricCut() {
       return setStep((now) => (now.kind === 'recuts' ? { ...now, list: answer.value, asOf: null } : now))
     }
     ended(answer.problem)
-    if (!kept) setStep({ kind: 'problem', problem: answer.problem, code: null })
+    if (!kept) setStep({ kind: 'problem', problem: answer.problem, code: null, retry: () => void openRecuts() })
   }, [api, online, ended])
 
   const openRecut = useCallback(
@@ -272,7 +272,7 @@ export function FloorFabricCut() {
       if (answer.problem.kind === 'refused' && answer.problem.code === 'TICKET_IS_CUT') return void openTicket(code)
       const kept = RECUTS.get('site')
       if (answer.problem.kind === 'notFound') return setStep({ kind: 'recuts', list: kept?.value ?? null, asOf: null, wrong: { why: 'notFound', code } })
-      setStep({ kind: 'problem', problem: answer.problem, code })
+      setStep({ kind: 'problem', problem: answer.problem, code, retry: () => void openRecut(code) })
     },
     [api, online, feedback, ended, openTicket],
   )
@@ -292,7 +292,7 @@ export function FloorFabricCut() {
       return setStep((now) => (now.kind === 'trolleys' ? { ...now, open: answer.value, asOf: null } : now))
     }
     ended(answer.problem)
-    if (!kept) setStep({ kind: 'problem', problem: answer.problem, code: null })
+    if (!kept) setStep({ kind: 'problem', problem: answer.problem, code: null, retry: () => void openTrolleys() })
   }, [api, online, may.trolleys, ended])
 
   const openTrolley = useCallback(
@@ -320,7 +320,7 @@ export function FloorFabricCut() {
       }
       ended(answer.problem)
       feedback('error')
-      setStep({ kind: 'problem', problem: answer.problem, code })
+      setStep({ kind: 'problem', problem: answer.problem, code, retry: () => void openTrolley(raw) })
     },
     [api, online, feedback, ended],
   )
@@ -389,6 +389,16 @@ export function FloorFabricCut() {
       setStep({ ...now, busy: true })
       const answer = await scanTicketMove(api, 'start', now.card.ticket.code, newIdempotencyKey())
       if (!answer.ok) {
+        // owr-s5-gh-fabric-p2 (glitch hunt S5-31): started or cut meanwhile (another table, an answer lost on the way): the card is read
+        // again and the step it is at opens — before, the card stayed on Start and Start only met the same refusal.
+        if (answer.problem.kind === 'refused' && (answer.problem.code === 'TICKET_STARTED' || answer.problem.code === 'TICKET_DONE')) {
+          const card = await fetchTicket(api, now.card.ticket.code)
+          if (card.ok) {
+            CARDS.keep(codeKey(card.value.ticket.code), card.value)
+            feedback('warning')
+            return goToStep(card.value)
+          }
+        }
         refused(answer.problem)
         return setStep({ ...now, busy: false })
       }
@@ -507,10 +517,15 @@ export function FloorFabricCut() {
       const last = lay.rolls[lay.rolls.length - 1]!
       setNotice(null)
       setStep({ ...now, busy: true })
-      const sent = await undoRollOrKeep(api, queue, online, deviceId, lay.lay.id)
+      const sent = await undoRollOrKeep(api, queue, online, deviceId, lay.lay.id, last)
       if (sent.answer) {
         if (!sent.answer.ok) {
           refused(sent.answer.problem)
+          // owr-s5-gh-undo (S5-02): the office's last roll is another one: show the lay as the office has it.
+          if (sent.answer.problem.kind === 'refused' && sent.answer.problem.code === 'NOT_LAST_ROLL') {
+            const fresh = await layOf(lay.lay.id)
+            if (fresh) return setStep({ ...now, lay: fresh.lay, asOf: fresh.asOf, busy: false })
+          }
           return setStep({ ...now, busy: false })
         }
         LAYS.keep(lay.lay.id, sent.answer.value)
@@ -908,9 +923,13 @@ export function FloorFabricCut() {
         return back()
       case 'home':
         return router.push('/floor')
-      case 'retry':
+      case 'retry': {
+        // owr-s5-gh-fabric-p2 (glitch hunt S5-36): Try again runs the read that failed (the ticket, the lay, the recuts, the trolley).
+        const now = shown.current
+        if (now.kind === 'problem' && now.retry) return now.retry()
         setStep({ kind: 'start', tickets: WAITING.get('site')?.value ?? null, asOf: null, recuts: null })
         return void loadStart()
+      }
       case 'openTicket':
         return void openTicket(action.code)
       case 'openRecuts':
