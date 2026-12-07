@@ -142,7 +142,7 @@ export function FloorHelp() {
     try {
       const item = await queue.enqueue(CALL_ANSWER, closePayload(call, what))
       feedback('success')
-      setStep({ kind: 'closed', clientEventId: item.clientEventId, what, type: callWords(call.type, store.locale), ticks: 'saved', refusal: null })
+      setStep({ kind: 'closed', clientEventId: item.clientEventId, what, type: callWords(call.type, store.floorLocale), ticks: 'saved', refusal: null })
     } catch {
       feedback('error')
       setStep({ kind: 'problem', problem: { kind: 'unavailable' } })

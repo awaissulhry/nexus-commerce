@@ -24,6 +24,7 @@ import { ProblemState, TaskLine, Ticks, type TickState } from '../../shared/view
 import type { CallType, HelpCall, HelpStation } from '../api'
 import { askReasons, callTone, callWords, comingOf, DANGER_AFTER_MS, detailsHeld, followUpOf, isKnownRefusal, NOTE_MAX, progressOf, QUANTITY_BOUNDS, WARN_AFTER_MS, type AskDraft, type QueuedCall, type Who } from '../model'
 import '../help.css'
+import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * SCR-172 — Floor › Call for help (B-W2b-70; design floor.help, MES-142, -143, -145): one job per screen inside the floor
@@ -122,6 +123,7 @@ function refusalOf(t: Translate, refusal: Refusal | TaskProblem | null | undefin
 }
 
 export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
+  const lang = useDataLanguage()
   const t = useT('floor-help')
   const locale = useLocale()
   const send = (action: HelpAction) => onAction?.(action)
@@ -157,7 +159,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
                     <FloorTile
                       key={tile.type.id}
                       icon={callIcon(tile.type)}
-                      label={callWords(tile.type, locale)}
+                      label={callWords(tile.type, lang)}
                       hint={tile.open ? t(`status.${tile.open.status}`) : waiting ? t('tiles.waiting') : t('tiles.oneTap')}
                       tone={tile.open || waiting ? 'warning' : callTone(tile.type)}
                       heldReason={here ? null : t('held.noStation')}
@@ -187,7 +189,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
 
     case 'queued': {
       const type = station?.tiles.find((tile) => tile.type.id === step.typeId)?.type
-      const words = type ? callWords(type, locale) : t('card.kind')
+      const words = type ? callWords(type, lang) : t('card.kind')
       const refused = step.ticks === 'refused'
       body = refused ? (
         <FloorState tone="danger" icon={<CircleAlert />} title={refusalOf(t, step.refusal)?.message ?? t('queued.refused')} alert>
@@ -279,8 +281,9 @@ const quantityWords = (t: Translate) => ({ emptyLabel: t('ask.quantity.empty'), 
 
 /** A material call: why? One tap on a tile moves on. */
 function AskReason({ ask, send, t, locale, failed }: { ask: AskDraft; send: (action: HelpAction) => void; t: Translate; locale: Locale; failed: ReactNode }) {
+  const lang = useDataLanguage()
   const words = useReasonWords()
-  const tiles: ReasonTile[] = tilesOf(askReasons(), locale).map((tile) => ({ id: tile.id, label: tile.label, icon: glyphOf(tile.icon), tone: tile.tone }))
+  const tiles: ReasonTile[] = tilesOf(askReasons(), lang).map((tile) => ({ id: tile.id, label: tile.label, icon: glyphOf(tile.icon), tone: tile.tone }))
   return (
     <div className="fw-floor-stack">
       <section className="fw-floor-section" aria-labelledby="fw-hp-ask">
@@ -325,6 +328,7 @@ function AskQuantity({ ask, send, t, locale, failed }: { ask: AskDraft; send: (a
 
 /** Your call and Who is coming; the follow-up of its type; Cancel this call? */
 function CallCard({ call, step, asOf, online, send, t, locale, time }: { call: HelpCall; step: Extract<HelpStep, { kind: 'call' }>; asOf: string | null; online: boolean; send: (action: HelpAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
+  const lang = useDataLanguage()
   const ds = useDsWords()
   const coming = comingOf(call)
   const name = coming ? whoWords(coming.who, t) : null
@@ -335,7 +339,7 @@ function CallCard({ call, step, asOf, online, send, t, locale, time }: { call: H
       <FloorCard
         icon={callIcon(call.type)}
         kind={t('card.kind')}
-        code={callWords(call.type, locale)}
+        code={callWords(call.type, lang)}
         status={{ label: t(`status.${call.status}`), tone: STATUS_TONE[call.status] }}
         facts={[
           { id: 'station', label: t('fact.station'), value: `${call.station.code} · ${call.station.name}` },

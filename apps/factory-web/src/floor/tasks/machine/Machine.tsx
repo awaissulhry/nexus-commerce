@@ -427,7 +427,7 @@ export function FloorMachine() {
       setStep({
         kind: 'sent',
         machine: shown.machine,
-        symptom: symptom ? labelOf(symptom, store.locale) : shown.draft.words.trim() || null,
+        symptom: symptom ? labelOf(symptom, store.floorLocale, 'SYMPTOM') : shown.draft.words.trim() || null,
         unsafe,
         down,
         ticks: 'saved',
