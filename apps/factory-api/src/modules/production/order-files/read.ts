@@ -9,7 +9,7 @@ import { WORKSHEET_KIND } from '@nexus/factory-domain/sales/mtm/worksheet'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { mayOnThread } from '../../../platform/threads/records'
-import { artworkOf } from '../../sales/configurator/artwork'
+import { orderLinesArtwork } from '../../sales/configurator/artwork'
 import { PROFILE_RECORD } from '../../sales/mtm/store'
 import { officeContextOf } from '../work-orders/access'
 import { reachesWorkOrder } from '../work-orders/scope'
@@ -147,10 +147,10 @@ export async function readOrderFiles(caller: CommandCaller, workOrderId: string)
 
     // The artwork each line takes from the quote line it was made from (and that quote line's earlier versions).
     const upstreamLineOf = new Map<string, string>()
-    for (const line of shownLines) {
-      if (!line.quoteLineId) continue
-      for (const entry of await artworkOf(db, { kind: 'ORDER', line: { id: line.id, quoteLineId: line.quoteLineId } })) if (entry.from === 'QUOTE_LINE') upstreamLineOf.set(entry.fileId, line.id)
-    }
+    // gh-s1-reads (F13): one batched artwork read for the lines (was up to 3 queries per line).
+    const withQuote = shownLines.filter((line) => line.quoteLineId)
+    const artwork = await orderLinesArtwork(db, withQuote)
+    for (const line of withQuote) for (const entry of artwork.get(line.id) ?? []) if (entry.from === 'QUOTE_LINE') upstreamLineOf.set(entry.fileId, line.id)
     const files =
       shown.length === 0
         ? []
