@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createApiClient } from '../../../lib/api/client'
 import { pickLocale } from '../../../lib/i18n/locales'
 import { rememberScope } from '../../../lib/session/scope-memory'
+import { REQUEST_PATH_HEADER } from '../../../lib/session/session'
 import { acceptInvitation, chooseRequiredPassword, confirmReset, previewInvitation, requestReset, sessionPlaces, signIn } from './auth-api'
 
 /**
@@ -212,5 +213,87 @@ describe('owr-b-14 14.3 — the sign-in carries the person\'s own language into 
     const root = readFileSync(new URL('../../layout.tsx', import.meta.url), 'utf8')
     expect(root).toContain('const locale = await requestLocale()')
     expect(root).toContain("{t('a11y.skipToContent')}")
+  })
+})
+
+// ---- glitch hunt gh-b-9 (B24 B25 B31): the sign-in pages never strand a person ----
+describe('gh-b-9 B24 — an invitation read that failed in passing can be asked again', () => {
+  const preview = (reply: Reply) => previewInvitation(scripted({ 'POST /auth/invitations/preview': reply }).api, TOKEN)
+
+  it('the API away, restarting or busy, a network blip: a problem the page offers Try again for; a 404 keeps its own words', async () => {
+    expect(await preview({ status: 502 })).toEqual({ kind: 'problem', problem: 'unavailable' })
+    expect(await preview({ status: 503 })).toEqual({ kind: 'problem', problem: 'unavailable' })
+    expect(await preview({ status: 500 })).toEqual({ kind: 'problem', problem: 'unavailable' })
+    expect(await preview(refused(429, 'rate_limited'))).toEqual({ kind: 'problem', problem: 'rateLimited' })
+    const offline = createApiClient({ baseUrl: '/api', fetch: (async () => Promise.reject(new TypeError('Failed to fetch'))) as unknown as typeof globalThis.fetch, csrfToken: () => 'csrf-1' })
+    expect(await previewInvitation(offline, TOKEN)).toEqual({ kind: 'problem', problem: 'unavailable' })
+    expect(await preview(refused(404, 'not_found'))).toEqual({ kind: 'link-invalid' })
+    expect(await preview(refused(400, 'validation_failed'))).toEqual({ kind: 'link-invalid' })
+  })
+
+  it('the page keeps the token in memory and reads again with it; the address never gets it back', () => {
+    const auth = readFileSync(new URL('./OfficeAuth.tsx', import.meta.url), 'utf8')
+    const retry = auth.slice(auth.indexOf("case 'retry': {"), auth.indexOf("case 'accept': {"))
+    expect(retry).toContain('const token = held.current.linkToken')
+    expect(retry).toContain('return readInvitation(token)')
+    expect(retry).not.toContain('location')
+    expect(retry).not.toContain('history')
+    const view = readFileSync(new URL('./view/OfficeAuthView.tsx', import.meta.url), 'utf8')
+    const checking = view.slice(view.indexOf("case 'invite-checking':"), view.indexOf("case 'invite-done':"))
+    expect(checking).toContain("onAction?.({ type: 'retry' })")
+    expect(checking).toContain("t('invite.retry')")
+  })
+})
+
+describe('gh-b-9 B31 — accepted, but the read after it failed: "You joined", never the form again', () => {
+  const accept = (me: Reply | Reply[]) =>
+    acceptInvitation(scripted({ ...CSRF, 'POST /auth/invitations/accept': { status: 200, body: { status: 'signed_in' } }, 'GET /auth/office/me': me }).api, { token: TOKEN, displayName: 'New Person', password: 'calm-meadow-river-91' })
+
+  it('the accept went through and only GET /me failed: joined (the link is used now)', async () => {
+    expect(await accept({ status: 502 })).toEqual({ kind: 'joined' })
+    expect(await accept({ status: 500 })).toEqual({ kind: 'joined' })
+    expect(await accept(refused(401, 'unauthenticated'))).toEqual({ kind: 'joined' })
+    expect(await accept({ status: 200, body: { something: 'else' } })).toEqual({ kind: 'joined' })
+  })
+
+  it('the accept itself refused, or joined without a company: as before', async () => {
+    expect(await accept({ status: 200, body: { ...ME({ enabled: false, required: false, satisfied: true }), company: null, companies: [] } })).toEqual({ kind: 'problem', problem: 'noCompany' })
+    const refusedAccept = (reply: Reply) => acceptInvitation(scripted({ ...CSRF, 'POST /auth/invitations/accept': reply }).api, { token: TOKEN, displayName: 'x', password: 'calm-meadow-river-91' })
+    expect(await refusedAccept(refused(404, 'not_found'))).toEqual({ kind: 'link-invalid' })
+    expect(await refusedAccept({ status: 502 })).toEqual({ kind: 'problem', problem: 'unavailable' })
+  })
+
+  it('the page shows the joined screen, whose Sign in opens the office when the new session holds, else the sign-in', () => {
+    const auth = readFileSync(new URL('./OfficeAuth.tsx', import.meta.url), 'utf8')
+    expect(auth).toContain("if (answer.kind === 'joined') {")
+    expect(auth).toContain("return show({ kind: 'invite-joined' })")
+    const view = readFileSync(new URL('./view/OfficeAuthView.tsx', import.meta.url), 'utf8')
+    const joined = view.slice(view.indexOf("case 'invite-joined':"), view.indexOf("case 'link-invalid':"))
+    expect(joined).toContain('<ButtonLink href="/" variant="primary" label={t(\'inviteJoined.action\')} />')
+  })
+})
+
+describe('gh-b-9 B25 — a signed-out office page sends the person to the sign-in with next, and the sign-in returns there', () => {
+  it('src/proxy.ts names a page request\'s path and query (never on the /api proxy; a browser\'s own copy dropped)', async () => {
+    const { NextRequest } = await import('next/server')
+    const { proxy } = await import('../../../proxy')
+    const page = proxy(new NextRequest('http://localhost:3200/w/DEMO/sales/orders/SO-1?tab=lines', { headers: { [REQUEST_PATH_HEADER]: '//evil.example' } }))
+    expect(page.headers.get(`x-middleware-request-${REQUEST_PATH_HEADER}`)).toBe('/w/DEMO/sales/orders/SO-1?tab=lines')
+    const api = proxy(new NextRequest('http://localhost:3200/api/auth/office/me', { headers: { [REQUEST_PATH_HEADER]: '/w/DEMO' } }))
+    expect(api.headers.get(`x-middleware-request-${REQUEST_PATH_HEADER}`)).toBeNull()
+    expect(api.headers.get('x-middleware-override-headers')?.split(',') ?? []).not.toContain(REQUEST_PATH_HEADER)
+  })
+
+  it('both office layouts redirect a signed-out person with it; the sign-in page passes on only an office address', () => {
+    for (const file of ['../../(office)/layout.tsx', '../../(office)/w/[company]/layout.tsx']) {
+      const layout = readFileSync(new URL(file, import.meta.url), 'utf8')
+      expect(layout, file).toContain("if (load.kind === 'signed_out') redirect(signInHref((await headers()).get(REQUEST_PATH_HEADER)))")
+      expect(layout, file).not.toContain('redirect(SIGN_IN_PATH)')
+    }
+    const page = readFileSync(new URL('../sign-in/page.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("next={officeNext(typeof next === 'string' ? next : null)}")
+    const auth = readFileSync(new URL('./OfficeAuth.tsx', import.meta.url), 'utf8')
+    const follow = auth.slice(auth.indexOf('const follow = useCallback('), auth.indexOf('const readInvitation = useCallback('))
+    expect(follow).toContain("case 'open':\n          return enter(outcome, signedInDestination(outcome, next))")
   })
 })
