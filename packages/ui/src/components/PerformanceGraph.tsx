@@ -95,7 +95,7 @@ export function PerformanceGraph({ data, xKey, left, right, height = 240, classN
   const marks = chartMarks(left, right)
   const legend = legendMarks(left, right)
   return (
-    <div className={className || undefined}>
+    <div className={['nds-perfgraph', className].filter(Boolean).join(' ')}>
       {(leftAxis?.axisLabel || rightAxis?.axisLabel) && (
         <div className="nds-chart-axes">
           {[leftAxis, rightAxis].map((s, i) => (
