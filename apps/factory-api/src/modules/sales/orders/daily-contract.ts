@@ -302,6 +302,9 @@ export const applyAmendmentContract = defineContract({
 
 export const listAmendmentsContract = defineContract({
   params: orderParams,
+  // gh-s1-reads (glitch hunt 12-07, F15, B13): one amendment (Before → after reads the one it shows), or only the ask's state (no
+  // amendment read at all) — before, both read every amendment with both full snapshots.
+  querystring: input({ amendmentId: id().optional(), only: z.enum(['askAcceptance']).optional() }),
   // owr-s2-9 G2: + askAcceptance — whether "Ask <customer> to accept" applies now (its `held` words when not): ./walk-gaps-contract.ts.
   response: { 200: output({ orderId: id(), number: z.string(), reapprovalNeededAt: instant().nullable(), amendments: z.array(amendmentView), askAcceptance: askAcceptanceState.optional() }) },
 })
