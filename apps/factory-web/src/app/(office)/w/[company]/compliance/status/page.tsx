@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { StatusPage } from '../../../../../../areas/compliance/status/StatusPage'
 
-export const metadata: Metadata = { title: 'Compliance status board · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.compliance.status')
 
 /**
  * Compliance › Status board (SCR-119; areas/compliance/nav.ts, permission compliance.certificates.view): readiness tiles, needs

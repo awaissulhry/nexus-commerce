@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { RoleRecord } from '../../../../../../../areas/admin/roles/RoleRecord'
 
-export const metadata: Metadata = { title: 'Role · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.admin.role')
 
 /** Admin › Roles & permissions › a role (SCR-012 Role record; `?tab=permissions|rules|users`; the old `activity` opens Permissions with the thread — B-TH-269). */
 export default async function Page({ params }: { params: Promise<{ roleId: string }> }) {

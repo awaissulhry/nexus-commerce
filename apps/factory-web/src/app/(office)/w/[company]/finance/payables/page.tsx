@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PayablesPage } from '../../../../../../areas/finance/payables/PayablesPage'
 
-export const metadata: Metadata = { title: 'Supplier invoices · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.finance.payables')
 
 /**
  * Finance › Payables & bank › Supplier invoices (SCR-153; areas/finance/nav.ts, permission payables.view): invoices from

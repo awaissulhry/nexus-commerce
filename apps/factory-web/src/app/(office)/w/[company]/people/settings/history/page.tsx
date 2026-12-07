@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { SettingsHistory } from '../../../../../../../areas/people/settings/history/SettingsHistory'
 
-export const metadata: Metadata = { title: 'People settings history · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.people.peopleSettingsHistory')
 
 /** People › People settings › Audit log (a new tab, audit.read): every change of these settings, newest first. */
 export default function PeopleSettingsHistoryRoute() {

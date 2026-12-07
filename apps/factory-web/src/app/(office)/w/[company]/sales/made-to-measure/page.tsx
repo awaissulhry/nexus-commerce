@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { MtmPage } from '../../../../../../areas/sales/mtm/MtmPage'
 
-export const metadata: Metadata = { title: 'Made-to-measure · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.sales.mtm')
 
 /**
  * Sales › Special orders › Made-to-measure (SCR-036; areas/sales/nav.ts, permission sales.measurements.view). F-SA-222: Orders |

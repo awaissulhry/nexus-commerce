@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PastExport } from '../../../../../../../areas/people/payroll/record/PastExport'
 
-export const metadata: Metadata = { title: 'Past export · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.people.pastExport')
 
 /** People › Payroll export › one file made for the labour consultant (SCR-159-record; ⌘-click a row of Exports for a new tab). */
 export default async function PeoplePastExportPage({ params }: { params: Promise<{ id: string }> }) {

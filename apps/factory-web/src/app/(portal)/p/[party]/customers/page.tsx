@@ -1,4 +1,7 @@
 import { BookRoute } from '../../../../../portal/customer/book/BookRoute'
+import { portalTitle } from '../../../../../portal/shell/page-title'
+
+export const generateMetadata = portalTitle('portal:nav.yourCustomers')
 
 /**
  * `/p/<party code>/customers` — Customers › Your customers (owr- order workflow, the rest — plan.md § 1 group 1, D10, D11 line 5;

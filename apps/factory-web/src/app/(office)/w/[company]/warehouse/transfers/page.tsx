@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { TransfersPage } from '../../../../../../areas/warehouse/transfers/list/TransfersPage'
 
-export const metadata: Metadata = { title: 'Transfers · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.warehouse.transfers')
 
 /**
  * Warehouse › In the warehouse › Transfers (SCR-360; design warehouse.transfers, SCR-133; areas/warehouse/nav.ts, permission

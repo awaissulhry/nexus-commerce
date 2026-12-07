@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { TechFilesPage } from '../../../../../../areas/compliance/techfiles/TechFilesPage'
 
-export const metadata: Metadata = { title: 'Technical files · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.compliance.techfiles')
 
 /**
  * Compliance › Technical files (SCR-120; compliance.certificates.view): one Annex III technical file per certified style, its

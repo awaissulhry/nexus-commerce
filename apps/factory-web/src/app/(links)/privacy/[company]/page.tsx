@@ -1,4 +1,7 @@
 import { LinkFrameView } from '../../../../shell/links/view/LinkFrameView'
+import { pageTitle } from '../../../../lib/i18n/page-title'
+
+export const generateMetadata = pageTitle('titles:links.privacyNotice')
 
 /**
  * `/privacy/<company id>` — the privacy-notice slot (GAP-005, GDPR art. 13/14): one notice per company, linked from

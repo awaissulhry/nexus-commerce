@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PreventivePage } from '../../../../../../areas/plant/preventive/PreventivePage'
 
-export const metadata: Metadata = { title: 'Preventive & statutory checks · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.plant.preventive')
 
 /**
  * Plant › Maintenance › Preventive & statutory checks (SCR-266; areas/plant/nav.ts, permission plant.view): the statutory

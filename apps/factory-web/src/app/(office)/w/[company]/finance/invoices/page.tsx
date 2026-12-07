@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { InvoicesPage } from '../../../../../../areas/finance/invoices/list/InvoicesPage'
 
-export const metadata: Metadata = { title: 'Invoices · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.finance.invoices')
 
 /**
  * Finance › Invoices (SCR-080; areas/finance/nav.ts, permission invoices.view): where invoices stand, shipped goods not
