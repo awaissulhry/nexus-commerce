@@ -559,7 +559,7 @@ export async function checkOrderLine(caller: CommandCaller, orderId: string, lin
 /** PUT /sales/orders/:orderId/lines/:lineId/options (orders.manage): see the file's head. */
 /**
  * gh-s4 (glitch hunt AP-2): the line's leather (the value of its MATERIAL group) moves while material is still reserved for the line
- * (Planning › Leather reserves hides of the old leather for it). Released first, as the order change's restyle asks (owr-ov-a5, the
+ * (Planning › Leather & cut plan reserves hides of the old leather for it). Released first, as the order change's restyle asks (owr-ov-a5, the
  * lead's decision 12-04: one clear step, no hidden stock move) — else the old leather stays held for a line that no longer uses it,
  * unseen, until the order ships, closes or is cancelled. Released or issued reservations do not stop it.
  */
@@ -570,7 +570,8 @@ async function leatherReservedProblem(db: Reader, line: { readonly id: string; r
   const leatherOf = (rows: readonly { readonly groupId: string; readonly valueId: string }[]) => rows.filter((row) => material.has(row.groupId)).map((row) => row.valueId).sort().join(',')
   if (leatherOf(before) === leatherOf(after)) return null
   if ((await db.reservation.count({ where: { salesOrderLineId: line.id, status: 'ACTIVE' } })) === 0) return null
-  return `Line ${line.seq} has material reserved for it: release it first (Planning › Leather), then change its leather.`
+  // gh-s4 (glitch hunt SW-6): the page by its menu name, as the web's problem.leatherReserved (BASE's navwords).
+  return `Line ${line.seq} has material reserved for it: release it first (Planning › Leather & cut plan), then change its leather.`
 }
 
 export async function saveOrderOptions(caller: CommandCaller, orderId: string, lineId: string, body: SaveOrderOptionsBody, idempotencyKey?: string) {
