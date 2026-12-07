@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { areaRailItems, areaSubNavGroups, type AreaNav, type AreaNavItem } from '@nexus/ui/patterns/shell/index'
+import { EVENT_CATALOGUE } from '@nexus/factory-domain/events/catalogue' // gh-b-27
 import { createTranslator, messagesFor } from '../../lib/i18n/messages'
 import { LOCALES } from '../../lib/i18n/locales'
 import { officeAreaDeclarations, officeNavFor, OFFICE_NAV, translateNav } from '../nav/office-nav'
@@ -262,3 +263,27 @@ describe('what reads the numbers again (gh-b-17)', () => {
   })
 })
 // ── end gh-b-17 ──
+
+// ── gh-b-27 (glitch hunt 12-07): Teams and Order structures changed with no live change, so their numbers waited for a reload; their
+// writes now send a hint (factory-domain production/events.ts) the menu's read follows ──
+describe('Teams and Order structures read again on their own hints (gh-b-27)', () => {
+  const HINTS = ['production.order_teams_changed', 'production.order_structure_changed']
+
+  it('an order\'s teams changed and an order structure or rule changed move the menu\'s numbers', () => {
+    for (const type of HINTS) {
+      expect(NAV_COUNT_EVENTS, type).toContain(type)
+      expect(movesTheCounts(type), type).toBe(true)
+      expect(readsTheCountsAgain({ kind: 'change', type }), type).toBe(true)
+    }
+    // Not a family: another production change still moves no menu number.
+    for (const type of ['production.order_print_started', 'production.department_changed', 'production.order_teams', 'production.order_structures_changed']) expect(movesTheCounts(type), type).toBe(false)
+  })
+
+  it('each is a declared event the office receives live: Teams by the order\'s or the work\'s readers, Order structures by the pages\' (the rights the counts ask)', () => {
+    expect(EVENT_CATALOGUE.get('production.order_teams_changed', 1).live).toMatchObject({ permission: 'orders.view', also: 'workorders.view', floor: null })
+    expect(EVENT_CATALOGUE.get('production.order_structure_changed', 1).live).toMatchObject({ permission: 'production.structures.manage', also: 'production.structures.rules', floor: null })
+    // The people the menu asks a count for hold one of them (Teams: workorders.view; Order structures: .manage or .rules).
+    for (const right of ['workorders.view', 'production.structures.manage', 'production.structures.rules']) expect(navCountsWanted([right]), right).toBe(true)
+  })
+})
+// ── end gh-b-27 ──
