@@ -345,6 +345,7 @@
       "type": "Not a photo we can take: JPEG, PNG, WebP or HEIC.",
       "size": "Larger than 15 MB.",
       "full": "This holds 10 photos already.",
+      "closed": "We cannot take photos here yet: our virus check is not running. Send the photos to your contact by e-mail.",
       "failed": "Not sent. Try again."
     }
   },
