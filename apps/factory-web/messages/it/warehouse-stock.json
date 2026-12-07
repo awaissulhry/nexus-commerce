@@ -75,7 +75,7 @@
       "crVi_other": "{count} lotti attendono il risultato Cr VI: la loro giacenza non si può prelevare.",
       "quarantine_one": "{count} lotto è in quarantena e attende il rilascio della qualità.",
       "quarantine_other": "{count} lotti sono in quarantena e attendono il rilascio della qualità.",
-      "truncated": "Troppe righe per una sola risposta: scegli una sede o una vista per vederle tutte.",
+      "truncated": "Troppe righe per una sola risposta: sono mostrate solo le prime 5.000, e viste, riquadri e ricerca guardano solo dentro quelle.",
       "unvalued_one": "{count} movimento non è ancora valorizzato: i valori qui non lo comprendono.",
       "unvalued_other": "{count} movimenti non sono ancora valorizzati: i valori qui non li comprendono.",
       "overReserved_one": "{count} materiale ha più riservato di quanto ce n'è: libera o sposta una riserva.",

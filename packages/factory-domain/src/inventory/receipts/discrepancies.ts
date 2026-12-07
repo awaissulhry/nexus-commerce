@@ -37,7 +37,7 @@ export const DISCREPANCY_REASON_LIST = 'DISCREPANCY' as const
 
 export const DISCREPANCY_LIMITS = Object.freeze({ note: 1000, resolution: 500, perReceipt: 200, photos: 10, reportRecipients: 5, message: 4000 })
 
-/** The moves the trigger allows; SENT is entered only by a report to the supplier. */
+/** The moves the trigger allows; SENT is entered by the report to the supplier, or (owr-s5-gh-mailoff) marked reported by hand. */
 export const discrepancyMachine = defineMachine<DiscrepancyStatus>({
   name: 'receipt discrepancy',
   states: DISCREPANCY_STATUSES,
@@ -49,8 +49,11 @@ export const discrepancyMachine = defineMachine<DiscrepancyStatus>({
   },
 })
 
-/** The moves a person makes by hand (the report makes OPEN → SENT). */
-export const SETTLE_STATUSES = ['AGREED', 'CREDITED', 'CLOSED'] as const satisfies readonly DiscrepancyStatus[]
+/**
+ * The moves a person makes by hand. The report makes OPEN → SENT; owr-s5-gh-mailoff (glitch hunt S5-09): so does a person who told
+ * the supplier another way (mail off on the server, by phone, on paper), saying how — else AGREED and CREDITED were out of reach.
+ */
+export const SETTLE_STATUSES = ['SENT', 'AGREED', 'CREDITED', 'CLOSED'] as const satisfies readonly DiscrepancyStatus[]
 export type SettleStatus = (typeof SETTLE_STATUSES)[number]
 
 export const DISCREPANCY_KIND_WORDS: Readonly<Record<'it' | 'en', Readonly<Record<DiscrepancyKind, string>>>> = Object.freeze({
@@ -150,13 +153,14 @@ export function settleProblems(from: DiscrepancyStatus, to: SettleStatus, note: 
       from === 'CLOSED'
         ? 'It is closed: it changes no more.'
         : to === 'AGREED'
-          ? 'Only a discrepancy reported to the supplier (SENT) is agreed: send the report first.'
+          ? 'Only a discrepancy reported to the supplier (SENT) is agreed: send the report, or mark it reported, first.'
           : to === 'CREDITED'
             ? 'Only a discrepancy the supplier agreed (AGREED) is credited.'
             : `It cannot move from ${from} to ${to}.`
     return [{ path: 'body/to', message: words }]
   }
   if (to === 'CLOSED' && !note?.trim()) return [{ path: 'body/note', message: 'Say what settled it, or why it is not pursued.' }]
+  if (to === 'SENT' && !note?.trim()) return [{ path: 'body/note', message: 'Say how the supplier was told (by phone, on paper, by your own mail).' }]
   return []
 }
 

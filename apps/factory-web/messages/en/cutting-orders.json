@@ -54,6 +54,10 @@
     "NOT_PLANNED": "The plan changes only while the cut order is planned (send it back to planning first).",
     "NOT_AT_TABLE": "This cut order is not released to the cutting table.",
     "NOT_OPEN": "This cut order is cut, reconciled or cancelled: it does not change any more.",
+    "LAY_IN_PLANNING": "This cut order is in planning: change its plan instead.",
+    "LAY_NOT_OPEN": "This lay is cut or cancelled already.",
+    "LAST_LAY": "This is the last lay still to cut: cancel the cut order instead.",
+    "TICKET_LIVE": "A ticket is live: void it first if it is lost.",
     "TICKET_SCANNED": "A ticket of this cut order was scanned at the table already: it cannot go back to planning or be cancelled.",
     "NO_LINE": "This cut order has no work order size yet.",
     "NO_MARKER": "A fabric cut order is released with its marker (name and length).",
@@ -137,7 +141,15 @@
     },
     "ticket": {
       "void": "This ticket is void.",
-      "done": "This ticket is done: its cut is finished."
+      "done": "This ticket is done: its cut is finished.",
+      "notReleased": "A new ticket is made while the cut order is released or being cut.",
+      "live": "Ticket {number} is live: void it first if it is lost."
+    },
+    "lay": {
+      "planned": "A planned cut order changes its plan: its lays are planned there.",
+      "closed": "This cut order is closed: its lays do not change.",
+      "done": "Lay {seq} is cut or cancelled already.",
+      "last": "Lay {seq} is the last lay still to cut: cancel the cut order instead."
     }
   },
   "plan": {
@@ -324,6 +336,8 @@
     "layOf": "Lay {seq} of {of}",
     "ticket": "Ticket {number} · {status}",
     "noTicket": "No ticket yet (made at release)",
+    "newTicket": "New ticket",
+    "cancel": "Cancel this lay…",
     "width": "width {width} cm",
     "widthUnknown": "width not given",
     "plies_one": "{count} ply",
@@ -492,6 +506,11 @@
     "body": "Its open tickets are voided and its lays cancelled; its work orders' sizes are free for another cut order.",
     "go": "Cancel the cut order"
   },
+  "cancelLay": {
+    "title": "Cancel lay {seq} · {number}",
+    "body": "This lay will not be cut. Its allocated rolls come off and its ticket is voided. Once every other lay is cut, the cut order is cut and can be reconciled.",
+    "go": "Cancel the lay"
+  },
   "rolls": {
     "title": "Rolls for lay {seq} · {number}",
     "body": "Lay {seq} takes {plies} plies; its rolls give {allocated}. Tick rolls of one shade and one shrinkage group.",
@@ -575,6 +594,9 @@
     "notPrinted_other": "{count} tickets were not printed: the last label is shown below.",
     "voided": "{number} is void.",
     "voidedReplaced": "{number} is void; {replacement} was made for the same lay.",
+    "layCancelled": "Lay {seq} is cancelled.",
+    "layCancelledCut": "Lay {seq} is cancelled: {number} is cut, ready to reconcile.",
+    "ticketMade": "Ticket {number} made: print it for the table.",
     "reconciled": "{number} reconciled: {ordered} ordered, {cut} cut."
   },
   "sheet": {

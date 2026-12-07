@@ -9,6 +9,7 @@ import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { sendEmail } from '../../../platform/email-out/outbound'
+import { mailProblems } from './report'
 import { holdsOf, visibleReceipt } from './read'
 import { byId, ddtPhotosOf, ids, LOT_COLUMNS, type Reader, type ReceiptRow } from './store'
 
@@ -86,6 +87,8 @@ export async function documentRequestCheck(caller: CommandCaller, receiptId: str
   const stateProblem = receiptProblem(receipt)
   const problems: Issue[] = [
     ...(stateProblem ? [{ path: 'receipt', message: stateProblem }] : []),
+    // owr-s5-gh-mailoff (glitch hunt S5-17): no sending address ready → said here, not as a refused send.
+    ...(await mailProblems(caller, receipt.companyId, 'request')),
     ...(facts.wanted.length === 0 ? [{ path: 'documents', message: NOTHING_MISSING }] : []),
     ...(facts.contacts.length === 0 ? [{ path: 'contactIds', message: noContact(facts.party.legalName) }] : []),
   ]

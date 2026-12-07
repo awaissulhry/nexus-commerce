@@ -85,6 +85,8 @@ export const listPlannedOrdersContract = defineContract({
       /** Still PLANNED at the site: to make in-house, at a workshop, and of them firm. */
       counts: output({ make: z.number().int(), subcontract: z.number().int(), firm: z.number().int() }),
       plannedOrders: z.array(plannedOrderView),
+      /** gh-s4 (glitch hunt PL-12): more planned orders than the list holds (the first 500 by start day are listed). */
+      truncated: z.boolean(),
     }),
   },
 })

@@ -34,6 +34,7 @@
       "linesHides": "{lines} · {hides}",
       "noAccess": "Il tuo ruolo non vede la giacenza: il contenuto delle ubicazioni non è mostrato.",
       "nothingHere": "Qui non c’è niente.",
+      "truncated": "Questa sede ha più righe di giacenza di quante ne porti una risposta (le prime 5.000): il contenuto di ogni ubicazione può ometterne alcune.",
       "tryInside": "Attiva “Includi le ubicazioni interne” per vedere cosa c’è sotto.",
       "includeInside": "Includi le ubicazioni interne",
       "tableLabel": "Giacenza in {code}",

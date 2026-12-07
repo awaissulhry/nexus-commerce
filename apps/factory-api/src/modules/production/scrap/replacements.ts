@@ -127,6 +127,9 @@ async function askInCommand(tools: CommandTools, workOrderId: string, body: AskI
   const workOrder = (await tx.workOrder.findUnique({ where: { id: workOrderId }, select: { id: true, companyId: true, siteId: true, number: true, status: true, /* B-PR-09 */ partyId: true } }))!
   let cellId = body.workOrderSizeId ?? null
   let source: AskFacts['source'] = null
+  // owr-s5-gh-server-p2 (glitch hunt S5-18): one source only — a scan and a rework together stored the rework on another work order's
+  // request, using up that rework's scrap to replace.
+  if (body.sourceScanId && body.reworkOrderId) throw new ValidationError('Name one source: the scan or the rework, not both.', [{ path: 'body/reworkOrderId', message: 'Name one source: the scan or the rework, not both.' }])
   if (body.sourceScanId) {
     const scan = (await tx.operationScan.findUnique({ where: { id: body.sourceScanId }, select: { id: true, bundleId: true, scrapQuantity: true, kind: true } }))!
     const bundle = await tx.bundle.findUnique({ where: { id: scan.bundleId }, select: { workOrderSizeId: true, code: true } })
@@ -262,20 +265,24 @@ export async function changeReplacement(caller: CommandCaller, replacementId: st
 async function doneFacts(tools: CommandTools, row: ReplacementRow, body: ChangeInput) {
   if (!body.cutLogId) return null
   const { tx } = tools
-  const entry = await tx.cutLog.findUnique({ where: { id: body.cutLogId }, select: { id: true, workOrderId: true, reversalOfId: true } })
+  const entry = await tx.cutLog.findUnique({ where: { id: body.cutLogId }, select: { id: true, workOrderId: true, reversalOfId: true, serverTime: true } })
   const reversed = entry ? (await tx.cutLog.count({ where: { reversalOfId: entry.id } })) > 0 : false
+  // owr-s5-gh-counts (glitch hunt S5-08): cut after the request was made, and not already the cut of another recut.
+  const usedByOther = entry ? (await tx.replacementRequest.count({ where: { cutLogId: entry.id, id: { not: row.id } } })) > 0 : false
   const pieces = entry ? await tx.cutLogPiece.findMany({ where: { cutLogId: entry.id }, select: { workOrderSizeId: true, part: true, pieces: true } }) : []
   const cell = (await readCellLabels(tx, [row.workOrderSizeId])).get(row.workOrderSizeId)
   return {
     entry: entry && entry.workOrderId === row.workOrderId ? { live: entry.reversalOfId === null && !reversed, pieces: pieces.map((piece) => ({ cellId: piece.workOrderSizeId, part: piece.part, pieces: piece.pieces })) } : null,
     cellLabel: cell ? cellLabel(cell.colourwayCode, cell.size) : 'this cell',
+    afterRequest: entry ? entry.serverTime >= row.createdAt : true,
+    usedByOther,
   }
 }
 
 function refusalOf(change: Change, row: ReplacementRow, context: OfficeContext, done: Awaited<ReturnType<typeof doneFacts>>): ReplacementRefusal | null {
   if (change === 'approve' || change === 'refuse') return decisionRefusal({ kind: row.kind, status: row.status, createdById: row.createdById, deciderId: context.actorId })
   if (change === 'cancel') return cancelRefusal(row.status)
-  return recutDoneRefusal({ kind: row.kind, status: row.status, part: row.part, cellLabel: done?.cellLabel ?? 'this cell', entry: done?.entry ?? null, cellId: row.workOrderSizeId })
+  return recutDoneRefusal({ kind: row.kind, status: row.status, part: row.part, cellLabel: done?.cellLabel ?? 'this cell', entry: done?.entry ?? null, cellId: row.workOrderSizeId, quantity: row.quantity, entryAfterRequest: done?.afterRequest ?? true, entryUsedByOther: done?.usedByOther ?? false })
 }
 
 // ---- reads ----------------------------------------------------------------------------------------------------------------------

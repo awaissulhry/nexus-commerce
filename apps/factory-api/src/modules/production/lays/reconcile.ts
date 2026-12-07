@@ -87,13 +87,14 @@ async function reconciliationOf(db: Reader, order: CutOrderRow) {
   const leatherCuts = new Map<string, number>()
   if (order.kind === 'LEATHER') {
     const before = await db.cutReconciliation.findMany({
-      where: { cutOrderId: { not: order.id }, line: { is: { workOrderSizeId: { in: cells } } }, cutOrder: { is: { kind: 'LEATHER', itemId: order.itemId } } },
+      // owr-s5-gh-counts (S5-06): of the same material: item AND colour.
+      where: { cutOrderId: { not: order.id }, line: { is: { workOrderSizeId: { in: cells } } }, cutOrder: { is: { kind: 'LEATHER', itemId: order.itemId, itemColourId: order.itemColourId } } },
       select: { cutQuantity: true, line: { select: { workOrderSizeId: true } } },
     })
     const takenBefore = new Map<string, number>()
     for (const row of before) takenBefore.set(row.line.workOrderSizeId, (takenBefore.get(row.line.workOrderSizeId) ?? 0) + row.cutQuantity)
     for (const workOrder of new Map(lines.map((line) => [line.workOrderId, line.workOrderSize.workOrder.style.id]))) {
-      const counts = await cutCountsOf(db, workOrder[0], workOrder[1])
+      const counts = await cutCountsOf(db, workOrder[0], workOrder[1], { itemId: order.itemId, itemColourId: order.itemColourId })
       for (const line of lines.filter((entry) => entry.workOrderId === workOrder[0])) leatherCuts.set(line.id, leatherCut(counts.get(line.workOrderSizeId) ?? 0, takenBefore.get(line.workOrderSizeId) ?? 0))
     }
   }

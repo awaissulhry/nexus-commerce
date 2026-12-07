@@ -104,6 +104,8 @@ export const officeAgreedView = output({
   years: z.array(z.number().int()),
   customers: z.array(output({ id: id(), code: z.string(), name: z.string() })),
   sheets: z.array(agreedSheetView),
+  /** gh-s4 (glitch hunt AP-8): more customers than one read holds (the first 500 by legal name are here). */
+  truncated: z.boolean(),
 })
 export type OfficeAgreedView = z.output<typeof officeAgreedView>
 

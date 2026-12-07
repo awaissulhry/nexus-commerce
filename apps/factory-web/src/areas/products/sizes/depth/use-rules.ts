@@ -102,7 +102,11 @@ export function useRules({
         if (change.type !== 'grade_rule.changed' || writing.current > 0) return
         setUpdates((count) => count + 1)
       },
-      onReconnect: () => setUpdates((count) => count + 1),
+      // gh-s4 (glitch hunt ST-2): a resync (the 30 s fallback poll, a reconnect) means "read everything again" (shell/live/bus.ts), never "one
+      // more update": counted, it said "N updates" every 30 s while nothing changed.
+      onReconnect: () => {
+        if (writing.current === 0) void load() // not under a write that is still running (its own answer reads again)
+      },
     },
     enabled,
   )

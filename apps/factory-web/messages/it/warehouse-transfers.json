@@ -252,6 +252,7 @@
     "to": "Sede di arrivo",
     "pickSite": "Scegli una sede",
     "noSenders": "Non puoi spedire da nessuna sede.",
+    "noDestinations": "Un trasferimento va a un'altra sede, e questa società non ne ha ancora un'altra: aggiungila in Sistema › Società e stabilimenti.",
     "interCompany": "Un’altra azienda: {company}. La causale del DDT può essere una vendita (chiedi al commercialista).",
     "shipOn": "Data spedizione",
     "expectedOn": "Arrivo previsto",

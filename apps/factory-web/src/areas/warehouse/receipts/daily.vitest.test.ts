@@ -50,8 +50,7 @@ import {
   typedQuantity,
   wantedDocuments,
   withCheck,
-  withRequestCheck,
-} from './daily-model'
+  withRequestCheck, checkProblemKeys } from './daily-model'
 import { LOTS } from './demo/fixtures'
 import { receiptQuery, receiptViewOf, RECEIPT_TABS, RECEIPT_TILES, receiptTabOf } from './model'
 import { designScreen as receiptsScreen } from './list/fixtures'
@@ -155,7 +154,12 @@ describe('New discrepancy', () => {
 
 describe('settle, remove, photos', () => {
   it('the moves by hand follow the machine (the report makes OPEN → SENT)', () => {
-    expect(settleMoves('OPEN')).toEqual(['CLOSED'])
+    // owr-s5-gh-mailoff (glitch hunt S5-09): an OPEN one is also marked reported by hand (mail off, by phone, on paper), saying how.
+    expect(settleMoves('OPEN')).toEqual(['SENT', 'CLOSED'])
+    expect(settleHeld('SENT', ' ', warehouse, false)?.key).toBe('held.sentNote')
+    expect(settleHeld('SENT', 'Told by phone', warehouse, false)).toBeNull()
+    // owr-s5-gh-mailoff (S5-17): the checks name a missing sending address; Send waits with the words the report uses.
+    expect(checkProblemKeys({ problems: [{ path: 'identity', message: 'x' }] } as never)).toEqual(['report.problem.identity'])
     expect(settleMoves('SENT')).toEqual(['AGREED', 'CLOSED'])
     expect(settleMoves('AGREED')).toEqual(['CREDITED', 'CLOSED'])
     expect(settleMoves('CREDITED')).toEqual(['CLOSED'])
