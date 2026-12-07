@@ -34,6 +34,11 @@
   min-width: 0;
 }
 
+/* owr-gh-s2-nl-finance (V03-P12): a grid cell's buttons on ONE line (a wrap grows past the row's height). */
+.fw-fin-inline--one-line {
+  flex-wrap: nowrap;
+}
+
 .fw-fin-section {
   display: flex;
   flex-direction: column;
@@ -258,6 +263,37 @@ p.fw-fin-hint[role='status'] {
   gap: var(--nds-space-14);
   min-width: 0;
   align-items: start;
+}
+
+/*
+ * owr-gh-s2-nl-finance (V03-P20): Finance settings' cards — the last card fills what is left of its row (5 cards in 3 columns left an
+ * empty hole beside "Number series"). The columns are .fw-fin-cards' (340 px + the 14 px gap): 2 from 694 px, 3 from 1,048, 4 from
+ * 1,402, 5 from 1,756; one column below 694 px spans nothing.
+ */
+.fw-fin-cards--fill {
+  container-type: inline-size;
+}
+
+@container (min-width: 694px) and (max-width: 1047.98px) {
+  .fw-fin-cards--fill > :last-child:nth-child(2n + 1) { grid-column: span 2; }
+}
+
+@container (min-width: 1048px) and (max-width: 1401.98px) {
+  .fw-fin-cards--fill > :last-child:nth-child(3n + 1) { grid-column: span 3; }
+  .fw-fin-cards--fill > :last-child:nth-child(3n + 2) { grid-column: span 2; }
+}
+
+@container (min-width: 1402px) and (max-width: 1755.98px) {
+  .fw-fin-cards--fill > :last-child:nth-child(4n + 1) { grid-column: span 4; }
+  .fw-fin-cards--fill > :last-child:nth-child(4n + 2) { grid-column: span 3; }
+  .fw-fin-cards--fill > :last-child:nth-child(4n + 3) { grid-column: span 2; }
+}
+
+@container (min-width: 1756px) and (max-width: 2109.98px) {
+  .fw-fin-cards--fill > :last-child:nth-child(5n + 1) { grid-column: span 5; }
+  .fw-fin-cards--fill > :last-child:nth-child(5n + 2) { grid-column: span 4; }
+  .fw-fin-cards--fill > :last-child:nth-child(5n + 3) { grid-column: span 3; }
+  .fw-fin-cards--fill > :last-child:nth-child(5n + 4) { grid-column: span 2; }
 }
 
 /* Two wider cards side by side (settings: deposits beside the accountant's points), one under the other below 900 px. */

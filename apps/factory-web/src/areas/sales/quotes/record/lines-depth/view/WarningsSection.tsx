@@ -8,7 +8,7 @@ import { useLocale } from '../../../../../../lib/i18n/provider'
 import { money } from '../../../model'
 import type { QuoteLine } from '../../../api'
 import type { QuoteWarnings } from '../api'
-import { overdueOf, releaseTooHref, SEVERITY_TONE, warningTarget, warningWords } from '../model'
+import { minimumOf, overdueOf, releaseTooHref, SEVERITY_TONE, warningTarget, warningWords } from '../model'
 import { useDepthWords } from '../words'
 
 export interface WarningsModel {
@@ -49,6 +49,10 @@ export function WarningsSection({ model, onRetry }: { model: WarningsModel; onRe
       />
     )
   const { warnings, counts } = model.state.value
+  const minimum = (warning: (typeof warnings)[number]) => {
+    const found = minimumOf(warning)
+    return found ? <span className="fw-q-hint">{t(`warn.minimum.${found.per}`, { quantity: found.quantity, min: found.min })}</span> : null
+  }
   if (warnings.length === 0) return null
   return (
     <Card padded className="fw-qd-warnings">
@@ -69,6 +73,7 @@ export function WarningsSection({ model, onRetry }: { model: WarningsModel; onRe
               <span className="fw-qd-warn-text">
                 <span>{say(warningWords(warning))}</span>
                 {warning.seqs.length > 0 && <span className="fw-q-hint">{t('warn.lines', { count: warning.seqs.length, lines: warning.seqs.join(' · ') })}</span>}
+                {minimum(warning) /* gh-s1-visual (V03-P28): the rule's own figures */}
                 {overdue && (
                   <span className="fw-q-hint">
                     {[

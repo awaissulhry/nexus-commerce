@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { LabelsPage } from '../../../../../../areas/compliance/labels/LabelsPage'
 
-export const metadata: Metadata = { title: 'Labels & marking · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.compliance.labels')
 
 /**
  * Compliance › Labels & marking (SCR-053; compliance.certificates.view): the PPE garment labels. `?view=` names a

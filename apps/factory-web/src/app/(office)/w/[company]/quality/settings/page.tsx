@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { RulesPage } from '../../../../../../areas/quality/settings/RulesPage'
 
-export const metadata: Metadata = { title: 'Quality rules · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.quality.rules')
 
 /**
  * Quality › Settings › Quality rules (SCR-260; areas/quality/nav.ts, quality.rules.view). The company layout above loaded

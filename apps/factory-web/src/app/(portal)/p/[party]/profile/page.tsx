@@ -1,4 +1,7 @@
 import { SupplierProfileRoute } from '../../../../../portal/supplier/profile/ProfilePage'
+import { portalTitle } from '../../../../../portal/shell/page-title'
+
+export const generateMetadata = portalTitle('portal:nav.profile')
 
 /**
  * `/p/<party code>/profile` — a supplier's or a workshop's Profile (B-W2b-193, SCR-191; design portal.supplier.profile):

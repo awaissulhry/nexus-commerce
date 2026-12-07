@@ -69,7 +69,8 @@
     "current": "Scans go here",
     "numbered": "Carton {n} of {of}",
     "open": "Carton {seq} · open",
-    "garments": "garments",
+    "garments_one": "garment",
+    "garments_other": "garments",
     "state": {
       "open": "Open",
       "closed": "Closed",

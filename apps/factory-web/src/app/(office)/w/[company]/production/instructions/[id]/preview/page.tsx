@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../../shell/office/page-title'
 import { InstructionPreview } from '../../../../../../../../areas/production/instructions/preview/InstructionPreview'
 
-export const metadata: Metadata = { title: 'Floor preview · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.production.floorPreview')
 
 /** Production › Work instructions › Floor preview (SCR-285-preview, a new tab: `?version=&language=`). */
 export default async function WorkInstructionPreviewRoute({ params }: { params: Promise<{ id: string }> }) {

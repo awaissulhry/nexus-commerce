@@ -1,4 +1,7 @@
 import { BasketPage } from '../../../../../floor/basket/page/BasketPage'
+import { pageTitle } from '../../../../../lib/i18n/page-title'
+
+export const generateMetadata = pageTitle('titles:floor.basket')
 
 /** B-W2b-F6: visited once, a page opens with no network for a day (floor/moves.ts). */
 export const unstable_dynamicStaleTime = 86_400

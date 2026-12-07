@@ -209,6 +209,8 @@ function ReadyPayment({ payment, model, actions, depth }: { payment: Payment; mo
               <SummaryTable
                 label={t('payment.where')}
                 columns={[t('payment.col.target'), t('payment.col.when'), ...(model.can.price ? [t('payment.col.amount')] : []), t('payment.col.action')]}
+                // owr-gh-s2-nl-finance (V03-P14): equal shares broke "Invoice FT-2026- / 00004" while Action stood mostly empty.
+                widths={model.can.price ? ['36%', '30%', '18%', '16%'] : ['44%', '36%', '20%']}
                 rows={payment.allocations.map((allocation) => {
                   const label = placedLabel({ target: allocation.target, number: allocation.label?.number ?? null, orderNumber: allocation.label?.orderNumber ?? null })
                   const canTakeBack = live.some((entry) => entry.id === allocation.id)

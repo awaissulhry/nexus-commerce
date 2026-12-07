@@ -69,7 +69,8 @@
     "current": "اسکین یہاں جاتے ہیں",
     "numbered": "کارٹن {n} از {of}",
     "open": "کارٹن {seq} · کھلا",
-    "garments": "گارمنٹ",
+    "garments_one": "گارمنٹ",
+    "garments_other": "گارمنٹ",
     "state": {
       "open": "کھلا",
       "closed": "بند",

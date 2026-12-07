@@ -1,7 +1,7 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { AgreedPricesPage } from '../../../../../../areas/finance/agreed-prices/AgreedPricesPage'
 
-export const metadata: Metadata = { title: 'Agreed prices · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.finance.agreedPrices')
 
 /**
  * Finance › Agreed prices (owr-s4-3, S4 web A; areas/finance/nav.ts row `finance-agreed-prices`, permission pricelists.view AND the price

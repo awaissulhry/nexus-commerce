@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { SecurityPage } from '../../../../../../areas/admin/security/SecurityPage'
 
-export const metadata: Metadata = { title: 'Security & health · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.admin.security')
 
 /**
  * Admin › Access › Security & health (SCR-166; areas/admin/nav.ts, security.view): is everything working, the sign-in

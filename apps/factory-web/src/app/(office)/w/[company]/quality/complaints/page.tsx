@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { ComplaintsPage } from '../../../../../../areas/quality/complaints/ComplaintsPage'
 
-export const metadata: Metadata = { title: 'Complaints · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.quality.complaints')
 
 /**
  * Quality › Problems › Complaints (SCR-113 W2a part, B-W2a-65; areas/quality/nav.ts, permission quality.complaints.view):

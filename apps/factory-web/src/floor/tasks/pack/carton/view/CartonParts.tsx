@@ -105,7 +105,7 @@ export function CartonCard({
         </span>
         <span className="fw-task-big">
           <span className="fw-task-big-value">{formatNumber(carton.garments, locale)}</span>
-          <span className="fw-task-big-label">{t('carton.garments')}</span>
+          <span className="fw-task-big-label">{t('carton.garments', { count: carton.garments })}</span>
         </span>
         <span className="fw-floor-pill" data-tone={tone}>
           {t(`carton.state.${state}`)}

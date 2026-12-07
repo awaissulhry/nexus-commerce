@@ -85,6 +85,8 @@ interface CellContext {
   readonly asOfDay: string | null
   readonly can: ReportsCan
   readonly onHowValued?: (row: ValuationRow | null) => void
+  /** owr-gh-s2-nl-finance (V03-P18): the report's currency, for a row that has none (a value of 0 read "0.00" beside "€ 603"). */
+  readonly currency?: string | null
 }
 const ValueCellContext = createContext<CellContext>({ howValued: null, asOfDay: null, can: { view: false, cost: false, lots: false, workOrders: false } })
 
@@ -172,11 +174,14 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
     const BasisCell = ({ data }: ICellRendererParams<ValuationRow>) => {
       if (!data) return null
       const basis = basisPhrase(data)
+      const words = data.methods.length > 0 ? data.methods.map((method) => t(`basis.method.${method}`)).join(' · ') : t(basis.key, basis.params)
       return (
         <span className="fw-frv-cell">
-          <span className="fw-frv-inline">
+          {/* owr-gh-s2-nl-finance (V03-P18): the chip and the words stay on ONE line (they wrapped to three lines in a two-line row and
+              touched the next row); the words end in "…" with the whole sentence as the title. */}
+          <span className="fw-frv-line">
             {data.valued !== 'FULL' && !data.workOrder && <Pill tone={data.valued === 'NONE' ? 'danger' : 'warning'}>{t(`valued.${data.valued}`)}</Pill>}
-            <span className="fw-frv-ellipsis">{data.methods.length > 0 ? data.methods.map((method) => t(`basis.method.${method}`)).join(' · ') : t(basis.key, basis.params)}</span>
+            <span className="fw-frv-ellipsis" title={words}>{words}</span>
           </span>
           <span className="fw-frv-cell-sub">{data.dependsOnMethod ? t('row.dependsOnMethod') : t('row.sameUnderMethod')}</span>
         </span>
@@ -185,16 +190,19 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
     return [
       ...(model.address.group ? [{ colId: 'category', headerName: t('col.category'), minWidth: 130, flex: 0.8, cellRenderer: CategoryCell } satisfies ColDef<ValuationRow>] : []),
       { colId: 'item', headerName: t('col.item'), minWidth: 200, flex: 1.6, cellRenderer: ItemCell },
-      { colId: 'lot', headerName: t('col.lot'), minWidth: 110, flex: 0.8, cellRenderer: LotCell },
+      // owr-gh-s2-nl-finance (V03-P18): 110 cut "SEED-LOT-LEA-01" and "-09" to the same "SEED-LOT-LEA…" (a lot code is ~120 px + 28 padding).
+      { colId: 'lot', headerName: t('col.lot'), minWidth: 160, flex: 0.8, cellRenderer: LotCell },
       { colId: 'site', headerName: t('col.site'), minWidth: 80, flex: 0.5, cellRenderer: SiteCell },
       { colId: 'quantity', headerName: t('col.quantity'), minWidth: 130, flex: 0.9, type: 'rightAligned', cellRenderer: QuantityCell },
       ...(model.can.cost
         ? [
             { colId: 'value', headerName: t('col.value'), minWidth: 120, flex: 0.8, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<ValuationRow>,
-            { colId: 'unitCost', headerName: t('col.unitCost'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: UnitCostCell } satisfies ColDef<ValuationRow>,
+            // owr-gh-s2-nl-finance (V03-P18): 110 cut the header to "Cost per …" (its words + the menu need ~130 px).
+            { colId: 'unitCost', headerName: t('col.unitCost'), minWidth: 136, flex: 0.7, type: 'rightAligned', cellRenderer: UnitCostCell } satisfies ColDef<ValuationRow>,
           ]
         : []),
-      { colId: 'basis', headerName: t('col.basis'), minWidth: 200, flex: 1.4, cellRenderer: BasisCell },
+      // owr-gh-s2-nl-finance (V03-P18): 240 so the chip and its words share one line (the columns' least widths: 1,196 of 1,267 px).
+      { colId: 'basis', headerName: t('col.basis'), minWidth: 240, flex: 1.4, cellRenderer: BasisCell },
     ]
   }, [t, locale, model.prefix, model.can, model.address.group])
 
@@ -330,7 +338,8 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
                 rows={[
                   ...valuation.categories.map((entry) => ({
                     id: entry.category,
-                    cells: model.can.cost ? [t(`category.${entry.category}`), String(entry.rows), moneyText(entry.value ?? null, entry.currency, locale)] : [t(`category.${entry.category}`), String(entry.rows)],
+                    // owr-gh-s2-nl-finance (V03-P18): a category with no rows has no currency of its own — the report's ("€ 0", never "0.00").
+                    cells: model.can.cost ? [t(`category.${entry.category}`), String(entry.rows), moneyText(entry.value ?? null, entry.currency ?? valuation.currency, locale)] : [t(`category.${entry.category}`), String(entry.rows)],
                   })),
                   {
                     id: 'total',
@@ -363,7 +372,7 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
           {t('list.slow')}
         </p>
       )}
-      <ValueCellContext.Provider value={{ howValued: model.howValued, asOfDay, can: model.can, onHowValued: actions?.onHowValued }}>
+      <ValueCellContext.Provider value={{ howValued: model.howValued, asOfDay, can: model.can, onHowValued: actions?.onHowValued, currency: valuation?.currency ?? null }}>
         <ListFrame<ValuationRow>
           label={t('list.title')}
           rows={state ? [] : rows}
@@ -411,7 +420,7 @@ function ValueCell({ data }: ICellRendererParams<ValuationRow>) {
   const locale = useLocale()
   const context = useContext(ValueCellContext)
   if (!data) return null
-  const text = moneyText(data.value ?? null, data.currency, locale)
+  const text = moneyText(data.value ?? null, data.currency ?? context.currency ?? null, locale)
   const key = layerKeyOf(data, context.asOfDay, context.can)
   if (!key) return <span className="fw-frv-num">{text}</span>
   const id = rowId(data)

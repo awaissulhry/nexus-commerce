@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { ProjectRecord } from '../../../../../../../areas/products/projects/record/ProjectRecord'
 
-export const metadata: Metadata = { title: 'Project · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.products.project')
 
 /**
  * Products › Development › Projects › a project (SCR-701; B-TH-249, the generic record page grown): the thread ~2/3, the side column

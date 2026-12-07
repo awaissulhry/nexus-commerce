@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { DisplayPreviewPage } from '../../../../../../../areas/production/wip/display/DisplayPreviewPage'
 
-export const metadata: Metadata = { title: 'Line TV · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.production.lineTv')
 
 /**
  * Production › Floor now › Open line TV (SCR-173 display.preview; a window page in a new tab): the Office's preview of a

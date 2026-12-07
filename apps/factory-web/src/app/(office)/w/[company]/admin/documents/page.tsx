@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { DocumentsPage } from '../../../../../../areas/admin/documents/DocumentsPage'
 
-export const metadata: Metadata = { title: 'Documents & numbering · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.admin.documents')
 
 /**
  * Admin › Documents & numbering (SCR-014; areas/admin/nav.ts, numbering.view): the number series with the Fiscal check,

@@ -180,7 +180,7 @@
     "scan": "Scan the bundle",
     "scanHint": "The ticket of the bundle they worked on.",
     "read": "Read {code}",
-    "type": "Type the code",
+    "type": "Type a code",
     "operation": "{bundle}: which operation?",
     "operationList": "Operations",
     "reason": "Why did they not scan?",
@@ -198,7 +198,7 @@
     "undone": "Entry undone."
   },
   "camera": {
-    "start": "Use the camera",
+    "start": "Camera",
     "stop": "Stop the camera",
     "error": "The camera did not start. Type the code."
   },

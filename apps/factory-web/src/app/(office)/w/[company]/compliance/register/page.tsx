@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { RegisterPage } from '../../../../../../areas/compliance/register/RegisterPage'
 
-export const metadata: Metadata = { title: 'PPE register · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.compliance.register')
 
 /**
  * Compliance › PPE register & recalls (SCR-113; areas/compliance/nav.ts, compliance.register.view). `?view=` names a

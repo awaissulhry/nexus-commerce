@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { ExceptionsPage } from '../../../../../../areas/planning/exceptions/ExceptionsPage'
 
-export const metadata: Metadata = { title: 'Exceptions · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.planning.exceptions')
 
 /**
  * Planning › Exceptions (SCR-125; areas/planning/nav.ts, permission planning.view): what the planning runs could not

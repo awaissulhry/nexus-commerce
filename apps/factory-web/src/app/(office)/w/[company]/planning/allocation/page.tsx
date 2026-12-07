@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { AllocationPage } from '../../../../../../areas/planning/allocation/AllocationPage'
 
-export const metadata: Metadata = { title: 'Lines & subcontractors · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.planning.allocation')
 
 /**
  * Planning › Lines & subcontractors (SCR-126; areas/planning/nav.ts, permission planning.view): the allocation board of

@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { SubcontractingPage } from '../../../../../../areas/purchasing/subcontracting/list/SubcontractingPage'
 
-export const metadata: Metadata = { title: 'Subcontract orders · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.purchasing.subcontracting')
 
 /**
  * Purchasing › Outside work › Subcontract orders (SCR-128; its view Stock at subcontractors, SCR-129, `?show=stock`;

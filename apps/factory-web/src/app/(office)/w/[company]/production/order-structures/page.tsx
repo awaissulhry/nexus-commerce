@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { OrderStructuresPage } from '../../../../../../areas/production/order-structures/OrderStructuresPage'
 
-export const metadata: Metadata = { title: 'Order structures · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.production.orderStructures')
 
 /**
  * Production › Settings › Order structures (owb-ss8 8.3; design plan § 5zj C; areas/production/nav.ts, permission workorders.view): the

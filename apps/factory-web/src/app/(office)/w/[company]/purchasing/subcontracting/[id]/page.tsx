@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { SubcontractRecord } from '../../../../../../../areas/purchasing/subcontracting/record/SubcontractRecord'
 
-export const metadata: Metadata = { title: 'Subcontract order · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.purchasing.subcontractOrder')
 
 /**
  * Purchasing › a subcontract order (SCR-128 record; `?tab=ops|kit|back|documents|activity`). The company layout above

@@ -21,9 +21,9 @@
       "hint": "L'etichetta del lotto, il lotto del fornitore, il bagno di tintura, il cartellino di una pelle o il numero di un controllo"
     },
     "read": "Letto: {code}",
-    "type": "Digita il codice",
+    "type": "Digita un codice",
     "camera": {
-      "start": "Scansiona con la fotocamera",
+      "start": "Fotocamera",
       "stop": "Ferma la fotocamera",
       "error": "La fotocamera non parte: digita il codice."
     },

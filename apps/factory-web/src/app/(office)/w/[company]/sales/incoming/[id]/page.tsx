@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { InquiryRecord } from '../../../../../../../areas/sales/inquiries/record/InquiryRecord'
 
-export const metadata: Metadata = { title: 'Request · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.sales.request')
 
 /**
  * Sales › Incoming › a request's full page (design tab:inquiries.full; `?tab=request|files|quote|activity`). B-TH-216: the page

@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { SalesSettingsPage } from '../../../../../../areas/sales/settings/SalesSettingsPage'
 
-export const metadata: Metadata = { title: 'Sales settings · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.sales.salesSettings')
 
 /**
  * Sales › Settings › Sales settings (SCR-235, B-W2a-77; areas/sales/nav.ts, permission quotes.view): the quote approval
