@@ -12,6 +12,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { draftLineOf, draftLines, holdFactsOf, openDraftOf, passDraftHolds, type DraftInto } from '../from-plan'
 import { assertMay, officeContextOf, seesCost, type Reader } from '../store'
+import { askedWall, assertEveryPartyAt } from '../plan-wall' // gh-c WS-PU-10
 import { markConverted } from '../ask-to-buy/convert'
 import { askedRaws, buildRequests, planRaws, reorderRaws, type Built } from './build'
 import { safeAmount } from './queue'
@@ -57,12 +58,14 @@ async function resolve(db: Reader, actor: Actor, body: ConvertInput, today: Busi
   }
   const reorders = ruleIds.length === 0 ? [] : await reorderRaws(db, { id: { in: ruleIds } })
   const askedIds = body.requests.filter((request) => request.kind === 'ASKED').map((request) => request.id)
-  const asked = askedIds.length === 0 ? [] : await askedRaws(db, { id: { in: askedIds } })
+  const asked = askedIds.length === 0 ? [] : await askedRaws(db, { AND: [{ id: { in: askedIds } }, askedWall(actor)] }) // gh-c WS-PU-1
   const choices = new Map(body.requests.flatMap((request) => (request.supplierId ? [[requestIdOf(request.kind, request.id), { supplierId: request.supplierId }] as const] : [])))
   const built = new Map((await buildRequests(db, [...plans, ...reorders, ...asked], { today, choices, triggeredOnly: false })).map((entry) => [entry.id, entry]))
   return ids.map((id) => {
     const entry = built.get(id)
     if (!entry || !can(actor, PURCHASING_VIEW, { companyId: entry.companyId, siteId: entry.siteId })) throw new NotFoundError('Request not found.')
+    // gh-c WS-PU-1: a line of the plan, which mixes customers, is read only with every party (as planning's requirements).
+    if (entry.kind === 'PLAN') assertEveryPartyAt(actor, PURCHASING_VIEW, entry)
     return entry
   })
 }
@@ -143,6 +146,8 @@ export async function convertRequests(caller: CommandCaller, body: ConvertInput,
       const asked = body.requests[index]!
       if (entry.version !== asked.version) throw new StaleVersionError(entry.kind === 'PLAN' ? 'MaterialRequirement' : entry.kind === 'REORDER' ? 'ItemPlanning' : 'PurchaseRequest', entry.refId, entry.version, asked.version)
       if (entry.supplier) assertMay(context, PURCHASING_MANAGE, { companyId: entry.companyId, siteId: entry.siteId, partyId: entry.supplier.id }, 'Request')
+      // gh-c WS-PU-10 (lead 43's rule): buying from the plan acts on the plan, which mixes customers: every party, as planning's firm.
+      if (entry.kind === 'PLAN') assertEveryPartyAt(actor, PURCHASING_MANAGE, entry)
     })
     // owr-ov-f2 (BLOCKS F1, F9): the holds passed with a reason (the hard ones refused as today first).
     const passed = await passDraftHolds(tools, context, built.map((entry, index) => ({ built: entry, path: `body/requests/${index}` })), body.override, [])
