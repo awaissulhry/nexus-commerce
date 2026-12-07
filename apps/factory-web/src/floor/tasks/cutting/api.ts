@@ -168,6 +168,8 @@ export interface CutBody {
   readonly measuredThicknessMm?: string
   readonly clientEventId: string
   readonly occurredAt?: string
+  /** owr-s5-gh-cuthide (glitch hunt S5-12): a lot cut under concession — the person's reason, with the lead's signature. */
+  readonly override?: OverrideInput
 }
 
 /** The lead's signature: their badge read or their name picked, their PIN (sent once, never kept), the tile, the kinds signed for. */
@@ -192,7 +194,7 @@ const anywayAnswer = z
 export type AnywayAnswer = z.infer<typeof anywayAnswer>
 
 /** "Cut anyway" refused: the problem, and the warning kinds the office names (`warnings/<KIND>/<CODE>`; a new one since the card). */
-export type AnywayOutcome = { readonly ok: true; readonly value: AnywayAnswer } | { readonly ok: false; readonly problem: TaskProblem; readonly warnings: readonly CutWarningKind[] }
+export type AnywayOutcome = { readonly ok: true; readonly value: AnywayAnswer } | { readonly ok: false; readonly problem: TaskProblem; readonly warnings: readonly CutWarningKind[]; /** owr-s5-gh-cuthide (S5-12): the override kit's warnings (409 override/LOT_…), null: none. */ readonly overrides?: OverrideWarning[] | null }
 
 const WARNING_PATH = /^warnings\/([A-Z_]+)\//
 
@@ -223,7 +225,7 @@ export async function cutAnyway(api: ApiClient, workOrderId: string, cut: CutBod
     const value = await api.request('POST', `/production/cutting/work-orders/${seg(workOrderId)}/cuts/anyway`, { body, schema: anywayAnswer, idempotencyKey: cut.clientEventId })
     return { ok: true, value }
   } catch (error) {
-    return { ok: false, problem: stopProblemOf(error), warnings: isApiError(error) ? warningKindsOf(error.issues.map((issue) => issuePath(issue))) : [] }
+    return { ok: false, problem: stopProblemOf(error), warnings: isApiError(error) ? warningKindsOf(error.issues.map((issue) => issuePath(issue))) : [], overrides: overrideWarningsOf(error) }
   }
 }
 
