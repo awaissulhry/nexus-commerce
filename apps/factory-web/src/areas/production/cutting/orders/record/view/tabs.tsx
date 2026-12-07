@@ -124,7 +124,7 @@ export function LaysTab({ record, model, actions }: { record: CutOrderRecord; mo
           triggerProps={{ 'aria-label': t('lays.rowMenu', { seq: data.seq }) }}
           items={[
             // owr-s5-gh-plies (glitch hunt S5-05): the plies this lay plans, while it is planned or being spread (the table asks for it).
-            { id: 'plies', label: t('lays.plies'), disabled: !!say(pliesHeld(record, data, model.can, model.busy)), description: say(pliesHeld(record, data, model.can, model.busy)) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'plies', layId: data.id }) },
+            { id: 'plies', label: t('lays.changePlies'), disabled: !!say(pliesHeld(record, data, model.can, model.busy)), description: say(pliesHeld(record, data, model.can, model.busy)) ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'plies', layId: data.id }) },
             { id: 'rolls', label: t('lays.allocate'), disabled: !!held && data.rolls.length === 0, description: held ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'rolls', layId: data.id }) },
             { id: 'sheet', label: t('lays.sheet'), href: sheetHref(model.prefix, order.id, data.id), target: '_blank' as const },
             // owr-s5-gh-lay (glitch hunt S5-04): a lay left without a ticket takes a new one; a lay that will not be cut is cancelled.
