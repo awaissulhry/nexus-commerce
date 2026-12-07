@@ -139,9 +139,12 @@ function Lots({ model, actions, depth }: { model: LotsListModel; actions?: LotsL
     const column = (colId: string, header: string, cellRenderer: ColDef<Lot>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number }): ColDef<Lot> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('lot', t('list.col.lot'), LotCell, { flex: 1.2, minWidth: 150 }),
-      column('material', t('list.col.material'), MaterialCell, { flex: 2, minWidth: 200 }),
+      // owr-gh-s2-nl-compliance (V04-P27): the code with its "PPE component" chip and a long material name may need a third line —
+      // the words wrap and the row grows with them (AG autoHeight; the row height stays the floor), as the customers list (T26):
+      // nothing is cut through by the row line, nothing clipped with no "…". The same for the evidence words.
+      { ...column('material', t('list.col.material'), MaterialCell, { flex: 2, minWidth: 200 }), wrapText: true, autoHeight: true },
       column('crVi', t('list.col.crVi'), CrViCell, { flex: 1.6, minWidth: 190 }),
-      { colId: 'evidence', headerName: t('list.col.evidence'), sortable: false, flex: 1.1, minWidth: 140, valueGetter: (params) => (params.data?.crVi.evidence ? t(`evidence.${params.data.crVi.evidence}`) : '—') },
+      { colId: 'evidence', headerName: t('list.col.evidence'), sortable: false, flex: 1.1, minWidth: 140, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data?.crVi.evidence ? t(`evidence.${params.data.crVi.evidence}`) : '—') },
       { colId: 'tested', headerName: t('list.col.tested'), sortable: false, flex: 0.8, minWidth: 110, valueGetter: (params) => (params.data?.crVi.testedOn ? formatDate(params.data.crVi.testedOn, { locale }) : '—') },
       // B-W2b-288 (FU2:03)
       ...(showCost ? [labCostColumn<Lot>(w('labCost.column'), locale)] : []),

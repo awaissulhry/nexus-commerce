@@ -107,6 +107,9 @@ function Print({ model }: { model: StatusPrintModel }) {
               <SummaryTable
                 label={t('section.actions')}
                 columns={[t('all.col.severity'), t('all.col.line'), t('all.col.who')]}
+                // owr-gh-s2-nl-compliance (V04-P22): the state and who clears it are one or two words; "What blocks" is the sentence —
+                // it takes the rest (a fixed table shared it in thirds: 4 lines at 1440 beside an empty gap).
+                widths={['16%', undefined, '20%']}
                 rows={actions!.lines.map((line) => {
                   const cell = cellOfLine(board, line)
                   const sentence = cell?.first?.code === line.requirementCode ? `${line.requirementCode} · ${cell.first.message}` : line.requirementCode
