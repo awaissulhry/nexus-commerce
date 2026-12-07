@@ -104,7 +104,13 @@ export function FiguresSection({ model, prefix, today, actions }: { model: Figur
       data ? <span className={`fw-bank-num${(data.summary.difference ?? 0) !== 0 ? ' is-late' : ''}`}>{can.price ? money(data.summary.difference ?? null, data.currency, locale) : '—'}</span> : null
     const StateCell = ({ data }: ICellRendererParams<FiguresRow>) =>
       data ? <Pill tone={data.summary.state === 'AGREES' ? 'success' : 'warning'}>{data.summary.state === 'AGREES' ? t('figures.agrees') : t('figures.differs', { count: data.summary.differences })}</Pill> : null
-    const ListedCell = ({ data }: ICellRendererParams<FiguresRow>) => (data ? <span className="fw-bank-muted">{t('figures.listed', { orders: data.theirs.orders, payments: data.theirs.payments })}</span> : null)
+    // owr-gh-s2-nl-finance (V03-P06): each count in its own number ("1 order · 1 payment", never "1 orders · 1 payments").
+    const ListedCell = ({ data }: ICellRendererParams<FiguresRow>) =>
+      data ? (
+        <span className="fw-bank-muted">
+          {t('figures.listed', { orders: t('figures.listedOrders', { count: data.theirs.orders }), payments: t('figures.listedPayments', { count: data.theirs.payments }) })}
+        </span>
+      ) : null
     const FileCell = ({ data }: ICellRendererParams<FiguresRow>) => (data ? data.file ? <Tag tone="info">{t('figures.fileKept')}</Tag> : <span className="fw-bank-muted">—</span> : null)
     return [
       { colId: 'customer', headerName: t('figures.col.customer'), minWidth: 200, flex: 1.4, cellRenderer: CustomerCell },
@@ -113,7 +119,8 @@ export function FiguresSection({ model, prefix, today, actions }: { model: Figur
       { colId: 'difference', headerName: t('figures.col.difference'), minWidth: 120, flex: 0.7, type: 'rightAligned', cellRenderer: DifferenceCell },
       { colId: 'state', headerName: t('figures.col.state'), minWidth: 140, flex: 0.8, cellRenderer: StateCell },
       { colId: 'listed', headerName: t('figures.col.listed'), minWidth: 150, flex: 0.9, cellRenderer: ListedCell },
-      { colId: 'file', headerName: t('figures.col.file'), minWidth: 110, flex: 0.6, cellRenderer: FileCell },
+      // owr-gh-s2-nl-finance (V03-P06): 110 cut the header to "Their stat…" (its words + the menu need ~140 px); least widths 1,070 of 1,267.
+      { colId: 'file', headerName: t('figures.col.file'), minWidth: 150, flex: 0.6, cellRenderer: FileCell },
     ]
   }, [t, locale, prefix, can.price])
 

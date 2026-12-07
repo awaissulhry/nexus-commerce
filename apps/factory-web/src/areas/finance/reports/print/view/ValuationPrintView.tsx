@@ -84,7 +84,8 @@ function ValuationPrint({ model }: { model: ValuationPrintModel }) {
               columns={cost ? [t('col.category'), t('totals.rows'), t('col.value')] : [t('col.category'), t('totals.rows')]}
               align={cost ? [undefined, 'right', 'right'] : [undefined, 'right']}
               rows={[
-                ...valuation.categories.map((entry) => ({ id: entry.category, cells: cost ? [t(`category.${entry.category}`), String(entry.rows), moneyText(entry.value ?? null, entry.currency, locale)] : [t(`category.${entry.category}`), String(entry.rows)] })),
+                // owr-gh-s2-nl-finance (V03-P19): a category with no rows takes the report's currency ("€ 0", never "0.00").
+                ...valuation.categories.map((entry) => ({ id: entry.category, cells: cost ? [t(`category.${entry.category}`), String(entry.rows), moneyText(entry.value ?? null, entry.currency ?? valuation.currency, locale)] : [t(`category.${entry.category}`), String(entry.rows)] })),
                 { id: 'total', cells: cost ? [t('totals.total'), String(valuation.rows.length), moneyText(valuation.value ?? null, valuation.currency, locale)] : [t('totals.total'), String(valuation.rows.length)] },
               ]}
             />
@@ -105,7 +106,10 @@ function ValuationPrint({ model }: { model: ValuationPrintModel }) {
                   density="compact"
                   columns={[t('col.item'), t('col.lot'), t('col.site'), t('col.quantity'), ...(cost ? [t('col.value'), t('col.unitCost')] : []), t('col.basis')]}
                   align={[undefined, undefined, undefined, 'right', ...(cost ? (['right', 'right'] as const) : []), undefined]}
-                  rows={mine.map((row) => ({ id: `${row.site.id}|${row.item?.id ?? row.workOrder?.id}|${row.colour?.id ?? ''}|${row.lot?.id ?? ''}`, cells: printCells(row, cost, t, locale) }))}
+                  // owr-gh-s2-nl-finance (V03-P19): equal shares broke "Work in progress · SEED- / WO-0001" in a narrow Item column while
+                  // Lot and Site had room — the item takes the room its code and name need.
+                  widths={cost ? ITEM_WIDTHS_COST : ITEM_WIDTHS}
+                  rows={mine.map((row) => ({ id: `${row.site.id}|${row.item?.id ?? row.workOrder?.id}|${row.colour?.id ?? ''}|${row.lot?.id ?? ''}`, cells: printCells(row, cost, t, locale, valuation.currency) }))}
                 />
               </section>
             )
@@ -116,7 +120,12 @@ function ValuationPrint({ model }: { model: ValuationPrintModel }) {
   )
 }
 
-function printCells(row: ValuationRow, cost: boolean, t: ReturnType<typeof useT>, locale: ReturnType<typeof useLocale>): string[] {
+/** owr-gh-s2-nl-finance (V03-P19): the item tables' columns — Item, Lot, Site, On hand, (Value, Cost per unit,) What the value rests on. */
+const ITEM_WIDTHS_COST: readonly string[] = ['27%', '14%', '6%', '11%', '10%', '10%', '22%']
+const ITEM_WIDTHS: readonly string[] = ['34%', '18%', '8%', '14%', '26%']
+
+/** `currency`: the report's, for a row that has none (owr-gh-s2-nl-finance V03-P19: "0.00" beside "€ 603"). */
+function printCells(row: ValuationRow, cost: boolean, t: ReturnType<typeof useT>, locale: ReturnType<typeof useLocale>, currency: string | null): string[] {
   const basis = basisPhrase(row)
   const item = row.workOrder ? t('row.wip', { number: row.workOrder.number }) : row.item ? `${row.item.code} · ${row.item.name}${row.colour ? ` · ${row.colour.code}` : ''}` : '—'
   const quantity = row.quantity === null ? '—' : `${decimalText(row.quantity, locale)} ${row.uom ?? ''}`.trim()
@@ -125,7 +134,7 @@ function printCells(row: ValuationRow, cost: boolean, t: ReturnType<typeof useT>
     row.lot?.code ?? '—',
     row.site.code,
     quantity,
-    ...(cost ? [moneyText(row.value ?? null, row.currency, locale), row.workOrder ? '—' : unitCostText(row.unitCost ?? null, row.currency, locale)] : []),
+    ...(cost ? [moneyText(row.value ?? null, row.currency ?? currency, locale), row.workOrder ? '—' : unitCostText(row.unitCost ?? null, row.currency, locale)] : []),
     `${row.methods.length > 0 ? row.methods.map((method) => t(`basis.method.${method}`)).join(' · ') : t(basis.key, basis.params)}${row.dependsOnMethod ? ` (${t('row.dependsOnMethod')})` : ''}`,
   ]
 }

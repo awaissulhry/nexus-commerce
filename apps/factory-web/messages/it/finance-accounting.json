@@ -475,7 +475,7 @@
     "title_one": "File di {count} esportazione",
     "title_other": "File di {count} esportazioni",
     "none": {
-      "title": "Nessuna esportazione indicata",
+      "title": "Nessuna esportazione scelta",
       "body": "Apri i file da Amministrazione › Esportazione contabile."
     },
     "failed": "Non è stato possibile caricare questa esportazione",
