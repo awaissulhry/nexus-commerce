@@ -75,6 +75,7 @@ import {
   personTabsOf,
   STRUCTURE_NS,
   structureHref,
+  structureReads,
   structureRightsOf,
   tabOf,
   termsOf,
@@ -158,16 +159,23 @@ function StructureContainer() {
   const peopleRight = rights.manage && session.permissions.includes('people.teams.manage')
   const addPerson = rights.editPerson && peopleRight
 
+  // gh-b-12: with neither people.view nor people.structure.view the page says so at once and asks nothing (the reads answered 403).
+  const reads = structureReads(session.permissions)
   const loadStructure = useCallback(() => {
+    if (reads === 'held') {
+      setStructure({ value: null, problem: 'error.forbidden' })
+      return
+    }
     const id = ++readId.current
     getStructure(api)
       .then((value) => id === readId.current && setStructure({ value, problem: null }))
       .catch((error: unknown) => id === readId.current && setStructure({ value: null, problem: problemKeyOf(error, false) }))
-  }, [api])
+  }, [api, reads])
 
   const historyRight = session.permissions.includes(HISTORY_RIGHT)
   const loadProfile = useCallback(() => {
     if (terms.unit) {
+      if (reads === 'held') return setUnit({ value: null, problem: 'error.forbidden' })
       setUnit((current) => ({ value: current.value?.id === terms.unit ? current.value : null, problem: null }))
       getUnit(api, terms.unit)
         .then((value) => setUnit({ value, problem: null }))
@@ -195,7 +203,7 @@ function StructureContainer() {
           .then((rows) => setHistory({ rows, problem: null }))
           .catch((error: unknown) => setHistory({ rows: null, problem: problemKeyOf(error, false) }))
     }
-  }, [api, terms.unit, terms.person, terms.tab, historyRight, skillsRight])
+  }, [api, terms.unit, terms.person, terms.tab, historyRight, skillsRight, reads])
 
   // owr-s3-fin2 (audit row 10; org.js:132, :136): the Overview's At a glance names the departments its people can work in, so the
   // members' departments are read on the Overview too (the loans only for the People tab).

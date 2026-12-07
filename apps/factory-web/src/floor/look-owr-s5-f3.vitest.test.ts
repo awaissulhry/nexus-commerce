@@ -43,7 +43,7 @@ describe('row 11 (look18 N1) — after a first sign-in with a temporary PIN, the
   it('both department windows take the working person: the phone head host (every page) and a basket home', () => {
     expect(src('./FloorApp.tsx')).toContain('<PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn}')
     expect(src('./basket/home/home-kit.ts')).toContain('person: workingPersonOf(me), leader')
-    expect(src('./frame/phone-head.ts')).toContain('useDepartments(api, { locale, key: person })')
+    expect(src('./frame/phone-head.ts')).toContain('useDepartments(person ? api : null, { locale, key: person })') // gh-b-12 (pin moved)
   })
 })
 
