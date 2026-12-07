@@ -80,7 +80,7 @@ export async function shownLine(client: FactoryClient, device: Pick<FloorDevice,
 export async function deviceInfoOf(client: FactoryClient, device: FloorDevice, now: Date) {
   const [site, station, tenant, current, roster, badgeOnly, line] = await Promise.all([
     // owb-fl-f1b: + the site's floor languages (the floor app offers a language only where the site lists it).
-    client.site.findUniqueOrThrow({ where: { id: device.siteId }, select: { id: true, code: true, name: true, floorLocales: true } }),
+    client.site.findUniqueOrThrow({ where: { id: device.siteId }, select: { id: true, code: true, name: true, floorLocales: true, timezone: true } }),
     device.stationId ? client.station.findUnique({ where: { id: device.stationId }, select: STATION_SELECT }) : null,
     client.tenant.findUniqueOrThrow({ where: { id: device.tenantId }, select: { defaultLocale: true } }),
     device.currentSessionId ? client.floorSession.findUnique({ where: { id: device.currentSessionId }, select: SESSION_SELECT }) : null,
@@ -99,7 +99,8 @@ export async function deviceInfoOf(client: FactoryClient, device: FloorDevice, n
     rules: modeRulesOf(device.mode),
     line,
     speech: { lang: speechLang(tenant.defaultLocale) },
-    site,
+    // owr-a-gh7 (A3): the site's clock as the contract names it.
+    site: { id: site.id, code: site.code, name: site.name, floorLocales: site.floorLocales, timeZone: site.timezone },
     defaultLocale: tenant.defaultLocale,
     signIn: { badgeOnly },
     operatorSignedIn: current !== null && isLiveSession(current, now),
