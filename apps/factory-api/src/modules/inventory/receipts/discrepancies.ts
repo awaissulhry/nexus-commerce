@@ -319,7 +319,9 @@ export async function settleDiscrepancy(caller: CommandCaller, receiptId: string
       const note = body.note?.trim() ? body.note.trim().slice(0, DISCREPANCY_LIMITS.resolution) : null
       // The answers so far, in order (the supplier agreed …, credit note …, closed because …).
       const resolution = [current.resolutionNote, note].filter((part): part is string => part !== null && part !== '').join(' · ').slice(0, DISCREPANCY_LIMITS.resolution) || null
-      await tx.receiptDiscrepancy.update({ where: { id: row.id }, data: { status: body.to, resolutionNote: resolution, ...(body.to === 'CLOSED' ? { closedAt: now } : {}) }, select: { id: true } })
+      // owr-s5-gh-mailoff (glitch hunt S5-09): reported by hand — when and by whom, as the report records it.
+      const sent = body.to === 'SENT' ? { sentAt: now, sentById: tools.context.audience === 'office' ? tools.context.actorId : null } : {}
+      await tx.receiptDiscrepancy.update({ where: { id: row.id }, data: { status: body.to, resolutionNote: resolution, ...sent, ...(body.to === 'CLOSED' ? { closedAt: now } : {}) }, select: { id: true } })
       tools.audit({
         action: 'inventory.discrepancySettled',
         recordType: DISCREPANCY_RECORD,
