@@ -150,6 +150,19 @@ export async function stillToDoOf(db: Reader, context: OfficeContext | SystemCon
     return workOrder
   }
 
+  // gh-s1-reads (glitch hunt 12-07, F14): the SCRAP outcomes' scrap scans and their waiting approvals, read once for every change (was
+  // two queries per change, on every production read and 30 s poll). The same rule per change below: its work order, its extra pieces'
+  // cells, scans since the change.
+  const scrapAsks = changes.flatMap((change) => {
+    const extra = extraOf(change)
+    const cellIds = [...new Set(extra.map((piece) => piece.workOrderSizeId))]
+    return change.extraOutcome === 'SCRAP' && change.workOrderId && cellIds.length > 0 && extra.some((piece) => piece.count > 0) ? [{ workOrderId: change.workOrderId, since: change.createdAt, cellIds }] : []
+  })
+  const scrapScans = scrapAsks.length > 0
+    ? await db.operationScan.findMany({ where: { scrapQuantity: { gt: 0 }, OR: scrapAsks.map((ask) => ({ workOrderId: ask.workOrderId, serverTime: { gte: ask.since } /* S7 end check: a scan has no createdAt; serverTime orders scans */, bundle: { is: { workOrderSizeId: { in: ask.cellIds } } } })) }, select: { id: true, workOrderId: true, serverTime: true, bundle: { select: { workOrderSizeId: true } } } })
+    : []
+  const waitingScans = scrapScans.length > 0 ? new Set((await db.scrapApproval.findMany({ where: { scanId: { in: scrapScans.map((scan) => scan.id) }, status: 'WAITING' }, select: { scanId: true } })).map((row) => row.scanId)) : new Set<string>()
+
   // WORK_ORDER_CHANGE: each PROPOSED change (APPLIED / DECLINED close it; STALE is replaced).
   for (const change of changes) {
     const workOrder = named(change.workOrderId)
@@ -183,8 +196,8 @@ export async function stillToDoOf(db: Reader, context: OfficeContext | SystemCon
     }
     // SCRAP: a scrap of one of the extra pieces' cells after the change stands, its approval decided (or none was needed).
     const cellIds = [...new Set(extra.map((piece) => piece.workOrderSizeId))]
-    const scans = change.workOrderId && cellIds.length > 0 ? await db.operationScan.findMany({ where: { workOrderId: change.workOrderId, scrapQuantity: { gt: 0 }, serverTime: { gte: change.createdAt } /* S7 end check: a scan has no createdAt; serverTime orders scans */, bundle: { is: { workOrderSizeId: { in: cellIds } } } }, select: { id: true } }) : []
-    const waiting = scans.length > 0 ? await db.scrapApproval.count({ where: { scanId: { in: scans.map((scan) => scan.id) }, status: 'WAITING' } }) : 0
+    const scans = change.workOrderId && cellIds.length > 0 ? scrapScans.filter((scan) => scan.workOrderId === change.workOrderId && scan.serverTime >= change.createdAt && cellIds.includes(scan.bundle?.workOrderSizeId ?? '')) : [] // F14
+    const waiting = scans.filter((scan) => waitingScans.has(scan.id)).length
     if (scans.length === 0 || waiting > 0) {
       rows.push({
         kind: 'EXTRA_PIECES',
@@ -246,11 +259,16 @@ export async function stillToDoOf(db: Reader, context: OfficeContext | SystemCon
   }
 
   // TELL_WORKSHOP: the workshops of the work orders an accepted request's changes name, not told since its answer.
-  for (const request of requests) {
-    if (!request.answeredAt) continue
-    const changed = [...new Set(changes.filter((change) => change.requestId === request.id).flatMap((change) => (change.workOrderId ? [change.workOrderId] : [])))]
-    const outside = await openSubcontractsOf(db, changed)
-    const told = await toldSubcontractsOf(db, outside.map((entry) => entry.id), request.answeredAt)
+  // gh-s1-reads (F14): every accepted request's workshops and their notices in two reads (was two per accepted request, unbounded).
+  const answered = requests.flatMap((request) => (request.answeredAt ? [{ ...request, answeredAt: request.answeredAt }] : []))
+  const changedOf = new Map(answered.map((request) => [request.id, new Set(changes.filter((change) => change.requestId === request.id).flatMap((change) => (change.workOrderId ? [change.workOrderId] : [])))]))
+  const allOutside = await openSubcontractsOf(db, [...new Set([...changedOf.values()].flatMap((ids) => [...ids]))])
+  const earliest = answered.reduce<Date | null>((min, request) => (min === null || request.answeredAt < min ? request.answeredAt : min), null)
+  const notices = allOutside.length > 0 && earliest ? await db.notification.findMany({ where: { recordType: 'SubcontractOrder', recordId: { in: allOutside.map((entry) => entry.id) }, partyId: { not: null }, createdAt: { gte: earliest } }, select: { recordId: true, createdAt: true } }) : []
+  for (const request of answered) {
+    const changed = changedOf.get(request.id) ?? new Set<string>()
+    const outside = allOutside.filter((entry) => changed.has(entry.workOrderId))
+    const told = new Set(notices.filter((notice) => notice.createdAt >= request.answeredAt).map((notice) => notice.recordId))
     for (const entry of outside) {
       if (told.has(entry.id)) continue
       const workOrder = named(entry.workOrderId)
