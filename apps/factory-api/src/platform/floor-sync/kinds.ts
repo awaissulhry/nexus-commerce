@@ -482,9 +482,19 @@ async function applyChangeReport(caller: CommandCaller, event: QueuedEvent): Pro
   return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'ChangeRequest', id: result.changeRequest.id } }
 }
 
+/**
+ * owr-a-gh6 (glitch hunt 2026-12-07, row A8) — the warehouse acts the tablet tries online under the queue's own key (`<device>.<client
+ * event id>`: put-away, bin move, a task's done, a count's unit and bin, a pick list's or a substitute's issue) carry the time of the TRY
+ * in their payload: it wins over the queue's time (the item's `occurredAt`, a moment later). A replay after a lost answer is then the
+ * same request as the try (the same hash under the same key: the try's receipt answers it); before, the time differed, the command
+ * refused the key as used for another request (a conflict: "The office could not record it now") though the office had it. An older
+ * kept item without its own time takes the queue's, as before.
+ */
+const timeFirst = (event: QueuedEvent, field: 'occurredAt' | 'scannedAt' = 'occurredAt'): Record<string, unknown> => ({ ...(event.occurredAt ? { [field]: event.occurredAt } : {}), ...event.payload })
+
 /** B-W2b-292: a queued put-away or bin move, through the moves' own command (its key: `<device>.<client event id>`). */
 async function applyMoveByScan(caller: CommandCaller, event: QueuedEvent, key: string): Promise<Applied> {
-  const body = parsed(moveBody, { ...event.payload, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
+  const body = parsed(moveBody, timeFirst(event))
   if (!body.ok) return refusedBy(body.refusal)
   moveBodyProblems(body.value)
   const result = await moveByScan(caller, body.value, event.kind === 'inventory.putAway' ? 'PUT_AWAY' : 'MOVE', key)
@@ -495,7 +505,7 @@ async function applyMoveByScan(caller: CommandCaller, event: QueuedEvent, key: s
 async function applyTaskStep(caller: CommandCaller, event: QueuedEvent, key: string): Promise<Applied> {
   const withTask = <Shape extends z.ZodRawShape>(body: z.ZodObject<Shape>) => body.extend({ taskId: id() })
   if (event.kind === 'inventory.task.done') {
-    const body = parsed(withTask(doneBody), { ...event.payload, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
+    const body = parsed(withTask(doneBody), timeFirst(event))
     if (!body.ok) return refusedBy(body.refusal)
     const { taskId, ...rest } = body.value
     const result = await doneTask(caller, taskId, rest, key)
@@ -511,13 +521,13 @@ async function applyTaskStep(caller: CommandCaller, event: QueuedEvent, key: str
 /** B-W2b-299: a queued unit scan or a bin finished, through the counts' own commands (the key: `<device>.<client event id>`). */
 async function applyCountScan(caller: CommandCaller, event: QueuedEvent, key: string): Promise<Applied> {
   if (event.kind === 'inventory.count.finishBin') {
-    const body = parsed(countFinishBody.extend({ countId: id(), locationId: id() }), { ...event.payload, ...(event.occurredAt ? { occurredAt: event.occurredAt } : {}) })
+    const body = parsed(countFinishBody.extend({ countId: id(), locationId: id() }), timeFirst(event))
     if (!body.ok) return refusedBy(body.refusal)
     const { countId, locationId, ...rest } = body.value
     const result = await finishCountBin(caller, countId, locationId, rest, key)
     return { status: 'accepted', result: { type: 'StockCount', id: result.count.id } }
   }
-  const body = parsed(countScanBody.extend({ countId: id() }), { ...event.payload, ...(event.occurredAt ? { scannedAt: event.occurredAt } : {}) })
+  const body = parsed(countScanBody.extend({ countId: id() }), timeFirst(event, 'scannedAt'))
   if (!body.ok) return refusedBy(body.refusal)
   const { countId, ...rest } = body.value
   const result = await scanCountUnit(caller, countId, rest, key)
@@ -526,15 +536,14 @@ async function applyCountScan(caller: CommandCaller, event: QueuedEvent, key: st
 
 /** B-W2b-298: a queued issue from the pick list by bin, or an approved substitute's (the key: `<device>.<client event id>`). */
 async function applyPickIssue(caller: CommandCaller, event: QueuedEvent, key: string): Promise<Applied> {
-  const at = event.occurredAt ? { occurredAt: event.occurredAt } : {}
   if (event.kind === 'inventory.substitute.issue') {
-    const body = parsed(substituteIssueBody.extend({ substitutionId: id() }), { ...event.payload, ...at })
+    const body = parsed(substituteIssueBody.extend({ substitutionId: id() }), timeFirst(event))
     if (!body.ok) return refusedBy(body.refusal)
     const { substitutionId, ...rest } = body.value
     const result = await issueSubstitute(caller, substitutionId, rest, key)
     return { status: 'accepted', result: { type: 'MaterialSubstitution', id: result.substitution.id } }
   }
-  const body = parsed(withWorkOrder(pickIssueContract.body), { ...event.payload, ...at })
+  const body = parsed(withWorkOrder(pickIssueContract.body), timeFirst(event))
   if (!body.ok) return refusedBy(body.refusal)
   const { workOrderId, ...rest } = body.value
   const result = await pickIssue(caller, workOrderId, rest, key)

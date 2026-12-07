@@ -32,7 +32,7 @@ describe('e-invoice test mode (FIN-096)', () => {
     const live = { mode: 'LIVE', status: 'ACTIVE' }
     expect(testModeState({ testMode: true, liveSince: null, simulateOutcome: 'DELIVERED', connection: live })).toMatchObject({ code: 'TEST', banner: 'E-invoice test mode — nothing goes to SDI', simulated: true })
     expect(testModeState({ testMode: true, liveSince: null, simulateOutcome: 'DELIVERED', connection: { mode: 'FAKE', status: 'ACTIVE' } })).toMatchObject({ code: 'TEST', simulated: false })
-    expect(testModeState({ testMode: true, liveSince: null, simulateOutcome: 'DELIVERED', connection: null }).words).toContain('No single SDI connection')
+    expect(testModeState({ testMode: true, liveSince: null, simulateOutcome: 'DELIVERED', connection: null }).words).toContain('No SDI connection is set up yet') // owr-gh-s2-sdi-words (I2): + nothing is simulated, a send is refused
     // B-W2b-F58: the FAKE intermediary gives the company's chosen answer too, and says which.
     const fake = { mode: 'FAKE', status: 'ACTIVE' }
     expect(testModeState({ testMode: true, liveSince: null, simulateOutcome: 'DELIVERED', connection: fake }).words).toContain('the fake intermediary answers each send as delivered (RC)')

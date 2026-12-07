@@ -116,6 +116,7 @@
   "baskets": {
     "label": "I cesti di questo ordine",
     "ready": "Pronto da spedire",
+    "closedShort": "Chiusa in anticipo",
     "step": "Passo {done} di {total}",
     "byHand": "Impostato a mano",
     "state": {
@@ -377,6 +378,7 @@
     "now": {
       "before": "Non ancora seguito: la produzione parte quando l'ordine è confermato.",
       "noBasket": "Ancora nessun cesto. Stampa e avvia il lavoro: le pagine e le schede dei cesti.",
+      "atCutting": "Stampato: in questo sito le schede dei cesti si fanno al taglio, quindi ancora nessun cesto.",
       "allReady": "Ogni pezzo è pronto.",
       "lead": "{now} → poi {next}{since}.",
       "leadOnly": "Ora in {now}.",
@@ -607,7 +609,7 @@
       "problem": {
         "label": "Scrivi per che cosa è il costo.",
         "long": "Le parole di un costo hanno al massimo 120 caratteri.",
-        "amount": "Scrivi l’importo del costo: un numero sopra 0. Uno sconto è un prezzo più basso sulla riga."
+        "amount": "Scrivi l’importo del costo: un numero sopra 0, es. 1500 o 1.500,00. Uno sconto è un prezzo più basso sulla riga."
       }
     },
     "info": {

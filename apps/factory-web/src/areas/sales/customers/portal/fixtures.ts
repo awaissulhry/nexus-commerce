@@ -88,6 +88,8 @@ export const designScreen = defineDesignScreen<PortalAccessModel>({
     { id: 'step-up-wrong', label: 'A wrong code', model: base({ stepUp: { open: true, busy: false, sentence: 'stepUp.sentence.invite', problem: 'stepUp.problem.wrong' } }) },
     { id: 'done', label: 'Receipt after a run: 2 suspended, 1 refused with the reason', model: base({ notice: { key: 'done.suspend', tone: 'warning', params: { count: 2 }, refused: [{ name: 'Sara Demo', problem: 'problem.conflict' }] } }) },
     { id: 'preview-opening', label: 'Open preview: the new tab waits for the portal', model: base({ previewing: true }) },
+    // Glitch hunt C1: no mail can go — the invitation answers the portal sign-in link once, to give by hand (with Copy).
+    { id: 'invited-link', label: 'Invited with no mail: the sign-in link once, with Copy', model: base({ notice: { key: 'done.invitedLink', tone: 'warning', params: { name: 'Sara Demo', email: 'sara@moda-demo.example.com' }, links: [{ name: 'Sara Demo', link: 'https://factory.example.com/p/signin/continue#token=made-up-demo-token' }] } }), note: 'The tenant has no ready sending identity: the link works once, for 15 minutes; Dismiss forgets it.' },
     { id: 'preview-opened', label: 'Preview opened in a new tab (receipt)', model: base({ notice: { key: 'done.preview', tone: 'info', params: { name: 'Moda Demo' } } }) },
     { id: 'ask', label: 'Ask for something: upload a document by a date', model: base({ dialog: { kind: 'ask' } }) },
     { id: 'cancel-requests', label: 'Cancel 2 requests', model: base({ dialog: { kind: 'cancelRequest', requestIds: REQUESTS.map((item) => item.id) }, requests: { items: REQUESTS, problem: null, selected: REQUESTS.map((item) => item.id) } }) },

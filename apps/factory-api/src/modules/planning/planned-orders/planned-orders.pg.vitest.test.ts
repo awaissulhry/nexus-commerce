@@ -171,6 +171,7 @@ describe('planned work orders (PLN-067, PLN-068, PLN-089)', { timeout: 90_000 },
   it('the run proposes one grid per style, colourway and due date for the pieces no work order makes; a later run moves the same rows on', async () => {
     const { run: first } = await runPlan()
     const list = await planned()
+    expect(list.truncated).toBe(false) // gh-s4 (glitch hunt PL-12): the answer says whether more than the listed 500 wait
     expect(list.run.id).toBe(first.id)
     const blk = ofLine(list.plannedOrders, A.so1Blk)
     const red = ofLine(list.plannedOrders, A.so1Red)

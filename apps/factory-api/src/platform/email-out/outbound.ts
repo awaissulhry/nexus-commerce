@@ -175,6 +175,22 @@ const IDENTITY_SEND = {
 export type SendingIdentity = Prisma.EmailIdentityGetPayload<{ select: typeof IDENTITY_SEND }>
 
 /**
+ * Glitch hunt C9–C11 (2026-12-07): no mail can go from this company (no sending address, or one not verified: an own server
+ * before its mail). Both refusals carry this issue, so a screen says so in its own words — never "it changed meanwhile" or
+ * "check what you entered" (the status and the text stay as they were).
+ */
+export const NO_SENDER_ISSUE = 'refusal/NO_SENDER'
+
+/** The sending address exists but is not ready: the same 409 as before, with the NO_SENDER issue. */
+class SenderNotReadyError extends InvalidStateError {
+  override readonly issues: readonly Issue[]
+  constructor(message: string) {
+    super(message)
+    this.issues = [{ path: NO_SENDER_ISSUE, message }]
+  }
+}
+
+/**
  * The identity a mail goes out from: the one named (it must be the company's), else the company's default of the kind;
  * it must be ready (active, domain and DKIM verified).
  */
@@ -187,9 +203,11 @@ export async function sendingIdentity(tx: CommandTx, companyId: string | null, i
   if (!identity) {
     throw new ValidationError('No sending address for this company.', [
       { path: 'body/identityId', message: identityId ? 'Not a sending identity of the record\'s company.' : 'The company has no default sending identity; name one.' },
+      // Glitch hunt C9–C11: only when none was named (a named one that is not the company's is the caller's mistake).
+      ...(identityId ? [] : [{ path: NO_SENDER_ISSUE, message: 'No mail can go from this company yet: it has no sending address.' }]),
     ])
   }
-  if (!identityReady(identity)) throw new InvalidStateError('This sending address is not verified in SES yet (domain and DKIM), or it is disabled.')
+  if (!identityReady(identity)) throw new SenderNotReadyError('This sending address is not verified in SES yet (domain and DKIM), or it is disabled.')
   // B-W2b-161: the company's branding names the mail it sends to partners (platform/branding sender.ts).
   return brandedIdentity(tx, identity)
 }

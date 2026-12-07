@@ -464,6 +464,7 @@ export function usePeopleTab(input: PeopleTabInput): PeopleTabContainer {
     else if (act === 'invite' && contact?.email) portalActions.onDialog?.({ kind: 'invite', email: contact.email, name: contact.name })
     else if (act === 'change' && person) portalActions.onDialog?.({ kind: 'person', userId: person.id })
     else if ((act === 'resend' || act === 'revoke' || act === 'suspend' || act === 'reactivate' || act === 'deactivate') && person) portalActions.onDialog?.({ kind: 'confirm', action: act, userIds: [person.id] })
+    else if (act === 'signInLink' && person) void portalActions.onSignInLink?.(person) // glitch hunt C1
     else if (act === 'archive' && contact) patch({ archive: { kind: 'contact', id: contact.id } }) // F-CA-222: the NEW window first
     else if ((act === 'basis' || act === 'objection' || act === 'copy' || act === 'erase') && row.privacy) input.openPrivacy?.(act, row.privacy) // F-CA-222
     else if (act === 'restore' && contact) recordActions.onContactStatus?.(contact.id, 'ACTIVE')

@@ -320,6 +320,10 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
     const lining = await create('buyer', { code: 'LN-MESH-1', name: 'Fodera rete', kind: 'LINING', baseUom: 'M2', standardCost: '4.2', composition: [{ fibre: 'polyester', percent: '100' }] })
     const crossing = await patch('buyer', lining.id, { version: lining.version, baseUom: 'M', purchaseFactor: '1.5', consumptionFactor: '1.5' }, 409)
     expect(crossing.error.message).toMatch(/^The standard cost is per M2; it cannot follow the base unit to M\./)
+    // owr-s5-gh-walls (S5-03, the cost grain): a person who may not see costs is never told the cost exists, nor its unit.
+    const blind = await patch('maker', lining.id, { version: lining.version, baseUom: 'M', purchaseFactor: '1.5', consumptionFactor: '1.5' }, 409)
+    expect(blind.error.message).toBe("The base unit cannot change to M now: ask a person who may see costs to change this material's base unit.")
+    expect(blind.error.message).not.toMatch(/standard cost|M2|4\.2/)
   })
 
   it('lists with a search, filters and pages (SCR-047)', async () => {

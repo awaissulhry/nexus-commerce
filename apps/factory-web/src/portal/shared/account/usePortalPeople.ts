@@ -29,7 +29,7 @@ import type { CardState } from './view/AccountCard'
 import type { ColleaguesActions, ColleaguesModel } from './view/ColleaguesSection'
 import type { PeopleDialog, PeopleDialogActions, RoleChoice } from './view/PeopleDialogs'
 import type { EmailCardActions, EmailCardModel, SecurityCardModel } from './view/SettingsCards'
-import { failedWords, inviteFailed, roleChoiceOf, stepUpWords } from './words'
+import { failedWords, inviteFailed, roleChoiceOf, stepUpStartFailed, stepUpWords } from './words'
 // ---- F-CP-153 (customer page plan C6, D13; review G2, F4): "Your team" — the customer admin's further acts and its projects.
 import { addProjectPerson, fetchProjectPeople, giveAccessBack, pauseAccess, resendInvitation, revokeInvitation } from './api'
 import { bulkPreview, projectsByPerson, seatsFullOf, type TeamAct, type TeamFacts } from './model'
@@ -174,7 +174,7 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
         await startStepUp(api)
         setDialog({ kind: 'stepUp', to: maskedEmail(me.user.email), busy: false, error: null })
       } catch (error) {
-        setDialog({ kind: 'stepUp', to: maskedEmail(me.user.email), busy: false, error: isApiError(error) && error.kind === 'rate_limited' ? t('stepUp.wait') : t('stepUp.sendFailed') })
+        setDialog({ kind: 'stepUp', to: maskedEmail(me.user.email), busy: false, error: stepUpStartFailed(error, t) }) // glitch hunt C3
       }
     },
     [api, me.user.email, t],
@@ -281,13 +281,16 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
       try {
         // Each sends the colleague's version as read just now (review G2: a change meanwhile is a 409, and the list is read again).
         const fresh = await fetchColleagues(api)
+        const notSent: string[] = [] // glitch hunt C2: an invitation again whose mail did not go
         for (const person of people) {
           const row = fresh.people.find((entry) => entry.id === person.id)
-          if (row) await ACT_CALL[act](person.id, row.version)
+          const answer: unknown = row ? await ACT_CALL[act](person.id, row.version) : null
+          if (answer && typeof answer === 'object' && (answer as { delivery?: unknown }).delivery === 'not_sent') notSent.push(person.name)
         }
         setDialog(null)
         setSelected([])
-        say({ tone: 'success', text: t(`team.receipt.${act}`, { names: people.map((person) => person.name).join(', '), count: people.length }) })
+        if (notSent.length > 0) say({ tone: 'warning', text: t('team.receipt.notSent', { names: notSent.join(', '), count: notSent.length }) })
+        else say({ tone: 'success', text: t(`team.receipt.${act}`, { names: people.map((person) => person.name).join(', '), count: people.length }) })
         void readColleagues()
       } catch (error) {
         if (isApiError(error) && error.kind === 'step_up') {
@@ -359,7 +362,9 @@ export function usePortalPeople({ onReceipt, sees, unsavedId, parts = 'all' }: P
       try {
         const sent = await inviteColleague(api, body, inviteKey.current)
         setDialog(null)
-        say({ tone: 'success', text: t('receipt.invited', { name: body.displayName, email: sent.invitation.email, date: formatDate(sent.invitation.expiresAt, { locale }) }) })
+        // Glitch hunt C2: never "we e-mailed" when no mail went.
+        if (sent.delivery === 'not_sent') say({ tone: 'warning', text: t('receipt.invitedNotSent', { name: body.displayName, email: sent.invitation.email }) })
+        else say({ tone: 'success', text: t('receipt.invited', { name: body.displayName, email: sent.invitation.email, date: formatDate(sent.invitation.expiresAt, { locale }) }) })
         void readColleagues()
       } catch (error) {
         if (isApiError(error) && error.kind === 'step_up') {

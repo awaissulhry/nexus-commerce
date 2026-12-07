@@ -93,7 +93,7 @@ const TAKE_BACK_CASES = cuttingScreen.cases.filter((item) => item.id.startsWith(
 
 describe('owr-s4-ns-s9 — the screens', () => {
   it('draws its 6 cases in both languages with no key left on screen', () => {
-    expect(TAKE_BACK_CASES).toHaveLength(6)
+    expect(TAKE_BACK_CASES).toHaveLength(7)
     for (const id of TAKE_BACK_CASES) for (const locale of ['en', 'it'] as const) expect(leftKeys(draw(id, locale), ['finished', 'finish', 'notice', 'held', 'problem']), `${id} (${locale})`).toEqual([])
   })
 
@@ -126,6 +126,33 @@ describe('owr-s4-ns-s9 — the screens', () => {
 
   it('the warning after it names the size now reserved beyond its stock', () => {
     expect(textOf(draw('w2a-taken-back-reserved'))).toContain(`More is now reserved than in stock for ${open.cells![0]!.label}`)
+  })
+})
+
+// gh-s4 (glitch hunt WO-1, WO-4): a report whose garments a shipment took out of finished goods said "N still in stock" and offered
+// Take back… — the route then took back other garments of the SKU lying in the place. Now it says what left, and is held.
+describe('gh-s4 — a report a shipment took garments of', () => {
+  it('holds Take back… once any of its garments left with a shipment, after the right', () => {
+    expect(takeBackHeld({ finish: true }, false, { left: 1 })).toEqual({ key: 'finished.takeBack.held.left', params: { count: 1 } })
+    expect(takeBackHeld({ finish: false }, false, { left: 1 })).toEqual({ key: 'finished.takeBack.held.noRight' })
+    expect(takeBackHeld({ finish: true }, true, { left: 0 })).toEqual({ key: 'held.busy' })
+    expect(takeBackHeld({ finish: true }, false, {})).toBeNull()
+  })
+
+  it('WO-5: a CLOSED or CANCELLED work order holds Take back… (it could never report the garments again)', () => {
+    expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'CLOSED')).toEqual({ key: 'finished.takeBack.held.closed' })
+    expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'CANCELLED')).toEqual({ key: 'finished.takeBack.held.closed' })
+    expect(takeBackHeld({ finish: false }, false, { left: 0 }, 'CLOSED')).toEqual({ key: 'finished.takeBack.held.noRight' })
+    expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'COMPLETED')).toBeNull()
+  })
+
+  it('the row says what is still in stock and what left with a shipment; its Take back… says why it waits', () => {
+    const html = draw('w2a-take-back-shipped')
+    const text = textOf(html)
+    expect(text).toContain('2 still in stock')
+    expect(text).toContain('1 left with a shipment')
+    expect(html).toContain('1 garment of this report left finished goods with a shipment: a report is taken back whole, so it stays.')
+    expect(textOf(draw('w2a-take-back-shipped', 'it'))).toContain('1 uscito con una spedizione')
   })
 })
 

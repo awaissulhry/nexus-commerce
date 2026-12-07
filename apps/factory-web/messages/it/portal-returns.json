@@ -345,6 +345,7 @@
       "type": "Non è una foto che possiamo ricevere: JPEG, PNG, WebP o HEIC.",
       "size": "Più grande di 15 MB.",
       "full": "Qui ci sono già 10 foto.",
+      "closed": "Per ora qui non possiamo ricevere foto: il nostro controllo antivirus non è attivo. Inviate le foto al vostro contatto per e-mail.",
       "failed": "Non inviata. Riprovate."
     }
   },

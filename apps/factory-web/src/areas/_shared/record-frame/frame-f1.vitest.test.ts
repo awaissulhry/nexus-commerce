@@ -35,7 +35,7 @@ const baseBand: RecordBand = {
   design: true,
 }
 /** The shell's status while live updates are lost (W12: the only live state any band shows; while live the slot has none). */
-const PAUSED = createElement('span', { className: 'fw-live fw-live-offline', role: 'status', title: 'Not live: reading again every 30 s' }, createElement('span', { className: 'fw-live-dot', 'aria-hidden': 'true' }), createElement('span', { className: 'fw-live-word' }, 'Updates paused — reconnecting…'))
+const PAUSED = createElement('span', { className: 'fw-live fw-live-offline', role: 'status', title: 'The server does not answer: trying again every 30 s' }, createElement('span', { className: 'fw-live-dot', 'aria-hidden': 'true' }), createElement('span', { className: 'fw-live-word' }, 'Updates paused — reconnecting…'))
 /** The office shell's slot (owr-b-21: only the "updates paused" notice — no Print button, no Print line). */
 const SLOT: BandSlot = {
   element: null,

@@ -182,7 +182,8 @@ function FinishDialog({ workOrder, daily, actions }: { workOrder: WorkOrder; dai
   const t = useT(DAILY_NAMESPACE)
   const finished = daily.finished?.value ?? null
   const [asked, setAsked] = useState<Record<string, number>>(daily.draft?.asked ?? {})
-  const [placeId, setPlaceId] = useState<string>(daily.draft?.placeId ?? finished?.defaultLocationId ?? finished?.places[0]?.id ?? '')
+  // gh-s4 (glitch hunt WO-6): the site's one finished-goods place, or none picked when it has several (the person chooses).
+  const [placeId, setPlaceId] = useState<string>(daily.draft?.placeId ?? finished?.defaultLocationId ?? (finished?.places.length === 1 ? finished.places[0]!.id : ''))
   const [note, setNote] = useState(daily.draft?.note ?? '')
   const rows = useMemo(() => (finished ? finishRows(finished, asked) : []), [finished, asked])
   const total = rows.reduce((sum, row) => sum + (row.over ? 0 : row.asked), 0)
@@ -243,6 +244,7 @@ function FinishDialog({ workOrder, daily, actions }: { workOrder: WorkOrder; dai
             <Field label={t('finish.place')} hint={t('finish.placeHint', { site: finished.siteCode })}>
               <Select size="sm" value={placeId} onChange={(event) => setPlaceId(event.target.value)} aria-label={t('finish.place')}>
                 {finished.places.length === 0 && <option value="">{t('finish.noPlace')}</option>}
+                {finished.places.length > 1 && !finished.defaultLocationId && <option value="">{t('finish.pickPlace')}</option>}
                 {finished.places.map((place) => (
                   <option key={place.id} value={place.id}>
                     {place.code} · {place.name}

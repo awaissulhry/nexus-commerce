@@ -297,6 +297,11 @@ describe("the day's close (LOG-049): the dock closes every day", () => {
     const sb = await packedShipment('BLK-54', { carrierCode: 'brt', serviceCode: 'made-up-brt' })
     S.sb = sb.id
     expect((await ok('desk', 'POST', `/shipping/shipments/${sa.id}/ship`, {})).shipment.status).toBe('SHIPPED')
+    // owr-gh-s2-test-carrier (glitch hunt C1): SA's parcel carries a TEST label (test mode; made up past the guards) — no carrier knows its
+    // number, so the sheet the driver signs never lists it.
+    await admin('SET session_replication_role = replica')
+    await admin(`UPDATE "Parcel" SET "trackingNumber" = 'TEST-OWRGHS2C1-1', "carrierParcelId" = 'test:owr-gh-s2-c1:1', "labelledAt" = now() WHERE "shipmentId" = $1`, [sa.id])
+    await admin('SET session_replication_role = DEFAULT')
 
     const read = await ok('viewer', 'GET', `/shipping/end-of-day?siteId=${A.siteA1}`)
     expect(read).toMatchObject({ day: today(), today: today() })
@@ -304,6 +309,7 @@ describe("the day's close (LOG-049): the dock closes every day", () => {
     expect(brt).toMatchObject({ carrierName: 'BRT', sheet: null, totals: { shipments: 1, parcels: 1, weightKg: '2.500' }, may: { close: { allowed: true, refusal: null } } })
     expect(brt.shipments.map((row: Json) => [row.id, row.parcels, row.weightKg, row.earlier])).toEqual([[sa.id, 1, '2.500', false]])
     expect(brt.shipments[0].ddtNumber).toMatch(/\/\d{4}$/)
+    expect(brt.shipments[0].trackingNumbers).toEqual([]) // owr-gh-s2-test-carrier (C1): no TEST number on the sheet
     expect(brt.stillPacked.map((row: Json) => row.id)).toEqual([sb.id])
     expect(read.toClose).toContain('brt')
 

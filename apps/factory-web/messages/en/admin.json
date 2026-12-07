@@ -975,6 +975,7 @@
     },
     "held": {
       "self": "Not on your own account.",
+      "ownerOnly": "Only an Owner changes an Owner's access.",
       "selfRoles": "Nobody gives roles to themselves.",
       "notActive": "Only for an active person.",
       "notSuspended": "Only for a suspended person.",

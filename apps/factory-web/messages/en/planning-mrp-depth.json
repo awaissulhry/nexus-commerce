@@ -102,6 +102,7 @@
     "title": "To make",
     "hint": "Planned work orders and subcontract orders the run proposes.",
     "counts": "{make} to make in-house · {subcontract} at workshops · {firm} firm",
+    "truncated": "Only the first {count} by start day are listed here: the counts above are all of them.",
     "table": "Planned work orders and subcontract orders",
     "count_one": "{count} planned order",
     "count_other": "{count} planned orders",

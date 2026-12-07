@@ -14,6 +14,9 @@ export const manifest = defineManifest({
   'POST /auth/office/totp/setup': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /auth/office/totp/confirm': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /auth/office/totp/disable': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
+  'POST /auth/office/totp/replace': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
+  'POST /auth/office/totp/replace/confirm': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
+  'POST /auth/office/recovery-codes': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /auth/office/password': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
   'POST /auth/office/locale': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },
 })

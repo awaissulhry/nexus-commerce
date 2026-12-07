@@ -91,7 +91,7 @@
       "forbidden": "Non puoi vedere questo in questo sito.",
       "offline": "Il server non ha risposto: non viene mostrato nulla per non mostrare nulla di sbagliato.",
       "failed": "Non è stato possibile leggerlo. Riprova.",
-      "noSite": "Questa azienda non ha ancora un sito da pianificare."
+      "noSite": "Questa azienda non ha ancora un sito da pianificare. Aggiungi uno stabilimento in Sistema › Società e stabilimenti."
     },
     "kit": {
       "title": "Invia a {workshop}",

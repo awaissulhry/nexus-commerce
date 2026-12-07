@@ -97,25 +97,31 @@ const issueAnswer = z.object({ issue: z.object({ id: z.string(), baseQuantity: z
 const substituteAnswer = z.object({ issued: z.string(), moveIds: z.array(z.string()) })
 
 /** A stop of the work order's own material, online first: a network failure keeps it on the tablet with the same body. */
-export const pickOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, workOrderId: string, body: StopIssueBody) =>
-  onlineFirst(queue, {
+export const pickOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, workOrderId: string, body: StopIssueBody) => {
+  // owr-a-gh6 (glitch hunt A8): one time for the try and the kept issue (a replay is the try's own request).
+  const occurredAt = new Date().toISOString()
+  return onlineFirst(queue, {
     online,
     kind: 'inventory.pick.issue',
-    payload: { workOrderId, ...body },
+    payload: { workOrderId, ...body, occurredAt },
     attempt: (clientEventId) =>
-      floorWrite(api, 'POST', `/inventory/picking/work-orders/${seg(workOrderId)}/issue`, { body: { ...body, occurredAt: new Date().toISOString() }, schema: issueAnswer, idempotencyKey: stepKey(deviceId, clientEventId) }).then((outcome) =>
+      floorWrite(api, 'POST', `/inventory/picking/work-orders/${seg(workOrderId)}/issue`, { body: { ...body, occurredAt }, schema: issueAnswer, idempotencyKey: stepKey(deviceId, clientEventId) }).then((outcome) =>
         outcome.ok ? { ok: true as const, value: { quantity: outcome.value.issue.baseQuantity } } : outcome,
       ),
   })
+}
 
 /** An approved substitute's stop, online first: a network failure keeps it on the tablet with the same body. */
-export const substituteOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, substitutionId: string, body: StopIssueBody) =>
-  onlineFirst(queue, {
+export const substituteOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, substitutionId: string, body: StopIssueBody) => {
+  // owr-a-gh6 (A8): one time for the try and the kept issue.
+  const occurredAt = new Date().toISOString()
+  return onlineFirst(queue, {
     online,
     kind: 'inventory.substitute.issue',
-    payload: { substitutionId, ...body },
+    payload: { substitutionId, ...body, occurredAt },
     attempt: (clientEventId) =>
-      floorWrite(api, 'POST', `/inventory/substitutions/${seg(substitutionId)}/issue`, { body: { ...body, occurredAt: new Date().toISOString() }, schema: substituteAnswer, idempotencyKey: stepKey(deviceId, clientEventId) }).then((outcome) =>
+      floorWrite(api, 'POST', `/inventory/substitutions/${seg(substitutionId)}/issue`, { body: { ...body, occurredAt }, schema: substituteAnswer, idempotencyKey: stepKey(deviceId, clientEventId) }).then((outcome) =>
         outcome.ok ? { ok: true as const, value: { quantity: outcome.value.issued } } : outcome,
       ),
   })
+}
