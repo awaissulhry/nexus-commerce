@@ -106,7 +106,9 @@ function MaterialsContainer() {
     onChange: (change) => {
       if (change.type.startsWith('material.')) setUpdates((count) => count + 1)
     },
-    onReconnect: () => setUpdates((count) => count + 1),
+    // owr-s5-gh-office-p2 (glitch hunt S5-33): a resync (a reconnect, or the fallback poll while the stream is down) reads the list again
+    // quietly, as the cutting and scrap lists do — it never counts as one more "update" every 30 s.
+    onReconnect: () => void load(),
   })
 
   const setFilters = (next: MaterialFilters) => router.replace(`${pathname}${searchOf(next)}`)

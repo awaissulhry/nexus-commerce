@@ -191,6 +191,8 @@ export const listCutOrdersContract = defineContract({
     q: z.string().trim().min(1).max(60).optional(),
     /** B-PR-04b: the cut orders with a cell of this customer (inside the caller's reach: another customer's gives none). */
     partyId: id().optional(),
+    /** owr-s5-gh-office-p2 (glitch hunt S5-27): the cut orders with a line of this work order (the work order's Cutting & bundles). */
+    workOrderId: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
     cursor: id().optional(),
   }),

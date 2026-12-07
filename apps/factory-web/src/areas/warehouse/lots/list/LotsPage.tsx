@@ -146,7 +146,8 @@ function LotsContainer() {
       if (depthPage) setFacts((current) => ({ ...(current ?? {}), ...Object.fromEntries(depthPage.lots.map((row) => [row.id, factsOf(row)])) }))
       else void enrich(lots.map((row) => row.id), true)
     } catch (error) {
-      setRows((current) => ({ ...current, more: false, problem: current.items ? null : readProblem(error) }))
+      // owr-s5-gh-office-p2 (glitch hunt S5-25): a failed next page keeps the button ("Couldn't load more · Try again"); the list never looks complete.
+      setRows((current) => ({ ...current, more: true, moreFailed: true, problem: current.items ? null : readProblem(error) }))
     }
   }, [api, cursor, view, q, siteId, enrich])
 

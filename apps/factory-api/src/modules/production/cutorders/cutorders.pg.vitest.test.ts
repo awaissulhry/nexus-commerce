@@ -556,6 +556,14 @@ describe('search and export of cut orders', () => {
     const words = (code: string) => (cutOrdersExport.words!.en as Record<string, string>)[code] ?? code
     expect(cutOrdersExport.columns.lays!.value(page.rows[0], words)).toBe('2 of 2 cut')
   })
+
+  it('owr-s5-gh-office-p2 (glitch hunt S5-27): lists exactly one work order’s cut orders by its id (a number search found later numbers too)', async () => {
+    const listed = (await ok('viewer', 'GET', `/production/cut-orders?view=all&workOrderId=${WO.a.id}&limit=200`)).rows as Json[]
+    const own = await admin<{ id: string }>(`SELECT DISTINCT "cutOrderId" AS id FROM "CutOrderLine" WHERE "workOrderId" = $1`, [WO.a.id])
+    expect(own.length).toBeGreaterThan(0)
+    expect(new Set(listed.map((row) => row.id))).toEqual(new Set(own.map((row) => row.id)))
+    expect(listed.map((row) => row.number)).toContain(CO.fabric!.cutOrder.number)
+  })
 })
 
 // ── owr-ov-c6b (design/finish-audit-2026-12-03 BLOCKS C58; the override kit + its database half) ──
