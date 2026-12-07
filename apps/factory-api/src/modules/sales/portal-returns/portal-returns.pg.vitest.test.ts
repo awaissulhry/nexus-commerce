@@ -534,3 +534,44 @@ describe('owb-po-lms1: the Shipments tab names the order’s claims (the walls)'
     expect((await browsers.other.get(`/portal/sales-orders/${row.salesOrderId}/shipments`)).status).toBe(404)
   })
 })
+
+// gh-c C15 (glitch hunt 12-07): a live server with mail off (no sending address yet). "Send the link" refused NO_SENDER and the
+// office had no link to give at all. Now the link is made all the same, no mail goes, and its address comes back ONCE (a replay
+// answers no address); the audit row says `mailed: false`. With mail on nothing changes: mailed, no address.
+describe('gh-c C15: a claim link with mail off — made, no mail, the link once', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const mailOff = (off: boolean) => admin(`UPDATE "EmailIdentity" SET status = $2::"EmailIdentityStatus" WHERE "companyId" = $1`, [companyA, off ? 'DISABLED' : 'ACTIVE'])
+  afterAll(async () => {
+    await mailOff(false)
+  })
+
+  it('mail on: mailed, no address; mail off: made, no mail, the address once; a replay answers no address', async () => {
+    const shipmentId = (await one<{ id: string }>(`SELECT id FROM "Shipment" WHERE "tenantId" = $1 AND number = 'SEED-SH-0001'`, [T])).id
+    const body = { recordType: 'Shipment', recordId: shipmentId, email: 'lia.cliente@example.com', send: true }
+    const outbound = async () => (await one<{ n: number }>(`SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "companyId" = $1`, [companyA])).n
+    const before = await outbound()
+    const mailed = await post(office, '/sales/claim-links', body)
+    expect(mailed.status, JSON.stringify(mailed.body)).toBe(201)
+    expect(mailed.body.url).toBeNull()
+    expect(mailed.body.delivery).not.toBeNull()
+    expect(await outbound()).toBe(before + 1)
+
+    await mailOff(true)
+    const idempotencyKey = key()
+    const made = await office.post('/sales/claim-links', body, { headers: { 'idempotency-key': idempotencyKey } })
+    expect(made.status, JSON.stringify(made.body)).toBe(201)
+    expect(made.body).toMatchObject({ delivery: null, link: { purpose: 'CLAIM', email: 'lia.cliente@example.com' } })
+    expect(made.body.url).toMatch(/\/l#token=/)
+    expect(await outbound()).toBe(before + 1)
+    expect((await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'OneOffLink' AND "recordId" = $1 AND after->>'mailed' IS NOT NULL`, [made.body.link.id])).after).toMatchObject({ purpose: 'CLAIM', mailed: false, email: 'lia.cliente@example.com' })
+    expect((await events('claim_link.sent')).find((payload) => payload.linkId === made.body.link.id)).toMatchObject({ mailed: false, via: 'OFFICE' })
+    // The link given by hand works.
+    const page = await linkCall(tokenOf(made.body.url), 'GET', '/link/claim?language=en')
+    expect(page.statusCode, page.body).toBe(200)
+
+    const again = await office.post('/sales/claim-links', body, { headers: { 'idempotency-key': idempotencyKey } })
+    expect(again.status, JSON.stringify(again.body)).toBe(201)
+    expect(again.body).toMatchObject({ url: null, delivery: null, link: { id: made.body.link.id } })
+    expect(await outbound()).toBe(before + 1)
+    await mailOff(false)
+  })
+})

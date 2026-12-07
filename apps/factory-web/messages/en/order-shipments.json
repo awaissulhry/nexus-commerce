@@ -525,6 +525,7 @@
       "sent": "The link went to {email}.",
       "queued": "The link waits to go to {email}.",
       "failed": "The link was made, but the e-mail to {email} failed: send a new one later.",
+      "linkOnce": "The link is made, but no e-mail went to {email}.",
       "until": "It works until {day}."
     }
   },
