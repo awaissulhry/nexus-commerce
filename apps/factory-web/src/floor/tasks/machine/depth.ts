@@ -1,6 +1,5 @@
 import { FAILURE_CODES, HAND_BACK_ACTIONS, type HandBackAction } from '@nexus/factory-domain/plant/jobs/close'
 import type { ProgressStep } from '@nexus/factory-domain/plant/requests/progress'
-import type { Locale } from '../../../lib/i18n/locales'
 import type { FloorRequest, HandBackBody, JobRecord, MachineAfter, QueueEntry, StoredMedia, Symptom } from './api'
 import { TASK_ROUTES } from '../routes'
 import { afterHeld, WORDS_MAX } from './model'
