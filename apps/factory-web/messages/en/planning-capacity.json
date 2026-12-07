@@ -203,7 +203,7 @@
     "offline": "No connection to the factory server.",
     "period": "The period was not accepted: pick at most two years, the last day after the first.",
     "gone": "This lane or bucket is not in the period shown.",
-    "noSite": "There is no site to plan in this company."
+    "noSite": "There is no site to plan in this company. Add a plant in Admin › Companies & sites."
   },
   "period": {
     "backwards": "The last day is before the first.",
