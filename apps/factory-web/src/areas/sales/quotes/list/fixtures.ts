@@ -92,7 +92,7 @@ const TILES: Record<QuoteTile, TileCount> = {
   waiting: { count: 1, more: false },
   sent: { count: 2, more: false },
   expiring: { count: 1, more: false },
-  accepted: { count: 4, more: false, value: 9120000 },
+  accepted: { count: 4, more: false, values: [{ currency: 'EUR', amount: 9120000 }] },
 }
 const UNKNOWN: Record<QuoteTile, TileCount> = { myDrafts: { count: null, more: false }, waiting: { count: null, more: false }, sent: { count: null, more: false }, expiring: { count: null, more: false }, accepted: { count: null, more: false } }
 

@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey } from '../../../../lib/api/client'
-import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadLink } from '../../../../record-panels/api'
 import { storeUrl } from '../../../../record-panels/store'
@@ -19,7 +18,6 @@ import { ConfirmationPdfView, type ConfirmationPdfModel } from './view/Confirmat
 export function ConfirmationPdf({ orderId }: { orderId: string }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
-  const locale = useLocale()
   const can = useMemo(() => depthCanOf(session.permissions), [session.permissions])
   const [confirmation, setConfirmation] = useState<ConfirmationPdfModel['confirmation']>({ status: 'loading' })
   const [pdf, setPdf] = useState<string | null>(null)
@@ -61,7 +59,9 @@ export function ConfirmationPdf({ orderId }: { orderId: string }) {
     setBusy(true)
     setProblem(null)
     try {
-      const answer = await makeConfirmation(api, orderId, locale === 'en' ? 'en' : 'it', keyRef.current)
+      // gh-s1-quote (glitch hunt 12-07, D5; F-OC-203 L9): the order's own language — none is sent, so the server takes the order's (as
+      // the Agreement card does). Before, the office person's screen language made a second version of the same order.
+      const answer = await makeConfirmation(api, orderId, undefined, keyRef.current)
       keyRef.current = newIdempotencyKey()
       setConfirmation({ status: 'ready', value: answer.confirmation })
     } catch (error) {

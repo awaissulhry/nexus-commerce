@@ -183,7 +183,7 @@ describe('the list: tiles are saved filters, counted honestly', () => {
     expect(tileCount('expiring', rows.filter((row) => row.status === 'SENT'), false, '2026-10-29', PEOPLE.sales).count).toBe(1)
     expect(isExpiring({ status: 'SENT', validUntil: '2026-10-28' }, '2026-10-29')).toBe(false)
     expect(tileCount('myDrafts', null, false, '2026-10-29', PEOPLE.sales)).toEqual({ count: null, more: false })
-    expect(tileCount('accepted', rows.filter((row) => row.status === 'ACCEPTED'), true, '2026-10-29', PEOPLE.sales)).toEqual({ count: 1, more: true, value: 5400000 })
+    expect(tileCount('accepted', rows.filter((row) => row.status === 'ACCEPTED'), true, '2026-10-29', PEOPLE.sales)).toEqual({ count: 1, more: true, values: [{ currency: 'EUR', amount: 5400000 }] })
   })
 })
 

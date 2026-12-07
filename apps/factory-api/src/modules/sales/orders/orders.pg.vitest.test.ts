@@ -276,6 +276,7 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
     expect(step.after).toMatchObject({ orderId: null, orderCreated: false, orderWaits: 'NO_SALES_ORDER_SERIES', depositCreated: true })
     const noSeries = await refused('a.sales', 'POST', '/sales/orders', { quoteVersionId: waiting.versionId }, 409)
     expect(noSeries.message).toMatch(/no active SALES_ORDER number series/)
+    expect(noSeries.issues.map((issue: Json) => issue.path)).toEqual(['numbering/SALES_ORDER']) // gh-s1-quote (D7): the web says why
 
     await admin(series, [T.a, companyA, 'ACTIVE']) // the seed's (packages/factory-db/seed/numbering.ts)
     const made = await ok('a.sales', 'POST', '/sales/orders', { quoteVersionId: waiting.versionId }, 201)

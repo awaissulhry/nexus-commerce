@@ -265,7 +265,9 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   }, [tab, docKey])
 
   // ---- live ---------------------------------------------------------------------------------------------------------
-  const unsaved = Object.keys(drafts).length > 0 || Object.keys(prices).length > 0
+  // gh-s1-quote (D2): typed terms are unsaved work too (before, a live change or the poll read the quote under them).
+  const [termsDirty, setTermsDirty] = useState(false)
+  const unsaved = Object.keys(drafts).length > 0 || Object.keys(prices).length > 0 || termsDirty
   useLiveChanges({
     onChange: (change) => {
       if (change.fields.quoteId !== quoteId) return
@@ -624,6 +626,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         onComposerAdd,
         onComposerClear: () => setComposer((current) => ({ ...current, chosen: null, picked: [] })),
         onTermsSave: (patch) => enqueue(() => runWrite((current) => updateQuote(api, current, patch), { key: 'terms.saved', tone: 'success' })) as Promise<boolean>,
+        onTermsDirty: setTermsDirty, // gh-s1-quote (D2): stable (a state setter)
         onDialog: setDialog,
         // F-CQ-204: the quote's own acts (record/acts.ts QUOTE_ACTS) — the same as a list's row opens.
         onAsk: (note) => decide(() => runWrite((current) => QUOTE_ACTS.ask.run(api, current, note), QUOTE_ACTS.ask.done({ currentRevision: quoteRef.current?.currentRevision ?? 0 }))),
