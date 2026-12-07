@@ -841,6 +841,11 @@
       "INFO": "To know",
       "WARNING": "Check"
     },
-    "title": "Warnings"
+    "title": "Warnings",
+    "minimum": {
+      "ORDER": "{quantity} asked · at least {min} pcs per order",
+      "COLOURWAY": "{quantity} asked · at least {min} pcs per colourway",
+      "LINE": "{quantity} asked · at least {min} pcs per line"
+    }
   }
 }

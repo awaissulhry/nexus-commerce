@@ -13,6 +13,7 @@ import { assertBuyable, insertDraft } from './orders'
 import { requestIdOf, type RequestHoldCode } from '@nexus/factory-domain/purchasing/requests/requests'
 import { buildRequests, planRaws, type Built } from './requests/build'
 import { assertMay, mayOn, officeContextOf, ORDER_COLUMNS, PARTY_COLUMNS, readOrder, orderReached, type OrderRow, type Reader } from './store'
+import { assertEveryPartyAt } from './plan-wall' // gh-c WS-PU-10
 // owr-ov-f2 (BLOCKS F1, F9 the draft side; the override kit): the holds of a Draft PO passed with a reason.
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { draftChecksOf, oneCheckPerCode, passableHold, passedHolds, type DraftHoldFacts } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
@@ -255,6 +256,8 @@ export async function draftFromPlan(caller: CommandCaller, body: DraftFromPlanIn
       if (raw.row.action !== 'BUY') throw new ConflictError('A part we make is not bought: it has no purchase line.')
       if (!raw.row.suggestedQuantity.gt(0) && raw.row.firmQuantity === null) throw new ConflictError('Nothing is short on this line: there is nothing to buy.')
       if (!can(actorOf(context), PURCHASING_VIEW, { companyId: raw.run.companyId, siteId: raw.row.siteId })) throw new NotFoundError('Plan line not found.')
+      // gh-c WS-PU-10 (lead 43's rule): drafting from the plan acts on the plan, which mixes customers: every party, as planning's firm.
+      assertEveryPartyAt(actorOf(context), PURCHASING_MANAGE, { companyId: raw.run.companyId, siteId: raw.row.siteId })
     }
     // The supplier: the caller's, else the plan line's (the material's default), else the queue's choice.
     const choices = new Map(body.lines.map((line) => [requestIdOf('PLAN', line.id), { supplierId: line.supplierId ?? rawOf.get(line.id)!.row.supplierId }]))
@@ -310,6 +313,8 @@ export async function undoDraftFromPlan(caller: CommandCaller, body: UndoDraftIn
       await lockDraft(tools, order)
       const own = lines.filter((line) => line.purchaseOrderId === orderId).map((line) => line.id)
       const removed = await removeLines(tools, order, own)
+      // gh-c WS-PU-10: an undo that opens plan lines again acts on the plan (every party); a line of no plan line does not.
+      if (removed.reopened.length > 0) assertEveryPartyAt(actorOf(context), PURCHASING_MANAGE, order)
       reopened.push(...removed.reopened)
       await linesChanged(tools, order, { removed: own.length }, { action: 'purchasing.undoDraftFromPlan', before: { lines: removed.removed.map((line) => ({ lineId: line.id, line: lineAudit(line) })) }, after: { reopenedRequirementIds: removed.reopened } })
       const left = await tx.purchaseOrderLine.count({ where: { purchaseOrderId: orderId } })

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase, seedDay } from '@nexus/factory-db/testing' // B-W2b-F53: + the seeds' calendar
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { EVERY_PARTY_WORDS, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/planning/buy'
 import { needWeekOf } from '@nexus/factory-domain/purchasing/requests/requests' // B-W2b-F53
@@ -61,6 +61,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   planner: () => office(A.tenant, [grant(['purchasing.view', 'planning.view'])]),
   companyB: () => office(A.tenant, [grant(BUY, [A.companyB])]),
   brandOnly: () => office(A.tenant, [grant(BUY, 'all', [A.brand])]),
+  /** gh-c WS-PU-1: kept to the supplier P2 (its orders and its rows), never every customer. */
+  supplierOnly: () => office(A.tenant, [grant(BUY, 'all', [A.supplier])], 'supplierOnly'),
   otherTenant: () => office(seedUuid(ns.b, 'tenant'), [grant(BUY)]),
   floor: () => ({ audience: 'floor', tenantId: A.tenant, actorId: newId(), siteId: A.siteA1, deviceId: newId(), grants: [grant(['floor.work', ...BUY], [A.companyA])] }),
   partner: () => ({ audience: 'partner', tenantId: A.tenant, actorId: newId(), partyId: A.supplier, grants: [grant(['purchasing.view'], 'all', [A.supplier])] }),
@@ -209,6 +211,31 @@ describe('the queue (SCM-034)', () => {
       expect((await call(session, 'GET', '/purchasing/requests')).statusCode, session).toBe(403)
       expect((await call(session, 'POST', '/purchasing/requests/convert', { requests: [{ kind: 'PLAN', id: A.redLine, version: red.version }] })).statusCode, session).toBe(403)
     }
+  })
+})
+
+// gh-c wall sweep (lead 43, 12-07; WS-PU-1, WS-PU-10): the plan's line names every customer's orders (plan.orders, plan.workOrders).
+// A role kept to the supplier P2 listed it (its supplier is P2) and could draft it. Now a line of the plan is read and bought only
+// with every party — 403 in the every-party words, which name no one — while the rest of the queue (a reorder row of P2) stays.
+describe('gh-c WS-PU-1 / WS-PU-10: the plan mixes customers — a role kept to some parties neither reads nor buys its lines', () => {
+  it('the queue keeps the reorder row but no plan line; the plan line, its preview, its conversion and its draft answer 403 in the every-party words', async () => {
+    const kept = await queue('supplierOnly', '?status=ALL')
+    expect(kept.filter((request) => request.kind === 'PLAN')).toEqual([])
+    expect(kept.some((request) => request.kind === 'REORDER')).toBe(true)
+    expect(JSON.stringify(kept)).not.toContain('SEED-SO-')
+    const refusedInWords = async (method: Method, url: string, payload?: unknown) => {
+      const response = await call('supplierOnly', method, url, payload)
+      expect(response.statusCode, response.body).toBe(403)
+      expect(response.json().error.message).toBe(EVERY_PARTY_WORDS.en)
+    }
+    await refusedInWords('GET', `/purchasing/requests/plan/${A.redLine}`)
+    const asked = { requests: [{ kind: 'PLAN', id: A.redLine, version: red.version }] }
+    await refusedInWords('POST', '/purchasing/requests/preview', asked)
+    await refusedInWords('POST', '/purchasing/requests/convert', asked)
+    await refusedInWords('POST', '/purchasing/from-plan', { lines: [{ id: A.redLine, version: red.version }] })
+    expect(await admin(`SELECT decision::text AS decision, "purchaseOrderLineId" FROM "MaterialRequirement" WHERE id = $1`, [A.redLine])).toEqual([{ decision: 'OPEN', purchaseOrderLineId: null }])
+    // The every-party buyer reads it as before.
+    expect((await ok('buyer', 'GET', `/purchasing/requests/plan/${A.redLine}`)).request).toMatchObject({ kind: 'PLAN', refId: A.redLine })
   })
 })
 
