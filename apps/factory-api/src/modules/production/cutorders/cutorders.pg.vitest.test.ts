@@ -573,3 +573,91 @@ describe('owr-ov-c6b (C58): a cut order beyond its cell — "Cut extra" with a r
   })
 })
 // ── end owr-ov-c6b ──
+
+describe('owr-s5-gh-lay (glitch hunt S5-04): a lay that will not be cut; a lay or a leather cut order left without a ticket', () => {
+  const fabric = (workOrder: Json, plies: number, lays: number[], name: string) => ({
+    siteId: A.siteA1,
+    kind: 'FABRIC',
+    itemId: A.lining,
+    itemColourId: A.liningGrey,
+    stationId: A.station,
+    marker: { name, length: '2', uom: 'M', widthCm: '140' },
+    plies,
+    lays,
+    lines: [{ workOrderSizeId: cellOf(workOrder, '50'), ratio: 1 }],
+  })
+  const record = async (id: string): Promise<Json> => ok('viewer', 'GET', `/production/cut-orders/${id}`)
+
+  it('a started cut order whose second lay will not be cut: the office cancels that lay, the cut order is CUT and reconciles', async () => {
+    const workOrder = await releasedWorkOrder('S5C', { '50': 8 })
+    const made = await ok('planner', 'POST', '/production/cut-orders', fabric(workOrder, 8, [4, 4], 'MK-S5-1'), 201)
+    const id = made.cutOrder.id as string
+    // In planning a lay is changed by the plan, not cancelled.
+    expect(refusal(await refused('planner', 'POST', `/production/cut-orders/${id}/lays/${made.lays[1].id}/cancel`, { version: made.cutOrder.version, reason: 'Plan changed' }, 409))).toBe('refusal/NOT_OPEN')
+    const released = await ok('planner', 'POST', `/production/cut-orders/${id}/release`, { version: made.cutOrder.version })
+    const [lay1, lay2] = released.lays as Json[]
+    const [ticket1, ticket2] = released.tickets as Json[]
+    await ok('planner', 'POST', `/production/cut-orders/${id}/lays/${lay1!.id}/rolls`, { version: lay1!.version, rolls: [{ rollId: R.shrinks!.id, plies: 4 }] }, 201)
+    await ok('floor', 'POST', '/production/cut-tickets/start', { code: ticket1!.code })
+    await countLay(lay1!.id, 4)
+    await ok('floor', 'POST', '/production/cut-tickets/finish', { code: ticket1!.code })
+    const running = await record(id)
+    expect(running.cutOrder.status).toBe('IN_PROGRESS')
+    // The stop before: a started cut order is never cancelled, and nothing else closed it.
+    expect(refusal(await refused('planner', 'POST', `/production/cut-orders/${id}/cancel`, { version: running.cutOrder.version, reason: 'The fabric ran out' }, 409))).toBe('refusal/NOT_OPEN')
+    // Only the office's planner (production.cutorders.manage) cancels a lay; the floor may not.
+    expect((await call('floor', 'POST', `/production/cut-orders/${id}/lays/${lay2!.id}/cancel`, { version: running.cutOrder.version, reason: 'The fabric ran out' }, idem())).statusCode).toBe(403)
+    const cancelled = await ok('planner', 'POST', `/production/cut-orders/${id}/lays/${lay2!.id}/cancel`, { version: running.cutOrder.version, reason: 'The fabric ran out' })
+    expect(cancelled.cutOrder.status).toBe('CUT')
+    expect(cancelled.lays.find((lay: Json) => lay.id === lay2!.id)).toMatchObject({ status: 'CANCELLED', cancelReason: 'The fabric ran out' })
+    expect(cancelled.tickets.find((ticket: Json) => ticket.id === ticket2!.id)).toMatchObject({ status: 'VOID', voidReason: 'Lay 2 cancelled: The fabric ran out' })
+    expect(refusal(await refused('planner', 'POST', `/production/cut-orders/${id}/lays/${lay2!.id}/cancel`, { version: cancelled.cutOrder.version, reason: 'Again' }, 409))).toBe('refusal/NOT_OPEN')
+    // The fabric of the cut lay confirmed, the cut order reconciles: the plies of the cancelled lay are not counted.
+    await ok('floor', 'POST', `/production/lays/${lay1!.id}/fabric-used`, {})
+    const preview = await ok('planner', 'GET', `/production/cut-orders/${id}/reconciliation`)
+    expect(preview.refusal).toBeNull()
+    expect(preview.lines.map((line: Json) => [line.ordered, line.cut])).toEqual([[8, 4]])
+    const audit = await admin<{ action: string; reason: string | null }>(`SELECT action, reason FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.cancelLay'`, [id])
+    expect(audit).toEqual([{ action: 'production.cancelLay', reason: 'The fabric ran out' }])
+  })
+
+  it('never cancels the last lay still to cut; a lay whose ticket was voided without a new one takes a new ticket, which starts', async () => {
+    const workOrder = await releasedWorkOrder('S5D', { '50': 4 })
+    const made = await ok('planner', 'POST', '/production/cut-orders', fabric(workOrder, 4, [2, 2], 'MK-S5-2'), 201)
+    const id = made.cutOrder.id as string
+    const released = await ok('planner', 'POST', `/production/cut-orders/${id}/release`, { version: made.cutOrder.version })
+    const [lay1, lay2] = released.lays as Json[]
+    const [ticket1] = released.tickets as Json[]
+    const one = await ok('planner', 'POST', `/production/cut-orders/${id}/lays/${lay2!.id}/cancel`, { version: released.cutOrder.version, reason: 'Plan changed at the table' })
+    expect(one.cutOrder.status).toBe('RELEASED')
+    const last = await refused('planner', 'POST', `/production/cut-orders/${id}/lays/${lay1!.id}/cancel`, { version: one.cutOrder.version, reason: 'Plan changed' }, 409)
+    expect(refusal(last)).toBe('refusal/LAST_LAY')
+    expect(last.message).toBe(`Lay 1 is the last lay of cut order ${made.cutOrder.number} still to cut: cancel the cut order instead.`)
+    // Lay 1's ticket voided without a new one: before, no door gave it one.
+    await ok('planner', 'POST', `/production/cut-tickets/${ticket1!.id}/void`, { version: ticket1!.version, reason: 'Torn at the table', replace: false })
+    const now = await record(id)
+    expect(refusal(await refused('planner', 'POST', `/production/cut-orders/${id}/tickets`, { version: now.cutOrder.version, layId: lay2!.id }, 409))).toBe('refusal/TICKET_DONE')
+    expect((await call('planner', 'POST', `/production/cut-orders/${id}/tickets`, { version: now.cutOrder.version }, idem())).statusCode).toBe(400)
+    const fresh = await ok('planner', 'POST', `/production/cut-orders/${id}/tickets`, { version: now.cutOrder.version, layId: lay1!.id })
+    const made1 = (fresh.tickets as Json[]).find((ticket) => ticket.layId === lay1!.id && ticket.status === 'OPEN')
+    expect(made1).toBeTruthy()
+    expect(made1!.number).not.toBe(ticket1!.number)
+    expect(refusal(await refused('planner', 'POST', `/production/cut-orders/${id}/tickets`, { version: fresh.cutOrder.version, layId: lay1!.id }, 409))).toBe('refusal/TICKET_LIVE')
+    expect(await ok('floor', 'POST', '/production/cut-tickets/start', { code: made1!.code })).toMatchObject({ ticket: { status: 'STARTED' }, cutOrder: { status: 'IN_PROGRESS' } })
+  })
+
+  it('a leather cut order whose only ticket was voided takes a new one, and is cut with it', async () => {
+    const workOrder = await releasedWorkOrder('S5E', { '50': 3 })
+    const made = await ok('planner', 'POST', '/production/cut-orders', { siteId: A.siteA1, kind: 'LEATHER', itemId: A.leather, itemColourId: A.leatherBlack, lines: [{ workOrderSizeId: cellOf(workOrder, '50'), quantity: 3 }] }, 201)
+    const id = made.cutOrder.id as string
+    const released = await ok('planner', 'POST', `/production/cut-orders/${id}/release`, { version: made.cutOrder.version })
+    const lost = released.tickets[0] as Json
+    await ok('planner', 'POST', `/production/cut-tickets/${lost.id}/void`, { version: lost.version, reason: 'Lost', replace: false })
+    expect(refusal(await refused('planner', 'POST', `/production/cut-orders/${id}/lays/${newId()}/cancel`, { version: (await record(id)).cutOrder.version, reason: 'No lays' }, 409))).toBe('refusal/NOT_FABRIC')
+    expect((await call('planner', 'POST', `/production/cut-orders/${id}/tickets`, { version: (await record(id)).cutOrder.version, layId: newId() }, idem())).statusCode).toBe(400)
+    const fresh = await ok('planner', 'POST', `/production/cut-orders/${id}/tickets`, { version: (await record(id)).cutOrder.version })
+    const ticket = (fresh.tickets as Json[]).find((row) => row.status === 'OPEN')!
+    await ok('floor', 'POST', '/production/cut-tickets/start', { code: ticket.code })
+    expect(await ok('floor', 'POST', '/production/cut-tickets/finish', { code: ticket.code })).toMatchObject({ ticket: { status: 'DONE' }, cutOrder: { status: 'CUT' } })
+  })
+})

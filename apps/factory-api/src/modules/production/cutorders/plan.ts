@@ -14,6 +14,7 @@ import {
   workOrderRefusal,
   type CutOrderKind,
   type CutOrderStatus,
+  type LayStatus,
   type LineDraft,
   type MarkerDraft,
 } from '@nexus/factory-domain/production/cutorders/rules'
@@ -28,6 +29,7 @@ import { invalid, may, notFound, officeOf, partiesOf, refuse } from './access'
 import { recordOf } from './read'
 import { garmentsElsewhere, lockCells, readCells, readCutOrder, readLays, readLines, readTickets, type CutOrderRow } from './store'
 import { emitOrder, emitTicket } from './emit'
+import { fabricOrderCut } from '@nexus/factory-domain/production/cutorders/tickets'
 
 /**
  * Planning cut orders (B-W2b-112; MES-034; design production.cutting pop "New cut order", the Cut record's head): the office
@@ -353,6 +355,94 @@ async function voidOpenTickets(tools: CommandTools, order: CutOrderRow, reason: 
   }
   return open.map((ticket) => ticket.number)
 }
+
+// ── owr-s5-gh-lay (glitch hunt S5-04): a lay that will not be cut, and a lay (or a leather cut order) left without a ticket ──────────
+/**
+ * Before, a started cut order could stay open for good: Cancel refuses a started one, no door cancelled ONE lay, and a lay whose
+ * ticket was voided without a new one (or a leather cut order whose only ticket was voided) could never be started, spread or cut.
+ * So the cut order never reached CUT and was never reconciled, and a half-spread lay kept its rolls' metres from every other lay.
+ * The database already lets the office cancel a lay (PLANNED, SPREADING or CHECKED → CANCELLED) and a cut order go CUT once every
+ * lay is CUT or CANCELLED with one CUT (the guards of 202610318501).
+ */
+
+/**
+ * POST /production/cut-orders/:cutOrderId/lays/:layId/cancel: a lay that will not be cut (the fabric ran out, the plan changed), with
+ * the reason, while the cut order is released or started. Its allocated rolls come off (a planned lay); a spread roll stays on its
+ * report (no fabric was issued for it, and a cancelled lay holds no metres of any roll any more); its live ticket is voided; once
+ * every other lay is cut the cut order is CUT (then it is reconciled). The last lay that is not cut is never cancelled here: the cut
+ * order is cancelled instead (Cancel, while nothing was started).
+ */
+export async function cancelLay(caller: CommandCaller, cutOrderId: string, layId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
+  const { context, order } = await managedOrder(caller, cutOrderId)
+  const { result } = await command(caller, { name: 'production.cancelLay', idempotencyKey, input: { cutOrderId, layId, ...body }, record: { type: 'CutOrder', id: cutOrderId, expectedVersion: body.version } }, async (tools) => {
+    const { tx, now } = tools
+    const current = await currentOrder(tx, cutOrderId)
+    if (current.kind !== 'FABRIC') refuse({ code: 'NOT_FABRIC', message: `Cut order ${current.number} cuts leather hide by hide: it has no lays.` })
+    if (current.status !== 'RELEASED' && current.status !== 'IN_PROGRESS') {
+      refuse({ code: 'NOT_OPEN', message: current.status === 'PLANNED' ? `Cut order ${current.number} is in planning: change its plan instead.` : `Cut order ${current.number} is ${current.status.toLowerCase()}: its lays do not change.` })
+    }
+    const lays = await readLays(tx, [cutOrderId])
+    const lay = lays.find((row) => row.id === layId)
+    if (!lay) return notFound('Lay')
+    if (lay!.status === 'CUT' || lay!.status === 'CANCELLED') refuse({ code: 'LAY_NOT_OPEN', message: `Lay ${lay!.seq} is ${lay!.status.toLowerCase()}: it is not cancelled.` })
+    const statuses = lays.map((row) => (row.id === layId ? 'CANCELLED' : row.status) as LayStatus)
+    if (statuses.every((status) => status === 'CANCELLED')) refuse({ code: 'LAST_LAY', message: `Lay ${lay!.seq} is the last lay of cut order ${current.number} still to cut: cancel the cut order instead.` })
+    const reason = cleanReason(body.reason)
+    const removed = lay!.status === 'PLANNED' ? (await tx.layRoll.deleteMany({ where: { layId } })).count : 0
+    await tx.lay.update({ where: { id: layId }, data: { status: 'CANCELLED', cancelledAt: now, cancelReason: reason, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+    const live = (await readTickets(tx, [cutOrderId])).filter((ticket) => ticket.layId === layId && (ticket.status === 'OPEN' || ticket.status === 'STARTED'))
+    for (const ticket of live) {
+      await tx.cutTicket.update({ where: { id: ticket.id }, data: { status: 'VOID', voidedAt: now, voidReason: `Lay ${lay!.seq} cancelled: ${reason}`, updatedAt: now }, select: { id: true } })
+      await emitTicket(tools, current, { ...ticket, status: 'VOID' }, 'VOIDED', null)
+    }
+    const cut = current.status === 'IN_PROGRESS' && fabricOrderCut(statuses)
+    if (cut) await tx.cutOrder.update({ where: { id: cutOrderId }, data: { status: 'CUT', cutAt: now, updatedAt: now }, select: { id: true } })
+    const after = await currentOrder(tx, cutOrderId)
+    tools.audit({ action: 'production.cancelLay', recordType: 'CutOrder', recordId: cutOrderId, companyId: order.companyId, siteId: order.siteId, before: { status: current.status, lay: lay!.seq, layStatus: lay!.status }, after: { status: after.status, layStatus: 'CANCELLED', voided: live.map((ticket) => ticket.number), rollsRemoved: removed }, reason })
+    const workOrderIds = [...new Set((await readLines(tx, [cutOrderId])).map((line) => line.workOrderId))]
+    await emitOrder(tools, after, cut ? 'CUT' : 'PLAN_CHANGED', workOrderIds)
+    return recordOf(tx, context, after)
+  })
+  return result
+}
+
+/**
+ * POST /production/cut-orders/:cutOrderId/tickets: a new ticket for a lay that has no live one (its ticket was voided without a new
+ * one), or for a leather cut order whose only ticket was voided; while the cut order is released or started. `layId` for a fabric
+ * cut order, none for leather. The table starts it as any OPEN ticket.
+ */
+export async function newTicket(caller: CommandCaller, cutOrderId: string, body: { readonly version: number; readonly layId?: string | undefined }, idempotencyKey?: string) {
+  const { context, order } = await managedOrder(caller, cutOrderId)
+  const { result } = await command(caller, { name: 'production.newCutTicket', idempotencyKey, input: { cutOrderId, ...body }, record: { type: 'CutOrder', id: cutOrderId, expectedVersion: body.version } }, async (tools) => {
+    const { tx } = tools
+    const current = await currentOrder(tx, cutOrderId)
+    if (current.status !== 'RELEASED' && current.status !== 'IN_PROGRESS') refuse({ code: 'CUT_ORDER_NOT_RELEASED', message: `Cut order ${current.number} is ${current.status.toLowerCase()}: it takes no new ticket.` })
+    let layId: string | null = null
+    let label = `Cut order ${current.number}`
+    if (current.kind === 'FABRIC') {
+      if (!body.layId) invalid([{ path: 'body/layId', message: 'The lay that takes the new ticket.' }], 'Name the lay that takes the new ticket.')
+      const lay = (await readLays(tx, [cutOrderId])).find((row) => row.id === body.layId)
+      if (!lay) return notFound('Lay')
+      if (lay!.status === 'CUT' || lay!.status === 'CANCELLED') refuse({ code: 'TICKET_DONE', message: `Lay ${lay!.seq} is ${lay!.status.toLowerCase()}: it takes no new ticket.` })
+      layId = lay!.id
+      label = `Lay ${lay!.seq}`
+    } else if (body.layId) {
+      invalid([{ path: 'body/layId', message: 'A leather cut order has no lays: name none.' }], 'A leather cut order has no lays.')
+    }
+    const live = (await readTickets(tx, [cutOrderId])).filter((ticket) => ticket.kind === 'CUT' && ticket.layId === layId && (ticket.status === 'OPEN' || ticket.status === 'STARTED'))
+    if (live.length > 0) refuse({ code: 'TICKET_LIVE', message: `${label} has its ticket ${live[0]!.number} (${live[0]!.status.toLowerCase()}): void it first if it is lost.` })
+    if (current.kind === 'LEATHER' && (await readTickets(tx, [cutOrderId])).some((ticket) => ticket.kind === 'CUT' && ticket.status === 'DONE')) {
+      refuse({ code: 'TICKET_DONE', message: `Cut order ${current.number} was cut already: it takes no new ticket.` })
+    }
+    const ticket = await makeTicket(tools, current, layId)
+    const after = await currentOrder(tx, cutOrderId)
+    tools.audit({ action: 'production.newCutTicket', recordType: 'CutOrder', recordId: cutOrderId, companyId: order.companyId, siteId: order.siteId, before: { status: current.status }, after: { ticket: ticket.number, layId } })
+    await emitTicket(tools, after, ticket, 'MADE', null)
+    return recordOf(tx, context, after)
+  })
+  return result
+}
+// ── end owr-s5-gh-lay ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Takes the rolls allocated to the cut order's PLANNED lays off them (an allocation is a plan; a spread roll stays). */
 async function dropAllocations(tx: CommandTx, cutOrderId: string): Promise<number> {

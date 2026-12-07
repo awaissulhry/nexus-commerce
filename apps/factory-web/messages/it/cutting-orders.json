@@ -137,7 +137,15 @@
     },
     "ticket": {
       "void": "Questo buono è annullato.",
-      "done": "Questo buono è finito: il suo taglio è concluso."
+      "done": "Questo buono è finito: il suo taglio è concluso.",
+      "notReleased": "Un nuovo buono si crea mentre l’ordine di taglio è rilasciato o in taglio.",
+      "live": "Il buono {number} è attivo: se è perso, annullalo prima."
+    },
+    "lay": {
+      "planned": "Un ordine di taglio pianificato cambia il suo piano: i materassi si pianificano lì.",
+      "closed": "Questo ordine di taglio è chiuso: i suoi materassi non cambiano.",
+      "done": "Il materasso {seq} è già tagliato o annullato.",
+      "last": "Il materasso {seq} è l’ultimo ancora da tagliare: annulla invece l’ordine di taglio."
     }
   },
   "plan": {
@@ -324,6 +332,8 @@
     "layOf": "Materasso {seq} di {of}",
     "ticket": "Buono {number} · {status}",
     "noTicket": "Nessun buono per ora (creato al rilascio)",
+    "newTicket": "Nuovo buono",
+    "cancel": "Annulla questo materasso…",
     "width": "altezza {width} cm",
     "widthUnknown": "altezza non indicata",
     "plies_one": "{count} strato",
@@ -492,6 +502,11 @@
     "body": "I suoi buoni aperti si annullano e i materassi si annullano; le taglie dei suoi ordini di lavoro tornano libere per un altro ordine di taglio.",
     "go": "Annulla l’ordine di taglio"
   },
+  "cancelLay": {
+    "title": "Annulla il materasso {seq} · {number}",
+    "body": "Questo materasso non si taglia. I rotoli assegnati si tolgono e il suo buono si annulla. Quando ogni altro materasso è tagliato, l’ordine di taglio è tagliato e si può riconciliare.",
+    "go": "Annulla il materasso"
+  },
   "rolls": {
     "title": "Rotoli per il materasso {seq} · {number}",
     "body": "Il materasso {seq} prende {plies} strati; i suoi rotoli ne danno {allocated}. Spunta rotoli di un solo gruppo di tonalità e di ritiro.",
@@ -575,6 +590,9 @@
     "notPrinted_other": "{count} buoni non sono stati stampati: l’ultima etichetta è qui sotto.",
     "voided": "{number} è annullato.",
     "voidedReplaced": "{number} è annullato; {replacement} è stato creato per lo stesso materasso.",
+    "layCancelled": "Il materasso {seq} è annullato.",
+    "layCancelledCut": "Il materasso {seq} è annullato: {number} è tagliato, pronto da riconciliare.",
+    "ticketMade": "Buono {number} creato: stampalo per il tavolo.",
     "reconciled": "{number} riconciliato: {ordered} ordinati, {cut} tagliati."
   },
   "sheet": {
