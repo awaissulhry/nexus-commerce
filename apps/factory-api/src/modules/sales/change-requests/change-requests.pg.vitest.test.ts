@@ -9,7 +9,7 @@ import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_co
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
 import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
-import { callerFor } from '../../../core/command'
+import { callerFor, command } from '../../../core/command'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
@@ -21,6 +21,7 @@ import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 import { today } from '../../insights/today'
 import { acceptRequest, officeList, officeRecord, refuseRequest } from './office'
+import { closeRequestsInCancel } from './close-on-cancel' // gh-s1-cancel-requests
 import { getCutoffs, saveCutoffs } from './settings'
 // B-PR-25: the customer's own freeze rule (B-PR-14).
 import { createFreezeRule } from '../order-changes/freeze'
@@ -360,6 +361,33 @@ describe('a cancel asked, withdrawn, refused (SAL-078)', { timeout: SLOW_TEST_TI
     expect(refused.request).toMatchObject({ status: 'REFUSED', answer: 'The goods are packed for you already.' })
     const seen = (await ok(browsers.buyer, `/portal/sales-orders/${so3.id}/change-requests`)).items
     expect(seen.map((row: Json) => row.status)).toEqual(['REFUSED', 'WITHDRAWN'])
+  })
+
+  // gh-s1-cancel-requests (glitch hunt 12-07, F8): the cancel answers the customer's requests that still wait — REFUSED with its words
+  // (the order's language), in its own command; the request whose accept cancels the order is kept for that accept.
+  it('the cancel’s close step refuses the requests that still wait, with its words, and keeps the one being accepted', async () => {
+    const so3 = await orderOf('SEED-SO-0003')
+    const source = await one<{ id: string }>(`SELECT id FROM "OrderChangeRequest" WHERE "orderId" = $1 AND status = 'REFUSED' ORDER BY "createdAt" DESC LIMIT 1`, [so3.id])
+    const waiting = newId()
+    const accepting = newId()
+    for (const id of [waiting, accepting]) {
+      await admin(`CREATE TEMP TABLE IF NOT EXISTS gh_s1_copy AS SELECT * FROM "OrderChangeRequest" WITH NO DATA`)
+      await admin(`DELETE FROM gh_s1_copy`)
+      await admin(`INSERT INTO gh_s1_copy SELECT * FROM "OrderChangeRequest" WHERE id = $1`, [source.id])
+      await admin(`UPDATE gh_s1_copy SET id = $1, status = 'OPEN', answer = NULL, "answeredAt" = NULL, "answeredById" = NULL, version = 1`, [id])
+      await admin(`INSERT INTO "OrderChangeRequest" SELECT * FROM gh_s1_copy`)
+    }
+    const closed = await command(office(), { name: 'test.closeRequestsInCancel', input: { orderId: so3.id } }, async (tools) => {
+      const order = (await tools.tx.salesOrder.findUnique({ where: { id: so3.id }, select: { id: true, companyId: true, language: true } }))!
+      return closeRequestsInCancel(tools, order, { reason: 'The event was called off.', keep: accepting })
+    })
+    expect(closed.result).toEqual([waiting])
+    const rows = await admin<{ id: string; status: string; answer: string | null; by: string | null }>(`SELECT id, status::text AS status, answer, "answeredById" AS by FROM "OrderChangeRequest" WHERE id = ANY($1::uuid[]) ORDER BY id`, [[waiting, accepting]])
+    expect(rows.find((row) => row.id === waiting)).toMatchObject({ status: 'REFUSED', answer: expect.stringMatching(/^(The order was cancelled|L’ordine è stato annullato): The event was called off\.$/), by: expect.any(String) })
+    expect(rows.find((row) => row.id === accepting)).toMatchObject({ status: 'OPEN', answer: null })
+    const audit = await one<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'OrderChangeRequest' AND "recordId" = $1 AND action = 'orders.refuseChangeRequest'`, [waiting])
+    expect(audit.after).toMatchObject({ status: 'REFUSED', byCancel: true })
+    await admin(`UPDATE "OrderChangeRequest" SET status = 'WITHDRAWN', "withdrawnAt" = now() WHERE id = $1`, [accepting]) // leaves the order as the later tests expect it
   })
 
   it('accepts a cancel of one free line by closing it short with the reason asked; the line stays, nothing more of it is made', async () => {
