@@ -10,6 +10,8 @@
   justify-content: center;
   min-width: 0;
   line-height: 1.3;
+  /* owr-gh-s2-s4v-warehouse (V12-P06): a long name wraps and the row grows (the column is autoHeight): room off the rules. */
+  padding-block: var(--nds-space-4);
 }
 
 .fw-lc-code {

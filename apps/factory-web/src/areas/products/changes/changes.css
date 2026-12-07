@@ -68,6 +68,20 @@
   white-space: nowrap;
 }
 
+/* owr-gh-s2-s4v-products (visual review V10-P02#2): a number cell's phrase that may wrap (a floor request with no number yet): two lines
+   at most, then "…" */
+.fw-chg-cell > .fw-chg-wrap {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+/* owr-gh-s2-s4v-products (visual review V10-P03#1, V10-P04#1): a chip in a field keeps its own width */
+.fw-chg-fit {
+  align-self: flex-start;
+}
+
 .fw-chg-code,
 .fw-chg-num {
   font-variant-numeric: tabular-nums;

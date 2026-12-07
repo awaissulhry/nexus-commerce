@@ -144,8 +144,8 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
       ) : null
     const MaterialCell = ({ data }: ICellRendererParams<LedgerRow>) =>
       data ? (
-        <span className="fw-st-cell">
-          <span className="fw-st-ellipsis" title={`${data.item.code} · ${data.item.name}`}>
+        <span className="fw-st-cell fw-st-grow">
+          <span className="fw-st-wrap" title={`${data.item.code} · ${data.item.name}`}>
             {data.item.code} · {data.item.name}
           </span>
           <span className="fw-st-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : ''}</span>
@@ -239,9 +239,13 @@ function Moves({ model, actions, adjustActions, writeOffActions }: { model: Move
     return [
       { colId: 'when', headerName: t('mv.col.when'), minWidth: 155, flex: 0.8, cellRenderer: WhenCell },
       { colId: 'reason', headerName: t('mv.col.reason'), minWidth: 140, flex: 0.9, cellRenderer: ReasonCell },
-      { colId: 'material', headerName: t('mv.col.material'), minWidth: 160, flex: 1.3, cellRenderer: MaterialCell },
-      { colId: 'lot', headerName: t('mv.col.lot'), minWidth: 125, flex: 0.8, cellRenderer: LotCell },
-      { colId: 'route', headerName: t('mv.col.route'), minWidth: 140, flex: 1, cellRenderer: RouteCell },
+      // owr-gh-s2-s4v-warehouse (V12-P11): "Lot · hide" holds a whole code — "SEED-LOT-LEA-01" and "…-09", "SEED-HIDE-0002" and "…-0009"
+      // looked the same cut ("PROTO-LOT-KAN-01" is ~130 px): 160. The material ("SEED-LIN-W39 · S…", "P-LEA-KAN · Kang…") wraps and the
+      // row grows to it (AG autoHeight; the row height stays the floor), so Material gives 25 and From → to 10: the owner's columns
+      // with Value still take the 1,270 px they took.
+      { colId: 'material', headerName: t('mv.col.material'), minWidth: 135, flex: 1.3, autoHeight: true, cellRenderer: MaterialCell },
+      { colId: 'lot', headerName: t('mv.col.lot'), minWidth: 160, flex: 0.8, cellRenderer: LotCell },
+      { colId: 'route', headerName: t('mv.col.route'), minWidth: 130, flex: 1, cellRenderer: RouteCell },
       { colId: 'quantity', headerName: t('mv.col.quantity'), minWidth: 105, flex: 0.7, type: 'rightAligned', cellRenderer: QuantityCell },
       ...(balances ? ([{ colId: 'balance', headerName: t('mv.col.balance'), minWidth: 100, flex: 0.7, type: 'rightAligned', cellRenderer: BalanceCell }] satisfies ColDef<LedgerRow>[]) : []),
       { colId: 'document', headerName: t('mv.col.documentNote'), minWidth: 150, flex: 1.1, cellRenderer: DocumentCell },

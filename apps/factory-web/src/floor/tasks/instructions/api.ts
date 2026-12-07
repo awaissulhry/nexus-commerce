@@ -36,7 +36,7 @@ const stepSchema = z.object({
 
 const settingSchema = z.object({
   seq: z.number(),
-  machineClass: z.object({ code: z.string(), labelIt: z.string(), labelEn: z.string() }).nullable(),
+  machineClass: z.object({ code: z.string(), labelIt: z.string(), labelEn: z.string(), labelI18n: z.record(z.string(), z.string()).optional() }).nullable(),
   stitchType: z.string().nullable(),
   needle: z.string().nullable(),
   thread: z.string().nullable(),

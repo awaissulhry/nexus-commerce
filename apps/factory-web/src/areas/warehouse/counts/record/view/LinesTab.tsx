@@ -184,8 +184,8 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
       ) : null
     const MaterialCell = ({ data }: ICellRendererParams<CountLine>) =>
       data ? (
-        <span className="fw-st-cell" title={`${data.item.code} · ${data.item.name}`}>
-          <span className="fw-st-ellipsis">{`${data.item.code} · ${data.item.name}`}</span>
+        <span className="fw-st-cell fw-st-grow" title={`${data.item.code} · ${data.item.name}`}>
+          <span className="fw-st-wrap">{`${data.item.code} · ${data.item.name}`}</span>
           <span className="fw-st-sub">{data.colour ? `${data.colour.code} ${data.colour.name}` : t('line.noColour')}</span>
         </span>
       ) : null
@@ -206,8 +206,8 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
       ) : null
     const ByCell = ({ data }: ICellRendererParams<CountLine>) =>
       data ? (
-        <span className="fw-st-cell" title={value.countTeam ?? undefined}>
-          <span className="fw-st-ellipsis">{data.counted === null ? '—' : data.countedByYou ? t('line.byYou') : value.countTeam ? value.countTeam : t('line.byTeam')}</span>
+        <span className="fw-st-cell fw-st-grow" title={value.countTeam ?? undefined}>
+          <span className="fw-st-wrap">{data.counted === null ? '—' : data.countedByYou ? t('line.byYou') : value.countTeam ? value.countTeam : t('line.byTeam')}</span>
           <span className="fw-st-sub">{data.countedAt ? formatDateTime(data.countedAt, place) : ''}</span>
         </span>
       ) : null
@@ -230,7 +230,7 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
       const frozen = data.frozen ? td('cd.lines.frozen') : null
       const scans = data.scans ? td('cd.lines.scans', { count: data.scans }) : null
       return (
-        <span className="fw-st-cell">
+        <span className="fw-st-cell fw-st-grow">
           <span>
             <Pill tone={save?.state === 'failed' ? 'danger' : LINE_STATE_TONE[state]}>{t(`line.state.${state}`)}</Pill>
           </span>
@@ -255,7 +255,10 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
     return [
       { colId: 'seq', headerName: t('line.col.seq'), minWidth: 70, maxWidth: 90, cellRenderer: SeqCell },
       { colId: 'place', headerName: t('line.col.place'), minWidth: 140, flex: 1, cellRenderer: PlaceCell },
-      { colId: 'material', headerName: t('line.col.material'), minWidth: 190, flex: 1.6, cellRenderer: MaterialCell },
+      // owr-gh-s2-s4v-warehouse (V12-P03): the material ("SEED-LIN-W36 · Seed warehou…"), the team ("Warehouse tea…") and the state's
+      // lines ("Frozen: its moves wa…"; a found line's chip, difference and scans: 3 lines in a 2-line row, the chip on the row's rule)
+      // wrap and the row grows to them (AG autoHeight; the row height stays the floor). The widths stay: they fill the card at 1440.
+      { colId: 'material', headerName: t('line.col.material'), minWidth: 190, flex: 1.6, autoHeight: true, cellRenderer: MaterialCell },
       { colId: 'tag', headerName: t('line.col.tag'), minWidth: 130, flex: 0.9, cellRenderer: TagCell },
       { colId: 'expected', headerName: t('line.col.expected'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: ExpectedCell },
       {
@@ -268,8 +271,8 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
         suppressKeyboardEvent: (params) => (params.event.target as HTMLElement | null)?.dataset?.countCell === 'true',
       },
       { colId: 'unit', headerName: t('line.col.unit'), minWidth: 90, flex: 0.5, cellRenderer: UnitCell },
-      { colId: 'by', headerName: t('line.col.by'), minWidth: 140, flex: 0.9, cellRenderer: ByCell },
-      { colId: 'state', headerName: t('line.col.state'), minWidth: 160, flex: 1, cellRenderer: StateCell },
+      { colId: 'by', headerName: t('line.col.by'), minWidth: 140, flex: 0.9, autoHeight: true, cellRenderer: ByCell },
+      { colId: 'state', headerName: t('line.col.state'), minWidth: 160, flex: 1, autoHeight: true, cellRenderer: StateCell },
       { colId: 'more', headerName: t('col.actions'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]
   }, [t, td, locale, model.timeZone, value.countTeam, editable])

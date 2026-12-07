@@ -183,7 +183,8 @@ function YieldBody({ report, model }: { report: CutYield; model: YieldPanelModel
               label={t('yield.lots.title')}
               stackOnPhone
               columns={[t('yield.col.lot'), t('yield.col.supplier'), t('yield.col.hides'), t('yield.col.used'), t('yield.col.yield'), t('yield.col.planned')]}
-              widths={['22%', '20%', '8%', '14%', '22%', undefined]}
+              // owr-gh-s2-s4v-products (visual review V11-P19#1): "Hides" fits its column (8% broke it "Hide" / "s"): 12%, from Lot and Supplier
+              widths={['20%', '18%', '12%', '14%', '22%', undefined]}
               align={[undefined, undefined, 'right', 'right', 'right', 'right']}
               rows={report.leather.lots.map((row) => {
                 const href = lotHref(model.prefix, row, model.can)

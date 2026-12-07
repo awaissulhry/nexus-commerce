@@ -135,6 +135,9 @@ export async function apiAnswers(url = '/api/health'): Promise<boolean> {
   const timer = setTimeout(() => controller.abort(), LIVE_PROBE_TIMEOUT_MS)
   try {
     const response = await fetch(url, { cache: 'no-store', credentials: 'same-origin', signal: controller.signal })
+    // gh-b-29 (S2's final sweep: /api/health "in flight" on nearly every page): read the small answer to its end — an unread body
+    // keeps the browser's connection busy until it is collected, and on HTTP/1.1 a page has only 6 per site. Still under the timeout.
+    await response.arrayBuffer().catch(() => undefined)
     return response.status !== 502 && response.status !== 503 && response.status !== 504
   } catch {
     return false

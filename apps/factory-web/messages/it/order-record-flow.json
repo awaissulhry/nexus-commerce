@@ -281,6 +281,7 @@
       "wanted": "Richiesto per",
       "notGiven": "Non indicato",
       "promisedLater": "Si decide alla conferma dell’ordine",
+      "notPromised": "Non ancora fissata",
       "linked": "Record collegati",
       "customer": "Cliente",
       "facts": "Dati dell’ordine",

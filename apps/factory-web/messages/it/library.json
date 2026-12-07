@@ -818,7 +818,7 @@
     "department": "Reparto",
     "departmentHint": "Il tipo di centro di lavoro in cui si fa.",
     "machine": "Tipo di macchina",
-    "machineHint": "Piana, a colonna, due aghi, pressa …",
+    "machineHint": "Ad esempio piana, a colonna, due aghi o pressa.",
     "skill": "Competenza",
     "smv": "Minuti standard per capo",
     "smvHint": "Come 4,25; arrotondati a 3 decimali.",

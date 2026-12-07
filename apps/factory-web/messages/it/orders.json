@@ -227,7 +227,7 @@
       "cancel": "Il cliente chiede di annullare l’ordine",
       "held": "L’ordine è in pausa: {why}",
       "heldBare": "L’ordine è in pausa",
-      "designHelp": "Il cliente chiede aiuto con la grafica",
+      "designHelp": "Il designer aiuta con la grafica",
       "designChange": "Il cliente chiede una modifica della grafica",
       "floor": "Il reparto chiede al {to}: {what} ({basket})",
       "floorBare": "Il reparto chiede al {to}: {what}",

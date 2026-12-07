@@ -267,7 +267,9 @@
   min-width: 0;
   height: 100%;
 }
-/* the leather (prototype .szb): a small dark chip in the mono font */
+/* the leather (prototype .szb): a small dark chip in the mono font. owr-gh-s2-s4v-planning (visual review V03-P05 / V13-P11, dark): the
+   design's white words (prototype css/v2.css:562 `.szb{…background:var(--nds-chrome-bg);color:#fff}`) in the chrome's own light words,
+   as the sales lines' material tag (lines.css .fw-lt-szb) — `--nds-text-inverse` turns navy in dark: navy on navy, unreadable. */
 .fw-agr-mat {
   display: inline-flex;
   flex: none;
@@ -276,7 +278,7 @@
   padding: 0 var(--nds-space-6);
   border-radius: var(--nds-radius-sm);
   background: var(--nds-chrome-bg);
-  color: var(--nds-text-inverse);
+  color: var(--nds-chrome-fg-strong);
   font-family: var(--nds-font-mono);
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-bold);
@@ -358,6 +360,13 @@
 .fw-agr-add .nds-select:has(> .fw-agr-pick-product) {
   flex: 1 1 auto;
   max-width: none;
+}
+/* owr-gh-s2-s4v-planning (visual review V03-P05 / V13-P11): a name still longer than its picker ends in "…", never cut mid-word
+   ("Touring ja") — the product column has the room for it at 1440 (model.ts productWidthOf: 300 px with three steps) */
+.fw-agr-pick {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .fw-agr-pcell {
   display: flex;

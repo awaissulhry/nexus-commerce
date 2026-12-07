@@ -256,7 +256,9 @@ function ExceptionsCard({ model, answer }: { model: OverviewModel; answer: Overv
                   return (
                     <span key={column} className="fw-pr-cell">
                       <DoorCell door={door} what={what} who={who(row.label)} approvals strong={row.total} />
-                      {row.requestsWaiting !== door.value ? <span className="nds-summary-sub">{t('ovw.requestsWaiting', { count: row.requestsWaiting })}</span> : null}
+                      {/* owr-gh-s2-s4v-products (visual review V11-P18#1): "2 waiting in all" on one line — it wrapped to "2 waiting in" / "all"
+                          in the narrow edge column (the table gives the column the room: fw-pov-nowrap, overview.css) */}
+                      {row.requestsWaiting !== door.value ? <span className="nds-summary-sub fw-pov-nowrap">{t('ovw.requestsWaiting', { count: row.requestsWaiting })}</span> : null}
                     </span>
                   )
                 return <DoorCell key={column} door={door} what={what} who={who(row.label)} strong={row.total} />

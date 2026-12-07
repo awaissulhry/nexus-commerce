@@ -1,0 +1,107 @@
+{
+  "floorCard": {
+    "cachedAt": "اس ٹیبلٹ میں محفوظ · {time} تک",
+    "facts": "تفصیل",
+    "flags": "نشانیاں",
+    "status": "حالت"
+  },
+  "floorElapsed": {
+    "minutes_one": "{count} منٹ",
+    "minutes_other": "{count} منٹ",
+    "hours_one": "{count} گھنٹہ",
+    "hours_other": "{count} گھنٹے",
+    "underMinute": "ایک منٹ سے کم",
+    "join": "{hours} {minutes}",
+    "over": "{time} زیادہ",
+    "paused": "رکا ہوا",
+    "overWord": "زیادہ",
+    "hourUnit": "گھنٹے",
+    "minuteUnit": "منٹ"
+  },
+  "readAloud": {
+    "read": "بلند آواز سے پڑھیں",
+    "stop": "پڑھنا بند کریں",
+    "voice": "آواز: {name}"
+  },
+  "timeline": {
+    "needsAttention": "توجہ چاہیے: ",
+    "problem": "مسئلہ: ",
+    "notYet": "ابھی نہیں"
+  },
+  "asOf": {
+    "notChecked": "چیک نہیں ہوا",
+    "never": "کبھی نہیں"
+  },
+  "pinSignBlock": {
+    "meaningTitle": "دستخط کا مطلب",
+    "signingAs": "{name} کے طور پر دستخط",
+    "notYou": "آپ نہیں؟",
+    "records": "آپ کا نام، وقت اور یہ ٹیبلٹ آپ کے دستخط کے ساتھ درج ہوتے ہیں۔",
+    "pin": "اپنے پن سے دستخط کریں",
+    "entered": "{entered} از {total}",
+    "clear": "سب مٹائیں",
+    "back": "مٹائیں",
+    "busy": "چیک ہو رہا ہے…",
+    "cancel": "منسوخ کریں"
+  },
+  "floorListUpdates": {
+    "changedUnknown": "فہرست بدل گئی",
+    "changed_one": "فہرست بدل گئی: {count} تبدیلی",
+    "changed_other": "فہرست بدل گئی: {count} تبدیلیاں",
+    "show": "دکھائیں",
+    "announce": "فہرست بدل گئی ہے۔ دیکھنے کے لیے «دکھائیں» دبائیں۔"
+  },
+  "floorNamePicker": {
+    "recent": "حال ہی میں یہاں کام کیا",
+    "letters": "حرف پر جائیں",
+    "jumpTo": "{letter} سے شروع ہونے والے نام",
+    "noneFor": "کوئی نام {letter} سے شروع نہیں ہوتا",
+    "empty": "یہاں ابھی کسی کا نام درج نہیں۔ دفتر سے پوچھیں۔"
+  },
+  "floorChecklist": {
+    "groups": "گروپ",
+    "states": {
+      "open": "شروع نہیں ہوا",
+      "partly": "کام جاری",
+      "passed": "پاس",
+      "failed": "فیل"
+    },
+    "passed": "پاس",
+    "failed": "فیل",
+    "notChecked": "چیک نہیں ہوا",
+    "failedBecause": "فیل: {reason}",
+    "withPhoto": "تصویر کے ساتھ",
+    "optional": "اختیاری",
+    "pass": "پاس",
+    "fail": "فیل",
+    "groupPasses": "پورا گروپ پاس",
+    "groupAnswered": "اس گروپ کا ہر چیک ہو گیا",
+    "progress": "{total} میں سے {done} گروپ مکمل",
+    "checked": "{total} میں سے {answered} چیک ہوئے",
+    "failedCount_one": "{count} فیل",
+    "failedCount_other": "{count} فیل",
+    "whatIsWrong": "«{item}» میں کیا خرابی ہے؟",
+    "reasons": "وجوہات",
+    "photo": "«{item}» کی تصویر لیں",
+    "photoNeeded": "اس وجہ کے لیے تصویر چاہیے",
+    "skipPhoto": "تصویر نہیں",
+    "back": "واپس",
+    "cancel": "منسوخ کریں",
+    "announcePass": "{item}: پاس",
+    "announceFail": "{item}: فیل",
+    "announceGroup_one": "{group}: {count} چیک پاس",
+    "announceGroup_other": "{group}: {count} چیک پاس",
+    "left_one": "{count} ضروری چیک باقی: {names}",
+    "left_other": "{count} ضروری چیک باقی: {names}",
+    "namesJoin": "، ",
+    "none": "کوئی چیک درج نہیں"
+  },
+  "modal": {
+    "close": "بند کریں"
+  },
+  "textarea": {
+    "counter": "{used} / {limit}",
+    "tooLong_one": "{n} حرف زیادہ",
+    "tooLong_other": "{n} حروف زیادہ"
+  }
+}
