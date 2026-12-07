@@ -211,12 +211,14 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
           .then(([row]) => patchDaily({ readiness: { value: row ?? null, problem: null } }))
           .catch(fail('readiness'))
       }
-      if (FINISHABLE.includes(wo.status) || wo.status === 'ON_HOLD') {
+      // gh-s4 (glitch hunt WO-5): a CLOSED work order keeps its Finished to stock card (what went in, where, what was taken back and
+      // why), read only; another state drops the card it showed before (never a stale card offering Take back…).
+      if (FINISHABLE.includes(wo.status) || wo.status === 'ON_HOLD' || wo.status === 'CLOSED') {
         patchDaily({ finished: dailyRef.current.finished?.value ? dailyRef.current.finished : LOADING })
         getFinished(api, wo.id)
           .then((value) => patchDaily({ finished: { value, problem: null } }))
           .catch(fail('finished'))
-      }
+      } else if (dailyRef.current.finished) patchDaily({ finished: null })
       patchDaily({ yield: dailyRef.current.yield?.value ? dailyRef.current.yield : LOADING })
       getYield(api, wo.id)
         .then((value) => patchDaily({ yield: { value, problem: null } }))
