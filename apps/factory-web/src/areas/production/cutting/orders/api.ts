@@ -242,6 +242,11 @@ export function unreleaseCutOrder(api: ApiClient, cutOrderId: string, body: { ve
   return api.post(`${path(cutOrderId)}/unrelease`, { body, schema: cutOrderRecordSchema, idempotencyKey })
 }
 
+/** owr-s5-gh-plies (glitch hunt S5-05): "Change plies…" — the plies one lay plans, with the reason (the cut order's version). */
+export function changeLayPlies(api: ApiClient, cutOrderId: string, layId: string, body: { version: number; plies: number; reason: string }, idempotencyKey = newIdempotencyKey()): Promise<CutOrderRecord> {
+  return api.post(`${path(cutOrderId)}/lays/${encodeURIComponent(layId)}/plies`, { body, schema: cutOrderRecordSchema, idempotencyKey })
+}
+
 export function cancelCutOrder(api: ApiClient, cutOrderId: string, body: { version: number; reason: string }, idempotencyKey = newIdempotencyKey()): Promise<CutOrderRecord> {
   return api.post(`${path(cutOrderId)}/cancel`, { body, schema: cutOrderRecordSchema, idempotencyKey })
 }

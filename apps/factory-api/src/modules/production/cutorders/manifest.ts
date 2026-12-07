@@ -14,6 +14,8 @@ export const manifest = defineManifest({
   'POST /production/cut-orders': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },
   'PUT /production/cut-orders/:cutOrderId': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },
   'POST /production/cut-orders/:cutOrderId/release': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },
+  // owr-s5-gh-plies (glitch hunt S5-05): "Change plies…" of one lay.
+  'POST /production/cut-orders/:cutOrderId/lays/:layId/plies': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },
   'POST /production/cut-orders/:cutOrderId/unrelease': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },
   'POST /production/cut-orders/:cutOrderId/cancel': { audiences: ['office'], permission: 'production.cutorders.manage', scope: 'record' },
   'GET /production/cut-orders/:cutOrderId/rolls': { audiences: ['office'], permission: 'production.cutting.view', scope: 'record' },

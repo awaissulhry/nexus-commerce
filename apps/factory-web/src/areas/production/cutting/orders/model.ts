@@ -716,3 +716,17 @@ export function ticketLayout(lines: { readonly heading: string; readonly title: 
     ],
   }
 }
+
+// ---- owr-s5-gh-plies (glitch hunt S5-05): "Change plies…" of one lay -----------------------------------------------------------
+
+/** Why "Change plies…" is held (else null): the cut order released or being cut, the lay planned or being spread. */
+export function pliesHeld(record: CutOrderRecord, lay: LayView, can: OrdersCan, busy: boolean): Phrase | null {
+  if (!can.manage) return phrase('held.permission', { right: rightRef('production.cutorders.manage') })
+  if (record.cutOrder.kind !== 'FABRIC' || (record.cutOrder.status !== 'RELEASED' && record.cutOrder.status !== 'IN_PROGRESS')) return phrase('held.plies.status')
+  if (lay.status !== 'PLANNED' && lay.status !== 'SPREADING') return phrase('held.plies.counted', { seq: lay.seq })
+  if (busy) return phrase('held.busy')
+  return null
+}
+
+/** The plies the lay's rolls give already (spread or allocated): the least it may plan. */
+export const pliesOnRolls = (lay: Pick<LayView, 'rolls'>): number => lay.rolls.reduce((sum, roll) => sum + roll.plies, 0)

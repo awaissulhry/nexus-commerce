@@ -51,6 +51,9 @@
     "SHRINKAGE_ACROSS_LAYS": "I materassi sono tagliati da gruppi di ritiro diversi: tieni insieme i capi di ogni materasso nei fasci."
   },
   "refusal": {
+    "PLIES_IN_PLANNING": "Questo ordine di taglio è in pianificazione: cambia invece il suo piano.",
+    "PLIES_COUNTED": "Questo materasso è contato o tagliato: i suoi strati restano.",
+    "PLIES_BELOW_ROLLS": "I rotoli del materasso danno già più strati: togli prima un rotolo, o pianificane di più.",
     "NOT_PLANNED": "Il piano cambia solo mentre l’ordine di taglio è pianificato (prima rimandalo in pianificazione).",
     "NOT_AT_TABLE": "Questo ordine di taglio non è rilasciato al tavolo di taglio.",
     "NOT_OPEN": "Questo ordine di taglio è tagliato, riconciliato o annullato: non cambia più.",
@@ -110,6 +113,10 @@
     }
   },
   "held": {
+    "plies": {
+      "status": "Gli strati di un materasso cambiano mentre l’ordine di taglio è rilasciato o in taglio (in pianificazione: cambia il suo piano).",
+      "counted": "Il materasso {seq} è contato o tagliato: i suoi strati restano."
+    },
     "permission": "Serve il permesso «{right}».",
     "busy": "In corso…",
     "loading": "Ancora in lettura",
@@ -322,6 +329,7 @@
     "count_one": "{count} materasso",
     "count_other": "{count} materassi",
     "layOf": "Materasso {seq} di {of}",
+    "plies": "Cambia strati…",
     "ticket": "Buono {number} · {status}",
     "noTicket": "Nessun buono per ora (creato al rilascio)",
     "width": "altezza {width} cm",
@@ -352,6 +360,13 @@
     "cancelled_one": "{count} materasso è stato annullato quando il piano è cambiato.",
     "cancelled_other": "{count} materassi sono stati annullati quando il piano è cambiato.",
     "allocateHint": "Apri un materasso per assegnargli i rotoli: la proposta riempie ogni materasso da un gruppo di tonalità, prima code e rotoli iniziati."
+  },
+  "plies": {
+    "title": "Cambia gli strati del materasso {seq} · {number}",
+    "body": "Il materasso prevede {plies} strati; i suoi rotoli ne danno già {onRolls}. Le righe dell’ordine di taglio tengono i loro capi: la riconciliazione mostra la differenza.",
+    "field": "Strati previsti",
+    "same": "Il materasso prevede già questi strati.",
+    "go": "Cambia strati"
   },
   "lines": {
     "title": "Ordini di lavoro e taglie",
@@ -562,6 +577,7 @@
     "go": "Riconcilia"
   },
   "notice": {
+    "pliesChanged": "Il materasso {seq} prevede ora {plies} strati.",
     "released_one": "{number} rilasciato: {count} buono da stampare.",
     "released_other": "{number} rilasciato: {count} buoni da stampare.",
     "back": "{number} è tornato in pianificazione.",

@@ -33,6 +33,7 @@ import {
 } from '../api'
 import { allocationWarningsOf, NO_RECONCILE, offeredCandidates, orderProblem, ordersCanOf, orderTabOf, ORDERS_NAMESPACE, reconcileBody, type ReconcileDraft } from '../model'
 import { CutOrderRecordView, type CutOrderRecordModel, type OrderDialog } from './view/CutOrderRecordView'
+import { changeLayPlies } from '../api' // owr-s5-gh-plies (S5-05)
 
 const TIME_ZONE = 'Europe/Rome'
 const LIVE_TYPES = /^(cut_order|cut_ticket|ply_run|lay|cut_consumption)\./
@@ -192,6 +193,11 @@ export function CutOrderRecord({ cutOrderId }: { cutOrderId: string }) {
           onRetry: () => void load(),
           onRetryPart: (part) => (part === 'recon' ? readRecon() : part === 'candidates' ? readCandidates() : readPrinters()),
           onDialog: openDialog,
+          // owr-s5-gh-plies (glitch hunt S5-05): the plies one lay plans, with the reason.
+          onChangePlies: (layId, plies, reason) => {
+            const seq = value?.lays.find((lay) => lay.id === layId)?.seq ?? 0
+            if (value) void write((key) => changeLayPlies(api, value.cutOrder.id, layId, { version: value.cutOrder.version, plies, reason }, key), () => ({ tone: 'success', words: phrase('notice.pliesChanged', { seq, plies }) }))
+          },
           onRelease: () => {
             if (!value) return
             writeKey.current = newIdempotencyKey()
