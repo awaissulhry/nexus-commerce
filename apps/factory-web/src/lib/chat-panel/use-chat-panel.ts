@@ -35,6 +35,8 @@ export interface ChatPanelCore {
   readonly close: () => void
   readonly setTab: (tab: ChatTab) => void
   readonly refresh: () => void
+  /** gh-b-17: the count only (`GET …/count`, the top bar's number): the office's read-again while its panel is closed. */
+  readonly refreshCount: () => void
   /** owr-s1-6: how many times the panel read again (a live change, a reconnect, a change made in the panel): the chat info reads again. */
   readonly refreshSeq: number
   readonly readMore: () => void
@@ -98,6 +100,7 @@ export function useChatPanelCore({ api, door, personId, panelId, enabled }: { re
     void readList()
     setRefreshSeq((n) => n + 1)
   }, [readCount, readList])
+  const refreshCount = useCallback(() => void readCount(), [readCount])
   useEffect(() => {
     void readCount()
   }, [readCount])
@@ -226,6 +229,7 @@ export function useChatPanelCore({ api, door, personId, panelId, enabled }: { re
     close,
     setTab,
     refresh,
+    refreshCount,
     refreshSeq,
     readMore,
     onWidth,
