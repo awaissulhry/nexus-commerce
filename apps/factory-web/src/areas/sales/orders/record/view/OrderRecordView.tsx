@@ -105,6 +105,7 @@ import { useFlowWords } from '../flow-words'
 import { orderTitleWith } from '../../../../../lib/order-cells/order-title' // owr-s2-36 step 2: the ONE "<number> · <subject>" rule
 import { PeopleCard } from './overview/PeopleCard'
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // owr-s2-37a (S2's yes): the band's ref, the ONE rule of the customer's short name
+import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 // ---- end owb-of5
 
 export type { OrderRecordActions, OrderRecordModel } from '../record-model'
@@ -644,6 +645,8 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
             >
               {/* F-OS-204: where the customer sees it, what they were told (no e-mail by default). */}
               {model.notice.told ? noticeSay(model.notice.told) : null}
+              {/* gh-s1-ask-links (glitch hunt B1): the ask's link, once, when no e-mail carried it. */}
+              {model.notice.linkOnce ? <LinkOnce url={model.notice.linkOnce} /> : null}
             </Banner>
           )}
           {/* B-TH-256: the result of an Accept / Decline of a re-promise. */}

@@ -701,3 +701,36 @@ describe('owr-s2-fl8: a design approval on an order takes its picture from a lin
   })
 })
 // ---- end owr-s2-fl8
+
+// gh-s1-ask-links (glitch hunt 12-07, T1; rows S1-B1, S1-E1, S1-E2): a live server with mail off (own-server: no SES identity). The ask's
+// mail threw 400 "No sending address" inside its command (nobody was asked), and the answer's receipt threw in the settle step (the
+// answer never reached the order, the customer read "something is not right"). Now: the ask is made, its link answered once; the
+// answer settles, with no receipt.
+describe('gh-s1-ask-links: no sending address (mail off) — the ask is made and answered, no mail', () => {
+  const mailOff = (on: boolean) => admin(`UPDATE "EmailIdentity" SET status = $2::"EmailIdentityStatus" WHERE "companyId" = $1`, [companyA, on ? 'DISABLED' : 'ACTIVE'])
+  afterAll(async () => {
+    await mailOff(false)
+  })
+
+  it('a revised order asked with send + an address: made, the link answered once, no mail; the customer\'s yes settles with no receipt', async () => {
+    const order = (await as(owner, 'GET', `/sales/orders/${pricing.money.sales.orderId}`)).order
+    const line = order.lines[0]
+    const sizes = line.sizes.map((size: Json, index: number) => ({ size: size.size, quantity: size.quantity + (index === 0 ? 1 : 0) }))
+    const amended = await as(owner, 'POST', `/sales/orders/${order.id}/amendments`, { version: order.version, reason: 'Made-up: one more jacket, asked by phone.', lines: order.lines.map((entry: Json) => (entry.id === line.id ? { id: entry.id, sizes } : { id: entry.id })) }, 201)
+    expect(amended.amendment.reacceptance).toBe('NEEDED')
+    await mailOff(true)
+    const outbound = async () => (await one<{ n: number }>('SELECT count(*)::int AS n FROM "EmailOutbound"')).n
+    const before = await outbound()
+    const made = await as(owner, 'POST', '/approvals-out', { kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: amended.amendment.id, question: 'Please confirm the order as revised.', send: true, email: BRAND_QA }, 201)
+    expect(made).toMatchObject({ delivery: null, request: { status: 'OPEN' } })
+    expect(made.url).toMatch(/\/l#token=/)
+    expect(await outbound()).toBe(before)
+    expect((await one('SELECT after FROM "AuditLog" WHERE "recordType" = $1 AND "recordId" = $2 ORDER BY "createdAt" LIMIT 1', ['ApprovalRequest', made.request.id])).after).toMatchObject({ mailed: false })
+    const answered = await viaLink(tokenOf(made.url), 'POST', '/link/approval/approve', { decision: 'APPROVED', typedName: 'Paolo Demo' })
+    expect(answered.receipt).toBeNull()
+    expect(await outbound()).toBe(before)
+    expect(await one('SELECT "reapprovalNeededAt" FROM "SalesOrder" WHERE id = $1', [order.id])).toMatchObject({ reapprovalNeededAt: null })
+    expect((await taskOf(made.request.id)).status).toBe('DONE')
+    await mailOff(false)
+  })
+})
