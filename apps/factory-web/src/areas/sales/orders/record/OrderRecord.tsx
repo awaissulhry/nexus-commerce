@@ -686,7 +686,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   claimSubject.current = flow.model?.subject ?? null // owr-s2-33 (W-14f)
   const flowWords = useFlowWords() // owr-s2-mounts (A47): the design window's act, "Send the design for approval"
   // gh-s1-desk (E9): a design sent anyway and refused says why in its window (the flow's problem: a key of ours, else the server's words).
-  const designProblem = flow.model?.design.problem ? (flow.model.design.problem === 'design.failed' ? flowWords('design.failed') : flow.model.design.problem) : null
+  const designProblem = flow.model?.design.problem ? flowWords(flow.model.design.problem) : null // gh-s1-words-2 (E8): always a key of ours
   // ---- end owb-of5
   const depthFiles = useMemo(() => (orderRead ? orderFilesOf(orderRead).filter((file) => file.version !== undefined).map((file) => ({ id: file.id, originalName: file.name, contentType: file.contentType, version: file.version! })) : null), [orderRead])
   // fx3w: `fileDepth` (the page's `depth` is the orders in depth, B-W2b-323).

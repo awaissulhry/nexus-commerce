@@ -29,7 +29,7 @@ describe('Customer\'s agreement: the design face', () => {
   it('the head: Ask <customer> to accept, then Send the design for approval (its bare button); a refusal said in the card', () => {
     expect(design).toContain('buttons={[askButton, send].filter((door) => door !== null)}')
     expect(design).toContain('<SendDesignDoor key="send-design" design={flow.design} onSend={actions?.flow?.onSendDesign} bare />')
-    expect(design).toContain("flow.design.problem === 'design.failed' ? f('design.failed') : flow.design.problem")
+    expect(design).toContain("title={f(flow.design.problem) /* gh-s1-words-2 (E8): always a key of ours */}") // gh-s1-words-2: every refusal is a key
   })
   it('THEIR ORDER | OUR CONFIRMATION in the design\'s two columns; the confirmation\'s card kept; the revision\'s Ask door while never asked', () => {
     const at = ['<dl className="fw-flow-kv">', "f('owr.agree.theirs')", "f('owr.agree.ours')", '<ConfirmationCard'].map((part) => design.indexOf(part))
