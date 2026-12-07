@@ -16,7 +16,7 @@
       "noCompany": "Your role reaches no company's privacy records."
     },
     "live": {
-      "connecting": "Connecting to live updates…",
+      "connecting": "Refreshes every 30 s",
       "live": "Live",
       "offline": "Live updates paused"
     },

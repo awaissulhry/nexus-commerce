@@ -411,7 +411,7 @@
     "viewLabel": "View"
   },
   "live": {
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: updates when the network is back"
   },

@@ -9,7 +9,7 @@
     "working": "In corso…"
   },
   "live": {
-    "connecting": "collegamento",
+    "connecting": "si aggiorna ogni 30 s",
     "live": "in diretta",
     "offline": "non in linea"
   },

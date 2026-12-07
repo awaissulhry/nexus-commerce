@@ -29,7 +29,7 @@
     "countMore_other": "{count} cuts shown, more match"
   },
   "live": {
-    "connecting": "Connecting to live updates",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: figures as last read"
   },

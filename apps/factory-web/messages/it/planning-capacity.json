@@ -24,7 +24,7 @@
     "week": "Sett. {week} · {range}"
   },
   "live": {
-    "connecting": "Connessione agli aggiornamenti in corso…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Offline: i numeri non si aggiornano da soli"
   },

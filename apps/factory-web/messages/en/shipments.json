@@ -6,7 +6,7 @@
     "retry": "Try again"
   },
   "live": {
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Live updates paused"
   },

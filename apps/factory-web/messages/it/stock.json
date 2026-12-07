@@ -17,7 +17,7 @@
     "LOCATION_BLOCKED": "Un posto di questo spostamento è bloccato (danni, una pulizia o un altro motivo che non sia una conta): la merce entra o esce solo con un motivo."
   },
   "live": {
-    "connecting": "Collegamento agli aggiornamenti…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Aggiornamenti sospesi",
     "updated": "Aggiornato alle {time}"

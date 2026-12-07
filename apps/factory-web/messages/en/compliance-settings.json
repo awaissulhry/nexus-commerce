@@ -21,7 +21,7 @@
     "templates": "Templates"
   },
   "live": {
-    "connecting": "connecting",
+    "connecting": "refreshes every 30 s",
     "live": "live",
     "offline": "offline: the page shows its last copy"
   },

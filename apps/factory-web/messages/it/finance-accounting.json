@@ -19,7 +19,7 @@
     "cancelled": "La bozza di esportazione di {month} è annullata."
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Offline: si rilegge al ritorno",
     "fixed_one": "{count} controllo risolto da quando hai aperto",

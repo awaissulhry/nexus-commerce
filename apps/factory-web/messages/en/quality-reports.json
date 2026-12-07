@@ -28,7 +28,7 @@
     "keys": "Keyboard shortcuts"
   },
   "live": {
-    "connecting": "Connecting",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: figures may be old"
   },

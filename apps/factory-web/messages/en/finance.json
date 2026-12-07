@@ -476,7 +476,7 @@
     "updated": "Updated {time}"
   },
   "live": {
-    "connecting": "Connecting to live updates",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: refresh to see changes"
   },

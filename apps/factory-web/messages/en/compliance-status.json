@@ -21,7 +21,7 @@
     "keys": "Keyboard shortcuts"
   },
   "live": {
-    "connecting": "Connecting",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: the board may be old"
   },

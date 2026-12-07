@@ -13,7 +13,7 @@
     "shortcuts": "Scorciatoie da tastiera"
   },
   "live": {
-    "connecting": "Collegamento agli aggiornamenti…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Aggiornamenti sospesi",
     "offlineNet": "Offline — non si può creare nulla finché la connessione non torna"
