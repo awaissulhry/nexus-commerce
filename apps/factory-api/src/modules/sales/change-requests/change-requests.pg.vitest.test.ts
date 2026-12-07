@@ -374,7 +374,8 @@ describe('a cancel asked, withdrawn, refused (SAL-078)', { timeout: SLOW_TEST_TI
       await admin(`CREATE TEMP TABLE IF NOT EXISTS gh_s1_copy AS SELECT * FROM "OrderChangeRequest" WITH NO DATA`)
       await admin(`DELETE FROM gh_s1_copy`)
       await admin(`INSERT INTO gh_s1_copy SELECT * FROM "OrderChangeRequest" WHERE id = $1`, [source.id])
-      await admin(`UPDATE gh_s1_copy SET id = $1, status = 'OPEN', answer = NULL, "answeredAt" = NULL, "answeredById" = NULL, version = 1`, [id])
+      // The copy holds none of the row's one-to-one links (its ask message, amendment, counter-offer, sample round are unique).
+      await admin(`UPDATE gh_s1_copy SET id = $1, status = 'OPEN', answer = NULL, "answeredAt" = NULL, "answeredById" = NULL, version = 1, "askMessageId" = NULL, "amendmentId" = NULL, "counterApprovalId" = NULL, "sampleRoundId" = NULL`, [id])
       await admin(`INSERT INTO "OrderChangeRequest" SELECT * FROM gh_s1_copy`)
     }
     const closed = await command(office(), { name: 'test.closeRequestsInCancel', input: { orderId: so3.id } }, async (tools) => {
