@@ -378,12 +378,26 @@ export const AGREED_KEYS: ReadonlyArray<{ readonly keys: readonly string[]; read
   { keys: ['Esc'], id: 'esc' },
 ])
 
-/** The grid's own room under this width (a phone): the product column narrows so the steps keep room to scroll. */
-export const NARROW_BELOW_PX = 640
-export const isNarrowRoom = (width: number): boolean => width > 0 && width < NARROW_BELOW_PX
+/** The widths (px) of the prototype's grid (`priceGrid`: product 230, a step 238 office / 232 portal, "Lines that use it" 110); the
+ * product column's most (`productWide`, owr-gh-s2-s4v-planning, below). */
+export const WIDTHS = Object.freeze({ product: 230, productWide: 300, stepOffice: 238, stepPortal: 232, lines: 110 })
 
-/** The widths (px) of the prototype's grid (`priceGrid`: product 230, a step 238 office / 232 portal, "Lines that use it" 110). */
-export const WIDTHS = Object.freeze({ product: 230, productNarrow: 150, stepOffice: 238, stepPortal: 232, lines: 110 })
+/** What a grid's room takes before its product column: the card's two 1 px borders and the 43 px tick column. */
+const ROOM_EDGES_PX = 2 + 43
+
+/** The grid's own room, in steps of 8 px (a resize re-draws the columns only when that moves). */
+export const roomOf = (width: number): number => Math.max(0, Math.floor(width / 8) * 8)
+
+/**
+ * owr-gh-s2-s4v-planning (visual review V03-P05 / V13-P11): the product column's width in the grid's own room — the design's 230, plus
+ * what the card has to spare beside its steps at their least and "Lines that use it", up to 300. At 1440 with three steps (~1,310 px of
+ * room) it is 300: "Race suit No. 46" with its leather and the add row's "Touring jacket" fit whole, where 230 read "Race suit No.…" twice;
+ * a phone, or a card whose steps already pass its width, keeps 230 (so the column never makes a grid scroll that did not). A fixed column
+ * (AgreedGrid.tsx): NexusGrid hands a resizable column's `width` to AG only once, as `initialWidth`, so a width that follows the room is
+ * a fixed one (the phone's 150 of owr-s4-3 never applied that way and is gone: it would have left a product's name no room at all).
+ */
+export const productWidthOf = (room: number, steps: number, stepWidth: number): number =>
+  Math.max(WIDTHS.product, Math.min(WIDTHS.productWide, room - ROOM_EDGES_PX - steps * stepWidth - WIDTHS.lines))
 
 /** owr-s4-13 (look S4 K4): a product row is the design's 46 px (prototype css/v2.css:658 `.sheet.pl td{height:46px}`), not the DS media
  * row's 52 — the 32 px picture and a cell's two rows of chips (row gap 3) still fit; the last ("add") row is 50 px (v2.css:667
