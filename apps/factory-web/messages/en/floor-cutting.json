@@ -97,7 +97,12 @@
     "summary_other": "{count} sets logged · {left} left.",
     "noRemnant": "No remnant · done",
     "remnant": "There is a remnant",
-    "noRemnantMeans": "No remnant: the {used} left counts as used (pieces and waste)."
+    "noRemnantMeans": "No remnant: the {used} left counts as used (pieces and waste).",
+    "summaryAfter_one": "{count} set logged · about {left} left after it.",
+    "summaryAfter_other": "{count} sets logged · about {left} left after them.",
+    "summaryBefore_one": "{count} set logged · the hide had {left} before it.",
+    "summaryBefore_other": "{count} sets logged · the hide had {left} before them.",
+    "noRemnantWaste": "No remnant: all {used} left counts as used — the pieces, and about {waste} of waste."
   },
   "remnant": {
     "title": "The remnant",

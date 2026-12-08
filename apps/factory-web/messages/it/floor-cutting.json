@@ -97,7 +97,12 @@
     "summary_other": "{count} set registrati · restano {left}.",
     "noRemnant": "Nessun avanzo · finita",
     "remnant": "C'è un avanzo",
-    "noRemnantMeans": "Nessun avanzo: i {used} rimasti contano come usati (pezzi e scarto)."
+    "noRemnantMeans": "Nessun avanzo: i {used} rimasti contano come usati (pezzi e scarto).",
+    "summaryAfter_one": "{count} set registrato · dopo restano circa {left}.",
+    "summaryAfter_other": "{count} set registrati · dopo restano circa {left}.",
+    "summaryBefore_one": "{count} set registrato · prima la pelle aveva {left}.",
+    "summaryBefore_other": "{count} set registrati · prima la pelle aveva {left}.",
+    "noRemnantWaste": "Nessun avanzo: tutti i {used} rimasti contano come usati — i pezzi, e circa {waste} di scarto."
   },
   "remnant": {
     "title": "L'avanzo",
