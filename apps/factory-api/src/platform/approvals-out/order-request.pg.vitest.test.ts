@@ -32,6 +32,13 @@ import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '
  *          desk (one card) and the customer's order page read it as the order's waiting design; asking again on the order meets it
  *          (REPLACES_WAITING), so the customer is never asked twice
  *   R5-2b  the customer's yes after Confirm lands on the ORDER's thread; the order reads "approved" everywhere
+ * owr-s1-r5-3 (row 5 r5-3): the office doors' facts —
+ *   R5-3   the Factory designer's desk: a Draft order it is on is a help card with its send (held without a picture: `send` null; then the
+ *          request's own picture and its customer's language), and its waiting design a "Waits for approval" card of the request
+ *          (record REQUEST); the Draft order's band carries the same send
+ * owr-s1-r5-4 (row 5 r5-4): the portal's Draft / Sent page —
+ *   R5-4   the customer's read of its Draft order names the design that waits for it (its open artwork, for the design window); customer B
+ *          never reads the order; once answered in the window, the read names none and the yes is kept on the order's thread
  */
 
 let h: Harness
@@ -293,5 +300,45 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
     expect((await as(owner.browser, 'GET', `/production/orders/${orderId}/print-start`)).designWaits).toBe(false)
     expect(((await as(owner.browser, 'GET', '/design-desk')).approvals as Json[]).filter((card) => card.orderId === orderId)).toEqual([])
     expect((await as(buyerA, 'GET', `/portal/sales-orders/${orderId}`)).order.designApproval).toBeNull()
+  })
+})
+
+describe('owr-s1-r5-3 the office doors of a Draft order’s design', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('R5-3 the designer’s desk: the Draft order’s help card sends (its own picture, its language) and its waiting design is a card of the request', async () => {
+    // raceKit: the designer is on it (R5-1c's follow) and its artwork waits (asked by the designer in R5-1c); no picture yet.
+    const before = await as(designer.browser, 'GET', '/design-desk')
+    expect(before.asked.find((row: Json) => row.id === raceKit)).toMatchObject({ kind: 'REQUEST', send: null })
+    expect((await as(owner.browser, 'GET', `/sales/orders/requests/${raceKit}/band`)).send).toBeNull()
+    // The office chooses the request's picture (a file of the request): the send now carries it, in the customer's language.
+    const photo = await photoOf('PortalOrderRequest', raceKit, 'Made-up race kit mockup.png')
+    const version = (await one<{ version: number }>('SELECT version FROM "PortalOrderRequest" WHERE id = $1', [raceKit])).version
+    await as(owner.browser, 'POST', `/sales/order-requests/${raceKit}/picture`, { fileId: photo, version })
+    const language = (await one<{ language: string }>('SELECT language FROM "Party" WHERE id = $1', [world.p1])).language === 'en' ? 'en' : 'it'
+    const send = { pictureFileId: photo, language }
+    const desk = await as(designer.browser, 'GET', '/design-desk')
+    expect(desk.asked.find((row: Json) => row.id === raceKit)).toMatchObject({ kind: 'REQUEST', send })
+    const waiting = (await one<{ id: string }>(`SELECT id FROM "ApprovalRequest" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND status = 'OPEN'`, [raceKit])).id
+    expect((desk.approvals as Json[]).filter((card) => card.orderId === raceKit)).toEqual([expect.objectContaining({ record: 'REQUEST', approvalId: waiting, kind: 'ARTWORK', state: 'OPEN', life: 'DRAFT', send, party: expect.objectContaining({ code: expect.any(String) }) })])
+    // A confirmed order's card says ORDER; no money anywhere on the desk.
+    for (const card of desk.approvals as Json[]) expect(['ORDER', 'REQUEST']).toContain(card.record)
+    expect(JSON.stringify(desk)).not.toMatch(/"(price|amount|cost|margin|total)/i)
+    expect((await as(owner.browser, 'GET', `/sales/orders/requests/${raceKit}/band`)).send).toEqual(send)
+  })
+})
+
+describe('owr-s1-r5-4 the portal’s Draft / Sent page: the design that waits for the customer', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('R5-4 the Draft order’s read names its waiting design; customer B never reads it; answered, it names none and the yes is on the thread', async () => {
+    const waiting = (await one<{ id: string }>(`SELECT id FROM "ApprovalRequest" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND status = 'OPEN'`, [raceKit])).id
+    const read = await as(buyerA, 'GET', `/portal/order-requests/${raceKit}`)
+    expect(read.request.designApproval).toEqual({ requestId: waiting })
+    await as(buyerB, 'GET', `/portal/order-requests/${raceKit}`, undefined, 404)
+    // The office's read of the same draft carries none (its own list is GET /approvals-out).
+    expect((await as(owner.browser, 'GET', `/sales/order-requests/${raceKit}/draft`)).request.designApproval).toBeNull()
+    // The design window answers it through the portal's ONE answer route.
+    const page = await as(buyerA, 'GET', `/portal/approvals/${waiting}`)
+    await as(buyerA, 'POST', `/portal/approvals/${waiting}/answer`, { decision: 'APPROVED', typedName: 'Seed Portal Buyer', version: page.request.version })
+    expect((await as(buyerA, 'GET', `/portal/order-requests/${raceKit}`)).request.designApproval).toBeNull()
+    const message = await one<{ direction: string }>(`SELECT m.direction::text AS direction FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'PortalOrderRequest' AND t."recordId" = $1 ORDER BY m."createdAt" DESC LIMIT 1`, [raceKit])
+    expect(message.direction).toBe('INBOUND')
   })
 })

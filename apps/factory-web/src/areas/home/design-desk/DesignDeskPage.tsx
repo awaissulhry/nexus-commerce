@@ -67,7 +67,9 @@ function DeskContainer() {
     setProblem(null)
     setLinkOnce(null)
     const say = flowWordsFor(card.send.language, 'outside')
-    askApproval(api, { ...designAskBodyOf({ orderId: card.orderId, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say('design.question', { number: n }) }), ...(override ? { override } : {}) })
+    // owr-s1-r5-3: a Draft / Sent order's card asks on its request (a draft has no number yet: the words name the order without one).
+    const recordType = card.record === 'REQUEST' ? ('PortalOrderRequest' as const) : ('SalesOrder' as const)
+    askApproval(api, { ...designAskBodyOf({ orderId: card.orderId, recordType, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say('design.question', { number: n }) }), ...(override ? { override } : {}) })
       .then((answer) => {
         setDesignWait(null)
         toast(t('design.sent'), 'success') // P app.js:224 designAsk: "The customer is asked to approve the design."

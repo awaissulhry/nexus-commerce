@@ -46,6 +46,9 @@ import { ownColumnsPort, OwnColumnsWindow, type OwnColumn, type OwnValue } from 
 // ---- end owb-of5
 import { AddLineDialog } from '../record/view/lines/AddLineDialog' // owr-s2-addline: the confirmed order's ONE window, in its request mode
 import { useRequestAddLine } from './use-request-add-line' // owr-s2-addline
+import { useRequestDesign } from './use-request-design' // owr-s1-r5-3: the design of a Draft / Sent order (state, send, Decide for <customer>…)
+import { CustomerOverrideProvider } from '../../../_shared/customer-override/CustomerOverride' // owr-s1-r5-3: the confirmed order's ONE part
+import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow' // owr-s1-r5-3: a design already waits (REPLACES_WAITING)
 
 /**
  * `/w/<co>/sales/orders/new` (no `?party=`) — the office's door to the ONE draft order (THE SIMPLE ORDER START, od-w2.1; R1–R3): the
@@ -725,6 +728,18 @@ function OfficeDraftContainer() {
   const flow = useFlowWords()
   const title = record ? requestTitleOf(requestHeadOf(band, record.request), { draft: flow('owr.band.draft'), newOrder: flow('owr.band.newOrder') }) : ''
   const thread = record ? <OfficeRecordThread docked record={{ type: 'PortalOrderRequest', id: record.request.id, companyId: null }} title={title} recordLabel={title} party={office ? { id: office.request.party.id, name: office.request.party.name } : null} partyRole="customer" /> : null
+  // ---- owr-s1-r5-3 (no-stops row 5; P rec.js:505-510, office.js:62): the design — its state, Send the design for approval, the open request
+  // Decide for <customer>… records the yes for. The question names the order by its number, a draft by its subject (or "Draft order").
+  const design = useRequestDesign({
+    api,
+    permissions: session.permissions,
+    requestId: record?.request.id ?? null,
+    status: record?.request.status ?? null,
+    band,
+    partyId: band?.party.id ?? office?.request.party.id ?? null,
+    words: requestHeadOf(band, record?.request).number ?? requestHeadOf(band, record?.request).subject ?? flow('owr.band.draft'),
+  })
+  // ---- end owr-s1-r5-3
 
   // ---- owr-s2-addline (plan-S2-addline; P core.js:705 sheetAddLine, oplus.js:112-118 laddModal): every "Add a line" of a Draft / Sent
   // order (the Draft table's foot, the Sent answer line and foot, `?add=1`) opens THE window, which writes the line at once (P lineAdd):
@@ -782,6 +797,7 @@ function OfficeDraftContainer() {
         styleWin: styleWin ? { ...styleWin, held: styleHeld(styleWin.draft) } : null,
         done,
         band, // owb-of5
+        design: design.model, // owr-s1-r5-3
         // owr-s2-f1 (finish row 3): Give the graphics to the designer — one press (orders.manage, as Add people), then the band again.
         designerGive: record && manages ? { busy: giveBusy.busy, problem: giveBusy.problem, onGive: giveDesigner } : null,
         mayPeople: manages, // owr-s2-38 step 1 (S2-17): People's "+ Add people" — orders.manage, as the confirmed order's People (model.can.manage)
@@ -905,7 +921,16 @@ function OfficeDraftContainer() {
   const usedIds = (record?.request.ownColumns?.used ?? []).map((column) => column.id)
   return (
     <>
-      {view}
+      {/* owr-s1-r5-3: "Decide for <customer>…" on the design's row reads the design and the band again once done (as the confirmed order's). */}
+      <CustomerOverrideProvider
+        onDone={() => {
+          design.reread()
+          if (record) readOffice(record.request.id)
+        }}
+      >
+        {view}
+      </CustomerOverrideProvider>
+      <DoItAnywayWindow open={design.override.warnings !== null} onClose={design.override.onClose} warnings={design.override.warnings ?? []} act={{ words: flow('design.send'), run: design.override.onSend, busy: design.override.busy }} problem={design.model?.problem ?? null} />
       {/* owr-s2-addline: THE Add a line window in its request mode (P laddModal: "New: <kind>", "As in my message"), over the page. */}
       {addLine.window ? <AddLineDialog subtitle={addTitle} state={addLine.window.state} held={addLine.window.held} refused={addLine.window.refused} request={addRequest} actions={addLine.actions} /> : null}
       {ownWin && record ? (

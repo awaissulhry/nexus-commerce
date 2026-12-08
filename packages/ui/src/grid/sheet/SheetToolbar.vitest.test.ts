@@ -249,3 +249,25 @@ describe('TOOLBAR REBUILD (Owner, 2026-09-27): one control per question', () => 
     expect(onMine).toHaveBeenCalled()
   })
 })
+
+describe('a sheet that pages by family (Bulk operations DS-4)', () => {
+  const families = (count: number) => ({ count, onOpenAll: vi.fn(), onCloseAll: vi.fn() })
+  const html = (overrides: Partial<SheetToolbarProps<unknown>> = {}) => renderToStaticMarkup(createElement(SheetToolbar, {
+    visible: 186, total: 186, selected: 0, search: '', onSearch: vi.fn(), onReload: vi.fn(), ...overrides,
+  }))
+  it('counts the families on screen before the rows', () => {
+    expect(html({ families: families(25) })).toContain('<b>25</b> families · <b>186</b> rows')
+    expect(html({ families: families(1) })).toContain('<b>1</b> family · <b>186</b> rows')
+    expect(html()).not.toContain('famil')
+  })
+  it('offers Open all · Close all families in ⋯ only with more than one family', () => {
+    const ids = (overrides: Partial<SheetToolbarProps<unknown>>) => render(overrides).map(item => item.id)
+    expect(ids({ families: families(2) })).toEqual(expect.arrayContaining(['families-open', 'families-close']))
+    expect(ids({ families: families(1) })).not.toContain('families-open')
+    expect(ids({})).not.toContain('families-open')
+  })
+  it('the server search kind says it searches every page; the default kind is unchanged', () => {
+    expect(html({ searchMode: 'server', search: 'JKT' })).toMatch(/<input[^>]*aria-label="Find on every page"[^>]*value="JKT"/)
+    expect(html()).toMatch(/<input[^>]*aria-label="Find"/)
+  })
+})

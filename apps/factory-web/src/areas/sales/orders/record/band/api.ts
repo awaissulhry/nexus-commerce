@@ -51,6 +51,9 @@ export const requestBandSchema = z.object({
   withDesigner: z.boolean().optional(),
   // owr-s2-f1 (finish row 1; prototype rec.js:81): the band's "Customer on hold"; absent: an older read, no tag.
   customerOnHold: z.boolean().optional(),
+  // owr-s1-r5-3 (no-stops row 5): what "Send the design for approval" sends — the request's own chosen picture and its customer's language;
+  // null: no picture chosen yet; absent: an older read (no send then).
+  send: z.object({ pictureFileId: z.string(), language: z.enum(['it', 'en']) }).nullable().optional().catch(undefined),
 })
 export type RequestBand = z.infer<typeof requestBandSchema>
 

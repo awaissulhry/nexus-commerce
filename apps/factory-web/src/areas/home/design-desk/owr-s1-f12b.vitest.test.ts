@@ -32,7 +32,8 @@ describe('owr-s1-f12b: the design desk sends the design at once', () => {
     expect(designAskBodyOf({ orderId: 'o-1', number: 'SO-2026-0042', pictureFileId: 'f-pic', language: 'it', today: '2026-12-05', question: (n) => `Approve ${n}`, recipient: { email: 'lia.cliente@example.com' } })).toMatchObject({ send: true, email: 'lia.cliente@example.com' })
     // Both callers build it there — never a second copy of the body.
     expect(read('../../sales/orders/record/band/use-order-flow.ts')).toContain('...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: (n) => say(\'design.question\', { number: n }), recipient: to })')
-    expect(read('./DesignDeskPage.tsx')).toContain('...designAskBodyOf({ orderId: card.orderId, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say(\'design.question\', { number: n }) })')
+    // owr-s1-r5-3: + the card's record type (a Draft / Sent order's card asks on its request).
+    expect(read('./DesignDeskPage.tsx')).toContain('...designAskBodyOf({ orderId: card.orderId, recordType, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say(\'design.question\', { number: n }) })')
     expect(read('./DesignDeskPage.tsx')).toContain('<DoItAnywayWindow open={designWait !== null}')
   })
 

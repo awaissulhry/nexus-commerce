@@ -99,6 +99,7 @@ import { amazonSellerBoundsRefusal } from './amazon/offer-attributes.js'
 import { readAmazonOfferFacts } from './amazon/offer-facts.js'
 import { readSaleWindows } from './pim/sale-window.js'
 import { noteRefusedListings } from './outbound-tally.js'
+import { withOutboundPriority } from './sync-priority.js'
 import { priceBoundsOf, storedPriceReason } from './price-bounds.service.js'
 import { lockProductStock } from './stock-lock.js'
 import { PRICE_PERMISSION_REASON } from './pim/matrix-cells.js'
@@ -563,10 +564,7 @@ export class MasterPriceService {
             syncType: 'PRICE_UPDATE',
             source: 'MASTER_PRICE_CHANGE',
           },
-          {
-            delay,
-            jobId: queueId,
-          },
+          withOutboundPriority({ delay, jobId: queueId }, 'PRICE_UPDATE'), // SAFE-3 — stock pushes go first (`sync-priority.ts`)
         )
       }
     }

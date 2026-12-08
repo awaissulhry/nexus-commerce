@@ -45,6 +45,7 @@ import { announceListingValues } from './listing-values-events.js'
 import { lockProductStock } from './stock-lock.js'
 import { keepCasesInTx } from './stock/stock-cases.service.js'
 import { outboundSyncQueue, addJobSafely } from '../lib/queue.js'
+import { withOutboundPriority } from './sync-priority.js'
 import { logger } from '../utils/logger.js'
 
 // Same undo-grace as manual stock edits (see stock-movement.service.ts) —
@@ -1565,13 +1566,13 @@ async function executeApplyImport(args: {
               outboundSyncQueue,
               'sync-job',
               { queueId: q.id, productId: q.productId, syncType: 'QUANTITY_UPDATE', source: 'STOCK_IMPORT' },
-              { delay: IMPORT_HOLD_MS, jobId: q.id },
+              withOutboundPriority({ delay: IMPORT_HOLD_MS, jobId: q.id }, 'QUANTITY_UPDATE'),
             )
           : addJobSafely(
               outboundSyncQueue,
               'sync-job',
               { queueId: q.id, productId: q.productId, syncType: 'QUANTITY_UPDATE', source: 'STOCK_MOVEMENT', reason: 'MANUAL_ADJUSTMENT' },
-              { delay: CASCADE_HOLD_MS, jobId: q.id },
+              withOutboundPriority({ delay: CASCADE_HOLD_MS, jobId: q.id }, 'QUANTITY_UPDATE', 'MANUAL_ADJUSTMENT'),
             ),
       ),
     )
@@ -2120,7 +2121,7 @@ export async function revertImport(jobId: string, actor?: string | null): Promis
           outboundSyncQueue,
           'sync-job',
           { queueId: q.id, productId: q.productId ?? undefined, syncType: 'QUANTITY_UPDATE', source: 'STOCK_IMPORT' },
-          { delay: IMPORT_HOLD_MS, jobId: q.id },
+          withOutboundPriority({ delay: IMPORT_HOLD_MS, jobId: q.id }, 'QUANTITY_UPDATE'),
         )
       }
       // 1.8 — each restore bumped its listing's version: open screens are told.

@@ -28,6 +28,7 @@ import { computeAvailableToPublish } from './available-to-publish.service.js'
 import { isFbaListing } from './outbound-sync.service.js'
 import { coalescePendingQuantityRows } from './sync-coalesce.js'
 import { outboundSyncQueue, addJobSafely } from '../lib/queue.js'
+import { withOutboundPriority } from './sync-priority.js'
 import { logger } from '../utils/logger.js'
 import { sellableAvailable } from './stock-pool/sync-ledgers.js'
 import { QUANTITY_PUSH_CHANNELS } from './sync-control-core.js'
@@ -381,7 +382,7 @@ export async function setFollowMasterQuantity(opts: FollowMasterOpts): Promise<F
       outboundSyncQueue,
       'sync-job',
       { queueId, productId, syncType: 'QUANTITY_UPDATE', source: 'FOLLOW_MASTER' },
-      { delay: FOLLOW_HOLD_MS, jobId: queueId },
+      withOutboundPriority({ delay: FOLLOW_HOLD_MS, jobId: queueId }, 'QUANTITY_UPDATE'),
     )
   }
   // Open sheets and Matrix tabs re-read the rows this wrote (committed chunks only; inside a caller's transaction the
@@ -602,7 +603,7 @@ export async function setStockBuffer(opts: StockBufferOpts): Promise<StockBuffer
   }
 
   for (const { queueId, productId } of queued) {
-    await addJobSafely(outboundSyncQueue, 'sync-job', { queueId, productId, syncType: 'QUANTITY_UPDATE', source: 'STOCK_BUFFER' }, { delay: FOLLOW_HOLD_MS, jobId: queueId })
+    await addJobSafely(outboundSyncQueue, 'sync-job', { queueId, productId, syncType: 'QUANTITY_UPDATE', source: 'STOCK_BUFFER' }, withOutboundPriority({ delay: FOLLOW_HOLD_MS, jobId: queueId }, 'QUANTITY_UPDATE'))
   }
   // Same live hint as setFollowMasterQuantity: a buffer moves a following listing's quantity too.
   const buffered = result.results.filter((r) => r.action === 'BUFFER').map((r) => r.listingId)

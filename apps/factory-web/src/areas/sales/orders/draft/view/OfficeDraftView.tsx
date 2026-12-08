@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
 import { BandDoorsContext } from '../../record/band/view/BandDoors' // owb-of-lm20
 import Link from 'next/link'
-import { Check, CheckCircle2, Info, PencilLine, Plus, Shirt } from 'lucide-react'
+import { Check, CheckCircle2, Info, PencilLine, Plus, Send, Shirt } from 'lucide-react'
 import { Banner, Card, SummaryTable, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
@@ -49,6 +49,9 @@ import { RequestPeople } from './RequestPeople' // owr-s2-4 step 5 (O14)
 import { DraftTab } from './DraftTab' // owr-s2-4 (C-O7)
 import type { RecordTab } from '../../model' // owr-s2-4 (C-O7)
 import { bandTagsOf } from '../../record/band/model'
+import { designerSendsOf } from '../../record/band/model' // owr-s1-r5-3: the designer's ONE main act (P office.js:62)
+import type { RequestDesign } from '../use-request-design' // owr-s1-r5-3
+import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // owr-s1-r5-3: the design ask's link, once (gh-s1-ask-links)
 import type { ConfirmActions, ConfirmState } from '../use-confirm-order'
 import { ConfirmOrderWindowView } from './ConfirmOrderWindowView'
 import { useFlowWords } from '../../record/flow-words'
@@ -120,6 +123,11 @@ export interface OfficeDraftModel {
   agreedPrices?: boolean
   /** owb-of5: the band's picture — the batch read, the save door (null: this reader may not change it), the draft's files that may be it. */
   picture?: { read: ReadPictures | null; save: SaveOrderPicture | null; choices: readonly PictureChoice[]; /* owr-s2-13 (step 3) */ upload?: PictureUpload | null } | null
+  /**
+   * owr-s1-r5-3 (no-stops row 5; P rec.js:505-510, office.js:62): the design of the Draft / Sent order (../use-request-design.ts) — its state,
+   * the open request it waits on, Send the design for approval, Decide for <customer>…, the designer's main act; absent: not read.
+   */
+  design?: RequestDesign['model']
 }
 
 export interface OfficeDraftActions {
@@ -353,8 +361,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const holdHref = model.customer ? `${model.prefix}/sales/customers/${encodeURIComponent(model.customer.id)}?tab=terms` : null
   const filesHref = (shownTabs as readonly string[]).includes('files') ? `${pageHref}&tab=files` : null
   const waitRows = requestWaitsOf(
-    { status: record.request.status, confirm: confirmable, customerOnHold: model.band?.customerOnHold === true, textOrder, priceToSet: draftPriceToSetOf(record.request), waitingLines: draftLineWaitsOf(record.request).size },
-    { write: model.writeHeld === null, doors: { hold: holdHref !== null, sheet: sheetHref !== null, files: filesHref !== null } },
+    { status: record.request.status, confirm: confirmable, customerOnHold: model.band?.customerOnHold === true, textOrder, priceToSet: draftPriceToSetOf(record.request), waitingLines: draftLineWaitsOf(record.request).size, design: model.design ? { state: model.design.state, reads: model.design.reads, waitingId: model.design.waitingId } : null /* owr-s1-r5-3 */ },
+    { write: model.writeHeld === null, doors: { hold: holdHref !== null, sheet: sheetHref !== null, files: filesHref !== null }, sendDesign: !!model.design?.send, decide: !!model.design?.mayDecide /* owr-s1-r5-3 */ },
   )
   const asksCount = draftAsksCountOf(waitRows, stillOpenEntries(record.request.stillOpen, productRowsOf(record.request), t).length)
   // ---- end owr-s1-f4d
@@ -383,6 +391,13 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       ) : (
         <>
           {textOrder ? <Banner tone="info" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} /> : null}
+          {/* owr-s1-r5-3: the design send's refusal in words, and its link once when no e-mail carried it (the confirmed order's SendDesignDoor). */}
+          {model.design?.problem ? <Banner tone="danger" title={model.design.problem} /> : null}
+          {model.design?.linkOnce ? (
+            <Banner tone="warning" title={f('design.linkOnce')}>
+              <LinkOnce url={model.design.linkOnce} />
+            </Banner>
+          ) : null}
           <DraftOverview
             record={record}
             life={life.life}
@@ -394,6 +409,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             linesHref={linesHref}
             changesHref={(shownTabs as readonly string[]).includes('changes') ? `${pageHref}&tab=changes` : undefined /* owr-s2-16b: Asks & changes › All changes (the reader's own tab) */}
             waits={{ rows: waitRows, hrefs: { hold: holdHref, sheet: sheetHref, files: filesHref } } /* owr-s1-f4d: P's rows */}
+            {...(model.design ? { designDoors: { send: model.design.send, waitingId: model.design.waitingId } } : {}) /* owr-s1-r5-3 */}
             people={model.band?.people ?? null /* owr-s2-16b (O14): the People card */}
             mayAddPeople={model.mayPeople === true /* owr-s2-38 step 1 (S2-17): "+ Add people" */}
             onPeopleChanged={actions?.onPeopleChanged}
@@ -414,7 +430,10 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // owr-s2-f1 (finish row 1; prototype rec.js:81): the Draft / Sent band's flags as the confirmed band's — Customer on hold, the design
   // (HELP while the customer's Factory designer is on it: no design approval is asked on a Draft or Sent order), Restricted. owr-buildc-f5f6s
   // (OFFICE-ORDERS row 13; rec.js:81): + Remake — the request read names the customer's past order this one remakes.
-  const bandTags = bandTagsOf({ life: life.life, customerOnHold: model.band?.customerOnHold === true, design: model.band?.withDesigner ? 'HELP' : null, restricted: !!model.restrict?.now /* the office read's flag (A2) */, remake: !!record?.request.remakeOf })
+  // owr-s1-r5-3: the design's own state now (its requests on the Draft / Sent order), else HELP as before.
+  const bandTags = bandTagsOf({ life: life.life, customerOnHold: model.band?.customerOnHold === true, design: model.design ? model.design.state : model.band?.withDesigner ? 'HELP' : null, restricted: !!model.restrict?.now /* the office read's flag (A2) */, remake: !!record?.request.remakeOf })
+  // owr-s1-r5-3 (P office.js:62 officeNext): the designer's ONE main act while the design is with them or a change is asked — the send.
+  const designerSends = !!model.design?.designer && designerSendsOf({ viewOwn: true }, { state: model.design.state, may: model.design.send !== null })
   return (
     <RecordFrame
       recordType="PortalOrderRequest"
@@ -467,7 +486,11 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             }
           : {}),
         // owb-of5: the ONE main button — Confirm the order… (the window below; held in words while it cannot confirm).
-        primary: confirmable ? (
+        primary: designerSends && model.design?.send ? (
+          <Button size="sm" variant="primary" heldReason={model.design.send.held} onClick={model.design.send.onSend}>
+            <Send size={14} aria-hidden /> {f('design.send')}
+          </Button>
+        ) : confirmable ? (
           <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
             {/* owr-s2-16 (look round 2 S2-17; prototype office.js:66): "✓ Confirm the order…" */}
             <Check size={14} aria-hidden /> {f('act.confirm')}

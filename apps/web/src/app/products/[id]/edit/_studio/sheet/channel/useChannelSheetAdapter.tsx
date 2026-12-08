@@ -79,6 +79,7 @@ import { useReadinessRefresh, useSaveReporter, useStudioProduct, useStudioRecord
 import type { CompareTarget } from '../../drawer/types';
 import { StudioDock } from '../../drawer/StudioDock';
 import { SheetFooterNote } from '../SheetFooterNote';
+import { titleFindReplace, writeChangesAsOneOperation } from '../findReplaceTitles';
 import { useAuth } from '@/lib/auth/AuthProvider';
 import { SheetTransfer } from '../../transfer/SheetTransfer';
 import { readinessMeta } from '@/design-system/grid/renderers/readiness';
@@ -1399,6 +1400,8 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const asinPending = useMemo(() => (data ? asinPendingCount(rows, channel) : 0), [data, rows, channel]);
     const startsDraftHere = listingState === 'none' && rows.some((row) => row.aliasId == null);
     const noAccount = !accountId && !data?.scope.connectionId && accounts.length === 0;
+    /* Bulk operations DS-5 — find and replace in the titles: written as ONE operation (one save, one ⌘Z). */
+    const titles = titleFindReplace(data?.columns, sheetColumns.gridKeysOf, data?.scope.locale ?? locale ?? '');
     return {
         scope: 'channel',
         loading: loading, switching, reloading, unavailable: unavailable,
@@ -1517,6 +1520,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         },
         chips: { list: chipBar.chips, activeId: chipBar.activeId, onToggle: chipBar.setActive },
         languagesView: (languageScope.locales?.length ?? 0) > 1,
+        findReplace: titles ? { ...titles, rowLabel: (row: ChannelSheetRow) => row.sku, apply: (changes) => writeChangesAsOneOperation(undo.operation, getGridApi, changes) } : undefined,
         footerNote: <SheetFooterNote layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed(); }} source={saveStatus}/>,
         footerExtra: exportNote ? <span className="nds-cell-sub">{exportNote}</span> : null, footerBefore: null, footerStart: <NewRowsControl {...newRows.control}/>, footerLead: <>    {data && crossChannelCols > 0 && (<span className="nds-cell-muted cs-cross-channel-note" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={`${crossChannelCols} of ${data.columns.length} columns write the Shared product — every channel sees those edits`}>
               {crossChannelCols} of {data.columns.length} columns write the Shared product — every channel sees those edits

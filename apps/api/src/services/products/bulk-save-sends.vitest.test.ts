@@ -73,7 +73,7 @@ describe('SAFE-2 — what a bulk save sent', () => {
     ] }, context))
 
     expect(result.failed, JSON.stringify(result.units)).toBe(0)
-    expect(result.sends).toEqual({ queued: 1, held: 1, refused: 2, refusedBy: { currency: 1, productBounds: 0, amazonBounds: 1 } })
+    expect(result.sends).toEqual({ queued: 1, held: 1, refused: 2, refusedBy: { currency: 1, productBounds: 0, amazonBounds: 1 }, listings: 1, markets: 1 })
     expect(result.operationId).toBe('op-sends')
 
     const rows = await scoped(() => prisma.bulkOperation.findMany({ where: { operationId: 'op-sends' }, select: { userId: true, status: true } }))

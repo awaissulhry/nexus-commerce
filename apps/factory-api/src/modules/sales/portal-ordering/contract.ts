@@ -367,6 +367,11 @@ const requestBody = output({
   remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }), number: z.string().optional() }).nullable().optional(),
   /** owr-s1-p2 (FINISH PORTAL H9): the customer's Factory designer helps with the graphics (follows it); a yes / no, never a name. */
   designerHelps: z.boolean().optional(),
+  /**
+   * owr-s1-r5-4 (no-stops row 5): the design that waits for the customer on this Draft / Sent order — its oldest open artwork, for the design
+   * window (as the order read's `designApproval`); the portal's read, for a person who reads approvals; null: none (or not theirs to read).
+   */
+  designApproval: output({ requestId: id() }).nullable().optional(),
   /** owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level, as its order read says it (default STATUS). */
   productionLevel: z.enum(PRODUCTION_SHARE_LEVELS).optional(),
   /** owb- po1.4: the customer's own columns ON this draft (in order) and their values on its live lines (lineId → columnId → value). */

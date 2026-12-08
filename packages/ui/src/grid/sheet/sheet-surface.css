@@ -20,3 +20,34 @@
 /* The grid's body on a channel sheet: the drawer beside it, a notice over it. A missing field list is said once, by its
    banner above the grid, never over the grid. */
 .cs-sheet-body { position: relative; display: flex; flex: 1; min-height: 0; }
+
+/* Bulk operations DS-5 (2026-12-08) — the words a change takes out and puts in (find and replace's review; a DS gap). */
+.nds-changed-out,
+.nds-changed-in {
+  color: var(--nds-text);
+  border-radius: var(--nds-radius-sm);
+  padding: 0 var(--nds-space-2);
+}
+.nds-changed-out { background: var(--nds-danger-soft); text-decoration: line-through; }
+.nds-changed-in { background: var(--nds-success-soft); text-decoration: none; font-weight: 600; }
+
+/* Find and replace — the panel under the sheet's toolbar (board "Find and replace in titles"). */
+.nds-find-replace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-12) var(--nds-space-16);
+  border-bottom: 1px solid var(--nds-border-subtle);
+  background: var(--nds-surface-sunken);
+}
+.nds-find-replace-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--nds-space-10) var(--nds-space-14);
+}
+.nds-find-replace-text { width: 200px; max-width: 100%; }
+.nds-find-replace-checks { display: flex; align-items: center; gap: var(--nds-space-14); min-height: 28px; }
+.nds-find-replace-choice { display: flex; flex-direction: column; gap: var(--nds-space-4); }
+.nds-find-replace-grow { flex: 1; }
+.nds-find-replace-count { align-self: center; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }

@@ -212,6 +212,11 @@ export const requestBandContract = defineContract({
       people: z.array(output({ id: id(), name: z.string(), customer: z.boolean() })).optional(),
       /** owr-s2-fl2 (full list row 7): the customer's Factory designer (or backup) follows it — the sheet's "With the designer". */
       withDesigner: z.boolean(),
+      /**
+       * owr-s1-r5-3: what "Send the design for approval" sends from the page — the request's own chosen picture and its customer's language;
+       * null: no picture chosen yet.
+       */
+      send: output({ pictureFileId: id(), language: z.enum(['it', 'en']) }).nullable(),
       /** owr-s2-f1 (finish row 1): a hold in force on the customer for the request's company (the band's "Customer on hold"). */
       customerOnHold: z.boolean(),
     }),

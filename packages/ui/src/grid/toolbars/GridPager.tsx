@@ -27,22 +27,32 @@ export interface GridPagerProps {
   pageSizes?: readonly number[]
   /** Left slot — a count line ("Showing 1–50 of 1,204"), a hint. */
   left?: ReactNode
+  /**
+   * What a page holds (Bulk operations DS-4, 2026-12-08): `rows` (default) or `families` — a product sheet that pages by
+   * family and never splits one. Picks the size control's words.
+   */
+  unit?: 'rows' | 'families'
+  /** The page cannot change now: page buttons and other sizes are HELD with this reason, never disabled. */
+  heldReason?: string | null
 }
 
-export const GridPager = memo(function GridPager({ page, pageCount, pageSize, onPage, onPageSize, pageSizes = GRID_PAGE_SIZES, left }: GridPagerProps) {
+const PER_PAGE: Record<NonNullable<GridPagerProps['unit']>, string> = { rows: 'Rows per page', families: 'Families per page' }
+
+export const GridPager = memo(function GridPager({ page, pageCount, pageSize, onPage, onPageSize, pageSizes = GRID_PAGE_SIZES, left, unit = 'rows', heldReason }: GridPagerProps) {
+  const perPage = PER_PAGE[unit]
   return (
     <div className="nds-grid-pager">
       {left}
       <span className="nds-grid-pager-grow" />
-      <Pagination page={page} pageCount={pageCount} onPage={onPage} />
+      <Pagination page={page} pageCount={pageCount} onPage={onPage} heldReason={heldReason} />
       <div className="nds-grid-pager-rpp">
-        Rows per page:
+        {`${perPage}:`}
         <Listbox
           width={84}
-          options={pageSizes.map((n) => ({ value: String(n), label: String(n) }))}
+          options={pageSizes.map((n) => ({ value: String(n), label: String(n), ...(heldReason && n !== pageSize ? { heldReason } : {}) }))}
           value={String(pageSize)}
           onChange={(v) => onPageSize(Number(v))}
-          ariaLabel="Rows per page"
+          ariaLabel={perPage}
         />
       </div>
     </div>

@@ -347,9 +347,13 @@ export function designDueOf(today: string): string {
  * (the confirmation's: the quote's contact, else the first active orders contact with one); none: the portal task only, and the API
  * answers the link once (also when no e-mail can go: no sending address yet) for the office to pass on.
  */
-export function designAskBodyOf(input: { readonly orderId: string; readonly number: string | null; readonly pictureFileId: string; readonly language: 'it' | 'en'; readonly today: string; readonly question: (number: string) => string; readonly recipient?: { readonly email: string } | null }): { kind: 'ARTWORK'; recordType: 'SalesOrder'; recordId: string; question: string; dueAt: string; fileIds: string[]; send: boolean; email?: string; language: 'it' | 'en' } {
+/**
+ * owr-s1-r5-3 (no-stops row 5; P rec.js:505-506, office.js:84): `recordType` PortalOrderRequest — the same send on a Draft / Sent order (its
+ * request: `orderId` is then the request's id, r5-1 asks an ARTWORK there); absent: the confirmed order (SalesOrder), as before.
+ */
+export function designAskBodyOf(input: { readonly orderId: string; readonly recordType?: 'SalesOrder' | 'PortalOrderRequest'; readonly number: string | null; readonly pictureFileId: string; readonly language: 'it' | 'en'; readonly today: string; readonly question: (number: string) => string; readonly recipient?: { readonly email: string } | null }): { kind: 'ARTWORK'; recordType: 'SalesOrder' | 'PortalOrderRequest'; recordId: string; question: string; dueAt: string; fileIds: string[]; send: boolean; email?: string; language: 'it' | 'en' } {
   const recipient = input.recipient ?? null
-  return { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: input.orderId, question: input.question(input.number ?? ''), dueAt: designDueOf(input.today), fileIds: [input.pictureFileId], send: recipient !== null, ...(recipient ? { email: recipient.email } : {}), language: input.language }
+  return { kind: 'ARTWORK', recordType: input.recordType ?? 'SalesOrder', recordId: input.orderId, question: input.question(input.number ?? ''), dueAt: designDueOf(input.today), fileIds: [input.pictureFileId], send: recipient !== null, ...(recipient ? { email: recipient.email } : {}), language: input.language }
 }
 
 /** The open notices (the Waiting entry and the Money row count them). */
