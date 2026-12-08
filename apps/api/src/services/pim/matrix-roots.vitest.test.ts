@@ -32,7 +32,7 @@ vi.stubGlobal('fetch', vi.fn(async (url: unknown) => { throw new Error(`network 
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import { SSR, seedStudioFamilies } from '../../test-support/studio-sheet-families.js'
-import { getMatrixRead } from './matrix.service.js'
+import { getMatrixRead, prefetchMatrix } from './matrix.service.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 const FIXTURES = fileURLToPath(new URL('./__fixtures__/matrix-roots/', import.meta.url))
@@ -66,4 +66,33 @@ describe('API-3 — one family\'s Matrix read is exactly as before', () => {
       expect(read.rows.length).toBeGreaterThan(1)
     })
   }
+})
+
+describe('API-3 — the many-family prefetch builds each family exactly as its own read', () => {
+  for (const [name, productId, accountId] of CASES) {
+    it(name, async () => {
+      const prefetch = await scoped(() => prefetchMatrix([SSR.b.root, SSR.a.root, 'ssr-missing']))
+      const read = comparable(await scoped(() => getMatrixRead({ productId, accountId, canEditPrice: true }, prefetch)))
+      expect(read).toEqual(JSON.parse(readFileSync(`${FIXTURES}${name}.json`, 'utf8')))
+    })
+  }
+
+  it('reads its tables once: 25 families cost the statements of 2 (+ a constant), never one Matrix read each', async () => {
+    const extra = Array.from({ length: 23 }, (_, i) => `mx-q-${i}`)
+    await scoped(async () => {
+      for (const root of extra) for (const [id, size] of [[root, null], [`${root}-m`, 'M']] as const) {
+        await prisma.product.create({ data: { id, sku: id.toUpperCase(), name: id, basePrice: 30, isParent: size === null, parentId: size ? root : null, productType: 'OUTERWEAR' } as never })
+        await prisma.channelListing.create({ data: { id: `mx-l-${id}`, productId: id, channel: 'EBAY', marketplace: 'IT', channelMarket: 'EBAY_IT', region: 'EU', channelConnectionId: SSR.account.EBAY, listingStatus: 'ACTIVE', isPublished: true, price: 39.9, quantity: 3 } as never })
+      }
+    })
+    const count = async (roots: string[]) => {
+      const before = state.statements
+      await scoped(async () => { const prefetch = await prefetchMatrix(roots); for (const id of roots) await getMatrixRead({ productId: id, accountId: SSR.account.EBAY, canEditPrice: true }, prefetch) })
+      return state.statements - before
+    }
+    await count([SSR.a.root, SSR.b.root, ...extra]) // warm
+    const two = await count([SSR.a.root, SSR.b.root])
+    const many = await count([SSR.a.root, SSR.b.root, ...extra])
+    expect(many, `2 families: ${two} statements, 25 families: ${many}`).toBeLessThanOrEqual(two + 5)
+  })
 })

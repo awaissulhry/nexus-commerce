@@ -166,13 +166,22 @@ describe('API-1 — the statement count is flat in the number of families', () =
   const K = 5
 
   for (const scope of ['master', 'EBAY'] as const) {
-    it(`${scope === 'master' ? 'Shared' : 'eBay · IT'}: 23 more families add ≤ ${K} statements (stock cells off: one Matrix read per family until API-3)`, async () => {
+    it(`${scope === 'master' ? 'Shared' : 'eBay · IT'}: 23 more families add ≤ ${K} statements (stock cells off)`, async () => {
       await scoped(() => readStudioFamilies(manyInput(FAMILIES_25, scope, false))) // warm the column and schema caches
       const two = await count(() => readStudioFamilies(manyInput([SSR.a.root, SSR.b.root], scope, false)))
       const many = await count(() => readStudioFamilies(manyInput(FAMILIES_25, scope, false)))
       const sheet = await scoped(() => readStudioFamilies(manyInput(FAMILIES_25, scope, false)))
       expect(sheet.families).toHaveLength(25)
       expect(sheet.families.reduce((n, f) => n + f.rows.length, 0)).toBeGreaterThan(70)
+      expect(many, `two families: ${two} statements, 25 families: ${many}`).toBeLessThanOrEqual(two + K)
+    })
+  }
+
+  for (const scope of ['EBAY', 'AMAZON'] as const) {
+    it(`${scope} · IT with stock cells: 23 more families add ≤ ${K} statements (the Matrix tables are read once, API-3)`, async () => {
+      await scoped(() => readStudioFamilies(manyInput(FAMILIES_25, scope, true))) // warm
+      const two = await count(() => readStudioFamilies(manyInput([SSR.a.root, SSR.b.root], scope, true)))
+      const many = await count(() => readStudioFamilies(manyInput(FAMILIES_25, scope, true)))
       expect(many, `two families: ${two} statements, 25 families: ${many}`).toBeLessThanOrEqual(two + K)
     })
   }

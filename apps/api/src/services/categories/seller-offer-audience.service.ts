@@ -97,11 +97,13 @@ export interface BusinessAudienceListing {
 export async function loadBusinessAudiences<L extends BusinessAudienceListing>(
   listings: readonly L[],
   accountOf: (l: L) => string | null,
+  /** The stored answers' reader (default `storedOfferAudiences`): a reader of many families shares one read per type. */
+  read: (productType: string, connectionIds: readonly string[]) => Promise<Map<string, string[]>> = storedOfferAudiences,
 ): Promise<(l: L) => { productType: string; audience: string[] } | null> {
   const audiences = new Map<string, Map<string, string[]>>()
   for (const pt of new Set(listings.flatMap(businessTypeCandidates))) {
     const accounts = [...new Set(listings.filter((l) => businessTypeCandidates(l).includes(pt)).map(accountOf).filter((v): v is string => !!v))]
-    audiences.set(pt, await storedOfferAudiences(pt, accounts))
+    audiences.set(pt, await read(pt, accounts))
   }
   return (l) => {
     const account = accountOf(l)
