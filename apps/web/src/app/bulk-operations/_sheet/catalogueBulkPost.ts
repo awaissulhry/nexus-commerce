@@ -36,7 +36,8 @@ export interface CatalogueSends {
   refused: number
   /** Live listings the queued rows go to. */
   listings: number
-  markets: number
+  /** Markets they are on; `null` when not counted (an operation sent in several parts: two parts can share a market). */
+  markets: number | null
 }
 
 export const NO_SENDS: CatalogueSends = { queued: 0, held: 0, refused: 0, listings: 0, markets: 0 }
@@ -52,11 +53,13 @@ export function readSends(payload: unknown): CatalogueSends {
 
 /**
  * Two parts' sends. Queued, held and refused add up. Listings add up too: a listing belongs to one product and a product
- * to one part, so no listing is counted twice. Markets do not: two parts can reach the same market, so the sum would be
- * wrong; the larger part's count is kept (a floor, and the footer does not show markets).
+ * to one family, which is never in two parts, so no listing is counted twice. Markets do not: two parts can reach the same
+ * market (or two different ones), so their sum and their larger count can both be wrong — the markets stay uncounted
+ * (`null`) unless only one part reached any.
  */
 export function addSends(a: CatalogueSends, b: CatalogueSends): CatalogueSends {
-  return { queued: a.queued + b.queued, held: a.held + b.held, refused: a.refused + b.refused, listings: a.listings + b.listings, markets: Math.max(a.markets, b.markets) }
+  const markets = a.markets === 0 ? b.markets : b.markets === 0 ? a.markets : null
+  return { queued: a.queued + b.queued, held: a.held + b.held, refused: a.refused + b.refused, listings: a.listings + b.listings, markets }
 }
 
 /** The product a unit saves (`changes[0].id`, one product per unit). */
@@ -67,9 +70,17 @@ export function unitProductId(unit: BulkSaveUnitWire): string | null {
 
 /**
  * The operation's units in requests of whole families, at most `max` products each, families in the order they first
- * appear. A unit whose product is not known goes with its own key as its "family" (it is never merged into another).
+ * appear. A family counts as ALL its members (`familySize`: the root and every variation on the sheet), never only the
+ * products its units name: the server counts a parent's cascading change as the parent plus all its children (SAFE-4),
+ * so this count is the server's or more, never less. A unit whose product is not known goes with its own key as its
+ * "family" (it is never merged into another).
  */
-export function familyParts(units: readonly BulkSaveUnitWire[], familyOf: (productId: string) => string | null, max = PRODUCTS_PER_REQUEST): BulkSaveUnitWire[][] {
+export function familyParts(
+  units: readonly BulkSaveUnitWire[],
+  familyOf: (productId: string) => string | null,
+  max = PRODUCTS_PER_REQUEST,
+  familySize: (family: string) => number = () => 0,
+): BulkSaveUnitWire[][] {
   const families = new Map<string, { units: BulkSaveUnitWire[]; products: Set<string> }>()
   for (const unit of units) {
     const product = unitProductId(unit)
@@ -82,14 +93,15 @@ export function familyParts(units: readonly BulkSaveUnitWire[], familyOf: (produ
   const parts: BulkSaveUnitWire[][] = []
   let current: BulkSaveUnitWire[] = []
   let products = 0
-  for (const family of families.values()) {
-    if (current.length && products + family.products.size > max) {
+  for (const [key, family] of families) {
+    const size = Math.max(family.products.size, familySize(key))
+    if (current.length && products + size > max) {
       parts.push(current)
       current = []
       products = 0
     }
     current.push(...family.units)
-    products += family.products.size
+    products += size
   }
   if (current.length) parts.push(current)
   return parts
@@ -115,6 +127,8 @@ export const LIVE_PUSH_CAP = 2_000
 export interface CatalogueBulkPostOptions {
   /** The product's family root (a parent is its own); `null` when the row is not on the sheet. */
   familyOf: (productId: string) => string | null
+  /** How many products a family has on the sheet (its root and every variation). */
+  familySize?: (family: string) => number
   /** One bulk-save request (with `startDrafts: false`). */
   save: BulkSavePost
   /** The rehearsal of one part: `POST /api/products/bulk-save/reach`, nothing kept. */
@@ -128,9 +142,9 @@ export interface CatalogueBulkPostOptions {
 export const operationOf = (requestId: string) => requestId.split(':', 1)[0]
 
 export function createCatalogueBulkPost(options: CatalogueBulkPostOptions): BulkSavePost {
-  const { familyOf, save, reach, onSent, max = PRODUCTS_PER_REQUEST } = options
+  const { familyOf, familySize, save, reach, onSent, max = PRODUCTS_PER_REQUEST } = options
   return async (requestId, units): Promise<BulkAnswer> => {
-    const parts = familyParts(units, familyOf, max)
+    const parts = familyParts(units, familyOf, max, familySize)
     if (parts.length <= 1) {
       // One request: the save enforces the cap itself; `runBulkOperation` retries a known rollback around it.
       const answer = await save(requestId, units)

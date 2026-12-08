@@ -78,6 +78,17 @@ describe('the view picked last opens again (rule 2, D2 = A)', () => {
     expect(chooseLanding({ ...base, pick: { kind: 'custom' }, myLayout: false, typeDefaultId: null, defaultId: null })).toEqual({ kind: 'all' })
   })
 
+  it('a host\'s first view opens only for a person with no pick and no layout of their own (the studio passes none)', () => {
+    const fresh = { ...base, pick: null, myLayout: false, typeDefaultId: null, defaultId: null }
+    expect(chooseLanding(fresh)).toEqual({ kind: 'all' })
+    expect(chooseLanding({ ...fresh, defaultPresetId: null })).toEqual({ kind: 'all' })
+    expect(chooseLanding({ ...fresh, defaultPresetId: 'required' })).toEqual({ kind: 'preset', id: 'required' })
+    expect(chooseLanding({ ...fresh, defaultPresetId: 'not-offered' })).toEqual({ kind: 'all' })
+    expect(chooseLanding({ ...fresh, defaultPresetId: 'required', pick: { kind: 'all' } })).toEqual({ kind: 'all' })
+    expect(chooseLanding({ ...fresh, defaultPresetId: 'required', myLayout: true })).toEqual({ kind: 'custom' })
+    expect(chooseLanding({ ...fresh, defaultPresetId: 'required', defaultId: 'mine' })).toEqual({ kind: 'saved', id: 'mine', why: 'default' })
+  })
+
   it('keeps My layout when a pick is written, and upgrades a columns-only layout', () => {
     const mine = sheetLayoutPayload({ columns: ['brand'], columnOrder: ['brand', 'color'], lockedColumns: [], groupOrder: [], groupOverrides: {}, chip: 'warnings' })
     const written = withPick(mine, { kind: 'preset', id: 'required' })

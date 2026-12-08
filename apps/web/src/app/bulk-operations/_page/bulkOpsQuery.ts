@@ -2,6 +2,7 @@
  * Bulk operations › Edit in bulk — the page's state in its address (contract C5, `docs/bulk-operations/BUILD-SPEC.md`):
  *
  *   /bulk-operations?scope=master|EBAY:IT[:accountId]&market=IT&locale=it&page=1&limit=25&q=…&status=…&types=…&brands=…&listed=…
+ *                   &missing=1&nobase=1   (PAGE-2: the tiles "Missing required" and "No base price")
  *
  * Pure (no React, no window): the tests import it in Node. The page writes it back with `replaceState` (no reload). A
  * change of scope, page, search or a filter gives the sheet a new key (`bulkOpsSheetKey`), so the sheet starts again
@@ -35,11 +36,15 @@ export interface BulkOpsQuery {
   types: string[]
   brands: string[]
   listed: 'yes' | 'no' | null
+  /** Tile / toggle "Missing required": families with a row that misses a required value (read: `readiness=missing`). */
+  missing: boolean
+  /** Tile "No base price": families with a row that sells and has no base price (read: `basePrice=none`). */
+  noBase: boolean
 }
 
 export const DEFAULT_BULK_OPS_QUERY: BulkOpsQuery = {
   scope: { kind: 'master' }, market: null, locale: null, page: 1, limit: DEFAULT_FAMILY_PAGE_SIZE,
-  q: '', status: null, types: [], brands: [], listed: null,
+  q: '', status: null, types: [], brands: [], listed: null, missing: false, noBase: false,
 }
 
 const MARKET = /^[A-Z]{2,8}$/
@@ -83,6 +88,8 @@ export function parseBulkOpsQuery(params: URLSearchParams): BulkOpsQuery {
     types: list(params.get('types') ?? params.get('productType')),
     brands: list(params.get('brands')),
     listed: listed === 'yes' || listed === 'no' ? listed : null,
+    missing: params.get('missing') === '1',
+    noBase: params.get('nobase') === '1',
   }
 }
 
@@ -99,15 +106,27 @@ export function serializeBulkOpsQuery(query: BulkOpsQuery): string {
   if (query.types.length) params.set('types', query.types.join(','))
   if (query.brands.length) params.set('brands', query.brands.join(','))
   if (query.listed) params.set('listed', query.listed)
+  if (query.missing) params.set('missing', '1')
+  if (query.noBase) params.set('nobase', '1')
   return params.toString()
 }
 
 /** Everything that makes a new sheet: a change of any of these starts the sheet again (and resets its undo). */
 export function bulkOpsSheetKey(query: BulkOpsQuery, market: string, locale: string): string {
-  return JSON.stringify([query.scope, market, locale, query.page, query.limit, query.q, query.status, query.types, query.brands, query.listed])
+  return JSON.stringify([query.scope, market, locale, query.page, query.limit, query.q, query.status, query.types, query.brands, query.listed, query.missing, query.noBase])
 }
 
 /** A new search or filter starts on page 1: page 3 of the old result means nothing in the new one. */
-export function withFilters(query: BulkOpsQuery, patch: Partial<Pick<BulkOpsQuery, 'q' | 'status' | 'types' | 'brands' | 'listed'>>): BulkOpsQuery {
+export type BulkOpsFilterKey = 'q' | 'status' | 'types' | 'brands' | 'listed' | 'missing' | 'noBase'
+export function withFilters(query: BulkOpsQuery, patch: Partial<Pick<BulkOpsQuery, BulkOpsFilterKey>>): BulkOpsQuery {
   return { ...query, ...patch, page: 1 }
 }
+
+/** No filter at all (the search stays unless `search` is true): the bar's Clear, the chips' "Clear all". */
+export function withoutFilters(query: BulkOpsQuery, search = false): BulkOpsQuery {
+  return withFilters(query, { status: null, types: [], brands: [], listed: null, missing: false, noBase: false, ...(search ? { q: '' } : {}) })
+}
+
+/** A search or a filter narrows the families (the empty sheet then offers to clear them). */
+export const filtersOn = (query: BulkOpsQuery): boolean =>
+  !!(query.q || query.status || query.types.length || query.brands.length || query.listed || query.missing || query.noBase)

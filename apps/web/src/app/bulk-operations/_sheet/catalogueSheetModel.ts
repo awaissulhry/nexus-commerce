@@ -5,6 +5,9 @@
 import type { AbsentControl } from '@/design-system/grid/sheet/SheetToolbar'
 import type { CatalogueSends } from './catalogueBulkPost'
 
+/** The catalog status in words (board: "Active"); the value saved stays the server's. */
+export const STATUS_WORDS: Record<string, string> = { ACTIVE: 'Active', DRAFT: 'Draft', INACTIVE: 'Inactive' }
+
 /** What the Shared product scope is called on screen (the studio's word, P1 §10.7). */
 export const SHARED_SCOPE_LABEL = 'Shared product'
 

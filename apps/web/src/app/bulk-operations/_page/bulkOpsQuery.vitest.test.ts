@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_BULK_OPS_QUERY, bulkOpsSheetKey, parseBulkOpsQuery, serializeBulkOpsQuery, withFilters, type BulkOpsQuery } from './bulkOpsQuery'
+import { DEFAULT_BULK_OPS_QUERY, bulkOpsSheetKey, filtersOn, parseBulkOpsQuery, serializeBulkOpsQuery, withFilters, withoutFilters, type BulkOpsQuery } from './bulkOpsQuery'
 
 const parse = (search: string) => parseBulkOpsQuery(new URLSearchParams(search))
 
@@ -12,7 +12,7 @@ describe('parseBulkOpsQuery (contract C5)', () => {
   it('reads every key', () => {
     expect(parse('scope=master&market=it&locale=IT&page=3&limit=50&q=%20DEMO-M%20&status=draft&types=JACKET,HELMET&brands=BrandA&listed=no')).toEqual({
       scope: { kind: 'master' }, market: 'IT', locale: 'it', page: 3, limit: 50, q: 'DEMO-M', status: 'DRAFT',
-      types: ['JACKET', 'HELMET'], brands: ['BrandA'], listed: 'no',
+      types: ['JACKET', 'HELMET'], brands: ['BrandA'], listed: 'no', missing: false, noBase: false,
     } satisfies BulkOpsQuery)
   })
 
@@ -49,6 +49,7 @@ describe('serializeBulkOpsQuery', () => {
     const states: BulkOpsQuery[] = [
       { ...DEFAULT_BULK_OPS_QUERY, market: 'IT', locale: 'it', limit: 100, status: 'INACTIVE', types: ['A', 'B'], brands: ['X'] },
       { ...DEFAULT_BULK_OPS_QUERY, scope: { kind: 'channel', channel: 'EBAY', market: 'IT', accountId: 'acc-2' }, listed: 'yes', page: 4 },
+      { ...DEFAULT_BULK_OPS_QUERY, missing: true, noBase: true },
     ]
     for (const state of states) expect(parse(serializeBulkOpsQuery(state))).toEqual(state)
   })
@@ -65,5 +66,23 @@ describe('the sheet key and filters', () => {
 
   it('a new search or filter starts again on page 1', () => {
     expect(withFilters({ ...DEFAULT_BULK_OPS_QUERY, page: 5 }, { q: 'DEMO' })).toMatchObject({ page: 1, q: 'DEMO' })
+  })
+})
+
+describe('the tile filters (PAGE-2)', () => {
+  it('missing=1 and nobase=1, nothing else turns them on', () => {
+    expect(parse('missing=1&nobase=1')).toMatchObject({ missing: true, noBase: true })
+    expect(parse('missing=true&nobase=yes')).toMatchObject({ missing: false, noBase: false })
+    expect(serializeBulkOpsQuery({ ...DEFAULT_BULK_OPS_QUERY, missing: true })).toBe('missing=1')
+  })
+  it('a tile filter makes a new sheet and counts as a filter', () => {
+    expect(bulkOpsSheetKey({ ...DEFAULT_BULK_OPS_QUERY, noBase: true }, 'IT', 'it')).not.toBe(bulkOpsSheetKey(DEFAULT_BULK_OPS_QUERY, 'IT', 'it'))
+    expect(filtersOn(DEFAULT_BULK_OPS_QUERY)).toBe(false)
+    expect(filtersOn({ ...DEFAULT_BULK_OPS_QUERY, missing: true })).toBe(true)
+  })
+  it('Clear takes every filter off and keeps the search; the empty sheet\'s Clear filters takes the search too', () => {
+    const on: BulkOpsQuery = { ...DEFAULT_BULK_OPS_QUERY, page: 3, q: 'DEMO', status: 'DRAFT', types: ['A'], brands: ['B'], missing: true, noBase: true }
+    expect(withoutFilters(on)).toEqual({ ...DEFAULT_BULK_OPS_QUERY, q: 'DEMO' })
+    expect(withoutFilters(on, true)).toEqual(DEFAULT_BULK_OPS_QUERY)
   })
 })

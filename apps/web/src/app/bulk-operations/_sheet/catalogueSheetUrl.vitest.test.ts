@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { SHARED_COLUMN_KEYS, catalogueSheetUrl, type CatalogueSheetAddress } from './catalogueSheetUrl'
+import { catalogueSheetUrl, type CatalogueSheetAddress } from './catalogueSheetUrl'
+import { DEFAULT_COLUMN_KEYS } from './catalogueViews'
 
 const address: CatalogueSheetAddress = {
   base: 'http://api.test', market: 'IT', locale: 'it', page: 2, limit: 25,
-  search: 'DEMO M', status: 'ACTIVE', productTypes: ['JACKET'], brands: ['BrandA', 'BrandB'], columns: SHARED_COLUMN_KEYS,
+  search: 'DEMO M', status: 'ACTIVE', productTypes: ['JACKET'], brands: ['BrandA', 'BrandB'], columns: DEFAULT_COLUMN_KEYS,
 }
 const paramsOf = (url: string) => new URL(url).searchParams
 
@@ -28,6 +29,14 @@ describe('catalogueSheetUrl (contract C2)', () => {
   it('a read-back: the same scope and columns=, the families named, no page and no filter (the read ignores them)', () => {
     const p = paramsOf(catalogueSheetUrl(address, ['p1', 'p2']))
     expect(Object.fromEntries(p)).toEqual({ market: 'IT', locale: 'it', rootIds: 'p1,p2', columns: paramsOf(catalogueSheetUrl(address)).get('columns') })
+  })
+
+  it('the tiles\' filters: readiness=missing (in the sheet\'s language) and basePrice=none, never on a read-back', () => {
+    const on = { ...address, missing: true, noBase: true }
+    expect(paramsOf(catalogueSheetUrl(on)).get('readiness')).toBe('missing')
+    expect(paramsOf(catalogueSheetUrl(on)).get('locale')).toBe('it')
+    expect(paramsOf(catalogueSheetUrl(on)).get('basePrice')).toBe('none')
+    expect(paramsOf(catalogueSheetUrl(on, ['p1'])).has('readiness')).toBe(false)
   })
 
   it('leaves out a filter that is not on', () => {
