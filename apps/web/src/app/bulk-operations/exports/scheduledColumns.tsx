@@ -95,18 +95,36 @@ const LastRunCell = memo(function LastRunCell({ data, context }: Cell) {
   )
 })
 
-/** The columns, in the board's order and widths; the name column takes the room that is left. */
+/**
+ * The columns, in the board's order and widths; the name column takes the room that is left. A cell redraws only when
+ * its value changes, so each value holds everything its cell shows (a pause changes the tag, the dimmed name, …).
+ */
 export const SCHEDULE_COLUMNS: ColDef<ScheduleRow>[] = [
   {
     ...switchColumn<ScheduleRow>('enabled', {
       header: 'On',
       label: (r) => (r.enabled ? `Pause ${r.name}` : `Resume ${r.name}`),
     }),
-    colId: 'on', width: 76, resizable: false,
+    colId: 'on', width: 96, resizable: false,
   },
-  { colId: 'name', headerName: 'Name', field: 'name', flex: 1, minWidth: 220, cellRenderer: NameCell, sortable: true },
-  { colId: 'cadence', headerName: 'Cadence', width: 210, cellRenderer: CadenceCell, valueGetter: (p) => (p.data ? cadenceWords(p.data) : '') },
-  { colId: 'delivery', headerName: 'Delivery', width: 340, cellRenderer: DeliveryCell, valueGetter: (p) => (p.data ? deliveryOf(p.data).kind : '') },
-  { colId: 'nextRun', headerName: 'Next run', width: 150, field: 'nextRunAt', cellRenderer: NextRunCell, sort: 'asc', sortable: true },
-  { colId: 'lastRun', headerName: 'Last run', width: 170, field: 'lastRunAt', cellRenderer: LastRunCell, sortable: true },
+  {
+    colId: 'name', headerName: 'Name', flex: 1, minWidth: 220, cellRenderer: NameCell, sortable: true,
+    valueGetter: (p) => (p.data ? `${p.data.name}\u0000${whatSummary(p.data)}\u0000${p.data.enabled}\u0000${p.data.needsPerson}` : ''),
+  },
+  {
+    colId: 'cadence', headerName: 'Cadence', width: 210, cellRenderer: CadenceCell,
+    valueGetter: (p) => (p.data ? `${cadenceWords(p.data)} · ${kindOf(p.data).words}` : ''),
+  },
+  {
+    colId: 'delivery', headerName: 'Delivery', width: 340, cellRenderer: DeliveryCell,
+    valueGetter: (p) => { if (!p.data) return ''; const d = deliveryOf(p.data); return `${d.kind} ${d.target} · ${d.note}` },
+  },
+  {
+    colId: 'nextRun', headerName: 'Next run', width: 150, cellRenderer: NextRunCell, sort: 'asc', sortable: true,
+    valueGetter: (p) => (p.data ? (p.data.enabled ? p.data.nextRunAt ?? '' : `paused ${p.data.nextRunAt ?? ''}`) : ''),
+  },
+  {
+    colId: 'lastRun', headerName: 'Last run', width: 170, cellRenderer: LastRunCell, sortable: true,
+    valueGetter: (p) => (p.data ? `${p.data.lastRunAt ?? ''} ${p.data.lastStatus ?? ''}` : ''),
+  },
 ]

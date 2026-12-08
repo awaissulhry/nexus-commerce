@@ -263,7 +263,7 @@ export function scheduleSummary(d: ScheduleDraft): { when: string; delivery: str
     : cadenceWords({ ...whenFields(d), scheduledFor: null })
   let host = d.webhook.trim()
   try { host = new URL(d.webhook.trim()).host } catch { /* as typed */ }
-  const delivery = d.delivery === 'webhook' ? `Webhook to ${host || '—'}` : `Notification${d.email.trim() ? ` (e-mail kept: ${d.email.trim()})` : ''}`
+  const delivery = d.delivery === 'webhook' ? `Webhook to ${host || '—'}` : 'E-mail, saved as a notification'
   return { when, delivery }
 }
 

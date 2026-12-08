@@ -90,6 +90,7 @@ export default function ScheduledExports({ schedules, onNew }: ScheduledExportsP
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false }), [])
   const getRowId = useCallback((p: { data: ScheduleRow }) => p.data.id, [])
   const onGridReady = useCallback((e: { api: GridApi<ScheduleRow> }) => setApi(e.api), [])
+  // Also after a re-read: the ticked rows' state (on / off) drives Pause / Resume, so they are read again from the grid.
   const onSelectionChanged = useCallback((e: { api: GridApi<ScheduleRow> }) => setTicked(e.api.getSelectedRows()), [])
 
   const pause = bulkReach(ticked, 'Pause')
@@ -172,6 +173,7 @@ export default function ScheduledExports({ schedules, onNew }: ScheduledExportsP
               selectionColumnDef={selectionColumnDef}
               onGridReady={onGridReady}
               onSelectionChanged={onSelectionChanged}
+              onRowDataUpdated={onSelectionChanged}
             />
           )}
         </GridCard>
