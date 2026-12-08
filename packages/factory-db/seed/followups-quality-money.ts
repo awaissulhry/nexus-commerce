@@ -13,7 +13,7 @@ import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedAccounting } from './accounting'
 import { seed as seedCompliance } from './compliance'
 import { seed as seedIntegration } from './integration'
-import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; gh-base-seed-follow (owr-b-89's rule): what happened stays as written
 import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with their bytes
 
 /**
@@ -48,17 +48,17 @@ const T = {
   settings: new Date('2026-11-02T08:00:00.000Z'),
   rate: new Date('2026-11-02T08:30:00.000Z'),
   renewal: new Date('2026-11-03T09:00:00.000Z'),
-  lottoDelivered: seedAt('2026-11-20T06:40:00.000Z'),
-  lottoRecorded: seedAt('2026-11-20T06:45:00.000Z'),
-  strangerDelivered: seedAt('2026-11-18T05:10:00.000Z'),
-  strangerLastTried: seedAt('2026-11-18T05:40:00.000Z'),
+  lottoDelivered: seedHappened('2026-11-20T06:40:00.000Z'),
+  lottoRecorded: seedHappened('2026-11-20T06:45:00.000Z'),
+  strangerDelivered: seedHappened('2026-11-18T05:10:00.000Z'),
+  strangerLastTried: seedHappened('2026-11-18T05:40:00.000Z'),
 } as const
 const DAY = {
   halfYear: new Date('2026-07-01T00:00:00.000Z'),
   windowOpens: seedAt('2029-05-31T00:00:00.000Z'),
   windowCloses: seedAt('2029-11-30T00:00:00.000Z'),
-  lottoIssued: seedAt('2026-11-18T00:00:00.000Z'),
-  lottoReceived: seedAt('2026-11-20T00:00:00.000Z'),
+  lottoIssued: seedHappened('2026-11-18T00:00:00.000Z'),
+  lottoReceived: seedHappened('2026-11-20T00:00:00.000Z'),
   lottoDue: seedAt('2026-12-31T00:00:00.000Z'),
 } as const
 const YEAR = '2026'

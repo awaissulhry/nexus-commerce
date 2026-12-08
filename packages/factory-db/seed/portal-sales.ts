@@ -6,7 +6,7 @@ import { seed as seedLinks } from './links'
 import { seed as seedPortalAuth } from './portal-auth'
 import { seed as seedPricing } from './pricing'
 import { seed as seedPrivacy } from './privacy'
-import { seedAt, seedToday } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedHappened, seedToday } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; gh-base-seed-follow (owr-b-89's rule): what happened stays as written
 import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with their bytes
 
 /**
@@ -67,10 +67,10 @@ const T = {
   officeDrafted: new Date('2026-11-13T10:00:00.000Z'),
   officeSaved: new Date('2026-11-13T10:20:00.000Z'),
   // After company A's public notice came into force (2026-11-14, seed/privacy.ts).
-  linkMade: seedAt('2026-11-17T08:00:00.000Z'),
-  noticeShown: seedAt('2026-11-18T09:40:00.000Z'),
-  measured: seedAt('2026-11-18T09:45:00.000Z'),
-  submitted: seedAt('2026-11-18T10:00:00.000Z'),
+  linkMade: seedHappened('2026-11-17T08:00:00.000Z'),
+  noticeShown: seedHappened('2026-11-18T09:40:00.000Z'),
+  measured: seedHappened('2026-11-18T09:45:00.000Z'),
+  submitted: seedHappened('2026-11-18T10:00:00.000Z'),
 } as const
 const DAY_MS = 86_400_000
 /** B-OO-016: the system's actor, as apps/factory-api's worker writes its audit rows (core/context.ts SYSTEM_ACTOR_ID). */

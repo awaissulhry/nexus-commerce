@@ -3,7 +3,7 @@ import { InstructionMediaKind, InstructionVersionStatus, MasterStatus, Operation
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedFiles } from './files'
 import { seed as seedInspectionPlans } from './inspection-plans'
-import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; gh-base-seed-follow (owr-b-89's rule): what happened stays as written
 import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with their bytes
 
 /**
@@ -39,15 +39,15 @@ import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with the
 
 /** Fixed instants, so the seed never depends on the clock. */
 const T = {
-  studied: seedAt('2026-11-16T08:00:00.000Z'),
-  approved: seedAt('2026-11-16T10:00:00.000Z'),
-  proposed: seedAt('2026-11-17T08:00:00.000Z'),
-  written: seedAt('2026-11-18T08:00:00.000Z'),
-  published: seedAt('2026-11-18T09:00:00.000Z'),
-  rewritten: seedAt('2026-11-19T08:00:00.000Z'),
-  republished: seedAt('2026-11-19T09:00:00.000Z'),
-  seen: seedAt('2026-11-19T10:00:00.000Z'),
-  drafted: seedAt('2026-11-20T08:00:00.000Z'),
+  studied: seedHappened('2026-11-16T08:00:00.000Z'),
+  approved: seedHappened('2026-11-16T10:00:00.000Z'),
+  proposed: seedHappened('2026-11-17T08:00:00.000Z'),
+  written: seedHappened('2026-11-18T08:00:00.000Z'),
+  published: seedHappened('2026-11-18T09:00:00.000Z'),
+  rewritten: seedHappened('2026-11-19T08:00:00.000Z'),
+  republished: seedHappened('2026-11-19T09:00:00.000Z'),
+  seen: seedHappened('2026-11-19T10:00:00.000Z'),
+  drafted: seedHappened('2026-11-20T08:00:00.000Z'),
 }
 
 export interface InstructionsSeed {
@@ -144,7 +144,7 @@ export async function seed(context: SeedContext): Promise<InstructionsSeed> {
             number: 1,
             ...minutes,
             source: OperationTimeSource.TIME_STUDY,
-            effectiveFrom: seedAt('2026-11-16'),
+            effectiveFrom: seedHappened('2026-11-16'),
             reason: 'Time study of the cutting table, ten hides.',
             proposedById: actorId,
             ...stamp(T.studied),

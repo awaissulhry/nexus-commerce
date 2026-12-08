@@ -5,7 +5,7 @@ import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedAuth } from './auth'
 import { seed as seedFiles } from './files'
 import { seed as seedFloorAuth } from './floor-auth'
-import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; gh-base-seed-follow (owr-b-89's rule): what happened stays as written
 import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with their bytes
 
 /**
@@ -39,9 +39,9 @@ const T = {
   dpiaStored: new Date('2026-11-12T09:00:00.000Z'),
   published: new Date('2026-11-14T07:00:00.000Z'),
   // The production seed's floor day starts with it (2026-11-16).
-  acknowledged: seedAt('2026-11-16T06:00:00.000Z'),
-  staffAcknowledged: seedAt('2026-11-17T08:30:00.000Z'),
-  drafted: seedAt('2026-11-20T09:00:00.000Z'),
+  acknowledged: seedHappened('2026-11-16T06:00:00.000Z'),
+  staffAcknowledged: seedHappened('2026-11-17T08:30:00.000Z'),
+  drafted: seedHappened('2026-11-20T09:00:00.000Z'),
 } as const
 const DAY = { signed: new Date('2026-11-12T00:00:00.000Z'), review: seedAt('2027-11-12T00:00:00.000Z') } as const
 

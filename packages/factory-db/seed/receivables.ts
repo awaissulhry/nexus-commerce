@@ -1,7 +1,7 @@
 import { InvoiceChargeKind, InvoiceDocType, InvoiceLineKind, InvoicePriceBasis, PaymentMethod, PaymentReminderStatus, RefundStatus, ReminderAction } from '../src/generated/prisma/enums'
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedMoney, type MoneySeed } from './money'
-import { seedAt, seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedDay, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; gh-base-seed-follow (owr-b-89's rule): what happened stays as written
 
 /**
  * The receivables seed (W2a schema wave 7/7), per tenant of seed/_core.ts, written in the tenant's office scope as the
@@ -28,11 +28,11 @@ import { seedAt, seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' 
  */
 
 const T = {
-  charged: seedAt('2026-11-25T09:30:00.000Z'),
+  charged: seedHappened('2026-11-25T09:30:00.000Z'),
   overpaid: new Date('2026-11-12T09:00:00.000Z'),
   refundDue: new Date('2026-11-13T10:00:00.000Z'),
   settings: new Date('2026-11-01T08:00:00.000Z'),
-  prepared: seedAt('2026-11-24T06:00:00.000Z'),
+  prepared: seedHappened('2026-11-24T06:00:00.000Z'),
 } as const
 const DAY = {
   overpaid: new Date('2026-11-12T00:00:00.000Z'),

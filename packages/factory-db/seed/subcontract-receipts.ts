@@ -3,7 +3,7 @@ import { GeneratedDocumentKind, SubcontractOrderStatus } from '../src/generated/
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedFiles } from './files'
 import { seed as seedSubcontract, type SubcontractSeed } from './subcontract'
-import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; gh-base-seed-follow (owr-b-89's rule): what happened stays as written
 import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with their bytes
 
 /**
@@ -28,12 +28,12 @@ import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with the
 
 /** Fixed instants and dates, so the seed never depends on the clock. */
 const T = {
-  drafted: seedAt('2026-11-16T11:00:00.000Z'),
-  issued: seedAt('2026-11-17T12:00:00.000Z'),
-  sent: seedAt('2026-11-17T14:00:00.000Z'),
-  back: seedAt('2026-11-19T09:30:00.000Z'),
+  drafted: seedHappened('2026-11-16T11:00:00.000Z'),
+  issued: seedHappened('2026-11-17T12:00:00.000Z'),
+  sent: seedHappened('2026-11-17T14:00:00.000Z'),
+  back: seedHappened('2026-11-19T09:30:00.000Z'),
 } as const
-const DAY = { ordered: seedAt('2026-11-16T00:00:00.000Z'), back: seedAt('2026-11-26T00:00:00.000Z'), workshopDdt: seedAt('2026-11-19T00:00:00.000Z') } as const
+const DAY = { ordered: seedHappened('2026-11-16T00:00:00.000Z'), back: seedAt('2026-11-26T00:00:00.000Z'), workshopDdt: seedHappened('2026-11-19T00:00:00.000Z') } as const
 
 export interface SubcontractReceiptsSeed {
   readonly subcontract: SubcontractSeed

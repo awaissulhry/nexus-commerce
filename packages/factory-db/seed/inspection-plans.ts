@@ -21,7 +21,7 @@ import {
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedHolds } from './holds'
 import { seed as seedProduction } from './production'
-import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; gh-base-seed-follow (owr-b-89's rule): what happened stays as written
 
 /**
  * The inspection plans and records seed (W2b schema wave 10/16, B-W2b-76), per tenant of seed/_core.ts. Plans, profiles
@@ -58,11 +58,13 @@ import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future fo
 
 /** Fixed instants, so the seed never depends on the clock. */
 const T = {
-  written: seedAt('2026-11-18T08:00:00.000Z'),
-  approved: seedAt('2026-11-18T09:00:00.000Z'),
-  inspected: seedAt('2026-11-18T10:00:00.000Z'),
-  decided: seedAt('2026-11-18T11:00:00.000Z'),
-  amended: seedAt('2026-11-18T12:00:00.000Z'),
+  written: seedHappened('2026-11-18T08:00:00.000Z'),
+  approved: seedHappened('2026-11-18T09:00:00.000Z'),
+  inspected: seedHappened('2026-11-18T10:00:00.000Z'),
+  decided: seedHappened('2026-11-18T11:00:00.000Z'),
+  amended: seedHappened('2026-11-18T12:00:00.000Z'),
+  // SEED-IIN-0001 is still OPEN: its due time is the seeds' future.
+  due: seedAt('2026-11-18T11:00:00.000Z'),
 }
 
 export interface InspectionPlansSeed {
@@ -281,7 +283,7 @@ export async function seed(context: SeedContext): Promise<InspectionPlansSeed> {
       // SEED-IIN-0001, OPEN: a hide, a roll and a protector check begun.
       const sampling = { inspectionLevel: 'II', aqlMajor: '2.500', aqlMinor: '4.000', acceptMajor: 0, acceptMinor: 0 }
       const lot = { companyId: companyA, siteId: siteA, lotId, itemId, planVersionId: versionIds.incoming, aqlProfileId: profileIds.standard, codeLetter: 'A', lotSize: '2.0000', uom: Uom.HIDE, sampleSize: 2, ...sampling, inspectorWorkerId: inspectorId }
-      await tx.incomingInspection.create({ data: { id: openIncomingId, number: 'SEED-IIN-0001', dueAt: T.decided, ...lot, ...by }, select: { id: true } })
+      await tx.incomingInspection.create({ data: { id: openIncomingId, number: 'SEED-IIN-0001', dueAt: T.due, ...lot, ...by }, select: { id: true } })
       await tx.incomingHideResult.create({
         data: { id: firstId('inspection-plans:hide:1:H1'), siteId: siteA, incomingInspectionId: openIncomingId, lotId, hideId: hide1, seq: 1, declaredArea: '53.0000', measuredArea: '52.4000', areaUom: Uom.FT2, ...by },
         select: { id: true },

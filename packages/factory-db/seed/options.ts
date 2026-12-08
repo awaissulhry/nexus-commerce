@@ -20,7 +20,7 @@ import {
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedProduct } from './product'
 import { seedDepartmentOfKind } from './product' // owb-b1: the department of a seeded route step
-import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedHappened } from '../src/seed-calendar' // gh-base-seed-follow (owr-b-89's rule): what happened stays as written, never after the run day
 
 /**
  * The BOM depth and option library seed (W2b-4, schema wave 28/33, B-W2b-211), per tenant of seed/_core.ts, written in the
@@ -55,9 +55,9 @@ import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future fo
 
 /** Fixed instants, so the seed never depends on the clock. */
 const T = {
-  library: seedAt('2026-11-22T08:00:00.000Z'),
-  released: seedAt('2026-11-22T09:00:00.000Z'),
-  style: seedAt('2026-11-22T10:00:00.000Z'),
+  library: seedHappened('2026-11-22T08:00:00.000Z'),
+  released: seedHappened('2026-11-22T09:00:00.000Z'),
+  style: seedHappened('2026-11-22T10:00:00.000Z'),
 }
 
 export interface OptionsSeed {
