@@ -30,19 +30,23 @@ export function deviceColumns(ctx: { t: Translate; locale: Locale; prefix: strin
   const { t, locale } = ctx
   const site = (device: Device) => ctx.sites.find((item) => item.id === device.siteId)
   const station = (device: Device) => site(device)?.stations.find((item) => item.id === device.stationId)?.name ?? '—'
+  // gh-b-32 (V01-P10): widths from the words (Inter): a name "Look tablet - Sewing station 1" is 184 px + 28 px of cell padding
+  // (it was cut at 200); Kind, Site, Station, Last seen, App version, Battery and Network had 25–50 px more than their longest
+  // words or heads need (a head + 50 px for padding and the menu): "Tipo" 26 px, "Stabilimento" 71, "Sewing station 1" 100,
+  // "28/10/2026, 09:30" 115 / "Ultimo contatto" 87, "Versione app" 74, "Batteria" 44, "Network" 49.
   return [
     {
       colId: 'name',
       headerName: t('org.col.name'),
       valueGetter: ({ data }) => data?.name ?? '',
       flex: 1.6,
-      minWidth: 200,
+      minWidth: 215,
       cellRenderer: cell<Device>((device) => <IdentityCell noImage title={device.name} titleAttr={device.name} href={adminHref(ctx.prefix, `/devices/${device.id}`)} />),
     },
-    { colId: 'kind', headerName: t('org.col.kind'), valueGetter: ({ data }) => (data ? t(`devices.kind.${data.kind}`) : ''), minWidth: 120, flex: 0.7 },
+    { colId: 'kind', headerName: t('org.col.kind'), valueGetter: ({ data }) => (data ? t(`devices.kind.${data.kind}`) : ''), minWidth: 95, flex: 0.5 },
     { colId: 'mode', headerName: t('devices.field.mode'), valueGetter: ({ data }) => (data ? t(`devices.deviceMode.${data.mode ?? 'STATION'}`) : ''), minWidth: 150, flex: 0.8 },
-    { colId: 'site', headerName: t('devices.col.site'), valueGetter: ({ data }) => (data ? (site(data)?.name ?? '—') : ''), flex: 1.2, minWidth: 170 },
-    { colId: 'station', headerName: t('devices.col.station'), valueGetter: ({ data }) => (data ? station(data) : ''), flex: 1.2, minWidth: 170 },
+    { colId: 'site', headerName: t('devices.col.site'), valueGetter: ({ data }) => (data ? (site(data)?.name ?? '—') : ''), flex: 1, minWidth: 130 },
+    { colId: 'station', headerName: t('devices.col.station'), valueGetter: ({ data }) => (data ? station(data) : ''), flex: 1, minWidth: 140 },
     {
       colId: 'status',
       headerName: t('org.col.status'),
@@ -60,7 +64,7 @@ export function deviceColumns(ctx: { t: Translate; locale: Locale; prefix: strin
       colId: 'lastSeen',
       headerName: t('devices.col.lastSeen'),
       valueGetter: ({ data }) => (!data ? '' : data.lastSeenAt ? formatDateTime(data.lastSeenAt, { locale }) : '—'),
-      minWidth: 170,
+      minWidth: 150,
       flex: 1,
       cellRenderer: cell<Device>((device) =>
         device.lastSeenAt ? (
@@ -81,7 +85,7 @@ export function deviceColumns(ctx: { t: Translate; locale: Locale; prefix: strin
       colId: 'version',
       headerName: t('devices.col.version'),
       valueGetter: ({ data }) => (data ? (data.appVersion ?? '—') : ''),
-      minWidth: 150,
+      minWidth: 130,
       flex: 0.8,
       cellRenderer: cell<Device>((device) =>
         device.appVersion ? (
@@ -106,7 +110,7 @@ export function deviceColumns(ctx: { t: Translate; locale: Locale; prefix: strin
         return battery ? battery.percent : null
       },
       valueFormatter: ({ value }) => (typeof value === 'number' ? t('devices.battery.percent', { percent: value }) : '—'),
-      minWidth: 130,
+      minWidth: 110,
       flex: 0.6,
       cellRenderer: cell<Device>((device) => {
         const battery = batteryOf(device)
@@ -128,7 +132,7 @@ export function deviceColumns(ctx: { t: Translate; locale: Locale; prefix: strin
         const key = data ? networkKey(data) : null
         return key ? t(key) : '—'
       },
-      minWidth: 130,
+      minWidth: 110,
       flex: 0.6,
     },
   ]
