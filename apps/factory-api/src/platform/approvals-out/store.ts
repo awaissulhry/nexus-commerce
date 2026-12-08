@@ -87,7 +87,7 @@ export async function lockRequest(tx: CommandTx, id: string, version?: number): 
  * office sent with the question). An office-only file of the request (the customer's own mail or PDF a decided-for answer was recorded
  * from) is never theirs: the page is read in the tenant's system scope, so the rule is said here.
  */
-export const PARTY_FILE = { visibility: { hasSome: ['PARTNER', 'LINK'] } } as const satisfies Prisma.StoredFileWhereInput
+const PARTY_FILE = { visibility: { hasSome: ['PARTNER', 'LINK'] } } as const satisfies Prisma.StoredFileWhereInput
 export const sharedWithParty = (visibility: readonly string[]): boolean => visibility.includes('PARTNER') || visibility.includes('LINK')
 
 /** The request's files (the copies shared with the party), oldest first. */
