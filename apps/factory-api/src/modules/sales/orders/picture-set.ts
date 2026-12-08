@@ -131,10 +131,18 @@ async function orderOwnRecords(db: Reader, orderId: string): Promise<Set<string>
   return new Set((await orderOwnFileRecords(db, orderId)).map((record) => record.id))
 }
 
+/**
+ * A Draft or Sent order's OWN records (ONE rule): the request and its lines — whose files may be its picture, and (owr-s1-r5-1) go with
+ * a design approval asked on it (platform/approvals-out/order-request.ts; the approval's own walls stay — priced, measurement sheets).
+ */
+export async function requestOwnFileRecords(db: Reader, requestId: string): Promise<{ readonly type: string; readonly id: string }[]> {
+  const lines = await db.portalOrderRequestLine.findMany({ where: { requestId }, select: { id: true } })
+  return [{ type: 'PortalOrderRequest', id: requestId }, ...lines.map((row) => ({ type: 'PortalOrderRequestLine', id: row.id }))]
+}
+
 /** The records whose files may be a request's picture: the request and its lines. */
 async function requestOwnRecords(db: Reader, requestId: string): Promise<Set<string>> {
-  const lines = await db.portalOrderRequestLine.findMany({ where: { requestId }, select: { id: true } })
-  return new Set([requestId, ...lines.map((row) => row.id)])
+  return new Set((await requestOwnFileRecords(db, requestId)).map((record) => record.id))
 }
 
 /** The office's check: files.read over the file's company, then the rule. */

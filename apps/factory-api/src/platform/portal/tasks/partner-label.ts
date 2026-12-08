@@ -30,13 +30,16 @@ type Labelled = Pick<TaskRow, 'id' | 'partyId' | 'recordType' | 'recordId' | 're
 /** The record type of an approval asked through approvals-out (its task's record). */
 const APPROVAL_RECORD = 'ApprovalRequest'
 /** The customer's records whose office label a partner never reads as it is. */
-const CUSTOMER_RECORDS = new Set(['SalesOrder', 'Quote', 'Inquiry', 'Shipment', 'SalesOrderLine', 'SalesOrderAmendment', 'NcrConcession'])
+// owr-s1-r5-1: + a Draft or Sent order (PortalOrderRequest: its design is asked before Confirm) — by the customer's own number once Sent.
+const CUSTOMER_RECORDS = new Set(['SalesOrder', 'Quote', 'Inquiry', 'Shipment', 'SalesOrderLine', 'SalesOrderAmendment', 'NcrConcession', 'PortalOrderRequest'])
 const NO_NUMBER = '—'
 /** The words a record's label says after its number ("#12 · line 30"; the office's: "SO-2026-0042 · line 30", ./office-label.ts). */
 export const RECORD_WORDS = {
   line: { it: 'riga', en: 'line' },
   revision: { it: 'revisione', en: 'revision' },
   concession: { it: 'concessione', en: 'concession' },
+  // owr-s1-r5-1: a Draft order has no number of its own (D7: a draft taken back keeps its number, it shows none until sent again).
+  draftOrder: { it: 'Bozza d’ordine', en: 'Draft order' },
 } as const
 
 const ref = (kind: CustomerNumberKind, seq: number | null | undefined): string => customerRefOf(kind, seq) ?? NO_NUMBER
@@ -98,6 +101,8 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
   const lines = await found('SalesOrderLine', (ids) => client.salesOrderLine.findMany({ where: { id: { in: ids }, partyId }, select: { id: true, seq: true, order: { select: { number: true, customerSeq: true } } } }))
   const amendments = await found('SalesOrderAmendment', (ids) => client.salesOrderAmendment.findMany({ where: { id: { in: ids }, partyId }, select: { id: true, revision: true, order: { select: { number: true, customerSeq: true } } } }))
   const concessions = await found('NcrConcession', (ids) => client.ncrConcession.findMany({ where: { id: { in: ids }, partyId }, select: { id: true, seq: true } }))
+  // owr-s1-r5-1: a Draft or Sent order shares its customer's ONE series with the orders ("Your order 7": owr-s2-22).
+  const orderRequests = await found('PortalOrderRequest', (ids) => client.portalOrderRequest.findMany({ where: { id: { in: ids }, partyId }, select: { id: true, number: true, customerSeq: true, status: true } }))
   // ---- B-PR-31 (threads plan §0.5; production plan B-PR-26's counter-offer, "waiting on you"): a counter-offer's approval is about
   // the customer's request (OrderChangeRequest), whose order the customer reads by its own number: "Counter-offer · #12", never the
   // label it was asked with ("Counter-offer · SO-2026-0042"). Its own party's requests only.
@@ -139,6 +144,12 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
         const detail = counted(RECORD_WORDS.concession, concession.seq)
         return { yours: null, detail, words: detail }
       }
+      // owr-s1-r5-1: a Draft order reads as a draft (no number, D7); a Sent or decided one by the customer's own number.
+      case 'PortalOrderRequest': {
+        const request = orderRequests.get(id)
+        if (!request) return null
+        return request.status === 'DRAFT' ? { yours: null, detail: null, words: RECORD_WORDS.draftOrder } : numbered('ORDER', request.customerSeq)
+      }
       default:
         return null
     }
@@ -150,6 +161,7 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
   const add = (number: string, mine: string) => (number ? numbers.set(number, mine) : numbers)
   for (const order of [...orders.values(), ...[...shipments.values()].map((row) => row.salesOrder), ...[...lines.values()].map((row) => row.order), ...[...amendments.values()].map((row) => row.order), ...counters.values()]) add(order.number, ref('ORDER', order.customerSeq))
   for (const quote of quotes.values()) add(quote.number, ref('QUOTE', quote.customerSeq))
+  for (const request of orderRequests.values()) add(request.number ?? '', ref('ORDER', request.customerSeq)) // owr-s1-r5-1
   const pattern = numbers.size === 0 ? null : new RegExp(`(?<![A-Za-z0-9-])(?:${[...numbers.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join('|')})(?![A-Za-z0-9-])`, 'g')
   const own = (text: string): string => (pattern ? text.replace(pattern, (number) => numbers.get(number) ?? number) : text)
 
@@ -166,7 +178,8 @@ export async function partnerRefsOf(client: Client, partyId: string, records: re
 // receipt mail of its answer and in its answer on a thread it shares (platform/approvals-out page.ts, settle.ts): its own order and
 // quote numbers ("#12 · revision 2"), a concession as its task reads it ("concession 2", never the office's NCR number).
 export function partnerRecordWords(refs: PartnerRefs, record: { readonly type: string; readonly id: string }, words: { readonly it: string; readonly en: string }): { it: string; en: string } {
-  const theirs = (locale: ApprovalLocale): string => (record.type === 'NcrConcession' ? (refs.labelOf(record.type, record.id, locale) ?? NO_NUMBER) : refs.own(words[locale]))
+  // owr-s1-r5-1: a Draft or Sent order too, by its parts (a draft reads as a draft, whatever number it kept).
+  const theirs = (locale: ApprovalLocale): string => (record.type === 'NcrConcession' || record.type === 'PortalOrderRequest' ? (refs.labelOf(record.type, record.id, locale) ?? NO_NUMBER) : refs.own(words[locale]))
   return { it: theirs('it'), en: theirs('en') }
 }
 // ---- end fix-pr-10
