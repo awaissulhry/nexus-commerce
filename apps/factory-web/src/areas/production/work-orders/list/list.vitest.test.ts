@@ -145,9 +145,11 @@ describe('F-PR-03 — each row’s cells', () => {
     expect(healthCellOf({ status: 'IN_PROGRESS', dueDate: null })).toEqual({ kind: 'unknown' })
   })
 
-  it('Waiting on and Blocked by: who and since when for an open one; nothing for a finished one; "—" when nothing is known', () => {
+  it('Waiting on and Blocked by: who and since when for an open one; nothing for a finished one or when no one is named; "—" only when the answer did not say', () => {
     expect(waitingInputOf(row('WO-00003'))).toEqual({ who: 'BRAND', since: '2026-10-26T15:00:00Z' })
-    expect(waitingInputOf(row('WO-00007'))).toEqual({ who: undefined, since: null })
+    // E8 (glitch hunt end-to-end walk): an open one the answer names no one for says nothing, never "Waiting on: not known".
+    expect(waitingInputOf(row('WO-00007'))).toEqual({ who: null, since: null })
+    expect(waitingInputOf({ ...row('WO-00007'), waitingOn: undefined })).toEqual({ who: undefined, since: null })
     expect(waitingInputOf(row('WO-00005'))).toEqual({ who: null, since: null })
     expect(blockedKeyOf(row('WO-00012'))).toBe('blocked.MATERIAL')
     expect(blockedKeyOf(row('WO-00009'))).toBeNull()
