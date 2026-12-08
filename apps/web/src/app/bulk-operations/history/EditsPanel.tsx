@@ -66,7 +66,7 @@ const EDIT_COLUMNS: ColDef<SheetSaveLine>[] = [
   { colId: 'when', headerName: 'When', width: 150, cellRenderer: WhenCell, sort: 'desc', sortable: true, valueGetter: (p) => p.data?.savedAt ?? '' },
   { colId: 'who', headerName: 'Who', width: 150, valueGetter: (p) => p.data?.who ?? '—', sortable: true },
   { colId: 'where', headerName: 'Where', flex: 1, minWidth: 150, valueGetter: (p) => p.data?.where ?? '—', sortable: true },
-  { colId: 'products', headerName: 'Products', width: 100, type: 'rightAligned', field: 'products', sortable: true },
+  { colId: 'products', headerName: 'Products', width: 118, type: 'rightAligned', field: 'products', sortable: true },
   { colId: 'cells', headerName: 'Cells', width: 200, cellRenderer: CellsCell, valueGetter: (p) => p.data?.cells ?? 0, sortable: true },
   { colId: 'result', headerName: 'Result', width: 220, cellRenderer: ResultCell, valueGetter: (p) => (p.data ? saveResult(p.data).words : ''), sortable: true },
 ]

@@ -82,7 +82,7 @@ export function EditDetailModal({ saveKey, nav, onClose }: EditDetailModalProps)
 type CellLine = SheetSaveCell & { i: number }
 
 const CELL_COLUMNS: Array<Column<CellLine>> = [
-  { key: 'sku', label: 'SKU', width: 200, render: (c) => <span className={s.mono}>{c.sku ?? '—'}</span> },
+  { key: 'sku', label: 'SKU', width: 250, render: (c) => <span className={s.mono}>{c.sku ?? '—'}</span> },
   { key: 'field', label: 'Field', width: 140, render: (c) => sheetFieldWords(c.field) },
   {
     key: 'change', label: 'Before → after', width: 280, render: (c) => (c.refused || c.withheld
