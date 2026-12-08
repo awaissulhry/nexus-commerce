@@ -22,10 +22,10 @@ import {
 import { Button, FilterChip, Input, Skeleton } from '@/design-system/primitives'
 import { RUN_COLUMNS, type RunCellContext, type RunCellHandlers } from './runColumns'
 import { RunDetailModal } from './RunDetailModal'
-import { cancelRuns, readRun, type RunsState } from './historyApi'
+import { cancelRuns, readRun, useActors, type RunsState } from './historyApi'
 import {
-  DEFAULT_STARTED, RUN_CHIPS, RUN_TYPES, SEARCH_SCOPE_WORDS, STARTED_CHOICES, cancelAction, cancelResultWords, runCountWords, runsPagerWords,
-  visibleRuns, whoOptions, type RunChip, type RunRow,
+  DEFAULT_STARTED, RUN_CHIPS, RUN_TYPES, STARTED_CHOICES, actorOptions, cancelAction, cancelResultWords, runCountWords, runsPagerWords,
+  type RunChip, type RunRow,
 } from './historyModel'
 import s from './history.module.css'
 
@@ -34,6 +34,8 @@ export interface RunsFilters {
   types: string[]
   who: string[]
   started: string
+  /** HIST-2 — the search, on the server: a run name, or a SKU in the run's items. */
+  q: string
 }
 
 export interface RunsPanelProps {
@@ -54,11 +56,17 @@ export default function RunsPanel({ runs, filters, onFilters, openId, onOpen }: 
   const [cancelling, setCancelling] = useState(false)
 
   const all = runs.rows
-  const rowData = useMemo(() => (all ? visibleRuns(all, { types: filters.types, who: filters.who, search }) : []), [all, filters.types, filters.who, search])
-  const people = useMemo(() => whoOptions(all ?? []), [all])
+  const rowData = useMemo(() => all ?? [], [all])
+  const people = actorOptions(useActors('runs'))
   const set = useCallback((patch: Partial<RunsFilters>) => onFilters({ ...filters, ...patch }), [filters, onFilters])
   const active = (filters.chip !== 'all' ? 1 : 0) + (filters.types.length ? 1 : 0) + (filters.who.length ? 1 : 0) + (filters.started !== DEFAULT_STARTED ? 1 : 0)
-  const clearFilters = useCallback(() => onFilters({ chip: 'all', types: [], who: [], started: DEFAULT_STARTED }), [onFilters])
+  const clearFilters = useCallback(() => onFilters({ chip: 'all', types: [], who: [], started: DEFAULT_STARTED, q: '' }), [onFilters])
+  // The search asks the server once typing pauses (300 ms).
+  useEffect(() => {
+    if (search.trim() === filters.q.trim()) return
+    const timer = window.setTimeout(() => onFilters({ ...filters, q: search }), 300)
+    return () => window.clearTimeout(timer)
+  }, [search, filters, onFilters])
 
   const clear = useCallback(() => { if (api && !api.isDestroyed()) api.deselectAll() }, [api])
   const cancel = cancelAction(ticked)
@@ -143,7 +151,7 @@ export default function RunsPanel({ runs, filters, onFilters, openId, onOpen }: 
           { key: 'type', label: 'Type', kind: 'multiselect', options: RUN_TYPES.map((t) => ({ value: t.value, label: t.label })), value: filters.types, onChange: (v) => set({ types: v }), placeholder: 'All' },
           {
             key: 'who', label: 'Who', kind: 'multiselect', options: people, value: filters.who, onChange: (v) => set({ who: v }), placeholder: 'Anyone',
-            heldReason: people.length === 0 ? 'Nobody to pick in the runs on screen' : null,
+            heldReason: people.length === 0 ? 'Nobody has started a run yet' : null,
           },
           { key: 'started', label: 'Started', kind: 'listbox', options: STARTED_CHOICES.map((c) => ({ value: c.value, label: c.label })), value: filters.started, onChange: (v) => set({ started: v }) },
         ]}
@@ -178,20 +186,16 @@ export default function RunsPanel({ runs, filters, onFilters, openId, onOpen }: 
                   <span className={s.selNote}>Retry and Roll back: open one run. Each shows what it changes first.</span>
                 </GridSelectionActions>
               ) : (
-                <span className={s.searchWith}>
-                  <GridSearchSlot>
-                    <Input
-                      size="sm"
-                      leadingIcon={<Search size={13} aria-hidden />}
-                      placeholder="Run name…"
-                      aria-label="Search runs by name"
-                      aria-describedby="runs-search-scope"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                  </GridSearchSlot>
-                  <span id="runs-search-scope" className={s.searchScope}>{SEARCH_SCOPE_WORDS}</span>
-                </span>
+                <GridSearchSlot>
+                  <Input
+                    size="sm"
+                    leadingIcon={<Search size={13} aria-hidden />}
+                    placeholder="Run name, SKU…"
+                    aria-label="Search runs by name or SKU"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </GridSearchSlot>
               )}
             </GridToolbar>
           )}

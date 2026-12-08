@@ -23,7 +23,7 @@ import prisma from '../db.js'
 import { CreateBulkJobSchema } from './validation.js'
 import { bulkActorOf } from '../services/bulk-action-actor.js'
 // MCP full control P3 — the history and item reads live in the bulk history service.
-import { bulkHistory, bulkJobItems } from '../services/bulk/bulk-history.service.js'
+import { bulkHistory, bulkHistoryActors, bulkJobItems, sheetSaveActors, sheetSaveDetail, sheetSaves } from '../services/bulk/bulk-history.service.js'
 
 const bulkActionService = new BulkActionService(prisma)
 
@@ -366,22 +366,96 @@ const bulkOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     Querystring: {
       limit?: string
       status?: string
+      /** One action type, or several joined by commas (HIST-2). */
       actionType?: string
       since?: string
+      /** HIST-2 — a run name, or a SKU in the run's items. */
+      q?: string
+      /** HIST-2 — who started the runs: `createdBy` values joined by commas. */
+      createdBy?: string
     }
   }>('/bulk-operations/history', async (request, reply) => {
     try {
-      const { limit, status, actionType, since } = request.query
+      const { limit, status, actionType, since, q, createdBy } = request.query
+      const list = (v: string | undefined) => (v ? v.split(',').map((x) => x.trim()).filter(Boolean) : [])
+      const types = list(actionType)
       const jobs = await bulkHistory({
         limit: limit ? Number(limit) : undefined,
         status,
-        actionType,
+        ...(types.length > 1 ? { actionTypes: types } : types.length === 1 ? { actionType: types[0] } : {}),
         since: since ? new Date(since) : undefined,
+        q: q?.slice(0, 200),
+        createdBy: list(createdBy),
       })
       return reply.send({ success: true, jobs, count: jobs.length })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       fastify.log.error({ err: error }, '[bulk-operations] history failed')
+      return reply.code(500).send({ success: false, error: message })
+    }
+  })
+
+  /**
+   * GET /api/bulk-operations/history/actors
+   * HIST-2 — who has started runs (id + name), for History's Who filter.
+   */
+  fastify.get('/bulk-operations/history/actors', async (_request, reply) => {
+    try {
+      return reply.send({ success: true, actors: await bulkHistoryActors() })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      fastify.log.error({ err: error }, '[bulk-operations] history actors failed')
+      return reply.code(500).send({ success: false, error: message })
+    }
+  })
+
+  /**
+   * GET /api/bulk-operations/sheet-saves?limit≤100&cursor
+   * HIST-2 — every save of the product sheet (the studio's, the bulk page's), newest first, ONE line per operation
+   * (its requests grouped by the operationId before the first ':'): when, who, where, products, cells, saved ·
+   * refused. `nextCursor` reads the next page. Read only.
+   */
+  fastify.get<{ Querystring: { limit?: string; cursor?: string; userId?: string; since?: string } }>('/bulk-operations/sheet-saves', async (request, reply) => {
+    try {
+      const { limit, cursor, userId, since } = request.query
+      const at = since ? new Date(since) : undefined
+      const page = await sheetSaves({
+        limit: limit ? Number(limit) : undefined, cursor,
+        userIds: userId ? userId.split(',').map((x) => x.trim()).filter(Boolean) : undefined,
+        since: at && !Number.isNaN(at.getTime()) ? at : undefined,
+      })
+      return reply.send({ success: true, ...page })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      fastify.log.error({ err: error }, '[bulk-operations] sheet saves failed')
+      return reply.code(500).send({ success: false, error: message })
+    }
+  })
+
+  /** GET /api/bulk-operations/sheet-saves/actors — HIST-2: who has saved the sheet (id + name), for Edits' Who filter. */
+  fastify.get('/bulk-operations/sheet-saves/actors', async (_request, reply) => {
+    try {
+      return reply.send({ success: true, actors: await sheetSaveActors() })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      fastify.log.error({ err: error }, '[bulk-operations] sheet save actors failed')
+      return reply.code(500).send({ success: false, error: message })
+    }
+  })
+
+  /**
+   * GET /api/bulk-operations/sheet-saves/:key
+   * HIST-2 — one operation's cells, grouped by product, each before → after (from the audit rows its saved cells
+   * wrote; a refused cell with its reason). A cost cell is withheld for a reader without the cost right.
+   */
+  fastify.get<{ Params: { key: string } }>('/bulk-operations/sheet-saves/:key', async (request, reply) => {
+    try {
+      const detail = await sheetSaveDetail(request.params.key, permissionCheckerFor(request))
+      if (!detail) return reply.code(404).send({ success: false, error: 'This save is not there.' })
+      return reply.send({ success: true, ...detail })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      fastify.log.error({ err: error }, '[bulk-operations] sheet save detail failed')
       return reply.code(500).send({ success: false, error: message })
     }
   })

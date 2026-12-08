@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import {
   cadenceWords, cancelAction, chipOf, dayAndTime, durationWords, itemChanges, itemMessageKind, reachWords, retryHeld, retryLabel, rollbackHeld,
   rollbackResultWords, rollbackWords, runFlag, runMeta, runStatus, runSub, runTook, runsPagerWords, runsUrl, scheduleBulk, scheduleKind,
-  scheduleNext, tabOf, valueNoun, visibleRuns, type RollbackPreview, type RunRow, type ScheduleRow,
+  scheduleNext, tabOf, valueNoun, agoWords, fieldsWords, saveResult, sheetFieldWords, sheetSavesUrl, type RollbackPreview, type RunRow, type ScheduleRow,
 } from './historyModel'
 
 const NOW = new Date('2026-12-08T15:00:00')
@@ -27,15 +27,16 @@ describe('tabs and the address', () => {
     expect([chipOf('running'), chipOf('partial'), chipOf('x'), chipOf(null)]).toEqual(['running', 'partial', 'all', 'all'])
   })
 
-  it('asks the server for the newest 100 runs of the chip, one type, and the start window', () => {
-    const url = new URL(runsUrl('http://api', { chip: 'running', types: ['PRICING_UPDATE'], started: '7' }, NOW.getTime()))
+  it('🔴 asks the server for the newest 100 runs: chip, types, start window, who and the search (HIST-2: all on the server)', () => {
+    const url = new URL(runsUrl('http://api', { chip: 'running', types: ['PRICING_UPDATE'], started: '7', who: [], q: '' }, NOW.getTime()))
     expect(url.pathname).toBe('/api/bulk-operations/history')
     expect(url.searchParams.get('limit')).toBe('100')
     expect(url.searchParams.get('status')).toBe('active')
     expect(url.searchParams.get('actionType')).toBe('PRICING_UPDATE')
     expect(new Date(url.searchParams.get('since')!).getTime()).toBe(NOW.getTime() - 7 * 86_400_000)
-    const any = new URL(runsUrl('http://api', { chip: 'all', types: ['A', 'B'], started: 'all' }))
-    expect([any.searchParams.get('status'), any.searchParams.get('actionType'), any.searchParams.get('since')]).toEqual([null, null, null])
+    const any = new URL(runsUrl('http://api', { chip: 'all', types: ['A', 'B'], started: 'all', who: ['u1', 'schedule:s1'], q: ' XR-JKT ' }))
+    expect([any.searchParams.get('status'), any.searchParams.get('actionType'), any.searchParams.get('since')]).toEqual([null, 'A,B', null])
+    expect([any.searchParams.get('createdBy'), any.searchParams.get('q')]).toEqual(['u1,schedule:s1', 'XR-JKT'])
   })
 })
 
@@ -65,13 +66,6 @@ describe('a run in the list', () => {
     expect([durationWords(38_000), durationWords(112_000), durationWords(130_000)]).toEqual(['38 s', '1 min 52 s', '2 min 10 s'])
     expect(runTook(run())).toBe('Took 1 min 52 s')
     expect(runTook(run({ status: 'CANCELLED', totalItems: 140, processedItems: 20, failedItems: 0 }))).toBe('Stopped at 20 of 140')
-  })
-
-  it('the loaded rows: types, who and the name search', () => {
-    const rows = [run(), run({ id: 'r2', jobName: 'Gloves stock', actionType: 'INVENTORY_UPDATE', createdByName: 'Sara B.' })]
-    expect(visibleRuns(rows, { types: ['INVENTORY_UPDATE'], who: [], search: '' }).map((r) => r.id)).toEqual(['r2'])
-    expect(visibleRuns(rows, { types: [], who: ['Luca M.'], search: '' }).map((r) => r.id)).toEqual(['r1'])
-    expect(visibleRuns(rows, { types: [], who: [], search: 'GLOVES' }).map((r) => r.id)).toEqual(['r2'])
   })
 
   it('the pager says what is shown and the start window', () => {
@@ -164,5 +158,24 @@ describe('schedules', () => {
     expect(scheduleBulk([once]).resume.heldReason).toBe('Ran once — a one-time schedule cannot run again')
     expect(scheduleBulk([once]).pause.heldReason).toBe('None of the selected schedules is on')
     expect(scheduleBulk([on, once]).leftOut).toBe('1 ran once and is left out of Resume')
+  })
+})
+
+describe('edits (HIST-2)', () => {
+  it('asks the server for one page: who, the time window and the cursor', () => {
+    const url = new URL(sheetSavesUrl('http://api', { who: ['u1'], when: '7' }, 'c1', NOW.getTime()))
+    expect(url.pathname).toBe('/api/bulk-operations/sheet-saves')
+    expect([url.searchParams.get('limit'), url.searchParams.get('userId'), url.searchParams.get('cursor')]).toEqual(['50', 'u1', 'c1'])
+    expect(new Date(url.searchParams.get('since')!).getTime()).toBe(NOW.getTime() - 7 * 86_400_000)
+    expect(new URL(sheetSavesUrl('http://api', { who: [], when: 'all' }, null)).searchParams.get('since')).toBeNull()
+  })
+
+  it('field keys in words, the fields of a save, and the result with its first reason', () => {
+    expect(['basePrice', 'costPrice', 'amazon_title', 'title_it', 'ebay_price'].map(sheetFieldWords)).toEqual(['Price', 'Cost', 'Title', 'Title IT', 'Price'])
+    expect(fieldsWords(['basePrice', 'ebay_price', 'brand'])).toBe('Price · Brand')
+    expect(saveResult({ saved: 6, refused: 0, firstRefusal: null })).toEqual({ words: 'Saved', tone: 'success', note: null })
+    expect(saveResult({ saved: 152, refused: 8, firstRefusal: 'Too long for Amazon DE' })).toEqual({ words: '152 saved · 8 refused', tone: 'warning', note: 'Too long for Amazon DE' })
+    expect(saveResult({ saved: 0, refused: 9, firstRefusal: 'Above the maximum price' })).toEqual({ words: 'Refused', tone: 'danger', note: 'Above the maximum price' })
+    expect([agoWords(new Date(NOW.getTime() - 6 * 60_000).toISOString(), NOW.getTime()), agoWords(new Date(NOW.getTime() - 3 * 3_600_000).toISOString(), NOW.getTime())]).toEqual(['6 min ago', '3 h ago'])
   })
 })

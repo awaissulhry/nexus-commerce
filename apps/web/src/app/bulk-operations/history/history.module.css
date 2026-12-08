@@ -40,20 +40,6 @@
   padding: var(--nds-space-16);
 }
 
-/* The search, and the plain line beside it that says what it searches. */
-.searchWith {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--nds-space-4) var(--nds-space-12);
-  min-width: 0;
-}
-
-.searchScope {
-  font-size: var(--nds-font-size-sm);
-  color: var(--nds-text-2);
-}
-
 /* The bulk bar's note ("Retry and Roll back: open one run…"). */
 .selNote {
   font-size: var(--nds-font-size-sm);
@@ -238,4 +224,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The pager's Previous / Next, at the strip's right. */
+.pagerButtons {
+  display: inline-flex;
+  gap: var(--nds-space-4);
+  margin-inline-start: auto;
+}
+
+/* One product family's cells in a save. */
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--nds-space-8);
+  margin: 0 0 var(--nds-space-6);
+  font-size: var(--nds-font-size-base);
+  font-weight: 700;
 }

@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
 import {
-  ITEMS_READ, isRunning, runsUrl, type ItemChip, type ItemRow, type OutboundSends, type RetryPreview, type RollbackPreview, type RunQuery,
+  ITEMS_READ, isRunning, runsUrl, sheetSavesUrl, type Actor, type ItemChip, type SheetSaveDetail, type SheetSaveLine, type ItemRow, type OutboundSends, type RetryPreview, type RollbackPreview, type RunQuery,
   type RunRow, type ScheduleRow,
 } from './historyModel'
 
@@ -54,7 +54,7 @@ export function useRuns(query: RunQuery): RunsState {
   const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(null)
   const [everyMinutes, setEveryMinutes] = useState(5)
   const live = useRef(true)
-  const key = `${query.chip}|${query.types.join(',')}|${query.started}`
+  const key = `${query.chip}|${query.types.join(',')}|${query.started}|${query.who.join(',')}|${query.q.trim()}`
   const keyRef = useRef(key)
   keyRef.current = key
 
@@ -199,3 +199,62 @@ export async function deleteSchedules(ids: readonly string[]): Promise<{ done: n
 
 /** One run by id (a link to a run the list does not hold: older, or filtered out). */
 export const readRun = (jobId: string) => call<{ job: RunRow }>(`/api/bulk-operations/${encodeURIComponent(jobId)}`)
+
+/** People who started runs (`runs`) or saved the sheet (`saves`), for a Who filter; [] until read. */
+export function useActors(kind: 'runs' | 'saves'): Actor[] {
+  const [actors, setActors] = useState<Actor[]>([])
+  useEffect(() => {
+    let live = true
+    void call<{ actors?: Actor[] }>(kind === 'runs' ? '/api/bulk-operations/history/actors' : '/api/bulk-operations/sheet-saves/actors').then((res) => {
+      if (live && res.ok && Array.isArray(res.body.actors)) setActors(res.body.actors)
+    })
+    return () => { live = false }
+  }, [kind])
+  return actors
+}
+
+export interface SheetSavesState extends ListState<SheetSaveLine> {
+  /** The page shown (0-based); a next page exists when `hasNext`. */
+  page: number
+  hasNext: boolean
+  next: () => void
+  previous: () => void
+}
+
+/** Edits: one page of sheet saves; pages follow the server's cursor (a stack of them, for Previous). */
+export function useSheetSaves(filters: { who: readonly string[]; when: string }): SheetSavesState {
+  const [rows, setRows] = useState<SheetSaveLine[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(null)
+  const [cursors, setCursors] = useState<Array<string | null>>([null])
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const filterKey = `${filters.who.join(',')}|${filters.when}`
+  // A change of filter starts again at the first page.
+  useEffect(() => { setCursors([null]) }, [filterKey])
+  const cursor = cursors[cursors.length - 1] ?? null
+
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    const res = await call<{ lines?: SheetSaveLine[]; nextCursor?: string | null }>(sheetSavesUrl('', filters, cursor))
+    if (res.ok) {
+      setRows(Array.isArray(res.body.lines) ? res.body.lines : [])
+      setNextCursor(res.body.nextCursor ?? null)
+      setError(null)
+      setLastFetchedAt(Date.now())
+    } else setError(res.error)
+    setLoading(false)
+  }, [filterKey, cursor]) // `filterKey` names the filters
+
+  useEffect(() => { void refresh() }, [refresh])
+  return {
+    rows, error, loading, lastFetchedAt, refresh,
+    page: cursors.length - 1,
+    hasNext: !!nextCursor,
+    next: () => { if (nextCursor) setCursors((c) => [...c, nextCursor]) },
+    previous: () => setCursors((c) => (c.length > 1 ? c.slice(0, -1) : c)),
+  }
+}
+
+/** One sheet save's cells, before → after, grouped by product. */
+export const readSheetSave = (key: string) => call<SheetSaveDetail>(`/api/bulk-operations/sheet-saves/${encodeURIComponent(key)}`)
