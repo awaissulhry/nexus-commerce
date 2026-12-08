@@ -98,6 +98,8 @@ export interface HideCardModel {
   readonly defects: string | null
   /** What the hide can still give this work order, in the base unit. */
   readonly left: string
+  /** owr-s5-gh-walk2-cut (E28): about what is left once the draft's sets are cut (base unit); null or absent: no set, or a need not known. */
+  readonly leftAfter?: string | null
   readonly baseUom: string
   /** Not at the work order yet: the cut issues it first (SCM-215). */
   readonly issuedByCut: boolean
@@ -121,6 +123,8 @@ export type CutRefusalModel =
   | { readonly kind: 'noWorkOrder'; readonly code: string; readonly number: string | null }
   /** Offline, and the tablet has no copy of it. */
   | { readonly kind: 'notOnTablet'; readonly code: string }
+  /** owr-s5-gh-cuthide (glitch hunt S5-11): a cut sent online whose answer was lost: maybe recorded; Try again sends the SAME cut. */
+  | { readonly kind: 'lost'; readonly code: string }
   | { readonly kind: 'problem'; readonly problem: TaskProblem; readonly code?: string | null }
 
 export interface RemnantModel {
@@ -238,7 +242,9 @@ const UNIT_WORD: Readonly<Record<string, string>> = { M2: 'm²', DM2: 'dm²', FT
 export const unitWord = (uom: string): string => UNIT_WORD[uom] ?? uom
 
 /** The cut refusal codes this screen has its own words for (else the API's sentence). B-W2b-110: the table's warnings and the lead's signature (B-W2b-103), a remnant under the minimum (B-W2b-100). */
-export const CUT_WORDS = ['WORK_ORDER_NOT_OPEN', 'NOT_AT_WORK_ORDER', 'NOTHING_LEFT', 'FLOOR_NOT_READY', 'CR_VI_PENDING', 'CR_VI_FAILED', 'QUALITY_HOLD', 'BLOCKED', 'REJECTED', 'CUT_WARNING', 'LEAD_PIN_WRONG', 'LEAD_IS_CUTTER', 'NOT_A_LEAD', 'LEAD_NOTE_MISSING', 'REMNANT_TOO_SMALL', 'PHOTO_REQUIRED'] as const
+export const CUT_WORDS = ['WORK_ORDER_NOT_OPEN', 'NOT_AT_WORK_ORDER', 'NOTHING_LEFT', 'FLOOR_NOT_READY', 'CR_VI_PENDING', 'CR_VI_FAILED', 'QUALITY_HOLD', 'BLOCKED', 'REJECTED', 'CUT_WARNING', 'LEAD_PIN_WRONG', 'LEAD_IS_CUTTER', 'NOT_A_LEAD', 'LEAD_NOTE_MISSING', 'REMNANT_TOO_SMALL', 'PHOTO_REQUIRED',
+  // owr-s5-gh-cuthide (glitch hunt S5-29): the codes the table can meet that showed the office's English.
+  'HIDE_USED_UP', 'NO_PIECES', 'NOT_FOR_CELL', 'CELL_ALL_CUT', 'AREA_UNKNOWN', 'AREA_EXCEEDED', 'REMNANT_TOO_LARGE', 'MACHINE_UNSAFE'] as const
 
 export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
   const t = useT('floor-cutting')
@@ -277,7 +283,7 @@ export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
     body = <FloorState tone="warning" icon={<Ban />} title={t('noPermission.title')} text={t('noPermission.body')} alert />
   } else if (model.refusal) {
     const another = { label: t('action.scanAnother'), icon: <ScanLine />, onPress: () => send({ type: 'back' }) }
-    actions = model.refusal.kind === 'problem' && model.refusal.problem.kind !== 'refused' ? [another, { label: shared('action.retry'), icon: <RotateCcw />, onPress: () => send({ type: 'retry' }) }] : [another]
+    actions = (model.refusal.kind === 'problem' && model.refusal.problem.kind !== 'refused') || model.refusal.kind === 'lost' ? [another, { label: shared('action.retry'), icon: <RotateCcw />, onPress: () => send({ type: 'retry' }) }] : [another]
     body = <Refusal refusal={model.refusal} t={t} words={(code) => wordsOf(t, code)} place={place} />
   } else if (model.stage === 'workOrder') {
     body = (
@@ -472,6 +478,10 @@ export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
     } else if (model.stage === 'done' && model.hide) {
       actions = [{ label: shared('action.back'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }) }]
       const sets = (model.draft ?? []).reduce((sum, line) => sum + line.sets, 0)
+      // owr-s5-gh-walk2-cut (glitch hunt E28): with sets logged, what is left AFTER them (never the hide's figure before them as "left").
+      const after = sets > 0 ? (model.hide.leftAfter ?? null) : null
+      const left = both(model.hide.left, model.hide.baseUom)
+      const summary = sets === 0 ? t('done.summary', { count: sets, left }) : after !== null ? t('done.summaryAfter', { count: sets, left: both(after, model.hide.baseUom) }) : t('done.summaryBefore', { count: sets, left })
       body = (
         <div className="fw-floor-stack">
           {chip}
@@ -484,7 +494,7 @@ export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
               {t('done.title', { code: model.hide.code })}
             </h2>
             <p className="fw-floor-lead">
-              {t('done.summary', { count: sets, left: both(model.hide.left, model.hide.baseUom) })}
+              {summary}
               {sets > 0 ? ` ${t('sets.fromHide', { lines: (model.draft ?? []).map((line) => `${line.label} × ${line.sets}`).join(' · ') })}` : ''}
             </p>
             <div className="fw-cut-choices">
@@ -495,7 +505,7 @@ export function CutView({ model, onAction, onFrame, camera }: CutViewProps) {
                 {t('done.remnant')}
               </FloorButton>
             </div>
-            <p className="fw-floor-muted">{t('done.noRemnantMeans', { used: both(model.hide.left, model.hide.baseUom) })}</p>
+            <p className="fw-floor-muted">{after !== null ? t('done.noRemnantWaste', { used: left, waste: both(after, model.hide.baseUom) }) : t('done.noRemnantMeans', { used: left })}</p>
           </section>
         </div>
       )
@@ -930,6 +940,12 @@ function Refusal({ refusal, t, words, place }: { refusal: CutRefusalModel; t: Tr
     case 'notOnTablet':
       return (
         <FloorState tone="warning" icon={<CloudOff />} title={t('refusal.notOnTablet.title')} text={t('refusal.notOnTablet.body')} alert>
+          <p className="fw-floor-card-code">{refusal.code}</p>
+        </FloorState>
+      )
+    case 'lost':
+      return (
+        <FloorState tone="warning" icon={<CloudOff />} title={t('refusal.lost.title')} text={t('refusal.lost.body')} alert>
           <p className="fw-floor-card-code">{refusal.code}</p>
         </FloorState>
       )

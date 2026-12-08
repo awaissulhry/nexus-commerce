@@ -6,7 +6,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { copyBytes } from '../api'
 import { copyKindOf, healthCan, readProblemOf } from '../model'
 import type { JudgementCopyModel } from '../view-model'
-import { JudgementCopyView } from './view/JudgementCopyView'
+import { JudgementCopyView, NO_COPY } from './view/JudgementCopyView'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -22,12 +22,14 @@ export function JudgementCopy() {
   const can = useMemo(() => healthCan(session.permissions), [session.permissions])
   const judgementId = params.get('judgement') ?? ''
   const fileId = params.get('file') ?? ''
+  // The bare address (no ?judgement=&file=) names no copy: it says so instead of "no longer there" (owr-gh-s2-nl-plant).
+  const chosen = judgementId !== '' && fileId !== ''
   const [model, setModel] = useState<JudgementCopyModel>({ canView: can.view, kind: null, bytes: null, problem: null, at: null })
 
   // ONE recorded opening per tab: a second run of the effect (React's development double run) opens nothing more.
   const started = useRef<string | null>(null)
   useEffect(() => {
-    if (!can.view) return
+    if (!can.view || !chosen) return
     if (!UUID.test(judgementId) || !UUID.test(fileId)) {
       setModel({ canView: true, kind: null, bytes: null, problem: 'problem.notFound', at: null })
       return
@@ -40,7 +42,7 @@ export function JudgementCopy() {
       (bytes) => started.current === want && setModel({ canView: true, kind: copyKindOf(bytes), bytes, problem: null, at: new Date().toISOString() }),
       (error: unknown) => started.current === want && setModel({ canView: true, kind: null, bytes: null, problem: readProblemOf(error), at: null }),
     )
-  }, [api, can.view, judgementId, fileId])
+  }, [api, can.view, chosen, judgementId, fileId])
 
-  return <JudgementCopyView model={{ ...model, canView: can.view }} />
+  return <JudgementCopyView model={chosen ? { ...model, canView: can.view } : { canView: can.view, kind: null, bytes: null, problem: NO_COPY, at: null }} />
 }

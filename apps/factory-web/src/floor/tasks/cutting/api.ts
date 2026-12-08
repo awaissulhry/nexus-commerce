@@ -113,7 +113,9 @@ export const hideAnswer = z.object({
       left: decimal,
       cuttable: z.boolean(),
       refusal: refusal.nullable(),
-      cells: z.array(z.object({ id: z.string(), colourwayCode: z.string(), size: z.string(), quantity: z.number(), cut: z.number(), toCut: z.number() })),
+      // owr-s5-gh-walk2-cut (glitch hunt E28): `perGarment` — the BOM's need of one garment of the cell in this leather (base unit, the
+      // office's pattern area of a set), so Hide done says what is left after the sets; absent from an older API: null.
+      cells: z.array(z.object({ id: z.string(), colourwayCode: z.string(), size: z.string(), quantity: z.number(), cut: z.number(), toCut: z.number(), perGarment: decimal.nullish().transform((value) => value ?? null) })),
       // B-W2b-110: the hide check against this work order (null: it may not be cut for it; absent from an older API).
       checks: hideChecks.nullish().transform((value) => value ?? null),
     }),
@@ -168,6 +170,8 @@ export interface CutBody {
   readonly measuredThicknessMm?: string
   readonly clientEventId: string
   readonly occurredAt?: string
+  /** owr-s5-gh-cuthide (glitch hunt S5-12): a lot cut under concession — the person's reason, with the lead's signature. */
+  readonly override?: OverrideInput
 }
 
 /** The lead's signature: their badge read or their name picked, their PIN (sent once, never kept), the tile, the kinds signed for. */
@@ -192,7 +196,7 @@ const anywayAnswer = z
 export type AnywayAnswer = z.infer<typeof anywayAnswer>
 
 /** "Cut anyway" refused: the problem, and the warning kinds the office names (`warnings/<KIND>/<CODE>`; a new one since the card). */
-export type AnywayOutcome = { readonly ok: true; readonly value: AnywayAnswer } | { readonly ok: false; readonly problem: TaskProblem; readonly warnings: readonly CutWarningKind[] }
+export type AnywayOutcome = { readonly ok: true; readonly value: AnywayAnswer } | { readonly ok: false; readonly problem: TaskProblem; readonly warnings: readonly CutWarningKind[]; /** owr-s5-gh-cuthide (S5-12): the override kit's warnings (409 override/LOT_…), null: none. */ readonly overrides?: OverrideWarning[] | null }
 
 const WARNING_PATH = /^warnings\/([A-Z_]+)\//
 
@@ -223,7 +227,7 @@ export async function cutAnyway(api: ApiClient, workOrderId: string, cut: CutBod
     const value = await api.request('POST', `/production/cutting/work-orders/${seg(workOrderId)}/cuts/anyway`, { body, schema: anywayAnswer, idempotencyKey: cut.clientEventId })
     return { ok: true, value }
   } catch (error) {
-    return { ok: false, problem: stopProblemOf(error), warnings: isApiError(error) ? warningKindsOf(error.issues.map((issue) => issuePath(issue))) : [] }
+    return { ok: false, problem: stopProblemOf(error), warnings: isApiError(error) ? warningKindsOf(error.issues.map((issue) => issuePath(issue))) : [], overrides: overrideWarningsOf(error) }
   }
 }
 

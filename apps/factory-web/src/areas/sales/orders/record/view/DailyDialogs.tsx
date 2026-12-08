@@ -61,7 +61,7 @@ const close = (actions?: Pick<OrderRecordActions, 'onDialog'> /* F-CP-108: type 
  * production — decide on this page") and the extra pieces' picker. Not read (a design case, or the read failed): said so, and the
  * change still applies at once — its work orders follow by the same rules.
  */
-function FollowPlan({ order, model, state, plan, extra, outcome, onOutcome, name }: { order: Order; model: Pick<OrderRecordModel, 'can'> /* F-CP-108: type only */; state: 'none' | 'reading' | 'failed' | 'ready'; plan: readonly WorkOrderPlan[]; extra: ExtraPiecesView | null; outcome: ExtraOutcome | null; onOutcome: (outcome: ExtraOutcome) => void; name: string }) {
+function FollowPlan({ order, state, plan, extra, outcome, onOutcome, name }: { order: Order; /* owr-s1-s7-2: the outcomes are the server's for this reader (no `model.can` read here) */ state: 'none' | 'reading' | 'failed' | 'ready'; plan: readonly WorkOrderPlan[]; extra: ExtraPiecesView | null; outcome: ExtraOutcome | null; onOutcome: (outcome: ExtraOutcome) => void; name: string }) {
   const t = useT('orders')
   const locale = useLocale()
   return (
@@ -79,12 +79,12 @@ function FollowPlan({ order, model, state, plan, extra, outcome, onOutcome, name
           <ul className="fw-so-list">
             {plan.map((entry, index) => {
               const wo = stripWorkOrderOf(entry, index)
-              return <li key={wo.key}>{workOrderWords(wo, t, locale)}</li>
+              return <li key={wo.key}>{workOrderWords(wo, t, locale, outcome) /* owr-s1-s7-2 */}</li>
             })}
           </ul>
         </>
       )}
-      {state === 'ready' && extra && extra.extra.length > 0 && <ExtraPieces name={name} {...extraChoicesOf(extra, order, model.can.price)} chosen={outcome} onChoose={onOutcome} />}
+      {state === 'ready' && extra && extra.extra.length > 0 && <ExtraPieces name={name} {...extraChoicesOf(extra, order) /* owr-s1-s7-2: the server's outcomes for this reader */} chosen={outcome} onChoose={onOutcome} />}
     </section>
   )
 }
@@ -166,7 +166,7 @@ export function CloseLinesDialog({ order, model, actions }: { order: Order; mode
       {chosen.length > 0 && <p className="fw-so-hint">{t('closeLines.pieces', { count: pieces })}</p>}
       {/* F-OP-107: what happens to each work order once the preview is read; until then (or when it is not), what work orders still make. */}
       {stillMade > 0 && planState !== 'ready' && <Banner tone="warning" title={t('closeLines.inWorkOrders', { count: stillMade })} />}
-      {chosen.length > 0 && <FollowPlan order={order} model={model} state={planState} plan={preview?.workOrders?.plan ?? []} extra={preview?.workOrders ?? null} outcome={outcome} onOutcome={setOutcome} name={`fw-so-close-extra-${order.id}`} />}
+      {chosen.length > 0 && <FollowPlan order={order} state={planState} plan={preview?.workOrders?.plan ?? []} extra={preview?.workOrders ?? null} outcome={outcome} onOutcome={setOutcome} name={`fw-so-close-extra-${order.id}`} />}
       {/* F-OL-04 (ol-s1, B-OL-004): the reason is optional — none: the server's automatic words. */}
       <Field label={`${t('closeLines.reasonCode')} · ${t('lineMenu.optional')}`} hint={model.cancelReasons === null || model.cancelReasons === undefined ? t('closeLines.reasonCodeNone') : undefined}>
         <Select value={reasonCode} disabled={!model.cancelReasons || model.cancelReasons.length === 0} onChange={(event) => setReasonCode(event.target.value)} aria-label={t('closeLines.reasonCode')}>
@@ -227,7 +227,7 @@ export function ReopenLinesDialog({ order, model, actions }: { order: Order; mod
 
 // ---- Cancel order -----------------------------------------------------------------------------------------------------
 
-function ImpactList({ title, items, order, model, tone }: { title: string; items: ImpactItem[]; order: Order; model: Pick<OrderRecordModel, 'cancelCheck' | 'can' | 'prefix'> /* F-CP-108: type only */; tone: 'danger' | 'info' | 'neutral' }) {
+function ImpactList({ title, items, order, model, tone, draftsGo = false }: { title: string; items: ImpactItem[]; order: Order; model: Pick<OrderRecordModel, 'cancelCheck' | 'can' | 'prefix'> /* F-CP-108: type only */; tone: 'danger' | 'info' | 'neutral'; /** gh-s1-cancel-words (F10): the drafts go with the order (said as a change). */ draftsGo?: boolean }) {
   const t = useT('orders')
   const locale = useLocale()
   if (items.length === 0) return null
@@ -237,7 +237,8 @@ function ImpactList({ title, items, order, model, tone }: { title: string; items
       <h3 className="fw-so-h3">{title}</h3>
       <ul className="fw-so-list">
         {items.map((item, index) => {
-          const words = impactWords(item, check)
+          const base = impactWords(item, check)
+          const words = draftsGo && item.code === 'DRAFT_WORK_ORDERS' ? { ...base, key: 'impact.DRAFT_WORK_ORDERS_withOrder' } : base
           const links = item.refs.filter((ref) => IMPACT_LINKED.has(ref.type) && ref.number)
           return (
             <li key={`${item.code}-${index}`}>
@@ -304,14 +305,16 @@ export function CancelDialog({ order, model, actions }: { order: Order; model: C
         {!goes && <Banner tone="danger" title={t('cancel.blocked')} />}
         {/* owr-s2-a40a44 (BLOCKS A44): only its draft work orders stop it — Cancel order asks why, then cancels them with the order. */}
         {cancelDraftsOnly(check) && <Banner tone="warning" title={t('cancel.draftsOnly')} />}
-        <ImpactList title={t('cancel.stopsTitle')} items={check.impact.blocks} order={order} model={model} tone="danger" />
-        <ImpactList title={t('cancel.changesTitle')} items={check.impact.touches} order={order} model={model} tone="info" />
+        {/* gh-s1-cancel-words (glitch hunt 12-07, F10): drafts only — they go WITH the order, so they are listed under what the cancellation
+            changes, never beside a red "Stops it" that said "go to Production first" under a banner that says "go on". */}
+        <ImpactList title={t('cancel.stopsTitle')} items={cancelDraftsOnly(check) ? [] : check.impact.blocks} order={order} model={model} tone="danger" />
+        <ImpactList title={t('cancel.changesTitle')} items={cancelDraftsOnly(check) ? [...check.impact.blocks, ...check.impact.touches] : check.impact.touches} order={order} model={model} tone="info" draftsGo={cancelDraftsOnly(check)} />
         <ImpactList title={t('cancel.leavesTitle')} items={check.impact.leavesBehind} order={order} model={model} tone="neutral" />
         {nothing && <p className="fw-so-hint">{t('cancel.nothing')}</p>}
         {goes /* owr-s2-a40a44 */ && (
           <>
             {/* F-OP-107: what the cancel does to each work order, the extra pieces' outcome. */}
-            <FollowPlan order={order} model={model} state="ready" plan={check.workOrders?.plan ?? []} extra={check.workOrders} outcome={outcome} onOutcome={setOutcome} name={`fw-so-cancel-extra-${order.id}`} />
+            <FollowPlan order={order} state="ready" plan={check.workOrders?.plan ?? []} extra={check.workOrders} outcome={outcome} onOutcome={setOutcome} name={`fw-so-cancel-extra-${order.id}`} />
             <Field label={t('cancel.reason')} hint={t('cancel.reasonHint')}>
               <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={3} maxLength={1000} />
             </Field>
@@ -433,7 +436,7 @@ export function CompareDialog({ order, amendmentId, model, actions }: { order: O
   const reason = autoReasonOf(amendment.reason)
   const moved = moneyChange(amendment.diff)
   // The customer's answer as the changes read has it (the real decision), else what the change asked of them.
-  const answer = change ? [t(`changesTab.history.tag.${change.customer.decision}`), change.customer.answeredAt ? formatDate(change.customer.answeredAt, { locale }) : null, change.customer.by ?? null].filter(Boolean).join(' · ') : t(`changes.reaccept.${amendment.reacceptance}`)
+  const answer = change ? [t(`changesTab.history.tag.${change.customer.decision}`), change.customer.answeredAt ? formatDate(change.customer.answeredAt, { locale }) : null, change.customer.via === 'OFFICE' ? t('changesTab.history.via.OFFICE', { name: change.customer.by ?? '' }) /* owr-buildc-ns3 */ : (change.customer.by ?? null)].filter(Boolean).join(' · ') : t(`changes.reaccept.${amendment.reacceptance}`)
   return (
     <Frame
       title={title}

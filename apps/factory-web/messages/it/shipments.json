@@ -6,7 +6,7 @@
     "retry": "Riprova"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Aggiornamenti in pausa"
   },
@@ -285,6 +285,7 @@
     "previewFirst": "Controlla prima il DDT",
     "buyState": "Le etichette si comprano a imballo fatto, prima che la merce parta",
     "allLabelled": "Ogni collo ha la sua etichetta",
+    "byHand": "Il corriere è prenotato a mano (il numero di tracciamento è inserito): non serve un'etichetta",
     "noPrint": "Serve il permesso di stampare etichette",
     "noLabelPrinter": "Questo stabilimento non ha una stampante di etichette: scarica i PDF",
     "noLabels": "Nessuna etichetta comprata",
@@ -429,7 +430,8 @@
       "open_one": "{count} collo senza etichetta",
       "open_other": "{count} colli senza etichetta",
       "SENDER": "Nostro furgone: nessuna etichetta del corriere",
-      "RECIPIENT": "Ritira il cliente: nessuna etichetta del corriere"
+      "RECIPIENT": "Ritira il cliente: nessuna etichetta del corriere",
+      "BY_HAND": "Corriere prenotato a mano: nessuna etichetta"
     },
     "fix": {
       "lines": "Vai a Righe e colli",
@@ -649,6 +651,8 @@
     "last": "Ultimo evento {when}",
     "noEvent": "Ancora nessun evento",
     "waiting": "In attesa del corriere",
+    "testWaiting": "Etichetta di TEST: nessun corriere la traccia",
+    "testNoEvent": "Etichette di TEST: nessun corriere le traccia, quindi non arriva nessun evento. Quando la merce arriva, segnala a mano come consegnata.",
     "events": "Gli eventi del corriere",
     "noEventYet": "Il corriere non ha ancora mandato eventi.",
     "notLeft": "La merce non è ancora partita.",

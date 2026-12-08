@@ -167,7 +167,7 @@
     }
   },
   "problems": {
-    "more": "Problems of the W2b kinds",
+    "more": "More problems",
     "show": "Show on board",
     "kind": {
       "IN_THE_PAST": "In the past",
@@ -439,7 +439,7 @@
     "forbidden": "You do not have the permission to see this.",
     "offline": "No connection: try again when it is back.",
     "failed": "Something went wrong reading it.",
-    "noSite": "No planning site yet."
+    "noSite": "No planning site yet. Add a plant in Admin › Companies & sites."
   },
   "dialog": {
     "retry": "Try again",

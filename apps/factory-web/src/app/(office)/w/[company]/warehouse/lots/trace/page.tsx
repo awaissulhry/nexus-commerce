@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { TracePage } from '../../../../../../../areas/warehouse/lots/trace/TracePage'
 
-export const metadata: Metadata = { title: 'Trace · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.warehouse.trace')
 
 /**
  * Warehouse › Lots & traceability › Trace (SCR-201-trace, B-W2a-64; `?kind=HIDE|BUNDLE|WORK_ORDER|SERIAL|SHIPMENT&id=

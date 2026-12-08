@@ -85,7 +85,8 @@ const legalBlock = output({ name: z.string(), lines: z.array(z.string()) })
  * B-W2b-164 (design portal.signin): GET /branding/portal-sign-in — the portal's sign-in page by its address (the tenant's
  * slug and the company's code, as the invitation mail names them) or by the company's id (the mailed link's token names
  * it): whose portal it is (`tenant` + `company.code` are what POST /portal/signin/start takes), its branding, whom to ask
- * (the company's default conversation address) and the legal block of the help foot. Public facts only.
+ * (the company's default conversation address; null when it is a no-reply address, glitch hunt V13-P40#3) and the legal
+ * block of the help foot. Public facts only.
  */
 export const portalSignInHead = output({
   tenant: z.string(),
@@ -93,5 +94,11 @@ export const portalSignInHead = output({
   branding: publicBranding,
   contact: output({ email: z.string().nullable() }),
   legal: output({ it: legalBlock, en: legalBlock }),
+  /**
+   * Glitch hunt C1: whether a sign-in code can go by mail now (the tenant has a ready sending identity). False on an own
+   * server before its mail: the page says to ask the company for a sign-in link. Company-wide, nothing about one address.
+   * Absent (an older API): it can.
+   */
+  mailReady: z.boolean().optional(),
 })
 export type PortalSignInHead = z.infer<typeof portalSignInHead>

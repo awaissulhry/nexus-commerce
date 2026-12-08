@@ -9,6 +9,7 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
 import { AsOfMemory } from '../shared/as-of'
+import { kindReasonOf, otherKindAlone } from '../shared/anyway'
 import { queuedView } from '../shared/queued'
 import { floorStepUp, steppedUp } from '../shared/step-up'
 import type { TaskOutcome, TaskProblem } from '../shared/task-api'
@@ -60,7 +61,9 @@ import {
   handoverPayload,
   isOverridable,
   lineCan,
+  lineReads,
   nextItem,
+  NOT_THE_LEADS,
   openOperations,
   overrideBody,
   overrideHeld,
@@ -196,12 +199,15 @@ export function FloorLineView() {
     return next
   }, [api, ended])
 
+  // owr-a-gh10: only the team leader's Line view reads the line; anyone else gets the "No permission" step and no request.
+  const reads = lineReads(Boolean(me), can)
   useEffect(() => {
-    if (me) void read()
-  }, [me, online, read])
+    if (reads === 'notYours') setStep({ kind: 'problem', problem: NOT_THE_LEADS })
+    else if (reads === 'read') void read()
+  }, [me, reads, online, read])
 
   useEffect(() => {
-    if (!me || !online) return
+    if (reads !== 'read' || !online) return
     const again = () => {
       if (document.visibilityState === 'visible') void read()
     }
@@ -211,7 +217,7 @@ export function FloorLineView() {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', again)
     }
-  }, [me, online, read])
+  }, [me, reads, online, read])
 
   const soon = useCallback(() => {
     if (liveTimer.current !== null) return
@@ -226,7 +232,7 @@ export function FloorLineView() {
     },
     [],
   )
-  useLiveChanges({ onChange: (change) => (LIVE.has(change.type) ? soon() : undefined), onReconnect: soon }, Boolean(me) && online)
+  useLiveChanges({ onChange: (change) => (LIVE.has(change.type) ? soon() : undefined), onReconnect: soon }, reads === 'read' && online)
 
   // Rows never move under the finger: what arrives waits behind "2 new · Show"; the lead's own decision shows at once.
   const callRows = useFloorListUpdates(data?.value.calls?.calls ?? null, { key: (call) => call.id, version: (call) => call.status })
@@ -474,10 +480,16 @@ export function FloorLineView() {
     setStep({ ...now, busy: false, stage: 'counts', draft: { ...draft, good: expectedOf(draft) }, problem: null })
   }
 
-  const sendEntry = async () => {
-    const shown = current.current
-    if (shown.kind !== 'behalf' || shown.busy || behalfHeld(shown.draft, shown.options)) return
-    const body = behalfPayload(shown.draft, shown.options.subject)
+  /**
+   * The entry, online first. owr-a-gh-floor-data-4: `kindReason` — sent again with the reason it is done at this station (the window's;
+   * a NEW entry: the refused one wrote nothing); a first try refused OTHER_KIND alone opens that window (the refusal stays under it).
+   */
+  const sendEntry = async (kindReason?: string) => {
+    const now = current.current
+    if (now.kind !== 'behalf' || now.busy || behalfHeld(now.draft, now.options)) return
+    // The window closes first (BASE owr-b-66), then the entry goes.
+    const shown = { ...now, kindAnyway: false }
+    const body = { ...behalfPayload(shown.draft, shown.options.subject), ...(kindReason ? { kindReason } : {}) }
     // One id for this entry: saved on the tablet after a failed try it goes under the id the try used (queue/online-first.ts).
     const clientScanId = newIdempotencyKey()
     const saveOnTablet = async () => {
@@ -496,6 +508,10 @@ export function FloorLineView() {
       }
       if (ended(done.problem)) return
       if (away(done.problem)) return await saveOnTablet()
+      if (!kindReason && otherKindAlone(done.problem)) {
+        feedback('warning')
+        return setStep({ ...shown, busy: false, problem: done.problem, kindAnyway: true })
+      }
       feedback('error')
       if (done.problem.kind === 'refused' && isOverridable(done.problem.code)) return setStep({ ...shown, busy: false, stage: 'override', report, override: EMPTY_OVERRIDE, problem: done.problem })
       setStep({ ...shown, busy: false, problem: done.problem })
@@ -535,6 +551,8 @@ export function FloorLineView() {
         if (shown.stage === 'look') return toNow()
         return setStep({ ...shown, stage: shown.stage === 'pin' && shown.act?.type === 'reject' ? 'reject' : 'look', act: null, problem: null })
       case 'behalf': {
+        // owr-a-gh-floor-data-4: the window open — Back closes it and sends nothing.
+        if (shown.kindAnyway) return setStep({ ...shown, kindAnyway: false })
         const before = { station: null, person: 'station', scan: shown.options.subject === 'WORKER' ? 'person' : 'station', operation: 'scan', counts: 'scan', reason: 'counts', override: 'reason', done: null } as const
         const to = before[shown.stage]
         return to ? setStep({ ...shown, stage: to, problem: null }) : toNow()
@@ -595,6 +613,14 @@ export function FloorLineView() {
         return void act(shown.item, { type: 'approve', override: action.override })
       case 'anywayClose':
         if (shown.kind === 'decide' || shown.kind === 'reassign') setStep({ ...shown, anyway: null })
+        return
+      // owr-a-gh-floor-data-4: the scan on behalf's window — its Cancel sends nothing; its Enter it sends the entry again with the reason
+      // (cut to the API's 200 characters).
+      case 'behalfKindClose':
+        if (shown.kind === 'behalf' && !shown.busy) setStep({ ...shown, kindAnyway: false })
+        return
+      case 'behalfKindAnyway':
+        if (shown.kind === 'behalf' && shown.kindAnyway) void sendEntry(kindReasonOf(action.override.reason))
         return
       // owr-s5-ov-c4-web (C45): the sheet's Reassign — the held person again, with the reason.
       case 'reassignAnyway':

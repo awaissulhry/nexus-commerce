@@ -120,7 +120,7 @@ export async function previewPricedChange(caller: CommandCaller, orderId: string
     }
     // B-OP-013: the extra pieces and what each work order will do (in the same click or waiting, and why); Apply stays held until
     // the extra pieces' outcome is chosen (the command refuses it otherwise).
-    const workOrders = await workOrderPreviewOf(client, context, order, await plannedGap(client, context.tenantId, order, plan, facts.lines), { requireOutcome: true, outcomeChosen: Boolean(body.extraOutcome) })
+    const workOrders = await workOrderPreviewOf(client, context, order, await plannedGap(client, context.tenantId, order, plan, facts.lines), { requireOutcome: true, outcomeChosen: Boolean(body.extraOutcome), /* owr-s1-s7-2: an amendment carries a charge */ charges: true })
     return {
       ok: problems.length === 0 && !workOrders.needsOutcome,
       problems,
@@ -197,9 +197,12 @@ function putBackWhy(latest: boolean, yesStatus: string | null, customerStatus: s
   return null
 }
 
-/** B-OC-011: how the customer answered a request — by its one-use link or in its portal (null: not answered). */
-const answeredViaOf = (request: { readonly answeredViaLinkId: string | null; readonly answeredByUserId: string | null }): 'LINK' | 'PORTAL' | null =>
-  request.answeredViaLinkId ? 'LINK' : request.answeredByUserId ? 'PORTAL' : null
+/**
+ * B-OC-011: how the customer answered a request — by its one-use link or in its portal (null: not answered). owr-buildc-ns3 (no-stops
+ * S3; A48): OFFICE — the office recorded the customer's answer for it (decidedForPartyById), so its typed name is ours, never theirs.
+ */
+const answeredViaOf = (request: { readonly answeredViaLinkId: string | null; readonly answeredByUserId: string | null; readonly decidedForPartyById: string | null }): 'LINK' | 'PORTAL' | 'OFFICE' | null =>
+  request.decidedForPartyById ? 'OFFICE' : request.answeredViaLinkId ? 'LINK' : request.answeredByUserId ? 'PORTAL' : null
 
 /** B-OC-010: each put-back of the order (its `orders.putBackChange` audit rows): the change put back and the one that did it. */
 function putBacksOf(rows: readonly { readonly after: unknown }[]): { restores: Map<string, number>; restoredBy: Map<string, number> } {
@@ -220,7 +223,7 @@ async function changesOf(db: Reader, order: OrderRow, context: ReturnType<typeof
   if (rows.length === 0) return []
   const tasks = await db.approvalTask.findMany({ where: { kind: 'SALES_ORDER_CHANGE', recordType: 'SalesOrder', recordId: order.id }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, requestedAt: true, decidedAt: true, rejectReason: true, /* B-OC-010 */ decidedById: true } })
   // B-OC-011: + how the customer answered (its typed name, its words, by link or in its portal).
-  const requests = await db.approvalRequest.findMany({ where: { recordType: 'SalesOrderAmendment', recordId: { in: rows.map((row) => row.id) }, kind: 'REVISED_ORDER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, status: true, answeredAt: true, typedName: true, answer: true, answeredViaLinkId: true, answeredByUserId: true } })
+  const requests = await db.approvalRequest.findMany({ where: { recordType: 'SalesOrderAmendment', recordId: { in: rows.map((row) => row.id) }, kind: 'REVISED_ORDER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, status: true, answeredAt: true, typedName: true, answer: true, answeredViaLinkId: true, answeredByUserId: true, /* owr-buildc-ns3 */ decidedForPartyById: true, decidedForPartyReason: true } })
   const deposits = await db.depositRequest.findMany({ where: { id: { in: rows.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])) } }, select: { id: true, kind: true, amount: true, status: true, dueDate: true, depositPct: true } })
   // ── B-OC-010: the customer's request each change carried out, and the put-backs (each names the change it restored) ──
   const carried = new Map((await db.orderChangeRequest.findMany({ where: { orderId: order.id, amendmentId: { in: rows.map((row) => row.id) } }, select: { id: true, amendmentId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })).flatMap((request) => (request.amendmentId ? [[request.amendmentId, request.id] as const] : [])))
@@ -275,6 +278,7 @@ async function changesOf(db: Reader, order: OrderRow, context: ReturnType<typeof
         via: request ? answeredViaOf(request) : null,
         answer: seesWords ? (request?.answer ?? null) : null,
         // ── end B-OC-011 ──
+        ourReason: seesWords && request?.decidedForPartyById ? (request.decidedForPartyReason ?? null) : null, // owr-buildc-ns3
       },
       // B-OC-010: `offered` — the latest change with a reason to restore it, to a reader who may (orders.manage); `why` in words.
       putBack: { offered: index === 0 && putBackCause(yesTask?.status ?? null, request?.status ?? null) && mayManage, may: why === null && mayManage, why },

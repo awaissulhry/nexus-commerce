@@ -1,7 +1,7 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, Calendar, Camera, Check, CircleAlert, CloudOff, FastForward, Hand, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
-import { FloorButton, type CameraScanner } from '@nexus/ui/floor'
+import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
+import { FloorButton, PinPad, type CameraScanner } from '@nexus/ui/floor'
 import { Field } from '@nexus/ui/components'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
 import { Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -40,6 +40,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
 import { FloorDoItAnyway } from '../../../tasks/shared/view/FloorDoItAnyway'
 import { anywayActWords, type AnywayAct } from '../../anyway'
+import type { PinProblem } from '../../../tasks/shared/view/TaskParts' // owr-a-ns5: the PIN step's problems
 import '../../team-take.css'
 import '../../basket.css'
 
@@ -123,6 +124,11 @@ export interface BasketPageViewModel {
   readonly override?: OverrideModel | null
   /** owr-s5-pr2a: the "Do it anyway" window — its lines (the floor's words), its button, busy while sent. Null or absent: closed. */
   readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly act: AnywayAct; readonly busy: boolean } | null
+  /**
+   * owr-a-ns5 (no-stops S5): "No photo possible" — the step (its words), the basket's name, the floor's "Do it anyway…" window while the
+   * reason is asked ('reason'), then the person's own PIN in its place ('stepUp'), busy while sent, the PIN's problem. Null or absent: closed.
+   */
+  readonly noPhoto?: { readonly stage: 'reason' | 'stepUp'; readonly step: string; readonly code: string; readonly warnings: readonly OverrideWarning[]; readonly busy: boolean; readonly pinProblem: PinProblem } | null
   /** owr-s5-pr2a: the passes given here, each the hold's kind and its reason in the reader's language ("Passed: ‹reason›"). */
   readonly passed?: readonly { readonly key: string; readonly kind: 'QUALITY_HOLD' | 'HOLD' | 'FIRST_PIECE'; readonly reason: string }[]
   readonly online: boolean
@@ -158,6 +164,10 @@ export type BasketPageAction =
   // owr-s5-pr2a: the "Do it anyway" window's own button (with the reason), and its Cancel.
   | { readonly type: 'anyway'; readonly override: OverrideInput }
   | { readonly type: 'anywayClose' }
+  // owr-a-ns5 (no-stops S5): "No photo possible" — the window's Sign (with the reason), the PIN, and Cancel (sends nothing).
+  | { readonly type: 'noPhotoSign'; readonly override: OverrideInput }
+  | { readonly type: 'noPhotoPin'; readonly pin: string }
+  | { readonly type: 'noPhotoClose' }
 
 export function BasketPageView({
   model,
@@ -205,6 +215,14 @@ export function BasketPageView({
         warnings={model.anyway?.warnings ?? []}
         act={{ words: model.anyway ? anywayActWords(model.anyway.act, tb) : '', icon: anywayIcon(model.anyway?.act ?? 'start'), busy: model.anyway?.busy ?? false, run: (override) => onAction({ type: 'anyway', override }) }}
       />
+      {/* owr-a-ns5 (no-stops S5): "No photo possible" — the reason in BASE's floor window, then the person's own PIN in its place */}
+      <FloorDoItAnyway
+        open={model.noPhoto?.stage === 'reason'}
+        onClose={() => onAction({ type: 'noPhotoClose' })}
+        warnings={model.noPhoto?.warnings ?? []}
+        act={{ words: tb('anyway.act.noPhoto'), icon: <CameraOff />, busy: model.noPhoto?.busy ?? false, run: (override) => onAction({ type: 'noPhotoSign', override }) }}
+      />
+      <NoPhotoPin model={model.noPhoto?.stage === 'stepUp' ? model.noPhoto : null} onAction={onAction} />
     </FloorFrameView>
   )
 }
@@ -616,7 +634,42 @@ function TakeAnywayWindow({ take, busy, problem, onAction }: { readonly take: { 
   )
 }
 
+/**
+ * owr-a-ns5 (no-stops S5): the person's own PIN after the reason (the API's 403 `stepUp`) — the floor's dialog in the "Do it anyway…"
+ * window's place (never a sheet over a sheet): what it signs, the PIN pad (the floor's PIN words), Cancel. The PIN goes only to the page.
+ */
+function NoPhotoPin({ model, onAction }: { readonly model: NonNullable<BasketPageViewModel['noPhoto']> | null; readonly onAction: (action: BasketPageAction) => void }) {
+  const tb = useT(BASKET_NS)
+  const shared = useT('floor-tasks')
+  const problem = model?.pinProblem ?? null
+  return (
+    <Modal open={model !== null} onClose={() => (model?.busy ? undefined : onAction({ type: 'noPhotoClose' }))} title={tb('noPhoto.pinTitle')} size="xl" sheet className="fw-floor-dialog" icon={null}>
+      {model ? (
+        <div className="fw-floor-dialog-body">
+          <p className="fw-floor-dialog-line">{tb('noPhoto.pinMeaning', { step: model.step, code: basketNameOf(model.code) })}</p>
+          <PinPad
+            label={shared('pin.label')}
+            enteredLabel={(entered, total) => shared('pin.entered', { entered, total })}
+            clearLabel={shared('pin.clear')}
+            backLabel={shared('pin.back')}
+            busy={model.busy}
+            locked={problem === 'locked' || problem === 'offline'}
+            message={problem ? shared(`pin.problem.${problem}`) : model.busy ? shared('pin.busy') : undefined}
+            messageTone={problem === 'wrong' || problem === 'locked' ? 'danger' : problem ? 'warning' : 'info'}
+            onSubmit={(pin) => onAction({ type: 'noPhotoPin', pin })}
+            autoFocus
+          />
+          <FloorButton size="lg" variant="secondary" icon={<ArrowLeft />} heldReason={model.busy ? shared('pin.busy') : null} onClick={() => onAction({ type: 'noPhotoClose' })}>
+            {tb('noPhoto.cancel')}
+          </FloorButton>
+        </div>
+      ) : null}
+    </Modal>
+  )
+}
+
 /** owr-s5-pr2a: the window button's icon (Start and Run on play; a take over the team leader's; the pass the open lock). */
 function anywayIcon(act: AnywayAct) {
-  return act === 'start' ? <Play /> : act === 'runOn' ? <FastForward /> : act === 'pass' ? <LockOpen /> : <UserRoundCheck />
+  // owr-a-gh-walk2-floor (E32): a Done sent again with the reason has the dock's own Done tick.
+  return act === 'start' ? <Play /> : act === 'done' ? <CircleCheck /> : act === 'runOn' ? <FastForward /> : act === 'pass' ? <LockOpen /> : <UserRoundCheck />
 }

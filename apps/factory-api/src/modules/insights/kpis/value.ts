@@ -34,6 +34,8 @@ export interface KpiReading {
   readonly stale: boolean
   readonly live: boolean
   readonly missingDays: number
+  /** Per bucket, the days not built yet (the most of its measures'): a reader shows its period's own (glitch hunt V02-P08). */
+  readonly missingByBucket: number[]
   readonly problem: KpiProblem | null
 }
 
@@ -41,7 +43,7 @@ const ORDER: readonly MeasureProblem[] = ['NO_ACCESS', 'NEEDS_GRAIN', 'NOT_BUILT
 
 /** The KPI's value over buckets of days at a place, as one person. */
 export async function kpiReading(caller: CommandCaller, actor: Actor, file: KpiFile, buckets: readonly Bucket[], place: Place = {}): Promise<KpiReading> {
-  const none = (problem: KpiProblem): KpiReading => ({ values: buckets.map(() => null), currency: null, converted: [], asOf: null, stale: false, live: false, missingDays: 0, problem })
+  const none = (problem: KpiProblem): KpiReading => ({ values: buckets.map(() => null), currency: null, converted: [], asOf: null, stale: false, live: false, missingDays: 0, missingByBucket: buckets.map(() => 0), problem })
   if (!permissionsOfKpi(file).every((permission) => holds(actor, permission))) return none('NO_ACCESS')
   const grains = heldGrains(actor)
   if (!grainsOfKpi(file).every((grain) => grains.has(grain))) return none('NEEDS_GRAIN')
@@ -63,6 +65,7 @@ export async function kpiReading(caller: CommandCaller, actor: Actor, file: KpiF
     stale: isStale(asOf),
     live: measures.some((key) => readings.get(key)!.live),
     missingDays: Math.max(...measures.map((key) => readings.get(key)!.missingDays)),
+    missingByBucket: buckets.map((_, index) => Math.max(...measures.map((key) => readings.get(key)!.missingByBucket[index] ?? 0))),
     problem: ORDER.find((problem) => problems.includes(problem)) ?? null,
   }
 }

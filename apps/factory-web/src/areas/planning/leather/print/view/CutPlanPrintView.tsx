@@ -67,6 +67,8 @@ function Paper({ model }: { model: CutPlanPrintModel }) {
             <p className="fw-lp-text">{t('need.empty')}</p>
           ) : (
             <SummaryTable
+              // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+              stackOnPhone
               label={t('print.title')}
               columns={['order', 'style', 'sizes', 'leather', 'toFind', 'hides', 'lot', 'feasibility'].map((column) => t(`print.col.${column}`))}
               rows={cutPlanRows(rows, words)}

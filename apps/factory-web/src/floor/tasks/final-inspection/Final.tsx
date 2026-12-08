@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useT } from '../../../lib/i18n/provider'
+import { dataWords, useDataLanguage } from '../../../lib/floor-words/data-words'
 import { zxingCamera } from '../../camera'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
@@ -170,6 +171,8 @@ export function FloorFinal() {
   const tp = useT('floor-final-plan')
   const { frame, onFrame } = store.frame('tile.final', { showHome: true })
   const { api, me, online, sessionEnded, locale } = store
+  // owr-a-gh-floor-data-4: a hold's reason in the floor's language (Urdu on an Urdu floor; `locale` stays the page's: the defect reads).
+  const lang = useDataLanguage()
   const permissions = useMemo(() => new Set(me?.permissions ?? []), [me?.permissions])
   const can = { view: permissions.has('quality.inspections.view'), record: permissions.has('quality.inspections.record'), release: permissions.has('quality.garments.release'), labels: permissions.has('production.serials') }
 
@@ -449,7 +452,7 @@ export function FloorFinal() {
     }
     feedback('success')
     setHold(null)
-    setHeld({ reason: reasonWord(answer.value.hold, locale), ncr: answer.value.ncr.number })
+    setHeld({ reason: holdReasonWords(answer.value.hold, lang), ncr: answer.value.ncr.number })
     await reload()
     setStage({ kind: 'gate' })
   }
@@ -957,7 +960,7 @@ export function FloorFinal() {
 
   const releasableOf = (cellId: string) => Math.max(1, loaded?.final.cells.find((cell) => cell.workOrderSizeId === cellId)?.releasable ?? 1)
 
-  const order = loaded ? orderModel(loaded, { online, can, locale }) : null
+  const order = loaded ? orderModel(loaded, { online, can, language: lang }) : null
 
   const onAction = async (action: FinalAction) => {
     switch (action.type) {
@@ -1204,7 +1207,7 @@ const benchRowModel = (row: BenchRow): BenchRowModel => ({
   overdue: row.openInspection?.overdue ?? false,
 })
 
-export function orderModel(loaded: Loaded, context: { online: boolean; can: { record: boolean; release: boolean; labels: boolean }; locale?: 'it' | 'en' }): OrderModel {
+export function orderModel(loaded: Loaded, context: { online: boolean; can: { record: boolean; release: boolean; labels: boolean }; language?: string }): OrderModel {
   const { row, final, read } = loaded
   const made = final.maker.made
   const cells: CellModel[] = final.cells.map((cell) => ({
@@ -1237,13 +1240,16 @@ export function orderModel(loaded: Loaded, context: { online: boolean; can: { re
     inspections: final.inspections.map((entry) => ({ label: entry.label, status: entry.status })),
     open: openInspection ? { label: openInspection.label, yours: read?.yours ?? false } : null,
     main: mainAction({ open: openInspection ? { yours: read?.yours ?? false } : null, passed, made }, context.can),
-    holds: final.holds.map((hold) => ({ id: hold.id, reason: reasonWord(hold, context.locale ?? 'it'), since: hold.placedAt, ncr: hold.ncrNumber })),
+    holds: final.holds.map((hold) => ({ id: hold.id, reason: holdReasonWords(hold, context.language ?? 'it'), since: hold.placedAt, ncr: hold.ncrNumber })),
     holdHeld: holdHeld({ online: context.online, mayRecord: context.can.record, holds: final.holds.length }),
   }
 }
 
-/** A hold's reason in the screen's language (the API sends both). */
-const reasonWord = (hold: Pick<BenchHold, 'reasonIt' | 'reasonEn'>, locale: 'it' | 'en'): string => (locale === 'en' ? hold.reasonEn : hold.reasonIt)
+/**
+ * A hold's reason in the floor's language (the API sends Italian and English). owr-a-gh-floor-data-4: another language (Urdu) says the
+ * HOLD standard words of a reason nobody renamed (floor-data), else its English.
+ */
+export const holdReasonWords = (hold: Pick<BenchHold, 'reasonCode' | 'reasonIt' | 'reasonEn'>, language: string): string => dataWords({ code: hold.reasonCode, labelIt: hold.reasonIt, labelEn: hold.reasonEn }, 'HOLD', language)
 
 export function inspectionModel(read: InspectionRead): InspectionModel {
   const { inspection } = read

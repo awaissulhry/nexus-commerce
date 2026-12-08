@@ -18,8 +18,8 @@ import { officeContextOf } from '../access'
 import { backlogPositions } from '../backlog/backlog'
 import { scheduleWorld } from '../schedule/service'
 import { materialStartsOf } from '../schedule-depth/material'
-import { certificatesOn, marketFor, type SizeCertificate } from '../promise/certificates'
-import { answerPromises, type PromiseAsk } from '../promise/engine'
+import { certificatesOn, marketFor, type CertificateAsk, type SizeCertificate } from '../promise/certificates'
+import { answerPromises, promiseMemo, type PromiseAsk } from '../promise/engine'
 import { whereOf } from '../promise/read'
 // B-W2b-F44: a garment still to make is never planned to finish today (the site's next working day at the earliest).
 import { firstMakeDayOf } from '../promise/read'
@@ -201,16 +201,26 @@ export async function promiseLinesOf(db: Reader, context: OfficeContext, site: S
   })
 
   // The promise engine for what nothing makes yet, every line at once in the ranked backlog's order (per destination).
+  // gh-s4 (glitch hunt SW-2): the engine's questions (one per destination) and the certificate check below share one request's
+  // reads: the live plan, the capacity world, the certificate facts and answers.
+  const memo = promiseMemo()
   const positions = await backlogPositions(db, site.companyId)
   const position = (line: KeepLine) => positions.get(line.orderId) ?? Number.MAX_SAFE_INTEGER
   const engineOf = new Map<string, { state: SizeState; date: BusinessDate | null }>()
+  // gh-s4-speed-order-read: each destination's market read once for the engine's question and the certificate check below.
+  const markets = new Map<string | null, { market: GateMarket | null; destination: string | null }>()
+  const marketOf = async (country: string | null) => {
+    if (!markets.has(country)) markets.set(country, await marketFor(db, country))
+    return markets.get(country)!
+  }
   const byCountry = new Map<string | null, typeof facts>()
   for (const entry of [...facts].sort((a, b) => position(a.line) - position(b.line) || (a.line.order.number < b.line.order.number ? -1 : a.line.order.number > b.line.order.number ? 1 : a.line.seq - b.line.seq))) {
     if (!entry.sizes.some((size) => size.uncovered > 0)) continue
     byCountry.set(entry.country, [...(byCountry.get(entry.country) ?? []), entry])
   }
   for (const [country, group] of byCountry) {
-    const { where: asked } = await whereOf(db, site, now, country)
+    // gh-s4-speed-order-read: the first make day above (the same site and day) and the destination's market, not read again.
+    const { where: asked } = await whereOf(db, site, now, country, { firstMakeDay, market: await marketOf(country) })
     const asks: PromiseAsk[] = group.map(({ line, sizes }) => ({
       key: line.id,
       orderLineId: line.id,
@@ -221,18 +231,15 @@ export async function promiseLinesOf(db: Reader, context: OfficeContext, site: S
       madeToMeasure: line.kind === 'MADE_TO_MEASURE',
       wantedDate: null,
     }))
-    for (const answer of await answerPromises(db, asked, asks)) {
+    for (const answer of await answerPromises(db, asked, asks, memo)) {
       for (const size of answer.sizes) engineOf.set(`${answer.key}|${size.size}`, { state: size.state, date: size.date ?? size.readyDate })
     }
   }
 
-  // The certificate on each size's promised day (PLN-179), per destination.
-  const markets = new Map<string | null, { market: GateMarket | null; destination: string | null }>()
-  const marketOf = async (country: string | null) => {
-    if (!markets.has(country)) markets.set(country, await marketFor(db, country))
-    return markets.get(country)!
-  }
+  // The certificate on each size's promised day (PLN-179), per destination (each market read once, above).
   const certificateOf = new Map<string, SizeCertificate>()
+  // gh-s4 (glitch hunt SW-2): one gate question per style, destination and day for every line that asks it, not one per line.
+  const questions = new Map<string, { styleId: string; styleCode: string; market: { market: GateMarket | null; destination: string | null }; day: BusinessDate; asks: CertificateAsk[] }>()
   for (const { line, sizes, country } of facts) {
     const typed = typedOf(line)
     const rows = promiseRows.get(line.id) ?? []
@@ -246,9 +253,15 @@ export async function promiseLinesOf(db: Reader, context: OfficeContext, site: S
     }
     const market = await marketOf(country)
     for (const [day, asked] of days) {
-      const answers = await certificatesOn(db, { styleId: line.styleId, styleCode: line.style.code, asks: asked.map((size) => ({ key: size, colourwayId: line.colourwayId, colourwayCode: line.colourway.code, size })), market: market.market, destination: market.destination, day, now })
-      for (const [key, answer] of answers) certificateOf.set(`${line.id}|${key}`, answer)
+      const key = JSON.stringify([line.styleId, country, day])
+      const question = questions.get(key) ?? { styleId: line.styleId, styleCode: line.style.code, market, day, asks: [] }
+      question.asks.push(...asked.map((size) => ({ key: `${line.id}|${size}`, colourwayId: line.colourwayId, colourwayCode: line.colourway.code, size })))
+      questions.set(key, question)
     }
+  }
+  for (const question of questions.values()) {
+    const answers = await certificatesOn(db, { styleId: question.styleId, styleCode: question.styleCode, asks: question.asks, market: question.market.market, destination: question.market.destination, day: question.day, now }, memo.certificates)
+    for (const [key, answer] of answers) certificateOf.set(key, answer)
   }
 
   const proposals = await readProposals(db, [...new Set(lines.map((line) => line.orderId))])

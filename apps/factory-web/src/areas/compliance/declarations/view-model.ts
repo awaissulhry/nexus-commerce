@@ -168,6 +168,8 @@ export interface PdfWindowModel {
   readonly read: Read<RecordDoc>
   readonly shownId: string | null
   readonly pdf: Read<Uint8Array | string> | null
+  /** gh-b-23 (VS12): the address names no document (`?id=` missing): nothing to print, said as such. */
+  readonly nothing?: boolean
 }
 
 export interface PdfWindowActions {

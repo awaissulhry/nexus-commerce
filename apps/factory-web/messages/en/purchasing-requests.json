@@ -13,7 +13,7 @@
     "shortcuts": "Keyboard shortcuts"
   },
   "live": {
-    "connecting": "Connecting to live updates…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Live updates paused",
     "offlineNet": "Offline — nothing can be drafted until the connection is back"
@@ -422,6 +422,33 @@
     "ROLL": "rolls",
     "CONE": "cones",
     "BOX": "boxes"
+  },
+  "uomCount": {
+    "PCS_one": "{quantity} pc",
+    "PCS_other": "{quantity} pcs",
+    "PAIR_one": "{quantity} pair",
+    "PAIR_other": "{quantity} pairs",
+    "SET_one": "{quantity} set",
+    "SET_other": "{quantity} sets",
+    "M": "{quantity} m",
+    "CM": "{quantity} cm",
+    "MM": "{quantity} mm",
+    "M2": "{quantity} m²",
+    "DM2": "{quantity} dm²",
+    "FT2": "{quantity} ft²",
+    "KG": "{quantity} kg",
+    "G": "{quantity} g",
+    "L": "{quantity} l",
+    "HIDE_one": "{quantity} hide",
+    "HIDE_other": "{quantity} hides",
+    "SIDE_one": "{quantity} side",
+    "SIDE_other": "{quantity} sides",
+    "ROLL_one": "{quantity} roll",
+    "ROLL_other": "{quantity} rolls",
+    "CONE_one": "{quantity} cone",
+    "CONE_other": "{quantity} cones",
+    "BOX_one": "{quantity} box",
+    "BOX_other": "{quantity} boxes"
   },
   "poStatus": {
     "DRAFT": "Draft",

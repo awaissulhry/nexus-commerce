@@ -440,6 +440,18 @@ export function returnStep(action: ReturnAction, rma: Rma, can: ReturnsCan, offl
   return returnHeld(action, rma)
 }
 
+/**
+ * owr-buildc-ns8 (no-stops S8; research-BASE.md (a): "the office cannot authorise a return a customer asked for"): a return the customer
+ * asked for (its claim link or its portal) opens REQUESTED, and every next step waits for "Authorise or reject the return first". Its
+ * two doors — Authorise (the band's primary while REQUESTED) and Reject… (⋯) — are drawn only while REQUESTED; held by the right
+ * (sales.returns.manage), then offline. The server decides again (portal-returns/office.ts: the version, the state, the scope).
+ */
+export const askedForByCustomer = (rma: Pick<Rma, 'status'>): boolean => rma.status === 'REQUESTED'
+export function requestedStep(can: ReturnsCan, offline: boolean): Words | null {
+  if (!can.manage) return { key: 'held.right.manage' }
+  return offline ? { key: 'held.offline' } : null
+}
+
 // ---- a repair's steps, held with their reason ---------------------------------------------------------------------------
 
 const RELEASED_WO = ['RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED']

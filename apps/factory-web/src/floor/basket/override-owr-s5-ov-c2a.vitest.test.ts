@@ -293,7 +293,10 @@ describe('owr-s5-ov-c2a (C35) — ONE model with the tablet; the PIN is never ke
     expect(page).toContain('const answer = await sendHeldAct(api, held, sign)')
     expect(page).not.toMatch(/localStorage|sessionStorage|console\./)
     // The pad hands it over (signOverride(action.action.pin)), the sign takes it (overrideSignOf(override, pin)): nothing else holds it.
-    expect(page.match(/\bpin\b/g)).toHaveLength(3)
+    // owr-a-ns5 (no-stops S5): + "No photo possible"'s own PIN path — the pad hands it over (pinNoPhoto(action.pin)), the step-up takes it
+    // (floorStepUp(api, pin)) and nothing keeps it: 3 + 3 (the line below still refuses any set…(…pin…)).
+    expect(page.match(/\bpin\b/g)).toHaveLength(6)
+    expect(page).toContain('const problem = noPhotoPinProblem(await floorStepUp(api, pin))')
     expect(page).not.toMatch(/set\w*\([^\n]*\bpin\b/)
   })
 

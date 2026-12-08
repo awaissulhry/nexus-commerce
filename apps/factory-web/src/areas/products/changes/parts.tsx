@@ -69,10 +69,12 @@ export function OrderPill({ status, flag = false }: { status: ChangeOrderStatus;
   )
 }
 
-export function PriorityTag({ priority, flag = false }: { priority: ChangePriority; flag?: boolean }) {
+/** owr-gh-s2-s4v-products (visual review V10-P03#1, V10-P04#1): `fit` keeps the chip its own size in a field (a field's column stretches
+ * its child: "High" was a bar across the column). */
+export function PriorityTag({ priority, flag = false, fit = false }: { priority: ChangePriority; flag?: boolean; fit?: boolean }) {
   const { t } = useWords()
   return (
-    <Tag tone={PRIORITY_TONE[priority]} className={flag ? chipClassOf(PRIORITY_TONE[priority]) : undefined}>
+    <Tag tone={PRIORITY_TONE[priority]} className={[flag ? chipClassOf(PRIORITY_TONE[priority]) : '', fit ? 'fw-chg-fit' : ''].filter(Boolean).join(' ') || undefined}>
       {t(`priority.${priority}`)}
     </Tag>
   )

@@ -307,7 +307,8 @@ describe('F-CP-110: the picture viewer shows every style of the record', () => {
 // `all: unset; flex: none; align-items / justify-content: center; background; border` land on the pane (SCR-105's pane over the list,
 // the customer's draft window narrow and centred) and the pane's `height: 100%` / `.fw-rp-wait` on this part.
 describe('F-CP-107 — the picture part has its own class family (fw-rpic); it shares no class with the reading pane', () => {
-  const classesOf = (css: string): Set<string> => new Set([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((match) => match[1]!).filter((name) => !name.startsWith('is-')))
+  // glitch hunt gh-b-26: `dark` is the theme's class on <html> (a dark-only rule scopes under it), not a class of the part.
+  const classesOf = (css: string): Set<string> => new Set([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((match) => match[1]!).filter((name) => !name.startsWith('is-') && name !== 'dark'))
   const picture = classesOf(readFileSync(join(HERE, 'record-picture.css'), 'utf8'))
   const pane = classesOf(readFileSync(join(HERE, '../../areas/sales/inquiries/view/pane/pane.css'), 'utf8'))
 
@@ -340,6 +341,12 @@ describe('owb-po-lm2d — the "+N" mark sits inside the picture, and a caller\'s
     expect(more).toMatch(/background: var\(--nds-chrome-bg\);[\s\S]*color: var\(--nds-chrome-fg-strong\);/)
     expect(more).not.toMatch(/right: -|bottom: -/)
     expect(css).toMatch(/\.fw-rpic-log \.fw-rpic-more \{[^}]*min-width: 14px;/)
+  })
+  // glitch hunt gh-b-26 (VS14): in dark the chrome ground on the dark tile is 1.20:1 — the badge turns to the page's words (13:1).
+  it('dark: a light badge with dark words (the page’s text and its inverse); light keeps the chrome badge', () => {
+    const css = readFileSync(join(HERE, 'record-picture.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).toMatch(/\.dark \.fw-rpic-more \{\s*background: var\(--nds-text\);\s*color: var\(--nds-text-inverse\);\s*\}/)
+    expect(css.indexOf('.dark .fw-rpic-more {')).toBeGreaterThan(css.indexOf('.fw-rpic-more {'))
   })
   it('the batch read names two styles, the caller counts three pictures: "+2" (the caller); without a count of its own: "+1" (the read)', async () => {
     const read = vi.fn<ReadPictures>(async (_source, ids) => ids.map((id) => answer(id, 'f9', { styleCount: 2 })))

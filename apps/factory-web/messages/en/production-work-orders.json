@@ -180,10 +180,34 @@
     "reversed": "Taken back",
     "open_one": "{count} still in stock",
     "open_other": "{count} still in stock",
+    "left_one": "{count} left with a shipment",
+    "left_other": "{count} left with a shipment",
     "noReports": "Nothing reported to finished goods yet.",
     "hint": "Only garments quality released go into stock, per size, under the batch number.",
     "hintSerial": "Only garments quality released go into stock, per size; each keeps its serial.",
-    "inBand": "Report finished is the main button at the top of the work order while released garments wait."
+    "inBand": "Report finished is the main button at the top of the work order while released garments wait.",
+    "takeBack": {
+      "open": "Take back…",
+      "title": "Take back the report of {date}",
+      "body_one": "{count} garment of this report is still in {place}. It leaves finished goods again: the work order no longer counts it in stock, and Report finished can send it again.",
+      "body_other": "{count} garments of this report are still in {place}. They leave finished goods again: the work order no longer counts them in stock, and Report finished can send them again.",
+      "reason": "Why",
+      "reasonHint": "Kept with the report and in its history.",
+      "go_one": "Take back {count} garment",
+      "go_other": "Take back {count} garments",
+      "cancelled": "This work order is cancelled: what you take back can never be reported from it again. Do it only to put right a report made in error.",
+      "goAnyway_one": "Take back {count} garment anyway",
+      "goAnyway_other": "Take back {count} garments anyway",
+      "gone": "This report is no longer in the list: close this window and look again.",
+      "refused": "Not taken back: its garments are no longer all in the place it put them (shipped or moved), or someone took it back first. Nothing changed.",
+      "held": {
+        "reason": "Say why, in 3 characters or more.",
+        "noRight": "Taking a report back needs the production finish role.",
+        "left_one": "{count} garment of this report left finished goods with a shipment: a report is taken back whole, so it stays.",
+        "left_other": "{count} garments of this report left finished goods with a shipment: a report is taken back whole, so it stays.",
+        "closed": "This work order is closed: reopen it first (Reopen… on the band under its tabs), then take the report back."
+      }
+    }
   },
   "finish": {
     "title": "Report {number} finished to stock",
@@ -201,13 +225,15 @@
     "place": "Finished-goods place",
     "placeHint": "A finished-goods place of {site}.",
     "noPlace": "The site has no finished-goods place",
+    "pickPlace": "Choose a place…",
     "note": "Note",
     "go_one": "Report {count} finished",
     "go_other": "Report {count} finished",
     "held": {
       "over": "A size asks for more than can go now.",
       "none": "Ask for at least one garment.",
-      "place": "Choose a finished-goods place."
+      "place": "Choose a finished-goods place.",
+      "noSku": "{cell} has no SKU yet: make the style's SKU matrix (Products › Products: open the style) first, or report the other sizes."
     }
   },
   "yield": {
@@ -261,7 +287,7 @@
   "reserve": {
     "button": "Reserve leather…",
     "title": "Reserve leather: {material}",
-    "body": "Tick the hides to set aside for this work order, whole ({needed} still to issue). A hide another order holds, or one not released, cannot be ticked.",
+    "body": "Tick the hides to set aside for this work order, whole ({needed} still to issue). A hide another order holds, one on a quality hold or one whose lot is not released cannot be ticked.",
     "tableLabel": "Hides",
     "count_one": "{count} hide, {free} free",
     "count_other": "{count} hides, {free} free",
@@ -280,9 +306,17 @@
     },
     "why": {
       "held": "Its lot is not released",
+      "qualityHold": "On a quality hold",
       "mine": "Reserved for this work order",
       "other": "Reserved for another order",
       "empty": "Nothing left on it"
+    },
+    "refusal": {
+      "NOT_AVAILABLE": "{hide}: not enough of this leather is free at the site — other reservations hold it. The hides were read again.",
+      "LOT_NOT_AVAILABLE": "{hide}: not enough of its lot is free — other reservations hold it. The hides were read again.",
+      "HIDE_RESERVED": "{hide} was reserved meanwhile for another order. The hides were read again.",
+      "HIDE_NOT_IN_STOCK": "{hide} is not in stock at this site any more. The hides were read again.",
+      "LOT_HELD": "{hide}: its lot is not released — held stock is not reserved."
     },
     "empty": {
       "title": "No hide of this leather at the site",
@@ -360,6 +394,8 @@
     "noFinish": "Reporting to stock needs the production finish role.",
     "repairNoStock": "A repair’s garment goes back to its customer, never into stock.",
     "onHold": "It is on hold.",
+    "notStarted": "It goes into finished goods once it is in progress: its first issue, cut or scan starts it.",
+    "notReportable": "Not now: {why}",
     "noFinishedPlace": "The site has no finished-goods place.",
     "nothingReleased": "No garment is released by quality yet.",
     "allInStock": "Every released garment is in stock already.",
@@ -382,7 +418,11 @@
     "split_one": "{count} garment split off into a new bundle.",
     "split_other": "{count} garments split off into a new bundle.",
     "heldProduction": "Put on a production hold: the floor refuses its work until we lift it.",
-    "holdLifted": "Hold lifted: the work goes on, unless another hold still names it."
+    "holdLifted": "Hold lifted: the work goes on, unless another hold still names it.",
+    "takenBack_one": "{count} garment taken back out of finished goods.",
+    "takenBack_other": "{count} garments taken back out of finished goods.",
+    "takenBackReserved_one": "{count} garment taken back out of finished goods. More is now reserved than in stock for {sizes}: check those reservations.",
+    "takenBackReserved_other": "{count} garments taken back out of finished goods. More is now reserved than in stock for {sizes}: check those reservations."
   },
   "problem": {
     "conflict": "Someone changed it meanwhile, or it is not possible in its state now: the page reads it again.",

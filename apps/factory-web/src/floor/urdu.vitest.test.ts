@@ -52,13 +52,18 @@ describe('the floor languages', () => {
   })
 
   it('a key Urdu lacks shows in English; Urdu files exist only for floor catalogues', () => {
-    const words = messagesFor('ur', ['floor-basket', 'floor'])
+    // owr-a-gh9b (glitch hunt A4 part 2): the floor catalogue itself is whole in Urdu now (the enrol screen's, the modes…), so the rule
+    // is held on a floor catalogue Urdu still lacks keys of (the first one in FLOOR_NAMESPACES): EVERY key it lacks shows in English.
+    // owr-a-ur9 (the floor in Urdu, PR 9 of 10): once every floor catalogue is whole in Urdu there is no partial one left; the rule is
+    // then held on a catalogue Urdu has no file for (the office's shell: messagesFor('ur') reads it, every key in English).
+    const partial = (FLOOR_NAMESPACES as readonly string[]).find((namespace) => URDU[namespace] && Object.keys(CATALOGUE.en[namespace] ?? {}).some((key) => !(key in URDU[namespace]!))) ?? 'shell'
+    const words = messagesFor('ur', ['floor-basket', 'floor', partial])
     expect(words['floor-basket']!['dock.start']).toBe(URDU['floor-basket']!['dock.start'])
-    // owr-s5-18: "Open queue" has its Urdu since owr-s5-4 (the phone frame names it; urdu-phone.vitest: every phone word has its Urdu),
-    // so it was no longer a key Urdu lacks. The rule now holds for EVERY key the Urdu floor catalogue lacks (the enrol screen's, the modes…).
-    const lacks = Object.keys(CATALOGUE.en.floor!).filter((key) => !(key in URDU.floor!))
+    // owr-s5-18: "Open queue" has its Urdu since owr-s5-4 (the phone frame names it; urdu-phone.vitest: every phone word has its Urdu).
+    const lacks = Object.keys(CATALOGUE.en[partial]!).filter((key) => !(key in (URDU[partial] ?? {})))
     expect(lacks.length).toBeGreaterThan(0)
-    for (const key of lacks) expect(words.floor![key], key).toBe(CATALOGUE.en.floor![key])
+    for (const key of lacks) expect(words[partial]![key], key).toBe(CATALOGUE.en[partial]![key])
+    for (const key of Object.keys(CATALOGUE.en.floor!)) expect(words.floor![key], key).toBe(URDU.floor![key])
     expect(words.floor!['frame.openQueue']).toBe(URDU.floor!['frame.openQueue'])
     for (const namespace of Object.keys(URDU)) expect(FLOOR_NAMESPACES, namespace).toContain(namespace)
   })

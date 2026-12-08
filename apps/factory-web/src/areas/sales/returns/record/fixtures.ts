@@ -36,6 +36,9 @@ function depthFor(rma: Rma): RmaDepthModel {
 
 type DesignModel = { readonly kind: 'rma'; readonly role: RoleCase; readonly model: RmaModel } | { readonly kind: 'repair'; readonly role: RoleCase; readonly model: RepairModel }
 
+/** owr-buildc-ns8 (no-stops S8): the authorised demo return as its customer asked for it — nothing authorised, received or due yet. */
+const RMA_ASKED: Rma = { ...RMA_AUTHORISED, status: 'REQUESTED', authorisedAt: null, goodsDueBy: null, actions: RMA_AUTHORISED.actions.map((entry) => ({ ...entry, allowed: entry.action === 'editLines' || entry.action === 'cancel' })) }
+
 export function rmaModel(role: RoleCase, over: Partial<RmaModel> = {}): RmaModel {
   return {
     prefix: PREFIX,
@@ -174,6 +177,10 @@ export const designScreen = defineDesignScreen<DesignModel>({
     { id: 'rma-lines-read-only', label: 'RMA Lines read-only: the goods arrived (info banner says why)', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: RMA_RECEIVED }) } },
     { id: 'rma-receive', label: 'Receive goods (r): parcels, state, customer DDT, pieces per line', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { dialog: { kind: 'receive', draft: receiptDraftOf(RMA_AUTHORISED) } }) } },
     { id: 'rma-receive-held', label: 'Sales: Receive goods held with its reason (the warehouse receives)', model: { kind: 'rma', role: 'sales', model: rmaModel('sales') } },
+    // ---- owr-buildc-ns8 (no-stops S8): a return the customer asked for (its claim link or its portal) waits for our yes ----
+    { id: 'rma-asked', label: 'owr-buildc-ns8 · A return the customer asked for: Authorise is the ONE primary, Reject… the first of ⋯', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: RMA_ASKED }) } },
+    { id: 'rma-asked-authorise', label: 'owr-buildc-ns8 · Authorise: our yes, no words', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: RMA_ASKED, dialog: { kind: 'authorise' } }) } },
+    { id: 'rma-asked-reject', label: 'owr-buildc-ns8 · Reject…: why, in words the customer reads', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: RMA_ASKED, dialog: { kind: 'reject', reason: '' } }) } },
     { id: 'rma-inspection', label: 'Inspection & decision: a safety line, a line to grade', model: { kind: 'rma', role: 'owner', model: rmaModel('owner', { rma: RMA_RECEIVED, tab: 'inspection' }) } },
     {
       id: 'rma-deciding',

@@ -355,8 +355,8 @@
       "noneChosen": "Nessun esito registrato: decide la produzione.",
       "outcome": {
         "CHARGE": "Una modifica con prezzo: al cliente si chiede di accettare il prezzo dei pezzi in più.",
-        "LEFTOVER": "Tenuti solo per questo cliente: un capo a marchio del cliente non va mai a un altro cliente.",
-        "SCRAP": "Scartati con la loro approvazione, da chi approva gli scarti."
+        "LEFTOVER": "Restano sul loro ordine di lavoro e la produzione decide cosa farne. Per ora non si tiene nulla per questo cliente.",
+        "SCRAP": "Un ordine di lavoro che resta solo con questi pezzi si annulla con loro. Un capo su misura si scarta a parte, con la sua approvazione."
       }
     },
     "next": {
@@ -477,6 +477,8 @@
       "LOWER_RELEASED": "Riduce l'ordine di lavoro rilasciato all'ordine, mai sotto quanto è già tagliato; un piazzamento di pelle pianificato lo segue. Poi ristampa il foglio di lavorazione.",
       "SET_DRAFT_CELLS": "Imposta le taglie della bozza alle nuove quantità.",
       "CANCEL_WORK_ORDER": "Annulla l'ordine di lavoro: all'ordine non serve più nulla di esso. I pezzi già tagliati restano come sono.",
+      "KEEPS_CUT": "Riduce l'ordine di lavoro ai pezzi già tagliati: restano su di esso e la produzione decide cosa farne. Non se ne fa altro.",
+      "SCRAP": "Annulla l'ordine di lavoro con i pezzi già tagliati, scartati come scelto. Quello che ha ancora del suo pellame torna dal reparto (Rendi non usato).",
       "NEW_DRAFT": "Fa un nuovo ordine di lavoro in bozza con queste taglie.",
       "unknown": "Si controlla sull'ordine di lavoro com'è ora.",
       "proposal": "Una proposta non è un'approvazione: può applicarla chi gestisce questo ordine di lavoro, anche chi l'ha proposta."

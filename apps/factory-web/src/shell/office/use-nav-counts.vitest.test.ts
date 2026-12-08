@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { areaRailItems, areaSubNavGroups, type AreaNav, type AreaNavItem } from '@nexus/ui/patterns/shell/index'
+import { EVENT_CATALOGUE } from '@nexus/factory-domain/events/catalogue' // gh-b-27
 import { createTranslator, messagesFor } from '../../lib/i18n/messages'
 import { LOCALES } from '../../lib/i18n/locales'
 import { officeAreaDeclarations, officeNavFor, OFFICE_NAV, translateNav } from '../nav/office-nav'
@@ -21,6 +23,8 @@ import {
   ORDERS_ALL,
   PRICES_NOT_EQUAL,
   READY_TO_SHIP,
+  readsTheBoardAgain,
+  readsTheCountsAgain,
   STRUCTURES_NEVER_USED,
   TEAMS_NO_TEAM,
   withNavCountWords,
@@ -222,3 +226,64 @@ describe('the Baskets board row with its number (owb-fl-lm9)', () => {
   })
 })
 // ── end owb-fl-lm9 ──
+
+// ── gh-b-17 (glitch hunt 12-07, S4's speed sweep row 8 "Shell"): the menu's numbers (GET /shell/nav-counts, 11 queries) are read when
+// the shell mounts, then on the poll, the reconnect, Retry and a live change that moves a count — never because another page opened ──
+describe('what reads the numbers again (gh-b-17)', () => {
+  const source = readFileSync(new URL('./use-nav-counts.ts', import.meta.url), 'utf8')
+
+  it('a page opened alone sends no menu read; the Baskets board\'s number still reads on each Production page (as before)', () => {
+    expect(readsTheCountsAgain({ kind: 'page' })).toBe(false)
+    expect(readsTheBoardAgain({ kind: 'page' })).toBe(true)
+  })
+
+  it('the tab\'s fallback poll, a reconnect and the frame\'s Retry (the bus\'s read-again) read both again', () => {
+    expect(readsTheCountsAgain({ kind: 'resync' })).toBe(true)
+    expect(readsTheBoardAgain({ kind: 'resync' })).toBe(true)
+  })
+
+  it('a live change that moves a count reads the menu again; one that moves none does not (the board follows its own)', () => {
+    for (const type of [...NAV_COUNT_EVENTS, 'sales_order.status_changed', 'portal_order_request.sent', 'shipment.arrived_at_warehouse']) {
+      expect(readsTheCountsAgain({ kind: 'change', type }), type).toBe(true)
+    }
+    for (const type of ['production.scan_recorded', 'workorder.released', 'help_call.raised', 'thread.message_posted']) expect(readsTheCountsAgain({ kind: 'change', type }), type).toBe(false)
+    expect(readsTheBoardAgain({ kind: 'change', type: 'production.scan_recorded' })).toBe(true)
+    expect(readsTheBoardAgain({ kind: 'change', type: 'sales_order.status_changed' })).toBe(false)
+  })
+
+  it('the hook asks them: the page key only for a count that follows the page; the menu\'s read never takes the page', () => {
+    expect(source).toContain("const again = enabled && reads({ kind: 'page' }) ? path : ''")
+    expect(source).toContain('}, [enabled, again, load, stop])')
+    expect(source).toContain("useLiveChanges({ onChange: (change) => reads({ kind: 'change', type: change.type }) && soon(), onReconnect: () => reads({ kind: 'resync' }) && soon() }, enabled)")
+    expect(source).toContain('const menu = useCount(wanted, path, readMenu, readsTheCountsAgain, SETTLE_MS)')
+    expect(source).toContain('const board = useCount(boardWanted, path, readBoard, readsTheBoardAgain, BOARD_SETTLE_MS)')
+    // The menu's read depends on the company and the site only (another one is another read), never on the page.
+    expect(source).toContain('const readMenu = useCallback(async () => navCountsOf(await fetchNavCounts(api, siteId)), [api, siteId])')
+    expect(source).not.toContain('wanted ? path')
+  })
+})
+// ── end gh-b-17 ──
+
+// ── gh-b-27 (glitch hunt 12-07): Teams and Order structures changed with no live change, so their numbers waited for a reload; their
+// writes now send a hint (factory-domain production/events.ts) the menu's read follows ──
+describe('Teams and Order structures read again on their own hints (gh-b-27)', () => {
+  const HINTS = ['production.order_teams_changed', 'production.order_structure_changed']
+
+  it('an order\'s teams changed and an order structure or rule changed move the menu\'s numbers', () => {
+    for (const type of HINTS) {
+      expect(NAV_COUNT_EVENTS, type).toContain(type)
+      expect(movesTheCounts(type), type).toBe(true)
+      expect(readsTheCountsAgain({ kind: 'change', type }), type).toBe(true)
+    }
+    // Not a family: another production change still moves no menu number.
+    for (const type of ['production.order_print_started', 'production.department_changed', 'production.order_teams', 'production.order_structures_changed']) expect(movesTheCounts(type), type).toBe(false)
+  })
+
+  it('each is a declared event the office receives live: Teams by the order\'s or the work\'s readers, Order structures by the pages\' (the rights the counts ask)', () => {
+    expect(EVENT_CATALOGUE.get('production.order_teams_changed', 1).live).toMatchObject({ permission: 'orders.view', also: 'workorders.view', floor: null })
+    expect(EVENT_CATALOGUE.get('production.order_structure_changed', 1).live).toMatchObject({ permission: 'production.structures.manage', also: 'production.structures.rules', floor: null })
+    // The people the menu asks a count for hold one of them (Teams: workorders.view; Order structures: .manage or .rules).
+    for (const right of ['workorders.view', 'production.structures.manage', 'production.structures.rules']) expect(navCountsWanted([right]), right).toBe(true)
+  })
+})
+// ── end gh-b-27 ──

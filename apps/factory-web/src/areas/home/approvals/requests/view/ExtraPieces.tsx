@@ -37,7 +37,8 @@ export interface ExtraPiecesProps {
 /**
  * F-SA-241 (sales page plan R1; lead picks Round 4; 14-change-flow §2.1; review R-6) — "Extra pieces": a decrease meets pieces already
  * cut (a cut piece is never un-cut), each figure per size, and ONE choice before the change — Keep and charge the customer (a priced
- * change) · Keep as leftover for <customer> (a private-label garment never goes to another customer) · Scrap (the scrap's own approval).
+ * change) · Leave the n cut pieces to production · Scrap them: stop their work orders — owr-s1-s7-2: the server's own outcomes, each
+ * held with why where it would not act (a charge no invoice carries, a scrap that cannot stop its work order; B3 brings a real leftover).
  * None is picked for the reader (Round 4); an outcome this reader may not choose (charging without the price grain) stays in the list,
  * focusable, with why — never hidden. Once done it says the outcome recorded.
  *

@@ -111,6 +111,18 @@ export function addressDomain(address: string): string {
   return address.slice(address.lastIndexOf('@') + 1)
 }
 
+/** The local parts of an address nobody reads (any case). */
+const NO_REPLY_LOCAL_PARTS: ReadonlySet<string> = new Set(['noreply', 'no-reply', 'no_reply', 'donotreply', 'do-not-reply'])
+
+/**
+ * Glitch hunt V13-P40#3: an address nobody reads — its part before the @ is noreply, no-reply, no_reply, donotreply or
+ * do-not-reply, in any case. A page never names it as whom to ask.
+ */
+export function isNoReplyAddress(address: string): boolean {
+  const at = address.lastIndexOf('@')
+  return at > 0 && NO_REPLY_LOCAL_PARTS.has(address.slice(0, at).trim().toLowerCase())
+}
+
 export interface Recipients {
   readonly to: readonly string[]
   readonly cc: readonly string[]

@@ -234,7 +234,7 @@
     "brandHint": "Un prodotto private label indica il marchio per cui è prodotto.",
     "ownCollection": "Nostra collezione",
     "mtm": "Su misura consentito",
-    "mtmHint": "Il modello di misure si sceglie con gli ordini su misura (W2a).",
+    "mtmHint": "Il modello di misure si sceglie con gli ordini su misura.",
     "ppe": "DPI",
     "tracking": "Tracciabilità del capo",
     "description": "Descrizione",
@@ -1081,7 +1081,7 @@
     "minutes": "{minutes} min",
     "strip": {
       "total": "Minuti standard per capo",
-      "totalHint": "Uguali in ogni taglia (W1)",
+      "totalHint": "Uguali in ogni taglia",
       "steps_one": "{count} operazione",
       "steps_other": "{count} operazioni",
       "scans": "Punti di scansione",
@@ -1227,7 +1227,7 @@
     "missingTitle_other": "mancano {count} dati: il costo non è completo",
     "prices": {
       "title": "Prezzi dei materiali",
-      "intro": "Il prezzo a cui si calcola ogni materiale (W1: il costo standard).",
+      "intro": "Il prezzo a cui si calcola ogni materiale (il costo standard).",
       "source": "Fonte",
       "perBase": "Per unità base",
       "perPurchase": "Per unità d’acquisto",
@@ -1273,10 +1273,10 @@
     "parts": "Parti da copiare",
     "reading": "Lettura di cosa può prendere la copia…",
     "offerFailed": "Non è stato possibile leggere cosa può prendere la copia.",
-    "later": "W2b",
+    "later": "Non copiate",
     "notNow": "Non ora",
     "refusedPart": "Rifiutata",
-    "always": "Copiati sempre: identità, gamma taglie, DPI, dati doganali, tracciatura dei capi e le varianti attive. Non copiati: SKU (creati su richiesta), nomi per lingua, immagini.",
+    "always": "Copiati sempre: identità, gamma taglie, DPI, dati doganali, tracciatura dei capi e le varianti attive. Non copiati: SKU (creati su richiesta), nomi per lingua.",
     "linked": "La copia parte in bozza collegata all’originale: la sua revisione 1 e la sua cronologia dicono da dove è copiata.",
     "skus": "Crea subito i suoi SKU",
     "skusHint_one": "Uno SKU per taglia della sua {count} variante; altrimenti dopo da Panoramica e varianti.",
@@ -1291,7 +1291,8 @@
       "bomLines": "Righe di distinta",
       "routingSteps": "Fasi del ciclo",
       "label": "Etichetta del capo",
-      "skus": "SKU creati"
+      "skus": "SKU creati",
+      "pictures": "Immagini copiate"
     },
     "notesTitle_one": "{count} cosa è stata lasciata fuori",
     "notesTitle_other": "{count} cose sono state lasciate fuori",
@@ -1317,7 +1318,7 @@
       "pictures_other": "{count} immagini del prodotto, delle varianti e della revisione, ognuna con una copia del file"
     },
     "reason": {
-      "OPTIONS": "Le opzioni del prodotto si copiano quando arrivano i gruppi di opzioni (W2b).",
+      "OPTIONS": "Le opzioni del prodotto non si copiano: impostale sulla copia (Prodotti › Opzioni e regole).",
       "noRight": {
         "BOM": "Copiare la distinta richiede il permesso di modificare le distinte: non nel tuo ruolo.",
         "ROUTING": "Copiare il ciclo richiede il permesso di modificare i cicli: non nel tuo ruolo.",

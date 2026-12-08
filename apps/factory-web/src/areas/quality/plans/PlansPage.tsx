@@ -82,7 +82,7 @@ export function PlansPage() {
   const params = useSearchParams()
   const locale = useLocale()
   const can = useMemo(() => plansCan(session.permissions), [session.permissions])
-  const address = useMemo(() => addressOf(params), [params])
+  const address = useMemo(() => addressOf(params, can), [params, can]) // owr-gh-s2-nl-quality (V08-P19): no ?tab= → the first tab this person may see
   const companyId = session.company?.id ?? null
   const prefix = companyPrefix(session.company?.code ?? '')
 

@@ -10,7 +10,7 @@
     "working": "Working…"
   },
   "live": {
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: reload to see the latest"
   },
@@ -227,7 +227,7 @@
       "cancel": "The customer asks to cancel the order",
       "held": "The order is on hold: {why}",
       "heldBare": "The order is on hold",
-      "designHelp": "The customer asks for help with the graphics",
+      "designHelp": "The designer helps with the graphics",
       "designChange": "The customer asks a change of the design",
       "floor": "The floor asks the {to}: {what} ({basket})",
       "floorBare": "The floor asks the {to}: {what}",
@@ -295,6 +295,8 @@
     "ready": "Mark ready…",
     "openQuote": "Open quote {number}",
     "copyNumber": "Copy the number",
+    "copiedNumber": "{number} copied.",
+    "copyFailed": "The number could not be copied: select it and copy it by hand.",
     "createShipment": "Create shipment",
     "amend": "Amend order",
     "closeLines": "Close remaining lines…",
@@ -368,7 +370,7 @@
     "closeState": "Only a shipped order is closed",
     "noClose": "Closing needs the right to manage or close orders",
     "notSettled": "Not settled yet: closing it anyway needs the right to close unsettled orders",
-    "cancelState": "Only an order that has not shipped anything is cancelled: a return is the way back",
+    "cancelState": "Goods left, so it is not cancelled: close the remaining lines instead (a return takes back what shipped)",
     "cancelWorkOrders": "Its lines have work orders: cancel the drafts first; a released one keeps the order",
     "readyState": "Only an order in production is marked ready",
     "readyQuality": "Quality releases the garments: {n} of {m} released. The order turns Ready by itself when all are.",
@@ -493,6 +495,7 @@
     "floorsUnread": "We could not read what is cut: it is checked when you review.",
     "cell": {
       "label": "{colour}, size {size}",
+      "wholeOnly": "Whole pieces only: this is not taken.",
       "notOffered": "not offered for this colour",
       "min": "min {count}",
       "minShipped": "Lowest {count}: {shipped} already shipped",
@@ -953,6 +956,7 @@
     "go": "Send the page",
     "sentTo": "Sent to {to}: the page opens until {until}.",
     "sentFailed": "The page was made for {to}, but the e-mail did not leave: send it again.",
+    "madeNoMail": "The page is made for {to}, valid until {until}. No e-mail went: this company has no sending address yet.",
     "revoked_one": "The older page stopped opening.",
     "revoked_other": "{count} older pages stopped opening.",
     "contactTyped": "the customer’s invoices contact"
@@ -968,6 +972,7 @@
     "note": "Note for the office (optional)",
     "issue": "Issue the deposit invoice (TD02) now",
     "issueHint": "The TD02 gets its number now; your authenticator code is asked.",
+    "untick": "To record the payment now, untick “Issue the deposit invoice (TD02) now”: the payment goes in, and the TD02 is issued once the reason above is fixed.",
     "issueOff": "The payment is recorded now; the TD02 follows by itself a moment later (if its checks refuse it, finance issues it from the deposit).",
     "issueByFinance": "The TD02 follows by itself a moment after the payment; if its checks refuse it, a person with the right to issue invoices issues it.",
     "noInvoice": "No deposit invoice follows this deposit (its VAT rule).",
@@ -1044,7 +1049,7 @@
     "NOT_INVOICED": "Shipped goods are not invoiced yet.",
     "OVER_INVOICED": "More is invoiced than shipped: a credit note corrects it.",
     "NO_INVOICE": "No invoice is issued yet.",
-    "AT_SDI": "An invoice is not delivered by SDI yet.",
+    "AT_SDI": "An invoice is not delivered by SDI yet (still to send, or waiting for SDI’s answer): open it and look at its SDI tab.",
     "DEPOSIT_NOT_DEDUCTED": "A deposit invoice is not deducted in full.",
     "DEPOSIT_NOT_INVOICED": "A deposit paid has no deposit invoice yet.",
     "BALANCE_DUE": "The invoices are not paid in full.",
@@ -1078,6 +1083,9 @@
     "sdiSent": "Sent to SDI: its answer appears here when it comes.",
     "reopened": "The lines were reopened.",
     "cancelled": "The order was cancelled.",
+    "cancelledChanged": "The order was cancelled · work orders changed: {changed}.",
+    "cancelledWaits": "The order was cancelled · waiting for production: {waits} — decide on this page.",
+    "cancelledBoth": "The order was cancelled · work orders changed: {changed} · waiting for production: {waits} — decide on this page.",
     "healthRaised": "Raised to At risk: the customer reads it with its reason.",
     "healthCleared": "The raise is cleared: the dates speak again.",
     "amendedNotTold": "Amendment {revision} applied; the words were not written in the order's conversation: write them there.",
@@ -1109,7 +1117,17 @@
     "write": {
       "moved": "Someone changed this order meanwhile: it was read again, check it and try once more.",
       "state": "The order moved on meanwhile: it was read again.",
+      "softLocked": "This day is in a month closed softly in the books: nothing was written. Open the window again and say why it goes in anyway.",
+      "sdiNotConnected": "SDI is not connected yet (the intermediary is still to be chosen, Nexus support connects it): nothing can be sent. The invoice keeps its number and its PDF; send it once SDI is connected.",
+      "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections & API).",
+      "issue": {
+        "numbering": "The invoice can’t be issued yet: this company has no number series for it (an admin sets one up under Admin › Documents & numbering). Nothing was recorded.",
+        "company": "The invoice can’t be issued yet: the company’s data for invoices is not complete (VAT number, tax regime, registered office). Nothing was recorded.",
+        "taxIdentity": "The invoice can’t be issued yet: the customer has no tax identity (VAT number or tax code) on its record. Nothing was recorded."
+      },
       "reference": "This bank reference was recorded already: check the statement.",
+      "mailBlocked": "No mail can go to this address: it bounced or was marked as spam. Correct it on the customer first. Nothing was changed.",
+      "mailOtherParty": "This address belongs to another customer: a mail about this order goes to this customer’s own people only. Nothing was changed.",
       "invalid": "Something typed is not accepted: check the fields.",
       "signed_out": "You were signed out: sign in again.",
       "forbidden": "Your role may not do this.",
@@ -1143,6 +1161,8 @@
       "wo": {
         "change": "{number} {before} → {after}",
         "cancel": "{number} cancelled",
+        "keepsCut_one": "{number} keeps its {count} piece already cut",
+        "keepsCut_other": "{number} keeps its {count} pieces already cut",
         "new": "A new work order: {after} pieces",
         "someone": "A work order",
         "now": "follows now",
@@ -1360,8 +1380,9 @@
   },
   "impact": {
     "STATE_final": "The order is closed or cancelled: it never changes.",
-    "STATE_shipped": "Goods left: a shipped order is not cancelled (a return or a credit note is the way back).",
+    "STATE_shipped": "Goods left: a shipped order is not cancelled. To stop the rest, use Close remaining lines… instead; a return takes back what shipped.",
     "DRAFT_WORK_ORDERS": "Its draft work orders are cancelled first in Production ({refs}).",
+    "DRAFT_WORK_ORDERS_withOrder": "Its draft work orders ({refs}) are cancelled with the order: Cancel order asks why.",
     "SHIPMENT_IN_PREPARATION": "Shipments being packed for it are cancelled first in the warehouse ({refs}).",
     "SHIPPED": "Goods left with {refs}: a shipped order is not cancelled (a return is the way back).",
     "INVOICE_DRAFT_one": "A draft invoice of the order is removed first in Finance.",
@@ -1371,16 +1392,21 @@
     "DEPOSITS_CANCELLED_other": "{count} deposits not paid yet are cancelled with the order: the customer is no longer asked for them.",
     "PAYMENT_STEPS_CANCELLED_one": "{count} open step of the payment schedule is cancelled.",
     "PAYMENT_STEPS_CANCELLED_other": "{count} open steps of the payment schedule are cancelled.",
-    "WORK_ORDERS_OPEN": "Work orders stay open ({refs}): Production finishes them into stock or cancels them.",
+    "WORK_ORDERS_OPEN": "Its open work orders ({refs}) follow the cancel: each is cancelled, or keeps what is already cut for Production to decide.",
+    "WORK_ORDERS_MADE": "Its work orders already made ({refs}) take no change: their garments stay; Production decides what becomes of them (stock).",
     "LEATHER_CUT_one": "Leather was already cut for it: {count} hide on {refs}.",
     "LEATHER_CUT_other": "Leather was already cut for it: {count} hides on {refs}.",
-    "STOCK_RESERVED_one": "{count} reservation of stock stays until the planner releases it.",
-    "STOCK_RESERVED_other": "{count} reservations of stock stay until the planner releases them.",
+    "STOCK_RESERVED_one": "{count} reservation of stock is released by the system: tonight, or when its work order is cancelled.",
+    "STOCK_RESERVED_other": "{count} reservations of stock are released by the system: tonight, or when their work order is cancelled.",
     "PURCHASE_ORDERS": "Planning counted on purchase orders for it ({refs}): they stay open; the buyer decides.",
     "DEPOSIT_PAID": "The deposit was paid: it stays; a refund is Finance's.",
     "DEPOSIT_PAID_invoiced": "The deposit was paid and invoiced ({refs}): it stays; a refund or a credit note is Finance's.",
+    "DEPOSIT_PART_PAID": "The deposit was paid in part: the rest is no longer asked; what is paid stays — a refund is Finance's.",
+    "DEPOSIT_PART_PAID_invoiced": "The deposit was paid in part and invoiced ({refs}): the rest is no longer asked; what is paid stays — a refund or a credit note is Finance's.",
     "PAYMENT_STEPS_PAID_one": "{count} paid step of the payment schedule stays paid: a refund is Finance's.",
-    "PAYMENT_STEPS_PAID_other": "{count} paid steps of the payment schedule stay paid: a refund is Finance's."
+    "PAYMENT_STEPS_PAID_other": "{count} paid steps of the payment schedule stay paid: a refund is Finance's.",
+    "CHANGE_REQUESTS_OPEN_one": "{count} change request of the customer still waits: the cancel refuses it with its reason (a counter-offer still waiting is taken back).",
+    "CHANGE_REQUESTS_OPEN_other": "{count} change requests of the customer still wait: the cancel refuses them with its reason (a counter-offer still waiting is taken back)."
   },
   "copy": {
     "title": "Copy {number} as a new quote",
@@ -3137,7 +3163,8 @@
       "saidNo": "Customer said no · {when}",
       "via": {
         "LINK": "on the customer's link",
-        "PORTAL": "in the portal"
+        "PORTAL": "in the portal",
+        "OFFICE": "recorded for them by {name}"
       },
       "money": "Money: {words}",
       "made": "Confirmation v{version} made",
@@ -3198,6 +3225,7 @@
       "noPrice": "Not shown to you: the amounts (people who see prices see them)."
     },
     "saved": {
+      "chargeWaitsYes": "Charge added · the total went up: the order now waits for {customer}'s yes. Ask {customer} on Changes › Customer's agreement.",
       "plainEmail": "Saved · asked {customer} by e-mail.",
       "plainPortal": "Saved · asked in {customer}'s portal: no e-mail address on file.",
       "changedEmail": "Saved · {changed} changed · asked {customer} by e-mail.",
@@ -3300,6 +3328,7 @@
         "credited": "Credit notes",
         "paid": "Paid",
         "writtenOff": "Written off",
+        "paidTooMuch": "Paid too much",
         "still": "Still to pay",
         "freight": "Freight on the invoices, in no order"
       },

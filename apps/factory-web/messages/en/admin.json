@@ -61,6 +61,7 @@
     "stepUp": "This change needs a fresh code from your authenticator app.",
     "notFound": "This does not exist, or it is not yours to see.",
     "conflict": "Someone else changed this meanwhile. It was read again: check it and try once more.",
+    "state": "Not possible as it is now (for example, it already ended or they have not joined yet). It was read again: check it.",
     "inUse": "Still in use: archive or move what uses it first.",
     "invalid": "Something in it is not valid. Check the fields and try again.",
     "rateLimited": "Too many tries. Wait a few minutes, then try again.",
@@ -92,7 +93,8 @@
       "badge": "A worker's badge needs a fresh code from your authenticator app.",
       "pin": "Resetting a worker's PIN needs a fresh code from your authenticator app.",
       "twoFactorAsk": "Asking two-factor of a role needs a fresh code from your authenticator app.",
-      "twoFactorStop": "No longer asking two-factor of a role needs a fresh code from your authenticator app."
+      "twoFactorStop": "No longer asking two-factor of a role needs a fresh code from your authenticator app.",
+      "signInLink": "A new sign-in link needs a fresh code from your authenticator app."
     },
     "problem": {
       "wrong": "That code is wrong or was already used. Type the next one.",
@@ -230,7 +232,7 @@
     "allDone": "Every set-up step is done.",
     "show": "Show set-up",
     "hide": "Hide set-up",
-    "later": "Search across every setting, feature switches and the history of settings come later (W3).",
+    "later": "Search across every setting, feature switches and the history of settings come later.",
     "doIt": "Do it",
     "open": "Open",
     "stepNumber": "Step {n}:",
@@ -287,8 +289,17 @@
       "numbering": {
         "done_one": "1 number series is set.",
         "done_other": "{count} number series are set.",
-        "needs": "{name} has no invoice number series yet.",
-        "needsLater": "{name} has no invoice number series yet. Its page comes with Documents & numbering (the next step)."
+        "needs": "{name} has no number series yet for {kinds}: each is refused at its first use until it has one.",
+        "needsLater": "{name} has no number series yet for {kinds}. Their page comes with Documents & numbering (the next step).",
+        "kind": {
+          "QUOTE": "quotes",
+          "SALES_ORDER": "sales orders",
+          "WORK_ORDER": "work orders",
+          "BATCH": "batches",
+          "SHIPMENT": "shipments",
+          "DDT": "DDTs",
+          "INVOICE": "invoices"
+        }
       },
       "people": {
         "done_one": "1 person besides you can sign in.",
@@ -485,7 +496,7 @@
       "sdi": "SDI recipient code",
       "sdiHint": "7 letters or digits, as your intermediary gave it.",
       "currency": "Currency",
-      "currencyHint": "Euro for every company in W0.",
+      "currencyHint": "Euro for every company for now.",
       "footer": "Footer text",
       "locale": "Document language",
       "localeHint": "The language new documents start in.",
@@ -706,13 +717,13 @@
     }
   },
   "users": {
-    "intro": "Everyone who signs in: office people (invited by e-mail, two-factor), floor workers (a badge and a PIN, no e-mail) and the people of partner organisations (their portal, a code by e-mail).",
+    "intro": "Everyone who signs in: office people (a sign-in link — by e-mail, or from you when mail is off — and two-factor), floor workers (a badge and a PIN, no e-mail) and the people of partner organisations (their portal, a code by e-mail).",
     "addWorker": "Add floor worker",
     "invite": {
       "action": "Invite people",
       "title": "Invite people",
-      "hint": "Who they are, what they do and where. The invite comes by e-mail.",
-      "valid": "The invite works for 7 days.",
+      "hint": "Who they are, what they do and where. Each gets a sign-in link: by e-mail, or from you when mail is off.",
+      "valid": "The invite works for 72 hours.",
       "until": "Until (optional)",
       "untilHint": "Their roles end at the end of that day; leave it empty for no end.",
       "untilNoRole": "Pick a role first: the end applies to the roles of the invite.",
@@ -740,10 +751,22 @@
       "outcome": {
         "sent": "sent",
         "already_sent": "already sent before",
-        "refused": "refused"
+        "not_sent": "not sent: no mail went out",
+        "refused": "refused",
+        "link": "the link is below: give it yourself",
+        "link_given": "its link was shown before (not kept)"
       },
+      "notSent": "Nobody got a link: no mail can go out now. They stay Invited.",
       "done_one": "1 invitation sent.",
-      "done_other": "{count} invitations sent."
+      "done_other": "{count} invitations sent.",
+      "byHand": {
+        "title": "Mail is off: give each person their link yourself",
+        "body": "Each link works once, for 72 hours, while the server keeps this address. It shows only in this window: copy it before you close. A lost link: invite the person again."
+      },
+      "copy": "Copy link",
+      "copied": "Copied",
+      "copyFailed": "Could not copy: select the link and copy it.",
+      "linkFor": "Sign-in link for {email}"
     },
     "held": {
       "noSite": "Add a site first: a floor worker belongs to one."
@@ -769,7 +792,7 @@
       "inactive": "Inactive"
     },
     "tileHint": {
-      "invited": "The invite works for 7 days",
+      "invited": "The invite works for 72 hours",
       "noTwoFactor": "Active office people without an authenticator",
       "suspended": "Cannot sign in until reactivated",
       "deactivated": "Left; kept on history",
@@ -822,11 +845,11 @@
     "tableFloor": "Floor workers",
     "empty": {
       "office": "Invite the people who work in the office",
-      "officeBody": "Each gets an e-mail with a link that works for 7 days.",
+      "officeBody": "Each gets a sign-in link that works for 72 hours: by e-mail, or from you when mail is off.",
       "floor": "Add the floor workers",
       "floorBody": "No e-mail needed: a name, a site, a badge and a PIN."
     },
-    "later": "AI agents come in W3. Giving a role to many people, printing badges and resending invites in one go come later.",
+    "later": "AI agents, giving a role to many people, printing badges and resending invites in one go come later.",
     "hrData": "HR data (team, line, contract, leaving) is kept in People › Employees: this page keeps the sign-in.",
     "hrDataLink": "Open People › Employees",
     "worker": {
@@ -915,14 +938,28 @@
       "body": "At the next sign-in they choose a new password.",
       "action": "Force new password",
       "confirm": "Force a new password for {name}?",
-      "consequence": "At the next sign-in they must choose a new password; their sessions go on until then."
+      "consequence": "Every session of theirs ends now. At the next sign-in they must choose a new password."
+    },
+    "signInLink": {
+      "title": "New sign-in link",
+      "body": "For someone who forgot the password. It goes by mail; with mail off, you give it yourself.",
+      "action": "New sign-in link…",
+      "confirm": "New sign-in link for {name}",
+      "consequence": "Their earlier links stop. The new link works once, for 72 hours: it sets a new password and ends their sessions. Two-factor stays.",
+      "go": "Make the link",
+      "byHand": "Mail is off: give this link to {name} yourself. It works once, while the server keeps this address. It shows only now.",
+      "linkFor": "Sign-in link for {name}",
+      "until": "It works until {when}.",
+      "notSent": "No mail went out: try again later.",
+      "given": "The link was shown before and is not kept: make a new one."
     },
     "done": {
       "password": "A new password will be asked at the next sign-in.",
       "suspend": "Suspended: every session ended.",
       "reactivate": "Reactivated.",
       "deactivate": "Deactivated.",
-      "given": "{role} given."
+      "given": "{role} given.",
+      "signInLink": "A sign-in link went to {email} by mail."
     },
     "suspend": {
       "title": "Suspend",
@@ -948,8 +985,11 @@
     },
     "held": {
       "self": "Not on your own account.",
+      "ownerOnly": "Only an Owner changes an Owner's access.",
       "selfRoles": "Nobody gives roles to themselves.",
       "notActive": "Only for an active person.",
+      "notJoined": "Not joined yet: invite them again (Users › Invite people) for a new link.",
+      "ownerGivesPrices": "Only the Owner gives a role that sees prices.",
       "notSuspended": "Only for a suspended person.",
       "deactivated": "This person is deactivated.",
       "lastAdmin": "Held: the last administrator. Give another person the administrator role first.",
@@ -1243,7 +1283,7 @@
     },
     "readOnlySystem": "Ready-made role: read-only. It stays equal to its template.",
     "plain": "What this role can do",
-    "areaLine": "{area}: {count} of {total} actions",
+    "areaLine": "{area}: actions {count} of {total}",
     "mfaRequired": "Asks for two-factor before it gives anything",
     "every": "Every permission",
     "everyHint": "By area: each action in words, ticked when the role holds it; a mark when it asks for a fresh code.",

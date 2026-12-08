@@ -309,11 +309,13 @@
     "title": "Safety data sheet: {name}",
     "reading": "Reading the sheet…",
     "superseded": "A newer sheet replaced this one: follow the current one.",
-    "failed": "Couldn't open this sheet."
+    "failed": "Couldn't open this sheet.",
+    "none": "No sheet was chosen."
   },
   "cabinetTab": {
     "title": "Cabinet {cabinet}",
     "failed": "Couldn't read this cabinet.",
+    "none": "No cabinet was chosen.",
     "scan": "Scan the QR with a tablet of the site (Scan anything) to read each product's safety data sheet, also without network.",
     "print": "Print",
     "most": "Most kept: {quantity}",

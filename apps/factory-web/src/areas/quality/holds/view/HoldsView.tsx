@@ -122,6 +122,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
   const q = useT('quality')
   const lists = useT('lists')
   const locale = useLocale()
+  const stock = useT('stock') // owr-gh-s2-nl-quality (V08-P08): the units' words ("ft²")
   const can = model.can
   const dialog = model.dialog ?? null
   const open = (next: HoldsDialog | null) => actions?.onDialog?.(next)
@@ -211,7 +212,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
       )
     }
     const StatusCell = ({ data }: ICellRendererParams<Hold>) => (data ? <HoldPill hold={data} /> : null)
-    const QuantityCell = ({ data }: ICellRendererParams<Hold>) => (data ? <span className="fw-q-num">{quantityWords(data.quantity, t) ?? '—'}</span> : null)
+    const QuantityCell = ({ data }: ICellRendererParams<Hold>) => (data ? <span className="fw-q-num">{quantityWords(data.quantity, t, { locale, stock }) ?? '—'}</span> : null)
     const ReasonCell = ({ data }: ICellRendererParams<Hold>) =>
       data ? (
         <span className="fw-q-cell">
@@ -397,7 +398,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
       { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), suppressHeaderMenuButton: true },
     ]
     // The cells close over the words and the person; the rest is read through `latest`.
-  }, [t, locale, model.prefix, model.me, model.cells, model.people, model.reasons, model.moveOpen, model.can])
+  }, [t, locale, stock, model.prefix, model.me, model.cells, model.people, model.reasons, model.moveOpen, model.can])
 
   if (!can.holdsView) return <NoAccess title={t('noAccess.title')} body={t('noAccess.body')} />
 
@@ -499,7 +500,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
       label: hold.number ?? '—',
       title: `${t(kindKey(hold.subjectType))} ${subjectCodes(hold, 2).codes.join(' · ')}${hold.subjects.length > 2 ? ` ${t('subject.more', { count: hold.subjects.length - 2 })}` : ''}`,
       fields: [
-        { label: t('col.quantity'), value: quantityWords(hold.quantity, t) ?? '—' },
+        { label: t('col.quantity'), value: quantityWords(hold.quantity, t, { locale, stock }) ?? '—' },
         { label: t('col.age'), value: t('age.days', { count: hold.ageDays }) },
         { label: t('col.owner'), value: (() => { const words = ownerWords(hold, model.me); return t(words.key, words.params) })() },
       ],

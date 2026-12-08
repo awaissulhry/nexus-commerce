@@ -3,7 +3,7 @@ import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { downloadFile, getFile, systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
-import { officeContextOf } from '../ledger/access'
+import { wholeWarehouseContextOf } from '../ledger/access'
 import {
   addLineContract,
   cancelContract,
@@ -69,7 +69,7 @@ export default defineRoutes('inventory.transfers', manifest, async (app) => {
 
   // The DDT's PDF in a new tab: a presigned GET of the stored file (files.read is checked on the file too).
   app.get('/inventory/transfer-orders/:transferId/ddt/pdf', { schema: ddtDownloadContract }, async (request) => {
-    const context = officeContextOf(request)
+    const context = wholeWarehouseContextOf(request)
     const row = await request.withClient((client) => visibleTransfer(client, context, request.params.transferId))
     if (!row.ddtFileId) throw new NotFoundError(row.ddtNumber ? 'The DDT is issued; its PDF is not stored yet: print it again.' : 'This transfer has no DDT yet: it gets one when it is shipped.')
     const callers = { caller: request, system: systemCallerOf(request) }
@@ -77,7 +77,7 @@ export default defineRoutes('inventory.transfers', manifest, async (app) => {
   })
 
   app.post('/inventory/transfer-orders/:transferId/ddt/pdf', { schema: ddtPrintContract }, async (request, reply) => {
-    const context = officeContextOf(request)
+    const context = wholeWarehouseContextOf(request)
     const row = await request.withClient((client) => visibleTransfer(client, context, request.params.transferId))
     if (!managesFrom(context, row) && !managesTo(context, row)) mustManage(context, row, 'from')
     const { fileId, created } = await printDdtAgain(processFiles(), request, request.params.transferId, request.body)

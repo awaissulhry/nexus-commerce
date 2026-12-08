@@ -3,6 +3,7 @@ import { askedOutsideTerms, depositStateOf, isShippedInFull, stillToPay, type Or
 import { isExtraDeposit, liveDepositsOf, openGoodsOf } from './head' // F-OM-fx5w (N9): + openGoodsOf (one open invoice with the head)
 import type { PlanRow } from './plan' // owr-b-77 (F17 W14): the plan's rows say what is paid, in words
 import { word, type MoneyWord } from './word'
+import { paidTooMuchOf } from '../band/model' // gh-s1-money-tab (C8): the same "paid too much" as the tab's banner
 
 /**
  * F-OM-102 (order MONEY tab, 10-design §4) — section 1, Totals (#totals): what the order is worth, what came in, what is left and what
@@ -165,12 +166,15 @@ export function totalsOf(input: { readonly order: Order; readonly settlement: Se
   if (price && still !== null && order.grossAmount !== undefined && !cancelled) {
     const neverBilled = order.money?.neverBilled ?? 0
     const freight = (settlement?.invoices ?? []).reduce((sum, invoice) => sum + (invoice.freight ?? 0), 0)
+    // gh-s1-money-tab (glitch hunt 12-07, C8): paid over what the order asks — its own row, so the sum adds up (… − paid + paid too much = 0).
+    const over = paid !== null ? (paidTooMuchOf({ total: order.grossAmount, paid, neverBilled, credited, writtenOff }) ?? 0) : 0
     adds = [
       { words: word('moneyTab.totals.adds.total'), amount: order.grossAmount, sign: 'plus' },
       ...(neverBilled > 0 ? [{ words: word('moneyTab.totals.adds.neverBilled'), amount: neverBilled, sign: 'minus' as const }] : []),
       ...((credited ?? 0) > 0 ? [{ words: word('moneyTab.totals.adds.credited'), amount: credited ?? 0, sign: 'minus' as const }] : []),
       ...(paid !== null ? [{ words: word('moneyTab.totals.adds.paid'), amount: paid, sign: 'minus' as const }] : []),
       ...(writtenOff > 0 ? [{ words: word('moneyTab.totals.adds.writtenOff'), amount: writtenOff, sign: 'minus' as const }] : []),
+      ...(over > 0 ? [{ words: word('moneyTab.totals.adds.paidTooMuch'), amount: over, sign: 'plus' as const }] : []),
       { words: word('moneyTab.totals.adds.still'), amount: still, sign: 'sum' },
       ...(freight > 0 ? [{ words: word('moneyTab.totals.adds.freight'), amount: freight, sign: 'aside' as const }] : []),
     ]

@@ -40,6 +40,20 @@ export function lineCan(permissions: readonly string[]): LineCan {
   return { lead: held.has('floor.lead'), answer: held.has('production.calls.answer'), reassign: held.has('production.dispatch.manage'), handover: held.has('production.dispatch.handover'), behalf: held.has('production.scan.behalf') }
 }
 
+/**
+ * owr-a-gh10 (glitch hunt 2026-12-07, BASE's page sweep): the Line view is the team leader's — its tile and a LINE tablet's landing ask
+ * `floor.lead` (floor/model.ts, FloorApp.tsx). A person without it who opens the address sees the design's "No permission" step at
+ * once, and the page asks the office nothing: before, it sent its 7 reads (board, calls, line, scrap, blocks, conflicts, corrections)
+ * on open and again every 30 s, each answered 403.
+ */
+export const NOT_THE_LEADS: TaskProblem = { kind: 'forbidden', path: null, message: null }
+
+/** What the Line view does with the person signed in: wait for them, read the line, or say it is not theirs. */
+export function lineReads(signedIn: boolean, can: Pick<LineCan, 'lead'>): 'wait' | 'read' | 'notYours' {
+  if (!signedIn) return 'wait'
+  return can.lead ? 'read' : 'notYours'
+}
+
 // ---- My line now ------------------------------------------------------------------------------------------------------------
 
 export interface LineNumbers {

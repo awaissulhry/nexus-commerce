@@ -87,6 +87,8 @@ const plannedListSchema = z.object({
   run: z.object({ id: z.string(), startedAt: z.string(), finishedAt: z.string().nullable() }).nullable(),
   counts: z.object({ make: z.number(), subcontract: z.number(), firm: z.number() }),
   plannedOrders: z.array(plannedOrderSchema),
+  /** gh-s4 (glitch hunt PL-12): more planned orders than the list holds (the first 500 by start day). */
+  truncated: z.boolean().optional(),
 })
 export type PlannedList = z.infer<typeof plannedListSchema>
 

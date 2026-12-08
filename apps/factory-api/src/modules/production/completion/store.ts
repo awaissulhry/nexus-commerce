@@ -7,7 +7,7 @@ import { LEDGER_SELECT, type LedgerRow } from '../../inventory/ledger/post-moves
 import { releasedPerCell } from '../../quality/final/store'
 import { cellLabel, readCells, type CellRow, type Header } from '../work-orders/store'
 import { onShipmentsFromRelease } from '@nexus/factory-domain/shipping/shipments/stock'
-import { takenFromStockByCell } from '../../shipping/shipments/stock'
+import { finishedInStockByItem, takenFromStockByCell } from '../../shipping/shipments/stock'
 
 /**
  * What "Report finished to stock" reads about a work order (B-W2a-12; GAP-003, MES-011), with one reader: a scoped client
@@ -41,6 +41,8 @@ export interface CompletionFacts {
   readonly places: readonly FinishedPlace[]
   readonly blockers: readonly string[]
   readonly moves: readonly LedgerRow[]
+  /** gh-s4 (WO-1): per item, the work order's garments still in finished goods (its shipments took the rest out). */
+  readonly inStockByItem: ReadonlyMap<string, number>
 }
 
 const sumBy = <Row>(rows: readonly Row[], key: (row: Row) => string, value: (row: Row) => number): Map<string, number> => {
@@ -97,7 +99,17 @@ export async function readCompletionFacts(db: Reader, workOrder: Header): Promis
   })
   const places = await finishedPlaces(db, workOrder.siteId)
   const blockers = finishBlockers({ number: workOrder.number, kind: workOrder.kind, status: workOrder.status, holdReason: await holdReasonOf(db, workOrder), qualityHolds, siteCode: site.code, places: places.length })
-  return { workOrder, style, site, cells, skus, figures, qualityHolds, places, blockers, moves }
+  const inStockByItem = await finishedInStockByItem(db, workOrder.id, moves.map((move) => move.itemId))
+  return { workOrder, style, site, cells, skus, figures, qualityHolds, places, blockers, moves, inStockByItem }
+}
+
+/**
+ * gh-s4 (glitch hunt WO-1, WO-4): of a report's garments not taken back, per item, how many the work order still has in finished
+ * goods (`stillIn`) and how many left (`left`: a shipment took them out). A report is taken back whole, so only while none left.
+ */
+export function reportInStock(moves: readonly Pick<LedgerRow, 'itemId' | 'baseQuantity'>[], inStockByItem: ReadonlyMap<string, number>): { readonly itemId: string; readonly wanted: number; readonly stillIn: number }[] {
+  const wanted = sumBy(moves, (move) => move.itemId, (move) => Number(new Dec(move.baseQuantity.toString()).toFixed(0)))
+  return [...wanted].map(([itemId, garments]) => ({ itemId, wanted: garments, stillIn: Math.min(garments, inStockByItem.get(itemId) ?? 0) }))
 }
 
 /** The reason a work order is ON_HOLD (wave 5's hold columns; not in the work orders' header). */
@@ -203,7 +215,12 @@ export function completionView(facts: CompletionFacts) {
             return { moveId: move.id, cellId: cell?.id ?? null, label: cell ? cellLabel(cell) : '', itemId: move.itemId, quantity: Number(new Dec(move.baseQuantity.toString()).toFixed(0)), reversedById: back?.id ?? null }
           }),
           pieces: report.moves.reduce((sum, { move }) => sum + Number(new Dec(move.baseQuantity.toString()).toFixed(0)), 0),
-          open: report.moves.filter((entry) => !entry.reversal).reduce((sum, { move }) => sum + Number(new Dec(move.baseQuantity.toString()).toFixed(0)), 0),
+          // gh-s4 (WO-4): what of it is still in finished goods — not the receipts alone: a shipment may have taken them out.
+          ...((): { open: number; left: number } => {
+            const items = reportInStock(report.moves.filter((entry) => !entry.reversal).map((entry) => entry.move), facts.inStockByItem)
+            const open = items.reduce((sum, item) => sum + item.stillIn, 0)
+            return { open, left: items.reduce((sum, item) => sum + item.wanted, 0) - open }
+          })(),
           reversed: reversal ? { at: toUtcIso(reversal.createdAt), byId: reversal.createdById, reason: reversal.note } : null,
         }
       }),

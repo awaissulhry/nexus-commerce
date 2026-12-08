@@ -34,7 +34,8 @@ export function LibrarySection({ model, actions, onHelp }: { model: ChemicalsPag
     const FileCell = ({ data }: ICellRendererParams<LibraryRow>) =>
       data ? (
         <a className="fw-ch-cell" href={sdsHref(model.prefix, data.chemicalId, data.id)} target="_blank" rel="noopener noreferrer" aria-label={t('library.openPdf', { name: data.fileName, chemical: data.chemical })}>
-          <span>
+          {/* a long file name ends in "…" at the cell's edge, not cut mid-letter (owr-gh-s2-nl-plant) */}
+          <span className="fw-ch-ellipsis">
             <FileText size={13} aria-hidden /> {data.fileName}
           </span>
         </a>
@@ -48,7 +49,8 @@ export function LibrarySection({ model, actions, onHelp }: { model: ChemicalsPag
     const site = siteColumn<LibraryRow>(model.scope, (row) => row.siteId, t('register.col.site'))
     return [
       { colId: 'chemical', headerName: t('library.col.chemical'), minWidth: 220, flex: 1.5, valueGetter: (params) => params.data?.chemical ?? '' },
-      { colId: 'version', headerName: t('library.col.version'), minWidth: 110, flex: 0.6, valueGetter: (params) => params.data?.versionLabel ?? '' },
+      // 140: "SDS version" / "Versione SDS" and the header's menu, not "SDS ver…" (owr-gh-s2-nl-plant)
+      { colId: 'version', headerName: t('library.col.version'), minWidth: 140, flex: 0.6, valueGetter: (params) => params.data?.versionLabel ?? '' },
       { colId: 'revisedOn', headerName: t('library.col.revisedOn'), minWidth: 130, flex: 0.7, valueGetter: (params) => params.data?.revisedOn ?? '', valueFormatter: (params) => (params.data ? day(params.data.revisedOn) : '') },
       { colId: 'language', headerName: t('library.col.language'), minWidth: 120, flex: 0.6, valueGetter: (params) => (params.data ? t(`lang.${params.data.language}`) : '') },
       {
@@ -56,11 +58,16 @@ export function LibrarySection({ model, actions, onHelp }: { model: ChemicalsPag
         headerName: t('library.col.superseded'),
         minWidth: 190,
         flex: 1,
+        // "Superseded versions kept" / "Versioni sostituite conservate" on two lines, not "Superseded versions …": no wider
+        // column in a library that has no room to give (owr-gh-s2-open-nolane V06-P05)
+        wrapHeaderText: true,
+        autoHeaderHeight: true,
         valueGetter: (params) => (params.data ? (params.data.superseded.length === 0 ? t('library.noneSuperseded') : params.data.superseded.map((old) => t('library.supersededItem', { version: old.versionLabel, date: day(old.revisedOn) })).join(' · ')) : ''),
       },
       { colId: 'file', headerName: t('library.col.file'), minWidth: 200, flex: 1.2, valueGetter: (params) => params.data?.fileName ?? '', cellRenderer: FileCell },
       ...(site ? [site] : []),
-      { colId: 'replace', headerName: '', minWidth: 150, flex: 0, sortable: false, pinned: 'right', valueGetter: () => '', cellRenderer: ReplaceCell },
+      // The buttons' own width ("Sostituisci SDS"), no lone ⋮ over a column with no name (owr-gh-s2-nl-plant).
+      { colId: 'replace', headerName: '', minWidth: 180, maxWidth: 180, flex: 0, sortable: false, suppressHeaderMenuButton: true, pinned: 'right', valueGetter: () => '', cellRenderer: ReplaceCell },
     ]
   }, [t, day, model.prefix, model.scope, canManage, actions])
 

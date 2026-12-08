@@ -16,7 +16,7 @@ import { companyLegalOf } from '../../../platform/documents/documents'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
-import { sendEmail } from '../../../platform/email-out/outbound'
+import { sendEmail, sendingIdentity } from '../../../platform/email-out/outbound'
 import { putGeneratedFile, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { TAX_COLUMNS, taxFieldsOf } from '../../parties/store'
@@ -268,6 +268,7 @@ export async function reportCheck(caller: CommandCaller, receiptId: string, quer
   const problems: Issue[] = [
     ...facts.selection.problems,
     ...legalProblems(company),
+    ...(await mailProblems(caller, receipt.companyId, 'report')),
     ...(contacts.length === 0 ? [{ path: 'contactIds', message: `${facts.party.legalName} has no active contact with an e-mail: add one to the supplier first.` }] : []),
   ]
   return {
@@ -318,6 +319,10 @@ export async function sendReport(caller: CommandCaller, receiptId: string, body:
   const company = await companyLegalOf(caller, receipt.companyId)
   const legal = legalProblems(company)
   if (legal.length > 0) throw refusal(legal)
+  // owr-s5-gh-pdfoff (glitch hunt S5-34): no sending address is refused BEFORE the PDF goes to the store. Before, each refused try
+  // left one more PDF in the store that no record names (the send refused inside its command, after putGeneratedFile).
+  const noMail = await mailProblems(caller, receipt.companyId, 'report')
+  if (noMail.length > 0) throw refusal(noMail)
   const facts = await caller.withClient((client) => reportFacts(client, receipt, body.discrepancyIds ?? null))
   if (facts.selection.problems.length > 0) throw refusal(facts.selection.problems)
   // The recipients: active contacts of the supplier with an e-mail.
@@ -398,5 +403,27 @@ async function reportInCommand(tools: CommandTools, receipt: ReceiptRow, context
   return {
     report: { documentFileId: file.id, fileName: file.originalName, emailId: mail.outbound.id, threadId: mail.thread.id, to: [...plan.to], cc: [...cc], language: plan.language, sentAt: toUtcIso(now), discrepancyIds: [...plan.chosen], sentIds: toSend.map((row) => row.id) },
     discrepancies: await discrepancyViews(tx, receipt.id),
+  }
+}
+
+/**
+ * owr-s5-gh-mailoff (glitch hunt S5-17): the check says up front when this company cannot send mail (no sending address ready: mail
+ * is off on this server, or not set up yet), in words the warehouse can act on. Before, the check answered ready and the send then
+ * refused "No sending address" at a field (`body/identityId`) these screens do not have.
+ */
+export async function mailProblems(caller: CommandCaller, companyId: string, what: 'report' | 'request'): Promise<Issue[]> {
+  try {
+    await caller.withClient((client) => sendingIdentity(client as unknown as Parameters<typeof sendingIdentity>[0], companyId, null, 'CONVERSATION'))
+    return []
+  } catch {
+    return [
+      {
+        path: 'identity',
+        message:
+          what === 'report'
+            ? 'This company sends no mail from here yet (no sending address ready). Print the report and give it to the supplier yourself, then mark each discrepancy reported by hand.'
+            : 'This company sends no mail from here yet (no sending address ready). Ask the supplier for the documents yourself (phone, your own mail); an administrator sets up the sending address.',
+      },
+    ]
   }
 }

@@ -155,6 +155,12 @@ interface MadeHere {
   readonly salesOrderLineId?: string
 }
 
+/**
+ * SEED-SH-0004's id in a namespace (gh-b-36): the compliance rules seed, which runs earlier, records its shipment refusal on this
+ * shipment, so the two seeds name it the same way.
+ */
+export const sharedShipmentIdOf = (namespace: string): string => `ffffffff${seedUuid(namespace, 'order-page:shipment:SH-0004').slice(8)}`
+
 export async function seed(context: SeedContext): Promise<OrderPageSeed> {
   const { db, namespace } = context
   const shipping = await seedShipping(context)
@@ -174,7 +180,7 @@ export async function seed(context: SeedContext): Promise<OrderPageSeed> {
   const signature = (key: string): string => createHash('sha256').update(`seed signed decision ${key} (${namespace})`).digest('hex')
 
   const sharedIds = {
-    sharedShipmentId: lateId('order-page:shipment:SH-0004'),
+    sharedShipmentId: sharedShipmentIdOf(namespace),
     lineIds: [lateId('order-page:SH-0004:line:WO-0101'), lateId('order-page:SH-0004:line:WO-0102')],
     salesOrderIds: [production.salesOrderId, quality.serialSalesOrderId],
     workOrderIds: [lateId('order-page:work-order:WO-0101'), lateId('order-page:work-order:WO-0102')],

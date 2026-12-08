@@ -23,6 +23,7 @@ import { floorAskDoorOf, type FloorAnswering } from '../../../sales/orders/recor
 import { FloorAnswerWindow } from '../../../sales/orders/record/view/production/FloorAsks'
 import { useFlowWords } from '../../../sales/orders/record/flow-words'
 import { DeskChat } from './DeskChat'
+import { LinkOnce } from '../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 import './design-desk.css'
 
 /** The page's own words (messages/<locale>/design-desk.json). */
@@ -47,11 +48,15 @@ export interface DesignDeskModel {
   readonly mayAnswer: boolean
   /** owb-of-lm1: Print and start the work… (production.print.start; the owner's yes for a designer): the tile, the button, the words. */
   readonly mayPrint?: boolean
+  /** gh-b-45 (V02-P06#2): the reader holds the price grain (model seesPrices): no note, as it says "You see no price." */
+  readonly seesPrices?: boolean
   /** The ask being answered: its words, a write running, a refusal. */
   readonly answer: { readonly callId: string; readonly words: string; readonly busy: boolean; readonly failed: string | null } | null
   /** An ask being taken (its id), a refusal of the last take. */
   readonly taking: string | null
   readonly problem: string | null
+  /** gh-s1-ask-links (glitch hunt E1): the design ask's link, once, when no e-mail carried it (the portal task only). */
+  readonly linkOnce?: string | null
   /** Place the scan code… open on this order. */
   readonly place: string | null
   /** owb-of-lm1: Print and start the work… open on this order. */
@@ -218,11 +223,19 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
         label={t('tileTip')}
         tiles={deskTilesOf(read, prints).map((tile) => ({ key: tile.key, count: tile.count, label: t(`tile.${tile.key}`), icon: TILE_ICON[tile.key], tone: TILE_TONE[tile.key], title: t('tileTip'), onClick: () => go(tile.to) }))}
       />
-      {/* owr-s2-18 (look round 2, M-19; prototype office.js:89 `.note.info`): ONE paragraph — the bold lead, then the rest on its line. */}
-      <Note tone="info" icon={<ImageIcon aria-hidden />} lead={t('intro.lead')}>
-        {`${t('intro.body')} ${prints ? t('intro.production') : t('intro.noProduction')}`}
-      </Note>
+      {/* owr-s2-18 (look round 2, M-19; prototype office.js:89 `.note.info`): ONE paragraph — the bold lead, then the rest on its line.
+          gh-b-45 (V02-P06#2): only for a reader who sees no price (it says so); one who holds the price grain reads no note. */}
+      {model.seesPrices ? null : (
+        <Note tone="info" icon={<ImageIcon aria-hidden />} lead={t('intro.lead')}>
+          {`${t('intro.body')} ${prints ? t('intro.production') : t('intro.noProduction')}`}
+        </Note>
+      )}
       {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
+      {model.linkOnce ? (
+        <Banner tone="warning" title={t('design.linkOnce')}>
+          <LinkOnce url={model.linkOnce} />
+        </Banner>
+      ) : null}
 
       <OfficeCard id={deskAnchorOf('floor')} icon={Factory} tone="red" quiet={read.floor.length === 0} title={t('floor.title')} count={read.floor.length} sub={t('floor.sub')}>
         {read.floor.length === 0 ? (

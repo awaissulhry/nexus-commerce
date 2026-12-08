@@ -40,7 +40,8 @@ const q = (value: Decimal): string => value.toFixed(4)
 export async function visibleReceipt(caller: CommandCaller, receiptId: string): Promise<{ context: OfficeContext; receipt: ReceiptRow }> {
   const context = officeContextOf(caller)
   const receipt = isUuid(receiptId) ? await caller.withClient((client) => client.goodsReceipt.findUnique({ where: { id: receiptId }, select: RECEIPT_COLUMNS })) : null
-  if (!receipt || !can(actorOf(context), INVENTORY_STOCK_VIEW, { companyId: receipt.companyId, siteId: receipt.siteId })) throw new NotFoundError('Goods receipt not found.')
+  // owr-s5-gh-walls (S5-01, the brand wall): the supplier is the receipt's party, as receipts/read.ts visibleReceipt.
+  if (!receipt || !can(actorOf(context), INVENTORY_STOCK_VIEW, { companyId: receipt.companyId, siteId: receipt.siteId, partyId: receipt.supplierId })) throw new NotFoundError('Goods receipt not found.')
   return { context, receipt }
 }
 

@@ -15,7 +15,7 @@ import { floorOf, may } from './access'
 import { materialView, sortCards } from './board'
 import { attendanceOfDay, lineLoads, lineMinutesOf } from './facts'
 import { lineRowOf, siteRowOf, type Reader } from './store'
-import { cardAt, customerCodesOf, dispatchWorld, materialFlags, planView, type CustomerCodes, type DayCard, type DispatchWorld, type MaterialFlags } from './world'
+import { cardAt, customerCodesOf, dispatchWorld, floorMaterialFlags, planView, type CustomerCodes, type DayCard, type DispatchWorld, type MaterialFlags } from './world'
 
 /**
  * The floor's side of dispatch (B-W2b-49):
@@ -69,15 +69,18 @@ export function cardsOfPerson(world: Pick<DispatchWorld, 'rows' | 'stations' | '
   return { stationFor, cards: world.cards.filter((card) => card.rows.some((row) => row.workerId === workerId) || stationFor(card) !== undefined) }
 }
 
-/** GET /production/dispatch/mine. */
-export async function myWork(caller: CommandCaller) {
+/**
+ * GET /production/dispatch/mine. owr-a-gh-mywork-poll: the tablet's one poll (GET …/mywork) passes the site's world of today it built
+ * (`world`, its instant); the same site's and day's only, else the read builds its own, as before.
+ */
+export async function myWork(caller: CommandCaller, prebuilt: { readonly world?: DispatchWorld } = {}) {
   const context = floorOf(caller)
-  const now = serverClock.now()
+  const now = prebuilt.world?.now ?? serverClock.now()
   const read = await caller.withClient(async (db: Reader) => {
     const site = await siteRowOf(db, context.siteId)
     if (!site) throw new NotFoundError('Site not found.')
     const today = businessDate(now, site.timezone)
-    const world = await dispatchWorld(db, site, today, now)
+    const world = prebuilt.world && prebuilt.world.site.id === site.id && prebuilt.world.day === today ? prebuilt.world : await dispatchWorld(db, site, today, now)
     const open = world.subject === 'WORKER' ? await openCandidates(db, { siteId: site.id, workerId: context.actorId, stationId: null, now }) : []
     const rows = open.length > 0 ? await readBundlesRows(db, [...new Set(open.map((place) => place.bundleId))]) : []
     return { site, world, open, rows }
@@ -89,7 +92,7 @@ export async function myWork(caller: CommandCaller) {
   const person = cardsOfPerson(world, context.actorId)
   const { stationFor } = person
   const cards = sortCards(person.cards)
-  const flags = await systemView(caller).withClient((db: Reader) => materialFlags(db, site, cards.map((card) => card.workOrder.id)))
+  const flags = await systemView(caller).withClient((db: Reader) => floorMaterialFlags(db, context.tenantId, site, cards.map((card) => card.workOrder.id)))
   // B-PR-11: the customers' codes through the tenant's system view (the floor role reads no party).
   const codes = await systemView(caller).withClient((db: Reader) => customerCodesOf(db, cards.map((card) => card.workOrder.id)))
   // Their running or paused work comes first ("current one on top").
@@ -126,7 +129,7 @@ export async function floorLine(caller: CommandCaller, query: { readonly lineId?
     const mayManage = may(context, PRODUCTION_DISPATCH_MANAGE, scope)
     const stations = world.stations.filter((station) => station.lineId === line.id)
     const onLine = world.cards.filter((card) => stations.some((station) => station.id === card.stationId))
-    const flags = await materialFlags(db, site, onLine.map((card) => card.workOrder.id))
+    const flags = await floorMaterialFlags(db, context.tenantId, site, onLine.map((card) => card.workOrder.id))
     const opOf = new Map(world.cards.map((card) => [card.operation.id, card]))
     const rowsOf = (stationId: string) => world.rows.filter((row) => row.stationId === stationId && row.workerId !== null)
     const signedIn = await stationsWithSomeone(db, stations.map((station) => station.id), now)

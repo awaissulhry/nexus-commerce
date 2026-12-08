@@ -1,4 +1,4 @@
-import { defineManifest } from '../../../core/manifest'
+import { defineManifest, SIGNED_IN } from '../../../core/manifest'
 
 /**
  * Operation scans (B-W1-42; MES-069, MES-090, MES-095, MES-096, MES-167, MES-308; A2 SCR-090, SCR-072, SCR-073,
@@ -8,7 +8,10 @@ import { defineManifest } from '../../../core/manifest'
  * request, or refusal) with can() and filter lists with scopeWhere() (`record`).
  */
 export const manifest = defineManifest({
-  'GET /production/scans/reasons': { audiences: ['office', 'floor'], permission: 'production.scan', scope: 'record' },
+  // owr-a-ns6b (no-stops S6, the lead's yes 2026-12-05): the scrap and rework reasons are the factory's reference words (codes, labels,
+  // look; no name, count or money) — any office or floor session reads them (the Floor supervisor's "Ask a correction…" picks one;
+  // the role holds production.scan.correct, not production.scan). Never a portal or link session (the audiences; views.ts floorOrOffice).
+  'GET /production/scans/reasons': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
   'GET /production/scans/card': { audiences: ['office', 'floor'], permission: 'production.scan', scope: 'record' },
   'GET /production/scans/mine': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },
   'POST /production/scans': { audiences: ['floor'], permission: 'production.scan', scope: 'record' },

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CalendarPlus, MoreHorizontal, Users } from 'lucide-react'
 import { Banner, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
-import { AsOf } from '../../../../lib/i18n/ds-parts'
+import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
 import { monthStep, moveMonth } from '../../_shared/calendar/model'
@@ -111,7 +111,7 @@ function Page({ model, actions }: { model: CalendarPageModel; actions?: Calendar
     <div className="fw-hs">
       <div className="fw-hs-band" role="group" aria-label={t('band.label')}>
         <span className="fw-hs-status">
-          {model.readAt ? <AsOf at={model.readAt} /> : <span className="fw-hs-muted">{t('band.reading')}</span>}
+          {model.readAt ? <UpdatedAsOf at={model.readAt} /> : <span className="fw-hs-muted">{t('band.reading')}</span>}
           {model.calendarReading && model.readAt ? <span className="fw-hs-muted">{t('band.again')}</span> : null}
         </span>
         <span className="fw-hs-actions">

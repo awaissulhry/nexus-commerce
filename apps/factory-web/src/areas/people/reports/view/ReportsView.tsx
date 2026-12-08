@@ -9,7 +9,7 @@ import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { SectionLayout, type SectionLayoutValue, type SectionSpec } from '@nexus/ui/patterns'
 import { Button, Input, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
-import { AsOf, DetailModal, Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { DetailModal, Modal, useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -138,7 +138,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
     <div className="fw-pp fw-prp">
       <div className="fw-pp-head">
         <span className="fw-pp-status">
-          {model.asOf ? <AsOf at={model.asOf} /> : null}
+          {model.asOf ? <UpdatedAsOf at={model.asOf} /> : null}
         </span>
         <span className="fw-pp-actions">
           <Button size="sm" onClick={() => actions?.onArrange?.(true)}>
@@ -178,6 +178,16 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
       {model.dialog?.kind === 'send' && <SendDialog draft={model.dialog.draft} model={model} actions={actions} onCsv={model.dialog.draft.report === 'attendance' ? exportAttendance : exportEarnings} />}
       {model.arranging && <ArrangeDialog specs={model.specs.map((spec) => ({ ...spec, label: t(`section.${spec.id}`) }))} layout={model.layout} onApply={(order) => actions?.onArranged?.(order)} onClose={() => actions?.onArrange?.(false)} titleKey="arrange.titleReports" />}
     </div>
+  )
+}
+
+/** A report list's head: its name in bold, then its count (owr-gh-s2-nl-people, V05-P16). */
+export function ListTitle({ title, count }: { title: string; count: string | null }) {
+  return (
+    <>
+      <b className="fw-ef-list-title">{title}</b>
+      {count ? ` · ${count}` : null}
+    </>
   )
 }
 
@@ -334,12 +344,12 @@ function AttendancePanel({ model, actions }: Props) {
         rows={held ? [] : shown}
         rowId={(row) => row.id ?? 'none'}
         columns={columns}
-        count={shown ? t('attendance.count', { count: shown.length }) : held ? null : t('common.loading')}
+        // owr-gh-s2-nl-people V05-P16: the report's name first, as the list's title (it sat after the search box), then its count.
+        count={<ListTitle title={t('section.attendance')} count={shown ? t('attendance.count', { count: shown.length }) : held ? null : t('common.loading')} />}
         search={<Input type="search" size="sm" aria-label={t('common.search')} placeholder={t('common.search')} value={q} onChange={(event) => setQ(event.target.value)} />}
         listKey="people.reports.attendance"
         tools={
           <>
-            <b className="fw-ef-list-title">{t('section.attendance')}</b>
             <SegmentedControl size="sm" ariaLabel={t('attendance.groupBy')} options={REPORT_GROUPS.map((group) => ({ value: group, label: t(`attendance.by.${group}`) }))} value={address.group} onChange={(group) => actions?.onAddress?.({ group: group as ReportGroup, teamId: null })} />
             {address.group === 'team' && model.teams.length > 0 && (
               <Select size="sm" aria-label={t('attendance.team')} value={address.teamId ?? ''} onChange={(event) => actions?.onAddress?.({ teamId: event.target.value || null })}>
@@ -515,12 +525,12 @@ function EarningsPanel({ model, actions }: Props) {
         rows={rows}
         rowId={(row) => row.id}
         columns={columns}
-        count={rows ? t('earnings.count', { count: rows.length }) : t('common.loading')}
+        // owr-gh-s2-nl-people V05-P16: the report's name first, as the list's title (it sat after the search box), then its count.
+        count={<ListTitle title={t('section.earnings')} count={rows ? t('earnings.count', { count: rows.length }) : t('common.loading')} />}
         listKey={null}
         search={<Input type="search" size="sm" aria-label={t('common.search')} placeholder={t('common.search')} value={q} onChange={(event) => setQ(event.target.value)} />}
         tools={
           <>
-            <b className="fw-ef-list-title">{t('section.earnings')}</b>
             {!workersOpen && (
               <SegmentedControl size="sm" ariaLabel={t('earnings.groupBy')} options={[{ value: 'line', label: t('earnings.byLine') }, { value: 'month', label: t('earnings.byMonth') }]} value={address.earnings} onChange={(earnings) => actions?.onAddress?.({ earnings: earnings as ReportsAddress['earnings'] })} />
             )}

@@ -377,10 +377,10 @@ describe('F-OP-107: ExtraPieces takes {pieces, outcomes, chosen, onChoose}; the 
 
   it('before Accept: the pieces by line, "Pick what happens…", the three outcomes, none picked; after: the outcome recorded', async () => {
     const before = await draw('en', await propsOf(PLAN, false))
-    for (const words of ['Extra pieces', 'Line 2 · Extra pieces: 2 M already cut', 'Pick what happens to the extra pieces', 'Keep and charge the customer', 'Keep as leftover for Brand Alpha', 'Scrap']) expect(before).toContain(words)
+    for (const words of ['Extra pieces', 'Line 2 · Extra pieces: 2 M already cut', 'Pick what happens to the extra pieces', 'Keep and charge the customer', 'Leave the 2 cut pieces to production', 'Scrap them: stop their work orders', 'Their work order still makes other pieces: it cannot stop']) expect(before).toContain(words) // owr-s1-s7-2
     expect(before).not.toContain('checked=""')
     const after = await draw('en', await propsOf(PLAN_AFTER, true))
-    expect(after).toContain('Chosen at Accept: Keep as leftover for Brand Alpha')
+    expect(after).toContain('Chosen at Accept: Leave the 2 cut pieces to production')
     expect(after).not.toContain('role="radiogroup"')
     // It brings its own words: no key on screen in either language, on a page with the shell's catalogue only.
     for (const locale of LOCALES) expect(leftKeys(await draw(locale, await propsOf(PLAN, false)), ['customerRequest'])).toEqual([])

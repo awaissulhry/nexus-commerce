@@ -13,9 +13,9 @@
   },
   "scan": {
     "read": "Letto: {code}",
-    "type": "Scrivi il codice",
+    "type": "Digita un codice",
     "camera": {
-      "start": "Scansiona con la fotocamera",
+      "start": "Fotocamera",
       "stop": "Ferma la fotocamera",
       "error": "La fotocamera non parte. Scrivi il codice."
     }
@@ -112,6 +112,9 @@
     "reading": "Lettura del materasso…",
     "sums": "Il materasso finora",
     "plies": "Strati stesi",
+    "pliesPlanned": "Strati previsti",
+    "planned_one": "L'ufficio ha previsto {count} rotolo per questo materasso: scansionalo mentre lo stendi.",
+    "planned_other": "L'ufficio ha previsto {count} rotoli per questo materasso: scansiona ognuno mentre lo stendi.",
     "of": "di {planned}",
     "needed": "Ne mancano",
     "length": "Uno strato",
@@ -380,7 +383,7 @@
     },
     "LAY_FULL": {
       "message": "Con questi strati il materasso ne avrebbe più del previsto.",
-      "fix": "Abbassa gli strati da questo rotolo."
+      "fix": "Abbassa gli strati da questo rotolo, o chiedi all’ufficio di taglio di cambiare gli strati del materasso (Cambia strati…)."
     },
     "ROLL_SHORT": {
       "message": "Questo rotolo è troppo corto per questi strati.",

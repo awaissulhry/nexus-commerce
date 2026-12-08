@@ -413,7 +413,7 @@ function OverviewTab({ value, model, actions, decideHref, keyHref }: { value: Lo
             {model.figures && model.figures.value === null && <p className="fw-wl-hint">{model.figures.problem ? t('lt.where.figuresFailed') : t('lt.where.figuresLoading')}</p>}
             {model.figures?.value?.lot?.overReserved && <p className="fw-wl-hint fw-st-warning">{t('lt.where.overReserved')}</p>}
             {model.figures?.value && <Reservations figures={model.figures.value} model={model} unit={unit} />}
-            {leather && <p className="fw-wl-hint">{t('lt.where.hidesLine', { inStock: value.hides.inStock, consumed: value.hides.consumed, scrapped: value.hides.scrapped })}</p>}
+            {leather && <p className="fw-wl-hint">{t('lt.where.hidesLine', { inStock: value.hides.inStock, atWorkOrder: value.hides.atWorkOrder, consumed: value.hides.consumed, scrapped: value.hides.scrapped })}</p>}
             {value.trace.forward.workOrders.length > 0 && <p className="fw-wl-hint">{t('lt.where.issued', { count: value.trace.forward.workOrders.length })}</p>}
           </div>
         </Card>
@@ -670,6 +670,8 @@ function HoldLinks({ holds, model }: { holds: LotHolds; model: LotRecordModel })
   if (groups.length === 0) return <EmptyState title={t('lt.quality.noHolds')} description={t('lt.quality.noHoldsBody')} />
   return (
     <div className="fw-wl-stack">
+      {/* owr-s5-gh-lotholds (S5-26): the list stopped at the 200 newest — said, never hidden. */}
+      {holds.more && <span className="fw-st-sub">{t('lt.quality.holdsMore')}</span>}
       {groups.map((group) => (
         <div key={group.kind} className="fw-wl-stack tight">
           <h4 className="fw-wl-h3">{t(`lt.quality.group.${group.kind}`, { count: group.rows.length, active: group.active })}</h4>
@@ -682,7 +684,7 @@ function HoldLinks({ holds, model }: { holds: LotHolds; model: LotRecordModel })
                 <Pill tone={hold.status === 'ACTIVE' ? 'danger' : 'neutral'}>{t(`lt.quality.holdStatus.${hold.status}`)}</Pill>
                 <span className="fw-st-sub">{t('lt.quality.since', { date: formatDate(hold.placedAt, place) })}</span>
                 {group.kind === 'Hide' && <span className="fw-st-sub">{hold.subjects.map((subject) => subject.label ?? '—').join(', ')}</span>}
-                {hold.reasonNote && <span className="fw-st-sub">{hold.reasonNote}</span>}
+                {hold.reasonNote && <span className="fw-st-sub fw-wl-note">{hold.reasonNote}</span>}
               </li>
             ))}
           </ul>

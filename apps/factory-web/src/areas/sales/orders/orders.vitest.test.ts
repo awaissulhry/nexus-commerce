@@ -18,6 +18,7 @@ import { LIST_PAGES, listAddress as pageOfList, recordAddress, RECORD_PAGES } fr
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { TILE_KEYS, WAIT_REASONS } from './api' // F-SA-214
 import { WAIT_WORDS } from '@nexus/factory-domain/sales/orders-depth/rules' // F-SA-214
+import { outcomeOptionsOf } from '@nexus/factory-domain/sales/change-requests/apply-plan' // owr-s1-s7-2: the server's outcomes
 import { boardRereadOf, offBoard, waitDoorsOf } from './model' // F-SA-214
 import { BOARD_LANES, DEPOSIT_KINDS, DEPOSIT_REQUEST_STATUSES, DEPOSIT_STATES, INVOICE_DOC_TYPES, INVOICE_STATUSES, LINK_STATES, ORDER_ACTIONS, ORDER_STATUSES, SDI_NEXT_ACTIONS, SDI_STATE_CODES, SETTLEMENT_GAPS, SHIPMENT_STATUSES, WORK_ORDER_STATUSES } from './api'
 import { AMEND_PREVIEW, AMENDMENTS, BOARD, BRN, CANCEL_BLOCKED, CANCEL_CHECK, canOf, deposit, LIST_ROWS, MANUAL_PREVIEW, order, PAID, PARTY, SCHEDULE, SENT_LINK, STYLE, STYLE_ID, TD02, TODAY } from './_demo/fixtures'
@@ -486,6 +487,18 @@ describe('the band’s daily verbs, held with this app’s words', () => {
     expect(closeChoiceProblem(partly, partly.lines.map((line) => line.id), ' ')).toBeNull()
     expect(closeChoiceProblem(partly, partly.lines.map((line) => line.id), 'non vuole il resto')).toBeNull()
   })
+  // gh-s1-cancel-money (glitch hunt P0): a charge line was listed and ticked — closed, it is never invoiced.
+  it('Close remaining lines never lists a charge line; the goods lines alone decide "the only line" and "every line"', () => {
+    const base = order('CONFIRMED')
+    const goods = lineOf(base, 10)
+    const charge: typeof goods = { ...goods, id: 'fee-1', seq: 90, kind: 'FEE', quantity: 1, sizes: [], closedShort: null }
+    const withCharge = order('CONFIRMED', { lines: [goods, charge] })
+    expect(closableLines(withCharge).map((entry) => entry.line.id)).toEqual([goods.id])
+    expect(closeLinesHeld(withCharge, canOf('sales'))?.key).toBe('held.closeLinesOnly')
+    const two = order('CONFIRMED', { lines: [...base.lines, charge] })
+    expect(closableLines(two).map((entry) => entry.line.id)).not.toContain('fee-1')
+    expect(closeChoiceProblem(two, base.lines.map((line) => line.id), 'x')?.key).toBe('closeLines.problem.all')
+  })
   it('Reopen: only closed lines, not on a final order; Copy as quote needs quotes.manage', () => {
     const value = order('PARTLY_SHIPPED')
     expect(reopenHeld(value, canOf('sales'))?.key).toBe('held.reopenNone')
@@ -887,7 +900,10 @@ describe('F-SA-236: Changes — waiting on us, waiting on the customer, the hist
 
   it('one changes read: the page reads the amendments only when Before → after opens; the confirmation is a row, never the 70vh PDF', () => {
     const container = readFileSync(new URL('./record/OrderRecord.tsx', import.meta.url), 'utf8')
-    expect(container).toContain("if (next?.kind === 'compare' && current.current && !amendments?.value) readAmendments(current.current)")
+    // gh-s1-reads (F15): the one amendment the window shows, read when it is not the one held.
+    expect(container).toContain("if (next?.kind === 'compare' && current.current && !amendments?.value?.amendments.some((entry) => entry.id === next.amendmentId)) readAmendments(current.current, next.amendmentId)")
+    expect(container).toContain('listAmendments(api, value.id, undefined, amendmentId ? { amendmentId } : {})')
+    expect(readFileSync(new URL('./record/changes/use-ask-acceptance.ts', import.meta.url), 'utf8')).toContain("listAmendments(api, orderId, abort.signal, { only: 'askAcceptance' })")
     const loadParts = container.slice(container.indexOf('const loadParts = useCallback('), container.indexOf('const readAmendments = useCallback('))
     expect(loadParts).not.toContain('listAmendments(')
     const card = readFileSync(new URL('./confirmation/view/ConfirmationCard.tsx', import.meta.url), 'utf8')
@@ -1265,6 +1281,21 @@ describe('F-OP-106 → F-OL-05: Review and save\'s production part — the work 
     expect(workOrders[0]!.lineIds).toEqual([black.id])
   })
 
+  // owr-s1-s7-2 (no-stops S7): a cancel takes every cell to 0; a work order with pieces cut keeps them unless SCRAP is picked.
+  it('a work order cancelled with pieces cut: "keeps its 3 pieces already cut", "cancelled" only with SCRAP or nothing cut', async () => {
+    const { stripWorkOrderOf, workOrderWords } = await import('./daily-model')
+    const cancel = { kind: 'LOWER_TO_ORDER' as const, workOrderId: 'wo-cut', number: 'WO-0313', status: 'IN_PROGRESS', route: 'CANCEL_WORK_ORDER' as const, cells: [{ lineId: black.id, size: '48', from: 4, to: 0, cut: 3 }], extra: 3, appliesNow: true, held: null, reprint: true }
+    const wo = stripWorkOrderOf(cancel, 0)
+    expect(wo.cut).toBe(3)
+    expect(workOrderWords(wo, en, 'en')).toBe('WO-0313 keeps its 3 pieces already cut · follows now · its work sheet is printed again')
+    expect(workOrderWords(wo, en, 'en', 'LEFTOVER')).toMatch(/^WO-0313 keeps its 3 pieces already cut · /)
+    expect(workOrderWords(wo, en, 'en', 'SCRAP')).toMatch(/^WO-0313 cancelled · follows now/)
+    expect(workOrderWords(stripWorkOrderOf({ ...cancel, cells: [{ ...cancel.cells[0]!, cut: 1 }] }, 0), en, 'en')).toMatch(/^WO-0313 keeps its 1 piece already cut · /)
+    expect(workOrderWords(stripWorkOrderOf({ ...cancel, cells: [{ ...cancel.cells[0]!, cut: 0 }], extra: 0, reprint: false }, 0), en, 'en')).toBe('WO-0313 cancelled · follows now')
+    const it = createTranslator('it', messagesFor('it', ['orders']).orders!)
+    expect(workOrderWords(wo, it, 'it')).toMatch(/^WO-0313 tiene i suoi 3 pezzi già tagliati · /)
+  })
+
   it('the notice after a save names the work orders that followed and those that wait (savedNotice picks the words; the ask is said)', async () => {
     const { appliedNotice } = await import('./daily-model')
     const applied = [{ changeId: 'c1', workOrderId: 'w1', number: 'WO-0311', route: 'SET_DRAFT_CELLS' as const, reprint: false }]
@@ -1309,19 +1340,29 @@ describe('F-OP-107 → F-OL-05: under the cut Review and save asks what happens 
   const production = order('IN_PRODUCTION')
   const black = lineOf(production, 10)
   const chooseWords = { en: 'Choose what happens to the 1 extra piece', it: 'Scegli cosa fare del 1 pezzo in più' } // op-fx3: the API's words for one piece (CHANGE_WORDS.chooseExtra)
-  const extra = { extra: [{ workOrderSizeId: 'ws-1', salesOrderLineId: black.id, size: '48', count: 1, words: { en: 'Extra pieces: 1 48 already cut', it: 'Pezzi in più: 1 48 già tagliati' } }], needsOutcome: true, words: chooseWords, plan: [] }
+  const extra = { extra: [{ workOrderSizeId: 'ws-1', salesOrderLineId: black.id, size: '48', count: 1, words: { en: 'Extra pieces: 1 48 already cut', it: 'Pezzi in più: 1 48 già tagliati' } }], needsOutcome: true, words: chooseWords, /* owr-s1-s7-2: the server's own, for a reader with the price grain */ outcomes: outcomeOptionsOf({ customer: 'Seed Racing', seesPrices: true, pieces: 1, charges: true, scrap: 'OTHER' }), plan: [] }
 
   it('the picker: its pieces by order line, the three outcomes — charging held without the price grain; the hold in the API\'s words', async () => {
     const { extraChoicesOf, heldWordsOf, outcomeHeld } = await import('./daily-model')
-    const priced = extraChoicesOf(extra, production, true)
+    const priced = extraChoicesOf(extra, production)
     expect(priced.pieces).toEqual([{ key: 'ws-1', line: 10, words: extra.extra[0]!.words }])
+    // owr-s1-s7-2 (no-stops S7): the server's outcomes as they come — a scrap that cannot stop its work order is held, never hidden.
     expect(priced.outcomes.map((option) => [option.outcome, option.held === null])).toEqual([
       ['CHARGE', true],
       ['LEFTOVER', true],
-      ['SCRAP', true],
+      ['SCRAP', false],
     ])
-    expect(priced.outcomes[1]!.words.en).toBe(`Keep as leftover for ${production.party?.legalName}`)
-    expect(extraChoicesOf(extra, production, false).outcomes[0]!.held?.en).toBe('Charging the customer needs the right to see prices')
+    expect(priced.outcomes[1]!.words.en).toBe('Leave the 1 cut piece to production')
+    expect(priced.outcomes[2]!.held?.en).toBe('Their work order still makes other pieces: it cannot stop')
+    const noPrices = { ...extra, outcomes: outcomeOptionsOf({ customer: 'Seed Racing', seesPrices: false, pieces: 1, charges: true, scrap: 'OTHER' }) }
+    expect(extraChoicesOf(noPrices, production).outcomes[0]!.held?.en).toBe('Charging the customer needs the right to see prices')
+    // A cancel: no invoice carries a charge; SCRAP stops the work orders left with only these pieces.
+    const cancel = extraChoicesOf({ ...extra, outcomes: outcomeOptionsOf({ customer: 'Seed Racing', seesPrices: true, pieces: 1, charges: false, scrap: 'STOPS' }) }, production)
+    expect(cancel.outcomes.map((option) => [option.outcome, option.held?.en ?? null])).toEqual([
+      ['CHARGE', 'Nothing of it ships, so no invoice carries this charge'],
+      ['LEFTOVER', null],
+      ['SCRAP', null],
+    ])
     const held = outcomeHeld(extra, null)
     expect(held).toEqual({ words: chooseWords })
     const en = createTranslator('en', messagesFor('en', ['orders']).orders!)
@@ -1332,7 +1373,7 @@ describe('F-OP-107 → F-OL-05: under the cut Review and save asks what happens 
     expect(outcomeHeld(null, null)).toBeNull()
   })
 
-  it('the page: "Keep for this customer" picked for you when the preview names extra pieces, sent only then; Close and Cancel ask their own preview', () => {
+  it('the page: "Leave the cut pieces to production" picked for you when the preview names extra pieces, sent only then; Close and Cancel ask their own preview', () => {
     const hook = readFileSync(new URL('./record/use-lines-draft.ts', import.meta.url), 'utf8')
     expect(hook).toContain("const extraOutcome: ExtraOutcome | null = open.extraOutcome ?? ((preview.workOrders?.extra.length ?? 0) > 0 ? 'LEFTOVER' : null)")
     expect(hook).toContain('const extra = (open.preview?.workOrders?.extra.length ?? 0) > 0 && open.extraOutcome ? { extraOutcome: open.extraOutcome } : {}')

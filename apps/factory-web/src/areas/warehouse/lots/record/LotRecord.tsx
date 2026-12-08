@@ -8,7 +8,7 @@ import { companyPrefix } from '../../../../lib/session/session'
 import { RecordCustomFields } from '../../../../record-panels/custom-fields/RecordCustomFields' // B-TH-280
 import { useCoalesced, useLive } from '../../../_shared/buying/hooks'
 import { pickerReasons, type PickerReason } from '../../../_shared/reasons/api'
-import { listHides, lotRecord, readLedger, stockOverview, type LotRecord as LotRecordValue } from '../../../_shared/stock/api'
+import { lotRecord, readLedger, stockOverview, type LotRecord as LotRecordValue } from '../../../_shared/stock/api'
 import { readProblem, stockCan, TIME_ZONE } from '../../../_shared/stock/model'
 import { availability, listHolds, listReservations, readTrace, type Trace } from '../../stock/daily/api'
 import { holdsBySubject } from '../../stock/daily/model'
@@ -134,17 +134,16 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
     }
   }, [api, lotId])
 
-  // The holds that touch the lot: its own (any status) and those of its hides (the site's, kept to the lot's hides).
+  // The holds that touch the lot: its own (any status) and those of its hides (owr-s5-gh-lotholds, S5-26: asked by the lot, so an
+  // older hold of a hide is never lost behind the site's 200 newest; a list stopped at 200 says more may exist).
   const loadHolds = useCallback(async () => {
     if (!value || !daily.holdsView) return
     try {
-      const [own, hides, site] = await Promise.all([
+      const [own, hides] = await Promise.all([
         listHolds(api, { status: 'ALL', subjectType: 'Lot', subjectId: value.lot.id }),
-        listHides(api, { lotId: value.lot.id, limit: 200 }),
-        listHolds(api, { status: 'ALL', subjectType: 'Hide', siteId: value.lot.siteId }),
+        listHolds(api, { status: 'ALL', subjectType: 'Hide', hidesOfLot: value.lot.id }),
       ])
-      const ids = new Set(hides.hides.map((hide) => hide.id))
-      setHolds(part({ lot: own.holds, hides: site.holds.filter((hold) => hold.subjects.some((subject) => ids.has(subject.id))) }))
+      setHolds(part({ lot: own.holds, hides: hides.holds, more: own.truncated || hides.truncated }))
     } catch (error) {
       setHolds({ value: null, problem: readProblem(error) })
     }

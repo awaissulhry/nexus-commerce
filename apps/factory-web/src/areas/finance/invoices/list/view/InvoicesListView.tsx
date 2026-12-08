@@ -8,6 +8,7 @@ import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui
 import { Button, Checkbox, Pill, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
+import { PageRefused } from '../../../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -41,6 +42,9 @@ import { DEPTH } from '../../test-mode/depth'
 // B-W2b-GB02 (G148): the shipments that left without a DDT, not invoiced.
 import { ShippedWithoutDdt, shipmentRowsOf } from './ShippedWithoutDdt'
 import '../../../_shared/finance.css'
+
+/** owr-gh-s2-held-reads: the role's refusal (readProblem of a 403): no Retry. */
+const NOT_YOURS = 'problem.read.forbidden'
 
 export type { InvoicesDepthSlots, InvoicesListActions, InvoicesListModel } from '../list-model'
 
@@ -214,7 +218,9 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
       const type = data.deadline?.docType ?? (data.immediate.state === 'LATE' && data.monthDeadline?.state !== 'LATE' ? 'TD24' : (data.customer.months.find((month) => month.ddtIds.includes(data.ddtId))?.suggested ?? 'TD01'))
       return (
         <span className="fw-fin-cell">
-          <span>{t(`shipType.${type}`)}</span>
+          <span className="fw-fin-ellipsis" title={t(`shipType.${type}`)}>
+            {t(`shipType.${type}`)}
+          </span>
           <span className="fw-fin-cell-sub">{data.customer.invoiceTiming ? d(`deferred.timing.${data.customer.invoiceTiming}`, { code: type }) : type}</span>
         </span>
       )
@@ -245,19 +251,23 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
         )
       ) : null
     return [
-      { colId: 'customer', headerName: t('col.customer'), minWidth: 170, flex: 1.4, cellRenderer: CustomerCell },
+      // owr-gh-s2-visual (V03-P09): at 1440 the shipped table was 31 px wider than its card — the pinned "More" covered the draft link
+      // ("Open the d"), and Orders cut "SEED-SO-000(2)", Suggested type "Monthly deferred in". The widths below fit the card (1,303 of
+      // 1,310 px with the box column) and give each its words: an order number, the type, "Open the draft"; the customer and the money
+      // give back what they did not use (the customer ends in "…" with its code under it).
+      { colId: 'customer', headerName: t('col.customer'), minWidth: 140, flex: 1.4, cellRenderer: CustomerCell },
       { colId: 'ddt', headerName: t('col.ddt'), minWidth: 120, flex: 0.9, cellRenderer: DdtCell },
-      { colId: 'orders', headerName: t('col.orders'), minWidth: 120, flex: 0.9, cellRenderer: OrdersCell },
+      { colId: 'orders', headerName: t('col.orders'), minWidth: 132, flex: 0.9, cellRenderer: OrdersCell },
       { colId: 'pieces', headerName: t('col.toInvoice'), minWidth: 120, flex: 0.8, cellRenderer: PiecesCell },
       ...(model.can.price
         ? [
-            { colId: 'value', headerName: t('col.value'), minWidth: 140, flex: 0.9, type: 'rightAligned', cellRenderer: ValueCell },
-            { colId: 'deposit', headerName: t('col.depositPaid'), minWidth: 136, flex: 0.9, type: 'rightAligned', cellRenderer: DepositCell },
+            { colId: 'value', headerName: t('col.value'), minWidth: 118, flex: 0.9, type: 'rightAligned', cellRenderer: ValueCell },
+            { colId: 'deposit', headerName: t('col.depositPaid'), minWidth: 120, flex: 0.9, type: 'rightAligned', cellRenderer: DepositCell },
           ]
         : []),
-      { colId: 'type', headerName: t('col.suggested'), minWidth: 150, flex: 1, cellRenderer: TypeCell },
-      { colId: 'deadline', headerName: t('col.deadline'), minWidth: 160, flex: 1, cellRenderer: DeadlineCell },
-      { colId: 'draft', headerName: t('col.draft'), minWidth: 110, flex: 0.7, cellRenderer: DraftCell },
+      { colId: 'type', headerName: t('col.suggested'), minWidth: 178, flex: 1, cellRenderer: TypeCell },
+      { colId: 'deadline', headerName: t('col.deadline'), minWidth: 136, flex: 1, cellRenderer: DeadlineCell },
+      { colId: 'draft', headerName: t('col.draft'), minWidth: 124, flex: 0.7, cellRenderer: DraftCell },
       { colId: 'more', headerName: t('col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: ShippedMoreCell },
     ]
   }, [t, d, locale, model.prefix, model.can.price, model.can.viewOrders, ShippedMoreCell])
@@ -267,7 +277,8 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
   const createHeld = !model.can.manageInvoices ? t('held.noManage') : shippedWait ? t(shippedWait.key) : null
   const bulk = bulkWords(pickedShipped, deferredState)
   const shippedState = model.queue.problem ? (
-    <EmptyState title={t('shipped.failed')} description={t(model.queue.problem)} action={<Button size="sm" onClick={() => actions?.onRetryQueue?.()}>{t('common.retry')}</Button>} />
+    // owr-gh-s2-held-reads: a refusal of the role is not tried again (the page asks nothing without invoices.view).
+    <EmptyState title={t('shipped.failed')} description={t(model.queue.problem)} action={model.queue.problem === NOT_YOURS ? undefined : <Button size="sm" onClick={() => actions?.onRetryQueue?.()}>{t('common.retry')}</Button>} />
   ) : shipped && shipped.length === 0 ? (
     model.shippedView === 'deferred' ? (
       <EmptyState title={d('deferred.empty.title')} description={d('deferred.empty.body')} action={<Button size="sm" onClick={() => actions?.onShippedView?.('all')}>{d('deferred.showAll')}</Button>} />
@@ -367,7 +378,7 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const narrowed = model.rows !== 'all'
   const state = model.list.problem ? (
-    <EmptyState title={t('list.failed')} description={t(model.list.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
+    <EmptyState title={t('list.failed')} description={t(model.list.problem)} action={model.list.problem === NOT_YOURS ? undefined : <Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
   ) : items && items.length === 0 ? (
     narrowed ? (
       <EmptyState title={t('list.noMatch.title')} description={t('list.noMatch.body')} action={<Button size="sm" onClick={() => actions?.onRows?.('all')}>{t('list.clearFilters')}</Button>} />
@@ -395,6 +406,16 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
     return model.tiles ? countText(model.tiles[key]) : '—'
   }
   const pressed = TILES.find((tile) => tile.rows !== null && tile.rows === model.rows)?.key ?? null
+
+  // gh-b-34 (glitch hunt V03-P09#4, VS9): without invoices.view every read here is refused (the container asks nothing): the page says
+  // so ONCE — no tiles of "—", no New ▾ / Invoice shipped goods, no two "Couldn't load …" with their Columns and Export.
+  if (!model.can.viewInvoices) {
+    return (
+      <div className="fw-fin">
+        <PageRefused />
+      </div>
+    )
+  }
 
   return (
     <div className="fw-fin">

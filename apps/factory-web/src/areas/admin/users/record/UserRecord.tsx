@@ -2,17 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { PartnerOrganisation } from '../partners/organisation/PartnerOrganisation'
 import { UserSessions } from './sessions/UserSessions'
-import { changeUser, endAssignment, giveRole, listAssignments, listCompanies, listRoles, listUsers, type Assignment, type Role, type User } from '../../shared/api'
+import { changeUser, endAssignment, giveRole, listAssignments, listCompanies, listRoles, listUsers, signInLink, type Assignment, type Role, type User } from '../../shared/api'
 import { runBulk } from '../../shared/bulk'
 import { bulkNotice } from '../../shared/reach'
 import { failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice, type ScopeOption } from '../../shared/model'
 import { isStepUpCancelled, useStepUp } from '../../shared/step-up'
-import { dayEnd, dayStart, isLastAdmin, personThreadMounted, userTabOf, type GiveRoleDraft, type UserDialog } from './model'
+import { dayEnd, dayStart, holdsOwner, isLastAdmin, ownerOnlyFor, personThreadMounted, userTabOf, type GiveRoleDraft, type UserDialog } from './model'
 import { UserRecordView } from './view/UserRecordView'
 // ---- B-TH-269: the docked thread on the person (RecordFrame, docked CLOSED — R-10; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -44,10 +45,18 @@ export function UserRecord({ userId }: { userId: string }) {
   const [busy, setBusy] = useState(false)
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+  // owr-b-95: the one-time link answered while no mail can go — only while its window is open (never kept).
+  const [linkShown, setLinkShown] = useState<{ link: string; expiresAt: string } | null>(null)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
   const user = users?.find((item) => item.id === userId) ?? null
 
   const load = useCallback(async () => {
+    // gh-b-3 (the page sweep, wave 3, owr-a-gh10's shape): without users.view the record is held at once and asks nothing
+    // (before: GET /auth/users answered 403 on every open, e.g. for Sales).
+    if (!held.has('users.view')) {
+      setProblem('problem.forbidden')
+      return
+    }
     try {
       const all = await listUsers(api)
       setUsers(all)
@@ -110,12 +119,15 @@ export function UserRecord({ userId }: { userId: string }) {
         companies,
         can: { suspend: held.has('users.suspend'), reactivate: held.has('users.reactivate'), deactivate: held.has('users.deactivate'), resetPassword: held.has('users.resetPassword'), assign: held.has('roles.assign') },
         lastAdmin: !!users && !!roles && isLastAdmin(userId, users, roles),
+        ownerOnly: ownerOnlyFor(userId, session.user.id, users ?? null, roles ?? null),
+        giverIsOwner: !!users && !!roles && holdsOwner(session.user.id, users, roles),
         dialog,
         busy,
         dialogProblem,
         notice,
         stepUp,
         personId: session.user.id, // B-TH-269
+        signInLink: linkShown,
       }}
       thread={thread}
       // B-W2b-180: a partner's organisation (partners.view), read and changed through the partner routes.
@@ -127,6 +139,32 @@ export function UserRecord({ userId }: { userId: string }) {
         onDialog: (next) => {
           setDialog(next)
           setDialogProblem(null)
+          setLinkShown(null)
+        },
+        // owr-b-95 (no-stops S10, the Owner's 12-05 A): by mail → a notice; no mail can go → the link in the window, once.
+        onSignInLink: async () => {
+          if (!user) return false
+          setBusy(true)
+          setDialogProblem(null)
+          try {
+            const answer = await guard('stepUp.sentence.signInLink', () => signInLink(api, user.id, newIdempotencyKey()))
+            if (answer.delivery === 'link' && answer.link) {
+              setLinkShown({ link: answer.link, expiresAt: answer.expiresAt })
+              return true
+            }
+            if (answer.delivery === 'sent' || answer.delivery === 'already_sent') {
+              setDialog(null)
+              setNotice({ key: 'user.done.signInLink', tone: 'success', params: { email: user.email } })
+              return true
+            }
+            setDialogProblem(answer.delivery === 'not_sent' ? 'user.signInLink.notSent' : 'user.signInLink.given')
+            return false
+          } catch (error) {
+            if (!isStepUpCancelled(error)) setDialogProblem(problemNotice(error).key)
+            return false
+          } finally {
+            setBusy(false)
+          }
         },
         onGiveRole: (draft: GiveRoleDraft) =>
           change(

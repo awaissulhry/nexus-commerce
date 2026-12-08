@@ -39,8 +39,8 @@ import { seedAt, seedHappened, seedHappenedDay } from '../src/seed-calendar' // 
  *                 the move to A1's quarantine shelf asked; the office decides it in SEED-NCR-0002. Numbered HLD-2026-0001
  *                 from company A's HOLD series by the cutting table's tablet, as the bench numbers a hold it places
  *                 (B-W2b-F1: a new hold always has its number).
- *   SEED-NCR-0001 OPEN: skipped stitches on a sleeve found at the final inspection of SEED-WO-0001 (one garment,
- *                 minor).
+ *   SEED-NCR-0001 OPEN: skipped stitches on the left sleeve (zone SLEEVE_L of the garment map, factory-domain
+ *                 GARMENT_ZONES) found at the final inspection of SEED-WO-0001 (one garment, minor).
  *   SEED-NCR-0002 CONTAINED: the grain crack on SEED-HIDE-0002 (51.8 ft² of P2's lot SEED-LOT-LEA-01, major), found at
  *                 cutting; containment: the hide held (done, it names the hold) and the work in progress checked (done);
  *                 one decision: 12 ft² scrapped (decided, not carried out yet: 39.8 ft² left to decide); linked to the
@@ -341,7 +341,7 @@ export async function seed(context: SeedContext): Promise<HoldsSeed> {
           uom: Uom.PCS,
           defectCodeId: defectCodeIds['STITCH-SKIP'],
           severity: DefectClass.MINOR,
-          zone: 'SLEEVE',
+          zone: 'SLEEVE_L',
           styleId: production.styleId,
           workOrderId: production.workOrderId,
           ownerId: actorId,
@@ -504,7 +504,9 @@ export async function seed(context: SeedContext): Promise<HoldsSeed> {
           freight: DdtFreight.FREE,
           sender: { name: 'Seed Factory A S.r.l.', vatNumber: 'IT00000000000', address: { line1: 'Via Seed 1', postalCode: '00000', city: 'Seedtown', province: 'MI', country: 'IT' } },
           recipient: { name: 'Seed Customer One S.r.l.', vatNumber: 'IT00000000001', address: { line1: 'Via Esempio 10', postalCode: '00000', city: 'Seedville', province: 'MI', country: 'IT' } },
-          lines: [{ seq: 1, description: 'Giacca moto in pelle SEED-JKT-02, taglia 52, maniche accorciate (vostra riparazione SEED-REP-0002)', quantity: '1', uom: 'PCS', size: '52' }],
+          // gh-b-10 (glitch hunt 12-07, BASE B29): every printed line carries the fields the app writes (modules/shipping/ddt
+          // contract `lines`): without them GET /shipping/ddts/:id answered 500 (the answer did not match its schema).
+          lines: [{ seq: 1, code: null, description: 'Giacca moto in pelle SEED-JKT-02, taglia 52, maniche accorciate (vostra riparazione SEED-REP-0002)', quantity: '1', uom: 'PCS', workOrderSizeId: null, salesOrderLineId: null, size: '52', batchNumber: null, serials: [] }],
           documentRefs: [{ kind: 'CUSTOMER_DDT', number: 'SEED-C1-R-9', date: seedHappenedDay('2026-11-24') }],
           remarks: 'Reso dopo lavorazione: nessun addebito per la merce.',
           issuedAt: T.ddt,

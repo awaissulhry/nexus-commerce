@@ -242,7 +242,22 @@ export const finishedSchema = z.object({
   garments: z.object({ pieces: z.number(), netReleased: z.number(), inStock: z.number(), canReport: z.number() }),
   allInStock: z.boolean(),
   tracking: z.enum(['BATCH', 'SERIAL']),
-  reports: z.array(z.object({ id: z.string(), at: z.string(), locationCode: z.string().nullable(), pieces: z.number(), open: z.number(), note: z.string().nullable(), reversed: z.object({ at: z.string(), reason: z.string().nullable() }).nullable() })),
+  reports: z.array(
+    z.object({
+      id: z.string(),
+      at: z.string(),
+      locationCode: z.string().nullable(),
+      pieces: z.number(),
+      open: z.number(),
+      /** gh-s4 (glitch hunt WO-1, WO-4): garments of it a shipment took out of finished goods (while any, it is not taken back). */
+      left: z.number().optional(),
+      note: z.string().nullable(),
+      reversed: z.object({ at: z.string(), reason: z.string().nullable() }).nullable(),
+      // owr-s4-ns-s9 (no-stops S9): each receipt of the report (its size, its SKU's item, garments; taken back: its mirror) — the
+      // Take back window lists what goes back per size, and names the sizes left over-reserved.
+      cells: z.array(z.object({ label: z.string(), itemId: z.string(), quantity: z.number(), reversedById: z.string().nullable() })).optional(),
+    }),
+  ),
 })
 export type Finished = z.infer<typeof finishedSchema>
 
@@ -257,6 +272,24 @@ export async function reportFinished(api: ApiClient, workOrderId: string, body: 
     schema: z.object({ report: z.object({ id: z.string(), pieces: z.number(), locationCode: z.string() }), finished: finishedSchema }),
     idempotencyKey,
   })
+}
+
+// ---- owr-s4-ns-s9 (no-stops S9): take a report back with the reason ------------------------------------------------------------
+
+const takenBackSchema = z.object({
+  reversed: z.object({ reportId: z.string(), moveIds: z.array(z.string()), pieces: z.number() }),
+  overReserved: z.array(z.object({ itemId: z.string(), available: z.string(), reserved: z.string() })),
+  finished: finishedSchema,
+})
+export type TakenBack = z.infer<typeof takenBackSchema>
+
+/**
+ * production.finish: the report's garments still in finished goods leave it again (each receipt's mirror, out of the place it went
+ * to), with the reason (3–500 characters). Refused when that place no longer holds them (shipped or moved) or it was taken back
+ * already. `overReserved`: the SKUs left with more reserved than available (a person releases the reservation).
+ */
+export function reverseFinished(api: ApiClient, workOrderId: string, reportId: string, reason: string, idempotencyKey = newIdempotencyKey()): Promise<TakenBack> {
+  return api.post(`/production/work-orders/${encodeURIComponent(workOrderId)}/finished/${encodeURIComponent(reportId)}/reverse`, { body: { reason }, schema: takenBackSchema, idempotencyKey })
 }
 
 // ---- yield -----------------------------------------------------------------------------------------------------------------------
@@ -307,6 +340,8 @@ export const availabilitySchema = z.object({
       lotId: z.string().nullable(),
       onHand: z.string(),
       held: z.boolean(),
+      /** owr-s5-gh-walk2-hides (walk 2 E26): why it is held — a quality hold, else its lot not released (null / absent: not held). */
+      heldBy: z.enum(['QUALITY_HOLD', 'LOT']).nullish(),
       reservedFor: z.object({ type: z.string(), id: z.string() }).passthrough().nullable(),
     }),
   ),

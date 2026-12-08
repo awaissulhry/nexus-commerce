@@ -104,7 +104,7 @@
     "overdue": "in ritardo di {late}"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Aggiornamenti in pausa: ultimo elenco noto"
   },

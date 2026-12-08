@@ -5,7 +5,7 @@ import type { Translate } from '../../lib/i18n/messages'
 import type { OverrideWarning } from '../../lib/window-shell/override'
 import type { SentNote } from '../me/sent-log'
 import { timingAnyway } from '../tasks/scans/api'
-import { anywayWarningsOf, knownWords } from '../tasks/shared/anyway'
+import { anywayWarningsOf, knownWords, otherKindAlone, otherKindWarnings } from '../tasks/shared/anyway'
 import type { TaskProblem } from '../tasks/shared/task-api'
 import { passBasket } from './api'
 import type { BasketView } from './model'
@@ -27,8 +27,8 @@ import type { BasketView } from './model'
 /** The codes the basket page says in its own words (any other override code stays today's refusal). */
 export const BASKET_ANYWAY_CODES = ['QUALITY_HOLD', 'WORK_ORDER_ON_HOLD', 'FIRST_PIECE_PENDING', 'TAKE_OVER_OTHER_TEAM', 'TAKE_OVER_RUNNING', 'OTHER_RUNNING'] as const
 
-/** What the window's own button says (and does): Start again, a take over, a pass, a run on. */
-export type AnywayAct = 'start' | 'takeOver' | 'takeOverRunning' | 'pass' | 'runOn'
+/** What the window's own button says (and does): Start again, a Done again (E32), a take over, a pass, a run on. */
+export type AnywayAct = 'start' | 'done' | 'takeOver' | 'takeOverRunning' | 'pass' | 'runOn'
 
 /** The act the window holds: a timing act as it was sent (C20, C22), or the pass of what holds the basket (C12, C13, C19). */
 export type BasketAnyway =
@@ -42,6 +42,31 @@ export type BasketAnyway =
       readonly act: AnywayAct
     }
   | { readonly kind: 'pass'; readonly bundleId: string; readonly clientEventId: string; readonly warnings: readonly OverrideWarning[]; readonly act: AnywayAct }
+
+/**
+ * owr-a-gh-walk2-floor (glitch hunt 2026-12-07, S5's walk 2 row E32; the Owner's rule: a business stop is a warning passed with a reason) —
+ * a Start or a Done of a step that is other work than the station's (a sewing step on a cutting station's tablet): the API's OTHER_KIND,
+ * whose own way on is "give the reason it is done here" (`kindReason`: kept on the scan row and on its audit row). Before, the page said
+ * only "This cannot be done now. Ask your team leader."; now the floor's window opens in the floor's words, and its reason sends the act
+ * again with `kindReason` (a NEW act: the refused one wrote nothing). The page keeps that reason for the step, so the Done of the same
+ * step carries it too (no second window). Only OTHER_KIND alone: with another rule it stays the refusal.
+ */
+export interface OtherKindAnyway {
+  readonly kind: 'otherKind'
+  readonly act: 'start' | 'done'
+  readonly warnings: readonly OverrideWarning[]
+}
+
+/** What the page's window holds: an act the kit's warnings stopped, a pass, or a step of another kind of work (the page sends it). */
+export type PageAnyway = BasketAnyway | OtherKindAnyway
+
+/**
+ * The window for a Start or Done refused OTHER_KIND alone, in the floor's words; null: no window (today's refusal). owr-a-gh-floor-data-4:
+ * the rule, the line and the reason's cut are the floor's one copy in tasks/shared/anyway (the Operation screen and the line view too).
+ */
+export function otherKindAnywayOf(problem: TaskProblem, act: 'start' | 'done', tb: Translate): OtherKindAnyway | null {
+  return otherKindAlone(problem) ? { kind: 'otherKind', act, warnings: otherKindWarnings(tb) } : null
+}
 
 /** A refused Start or Resume's warnings in the floor's words; null: no window (today's refusal). */
 export const basketWarningsOf = (problem: TaskProblem, tb: Translate): OverrideWarning[] | null => anywayWarningsOf(problem, knownWords(BASKET_ANYWAY_CODES, tb))
@@ -87,7 +112,7 @@ export function sendBasketAnyway(api: ApiClient, held: BasketAnyway, override: O
 }
 
 /** The page's words for the window's own button. */
-export const anywayActWords = (act: AnywayAct, tb: Translate): string => (act === 'start' ? tb('dock.start') : tb(`anyway.act.${act}`))
+export const anywayActWords = (act: AnywayAct, tb: Translate): string => (act === 'start' ? tb('dock.start') : act === 'done' ? tb('dock.done') : tb(`anyway.act.${act}`))
 
 /** The hold card's title a pass stands in (the hold's kind in the floor's words: needs.hold.*). */
 export const PASSED_KIND: Readonly<Record<string, 'QUALITY_HOLD' | 'HOLD' | 'FIRST_PIECE'>> = Object.freeze({ QUALITY_HOLD: 'QUALITY_HOLD', WORK_ORDER_ON_HOLD: 'HOLD', FIRST_PIECE_PENDING: 'FIRST_PIECE' })

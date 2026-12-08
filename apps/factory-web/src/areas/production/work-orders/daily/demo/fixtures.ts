@@ -158,6 +158,19 @@ export const FINISHED: Finished = {
 }
 FINISHED.garments = FINISHED.cells.reduce((sum, cell) => ({ pieces: sum.pieces + cell.quantity, netReleased: sum.netReleased + cell.netReleased, inStock: sum.inStock + cell.inStock, canReport: sum.canReport + cell.canReport }), { pieces: 0, netReleased: 0, inStock: 0, canReport: 0 })
 
+/**
+ * owr-s4-ns-s9 (no-stops S9): two reports — the newest still in stock (each receipt a size: Take back… offered), an older one taken
+ * back with its reason.
+ */
+const finishedCell = (index: number, quantity: number, reversedById: string | null = null) => ({ label: `${WO.cells[index]!.colourwayCode} ${WO.cells[index]!.size}`, itemId: uid('3636', index + 1), quantity, reversedById })
+export const FINISHED_REPORTS: Finished = {
+  ...FINISHED,
+  reports: [
+    { id: uid('3535', 2), at: at(30, 9, 40), locationCode: 'PF-01', pieces: 3, open: 3, note: null, reversed: null, cells: [finishedCell(0, 2), finishedCell(1, 1)] },
+    { id: uid('3535', 1), at: at(29, 16, 5), locationCode: 'PF-01', pieces: 2, open: 0, note: null, reversed: { at: at(29, 17, 30), reason: 'Counted twice at the table' }, cells: [finishedCell(0, 2, uid('3737', 1))] },
+  ],
+}
+
 export const NOTHING_TO_FINISH: Finished = { ...FINISHED, reportable: false, cells: FINISHED.cells.map((cell) => ({ ...cell, netReleased: 0, inStock: 0, canReport: 0 })), garments: { ...FINISHED.garments, netReleased: 0, inStock: 0, canReport: 0 }, reports: [] }
 
 const figures = (used: string, pattern: string, remnant: string, waste: string, wastePct: string, yieldPct: string, plannedPct = '82.00') => ({ used, unmatched: '0.0000', pattern, remnant, waste, wastePct, yieldPct, plannedPct, variancePct: (Number(yieldPct) - Number(plannedPct)).toFixed(2) })

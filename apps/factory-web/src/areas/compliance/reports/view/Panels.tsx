@@ -126,6 +126,16 @@ function tileHint(kpi: KpiKey, value: Kpis, t: ReturnType<typeof useT>, locale: 
   }
 }
 
+/**
+ * A tile title with a code in brackets keeps the code on one line: at 390 "Certificate coverage (ANA-" / "025)" broke at
+ * the code's hyphen (owr-gh-s2-open-nolane V04-P17). One span, so the label stays ONE item of the tile's flex label row.
+ */
+export function keepCodeWhole(label: string): ReactNode {
+  const parts = label.split(/(\([^()\s]*-[^()\s]*\))/)
+  if (parts.length === 1) return label
+  return <span>{parts.map((part, index) => (index % 2 === 1 ? <span key={index} className="fw-cr-keep">{part}</span> : part))}</span>
+}
+
 export function KpiPanel({ model, actions }: Props) {
   const t = useT('compliance-reports')
   const locale = useLocale()
@@ -144,7 +154,7 @@ export function KpiPanel({ model, actions }: Props) {
             {held ? <span className="fw-cr-muted">{t(held)}</span> : null}
           </span>
         )
-        return { label: t(`kpi.${kpi}`), value: seen ? kpiValueText(kpi, value.kpis, locale) : '—', hint, ...(href ? { href } : {}) }
+        return { label: keepCodeWhole(t(`kpi.${kpi}`)), value: seen ? kpiValueText(kpi, value.kpis, locale) : '—', hint, ...(href ? { href } : {}) }
       })
     : []
   return (

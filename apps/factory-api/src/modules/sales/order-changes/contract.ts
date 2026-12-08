@@ -200,10 +200,16 @@ const changeView = output({
     // ── B-OC-011 (R6b): how the customer answered its newest ask ──
     /** The full name it typed to sign the answer (null: not answered). */
     by: z.string().nullable(),
-    /** By its one-use link or in its portal (null: not answered). No "for the customer": the database refuses it on a revised order. */
-    via: z.enum(['LINK', 'PORTAL']).nullable(),
+    /**
+     * By its one-use link or in its portal (null: not answered). owr-buildc-ns3 (no-stops S3; A48): OFFICE — the office recorded the
+     * answer the customer gave it by mail or on a PDF ("Decide for <customer>", past the OWN_WORD warning); `by` is then the office
+     * person's typed name, never the customer's.
+     */
+    via: z.enum(['LINK', 'PORTAL', 'OFFICE']).nullable(),
     /** Its own words with the answer — only with partners.approvals.view (the approvals list's rule), else null. */
     answer: z.string().nullable(),
+    /** owr-buildc-ns3: OFFICE only — why we recorded it for them (the customer reads it), with partners.approvals.view; else null. */
+    ourReason: z.string().nullable(),
     // ── end B-OC-011 ──
   }),
   /**

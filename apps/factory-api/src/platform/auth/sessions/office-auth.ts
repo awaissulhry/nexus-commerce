@@ -105,8 +105,17 @@ export interface OfficeAuth {
   contextFor(request: FastifyRequest, tenantId: string, userId: string, grants?: readonly Grant[]): OfficeContext
   /** A web link with a token in its fragment (never sent to a server, never in an access log). */
   link(path: string, token: string): string
-  /** Hands a message to the mailer after its command committed; a failure is logged, never answered. */
-  deliver(message: AuthMessage, log: FastifyBaseLogger): Promise<void>
+  /**
+   * Hands a message to the mailer after its command committed; a failure is logged, never thrown. Resolves to whether the
+   * mailer took it (owr-b-94: false when it refused, e.g. no verified sending identity), so an invite says "not sent"
+   * instead of "sent"; the anonymous reset request ignores it (its answer never tells).
+   */
+  deliver(message: AuthMessage, log: FastifyBaseLogger): Promise<boolean>
+  /**
+   * owr-b-95 (the Owner's 12-05 A, sessions/mail.ts): whether a sign-in mail of this tenant can go now. False on an own
+   * server before its mail: then an invitation and an administrator's new sign-in link answer the link once instead.
+   */
+  mailReady(tenantId: string): Promise<boolean>
   /** Work that must not delay the answer (so its time says nothing); a failure is logged. */
   afterAnswer(work: () => Promise<void>, log: FastifyBaseLogger): void
   /** Resolves when all `afterAnswer` work has ended (tests). */
@@ -140,11 +149,14 @@ export function createOfficeAuth(options: OfficeAuthOptions): OfficeAuth {
     command: (context, spec, work) => runCommand(callerFor(options.database, context), spec, work, settings),
     contextFor: (request, tenantId, userId, grants = []) => ({ audience: 'office', tenantId, actorId: userId, grants, requestId: String(request.id) }),
     link: (path, token) => `${origin}${path}#token=${encodeURIComponent(token)}`,
+    mailReady: (tenantId) => (mailer.canDeliver ? mailer.canDeliver(tenantId) : Promise.resolve(true)),
     async deliver(message, log) {
       try {
         await mailer.deliver(message)
+        return true
       } catch (error) {
         log.error({ err: error, kind: message.kind }, 'an office sign-in message could not be handed to the mailer')
+        return false
       }
     },
     afterAnswer(work, log) {

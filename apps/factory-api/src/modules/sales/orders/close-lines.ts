@@ -46,7 +46,7 @@ function invalid(issues: Issue[]): ValidationError {
 
 /** The lines as the close's plan reads them (B-W2b-183's change requests preview a cancel of lines with it). */
 export const shortLinesOf = (facts: OrderFacts): ShortLine[] =>
-  facts.lines.map((line) => ({ id: line.id, seq: line.seq, quantity: line.quantity, shipped: facts.progress.lines.find((entry) => entry.lineId === line.id)?.shipped ?? 0, closedShort: line.closedShortQuantity !== null }))
+  facts.lines.map((line) => ({ id: line.id, seq: line.seq, quantity: line.quantity, shipped: facts.progress.lines.find((entry) => entry.lineId === line.id)?.shipped ?? 0, closedShort: line.closedShortQuantity !== null, kind: line.kind }))
 
 // B-SA-001: the payloads name the order's customer, the order row's own (read on the server), never a caller's value.
 function statusChanged(tools: CommandTools, order: Pick<OrderRow, 'id' | 'number' | 'companyId' | 'partyId'>, from: string, to: string): void {
@@ -146,7 +146,8 @@ export async function closeLinesInCommand(
   return {
     closed: plan.close.map((line) => ({ lineId: line.id, seq: line.seq, closedShortQuantity: line.closedShortQuantity })),
     reducesDone,
-    stillInWorkOrders: stillInWorkOrdersOf(facts, closedIds),
+    // owr-s1-s7-fx (no-stops S7): read after the work orders followed — a Scrap cancels one, a lowering leaves only what is cut.
+    stillInWorkOrders: stillInWorkOrdersOf(gap ? await readOrderFacts(tx, order) : facts, closedIds),
     workOrders: { applied: gap?.applied ?? [], waiting: gap?.waiting ?? [] },
   }
 }
@@ -210,7 +211,7 @@ export async function previewCloseLines(caller: CommandCaller, orderId: string, 
       problems: [] as Issue[],
       closed: plan.close.map((line) => ({ lineId: line.id, seq: line.seq, closedShortQuantity: line.closedShortQuantity })),
       stillInWorkOrders: stillInWorkOrdersOf(facts, closedIds),
-      workOrders: await workOrderPreviewOf(client, context, order, planned, { requireOutcome: false, outcomeChosen: Boolean(body.extraOutcome) }),
+      workOrders: await workOrderPreviewOf(client, context, order, planned, { requireOutcome: false, outcomeChosen: Boolean(body.extraOutcome), /* owr-s1-s7-2: lines closed short ship nothing more */ charges: false }),
     }
   })
 }

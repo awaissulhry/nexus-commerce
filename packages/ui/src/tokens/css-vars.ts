@@ -379,6 +379,17 @@ export const cssVars: ReadonlyArray<CssVar> = [
   { name: '--nds-fchip-on-bg', value: 'var(--nds-tonal-bg)' },
   { name: '--nds-fchip-on-border', value: 'var(--nds-tonal-border)' },
   { name: '--nds-fchip-on-fg', value: 'var(--nds-tonal-fg)' },
+  // SegmentedControl's chosen option (glitch hunt gh-b-20, VS3). Light keeps the raised white pill on the sunken track it
+  // always had (no ring: width 0). Dark re-declares both: there the white pill was --nds-surface #18263b on the track
+  // #1a2330 — 1.04:1, the chosen option could not be told from the rest. The ring is drawn in `--nds-primary`, read at
+  // the control (so a branded subtree keeps its own), at this width.
+  { section: 'Selected segment + the empty box (gh-b-20)', name: '--nds-seg-on-bg', value: 'var(--nds-surface)' },
+  { name: '--nds-seg-on-ring-width', value: '0px' },
+  // The DS's own native tick boxes and radios, UNCHECKED (VS8): drawn by the DS as an empty box — the browser's dark
+  // control is a filled grey square (#3b3b3b) that reads as ticked or disabled. Checked and indeterminate stay native
+  // (accent-color). The edge clears 3:1 (WCAG 1.4.11) on every ground a box sits on: light 5.22 (sunken) – 5.91 (surface).
+  { name: '--nds-check-bg', value: 'var(--nds-surface)' },
+  { name: '--nds-check-edge', value: 'var(--nds-grey-600)' },
   { section: 'status pills (tone-named: success/warning/neutral/danger)', name: '--nds-pill-success-fg', value: '#094397' }, // R-49 (A-51): 7.28 on #d2e6fc (blue-900 was 6.37); bg kept
   { name: '--nds-pill-success-bg', value: pill.ok.bg },
   // --nds-warning-text, not --nds-amber-text: the amber text tier WAS #9a6700 (#6b4800 since R-49) and measured
@@ -625,6 +636,14 @@ export const cssVarsDark: ReadonlyArray<CssVar> = [
   { name: '--nds-fchip-on-bg', value: 'var(--nds-tonal-bg)' },
   { name: '--nds-fchip-on-border', value: 'var(--nds-tonal-border)' },
   { name: '--nds-fchip-on-fg', value: 'var(--nds-tonal-fg)' },
+  // gh-b-20 (VS3): the chosen segment in dark = the tonal ground (#1c2f4d) with a 1px --nds-primary ring. Ring on the
+  // track 8.06:1, on the chosen ground 6.85:1; its label (--nds-text) 11.23:1 on it. Was 1.04:1 ground-on-track, no ring.
+  { name: '--nds-seg-on-bg', value: 'var(--nds-tonal-bg)' },
+  { name: '--nds-seg-on-ring-width', value: '1px' },
+  // gh-b-20 (VS8): the unchecked box is EMPTY in dark (the ground shows through) with an edge of 5.24 (tonal) – 6.21 (bg)
+  // on every dark ground — the light edge's weight (5.22–5.91). The browser's filled #3b3b3b square is gone.
+  { name: '--nds-check-bg', value: 'transparent' },
+  { name: '--nds-check-edge', value: '#97a3b1' },
   { name: '--nds-info-soft', value: 'var(--nds-primary-soft)' },
   { name: '--nds-info-text', value: 'var(--nds-text)' },
   { name: '--nds-text', value: '#e7ebf1' },

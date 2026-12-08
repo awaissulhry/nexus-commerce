@@ -1,3 +1,4 @@
+import { outcomeOptionsOf } from '@nexus/factory-domain/sales/change-requests/apply-plan' // owr-s1-s7-2
 import { PREFIX } from '../../../sales/quotes/record/fixtures'
 import { DEPTH_ROWS, depthModel } from '../depth/fixtures'
 import { requestRow } from '../inbox'
@@ -212,11 +213,8 @@ export function applyPlanOf(request: BrandRequest, overrides: Partial<ApplyPlan>
     extra: {
       pieces: [{ lineId: id(320), seq: 2, size: 'M', count: 2, words: words('Extra pieces: 2 M already cut', 'Pezzi in più: 2 M già tagliati') }],
       total: 2,
-      outcomes: [
-        { outcome: 'CHARGE', words: words('Keep and charge the customer', 'Tieni e addebita al cliente'), needs: 'PRICE_GRAIN', needsWords: words('Charging the customer needs the right to see prices', 'Per addebitare al cliente serve il permesso di vedere i prezzi'), mayChoose: true },
-        { outcome: 'LEFTOVER', words: words('Keep as leftover for Brand Alpha', 'Tieni come rimanenza di Brand Alpha'), needs: null, needsWords: null, mayChoose: true },
-        { outcome: 'SCRAP', words: words('Scrap', 'Scarta'), needs: 'SCRAP_APPROVAL', needsWords: words('The scrap is approved on its own, by who approves scrap', 'Lo scarto si approva a parte, da chi approva gli scarti'), mayChoose: true },
-      ],
+      // owr-s1-s7-2 (no-stops S7): the server's own — an amendment carries a charge; the work order still makes the 36, so SCRAP is held.
+      outcomes: outcomeOptionsOf({ customer: 'Brand Alpha', seesPrices: true, pieces: 2, charges: true, scrap: 'OTHER' }),
       chosen: accepted ? 'LEFTOVER' : null,
       needsOutcome: !accepted,
       words: accepted ? null : words('Choose what happens to the 2 extra pieces', 'Scegli cosa fare dei 2 pezzi in più'),
@@ -283,7 +281,7 @@ export const REQUEST_CASES: readonly { id: string; label: string; model: InboxVi
     id: 'f-sa-241-extra',
     label: 'F-SA-241 · a change after cutting: On the floor now, 2 extra M (none picked — Accept held), What happens next',
     model: inbox({ controls: open(CHANGE.id), requestReview: one(CHANGE, { plan: { status: 'ready', value: PLAN }, choices: { extraOutcome: null, stops: [] }, tell: { chosen: null, reach: 'portal', sent: 'no', compose: null } }) }),
-    note: 'The order’s own cells; 38 M cut beyond the 36 asked: Keep and charge · Keep as leftover for Brand Alpha · Scrap. Accept says "Choose what happens to the 2 extra pieces" until one is picked. WO-DEMO-0212 has 2 bundles in work: Finish what is started / Stop now.',
+    note: 'The order’s own cells; 38 M cut beyond the 36 asked: Keep and charge · Leave the 2 cut pieces to production · Scrap (held: the work order still makes other pieces). Accept says "Choose what happens to the 2 extra pieces" until one is picked. WO-DEMO-0212 has 2 bundles in work: Finish what is started / Stop now.',
   },
   {
     id: 'f-sa-241-picked',

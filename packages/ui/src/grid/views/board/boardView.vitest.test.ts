@@ -11,6 +11,7 @@ import {
   cardsByLane,
   countWords,
   fillWords,
+  labelRuns,
   laneCount,
   laneStep,
   moveHeldReason,
@@ -201,5 +202,36 @@ describe('board view packaging (D19)', () => {
       const text = readFileSync(new URL(`../../../styles/${sheet}`, import.meta.url), 'utf8')
       expect(text, sheet).not.toMatch(/board-view|nds-bv-/)
     }
+  })
+})
+
+describe('a card number breaks only at its spaces; a wide board says it scrolls (glitch hunt V12-P16)', () => {
+  it('labelRuns: the words between spaces, a lone mark kept with the word before it, joined back letter for letter', () => {
+    expect(labelRuns('SEED-ASN-0001 · SEED-PO-0001')).toEqual(['SEED-ASN-0001 ·', ' ', 'SEED-PO-0001'])
+    expect(labelRuns('SEED-PO-0001')).toEqual(['SEED-PO-0001'])
+    expect(labelRuns('A1-3 – B2 / C')).toEqual(['A1-3 –', ' ', 'B2 /', ' ', 'C'])
+    // a no-break space is not a break: it stays inside its run
+    expect(labelRuns('SEED-LEA-110\u00a0· no colour')).toEqual(['SEED-LEA-110\u00a0·', ' ', 'no', ' ', 'colour'])
+    expect(labelRuns(' · X')).toEqual([' ', '·', ' ', 'X'])
+    for (const label of ['SEED-ASN-0001 · SEED-PO-0001', '  a  ·  b ', '·', '']) expect(labelRuns(label).join('')).toBe(label)
+  })
+
+  it('draws each run of a card number as one box; the words read as before', () => {
+    const out = render(h(BoardView, { label: 'Inbound', lanes, cards: [{ ...cards[0]!, label: 'SEED-ASN-0001 · SEED-PO-0001' }] }))
+    expect(out).toContain('<span class="nds-bv-card-label"><span class="nds-bv-card-run">SEED-ASN-0001 ·</span> <span class="nds-bv-card-run">SEED-PO-0001</span></span>')
+  })
+
+  it('a board that fits (and the server render) draws no arrow and no mark: the same markup as before', () => {
+    const out = render(h(BoardView, { label: 'B', lanes, cards }))
+    expect(out).toContain('<div class="nds-bv-frame"><div class="nds-bv-scroll">')
+    expect(out).not.toMatch(/nds-bv-more|data-more-(start|end)/)
+  })
+
+  it('the stylesheet fades the lanes at a marked edge, clear under the 28px arrow (the Tabs strip marker), and keeps a run whole', () => {
+    const css = readFileSync(new URL('./board-view.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.nds-bv-frame\[data-more-end\] > \.nds-bv-scroll \{\s*mask-image: linear-gradient\(to left, transparent 28px, black 56px\);/)
+    expect(css).toMatch(/\.nds-bv-frame\[data-more-start\] > \.nds-bv-scroll \{\s*mask-image: linear-gradient\(to right, transparent 28px, black 56px\);/)
+    expect(css).toMatch(/\.nds-bv-scroll \{[^}]*scroll-padding-inline: 56px;/)
+    expect(css).toMatch(/\.nds-bv-card-run \{\s*display: inline-block;\s*max-width: 100%;/)
   })
 })

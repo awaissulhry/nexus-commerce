@@ -1,7 +1,7 @@
 import { ComplaintCategory, ComplaintChannel, ComplaintSeverity, ComplaintStatus, ParcelCondition, RepairKind, RepairStage, ReturnCause, ReturnDisposition, ReturnFreightPayer, ReturnGoodsOutcome, ReturnGrade, ReturnStatus } from '../src/generated/prisma/enums'
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedMoney, type MoneySeed } from './money'
-import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; owr-b-89: what happened stays
 
 /**
  * The returns, repairs and complaints seed (W2a schema wave 2/7), per tenant of seed/_core.ts, written in the tenant's
@@ -28,20 +28,24 @@ import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future fo
  * the return policy is written again with the same values.
  */
 
+// gh-b-45 (V02-P26#3): what HAPPENED — the return asked and authorised, the complaint mailed and triaged, the goods received,
+// inspected and decided, the repair opened, the customer's DDT dated — is written through seedHappened (seed-calendar.ts): as
+// written, never after the day the seed runs (seedAt moved them into the future: "Received 29/12/2026" on 7 December). The
+// due days stay the seeds' future (seedAt).
 const T = {
   rma1: new Date('2026-11-05T09:00:00.000Z'),
-  rma2: seedAt('2026-11-26T09:00:00.000Z'),
-  complaint: seedAt('2026-11-26T08:30:00.000Z'),
-  triaged: seedAt('2026-11-27T10:00:00.000Z'),
-  received: seedAt('2026-12-01T08:15:00.000Z'),
-  inspected: seedAt('2026-12-01T10:00:00.000Z'),
-  decided: seedAt('2026-12-01T10:30:00.000Z'),
-  repair: seedAt('2026-12-01T11:00:00.000Z'),
+  rma2: seedHappened('2026-11-26T09:00:00.000Z'),
+  complaint: seedHappened('2026-11-26T08:30:00.000Z'),
+  triaged: seedHappened('2026-11-27T10:00:00.000Z'),
+  received: seedHappened('2026-12-01T08:15:00.000Z'),
+  inspected: seedHappened('2026-12-01T10:00:00.000Z'),
+  decided: seedHappened('2026-12-01T10:30:00.000Z'),
+  repair: seedHappened('2026-12-01T11:00:00.000Z'),
 } as const
 const DAY = {
   rma1Due: seedAt('2026-11-20T00:00:00.000Z'),
   rma2Due: seedAt('2026-12-11T00:00:00.000Z'),
-  customerDdt: seedAt('2026-11-28T00:00:00.000Z'),
+  customerDdt: seedHappened('2026-11-28T00:00:00.000Z'),
   answerDue: seedAt('2026-12-04T00:00:00.000Z'),
 } as const
 

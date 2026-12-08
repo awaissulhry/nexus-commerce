@@ -242,7 +242,7 @@
     "sentBackBanner": "Rimandato da {name} il {date}: riconta le righe",
     "moved_one": "Giacenza movimentata su {count} riga dopo la fotografia",
     "moved_other": "Giacenza movimentata su {count} righe dopo la fotografia",
-    "movedBody": "Nulla è bloccato fino alla W2b: un movimento dopo la fotografia non è nella quantità attesa. Conta ciò che c'è e indica perché differisce.",
+    "movedBody": "Nulla è bloccato per ora: un movimento dopo la fotografia non è nella quantità attesa. Conta ciò che c'è e indica perché differisce.",
     "draftBanner": "Bozza: nulla è ancora contato",
     "draftCycle": "Avvia il conteggio per fissare le quantità attese e creare le righe.",
     "draftYearEnd": "Si avvia il {date} o dopo; le quantità attese sono la giacenza alla fine di quel giorno."
@@ -481,7 +481,9 @@
       "move": "Movimento"
     },
     "total": "Valore totale delle differenze:",
-    "reversal": "Storna ogni movimento in Movimenti: un inventario applicato non si annulla in blocco."
+    "reversal": "Storna ogni movimento in Movimenti: un inventario applicato non si annulla in blocco.",
+    "lockReason": "Perché entra nel mese bloccato in modo provvisorio",
+    "lockReasonHint": "Il giorno dell'inventario è in un mese che la contabilità ha bloccato in modo provvisorio. L'amministrazione legge questo motivo con i movimenti."
   },
   "signOff": {
     "title": "Firma di fine anno",

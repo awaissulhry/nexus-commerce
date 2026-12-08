@@ -21,9 +21,9 @@
       "hint": "The lot's label, the supplier's lot, the dye batch, a hide's tag or an inspection number"
     },
     "read": "Read: {code}",
-    "type": "Type the code",
+    "type": "Type a code",
     "camera": {
-      "start": "Scan with the camera",
+      "start": "Camera",
       "stop": "Stop the camera",
       "error": "The camera does not start: type the code."
     },

@@ -40,8 +40,9 @@ import { liveDdts } from '../portal-orders/store' // owb-po-f1b: a shipment's li
  *   POST /sales/claim-links {recordType, recordId, contactId? | email?, send, language?, expiresInDays?}
  *        sales.returns.manage over the record's company and customer: a CLAIM link ("Report a problem") for a shipment that
  *        left (SHIPPED or DELIVERED) or an order of the customer. ONE command makes the link (the token minted before it, only
- *        its hash stored) and queues its mail; after the commit the mail goes (FAKE locally) or, without `send`, the address
- *        comes back ONCE for the office to pass on. No price by a claim link (the purpose holds no grain).
+ *        its hash stored) and queues its mail; after the commit the mail goes (FAKE locally) or, without `send` or with no
+ *        sending address yet (mail off; gh-c C15), the address comes back ONCE for the office to pass on. No price by a claim
+ *        link (the purpose holds no grain).
  *
  * Every write is ONE command(); the RMA row FOR UPDATE at the version the screen read (W2a's lockReturn), its version moved.
  */
@@ -152,6 +153,20 @@ async function identityFor(tools: Pick<CommandTools, 'tx'>, companyId: string) {
   }
 }
 
+/**
+ * gh-c C15 (glitch hunt 12-07): whether the claim mail can go now — the address `identityFor` would take is there and ready (S1's
+ * approvals-out `mailReadyFor` shape). False on a live server with mail off (no sending address yet).
+ */
+async function claimMailReady(tools: Pick<CommandTools, 'tx'>, companyId: string): Promise<boolean> {
+  try {
+    await identityFor(tools, companyId)
+    return true
+  } catch (error) {
+    if (error instanceof DomainError) return false
+    throw error
+  }
+}
+
 export interface MadeClaimLink {
   readonly linkId: string
   readonly outboundId: string | null
@@ -161,16 +176,20 @@ export interface MadeClaimLink {
 /**
  * Makes a CLAIM link inside the caller's command (the office's, or the system's for a link asked from a tracking page):
  * the pay rule, a suppressed address, the link row (only the token's hash), its audit row, the mail queued when `to` is
- * given and `send`, claim_link.sent.
+ * given and `send`, claim_link.sent. gh-c C15: with `linkWhenMailOff` (the office's own send) and no sending address, the link is
+ * made all the same and the mail left out (audit `mailed: false`): the office gets the address once, to pass it on itself.
  */
 export async function makeClaimLinkInCommand(
   tools: CommandTools,
-  input: { readonly record: ClaimRecord & { readonly type: ClaimRecordType; readonly id: string }; readonly linkId: string; readonly tokenHash: string; readonly to: string | null; readonly contactId: string | null; readonly send: boolean; readonly expiresInDays?: number | undefined; readonly via: 'OFFICE' | 'TRACKING'; readonly createdById: string; readonly renewalOfId?: string | null | undefined; readonly mail: (expiresAt: Date) => { subject: string }; readonly locale: Locale; readonly sender: { name: string; email: string } | null },
+  input: { readonly record: ClaimRecord & { readonly type: ClaimRecordType; readonly id: string }; readonly linkId: string; readonly tokenHash: string; readonly to: string | null; readonly contactId: string | null; readonly send: boolean; readonly expiresInDays?: number | undefined; readonly via: 'OFFICE' | 'TRACKING'; readonly createdById: string; readonly renewalOfId?: string | null | undefined; readonly mail: (expiresAt: Date) => { subject: string }; readonly locale: Locale; readonly sender: { name: string; email: string } | null; readonly linkWhenMailOff?: boolean | undefined },
 ): Promise<MadeClaimLink> {
   const { record } = input
   await assertNoPayByLink(tools.tx, { recordType: record.type, recordId: record.id })
   if (input.send && input.to && (await suppressedAmong(tools.tx, [input.to])).size > 0) throw new LinkRefusedError('SUPPRESSED', 'This address bounced or complained: correct it first.')
   const terms = linkTerms('CLAIM', { expiresInDays: input.expiresInDays }, tools.now)
+  const asked = input.send ? input.to : null
+  const mailHeld = asked !== null && input.linkWhenMailOff === true && !(await claimMailReady(tools, record.companyId))
+  const mailTo = mailHeld ? null : asked
   await tools.tx.oneOffLink.createMany({
     data: [
       {
@@ -192,9 +211,9 @@ export async function makeClaimLinkInCommand(
       },
     ],
   })
-  tools.audit({ action: 'links.create', recordType: 'OneOffLink', recordId: input.linkId, companyId: record.companyId, ...(record.siteId ? { siteId: record.siteId } : {}), after: { purpose: 'CLAIM', recordType: record.type, recordId: record.id, partyId: record.partyId, email: input.to, expiresAt: toUtcIso(terms.expiresAt), maxUses: terms.maxUses, via: input.via } })
+  tools.audit({ action: 'links.create', recordType: 'OneOffLink', recordId: input.linkId, companyId: record.companyId, ...(record.siteId ? { siteId: record.siteId } : {}), after: { purpose: 'CLAIM', recordType: record.type, recordId: record.id, partyId: record.partyId, email: input.to, expiresAt: toUtcIso(terms.expiresAt), maxUses: terms.maxUses, via: input.via, ...(mailHeld ? { mailed: false } : {}) } })
   let outboundId: string | null = null
-  if (input.send && input.to) {
+  if (mailTo) {
     const identity = await identityFor(tools, record.companyId)
     const from = fromLine(identity, input.sender)
     outboundId = newId()
@@ -209,7 +228,7 @@ export async function makeClaimLinkInCommand(
         locale: input.locale,
         fromAddress: from.address,
         fromName: from.name,
-        to: [input.to],
+        to: [mailTo],
         subject: input.mail(terms.expiresAt).subject,
         emailMessageId: messageIdFor(outboundId, identity.domain),
         status: 'QUEUED',
@@ -253,7 +272,7 @@ export async function sendClaimLink(request: FastifyRequest, body: ClaimLinkBody
   const sender = facts.user ? { name: facts.user.displayName, email: facts.user.email } : null
   const mail = (expiresAt: Date) => claimMail(locale, { companyName, label: facts.record.label, expiresAt }, '')
   const { result, replayed } = await command(request, { name: 'portalReturns.claimLink', idempotencyKey: idempotencyKeyFrom(request), input: body }, (tools) =>
-    makeClaimLinkInCommand(tools, { record: { ...facts.record, type: body.recordType, id: body.recordId }, linkId, tokenHash: linkTokenHash(token.value), to, contactId: facts.contact ? body.contactId! : null, send: body.send, expiresInDays: body.expiresInDays, via: 'OFFICE', createdById: context.actorId, mail, locale, sender }),
+    makeClaimLinkInCommand(tools, { record: { ...facts.record, type: body.recordType, id: body.recordId }, linkId, tokenHash: linkTokenHash(token.value), to, contactId: facts.contact ? body.contactId! : null, send: body.send, expiresInDays: body.expiresInDays, via: 'OFFICE', createdById: context.actorId, mail, locale, sender, linkWhenMailOff: true }),
   )
   const answer = { link: { id: result.linkId, purpose: 'CLAIM' as const, recordType: body.recordType, recordId: body.recordId, expiresAt: result.expiresAt, email: to } }
   if (replayed) return { ...answer, url: null, delivery: result.outboundId ? ('QUEUED' as const) : null }

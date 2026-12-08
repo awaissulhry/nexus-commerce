@@ -28,7 +28,7 @@ export default defineStage({
       await flow.shot(page, 'bundles-offline')
       await context.setOffline(false)
       await drained(page)
-      await expect(page.getByText('Recorded by the office').first()).toBeVisible()
+      await expect(page.getByText('Sent and saved').first()).toBeVisible()
       await flow.shot(page, 'bundles-recorded')
       const codes = (await page.locator('.fw-bundles-ticket-code').allInnerTexts()).map((code) => code.trim()).filter((code) => /^BN-/.test(code))
       expect(codes.length).toBe(3)
@@ -81,7 +81,7 @@ export default defineStage({
           }
         }
         await drained(page)
-        await expect(page.getByText('Recorded by the office').first()).toBeVisible()
+        await expect(page.getByText('Sent and saved').first()).toBeVisible()
         await flow.shot(page, `scans-${key}`)
       })
     }

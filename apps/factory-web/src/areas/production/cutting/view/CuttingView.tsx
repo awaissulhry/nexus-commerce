@@ -34,7 +34,8 @@ export interface CuttingModel {
   readonly orders: OrdersCan
   readonly address: CutAddress
   /** The cut orders (W2b) and the work orders' leather cuts (W2a) of the saved filter, in one list. */
-  readonly rows: { readonly items: readonly ListRow[] | null; readonly more: boolean; readonly problem: string | null }
+  /** owr-s5-gh-cutlist (glitch hunt S5-22): `capped` — the list reads at most 200 rows: Show more no longer reads more; search narrows it. */
+  readonly rows: { readonly items: readonly ListRow[] | null; readonly more: boolean; readonly problem: string | null; readonly capped?: boolean }
   /** The cut orders' read failed while the cuts were read (a message key): said above the list. */
   readonly ordersProblem: string | null
   readonly tiles: CutTiles | null
@@ -262,7 +263,7 @@ function CutsList({
       if (data.order) {
         const order = data.order
         return (
-          <span className="fw-ct-cell">
+          <span className="fw-ct-cell fw-ct-grow">
             <Link className="fw-ct-link" href={orderHref(model.prefix, order.id)}>
               {order.number}
             </Link>
@@ -274,7 +275,7 @@ function CutsList({
       }
       const cut = data.cut
       return (
-        <span className="fw-ct-cell">
+        <span className="fw-ct-cell fw-ct-grow">
           {model.can.workOrders ? (
             <Link className="fw-ct-link" href={cutHref(cut.workOrder.id)}>
               {cut.workOrder.number}
@@ -293,8 +294,8 @@ function CutsList({
       if (!data) return null
       const [line, sub] = data.order ? [orderMaterial(data.order), data.order.material.item.name] : [materialLine(data.cut), data.cut.materials.map((material) => material.name).join(', ')]
       return (
-        <span className="fw-ct-cell" title={sub}>
-          <span className="fw-ct-ellipsis">{line}</span>
+        <span className="fw-ct-cell fw-ct-grow" title={sub}>
+          <span className="fw-ct-wrap">{line}</span>
           <span className="fw-ct-sub">{sub}</span>
         </span>
       )
@@ -304,7 +305,7 @@ function CutsList({
       if (data.order) {
         const order = data.order
         return (
-          <span className="fw-ct-cell">
+          <span className="fw-ct-cell fw-ct-grow">
             <span>
               <Pill tone={ORDER_TONE[order.status]}>{o(`status.${order.status}`)}</Pill>
             </span>
@@ -314,7 +315,7 @@ function CutsList({
       }
       const cut = data.cut
       return (
-        <span className="fw-ct-cell">
+        <span className="fw-ct-cell fw-ct-grow">
           <span>
             <Pill tone={STATE_TONE[cut.state]}>{t(`state.${cut.state}`)}</Pill>
           </span>
@@ -334,7 +335,7 @@ function CutsList({
       if (!data) return null
       if (data.order) return <span className="fw-ct-num">{o('list.garments', { count: data.order.garments })}</span>
       return (
-        <span className="fw-ct-cell">
+        <span className="fw-ct-cell fw-ct-grow">
           <span className="fw-ct-num">{t('list.piecesOf', { cut: data.cut.pieces.cut, planned: data.cut.pieces.planned })}</span>
           <span className="fw-ct-sub">{t('list.garments', { cut: data.cut.garments.cut, planned: data.cut.garments.planned })}</span>
         </span>
@@ -344,10 +345,10 @@ function CutsList({
       if (!data) return null
       if (data.order) {
         const plan = planPhrase(data.order)
-        return data.order.kind === 'FABRIC' ? <span className="fw-ct-num">{o(plan.key, plan.params)}</span> : <span className="fw-ct-hint">{o('list.byHide')}</span>
+        return data.order.kind === 'FABRIC' ? <span className="fw-ct-num fw-ct-wrap">{o(plan.key, plan.params)}</span> : <span className="fw-ct-hint fw-ct-wrap">{o('list.byHide')}</span>
       }
       return (
-        <span className="fw-ct-cell">
+        <span className="fw-ct-cell fw-ct-grow">
           <span className="fw-ct-num">{data.cut.hides.count === 0 ? '—' : t('list.hides', { count: data.cut.hides.count })}</span>
           <span className="fw-ct-sub">{usedText(data.cut.hides.used, locale)}</span>
         </span>
@@ -355,12 +356,12 @@ function CutsList({
     }
     const YieldCell = ({ data }: ICellRendererParams<ListRow>) => {
       if (!data) return null
-      if (data.order) return <span className="fw-ct-hint">{o('list.yieldOnRecord')}</span>
+      if (data.order) return <span className="fw-ct-hint fw-ct-wrap">{o('list.yieldOnRecord')}</span>
       const cut = data.cut
       return cut.yield.yieldPct === null ? (
-        <span className="fw-ct-hint">{cut.hides.count === 0 ? '—' : t('list.yieldUnknown')}</span>
+        <span className="fw-ct-hint fw-ct-wrap">{cut.hides.count === 0 ? '—' : t('list.yieldUnknown')}</span>
       ) : (
-        <span className="fw-ct-cell">
+        <span className="fw-ct-cell fw-ct-grow">
           <span>
             <Tag tone={varianceTone(cut.yield.variancePct)}>{percent(cut.yield.yieldPct, locale)}</Tag>
           </span>
@@ -416,19 +417,24 @@ function CutsList({
         />
       )
     }
+    // owr-s5-gh-visual-2 (V11-P07): at 1440 a header shrank to "T…" and the others were cut ("Material and co…", "Hides or …"),
+    // the values too ("on the rec…", "3 lays · 2 pli…", "0 of 7 garme…", "SEED-LIN-200 · …"). Long headers wrap; the texts wrap and
+    // the row grows to them (AG autoHeight; the row height stays the least). "Table" takes 90 (its name and its menu), from Kind
+    // (−4: a one-word kind), Customer (−10, wraps) and Date (−5: "18/12/2026" holds). The table was over its card before and stays
+    // so for the owner (the pinned More and the scroll hint are the shared table's, BASE gh-b-19).
     return [
-      { colId: 'cut', headerName: t('col.cut'), minWidth: 135, flex: 1.1, cellRenderer: CutCell, valueGetter: (params) => (params.data ? (params.data.order?.number ?? params.data.cut?.workOrder.number ?? '') : '') },
-      { colId: 'kind', headerName: t('col.kind'), minWidth: 84, flex: 0.45, valueGetter: (params) => (params.data ? t(`kind.${params.data.order?.kind ?? 'LEATHER'}`) : '') },
+      { colId: 'cut', headerName: t('col.cut'), minWidth: 135, flex: 1.1, autoHeight: true, cellRenderer: CutCell, valueGetter: (params) => (params.data ? (params.data.order?.number ?? params.data.cut?.workOrder.number ?? '') : '') },
+      { colId: 'kind', headerName: t('col.kind'), minWidth: 80, flex: 0.45, valueGetter: (params) => (params.data ? t(`kind.${params.data.order?.kind ?? 'LEATHER'}`) : '') },
       // F-PR-02: the Customer column (production plan §5; a mixed cut order says how many, the names on hover).
-      { colId: 'customer', headerName: words.t('customer.column'), minWidth: 120, flex: 0.8, valueGetter: (params) => (params.data ? customerOf(params.data).text : ''), tooltipValueGetter: (params) => (params.data ? customerOf(params.data).all : null) },
-      { colId: 'material', headerName: t('col.material'), minWidth: 150, flex: 1.1, cellRenderer: MaterialCell },
-      { colId: 'lot', headerName: t('col.lot'), minWidth: 110, flex: 0.8, valueGetter: (params) => (params.data?.cut ? lotLine(params.data.cut) : '—') },
-      { colId: 'state', headerName: t('col.state'), minWidth: 120, flex: 0.9, cellRenderer: StateCell },
-      { colId: 'pieces', headerName: t('col.pieces'), minWidth: 110, flex: 0.7, cellRenderer: PiecesCell },
-      { colId: 'hides', headerName: o('col.hidesOrPlies'), minWidth: 120, flex: 0.8, cellRenderer: HidesCell },
-      { colId: 'yield', headerName: t('col.yield'), minWidth: 100, flex: 0.7, cellRenderer: YieldCell },
-      { colId: 'table', headerName: t('col.table'), minWidth: 75, flex: 0.5, valueGetter: (params) => (params.data ? (params.data.order ? (params.data.order.station?.code ?? '—') : params.data.cut!.stations.map((station) => station.code).join(', ') || '—') : '') },
-      { colId: 'date', headerName: o('col.date'), minWidth: 105, flex: 0.7, cellRenderer: WhenCell },
+      { colId: 'customer', headerName: words.t('customer.column'), minWidth: 110, flex: 0.8, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data ? customerOf(params.data).text : ''), tooltipValueGetter: (params) => (params.data ? customerOf(params.data).all : null) },
+      { colId: 'material', headerName: t('col.material'), minWidth: 150, flex: 1.1, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: MaterialCell },
+      { colId: 'lot', headerName: t('col.lot'), minWidth: 110, flex: 0.8, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data?.cut ? lotLine(params.data.cut) : '—') },
+      { colId: 'state', headerName: t('col.state'), minWidth: 120, flex: 0.9, autoHeight: true, cellRenderer: StateCell },
+      { colId: 'pieces', headerName: t('col.pieces'), minWidth: 110, flex: 0.7, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: PiecesCell },
+      { colId: 'hides', headerName: o('col.hidesOrPlies'), minWidth: 120, flex: 0.8, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: HidesCell },
+      { colId: 'yield', headerName: t('col.yield'), minWidth: 100, flex: 0.7, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: YieldCell },
+      { colId: 'table', headerName: t('col.table'), minWidth: 90, flex: 0.5, valueGetter: (params) => (params.data ? (params.data.order ? (params.data.order.station?.code ?? '—') : params.data.cut!.stations.map((station) => station.code).join(', ') || '—') : '') },
+      { colId: 'date', headerName: o('col.date'), minWidth: 100, flex: 0.7, cellRenderer: WhenCell },
       { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]
   }, [t, o, locale, model.prefix, model.can.workOrders, model.timeZone, actions, words, names, customerCell])
@@ -475,7 +481,7 @@ function CutsList({
         rows={state ? [] : items}
         rowId={(row) => row.key}
         columns={columns}
-        count={items ? t(model.rows.more ? 'common.countMore' : 'common.count', { count: items.length }) : '—'}
+        count={items ? t(model.rows.more ? (model.rows.capped ? 'common.countCapped' : 'common.countMore') : 'common.count', { count: items.length }) : '—'}
         search={
           <Input
             size="sm"
@@ -517,7 +523,7 @@ function CutsList({
           ),
         }}
         updates={model.updates > 0 ? { count: model.updates, onShow: () => actions?.onShowUpdates?.() } : null}
-        more={model.rows.more && items && items.length > 0 ? { label: t('common.more'), onMore: () => actions?.onMore?.() } : null}
+        more={model.rows.more && !model.rows.capped && items && items.length > 0 ? { label: t('common.more'), onMore: () => actions?.onMore?.() } : null}
         keys={ownKeys}
         onHelp={onHelp}
         onOpen={(row) => actions?.onOpen?.(row)}

@@ -80,6 +80,12 @@ export async function readStructure(db: Reader, revisionId: string): Promise<Str
   return rows.map(recordOf)
 }
 
+/** gh-s4 (glitch hunt SW-5): the structure of several revisions' lines in one read, in BOM order (a line's id names one revision). */
+export async function readStructures(db: Reader, revisionIds: readonly string[]): Promise<StructureRecord[]> {
+  if (revisionIds.length === 0) return []
+  return (await db.bomLine.findMany({ where: { revisionId: { in: [...revisionIds] } }, select: STRUCTURE_COLUMNS, orderBy: { seq: 'asc' } })).map(recordOf)
+}
+
 /** The structure of some lines (by id). */
 export async function readStructureOf(db: Reader, lineIds: readonly string[]): Promise<StructureRecord[]> {
   if (lineIds.length === 0) return []

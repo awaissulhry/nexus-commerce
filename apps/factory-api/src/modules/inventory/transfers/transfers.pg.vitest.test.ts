@@ -7,7 +7,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
 import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { EVERY_PARTY_WORDS, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { transferDdtDocument } from '@nexus/factory-domain/inventory/transfers/ddt'
@@ -71,6 +71,8 @@ function sessions(): Record<string, SessionContext> {
     viewer: office(extra.user, [grant(['inventory.stock.view', 'files.read'])]),
     /** Sees plant A2 only: a transfer A1 → C1 is not its. */
     'a2-only': office(extra.user, [grant(['inventory.stock.view', 'inventory.transfers.manage'], [ids.companyA], [ids.siteA2])]),
+    /** gh-s4 (glitch hunt SK-3): every transfer right, limited to ONE customer (a transfer moves every customer's stock: B-PR-10). */
+    'one-customer': office(extra.user, [{ permissions: [...ALL_INVENTORY, ...MANAGE], companies: 'all', sites: 'all', parties: [newId()] }]),
     'floor-a1': { audience: 'floor', tenantId: ids.tenantA, actorId: newId(), siteId: ids.siteA1, deviceId: ids.deviceA1, grants: [grant(['inventory.locations.view', 'inventory.transfer'], [ids.companyA], [ids.siteA1])] },
   }
 }
@@ -213,6 +215,21 @@ describe('the draft (SCM-219)', () => {
     await refused(call('a2-only', 'GET', `/inventory/transfer-orders/${transfer.id}`), 404)
     const list = await ok(call('a2-only', 'GET', '/inventory/transfer-orders'))
     expect((list.rows as Json[]).some((row) => row.id === transfer.id)).toBe(false)
+  })
+
+  // gh-s4 (glitch hunt SK-3, B-PR-10): a person limited to some customers read every transfer and the sending site's whole stock in
+  // the picker (the same rows GET /inventory/stock refuses them). Now 403 in words that name no customer, on reads and writes.
+  it('a person limited to some customers gets 403 on the transfer routes, in words that name no customer (SK-3)', async () => {
+    for (const url of ['/inventory/transfer-orders', `/inventory/transfer-orders/${transfer.id}`, `/inventory/transfer-orders/${transfer.id}/stock`, `/inventory/transfer-orders/${transfer.id}/ddt/pdf`]) {
+      const response = await call('one-customer', 'GET', url)
+      expect(response.statusCode, url).toBe(403)
+      expect(response.json().error.message, url).toBe(EVERY_PARTY_WORDS.en)
+    }
+    // The draft's options stay FILTERED (fix-pr-8 (a): the sites and a customer's own places), as brand-wall.pg checks.
+    expect((await call('one-customer', 'GET', '/inventory/transfer-orders/options')).statusCode).toBe(200)
+    const drafted = await call('one-customer', 'POST', '/inventory/transfer-orders', { fromSiteId: ids.siteA1, toSiteId: ids.siteC1, transitLocationId: extra.transit })
+    expect(drafted.statusCode, drafted.body).toBe(403)
+    expect(drafted.json().error.message).toBe(EVERY_PARTY_WORDS.en)
   })
 })
 

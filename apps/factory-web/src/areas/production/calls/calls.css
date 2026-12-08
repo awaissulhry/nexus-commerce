@@ -248,3 +248,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* owr-a-gh-prod-calls-board (glitch hunt, S2's visual review V11-P05): the type cell was an inline-flex as wide as its one-line label,
+   so a long type name printed over the Group column. It keeps to its cell; in "Who is called" the name wraps in its wider column. */
+.fw-cl-type {
+  max-inline-size: 100%;
+}
+.fw-cl-routing .fw-cl-ellipsis {
+  white-space: normal;
+  overflow-wrap: break-word;
+}

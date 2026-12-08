@@ -52,6 +52,44 @@
   font-weight: var(--nds-font-weight-medium);
 }
 
+/* ── owr-a-gh-floorparts-b (glitch hunt, S2's visual review VS23 + V15-P19 + V15-P33; lead 43): more of the design system's floor
+   parts, scoped here inside the floor frame (packages/ui is frozen for this app). ──────────────────────────────────────────────── */
+
+/* VS23 — a list of pressable rows took the 48 px target gap between its rows (meant for targets side by side): the floor's gap. */
+.nds-floor-frame .nds-floor-list:has(> li > .is-pressable) {
+  gap: var(--nds-density-gap);
+}
+/* VS23 — tile labels sat at the bottom of their tile, so a short label stood lower than its neighbours' two-line ones (a help card
+   "with no title" in the shot): every label starts at the top. Home's grid has no data-columns and keeps its own. */
+.nds-floor-frame .nds-floor-tiles[data-columns] .nds-floor-tile-label {
+  align-self: start;
+}
+@container nds-floor-frame (max-width: 479.98px) {
+  /* VS23 — at phone width a two-column grid of tiles broke its words ("formazio-ne"): one tile a row. */
+  .nds-floor-frame .nds-floor-tiles[data-columns='2'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container nds-floor-frame (max-width: 759.98px) {
+  /* VS23 — a list row's count column took its label's full width ("righe in arrivo"), squeezing the text so codes broke at their
+     hyphens: the count column is as narrow as it can be, its label wraps at the end. */
+  .nds-floor-frame .nds-floor-row {
+    grid-template-columns: auto minmax(0, 1fr) min-content;
+  }
+  .nds-floor-frame .nds-floor-row-count-label {
+    text-align: end;
+  }
+}
+/* V15-P19 — the page's note (e.g. "That page opens when the network is back") sat 8 px over the page's first line. */
+.fw-floor-job > .fw-floor-notice {
+  margin-block-end: var(--nds-density-gap);
+}
+/* V15-P33 — the frame's banner ran the whole window while the page sits in its 1100 px column: the banner keeps to the column. */
+.nds-floor-frame:not(.fw-floor-phone) > .nds-floor-frame-banner > * {
+  max-inline-size: 1100px;
+  margin-inline: auto;
+}
+
 /* ── the one job ──────────────────────────────────────────────────────────────────────────────────────────────────── */
 .fw-floor-job {
   max-width: 1100px;
@@ -603,4 +641,96 @@
 [dir='rtl'] .fw-floor-home .lucide-arrow-left,
 [dir='rtl'] .fw-mirror {
   transform: scaleX(-1);
+}
+
+/* ── owr-a-gh-floorparts-a (glitch hunt, S2's visual review VS20–VS23; lead 43): the design system's floor parts at phone width
+   and in Urdu. packages/ui is frozen for this app (urdu.vitest): each fix is a scoped override here, inside the floor frame. ──── */
+
+/* VS20 — the scan box (also /floor/enrol: BASE's V13-P03, the same part). Its padding was physical (left 16, right 6): logical, so
+   Urdu mirrors it. */
+.nds-floor-frame .nds-floor-scan-field {
+  padding-block: var(--nds-space-4);
+  padding-inline: var(--nds-density-pad-x) var(--nds-space-6);
+}
+/* VS21 — the operator chip's padding was physical (right 16): logical. In Urdu the frame runs right to left and a Latin name lost
+   its start to the ellipsis ("…rker A1-1"): the name takes its own direction, so it ends in the ellipsis ("Seed Wo…"). */
+.nds-floor-frame .nds-floor-operator {
+  padding-block: var(--nds-space-4);
+  padding-inline: var(--nds-space-4) var(--nds-space-16);
+}
+.nds-floor-frame .nds-floor-operator-name {
+  unicode-bidi: plaintext;
+}
+@container nds-floor-frame (max-width: 759.98px) {
+  /* VS20 — the field never wrapped: the input shrank to nothing and the two buttons broke their words one letter a line. Now the
+     icon and the input take line 1, the two buttons share line 2, and a label breaks between words, never inside one. */
+  .nds-floor-frame .nds-floor-scan-field {
+    flex-wrap: wrap;
+    row-gap: var(--nds-space-8);
+    padding-block: var(--nds-space-6);
+    padding-inline-end: var(--nds-space-6);
+  }
+  .nds-floor-frame .nds-floor-scan-input {
+    flex: 1 1 calc(100% - var(--nds-density-icon) - var(--nds-space-10));
+  }
+  .nds-floor-frame .nds-floor-scan-field > .nds-floor-btn {
+    flex: 1 1 0;
+    min-inline-size: min-content;
+    padding-inline: var(--nds-space-12);
+  }
+  .nds-floor-frame .nds-floor-scan-field .nds-floor-btn-label {
+    overflow-wrap: normal;
+  }
+  /* VS21 — Home, the operator chip and Help wrapped onto two rows before anything shrank, and the title took a third (~195 px).
+     The start shrinks first (basis 0): Help stays on row 1, the chip's name takes the ellipsis it already has. */
+  .nds-floor-frame .nds-floor-header-start {
+    flex: 1 1 0;
+  }
+  /* …and Help keeps only its icon there, as Home does (its word stays its name for a screen reader), so the person's name shows. */
+  .nds-floor-frame .nds-floor-header .nds-floor-help .nds-floor-btn-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* VS22 — the sticky action bar stacked its text and buttons with the 48 px target gap between rows (200–275 px over the page).
+     Rows sit 12 px apart; with two actions the main one shares the row (wider); with three it keeps its own row. */
+  .nds-floor-frame .nds-floor-actionbar,
+  .nds-floor-frame .nds-floor-actionbar-actions {
+    row-gap: var(--nds-space-12);
+  }
+  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn.is-main:nth-child(2):last-child {
+    flex: 2 1 0;
+  }
+  .nds-floor-frame .nds-floor-actionbar-start {
+    font-size: var(--nds-density-font-label);
+  }
+}
+/* VS20 — the same scan box in a half column at desktop width (Instructions' split). */
+.nds-floor-frame .fw-task-split .nds-floor-scan-field {
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-8);
+}
+.nds-floor-frame .fw-task-split .nds-floor-scan-input {
+  flex: 1 1 calc(100% - var(--nds-density-icon) - var(--nds-space-10));
+}
+.nds-floor-frame .fw-task-split .nds-floor-scan-field > .nds-floor-btn {
+  flex: 1 1 0;
+}
+/* VS23 — at desktop width a bottom-bar button had a fixed 240 px basis: "Chiedi una correzione" wrapped with the bar empty beside it.
+   Each takes its own width, never under the old basis. */
+@container nds-floor-frame (min-width: 760px) {
+  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn {
+    flex: 0 1 auto;
+    min-inline-size: 10rem;
+  }
+  .nds-floor-frame .nds-floor-actionbar-actions > .nds-floor-btn.is-main {
+    min-inline-size: 15rem;
+  }
+}
+/* VS23 — the PIN keys' focus ring sat 2 px off the keys and read as a frame touching them. */
+html[data-density='floor'] .nds-floor-pin-keys:focus-visible {
+  outline-offset: var(--nds-space-12);
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import { createElement, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { fetchRequestsOpen } from '../requests/api' // gh-s1-words (E11): the outside uploads' gate
 import { useRouter, useSearchParams } from 'next/navigation'
 import { failureWords } from '@nexus/factory-domain/payments/online/rules'
 import { shares } from '@nexus/factory-domain/production-brand/levels' // B-PR-40
@@ -251,7 +252,11 @@ function OrderContainer({ id }: { id: string }) {
   // `mockup.fileId`, the file "Open big" opens) — read on the Overview only, once each.
   // owr-s1-f14b (CHAT 11): "Zoom…" from the Files tab's viewer — the big page window at a line's design page (null: closed).
   const [zoomAt, setZoomAt] = useState<string | null>(null)
-  const sheets = useMockupSheets(api, (tab === 'overview' || dialog?.kind === 'design' || zoomAt !== null) /* owr-s1-p1: the design window draws them too; owr-s1-f14b: and Zoom… */ && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : [])
+  const sheets = useMockupSheets(api, [
+    ...((tab === 'overview' || dialog?.kind === 'design' || zoomAt !== null) /* owr-s1-p1: the design window draws them too; owr-s1-f14b: and Zoom… */ && record ? record.lines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : []),
+    // gh-s1-words (E10): the design request's own files (a picture or a PDF), drawn in its window.
+    ...(dialog?.kind === 'design' && dialog.page ? dialog.page.files.filter((file) => drawableAsked(file.contentType)).map((file) => file.id) : []),
+  ])
   const [copied, setCopied] = useState<string | null>(null)
   const [openLine, setOpenLine] = useState<string | null>(lineParam)
   const writeKey = useRef<{ body: string; key: string } | null>(null)
@@ -601,8 +606,21 @@ function OrderContainer({ id }: { id: string }) {
   // portal.comment), and the order's own shared files (read when its details open, again before what it means and after a refusal).
   const tc = useT(COMPOSE_NS)
   const mayUpload = can('portal.comment')
-  const uploadWords = useMemo(() => ({ network: tc('files.failed.network'), store: tc('files.failed.store'), refused: tc('files.failed.refused') }), [tc])
+  const uploadWords = useMemo(() => ({ network: tc('files.failed.network'), store: tc('files.failed.store'), refused: tc('files.failed.refused'), closed: tc('files.failed.closed') }), [tc]) // glitch hunt C8: + closed
   const designUploads = useDesignUploads(api, id, uploadWords)
+  // gh-s1-words (glitch hunt 12-07, E11): the outside uploads' gate, read when "A design change" opens (as New order reads it, B-TH-282) —
+  // a closed gate (no virus scanner on the live server) says so before any drop, in the reader's words; before, each file failed on drop
+  // with the API's English 503. Unread (a failed read): the area stays open, as before.
+  const designAsk = dialog?.kind === 'ask' && dialog.ask === 'DESIGN'
+  const [filesGate, setFilesGate] = useState<{ readonly open: boolean; readonly words: string | null } | null>(null)
+  useEffect(() => {
+    if (!designAsk) return
+    const abort = new AbortController()
+    fetchRequestsOpen(api, abort.signal)
+      .then((answer) => setFilesGate(answer.files ?? null))
+      .catch(() => setFilesGate(null))
+    return () => abort.abort()
+  }, [api, designAsk])
   const loadDesignFiles = (): Promise<void> => {
     setDialog((current) => (current?.kind === 'ask' ? { ...current, orderFiles: { state: 'loading', read: current.orderFiles?.read ?? null } } : current))
     return fetchOrderFiles(api, id)
@@ -1437,8 +1455,8 @@ function OrderContainer({ id }: { id: string }) {
                     ? {
                         orderFiles: { state: dialog.orderFiles?.state ?? 'loading', files: designFilesOf(dialog.orderFiles?.read ?? null, new Set(designUploads.held.flatMap((file) => (file.fileId ? [file.fileId] : [])))) },
                         upload: {
-                          open: true,
-                          closedWords: null,
+                          open: filesGate?.open ?? true, // gh-s1-words (E11)
+                          closedWords: filesGate && !filesGate.open ? filesGate.words : null,
                           held: designUploads.held,
                           leftOut: designUploads.leftOut,
                           when: 'send',
@@ -1459,6 +1477,7 @@ function OrderContainer({ id }: { id: string }) {
                 state: dialog.state,
                 head: [orderNameOf(record.order, locale, t), record.order.subject?.trim() || null].filter(Boolean).join(' · '),
                 lines: record.lines,
+                asked: dialog.page ? { question: dialog.page.request.question, files: dialog.page.files.filter((file) => drawableAsked(file.contentType)).map((file) => ({ id: file.id, name: file.originalName })) } : null, // gh-s1-words (E10)
                 sheets,
                 step: dialog.step,
                 words: dialog.words,
@@ -1865,3 +1884,6 @@ function OrderContainer({ id }: { id: string }) {
     </>
   )
 }
+
+/** gh-s1-words (E10): a request's file the design window draws as a page (a picture or a PDF, as the lines' pages). */
+const drawableAsked = (contentType: string): boolean => contentType.startsWith('image/') || contentType === 'application/pdf'

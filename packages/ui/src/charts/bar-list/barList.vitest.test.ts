@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement as h, type ReactNode } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -43,5 +44,17 @@ describe('BarList', () => {
   })
   it('says the empty words', () => {
     expect(render(h(BarList, { label: 'x', format: pct, items: [], labels: { empty: 'Niente da mostrare' } }))).toContain('Niente da mostrare')
+  })
+})
+
+describe('a name reads whole in two lines (glitch hunt V12-P04#3)', () => {
+  it('each name carries its whole words in a title', () => {
+    const html = render(h(BarList, { label: 'Area', format: pct, onPick: () => {}, items: [{ id: 'b', label: 'SEED-LEA-110 · no colour', value: 1.3 }] }))
+    expect(html).toContain('<span class="nds-barlist-label" title="SEED-LEA-110 · no colour"><button')
+  })
+  it('the name and its drill-down button take up to two lines, then "…"', () => {
+    const css = readFileSync(new URL('./bar-list.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.nds-barlist-label,\s*\.nds-barlist-pick \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/)
+    expect(css).not.toMatch(/\.nds-barlist-(label|pick) \{[^}]*white-space: nowrap/)
   })
 })

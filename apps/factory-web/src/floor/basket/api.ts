@@ -194,8 +194,9 @@ export const basketReadSchema = z.object({
   designPageHref: z.string().nullable().optional().default(null),
   // owr-s5-41: `takeOver` — Start on another worker's PAUSED basket takes it over (the team leader of its team). Optional (no default): an
   // older server sends none (no Start there, as before).
+  // owr-a-ns5 (no-stops S5): `noPhoto` — this reader may sign "No photo possible" on a photo step here (optional: an older server, none).
   can: z
-    .object({ start: z.boolean(), done: z.boolean(), moveForward: z.boolean(), moveBack: z.boolean(), route: z.boolean(), give: z.boolean(), flag: z.boolean(), late: z.boolean(), takeOver: z.boolean().optional() })
+    .object({ start: z.boolean(), done: z.boolean(), moveForward: z.boolean(), moveBack: z.boolean(), route: z.boolean(), give: z.boolean(), flag: z.boolean(), late: z.boolean(), takeOver: z.boolean().optional(), noPhoto: z.boolean().optional() })
     .nullable()
     .optional()
     .default(null),
@@ -540,6 +541,16 @@ export function tellLate(api: ApiClient, queue: KeepsActions, online: boolean, b
 /** A tick of the quality check: today's checklist tick, kept on the phone first (floor-sync `production.checklist.tick`). */
 export function tickQuality(queue: KeepsActions, body: { readonly code: string; readonly workOrderOperationId: string; readonly stepCode: string }) {
   return queue.enqueue('production.checklist.tick', body)
+}
+
+/**
+ * owr-a-ns5 (no-stops S5; BLOCKS C33): "No photo possible" — the team leader's tick of a photo step with the reason
+ * (`override: { reason, codes: ['NO_PHOTO'] }`), `POST /production/checklists/tick` ONLINE, never the queue (no PIN offline). The API
+ * then asks the person's own PIN (403 `stepUp` → `POST /floor/step-up` → this again, the SAME body and client id); with it, ONE
+ * NOT_APPLICABLE tick with no photo meets the step (its audit row `overridden`).
+ */
+export function tickNoPhoto(api: ApiClient, body: { readonly code: string; readonly workOrderOperationId: string; readonly stepCode: string; readonly clientEventId: string }, override: OverrideInput): Promise<TaskOutcome<unknown>> {
+  return floorWrite(api, 'POST', '/production/checklists/tick', { body: { ...body, override }, schema: z.unknown(), idempotencyKey: body.clientEventId })
 }
 
 const announced = z.object({ file: z.object({ id: z.string() }), upload: presignedSchema })

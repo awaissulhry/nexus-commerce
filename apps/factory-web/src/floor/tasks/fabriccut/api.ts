@@ -188,14 +188,26 @@ export const addRollOrKeep = (api: ApiClient, queue: KeepsActions, online: boole
 export const addRollAnyway = (api: ApiClient, deviceId: string | null, layId: string, body: RollBody, clientEventId: string, override: OverrideInput): Promise<TaskOutcome<LayView>> =>
   floorWriteStops(api, 'POST', `/production/lays/${seg(layId)}/rolls`, { body: { ...body, override }, schema: layViewSchema, idempotencyKey: keyOf(deviceId, clientEventId) })
 
-/** Undo last roll, online first (`production.lay.undo` {layId}). */
-export const undoRollOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, layId: string) =>
-  onlineFirst(queue, {
-    online,
+/**
+ * owr-s5-gh-undo (S5-02): what an undo names — the roll the cutter saw last. A row the office holds by its id; a roll this tablet
+ * kept offline (its row is `kept:…`, the office has no id for it yet) by its code. The office refuses NOT_LAST_ROLL when its last
+ * roll is another one (the kept roll's own add was refused), so a roll that IS spread is never taken off by mistake.
+ */
+export function undoTarget(last: { readonly id: string; readonly code: string }): { readonly layRollId: string } | { readonly rollCode: string } {
+  return last.id.startsWith('kept:') ? { rollCode: last.code } : { layRollId: last.id }
+}
+
+/** Undo last roll, online first (`production.lay.undo` {layId, layRollId | rollCode}). */
+export const undoRollOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, layId: string, last: { readonly id: string; readonly code: string }) => {
+  const target = undoTarget(last)
+  return onlineFirst(queue, {
+    // A kept roll's add still waits in the queue: its undo waits behind it (the queue sends in order), never ahead of it.
+    online: online && 'layRollId' in target,
     kind: 'production.lay.undo',
-    payload: { layId },
-    attempt: (clientEventId) => floorWrite(api, 'POST', `/production/lays/${seg(layId)}/rolls/undo`, { body: {}, schema: layViewSchema, idempotencyKey: keyOf(deviceId, clientEventId) }),
+    payload: { layId, ...target },
+    attempt: (clientEventId) => floorWrite(api, 'POST', `/production/lays/${seg(layId)}/rolls/undo`, { body: target, schema: layViewSchema, idempotencyKey: keyOf(deviceId, clientEventId) }),
   })
+}
 
 /** Both ends counted, online first (`production.lay.count` {layId, left, right}); a difference is refused and stored nowhere. */
 export const countOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, layId: string, count: { readonly left: number; readonly right: number }) =>

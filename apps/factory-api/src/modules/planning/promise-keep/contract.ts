@@ -209,6 +209,8 @@ export const proposalView = output({
     followUp: output({ taskId: id(), status: z.enum(['OPEN', 'DONE', 'CANCELLED']) }).nullable(),
   }).nullable(),
   may: output({ accept: z.boolean(), tell: z.boolean(), decline: z.boolean(), withdraw: z.boolean() }),
+  /** gh-s4 (glitch hunt PL-6): an e-mail can go out from the order's company now (false: Tell is held with NO_MAIL). */
+  mailReady: z.boolean(),
 })
 
 export const draftContract = defineContract({

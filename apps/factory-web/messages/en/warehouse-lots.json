@@ -14,6 +14,7 @@
     "close": "Close",
     "notYet": "Not read yet",
     "showMore": "Show more",
+    "moreFailed": "Couldn’t load more · Try again",
     "shortcuts": "Keyboard shortcuts",
     "changed": "Changed by someone else at {time}",
     "reload": "Reload"
@@ -95,6 +96,13 @@
       "quarantine": "{area} · their lot waits for quality",
       "unknown": "Area not known yet",
       "reserved": "{area} · held whole for work orders"
+    },
+    "tileHintNone": {
+      "full": "Never cut",
+      "partlyCut": "Nothing left to cut",
+      "remnant": "No offcuts in stock",
+      "quarantine": "Their lot waits for quality",
+      "reserved": "Held whole for work orders"
     },
     "filter": {
       "lotId": "Lot",
@@ -733,7 +741,7 @@
       "hides": "Hides",
       "held": "On hold",
       "nothing": "Nothing of it is in stock.",
-      "hidesLine": "Hides: {inStock} in stock · {consumed} consumed · {scrapped} scrapped",
+      "hidesLine": "Hides: {inStock} in stock · {atWorkOrder} at a work order · {consumed} consumed · {scrapped} scrapped",
       "issued_one": "Issued to {count} work order: see Trace.",
       "issued_other": "Issued to {count} work orders: see Trace.",
       "reserved": "Reserved",
@@ -825,6 +833,7 @@
       "inspections": "Incoming inspections of the lot come in a later release.",
       "noHolds": "No holds",
       "noHoldsBody": "No quality hold has named this lot or its hides.",
+      "holdsMore": "Only the 200 newest holds are shown here: older ones may exist.",
       "group": {
         "Lot": "On the lot: {count} ({active} active)",
         "Hide": "On its hides: {count} ({active} active)"

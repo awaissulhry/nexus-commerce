@@ -194,8 +194,11 @@ export interface MachineCard {
   readonly kind: 'machine'
   readonly id: string
   readonly code: string
-  /** Its class in both languages (the card speaks the screen's). */
-  readonly type: { readonly labelIt: string; readonly labelEn: string; readonly icon: string | null }
+  /**
+   * Its class in both languages (the card speaks the screen's). owr-a-gh-floor-data-4: + its code and the office's other languages, so
+   * an Urdu floor says it in Urdu (the office's words, else the CLASS standard words of a class nobody renamed); optional: a test card.
+   */
+  readonly type: { readonly code?: string; readonly labelIt: string; readonly labelEn: string; readonly labelI18n?: Readonly<Record<string, string>>; readonly icon: string | null }
   readonly makeModel: string | null
   readonly station: string | null
   readonly line: string | null

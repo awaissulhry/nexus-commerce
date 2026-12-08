@@ -1,5 +1,5 @@
+import { dataWords } from '../../../lib/floor-words/data-words'
 import { JOB_MOVE_RULES, statusAfterReport } from '@nexus/factory-domain/plant/rules'
-import type { Locale } from '../../../lib/i18n/locales'
 import type { FloorJob, FloorMachine, FloorRequest, JobRecord, MachineAfter, MachineStatus, SafeAfter, StationMachine, Symptom, TechnicianMove } from './api'
 import type { TakenMedia } from './depth'
 
@@ -36,13 +36,17 @@ export const firstStep = (can: MachineCan): 'jobs' | 'which' => (can.work ? 'job
 // ---- words of the group's lists ---------------------------------------------------------------------------------------
 
 export interface Worded {
+  readonly code?: string
   readonly labelIt: string
   readonly labelEn: string
   readonly labelI18n?: Readonly<Record<string, string>>
 }
 
-/** A class's or symptom's own words in the screen's language (the floor speaks Italian and English). */
-export const labelOf = (entry: Worded, locale: Locale): string => (locale === 'it' ? entry.labelIt : entry.labelEn)
+/**
+ * A class's or symptom's own words in a language (the floor's own, Urdu included: owr-a-gh-floor-data-labels): the office's words for it,
+ * else the floor's Urdu for a starter class or symptom nobody renamed (`family` CLASS or SYMPTOM), else English.
+ */
+export const labelOf = (entry: Worded, locale: string, family: 'CLASS' | 'SYMPTOM'): string => dataWords(entry, family, locale)
 
 // ---- which machine ----------------------------------------------------------------------------------------------------
 
@@ -99,8 +103,8 @@ export interface SymptomTile {
 }
 
 /** The symptoms a machine shows, as tiles in the screen's language (the API's order: the group's sort order). */
-export function symptomTiles(symptoms: readonly Symptom[], locale: Locale): SymptomTile[] {
-  return symptoms.filter((entry) => entry.active).map((entry) => ({ id: entry.id, label: labelOf(entry, locale), icon: entry.icon, unsafe: entry.unsafe, needsDetail: entry.needsDetail }))
+export function symptomTiles(symptoms: readonly Symptom[], locale: string): SymptomTile[] {
+  return symptoms.filter((entry) => entry.active).map((entry) => ({ id: entry.id, label: labelOf(entry, locale, 'SYMPTOM'), icon: entry.icon, unsafe: entry.unsafe, needsDetail: entry.needsDetail }))
 }
 
 export interface ReportDraft {

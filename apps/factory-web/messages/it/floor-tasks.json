@@ -2,7 +2,7 @@
   "ticks": {
     "saved": "Salvato su questo tablet",
     "sending": "Invio all'ufficio…",
-    "recorded": "Registrato dall'ufficio",
+    "recorded": "Inviato e salvato",
     "refused": "Rifiutato: vedi In attesa di invio"
   },
   "undo": {
@@ -13,7 +13,7 @@
     "label": "Il tuo PIN",
     "entered": "{entered} di {total}",
     "clear": "Cancella",
-    "back": "Indietro",
+    "back": "Togli",
     "busy": "Controllo del PIN…",
     "problem": {
       "wrong": "PIN errato. Riprova.",

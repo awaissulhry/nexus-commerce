@@ -6,7 +6,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useRules } from '../../_shared/rules/use-rules'
 import { useTodayLive } from '../../home/today/live'
-import { automationAddress, controlsOf, MODULE_TIMERS, type AutomationControls, type AutomationNotice, type AutomationViewModel } from './model'
+import { automationAddress, automationReads, controlsOf, MODULE_TIMERS, type AutomationControls, type AutomationNotice, type AutomationViewModel } from './model'
 import { AutomationView } from './view/AutomationView'
 // B-W2b-437: the rule dialog's routes (B-W2b-435's container), passed to the view as a slot.
 import { RuleRoutes } from '../../_shared/rules/routes/RuleRoutes'
@@ -28,10 +28,12 @@ export function AutomationPage() {
   const pathname = usePathname() ?? ''
   const search = useSearchParams()
   const permissions = useMemo(() => new Set(session.permissions), [session.permissions])
-  const timersAllowed = permissions.has('alerts.view')
   // B-W2b-307: the page opens with alert rules (Reminders & timers) or approval rules (approvals.view).
-  const approvalsAllowed = permissions.has('approvals.view')
-  const allowed = timersAllowed || approvalsAllowed
+  // gh-b-11: each list is read (on open, on a live change, on a reconnect) only with the right its read asks.
+  const reads = automationReads(permissions)
+  const timersAllowed = reads.timers
+  const approvalsAllowed = reads.approvals
+  const allowed = reads.access === 'open'
   const manage = permissions.has('alerts.rules.manage')
   const prefix = companyPrefix(session.company?.code ?? '')
   const controls = controlsOf(search)
@@ -47,6 +49,7 @@ export function AutomationPage() {
 
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
   const readSoon = () => {
+    if (!timersAllowed) return
     if (pending.current) clearTimeout(pending.current)
     pending.current = setTimeout(() => {
       pending.current = null
@@ -58,18 +61,18 @@ export function AutomationPage() {
       onChange: (type) => {
         if (type === 'alert.rule_changed' || type === 'alert.raised') readSoon()
         // B-W2b-307: a rule changed elsewhere, or one asked a request (fired in 30 days).
-        if (type === 'approval.rule_changed' || type === 'approval.requested') approvals.refresh()
+        if (approvalsAllowed && (type === 'approval.rule_changed' || type === 'approval.requested')) approvals.refresh()
       },
       onReconnect: () => {
         readSoon()
-        approvals.refresh()
+        if (approvalsAllowed) approvals.refresh()
       },
     },
     allowed,
   )
 
   const model: AutomationViewModel = {
-    access: allowed ? 'open' : 'refused',
+    access: reads.access,
     now,
     prefix,
     manage,

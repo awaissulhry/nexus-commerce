@@ -14,6 +14,8 @@ import { keysIn, MONEY_KEY, officeWorld, type Json, type OfficeWorld } from '../
  *   DD-2  Sales (orders.view) sees every order's approvals; asked lists the follow rows of each customer's Factory designer
  *   DD-3  the customer's Factory designer slot: its confirmed open orders come as CONFIRMED; a mention stays HELP_ASKED
  *   DD-4  no price key anywhere; neither right 403; another customer's role sees none of P1's rows
+ *   DD-5  gh-s1-desk (E4): the NEWEST design request of a record decides its card — a refused one is "A change is asked"; a newer ask
+ *         replaces it (OPEN waits again); an older answer under a newer ask is no card
  *   owr-s2-5: DD-1 also — each floor ask carries its order's id (only an order the reader sees) and its basket's number, no worker
  */
 
@@ -138,5 +140,29 @@ describe('DD-4 the walls', () => {
     const other = await desk('onlyP4')
     expect(JSON.stringify(other)).not.toContain('SEED-SO-000')
     expect(other.approvals).toEqual([])
+  })
+})
+
+describe('DD-5 gh-s1-desk (E4): a change asked stays on the desk until a newer ask', () => {
+  it('the customer refuses SO-0002\'s artwork: its newest request is REFUSED (a change card); sent again: the new OPEN one only', async () => {
+    const refused = newId()
+    const again = newId()
+    const design = (id: string, status: 'REFUSED' | 'OPEN', at: string) => ({
+      sql: status === 'REFUSED'
+        ? `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, "answeredAt", answer, "createdAt", "updatedAt")
+           VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Made-up: is the logo right?', now() + interval '5 days', 'REFUSED', now(), 'Made-up: the logo is too small.', now() + interval '${at}', now())`
+        : `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, version, "createdAt", "updatedAt")
+           VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', 'Made-up: is the logo right now?', now() + interval '5 days', 'OPEN', 1, now() + interval '${at}', now())`,
+      values: [id, w.tenant, w.ids.company, w.ids.so2, w.ids.p1],
+    })
+    await w.planted([design(refused, 'REFUSED', '1 second')])
+    let answer = await desk('sales')
+    const so2 = answer.approvals.filter((row) => row.orderId === w.ids.so2)
+    expect(so2.map((row) => row.approvalId)).toEqual([refused]) // the older OPEN artwork is history under the newer answer
+    expect(so2[0]).toMatchObject({ kind: 'ARTWORK', state: 'REFUSED' })
+    expect(answer.approvals.map((row) => row.approvalId)).toContain(proof) // another record's newest stays its own card
+    await w.planted([design(again, 'OPEN', '2 seconds')])
+    answer = await desk('sales')
+    expect(answer.approvals.filter((row) => row.orderId === w.ids.so2).map((row) => ({ id: row.approvalId, state: row.state }))).toEqual([{ id: again, state: 'OPEN' }])
   })
 })

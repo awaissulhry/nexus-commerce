@@ -506,7 +506,7 @@
     },
     "followTenant": "Follow the time of every company",
     "followDefault": "Follow the default (24 hours)",
-    "hours": "Hours after the problem is found",
+    "hoursLabel": "Hours after the problem is found",
     "hoursHint": "Whole hours from 1 to 720 (30 days).",
     "heldNoRight": "Changing the containment time needs the right to change the quality settings; the owner or an administrator grants it.",
     "heldReading": "The containment time is still being read.",

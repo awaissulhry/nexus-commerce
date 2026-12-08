@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { costingCurrency, type CostingMaterial } from '@nexus/factory-domain/costing/inputs'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
@@ -54,6 +54,15 @@ export async function readStyleFor(caller: CommandCaller, styleId: string): Prom
   if (!found || !can(actorOf(context), COSTING_VIEW, { companyId: found.companyId }) || !can(actorOf(context), COSTING_VIEW, { partyId: found.brandPartyId })) throw new NotFoundError('Style not found.')
   const { brandPartyId: _brand, ...row } = found
   return row
+}
+
+/**
+ * gh-c WS-CS-1 (wall sweep 12-07): a cost sheet is its style's — a private-label style's cost is its brand's. A sheet read by its
+ * own id (its page, the compare, the split, the what-if, every change) asks what readStyleFor asks: the style's brand reached.
+ */
+export async function sheetStyleReached(db: Pick<FactoryClient, 'style'>, actor: Actor, styleId: string): Promise<boolean> {
+  const style = await db.style.findUnique({ where: { id: styleId }, select: { brandPartyId: true } })
+  return style !== null && can(actor, COSTING_VIEW, { partyId: style.brandPartyId })
 }
 
 /** The company a sheet is costed for, with its currency: the style's own; for a tenant-wide style the one asked for, or none. */

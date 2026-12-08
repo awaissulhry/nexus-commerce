@@ -162,6 +162,11 @@
   white-space: nowrap;
 }
 
+/* owr-gh-s2-nl-compliance (V04-P05): a standard's number is one word ("EN 1621-1:2012" never breaks at its hyphen). */
+.fw-dc-keep {
+  white-space: nowrap;
+}
+
 .fw-dc-loading {
   display: flex;
   flex-direction: column;

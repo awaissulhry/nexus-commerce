@@ -64,7 +64,9 @@ export function RegisterSection({ model, actions, onHelp }: { model: ChemicalsPa
     return [
       { colId: 'name', headerName: t('register.col.name'), minWidth: 220, flex: 1.6, valueGetter: (params) => params.data?.name ?? '', cellRenderer: NameCell },
       { colId: 'use', headerName: t('register.col.use'), minWidth: 120, flex: 0.8, valueGetter: (params) => (params.data ? t(`use.${params.data.use}`) : '') },
-      { colId: 'pictograms', headerName: t('register.col.pictograms'), minWidth: 130, flex: 0.9, sortable: false, valueGetter: (params) => params.data?.ghsPictograms.join(' ') ?? '', cellRenderer: GhsCell },
+      // "GHS pictograms" on two lines, not "GHS pictog…": the register is over its card already (VS1), so no wider column
+      // (owr-gh-s2-open-nolane V06-P05)
+      { colId: 'pictograms', headerName: t('register.col.pictograms'), minWidth: 130, flex: 0.9, wrapHeaderText: true, autoHeaderHeight: true, sortable: false, valueGetter: (params) => params.data?.ghsPictograms.join(' ') ?? '', cellRenderer: GhsCell },
       { colId: 'hazards', headerName: t('register.col.hazards'), minWidth: 150, flex: 1, cellClass: 'fw-ch-codes', valueGetter: (params) => params.data?.hazardStatements.join(' ') || (params.data ? '—' : '') },
       { colId: 'precautions', headerName: t('register.col.precautions'), minWidth: 150, flex: 1, cellClass: 'fw-ch-codes', valueGetter: (params) => params.data?.precautionStatements.join(' ') || (params.data ? '—' : '') },
       { colId: 'place', headerName: t('register.col.place'), minWidth: 180, flex: 1.2, valueGetter: (params) => (params.data ? placeOf(params.data) : '') },

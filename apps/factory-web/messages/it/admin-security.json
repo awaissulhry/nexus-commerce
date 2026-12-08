@@ -62,13 +62,18 @@
         "failing_other": "{count} processi pianificati sono falliti all'ultima esecuzione: ciò che fanno non è avvenuto."
       },
       "backups": {
-        "unknown": "I backup li tiene il fornitore del database; Nexus non può ancora leggerli. La seconda copia presso un altro fornitore UE aspetta il sì del titolare."
+        "unknown": "I backup li tiene il fornitore del database; Nexus non può ancora leggerli. La seconda copia presso un altro fornitore UE aspetta il sì del titolare.",
+        "own": "Qui non c'è un fornitore del database: le copie si fanno sulla macchina di questo server, e Nexus non può vederle né sapere se l'ultima è andata a buon fine. Una prova di ripristino dimostra che una copia torna."
       },
       "jobs": {
         "ok_one": "1 evento in attesa di essere gestito; nessuno fallito.",
         "ok_other": "{count} eventi in attesa di essere gestiti; nessuno fallito.",
         "late_one": "1 evento aspetta da {minutes} minuti: il worker potrebbe essere fermo.",
         "late_other": "{count} eventi in attesa, il più vecchio da {minutes} minuti: il worker potrebbe essere fermo.",
+        "lateHours_one": "1 evento aspetta da {hours} ore: il worker potrebbe essere fermo.",
+        "lateHours_other": "{count} eventi in attesa, il più vecchio da {hours} ore: il worker potrebbe essere fermo.",
+        "lateDays_one": "1 evento aspetta da {days} giorni: il worker potrebbe essere fermo.",
+        "lateDays_other": "{count} eventi in attesa, il più vecchio da {days} giorni: il worker potrebbe essere fermo.",
         "failing_one": "1 evento è fallito definitivamente: ciò che doveva fare non è successo.",
         "failing_other": "{count} eventi sono falliti definitivamente: ciò che dovevano fare non è successo."
       },
@@ -80,7 +85,10 @@
         "test_one": "Modalità di prova: i file restano su questo computer; 1 file trattenuto negli ultimi 30 giorni.",
         "test_other": "Modalità di prova: i file restano su questo computer; {count} file trattenuti negli ultimi 30 giorni.",
         "liveClean": "L'archivio file funziona; nessun file trattenuto negli ultimi 30 giorni.",
-        "testClean": "Modalità di prova: i file restano su questo computer; nessun file trattenuto negli ultimi 30 giorni."
+        "testClean": "Modalità di prova: i file restano su questo computer; nessun file trattenuto negli ultimi 30 giorni.",
+        "server_one": "I file sono conservati sul disco di questo server; 1 file trattenuto negli ultimi 30 giorni.",
+        "server_other": "I file sono conservati sul disco di questo server; {count} file trattenuti negli ultimi 30 giorni.",
+        "serverClean": "I file sono conservati sul disco di questo server; nessun file trattenuto negli ultimi 30 giorni."
       }
     },
     "protection": {
@@ -102,11 +110,15 @@
         "headers": "Intestazioni rigorose su ogni risposta: niente incorporamenti, niente tipi indovinati, isolamento della stessa origine.",
         "virusScan": "I caricamenti non sono ancora controllati: l'antivirus arriva con il sì del titolare."
       },
+      "hintOwn": {
+        "atRest": "Sul disco di questo server: protetto a riposo solo se la cifratura del disco della macchina è attiva. Nexus non la verifica."
+      },
       "state": {
         "on": "Attiva",
         "off": "Non ancora",
         "provider": "Dal fornitore",
-        "partly": "In parte"
+        "partly": "In parte",
+        "machine": "Da questa macchina"
       },
       "quarantined_one": "1 file trattenuto questo mese",
       "quarantined_other": "{count} file trattenuti questo mese"
@@ -231,7 +243,16 @@
       "files": "Versioni dei file",
       "filesValue": "Ogni file conserva le versioni precedenti",
       "filesHint": "Una seconda copia di ogni file presso un altro fornitore non è ancora attiva.",
-      "lastDrill": "Ultima prova di ripristino"
+      "lastDrill": "Ultima prova di ripristino",
+      "own": {
+        "copies": "Copie dei dati",
+        "copiesValue": "La copia notturna, fatta sulla macchina di questo server",
+        "copiesHint": "Qui nessun fornitore del database tiene copie. Nexus non può vedere la copia né sapere se quella di stanotte è andata: una prova di ripristino dimostra che una copia torna.",
+        "away": "Una copia fuori da questa macchina",
+        "awayValue": "Non visibile a Nexus",
+        "awayHint": "Se questa macchina o il suo disco vanno persi, solo una copia tenuta altrove riporta i dati. Nexus non può vedere se viene fatta.",
+        "filesHint": "Sono conservati in una cartella sul disco di questo server; le loro copie sono quelle della macchina, che Nexus non può vedere."
+      }
     },
     "drill": {
       "record": "Registra una prova di ripristino",

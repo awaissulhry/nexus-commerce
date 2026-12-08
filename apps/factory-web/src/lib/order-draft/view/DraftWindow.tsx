@@ -324,8 +324,11 @@ export function DraftWindowBody({ model, actions, slots, draftsShown = false }: 
             </Button>
             <div className="fw-odw-id">
               <Field label={t('mail.subject')} error={error('subject')}>
+                {/* owr-gh-c-visual-p3 (V13-P23): the window opens on Subject, the one field needed (the DS Modal's `data-autofocus`; a
+                    held field cannot take it, so the window's first button does). */}
                 <Input
                   id="od-subject"
+                  data-autofocus
                   value={model.header.subject}
                   maxLength={SUBJECT_MAX}
                   disabled={held}

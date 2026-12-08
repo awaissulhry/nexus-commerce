@@ -174,9 +174,11 @@ function ListTools({ model, actions }: { model: DocumentsViewModel; actions?: Do
   const companies = (model.companies.items ?? []).filter((company) => company.status === 'ACTIVE')
   return (
     <>
+      {/* gh-b-42 (V01-P13#2): five views pass a phone's width; the track scrolls with the DS's fade + arrow at a cut edge. */}
       <SegmentedControl
         ariaLabel={t('docs.views.label')}
         size="sm"
+        overflow="scroll"
         value={model.view}
         onChange={(value) => actions?.onView?.(value as ViewName)}
         options={[
@@ -287,7 +289,7 @@ export function useSeriesColumns(model: Pick<DocumentsViewModel, 'prefix' | 'vie
         : []),
       { colId: 'next', headerName: t('docs.col.next'), flex: 1.3, minWidth: 160, cellRenderer: ({ data }: ICellRendererParams<Series>) => (data ? <NextCell series={data} /> : null) },
       { colId: 'pattern', headerName: t('docs.col.pattern'), flex: 2, minWidth: 275, cellRenderer: ({ data }: ICellRendererParams<Series>) => (data ? <PatternChips pattern={data.pattern} year={data.year} /> : null) },
-      { colId: 'restarts', headerName: t('docs.col.restarts'), flex: 0.8, minWidth: 115, valueGetter: ({ data }) => (data ? t(data.reset === 'YEARLY' ? 'docs.reset.YEARLY' : 'docs.reset.NEVER') : '') },
+      { colId: 'restarts', headerName: t('docs.col.restarts'), flex: 0.8, minWidth: 145 /* gh-b-24 (V01-P13): "Starts again" whole */, valueGetter: ({ data }) => (data ? t(data.reset === 'YEARLY' ? 'docs.reset.YEARLY' : 'docs.reset.NEVER') : '') },
       { colId: 'started', headerName: t('docs.col.started'), flex: 0.7, minWidth: 115, valueGetter: ({ data }) => (data ? String(data.startValue) : '') },
       { colId: 'lastIssued', headerName: t('docs.col.lastIssued'), flex: 1, minWidth: 150, valueGetter: ({ data }) => (data ? (data.lastIssuedDate ? formatDate(data.lastIssuedDate, { locale }) : t('docs.never')) : '') },
       {

@@ -107,6 +107,19 @@ export const workspaceGridTheme = themeQuartz
     // what the DS `Listbox` paints (measured 2026-09-02, DS.1 under PES.2's claim, ruling #219).
     popupShadow: 'var(--nds-shadow-menu)',
     checkboxBorderRadius: 'var(--nds-grid-checkbox-radius)',
+    /**
+     * The row and select-all boxes are the DS's tick boxes (glitch hunt gh-b-28, after gh-b-20's VS8). Quartz drew an
+     * unchecked box's edge at 30 % of the text over the ground — 1.87:1 on a light row, 3.26:1 on a dark one — and the
+     * select-all of a partial pick as a FILLED grey square (2.25:1 on the dark header), which reads as switched off.
+     * Unchecked: the empty box and edge every DS Checkbox draws (`--nds-check-bg` / `--nds-check-edge`, light 5.91:1,
+     * dark 5.94:1 on the row), so a DS select-all and the grid's boxes under it are one look. Partly picked: the accent
+     * with its dash, as a checked box and as the DS Checkbox's own indeterminate box. These two are semantic roles, not
+     * grid tokens: they flip with `.dark` and Commerce's light pages pin them (shared-shell.css), as every DS box.
+     */
+    checkboxUncheckedBackgroundColor: 'var(--nds-check-bg)',
+    checkboxUncheckedBorderColor: 'var(--nds-check-edge)',
+    checkboxIndeterminateBackgroundColor: 'var(--nds-grid-accent)',
+    checkboxIndeterminateBorderColor: 'var(--nds-grid-accent)',
     rangeSelectionBorderColor: 'var(--nds-grid-accent)',
 
     // --- pinned / totals row ---

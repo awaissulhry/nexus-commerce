@@ -22,8 +22,8 @@ const queueRow = output({
   cell,
   bundle: output({ id: id(), code: z.string(), part: z.string().nullable() }).nullable(),
   quantity: z.number().int(),
-  /** The rework reason with its words (null words: a code no longer on the list). */
-  reason: output({ code: z.string(), it: z.string().nullable(), en: z.string().nullable() }),
+  /** The rework reason with its words (null words: a code no longer on the list); owr-a-gh-floor-data-labels-2: its other languages too. */
+  reason: output({ code: z.string(), it: z.string().nullable(), en: z.string().nullable(), labelI18n: z.record(z.string(), z.string()) }),
   /** What to redo, as the lead or inspector wrote it. */
   description: z.string().nullable(),
   foundAt: operation.nullable(),

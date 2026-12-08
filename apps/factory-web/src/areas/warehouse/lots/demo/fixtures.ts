@@ -134,7 +134,7 @@ export function lotRecordOf(row: LotRow = LOT_ROWS[0]!, over: Partial<LotRecord>
   return {
     lot: row,
     stock: stockOf(row),
-    hides: { inStock: row.hides, consumed: row.item.tracking === 'HIDE' && used ? 3 : 0, scrapped: 0 },
+    hides: { inStock: row.hides, atWorkOrder: row.item.tracking === 'HIDE' && used ? 1 : 0, consumed: row.item.tracking === 'HIDE' && used ? 3 : 0, scrapped: 0 },
     trace: {
       backward: {
         supplier: row.supplier,

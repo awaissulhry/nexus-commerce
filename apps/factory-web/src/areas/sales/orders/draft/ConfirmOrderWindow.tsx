@@ -89,6 +89,7 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed }: ConfirmOrder
       onConfirmed?.(made)
       onClose()
     },
+    onReread: () => void port.read(requestId).then(setRecord).catch(() => undefined), // gh-s1-quote (D6): it changed meanwhile
   })
   // The window opens on the draft as soon as it is read.
   const opened = useRef(false)

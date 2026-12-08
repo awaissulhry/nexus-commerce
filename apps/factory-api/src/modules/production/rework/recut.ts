@@ -19,6 +19,7 @@ import {
   recutStartRefusal,
   recutWarnings,
   recutZpl,
+  sameShade, // owr-s5-ns-recut-s (no-stops S1; C56)
   sourceWords,
   type RecutLabel,
   type RecutLot,
@@ -33,7 +34,7 @@ import type { BundleRow } from '../bundles/store'
 import { floorOf, may, officeOf, ofWorkOrder, refuse, seen, workerOf, workOrderParties } from '../cutissue/access'
 import { ticketParties, ticketWall } from '../cutorders/access' // B-PR-04b, B-PR-05
 import { emitRecut } from '../cutissue/emit'
-import { cellCutFacts, cellText, findBundle, liveOf, readBundles, readCells, readLot, readLots, readOrder, readOrders, readStyles, shadeLotsOf, type OrderRow, type Reader } from '../cutissue/store'
+import { cellCutFacts, cellText, findBundle, liveOf, otherLotsOf, readBundles, readCells, readLot, readLots, readOrder, readOrders, readStyles, shadeLotsOf, type OrderRow, type Reader } from '../cutissue/store'
 import { jobKey, labelTarget, queueLabel } from '../cutorders/printing'
 import { lockReplacement, readReplacement } from '../scrap/store'
 // B-W2b-219: a DONE recut ticket closes its request; a VOID one may be replaced.
@@ -267,7 +268,11 @@ async function bundleFacts(db: Reader, bundle: BundleRow) {
   return { order: order!, cell, live: live.get(bundle.id) ?? bundle.quantity, shadeLots, ...cut }
 }
 
-/** GET /production/recut-tickets/options?code=|bundleId=: the bundle, its cell, parts, shade lots and (office) the open recut requests. */
+/**
+ * GET /production/recut-tickets/options?code=|bundleId=: the bundle, its cell, parts, shade lots and (office) the open recut requests.
+ * owr-s5-ns-recut-s (no-stops S1; BLOCKS C56): and the other lots of its materials (`otherLots`, each saying whether it is of the
+ * bundle's shade): a lot of another shade is the office's to pass with a reason (inventory.shade.override) when it makes the ticket.
+ */
 export async function recutOptions(caller: CommandCaller, query: { readonly code?: string | undefined; readonly bundleId?: string | undefined }) {
   const context = workerOf(caller)
   if (!query.code && !query.bundleId) throw new ValidationError('Scan the bundle, or name it.', [{ path: 'querystring/code', message: 'Scan the bundle’s ticket.' }])
@@ -276,6 +281,7 @@ export async function recutOptions(caller: CommandCaller, query: { readonly code
     const order = bundle ? await readOrder(db, bundle.workOrderId) : null
     seen(context, PRODUCTION_RECUTS, order, 'Bundle', ofWorkOrder)
     const found = await bundleFacts(db, bundle!)
+    const otherLots = await otherLotsOf(db, found.order, found.materials, found.shadeLots)
     const replacements =
       context.audience === 'office'
         ? await db.replacementRequest.findMany({ where: { workOrderSizeId: found.cell.id, kind: 'RECUT', status: 'OPEN', ...takesTicket }, select: { id: true, quantity: true, part: true, reason: true, createdAt: true }, orderBy: { createdAt: 'asc' }, take: 50 })
@@ -288,6 +294,7 @@ export async function recutOptions(caller: CommandCaller, query: { readonly code
       cell: { id: found.cell.id, colourwayCode: found.cell.colourwayCode, size: found.cell.size },
       parts: found.parts,
       shadeLots: found.shadeLots.map((lot) => ({ id: lot.id, code: lot.code, dyeBatch: lot.dyeBatch, shade: lot.shade })),
+      otherLots: otherLots.map((lot) => ({ id: lot.id, code: lot.code, dyeBatch: lot.dyeBatch, shade: lot.shade, sameShade: sameShade(lot, found.shadeLots) })),
       replacements: replacements.map((row) => ({ id: row.id, quantity: row.quantity, part: row.part, reason: row.reason, createdAt: toUtcIso(row.createdAt) })),
       refusal,
     }

@@ -10,6 +10,8 @@ import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS12): opened with no result named — what to do and the way back to Preventive checks.
+import { PrintNothingChosen, useOfficeHref } from '../../../../../lib/print-page/PrintPageState'
 import type { CheckResult, KeptReport } from '../../api'
 import { machineText, typeLabel, type Problem } from '../../model'
 import { PREVENTIVE_NAMESPACES, problemText, useDay, useWords } from '../../view/parts'
@@ -32,6 +34,8 @@ export interface CheckReportModel {
   seal: { sha256: string } | null
   /** Why the seal is not drawn (no files.read, a read that failed): a message key. */
   sealHeld: string | null
+  /** gh-b-23 (VS12): the address names no result (`?result=` missing): nothing to print, said as such. */
+  nothing?: boolean
 }
 
 export interface CheckReportActions {
@@ -61,7 +65,10 @@ function Report({ model, actions }: { model: CheckReportModel; actions?: CheckRe
   const locale = useLocale()
   const ds = useDsWords()
   const day = useDay()
+  const officeHref = useOfficeHref()
   if (!model.allowed) return <EmptyState title={t('access.title')} description={t('access.body')} />
+  // gh-b-23 (VS12): not a red "It is not there (any more)." with Try again, Keep and Print on.
+  if (model.nothing) return <PrintNothingChosen back={{ href: officeHref('/plant/preventive') }} />
   const result = model.result
   const title = result ? t('report.title', { check: typeLabel(result.checkType, locale), machine: result.machine.assetNumber, date: day(result.performedOn) }) : t('report.titlePlain')
   const keepHeld = !model.canKeep ? t('held.manage') : model.keeping ? t('held.saving') : !model.pdf ? t('report.held') : null

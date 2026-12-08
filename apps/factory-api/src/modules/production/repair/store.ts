@@ -81,7 +81,7 @@ export async function repairFacts(db: Reader, rows: readonly RepairRow[]) {
     (await db.workOrderOperation.findMany({ where: { id: { in: unique(rows.flatMap((row) => [row.foundAtOperationId, row.reworkAtOperationId])) } }, select: { id: true, seq: true, code: true, name: true, workCentreId: true } })).map((row) => [row.id, row]),
   )
   const stations = new Map((await db.station.findMany({ where: { id: { in: unique(rows.map((row) => row.repairStationId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
-  const reasons = new Map((await db.scrapReason.findMany({ where: { kind: 'REWORK' }, select: { code: true, labelIt: true, labelEn: true } })).map((row) => [row.code, row]))
+  const reasons = new Map((await db.scrapReason.findMany({ where: { kind: 'REWORK' }, select: { code: true, labelIt: true, labelEn: true, labelI18n: true } })).map((row) => [row.code, row]))
   return { orders, styles, cellOf, bundles, operations, stations, reasons }
 }
 

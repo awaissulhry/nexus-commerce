@@ -6,7 +6,7 @@ import { Banner, EmptyState, Menu } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, SegmentedControl, Tag } from '@nexus/ui/primitives'
 import { inView, REMINDER_LIMITS, type ReminderView } from '@nexus/factory-domain/reminders/rules'
-import { AsOf } from '../../../../../lib/i18n/ds-parts'
+import { UpdatedAsOf } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -132,7 +132,7 @@ function Reminders({ model, actions }: { model: RemindersModel; actions?: Remind
         <h2 id="fw-rem-title" className="fw-rem-h">
           {t('reminders.title')}
         </h2>
-        {list && <AsOf at={list.asOf} now={model.now} />}
+        {list && <UpdatedAsOf at={list.asOf} now={model.now} />}
       </div>
       <p className="fw-rem-muted">{t('reminders.hint')}</p>
       {model.notice && (

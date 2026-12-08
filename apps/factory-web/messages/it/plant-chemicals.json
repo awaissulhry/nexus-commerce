@@ -309,11 +309,13 @@
     "title": "Scheda di dati di sicurezza: {name}",
     "reading": "Lettura della scheda…",
     "superseded": "Una scheda più recente ha sostituito questa: segui quella in vigore.",
-    "failed": "Impossibile aprire questa scheda."
+    "failed": "Impossibile aprire questa scheda.",
+    "none": "Nessuna scheda scelta."
   },
   "cabinetTab": {
     "title": "Armadio {cabinet}",
     "failed": "Impossibile leggere questo armadio.",
+    "none": "Nessun armadio scelto.",
     "scan": "Scansiona il QR con un tablet della sede (Scansiona) per leggere la scheda di sicurezza di ogni prodotto, anche senza rete.",
     "print": "Stampa",
     "most": "Quantità massima: {quantity}",

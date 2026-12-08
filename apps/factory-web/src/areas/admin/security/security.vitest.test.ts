@@ -90,8 +90,26 @@ describe('the page rules', () => {
     const drill = { state: 'due_soon' as const, lastOn: '2026-08-09', lastResult: 'PASSED' as const, daysAgo: 82, dueOn: '2026-11-07', daysLeft: 8 }
     expect(statusWords(line('drill', 'warning'), drill)).toEqual({ key: 'sec.drill.state.dueSoon', params: { ago: 82, left: 8 } })
     expect(statusWords(line('jobs', 'warning', { count: 3, minutes: 12 }), drill)).toEqual({ key: 'sec.status.jobs.late', params: { count: 3, minutes: 12 } })
+    // gh-b-24 (V01-P20): an old wait in hours, then days — never "for 57324 minutes".
+    expect(statusWords(line('jobs', 'warning', { count: 35, minutes: 150 }), drill)).toEqual({ key: 'sec.status.jobs.lateHours', params: { count: 35, hours: 2 } })
+    expect(statusWords(line('jobs', 'warning', { count: 35, minutes: 57324 }), drill)).toEqual({ key: 'sec.status.jobs.lateDays', params: { count: 35, days: 39 } })
     expect(statusWords(line('files', 'ok', { mode: 'FAKE', count: 0 }), drill).key).toBe('sec.status.files.testClean')
     expect(statusWords(line('files', 'warning', { mode: 'LIVE', count: 2 }), drill)).toEqual({ key: 'sec.status.files.live', params: { count: 2 } })
+  })
+
+  it('an own server says what is true: no provider keeps its backups; its files are on its disk, not a test (gh-b-6, B14 + B15)', () => {
+    const drill = { state: 'none' as const, lastOn: null, lastResult: null, daysAgo: null, dueOn: null, daysLeft: null }
+    expect(statusWords(line('backups', 'unknown'), drill)).toEqual({ key: 'sec.status.backups.unknown', params: {} })
+    expect(statusWords(line('backups', 'unknown'), drill, true)).toEqual({ key: 'sec.status.backups.own', params: {} })
+    expect(statusWords(line('files', 'ok', { mode: 'FAKE', count: 0 }), drill, true)).toEqual({ key: 'sec.status.files.serverClean', params: {} })
+    expect(statusWords(line('files', 'warning', { mode: 'FAKE', count: 3 }), drill, true)).toEqual({ key: 'sec.status.files.server', params: { count: 3 } })
+    expect(statusWords(line('files', 'ok', { mode: 'LIVE', count: 0 }), drill, true).key).toBe('sec.status.files.liveClean')
+    expect(statusWords(line('files', 'needs'), drill, true).key).toBe('sec.status.files.none')
+    const html = (locale: Locale) => render(designScreen as DesignScreen<unknown>, designScreen.cases.find((item) => item.id === 'own-server')!.model, locale)
+    const en = html('en')
+    for (const said of ['The nightly copy, made on this server', 'Nexus cannot see the copy, nor whether last night', 'Files are kept on this server', 'By this machine']) expect(en).toContain(said)
+    for (const untrue of ['Kept by the database provider', 'Continuous recovery', 'Test mode: files stay', 'By the provider']) expect(en).not.toContain(untrue)
+    expect(html('it')).toContain('La copia notturna, fatta sulla macchina di questo server')
   })
 
   it('ticks and bulk actions: only roles that can take the change; held with the reason', () => {

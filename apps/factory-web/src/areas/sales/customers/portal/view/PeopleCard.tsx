@@ -85,6 +85,9 @@ export function PeopleCard({ model, actions }: { model: PortalAccessModel; actio
         return { id, label: t(`row.${id}`), ...(tone ? { tone } : {}), disabled: held !== null, ...(held ? { description: held } : {}), onSelect: () => open(id, [data]) }
       }
       const changeHeld = !model.can.manage ? heldWords(t, 'right.manage') : data.status === 'DEACTIVATED' ? t('held.left') : null
+      // Glitch hunt C1: while no mail can go, a person who joined gets a sign-in link by hand (a fresh code; the link once).
+      const linkHeld = model.can.invite ? null : heldWords(t, 'right.invite')
+      const signInLink = { id: 'signInLink', label: t('row.signInLink'), disabled: linkHeld !== null, ...(linkHeld ? { description: linkHeld } : {}), onSelect: () => void actions?.onSignInLink?.(data) }
       return (
         <Menu
           label={<MoreHorizontal size={16} aria-hidden />}
@@ -93,6 +96,7 @@ export function PeopleCard({ model, actions }: { model: PortalAccessModel; actio
           items={[
             { id: 'change', label: t('row.change'), disabled: changeHeld !== null, ...(changeHeld ? { description: changeHeld } : {}), onSelect: () => actions?.onDialog?.({ kind: 'person', userId: data.id }) },
             ...(data.status === 'INVITED' ? [item('resend'), item('revoke', 'danger')] : []),
+            ...(data.status === 'ACTIVE' && access.mailReady === false ? [signInLink] : []),
             ...(data.status === 'ACTIVE' ? [item('suspend')] : []),
             ...(data.status === 'SUSPENDED' ? [item('reactivate')] : []),
             ...(data.status === 'ACTIVE' || data.status === 'SUSPENDED' ? [item('deactivate', 'danger')] : []),
@@ -114,7 +118,7 @@ export function PeopleCard({ model, actions }: { model: PortalAccessModel; actio
     )
     return list
     // roleOf and open read only `t` and `actions`.
-  }, [t, locale, now, prices, model.can, actions])
+  }, [t, locale, now, prices, model.can, actions, access.mailReady])
 
   const left = seatsLeft(access.seats)
   const seats = access.seats.max === null ? t('people.seatsOpen', { count: access.seats.taken }) : t('people.seats', { taken: access.seats.taken, max: access.seats.max })

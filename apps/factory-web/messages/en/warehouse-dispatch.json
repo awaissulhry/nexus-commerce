@@ -214,7 +214,8 @@
       "many_one": "{count} pickup: {times}",
       "many_other": "{count} pickups: {times}",
       "manyWaiting_one": "{count} pickup: {times} (one waiting)",
-      "manyWaiting_other": "{count} pickups: {times} (one waiting)"
+      "manyWaiting_other": "{count} pickups: {times} (one waiting)",
+      "test": "TEST pickup {time}: nothing booked, no driver comes"
     }
   },
   "eod": {
@@ -665,7 +666,7 @@
       "NO_SETTINGS": "The site has no shipping settings yet: set them above first.",
       "ALREADY_LIVE": "The site buys live labels already.",
       "ALREADY_TEST": "The site is in test mode already.",
-      "NO_CARRIER_ACCOUNT": "The company has no usable carrier connection yet (Admin › Connections & API): nothing could be bought."
+      "NO_CARRIER_ACCOUNT": "The company has no usable carrier connection yet (Nexus support connects one): nothing could be bought. Until then, book a carrier yourself and type its tracking number (How it travels)."
     },
     "held": {
       "noRight": "Your role cannot change the shipping settings.",

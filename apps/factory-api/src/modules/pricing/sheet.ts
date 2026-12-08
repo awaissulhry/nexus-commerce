@@ -317,6 +317,14 @@ export async function sheetPartiesOf(db: Reader, partyIds: readonly string[]): P
  * The selling company of a customer's agreed prices: the company of a price it already has, else its own company, else the
  * screen's (the office context's). Null: none known (the write is refused in words).
  */
+/** gh-s4 (glitch hunt AP-8): `sellingCompanyOf` for many customers in one read (each one's oldest agreed price, else its company). */
+export async function sellingCompaniesOf(db: Reader, parties: readonly SheetParty[], fallback: string | null | undefined): Promise<Map<string, string | null>> {
+  if (parties.length === 0) return new Map()
+  const oldest = await db.agreedPrice.findMany({ where: { partyId: { in: parties.map((party) => party.id) } }, select: { partyId: true, companyId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], distinct: ['partyId'] })
+  const first = new Map(oldest.map((row) => [row.partyId, row.companyId]))
+  return new Map(parties.map((party) => [party.id, first.get(party.id) ?? party.companyId ?? fallback ?? null]))
+}
+
 export async function sellingCompanyOf(db: Reader, party: SheetParty, fallback: string | null | undefined): Promise<string | null> {
   const existing = await db.agreedPrice.findFirst({ where: { partyId: party.id }, select: { companyId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   return existing?.companyId ?? party.companyId ?? fallback ?? null

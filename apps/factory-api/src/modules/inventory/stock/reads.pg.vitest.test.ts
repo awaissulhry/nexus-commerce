@@ -121,7 +121,7 @@ describe('lots with their stock and trace (design warehouse.lots; SCM-232, SCM-2
       { location: { id: ids.cut, code: 'A1-CUT', name: 'A1-CUT' }, onHand: '53.2000', held: '0.0000', hides: 1 },
       { location: { id: ids.store, code: 'A1-STORE', name: 'A1-STORE' }, onHand: '51.8000', held: '0.0000', hides: 1 },
     ])
-    expect(record.hides).toEqual({ inStock: 2, consumed: 0, scrapped: 0 })
+    expect(record.hides).toEqual({ inStock: 2, atWorkOrder: 0, consumed: 0, scrapped: 0 })
     expect(record.trace).toEqual({ backward: { supplier: null, receipt: null, purchaseOrder: null }, forward: { workOrders: [], shipments: [], customers: 0 } })
     expect(record.moves).toBe(3)
     const held = await ok(`/inventory/lots/${ids.quarantineLot}`)

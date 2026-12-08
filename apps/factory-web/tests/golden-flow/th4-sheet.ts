@@ -320,8 +320,8 @@ export default defineStage({
       await seen(dialog.getByText(shaped(F('customer.previewOne', { customer: BRAND_ALPHA.legalName }))))
       await flow.shot(page, 'field-for-alpha')
       await dialog.getByRole('button', { name: F('fieldDialog.add'), exact: true }).click()
-      await flow.stepUp(page, owner.person, 4_000)
-      await dialog.waitFor({ state: 'hidden', timeout: 60_000 })
+      // The save's step-up may open late on a slow runner: answer it whenever it opens, until the dialog closes.
+      await flow.stepUpUntilHidden(page, owner.person, dialog, 60_000)
       const editor = (await flow.read(page, '/fields/editor?recordType=ORDER')).fields as Json[]
       expect(editor.find((field) => field.code === COLUMN.alpha.code)).toMatchObject({ partyId: alphaId, shownInPortal: true, type: 'TEXT' })
       // Set-up (no screen needed twice): B's own column, shown in its portal, and a column for every customer (the office only).

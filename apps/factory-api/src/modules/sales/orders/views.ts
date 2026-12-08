@@ -37,7 +37,7 @@ import { LAST_CHANGE_PARTS, type LastChangePart, type OrderPagePart } from './co
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { linePictureKey, type LinePictureFile } from '../../product/images/small-pictures'
-import { artworkOf } from '../configurator/artwork'
+import { orderLinesArtwork } from '../configurator/artwork'
 // B-SA-035b: the made-to-measure line's rider, only under sales.measurements.view over the customer (never a measurement).
 import type { Prisma } from '@nexus/factory-db'
 import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -326,7 +326,9 @@ export interface LineArtwork {
 async function artworkFilesOf(db: Reader, order: OrderRow, lines: readonly { readonly id: string; readonly quoteLineId: string | null }[], viewer: Actor | null): Promise<Map<string, LineArtwork[]>> {
   const out = new Map<string, LineArtwork[]>()
   if (!viewer || lines.length === 0) return out
-  const perLine = await Promise.all(lines.map(async (line) => ({ lineId: line.id, files: await artworkOf(db, { kind: 'ORDER', line: { id: line.id, quoteLineId: line.quoteLineId } }) })))
+  // gh-s1-reads (F13): every line's artwork in one batched read (was up to 3 queries per line on every order read).
+  const batched = await orderLinesArtwork(db, lines)
+  const perLine = lines.map((line) => ({ lineId: line.id, files: batched.get(line.id) ?? [] }))
   const ids = [...new Set(perLine.flatMap((entry) => entry.files.filter((file) => file.status === 'AVAILABLE').map((file) => file.fileId)))]
   if (ids.length === 0) return out
   const companies = new Map((await db.storedFile.findMany({ where: { id: { in: ids }, status: 'AVAILABLE' }, select: { id: true, companyId: true } })).map((file) => [file.id, file.companyId]))

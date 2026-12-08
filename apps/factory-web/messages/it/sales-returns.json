@@ -2,7 +2,9 @@
   "action": {
     "cancel": "Annulla il reso…",
     "close": "Chiudi…",
-    "receive": "Ricevi la merce"
+    "receive": "Ricevi la merce",
+    "authorise": "Autorizza",
+    "reject": "Rifiuta…"
   },
   "cancel": {
     "body": "Prima che arrivi la merce un reso si può annullare. Dopo non cambia più.",
@@ -228,7 +230,9 @@
     "shipped": "Rispedito con DDT {number}.",
     "shippedWarning": "Rispedito con DDT {number}: comunica per iscritto al cliente che il DPI è tornato non riparato e non controllato.",
     "workOrder": "Ordine di lavoro di riparazione {number} creato: rilascialo in Produzione.",
-    "repairScrapped": "{number}: il capo è rottamato. Avvisa il cliente per iscritto: dopo la riparazione non protegge più, quindi non viene restituito."
+    "repairScrapped": "{number}: il capo è rottamato. Avvisa il cliente per iscritto: dopo la riparazione non protegge più, quindi non viene restituito.",
+    "authorised": "{number} è autorizzato.",
+    "rejected": "{number} è rifiutato."
   },
   "effect": {
     "credit": "Un accredito",
@@ -1080,5 +1084,16 @@
   },
   "moneyWall": {
     "blindPrice": "Cambia un prezzo che non vedi: lo fa chi vede i prezzi."
+  },
+  "authorise": {
+    "title": "Autorizza il reso {number}",
+    "body": "Il cliente ha chiesto questo reso. Una volta autorizzato, le pagine del cliente lo mostrano e la merce si può ricevere.",
+    "submit": "Autorizza"
+  },
+  "reject": {
+    "title": "Rifiuta il reso {number}",
+    "body": "Il reso si chiude come rifiutato. Il cliente legge il tuo motivo.",
+    "reason": "Perché (il cliente lo legge)",
+    "submit": "Rifiuta il reso"
   }
 }

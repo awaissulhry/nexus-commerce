@@ -19,7 +19,7 @@
     "period": "Periodo"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Offline — rileggo al ritorno"
   },

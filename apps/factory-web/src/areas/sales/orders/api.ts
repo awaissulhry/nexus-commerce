@@ -9,7 +9,8 @@ import type { PickBody } from '../quotes/record/configurator/api'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 // F-OP-106: how a work order follows an office change, and the change's kind (factory-domain order-apply: B-OP-012 / B-OP-013).
 import { APPLY_ROUTES } from '@nexus/factory-domain/order-apply/plan'
-import { WORK_ORDER_CHANGE_KINDS, type ApplyRoute } from '@nexus/factory-domain/order-apply/rules'
+import { EXTRA_OUTCOMES, WORK_ORDER_CHANGE_KINDS, type ApplyRoute } from '@nexus/factory-domain/order-apply/rules'
+import { OUTCOME_NEEDS } from '@nexus/factory-domain/sales/change-requests/apply-plan' // owr-s1-s7-2
 import type { PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise' // F-OO-142
 import { styleRowSchema } from '../quotes/api' // F-OL-01: the style search of one order (Add a style)
 import type { AcceptShortWhy } from '@nexus/factory-domain/sales/orders/money-plan' // F-OM-201 (S2 #1855)
@@ -84,11 +85,14 @@ export const IMPACT_CODES = [
   'DEPOSITS_CANCELLED',
   'PAYMENT_STEPS_CANCELLED',
   'WORK_ORDERS_OPEN',
+  'WORK_ORDERS_MADE', // gh-s1-cancel-words (F7)
   'LEATHER_CUT',
   'STOCK_RESERVED',
   'PURCHASE_ORDERS',
   'DEPOSIT_PAID',
+  'DEPOSIT_PART_PAID', // gh-s1-cancel-money: an OPEN request with money on it (factory-domain sales/orders/daily.ts)
   'PAYMENT_STEPS_PAID',
+  'CHANGE_REQUESTS_OPEN', // gh-s1-cancel-words (F8)
 ] as const
 export type ImpactCode = (typeof IMPACT_CODES)[number]
 /** The payment schedule's steps and states (factory-domain sales/orders/schedule). */
@@ -829,8 +833,10 @@ export async function closeOrder(api: ApiClient, id: string, body: { version: nu
 
 const linkAnswerSchema = z.object({
   link: z.object({ id: z.string(), expiresAt: instant, to: z.string(), revokedLinkIds: z.array(z.string()) }),
-  emailId: z.string(),
-  delivery: z.enum(['sent', 'failed', 'retry', 'settled', 'replayed']),
+  // gh-s1-mail-links (glitch hunt T1): no sending address (mail off) → no mail (emailId and delivery null), the page's link once.
+  emailId: z.string().nullable(),
+  delivery: z.enum(['sent', 'failed', 'retry', 'settled', 'replayed']).nullable(),
+  linkOnce: z.object({ url: z.string() }).nullable().default(null),
 })
 export type DepositLinkAnswer = z.infer<typeof linkAnswerSchema>
 
@@ -1118,6 +1124,11 @@ export const extraPiecesSchema = z.object({
   extra: z.array(z.object({ workOrderSizeId: z.string(), salesOrderLineId: z.string(), size: z.string(), count: z.number(), words: saidWords })),
   needsOutcome: z.boolean(),
   words: saidWords.nullable(),
+  /**
+   * owr-s1-s7-2 (no-stops S7; daily-contract workOrderPreviewView): the three outcomes for this reader, each offered as acting only
+   * where it acts (held with `needsWords`, never hidden). An answer that has none (an older one): [].
+   */
+  outcomes: z.array(z.object({ outcome: z.enum(EXTRA_OUTCOMES), words: saidWords, needs: z.enum(OUTCOME_NEEDS).nullable(), needsWords: saidWords.nullable(), mayChoose: z.boolean() })).default([]),
 })
 export type ExtraPiecesView = z.infer<typeof extraPiecesSchema>
 /** How a work order follows an office change (B-OP-012's routes, factory-domain APPLY_ROUTES). */
@@ -1221,8 +1232,9 @@ export const amendmentsSchema = z.object({ orderId: z.string(), number: z.string
 export type AmendmentsAnswer = z.infer<typeof amendmentsSchema>
 
 /** The Changes tab: every amendment, newest last as numbered, with its difference and snapshots (prices, never cost). */
-export function listAmendments(api: ApiClient, orderId: string, signal?: AbortSignal): Promise<AmendmentsAnswer> {
-  return api.get(`${orderPath(orderId)}/amendments`, { schema: amendmentsSchema, signal })
+/** gh-s1-reads (F15, B13): `amendmentId` — that one only; `only: 'askAcceptance'` — the ask's state, no amendment read. */
+export function listAmendments(api: ApiClient, orderId: string, signal?: AbortSignal, query: { readonly amendmentId?: string; readonly only?: 'askAcceptance' } = {}): Promise<AmendmentsAnswer> {
+  return api.get(`${orderPath(orderId)}/amendments`, { query: { amendmentId: query.amendmentId, only: query.only }, schema: amendmentsSchema, signal })
 }
 
 // ---- owr-s2-9w G2 (walks 44, 50; prototype rec.js:566-569 orderAskAccept, :592 the button): "Ask <customer> to accept" — the order's

@@ -128,6 +128,7 @@
     "confirm": "Confirm",
     "sentence": {
       "default": "Type the 6-digit code from your authenticator app to make this change.",
+      "signInLink": "A sign-in link to give by hand needs a fresh code from your authenticator app.",
       "invite": "Inviting partner people (or stopping an invitation) needs a fresh code from your authenticator app.",
       "settings": "Changing a partner's portal needs a fresh code from your authenticator app.",
       "person": "Changing a partner person's access needs a fresh code from your authenticator app.",
@@ -154,7 +155,7 @@
   "live": {
     "on": "Live",
     "offline": "Offline: changes show when the connection is back",
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "asOf": "Read at {time}",
     "signedIn": "{name} signed in at {time}",
     "firstSignIn": "{name} signed in for the first time at {time}"
@@ -247,6 +248,7 @@
   "row": {
     "change": "Change access…",
     "resend": "Send the invitation again",
+    "signInLink": "Sign-in link…",
     "revoke": "Revoke the invitation",
     "suspend": "Suspend",
     "reactivate": "Reactivate",
@@ -300,6 +302,14 @@
   "done": {
     "settings": "The portal is saved.",
     "invited": "Invitation sent to {name} ({email}).",
+    "invitedLink": "{name} is invited. No mail can go from here yet: give them this sign-in link. It works once, for 15 minutes. You can make a new one at any time.",
+    "invitedNotSent": "{name} is invited, but the invitation mail did not go to {email}. Send the invitation again later.",
+    "linkGiven": "The sign-in link for {name} was shown once and is not shown again. For a new one: Send the invitation again, or Sign-in link… once they joined.",
+    "signInLink": "No mail can go from here yet: give {name} this sign-in link. It works once, for 15 minutes. You can make a new one at any time.",
+    "resendLinks_one": "No mail can go from here yet: give this person the sign-in link. It works once, for 15 minutes. You can make a new one at any time.",
+    "resendLinks_other": "No mail can go from here yet: give each of the {count} people their sign-in link. Each works once, for 15 minutes. You can make new ones at any time.",
+    "resendNotSent_one": "The invitation mail did not go to 1 person. Send it again later.",
+    "resendNotSent_other": "The invitation mail did not go to {count} people. Send it again later.",
     "changed": "The access of {name} is saved.",
     "until": "The end of access of {name} is saved.",
     "removed": "{name} was removed from the organisation.",
@@ -324,6 +334,7 @@
     "previewProduction": "My production of {name} opened in a new tab, read-only, for an hour."
   },
   "notice": {
+    "linkFor": "Sign-in link for {name}",
     "refused_one": "1 refused",
     "refused_other": "{count} refused"
   },

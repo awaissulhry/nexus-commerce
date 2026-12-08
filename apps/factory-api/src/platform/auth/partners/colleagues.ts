@@ -163,8 +163,8 @@ export async function inviteColleague(app: FastifyInstance, request: FastifyRequ
     (tools) => inviteInCommand(tools, { partyId: session.partyId, companyId: session.company.id, email, displayName: body.displayName, locale, choice }, { actorId: session.userId, byPartner: true }),
   )
   if (outcome.replayed) return { invitation: outcome.result.invitation, delivery: 'already_sent' as const }
-  await mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey })
-  return { invitation: outcome.result.invitation, delivery: 'sent' as const }
+  const handed = await mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey })
+  return { invitation: outcome.result.invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) } // glitch hunt C2
 }
 
 export async function changeColleague(app: FastifyInstance, request: FastifyRequest, userId: string, body: ColleagueChangeBody, idempotencyKey?: string) {
@@ -239,8 +239,8 @@ export async function resendColleagueInvitation(app: FastifyInstance, request: F
     (tools) => inviteInCommand(tools, { partyId: session.partyId, companyId: session.company.id, email: person.email, displayName: person.displayName, locale: person.locale === 'en' ? 'en' : 'it', choice }, { actorId: session.userId, byPartner: true }),
   )
   if (outcome.replayed) return { invitation: outcome.result.invitation, delivery: 'already_sent' as const }
-  await mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey })
-  return { invitation: outcome.result.invitation, delivery: 'sent' as const }
+  const handed = await mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey })
+  return { invitation: outcome.result.invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) } // glitch hunt C2
 }
 
 /** POST /portal/colleagues/:userId/invitation/revoke — the open invitation withdrawn; the person is DEACTIVATED. */

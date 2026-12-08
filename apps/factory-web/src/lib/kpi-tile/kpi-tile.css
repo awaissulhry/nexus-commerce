@@ -115,10 +115,24 @@ button.fw-kpi {
   font-weight: var(--nds-font-weight-semibold);
 }
 
-/* q-portal.css:54-55 — the portal: the number on one line; a narrow room, 12 px around and a 10 px gap */
-.fw-portal .fw-kpi-n {
-  white-space: nowrap;
+/* gh-b-21 (glitch hunt, S2's look V03-P01/P15 + V13-P26: at 390 the office drew "€" alone above "32,511" and the portal's
+   "€ 25,330" ran past its tile): the number is on ONE line on both doors (q-portal.css:54, now everywhere), and a long one (an amount)
+   is drawn smaller in a narrow tile so all of it stays inside. The body fills the tile beside the icon and is its own size container;
+   the size follows its width and the number's length (`--fw-kpi-chars`, KpiTile: a figure of bold Inter is about 0.55 em, 0.58 keeps a
+   margin), never above the design's 26 px. Without container units the 26 px above stays. The body also stretches across the tile
+   (`align-self`): a size container takes no width from its words, so wherever a tile is laid out as a column the body still has the
+   tile's width and never folds to nothing (gh-b-31: Home › KPI library's page classes are `.fw-kpilib…` now, no longer this name). */
+.fw-kpi-body {
+  flex: 1 1 0;
+  align-self: stretch;
+  container-type: inline-size;
 }
+.fw-kpi-n {
+  white-space: nowrap;
+  font-size: clamp(12px, calc(100cqi / (var(--fw-kpi-chars, 1) * 0.58)), 26px);
+}
+
+/* q-portal.css:55 — the portal: a narrow room, 12 px around and a 10 px gap */
 @media (max-width: 519px) {
   .fw-portal .fw-kpi {
     padding: var(--nds-space-12);

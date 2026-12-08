@@ -7,6 +7,7 @@ import type { Availability, Finished, Hold, HoldRecord, ProductionHolds, Readine
 // F-PR-05b: ONE "Put on hold" dialog — the picked reason's list decides the kind (a quality hold or a plain production hold, B-PR-21).
 import { holdKindOfList, type HoldDialogKind } from '@nexus/factory-domain/production/holds/rules'
 import { HOLD_BRAND_WORDS_MAX, HOLD_LIFT_REASON_MAX, HOLD_NOTE_MAX } from '@nexus/factory-domain/production/holds/kinds'
+import { isApiError, issuePath } from '../../../../lib/api/errors' // gh-s4 (glitch hunt WO-5b)
 
 /**
  * The work order every day (B-W2a-46), pure: who may do the W2a parts, why a button waits (held with its reason, in this
@@ -280,16 +281,23 @@ export function finishHeld(workOrder: Pick<WorkOrder, 'status' | 'kind'>, finish
   if (workOrder.kind === 'REPAIR') return phrase('held.repairNoStock')
   if (workOrder.status === 'ON_HOLD') return phrase('held.onHold')
   if (!FINISHABLE.includes(workOrder.status)) return phrase('held.notOpen', { status: `status.${workOrder.status}` })
+  // gh-s4 (glitch hunt WO-3): the route takes garments from a work order in progress only (its first issue, cut or scan starts it).
+  if (workOrder.status === 'RELEASED') return phrase('held.notStarted')
   if (!finished) return phrase('held.loading')
   if (finished.places.length === 0) return phrase('held.noFinishedPlace')
   if (finished.garments.canReport === 0) return finished.garments.netReleased === 0 ? phrase('held.nothingReleased') : phrase('held.allInStock')
+  // gh-s4 (glitch hunt WO-3): what else the route refuses it for (a quality hold on a COMPLETED work order …), in its own words.
+  if (finished.blockers.length > 0) return phrase('held.notReportable', { why: finished.blockers.join(' ') })
   return null
 }
 
-/** The dialog's rows: per cell what can go now and the quantity asked (default: all it can). */
+/**
+ * The dialog's rows: per cell what can go now and the quantity asked (default: all it can). gh-s4 (glitch hunt WO-3): a size with
+ * no SKU yet asks none by default — the route refuses it until the style's SKU matrix is made.
+ */
 export function finishRows(finished: Finished, asked: Readonly<Record<string, number>>): Array<Finished['cells'][number] & { asked: number; over: boolean }> {
   return finished.cells.map((cell) => {
-    const value = asked[cell.cellId] ?? cell.canReport
+    const value = asked[cell.cellId] ?? (cell.sku === null ? 0 : cell.canReport)
     return { ...cell, asked: value, over: value > cell.canReport || value < 0 || !Number.isInteger(value) }
   })
 }
@@ -298,6 +306,8 @@ export function finishRows(finished: Finished, asked: Readonly<Record<string, nu
 export function reportHeld(rows: ReturnType<typeof finishRows>, placeId: string | null, busy: boolean): Phrase | null {
   if (busy) return phrase('held.busy')
   if (rows.some((row) => row.over)) return phrase('finish.held.over')
+  const noSku = rows.find((row) => row.sku === null && row.asked > 0)
+  if (noSku) return phrase('finish.held.noSku', { cell: `${noSku.colourwayCode} ${noSku.size}` }) // gh-s4 (WO-3)
   if (rows.reduce((sum, row) => sum + row.asked, 0) === 0) return phrase('finish.held.none')
   if (!placeId) return phrase('finish.held.place')
   return null
@@ -305,6 +315,61 @@ export function reportHeld(rows: ReturnType<typeof finishRows>, placeId: string 
 
 /** The body's cells: only the ones asked for more than 0. */
 export const reportCells = (rows: ReturnType<typeof finishRows>) => rows.filter((row) => row.asked > 0).map((row) => ({ cellId: row.cellId, quantity: row.asked }))
+
+// ---- owr-s4-ns-s9 (no-stops S9): take a report back (POST …/finished/:reportId/reverse; production.finish) -----------------------
+
+/** The reason's shortest length (the route's rule: 3–500 characters, trimmed; the window's field stops at the longest). */
+export const TAKE_BACK_REASON_MIN = 3
+export const TAKE_BACK_REASON_MAX = 500
+
+type FinishedReport = Finished['reports'][number]
+
+/** A report still counted in stock (not taken back, garments of it still in finished goods) offers "Take back…". */
+export const takeBackOffered = (report: Pick<FinishedReport, 'reversed' | 'open'>): boolean => report.reversed === null && report.open > 0
+
+/** Why a report's "Take back…" waits: the route's right, then garments of it a shipment took out (gh-s4 WO-1), then a write running. */
+export function takeBackHeld(can: Pick<DailyCan, 'finish'>, busy: boolean, report?: Pick<FinishedReport, 'left'>, status?: WorkOrderStatus): Phrase | null {
+  if (!can.finish) return phrase('finished.takeBack.held.noRight')
+  // gh-s4 (glitch hunt WO-5, WO-5b; lead 43): a CLOSED work order reports nothing more, so a report taken back could never go again —
+  // held in the API's words, which name the door (Reopen… on its closed band). A CANCELLED one has no door back: never held, its
+  // window warns and says "anyway" (the reason and the history row are the take back's own).
+  if (status === 'CLOSED') return phrase('finished.takeBack.held.closed')
+  if ((report?.left ?? 0) > 0) return phrase('finished.takeBack.held.left', { count: report!.left! })
+  if (busy) return phrase('held.busy')
+  return null
+}
+
+/** Why the window's "Take back N garments" waits: a write running, the reason (3 characters or more, trimmed). */
+export function takeBackGoHeld(reason: string, busy: boolean): Phrase | null {
+  if (busy) return phrase('held.busy')
+  if (reason.trim().length < TAKE_BACK_REASON_MIN) return phrase('finished.takeBack.held.reason')
+  return null
+}
+
+/** What goes back, per size: each receipt of the report not taken back yet, summed by its size, in the report's order. */
+export function takeBackLines(report: Pick<FinishedReport, 'cells'>): Array<{ label: string; quantity: number }> {
+  const lines = new Map<string, number>()
+  for (const cell of report.cells ?? []) if (cell.reversedById === null && cell.quantity > 0) lines.set(cell.label, (lines.get(cell.label) ?? 0) + cell.quantity)
+  return [...lines].map(([label, quantity]) => ({ label, quantity }))
+}
+
+/** A refusal of the take back the window says in its own words: its garments left the place (or it was taken back first). */
+export function takeBackRefused(error: unknown): boolean {
+  const kind = typeof error === 'object' && error !== null && 'kind' in error ? String((error as { kind: unknown }).kind) : ''
+  return kind === 'conflict' || kind === 'invalid'
+}
+
+/** gh-s4 (glitch hunt WO-5b): the take back's refusal in the window's words — a work order closed meanwhile names its door (Reopen…). */
+export function takeBackRefusal(error: unknown): Phrase | null {
+  if (isApiError(error) && error.issues.map(issuePath).includes('refusal/WORK_ORDER_CLOSED')) return phrase('finished.takeBack.held.closed')
+  return takeBackRefused(error) ? phrase('finished.takeBack.refused') : null
+}
+
+/** The sizes the answer left with more reserved than in stock, in the report's own words (its receipts' items are the ones taken back). */
+export function overReservedSizes(report: Pick<FinishedReport, 'cells'> | null, overReserved: readonly { readonly itemId: string }[]): string[] {
+  const labels = new Map((report?.cells ?? []).map((cell) => [cell.itemId, cell.label]))
+  return [...new Set(overReserved.flatMap((entry) => (labels.has(entry.itemId) ? [labels.get(entry.itemId)!] : [])))]
+}
 
 // ---- yield -----------------------------------------------------------------------------------------------------------------------------
 
@@ -376,9 +441,9 @@ export function scrapTotals(rows: readonly ScrapRow[]): { scrap: number; rework:
 
 export type AvailableHide = Availability['hides'][number]
 
-/** A hide a reserve may not take: why, in this app's words (else null). */
+/** A hide a reserve may not take: why, in this app's words (else null). owr-s5-gh-walk2-hides (walk 2 E26): a quality hold is said as one. */
 export function hideHeld(hide: AvailableHide, workOrderId: string): string | null {
-  if (hide.held) return 'reserve.why.held'
+  if (hide.held) return hide.heldBy === 'QUALITY_HOLD' ? 'reserve.why.qualityHold' : 'reserve.why.held'
   if (hide.reservedFor && hide.reservedFor.id === workOrderId) return 'reserve.why.mine'
   if (hide.reservedFor) return 'reserve.why.other'
   if (Number(hide.onHand) <= 0) return 'reserve.why.empty'
@@ -393,6 +458,22 @@ export function leatherMaterials(workOrder: Pick<WorkOrder, 'spec'>): WorkOrder[
 export function reserveHeld(workOrder: Pick<WorkOrder, 'status'>, can: DailyCan): Phrase | null {
   if (!can.reserve) return phrase('held.noReserve')
   if (!['DRAFT', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'].includes(workOrder.status)) return phrase('held.notOpen', { status: `status.${workOrder.status}` })
+  return null
+}
+
+/** The refusals a reserve says in its own words (POST /inventory/reservations: `body/lines/<i>/refusal/<CODE>`). */
+export const RESERVE_REFUSALS = ['NOT_AVAILABLE', 'LOT_NOT_AVAILABLE', 'HIDE_RESERVED', 'HIDE_NOT_IN_STOCK', 'LOT_HELD'] as const
+
+/**
+ * owr-s5-gh-walk2-hides (walk 2 E25): a refused reserve in the dialog's words — the first refused line's reason with its hide,
+ * never "someone changed it meanwhile" when nobody did. `hideCodes` follow the lines asked (one hide a line). Null: not a refusal.
+ */
+export function reserveRefusal(error: unknown, hideCodes: readonly string[]): Phrase | null {
+  if (!isApiError(error)) return null
+  for (const issue of error.issues) {
+    const match = /^body\/lines\/(\d+)\/refusal\/([A-Z_]+)$/.exec(issuePath(issue))
+    if (match && (RESERVE_REFUSALS as readonly string[]).includes(match[2]!)) return phrase(`reserve.refusal.${match[2]}`, { hide: hideCodes[Number(match[1])] ?? '—' })
+  }
   return null
 }
 
@@ -457,6 +538,8 @@ export type DailyDialog =
   // F-PR-05b: lift a plain hold (ours, or the customer's accepted pause) with why.
   | { kind: 'liftHold'; holdId: string }
   | { kind: 'finish' }
+  // owr-s4-ns-s9 (no-stops S9): take a report to finished goods back, with why.
+  | { kind: 'takeBack'; reportId: string }
   | { kind: 'reserve'; itemId: string; itemColourId: string | null }
   | { kind: 'split'; bundleId: string }
   | { kind: 'print'; what: 'pick' | 'cutting' }
@@ -487,7 +570,14 @@ export interface DailyModel {
   problem: Phrase | null
   stepUp: StepUpState
   /** Design cases: what a dialog holds. */
-  draft?: { reasonCode?: string; note?: string; /** F-PR-05b */ customerWords?: string; liftReason?: string; statement?: boolean; asked?: Record<string, number>; placeId?: string; picked?: string[]; quantity?: number; splitReason?: SplitReason }
+  draft?: { reasonCode?: string; note?: string; /** F-PR-05b */ customerWords?: string; liftReason?: string; statement?: boolean; asked?: Record<string, number>; placeId?: string; /** owr-s4-ns-s9 */ takeBackReason?: string; picked?: string[]; quantity?: number; splitReason?: SplitReason }
+}
+
+/** owr-s4-ns-s9: the notice after a daily write (a key of DAILY_NAMESPACE; a warning when the answer asks a person to look). */
+export interface DailyNotice {
+  readonly key: string
+  readonly params?: Record<string, string | number>
+  readonly tone?: 'success' | 'warning'
 }
 
 export interface DailyActions {
@@ -498,6 +588,8 @@ export interface DailyActions {
   onLiftHold?: (input: { holdId: string; version: number; reason: string }) => void
   onReleaseHold?: (input: { holdId: string; version: number; note: string | null; notMakerStatement: boolean }) => void
   onReport?: (input: { cells: Array<{ cellId: string; quantity: number }>; toLocationId: string | null; note: string | null }) => void
+  /** owr-s4-ns-s9 (no-stops S9): take a report back (production.finish), with why. */
+  onTakeBack?: (input: { reportId: string; reason: string }) => void
   onReserve?: (hideIds: string[]) => void
   onSplit?: (input: { bundleId: string; quantity: number; reason: SplitReason; note: string | null }) => void
   onStepUp?: (code: string) => void

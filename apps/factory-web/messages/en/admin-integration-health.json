@@ -719,7 +719,8 @@
       "close": "Close",
       "failed": {
         "other": "The call failed ({code}).",
-        "timeout": "The service did not answer in time."
+        "timeout": "The service did not answer in time.",
+        "folder": "This server’s files folder could not be written, read back or emptied: uploads and documents cannot be kept. Check that the folder exists, belongs to the server’s user and has free space."
       },
       "held": {
         "disabled": "This connection is disabled: it is not called any more.",
@@ -732,6 +733,7 @@
       "ledgerHint": "The test is one row of the Calls tab.",
       "ok": "The service answered in {ms} ms: it works.",
       "okFake": "The factory's own fake answered in {ms} ms: the gateway, its limits and the call log work. Nothing left the factory.",
+      "okFolder": "This server’s files folder took a small test file, gave it back and deleted it in {ms} ms: files can be kept.",
       "refused": {
         "account_disabled": "Refused: the connection is disabled.",
         "account_paused": "Refused: the connection is paused. Resume it first.",

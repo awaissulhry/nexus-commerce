@@ -4,7 +4,7 @@ import { DEMO_COMPANIES, DEMO_TAG, DEMO_USER, OWNER_PERMISSIONS } from '../../..
 import { officeNavFor } from '../../../../shell/nav/office-nav'
 import { OfficeShellView, type OfficeShellViewModel } from '../../../../shell/office/view/OfficeShellView'
 import type { Replacement } from '../../cutting/api'
-import type { Downgrade, DowngradeOptions, Repair, ScrapRow, ScrapTiles } from '../api'
+import type { Downgrade, DowngradeOptions, RecutOptions, Repair, ScrapRow, ScrapTiles } from '../api'
 import { scrapCanOf, withDowngrades, type ScrapCan, type SecondTotals } from '../model'
 
 /**
@@ -21,8 +21,8 @@ export const TODAY_START = Date.parse('2026-10-29T23:00:00.000Z')
 
 const BASE = ['home.view', 'threads.read', 'threads.post', 'files.read']
 export const ROLES = {
-  owner: [...OWNER_PERMISSIONS, 'workorders.view', 'production.scrap.view', 'production.scrap', 'production.scrap.approve', 'production.cutting.view', 'money.cost', /* B-W2b-126 */ 'production.downgrade'],
-  manager: [...BASE, 'workorders.view', 'production.scrap.view', 'production.scrap', 'production.scrap.approve', 'production.cutting.view', 'production.rework', /* B-W2b-126 */ 'production.downgrade'],
+  owner: [...OWNER_PERMISSIONS, 'workorders.view', 'production.scrap.view', 'production.scrap', 'production.scrap.approve', 'production.cutting.view', 'money.cost', /* B-W2b-126 */ 'production.downgrade', /* owr-s5-ns-recut-w */ 'production.recuts'],
+  manager: [...BASE, 'workorders.view', 'production.scrap.view', 'production.scrap', 'production.scrap.approve', 'production.cutting.view', 'production.rework', /* B-W2b-126 */ 'production.downgrade', /* owr-s5-ns-recut-w */ 'production.recuts'],
   planner: [...BASE, 'workorders.view', 'production.scrap.view', 'production.scrap.approve'],
   inspector: [...BASE, 'workorders.view', 'production.scrap.view', 'production.rework'],
   finance: [...BASE, 'production.scrap.view', 'money.cost'],
@@ -249,4 +249,23 @@ export const REPAIR_DONE: Repair = {
   scannedInBy: { id: uid('1919', 1), name: 'Dario Esempio' },
   scannedOutBy: { id: uid('1919', 1), name: 'Dario Esempio' },
   workerHidden: false,
+}
+
+// ---- owr-s5-ns-recut-w (no-stops S1b; C56): what a recut of row 1's bundle (DEMO-BN-0001) can be, made up -------------------------
+
+const lot = (n: number, code: string, dyeBatch: string | null, shade: string | null) => ({ id: uid('5555', n), code, dyeBatch, shade })
+
+/** Row 1's open recut request (1 set, whole garments) of DEMO-BN-0001: its own lot, one lot of its shade, one of another shade. */
+export const RECUT_OPTIONS: RecutOptions = {
+  bundle: { id: uid('1818', 1), code: 'DEMO-BN-0001', part: null, status: 'ACTIVE', live: 9 },
+  workOrder: { id: WO31.id, number: WO31.number, status: WO31.status },
+  cell: { id: uid('9191', 2), colourwayCode: 'NER', size: '50' },
+  parts: [],
+  shadeLots: [lot(1, 'DEMO-LOT-0101', 'DEMO-BG-07', 'A')],
+  otherLots: [
+    { ...lot(2, 'DEMO-LOT-0102', 'DEMO-BG-07', 'A'), sameShade: true },
+    { ...lot(3, 'DEMO-LOT-0115', 'DEMO-BG-11', 'C'), sameShade: false },
+  ],
+  replacements: [{ id: uid('1414', 1), quantity: 1, part: null, reason: 'Davanti macchiato, non si pulisce (demo)', createdAt: at(30, 8, 15) }],
+  refusal: null,
 }

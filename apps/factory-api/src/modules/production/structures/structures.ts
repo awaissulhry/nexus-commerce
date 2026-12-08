@@ -17,8 +17,9 @@ import { structureRoutes, type StructureRoute, type StructureRouteKind } from '.
  * Order structures (owb-ss6 step 6.2; build/briefs/owb-ss6.md § Shape; design § 5zj C planModal): a named way to handle an order —
  * its steps "as the product says" (v1), its teams (open teams of its company; the first is in charge when it gives them), its
  * office people (active office users). Kept by the production manager (production.structures.manage), read by holders of .manage
- * or .rules; closed and opened again, never deleted. One audit row per change (recordType OrderStructure). A change, a close or an
- * opening again re-plans the teams a rule gave to the company's confirmed orders that are not printed (./replan.ts).
+ * or .rules; closed and opened again, never deleted. One audit row per change (recordType OrderStructure) and one
+ * production.order_structure_changed (gh-b-27: the live hint the office menu's Order structures number reads again on). A change, a
+ * close or an opening again re-plans the teams a rule gave to the company's confirmed orders that are not printed (./replan.ts).
  *
  *   GET   /production/order-structures                 the screen's company's structures (open first) with the open orders that
  *                                                      follow each now (owb-ss-lm4b), may.manage
@@ -207,6 +208,8 @@ export async function createStructure(caller: CommandCaller, body: { readonly na
     // owr-s3-4 (B6): born "As the product says" (the column's default); another route as the body says.
     if (body.route && body.route.kind !== 'PRODUCT') await writeRoute(tx, { id, companyId }, body.route, context.actorId, now)
     tools.audit({ action: 'production.createOrderStructure', recordType: RECORD, recordId: id, companyId, after: { ...audited(next), route: auditedRoute(body.route) } })
+    // gh-b-27: the live hint (the office menu's Order structures number reads again on it).
+    tools.emit({ type: 'production.order_structure_changed', subject: id, companyId, payload: { structureId: id, ruleId: null, partyIds: [], change: 'CREATED' } })
     return rowOf(tx, id)
   })
 }
@@ -244,6 +247,8 @@ export async function updateStructure(
       before: { ...audited(before), ...(body.route ? { route: auditedRoute(routeBefore) } : {}) },
       after: { ...audited(next), ...(body.route ? { route: auditedRoute(body.route) } : {}) },
     })
+    // gh-b-27: the live hint (the office menu's Order structures number reads again on it).
+    tools.emit({ type: 'production.order_structure_changed', subject: structureId, companyId: before.companyId, payload: { structureId, ruleId: null, partyIds: [], change: 'CHANGED' } })
     await replanInCommand(tools, { companyId: before.companyId }, context.actorId, 'production.updateOrderStructure')
     return rowOf(tx, structureId)
   })
@@ -269,6 +274,8 @@ export async function closeStructure(caller: CommandCaller, structureId: string,
     }
     await tx.orderStructure.update({ where: { id: structureId }, data: open ? { closedAt: null, closedById: null, updatedAt: now } : { closedAt: now, closedById: context.actorId, updatedAt: now }, select: { id: true } })
     tools.audit({ action: name, recordType: RECORD, recordId: structureId, companyId: before.companyId, before: { closed: before.closed }, after: { closed: !open } })
+    // gh-b-27: the live hint (a rule of a closed structure is not used: the menu's Order structures number reads again on it).
+    tools.emit({ type: 'production.order_structure_changed', subject: structureId, companyId: before.companyId, payload: { structureId, ruleId: null, partyIds: [], change: open ? 'OPENED' : 'CLOSED' } })
     await replanInCommand(tools, { companyId: before.companyId }, context.actorId, name)
     return rowOf(tx, structureId)
   })

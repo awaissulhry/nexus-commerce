@@ -20,6 +20,16 @@ import type { OpenItemsRead, WaitingApproval } from './api'
 
 export const NS = 'portal-waiting'
 
+/**
+ * gh-c (glitch hunt C12, BASE's page sweep): `?decide=<request id>` — where a task row, the bell and every mail of an approval lead
+ * (`/open/ApprovalRequest/<id>` → portal-nav RECORD_PAGES): the answer window opens on it once the list is read. Only an id; the API
+ * answers a request that is not the party's as one that does not exist (the window says it no longer waits).
+ */
+export function decideOf(search: Pick<URLSearchParams, 'get'> | null): string | null {
+  const value = search?.get('decide') ?? null
+  return value && /^[0-9a-f-]{36}$/i.test(value) ? value : null
+}
+
 export const WAITING_GROUPS = ['production', 'order', 'quality', 'mtm', 'payment', 'other'] as const
 export type WaitingGroup = (typeof WAITING_GROUPS)[number]
 

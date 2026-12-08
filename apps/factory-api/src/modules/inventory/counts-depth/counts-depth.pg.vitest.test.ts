@@ -221,8 +221,14 @@ describe('a scheduled bin counted by scan, recounted by another person, approved
     expect(bin.lines[0].expected).toBeUndefined()
     // A lot's label says no length: typed on the number pad.
     expect(paths(await refused(call('tablet', 'POST', `/inventory/stock-counts/${countId}/scans`, { placeCode: stock.label, code: stock.lotCode }), 400))).toContain('refusal/QUANTITY')
-    const first = await ok(call('tablet', 'POST', `/inventory/stock-counts/${countId}/scans`, { placeCode: stock.label, code: stock.lotCode, quantity: '20.0000' }), 201)
+    // owr-a-gh6 (glitch hunt 2026-12-07, row A8): the tablet's online try carries its time, under the queue's own key; its replay after
+    // a lost answer (the queue's time a moment later, the try's time in the payload) is the SAME request: the try's receipt answers it,
+    // nothing counted twice (the `scans: 2` below holds). Before, the replay took the queue's time: "key used for another request".
+    const tried = { placeCode: stock.label, code: stock.lotCode, quantity: '20.0000', scannedAt: new Date(Date.now() - 5_000).toISOString() }
+    const first = await ok(call('tablet', 'POST', `/inventory/stock-counts/${countId}/scans`, tried, `try-${run}-1`), 201)
     expect(first).toMatchObject({ added: false, line: { pass: 'COUNT', scans: 1, scanned: '20.0000' } })
+    const replayed = await applyQueued(caller('tablet'), { clientEventId: newId(), kind: 'inventory.count.scan', occurredAt: new Date().toISOString(), payload: { countId, ...tried } }, { key: `try-${run}-1` })
+    expect(replayed).toMatchObject({ status: 'accepted', result: { type: 'StockCountScan' } })
     // The second roll of the lot comes through the tablet's queue (offline).
     const queued = await applyQueued(caller('tablet'), { clientEventId: newId(), kind: 'inventory.count.scan', payload: { countId, placeCode: stock.label, code: stock.lotCode, quantity: '15.0000' } }, { key: `q-${run}-1` })
     expect(queued).toMatchObject({ status: 'accepted', result: { type: 'StockCountScan' } })

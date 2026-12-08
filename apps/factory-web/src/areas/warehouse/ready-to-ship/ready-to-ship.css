@@ -119,6 +119,9 @@
   color: var(--nds-text-muted);
   overflow-wrap: anywhere;
 }
+/* owr-gh-s2-s4v-warehouse (V12-P12): the shipment's number never breaks at its hyphen ("SH-" / "0042" at 390): it goes to the next
+   line whole. */
+.fw-ows-bs a { white-space: nowrap; }
 .fw-ows-bmeta {
   display: flex;
   flex-wrap: wrap;

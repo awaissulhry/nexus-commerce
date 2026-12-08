@@ -33,6 +33,7 @@ export const THREAD_VIEW_GATES: Readonly<Record<string, Permission>> = Object.fr
   IntegrationAccount: 'integrations.view',
   Certificate: 'compliance.certificates.view',
   Style: 'product.styles.view',
+  Colour: 'product.styles.view', // gh-c (glitch hunt C14): as the colour routes read it (modules/product/colours/manifest.ts)
   PaymentReminder: 'receivables.view',
   Invoice: 'invoices.view',
   Quote: 'quotes.view',

@@ -575,6 +575,7 @@
   },
   "anyway": {
     "OTHER_RUNNING": "Un altro fascio è in corso a tuo nome: prima viene messo in pausa.",
-    "BUNDLE_RUNNING": "Un fascio è in corso a tuo nome: prima viene messo in pausa."
+    "BUNDLE_RUNNING": "Un fascio è in corso a tuo nome: prima viene messo in pausa.",
+    "OTHER_KIND": "Questa operazione è un lavoro diverso da quello di questa postazione: si fa qui, con un motivo."
   }
 }

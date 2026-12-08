@@ -152,6 +152,20 @@ describe('a typed size grid becomes line writes (a line has at least one piece)'
     expect(parsePercent('101')).toBeNull()
   })
 
+  // gh-s1-price-parse (glitch hunt P0): "1.500" was read as 1.50 — an Italian thousands dot gave a thousandth of the price.
+  it('never reads a thousands group as decimals: a text that means two amounts is refused', () => {
+    for (const twoWays of ['1.500', '1,500', '12.500', '999,999']) expect(parsePrice(twoWays)).toBeNull()
+    expect(parsePrice('1.500,00')).toBe('1500.00')
+    expect(parsePrice('1,500.00')).toBe('1500.00')
+    expect(parsePrice('1.500.000')).toBe('1500000')
+    expect(parsePrice('1,500,000.50')).toBe('1500000.50')
+    expect(parsePrice('0,125')).toBe('0.125')
+    expect(parsePrice('2.1250')).toBe('2.1250')
+    expect(parsePrice('6.500000')).toBe('6.500000')
+    expect(parsePrice('1500,250')).toBe('1500.250')
+    for (const broken of ['1.50.000', '1,5.00', '1.2,3.4', '.5', '5.', '1.250,']) expect(parsePrice(broken)).toBeNull()
+  })
+
   it('a terms form sends only what changed (empty text = none)', () => {
     const before = termsDraftOf(quote())
     expect(termsPatch(before, before)).toEqual({})
@@ -169,7 +183,7 @@ describe('the list: tiles are saved filters, counted honestly', () => {
     expect(tileCount('expiring', rows.filter((row) => row.status === 'SENT'), false, '2026-10-29', PEOPLE.sales).count).toBe(1)
     expect(isExpiring({ status: 'SENT', validUntil: '2026-10-28' }, '2026-10-29')).toBe(false)
     expect(tileCount('myDrafts', null, false, '2026-10-29', PEOPLE.sales)).toEqual({ count: null, more: false })
-    expect(tileCount('accepted', rows.filter((row) => row.status === 'ACCEPTED'), true, '2026-10-29', PEOPLE.sales)).toEqual({ count: 1, more: true, value: 5400000 })
+    expect(tileCount('accepted', rows.filter((row) => row.status === 'ACCEPTED'), true, '2026-10-29', PEOPLE.sales)).toEqual({ count: 1, more: true, values: [{ currency: 'EUR', amount: 5400000 }] })
   })
 })
 

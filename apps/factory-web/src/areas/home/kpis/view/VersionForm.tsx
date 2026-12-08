@@ -46,10 +46,10 @@ export function VersionForm({ form, record, can, roles, actions }: { form: KpiFo
         </>
       }
     >
-      <div className="fw-kpi-form">
-        <p className="fw-kpi-muted fw-kpi-wide">{t(form.mode === 'new' ? 'form.newIntro' : 'form.editIntro')}</p>
+      <div className="fw-kpilib-form">
+        <p className="fw-kpilib-muted fw-kpilib-wide">{t(form.mode === 'new' ? 'form.newIntro' : 'form.editIntro')}</p>
         {form.refusal && (
-          <div className="fw-kpi-wide">
+          <div className="fw-kpilib-wide">
             <Banner tone="danger" title={t('form.refused')}>
               {t(form.refusal)}
             </Banner>
@@ -90,8 +90,8 @@ export function VersionForm({ form, record, can, roles, actions }: { form: KpiFo
             </Select>
           )}
         </Field>
-        <div className="fw-kpi-wide">
-          <p className="fw-kpi-muted">
+        <div className="fw-kpilib-wide">
+          <p className="fw-kpilib-muted">
             {t('form.fixed', {
               facts: fixed.measureKeys.map((key) => (isKnownMeasure(key) ? t(`measure.${key}`) : key)).join(' · ') || t('words.none'),
               unit: t(`unit.${fixed.unit}`),
@@ -104,7 +104,7 @@ export function VersionForm({ form, record, can, roles, actions }: { form: KpiFo
             </Banner>
           )}
         </div>
-        <div className="fw-kpi-wide">
+        <div className="fw-kpilib-wide">
           <Field label={t('form.changeNote')} required={form.mode === 'new'} hint={t('form.changeNoteHint')} error={problem('changeNote')}>
             <Textarea rows={2} limit={KPI_LIMITS.changeNote} value={draft.changeNote} onChange={(event) => set({ changeNote: event.target.value })} />
           </Field>

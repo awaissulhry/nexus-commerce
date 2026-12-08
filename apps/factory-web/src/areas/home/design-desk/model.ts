@@ -18,6 +18,14 @@ export const changeAsked = (state: string): boolean => state === 'REFUSED' || st
 export const waitsForApproval = (state: string): boolean => state === 'OPEN'
 
 /**
+ * gh-s1-desk (glitch hunt 12-07, E6): the live changes that move the desk — a design request asked or answered, a floor ask raised or
+ * answered, an order confirmed, printed or closed. The desk reads itself again on them (and on the tab's resync: the stream back, or
+ * its fallback poll); before, it was read once and only after its own acts.
+ */
+export const DESK_EVENTS = ['approval_request.', 'help_call.', 'sales_order.'] as const
+export const movesDesk = (type: string): boolean => DESK_EVENTS.some((prefix) => type.startsWith(prefix))
+
+/**
  * The tiles, in the prototype's order (office.js designDesk): The floor asks you · Asked for graphics help · A change is asked ·
  * Waits for approval · Place the scan code (the orders not yet all placed; null before S3's placements) · Ready for the print (only
  * for one who prints: the confirmed orders before the print). Each goes to its section.
@@ -51,6 +59,12 @@ export const mayPlaceCode = (permissions: readonly string[]): boolean => permiss
 
 /** Who answers the floor's asks: production.calls.answer (the designer has it). */
 export const mayAnswerFloor = (permissions: readonly string[]): boolean => permissions.includes('production.calls.answer')
+
+/**
+ * gh-b-45 (V02-P06#2): this session sees prices — it holds the price grain (money.price), the wall every page reads. The desk's note
+ * ends "You see no price.": it is drawn only for a reader who truly sees none, never by a role's name.
+ */
+export const seesPrices = (permissions: readonly string[]): boolean => permissions.includes('money.price')
 
 // ---- owr-s2-5 steps 2–3 (O6, O4; prototype office.js:73-91 designDesk) -----------------------------------------------------------------
 

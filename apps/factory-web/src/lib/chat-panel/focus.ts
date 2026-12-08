@@ -36,3 +36,14 @@ export function fieldTakesFocus(at: FocusAt): boolean {
   if (at.opening) return at.nowhere || at.inPanelFree
   return at.nowhere && !at.userLeft
 }
+
+/**
+ * gh-lead-th8-focus (the browser flow's th8-dock failed 2 runs of 3 on main) — the panel's open puts the focus in the panel once: the
+ * writing field when it is there, the list's first row, else after 40 frames its first button. A chat with no field — All of <customer>
+ * is read only — waited those 40 frames (≈ 0.7 s, longer on a slow machine) and then took the focus to the head's Back, away from the
+ * line the person had walked to with J / K. Once a part of the panel holds the focus the open has put it there: no row and no first
+ * button takes it after that (the field still does, by its own rule above).
+ */
+export function focusHeldInPanel(panel: Pick<Node, 'contains'>, active: Element | null): boolean {
+  return active !== null && active !== panel && panel.contains(active)
+}

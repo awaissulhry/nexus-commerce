@@ -87,6 +87,7 @@
     "outside": "An address belongs to another customer: the mail did not go. Take it off, or tick “Send outside this customer” in the check.",
     "hidden": "A blind copy goes only to our colleagues or to this customer's contacts: the mail did not go.",
     "badRecipient": "Not sent: an address was refused (not valid, or it bounced or complained before). Fix the address and send again.",
+    "noSender": "Not sent: no mail can go from here yet (there is no ready sending address). Your text is kept: post it in the portal chat, or keep it as an office note.",
     "takenBack": "Taken back: the mail did not go. Your text is back in the box.",
     "undoFailed": "The mail could not be taken back: Nexus could not be reached. It may already have left.",
     "undo": {

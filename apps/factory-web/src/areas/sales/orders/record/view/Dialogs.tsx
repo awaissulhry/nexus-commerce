@@ -9,6 +9,7 @@ import { Button, Checkbox, Input, RadioCard, Select, Spinner } from '@nexus/ui/p
 import { DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import type { WindowWidth } from '../../../../../lib/window-shell/model' // owr-s2-24: the design's window widths (owr-b-18)
 import { formatDate } from '../../../../../lib/i18n/format'
+import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // gh-s1-mail-links
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { money } from '../../../quotes/model'
@@ -424,7 +425,16 @@ export /* F-CM-k2 */ function LinkDialog({ order, requestId, model, actions }: {
   const sent = model.sentLink
   const held = model.busy ? t('held.busy') : null
   if (!request) return null
-  const done = sent ? (
+  // gh-s1-mail-links (glitch hunt T1): no sending address (mail off) — the page is made, its link shown once with Copy.
+  const done = sent?.linkOnce ? (
+    <div className="fw-so-done" role="status">
+      <span>
+        {t('link.madeNoMail', { to: sent.link.to, until: formatDate(sent.link.expiresAt, { locale }) })}
+        {sent.link.revokedLinkIds.length > 0 ? ` ${t('link.revoked', { count: sent.link.revokedLinkIds.length })}` : ''}
+      </span>
+      <LinkOnce url={sent.linkOnce.url} />
+    </div>
+  ) : sent ? (
     <div className="fw-so-done" role="status">
       <CheckCircle2 size={20} className="fw-so-ico is-ok" aria-hidden />
       <span>
@@ -533,6 +543,9 @@ export /* F-CM-k2 */ function PaymentDialog({ order, requestId, model, actions, 
       done={done}
     >
       <p className="fw-so-hint">{t('payment.body')}</p>
+      {/* owr-gh-s2-sdi-words (glitch hunt I3): the TD02 issued with the payment was refused (numbering, the company's or the customer's tax
+          data), so the payment was not recorded either: the way out — untick it, and the payment goes in while the TD02 follows. */}
+      {model.dialogProblem?.key.startsWith('problem.write.issue.') && asksInvoice && mayIssue && issue ? <Banner tone="info" title={t('payment.untick')} /> : null}
       {/* owr-s4-f9 (row 32; P rec.js:701): "<customer> says it paid €X · how · day · ref …. Check the bank first." */}
       {notice ? <Banner tone="info" title={f('notices.window', { says: noticeLineOf(notice, { customer: order.party ? customerNameOf(order.party) : '', price: model.can.price, locale, f }) })} /> : null}
       <div className="fw-so-two">

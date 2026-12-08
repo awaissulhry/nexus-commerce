@@ -166,6 +166,8 @@ describe('Finance › Agreed prices: the read (owr-s4-2 step 2.1)', () => {
     const read = await ok('owner', 'GET', '/pricing/agreed')
     expect(read.customers.map((customer: Json) => customer.id)).toEqual(expect.arrayContaining([P1, P3]))
     expect(read.sheets.length).toBe(read.customers.length)
+    // gh-s4 (glitch hunt AP-8): the read says whether more customers than it holds wait (it cut at 500 with no word).
+    expect(read.truncated).toBe(false)
     // The seeded grid is next year's: today it holds nothing yet, so P1's sheet is today's year (three steps, not stored).
     expect(read.sheets.find((sheet: Json) => sheet.party.id === P1).year).toBe(read.year)
   })

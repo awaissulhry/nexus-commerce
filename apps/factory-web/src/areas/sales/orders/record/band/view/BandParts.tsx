@@ -44,7 +44,9 @@ export function BandPicture({ source, recordId, number, subject = null, version,
   const [open, setOpen] = useState(false)
   return (
     <span className={save ? 'fw-flow-bandpic is-door' : 'fw-flow-bandpic'}>
-      <RecordPicture source={source} recordId={recordId} number={number} size="line" read={read} {...(save ? { onOpen: () => setOpen(true) } : {})} />
+      {/* gh-s1-walk2-order (E17, S5's walk 2): the order read again after a save names the new picture — the band reads it again (it kept
+          the old one until the page was loaded again). */}
+      <RecordPicture key={fileId ?? 'design'} source={source} recordId={recordId} number={number} size="line" read={read} {...(save ? { onOpen: () => setOpen(true) } : {})} />
       {save ? <Camera size={12} aria-hidden className="fw-flow-bandpic-cam" /> : null}
       {save ? (
         <OrderPictureWindow open={open} onClose={() => setOpen(false)} number={number} subject={subject} record={{ source, recordId, read }} now={{ fileId, version }} choices={choices} save={save} upload={upload} onSaved={() => onSaved?.()} />

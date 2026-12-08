@@ -21,7 +21,7 @@
     "templates": "Modelli"
   },
   "live": {
-    "connecting": "connessione in corso",
+    "connecting": "si aggiorna ogni 30 s",
     "live": "in diretta",
     "offline": "offline: la pagina mostra l'ultima copia"
   },
@@ -131,7 +131,7 @@
     "add": "Aggiungi requisito",
     "writeW1": "Scrivi la regola W1 dei certificati come riga",
     "builtIn": "integrato",
-    "builtInNote": "La regola dei certificati di W1 è integrata finché il primo blocco non la scrive come riga (o la scrivi ora); fino ad allora non si può cambiare.",
+    "builtInNote": "La regola originale dei certificati è integrata finché il primo blocco non la scrive come riga (o la scrivi ora); fino ad allora non si può cambiare.",
     "failed": "Non è stato possibile leggere i blocchi.",
     "count_one": "{count} requisito",
     "count_other": "{count} requisiti",
@@ -754,8 +754,8 @@
     "gatesSaved_one": "{count} requisito salvato.",
     "gatesSaved_other": "{count} requisiti salvati.",
     "gatesPartly": "{done} salvati, {refused} rifiutati ({codes}).",
-    "w1Written": "La regola W1 dei certificati ora è una riga: si cambia come le altre.",
-    "w1There": "La regola W1 dei certificati era già una riga.",
+    "w1Written": "La regola integrata dei certificati ora è una riga: si cambia come le altre.",
+    "w1There": "La regola integrata dei certificati era già una riga.",
     "suggestedAdded_one": "{count} requisito aggiunto, spento.",
     "suggestedAdded_other": "{count} requisiti aggiunti, spenti.",
     "requirementAdded_one": "Requisito aggiunto.",

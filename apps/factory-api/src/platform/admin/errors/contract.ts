@@ -119,6 +119,11 @@ export const testAnswer = output({
   httpStatus: z.number().int().nullable(),
   durationMs: z.number().int(),
   fake: z.boolean(),
+  /**
+   * gh-b-6 (B14): the own server's files account (connections contract `serverFolder`): the test wrote a small probe file in
+   * this server's files folder, read it back and deleted it — the real store answered, not a fake.
+   */
+  serverFolder: z.boolean(),
   reconnected: z.boolean(),
   circuitBefore: output({ failures: z.number().int(), openUntil: instant().nullable() }).nullable(),
   testedAt: instant(),

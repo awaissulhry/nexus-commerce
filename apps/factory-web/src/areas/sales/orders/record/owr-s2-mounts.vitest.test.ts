@@ -16,7 +16,7 @@ describe('owr-s2-mounts (A47): the design window on the order page', () => {
     const page = read('./OrderRecord.tsx')
     expect(page).toContain("import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'")
     expect(page).toContain(
-      "<DoItAnywayWindow open={flow.designOverride.warnings !== null} onClose={flow.designOverride.onClose} warnings={flow.designOverride.warnings ?? []} act={{ words: flowWords('design.send'), run: flow.designOverride.onSend, busy: flow.model?.design.busy ?? false }} />",
+      "<DoItAnywayWindow open={flow.designOverride.warnings !== null} onClose={flow.designOverride.onClose} warnings={flow.designOverride.warnings ?? []} act={{ words: flowWords('design.send'), run: flow.designOverride.onSend, busy: flow.model?.design.busy ?? false }} problem={designProblem /* gh-s1-desk (E9) */} />", // gh-s1-desk (E9): + the refusal in the window
     )
     expect(page.match(/<DoItAnywayWindow /g)?.length).toBe(1)
   })

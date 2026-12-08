@@ -31,6 +31,11 @@ export function RmaDialogs({ model, actions }: { model: RmaModel; actions?: RmaA
       return <SimpleDialog model={model} actions={actions} title="replacement.title" body="replacement.body" submit="replacement.submit" note={dialog.note} onNote={(note) => actions?.onDialog?.({ kind: 'replacement', note })} />
     case 'cancel':
       return <SimpleDialog model={model} actions={actions} title="cancel.title" body="cancel.body" submit="cancel.submit" note={dialog.reason} noteLabel="cancel.reason" noteRequired onNote={(reason) => actions?.onDialog?.({ kind: 'cancel', reason })} />
+    // owr-buildc-ns8 (no-stops S8): the customer's ask — our yes (no words), or our no with the reason the customer reads.
+    case 'authorise':
+      return <SimpleDialog model={model} actions={actions} title="authorise.title" body="authorise.body" submit="authorise.submit" />
+    case 'reject':
+      return <SimpleDialog model={model} actions={actions} title="reject.title" body="reject.body" submit="reject.submit" note={dialog.reason} noteLabel="reject.reason" noteRequired onNote={(reason) => actions?.onDialog?.({ kind: 'reject', reason })} />
     case 'ddt':
       return <ReturnDdtDialog model={model} dialog={dialog} actions={actions} />
     case 'decide':

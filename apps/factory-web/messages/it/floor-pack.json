@@ -11,7 +11,7 @@
   },
   "scan": {
     "read": "Letto {code}",
-    "type": "Scrivi un codice",
+    "type": "Digita un codice",
     "camera": {
       "start": "Fotocamera",
       "stop": "Ferma la fotocamera",
@@ -26,7 +26,8 @@
     "noCarrier": "Nessun corriere",
     "cartons_one": "{count} cartone",
     "cartons_other": "{count} cartoni",
-    "garments": "capi",
+    "garments_one": "capo",
+    "garments_other": "capi",
     "toPack": "Da imballare",
     "waiting": "Imballata · documenti",
     "count_one": "{count} spedizione",

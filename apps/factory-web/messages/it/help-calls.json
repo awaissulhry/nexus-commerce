@@ -10,7 +10,7 @@
     "back": "Indietro"
   },
   "live": {
-    "connecting": "connessione…",
+    "connecting": "si aggiorna ogni 30 s",
     "live": "in diretta",
     "offline": "offline: non si aggiorna"
   },

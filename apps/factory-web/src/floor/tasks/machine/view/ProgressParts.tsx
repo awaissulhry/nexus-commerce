@@ -13,6 +13,7 @@ import type { FloorRequest, FloorRequestRecord, QueueEntry, StoredMedia } from '
 import { mediaHeld, progressRows, progressTone, queueOrder, stationOrder } from '../depth'
 import { labelOf, MACHINE_TONE, statusKey } from '../model'
 import { StoredList, type Place } from './MediaParts'
+import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * What follows a machine report on the floor (B-W2b-102; design floor.machine "Progress": "Acknowledged → on the way →
@@ -28,9 +29,9 @@ import { StoredList, type Place } from './MediaParts'
  */
 
 /** What a report row says: the machine's tag and the symptom (or the reporter's words). */
-const requestTitle = (request: Pick<FloorRequest, 'machine' | 'symptom' | 'description'>, locale: 'it' | 'en', t: Translate) => (
+const requestTitle = (request: Pick<FloorRequest, 'machine' | 'symptom' | 'description'>, lang: string, t: Translate) => (
   <span>
-    <span className="fw-floor-code">{request.machine.assetNumber}</span> · {request.symptom ? labelOf(request.symptom, locale) : (request.description ?? t('job.noSymptom'))}
+    <span className="fw-floor-code">{request.machine.assetNumber}</span> · {request.symptom ? labelOf(request.symptom, lang, 'SYMPTOM') : (request.description ?? t('job.noSymptom'))}
   </span>
 )
 
@@ -47,7 +48,8 @@ function Updates({ pending, onShow }: { pending: number; onShow: () => void }) {
   return pending > 0 ? <FloorListUpdates pending={pending} onShow={onShow} labels={ds.floorListUpdates} /> : null
 }
 
-export function StationRequests({ requests, pending, onShow, t, locale, place, onOpen }: { requests: readonly FloorRequest[]; pending: number; onShow: () => void; t: Translate; locale: 'it' | 'en'; place: Place; onOpen: (id: string) => void }) {
+export function StationRequests({ requests, pending, onShow, t, place, onOpen }: { requests: readonly FloorRequest[]; pending: number; onShow: () => void; t: Translate; place: Place; onOpen: (id: string) => void }) {
+  const lang = useDataLanguage()
   if (requests.length === 0) return null
   return (
     <section className="fw-floor-section" aria-labelledby="fw-mc-reported">
@@ -60,7 +62,7 @@ export function StationRequests({ requests, pending, onShow, t, locale, place, o
             key={request.id}
             icon={requestIcon(request)}
             tone={progressTone(request)}
-            title={requestTitle(request, locale, t)}
+            title={requestTitle(request, lang, t)}
             meta={t('reported.at', { time: formatTime(request.reportedAt, place) })}
             status={request.locking ? t('status.LOCKED') : t(`progress.row.${request.progress.step}`)}
             onPress={() => onOpen(request.id)}
@@ -80,7 +82,8 @@ export function StationRequests({ requests, pending, onShow, t, locale, place, o
 
 // ---- Requests (the technician's queue) ----------------------------------------------------------------------------------
 
-export function QueueList({ entries, pending, onShow, t, locale, place, onOpen }: { entries: readonly QueueEntry[]; pending: number; onShow: () => void; t: Translate; locale: 'it' | 'en'; place: Place; onOpen: (id: string) => void }) {
+export function QueueList({ entries, pending, onShow, t, place, onOpen }: { entries: readonly QueueEntry[]; pending: number; onShow: () => void; t: Translate; place: Place; onOpen: (id: string) => void }) {
+  const lang = useDataLanguage()
   return (
     <section className="fw-floor-section" aria-labelledby="fw-mc-queue">
       <h2 id="fw-mc-queue" className="fw-floor-section-title">
@@ -98,7 +101,7 @@ export function QueueList({ entries, pending, onShow, t, locale, place, onOpen }
               key={request.id}
               icon={requestIcon(request)}
               tone={request.locking ? 'danger' : toMe ? 'warning' : 'neutral'}
-              title={requestTitle(request, locale, t)}
+              title={requestTitle(request, lang, t)}
               meta={[request.station?.code ?? null, t('reported.at', { time: formatTime(request.reportedAt, place) }), toMe ? t('queue.toMe') : null, request.routing.escalationLevel > 0 ? t('queue.escalated') : null].filter(Boolean).join(' · ')}
               status={request.locking ? t('status.LOCKED') : t(`progress.row.${request.progress.step}`)}
               onPress={() => onOpen(request.id)}
@@ -127,7 +130,6 @@ export type RequestDone = 'works' | 'acknowledged' | 'onTheWay' | 'leadConfirmed
 export interface RequestBodyProps {
   readonly record: FloorRequestRecord
   readonly t: Translate
-  readonly locale: 'it' | 'en'
   readonly place: Place
   readonly online: boolean
   readonly canReport: boolean
@@ -142,7 +144,8 @@ export interface RequestBodyProps {
   readonly onAdd: (kind: 'PHOTO' | 'AUDIO') => void
 }
 
-export function RequestBody({ record, t, locale, place, online, canReport, done, problem, busy, uploading, failed, asOf, refusalWords, onOpen, onAdd }: RequestBodyProps) {
+export function RequestBody({ record, t, place, online, canReport, done, problem, busy, uploading, failed, asOf, refusalWords, onOpen, onAdd }: RequestBodyProps) {
+  const lang = useDataLanguage()
   const { request } = record
   const machine = request.machine
   const Icon = iconOf(request.symptom?.icon ?? machine.class.icon)
@@ -165,7 +168,7 @@ export function RequestBody({ record, t, locale, place, online, canReport, done,
         status={request.locking ? t('status.LOCKED') : t(`progress.row.${request.progress.step}`)}
         statusTone={request.locking ? 'danger' : progressTone(request) === 'success' ? 'success' : progressTone(request) === 'info' ? 'info' : 'neutral'}
         facts={[
-          { label: t('fact.symptom'), value: request.symptom ? labelOf(request.symptom, locale) : t('job.noSymptom') },
+          { label: t('fact.symptom'), value: request.symptom ? labelOf(request.symptom, lang, 'SYMPTOM') : t('job.noSymptom') },
           ...(request.description ? [{ label: t('fact.words'), value: request.description }] : []),
           { label: t('fact.machineNow'), value: t(statusKey({ status: machine.status, locked: request.locking })) },
           { label: t('fact.where'), value: request.station ? `${request.station.code} · ${request.station.name}` : '—' },

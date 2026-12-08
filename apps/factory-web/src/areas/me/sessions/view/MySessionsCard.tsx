@@ -82,7 +82,9 @@ function SessionsCard({ model, actions }: { model: MySessionsModel; actions?: My
               density="roomy"
               stackOnPhone
               columns={[t('session.col.device'), t('session.col.place'), t('session.col.lastUsed'), t('session.col.do')]}
-              widths={['40%', '24%', '22%', '14%']}
+              // gh-b-32 (V01-P24): "You are here" is 72 px (Inter 12 px) + 16 px of cell padding: 14 % of the 615 px table wrapped it
+              // to two lines; 18 % holds it from a 490 px table up. The device column had the room to spare.
+              widths={['36%', '22%', '24%', '18%']}
               align={['left', 'left', 'left', 'right']}
               rows={rows.map((session) => ({ id: session.id, cells: cellsOf(session) }))}
             />

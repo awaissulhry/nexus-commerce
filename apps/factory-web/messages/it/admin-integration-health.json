@@ -719,7 +719,8 @@
       "close": "Chiudi",
       "failed": {
         "other": "La chiamata è fallita ({code}).",
-        "timeout": "Il servizio non ha risposto in tempo."
+        "timeout": "Il servizio non ha risposto in tempo.",
+        "folder": "Non è stato possibile scrivere, rileggere o svuotare la cartella dei file di questo server: allegati e documenti non possono essere conservati. Controlla che la cartella esista, appartenga all’utente del server e abbia spazio libero."
       },
       "held": {
         "disabled": "Questa connessione è disattivata: non viene più chiamata.",
@@ -732,6 +733,7 @@
       "ledgerHint": "La prova è una riga della scheda Chiamate.",
       "ok": "Il servizio ha risposto in {ms} ms: funziona.",
       "okFake": "Il simulatore della fabbrica ha risposto in {ms} ms: il gateway, i suoi limiti e il registro chiamate funzionano. Non è uscito nulla dalla fabbrica.",
+      "okFolder": "La cartella dei file di questo server ha ricevuto un piccolo file di prova, lo ha restituito e lo ha eliminato in {ms} ms: i file possono essere conservati.",
       "refused": {
         "account_disabled": "Rifiutata: la connessione è disattivata.",
         "account_paused": "Rifiutata: la connessione è in pausa. Riattivala prima.",

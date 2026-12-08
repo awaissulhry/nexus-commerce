@@ -155,7 +155,8 @@
     "take": "Scatta la foto",
     "photoFailed": "La foto non è partita. Riprova.",
     "photoOffline": "Una foto ha bisogno della rete.",
-    "ticked": "fatto"
+    "ticked": "fatto",
+    "noPhoto": "Foto impossibile: {step}…"
   },
   "steps": {
     "title": "Fasi · {code}",
@@ -349,7 +350,8 @@
     },
     "forbidden": "Questo non è aperto per te. Chiedi al capo squadra.",
     "other": "Ora non si può fare. Chiedi al capo squadra.",
-    "CUSTOMER_PAUSE": "Il cliente ha messo in pausa questo ordine. Chiedi al tuo capo squadra."
+    "CUSTOMER_PAUSE": "Il cliente ha messo in pausa questo ordine. Chiedi al tuo capo squadra.",
+    "OTHER_KIND": "Questa fase è un lavoro diverso da quello di questa postazione. Porta il cesto a una postazione di quel lavoro."
   },
   "anyway": {
     "QUALITY_HOLD": "Questo cesto è in blocco qualità.",
@@ -359,13 +361,21 @@
     "TAKE_OVER_RUNNING": "Qualcuno ci lavora adesso: prima viene messo in pausa per lui.",
     "OTHER_RUNNING": "Stai lavorando su un altro cesto: prima viene messo in pausa.",
     "NOT_QUALIFIED": "Questa persona non è ancora abilitata per questa fase.",
+    "OTHER_KIND": "Questa fase è un lavoro diverso da quello di questa postazione: si fa qui, con un motivo.",
+    "NO_PHOTO": "{step}: questo passaggio si prova con una foto. Foto impossibile? Scegli il motivo; lo firma il tuo PIN.",
     "act": {
       "pass": "Lavoralo comunque",
       "runOn": "Vai avanti",
       "takeOver": "Prendilo tu",
       "takeOverRunning": "Metti in pausa per lui e prendilo tu",
       "readyToShip": "Pronto da spedire comunque",
-      "give": "Dallo a {name}"
+      "give": "Dallo a {name}",
+      "noPhoto": "Firma: nessuna foto"
     }
+  },
+  "noPhoto": {
+    "pinTitle": "Lo firma il tuo PIN",
+    "pinMeaning": "Nessuna foto per “{step}” sul cesto {code}. Il tuo PIN lo firma come capo squadra.",
+    "cancel": "Annulla"
   }
 }

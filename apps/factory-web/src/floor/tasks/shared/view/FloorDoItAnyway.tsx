@@ -14,6 +14,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { reasonReady, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { overrideTiles } from '../override-reasons'
 import { TaskLine } from './TaskParts'
+import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * owr-b-64 — THE FLOOR's "Do it anyway…" (the override kit's floor form; the Owner 2026-12-04: "in manufacturing, everything should be
@@ -50,6 +51,7 @@ export function floorOverrideReason(code: OverrideReasonCode | null, note: strin
 export function FloorDoItAnyway({ open, onClose, warnings, act }: FloorDoItAnywayProps) {
   const t = useT('floor-tasks')
   const locale = useLocale()
+  const lang = useDataLanguage() // owr-a-gh-floor-fixed-words: the tiles in the floor's language (their Urdu was there; the page locale hid it)
   const reasonWords = useReasonWords()
   const id = useId()
   const [code, setCode] = useState<OverrideReasonCode | null>(null)
@@ -72,7 +74,7 @@ export function FloorDoItAnyway({ open, onClose, warnings, act }: FloorDoItAnywa
             {warning.words}
           </TaskLine>
         ))}
-        <ReasonGrid label={t('override.reason')} reasons={overrideTiles(OVERRIDE_REASONS, locale)} value={code} onChange={(picked) => setCode(picked as OverrideReasonCode)} words={reasonWords} locale={INTL_LOCALE[locale]} />
+        <ReasonGrid label={t('override.reason')} reasons={overrideTiles(OVERRIDE_REASONS, lang)} value={code} onChange={(picked) => setCode(picked as OverrideReasonCode)} words={reasonWords} locale={INTL_LOCALE[locale]} />
         {needsNote ? (
           <Field label={t('override.words')} hint={t('override.reasonHint')} htmlFor={id}>
             <Textarea id={id} value={note} rows={2} maxLength={OVERRIDE_REASON.max - 40} autoFocus onChange={(event) => setNote(event.target.value)} />

@@ -272,6 +272,10 @@ body:has(.h10-shell),
   --nds-fchip-on-bg: var(--nds-tonal-bg);
   --nds-fchip-on-border: var(--nds-tonal-border);
   --nds-fchip-on-fg: var(--nds-tonal-fg);
+  --nds-seg-on-bg: var(--nds-surface);
+  --nds-seg-on-ring-width: 0px;
+  --nds-check-bg: var(--nds-surface);
+  --nds-check-edge: var(--nds-grey-600);
   --nds-pill-danger-bg: var(--nds-danger-soft);
   --nds-pill-danger-fg: var(--nds-danger-text);
   --nds-pill-neutral-bg: var(--nds-grey-100);

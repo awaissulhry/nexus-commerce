@@ -1,0 +1,11 @@
+{
+  "refused": {
+    "title": "You cannot see this paper",
+    "body": "Your role does not show it, so it cannot be printed. Ask an administrator if you need it."
+  },
+  "none": {
+    "title": "Nothing chosen to print",
+    "body": "Open it from its list: choose what to print there, then print it from here."
+  },
+  "back": "Back to the list"
+}

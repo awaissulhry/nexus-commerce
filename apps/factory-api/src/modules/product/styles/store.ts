@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Actor, type Permission, type ScopeColumns, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
+import { can, reachesEveryParty, scopeWhere, type Actor, type Permission, type ScopeColumns, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { LocalisedNames } from '@nexus/factory-domain/product/materials/rules'
 import { scaleOrder, type BodyMeasures, type MasterStatus } from '@nexus/factory-domain/product/sizes/rules'
@@ -555,6 +555,21 @@ export async function brandProblems(client: FactoryClient | CommandTx, brandPart
   if (!party.roles.includes('BRAND')) return [{ path: at, message: 'This party is not a brand (give it the BRAND role first).' }]
   if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return [{ path: at, message: `This brand is ${party.status.toLowerCase()}.` }]
   if (!fits(party.companyId, companyId)) return [{ path: at, message: "This brand belongs to another company than the style's." }]
+  return []
+}
+
+/**
+ * gh-s4 (glitch hunt ST-1; B-PR-10 on the writes): the brand a product is GIVEN (made for, changed to, or copied to) is one the
+ * person reaches with product.styles.view, as `readStyle` reads it: else a person limited to brand A could make brand B's product,
+ * or give brand A's product (its BOM, routing, pictures, tech pack) to brand B, whose portal then serves it. Refused in the words of
+ * an unknown brand, so a brand the person does not reach stays unknown. A product that LEAVES its brand (`fromBrand`: an update or a
+ * copy of a branded product, to no brand) is then seen by every customer's people: that needs a grant over every customer.
+ */
+export function brandReachProblems(context: RequestContext, companyId: string | null, brandPartyId: string | null, fromBrand: boolean): Issue[] {
+  const actor = actorOf(context)
+  const at = 'body/brandPartyId'
+  if (brandPartyId !== null) return can(actor, PRODUCT_STYLES_VIEW, { companyId, partyId: brandPartyId }) ? [] : [{ path: at, message: 'No such brand.' }]
+  if (fromBrand && !reachesEveryParty(actor, PRODUCT_STYLES_VIEW, { companyId })) return [{ path: at, message: "A product without a brand is seen by every customer's people: only a role over every customer takes a product out of its brand." }]
   return []
 }
 

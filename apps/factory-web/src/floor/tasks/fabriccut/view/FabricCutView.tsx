@@ -95,7 +95,8 @@ export type FabricStep =
       /** owr-s5-ov-c3b-web (C63): another line's trolley a team leader receives here — the "Do it anyway…" window over the receipt. */
       readonly anyway?: { readonly warnings: readonly OverrideWarning[]; readonly busy?: boolean } | null
     }
-  | { readonly kind: 'problem'; readonly problem: TaskProblem; readonly code: string | null }
+  /** owr-s5-gh-fabric-p2 (glitch hunt S5-36): `retry` — the read that failed, run again by Try again (none: back to the start list). */
+  | { readonly kind: 'problem'; readonly problem: TaskProblem; readonly code: string | null; readonly retry?: () => void }
 
 export interface FabricCutViewModel {
   readonly frame: FrameModel
@@ -239,7 +240,7 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
         <>
           {scanField(t('start.scan'), t('start.scanHint'))}
           {wrongLine(step.wrong)}
-          <FloorTileGrid label={t('start.more')}>
+          <FloorTileGrid label={t('start.more')} columns={2}>
             <FloorTile icon={<Scissors />} label={t('start.recuts')} hint={t('start.recutsHint')} count={recuts && recuts > 0 ? recuts : undefined} countLabel={recuts ? t('start.recutsCount', { count: recuts }) : undefined} tone={recuts ? 'warning' : 'neutral'} onPress={() => send({ type: 'openRecuts' })} />
             <FloorTile icon={<Truck />} label={t('start.sewing')} hint={t('start.sewingHint')} heldReason={model.may.trolleys ? null : t('held.trolleys')} onPress={() => send({ type: 'openTrolleys' })} />
           </FloorTileGrid>
@@ -382,7 +383,8 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
         <>
           <LayHead card={card} step="spread" t={t} />
           <SpreadSums lay={lay} t={t} num={num} />
-          {scanField(t('spread.scan'), lay.spread.needed > 0 ? t('spread.scanHint', { count: lay.spread.needed }) : t('spread.full'))}
+          {/* owr-s5-gh-walkfix (end-to-end walk E12): rolls the office allocated are a plan until scanned — never "every ply is spread". */}
+          {scanField(t('spread.scan'), lay.lay.status === 'PLANNED' && lay.spread.plies > 0 ? t('spread.planned', { count: lay.rolls.length }) : lay.spread.needed > 0 ? t('spread.scanHint', { count: lay.spread.needed }) : t('spread.full'))}
           {wrongLine(step.wrong)}
           {lay.refusal && lay.refusal.code !== 'TICKET_NOT_STARTED' ? (
             <TaskLine tone="warning" icon={<CircleAlert />}>

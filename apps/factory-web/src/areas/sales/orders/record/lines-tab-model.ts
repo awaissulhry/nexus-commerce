@@ -29,7 +29,7 @@ export interface ReviewState {
   /** Words for the customer and "Also write it in the order's conversation" (null: not touched). */
   /** The words for the customer: they go with the ask only (owr-s2-42; the design has no conversation tick). */
   readonly tell: { readonly words: string }
-  /** Pieces already cut beyond the new figures: pre-picked "Keep for this customer". */
+  /** Pieces already cut beyond the new figures: pre-picked "Leave the cut pieces to production" (owr-s1-s7-2: LEFTOVER's true words). */
   readonly extraOutcome: ExtraOutcome | null
   /** A priced (frozen) change's optional fee (price readers; 0 allowed). */
   readonly fee: string
@@ -72,6 +72,8 @@ export interface LinesTabModel {
   readonly addColour: AddColourState | null
   /** The ask "accept the new order" failed after a save (the save stands): "Ask again". */
   readonly askFailed: boolean
+  /** gh-s1-lines (B10): "Ask again" runs (held). */
+  readonly askAgainBusy?: boolean
   /** The options window of one saved line (today's OrderLineOptions, its own container), while open. */
   readonly options: ReactNode | null
   /** A save is running. */

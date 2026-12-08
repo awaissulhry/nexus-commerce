@@ -61,7 +61,15 @@ function LotsContainer() {
   const enrich = useCallback(
     async (ids: readonly string[], keep: boolean) => {
       if (ids.length === 0) {
-        if (!keep) setFacts({})
+        if (keep) return
+        setFacts({})
+        // owr-gh-s2-s4v-warehouse (V12-P08): a view with no rows still reads the documents tile's count — the counts are the site's,
+        // never the view's — or the tile said "—" here while the same tile said "0" on a view with rows.
+        try {
+          setDepthCounts((await listLotsDepth(api, { view: 'ALL', siteId, limit: 1 })).counts)
+        } catch {
+          // A refused or older read: the tile keeps "—", as before.
+        }
         return
       }
       try {
@@ -146,7 +154,8 @@ function LotsContainer() {
       if (depthPage) setFacts((current) => ({ ...(current ?? {}), ...Object.fromEntries(depthPage.lots.map((row) => [row.id, factsOf(row)])) }))
       else void enrich(lots.map((row) => row.id), true)
     } catch (error) {
-      setRows((current) => ({ ...current, more: false, problem: current.items ? null : readProblem(error) }))
+      // owr-s5-gh-office-p2 (glitch hunt S5-25): a failed next page keeps the button ("Couldn't load more · Try again"); the list never looks complete.
+      setRows((current) => ({ ...current, more: true, moreFailed: true, problem: current.items ? null : readProblem(error) }))
     }
   }, [api, cursor, view, q, siteId, enrich])
 

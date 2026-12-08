@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { EVERY_PARTY_WORDS, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedReturns, type ReturnsSeed } from '../../../../../../packages/factory-db/seed/returns'
@@ -50,6 +50,8 @@ const SESSIONS: Record<string, SessionContext> = {
   warehouse: office(A.tenant, [grant(ALL)]),
   viewer: office(A.tenant, [grant(['workorders.view', 'inventory.stock.view'])]),
   companyB: office(A.tenant, [grant(ALL, [A.companyB])]),
+  /** gh-s4 (glitch hunt SK-1): the stock view limited to ONE customer (finished goods on hand name every brand's SKUs: B-PR-10). */
+  oneCustomer: office(A.tenant, [{ permissions: ['workorders.view', 'inventory.stock.view'], companies: 'all', sites: 'all', parties: [newId()] }]),
   otherTenant: office(B.tenant, [grant(ALL)]),
   floor: { audience: 'floor', tenantId: A.tenant, actorId: newId(), siteId: A.siteA1, deviceId: newId(), grants: [grant(['floor.work', ...ALL], [A.companyA], [A.siteA1])] },
   /** B-W2b-10: quality takes released garments back (and the record shows where they went). */
@@ -160,6 +162,25 @@ describe('report finished to stock (GAP-003, MES-011)', () => {
       expect.objectContaining({ itemId: seedA.finishedItemId, sku: 'SEED-JKT-02-BLK-52', colourwayCode: 'BLK', size: '52', onHand: 1, places: [expect.objectContaining({ locationCode: 'A1-FG', onHand: 1 })], workOrders: [{ workOrderId: wo1(), number: 'SEED-WO-0001', batchNumber: 'SEED-BT-0001', received: 1 }] }),
     ])
     expect((await ok('companyB', 'GET', '/inventory/finished')).items).toEqual([])
+    // gh-s4 (glitch hunt SK-1, B-PR-10): a person limited to some customers read every brand's finished SKUs, style and colourway
+    // names, work orders and batches. Now 403 in words that name no customer.
+    const walled = await call('oneCustomer', 'GET', `/inventory/finished?workOrderId=${wo1()}`)
+    expect(walled.statusCode, walled.body).toBe(403)
+    expect(walled.json().error.message).toBe(EVERY_PARTY_WORDS.en)
+  })
+
+  // gh-s4 (glitch hunt WO-5b; lead 43): a CLOSED work order's report is not taken back — the refusal names the door (Reopen…).
+  it('a CLOSED work order keeps its report: refused in words that name Reopen…; nothing moves', async () => {
+    const reportId = (await finished(wo1())).reports[0].id as string
+    const [before] = await admin<{ status: string }>(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1`, [wo1()])
+    const setStatus = (status: string, closed: boolean) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET status = '${status}', "closedAt" = ${closed ? 'now()' : 'NULL'} WHERE id = '${wo1()}'; END $$`)
+    await setStatus('CLOSED', true)
+    const moves = await admin(`SELECT count(*)::text AS n FROM "StockMove" WHERE "workOrderId" = $1`, [wo1()])
+    const refusal = await refused('warehouse', 'POST', `/production/work-orders/${wo1()}/finished/${reportId}/reverse`, { reason: 'Counted twice' }, 409)
+    expect(refusal.message).toBe('This work order is closed: reopen it first (Reopen… on the band under its tabs), then take the report back.')
+    expect(JSON.stringify(refusal)).toContain('refusal/WORK_ORDER_CLOSED')
+    expect(await admin(`SELECT count(*)::text AS n FROM "StockMove" WHERE "workOrderId" = $1`, [wo1()])).toEqual(moves)
+    await setStatus(before!.status, false)
   })
 
   it('takes a report back with the reason (its garments leave stock); once', async () => {

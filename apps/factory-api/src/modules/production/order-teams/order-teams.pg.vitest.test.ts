@@ -5,7 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import type { Actor, Grant, Permission } from '@nexus/factory-domain/core/permissions'
+// gh-b-27: what each office person's live screen receives of the hint (the SSE endpoint's own functions).
+import { EVENT_CATALOGUE } from '@nexus/factory-domain/events/catalogue'
+import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
+import { liveMessageFor, liveViewFor } from '@nexus/factory-domain/events/live'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedAuth } from '../../../../../../packages/factory-db/seed/auth'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -289,3 +293,40 @@ describe('the teams board of a site', () => {
     expect(JSON.stringify(board.teams)).not.toContain(name)
   })
 })
+
+// ── gh-b-27 (glitch hunt 12-07): the office menu's Teams number had no live change to read again on ──
+/**
+ * Each PUT of an order's teams writes production.order_teams_changed in its command (the outbox): the order, its customer, by hand.
+ * What each office person's live screen receives of it (factory-domain events/live.ts liveViewFor, the SSE endpoint's own function):
+ * the order's readers (orders.view) and the work's (workorders.view: the Teams board, the menu's Teams number) of its company and
+ * customer; nobody of another company or another customer, nor a person with neither right, nor a tablet.
+ */
+describe('live: an order’s teams changed (gh-b-27)', () => {
+  type Row = { id: string; type: string; version: number; context: string; tenantId: string; companyId: string | null; siteId: string | null; subject: string; correlationId: string; causationId: string | null; source: string; occurredAt: Date; payload: Json }
+  const envelopeOf = (row: Row): EventEnvelope => ({ eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: new Date(row.occurredAt).toISOString(), payload: row.payload })
+  const person = (permissions: Permission[], companies: Grant['companies'] = 'all', parties: Grant['parties'] = 'all'): Actor => ({ audience: 'office', tenantId: T.tenant, grants: [{ permissions, companies, sites: 'all', parties }] })
+  const sent = (row: Row, viewer: Actor) => liveViewFor(liveMessageFor(envelopeOf(row), EVENT_CATALOGUE.get(row.type, row.version))!, viewer, EVENT_CATALOGUE)
+  const hints = (orderId: string) => admin<Row>(`SELECT * FROM "OutboxEvent" WHERE subject = $1 AND type = 'production.order_teams_changed' ORDER BY "occurredAt", id`, [orderId])
+
+  it('each PUT writes one hint naming the order and its customer; the order’s and the work’s readers of its customer get it, nobody else', async () => {
+    const orderId = await anotherOrder()
+    expect(await hints(orderId)).toEqual([])
+    const given = await ok('manager', 'PUT', `/production/orders/${orderId}/teams`, { version: 1, rows: [{ teamId: people.teamIds.a, inCharge: true, basketShare: null }] })
+    await ok('manager', 'PUT', `/production/orders/${orderId}/teams`, { version: given.version, rows: [] })
+    const rows = await hints(orderId)
+    expect(rows).toHaveLength(2)
+    for (const row of rows) expect(row).toMatchObject({ version: 1, context: 'production', companyId: T.companyA, source: 'production.setOrderTeams', payload: { salesOrderId: orderId, partyId: T.party, givenBy: 'USER' } })
+    const [first] = rows
+    expect(sent(first!, person(['orders.view']))?.fields).toEqual({ salesOrderId: orderId, givenBy: 'USER' })
+    expect(sent(first!, person(['orders.view']))).not.toHaveProperty('partyIds')
+    expect(sent(first!, person(['workorders.view'], [T.companyA], [T.party]))).not.toBeNull()
+    expect(sent(first!, person(['orders.view', 'workorders.view'], 'all', [idOf('party:P2')]))).toBeNull()
+    expect(sent(first!, person(['orders.view', 'workorders.view', 'production.teams.assign'], [T.companyB]))).toBeNull()
+    expect(sent(first!, person(['orders.view.own', 'files.read', 'threads.read']))).toBeNull()
+    expect(sent(first!, { audience: 'floor', tenantId: T.tenant, siteId: T.siteA1, grants: [{ permissions: ['floor.work', 'workorders.view'], companies: 'all', sites: 'all', parties: 'all' }] })).toBeNull()
+    // A refused PUT (a stale version) writes none: the hint commits with its change or not at all.
+    expect((await put(orderId, 1, [])).statusCode).toBe(409)
+    expect(await hints(orderId)).toHaveLength(2)
+  })
+})
+// ── end gh-b-27 ──

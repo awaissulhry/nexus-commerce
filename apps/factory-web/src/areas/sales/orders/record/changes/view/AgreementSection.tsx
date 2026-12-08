@@ -21,6 +21,7 @@ import './changes.css'
 import { SendDesignDoor } from '../../view/overview/FlowParts' // owb-of7 step 2; owr-s2-16b: its bare button in the head
 import { askAcceptanceDoorOf } from '../ask-acceptance' // owr-s2-9w G2: Ask <customer> to accept
 import { useFlowWords } from '../../flow-words' // owr-s2-9w G2
+import { LinkOnce } from '../../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 
 /**
  * F-OC-203 (order CHANGES tab, 10-design §6; 18-lead-settles L5, L9, L10) — section 4, Customer's agreement (#confirmation: the band's,
@@ -220,7 +221,11 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
     answer
   )
   // The head's doors: Ask <customer> to accept (G2) · Send the design for approval (the same door as Overview's).
-  const send = flow.design.may ? <SendDesignDoor key="send-design" design={flow.design} onSend={actions?.flow?.onSendDesign} bare /> : null
+  // gh-s1-desk (glitch hunt 12-07, E7; P rec.js:592): the send is drawn where the design is to ask — help, a change asked, none yet, or one
+  // that waits (its "Do it anyway…" replaces it, owr-ov-a7) — never on an approved design (a press asked again with no word and the band
+  // went back to "Waits") nor on a cancelled or closed order (the press met the server's raw "SO-… is cancelled.").
+  const gone = order.status === 'CANCELLED' || order.status === 'CLOSED'
+  const send = flow.design.may && !gone && flow.design.state !== 'APPROVED' ? <SendDesignDoor key="send-design" design={flow.design} onSend={actions?.flow?.onSendDesign} bare /> : null
   const portal = order.chain.portalOrder ?? null
   const quote = order.chain.quote
   const theirs = portal
@@ -242,7 +247,13 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
   const paper = confirmation !== null && (confirmation.versions.length > 0 || model.can.price)
   return (
     <Section id="confirmation" {...sectionMarkOf(model.flow, 'confirmation')} title={title} answer={said} info={info} buttons={[askButton, send].filter((door) => door !== null)}>
-      {flow.design.problem ? <Banner tone="danger" title={flow.design.problem === 'design.failed' ? f('design.failed') : flow.design.problem} /> : null}
+      {flow.design.problem ? <Banner tone="danger" title={f(flow.design.problem) /* gh-s1-words-2 (E8): always a key of ours */} /> : null}
+      {/* gh-s1-ask-links (glitch hunt E1): the ask's link, once, when no e-mail carried it. */}
+      {flow.design.linkOnce ? (
+        <Banner tone="warning" title={f('design.linkOnce')}>
+          <LinkOnce url={flow.design.linkOnce} />
+        </Banner>
+      ) : null}
       <dl className="fw-flow-kv">
         <div>
           <dt>{f('owr.agree.theirs')}</dt>
@@ -253,13 +264,14 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
         {flow.design.approved ? (
           <div>
             <dt>{f('owr.agree.design')}</dt>
-            <dd>{`${flow.design.approved.name} · ${formatDayTime(flow.design.approved.at, { locale })}`}</dd>
+            {/* owr-buildc-ns3 (no-stops S3): their yes the office recorded for them names us, never as theirs. */}
+            <dd>{flow.design.approved.ours ? f('owr.agree.recordedBy', { name: flow.design.approved.name, date: formatDayTime(flow.design.approved.at, { locale }) }) : `${flow.design.approved.name} · ${formatDayTime(flow.design.approved.at, { locale })}`}</dd>
           </div>
         ) : null}
         {accepted ? (
           <div>
             <dt>{f('owr.agree.accepted')}</dt>
-            <dd>{accepted.name ? `${accepted.name} · ${formatDayTime(accepted.at, { locale })}` : formatDayTime(accepted.at, { locale })}</dd>
+            <dd>{accepted.ours ? f('owr.agree.recordedBy', { name: accepted.name, date: formatDayTime(accepted.at, { locale }) }) : accepted.name ? `${accepted.name} · ${formatDayTime(accepted.at, { locale })}` : formatDayTime(accepted.at, { locale })}</dd>
           </div>
         ) : null}
         <div>

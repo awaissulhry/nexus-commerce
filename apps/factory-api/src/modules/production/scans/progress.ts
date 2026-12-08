@@ -11,12 +11,12 @@ import { serverClock } from '../../../core/time'
 import { officeOf, scanWorkOrder } from './access'
 import { readCorrectionRequests } from './corrections-store'
 import { dayOrNull } from '../work-orders/store'
-import { readCells, readLines, readOperations, readStations, readWorkOrderScans, SCAN_HEADER, type Reader, type ScanHeader } from './store'
+import { readCells, readCellsOfWorkOrders, readLines, readOperations, readOperationsOf, readStations, readWorkOrderScans, readWorkOrderScansOf, SCAN_HEADER, type OperationRow, type Reader, type ScanHeader, type ScanRow, type StationRow } from './store'
 // owb-fl2 (S5): a basket moved INTO a step by hand waits there (factory-domain wipOf `moved`).
 import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { standingScans as standingOfScans } from '@nexus/factory-domain/production/scans/rules'
-import { readEdits, readMoves } from '../baskets/store'
+import { readEdits, readMoves, type EditRow, type MoveRow } from '../baskets/store'
 
 /**
  * Work in progress from the floor's scans (B-W1-42; MES-167, MES-079; A2 SCR-072 "Bundles & progress", SCR-073 "Work in
@@ -35,15 +35,17 @@ const OPEN = ['RELEASED', 'IN_PROGRESS'] as const
  * when it was made (factory-domain wipOf reads each through its flow: a split parent counts its live garments, a child
  * stands in its parent's place where the parent passed its garments before the split).
  */
+const WIP_BUNDLE = { id: true, workOrderSizeId: true, part: true, quantity: true, status: true, parentBundleId: true, createdAt: true } as const satisfies Prisma.BundleSelect
 async function wipBundles(db: Reader, workOrderId: string) {
-  return db.bundle.findMany({ where: { workOrderId }, select: { id: true, workOrderSizeId: true, part: true, quantity: true, status: true, parentBundleId: true, createdAt: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  return db.bundle.findMany({ where: { workOrderId }, select: WIP_BUNDLE, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
 }
 
 /** The work order's rework orders that are not CANCELLED (B-W2b-10: WIP and progress count them). */
+const WIP_REWORK = { id: true, workOrderSizeId: true, bundleId: true, sourceScanId: true, foundAtOperationId: true, reworkAtOperationId: true, status: true, quantity: true, goodQuantity: true, scrapQuantity: true, reasonCode: true, createdAt: true } as const satisfies Prisma.ReworkOrderSelect
 export async function wipReworks(db: Reader, workOrderId: string): Promise<WipRework[]> {
   return db.reworkOrder.findMany({
     where: { workOrderId, status: { not: 'CANCELLED' } },
-    select: { id: true, workOrderSizeId: true, bundleId: true, sourceScanId: true, foundAtOperationId: true, reworkAtOperationId: true, status: true, quantity: true, goodQuantity: true, scrapQuantity: true, reasonCode: true, createdAt: true },
+    select: WIP_REWORK,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
 }
@@ -58,9 +60,24 @@ export async function wipFor(db: Reader, workOrder: Pick<ScanHeader, 'id' | 'sit
   const stations = await readStations(db, scans.map((scan) => scan.stationId))
   // owb-fl2: each basket placed by a hand move, at the step the move put it (its own route; with no move: none, today's WIP).
   const movesOf = await readMoves(db, bundles.map((bundle) => bundle.id))
+  const editsOf = movesOf.size > 0 ? await readEdits(db, [...movesOf.keys()]) : new Map<string, EditRow[]>()
+  return wipOfRead({ operations, cells, bundles, scans, reworks, stations, movesOf, editsOf })
+}
+
+/** A work order's WIP from what wipFor read (gh-s4 (speed sweep S4): wipFor and scanProgressOfMany count the same way). */
+function wipOfRead(read: {
+  readonly operations: OperationRow[]
+  readonly cells: Awaited<ReturnType<typeof readCells>>
+  readonly bundles: Awaited<ReturnType<typeof wipBundles>>
+  readonly scans: ScanRow[]
+  readonly reworks: WipRework[]
+  readonly stations: ReadonlyMap<string, StationRow>
+  readonly movesOf: ReadonlyMap<string, MoveRow[]>
+  readonly editsOf: ReadonlyMap<string, EditRow[]>
+}): Wip {
+  const { operations, cells, bundles, scans, reworks, stations, movesOf, editsOf } = read
   const moved = new Map<string, string | null>()
   if (movesOf.size > 0) {
-    const editsOf = await readEdits(db, [...movesOf.keys()])
     const standing = standingOfScans(scans)
     for (const [bundleId, moves] of movesOf) {
       const place = basketPlace(basketRoute(operations, editsOf.get(bundleId) ?? []), standing, bundleId, moves)
@@ -93,6 +110,52 @@ export async function scanProgressOf(
 ): Promise<Map<string, { readonly bundled: number; readonly sewn: number | null; readonly finished: number | null }>> {
   const wip = await wipFor(db, workOrder)
   return new Map(wip.cells.map((cell) => [cell.workOrderSizeId, { bundled: cell.bundled, sewn: cell.sewn, finished: cell.finished }]))
+}
+
+/**
+ * gh-s4 (speed sweep S4): `scanProgressOf` of several work orders, by work order: each kind of row read once for all of them
+ * (operations, cells, bundles, scans, rework orders, stations, basket moves and route edits), then each work order's WIP
+ * counted from its own rows, in the order its own reads give them, as wipFor counts it.
+ */
+export async function scanProgressOfMany(db: Reader, workOrders: readonly Pick<ScanHeader, 'id' | 'siteId'>[]): Promise<Map<string, Map<string, { readonly bundled: number; readonly sewn: number | null; readonly finished: number | null }>>> {
+  const wips = await wipForWorkOrders(db, workOrders)
+  return new Map([...wips].map(([id, wip]) => [id, new Map(wip.cells.map((cell) => [cell.workOrderSizeId, { bundled: cell.bundled, sewn: cell.sewn, finished: cell.finished }]))]))
+}
+
+/**
+ * gh-s4 (speed sweep S4, S1b): `wipFor` of several work orders, by work order (in the order asked): each kind of row read once for
+ * all of them, then each work order's WIP counted from its own rows, in the order its own reads give them (wipOfRead).
+ */
+export async function wipForWorkOrders(db: Reader, workOrders: readonly Pick<ScanHeader, 'id' | 'siteId'>[]): Promise<Map<string, Wip>> {
+  const ids = [...new Set(workOrders.map((workOrder) => workOrder.id))]
+  const out = new Map<string, Wip>()
+  if (ids.length === 0) return out
+  const operations = await readOperationsOf(db, ids)
+  const cells = await readCellsOfWorkOrders(db, ids)
+  const bundles = await db.bundle.findMany({ where: { workOrderId: { in: ids } }, select: { ...WIP_BUNDLE, workOrderId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const scans = await readWorkOrderScansOf(db, ids)
+  const reworks = await db.reworkOrder.findMany({ where: { workOrderId: { in: ids }, status: { not: 'CANCELLED' } }, select: { ...WIP_REWORK, workOrderId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+  const stations = await readStations(db, [...scans.values()].flatMap((rows) => rows.map((scan) => scan.stationId)))
+  const movesOf = await readMoves(db, bundles.map((bundle) => bundle.id))
+  const editsOf = movesOf.size > 0 ? await readEdits(db, [...movesOf.keys()]) : new Map<string, EditRow[]>()
+  for (const id of ids) {
+    const mine = bundles.filter((bundle) => bundle.workOrderId === id).map(({ workOrderId: _workOrderId, ...bundle }) => bundle)
+    const own = new Set(mine.map((bundle) => bundle.id))
+    out.set(
+      id,
+      wipOfRead({
+        operations: operations.get(id) ?? [],
+        cells: cells.get(id) ?? [],
+        bundles: mine,
+        scans: scans.get(id) ?? [],
+        reworks: reworks.filter((rework) => rework.workOrderId === id).map(({ workOrderId: _workOrderId, ...rework }) => rework),
+        stations,
+        movesOf: new Map([...movesOf].filter(([bundleId]) => own.has(bundleId))),
+        editsOf,
+      }),
+    )
+  }
+  return out
 }
 
 /** One work order's WIP for the office (SCR-072): operations × cells, lines, bundles, the size grid, corrections waiting. */

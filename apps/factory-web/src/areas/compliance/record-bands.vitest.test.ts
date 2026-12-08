@@ -235,9 +235,12 @@ describe('owr-b-6b — the parts of each Compliance band (R2–R7, R10)', () => 
     expect(source('./declarations/view-model.ts')).not.toMatch(/read: Read<RecordDoc>\n\s+readonly readAt/)
   })
 
-  it('label: "<code> r<n>" · "PPE garment label" · the save words in `save`; Print test label the ⋯ TOP line (the main of a retired one); its keys in the band', () => {
+  it('label: "<code> r<n>" · its kind ("PPE garment label", "Glove marking"…) · the save words in `save`; Print test label the ⋯ TOP line (the main of a retired one); its keys in the band', () => {
     const { html, band } = draw(screenOf(labelScreen), 'draft-ready')
-    expect(band.ref).toBe(en('labels', 'record.kind'))
+    // owr-gh-s2-nl-compliance (V04-P10, pin moved): the band names the label's OWN kind — this case is the glove label, so "Glove
+    // marking" (it said "PPE garment label" on every label); a PPE garment label keeps labels' record.kind.
+    expect(band.ref).toBe(en('compliance-labels-depth', 'kind.GLOVE_MARKING'))
+    expect(draw(screenOf(labelScreen), 'active').band.ref).toBe(en('labels', 'record.kind'))
     expect(linesOf(bandOf(html))[0]).toBe('test')
     expect(band.keys?.map((entry) => entry.keys.join('+'))).toEqual(['⌘+S', 't', 'Alt+↑', 'Alt+↓'])
     const retired = bandOf(draw(screenOf(labelScreen), 'retired').html)

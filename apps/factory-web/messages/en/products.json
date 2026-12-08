@@ -234,7 +234,7 @@
     "brandHint": "A private-label product names the brand it is made for.",
     "ownCollection": "Our own collection",
     "mtm": "Made-to-measure allowed",
-    "mtmHint": "A measurement template is chosen with made-to-measure orders (W2a).",
+    "mtmHint": "A measurement template is chosen with made-to-measure orders.",
     "ppe": "PPE",
     "tracking": "Garment tracking",
     "description": "Description",
@@ -1081,7 +1081,7 @@
     "minutes": "{minutes} min",
     "strip": {
       "total": "Standard minutes per garment",
-      "totalHint": "The same in every size (W1)",
+      "totalHint": "The same in every size",
       "steps_one": "{count} operation",
       "steps_other": "{count} operations",
       "scans": "Scan points",
@@ -1227,7 +1227,7 @@
     "missingTitle_other": "{count} inputs missing: the cost is not complete",
     "prices": {
       "title": "Material prices",
-      "intro": "The price each material is costed at (W1: its standard cost).",
+      "intro": "The price each material is costed at (its standard cost).",
       "source": "Source",
       "perBase": "Per base unit",
       "perPurchase": "Per purchase unit",
@@ -1273,10 +1273,10 @@
     "parts": "Parts to copy",
     "reading": "Reading what the copy can take…",
     "offerFailed": "What the copy can take could not be read.",
-    "later": "W2b",
+    "later": "Not copied",
     "notNow": "Not now",
     "refusedPart": "Refused",
-    "always": "Always copied: identity, size range, PPE, customs data, garment tracking and the active colourways. Not copied: SKUs (made on request), names per language, pictures.",
+    "always": "Always copied: identity, size range, PPE, customs data, garment tracking and the active colourways. Not copied: SKUs (made on request), names per language.",
     "linked": "The copy starts as a draft linked to its source: its revision 1 and its history say \"copied from\" it.",
     "skus": "Make its SKUs now",
     "skusHint_one": "One SKU per size of its {count} colourway; else later from Overview & variants.",
@@ -1291,7 +1291,8 @@
       "bomLines": "BOM lines",
       "routingSteps": "Routing steps",
       "label": "Garment label",
-      "skus": "SKUs made"
+      "skus": "SKUs made",
+      "pictures": "Pictures copied"
     },
     "notesTitle_one": "{count} thing was left out",
     "notesTitle_other": "{count} things were left out",
@@ -1317,7 +1318,7 @@
       "pictures_other": "{count} pictures of the product, its colourways and the revision, each file copied"
     },
     "reason": {
-      "OPTIONS": "Product options are copied once option groups arrive (W2b).",
+      "OPTIONS": "Product options are not copied: set them on the copy (Products › Options & rules).",
       "noRight": {
         "BOM": "Copying the BOM needs the right to change BOMs: not in your role.",
         "ROUTING": "Copying the routing needs the right to change routings: not in your role.",

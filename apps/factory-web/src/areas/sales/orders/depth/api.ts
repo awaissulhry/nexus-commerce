@@ -239,7 +239,7 @@ export const changeSchema = z.object({
   yes: z.object({ state: z.enum(CHANGE_YES_STATES), taskId: z.string().nullable(), reason: z.string().nullable(), decidedAt: instant.nullable().optional() /* F-OC-302 (B-OC-010) */, decidedBy: z.string().nullable().optional() }),
   // F-OC-302 (B-OC-011): how the customer answered the newest ask — its typed name, by its link or in its portal, its own words
   // (only with partners.approvals.view).
-  customer: z.object({ decision: z.enum(CUSTOMER_DECISIONS), requestId: z.string().nullable(), answeredAt: instant.nullable(), by: z.string().nullable().optional(), via: z.enum(['LINK', 'PORTAL']).nullable().optional(), answer: z.string().nullable().optional() }),
+  customer: z.object({ decision: z.enum(CUSTOMER_DECISIONS), requestId: z.string().nullable(), answeredAt: instant.nullable(), by: z.string().nullable().optional(), via: z.enum(['LINK', 'PORTAL', 'OFFICE']).nullable().optional(), answer: z.string().nullable().optional(), /* owr-buildc-ns3: OFFICE — why we recorded it for them */ ourReason: z.string().nullable().optional() }),
   // F-OC-303 (B-OC-010, B-OC-013): Restore as before… offered by the server (the latest change, a refused yes, a customer's no or an
   // expired yes; orders.manage), and why it may not in words.
   putBack: z.object({ may: z.boolean(), offered: z.boolean().optional(), why: z.object({ en: z.string(), it: z.string() }).nullable().optional() }),

@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PlanningSettingsPage } from '../../../../../../areas/planning/settings/PlanningSettingsPage'
 
-export const metadata: Metadata = { title: 'Planning settings · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.planning.settings')
 
 /**
  * Planning › Settings › Planning settings (SCR-124 Calendars & shifts, SCR-127 Item planning settings;

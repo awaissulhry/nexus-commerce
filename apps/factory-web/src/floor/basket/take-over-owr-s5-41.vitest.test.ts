@@ -72,7 +72,7 @@ describe('what the Start sends', () => {
     expect(page).toContain('if (!sent.answer.ok) return takeOver ? takeOverProblemOf(sent.answer.problem, tb) : sent.answer.problem')
     // Unchanged: the one send of a Start / Pause (owr-s5-26's My record note).
     // owr-s5-ov-c2a (pin moved; C35): the body is made first, the call names the client id (a refused Start is sent again under it).
-    expect(page).toContain('const body = { code: view.basket.code, workOrderOperationId: operationId }')
+    expect(page).toContain('const body = { code: view.basket.code, workOrderOperationId: operationId, ...kindReasonFor(operationId, route) }')
     expect(page).toContain('timingOrKeep(api, queue, online, route, body, note, clientScanId)')
   })
 

@@ -28,7 +28,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { readProposals } from '../../planning/promise-keep/store'
 import { supervisorOfWorkOrder } from '../../production/supervisor/resolver'
-import { cellsOf, CHANGE_COLUMNS, extraOf as storedExtraOf, LIVE_EVENTS as CHANGE_LIVE_EVENTS, type ChangeRow } from '../../production/work-order-changes/read'
+import { cellsOf, CHANGE_COLUMNS, extraOf as storedExtraOf, LIVE_EVENTS as CHANGE_LIVE_EVENTS, planWorkOrdersOf, type ChangeRow } from '../../production/work-order-changes/read'
 import { workCellsOf } from '../../production/work-order-changes/propose'
 import { reachesWorkOrder } from '../../production/work-orders/scope'
 import { officeContextOf } from '../orders/access'
@@ -38,7 +38,7 @@ import { openSubcontractsOf, toldSubcontractsOf } from '../orders/still-to-do' /
 import { acceptPreviewOf, designStylesOf, officeRequest, officeViews, type AcceptPreview } from './office'
 // B-OP-013 (order page plan N2, D1): before Accept, what each work order will do in the same click, or why it waits.
 import { workOrderPlanFor } from '../orders/work-order-plan'
-import type { WorkOrderPlanRow } from '@nexus/factory-domain/order-apply/plan'
+import { scrapFactOf, type WorkOrderPlanRow } from '@nexus/factory-domain/order-apply/plan'
 import { keptImpactOf, LIVE_EVENTS, readCells, type OfficeRequestRow, type Reader } from './store'
 
 /**
@@ -286,7 +286,8 @@ export async function planOf(db: Reader, context: OfficeContext, row: OfficeRequ
     extra: {
       pieces,
       total,
-      outcomes: total > 0 ? outcomeOptionsOf({ customer, seesPrices: heldGrains(actor).has('price') }) : [],
+      // owr-s1-s7-2 (no-stops S7): a cancel (whole or of some lines) carries no charge (nothing of it ships); SCRAP by what it does.
+      outcomes: total > 0 ? outcomeOptionsOf({ customer, seesPrices: heldGrains(actor).has('price'), pieces: total, charges: kind !== 'CANCEL', scrap: scrapFactOf(entries, await planWorkOrdersOf(db, entries)) }) : [],
       chosen,
       needsOutcome: waiting && total > 0,
       words: total > 0 && waiting ? CHANGE_WORDS.chooseExtra(total) : null,

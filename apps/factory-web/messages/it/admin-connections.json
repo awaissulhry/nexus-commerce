@@ -79,12 +79,18 @@
     "mode": {
       "LIVE": "Reale",
       "SANDBOX": "Prova",
-      "FAKE": "Simulato"
+      "FAKE": "Simulato",
+      "SERVER": "Questo server"
     },
     "modeHint": {
       "LIVE": "Le chiamate arrivano al servizio reale.",
       "SANDBOX": "Le chiamate arrivano al sistema di prova del servizio: niente è reale.",
-      "FAKE": "Risponde Nexus al posto del servizio: niente esce dalla fabbrica."
+      "FAKE": "Risponde Nexus al posto del servizio: niente esce dalla fabbrica.",
+      "SERVER": "I file sono conservati in una cartella sul disco di questo server: è l’archivio vero, non una prova."
+    },
+    "serverFolder": {
+      "name": "Archivio file (disco di questo server)",
+      "region": "Disco di questo server"
     },
     "modeBanner": {
       "SANDBOX": "Modalità di prova: risponde il sistema di prova del servizio. Niente di ciò che passa di qui è reale.",

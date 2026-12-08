@@ -180,10 +180,34 @@
     "reversed": "Stornato",
     "open_one": "{count} ancora a magazzino",
     "open_other": "{count} ancora a magazzino",
+    "left_one": "{count} uscito con una spedizione",
+    "left_other": "{count} usciti con una spedizione",
     "noReports": "Nessun capo caricato nei prodotti finiti finora.",
     "hint": "Vanno a magazzino solo i capi rilasciati dalla qualità, per taglia, con il numero di lotto di produzione.",
     "hintSerial": "Vanno a magazzino solo i capi rilasciati dalla qualità, per taglia; ognuno mantiene la sua matricola.",
-    "inBand": "«Carica capi finiti» è il pulsante principale in cima all'ordine finché ci sono capi rilasciati in attesa."
+    "inBand": "«Carica capi finiti» è il pulsante principale in cima all'ordine finché ci sono capi rilasciati in attesa.",
+    "takeBack": {
+      "open": "Storna…",
+      "title": "Storna il carico del {date}",
+      "body_one": "{count} capo di questo carico è ancora in {place}. Esce di nuovo dai prodotti finiti: l’ordine di lavoro non lo conta più a magazzino e «Carica capi finiti» può caricarlo di nuovo.",
+      "body_other": "{count} capi di questo carico sono ancora in {place}. Escono di nuovo dai prodotti finiti: l’ordine di lavoro non li conta più a magazzino e «Carica capi finiti» può caricarli di nuovo.",
+      "reason": "Perché",
+      "reasonHint": "Resta con il carico e nella sua cronologia.",
+      "go_one": "Storna {count} capo",
+      "go_other": "Storna {count} capi",
+      "cancelled": "Questo ordine di lavoro è annullato: ciò che storni non potrà più essere caricato da questo ordine. Fallo solo per correggere un carico fatto per errore.",
+      "goAnyway_one": "Storna comunque {count} capo",
+      "goAnyway_other": "Storna comunque {count} capi",
+      "gone": "Questo carico non è più nell’elenco: chiudi questa finestra e guarda di nuovo.",
+      "refused": "Non stornato: i suoi capi non sono più tutti nell’ubicazione in cui li ha caricati (spediti o spostati), oppure qualcuno l’ha già stornato. Non è cambiato nulla.",
+      "held": {
+        "reason": "Scrivi il perché, almeno 3 caratteri.",
+        "noRight": "Per stornare un carico serve il ruolo di chiusura produzione.",
+        "left_one": "{count} capo di questo carico è uscito dal magazzino prodotti finiti con una spedizione: un carico si storna per intero, quindi resta.",
+        "left_other": "{count} capi di questo carico sono usciti dal magazzino prodotti finiti con una spedizione: un carico si storna per intero, quindi resta.",
+        "closed": "Questo ordine di lavoro è chiuso: riaprilo prima (Riapri… sulla fascia sotto le sue schede), poi storna il carico."
+      }
+    }
   },
   "finish": {
     "title": "Carica a magazzino i capi finiti di {number}",
@@ -201,13 +225,15 @@
     "place": "Ubicazione prodotti finiti",
     "placeHint": "Un’ubicazione dei prodotti finiti di {site}.",
     "noPlace": "La sede non ha un’ubicazione per i prodotti finiti",
+    "pickPlace": "Scegli un’ubicazione…",
     "note": "Nota",
     "go_one": "Carica {count} capo finito",
     "go_other": "Carica {count} capi finiti",
     "held": {
       "over": "Una taglia chiede più di quanto si può caricare ora.",
       "none": "Indica almeno un capo.",
-      "place": "Scegli un’ubicazione dei prodotti finiti."
+      "place": "Scegli un’ubicazione dei prodotti finiti.",
+      "noSku": "{cell} non ha ancora uno SKU: crea prima la matrice SKU del modello (Prodotti › Prodotti: apri il modello), oppure carica le altre taglie."
     }
   },
   "yield": {
@@ -261,7 +287,7 @@
   "reserve": {
     "button": "Prenota pelle…",
     "title": "Prenota pelle: {material}",
-    "body": "Spunta le pelli da tenere da parte per questo ordine di produzione, intere ({needed} ancora da prelevare). Una pelle tenuta da un altro ordine, o non rilasciata, non si può spuntare.",
+    "body": "Spunta le pelli da tenere da parte per questo ordine di produzione, intere ({needed} ancora da prelevare). Una pelle tenuta da un altro ordine, in blocco qualità o con il lotto non rilasciato non si può spuntare.",
     "tableLabel": "Pelli",
     "count_one": "{count} pelle, {free} libere",
     "count_other": "{count} pelli, {free} libere",
@@ -280,9 +306,17 @@
     },
     "why": {
       "held": "Il suo lotto non è rilasciato",
+      "qualityHold": "In blocco qualità",
       "mine": "Prenotata per questo ordine",
       "other": "Prenotata per un altro ordine",
       "empty": "Non ne resta nulla"
+    },
+    "refusal": {
+      "NOT_AVAILABLE": "{hide}: nella sede non c’è abbastanza di questa pelle libera — la tengono altre prenotazioni. Le pelli sono state rilette.",
+      "LOT_NOT_AVAILABLE": "{hide}: del suo lotto non c’è abbastanza di libero — lo tengono altre prenotazioni. Le pelli sono state rilette.",
+      "HIDE_RESERVED": "{hide} è stata prenotata nel frattempo per un altro ordine. Le pelli sono state rilette.",
+      "HIDE_NOT_IN_STOCK": "{hide} non è più in magazzino in questa sede. Le pelli sono state rilette.",
+      "LOT_HELD": "{hide}: il suo lotto non è rilasciato — le scorte bloccate non si prenotano."
     },
     "empty": {
       "title": "Nessuna pelle di questo tipo nella sede",
@@ -360,6 +394,8 @@
     "noFinish": "Per caricare a magazzino serve il ruolo di chiusura produzione.",
     "repairNoStock": "Il capo di una riparazione torna al cliente, mai a magazzino.",
     "onHold": "È in sospeso.",
+    "notStarted": "Entra nei prodotti finiti quando è in corso: il primo prelievo, taglio o scansione lo avvia.",
+    "notReportable": "Non ora: {why}",
     "noFinishedPlace": "La sede non ha un’ubicazione per i prodotti finiti.",
     "nothingReleased": "La qualità non ha ancora rilasciato nessun capo.",
     "allInStock": "Ogni capo rilasciato è già a magazzino.",
@@ -382,7 +418,11 @@
     "split_one": "{count} capo separato in un nuovo cesto.",
     "split_other": "{count} capi separati in un nuovo cesto.",
     "heldProduction": "Messo in blocco di produzione: il reparto rifiuta il lavoro finché non lo togliamo.",
-    "holdLifted": "Blocco tolto: il lavoro riparte, salvo un altro blocco ancora attivo."
+    "holdLifted": "Blocco tolto: il lavoro riparte, salvo un altro blocco ancora attivo.",
+    "takenBack_one": "{count} capo stornato dai prodotti finiti.",
+    "takenBack_other": "{count} capi stornati dai prodotti finiti.",
+    "takenBackReserved_one": "{count} capo stornato dai prodotti finiti. Ora per {sizes} il riservato supera la giacenza: controlla quelle prenotazioni.",
+    "takenBackReserved_other": "{count} capi stornati dai prodotti finiti. Ora per {sizes} il riservato supera la giacenza: controlla quelle prenotazioni."
   },
   "problem": {
     "conflict": "Qualcuno lo ha cambiato nel frattempo, oppure non è possibile nel suo stato attuale: la pagina lo rilegge.",

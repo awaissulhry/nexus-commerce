@@ -1,3 +1,114 @@
+## The last kit faults — a bar's name in two lines, a card number kept whole, a wide board that says it scrolls, one focus ring on the code, the grid's tick boxes (glitch hunt gh-b-44) — 2026-12-08
+
+Five faults of the factory's visual review fixed in the shared parts (rows V12-P04#3, V12-P16#1, V12-P16#2, V13-P40#1 and
+plan line gh-b-28). No prop, no export and no token changes; a part that had no fault draws as before.
+- **BarList** (V12-P04#3): a name takes up to two lines (`-webkit-line-clamp: 2`), the drill-down button too, and the name's
+  `title` says it whole. At 390 one line cut "SEED-LEA-110 · no colour" to "SEED-LEA-110 · no c…" beside its bar; a name
+  that fits draws exactly as before (row height and button width measured equal at 1440). Commerce draws no BarList.
+- **BoardView card number** (V12-P16#1): it breaks only at its spaces — each run (`labelRuns` in `boardViewModel.ts`, not
+  exported from the folder) is one inline box (`.nds-bv-card-run`), broken inside only when wider than the whole card, and a
+  lone mark ("·", "–", "/") stays with the word before it. "SEED-ASN-0001 · SEED-PO-0001" read "… SEED-PO-" / "0001"; now
+  "SEED-ASN-0001 ·" / "SEED-PO-0001". The words and the card's name for a screen reader are unchanged.
+- **BoardView wider than its room** (V12-P16#2): the lanes sit in `.nds-bv-frame`; while lanes lie beyond an edge it carries
+  `data-more-start` / `data-more-end` (`stripEdges`, the tab strip's and the grid's rule; read before the first paint, on
+  scroll and on a size change, set only on a change), the lanes fade out at that edge and an arrow there scrolls that way
+  (`stripStep`) — the Tabs and SegmentedControl overflow marker (clear under the 28px arrow, fading over the next 28px). The
+  arrows are for a pointer: no focus, hidden from screen readers, drawn only while marked, so a board that fits and the server
+  render carry the same markup as before (plus the frame). `scroll-padding-inline: 56px` brings a card the keyboard moves
+  to into view clear of the fade. The receipts' 7-day board was cut at Saturday's "S" with no sign of more. Commerce draws
+  a board only on its design-system catalog.
+- **CodeInput** (V13-P40#1): one focus ring. The keyboard ring (the density's `--nds-density-focus-w`, `--nds-text`) sits on
+  the box the next digit goes into, with its blue edge — the way a DS field draws its focus — instead of round all six boxes
+  beside the blue box (two rings at once on the portal sign-in). Commerce draws no CodeInput.
+- **NexusGrid tick boxes** (gh-b-28, left by gh-b-20's VS8): the theme binds AG's row and select-all boxes to the DS's tick-box
+  roles — unchecked `--nds-check-bg` / `--nds-check-edge` (edge 5.91:1 light, 5.94:1 dark on the row; was Quartz's 1.87:1 /
+  3.26:1), a partial pick in `--nds-grid-accent` with its dash, as a checked box and the DS Checkbox's own indeterminate box
+  (was a filled grey square, 2.25:1 on the dark header, which read as switched off). `workspace.css`'s in-cell boxes read the
+  same AG variables and follow. Commerce sees it in every grid with row selection, in light too: the unchecked edge is the
+  darker grey every DS Checkbox already draws, and a partly picked select-all is blue (its light pages pin the two roles).
+- Not changed (checked, not in these rows): a BoardView card's own keyboard focus is the 12 % focus-ring glow
+  (`.nds-bv-card-face:focus-visible`, check-focus-visible, red on main before this change).
+
+## Small kit faults — a segmented strip that scrolls, the size grid's number padding, a fixed axis with no point (glitch hunt gh-b-42) — 2026-12-08
+
+Three faults of the factory's visual review fixed in the shared parts (rows V01-P13#2, V10-P14#1, V09-P13#2). One new optional
+prop; nothing else in an API changes, and a page that passes nothing new renders as before except where the fault was.
+- **`SegmentedControl overflow="scroll"`** (new, optional): options wider than their room scroll sideways inside it, and each
+  edge with more beyond it fades out and shows an arrow that scrolls that way — the Tabs strip's overflow marker (its rules
+  `stripEdges`, `revealDelta`, `stripStep` from `components/tabsScroll.ts`, marked before the first paint;
+  `.nds-seg-scroller` / `.nds-seg-more` in `primitives.css`). The chosen option is brought wholly into view (on load, when it
+  changes, when a size changes); no scrollbar (a toolbar keeps its height); the track is a scroll box only while marked, so a
+  track that fits draws exactly as before (pixel-equal at 1440), and while it scrolls the keyboard ring sits inside it; the
+  arrows take no focus and are hidden from screen readers. Asked by /admin/documents, whose five views ran past a phone's
+  edge ("Required d…" cut, no sign of more). Without the prop: the same markup as before. `Tabs` is not touched.
+- **SizeGridView** (read view): the numbers' padding (`--nds-space-4` / `--nds-space-8`) is set under the table
+  (`.nds-size-grid-table .nds-size-grid-num`), so it beats the cells' `padding: 0`; the numbers sat on the cell's right border.
+  The edit view keeps its own padding. Commerce shows the size grid only on its design-system page.
+- **PerformanceGraph**: a series' fixed axis (`domain`, `ticks`) keeps its scale when no value is drawn on it — Recharts 3 drops
+  a fixed domain then unless `allowDataOverflow` is on, and the axis showed nothing ("On time (%)" with no week measured).
+  `axisScale(series, values)` turns it on for that case only (no value, nothing to overflow); with values, data outside the
+  domain still widens it, as before. Commerce's rating axes (Reviews) keep their scale on a period with no rating too.
+
+## Fields: a long choice ends in "…", a switched-off Select or date looks switched off (glitch hunt gh-b-41) — 2026-12-08
+
+Two CSS fixes in the shared fields (V02-P31 · V13-P23 of the factory's visual review); no prop, no markup, no token changes.
+- **Select**: a choice wider than the box ends in "…" before the chevron (`text-overflow: ellipsis`, one line), as the Listbox
+  trigger already did. It was cut mid-letter ("Seed Buyer One · buyer.p1@exa") with no sign that it goes on.
+- **Switched off**, a Select and the Listbox / DateField trigger draw the sunken ground of a switched-off Input or Textarea
+  (`--nds-surface-sunken`). They drew a white ground (the Select under the browser's 70 % fade, the trigger faded whole to
+  55 %), so in one form the off Inputs were grey and the off Selects and dates beside them looked live. The words keep their
+  fade (the trigger's 55 % now on its words and mark, not its ground). The ground sits at low weight (`:where`): a page's or a
+  token's own ground still wins. In dark the sunken ground is close to the card, so dark looks as before.
+- Not changed (checked, not a fault): the calendar mark of a native date-time Input in dark draws light (#fff on the dark field,
+  measured on the factory's jobs page, 12-07 and 12-08) — the apps set `color-scheme: dark` on `html.dark`.
+
+## CalendarGrid: one view switch, a day's words read whole, the year's numbers clear of the patterns (glitch hunt gh-b-40) — 2026-12-08
+
+Fixes in the calendar part (V06-P02 · V07-P08 · V09-P15 · V09-P16 of the factory's visual review). One new optional prop; a
+page that passes nothing new keeps its switches. Commerce draws the part only on the design-system catalog, which gets the
+two drawing fixes and nothing else.
+- **`layoutSwitch?: boolean`** (default true): false draws no Calendar | List switch, for a page that owns the layout (its
+  own Month · List switch beside the calendar, or a fixed `layout`). The list below `listBelow` still applies. With one
+  view and no layout switch the bar carries no empty switch box. The factory's Plant calendar and Preventive pages (their
+  own Month · List) and the plant calendar print (always the grid) pass it.
+- **A day's kind, reason and detail take up to two lines** (`-webkit-line-clamp: 2`, breaking inside a word only when one
+  is wider than the day) instead of one line cut with "…": "Immacolata Concezione" and "From Seed A (company)" read whole
+  in a 1440 month. Longer words still end in "…" and say themselves whole in a `title` (the day's name says them too). A
+  week with such a day grows (≈ 15 px for two two-line words) and its days keep one height (`.nds-cal-cell` 1px floor,
+  `.nds-cal-day` 100%).
+- **The year view's small day** keeps the month's room round its number on the solid chip (2px above and below, 4px at the
+  sides; was 0 and 2px), so the hatch and cross lines stop clear of the digits — the rule this stylesheet states.
+
+
+## Dark mode controls you can read — the chosen segment, the empty box, the chart's ink (glitch hunt gh-b-20) — 2026-12-07
+
+Fixes in the shared parts, no new prop and no markup change apart from one class (VS3 · VS8 · VS14 of the factory's visual review).
+Light renders as before except the unchecked box's edge (the DS's slate grey-600 for the browser's #767676).
+- **SegmentedControl** in dark: the chosen option had the track's own colour (1.04:1). It now takes `--nds-seg-on-bg` (dark: the
+  tonal ground) and a `--nds-seg-on-ring-width` ring in `--nds-primary` (dark 1px, 8.06:1 on the track; light 0, the white pill).
+- **Unchecked tick boxes and radios** the DS draws (Checkbox, Radio, RadioCard / CheckboxCard, MultiSelect / OptionList, the
+  Preferences modal, TraceTree): an empty box with a `--nds-check-edge` edge on `--nds-check-bg` (light 5.22–5.91, dark
+  5.24–6.21 on every ground) instead of the browser's filled grey square in dark. Checked and indeterminate stay native.
+- **PerformanceGraph** carries `nds-perfgraph`; its axis numbers, grid lines, axis line and cursor follow the theme through CSS
+  (dark axis text 7.80:1 on the card, was 1.87:1). Light keeps the same values.
+
+## NexusGrid: a table fits its card — it says it scrolls, and a cut cell ends in "…" and shows its words (gh-b-19) — 2026-12-07
+
+A fix in the engine, for every NexusGrid (glitch hunt 2026-12-07, S2's visual review, shared rows VS1 + VS2); no prop, no
+export and no token changes.
+- **VS1 — a table wider than its card says so.** The wrapper carries `data-more-start` / `data-more-end` while columns lie
+  beyond that edge (`grid/hooks/useScrollEdges.ts`, the scrolling tab strip's `stripEdges`); `grid.css` fades the columns out
+  at that edge of the scrolling part (the pinned part's edge, else the viewport's; the grid's own ground, light and dark) and
+  lifts a pinned part with columns under it (`--nds-grid-pinned-shadow`, mirrored on the right). Both go at the end of the
+  scroll. NexusGrid publishes `--nds-grid-pinned-right` beside `--nds-grid-pinned-left`. On a phone (≤ 760 px) the pinned
+  parts scroll with the rest, so the edges are the viewport's.
+- **VS2 — a cell's words end in "…"** instead of a hard cut: a plain value written into the cell is a block again (AG's own
+  ellipsis), a renderer's root may shrink to its cell, a box of plain words (the root, or a line of a two-line root) ends in
+  "…" at zero specificity, and a DS Pill / Tag of plain words ends in "…" inside its capsule (as its own `truncate`).
+- **The whole words** (`grid/hooks/useCutCells.tsx`, rules in `grid/cutCells.ts`): a `title` under the pointer and the DS
+  tooltip's bubble on keyboard focus — never where the column has its own tooltip, the cell has a `title` or a DS tooltip, or
+  on a control. No column width moves: the grid has no rule that gives one column's room to another, and none is added.
+
 ## The order workflow's colours and the × slot — `badgeTone`, `renderTrailing`, tone solids, indigo · brown · lime (owr-b-7) — 2026-11-30
 
 Additive only (D8, the Owner's yes on the factory's plan, 2026-11-29: "ADD only …; change nothing that exists"): every new prop

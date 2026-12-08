@@ -19,6 +19,11 @@ import { getDowngradeOptions, getDowngrades, getRepair, postDowngrade, withdrawD
 import { downgradeBody, downgradeHeld, emptyDowngradeDraft, withDowngrades, type SecondTotals } from './model'
 import type { DowngradeModel, RepairModel } from './view/SecondDialogs'
 import { ScrapView, type ScrapModel } from './view/ScrapView'
+// owr-s5-ns-recut-w (no-stops S1b; C56): Make the recut ticket of an open recut request, and the kit's "Do it anyway…" for another shade.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideWarningsOf } from '../../../lib/window-shell/override'
+import { getRecutOptions, makeRecutTicket } from './api'
+import { recutAnywayWords, recutBody, recutChoices, recutFirstSource, recutHeld, recutOpenHeld, recutRefusalWords, recutRequestOf, type RecutDraft } from './model'
 
 const TIME_ZONE = 'Europe/Rome'
 const PAGE = 50
@@ -68,6 +73,9 @@ function Container() {
   const [second, setSecond] = useState<SecondTotals | null>(null)
   const [downgrade, setDowngrade] = useState<DowngradeModel | null>(null)
   const [repair, setRepair] = useState<RepairModel | null>(null)
+  // owr-s5-ns-recut-w (no-stops S1b): Make the recut ticket (state only: it opens from the row's detail) and its key.
+  const [recut, setRecut] = useState<RecutDraft | null>(null)
+  const recutKey = useRef<string | null>(null)
   const writeKey = useRef<string | null>(null)
   const readId = useRef(0)
   const todayStart = romeDayStart(new Date()).getTime()
@@ -107,12 +115,22 @@ function Container() {
   }, [address.period])
 
   // Replace scrapped quantity follows the address (`?replace=`).
+  const fillWhenRead = useRef<string | null>(null)
   useEffect(() => {
     if (address.replace && replace?.rowId !== address.replace) {
       const row = (rows.items ?? []).find((entry) => entry.id === address.replace)
       writeKey.current = newIdempotencyKey()
       setProblem(null)
       setReplace({ rowId: address.replace, draft: { kind: 'RECUT', quantity: String(row ? Math.max(1, leftToReplace(row)) : 1), reason: '' } })
+      fillWhenRead.current = row ? null : address.replace
+    } else if (address.replace && fillWhenRead.current === address.replace && replace?.draft.quantity === '1' && !replace.draft.reason) {
+      // owr-s5-gh-office-p2 (glitch hunt S5-35): opened by a link before the rows were read — once its row is here, the quantity left fills
+      // in (as a click from the list gives), unless the person typed meanwhile.
+      const row = (rows.items ?? []).find((entry) => entry.id === address.replace)
+      if (row) {
+        fillWhenRead.current = null
+        setReplace({ ...replace, draft: { ...replace.draft, quantity: String(Math.max(1, leftToReplace(row))) } })
+      }
     }
     if (!address.replace && replace) setReplace(null)
   }, [address.replace, rows.items])
@@ -177,6 +195,9 @@ function Container() {
       } catch (error) {
         setProblem(writeProblem(error))
         setNotice({ tone: 'danger', words: writeProblem(error) })
+        // owr-s5-gh-office-p2 (glitch hunt S5-24): a list that half went (one approved, the next refused) is read again, so the screen
+        // shows what was decided and a retry never sends the approved one again at its old version.
+        void load()
       } finally {
         setBusy(false)
       }
@@ -248,6 +269,77 @@ function Container() {
     [api, decide],
   )
 
+  // ---- owr-s5-ns-recut-w (no-stops S1b; C56): Make the recut ticket ------------------------------------------------------------------
+
+  /** Opens the window for a row's open recut request (the row's detail closes) and reads what a recut of its bundle can be; null closes. */
+  const openRecut = useCallback(
+    (target: { readonly rowId: string; readonly replacementId: string } | null) => {
+      setProblem(null)
+      if (!target) {
+        setRecut(null)
+        return
+      }
+      const row = (rows.items ?? []).find((entry) => entry.id === target.rowId)
+      const bundle = row?.bundle
+      if (!row || !bundle || recutOpenHeld(row, can, busy)) return
+      const same = (now: RecutDraft | null) => now?.rowId === row.id && now.replacementId === target.replacementId
+      recutKey.current = newIdempotencyKey()
+      setRecut({ rowId: row.id, replacementId: target.replacementId, options: null, readProblem: null, source: '', refusal: null, anyway: null })
+      go({ open: null })
+      getRecutOptions(api, bundle.id)
+        .then((options) => setRecut((now) => (now && same(now) ? { ...now, options, source: now.source || recutFirstSource(options) } : now)))
+        .catch((error: unknown) => setRecut((now) => (now && same(now) ? { ...now, readProblem: readProblem(error) } : now)))
+    },
+    [api, rows.items, can, busy, go],
+  )
+
+  /**
+   * Make the ticket: the request's part, sets and reason, the row's bundle, the lot or end bits (one Idempotency-Key until it is made).
+   * 201 → closed, the notice, the rows read again. Warnings alone (`override/`: a lot of another shade, for who may pass it) open the
+   * kit's "Do it anyway…", whose act closes it first and sends the same again with `override`; a rule or a hard stop (`refusal/`,
+   * `check/`) stays in the window in the server's words; anything else in the page's.
+   */
+  const recutGo = useCallback(
+    async (override?: OverrideInput) => {
+      const current = recut
+      const row = (rows.items ?? []).find((entry) => entry.id === current?.rowId) ?? null
+      const request = current?.options ? recutRequestOf(current.options, current.replacementId) : null
+      if (!current || !row?.bundle || !request || recutHeld(current, can, busy)) return
+      const same = (now: RecutDraft | null) => now?.rowId === current.rowId && now.replacementId === current.replacementId
+      const key = recutKey.current ?? newIdempotencyKey()
+      recutKey.current = key
+      setBusy(true)
+      setProblem(null)
+      setRecut((now) => (now && same(now) ? { ...now, refusal: null, anyway: null } : now))
+      try {
+        const made = await makeRecutTicket(api, recutBody(row, request, current.source, override), key)
+        recutKey.current = null
+        setRecut(null)
+        setNotice(
+          made.warnings.length > 0
+            ? { tone: 'warning', words: phrase('recut.madeCheck', { number: made.ticket.number, words: made.warnings.map((warning) => warning.message).join(' ') }) }
+            : { tone: 'success', words: phrase('recut.made', { number: made.ticket.number }) },
+        )
+        void load()
+      } catch (error) {
+        recutKey.current = newIdempotencyKey()
+        const warnings = override ? null : overrideWarningsOf(error)
+        if (warnings) {
+          const lot = current.options ? (recutChoices(current.options).find((choice) => choice.id === current.source)?.lot?.code ?? '') : ''
+          const lines = recutAnywayWords(warnings, t, lot)
+          setRecut((now) => (now && same(now) ? { ...now, anyway: lines } : now))
+        } else {
+          const words = recutRefusalWords(error)
+          if (words) setRecut((now) => (now && same(now) ? { ...now, refusal: words } : now))
+          else setProblem(writeProblem(error))
+        }
+      } finally {
+        setBusy(false)
+      }
+    },
+    [api, rows.items, recut, can, busy, load, t],
+  )
+
   const exportRows = useCallback(
     (ids: string[]) => {
       const picked = (rows.items ?? []).filter((row) => ids.includes(row.id))
@@ -275,12 +367,13 @@ function Container() {
     shown,
     chartOpen,
     busy,
-    problem: address.replace || address.open || address.downgrade ? problem : null,
+    problem: address.replace || address.open || address.downgrade || recut ? problem : null,
     notice,
     replace: address.replace ? replace : null,
     second,
     downgrade: address.downgrade ? downgrade : null,
     repair,
+    recut,
   }
 
   return (
@@ -306,6 +399,13 @@ function Container() {
         onWithdraw: withdraw,
         onExport: exportRows,
         onDismissNotice: () => setNotice(null),
+        onRecut: openRecut,
+        onRecutSource: (source) => {
+          setProblem(null)
+          setRecut((current) => (current ? { ...current, source, refusal: null } : current))
+        },
+        onRecutGo: (override) => void recutGo(override),
+        onRecutAnywayCancel: () => setRecut((current) => (current ? { ...current, anyway: null } : current)),
       }}
     />
   )

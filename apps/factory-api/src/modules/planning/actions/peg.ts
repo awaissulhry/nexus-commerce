@@ -5,7 +5,7 @@ import { pegProblem, pegWords } from '@nexus/factory-domain/planning/actions/peg
 import { PLANNING_FIRM } from '@nexus/factory-domain/planning/mrp/permissions'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
-import { assertMayAt, officeContextOf, seesCost } from '../access'
+import { assertEveryPartyAt, assertMayAt, officeContextOf, seesCost } from '../access'
 import type { LineView } from '../contract'
 import { lineViewOf, readLineContext, REQUIREMENT_COLUMNS, sourcesOf } from '../views'
 
@@ -27,6 +27,7 @@ export async function pegRequirement(caller: CommandCaller, requirementId: strin
   const target = await caller.withClient(async (db) => {
     const row = isUuid(requirementId) ? await db.materialRequirement.findUnique({ where: { id: requirementId }, select: { id: true, runId: true, run: { select: { companyId: true, siteId: true, site: { select: { timezone: true } } } } } }) : null
     assertMayAt(office, PLANNING_FIRM, row ? { companyId: row.run.companyId, siteId: row.run.siteId } : null, 'Requirement')
+    assertEveryPartyAt(office, PLANNING_FIRM, { companyId: row!.run.companyId, siteId: row!.run.siteId }) // gh-s4 (PL-2, B-PR-07)
     return { id: row!.id, runId: row!.runId, companyId: row!.run.companyId, siteId: row!.run.siteId, timezone: row!.run.site.timezone }
   })
   const { result, replayed } = await command(

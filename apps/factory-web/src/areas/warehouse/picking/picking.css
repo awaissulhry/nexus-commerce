@@ -43,6 +43,16 @@
   color: var(--nds-danger-text);
 }
 
+/* owr-gh-s2-s4v-warehouse (V12-P13): the kit's chips ("Partly" and "Checked") wrap onto a second line when the cell is narrow,
+   and the row grows to them (the Kit column is autoHeight) — the second chip was cut at the cell's edge ("Check"). */
+.fw-pk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+
 .fw-pk-hint {
   margin: 0;
   color: var(--nds-text-muted);
@@ -173,6 +183,11 @@ div.fw-pk-sheet-place {
 .fw-pk-print-title {
   margin: 0;
   font-size: var(--nds-font-size-xl);
+}
+
+/* owr-gh-s2-visual (V12-P14): the head's lines are sentences — `.fw-st-sub` is one line with "…", which cut the how-to at 390. */
+.fw-pk-print-head > .fw-st-sub {
+  white-space: normal;
 }
 
 .fw-pk-print-button {

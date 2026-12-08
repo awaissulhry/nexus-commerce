@@ -88,7 +88,8 @@ export function cardOf(card: AllocationCard, words: Words): PlanningCard {
   return {
     id: card.id,
     label: card.workOrder.number,
-    detail: t('card.detail', { style: card.workOrder.style.name, pieces: number(card.pieces, locale), due: card.workOrder.dueDate ? t('card.due', { date: dayWords(card.workOrder.dueDate, locale) }) : t('card.noDue') }),
+    // owr-gh-s2-s4v-planning (visual review V09-P02): "1 pc", never "1 pcs" (`count` picks card.detail_one / _other)
+    detail: t('card.detail', { style: card.workOrder.style.name, count: card.pieces, pieces: number(card.pieces, locale), due: card.workOrder.dueDate ? t('card.due', { date: dayWords(card.workOrder.dueDate, locale) }) : t('card.noDue') }),
     minutes: Number(card.minutes),
     laneId: card.lane ? laneKeyOf(card.lane) : null,
     bucketId: WINDOW,
@@ -161,3 +162,10 @@ export function readProblemOf(error: unknown): ReadProblem {
   if (error.kind === 'unavailable' || error.code === 'network') return 'offline'
   return 'failed'
 }
+
+/**
+ * gh-s4 (glitch hunt SW-4, 2026-12-07): the page reads only for planning.view. Its first read, GET /planning/settings (the sites the
+ * person plans), asks it (factory-api planning/manifest.ts). Anyone else sees the page's own "forbidden" state at once and the page
+ * asks nothing (before: the read went out and came back 403, a console error behind the same words).
+ */
+export const allocationReads = (permissions: readonly string[]): 'read' | 'forbidden' => (permissions.includes('planning.view') ? 'read' : 'forbidden')

@@ -105,6 +105,9 @@ interface Reads {
   readonly collectionFailed: string | null
 }
 
+/** The act a "Do it anyway…" sends again: its own words and its resend with the reason. */
+type Again = { readonly words: string; readonly run: (override: OverrideInput) => void }
+
 function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, deliverAtOnce = false, onMarkDelivered }: ShipmentWindowProps): ReactElement | null {
   const api = useOfficeApi()
   const session = useOfficeSession()
@@ -127,6 +130,16 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   const [drawn, setDrawn] = useState<'wait' | 'running' | 'shown'>(shipAtOnce || deliverAtOnce ? 'wait' : 'shown')
   const fired = useRef(false)
   const seq = useRef(0)
+  // owr-gh-s2-press-after-typing (glitch hunt F7): a typed field saves on blur — the collection's name and plate, a parcel's tracking
+  // number, the expected day. Its save never holds the window's acts (it used to set `busy`: the press that blurred the field landed on
+  // a held button and was lost); an act pressed meanwhile waits for it (`saving`), then goes with the shipment as read after it.
+  const readsRef = useRef<Reads | null>(null)
+  const busyRef = useRef(false)
+  const saving = useRef<Promise<boolean> | null>(null)
+  const holdActs = (on: boolean) => {
+    busyRef.current = on
+    setBusy(on)
+  }
 
   const load = useCallback(async () => {
     const mine = ++seq.current
@@ -148,7 +161,9 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       ])
       if (mine !== seq.current) return
       const leg = (valueOf(legs) ?? []).find((each) => each.shipmentId === shipmentId) ?? null
-      setReads({ shipment, transport: valueOf(transport), holds: valueOf(holds), leg, travelFailed: failedOf(transport), holdsFailed: failedOf(holds), legFailed: failedOf(legs), ready: more.ready, targets: more.targets, moreFailed: more.failed, collection: collection ? valueOf(collection) : null, collectionFailed: collection ? failedOf(collection) : null })
+      const next: Reads = { shipment, transport: valueOf(transport), holds: valueOf(holds), leg, travelFailed: failedOf(transport), holdsFailed: failedOf(holds), legFailed: failedOf(legs), ready: more.ready, targets: more.targets, moreFailed: more.failed, collection: collection ? valueOf(collection) : null, collectionFailed: collection ? failedOf(collection) : null }
+      readsRef.current = next // owr-gh-s2-press-after-typing: an act that waited for a save goes with this read at once
+      setReads(next)
     } catch (error) {
       if (mine === seq.current) setFailed(readProblem(error))
     }
@@ -162,12 +177,20 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
    * One act: busy, then everything is read again and the host is told; a refusal stays in the window in the Warehouse's words. A
    * refusal that may be passed opens "Do it anyway…" for `again` (the act's own words and its resend), else for Ship (owr-ov-d1).
    */
-  const run = async (work: (shipment: Shipment) => Promise<unknown>, done?: string, again?: { readonly words: string; readonly run: (override: OverrideInput) => void }): Promise<boolean> => {
-    if (!reads || busy) return false
-    setBusy(true)
+  const run = async (work: (shipment: Shipment) => Promise<unknown>, done?: string, again?: Again): Promise<boolean> => {
+    // owr-gh-s2-press-after-typing (F7): pressed while a typed field saves, the act waits for that save (never on the version before it).
+    if (saving.current) await saving.current
+    return runNow(work, done, again, false)
+  }
+
+  /** The act itself; `field`: a typed field's save, which never holds the acts (see `save`). */
+  const runNow = async (work: (shipment: Shipment) => Promise<unknown>, done: string | undefined, again: Again | undefined, field: boolean): Promise<boolean> => {
+    const now = readsRef.current
+    if (!now || busyRef.current) return false
+    if (!field) holdActs(true)
     setProblem(null)
     try {
-      await work(reads.shipment)
+      await work(now.shipment)
       if (done) toast(done, 'success')
       onChanged?.()
       await load()
@@ -175,6 +198,13 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     } catch (error) {
       const found = warningsOf(error)
       const passable = found ? null : overrideWarningsOf(error) // owr-ov-d1 (BLOCKS D15)
+      // owr-gh-s2-ship-window (glitch hunt F2): a warned answer may come after part of the act went through — Ship it on a DRAFT packs it
+      // first, then the ship is warned — so the shipment is read again (and the host told): the next press ships the PACKED shipment at
+      // its new version, never a 409 "changed meanwhile" on the stale DRAFT.
+      if (found || passable) {
+        onChanged?.()
+        void load()
+      }
       if (found) setWarnings(found)
       else if (passable) setLeaving({ warnings: passable, ...(again ?? { words: s('step.handOver'), run: (override: OverrideInput) => void ship(false, override) }) })
       else {
@@ -184,8 +214,20 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       }
       return false
     } finally {
-      setBusy(false)
+      if (!field) holdActs(false)
     }
+  }
+
+  /**
+   * owr-gh-s2-press-after-typing (F7): a typed field's save (on blur), one after another — each at the version the one before it left.
+   * The acts stay pressable meanwhile; one pressed waits for the saves (`run`).
+   */
+  const save = (work: (shipment: Shipment) => Promise<unknown>, done?: string): void => {
+    const mine = (saving.current ?? Promise.resolve(true)).then(() => runNow(work, done, undefined, true))
+    saving.current = mine
+    void mine.finally(() => {
+      if (saving.current === mine) saving.current = null
+    })
   }
 
   /** owr-b-68 (BLOCKS D26, D27): Pack; parcels not weighed or carton marks not current ask why, then Pack again with the reason. */
@@ -232,11 +274,13 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
    * opens the window's ONE "Do it anyway…" with Mark delivered as its act, which sends the event again with the reason — never a refusal.
    */
   const deliver = async (override?: OverrideInput): Promise<'done' | 'reason' | 'asked' | 'refused'> => {
-    if (!reads || busy) return 'refused'
-    setBusy(true)
+    if (saving.current) await saving.current // owr-gh-s2-press-after-typing (F7)
+    const now = readsRef.current
+    if (!now || busyRef.current) return 'refused'
+    holdActs(true)
     setProblem(null)
     try {
-      await typeStatus(api, reads.shipment.id, { version: reads.shipment.version, status: 'DELIVERED', ...(override ? { override } : {}) }, newIdempotencyKey())
+      await typeStatus(api, now.shipment.id, { version: now.shipment.version, status: 'DELIVERED', ...(override ? { override } : {}) }, newIdempotencyKey())
       toast(t('done.delivered'), 'success')
       onChanged?.()
       return 'done'
@@ -252,7 +296,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
       void load()
       return 'refused'
     } finally {
-      setBusy(false)
+      holdActs(false)
     }
   }
   /** owr-b-75: 'asked' keeps the window (its "Do it anyway…" is open); 'done' and 'reason' close it. */
@@ -353,7 +397,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     void run((row) => (write.kind === 'recipient' ? updateShipment(api, row.id, { version: row.version, transportBy: 'RECIPIENT' }) : arrangeTransport(api, row.id, { version: row.version, mode: write.mode, carrierName: write.carrierName }, key())))
   }
   /** owr-s2-collect: one part of the collection, at the shipment's version (the server keeps the plate in capitals). */
-  const collect = (body: CollectionWrite) => void run((row) => recordCollection(api, row.id, { version: row.version, ...body }, key()), t('collect.saved'))
+  const collect = (body: CollectionWrite) => save((row) => recordCollection(api, row.id, { version: row.version, ...body }, key()), t('collect.saved'))
   return (
     <>
     <ShipmentWindowView
@@ -364,8 +408,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         },
         onRetry: () => void load(),
         onCarrier: carrierAct,
-        onEta: (value) => void run((row) => setExpectedArrival(api, row.id, { version: row.version, expectedDeliveryAt: etaOf(value) }, key())),
-        onTracking: (parcelId, number) => void run((row) => typeTrackingNumber(api, row.id, { version: row.version, parcels: [{ parcelId, trackingNumber: number === '' ? null : number }] }, key())),
+        onEta: (value) => save((row) => setExpectedArrival(api, row.id, { version: row.version, expectedDeliveryAt: etaOf(value) }, key())),
+        onTracking: (parcelId, number) => save((row) => typeTrackingNumber(api, row.id, { version: row.version, parcels: [{ parcelId, trackingNumber: number === '' ? null : number }] }, key())),
         onAddParcel: () => void run((row) => addParcel(api, row.id, row.version)),
         onMoveLine: (lineId, parcelId) => void run((row) => placeLine(api, row.id, lineId, row.version, parcelId)),
         onTakeOff: (lineId) => void run((row) => removeLine(api, row.id, lineId, row.version)),
@@ -374,7 +418,15 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
             (row) => splitByHand(api, row.id, { version: row.version, reason: 'OTHER', lines: row.lines.filter((line) => lineIds.includes(line.id)).map((line) => ({ lineId: line.id, quantity: line.quantity })) }, key()),
             t('done.split'),
           ),
-        onAdd: (order: MoreOrder) => void run((row) => addLines(api, row.id, row.version, [...order.cells]), t('done.added', { count: order.pieces })),
+        // owr-gh-s2-ship-window (glitch hunt F3): overs (409 override/SHIP_OVER_ORDERED) open "Do it anyway…" for THIS Add — its own words and
+        // its resend with the reason — never the fallback Ship ("Mark handed over" would pack and may ship instead of adding).
+        onAdd: (order: MoreOrder) => {
+          const addIt = (override?: OverrideInput) =>
+            void run((row) => addLines(api, row.id, row.version, [...order.cells], override), t('done.added', { count: order.pieces }), { words: t('more.add', { count: order.pieces }), run: (next) => addIt(next) }).then((ok) => {
+              if (ok) setLeaving(null)
+            })
+          addIt()
+        },
         onMerge: (draftId) =>
           void run(async (row) => {
             const other = await getShipment(api, draftId)

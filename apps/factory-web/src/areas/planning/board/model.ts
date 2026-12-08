@@ -245,7 +245,9 @@ export function resourceLanesOf(board: Pick<Board, 'lanes' | 'buckets'>, control
       id: laneKeyOf(lane),
       label: lane.name,
       detail: laneDetailOf(lane, words),
-      ...(lane.cells ? { capacity, capacityWords, closed } : { capacityWords: Object.fromEntries(board.buckets.map((bucket) => [bucket.key, words.t('capacity.workshop')])) }),
+      // gh-s4 (glitch hunt PL-7): no cells on a LINE / WORK_CENTRE lane = its load is withheld (it adds up every customer's work: the
+      // person reaches some customers only) — never "A workshop"; only a real WORKSHOP lane says that.
+      ...(lane.cells ? { capacity, capacityWords, closed } : { capacityWords: Object.fromEntries(board.buckets.map((bucket) => [bucket.key, words.t(lane.kind === 'WORKSHOP' ? 'capacity.workshop' : 'capacity.withheld')])) }),
     }
   })
 }
@@ -656,6 +658,13 @@ export function readProblemOf(error: unknown): ReadProblem {
   if (error.kind === 'unavailable' || error.code === 'network') return 'offline'
   return 'failed'
 }
+
+/**
+ * gh-s4 (glitch hunt SW-4, 2026-12-07): the board reads only for planning.view. Its first read, GET /planning/settings (the sites the
+ * person plans), asks it (factory-api planning/manifest.ts). Anyone else sees the board's own "forbidden" state at once and the page
+ * asks nothing (before: the read went out and came back 403, a console error behind the same words).
+ */
+export const boardReads = (permissions: readonly string[]): 'read' | 'forbidden' => (permissions.includes('planning.view') ? 'read' : 'forbidden')
 
 // ---- publish ----------------------------------------------------------------------------------------------------------
 

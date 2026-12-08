@@ -50,6 +50,10 @@ const PERMISSIONS: Permission[] = [
   'planning.run',
   'planning.schedule.manage',
   'planning.schedule.publish',
+  // gh-s4 (glitch hunt PL-2, PL-3, PL-5): the material plan's acts on a line, the exceptions, the planned-order bulk.
+  'planning.firm',
+  'planning.planned.edit',
+  'planning.exceptions.manage',
   'production.boards.view',
   'production.reports.view',
   'production.dispatch.view',
@@ -116,6 +120,7 @@ const MIXED: readonly string[] = [
   `/planning/runs/latest?siteId=${site}`,
   `/planning/runs`,
   `/planning/action-messages?siteId=${site}`,
+  `/planning/pegging?siteId=${site}&salesOrderLineId=${newId()}`, // gh-s4 (PL-1): the site's latest plan, as runs/latest
   `/planning/schedule/publish?siteId=${site}`,
   `/planning/schedule/versions?siteId=${site}`,
   `/production/boards/tv?lineId=${line}`,
@@ -230,6 +235,37 @@ describe('PW-06: a view that mixes customers needs every customer', { timeout: 1
     expect(ofB.every((id) => id === w.b.workOrderId)).toBe(true)
     const ofAll = await held('office.all')
     expect(ofAll.length).toBeGreaterThanOrEqual(ofB.length)
+  })
+
+  // gh-s4 (glitch hunt PL-1, PL-2, PL-5): one line of the material plan serves every customer's orders. Its pegging named them
+  // (A's orders and work orders) to B; B could firm it, unfirm it or keep it for one order; the bulk edit reached A's planned order.
+  it('the material plan: B gets 403 on a line’s pegging, firm, unfirm and keep for one order; the bulk finds no A planned order', async () => {
+    const latest = (await db.admin.query(`SELECT id FROM "PlanningRun" WHERE "siteId" = $1 AND status = 'DONE' ORDER BY "finishedAt" DESC LIMIT 1`, [site])).rows[0] as Json
+    const line = (await db.admin.query('SELECT id, version FROM "MaterialRequirement" WHERE "runId" = $1 ORDER BY id LIMIT 1', [latest.id])).rows[0] as Json
+    expect(line, 'the run planned a material line').toBeDefined()
+    await ok('office.all', `/planning/pegging?requirementId=${line.id}`)
+    const asked: [string, 'GET' | 'POST', unknown][] = [
+      [`/planning/pegging?requirementId=${line.id}`, 'GET', undefined],
+      [`/planning/pegging?runId=${latest.id}&salesOrderLineId=${w.b.salesOrderLineId}`, 'GET', undefined],
+      [`/planning/requirements/${line.id}/firm`, 'POST', { version: line.version, quantity: '1', date: '2026-12-21' }],
+      [`/planning/requirements/${line.id}/unfirm`, 'POST', { version: line.version }],
+      [`/planning/requirements/${line.id}/order-specific`, 'POST', { version: line.version, orderLineId: null }],
+    ]
+    for (const [url, method, payload] of asked) {
+      const refused = await call('office.p2', url, method, payload)
+      expect(refused.status, `${method} ${url}: ${refused.raw}`).toBe(403)
+      expect(refused.body.error?.message, url).toBe(EVERY_PARTY_WORDS.en)
+    }
+    const untouched = (await db.admin.query('SELECT version, "firmedAt" FROM "MaterialRequirement" WHERE id = $1', [line.id])).rows[0] as Json
+    expect(untouched).toEqual({ version: line.version, firmedAt: null })
+    // The bulk edit: A's planned order is "not found at the site", as its PATCH answers 404; B's own is reviewed.
+    const lineOf = (row: Json) => (row.demand as Json[]).map((entry) => entry.orderLineId as string)
+    const all = (await ok('office.all', `/planning/planned-orders?siteId=${site}`)).plannedOrders as Json[]
+    const ofA = all.find((row) => lineOf(row).includes(w.a.salesOrderLineId))!
+    const ofB = all.find((row) => lineOf(row).includes(w.b.salesOrderLineId))!
+    const review = await call('office.p2', '/planning/planned-orders/bulk', 'POST', { siteId: site, shiftDays: 1, preview: true, rows: [{ id: ofA.id, version: ofA.version }, { id: ofB.id, version: ofB.version }] })
+    expect(review.raw).toContain('This planned order is not found at the site.')
+    expect(review.raw).not.toContain(w.a.salesOrderLineId)
   })
 
   it('no answer brand B’s person got names anything of brand A', () => {

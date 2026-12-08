@@ -37,6 +37,21 @@ async function identityFor(tools: Pick<CommandTools, 'tx'>, companyId: string, s
   }
 }
 
+/**
+ * gh-s1-ask-links (glitch hunt 12-07, T1): whether a mail can go now — the identity `queueMail` would take is there and ready. False
+ * on a live server with mail off (own-server: no SES identity): there an ask is still made (its link answered once for the office to
+ * pass on, the partner's task in the portal) and an answer is still settled — only the mail is left out, never the act.
+ */
+export async function mailReadyFor(tools: Pick<CommandTools, 'tx'>, companyId: string, system: boolean): Promise<boolean> {
+  try {
+    await identityFor(tools, companyId, system)
+    return true
+  } catch (error) {
+    if (error instanceof DomainError) return false
+    throw error
+  }
+}
+
 /** Inside the command: the QUEUED outbound row and its audit row. Returns its id. */
 export async function queueMail(tools: Pick<CommandTools, 'tx' | 'now' | 'audit'>, mail: QueuedMail): Promise<string> {
   const identity = await identityFor(tools, mail.companyId, mail.sender === null)

@@ -702,3 +702,22 @@ describe('F-CA-fx7: the answer line never says "0 people" or "0 addresses"', () 
     }
   })
 })
+
+// Glitch hunt C1 (2026-12-07; api platform/auth/partners/hand-link.ts): while no mail can go, a portal person who joined gets a
+// sign-in link by hand from their row — offered only then, only with partners.invite, only for an ACTIVE person.
+describe('glitch hunt C1: "Sign-in link…" on a portal person while no mail can go', () => {
+  const active = peopleRows(input([], [CUSTOMER_PEOPLE[1]!]))[0]!
+  const ids = (access: PortalAccess, can = ALL) => personMenu(active, { can, access, archivedCustomer: false, prefix: '/w/DEMO' }).map((item) => item.id)
+
+  it('offered for an active person only when the portal read says no mail can go', () => {
+    expect(active.portal?.status).toBe('ACTIVE')
+    expect(ids(customerAccess({ mailReady: false }))).toContain('signInLink')
+    expect(ids(customerAccess({ mailReady: true }))).not.toContain('signInLink')
+    expect(ids(customerAccess())).not.toContain('signInLink')
+  })
+
+  it('never without partners.invite', () => {
+    expect(ids(customerAccess({ mailReady: false }), READ_ONLY)).not.toContain('signInLink')
+  })
+})
+

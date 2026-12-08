@@ -13,6 +13,7 @@ import { designScreen as cuttingScreen } from '../cutting/fixtures'
 import { designScreen as operationsScreen } from '../progress/fixtures'
 import { designScreen as codesScreen } from '../../settings/codes/fixtures'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
+import { ApiError } from '../../../../lib/api/errors' // walk 2 E25
 import { READINESS_WORDS, WORK_ORDER_STATUSES } from '../../_shared/api'
 import { SPLIT_REASONS } from './api'
 import { AVAILABILITY, FINISHED, HOLD, HOLD_RECORD, heldWorkOrder, SCRAP, YIELD, demoCan } from './demo/fixtures'
@@ -25,6 +26,8 @@ import {
   finishRows,
   hideHeld,
   holdHeld,
+  RESERVE_REFUSALS,
+  reserveRefusal,
   placeHeld,
   readinessView,
   releaseHoldHeld,
@@ -126,6 +129,28 @@ describe('yield, scrap, reserve and split', () => {
   it('lets a reserve take only free hides, saying why not', () => {
     const wo = AVAILABILITY.hides[2]!.reservedFor!.id
     expect(AVAILABILITY.hides.map((hide) => hideHeld(hide, wo))).toEqual([null, null, 'reserve.why.mine', 'reserve.why.other', 'reserve.why.held'])
+  })
+
+  // owr-s5-gh-walk2-hides (glitch hunt S5 walk 2 E26): a hide of a released lot on a quality hold is not "its lot is not released".
+  it('says a quality hold as one, and a lot not released as that', () => {
+    const held = AVAILABILITY.hides[4]!
+    expect(hideHeld({ ...held, heldBy: 'QUALITY_HOLD' }, 'wo')).toBe('reserve.why.qualityHold')
+    expect(hideHeld({ ...held, heldBy: 'LOT' }, 'wo')).toBe('reserve.why.held')
+    for (const locale of LOCALES) expect(createTranslator(locale, messagesFor(locale, ['production-work-orders'])['production-work-orders']!)('reserve.why.qualityHold')).not.toContain('reserve.why')
+  })
+
+  // owr-s5-gh-walk2-hides (glitch hunt S5 walk 2 E25): the API said which hide and why — the dialog says it too, never "someone changed it meanwhile".
+  it('says a refused reserve line by its reason and its hide', () => {
+    const refused = (path: string) => new ApiError('conflict', 409, 'conflict', 'HD-2: 8.0000 FT2 available at this site; 56.0000 FT2 asked.', null, [{ path }])
+    expect(reserveRefusal(refused('body/lines/1/refusal/NOT_AVAILABLE'), ['HD-1', 'HD-2'])).toEqual({ key: 'reserve.refusal.NOT_AVAILABLE', params: { hide: 'HD-2' } })
+    expect(reserveRefusal(refused('body/lines/0/refusal/HIDE_RESERVED'), ['HD-1'])).toEqual({ key: 'reserve.refusal.HIDE_RESERVED', params: { hide: 'HD-1' } })
+    // Not a reserve refusal (a stale version, a shade rule the dialog does not word): the common words stay.
+    expect(reserveRefusal(refused('version'), ['HD-1'])).toBeNull()
+    expect(reserveRefusal(new Error('x'), ['HD-1'])).toBeNull()
+    for (const locale of LOCALES) {
+      const t = createTranslator(locale, messagesFor(locale, ['production-work-orders'])['production-work-orders']!)
+      for (const code of RESERVE_REFUSALS) expect(t(`reserve.refusal.${code}`, { hide: 'HD-9' })).toContain('HD-9')
+    }
   })
 
   it('splits 1 … n − 1 garments of an active bundle of an open work order, with a reason', () => {

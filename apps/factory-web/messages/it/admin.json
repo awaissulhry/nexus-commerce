@@ -61,6 +61,7 @@
     "stepUp": "Questa modifica richiede un codice nuovo dall'app di autenticazione.",
     "notFound": "Non esiste, oppure non hai il permesso di vederlo.",
     "conflict": "Qualcun altro l'ha modificato nel frattempo. È stato riletto: controlla e riprova.",
+    "state": "Non è possibile così com'è ora (per esempio è già finito, o la persona non è ancora entrata). È stato riletto: controlla.",
     "inUse": "Ancora in uso: prima archivia o sposta ciò che lo usa.",
     "invalid": "Qualcosa non è valido. Controlla i campi e riprova.",
     "rateLimited": "Troppi tentativi. Attendi qualche minuto e riprova.",
@@ -92,7 +93,8 @@
       "badge": "Il badge di un operatore richiede un codice nuovo dall'app di autenticazione.",
       "pin": "Azzerare il PIN di un operatore richiede un codice nuovo dall'app di autenticazione.",
       "twoFactorAsk": "Chiedere il doppio fattore a un ruolo richiede un codice nuovo dalla tua app di autenticazione.",
-      "twoFactorStop": "Non chiedere più il doppio fattore a un ruolo richiede un codice nuovo dalla tua app di autenticazione."
+      "twoFactorStop": "Non chiedere più il doppio fattore a un ruolo richiede un codice nuovo dalla tua app di autenticazione.",
+      "signInLink": "Un nuovo link di accesso richiede un codice nuovo dall'app di autenticazione."
     },
     "problem": {
       "wrong": "Il codice è sbagliato o è già stato usato. Inserisci il prossimo.",
@@ -230,7 +232,7 @@
     "allDone": "Tutti i passi di configurazione sono fatti.",
     "show": "Mostra la configurazione",
     "hide": "Nascondi la configurazione",
-    "later": "La ricerca tra tutte le impostazioni, gli interruttori delle funzioni e la cronologia delle impostazioni arriveranno più avanti (W3).",
+    "later": "La ricerca tra tutte le impostazioni, gli interruttori delle funzioni e la cronologia delle impostazioni arriveranno più avanti.",
     "doIt": "Fallo ora",
     "open": "Apri",
     "stepNumber": "Passo {n}:",
@@ -287,8 +289,17 @@
       "numbering": {
         "done_one": "1 numerazione è impostata.",
         "done_other": "{count} numerazioni sono impostate.",
-        "needs": "{name} non ha ancora una numerazione delle fatture.",
-        "needsLater": "{name} non ha ancora una numerazione delle fatture. La sua pagina arriva con Documenti e numerazioni (il prossimo passo)."
+        "needs": "{name} non ha ancora una numerazione per {kinds}: ognuno viene rifiutato al primo uso finché non ne ha una.",
+        "needsLater": "{name} non ha ancora una numerazione per {kinds}. La loro pagina arriva con Documenti e numerazioni (il prossimo passo).",
+        "kind": {
+          "QUOTE": "preventivi",
+          "SALES_ORDER": "ordini cliente",
+          "WORK_ORDER": "ordini di produzione",
+          "BATCH": "partite",
+          "SHIPMENT": "spedizioni",
+          "DDT": "DDT",
+          "INVOICE": "fatture"
+        }
       },
       "people": {
         "done_one": "Oltre a te può accedere 1 persona.",
@@ -485,7 +496,7 @@
       "sdi": "Codice destinatario SDI",
       "sdiHint": "Le 7 lettere o cifre fornite dal tuo intermediario.",
       "currency": "Valuta",
-      "currencyHint": "Euro per tutte le società in W0.",
+      "currencyHint": "Euro per tutte le società, per ora.",
       "footer": "Testo del piè di pagina",
       "locale": "Lingua dei documenti",
       "localeHint": "La lingua con cui iniziano i nuovi documenti.",
@@ -706,13 +717,13 @@
     }
   },
   "users": {
-    "intro": "Tutti quelli che accedono: persone d'ufficio (invitate per e-mail, con doppio fattore), operatori di reparto (badge e PIN, senza e-mail) e le persone delle organizzazioni partner (il loro portale, un codice per e-mail).",
+    "intro": "Tutti quelli che accedono: persone d'ufficio (un link di accesso — per e-mail, o da te quando la posta è spenta — e doppio fattore), operatori di reparto (badge e PIN, senza e-mail) e le persone delle organizzazioni partner (il loro portale, un codice per e-mail).",
     "addWorker": "Aggiungi operatore",
     "invite": {
       "action": "Invita persone",
       "title": "Invita persone",
-      "hint": "Chi sono, cosa fanno e dove. L'invito arriva per e-mail.",
-      "valid": "L'invito vale 7 giorni.",
+      "hint": "Chi sono, cosa fanno e dove. Ognuno riceve un link di accesso: per e-mail, o da te quando la posta è spenta.",
+      "valid": "L'invito vale 72 ore.",
       "until": "Fino al (facoltativo)",
       "untilHint": "I suoi ruoli finiscono alla fine di quel giorno; lascialo vuoto per nessuna scadenza.",
       "untilNoRole": "Scegli prima un ruolo: la scadenza vale per i ruoli dell'invito.",
@@ -740,10 +751,22 @@
       "outcome": {
         "sent": "inviato",
         "already_sent": "già inviato prima",
-        "refused": "rifiutato"
+        "not_sent": "non inviato: nessuna e-mail è partita",
+        "refused": "rifiutato",
+        "link": "il link è qui sotto: dallo tu",
+        "link_given": "il suo link è stato mostrato prima (non conservato)"
       },
+      "notSent": "Nessuno ha ricevuto un link: ora non può partire nessuna e-mail. Resta con lo stato Invitato.",
       "done_one": "1 invito inviato.",
-      "done_other": "{count} inviti inviati."
+      "done_other": "{count} inviti inviati.",
+      "byHand": {
+        "title": "La posta è spenta: dai tu il link a ogni persona",
+        "body": "Ogni link funziona una volta, per 72 ore, finché il server tiene questo indirizzo. Si vede solo in questa finestra: copialo prima di chiudere. Link perso: invita di nuovo la persona."
+      },
+      "copy": "Copia link",
+      "copied": "Copiato",
+      "copyFailed": "Copia non riuscita: seleziona il link e copialo.",
+      "linkFor": "Link di accesso per {email}"
     },
     "held": {
       "noSite": "Prima aggiungi uno stabilimento: un operatore ne fa parte."
@@ -769,7 +792,7 @@
       "inactive": "Inattivi"
     },
     "tileHint": {
-      "invited": "L'invito vale 7 giorni",
+      "invited": "L'invito vale 72 ore",
       "noTwoFactor": "Persone attive senza app di autenticazione",
       "suspended": "Non accedono finché non vengono riattivati",
       "deactivated": "Usciti; restano nella cronologia",
@@ -822,11 +845,11 @@
     "tableFloor": "Operatori di reparto",
     "empty": {
       "office": "Invita le persone che lavorano in ufficio",
-      "officeBody": "Ognuno riceve una e-mail con un link valido 7 giorni.",
+      "officeBody": "Ognuno riceve un link di accesso valido 72 ore: per e-mail, o da te quando la posta è spenta.",
       "floor": "Aggiungi gli operatori di reparto",
       "floorBody": "Nessuna e-mail: nome, stabilimento, badge e PIN."
     },
-    "later": "Gli agenti IA arrivano in W3. Dare un ruolo a più persone, stampare i badge e reinviare gli inviti in una volta arrivano più avanti.",
+    "later": "Gli agenti IA, dare un ruolo a più persone, stampare i badge e reinviare gli inviti in una volta arrivano più avanti.",
     "hrData": "I dati del personale (squadra, linea, contratto, uscita) sono in Persone › Dipendenti: questa pagina tiene l'accesso.",
     "hrDataLink": "Apri Persone › Dipendenti",
     "worker": {
@@ -915,14 +938,28 @@
       "body": "Al prossimo accesso sceglierà una nuova password.",
       "action": "Imponi nuova password",
       "confirm": "Imporre una nuova password a {name}?",
-      "consequence": "Al prossimo accesso dovrà scegliere una nuova password; le sessioni proseguono fino ad allora."
+      "consequence": "Ogni sua sessione finisce ora. Al prossimo accesso dovrà scegliere una nuova password."
+    },
+    "signInLink": {
+      "title": "Nuovo link di accesso",
+      "body": "Per chi ha dimenticato la password. Va per e-mail; con la posta spenta, lo dai tu.",
+      "action": "Nuovo link di accesso…",
+      "confirm": "Nuovo link di accesso per {name}",
+      "consequence": "I link precedenti smettono di funzionare. Il nuovo link funziona una volta, per 72 ore: imposta una nuova password e chiude le sue sessioni. L'autenticazione a due fattori resta.",
+      "go": "Crea il link",
+      "byHand": "La posta è spenta: dai tu questo link a {name}. Funziona una volta, finché il server tiene questo indirizzo. Si vede solo ora.",
+      "linkFor": "Link di accesso per {name}",
+      "until": "Funziona fino al {when}.",
+      "notSent": "Nessuna e-mail è partita: riprova più tardi.",
+      "given": "Il link è stato mostrato prima e non è conservato: creane uno nuovo."
     },
     "done": {
       "password": "Al prossimo accesso verrà chiesta una nuova password.",
       "suspend": "Sospeso: ogni sessione è terminata.",
       "reactivate": "Riattivato.",
       "deactivate": "Disattivato.",
-      "given": "{role} assegnato."
+      "given": "{role} assegnato.",
+      "signInLink": "Un link di accesso è partito per e-mail a {email}."
     },
     "suspend": {
       "title": "Sospendi",
@@ -948,8 +985,11 @@
     },
     "held": {
       "self": "Non sul tuo account.",
+      "ownerOnly": "Solo un Titolare cambia l'accesso di un Titolare.",
       "selfRoles": "Nessuno si dà ruoli da solo.",
       "notActive": "Solo per una persona attiva.",
+      "notJoined": "Non è ancora entrata: invitala di nuovo (Utenti › Invita persone) per un nuovo link.",
+      "ownerGivesPrices": "Solo il Titolare dà un ruolo che vede i prezzi.",
       "notSuspended": "Solo per una persona sospesa.",
       "deactivated": "Questa persona è disattivata.",
       "lastAdmin": "Bloccato: è l'ultimo amministratore. Prima dai il ruolo di amministratore a un'altra persona.",

@@ -134,7 +134,7 @@ function List({ model, actions }: { model: ReturnsListViewModel; actions?: Retur
       ) : null
     const NextCell = ({ data }: ICellRendererParams<CaseItem>) =>
       data ? (
-        <span className={data.next.forYou ? 'fw-pret-next is-yours fw-pret-clip' : 'fw-pret-next fw-pret-clip'} title={data.next.words[locale]}>
+        <span className={data.next.forYou ? 'fw-pret-next is-yours fw-pret-lines2' : 'fw-pret-next fw-pret-lines2'} title={data.next.words[locale]}>
           {data.next.forYou ? <span className="fw-pret-yours">{t('list.yourMove')} </span> : null}
           {data.next.words[locale]}
         </span>
@@ -154,18 +154,22 @@ function List({ model, actions }: { model: ReturnsListViewModel; actions?: Retur
     const column = (colId: string, header: string, cellRenderer: ColDef<CaseItem>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<CaseItem> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       // The phone card's title is the column's text: their reference first, our case number.
-      { ...column('case', t('col.case'), CaseCell, { flex: 1.2, minWidth: 236 }), valueGetter: ({ data }) => (data ? [data.yourRef, data.number].filter(Boolean).join(' · ') : '') },
-      { ...column('type', t('col.type'), TypeCell, { flex: 0.5, minWidth: 84 }), valueGetter: ({ data }) => (data ? t(`type.${data.type}`) : '') },
+      // gh-c V13-P29 (visual review 12-07, measured at 1440 on the look copy): the case had ~60 px it never used while Type ("Compl…"),
+      // Status ("Approved — send it b…") and Next step were cut. The case keeps its longest line ("Our ref. SEED-RMA-0002", 176 px),
+      // the type its word, the status its chip; the next step may take two lines (the row holds two: the case's own); the two long
+      // heads may wrap ("Last update", "New messages"; Italian "Ultimo aggiornamento").
+      { ...column('case', t('col.case'), CaseCell, { flex: 1, minWidth: 212 }), valueGetter: ({ data }) => (data ? [data.yourRef, data.number].filter(Boolean).join(' · ') : '') },
+      { ...column('type', t('col.type'), TypeCell, { flex: 0.5, minWidth: 104 }), valueGetter: ({ data }) => (data ? t(`type.${data.type}`) : '') },
       { ...column('item', t('col.item'), ItemCell, { flex: 1.3, minWidth: 140 }), valueGetter: ({ data }) => (data ? itemLine(data, t).main : '') },
       { ...column('opened', t('col.opened'), OpenedCell, { flex: 0.55, minWidth: 108 }), valueGetter: ({ data }) => (data ? date(data.opened) : '') },
-      { ...column('status', t('col.status'), StatusCell, { flex: 0.9, minWidth: 176 }), valueGetter: ({ data }) => (data ? stateWords(t, locale, data.type, data.state, data.words) : '') },
+      { ...column('status', t('col.status'), StatusCell, { flex: 0.9, minWidth: 184 }), valueGetter: ({ data }) => (data ? stateWords(t, locale, data.type, data.state, data.words) : '') },
       { ...column('next', t('col.next'), NextCell, { flex: 1.8, minWidth: 176 }), valueGetter: ({ data }) => data?.next.words[locale] ?? '' },
-      { ...column('updated', t('col.updated'), UpdatedCell, { flex: 0.55, minWidth: 108 }), valueGetter: ({ data }) => (data ? date(data.lastUpdate) : '') },
+      { ...column('updated', t('col.updated'), UpdatedCell, { flex: 0.55, minWidth: 108 }), wrapHeaderText: true, autoHeaderHeight: true, valueGetter: ({ data }) => (data ? date(data.lastUpdate) : '') },
       // ---- B-TH-275: "● 2 new · 10:42" on a case with new messages for this person (empty otherwise); the cell opens its conversation.
       ...(latest.current.model.unread
         ? [
             {
-              ...column('newMessages', l('column'), ({ data }: ICellRendererParams<CaseItem>) => (data ? <LastMessageCell unread={latest.current.model.unread?.[data.id]} href={caseThreadHref(latest.current.model.prefix, data.type, data.id)} record={[data.yourRef, data.number].filter(Boolean).join(' · ')} /> : null), { flex: 0.6, minWidth: 112 }),
+              ...column('newMessages', l('column'), ({ data }: ICellRendererParams<CaseItem>) => (data ? <LastMessageCell unread={latest.current.model.unread?.[data.id]} href={caseThreadHref(latest.current.model.prefix, data.type, data.id)} record={[data.yourRef, data.number].filter(Boolean).join(' · ')} /> : null), { flex: 0.6, minWidth: 112 }), wrapHeaderText: true, autoHeaderHeight: true,
               headerTooltip: l('columnHint'),
               valueGetter: ({ data }: { data?: CaseItem }) => unreadValue(data ? latest.current.model.unread?.[data.id] : undefined),
             } as ColDef<CaseItem>,

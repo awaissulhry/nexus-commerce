@@ -430,7 +430,7 @@
       "description": "Indica cosa fattura la riga.",
       "discount": "Uno sconto sopra 0 e sotto 100.",
       "long": "Al massimo 1.000 caratteri.",
-      "price": "Un prezzo da 0 in su, al massimo 6 decimali.",
+      "price": "Un prezzo da 0 in su, al massimo 6 decimali, es. 1500 o 1.500,00.",
       "quantity": "Una quantità sopra 0, al massimo 4 decimali."
     },
     "refs": "Ordine del cliente",
@@ -476,7 +476,7 @@
     "updated": "Aggiornato alle {time}"
   },
   "live": {
-    "connecting": "Collegamento agli aggiornamenti",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Offline: aggiorna per vedere le modifiche"
   },
@@ -741,6 +741,8 @@
       "reference": "Questo riferimento bancario è già registrato: un bonifico conta una volta sola.",
       "signed_out": "La sessione è scaduta: accedi di nuovo.",
       "state": "Il suo stato ora non lo consente: viene riletto.",
+      "sdiNotConnected": "Lo SDI non è ancora collegato (l’intermediario è da scegliere, lo collega l’assistenza Nexus): non si può inviare nulla. La fattura tiene il suo numero e il suo PDF; inviala quando lo SDI è collegato.",
+      "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni e API).",
       "step_up": "Serve un nuovo codice dell’app di autenticazione.",
       "unavailable": "Il server non ha risposto: riprova tra poco."
     }
@@ -1065,6 +1067,7 @@
       },
       "explain": "Le fatture arrivano allo SDI tramite un intermediario accreditato, un collegamento per azienda.",
       "intermediary": "L’intermediario è ancora da scegliere con il commercialista; fino ad allora le risposte sono simulate.",
+      "intermediaryNone": "Ancora nessun collegamento SDI: l’intermediario è da scegliere con il commercialista e lo collega l’assistenza Nexus. Fino ad allora niente va allo SDI e niente è simulato; le fatture si emettono con numero e PDF.",
       "mode": {
         "FAKE": "Simulata (nulla esce)",
         "LIVE": "Reale",

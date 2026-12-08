@@ -535,6 +535,16 @@ describe("the customer's own materials (SAL-306)", () => {
     expect(list.lots.find((lot: Json) => lot.id === lotId)).toMatchObject({ onHand: '8.0000' })
     expect((await outbox('customer_material.changed', w39.id)).map((payload) => payload.change)).toEqual(expect.arrayContaining(['PLANNED', 'RECOUNTED']))
   })
+
+  it('owr-s5-gh-server-p2 (glitch hunt S5-21): a reversed customer receipt leaves the order’s customer materials at once (no Recount)', async () => {
+    const received = async () => (await admin<Json>(`SELECT "receivedQuantity"::text AS received FROM "CustomerMaterial" WHERE "partyId" = $1 AND "itemId" = $2`, [p1, label.id])).reduce((sum, row) => sum + Number(row.received), 0)
+    const before = await received()
+    const extra = await ok('warehouse', 'POST', '/inventory/receipts/customer', { siteId: site, partyId: p1, orderId: w39.id, locationId: location, supplierDdtNumber: 'DDT-P1-310', lines: [{ itemId: label.id, quantity: '3' }] }, 201)
+    expect(await received()).toBe(before + 3)
+    const read = await ok('warehouse', 'GET', `/inventory/receipts/${extra.receipt.id}`)
+    await ok('warehouse', 'POST', `/inventory/receipts/${extra.receipt.id}/reverse`, { version: read.receipt.version, reason: 'Made-up: recorded twice.' }, 201)
+    expect(await received()).toBe(before)
+  })
 })
 
 // ---- B-PR-14: a customer's own freeze rules ---------------------------------------------------------------------------------
@@ -655,6 +665,27 @@ describe('B-OC-010 / B-OC-011: a change names the customer request it carried ou
     const others = (await ok('owner', 'GET', `/sales/orders/${order.id}/changes`)).changes.filter((entry: Json) => entry.id !== latest.id)
     for (const entry of others) expect(entry.changeRequestId, String(entry.revision)).toBeNull()
     for (const entry of others.filter((change: Json) => change.customer.requestId === null)) expect(entry.customer).toMatchObject({ by: null, via: null, answer: null })
+  })
+  // owr-buildc-ns3 (no-stops S3; A48): the office recorded the yes the customer gave it by mail ("Decide for <customer>", past OWN_WORD):
+  // `via` OFFICE — the typed name is ours, never theirs — and why (the words the customer reads) only with partners.approvals.view.
+  it('owr-buildc-ns3: a yes the office recorded for the customer reads via OFFICE, with our reason only for who reads the approvals', async () => {
+    const latest = await one<{ id: string }>(`SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1 ORDER BY revision DESC LIMIT 1`, [order.id])
+    const asked = newId()
+    // Planted whole as "Decide for <customer>" leaves it (only the read is under test); taken out again after, for the next cases.
+    await force(
+      `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, "answeredAt", "typedName", "decidedForPartyById", "decidedForPartyReason", "createdAt") VALUES ($1, $2, $3, 'SalesOrderAmendment', $4, $5, 'REVISED_ORDER', 'Made-up: please confirm the order as revised.', now() + interval '5 days', 'APPROVED', now(), 'Made-up Office Person', $6, 'Made-up: they said yes by mail on 3 Dec.', now() - interval '30 minutes')`,
+      [asked, A.tenant, A.companyA, latest.id, p1, PEOPLE.owner],
+    )
+    try {
+      const owner = (await ok('owner', 'GET', `/sales/orders/${order.id}/changes`)).changes.find((entry: Json) => entry.id === latest.id)
+      expect(owner.customer).toMatchObject({ decision: 'ACCEPTED', requestId: asked, by: 'Made-up Office Person', via: 'OFFICE', answer: null, ourReason: 'Made-up: they said yes by mail on 3 Dec.' })
+      const planner = (await ok('planner', 'GET', `/sales/orders/${order.id}/changes`)).changes.find((entry: Json) => entry.id === latest.id)
+      expect(planner.customer).toMatchObject({ via: 'OFFICE', ourReason: null })
+      // A customer's own answer carries no reason of ours.
+      for (const entry of (await ok('owner', 'GET', `/sales/orders/${order.id}/changes`)).changes.filter((change: Json) => change.customer.via !== 'OFFICE')) expect(entry.customer.ourReason).toBeNull()
+    } finally {
+      await force(`DELETE FROM "ApprovalRequest" WHERE id = $1`, [asked])
+    }
   })
 })
 // ── end B-OC-010 / B-OC-011 ──

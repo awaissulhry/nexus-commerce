@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
+import { isEveryCustomerRefusal } from '../../../production/_shared/customer/model'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
@@ -38,7 +39,7 @@ import {
   type CountRecord as CountRecordValue,
   type LineEntry,
 } from '../api'
-import { countProblem, countsCan, isCountEvent, readCount, readProblem, recordTabOf, sameQuantity, TIME_ZONE, typedField, typedValue, type Phrase } from '../model'
+import { countProblem, countsCan, isCountEvent, readCount, readProblem, recordTabOf, sameQuantity, softLockedOf, TIME_ZONE, typedField, typedValue, type Phrase } from '../model'
 import { openPdf, openStored, saveXlsx } from '../papers'
 import { CountsMessages } from '../parts'
 import type { CellSave, CountRecordModel, FoundDraft, FoundModel, LinesPart, Loaded, Notice, PlaceChoice, RecordDialog } from '../view-model'
@@ -152,7 +153,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
       setAsOf(new Date().toISOString())
     } catch (error) {
       if (isApiError(error) && error.kind === 'not_found') setRecord({ status: 'not_found' })
-      else if (isApiError(error) && error.kind === 'forbidden') setRecord({ status: 'forbidden' })
+      else if (isApiError(error) && error.kind === 'forbidden') setRecord({ status: 'forbidden', everyCustomer: isEveryCustomerRefusal(error) }) // gh-s4 (SK-2)
       else setRecord({ status: 'error', problem: readProblem(error) })
     }
   }, [api, can.view, countId, loadPlaces])
@@ -366,10 +367,15 @@ function CountRecordContainer({ countId }: { countId: string }) {
         })
         return
       }
-      case 'apply':
+      case 'apply': {
+        // gh-s4 (glitch hunt SK-4): the snapshot's month soft-locked → the window asks why, and the reason goes with the next Apply.
+        const lockReason = dialog.lockReason?.trim() || undefined
         void step(
           async () => {
-            const answer = await applyCount(api, count)
+            const answer = await applyCount(api, count, lockReason).catch((error: unknown) => {
+              if (softLockedOf(error) && (dialog.lockReason === undefined || dialog.lockReason === null)) setDialog({ kind: 'apply', lockReason: '' })
+              throw error
+            })
             setNotice({ tone: 'success', words: { key: 'done.applied', params: { count: answer.moves.length } } })
             return answer.count
           },
@@ -380,6 +386,7 @@ function CountRecordContainer({ countId }: { countId: string }) {
           },
         )
         return
+      }
       case 'signOff':
         void step(() => signOffCount(api, count, dialog.phrase, dialog.language), { tone: 'success', words: { key: 'done.signedOff', params: { number: count.number } } })
         return

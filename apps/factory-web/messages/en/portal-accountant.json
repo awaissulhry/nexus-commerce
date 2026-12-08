@@ -276,6 +276,10 @@
     },
     "done": {
       "invited": "{name} is invited: the sign-in page went to {email}.",
+      "invitedLink": "Access for {name} is made. No mail can go from here yet: give them this sign-in link. It works once, for 15 minutes. You can make a new one at any time.",
+      "invitedNotSent": "Access for {name} is made, but the sign-in page did not go to {email}. Try again later.",
+      "linkGiven": "The sign-in link for {name} was shown once and is not shown again.",
+      "linkFor": "Sign-in link for {name}",
       "invitedOn": "The firm's portal is on and {name} is invited: the sign-in page went to {email}.",
       "changed": "The end of access of {name} is saved.",
       "ended_one": "The access of {name} has ended.",

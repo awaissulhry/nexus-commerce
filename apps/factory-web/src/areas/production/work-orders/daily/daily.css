@@ -82,6 +82,14 @@
   }
 }
 
+/* owr-s4-ns-s9 (no-stops S9): a report still in stock and its "Take back…" on one line (it wraps in a narrow cell). */
+.fw-wd-takeback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-8);
+}
+
 /* Print: only the document of the print dialog (the pick list, the cutting list). */
 @media print {
   body * {

@@ -259,7 +259,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
       return [
         { colId: 'picture', headerName: t('list.col.picture'), minWidth: 76, maxWidth: 76, sortable: false, suppressHeaderMenuButton: true, cellRenderer: PictureCell },
         { colId: 'number', headerName: t('list.col.number'), field: 'number', minWidth: 150, maxWidth: 190, flex: 0, cellRenderer: NumberCell, autoHeight: true },
-        { colId: 'status', headerName: t('list.col.where'), field: 'status', minWidth: 220, flex: 2, cellRenderer: StatusCell, autoHeight: true },
+        { colId: 'status', headerName: t('list.col.where'), field: 'status', ...REDRAW_ON_NEW_ROW, minWidth: 220, flex: 2, cellRenderer: StatusCell, autoHeight: true },
         wider({ colId: 'valid', headerName: t('list.col.validUntil'), field: 'validUntil', minWidth: 132, maxWidth: 150, cellRenderer: ValidCell }, 'M'),
         wider({ colId: 'updated', headerName: t('list.col.updated'), field: 'updatedAt', minWidth: 104, maxWidth: 120, valueFormatter: (params) => (params.value ? formatDate(params.value as string, { locale }) : '—') }, 'L'),
         wider({ colId: 'units', headerName: t('list.col.units'), field: 'units', minWidth: 116, maxWidth: 140, valueFormatter: (params) => (params.data ? t('list.units', { units: params.data.units, lines: params.data.lineCount }) : '') }, 'L'),
@@ -272,7 +272,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
         ...(model.grains.margin ? [{ colId: 'margin', headerName: marginLabel, field: 'marginPct', minWidth: 150, flex: 0, cellRenderer: MarginCell, hide: true, context: { optIn: true } } satisfies ColDef<QuoteListRow>] : []),
         wider({ colId: 'approval', headerName: t('list.col.approval'), field: 'approval', minWidth: 120, maxWidth: 140, cellRenderer: ApprovalCell }, 'XL'),
         ...(model.unread ? ([{ colId: 'newMessages', headerName: l('column'), headerTooltip: l('columnHint'), headerComponent: MessagesHeader /* cq fx2 W-05 */, minWidth: 52, maxWidth: 64, sortable: false, valueGetter: ({ data }: { data?: QuoteListRow }) => unreadValue(data ? latest.current.model.unread?.[data.id] : undefined), cellRenderer: NewMessagesCell }] satisfies ColDef<QuoteListRow>[]) : []),
-        { colId: 'more', headerName: t('list.col.more'), minWidth: 56, maxWidth: 56, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellClass: MORE_CELL, headerClass: MORE_CELL /* cq fx2 W-05 */, cellRenderer: MoreCell },
+        { colId: 'more', headerName: t('list.col.more'), ...REDRAW_ON_NEW_ROW, minWidth: 56, maxWidth: 56, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellClass: MORE_CELL, headerClass: MORE_CELL /* cq fx2 W-05 */, cellRenderer: MoreCell },
       ]
     }
     // ---- end F-CQ-102 / F-CQ-104
@@ -281,7 +281,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
       { colId: 'number', headerName: t('list.col.number'), field: 'number', minWidth: 130, flex: 1, cellRenderer: NumberCell, cellClass: 'fw-ql-wraps', autoHeight: true /* cq fx5 W-12 */ },
       { colId: 'customer', headerName: t('list.col.customer'), field: 'partyName', minWidth: 180, flex: 2, cellRenderer: CustomerCell, cellClass: 'fw-ql-wraps', autoHeight: true /* cq fx5 W-12 */ },
       // F-CQ-102: the chips cell keeps the column's id (`status`: its file column and the saved layouts stay); its heading says what it holds.
-      { colId: 'status', headerName: t('list.col.where'), field: 'status', minWidth: 220, flex: 1.4, cellRenderer: StatusCell, autoHeight: true },
+      { colId: 'status', headerName: t('list.col.where'), field: 'status', ...REDRAW_ON_NEW_ROW, minWidth: 220, flex: 1.4, cellRenderer: StatusCell, autoHeight: true },
       // B-TH-257: not drawn without threads.read (no count is ever made up).
       // cq fx5 W-12: the icon header and 52–64 px, as on the customer page (W-05) — "New mes…" was cut at 116 px and its room goes to the
       // customer and the number, which wrap to a second line rather than cutting ("Seed Customer One S…", "from SEED-INQ-00…").
@@ -298,7 +298,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
       { colId: 'valid', headerName: t('list.col.validUntil'), field: 'validUntil', minWidth: 130, flex: 1, cellRenderer: ValidCell },
       { colId: 'updated', headerName: t('list.col.updated'), field: 'updatedAt', minWidth: 125, flex: 1, valueFormatter: (params) => (params.value ? formatDate(params.value as string, { locale }) : '—') },
       // cq fx2 W-05 / W-12: the ⋯ whole in 56 px (no word over it), the page 32 px narrower (it scrolled 51 px at 1440).
-      { colId: 'more', headerName: t('list.col.more'), minWidth: 56, maxWidth: 56, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellClass: MORE_CELL, headerClass: MORE_CELL, cellRenderer: MoreCell },
+      { colId: 'more', headerName: t('list.col.more'), ...REDRAW_ON_NEW_ROW, minWidth: 56, maxWidth: 56, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellClass: MORE_CELL, headerClass: MORE_CELL, cellRenderer: MoreCell },
     ]
     // The cells read the words, the language and the person's grains through the closure: a change rebuilds them.
   }, [t, l, locale, model.grains.price, model.grains.margin, model.today, recordHref, model.prefix, model.unread /* B-TH-257 */, model.readsRequests, model.readsOrders, host, tier, fold, say, model.customerName /* F-CQ-102 */])
@@ -371,7 +371,7 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
           return {
             label: t(`list.tile.${tile}`),
             value,
-            hint: tile === 'accepted' && model.grains.price && count.value !== undefined && count.value !== null ? money(count.value, 'EUR', locale) : undefined,
+            hint: tile === 'accepted' && model.grains.price && count.values && count.values.length > 0 ? count.values.map((sum) => money(sum.amount, sum.currency, locale)).join(' · ') : undefined, // gh-s1-quote (D8): per currency
             onClick: () => actions?.onTile?.(tile),
             active: pressed === tile,
           }
@@ -558,6 +558,14 @@ function QuotesList({ model, actions }: { model: QuotesListViewModel; actions?: 
 
 
 /** F-CQ-104: the host's phone card — the number names it, the picture and the new messages beside it, the chips under it. */
+/**
+ * gh-s1-walk (glitch hunt 12-07, end-to-end walk E4): a cell whose drawing reads more of the row than its own value. When the list is
+ * read again the grid redraws a cell only when its VALUE changed: "Where it is" holds the status (ACCEPTED before and after Make the
+ * order) and ⋯ holds none, so the row kept "order waits · Needs its PO number" and still offered Make the order now… until a new page
+ * load. These two cells redraw on every new read of their row.
+ */
+const REDRAW_ON_NEW_ROW = Object.freeze({ equals: (): boolean => false })
+
 const HOST_CARD_FIELDS = Object.freeze({ picture: { role: 'aside' as const }, number: { role: 'title' as const }, status: { role: 'subtitle' as const }, newMessages: { role: 'aside' as const } })
 
 // ---- F-CQ-102 (C34): State ▾ — a group ("Not closed" = LIVE, a band door's group) or one state; "Every state" says null on purpose.

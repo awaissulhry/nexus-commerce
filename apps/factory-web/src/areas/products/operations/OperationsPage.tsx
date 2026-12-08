@@ -9,7 +9,7 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { downloadCsv, libraryCan, readProblem, writeProblem, type Notice } from '../library/model'
 import { useSheetImport } from '../styles/import/sheet-import'
 import { archiveOperation, countOperations, createOperation, listOperations, reactivateOperation } from './api'
-import { bodyOf, emptyDraft, listQuery, OPERATION_TILES, operationsCsv, viewOf, viewQuery, WORK_CENTRE_KINDS, type OperationFilters, type WorkCentreKind } from './model'
+import { bodyOf, emptyDraft, listQuery, OPERATION_TILES, operationsCsv, operationsHeld, viewOf, viewQuery, WORK_CENTRE_KINDS, type OperationFilters, type WorkCentreKind } from './model'
 import { OperationsListView, type NewOperationModel, type OperationsListViewModel } from './view/OperationsListView'
 // B-W2b-235: the tile "SMV changes waiting for approval" with its rows, and Propose SMV change from the SMV cell.
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
@@ -80,8 +80,14 @@ function Container() {
   const waiting = useWaiting({ api, companyId, open: filters.view === 'smv', enabled: smvCan.view, onApproved: () => reloadRef.current() })
   const smv = useOperationMinutes({ api, operationId: smvFor, enabled: smvFor !== null, userId: session.user.id, can: smvCan, connections })
 
+  // gh-s4 (glitch hunt SW-4): without product.routing.view the list says "forbidden" at once and neither it nor the tiles are asked.
+  const listHeld = operationsHeld(can)
   const load = useCallback(async () => {
     const mine = ++readSeq.current
+    if (listHeld) {
+      setRows({ items: null, more: false, count: null, problem: listHeld })
+      return
+    }
     setRows((current) => ({ ...current, items: null, problem: null }))
     try {
       const page = await listOperations(api, listQuery(filters, null))
@@ -93,15 +99,16 @@ function Container() {
     } catch (error) {
       if (mine === readSeq.current) setRows({ items: null, more: false, count: null, problem: readProblem(error) })
     }
-  }, [api, filters])
+  }, [api, filters, listHeld])
 
   const loadTiles = useCallback(() => {
+    if (listHeld) return
     for (const tile of OPERATION_TILES) {
       countOperations(api, viewQuery(tile))
         .then((count) => setTiles((current) => ({ ...current, [tile]: count })))
         .catch(() => setTiles((current) => ({ ...current, [tile]: null })))
     }
-  }, [api])
+  }, [api, listHeld])
 
   useEffect(() => {
     void load()
@@ -123,7 +130,12 @@ function Container() {
     onChange: (change) => {
       if (change.type.startsWith('operation.') || change.type === 'style.routing_changed') setUpdates((count) => count + 1)
     },
-    onReconnect: () => setUpdates((count) => count + 1),
+    // gh-s4 (glitch hunt ST-2): a resync (the 30 s fallback poll, a reconnect) means "read everything again" (shell/live/bus.ts), never "one
+    // more update": counted, it said "N updates" every 30 s while nothing changed.
+    onReconnect: () => {
+      void load()
+      loadTiles()
+    },
   })
 
   const setFilters = (next: OperationFilters) => router.replace(`${pathname}${searchOf(next)}`)

@@ -61,7 +61,7 @@
   "plan": {
     "label": "Piano",
     "version": "{code} v{number}",
-    "w1": "Checklist W1",
+    "w1": "Checklist semplice",
     "onPlan": "Su un piano",
     "none": "Nessun piano",
     "letter": "Lettera codice",
@@ -184,7 +184,7 @@
     "preview": "Preparato ora e non conservato finché non tieni una versione (lo dice la sua fascia).",
     "language": "Lingua del rapporto",
     "it": "Italiano",
-    "en": "English",
+    "en": "Inglese",
     "keep": "Tieni una versione",
     "print": "Stampa",
     "reading": "Preparo il rapporto…",
@@ -340,18 +340,19 @@
     "bench_one": "{count} scansione al banco (Ispezione finale).",
     "bench_other": "{count} scansioni al banco (Ispezione finale).",
     "workOrder": "Apri i fasci dell'ordine di produzione",
-    "w1": "La checklist W1 non ha controllo seriali o lotto: un'ispezione su un piano ce l'ha."
+    "w1": "La checklist semplice non ha controllo seriali o lotto: un'ispezione su un piano ce l'ha."
   },
   "hold": {
     "signPass": "Un esito conforme aspetta: {holds}",
     "mandatory_one": "{count} controllo obbligatorio senza risposta: {checks}",
     "mandatory_other": "{count} controlli obbligatori senza risposta: {checks}",
     "serials": "il controllo seriali non è fatto",
-    "batch": "l'etichetta del lotto non è controllata",
+    "batch": "l'etichetta del lotto non è ancora scansionata al banco (Ispezione finale)",
     "identityFails": "il controllo seriali boccia il lotto",
     "photos_one": "{count} foto richiesta manca: {slots}",
     "photos_other": "{count} foto richieste mancano: {slots}",
-    "sample": "{remaining} unità su {sample} ancora da controllare"
+    "sample_one": "{remaining} unità su {sample} non ancora contata al banco (Ispezione finale)",
+    "sample_other": "{remaining} unità su {sample} non ancora contate al banco (Ispezione finale)"
   },
   "result": {
     "plan": {
@@ -369,7 +370,7 @@
     "readOnly": "Sola lettura: i conteggi arrivano dal banco.",
     "failed": "Non è stato possibile leggere Campione e AQL.",
     "fixedWords": "Un campione fisso del piano: {sample} su {lot}.",
-    "typedWords": "Scritto a mano (W1): i numeri qui sotto sono dell'ispettore.",
+    "typedWords": "Scritto a mano: i numeri qui sotto sono dell'ispettore.",
     "now": "L'esito ora",
     "progress": "{inspected} su {sample} controllati",
     "bench": "I conteggi arrivano dal banco (il contatore di Ispezione finale); l'ufficio non li modifica mai.",
@@ -409,7 +410,7 @@
     "profile": {
       "heading": "Profilo AQL",
       "named": "Profilo {code} · {name}",
-      "typed": "Scritto a mano (W1): nessun profilo",
+      "typed": "Scritto a mano: nessun profilo",
       "fixed": "Un campione fisso: nessun profilo AQL",
       "inForce": "Profilo di questa ispezione",
       "appliesNow": "Il profilo che vale ora",
@@ -458,7 +459,7 @@
     "heading": "Tabella misure",
     "words": "{out} valori su {values} fuori tolleranza",
     "none": "Questo piano non prende misure.",
-    "w1": "Le misure arrivano con un piano di ispezione: la checklist W1 non ne prende.",
+    "w1": "Le misure arrivano con un piano di ispezione: la checklist semplice non ne prende.",
     "failed": "Non è stato possibile leggere la tabella.",
     "pages": "Unità mostrate",
     "range": "Unità {from}–{to}",
@@ -505,7 +506,7 @@
     "heading": "Foto richieste",
     "summary": "{taken} su {total} scattate · {missing} mancanti",
     "empty": "Questo piano non chiede foto.",
-    "w1": "La checklist W1 non chiede foto: un'ispezione su un piano le chiede.",
+    "w1": "La checklist semplice non chiede foto: un'ispezione su un piano le chiede.",
     "required": "Richiesta",
     "state": {
       "TAKEN": "Scattata",
@@ -695,7 +696,6 @@
       "worst": "Difetto peggiore",
       "decision": "Decisione"
     },
-    "area": "{area} {uom}",
     "measuredHere": "misurata qui",
     "received": "come ricevuta",
     "areaCheck": {
@@ -770,7 +770,7 @@
       "heading": "Piano",
       "reading": "Leggo i piani che valgono…",
       "failed": "Non è stato possibile leggere i piani: scrivi il campione a mano o riprova.",
-      "none": "Nessun piano finale vale per questo ordine di produzione: scrivi il campione a mano (W1).",
+      "none": "Nessun piano finale vale per questo ordine di produzione: scrivi il campione a mano.",
       "option": "{code} v{number} · {name}",
       "applies": "Vale per questo ordine di produzione",
       "matches": "Vale anche questo",
@@ -781,7 +781,7 @@
       "lotFirst": "Scrivi la dimensione del lotto: il campione segue dal piano.",
       "typeIt": "Scrivi invece il campione a mano",
       "usePlan": "Usa il piano che vale",
-      "typedHint": "Scritto a mano (W1): scrivi i numeri di accettazione dalla tua tabella di campionamento.",
+      "typedHint": "Scritto a mano: scrivi i numeri di accettazione dalla tua tabella di campionamento.",
       "problem": {
         "none": "Scegli un piano o scrivi il campione a mano.",
         "reason": "Di' perché un altro piano, in almeno 3 caratteri.",

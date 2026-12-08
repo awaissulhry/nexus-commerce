@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { EntryRecord } from '../../../../../../../areas/compliance/register/record/EntryRecord'
 
-export const metadata: Metadata = { title: 'Register entry · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.compliance.registerEntry')
 
 /** Compliance › PPE register › an entry (SCR-113; `?tab=`). */
 export default async function EntryRoute({ params }: { params: Promise<{ id: string }> }) {

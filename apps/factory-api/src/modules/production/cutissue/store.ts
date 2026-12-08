@@ -94,9 +94,9 @@ export async function liveOf(db: Reader, bundles: readonly Pick<BundleRow, 'id' 
  * A cell's cut materials (its planned materials of hide- or lot-tracked items) and the parts they and the pattern name: each
  * pattern piece of the material's BOM line in the cell's size, else the BOM line's placement (or the item's code).
  */
-export async function cellCutFacts(db: Reader, cellId: string, size: string): Promise<{ materials: RecutMaterial[]; parts: string[] }> {
+export async function cellCutFacts(db: Reader, cellId: string, size: string): Promise<{ materials: RecutMaterial[]; parts: string[]; partMaterials: Map<string, string[]> }> {
   const rows = await db.workOrderMaterial.findMany({ where: { workOrderSizeId: cellId }, select: { itemId: true, itemColourId: true, bomLineId: true, styleRevisionId: true } })
-  if (rows.length === 0) return { materials: [], parts: [] }
+  if (rows.length === 0) return { materials: [], parts: [], partMaterials: new Map() }
   const items = new Map((await db.item.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.itemId))] }, tracking: { in: ['HIDE', 'LOT'] } }, select: { id: true, code: true } })).map((row) => [row.id, row]))
   const cut = rows.filter((row) => items.has(row.itemId))
   const [lines, pieces] = await Promise.all([
@@ -105,13 +105,20 @@ export async function cellCutFacts(db: Reader, cellId: string, size: string): Pr
   ])
   const placement = new Map(lines.map((line) => [line.id, line.placement]))
   const parts = new Set<string>()
+  // owr-s5-gh-server-rest (glitch hunt S5-14): which material(s) each part is cut from (item ids), for a recut's reconciliation.
+  const partMaterials = new Map<string, string[]>()
+  const add = (part: string, itemId: string) => {
+    parts.add(part)
+    const known = partMaterials.get(part) ?? []
+    if (!known.includes(itemId)) partMaterials.set(part, [...known, itemId])
+  }
   for (const row of cut) {
     const named = pieces.filter((piece) => piece.bomLineId === row.bomLineId && (piece.sizes.length === 0 || piece.sizes.includes(size)))
-    if (named.length > 0) for (const piece of named) parts.add(piece.name)
-    else parts.add(partOf(placement.get(row.bomLineId), items.get(row.itemId)!.code))
+    if (named.length > 0) for (const piece of named) add(piece.name, row.itemId)
+    else add(partOf(placement.get(row.bomLineId), items.get(row.itemId)!.code), row.itemId)
   }
   const materials = [...new Map(cut.map((row) => [`${row.itemId}|${row.itemColourId ?? ''}`, { itemId: row.itemId, itemColourId: row.itemColourId }])).values()]
-  return { materials, parts: [...parts].sort() }
+  return { materials, parts: [...parts].sort(), partMaterials }
 }
 
 const LOT_COLUMNS = { id: true, siteId: true, code: true, itemId: true, itemColourId: true, dyeBatch: true, shade: true } as const satisfies Prisma.LotSelect
@@ -139,6 +146,32 @@ export async function shadeLotsOf(db: Reader, bundle: Pick<BundleRow, 'cutLogIds
   const ids = [...new Set([...entries.map((entry) => entry.lotId), ...rolls.map((row) => row.roll.lotId)])].slice(0, 20)
   const lots = await readLots(db, ids)
   return ids.flatMap((id) => (lots.has(id) ? [lots.get(id)!] : []))
+}
+
+/**
+ * owr-s5-ns-recut-s (no-stops S1; BLOCKS C56): the OTHER lots a recut of the cell may be cut from — of one of its cut materials (item, and
+ * colour when both name one), at the work order's site and company, released with stock left (lifecycle RELEASED or IN_USE), never
+ * a lot another customer owns (customer-owned stock is never used for another party's order), and not one of the bundle's own lots
+ * (`own`). At most 20, by code. None when the cell's materials are not known (then a lot is named by its own shade lots or end bits).
+ */
+export async function otherLotsOf(db: Reader, order: Pick<OrderRow, 'companyId' | 'siteId' | 'partyId'>, materials: readonly RecutMaterial[], own: readonly RecutLot[]): Promise<RecutLot[]> {
+  if (materials.length === 0) return []
+  return db.lot.findMany({
+    where: {
+      companyId: order.companyId,
+      siteId: order.siteId,
+      qualityStatus: 'RELEASED',
+      lifecycle: { in: ['RELEASED', 'IN_USE'] },
+      ...(own.length > 0 ? { id: { notIn: own.map((lot) => lot.id) } } : {}),
+      AND: [
+        { OR: materials.map((material) => ({ itemId: material.itemId, ...(material.itemColourId ? { OR: [{ itemColourId: material.itemColourId }, { itemColourId: null }] } : {}) })) },
+        { OR: [{ ownerPartyId: null }, ...(order.partyId ? [{ ownerPartyId: order.partyId }] : [])] },
+      ],
+    },
+    select: LOT_COLUMNS,
+    orderBy: { code: 'asc' },
+    take: 20,
+  })
 }
 
 /** The bundles' secondary processes, in their order on each bundle. */

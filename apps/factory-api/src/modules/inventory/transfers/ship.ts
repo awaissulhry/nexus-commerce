@@ -7,7 +7,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { printTransferDdt, transferDdtFactsOf, transferDdtProblems } from '../../shipping/ddt/transfer'
-import { officeContextOf } from '../ledger/access'
+import { wholeWarehouseContextOf } from '../ledger/access'
 import { InsufficientStockError, postMoves, type MoveDraft } from '../ledger/post-moves'
 import { balancesAt, dayOf, decOf, invalid, keyText, LINE_SELECT, mustManage, refuse, today, toDay, visibleTransfer } from './store'
 import { transferChanged, transferNumberOf, transferRecord } from './transfers'
@@ -35,7 +35,7 @@ const carrierProblems = (body: ShipBody) => {
 }
 
 export async function shipTransfer(files: FilesRuntime, caller: CommandCaller, transferId: string, body: ShipBody, idempotencyKey?: string, onPdfError?: (error: unknown) => void): Promise<ShipAnswer> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   const language: DocumentLanguage = body.language ?? 'it'
   const now = new Date()
   const day = today(now)
@@ -152,7 +152,7 @@ export async function shipTransfer(files: FilesRuntime, caller: CommandCaller, t
 
 /** The DDT's PDF again (a shipped transfer whose PDF was not stored); the stored one when it is. */
 export async function printDdtAgain(files: FilesRuntime, caller: CommandCaller, transferId: string, body: { readonly language?: DocumentLanguage | undefined }): Promise<{ fileId: string; created: boolean }> {
-  const context = officeContextOf(caller)
+  const context = wholeWarehouseContextOf(caller)
   const row = await caller.withClient((client) => visibleTransfer(client, context, transferId))
   if (!row.ddtNumber) refuse([problem('NO_DDT')])
   const printed = await printTransferDdt(files, caller, transferId, { language: body.language ?? 'it' })

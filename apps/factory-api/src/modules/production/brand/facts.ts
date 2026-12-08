@@ -13,7 +13,7 @@ import { SYSTEM_ACTOR_ID, type OfficeContext } from '../../../core/context'
 import { promiseLinesOf, LINES_LIMIT } from '../../planning/promise-keep/lines'
 import { dayOf, SITE_COLUMNS, type SiteRow } from '../../planning/store'
 import { readStages, stageOfLine } from '../../sales/order-changes/stages'
-import { readOrderFacts, type Reader } from '../../sales/orders/store'
+import { readOrderFacts, type OrderFacts, type Reader } from '../../sales/orders/store'
 
 /**
  * B-PR-17 (production plan §4 "5 plain stages", "Health", "Waiting on"; 08-backend §3 "Keeper"; review fixes R-21, R-31, R-35;
@@ -100,6 +100,11 @@ export interface FactsOptions {
   readonly health?: boolean
   /** The risks already read for these lines (the keeper's command reuses the read it planned with). */
   readonly risks?: ReadonlyMap<string, LineRisk>
+  /**
+   * gh-s4-speed-order-read: the order's facts (sales/orders/store readOrderFacts) as the caller reads them once in its request (the
+   * order page's production read: its headline and its lines share one read). Left out: read here.
+   */
+  readonly orderFacts?: () => Promise<OrderFacts>
 }
 
 /** The office context the planning read takes for its scope: every company, site and customer (the system reads them all). */
@@ -195,7 +200,7 @@ export async function readOrderProductionFacts(db: Reader, context: OfficeContex
   const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: ORDER_SELECT })
   if (!order) return null
   const today = businessDate(now)
-  const facts = await readOrderFacts(db, order)
+  const facts = options.orderFacts ? await options.orderFacts() : await readOrderFacts(db, order)
   const goods = facts.lines.filter((line) => (GOODS_LINE_KINDS as readonly string[]).includes(line.kind))
   const goodsIds = goods.map((line) => line.id)
   const rowsOf = (lineId: string) => facts.progress.rows.filter((row) => row.lineId === lineId)

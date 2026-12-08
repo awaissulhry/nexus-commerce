@@ -1,7 +1,8 @@
 import type { Role, User, UserRole, Worker } from '../shared/api'
 import { reachOf, type BulkReach } from '../shared/reach'
 import { grainsOf, matches, scopeWords, type Grain, type Loaded, type Notice, type ScopeChoice, type ScopeOption, type StepUpModel } from '../shared/model'
-import { isLastAdmin } from './record/model'
+import { seesPrices } from '@nexus/factory-domain/auth/roles/roles'
+import { isLastAdmin, ownerOnlyFor } from './record/model'
 import type { PartnersAudienceModel } from './partners/view/PartnersPeople'
 
 /**
@@ -44,10 +45,22 @@ export type UsersDialog = 'invite' | 'add-worker'
 
 export interface InviteResult {
   email: string
-  outcome: 'sent' | 'already_sent' | 'refused'
+  /**
+   * owr-b-94: not_sent = invited, but no mail went (the mailer refused it): the person got no link. owr-b-95: link = no
+   * mail can go, the link is here to give by hand; link_given = shown by an earlier press of this window.
+   */
+  outcome: 'sent' | 'already_sent' | 'not_sent' | 'link' | 'link_given' | 'refused'
+  /** owr-b-95: the one-time link to give by hand, while this window is open (never stored). */
+  link?: string
   /** A refusal in words (a message key). */
   problem?: string
 }
+
+/** owr-b-94: the link reached the person's way in — by mail, or (owr-b-95) into the administrator's hands. */
+export const inviteWent = (result: Pick<InviteResult, 'outcome'>): boolean => result.outcome !== 'not_sent' && result.outcome !== 'refused'
+
+/** owr-b-95: a link to give by hand is on the screen (or was, in this window): the window stays open for it. */
+export const inviteByHand = (result: Pick<InviteResult, 'outcome'>): boolean => result.outcome === 'link' || result.outcome === 'link_given'
 
 export interface UsersViewModel {
   prefix: string
@@ -146,12 +159,15 @@ export type UsersBulk = { audience: 'office'; action: OfficeAction } | { audienc
 
 /**
  * Which selected office people an action reaches (the API's status machine: suspend an active person, reactivate a
- * suspended one, deactivate anyone not deactivated yet), never oneself or the tenant's last administrator.
+ * suspended one, deactivate anyone not deactivated yet), never oneself or the tenant's last administrator, and never an
+ * Owner by a viewer who is not one (gh-b-1).
  */
 export function officeReach(action: OfficeAction, selected: readonly User[], context: { me: string; can: UsersAbilities; users: readonly User[]; roles: readonly Role[] | null }): BulkReach<User> {
-  const keeps = (user: User) => user.id !== context.me && !(context.roles && isLastAdmin(user.id, context.users, context.roles))
+  // gh-b-1: never an Owner by a viewer who is not one (only an Owner changes an Owner's access).
+  const ownerOnly = (user: User) => ownerOnlyFor(user.id, context.me, context.users, context.roles)
+  const keeps = (user: User) => user.id !== context.me && !(context.roles && isLastAdmin(user.id, context.users, context.roles)) && !ownerOnly(user)
   if (action === 'suspend') return reachOf(selected, (user) => user.status === 'ACTIVE' && keeps(user), { held: context.can.suspend ? null : 'right.users_suspend', none: 'users.bulk.held.suspend' })
-  if (action === 'reactivate') return reachOf(selected, (user) => user.status === 'SUSPENDED', { held: context.can.reactivate ? null : 'right.users_reactivate', none: 'users.bulk.held.reactivate' })
+  if (action === 'reactivate') return reachOf(selected, (user) => user.status === 'SUSPENDED' && !ownerOnly(user), { held: context.can.reactivate ? null : 'right.users_reactivate', none: 'users.bulk.held.reactivate' })
   return reachOf(selected, (user) => user.status !== 'DEACTIVATED' && keeps(user), { held: context.can.deactivate ? null : 'right.users_deactivate', none: 'users.bulk.held.deactivate' })
 }
 
@@ -199,6 +215,19 @@ export function peopleFromPaste(text: string): InvitePerson[] {
     .filter((part) => EMAIL.test(part))
     .map((email) => ({ email, name: nameFromEmail(email) }))
 }
+
+/**
+ * gh-b-3 (B5): the addresses an invite refuses — an active or a suspended person's. The API invites an invited person again
+ * (a new link: the old one lapsed, or the window closed before Copy) and a deactivated one (they come back).
+ */
+export const takenEmails = (users: readonly Pick<User, 'email' | 'status'>[]): string[] =>
+  users.filter((user) => user.status === 'ACTIVE' || user.status === 'SUSPENDED').map((user) => user.email)
+
+/** gh-b-3 (B20): the office roles an administrator may pick — an archived role is given to nobody (the API refuses it). */
+export const givableRoles = (roles: readonly Role[] | null): Role[] => (roles ?? []).filter((role) => role.audience === 'office' && role.archivedAt === null)
+
+/** gh-b-3 (B20): why a role is held for this giver — a role that sees prices is given only by an Owner (B-CP-011). */
+export const giveRoleHeld = (role: Pick<Role, 'grains'>, giverIsOwner: boolean): string | null => (seesPrices(role.grains) && !giverIsOwner ? 'user.held.ownerGivesPrices' : null)
 
 /** Field → message key ("people.0.email": the first person's address). */
 export function inviteProblems(draft: InviteDraft, existing: readonly string[]): Record<string, string> {

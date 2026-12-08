@@ -82,6 +82,11 @@ export const recutOptionsContract = defineContract({
       parts: z.array(z.string()),
       /** The bundle's own lots (its genealogy): a recut is cut from one of them, one of the same dye batch or shade, or end bits. */
       shadeLots: z.array(output({ id: id(), code: z.string(), dyeBatch: z.string().nullable(), shade: z.string().nullable() })),
+      /**
+       * owr-s5-ns-recut-s (no-stops S1; C56): the other lots of its materials at its site (released, with stock, never another customer's;
+       * at most 20). `sameShade`: of the bundle's dye batch or shade (no reason asked); false: another shade, passed with a reason.
+       */
+      otherLots: z.array(output({ id: id(), code: z.string(), dyeBatch: z.string().nullable(), shade: z.string().nullable(), sameShade: z.boolean() })),
       /** Office only: the cell's open recut requests without a ticket. */
       replacements: z.array(output({ id: id(), quantity: z.number().int(), part: z.string().nullable(), reason: z.string(), createdAt: instant() })),
       /** Why this bundle takes no recut now (null: it may). */

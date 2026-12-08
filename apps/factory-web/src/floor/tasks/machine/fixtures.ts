@@ -277,7 +277,7 @@ export const designScreen = defineDesignScreen<MachineViewModel>({
     // ---- sent -------------------------------------------------------------------------------------------------------------------
     { id: 'sent-saved', label: 'Sent offline: saved on this tablet (one tick), says plainly that it waits', model: offline({ kind: 'sent', machine: SEW_A, symptom: 'Il filo si rompe', unsafe: false, down: true, ticks: 'saved' }) },
     { id: 'sent-sending', label: 'Sending', model: base({ kind: 'sent', machine: SEW_A, symptom: 'Il filo si rompe', unsafe: false, down: true, ticks: 'sending' }) },
-    { id: 'sent-recorded', label: 'Recorded by the office (two ticks): the machine is now down', model: base({ kind: 'sent', machine: SEW_A, symptom: 'Il filo si rompe', unsafe: false, down: true, ticks: 'recorded', now: { status: 'DOWN', locked: false } }) },
+    { id: 'sent-recorded', label: 'Sent and saved (two ticks): the machine is now down', model: base({ kind: 'sent', machine: SEW_A, symptom: 'Il filo si rompe', unsafe: false, down: true, ticks: 'recorded', now: { status: 'DOWN', locked: false } }) },
     { id: 'sent-unsafe', label: 'Reported unsafe: the machine is locked', model: base({ kind: 'sent', machine: SEW_A, symptom: 'Protezione mancante', unsafe: true, down: true, ticks: 'recorded', now: { status: 'DO_NOT_USE', locked: true } }) },
     {
       id: 'sent-media',

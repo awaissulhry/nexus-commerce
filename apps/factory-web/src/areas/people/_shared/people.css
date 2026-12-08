@@ -139,6 +139,11 @@ p.fw-pp-hint[role='status'] {
   white-space: nowrap;
 }
 
+/* A code inside a name stays whole ("A1-3", never "A1-" / "3"); the name around it still wraps (owr-gh-s2-open-nolane). */
+.fw-pp-keep {
+  white-space: nowrap;
+}
+
 .fw-pp-link {
   color: var(--nds-text-link);
   text-decoration: none;
@@ -314,6 +319,48 @@ p.fw-pp-hint[role='status'] {
 .fw-pp-table th {
   color: var(--nds-text-muted);
   font-weight: var(--nds-font-weight-semibold);
+}
+
+/* owr-gh-c-visual-p4 (glitch hunt V05-P11): ON A PHONE THE STAFF LIST STACKS — each person a block, each cell on its own line after its
+   column's name (`data-label`), as the DS SummaryTable's `stackOnPhone` (gh-b-21's print tables) — never 14 columns cut at the right
+   edge with nothing to say so. The screen only: paper keeps the table. */
+@media screen and (max-width: 760px) {
+  .fw-pp-table-stack,
+  .fw-pp-table-stack tbody,
+  .fw-pp-table-stack tr {
+    display: block;
+    width: 100%;
+  }
+  .fw-pp-table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .fw-pp-table-stack tr {
+    padding: var(--nds-space-8) 0;
+    border-bottom: 1px solid var(--nds-border);
+  }
+  .fw-pp-table-stack td {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--nds-space-8);
+    align-items: baseline;
+    padding: var(--nds-space-2) 0;
+    border-bottom: 0;
+  }
+  .fw-pp-table-stack td:first-child {
+    color: var(--nds-text-strong);
+    font-weight: var(--nds-font-weight-semibold);
+  }
+  .fw-pp-table-stack td::before {
+    content: attr(data-label);
+    content: attr(data-label) / '';
+    color: var(--nds-text-muted);
+    font-weight: var(--nds-font-weight-semibold);
+  }
 }
 
 @media print {

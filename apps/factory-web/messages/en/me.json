@@ -1,4 +1,15 @@
 {
+  "stepUp": {
+    "title": "Confirm it's you",
+    "sentenceReplace": "Replacing the authenticator app: type the current code from the app you use now.",
+    "sentenceCodes": "New recovery codes stop the old ones: type the current code from your authenticator app.",
+    "confirm": "Confirm",
+    "problem": {
+      "locked": "Too many codes tried: wait a few minutes.",
+      "unavailable": "The code could not be checked now: try again.",
+      "wrong": "That code was not accepted: type the newest one."
+    }
+  },
   "title": "My profile",
   "subtitle": "{name} · {email} · {tenant}",
   "display": {
@@ -52,12 +63,18 @@
     "copyFailed": "Could not copy. Select the codes and copy them.",
     "codesDone": "I have saved them",
     "recoveryLeft": "Recovery codes left",
-    "recoveryLow": "Few recovery codes are left. Switch the app off and on again to get 10 new ones.",
+    "recoveryLow": "Few recovery codes are left. Get 10 new ones with New recovery codes.",
     "turnedOn": "The authenticator app is on. Sign-in now asks for its code.",
     "disable": "Switch off",
     "disableBody": "Enter your password to switch the authenticator app off. Your recovery codes stop working.",
     "disableSubmit": "Switch off the app",
-    "turnedOff": "The authenticator app is off."
+    "turnedOff": "The authenticator app is off.",
+    "replace": "Replace authenticator",
+    "renewCodes": "New recovery codes",
+    "replaceBody": "Scan this code with the app on your NEW phone. The old app keeps working until the new one's code is accepted here.",
+    "replaceConfirm": "Use the new app",
+    "replaced": "The new authenticator app is in use. The old one and the old recovery codes no longer work.",
+    "renewed": "10 new recovery codes are in use. The old ones no longer work."
   },
   "sessions": {
     "title": "Sessions",

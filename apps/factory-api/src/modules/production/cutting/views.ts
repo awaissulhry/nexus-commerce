@@ -42,8 +42,10 @@ import {
   latestEntryOf,
   liveOf,
   readCells,
+  readCellsOf,
   readCutTotals,
   readEntries,
+  readEntriesOf,
   readHideAtWorkOrders,
   readHideByCode,
   readHideLedger,
@@ -53,6 +55,7 @@ import {
   readLot,
   readPieces,
   readPlannedParts,
+  readPlannedPartsOf,
   readStations,
   type CellRow,
   type CutHeader,
@@ -424,11 +427,45 @@ export async function cutLog(caller: CommandCaller, workOrderId: string) {
  * work order record (modules/production/work-orders views.ts) and the bundles (B-W1-41): one reader, no permission
  * checked (the caller checked the work order).
  */
-export async function cutCountsOf(db: Reader, workOrderId: string, styleId: string): Promise<Map<string, number | null>> {
-  const planned = await readPlannedParts(db, workOrderId)
+export async function cutCountsOf(db: Reader, workOrderId: string, styleId: string, material?: { readonly itemId: string; readonly itemColourId: string | null }): Promise<Map<string, number | null>> {
+  // owr-s5-gh-counts (glitch hunt S5-06): with a material (a leather cut order's item + colour), the garments whose parts IN THAT
+  // material are cut, from the entries of hides of that material — not every leather of the cell (a two-tone jacket: black and red).
+  const planned = (await readPlannedParts(db, workOrderId)).filter((row) => !material || (row.itemId === material.itemId && row.itemColourId === material.itemColourId))
   const cells = await readCells(db, workOrderId, styleId)
-  const progress = cellProgress(cells, planned, await readPieces(db, liveOf(await readEntries(db, workOrderId)).map((entry) => entry.id)))
+  const live = liveOf(await readEntries(db, workOrderId))
+  const entries = material ? await entriesOfMaterial(db, live, material) : live
+  const progress = cellProgress(cells, planned, await readPieces(db, entries.map((entry) => entry.id)))
   return new Map(progress.map((cell) => [cell.cellId, cell.cut]))
+}
+
+/**
+ * gh-s4 (speed sweep S4): `cutCountsOf` (no material) of several work orders, by work order: each kind of row read once for all
+ * of them (planned parts, cells, entries, pieces), then each work order counted as cutCountsOf counts it.
+ */
+export async function cutCountsOfMany(db: Reader, workOrders: readonly { readonly id: string; readonly styleId: string }[]): Promise<Map<string, Map<string, number | null>>> {
+  const workOrderIds = [...new Set(workOrders.map((workOrder) => workOrder.id))]
+  const planned = await readPlannedPartsOf(db, workOrderIds)
+  const cells = await readCellsOf(db, workOrders)
+  const entries = await readEntriesOf(db, workOrderIds)
+  const live = new Map(workOrderIds.map((workOrderId) => [workOrderId, liveOf(entries.get(workOrderId)!)]))
+  const pieces = await readPieces(db, [...live.values()].flatMap((rows) => rows.map((entry) => entry.id)))
+  return new Map(
+    workOrderIds.map((workOrderId) => {
+      const mine = new Set(live.get(workOrderId)!.map((entry) => entry.id))
+      const progress = cellProgress(cells.get(workOrderId) ?? [], planned.get(workOrderId) ?? [], pieces.filter((piece) => mine.has(piece.cutLogId)))
+      return [workOrderId, new Map(progress.map((cell) => [cell.cellId, cell.cut]))]
+    }),
+  )
+}
+
+/** owr-s5-gh-counts (S5-06): the entries cut from hides of this material (the hide's item, its lot's colour). */
+async function entriesOfMaterial<Entry extends { readonly hideId: string | null }>(db: Reader, entries: readonly Entry[], material: { readonly itemId: string; readonly itemColourId: string | null }): Promise<Entry[]> {
+  const hideIds = [...new Set(entries.flatMap((entry) => (entry.hideId ? [entry.hideId] : [])))]
+  if (hideIds.length === 0) return []
+  const hides = await db.hide.findMany({ where: { id: { in: hideIds } }, select: { id: true, itemId: true, lotId: true } })
+  const lots = new Map((await db.lot.findMany({ where: { id: { in: [...new Set(hides.map((hide) => hide.lotId))] } }, select: { id: true, itemColourId: true } })).map((lot) => [lot.id, lot.itemColourId]))
+  const ofMaterial = new Set(hides.filter((hide) => hide.itemId === material.itemId && (lots.get(hide.lotId) ?? null) === material.itemColourId).map((hide) => hide.id))
+  return entries.filter((entry) => entry.hideId !== null && ofMaterial.has(entry.hideId))
 }
 
 /**

@@ -192,8 +192,10 @@ function Complaints({ model, actions }: { model: ComplaintsListModel; actions?: 
       column('complaint', t('col.complaint'), ComplaintCell, { flex: 1.5, minWidth: 190 }),
       column('received', t('col.received'), ReceivedCell, { flex: 0.8, minWidth: 110 }),
       column('customer', t('col.customer'), CustomerCell, { flex: 1.2, minWidth: 160 }),
-      column('order', t('col.order'), OrderCell, { flex: 0.9, minWidth: 130 }),
-      column('garment', t('col.garment'), GarmentCell, { flex: 1, minWidth: 140 }),
+      // owr-gh-s2-nl-quality (V08-P05): the long heads cut with "…" ("Order / ship…", "Style · size · …") say their whole name on hover.
+      { ...column('order', t('col.order'), OrderCell, { flex: 0.9, minWidth: 130 }), headerTooltip: t('col.order') },
+      // owr-gh-s2-nl-quality (V08-P05): the style · size and the batch id whole ("SEED-JKT-02 · 50", "Batch SEED-BT-0001"; 140 cut both).
+      { ...column('garment', t('col.garment'), GarmentCell, { flex: 1, minWidth: 180 }), headerTooltip: t('col.garment') },
       column('category', t('col.category'), CategoryCell, { flex: 1.2, minWidth: 190 }),
       column('status', t('col.status'), StatusCell, { flex: 0.8, minWidth: 120 }),
       column('owner', t('col.owner'), OwnerCell, { flex: 0.9, minWidth: 120 }),

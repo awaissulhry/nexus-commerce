@@ -27,6 +27,7 @@ import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owr
 import type { DesignState, TextCard } from '../../band/model'
 import { DeptChip } from '../../../../../../lib/department/view/DeptChip' // owr-buildc-f6 (row 25): a line's department
 import type { LineWhere } from '../../overview/lines-progress' // owr-buildc-f6 (row 25): where each line is
+import { LinkOnce } from '../../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
 import './flow-parts.css'
 import '../../band/view/band.css' // owr-buildc-f5f6s (row 13): the band's violet tag class (the written card's Remake flag)
 
@@ -109,14 +110,25 @@ export interface NextFacts {
   readonly toWarehouse?: boolean
   /** At our warehouse: the customer's label came (true), not yet (false); null or absent: not read. */
   readonly label?: boolean | null
+  /** gh-s1-walk2-order (E19): the order was printed once (print/model.ts printedOnceOf — its FIRST print exists). */
+  readonly printed?: boolean
 }
 export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts = {}): string {
   if (next.onHold) return 'next.onHold'
+  // gh-s1-walk2-order (E19, S5's walk 2; adds to E7): printed and started, the order is still CONFIRMED until its released work order
+  // moves it (the API's sales.ordersFollowWorkOrders on workorder.released) — the box said "Print and start the work" beside "Printed ✓".
+  if (life === 'CONFIRMED' && next.printed) return 'next.printed'
   if (life === 'CONFIRMED' && printsNot) return 'lm.next.salesPrints'
   if (life === 'SHIPPED' && next.toWarehouse) return 'next.toWarehouse'
   if (life === 'AT_OUR_WAREHOUSE' && next.label === false) return 'next.waitsLabel'
   return `next.${life}`
 }
+
+/**
+ * gh-s1-walk2-order (E19): the words of "Where it is now" for a confirmed order (keys of `order-life`): printed already, "Confirmed ·
+ * Printed"; else "Confirmed: waits for the print" — the card said it waits for the print while the same page said "Printed ✓".
+ */
+export const confirmedPlaceKeysOf = (printed: boolean): readonly string[] => (printed ? ['life.CONFIRMED', 'note.PRINTED'] : ['note.WAITS_FOR_PRINT'])
 
 /** The next step in plain words, by the order's life (prototype nextBox): what happens next and who does it, then the order's three facts. */
 export function NextBox({ life, facts, tone = 'slate', printsNot = false, next }: { readonly life: OrderLife; /** owb-of-lm8: the reader does not print (the designer): "Sales prints the pages and starts the work." */ readonly printsNot?: boolean; /** owb-of-lm2: the tile's tone (the life's, as the card's). */ readonly tone?: SectionTone; /** owb-of-lm2: Pieces · Promised · Open points (prototype nextBox's kv). */ readonly facts?: readonly { readonly label: string; readonly value: string }[]; /** owr-buildc-f5 (row 15): on hold, to our warehouse, the label. */ readonly next?: NextFacts }) {
@@ -299,6 +311,8 @@ export function LineWhereChip({ where, life }: { readonly where: LineWhere; read
       )
     case 'making':
       return <StateChip life="IN_PRODUCTION" />
+    case 'closed':
+      return <Tag tone="neutral">{f('baskets.closedShort')}</Tag> // owr-gh-s2-flow-words (T7)
     case 'life':
       return <StateChip life={life} />
   }
@@ -448,7 +462,7 @@ export function PeopleDoors({ onFollowers, designer, onGive, give }: { readonly 
       ) : null}
       {designer && give?.problem ? (
         <p className="fw-pt-sub" role="alert">
-          {give.problem === 'give.failed' ? f('people.giveFailed') : give.problem}
+          {give.problem === 'give.failed' ? f('people.giveFailed') : f(give.problem) /* gh-s1-words-2 (A13) */}
         </p>
       ) : null}
     </div>
@@ -581,7 +595,7 @@ export function OrderTextCard({ card, remake = null }: { readonly card: TextCard
  * Drawn only for who may (band/model.ts maySendDesign: partners.approvals.ask + orders.manage, or the office designer on the order —
  * owb-b8); held in words while the order has no picture or a request waits.
  */
-export function SendDesignDoor({ design, onSend, bare = false }: { readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null }; readonly onSend?: () => void; /** owr-s2-16b: the button alone (a card head's door; the card says the state and a refusal itself). */ readonly bare?: boolean }) {
+export function SendDesignDoor({ design, onSend, bare = false }: { readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null; /* gh-s1-ask-links */ readonly linkOnce?: string | null }; readonly onSend?: () => void; /** owr-s2-16b: the button alone (a card head's door; the card says the state and a refusal itself). */ readonly bare?: boolean }) {
   const f = useFlowWords()
   if (!design.may) return null
   if (bare)
@@ -596,7 +610,13 @@ export function SendDesignDoor({ design, onSend, bare = false }: { readonly desi
         <Send size={14} aria-hidden /> {f('design.send')}
       </Button>
       {design.state ? <span className="fw-so-hint">{f(`design.state.${design.state}`)}</span> : null}
-      {design.problem ? <Banner tone="danger" title={design.problem === 'design.failed' ? f('design.failed') : design.problem} /> : null}
+      {design.problem ? <Banner tone="danger" title={f(design.problem) /* gh-s1-words-2 (E8) */} /> : null}
+      {/* gh-s1-ask-links (glitch hunt E1): the ask's link, once, when no e-mail carried it. */}
+      {design.linkOnce ? (
+        <Banner tone="warning" title={f('design.linkOnce')}>
+          <LinkOnce url={design.linkOnce} />
+        </Banner>
+      ) : null}
     </div>
   )
 }

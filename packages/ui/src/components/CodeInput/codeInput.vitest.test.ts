@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -116,5 +117,14 @@ describe('CodeInput markup', () => {
     const later = renderToStaticMarkup(createElement(CodeInput, { value: '', onChange: () => {}, resend: { availableAt: Date.now() + 60_000, onResend: () => {} } }))
     expect(later).not.toContain('Send a new code')
     expect(later).toContain('nds-code-wait')
+  })
+})
+
+describe('one focus ring (glitch hunt V13-P40#1)', () => {
+  const css = readFileSync(new URL('./codeInput.css', import.meta.url), 'utf8')
+  it('the keyboard ring is on the box the next digit goes into, never round all the boxes', () => {
+    expect(css).not.toMatch(/\.nds-code-input:focus-visible \{/)
+    expect(css).toMatch(/\.nds-code-boxes:has\(\.nds-code-input:focus-visible\) \.nds-code-cell\[data-active='true'\] \{\s*outline: var\(--nds-density-focus-w\) solid var\(--nds-text\);/)
+    expect(css).toMatch(/\.nds-code-input \{[^}]*outline: none;/)
   })
 })

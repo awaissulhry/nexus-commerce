@@ -13,7 +13,7 @@
     "allRead": "Segna tutto letto in {tab}"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Offline"
   },
@@ -195,6 +195,7 @@
     "kinds": "Contiene",
     "lastSent": "Ultimo invio {at}.",
     "neverSent": "Mai inviato finora.",
+    "mailOff": "La posta è spenta su questo server: nessun indirizzo di invio è pronto, quindi nessun riepilogo può arrivare per e-mail. Tutto resta nell’app.",
     "later": "Come ti arriva ogni tipo (nell’app, per e-mail o push, subito o una volta al giorno) si sceglie in Preferenze.",
     "problem": {
       "time": "Scegli un’ora del giorno.",

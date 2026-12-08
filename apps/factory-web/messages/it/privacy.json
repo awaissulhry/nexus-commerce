@@ -16,7 +16,7 @@
       "noCompany": "Il tuo ruolo non raggiunge i registri privacy di nessuna società."
     },
     "live": {
-      "connecting": "Collegamento agli aggiornamenti…",
+      "connecting": "Si aggiorna ogni 30 s",
       "live": "In tempo reale",
       "offline": "Aggiornamenti sospesi"
     },

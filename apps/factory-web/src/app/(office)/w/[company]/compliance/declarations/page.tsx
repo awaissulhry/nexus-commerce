@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { DeclarationsPage } from '../../../../../../areas/compliance/declarations/DeclarationsPage'
 
-export const metadata: Metadata = { title: 'Declarations & instructions · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.compliance.declarations')
 
 /**
  * Compliance › Declarations & instructions (SCR-052; areas/compliance/nav.ts, permission compliance.certificates.view): every DoC

@@ -463,6 +463,70 @@ describe('B-OP-012: the work orders follow an office change in its command (R-4)
     expect(change).toMatchObject({ status: 'APPLIED', extraOutcome: 'LEFTOVER', extra: [{ size: '52', count: 2 }] })
   })
 
+  // owr-s1-s7-2 (no-stops S7; honest until B3): an outcome is offered, and taken, only where it acts.
+  it('owr-s1-s7-2: a cancel with pieces cut — the check holds CHARGE and offers SCRAP; CHARGE is refused in words; SCRAP cancels the work order', async () => {
+    const order = await salesOrder({ '52': 4 })
+    const workOrder = await workOrderFor(order, { '52': 4 }, true)
+    await ok('planner', 'POST', `/production/work-orders/${workOrder.id}/start`, {})
+    await force(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity) VALUES ($1, $2, $3, $4, $5, $6, 3)`, [newId(), A.tenant, A.siteA1, workOrder.id, cellOf(workOrder, '52').id, `T-${run}-S72-BN`])
+    const check = await ok('planner', 'GET', `/sales/orders/${order.orderId}/cancel-check`)
+    expect(check.workOrders.outcomes.map((option: Json) => [option.outcome, option.needs, option.mayChoose])).toEqual([
+      ['CHARGE', 'NO_INVOICE', false],
+      ['LEFTOVER', null, true],
+      ['SCRAP', null, true],
+    ])
+    expect(check.workOrders.outcomes[1].words.en).toBe('Leave the 3 cut pieces to production')
+    const cancel = async (extraOutcome: string) => call('planner', 'POST', `/sales/orders/${order.orderId}/cancel`, { version: await orderVersion(order.orderId), reason: 'Made-up: the customer cancelled the order', extraOutcome })
+    // CHARGE: nothing of a cancelled order ships, so no invoice would carry it — refused in the pick's words, nothing written.
+    const charged = await cancel('CHARGE')
+    expect(charged.statusCode, charged.body).toBe(400)
+    expect(charged.json().error.issues).toEqual([{ path: 'body/extraOutcome', message: 'Nothing of it ships, so no invoice carries this charge' }])
+    expect(await admin(`SELECT status::text AS status FROM "SalesOrder" WHERE id = $1`, [order.orderId])).toEqual([{ status: expect.not.stringMatching(/^CANCELLED$/) }])
+    // SCRAP: the planner holds workorders.manage, so the work order follows in the cancel's own command — cancelled with its cut pieces.
+    const scrapped = await cancel('SCRAP')
+    expect(scrapped.statusCode, scrapped.body).toBe(200)
+    expect(scrapped.json().workOrders.applied).toEqual([expect.objectContaining({ workOrderId: workOrder.id, route: 'CANCEL_WORK_ORDER' })])
+    expect(await admin(`SELECT status::text AS status, "cancelReason" AS reason FROM "WorkOrder" WHERE id = $1`, [workOrder.id])).toEqual([{ status: 'CANCELLED', reason: expect.stringContaining('3 cut pieces scrapped') }])
+    const change = (await ok('planner', 'GET', `/production/work-order-changes/${scrapped.json().workOrders.applied[0].changeId}`)).change
+    expect(change).toMatchObject({ status: 'APPLIED', extraOutcome: 'SCRAP', extra: [{ size: '52', count: 3 }] })
+  })
+
+  // owr-s1-s7-fx (no-stops S7, the wave 1 look): Close remaining lines answers what work orders still make AFTER they followed.
+  it('owr-s1-s7-fx: Close remaining lines with Scrap — the work order is cancelled, and the answer no longer says work orders still make the pieces', async () => {
+    const order = await salesOrder({ '52': 4 })
+    // A second line (closing every line of an order with nothing shipped is a cancel): a copy of the first, its own sizes.
+    await asOffice(async (tx) => {
+      const first = await tx.salesOrderLine.findUniqueOrThrow({ where: { id: order.lineId } })
+      const second = newId()
+      // Empty columns stay empty (a JSON column copied as null would read as a JSON null).
+      await tx.salesOrderLine.create({ data: { ...Object.fromEntries(Object.entries(first).filter(([, value]) => value !== null)), id: second, seq: 20 } as never })
+      await tx.salesOrderLineSize.create({ data: { id: newId(), lineId: second, partyId: A.brand, size: '52', quantity: 4 } })
+    })
+    const workOrder = await workOrderFor(order, { '52': 4 }, true)
+    await ok('planner', 'POST', `/production/work-orders/${workOrder.id}/start`, {})
+    await force(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity) VALUES ($1, $2, $3, $4, $5, $6, 3)`, [newId(), A.tenant, A.siteA1, workOrder.id, cellOf(workOrder, '52').id, `T-${run}-S7FX-BN`])
+    const closed = await ok('planner', 'POST', `/sales/orders/${order.orderId}/close-lines`, { version: await orderVersion(order.orderId), lineIds: [order.lineId], extraOutcome: 'SCRAP' })
+    expect(closed.workOrders.applied).toEqual([expect.objectContaining({ workOrderId: workOrder.id, route: 'CANCEL_WORK_ORDER' })])
+    expect(await admin(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1`, [workOrder.id])).toEqual([{ status: 'CANCELLED' }])
+    expect(closed.stillInWorkOrders).toEqual([])
+  })
+
+  it('owr-s1-s7-2: without SCRAP a cancel keeps the cut pieces on the work order; a SCRAP that cannot stop its work order is refused', async () => {
+    const order = await salesOrder({ '52': 4 })
+    const workOrder = await workOrderFor(order, { '52': 4 }, true)
+    await ok('planner', 'POST', `/production/work-orders/${workOrder.id}/start`, {})
+    await force(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity) VALUES ($1, $2, $3, $4, $5, $6, 3)`, [newId(), A.tenant, A.siteA1, workOrder.id, cellOf(workOrder, '52').id, `T-${run}-S72-BN2`])
+    // An amendment to 1: the work order still makes the 3 cut — SCRAP cannot stop it (held in the pick, refused here), CHARGE may.
+    const refused = await amend('planner', order, { '52': 1 }, { extraOutcome: 'SCRAP' }, 400)
+    expect(refused.issues).toEqual([{ path: 'body/extraOutcome', message: 'Their work order still makes other pieces: it cannot stop' }])
+    expect(await admin(`SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1`, [order.orderId])).toEqual([])
+    // A cancel that names no outcome: the work order is lowered to its cut and stays open — production decides (LEFTOVER's words).
+    const left = await call('planner', 'POST', `/sales/orders/${order.orderId}/cancel`, { version: await orderVersion(order.orderId), reason: 'Made-up: the customer cancelled the order' })
+    expect(left.statusCode, left.body).toBe(200)
+    expect(await admin(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1`, [workOrder.id])).toEqual([{ status: 'IN_PROGRESS' }])
+    expect(await quantityOf(cellOf(workOrder, '52').id)).toBe(3)
+  })
+
   it('ON_HOLD: the change waits with the hold\'s words (kept on it) while the amendment lands', async () => {
     const order = await salesOrder({ '52': 4 })
     const workOrder = await workOrderFor(order, { '52': 4 }, true)

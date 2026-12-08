@@ -106,8 +106,10 @@ function Section({ model, actions }: { model: SdiInboxModel; actions?: SdiInboxA
       if (!data) return null
       const file = fileHeld(data, model.can)
       const dismiss = dismissHeld(data, model.can, model.busy)
+      // owr-gh-s2-nl-finance (V03-P12): the two buttons stay on ONE line — wrapped, "Open the file" rose to the header line and
+      // "Dismiss…" was cut by the row's bottom border.
       return (
-        <span className="fw-fin-inline">
+        <span className="fw-fin-inline fw-fin-inline--one-line">
           <Button size="sm" variant="quiet" heldReason={file ? n(file.key) : null} onClick={() => actions?.onOpenFile?.(data)} aria-label={`${n('openFile')} · ${data.fileName}`}>
             <FileCode2 size={13} aria-hidden /> {n('openFile')}
           </Button>
@@ -129,7 +131,8 @@ function Section({ model, actions }: { model: SdiInboxModel; actions?: SdiInboxA
       { colId: 'why', headerName: n('col.why'), minWidth: 220, flex: 1.6, cellRenderer: Why },
       { colId: 'tried', headerName: n('col.tried'), minWidth: 120, flex: 0.7, cellRenderer: Tried },
       { colId: 'state', headerName: n('col.state'), minWidth: 150, flex: 1, cellRenderer: State },
-      { colId: 'actions', headerName: n('col.actions'), minWidth: 230, flex: 1, sortable: false, cellRenderer: Actions },
+      // owr-gh-s2-nl-finance (V03-P12): 230 left ~202 px for "Open the file" (~121) + "Dismiss…" (~82) + the 8 px gap.
+      { colId: 'actions', headerName: n('col.actions'), minWidth: 250, flex: 1, sortable: false, cellRenderer: Actions },
     ]
   }, [n, locale, model.can, model.busy, model.prefix, actions])
   const counts = model.list.value?.counts

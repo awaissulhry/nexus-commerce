@@ -207,7 +207,7 @@ describe('CalendarGrid markup', () => {
     expect(out).toContain('aria-label="Saturday, 15 August 2026, Public holiday: Ferragosto"')
     expect(out).toMatch(/data-cal-date="2026-08-15"[^>]*data-tone="danger"[^>]*data-pattern="hatch"/)
     // An exception shows its kind and reason in words; a base weekend only its pattern.
-    expect(out).toContain('<span class="nds-cal-kind">Public holiday</span><span class="nds-cal-reason">Ferragosto</span>')
+    expect(out).toContain('<span class="nds-cal-kind" title="Public holiday">Public holiday</span><span class="nds-cal-reason" title="Ferragosto">Ferragosto</span>')
     expect(out).toMatch(/data-cal-date="2026-08-16"[^>]*><span class="nds-cal-day-in"><span class="nds-cal-num">16<\/span><\/span>/)
     expect(out).toContain('<span class="nds-cal-today">Today</span>')
     // One live region, mounted at rest; the instructions describe the grid.
@@ -289,6 +289,29 @@ describe('CalendarGrid markup', () => {
     const out = render(h(CalendarGrid, { ...base, weekStartsOn: 0 }))
     expect(out.indexOf('abbr="Sunday"')).toBeLessThan(out.indexOf('abbr="Monday"'))
   })
+
+  // gh-b-40 (glitch hunt V06-P02 / V07-P08): a page with its own Month · List switch drew a second one inside the grid.
+  it('the Calendar | List switch by default; none with layoutSwitch false (the page owns the layout)', () => {
+    const own = render(h(CalendarGrid, base))
+    expect(own).toContain('aria-label="Show as"')
+    expect(own).toContain('aria-label="Show"')
+    const page = render(h(CalendarGrid, { ...base, layoutSwitch: false }))
+    expect(page).not.toContain('aria-label="Show as"')
+    expect(page).toContain('aria-label="Show"')
+    expect(page).toContain('role="grid"')
+    // One view and no layout switch: no empty switch box in the bar.
+    const bare = render(h(CalendarGrid, { ...base, views: ['month'], layoutSwitch: false }))
+    expect(bare).not.toContain('nds-cal-switches')
+    expect(bare).not.toContain('aria-label="Show"')
+  })
+
+  // gh-b-40 (V09-P15): a long holiday name was cut to one line ("Immacolata Conc…") with nothing to read it whole.
+  it('a day says its kind, reason and detail whole on hover too (the title), as its name does', () => {
+    const out = render(h(CalendarGrid, { ...base, defaultMonth: '2026-12', days: { '2026-12-08': { kind: 'holiday', reason: 'Immacolata Concezione', detail: 'From Seed A (company)' } } }))
+    expect(out).toContain('<span class="nds-cal-reason" title="Immacolata Concezione">Immacolata Concezione</span>')
+    expect(out).toContain('<span class="nds-cal-detail" title="From Seed A (company)">From Seed A (company)</span>')
+    expect(out).toContain('aria-label="Tuesday, 8 December 2026, Public holiday: Immacolata Concezione. From Seed A (company)"')
+  })
 })
 
 describe('calendar-grid.css', () => {
@@ -305,6 +328,17 @@ describe('calendar-grid.css', () => {
     expect(css).toMatch(/\[data-pattern='dots'\] \{[^}]*radial-gradient/)
     expect(css).toMatch(/\[data-pattern='stripe'\] \{[^}]*box-shadow/)
     expect(css).toContain('@media (prefers-reduced-motion: reduce)')
+  })
+
+  it("a day's words take up to two lines; a week's days stay one height (gh-b-40, V09-P15)", () => {
+    expect(css).toMatch(/\.nds-cal-kind,\s*\.nds-cal-reason,\s*\.nds-cal-detail \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/)
+    expect(css).not.toMatch(/\.nds-cal-detail \{[^}]*white-space: nowrap/)
+    expect(css).toMatch(/\.nds-cal-cell \{\s*height: 1px;\s*\}/)
+    expect(css).toMatch(/\.nds-cal-day \{[^}]*height: 100%;/)
+  })
+
+  it("the year's small day keeps room round its number on the chip, so no line runs into a digit (gh-b-40, V09-P16)", () => {
+    expect(css).toMatch(/\.nds-cal-mday \.nds-cal-day-in \{\s*padding: var\(--nds-space-2\) var\(--nds-space-4\);\s*\}/)
   })
 })
 

@@ -1,7 +1,7 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -31,6 +31,7 @@ import {
   ids,
   LOT_COLUMNS,
   readColours,
+  readEarlierLots, // owr-gh-s2-walk2-receipt (E23)
   readItems,
   readOrderLines,
   readReceiptMoves,
@@ -58,8 +59,16 @@ const sumOf = (values: Iterable<Decimal>): Decimal => [...values].reduce((sum, v
 export async function visibleReceipt(caller: CommandCaller, receiptId: string, permission: Permission = INVENTORY_STOCK_VIEW): Promise<{ context: StockContext; receipt: ReceiptRow }> {
   const context = officeContextOf(caller)
   const receipt = isUuid(receiptId) ? await caller.withClient((client) => client.goodsReceipt.findUnique({ where: { id: receiptId }, select: RECEIPT_COLUMNS })) : null
-  if (!receipt || !mayAt(context, permission, receipt)) throw new NotFoundError('Goods receipt not found.')
+  // owr-s5-gh-walls (S5-01, the brand wall): the receipt's party is its supplier (a customer's own goods: that customer; an order to a
+  // customer who also supplies: that customer), as the expected lines (op-fx10) and the posting (record.ts B-PR-10) wall it.
+  if (!receipt || !mayAt(context, permission, receipt) || !reachesSupplier(context, permission, receipt)) throw new NotFoundError('Goods receipt not found.')
   return { context, receipt }
+}
+
+/** owr-s5-gh-walls (S5-01): may the caller meet this receipt's supplier (its party)? The system passes. */
+export function reachesSupplier(context: StockContext, permission: Permission, receipt: { readonly companyId: string; readonly siteId: string; readonly supplierId: string }): boolean {
+  if (context.audience === 'system') return true
+  return can(actorOf(context), permission, { companyId: receipt.companyId, siteId: receipt.siteId, partyId: receipt.supplierId })
 }
 
 /** A lot's holds while it is in quarantine, from what it carries. */
@@ -265,6 +274,8 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
     id: receipt.id,
     number: receipt.number,
     status: receipt.status,
+    // owr-s5-gh-unplanned-read: STANDARD, UNPLANNED (goods without a PO) or CUSTOMER_SUPPLIED (a customer's own goods).
+    kind: receipt.kind,
     companyId: receipt.companyId,
     siteId: receipt.siteId,
     site,
@@ -334,7 +345,8 @@ const WAITING: Prisma.GoodsReceiptWhereInput = { status: 'POSTED', lines: { some
 /** The list's walls and filters (the list and its counts read the same ones). */
 function receiptsWhere(context: OfficeContext, query: Omit<ListReceiptsQuery, 'limit' | 'cursor'>): Prisma.GoodsReceiptWhereInput[] {
   return [
-    scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.GoodsReceiptWhereInput,
+    // owr-s5-gh-walls (S5-01, the brand wall): the supplier is the receipt's party (visibleReceipt reads the same).
+    scopeWhere(actorOf(context), INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId', party: 'supplierId' }) as Prisma.GoodsReceiptWhereInput,
     query.siteId ? { siteId: query.siteId } : {},
     query.purchaseOrderId ? { purchaseOrderId: query.purchaseOrderId } : {},
     query.supplierId ? { supplierId: query.supplierId } : {},
@@ -517,6 +529,9 @@ export async function expectedLines(caller: CommandCaller, query: { readonly sit
     const read = []
     for (const order of orders) read.push({ order, ...(await readOrderLines(client, order.id)) })
     const tolerances = await lineTolerancesOf(client, read.flatMap(({ order, lines }) => lines.map((line) => ({ ...line, order }))))
+    // owr-gh-s2-walk2-receipt (E23, S5's walk 2): the dye batches earlier posted receipts brought on a line that asks ONE dye batch —
+    // the receipt's note counts them (record.ts dyeBatchNote over readEarlierLots), so the form warns before the post with them too.
+    const earlier = await readEarlierLots(client, read.flatMap(({ lines }) => lines.filter((line) => line.oneDyeBatch).map((line) => line.id)))
     const result = []
     for (const { order, lines, received } of read) {
       const items = await readItems(client, lines.map((line) => line.itemId))
@@ -552,6 +567,8 @@ export async function expectedLines(caller: CommandCaller, query: { readonly sit
           underPct: underShown(tolerances.get(line.id), line.areaTolerancePct),
           estimatedHides: line.estimatedHides,
           oneDyeBatch: line.oneDyeBatch,
+          // owr-gh-s2-walk2-receipt (E23): each batch once, as the note names them (trimmed; a lot without one is no batch).
+          receivedDyeBatches: [...new Set((earlier.get(line.id)?.dyeBatches ?? []).map((batch) => batch?.trim() || null).filter((batch): batch is string => batch !== null))],
           requiresCrViTest: line.requiresCrViTest,
           needDate: businessDate(line.needDate, 'UTC'),
         })

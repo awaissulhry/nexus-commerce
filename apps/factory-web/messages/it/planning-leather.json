@@ -21,7 +21,7 @@
     "show": "Mostra"
   },
   "live": {
-    "connecting": "connessione…",
+    "connecting": "si aggiorna ogni 30 s",
     "live": "in tempo reale",
     "offline": "non in tempo reale: le modifiche si vedono ricaricando"
   },
@@ -177,6 +177,7 @@
     "lots_other": "{count} lotti · {available}",
     "lotCertificates_one": "{count} con il certificato del lotto",
     "lotCertificates_other": "{count} con il certificato del lotto",
+    "everySize": "tutte le taglie × {pieces}",
     "noSubstitutes": "nessuna a magazzino",
     "substitute_one": "{count} altra a magazzino",
     "substitute_other": "{count} altre a magazzino",

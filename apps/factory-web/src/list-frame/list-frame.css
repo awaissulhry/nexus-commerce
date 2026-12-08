@@ -34,6 +34,15 @@
   padding: var(--nds-space-16);
 }
 
+/* gh-b-23 (VS9; ListRefused.tsx): a list the person may not see is ONE plain refusal — no search, count, tools, views, Export
+ * or keys around it (on the card list too): nothing there can be used. */
+.fw-list .nds-grid-card:has(> .fw-list-state .fw-list-refused) > .nds-toolbar,
+.fw-list .nds-grid-card:has(> .fw-list-state .fw-list-refused) > .nds-grid-footstrip,
+.fw-list .nds-cardlist:has(> .nds-cardlist-state .fw-list-refused) > .nds-cardlist-bar,
+.fw-list .nds-cardlist:has(> .nds-cardlist-state .fw-list-refused) > .nds-cardlist-meta {
+  display: none;
+}
+
 .fw-list-loading {
   display: inline-flex;
   align-items: center;
@@ -184,6 +193,16 @@
   margin-bottom: var(--nds-space-12);
 }
 
+/* owr-gh-c-visual-p4 (V13-P27): a grouped phone list's head — the search, the tools and the whole list's count above every group; its
+   card list has no cards of its own and is not drawn. */
+.fw-list-cards-head {
+  margin-bottom: var(--nds-space-8);
+}
+
+.fw-list-cards-head > .nds-cardlist-cards {
+  display: none;
+}
+
 .fw-list-group-section > .fw-list-group-line.header {
   min-height: 40px;
   flex-wrap: wrap;
@@ -260,4 +279,32 @@
   margin-inline-end: var(--nds-space-4);
   font-weight: var(--nds-font-weight-extrabold);
   color: var(--nds-primary);
+}
+
+/* gh-b-22 (glitch hunt 2026-12-07, S2 visual review VS6: "Search a customer by", "Search or scan a mate", "Find in the entries sho"):
+ * the list's search field. The DS field is an inline box at its own width (about 188 px) inside its slot, so on a phone it filled half
+ * the row and a long hint was cut mid-word with no "…". Every list frame alike:
+ *  - the hint (and a typed search the field does not show whole while it is not being typed in) ends in "…";
+ *  - a phone's card list: the search takes its own full row, the list's tools and Select wrap under it (as the shared customer and
+ *    supplier list already did, parties.css F-CL-301), the field filling it;
+ *  - a wider screen (the table's toolbar and the Cards mode): the search takes the DS's full 340 px whenever the bar has room (it was
+ *    sharing the free room with the bar's spacer, about 240 px at 1440), never below the DS's 220 px floor; under 400 px of card the DS
+ *    still gives the table's search its whole line. */
+.fw-list :is(.nds-grid-search, .nds-cardlist-search) .nds-field > input {
+  text-overflow: ellipsis;
+}
+
+.fw-list .nds-grid-search,
+.fw-list .nds-cardlist-search {
+  flex: 0 1 340px;
+}
+
+.fw-list .nds-cardlist-search > .nds-field {
+  width: 100%;
+}
+
+@media (max-width: 719px) {
+  .fw-list .nds-cardlist-search {
+    flex: 1 0 100%;
+  }
 }

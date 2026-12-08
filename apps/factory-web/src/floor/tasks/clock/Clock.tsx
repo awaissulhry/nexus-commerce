@@ -9,14 +9,14 @@ import { isBadgeCode } from '../../model'
 import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
 import type { QueueItem } from '../../queue/model'
-import { clockProved, fetchClock, fetchOpenWork, fetchTabletClock, newClockEventId, tapOrKeep, type ClockOutcome, type ClockProof, type Recorded } from './api'
+import { clockProved, fetchOpenWork, fetchOwnClock, fetchTabletClock, newClockEventId, tapOrKeep, type ClockOutcome, type ClockProof, type Recorded } from './api'
 import { afterAction, mainActionOf, pausedAtClockOut, RECEIPT_MS, runningBundles, type ClockAction, type ClockView, type OpenWork, type Receipt } from './model'
 import { ClockScreen, type ClockAct, type ClockStep, type ClockViewModel } from './view/ClockView'
 
 /**
- * The live SCR-170 (`/floor/clock`): the worker's time today from GET /people/clock/floor, Clock in, out and Break through
- * POST /people/clock/floor; a badge scanned here, or a name and PIN, through POST /people/clock/scan (the person of the
- * badge, not always the one signed in). Offline: the signed-in person's taps go through the tablet's queue
+ * The live SCR-170 (`/floor/clock`): the worker's time today from GET /people/clock/floor (once GET /people/clock/tablet
+ * said the site clocks), Clock in, out and Break through POST /people/clock/floor; a badge scanned here, or a name and PIN,
+ * through POST /people/clock/scan (the person of the badge, not always the one signed in). Offline: the signed-in person's taps go through the tablet's queue
  * (`people.clock.record`) and a badge scanned is sealed until sent (kept.ts). Only a network failure falls back to them: a
  * refusal is shown, never queued. The fallback keeps the id of the try, so an answer lost on its way back is never a second
  * clock-in (queue/online-first.ts; B-W2b-77). Nobody signed in, the page is a kiosk: it stays on the scan, and a person's answer
@@ -93,7 +93,8 @@ export function FloorClock() {
       setScreen((now) => (now === 'closed' ? now : 'ready'))
     }
     if (!online) return memory()
-    const answer = await fetchClock(api)
+    // owr-a-gh-409 (SW-CLOCK409): whether the site clocks first: a closed site is said closed without a refused read of the person.
+    const answer = await fetchOwnClock(api)
     if (answer.ok) {
       KEPT.keep(workerId, answer.value)
       setRead({ view: answer.value, readAt: Date.now(), asOf: null })

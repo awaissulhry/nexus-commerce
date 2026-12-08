@@ -34,6 +34,13 @@ export function reportsCanOf(permissions: readonly string[]): ReportsCan {
   return { view: held.has('production.reports.view'), subscribe: held.has('production.reports.subscribe'), floor: held.has('workorders.view') }
 }
 
+/**
+ * gh-s4 (glitch hunt SW-4, 2026-12-07): the day's report on paper reads only for production.reports.view — GET /production/reports/daily
+ * asks it (factory-api production/reports/manifest.ts). Anyone else: the print's own "forbidden" words at once, no read (before: the read
+ * went out and came back 403, a console error behind the same words). Null: read.
+ */
+export const reportPrintHeld = (can: Pick<ReportsCan, 'view'>): string | null => (can.view ? null : 'error.forbidden')
+
 // ---- the address ---------------------------------------------------------------------------------------------------------------
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/

@@ -55,7 +55,8 @@ export function useMeasureColumns({ frame, cells, owners, site, evidence, hrefOf
       data ? (
         <span className="fw-rk-cell">
           {open.current.hrefOf ? (
-            <Link href={open.current.hrefOf(data)} className="fw-rk-strong">
+            // one line that ends in "…" at the cell's edge, not clipped mid-letter ("…on the clickir") (owr-gh-s2-nl-plant)
+            <Link href={open.current.hrefOf(data)} className="fw-rk-strong fw-rk-ellipsis">
               {data.title}
             </Link>
           ) : open.current.onTitle ? (

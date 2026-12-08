@@ -1,4 +1,12 @@
 {
+  "problem": {
+    "errorTitle": "Questa pagina non si è potuta mostrare",
+    "errorBody": "Qualcosa è andato storto mentre veniva disegnata. Niente di ciò che hai salvato è perso. Riprova, oppure torna all'inizio.",
+    "retry": "Riprova",
+    "start": "Torna all'inizio",
+    "notFoundTitle": "Questa pagina non esiste",
+    "notFoundBody": "L'indirizzo può essere vecchio, oppure manca una lettera. Controllalo, oppure torna all'inizio."
+  },
   "a11y": {
     "skipToContent": "Vai al contenuto"
   },
@@ -542,7 +550,7 @@
     "paused": "Aggiornamenti in pausa — riconnessione…",
     "noNetwork": "Nessuna rete — non si può salvare nulla finché non torna",
     "noNetworkTip": "Niente si legge né si salva finché la rete non torna.",
-    "offline": "Non in diretta: rilegge ogni 30 s",
+    "offline": "Il server non risponde: riprova ogni 30 s",
     "stale": "Aggiornamento non riuscito",
     "staleTip": "Vedi l'ultima lettura riuscita; quello che hai scritto resta. Riprova rilegge la pagina.",
     "retry": "Riprova"
@@ -550,6 +558,11 @@
   "window": {
     "back": "Torna all'ufficio",
     "close": "Chiudi questa finestra"
+  },
+  "refusedArea": {
+    "title": "Non puoi vedere {area}",
+    "body": "Il tuo ruolo non apre nessuna delle sue pagine, quindi si è aperta la tua prima pagina. Chiedi a un amministratore se ti serve.",
+    "dismiss": "Chiudi"
   },
   "scope": {
     "chip": {

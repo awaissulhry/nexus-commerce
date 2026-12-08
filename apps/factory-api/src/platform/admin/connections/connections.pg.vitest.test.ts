@@ -8,6 +8,7 @@ import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { useOwnServer } from '../../local/own-server'
 
 /**
  * Connections & API on the local stack (B-W0-28, SCR-087), with the app's real routes: the accounts the caller's grant
@@ -104,6 +105,7 @@ beforeAll(async () => {
 }, 60_000)
 
 afterAll(async () => {
+  useOwnServer(undefined)
   await app?.close()
   await database?.close()
   await db?.close()
@@ -174,5 +176,22 @@ describe('pause and resume', () => {
     const paused = await call('admin', 'POST', `/integrations/accounts/${ses}/pause`, { version: 1 })
     expect(paused.statusCode).toBe(200)
     expect((paused.json() as { account: Account }).account.status).toBe('PAUSED')
+  })
+})
+
+describe('the own server\'s files account (gh-b-6, glitch hunt B14)', () => {
+  it('is said to be this server\'s folder on an own server only; its mode stays FAKE in the data', async () => {
+    const files = newId()
+    await db.admin.query(`INSERT INTO "IntegrationAccount" (id, "tenantId", "companyId", provider, code, label, mode) VALUES ($1, $2, NULL, 'R2', 'files', 'Files', 'FAKE')`, [files, tenantA])
+    const folderOf = async () =>
+      Object.fromEntries(((await call('admin', 'GET', '/integrations/accounts')).json() as { accounts: Array<Account & { serverFolder: boolean }> }).accounts.map((account) => [account.code, [account.mode, account.serverFolder]]))
+    try {
+      expect(await folderOf()).toMatchObject({ files: ['FAKE', false], 'sdi-one': ['FAKE', false] })
+      useOwnServer(true)
+      expect(await folderOf()).toMatchObject({ files: ['FAKE', true], 'sdi-one': ['FAKE', false] })
+      expect(((await call('viewer', 'GET', `/integrations/accounts/${files}`)).json() as { account: { serverFolder: boolean; mode: string } }).account).toMatchObject({ serverFolder: true, mode: 'FAKE' })
+    } finally {
+      useOwnServer(undefined)
+    }
   })
 })

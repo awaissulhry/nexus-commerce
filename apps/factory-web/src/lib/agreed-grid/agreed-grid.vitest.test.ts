@@ -104,6 +104,12 @@ describe('owr-s4-3 3.1 — the steps', () => {
   it('× only with more than two steps, never on the last (open) one (look row A5: Volta Riders has no ×)', () => {
     expect(SEED_SHEET.steps.map((step) => mayTakeOut(SEED_SHEET.steps, step))).toEqual([true, true, false])
     expect(VOLTA_SHEET.steps.map((step) => mayTakeOut(VOLTA_SHEET.steps, step))).toEqual([false, false])
+    // gh-s4 (glitch hunt AP-4): a step with a price or an ask at it has no × (the server keeps it: "change where it ends instead").
+    expect(SEED_SHEET.steps.map((step) => mayTakeOut(SEED_SHEET.steps, step, SEED_SHEET.rows))).toEqual([false, false, false])
+    const middle = SEED_SHEET.steps[1]!.id
+    const bare = SEED_SHEET.rows.map((row) => ({ cells: row.cells.map((cell) => (cell.stepId === middle ? { ...cell, price: null, ask: null } : cell)) }))
+    expect(mayTakeOut(SEED_SHEET.steps, SEED_SHEET.steps[1]!, bare)).toBe(true)
+    expect(mayTakeOut(SEED_SHEET.steps, SEED_SHEET.steps[1]!, bare.map((row, index) => (index === 0 ? { cells: row.cells.map((cell) => (cell.stepId === middle ? { ...cell, ask: { id: 'a', wish: null, at: '2026-12-07T09:00:00Z' } } : cell)) } : row)))).toBe(false)
   })
 
   it('a typed step must be more than the one before and less than the next (A2, A6); the open step takes none', () => {
@@ -251,6 +257,9 @@ describe('owr-s4-3 3.1 — every toast, word for word (prototype app.js 99, 201-
     // second press, or a step added just now) is "stale" at both doors — the prices are read again — and the old refusal words are gone.
     expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'dup'), 'rowAdd')).toBe('duplicate')
     expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'This quantity step is there already. The prices are read again.'), 'stepAdd')).toBe('stale')
+    // gh-s4 (glitch hunt AP-5): a row whose product or leather was archived since: "not offered any more", never "Type a number".
+    expect(refusalWhyOf(new ApiError('invalid', 400, 'validation_failed', 'This product in this material cannot get an agreed price for this customer.', null, [{ path: 'body/ref', message: 'x' }]), 'price')).toBe('notOffered')
+    expect(refusalWhyOf(new ApiError('invalid', 400, 'validation_failed', 'The price is not valid.', null, [{ path: 'body/price', message: 'x' }]), 'price')).toBe('price')
     expect(refusalWhyOf(new ApiError('conflict', 409, 'conflict', 'stale'), 'stepAdd')).toBe('stale')
     expect(en('refused.stale')).toBe('Somebody changed these prices just now. They are read again.')
     expect(TOAST_KEYS).not.toContain('refused.stepFactoryOnly')

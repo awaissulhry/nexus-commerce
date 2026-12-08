@@ -231,10 +231,15 @@ export function healthCellOf(row: Pick<WorkOrderRow, 'risk' | 'dueDate' | 'statu
   return { kind: 'health', input: { computed: row.dueDate ? 'ON_TIME' : 'NOT_PROMISED' } }
 }
 
-/** The Waiting on cell's input for the shared chip (finished: nobody waits; open with nothing known: "—"). */
+/**
+ * The Waiting on cell's input for the shared chip: who and since when. Nothing for a finished one, and nothing for an open one the
+ * answer names no one for (`null`: a work order of no order, or an order its keeper has not kept yet) — glitch hunt E8: such a row
+ * said "Waiting on: not known". Not known ("—") only when the answer did not say (an older answer without the field).
+ */
 export function waitingInputOf(row: Pick<WorkOrderRow, 'waitingOn' | 'risk' | 'status'>): { readonly who: WaitingOn | null | undefined; readonly since: string | null } {
   if (row.risk === null || ['COMPLETED', 'CLOSED', 'CANCELLED'].includes(row.status)) return { who: null, since: null }
-  if (!row.waitingOn) return { who: undefined, since: null }
+  if (row.waitingOn === undefined) return { who: undefined, since: null }
+  if (row.waitingOn === null) return { who: null, since: null }
   return { who: row.waitingOn.on, since: row.waitingOn.since }
 }
 

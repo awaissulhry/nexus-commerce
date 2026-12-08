@@ -434,21 +434,23 @@ function Editor({ model, actions }: { model: PlantSettingsModel; actions?: Plant
       cellRenderer: SwitchCell(field),
       suppressKeyboardEvent: can ? (params) => cellKeys(() => params.data && switchTo(params.data, field, !params.data[field]))(params) : cellKeys(),
     })
+    // owr-gh-s2-nl-plant: the two switch headers whole ("Locks the machine" / "Blocca la macchina", "Asks for words") — not
+    // "Locks the mac…", "Asks for wo…"; Code, Icon and For (short values) give the room, so the table still fits its card.
     return [
-      { colId: 'code', headerName: t('col.code'), field: 'code', minWidth: 150, flex: 1, cellRenderer: CodeCell, suppressKeyboardEvent: cellKeys() },
+      { colId: 'code', headerName: t('col.code'), field: 'code', minWidth: 140, flex: 1, cellRenderer: CodeCell, suppressKeyboardEvent: cellKeys() },
       {
         colId: 'icon',
         headerName: t('col.icon'),
-        minWidth: 140,
+        minWidth: 130,
         flex: 1,
         cellRenderer: IconCell,
         suppressKeyboardEvent: can ? (params) => cellKeys(() => params.data && latest.current.actions?.onDialog?.({ kind: 'icon', id: params.data.id }))(params) : cellKeys(),
       },
       words('labelIt', t('col.it')),
       words('labelEn', t('col.en')),
-      { colId: 'for', headerName: t('col.for'), minWidth: 120, flex: 1, cellRenderer: ForCell, suppressKeyboardEvent: cellKeys() },
-      switchColumn('unsafe', t('col.unsafe'), 150),
-      switchColumn('needsDetail', t('col.needsDetail'), 130),
+      { colId: 'for', headerName: t('col.for'), minWidth: 110, flex: 1, cellRenderer: ForCell, suppressKeyboardEvent: cellKeys() },
+      switchColumn('unsafe', t('col.unsafe'), 180),
+      switchColumn('needsDetail', t('col.needsDetail'), 150),
       switchColumn('active', t('col.active'), 130),
       { colId: 'used', headerName: t('col.used'), field: 'requests', width: 100, minWidth: 90, maxWidth: 160, type: 'rightAligned', cellRenderer: UsedCell, suppressKeyboardEvent: cellKeys() },
     ]

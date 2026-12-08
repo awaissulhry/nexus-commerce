@@ -20,8 +20,9 @@ import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, designFilesOf, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, designFilesOf, designWaitsOf, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
+import { dropMaterialMemo } from '../dispatch/material-memo'
 
 /**
  * POST /production/orders/:orderId/print-and-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6,
@@ -69,10 +70,14 @@ function refusedPrint(code: string, words: string): never {
 
 /** createWorkOrderInCommand's `change`: the print has no change record to mark APPLIED (its id is never read). */
 const NO_CHANGE: ChangeWorkOrderSource = { changeId: 'print-and-start', inCommand: async () => {} }
+/** gh-s1-desk (E12): the print went on while the customer's design approval still waited (a note of the print's history row). */
+const DESIGN_WAITS = 'DESIGN_WAITS'
+const DESIGN_WAITS_WORDS = 'The customer had not approved the design yet: printed anyway.'
 
 export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string) {
   const { order, context } = await printOrder(caller, orderId)
   const reason = body.materialReason?.trim() ? body.materialReason.trim() : null
+  let released: readonly { readonly companyId: string; readonly siteId: string }[] = [] // gh-s4-speed-material-memo
   const { result } = await withCreditHolds(caller, idempotencyKey, () =>
     withGateRecords(caller, idempotencyKey, () =>
       command(caller, { name: 'production.printAndStart', idempotencyKey, input: { orderId, ...body }, record: { type: 'SalesOrder', id: order.id, expectedVersion: body.version } }, async (tools) => {
@@ -113,6 +118,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // 5. Each DRAFT released, today's release (a shortage passes with its reason; the passable stops with the kit's).
         const overrides = { ...(reason ? { materialOverride: { reason } } : {}), ...(answer.overrideCodes.length > 0 && body.override ? { override: body.override } : {}) }
         for (const draft of drafts) await releaseInCommand(tools, context, draft.id, overrides, { bumpVersion: true })
+        released = drafts
 
         // 6. The order picture for the floor of each site it released on.
         const sites = [...new Set(drafts.map((draft) => draft.siteId))]
@@ -139,7 +145,10 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // 9. One audit row, one event. The row names every warning the print went on past (`warnings`); the ones passed with a reason
         // are the override kit's note on every row of the print (owr-b-61: `after.overridden = { codes, reason }`).
         const workOrders = drafts.map((draft) => ({ id: draft.id, number: draft.number }))
-        const warnings = answer.problems.filter((problem) => problem.class === 'WARN').map((problem) => ({ code: problem.code, workOrderNumber: problem.workOrderNumber, words: problem.words }))
+        const warnings: { code: string; workOrderNumber: string | null; words: string }[] = answer.problems.filter((problem) => problem.class === 'WARN').map((problem) => ({ code: problem.code, workOrderNumber: problem.workOrderNumber, words: problem.words }))
+        // gh-s1-desk (glitch hunt 12-07, E12): the window says "The history keeps that you went on." — the print's row now names the
+        // design that still waited for the customer (the preview's own check), so the words are true.
+        if (await designWaitsOf(tx, current.id, lineIds)) warnings.push({ code: DESIGN_WAITS, workOrderNumber: null, words: DESIGN_WAITS_WORDS })
         tools.audit({
           action: 'production.printAndStart',
           recordType: 'SalesOrder',
@@ -153,6 +162,8 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
       }),
     ),
   )
+  // gh-s4-speed-material-memo: each site it released on — its floor's flags read the plan again.
+  for (const draft of released) dropMaterialMemo({ tenantId: context.tenantId, companyId: draft.companyId, siteId: draft.siteId })
   return result
 }
 

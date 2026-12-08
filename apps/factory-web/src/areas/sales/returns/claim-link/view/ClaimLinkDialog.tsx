@@ -6,6 +6,7 @@ import { Button, Input, Select } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // gh-c C15
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { claimLinkHeld, OTHER_ADDRESS, type ClaimLinkActions, type ClaimLinkModel } from '../model'
 
@@ -16,6 +17,8 @@ import { claimLinkHeld, OTHER_ADDRESS, type ClaimLinkActions, type ClaimLinkMode
  * owr-s2-14: the factory Modal (lib/i18n/ds-parts) with the design's head tile, before and after Send — the design's window from the
  * same door (the order's "Complaints & returns", `prototype/js/ship.js:168`) is claimModal, `ship.js:191` `micon t-red` + `alert`
  * (lucide AlertTriangle, red).
+ * gh-c C15 (glitch hunt 12-07): with no sending address yet (mail off) the link is made all the same and no e-mail goes: the sent
+ * window says so in a warning and gives the link ONCE with Copy (S1's LinkOnce, the shape of every link made with mail off).
  */
 export function ClaimLinkDialog({ model, actions }: { model: ClaimLinkModel; actions?: ClaimLinkActions }) {
   return (
@@ -35,7 +38,13 @@ function Claim({ model, actions }: { model: ClaimLinkModel; actions?: ClaimLinkA
     const sent = model.sent
     return (
       <Modal open onClose={close} icon={AlertTriangle} tone="red" title={title} size="md" width={520 /* owr-s2-24: as before the send */} footer={<Button size="sm" variant="primary" onClick={close}>{t('claim.close')}</Button>}>
-        <p role="status">{t(sent.delivery === 'FAILED' ? 'claim.sent.failed' : sent.delivery === 'QUEUED' ? 'claim.sent.queued' : 'claim.sent.sent', { email: sent.link.email ?? '—' })}</p>
+        {sent.url ? (
+          <Banner tone="warning" title={t('claim.sent.linkOnce', { email: sent.link.email ?? '—' })}>
+            <LinkOnce url={sent.url} />
+          </Banner>
+        ) : (
+          <p role="status">{t(sent.delivery === 'FAILED' ? 'claim.sent.failed' : sent.delivery === 'QUEUED' ? 'claim.sent.queued' : 'claim.sent.sent', { email: sent.link.email ?? '—' })}</p>
+        )}
         <p className="fw-os-mu">{t('claim.sent.until', { day: formatDate(sent.link.expiresAt, { locale }) })}</p>
       </Modal>
     )

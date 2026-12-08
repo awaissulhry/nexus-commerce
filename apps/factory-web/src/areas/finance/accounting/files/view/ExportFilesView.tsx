@@ -1,6 +1,7 @@
 'use client'
 
-import { Download } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowLeft, Download } from 'lucide-react'
 import { Banner, Card, EmptyState, KeyValue } from '@nexus/ui/components'
 import { Button, Pill, Spinner } from '@nexus/ui/primitives'
 import { FileRow } from '../../../../../lib/i18n/ds-parts'
@@ -9,7 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { CheckList } from '../../../_shared/parts'
 import type { ExportFile, ExportRecord } from '../../api'
-import { fileHeld, monthWords, type AccountingCan, type WriteProblem } from '../../model'
+import { accountingHref, fileHeld, monthWords, type AccountingCan, type WriteProblem } from '../../model'
 import '../../../_shared/finance.css'
 import '../../accounting.css'
 
@@ -21,6 +22,8 @@ export interface ExportFilesModel {
   readonly batches: Readonly<Record<string, { readonly value: ExportRecord | null; readonly problem: string | null }>>
   /** A download that failed. */
   readonly problem: WriteProblem | null
+  /** owr-gh-s2-nl-finance (V03-P03): the company's address prefix (`/w/<company>`): the page with no batch named leads back to the exports. */
+  readonly prefix?: string
 }
 
 export interface ExportFilesActions {
@@ -54,7 +57,20 @@ function ExportFiles({ model, actions }: { model: ExportFilesModel; actions?: Ex
   if (model.ids.length === 0) {
     return (
       <div className="fw-fac">
-        <EmptyState title={t('files.none.title')} description={t('files.none.body')} />
+        {/* owr-gh-s2-nl-finance (V03-P03): "No batch chosen" (it read as a cut sentence) and the way back to the exports. */}
+        <EmptyState
+          title={t('files.none.title')}
+          description={t('files.none.body')}
+          action={
+            model.prefix !== undefined ? (
+              <Button asChild size="sm">
+                <Link href={accountingHref(model.prefix)}>
+                  <ArrowLeft size={13} aria-hidden /> {t('band.toHistory')}
+                </Link>
+              </Button>
+            ) : undefined
+          }
+        />
       </div>
     )
   }

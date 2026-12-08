@@ -52,7 +52,10 @@ import { useWorkOrderSpec } from '../spec/use-spec'
 import { getAvailability, getFinished, getHold, getReadiness, getScrap, getYield, holdReasons, listHolds, placeHold, releaseHold, reportFinished, reserveHides, splitBundle } from '../daily/api'
 // F-PR-05b: the plain production hold (B-PR-21) beside the quality hold — ONE "Put on hold" dialog, the reason decides the kind.
 import { liftProductionHold, listProductionHolds, placeProductionHold } from '../daily/api'
+import { reverseFinished } from '../daily/api' // owr-s4-ns-s9 (no-stops S9)
 import { beforeRelease, DAILY_NAMESPACE, dailyCan, dailyProblem, dailyReadProblem, FINISHABLE, LOADING, NO_DAILY, READINESS_STATUSES, type DailyDialog, type DailyModel } from '../daily/model'
+import { overReservedSizes, reserveRefusal, takeBackRefusal, type DailyNotice } from '../daily/model' // owr-s4-ns-s9 (no-stops S9); gh-s4 WO-5b; walk 2 E25
+import type { Phrase } from '../../_shared/model' // owr-s4-ns-s9
 import { WorkOrderRecordView } from './view/WorkOrderRecordView'
 import { pictureReader } from '../../../../lib/record-picture/api' // owr-b-12 (12.4): the band's picture
 // B-W2b-130: the cut log with its W2b facts (the hide photo), and Materials › Leather (the one shade lot rule).
@@ -208,12 +211,15 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
           .then(([row]) => patchDaily({ readiness: { value: row ?? null, problem: null } }))
           .catch(fail('readiness'))
       }
-      if (FINISHABLE.includes(wo.status) || wo.status === 'ON_HOLD') {
+      // gh-s4 (glitch hunt WO-5, WO-5b): a CLOSED or CANCELLED work order keeps its Finished to stock card (what went in, where, what
+      // was taken back and why): CLOSED holds Take back… with its door, CANCELLED warns (no door back); another state drops the card
+      // it showed before (never a stale card offering Take back…).
+      if (FINISHABLE.includes(wo.status) || wo.status === 'ON_HOLD' || wo.status === 'CLOSED' || wo.status === 'CANCELLED') {
         patchDaily({ finished: dailyRef.current.finished?.value ? dailyRef.current.finished : LOADING })
         getFinished(api, wo.id)
           .then((value) => patchDaily({ finished: { value, problem: null } }))
           .catch(fail('finished'))
-      }
+      } else if (dailyRef.current.finished) patchDaily({ finished: null })
       patchDaily({ yield: dailyRef.current.yield?.value ? dailyRef.current.yield : LOADING })
       getYield(api, wo.id)
         .then((value) => patchDaily({ yield: { value, problem: null } }))
@@ -329,17 +335,24 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
 
   /** One W2a write; success closes its dialog, says so and reads the work order again. */
   const dailyWrite = useCallback(
-    async (run: () => Promise<unknown>, success: { key: string; params?: Record<string, string | number> }) => {
+    // owr-s4-ns-s9 (no-stops S9): the notice may follow the answer (a warning beside the success), and a write may say its own
+    // refusal (`refused`: null keeps the common words).
+    async <T,>(run: () => Promise<T>, success: DailyNotice | ((answer: T) => DailyNotice), refused?: (error: unknown) => Phrase | null) => {
       if (dailyRef.current.busy) return
       patchDaily({ busy: true, problem: null })
       try {
-        await run()
+        const answer = await run()
+        const said = typeof success === 'function' ? success(answer) : success
         patchDaily({ busy: false, dialog: null, problem: null })
-        setNotice({ tone: 'success', words: { key: `${DAILY_NAMESPACE}:${success.key}`, ...(success.params ? { params: success.params } : {}) } })
+        setNotice({ tone: said.tone ?? 'success', words: { key: `${DAILY_NAMESPACE}:${said.key}`, ...(said.params ? { params: said.params } : {}) } })
         await load()
       } catch (error) {
         if (isStepUpCancelled(error)) patchDaily({ busy: false })
-        else patchDaily({ busy: false, problem: dailyProblem(error) })
+        else {
+          patchDaily({ busy: false, problem: refused?.(error) ?? dailyProblem(error) })
+          // gh-s4 (glitch hunt WO-2): "the page reads it again" — now it does: the open dialog shows the figures as they are now.
+          if (isApiError(error) && error.kind === 'conflict') void load()
+        }
       }
     },
     [patchDaily, load],
@@ -743,11 +756,27 @@ function RecordContainer({ workOrderId }: { workOrderId: string }) {
             const pieces = input.cells.reduce((sum, cell) => sum + cell.quantity, 0)
             void dailyWrite(() => reportFinished(api, workOrderId, input, key), { key: 'notice.finished', params: { count: pieces } })
           },
+          // owr-s4-ns-s9 (no-stops S9): Take back a report, with why; sizes left with more reserved than in stock are named.
+          onTakeBack: (input) => {
+            const key = newIdempotencyKey()
+            void dailyWrite(
+              () => reverseFinished(api, workOrderId, input.reportId, input.reason, key),
+              (answer): DailyNotice => {
+                const sizes = overReservedSizes(answer.finished.reports.find((report) => report.id === input.reportId) ?? null, answer.overReserved)
+                return answer.overReserved.length > 0
+                  ? { tone: 'warning', key: 'notice.takenBackReserved', params: { count: answer.reversed.pieces, sizes: sizes.join(', ') || '—' } }
+                  : { key: 'notice.takenBack', params: { count: answer.reversed.pieces } }
+              },
+              takeBackRefusal, // gh-s4 (glitch hunt WO-5b): a work order closed meanwhile names its door
+            )
+          },
           onReserve: (hideIds) => {
             const wo = current.current
             if (!wo) return
             const key = newIdempotencyKey()
-            void dailyWrite(() => reserveHides(api, { siteId: wo.siteId, workOrderId: wo.id, hideIds }, key), { key: 'notice.reserved', params: { count: hideIds.length } })
+            // owr-s5-gh-walk2-hides (walk 2 E25): a refused line says its reason and its hide, not "someone changed it meanwhile".
+            const codes = hideIds.map((hideId) => dailyRef.current.availability?.value?.hides.find((hide) => hide.hide.id === hideId)?.hide.code ?? '—')
+            void dailyWrite(() => reserveHides(api, { siteId: wo.siteId, workOrderId: wo.id, hideIds }, key), { key: 'notice.reserved', params: { count: hideIds.length } }, (error) => reserveRefusal(error, codes))
           },
           onSplit: (input) => {
             const key = newIdempotencyKey()

@@ -1088,6 +1088,7 @@
       "promised": "Promised",
       "notGiven": "Not given",
       "setOnConfirm": "Set when the order is confirmed",
+      "notSetYet": "The factory has not set it yet",
       "gates": "The steps of the work",
       "steps": "The steps of the order",
       "toCome": "to come"
@@ -1175,6 +1176,8 @@
   "designWindow": {
     "title": "The designer waits for your yes",
     "line": "Look at the design. Say yes, or ask for a change. The work goes on in both cases.",
+    "asked": "What you are asked to approve",
+    "linesBelow": "Each line of the order, as it is made",
     "change": "Ask for a change",
     "send": "Send the change ask",
     "yes": "Yes, the design is right",

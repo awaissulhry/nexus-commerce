@@ -169,7 +169,8 @@ function OrderLine({ row, group, model, actions }: { row: ReadyRow; group: Custo
             </span>
           </Link>
           {act ? (
-            <Button size="sm" onClick={() => actions.onShip?.(row.salesOrderId)}>
+            // owr-gh-s2-visual (V12-P15): at 390 px "Ship the ready pieces…" was wider than the card and stuck out of it; the label may wrap.
+            <Button size="sm" wrap onClick={() => actions.onShip?.(row.salesOrderId)}>
               <Truck size={14} aria-hidden /> {t(act.key, act.params)}
             </Button>
           ) : null}

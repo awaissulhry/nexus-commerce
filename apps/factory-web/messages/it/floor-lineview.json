@@ -180,7 +180,7 @@
     "scan": "Scansiona il fascio",
     "scanHint": "Il cartellino del fascio lavorato.",
     "read": "Letto {code}",
-    "type": "Scrivi il codice",
+    "type": "Digita un codice",
     "operation": "{bundle}: quale operazione?",
     "operationList": "Operazioni",
     "reason": "Perché non ha scansionato?",
@@ -198,7 +198,7 @@
     "undone": "Inserimento annullato."
   },
   "camera": {
-    "start": "Usa la fotocamera",
+    "start": "Fotocamera",
     "stop": "Ferma la fotocamera",
     "error": "La fotocamera non è partita. Scrivi il codice."
   },
@@ -363,5 +363,8 @@
       "message": "Questo fascio o il suo ordine di lavoro è sospeso.",
       "fix": "Si potrà decidere quando la qualità toglie la sospensione."
     }
+  },
+  "anyway": {
+    "OTHER_KIND": "Questa postazione fa un altro tipo di lavoro rispetto all'operazione: si registra qui, con un motivo."
   }
 }

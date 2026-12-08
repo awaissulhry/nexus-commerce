@@ -28,6 +28,7 @@ import type { BulkLine, BulkReviewKind } from './view/BulkReview'
 import { depthSlots, type QuoteDepthActions, type QuoteDepthModel } from './view/DepthSlots'
 import type { BulkKind } from './view/LinesTable'
 import type { LinesView } from './view/LinesTop'
+import { useLiveBus } from '../../../../../shell/live/use-live' // owr-gh-s2-flow-words (T9): the tab's ONE live connection
 
 type Read<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string }
 
@@ -133,7 +134,8 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
     if (!quoteId) return
     readWarnings(api, quoteId)
       .then((value) => setWarnings({ status: 'ready', value }))
-      .catch((error: unknown) => setWarnings({ status: 'error', problem: readProblem(error) }))
+      // owr-gh-s2-flow-words (T9): a failed re-read (the poll) keeps the warnings shown; a failed first read says so (Retry).
+      .catch((error: unknown) => setWarnings((known) => (known.status === 'ready' ? known : { status: 'error', problem: readProblem(error) })))
   }, [api, quoteId])
   const loadTerms = useCallback(() => {
     if (!quoteId) return
@@ -145,6 +147,13 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
   useEffect(() => {
     if (tab === 'lines') loadWarnings()
   }, [tab, loadWarnings, version])
+  // owr-gh-s2-flow-words (glitch hunt T9): a style released elsewhere (another tab, a colleague) names no quote — the poll and a reconnect
+  // read the Lines warnings again (the tab's ONE live connection), so "not released for … yet" goes once it is released.
+  useLiveBus({
+    onReconnect: () => {
+      if (tab === 'lines') loadWarnings()
+    },
+  })
   useEffect(() => {
     if (termsWanted) loadTerms()
   }, [termsWanted, loadTerms, version])
@@ -514,7 +523,7 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
   const drawerIndex = drawerLine ? [...quote.lines].sort((a, b) => a.seq - b.seq).findIndex((line) => line.id === drawerLine.id) + 1 : 0
   const model: QuoteDepthModel = {
     notice,
-    linesTop: tab === 'lines' ? { warnings: { state: warnings.status === 'ready' ? warnings : warnings.status === 'error' ? { status: 'error' } : { status: 'loading' }, prefix, lineBase, price: grains.price, mayRelease: permissions.includes('product.bom.release') /* owr-s2-release-too */, lines: quote?.lines ?? [] }, view } : null,
+    linesTop: tab === 'lines' ? { warnings: { state: warnings.status === 'ready' ? warnings : warnings.status === 'error' ? { status: 'error' } : { status: 'loading' }, prefix, lineBase, editable /* gh-s1-walk (E2) */, price: grains.price, mayRelease: permissions.includes('product.bom.release') /* owr-s2-release-too */, lines: quote?.lines ?? [] }, view } : null,
     table: tableModel,
     composer: { inquiry: source ? { number: source.number, href: `${prefix}${recordAddress({ type: 'Inquiry', id: source.id }, OFFICE_PAGES)}` } : null },
     canFill: editable,
@@ -549,7 +558,7 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
           }
         : null,
     versions: tab === 'versions' ? { items: input.versions.items, people: input.versions.people, me: input.me, grains, problem: input.versions.problem, selected: versionPick } : null,
-    deposit: tab === 'approval' /* B-TH-257: Approval & sending */ && deposit ? { deposit: { id: deposit.id, status: deposit.status }, mayRecord: permissions.includes('payments.record'), to: quote.contact?.email ?? null, confirm: pay.confirm, sending: pay.sending, sent: pay.sent ? { to: pay.sent.link.to, expiresAt: pay.sent.link.expiresAt, delivery: pay.sent.delivery } : null, problem: pay.problem } : null,
+    deposit: tab === 'approval' /* B-TH-257: Approval & sending */ && deposit ? { deposit: { id: deposit.id, status: deposit.status }, mayRecord: permissions.includes('payments.record'), to: quote.contact?.email ?? null, confirm: pay.confirm, sending: pay.sending, sent: pay.sent ? { to: pay.sent.link.to, expiresAt: pay.sent.link.expiresAt, delivery: pay.sent.delivery, linkOnce: pay.sent.linkOnce?.url ?? null } : null, problem: pay.problem } : null,
     drawer:
       drawerLine && (tab === 'lines' || tab === 'price' /* B-W2b-343: a Pricing by line row opens it */)
         ? {

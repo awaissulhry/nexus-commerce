@@ -632,7 +632,7 @@ export async function previewAmendment(caller: CommandCaller, orderId: string, b
     // B-OP-013: and what each work order will do — in the same click or waiting, and why (the command's own rule).
     const context = officeContextOf(caller)
     const gap = await plannedGap(client, context.tenantId, order, plan, facts.lines)
-    const workOrders = await workOrderPreviewOf(client, context, order, gap, { requireOutcome: true, outcomeChosen: Boolean(body.extraOutcome) })
+    const workOrders = await workOrderPreviewOf(client, context, order, gap, { requireOutcome: true, outcomeChosen: Boolean(body.extraOutcome), /* owr-s1-s7-2: an amendment carries a charge */ charges: true })
     // B-OL-005: B-SA-042's CHARGE charges the extra pieces as a fee (each at its size's price), as the apply does.
     const chargeFee = body.extraOutcome === 'CHARGE' ? chargeFeeOf(extraOfPlanned(gap.changes), pricesOf(plan.after)) : null
     const money = { netBefore: plan.diff.netBefore, netAfter: plan.diff.netAfter, feeAmount: feeMinorOf(chargeFee, order.currency) }
@@ -1001,11 +1001,12 @@ function amendmentViewOf(row: AmendmentRow, names: Map<string, string>) {
 export type AmendmentView = ReturnType<typeof amendmentViewOf>
 
 /** orders.view: the order's amendments, newest first (the design's Changes tab; the snapshots and money by grain). */
-export async function listAmendments(caller: CommandCaller, orderId: string) {
+export async function listAmendments(caller: CommandCaller, orderId: string, query: { readonly amendmentId?: string | undefined; readonly only?: 'askAcceptance' | undefined } = {}) {
   const order = await officeOrder(caller, orderId)
   const context = officeContextOf(caller)
   return caller.withClient(async (client) => {
-    const rows = await client.salesOrderAmendment.findMany({ where: { orderId: order.id }, select: AMENDMENT_COLUMNS, orderBy: { revision: 'desc' } })
+    // gh-s1-reads (F15, B13): the one asked, or none when only the ask's state is wanted.
+    const rows = query.only === 'askAcceptance' ? [] : await client.salesOrderAmendment.findMany({ where: { orderId: order.id, ...(query.amendmentId ? { id: query.amendmentId } : {}) }, select: AMENDMENT_COLUMNS, orderBy: { revision: 'desc' } })
     const names = await namesOf(client, rows.map((row) => row.createdById))
     // owr-s2-9 G2: whether "Ask <customer> to accept" applies now (orders.manage over the order), else why not (./ask-acceptance.ts).
     const askAcceptance = await askAcceptanceStateOf(client, mayOn(context, ORDERS_MANAGE, order), order)
