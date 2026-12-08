@@ -34,6 +34,7 @@ import { buildCatalogWorkbook } from './flat-file/workbook.service.js'
 import { getArtifactStore } from './flat-file/artifact-store.js'
 import type { ResolvedPermissions } from '../lib/auth/rbac.js'
 import { creatorRights, missingToDownload, rowsFor, splitColumns, workbookWithheld } from './export/export-rights.js'
+import { listingRows, stockRows } from './export/export-rows.js'
 
 export type TargetEntity = 'product' | 'channelListing' | 'inventory' | 'catalog'
 
@@ -243,10 +244,11 @@ export class ExportWizardService {
       })
       return products as unknown as Record<string, unknown>[]
     }
-    // Other entities supported in a follow-up — caller validates
-    // targetEntity at create time so this branch should never hit
-    // in v0.
-    throw new Error(`fetchRows: targetEntity '${targetEntity}' not yet supported`)
+    // EXP-1b: one row per channel listing / per SKU × location (read only).
+    if (targetEntity === 'channelListing') return listingRows(this.prisma, filters)
+    if (targetEntity === 'inventory') return stockRows(this.prisma, filters)
+    // 'catalog' runs the workbook path in run(); nothing else reaches here (create() checks the entity).
+    throw new Error(`fetchRows: targetEntity '${targetEntity}' not supported`)
   }
 
   async run(jobId: string): Promise<ExportJob> {

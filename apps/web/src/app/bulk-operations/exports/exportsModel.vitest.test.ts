@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  COSTS_VIEW, PRODUCT_COLUMNS, defaultName, deleteLabel, deleteQuestion, deleteResultWords, downloadHeld, downloadName, exportBody,
+  COSTS_VIEW, LISTING_COLUMNS, PRODUCT_COLUMNS, STOCK_COLUMNS, defaultColumns, statusChoices, defaultName, deleteLabel, deleteQuestion, deleteResultWords, downloadHeld, downloadName, exportBody,
   formatHeld, freshnessOf, listWords, madeByOf, newDraft, offeredColumns, pickedColumns, rowSub, rowsOf, searchRows, sizeOf,
   startResultWords, stepHeld, tabOf, whatOf, whenOf, whichRowsWords, withWhat, withheldLine, type ExportJobRow,
 } from './exportsModel'
@@ -19,9 +19,32 @@ const job = (over: Partial<ExportJobRow> = {}): ExportJobRow => ({
 
 describe('New export', () => {
   it('offers Cost price only to a person who may see costs', () => {
-    expect(offeredColumns(all).map((c) => c.id)).toContain('costPrice')
-    expect(offeredColumns((p) => p !== COSTS_VIEW).map((c) => c.id)).not.toContain('costPrice')
-    expect(offeredColumns(none)).toHaveLength(PRODUCT_COLUMNS.length - 1)
+    expect(offeredColumns('products', all).map((c) => c.id)).toContain('costPrice')
+    expect(offeredColumns('products', (p) => p !== COSTS_VIEW).map((c) => c.id)).not.toContain('costPrice')
+    expect(offeredColumns('products', none)).toHaveLength(PRODUCT_COLUMNS.length - 1)
+  })
+
+  it('each What has its own columns; Listings and Stock have no money column', () => {
+    expect(offeredColumns('listings', none)).toHaveLength(LISTING_COLUMNS.length)
+    expect(offeredColumns('stock', none).map((c) => c.id)).toEqual(expect.arrayContaining(['location', 'locationType', 'available']))
+    expect(offeredColumns('workbook', all)).toEqual([])
+    expect(defaultColumns('products')).toHaveLength(8)
+    expect(defaultColumns('listings')).toEqual(['sku', 'channel', 'market', 'itemId', 'price', 'quantity', 'listingStatus'])
+    expect(defaultColumns('stock')).toEqual(STOCK_COLUMNS.slice(0, 7).map((c) => c.id))
+  })
+
+  it('a Listings file filters on the listing status, and its own status list', () => {
+    expect(statusChoices('listings').map((c) => c.value)).toEqual(['', 'ACTIVE', 'DRAFT', 'INACTIVE', 'ENDED', 'ERROR'])
+    const listings = withWhat(newDraft(TODAY), 'listings', TODAY)
+    expect(listings.columns).toEqual(defaultColumns('listings'))
+    expect(exportBody({ ...listings, columns: ['sku', 'market'] }, offeredColumns('listings', all))).toEqual({
+      jobName: 'Listings 2026-12-08', format: 'csv', targetEntity: 'channelListing',
+      columns: [{ id: 'sku', label: 'SKU' }, { id: 'market', label: 'Market' }], filters: { listingStatus: 'ACTIVE' },
+    })
+    const stock = withWhat({ ...listings, status: 'ENDED' }, 'stock', TODAY)
+    expect(stock.status).toBe('ACTIVE')
+    expect(exportBody(stock, offeredColumns('stock', all))).toMatchObject({ targetEntity: 'inventory', filters: { status: 'ACTIVE' } })
+    expect(whichRowsWords('ENDED', '', 'listings')).toBe('Status Ended · any brand')
   })
 
   it('opens on Products, eight columns ticked, status Active, CSV, a dated name', () => {
@@ -30,15 +53,13 @@ describe('New export', () => {
     expect(d.columns).toHaveLength(8)
   })
 
-  it('holds Listings and Stock with the reason, a step with nothing picked, and an empty name', () => {
+  it('every What can be picked; holds a step with nothing picked, and an empty name', () => {
     const d = newDraft(TODAY)
-    expect(stepHeld(0, { ...d, what: 'listings' }, offeredColumns(all))).toBe('Listings files come in the next step.')
-    expect(stepHeld(0, { ...d, what: 'stock' }, offeredColumns(all))).toBe('Stock files come in the next step.')
-    expect(stepHeld(0, d, offeredColumns(all))).toBeUndefined()
-    expect(stepHeld(1, { ...d, columns: [] }, offeredColumns(all))).toBe('Pick at least one column')
-    expect(stepHeld(1, { ...d, columns: ['costPrice'] }, offeredColumns(none))).toBe('Pick at least one column')
-    expect(stepHeld(1, { ...d, what: 'workbook', channels: [] }, offeredColumns(all))).toBe('Pick at least one channel sheet')
-    expect(stepHeld(4, { ...d, name: '  ' }, offeredColumns(all))).toBe('Give the export a name')
+    for (const what of ['products', 'listings', 'stock', 'workbook'] as const) expect(stepHeld(0, { ...d, what }, [])).toBeUndefined()
+    expect(stepHeld(1, { ...d, columns: [] }, offeredColumns('products', all))).toBe('Pick at least one column')
+    expect(stepHeld(1, { ...d, columns: ['costPrice'] }, offeredColumns('products', none))).toBe('Pick at least one column')
+    expect(stepHeld(1, { ...d, what: 'workbook', channels: [] }, [])).toBe('Pick at least one channel sheet')
+    expect(stepHeld(4, { ...d, name: '  ' }, offeredColumns('products', all))).toBe('Give the export a name')
   })
 
   it('a workbook is always XLSX; the name follows the What until someone types one', () => {
@@ -53,13 +74,13 @@ describe('New export', () => {
 
   it('sends only offered, picked columns, in the list order, and the filters', () => {
     const d = { ...newDraft(TODAY), columns: ['costPrice', 'sku'], brand: ' Acme ' }
-    expect(exportBody(d, offeredColumns(none))).toEqual({
+    expect(exportBody(d, offeredColumns('products', none))).toEqual({
       jobName: 'Products 2026-12-08', format: 'csv', targetEntity: 'product',
       columns: [{ id: 'sku', label: 'SKU' }], filters: { status: 'ACTIVE', brand: 'Acme' },
     })
-    expect(pickedColumns(d, offeredColumns(all)).map((c) => c.id)).toEqual(['sku', 'costPrice'])
+    expect(pickedColumns(d, offeredColumns('products', all)).map((c) => c.id)).toEqual(['sku', 'costPrice'])
     const w = withWhat({ ...newDraft(TODAY), status: '' }, 'workbook', TODAY)
-    expect(exportBody(w, offeredColumns(all))).toEqual({
+    expect(exportBody(w, offeredColumns('products', all))).toEqual({
       jobName: 'Catalogue workbook 2026-12-08', format: 'workbook', targetEntity: 'catalog', columns: [],
       filters: { channels: ['AMAZON', 'EBAY', 'SHOPIFY'] },
     })
@@ -77,6 +98,8 @@ describe('Recent', () => {
     expect(rowSub(job({ filters: { status: 'ACTIVE', brand: 'Acme' } }))).toBe('8 columns · status Active · brand Acme')
     expect(rowSub(job({ withheldColumns: ['Cost price'] }))).toBe('7 columns · all products')
     expect(rowSub(job({ format: 'workbook', targetEntity: 'catalog' }))).toBe('One sheet per channel')
+    expect(rowSub(job({ targetEntity: 'channelListing', filters: { listingStatus: 'ENDED' } }))).toBe('8 columns · status Ended')
+    expect(rowSub(job({ targetEntity: 'inventory', columns: [{ id: 'sku', label: 'SKU' }] }))).toBe('1 column · all stock')
     expect(whatOf(job({ format: 'workbook', targetEntity: 'catalog' }))).toBe('Catalogue workbook')
   })
 
