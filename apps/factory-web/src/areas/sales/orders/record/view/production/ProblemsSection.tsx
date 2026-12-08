@@ -173,7 +173,7 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
               ))}
             </ul>
           ) : null}
-          {solve?.problem ? <p className="fw-pt-sub" role="alert">{solve.problem === 'solve.failed' ? f('owr.holds.solveFailed') : solve.problem}</p> : null}
+          {solve?.problem ? <p className="fw-pt-sub" role="alert">{solve.problem === 'solve.failed' ? f('owr.holds.solveFailed') : f(solve.problem) /* gh-s1-words-2 (A13) */}</p> : null}
           {holds === 'reading' ? <PartReading rows={1} height={22} /> : null}
           {holds === 'failed' ? <PartFailed part={t('productionTab.problems.stopsTitle')} problem="problem.read.unavailable" onRetry={() => actions?.onRetryProduction?.()} /> : null}
           {notes && notes.length > 0 ? (
@@ -252,7 +252,7 @@ function Problems({ order, model, actions }: { order: Order; model: OrderRecordM
             <Lock size={14} aria-hidden /> {f('owr.holds.restricted')}
           </p>
         ) : null}
-        {model.flow?.restrict.problem ? <p className="fw-pt-sub" role="alert">{model.flow.restrict.problem === 'restrict.failed' ? f('floor.failed') : model.flow.restrict.problem}</p> : null}
+        {model.flow?.restrict.problem ? <p className="fw-pt-sub" role="alert">{model.flow.restrict.problem === 'restrict.failed' ? f('floor.failed') : f(model.flow.restrict.problem) /* gh-s1-words-2 (A13) */}</p> : null}
         {!flow || hasQuality ? <div className="fw-pt-now-blk fw-pt-ph-q">
           <h3 className="fw-pt-h3">
             <ShieldCheck size={14} aria-hidden /> {t('productionTab.problems.qualityTitle')}

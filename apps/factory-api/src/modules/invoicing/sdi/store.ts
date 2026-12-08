@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { ConflictError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError } from '@nexus/factory-domain/core/errors'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import type { Reader } from '../store'
 import { invoiceLiveParty } from '../store' // B-SA-004
@@ -57,11 +57,15 @@ export const readNotifications = (db: Reader, invoiceId: string): Promise<Notifi
  * The company's SDI account (one per legal company, A1 §4): an ACTIVE account of provider SDI. None, or a paused one, is
  * a set-up problem for a person (409), said before anything is written.
  */
+/** owr-gh-s2-sdi-words: a 409 whose one issue is `sdi/<CODE>` (the words stay the API's; the screens pick their own by the path). */
+const sdiRefusal = (code: 'NOT_CONNECTED' | 'PAUSED', message: string): DomainError => new DomainError('conflict', message, [{ path: `sdi/${code}`, message }])
+
 export async function sdiAccountOf(db: Reader, companyId: string): Promise<{ id: string; mode: string }> {
   const accounts = await db.integrationAccount.findMany({ where: { provider: 'SDI', companyId, status: { not: 'DISABLED' } }, select: { id: true, mode: true, status: true }, orderBy: { id: 'asc' } })
-  if (accounts.length === 0) throw new ConflictError('E-invoicing is not set up for this company: it has no SDI connection (Finance settings › E-invoicing).')
+  // owr-gh-s2-sdi-words (glitch hunt I1): each refusal names its path, so the screens say it in their words (never "it moved on").
+  if (accounts.length === 0) throw sdiRefusal('NOT_CONNECTED', 'E-invoicing is not set up for this company: it has no SDI connection (Finance settings › E-invoicing).')
   if (accounts.length > 1) throw new ConflictError('This company has more than one SDI connection; disable the ones not in use.')
-  if (accounts[0]!.status === 'PAUSED') throw new ConflictError('The SDI connection of this company is paused: nothing is sent until an admin switches it on again.')
+  if (accounts[0]!.status === 'PAUSED') throw sdiRefusal('PAUSED', 'The SDI connection of this company is paused: nothing is sent until an admin switches it on again.')
   return { id: accounts[0]!.id, mode: accounts[0]!.mode }
 }
 

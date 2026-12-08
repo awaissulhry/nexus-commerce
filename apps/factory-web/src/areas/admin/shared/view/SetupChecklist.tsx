@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { CheckCircle2, Circle, CircleAlert, CircleDashed, Clock } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 
 export type SetupState = 'done' | 'needs' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking'
 
@@ -14,7 +14,14 @@ export interface SetupStep {
   name: string
   state: SetupState
   /** The fact the state comes from, in words (a message key with its values). */
-  detail: { key: string; params?: Readonly<Record<string, string | number>>; /** A right's message key, drawn as `{need}`. */ need?: string }
+  detail: {
+    key: string
+    params?: Readonly<Record<string, string | number>>
+    /** A right's message key, drawn as `{need}`. */
+    need?: string
+    /** gh-b-6: values that are lists of message keys, each said and joined in the reader's language ("quotes, shipments and DDTs"). */
+    lists?: Readonly<Record<string, readonly string[]>>
+  }
   /** About how long it takes, minutes. */
   minutes: number
   /** Where it is done; absent while its page is not built yet. */
@@ -31,6 +38,11 @@ const ICON = { done: CheckCircle2, needs: CircleAlert, waiting: Clock, blocked: 
  */
 export function SetupChecklist({ steps, title, onRetry }: { steps: readonly SetupStep[]; title: string; onRetry?: (id: string) => void }) {
   const t = useT('admin')
+  const locale = useLocale()
+  const detailOf = ({ key, params, need, lists }: SetupStep['detail']) => {
+    const joined = Object.fromEntries(Object.entries(lists ?? {}).map(([name, keys]) => [name, new Intl.ListFormat(locale, { type: 'conjunction' }).format(keys.map((item) => t(item)))]))
+    return t(key, { ...params, ...joined, ...(need ? { need: t(need) } : {}) })
+  }
   return (
     <Card header={title} headingLevel={2} className="fw-adm-checklist">
       <ol className="fw-adm-steps">
@@ -49,7 +61,7 @@ export function SetupChecklist({ steps, title, onRetry }: { steps: readonly Setu
                   </span>
                   <Pill tone={TONE[step.state]}>{t(`overview.state.${step.state}`)}</Pill>
                 </span>
-                <span className="fw-adm-step-detail">{t(step.detail.key, { ...step.detail.params, ...(step.detail.need ? { need: t(step.detail.need) } : {}) })}</span>
+                <span className="fw-adm-step-detail">{detailOf(step.detail)}</span>
                 <span className="fw-adm-step-meta">{t('overview.minutes', { count: step.minutes })}</span>
               </span>
               <span className="fw-adm-step-go">

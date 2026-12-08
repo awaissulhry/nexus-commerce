@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { recallScope, SCOPE_COOKIE } from '../../../../lib/session/scope-memory'
-import { companyPrefix } from '../../../../lib/session/session'
-import { loadOfficeSession, SIGN_IN_PATH } from '../../../../lib/session/server'
+import { companyPrefix, REQUEST_PATH_HEADER } from '../../../../lib/session/session'
+import { loadOfficeSession } from '../../../../lib/session/server'
 import { OfficeShell } from '../../../../shell/office/OfficeShell'
 import { OfficeUnavailable } from '../../../../shell/office/OfficeUnavailable'
+import { signInHref } from '../../../(auth)/_auth/auth-model'
 
 /**
  * One company's Office (`/w/<company code>/…`; PLT-003, PLT-161 stable deep links). The company is in the address, so
@@ -20,7 +21,8 @@ export default async function CompanyLayout({ children, params }: { children: Re
   const { company } = await params
   const code = decodeURIComponent(company)
   const load = await loadOfficeSession(code)
-  if (load.kind === 'signed_out') redirect(SIGN_IN_PATH)
+  // Glitch hunt B25: the sign-in returns to the page asked for (`?next=`; src/proxy.ts names it).
+  if (load.kind === 'signed_out') redirect(signInHref((await headers()).get(REQUEST_PATH_HEADER)))
   if (load.kind === 'forbidden') {
     const own = await loadOfficeSession()
     const ownCode = own.kind === 'signed_in' ? (own.session.company?.code ?? own.session.companies[0]?.code) : null

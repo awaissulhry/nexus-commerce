@@ -131,14 +131,8 @@ export function percent(value: string | null | undefined, locale: Locale): strin
   return formatNumber(number / 100, locale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
 }
 
-/** A typed price in either language's way ("450,50" or "450.50") as the API takes it; null when it is not one. */
-export function parsePrice(text: string): string | null {
-  const trimmed = text.trim().replace(/\s/g, '').replace(/^€/, '')
-  if (trimmed === '') return null
-  const normalised = /,\d{1,6}$/.test(trimmed) ? trimmed.replace(/\./g, '').replace(',', '.') : trimmed.replace(/,/g, '')
-  if (!/^\d{1,9}(\.\d{1,6})?$/.test(normalised)) return null
-  return normalised
-}
+/** A typed price in either language's way, as the API takes it (gh-s1-price-parse: one rule for every screen, lib/typed-price.ts). */
+export { parsePrice } from '../../../lib/typed-price'
 
 /** A typed percentage 0–100 ("30", "12,5") as the API takes it; null when it is not one. */
 export function parsePercent(text: string): string | null {
@@ -223,8 +217,20 @@ export interface TileCount {
   count: number | null
   /** More than the read took (the list's page): the tile says "200+". */
   more: boolean
-  /** The value of the accepted tile (price grain only). */
-  value?: number | null
+  /**
+   * The value of the accepted tile (price grain only), one sum per currency in the order first met (gh-s1-quote, glitch hunt D8: a quote
+   * takes its company's currency — never one "EUR" sum of many currencies). null: a row's amount is held from this reader.
+   */
+  values?: readonly { readonly currency: string; readonly amount: number }[] | null
+}
+
+/**
+ * gh-s1-quote (glitch hunt 12-07, D4): how many quotes of a fresh first page differ from the rows on screen — a new one, or another
+ * version of one shown. The list's resync says this, not "one more update" per poll.
+ */
+export function quotesMoved(shown: readonly Pick<QuoteListRow, 'id' | 'version'>[], fresh: readonly Pick<QuoteListRow, 'id' | 'version'>[]): number {
+  const before = new Map(shown.map((row) => [row.id, row.version]))
+  return fresh.filter((row) => before.get(row.id) !== row.version).length
 }
 
 /** A tile's count from one read of its status (`more`: the read had another page). */
@@ -232,8 +238,15 @@ export function tileCount(tile: QuoteTile, rows: readonly QuoteListRow[] | null,
   if (!rows) return { count: null, more: false }
   const of = filtersOfTile(tile)
   const kept = rows.filter((row) => (!of.mine || row.createdById === me) && (!of.expiring || isExpiring(row, today)))
-  const value = tile === 'accepted' && kept.every((row) => row.netAmount !== undefined) ? kept.reduce((sum, row) => sum + (row.netAmount ?? 0), 0) : null
-  return { count: kept.length, more, ...(tile === 'accepted' ? { value } : {}) }
+  const values = tile === 'accepted' && kept.every((row) => row.netAmount !== undefined) ? sumsByCurrency(kept) : null
+  return { count: kept.length, more, ...(tile === 'accepted' ? { values } : {}) }
+}
+
+/** gh-s1-quote (D8): the net amounts added per currency, in the order the rows first name each. */
+function sumsByCurrency(rows: readonly QuoteListRow[]): { readonly currency: string; readonly amount: number }[] {
+  const sums = new Map<string, number>()
+  for (const row of rows) sums.set(row.currency, (sums.get(row.currency) ?? 0) + (row.netAmount ?? 0))
+  return [...sums].map(([currency, amount]) => ({ currency, amount }))
 }
 
 // ---- F-CQ-102 (customer page › Quotes & incoming, 10-design §3.3, §4.2–4.4; settles C4, C5, C6, C32, C33, C34): the Quotes list's
@@ -660,6 +673,17 @@ export function termsDraftOf(quote: QuoteDetail): TermsDraft {
 }
 
 /** The fields that changed, as the PATCH sends them (empty text = null). */
+/**
+ * gh-s1-quote (glitch hunt 12-07, D2): the quote was read again under typed terms (the poll, a live change, the delivery card's save) —
+ * the fields I changed keep what I typed, every other field takes the fresh quote's value. Nothing typed is lost; nobody else's
+ * change is sent back by my save.
+ */
+export function rebaseTerms(shown: TermsDraft, typed: TermsDraft, fresh: TermsDraft): TermsDraft {
+  const out = { ...fresh }
+  for (const key of Object.keys(fresh) as (keyof TermsDraft)[]) if (typed[key] !== shown[key]) (out as Record<keyof TermsDraft, unknown>)[key] = typed[key]
+  return out
+}
+
 export function termsPatch(before: TermsDraft, after: TermsDraft): Record<string, unknown> {
   const patch: Record<string, unknown> = {}
   const text = (value: string) => (value.trim() === '' ? null : value.trim())

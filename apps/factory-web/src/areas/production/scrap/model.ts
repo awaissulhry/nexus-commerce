@@ -4,7 +4,11 @@ import { PARTY_KEY, partyTerm } from '../_shared/customer/model'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Replacement } from '../cutting/api'
 import { DOWNGRADE_REASON_WORDS, isDowngradeReason } from '@nexus/factory-domain/production/repair/rules'
-import type { Downgrade, DowngradeAsk, DowngradeOptions, ReplacementAsk, ScrapKind, ScrapRow, ScrapTiles } from './api'
+import type { Downgrade, DowngradeAsk, DowngradeOptions, RecutAsk, RecutLot, RecutOptions, ReplacementAsk, ScrapKind, ScrapRow, ScrapTiles } from './api'
+// owr-s5-ns-recut-w (no-stops S1b; C56): the recut ticket of an open recut request.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { RECUT_LIMITS } from '@nexus/factory-domain/production/rework/recut'
+import type { OverrideWarning } from '../../../lib/window-shell/override'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
 import { formatMoney } from '../../../lib/i18n/format'
@@ -46,6 +50,8 @@ export interface ScrapCan {
   readonly cutting: boolean
   /** B-W2b-126: production.downgrade: send scrapped garments to second quality, withdraw a downgrade. */
   readonly downgrade: boolean
+  /** owr-s5-ns-recut-w (no-stops S1b): production.recuts: make the recut ticket of an open recut request. */
+  readonly recuts: boolean
 }
 
 export function scrapCanOf(permissions: readonly string[]): ScrapCan {
@@ -58,6 +64,7 @@ export function scrapCanOf(permissions: readonly string[]): ScrapCan {
     workOrders: held.has('workorders.view'),
     cutting: held.has('production.cutting.view'),
     downgrade: held.has('production.downgrade'),
+    recuts: held.has('production.recuts'),
   }
 }
 
@@ -491,3 +498,94 @@ export function downgradeBody(row: ScrapRow, draft: DowngradeDraft, options: Dow
     ...(options.ppe ? { ppeConfirmed: draft.ppeConfirmed } : {}),
   }
 }
+
+// ---- owr-s5-ns-recut-w (no-stops S1b; C56): Make the recut ticket ----------------------------------------------------------------
+
+/** Why "Make the recut ticket" is held on a row's open recut request (else null): no production.recuts, no bundle, busy. */
+export function recutOpenHeld(row: ScrapRow, can: ScrapCan, busy: boolean): Phrase | null {
+  if (!can.recuts) return phrase('held.permission', { right: rightRef('production.recuts') })
+  if (!row.bundle) return phrase('recut.held.noBundle')
+  if (busy) return phrase('held.busy')
+  return null
+}
+
+/** The From choice of end bits (a lot's choice is its id). */
+export const END_BITS = 'endBits'
+
+export interface RecutChoice {
+  /** The lot's id, or END_BITS. */
+  readonly id: string
+  /** own: the bundle's own lot · same: another lot of its shade · endBits · other: a lot of another shade (passed with a reason). */
+  readonly kind: 'own' | 'same' | 'endBits' | 'other'
+  readonly lot: RecutLot | null
+}
+
+/** The From choices in order: the bundle's own lots, the other lots of its shade, end bits, then the lots of another shade. */
+export function recutChoices(options: RecutOptions): RecutChoice[] {
+  return [
+    ...options.shadeLots.map((lot): RecutChoice => ({ id: lot.id, kind: 'own', lot })),
+    ...options.otherLots.filter((lot) => lot.sameShade).map((lot): RecutChoice => ({ id: lot.id, kind: 'same', lot })),
+    { id: END_BITS, kind: 'endBits', lot: null },
+    ...options.otherLots.filter((lot) => !lot.sameShade).map((lot): RecutChoice => ({ id: lot.id, kind: 'other', lot })),
+  ]
+}
+
+/** The choice picked when the window opens: the first one (never another shade: end bits come before it). */
+export const recutFirstSource = (options: RecutOptions): string => recutChoices(options)[0]!.id
+
+/** The open request the ticket answers, as the options read it; null: it has its ticket already (or is no longer open). */
+export const recutRequestOf = (options: RecutOptions, replacementId: string): RecutOptions['replacements'][number] | null => options.replacements.find((request) => request.id === replacementId) ?? null
+
+export interface RecutDraft {
+  readonly rowId: string
+  readonly replacementId: string
+  /** What a recut of the row's bundle can be (null: being read). */
+  readonly options: RecutOptions | null
+  /** The options could not be read: the problem's key. */
+  readonly readProblem: string | null
+  /** The From choice: a lot's id or END_BITS. */
+  readonly source: string
+  /** A refused make in the server's words (a rule's `refusal/`, a hard stop's `check/`). */
+  readonly refusal: string | null
+  /** "Do it anyway…" open with these lines (a lot of another shade, for who may pass it); null: closed. */
+  readonly anyway: readonly OverrideWarning[] | null
+}
+
+/** Why Make the ticket is held (else null): no right, not read yet, the bundle refused now, the request has its ticket, no From, busy. */
+export function recutHeld(draft: Pick<RecutDraft, 'options' | 'replacementId' | 'source'>, can: ScrapCan, busy: boolean): Phrase | null {
+  if (!can.recuts) return phrase('held.permission', { right: rightRef('production.recuts') })
+  const options = draft.options
+  if (!options) return phrase('held.loading')
+  if (options.refusal) return phrase('recut.held.refused')
+  if (!recutRequestOf(options, draft.replacementId)) return phrase('recut.held.hasTicket')
+  if (!recutChoices(options).some((choice) => choice.id === draft.source)) return phrase('recut.held.from')
+  if (busy) return phrase('held.busy')
+  return null
+}
+
+/** What Make the ticket sends: the request's part, sets and reason, the row's bundle, the lot or end bits (and the override, sent again). */
+export function recutBody(row: ScrapRow, request: RecutOptions['replacements'][number], source: string, override?: OverrideInput): RecutAsk {
+  return {
+    replacementId: request.id,
+    bundleId: row.bundle!.id,
+    part: request.part,
+    quantity: request.quantity,
+    reason: request.reason.trim().slice(0, RECUT_LIMITS.reason),
+    ...(source === END_BITS ? { endBits: true as const } : { lotId: source }),
+    ...(override ? { override } : {}),
+  }
+}
+
+/**
+ * A refused make in the server's words (409: its `refusal/<CODE>` and `check/<CODE>` issues — a rule, a hard stop for this person —
+ * with any warning beside them), else null (then: writeProblem). Warnings alone open "Do it anyway…" first (overrideWarningsOf).
+ */
+export function recutRefusalWords(error: unknown): string | null {
+  if (!isApiError(error) || error.status !== 409) return null
+  const words = error.issues.filter((issue) => /^(?:refusal|check|override)\/[A-Z][A-Z0-9_]*$/.test(issuePath(issue))).map((issue) => (issue.message ?? '').trim()).filter((message) => message !== '')
+  return words.length > 0 ? [...new Set(words)].join(' ') : null
+}
+
+/** The "Do it anyway…" lines in the page's words for a lot of another shade, else the API's. */
+export const recutAnywayWords = (warnings: readonly OverrideWarning[], say: (key: string, params?: Phrase['params']) => string, lot: string): OverrideWarning[] =>
+  warnings.map((warning) => (warning.code === 'LOT_NOT_SAME_SHADE' ? { code: warning.code, words: say('recut.anyway.LOT_NOT_SAME_SHADE', { lot }) } : warning))

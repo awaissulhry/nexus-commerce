@@ -5,7 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
-import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import type { Actor, Grant, Permission } from '@nexus/factory-domain/core/permissions'
+// gh-b-27: what each office person's live screen receives of the hints (the SSE endpoint's own functions).
+import { EVENT_CATALOGUE } from '@nexus/factory-domain/events/catalogue'
+import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
+import { liveMessageFor, liveViewFor } from '@nexus/factory-domain/events/live'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedAuth, type AuthSeed } from '../../../../../../packages/factory-db/seed/auth'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
@@ -702,3 +706,123 @@ describe('owr-s3-fin3: the customer routes read before the rules (finish audit r
     for (const session of ['designer', 'floor']) expect((await call(session, 'GET', '/production/order-structures/customer-routes')).statusCode, session).toBe(403)
   })
 })
+
+// ── gh-b-27 (glitch hunt 12-07): the office menu's Order structures and Teams numbers had no live change to read again on ──
+/**
+ * Every write of a structure or a rule writes production.order_structure_changed in its command (the outbox), and every order whose
+ * teams the structures gave or changed (at Confirm, a re-plan) production.order_teams_changed by RULE. What each office person's live
+ * screen receives of a structure hint (factory-domain events/live.ts liveViewFor, the SSE endpoint's own function): the pages' readers
+ * (production.structures.manage or .rules); a rule naming a customer also its readers limited to that customer, never another's; a
+ * structure, a move of the list and a rule of any customer name no customer, so only readers of every customer (the wall fails closed).
+ */
+describe('live: the order structures and the teams they give send their hints (gh-b-27)', () => {
+  type Row = { id: string; type: string; version: number; context: string; tenantId: string; companyId: string | null; siteId: string | null; subject: string; correlationId: string; causationId: string | null; source: string; occurredAt: Date; payload: Json }
+  const envelopeOf = (row: Row): EventEnvelope => ({ eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: new Date(row.occurredAt).toISOString(), payload: row.payload })
+  const person = (permissions: Permission[], parties: Grant['parties'] = 'all', companies: Grant['companies'] = 'all'): Actor => ({ audience: 'office', tenantId: T.tenant, grants: [{ permissions, companies, sites: 'all', parties }] })
+  const sent = (row: Row, viewer: Actor) => liveViewFor(liveMessageFor(envelopeOf(row), EVENT_CATALOGUE.get(row.type, row.version))!, viewer, EVENT_CATALOGUE)
+  const hintsOf = (type: string, subject: string) => admin<Row>(`SELECT * FROM "OutboxEvent" WHERE subject = $1 AND type = $2 ORDER BY "occurredAt", id`, [subject, type])
+  const structureHints = (subject: string) => hintsOf('production.order_structure_changed', subject)
+  const versionOf = async (ruleId: string): Promise<number> => (await ok('sales', 'GET', '/production/structure-rules')).rules.find((row: Json) => row.id === ruleId).version
+
+  it('each write of a structure or a rule writes one hint; the pages’ readers get it, a customer’s rule its customer’s readers too, nobody else', async () => {
+    await closeAllRules()
+    const structure = await newStructure('Made-up hint way')
+    await ok('manager', 'PATCH', `/production/order-structures/${structure.id}`, { version: structure.version, note: 'Made-up hint note.' })
+    const rule = await newRule({ partyId: T.party, category: 'GLOVES', structureId: structure.id })
+    const any = await newRule({ partyId: null, category: 'VEST', structureId: structure.id })
+    await ok('sales', 'PATCH', `/production/structure-rules/${rule.id}`, { version: await versionOf(rule.id), note: 'Made-up rule note.' })
+    // The rule for any customer at the top: the list moved (one hint for the whole list, on the company).
+    const moves = (await structureHints(T.companyA)).length
+    await ok('sales', 'PUT', '/production/structure-rules/order', { ids: [any.id, rule.id] })
+    // The same order again moves nothing: no hint.
+    await ok('sales', 'PUT', '/production/structure-rules/order', { ids: [any.id, rule.id] })
+    await ok('sales', 'POST', `/production/structure-rules/${rule.id}/close`, {})
+    await ok('sales', 'POST', `/production/structure-rules/${rule.id}/reopen`, {})
+    await ok('manager', 'POST', `/production/order-structures/${structure.id}/close`, {})
+    await ok('manager', 'POST', `/production/order-structures/${structure.id}/reopen`, {})
+
+    const onStructure = await structureHints(structure.id)
+    expect(onStructure.map((row) => [row.source, row.payload])).toEqual([
+      ['production.createOrderStructure', { structureId: structure.id, ruleId: null, partyIds: [], change: 'CREATED' }],
+      ['production.updateOrderStructure', { structureId: structure.id, ruleId: null, partyIds: [], change: 'CHANGED' }],
+      ['production.closeOrderStructure', { structureId: structure.id, ruleId: null, partyIds: [], change: 'CLOSED' }],
+      ['production.reopenOrderStructure', { structureId: structure.id, ruleId: null, partyIds: [], change: 'OPENED' }],
+    ])
+    const onRule = await structureHints(rule.id)
+    expect(onRule.map((row) => [row.source, row.payload])).toEqual([
+      ['production.createStructureRule', { structureId: structure.id, ruleId: rule.id, partyIds: [T.party], change: 'CREATED' }],
+      ['production.updateStructureRule', { structureId: structure.id, ruleId: rule.id, partyIds: [T.party], change: 'CHANGED' }],
+      ['production.closeStructureRule', { structureId: structure.id, ruleId: rule.id, partyIds: [T.party], change: 'CLOSED' }],
+      ['production.reopenStructureRule', { structureId: structure.id, ruleId: rule.id, partyIds: [T.party], change: 'OPENED' }],
+    ])
+    expect((await structureHints(any.id)).map((row) => row.payload)).toEqual([{ structureId: structure.id, ruleId: any.id, partyIds: [], change: 'CREATED' }])
+    const moved = (await structureHints(T.companyA)).slice(moves)
+    expect(moved.map((row) => [row.source, row.payload])).toEqual([['production.orderStructureRules', { structureId: null, ruleId: null, partyIds: [], change: 'MOVED' }]])
+    for (const row of [...onStructure, ...onRule, ...moved]) expect(row).toMatchObject({ version: 1, context: 'production', companyId: T.companyA })
+
+    // The live wall: the pages' readers (either right) get every hint, with ids and the kind only.
+    const [p1Rule] = onRule
+    const [made] = onStructure
+    for (const viewer of [person(['production.structures.manage']), person(['production.structures.rules'])]) {
+      for (const row of [p1Rule!, made!, moved[0]!]) expect(sent(row, viewer), `${row.source} ${JSON.stringify(viewer.grants)}`).not.toBeNull()
+    }
+    expect(sent(p1Rule!, person(['production.structures.rules']))).toMatchObject({ type: 'production.order_structure_changed', fields: { structureId: structure.id, ruleId: rule.id, change: 'CREATED' } })
+    expect(sent(p1Rule!, person(['production.structures.rules']))).not.toHaveProperty('partyIds')
+    // A reader limited to P1 gets P1's rule; one limited to P2 never; a structure, a move and a rule of any customer reach neither.
+    expect(sent(p1Rule!, person(['production.structures.rules'], [T.party]))).not.toBeNull()
+    expect(sent(p1Rule!, person(['production.structures.rules'], [idOf('party:P2')]))).toBeNull()
+    for (const row of [made!, moved[0]!, (await structureHints(any.id))[0]!]) {
+      expect(sent(row, person(['production.structures.rules'], [T.party])), row.source).toBeNull()
+      expect(sent(row, person(['production.structures.rules'], [idOf('party:P2')])), row.source).toBeNull()
+    }
+    // Another company's reader, a person with neither right (the Teams page's), and a tablet: nothing.
+    expect(sent(p1Rule!, person(['production.structures.manage', 'production.structures.rules'], 'all', [T.companyB]))).toBeNull()
+    expect(sent(p1Rule!, person(['orders.view', 'workorders.view', 'production.teams.assign']))).toBeNull()
+    expect(sent(p1Rule!, { audience: 'floor', tenantId: T.tenant, siteId: T.siteA1, grants: [{ permissions: ['floor.work', 'production.structures.rules'], companies: 'all', sites: 'all', parties: 'all' }] })).toBeNull()
+  })
+
+  it('a rule moved from P1 to any customer names no customer: only readers of every customer are told', async () => {
+    await closeAllRules()
+    const structure = await newStructure('Made-up widened way')
+    const rule = await newRule({ partyId: T.party, category: 'SUIT', structureId: structure.id })
+    await ok('sales', 'PATCH', `/production/structure-rules/${rule.id}`, { version: await versionOf(rule.id), partyId: null })
+    const [, widened] = await structureHints(rule.id)
+    expect(widened!.payload).toEqual({ structureId: structure.id, ruleId: rule.id, partyIds: [], change: 'CHANGED' })
+    expect(sent(widened!, person(['production.structures.rules']))).not.toBeNull()
+    expect(sent(widened!, person(['production.structures.rules'], [T.party]))).toBeNull()
+  })
+
+  it('the teams the structures give: at Confirm, and each re-plan that changes them, one hint by RULE; nothing given, no hint', async () => {
+    await closeAllRules()
+    const first = await newTeam(`T-${run}-G1`)
+    const second = await newTeam(`T-${run}-G2`)
+    const one = await newStructure('Made-up hint teams way', [first])
+    const two = await newStructure('Made-up other hint teams way', [second])
+    const rule = await newRule({ partyId: T.party, category: 'JACKET', structureId: one.id })
+    const orderId = await anotherOrder()
+    const teamHints = () => hintsOf('production.order_teams_changed', orderId)
+    const created = () => envelope('sales_order.created', { orderId, number: 'T-SO', quoteId: null, versionId: null, partyId: T.party, depositRequestIds: [] })
+    await handler().handle(created(), { caller: systemCaller(), attempt: 1 })
+    expect(await teamRows(orderId)).toEqual([expect.objectContaining({ team: first, givenBy: 'RULE' })])
+    const [atConfirm] = await teamHints()
+    expect(atConfirm).toMatchObject({ source: 'production.structuresAtConfirm', companyId: T.companyA, payload: { salesOrderId: orderId, partyId: T.party, givenBy: 'RULE' } })
+    expect(sent(atConfirm!, person(['workorders.view'], [T.party]))?.fields).toEqual({ salesOrderId: orderId, givenBy: 'RULE' })
+    expect(sent(atConfirm!, person(['workorders.view'], [idOf('party:P2')]))).toBeNull()
+    // A repeat gives nothing: no hint.
+    await handler().handle(created(), { caller: systemCaller(), attempt: 2 })
+    expect(await teamHints()).toHaveLength(1)
+    // The rule gives another structure: the order follows, one hint (the rule's own change is the structure hint).
+    await ok('sales', 'PATCH', `/production/structure-rules/${rule.id}`, { version: await versionOf(rule.id), structureId: two.id })
+    expect(await teamRows(orderId)).toEqual([expect.objectContaining({ team: second, givenBy: 'RULE' })])
+    expect((await teamHints()).map((row) => [row.source, row.payload.givenBy])).toEqual([['production.structuresAtConfirm', 'RULE'], ['production.updateStructureRule', 'RULE']])
+    // A change that gives nothing new: no hint for the order.
+    await ok('sales', 'PATCH', `/production/structure-rules/${rule.id}`, { version: await versionOf(rule.id), note: 'Made-up note.' })
+    expect(await teamHints()).toHaveLength(2)
+    // By hand: one more, USER; then the structures no longer touch it (no hint).
+    const read = await ok('teams', 'GET', `/production/orders/${orderId}/teams`)
+    await ok('teams', 'PUT', `/production/orders/${orderId}/teams`, { version: read.version, rows: [{ teamId: people.teamIds.a, inCharge: true, basketShare: null }] })
+    await ok('manager', 'PATCH', `/production/order-structures/${two.id}`, { version: two.version, teamIds: [first, second] })
+    expect((await teamHints()).map((row) => row.payload.givenBy)).toEqual(['RULE', 'RULE', 'USER'])
+  })
+})
+// ── end gh-b-27 ──

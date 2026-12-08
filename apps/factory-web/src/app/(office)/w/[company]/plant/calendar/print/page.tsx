@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { CalendarPrint } from '../../../../../../../areas/plant/calendar/print/CalendarPrint'
 
-export const metadata: Metadata = { title: 'Safety calendar print · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.plant.safetyCalendarPrint')
 
 /** Plant › Health & safety › Safety calendar › Calendar (a new tab, for the periodic safety meeting): `?from=&to=`. */
 export default function SafetyCalendarPrintRoute() {

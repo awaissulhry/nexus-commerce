@@ -25,6 +25,7 @@ import { lockOrderReceiving, receiptStopsCancel } from './receiving'
 // B-W2b-GF5 (G140): expected deliveries end with the tolerance the receipt decides with.
 import { differenceTolerance, lineTolerancesOf } from './receiving'
 import { endLineFactsOf, reachOf, type Reach } from './revisions/reach'
+import { assertPeggingReached } from './plan-wall' // gh-c WS-PU-3
 import {
   actorIdOf,
   assertMay,
@@ -37,6 +38,7 @@ import {
   PARTY_COLUMNS,
   readOrder,
   senderOf,
+  orderPartyWhere,
   SITE_COLUMNS,
   type OrderRow,
   type PartyRow,
@@ -383,6 +385,7 @@ function listFiltersOf(caller: CommandCaller, query: Pick<ListOrdersQuery, 'comp
   const scope = scopeWhere(actorOf(context), PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput
   return [
     scope,
+    orderPartyWhere(actorOf(context)), // gh-c WS-PU-4, WS-PU-6: an order naming a customer the person does not reach is not listed
     query.companyId ? { companyId: query.companyId } : {},
     query.siteId ? { siteId: query.siteId } : {},
     query.partyId ? { partyId: query.partyId } : {},
@@ -575,6 +578,7 @@ export async function cancelOrder(caller: CommandCaller, orderId: string, body: 
     if (reason === '') throw new ValidationError('Say why the order is cancelled.', [{ path: 'body/reason', message: 'Required.' }])
     const { tx, now } = tools
     const reach = await reachOf(tx, current, (await endLineFactsOf(tx, current)).filter((line) => !line.cancelled && !line.closedShort))
+    assertPeggingReached(actorOf(context), PURCHASING_MANAGE, current, reach) // gh-c WS-PU-3: an act on what the plan pegs needs every party
     const revoked = told ? await revokeConfirmLinks(tools, current, context.actorId) : []
     const reopened = await reopenPlanLines(tools, current.id)
     // B-W2b-305: the request a waiting order asked is taken back with it (by the person cancelling; its hook makes it a draft first).

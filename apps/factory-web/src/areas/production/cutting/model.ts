@@ -235,6 +235,10 @@ export function readProblem(error: unknown): string {
 const REFUSALS: Readonly<Record<string, string>> = {
   NOT_A_RECUT: 'problem.recut.notRecut',
   CUT_NOT_OF_CELL: 'problem.recut.notOfCell',
+  // owr-s5-gh-counts (glitch hunt S5-08): a recut is done only by a cut made for it.
+  CUT_BEFORE_REQUEST: 'problem.recut.beforeRequest',
+  CUT_USED: 'problem.recut.used',
+  CUT_TOO_FEW: 'problem.recut.tooFew',
   WRONG_STATE: 'problem.recut.state',
   // The reservation's rules (B-W2a-11, a line's `body/lines/<i>/refusal/<CODE>`): Allocate hides.
   HIDE_RESERVED: 'problem.alloc.reserved',
@@ -313,7 +317,11 @@ export function recutHeld(recut: Replacement, log: CutLog | null, can: CuttingCa
   if (recut.status !== 'OPEN') return phrase('held.recut.done')
   if (busy) return phrase('held.busy')
   if (!log) return phrase('held.loading')
-  if (recutEntries(log, recut).length === 0) return phrase('held.recut.noEntry', { cell: `${recut.cell.colourwayCode} ${recut.cell.size}`, part: recut.part ?? '' })
+  // owr-s5-gh-walkfix (end-to-end walk E13): a recut of whole garments has no part — its own words, not "pieces of  for".
+  if (recutEntries(log, recut).length === 0) {
+    const cell = `${recut.cell.colourwayCode} ${recut.cell.size}`
+    return recut.part ? phrase('held.recut.noEntry', { cell, part: recut.part }) : phrase('held.recut.noEntryWhole', { cell })
+  }
   return null
 }
 

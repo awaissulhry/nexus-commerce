@@ -567,7 +567,8 @@ function loaders(db: Db, context: OfficeContext, order: OrderRow, now: Date) {
     })
   })
   const filter = once(async (): Promise<OrderFilter> => ({ id: order.id, workOrderIds: (await workOrders()).map((row) => row.id) }))
-  return { lines, cells, progress, counts, workOrders, filter, orderFacts: once(() => readOrderFacts(db, order)) }
+  // gh-s4-speed-order-read: the order's facts read once, on the lines read above, for the headline and the lines parts.
+  return { lines, cells, progress, counts, workOrders, filter, orderFacts: once(async () => readOrderFacts(db, order, { lines: await lines() })) }
 }
 type Loaders = ReturnType<typeof loaders>
 
@@ -580,7 +581,7 @@ async function peopleById(db: Db, ids: readonly (string | null | undefined)[]) {
 async function headlinePart(db: Db, context: OfficeContext, order: OrderRow, load: Loaders, now: Date, notes: boolean) {
   const actor = actorOf(context)
   const today = businessDate(now)
-  const facts = await readOrderProductionFacts(db, context, order.id, now, { health: false })
+  const facts = await readOrderProductionFacts(db, context, order.id, now, { health: false, orderFacts: load.orderFacts }) // gh-s4-speed-order-read
   const row = await db.brandOrderProduction.findFirst({
     where: { key: brandProductionKey(order.id) },
     select: {

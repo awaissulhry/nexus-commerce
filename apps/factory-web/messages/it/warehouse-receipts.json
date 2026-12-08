@@ -237,6 +237,7 @@
     "closedNoPhoto": "Chiusa: non accetta altre foto.",
     "photosFull": "Al massimo {max} foto.",
     "closeNote": "Indica come si è risolta, o perché non si procede.",
+    "sentNote": "Indica come è stato avvisato il fornitore.",
     "nothingOpen": "Nulla da segnalare: ogni difformità è già segnalata o chiusa.",
     "selectionAnswered": "Il fornitore ha già risposto a quelle selezionate.",
     "pickForClaim": "Seleziona le difformità oggetto del reclamo.",
@@ -332,27 +333,32 @@
   },
   "settle": {
     "menu": {
+      "SENT": "Segnalata a mano…",
       "AGREED": "Fornitore d’accordo",
       "CREDITED": "Accredito ricevuto",
       "CLOSED": "Chiudi…"
     },
     "title": {
+      "SENT": "Difformità {seq}: segnalata al fornitore",
       "AGREED": "Difformità {seq}: il fornitore è d’accordo",
       "CREDITED": "Difformità {seq}: accreditata",
       "CLOSED": "Chiudi la difformità {seq}"
     },
     "body": {
+      "SENT": "Il fornitore è stato avvisato in altro modo (al telefono, su carta, con una tua e-mail): indica come. Poi registra la risposta del fornitore.",
       "AGREED": "Il fornitore la accetta: sono dovuti l’accredito o la sostituzione.",
       "CREDITED": "L’accredito del fornitore è arrivato.",
       "CLOSED": "La chiusura è definitiva: indica come si è risolta, o perché non si procede."
     },
     "confirm": {
+      "SENT": "Segna come segnalata",
       "AGREED": "Segna come concordata",
       "CREDITED": "Segna come accreditata",
       "CLOSED": "Chiudi difformità"
     },
     "note": "Nota (facoltativa)",
     "noteClose": "Come si è risolta",
+    "noteSent": "Come è stato avvisato il fornitore",
     "noteHint": "Aggiunta a come si è risolta; il fornitore non la vede.",
     "claimNote": "Reclami che la seguono: {numbers}. Un reclamo chiude le sue difformità quando si chiude."
   },

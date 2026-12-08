@@ -13,13 +13,13 @@
     "new": "Nuova regola"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Offline"
   },
   "later": {
-    "W2b": "Arriva nella prossima ondata (W2b).",
-    "W3": "Arriva più avanti (W3)."
+    "W2b": "Arriva presto.",
+    "W3": "Arriva più avanti."
   },
   "views": {
     "label": "Elenchi di regole",
@@ -28,7 +28,7 @@
     "automation": "Automazioni",
     "runs": "Registro esecuzioni",
     "ai": "IA",
-    "later": "Le automazioni, il loro registro e gli agenti IA arrivano più avanti (W3)."
+    "later": "Le automazioni, il loro registro e gli agenti IA arrivano più avanti."
   },
   "timers": {
     "title": "Promemoria e timer",

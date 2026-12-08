@@ -10,7 +10,7 @@ import type { CompanyChoice, ListNotice } from '../../doc-templates/model'
 import type { PageView } from '../../doc-templates/view/ViewSwitch'
 import { refusalOf, refusalReloads } from '../../template-editor/model'
 import { createSavedReply, deleteSavedReply, listSavedReplies, updateSavedReply, type SavedReply } from './api'
-import { draftBody, draftOf, newDraft, NO_FILTER, saveHeld, type MailPart, type RepliesFilter, type SavedRepliesModel } from './model'
+import { draftBody, draftOf, newDraft, NO_FILTER, repliesHeld, saveHeld, type MailPart, type RepliesFilter, type SavedRepliesModel } from './model'
 import { SavedRepliesView } from './view/SavedRepliesView'
 
 const OWN_ECHO_MS = 8000
@@ -26,6 +26,8 @@ export function SavedRepliesSection({ companies, companyId, onView, onPart, onCo
   const session = useOfficeSession()
   const prefix = companyPrefix(session.company?.code ?? '')
   const mayWrite = session.permissions.includes('email.send')
+  // gh-b-11: the list's read asks email.send; without it nothing is read and the section says why.
+  const held = repliesHeld(session.permissions)
   const [read, setRead] = useState<SavedRepliesModel['read']>({ status: 'loading' })
   const [filter, setFilter] = useState<RepliesFilter>(NO_FILTER)
   const [selected, setSelected] = useState<readonly string[]>([])
@@ -39,6 +41,7 @@ export function SavedRepliesSection({ companies, companyId, onView, onPart, onCo
   const saveKey = useRef<string | null>(null)
 
   const load = useCallback(async () => {
+    if (held) return
     try {
       const answer = await listSavedReplies(api, { companyId })
       setRead({ status: 'ready', answer })
@@ -47,7 +50,7 @@ export function SavedRepliesSection({ companies, companyId, onView, onPart, onCo
     } catch (error) {
       setRead({ status: 'failed', problem: problemKey(error) })
     }
-  }, [api, companyId])
+  }, [api, companyId, held])
 
   useEffect(() => {
     setRead({ status: 'loading' })
@@ -55,14 +58,17 @@ export function SavedRepliesSection({ companies, companyId, onView, onPart, onCo
     void load()
   }, [load])
 
-  useLiveBus({
-    onChange: (change) => {
-      if (change.type !== 'saved_reply.changed') return
-      if (Date.now() - lastWrite.current < OWN_ECHO_MS) return
-      setUpdates((count) => count + 1)
+  useLiveBus(
+    {
+      onChange: (change) => {
+        if (change.type !== 'saved_reply.changed') return
+        if (Date.now() - lastWrite.current < OWN_ECHO_MS) return
+        setUpdates((count) => count + 1)
+      },
+      onReconnect: () => void load(),
     },
-    onReconnect: () => void load(),
-  })
+    !held,
+  )
 
   const answer = read.status === 'ready' ? read.answer : null
   const replyOf = (id: string | null): SavedReply | null => (id && answer ? (answer.replies.find((one) => one.id === id) ?? null) : null)
@@ -114,7 +120,7 @@ export function SavedRepliesSection({ companies, companyId, onView, onPart, onCo
     void load()
   }
 
-  const model: SavedRepliesModel = { prefix, companies, companyId, read, mayWrite, filter, selected, editor, confirm, busy, notice, asOf, updates }
+  const model: SavedRepliesModel = { prefix, companies, companyId, read, mayWrite, held, filter, selected, editor, confirm, busy, notice, asOf, updates }
 
   return (
     <SavedRepliesView

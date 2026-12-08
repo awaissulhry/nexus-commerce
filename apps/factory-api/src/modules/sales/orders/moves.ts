@@ -42,6 +42,7 @@ import { creditHoldOf } from '../credit/check'
 import { promiseReasonText, type PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise'
 import { reasonOr } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of-f1a (S1's ask, po2.3): the quiet line of a promise date
+import { closeRequestsInCancel } from '../change-requests/close-on-cancel' // gh-s1-cancel-requests (F8)
 
 /**
  * The sales order's moves (B-W1-25; SAL-204: one writer per move; factory-domain sales/orders salesOrderMachine), each
@@ -308,6 +309,8 @@ export async function cancelOrderInCommand(
      * draft work order stops the cancel, as before.
      */
     readonly drafts?: { readonly override: OverrideInput | null }
+    /** gh-s1-cancel-requests: the customer's request whose accept cancels the order — answered by that accept, not closed here. */
+    readonly answering?: string | null
   } = {},
 ): Promise<{ orderId: string; status: 'CANCELLED'; paidDepositRequestIds: string[]; impact: ReturnType<typeof impactView>; /* B-OP-012 */ workOrders: FollowedWorkOrders }> {
   const { tx, now } = tools
@@ -379,6 +382,9 @@ export async function cancelOrderInCommand(
     reason: reason!,
   })
   statusChanged(tools, order, locked.status, 'CANCELLED', 'person')
+  // gh-s1-cancel-requests (glitch hunt 12-07, F8): the customer's change requests that still wait are answered by the cancel (REFUSED
+  // with its words, a waiting counter-offer withdrawn) — none stays open on a cancelled order, none is left with no door.
+  await closeRequestsInCancel(tools, order, { reason: reason ?? null, keep: options.answering ?? null })
   // B-SA-042 (P6', R1): what its open work orders still make of it is proposed to them (to nothing, never below cut); the pieces cut
   // get the outcome named, else stay production's to decide (as the impact's "work orders stay open" said before).
   // B-OP-012: and carried out where the person may (never below cut: a cut piece stays with its outcome).

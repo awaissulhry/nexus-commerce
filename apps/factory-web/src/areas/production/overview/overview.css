@@ -40,6 +40,11 @@
   color: var(--nds-text-muted);
 }
 
+/* owr-gh-s2-s4v-products (visual review V11-P18#1): a cell's short note stays one line ("2 waiting in all") */
+.fw-pov-nowrap {
+  white-space: nowrap;
+}
+
 .fw-pov-foot {
   display: flex;
   flex-wrap: wrap;

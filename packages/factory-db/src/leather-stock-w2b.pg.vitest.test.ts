@@ -27,7 +27,8 @@ import { loadOwnership, loadSchema } from './tools'
  *   - rolls: parts of a lot, state by length left, fixed tag and length;
  *   - protector lots: a protector, a batch or a serial of that batch, withdrawn by the office;
  *   - packs: both columns or neither;
- *   - ROLL and REMNANT are scan-id kinds: blocks, never a series.
+ *   - ROLL and REMNANT are scan-id kinds: blocks, never a series;
+ *   - the offcut lot's seeded Cr VI PASS has its lab result behind it (gh-b-25).
  * The refusals are check_violation (SQLSTATE 23514); their messages are read through raw SQL.
  */
 
@@ -507,5 +508,39 @@ describe('numbering', () => {
     await expect(copyRow(office(), 'NumberSeries', String(series!.id), { id: randomUUID(), kind, code: 'SCAN', scopeKey: 'ALL', reset: 'NEVER', fiscal: false })).rejects.toThrow(/is a scan-id kind/)
     const [{ n }] = (await admin(`SELECT count(*)::int AS n FROM "NumberBlock" WHERE "tenantId" = $1 AND kind = $2::"NumberKind"`, [a.tenantId, kind])) as [{ n: number }]
     expect(n).toBeGreaterThan(0)
+  })
+})
+
+describe('the seeded offcut lot (gh-b-25)', () => {
+  it('SEED-LOT-LEA-09, Cr VI PASS and RELEASED, has the lab result its columns repeat, on a report file of the lot', async () => {
+    const rows = await admin(
+      `SELECT l."crViStatus"::text AS status, l."qualityStatus"::text AS quality, r.test::text AS test, r.method, r."valueMgKg"::text AS value,
+              r."limitMgKg"::text AS "limit", r.verdict::text AS verdict, r.evidence::text AS evidence, r."supersedesId" AS supersedes,
+              r."valueMgKg" = l."crViMgKg" AS "sameValue", r."limitMgKg" = l."crViLimitMgKg" AS "sameLimit", r.evidence = l."crViEvidence" AS "sameEvidence",
+              r."testedOn" = l."crViTestedAt" AS "sameDay", f.kind::text AS "fileKind", f."recordType" AS "fileRecordType", f."recordId"::text AS "fileRecordId"
+         FROM "Lot" l JOIN "LabResult" r ON r."lotId" = l.id JOIN "StoredFile" f ON f.id = r."fileId"
+        WHERE l.id = $1`,
+      [seeded.offcut.lotId],
+    )
+    expect(rows).toEqual([
+      {
+        status: 'PASS',
+        quality: 'RELEASED',
+        test: 'CR_VI',
+        method: 'EN ISO 17075-1',
+        value: '0.800',
+        limit: '3.000',
+        verdict: 'PASS',
+        evidence: 'LOT_REPORT',
+        supersedes: null,
+        sameValue: true,
+        sameLimit: true,
+        sameEvidence: true,
+        sameDay: true,
+        fileKind: 'CERTIFICATE',
+        fileRecordType: 'Lot',
+        fileRecordId: seeded.offcut.lotId,
+      },
+    ])
   })
 })

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { DEFAULT_TIME_ZONE, formatNumber } from '../../../lib/i18n/format'
+import { formatNumber } from '../../../lib/i18n/format'
+import { floorTimeZone } from '../../format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { zxingCamera } from '../../camera'
 import { useFloor, useFloorRouter } from '../../FloorApp'
@@ -29,6 +30,7 @@ import {
   hasThicknessSpec,
   isAreaUom,
   isUsedUp,
+  leftAfterDraft,
   lotReasonOf,
   maySet,
   measureOf,
@@ -58,6 +60,9 @@ import { OrderChangeGate } from '../mywork/view/OrderChangeGate'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
 import { FloorDoItAnyway } from '../shared/view/FloorDoItAnyway'
+import { LEAVING_ACTIONS, sameCut, UNDO_WORDS } from './model'
+import type { FrameAction } from '../../frame/view/FloorFrameView'
+import { dataWords, useDataLanguage } from '../../../lib/floor-words/data-words'
 
 /**
  * The live SCR-094 (`/floor/cut`): the cutting table's work order (scanned or picked; it stays for the visit), then one
@@ -91,6 +96,11 @@ interface AnywayState {
   readonly kinds: readonly CutWarningKind[]
   /** owr-ov-c5c6-web (BLOCKS C58): "Cut extra" — the size picked had nothing left when the pop-up opened. */
   readonly extra: boolean
+  /**
+   * owr-s5-gh-cuthide (glitch hunt S5-12): a hide of a lot cut under concession — the office asked the person's reason for the lot
+   * (409 override/LOT_…) after the lead signed; with it the lead signs the SAME cut again (its client id) and the cut carries it.
+   */
+  readonly override?: OverrideInput
 }
 
 const MEMORY = {
@@ -132,7 +142,7 @@ function lastViewOf(last: LastAction | null, snapshot: Parameters<typeof queuedV
 }
 
 /** Where a confirmed "Save them as cut first" goes next. */
-type Then = { readonly kind: 'workOrder' } | { readonly kind: 'scan' } | { readonly kind: 'hide'; readonly code: string; /** B-W2b-110: the remnant's RM tag it was scanned by. */ readonly remnant?: string | null }
+type Then = { readonly kind: 'workOrder' } | { readonly kind: 'scan' } | { readonly kind: 'frame'; /** owr-s5-gh-cuthide (S5-10): a way out of the frame. */ readonly action: FrameAction } | { readonly kind: 'hide'; readonly code: string; /** B-W2b-110: the remnant's RM tag it was scanned by. */ readonly remnant?: string | null }
 
 /**
  * owr-ov-ffloor (BLOCKS F22): a cut of a hide whose lot this person may cut under concession, sent online (never queued): the cut,
@@ -142,6 +152,8 @@ type Then = { readonly kind: 'workOrder' } | { readonly kind: 'scan' } | { reado
 const CONCESSION_CODES: readonly string[] = Object.freeze(['LOT_QUARANTINE', 'LOT_BLOCKED'])
 
 interface Concession {
+  /** owr-s5-gh-cuthide (S5-12): the window asks the lot's reason for the lead's "Cut anyway"; its act goes back to that pop-up. */
+  readonly forAnyway?: boolean
   readonly cut: CutBody
   readonly text: string
   readonly place: string | null
@@ -157,6 +169,7 @@ export function FloorCut() {
   const feedback = useConfirmFeedback()
   const t = useT('floor-cutting')
   const locale = useLocale()
+  const lang = useDataLanguage()
   const { frame, onFrame } = store.frame('tile.cut', { showHome: true })
   const { api, me, online, queue, queueSnapshot, sessionEnded } = store
 
@@ -189,6 +202,10 @@ export function FloorCut() {
   const [concession, setConcession] = useState<Concession | null>(null)
   const [remnantTag, setRemnantTag] = useState<string | null>(null)
   const retry = useRef<(() => void) | null>(null)
+  // owr-s5-gh-cuthide (S5-11): a concession cut whose answer was lost: the next save of the same cut goes again under its client id.
+  const lostCut = useRef<CutBody | null>(null)
+  // owr-s5-gh-cuthide (S5-28): one undo at a time.
+  const undoing = useRef(false)
   const pendingHide = useRef<string | null>(null)
   const taken = useRef(false)
   const hideIdNow = useRef<string | null>(null)
@@ -355,7 +372,9 @@ export function FloorCut() {
           setNotice({ tone: 'warning', text: t('concession.online') })
           return false
         }
-        const cut: CutBody = { hideId: hide.hide.id, lines, ...(done ? { done } : {}), clientEventId: newIdempotencyKey(), ...extrasOf() }
+        const fresh: CutBody = { hideId: hide.hide.id, lines, ...(done ? { done } : {}), clientEventId: newIdempotencyKey(), ...extrasOf() }
+        // owr-s5-gh-cuthide (S5-11): the same cut again after a lost answer keeps its client id (the office answers it once).
+        const cut: CutBody = lostCut.current && sameCut(lostCut.current, fresh) ? { ...fresh, clientEventId: lostCut.current.clientEventId } : fresh
         return sendConcession({ cut, text, place: placeCode, act: next?.act ?? t('confirm.save'), then: next?.then ?? null, warnings: [], busy: false })
       }
       try {
@@ -388,6 +407,15 @@ export function FloorCut() {
         void sessionEnded()
         return false
       }
+      // owr-s5-gh-cuthide (S5-11): the answer was lost — the office may hold the cut. Said so, and Try again sends the SAME cut.
+      if (answer.problem.kind === 'offline') {
+        lostCut.current = pending.cut
+        feedback('error')
+        setConcession(null)
+        retry.current = () => void sendConcession(pending, override).then((sent) => (sent && pending.then ? go(pending.then) : undefined))
+        setRefusal({ kind: 'lost', code: hide.hide.code })
+        return false
+      }
       if (answer.warnings) {
         feedback('warning')
         const lot = hide.hide.lot.code
@@ -395,10 +423,12 @@ export function FloorCut() {
         return false
       }
       feedback('error')
+      lostCut.current = null
       setConcession(null)
       setRefusal(problemOf(answer.problem, hide.hide.code))
       return false
     }
+    lostCut.current = null
     setConcession(null)
     feedback('success')
     setLast({ clientEventId: pending.cut.clientEventId, recordedId: answer.value.cut?.id ?? null, text: pending.text, place: pending.place, workOrderId })
@@ -408,6 +438,11 @@ export function FloorCut() {
 
   const runConcession = async (override: OverrideInput) => {
     if (!concession || concession.busy) return
+    // owr-s5-gh-cuthide (S5-12): the lot's reason goes with the lead's signature: back to the pop-up, the lead signs the same cut again.
+    if (concession.forAnyway) {
+      setConcession(null)
+      return setAnyway((now) => (now ? { ...now, override, lead: null, problem: null } : now))
+    }
     if ((await sendConcession(concession, override)) && concession.then) await go(concession.then)
   }
 
@@ -436,7 +471,8 @@ export function FloorCut() {
     if (!anyway || !anyway.lead || anyway.busy || !hide || !workOrderId || !anywayReady(anyway.reasonCode, anyway.words)) return
     const reasonCode = anyway.reasonCode
     const sizeLabel = sizes.find((size) => size.id === anyway.cellId)?.label ?? ''
-    const cut: CutBody = { hideId: hide.hide.id, lines: [{ workOrderSizeId: anyway.cellId, sets: 1 }], clientEventId: anyway.clientEventId, ...extrasOf() }
+    const signed: CutBody = { hideId: hide.hide.id, lines: [{ workOrderSizeId: anyway.cellId, sets: 1 }], clientEventId: anyway.clientEventId, ...extrasOf() }
+    const cut: CutBody = anyway.override ? { ...signed, override: anyway.override } : signed
     setAnyway({ ...anyway, busy: true, problem: null })
     const answer = await cutAnyway(api, workOrderId, cut, {
       lead: anyway.lead.kind === 'badge' ? { badgeCode: anyway.lead.code } : { workerId: anyway.lead.workerId },
@@ -451,6 +487,14 @@ export function FloorCut() {
       if (answer.problem.kind === 'signedOut') {
         setAnyway(null)
         return void sessionEnded()
+      }
+      // owr-s5-gh-cuthide (S5-12): the lot is cut under concession — the person's reason first (the kit's window), then the lead signs again.
+      const lotWarnings = answer.overrides ?? []
+      if (lotWarnings.length > 0 && hide.hide.lot.passable && lotWarnings.every((warning) => CONCESSION_CODES.includes(warning.code))) {
+        feedback('warning')
+        const lot = hide.hide.lot.code
+        setAnyway((now) => (now ? { ...now, busy: false, problem: null } : now))
+        return setConcession({ forAnyway: true, cut, text: '', place: null, act: t('anyway.withReason'), then: null, busy: false, warnings: lotWarnings.map((warning) => ({ ...warning, words: t(`concession.${warning.code}`, { lot }) })) })
       }
       feedback('error')
       const problem = anywayProblemOf(answer.problem)
@@ -475,7 +519,7 @@ export function FloorCut() {
     setAnyway(null)
     feedback('success')
     const reason = ANYWAY_REASONS.find((entry) => entry.code === reasonCode)
-    const reasonWords = reason ? (locale === 'it' ? reason.label.it : reason.label.en) : ''
+    const reasonWords = reason ? dataWords({ code: reason.code, labelIt: reason.label.it, labelEn: reason.label.en }, 'CUT_ANYWAY', lang) : ''
     setLast({ clientEventId: anyway.clientEventId, recordedId: answer.value.cut?.id ?? null, text: [hide.hide.code, `${sizeLabel} × 1`, t('last.anyway', { reason: reasonWords })].join(' · '), place: null, workOrderId })
     if (photoFileId) setPhotoFileId(null)
     MEMORY.hides.forget(hideKey)
@@ -533,6 +577,10 @@ export function FloorCut() {
   }
 
   const go = async (then: Then) => {
+    if (then.kind === 'frame') {
+      resetHide()
+      return onFrame(then.action)
+    }
     if (then.kind === 'workOrder') {
       pendingHide.current = null
       resetHide()
@@ -556,11 +604,26 @@ export function FloorCut() {
     void go(then)
   }
 
+  /**
+   * owr-s5-gh-cuthide (glitch hunt S5-10): the frame's ways out (Home, Help, My day, Clock, the queue, the phone's pages, a crew change,
+   * sign out) ask the same question when sets are not saved: they were cut from the leather and are logged only when saved.
+   */
+  const onFrameGuarded = (action: FrameAction) => {
+    const leaving = LEAVING_ACTIONS.has(action.type) && !(action.type === 'help' && !action.open)
+    if (leaving) return leave({ kind: 'frame', action })
+    onFrame(action)
+  }
+
   const onScan = async (raw: string) => {
     if (!me) return
     setRefusal(null)
     const read = readScan(raw, me.scanTag)
     if (read.kind === 'badge') {
+      // owr-s5-gh-cuthide (S5-10): a person switch leaves the hide: unsaved sets are saved first.
+      if (draft.length > 0 && stage !== 'workOrder') {
+        feedback('warning')
+        return setNotice({ tone: 'warning', text: t('sets.badgeFirst') })
+      }
       const problem = await store.switchTo(read.code)
       if (problem) feedback('error')
       return
@@ -697,12 +760,16 @@ export function FloorCut() {
       case 'undoCut': {
         const queued = last && !last.recordedId ? queuedView(queueSnapshot, last.clientEventId) : null
         const cutId = last?.recordedId ?? (queued?.item?.result?.type === 'CutLog' ? queued.item.result.id : null)
-        if (!cutId || !online) return feedback('warning')
-        const result = await undoCut(api, cutId)
+        if (!cutId || !online || undoing.current) return feedback('warning')
+        undoing.current = true
+        const result = await undoCut(api, cutId).finally(() => {
+          undoing.current = false
+        })
         if (!result.ok) {
           feedback('error')
           if (result.problem.kind === 'signedOut') return void sessionEnded()
-          return setNotice({ tone: 'danger', text: result.problem.kind === 'refused' ? result.problem.message : t('last.undoFailed') })
+          const code = result.problem.kind === 'refused' ? result.problem.code : null
+          return setNotice({ tone: 'danger', text: code && UNDO_WORDS.includes(code) ? t(`last.undoRefused.${code}`) : result.problem.kind === 'refused' ? result.problem.message : t('last.undoFailed') })
         }
         feedback('success')
         setLast(null)
@@ -712,12 +779,13 @@ export function FloorCut() {
         return
       }
       case 'home':
-        return router.push('/floor')
+        return leave({ kind: 'frame', action: { type: 'home' } })
       // ---- B-W2b-110 ----
       case 'openAnyway':
         return openAnyway()
       case 'anywayClose':
-        return setAnyway(null)
+        // owr-s5-gh-cuthide (S5-13): not while the PIN is checked: a new pop-up would sign a second cut.
+        return anyway?.busy ? feedback('warning') : setAnyway(null)
       case 'anywayReason':
         return setAnyway((now) => (now ? { ...now, reasonCode: action.code, words: action.code ? now.words : '', lead: action.code ? now.lead : null, problem: null } : now))
       case 'anywayWords':
@@ -792,7 +860,7 @@ export function FloorCut() {
             : stage === 'measure'
               ? () => void onAction({ type: 'measureSave' })
               : null,
-    escape: concession ? () => setConcession(null) : anyway ? () => setAnyway(null) : confirm ? () => setConfirm(null) : () => void onAction({ type: 'back' }),
+    escape: concession ? () => (concession.busy ? undefined : setConcession(null)) : anyway ? () => (anyway.busy ? undefined : setAnyway(null)) : confirm ? () => setConfirm(null) : () => void onAction({ type: 'back' }),
   })
 
   if (!me) return null
@@ -814,6 +882,8 @@ export function FloorCut() {
           state: hide.hide.state,
           defects: hide.hide.defects,
           left: entry.left,
+          // owr-s5-gh-walk2-cut (glitch hunt E28): Hide done says what is left after the sets, not before them.
+          leftAfter: draft.length > 0 ? leftAfterDraft(entry.left, draft, cells) : null,
           baseUom: hide.hide.baseUom,
           issuedByCut: !entry.holdsHide,
           match: shadeMatch(hide.hide.lot.dyeBatch, view?.hides ?? [], hide.hide.id),
@@ -851,7 +921,8 @@ export function FloorCut() {
           ticks: lastView.ticks,
           refused: lastView.ticks === 'refused' ? refusedWords(lastView.refusal) : null,
           place: last.place,
-          undo: lastView.ticks === 'refused' ? null : { held: !online ? 'offline' : lastView.ticks !== 'recorded' ? 'notRecorded' : null },
+          // owr-s5-gh-cuthide (S5-32): a Hide done that used nothing records no cut: nothing to undo.
+          undo: lastView.ticks === 'refused' || (lastView.ticks === 'recorded' && !last.recordedId && lastView.item?.result?.type !== 'CutLog') ? null : { held: !online ? 'offline' : lastView.ticks !== 'recorded' ? 'notRecorded' : null },
         }
       : null
   const anywayModel: AnywayModel | null =
@@ -894,7 +965,7 @@ export function FloorCut() {
         wrongType,
         asOf,
         notice,
-        timeZone: DEFAULT_TIME_ZONE,
+        timeZone: floorTimeZone(), // owr-a-gh7 (A3): the site's clock
         // B-W2b-110
         stopped: stage === 'check' && stops ? { held, waiting } : null,
         // owr-ov-c5c6-web (C58): the clean card's "Cut anyway" for "Cut extra" (a size with nothing left picked).
@@ -908,7 +979,7 @@ export function FloorCut() {
 
   return (
     <>
-      <CutView model={model} onFrame={onFrame} onAction={(action) => void onAction(action)} camera={zxingCamera} />
+      <CutView model={model} onFrame={onFrameGuarded} onAction={(action) => void onAction(action)} camera={zxingCamera} />
       {/* F-SA-247: the order change before the next cut on this work order. */}
       <OrderChangeGate open={orderGate.open} onGotIt={() => { feedback('success'); orderGate.gotItNow() }} onBack={orderGate.close} />
       {/* owr-ov-ffloor (BLOCKS F22): a lot cut under concession — a reason tile, then the act's own button. */}

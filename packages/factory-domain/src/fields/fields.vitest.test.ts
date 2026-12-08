@@ -194,7 +194,7 @@ describe('filters', () => {
 })
 
 describe('the import of custom values', () => {
-  const importer = customValuesImporter('fields.orders', 'Order custom fields')
+  const importer = customValuesImporter('fields.orders', 'Order')
   const parse = (row: Record<string, string>) =>
     Object.fromEntries(
       Object.entries(row).map(([name, raw]) => {
@@ -214,6 +214,11 @@ describe('the import of custom values', () => {
     expect(importer.validateRow({ record: 'SO-1', field: 'x', priceValue: '1' }).map((issue) => issue.column)).toEqual(['currency'])
     expect(importer.keyColumns).toEqual(['record', 'field'])
     expect(importer.columns.priceValue.grain).toBe('price')
+  })
+
+  it('says its record type once (glitch hunt V01-P15: "One row per customer custom fields and custom field.")', () => {
+    expect(importer).toMatchObject({ label: 'Order custom fields', description: 'One row per order and custom field.' })
+    expect(customValuesImporter('fields.teams', 'Team or unit').description).toBe('One row per team or unit and custom field.')
   })
 })
 

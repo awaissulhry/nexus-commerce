@@ -18,7 +18,6 @@ import type { Followed, FollowRoute, WorkOrderPlan } from './api' // F-OP-106
 // F-OP-107 (B2): the extra pieces' outcomes, in the review window's words (factory-domain's).
 import type { ExtraPiecesView } from './api'
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
-import { outcomeOptionsOf } from '@nexus/factory-domain/sales/change-requests/apply-plan'
 import type { ExtraChoice, ExtraPiece } from '../../home/approvals/requests/view/ExtraPieces' // the picker's props (types only)
 import { isFinal, type OrderAbilities, type Phrase, type Tone } from './model'
 // B-W2b-374: a new line's options.
@@ -67,7 +66,8 @@ export function closeLinesHeld(order: Order, can: OrderAbilities): Phrase | null
   const open = closableLines(order)
   if (open.length === 0) return phrase('held.closeLinesNone')
   const anyShipped = order.lines.some((line) => line.progress.shipped > 0)
-  if (!anyShipped && open.length === 1 && order.lines.filter((line) => !line.closedShort).length === 1) return phrase('held.closeLinesOnly')
+  // gh-s1-cancel-money: the goods lines decide (a charge line ships nothing and is never closed: the server's closeShortPlan).
+  if (!anyShipped && open.length === 1 && order.lines.filter((line) => !line.closedShort && line.kind !== 'FEE').length === 1) return phrase('held.closeLinesOnly')
   const daily = dailyOf(order, 'closeLines')
   if (daily && !daily.allowed) return phrase('held.closeLinesState')
   return null
@@ -94,11 +94,14 @@ export interface ClosableLine {
   sizes: { size: string; left: number }[]
 }
 
-/** The open lines with something left (what "Close remaining lines" may close), in line order. */
+/**
+ * The open lines with something left (what "Close remaining lines" may close), in line order. gh-s1-cancel-money (glitch hunt P0): never
+ * a charge line (FEE) — it ships nothing, and a closed charge is never invoiced (the server refuses one in words).
+ */
 export function closableLines(order: Pick<Order, 'lines'>): ClosableLine[] {
   return [...order.lines]
     .sort((a, b) => a.seq - b.seq)
-    .filter((line) => !line.closedShort && leftOf(line) > 0)
+    .filter((line) => !line.closedShort && line.kind !== 'FEE' && leftOf(line) > 0)
     .map((line) => ({
       line,
       left: leftOf(line),
@@ -118,8 +121,10 @@ export const closedLines = (order: Pick<Order, 'lines'>): OrderLine[] => [...ord
 export function closeChoiceProblem(order: Pick<Order, 'lines'>, chosen: readonly string[], reason: string, reasonCode = '', reasons: readonly { readonly code: string; readonly needsDetail?: boolean }[] | null = null): Phrase | null {
   if (chosen.length === 0) return phrase('closeLines.problem.none')
   const anyShipped = order.lines.some((line) => line.progress.shipped > 0)
-  const stillOpen = order.lines.filter((line) => !line.closedShort && !chosen.includes(line.id) && leftOf(line) > 0)
-  if (!anyShipped && stillOpen.length === 0 && order.lines.filter((line) => !line.closedShort && !chosen.includes(line.id)).length === 0) return phrase('closeLines.problem.all')
+  // gh-s1-cancel-money: a charge line stays open and is no goods left — the goods lines alone decide "every line" (closeShortPlan).
+  const goods = order.lines.filter((line) => line.kind !== 'FEE')
+  const stillOpen = goods.filter((line) => !line.closedShort && !chosen.includes(line.id) && leftOf(line) > 0)
+  if (!anyShipped && stillOpen.length === 0 && goods.filter((line) => !line.closedShort && !chosen.includes(line.id)).length === 0) return phrase('closeLines.problem.all')
   // F-OL-04 (ol-s1, B-OL-004): the code and the words are optional (none: the server's automatic words); a code picked must be one of
   // the list, and a code that asks for detail still wants a few words (the API's own rule: 3 characters).
   if (reasonCode !== '' && reasons && reasons.length > 0 && !reasons.some((entry) => entry.code === reasonCode)) return phrase('closeLines.problem.reasonCode')
@@ -322,6 +327,8 @@ export interface StripWorkOrder {
   readonly reprint: boolean
   /** The order's lines its cells make (F-OP-109: "WO-0311 loses this line"); none when the preview does not say. */
   readonly lineIds: readonly string[]
+  /** owr-s1-s7-2: the pieces already cut of its cells (a cancel keeps them unless SCRAP is picked). */
+  readonly cut: number
 }
 
 /** A work order of the preview's plan as the strip says it. */
@@ -329,7 +336,8 @@ export function stripWorkOrderOf(plan: WorkOrderPlan, index: number): StripWorkO
   const before = plan.cells.reduce((sum, cell) => sum + cell.from, 0)
   const after = plan.cells.reduce((sum, cell) => sum + cell.to, 0)
   const lineIds = [...new Set(plan.cells.map((cell) => cell.lineId))]
-  return { key: plan.workOrderId ?? `new-${index}`, number: plan.number, route: plan.route, before, after, now: plan.appliesNow, held: plan.appliesNow ? null : plan.held, reprint: plan.reprint, lineIds }
+  const cut = plan.cells.reduce((sum, cell) => sum + cell.cut, 0)
+  return { key: plan.workOrderId ?? `new-${index}`, number: plan.number, route: plan.route, before, after, now: plan.appliesNow, held: plan.appliesNow ? null : plan.held, reprint: plan.reprint, lineIds, cut }
 }
 
 /** Words of a hold: a phrase of this app, or the API's own words (F-OP-107: "Choose what happens to the 4 extra pieces"). */
@@ -347,29 +355,46 @@ export function outcomeHeld(extra: ExtraPiecesView | null, chosen: ExtraOutcome 
 }
 
 /**
- * The picker of an office change: its pieces by order line, and the three outcomes in the review window's order and words
- * (factory-domain outcomeOptionsOf) — charging the customer needs the price grain (held, said why); none is picked for the reader.
+ * The picker of an office change: its pieces by order line, and the three outcomes in the review window's order and words.
+ * owr-s1-s7-2 (no-stops S7): the server's own (the preview's `outcomes`, factory-domain outcomeOptionsOf for this reader): each is
+ * offered as acting only where it acts — a charge no invoice carries, a scrap that cannot stop its work order, or a charge without
+ * the price grain is held with its words, never hidden; none is picked for the reader.
  */
-export function extraChoicesOf(view: ExtraPiecesView, order: Pick<Order, 'lines' | 'party'>, seesPrices: boolean): { readonly pieces: ExtraPiece[]; readonly outcomes: ExtraChoice[] } {
+export function extraChoicesOf(view: ExtraPiecesView, order: Pick<Order, 'lines'>): { readonly pieces: ExtraPiece[]; readonly outcomes: ExtraChoice[] } {
   return {
     pieces: view.extra.map((piece) => ({ key: piece.workOrderSizeId, line: order.lines.find((line) => line.id === piece.salesOrderLineId)?.seq ?? 0, words: piece.words })),
-    outcomes: outcomeOptionsOf({ customer: order.party?.legalName ?? '', seesPrices }).map((option) => ({ outcome: option.outcome, words: option.words, held: option.mayChoose ? null : option.needsWords })),
+    outcomes: view.outcomes.map((option) => ({ outcome: option.outcome, words: option.words, held: option.mayChoose ? null : option.needsWords })),
   }
 }
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
 const saidIn = (words: { readonly it: string; readonly en: string }, locale: 'it' | 'en'): string => (locale === 'it' ? words.it : words.en)
 
-/** One work order in words (the strip, Close remaining lines, Cancel): "WO-0311 40 → 28 · follows now" / "… · waits for production — decide on this page". */
-export function workOrderWords(wo: StripWorkOrder, t: Translate, locale: 'it' | 'en'): string {
+/**
+ * One work order in words (the strip, Close remaining lines, Cancel): "WO-0311 40 → 28 · follows now" / "… · waits for production —
+ * decide on this page". owr-s1-s7-2 (no-stops S7): a work order whose cells all go to 0 is cancelled only when nothing of it is cut,
+ * or when SCRAP is picked for its cut pieces (`outcome`); else it keeps them (the apply lowers it to the cut) and says so.
+ */
+export function workOrderWords(wo: StripWorkOrder, t: Translate, locale: 'it' | 'en', outcome: ExtraOutcome | null = null): string {
   const number = wo.number ?? t('edit.strip.wo.someone')
-  const what = wo.route === 'NEW_DRAFT' ? t('edit.strip.wo.new', { after: wo.after }) : wo.route === 'CANCEL_WORK_ORDER' ? t('edit.strip.wo.cancel', { number }) : t('edit.strip.wo.change', { number, before: wo.before, after: wo.after })
+  const keepsCut = wo.route === 'CANCEL_WORK_ORDER' && wo.cut > 0 && outcome !== 'SCRAP'
+  const what = wo.route === 'NEW_DRAFT' ? t('edit.strip.wo.new', { after: wo.after }) : keepsCut ? t('edit.strip.wo.keepsCut', { number, count: wo.cut }) : wo.route === 'CANCEL_WORK_ORDER' ? t('edit.strip.wo.cancel', { number }) : t('edit.strip.wo.change', { number, before: wo.before, after: wo.after })
   return [what, t(wo.now ? 'edit.strip.wo.now' : 'edit.strip.wo.waits'), ...(wo.held ? [saidIn(wo.held, locale)] : []), ...(wo.reprint ? [t('edit.strip.wo.reprint')] : [])].join(' · ')
 }
 // ---- end F-OP-107 (the picker)
 
 /** The work orders an answer names, as numbers ("WO-0311, WO-0312"); one this reader does not reach reads "WO-…". */
 export const followedNumbers = (entries: readonly { readonly number: string | null }[]): string => entries.map((entry) => entry.number ?? 'WO-…').join(', ')
+
+/** gh-s1-cancel-words (F6): the cancel's notice — the work orders it changed and those that wait for production, as Close says them. */
+export function cancelledNoticeOf(followed: { readonly applied: readonly { readonly number: string | null }[]; readonly waiting: readonly { readonly number: string | null }[] }): Phrase {
+  const changed = followed.applied.length > 0 ? followedNumbers(followed.applied) : null
+  const waits = followed.waiting.length > 0 ? followedNumbers(followed.waiting) : null
+  if (changed && waits) return { key: 'notice.cancelledBoth', params: { changed, waits } }
+  if (changed) return { key: 'notice.cancelledChanged', params: { changed } }
+  if (waits) return { key: 'notice.cancelledWaits', params: { waits } }
+  return { key: 'notice.cancelled' }
+}
 
 /**
  * The notice after Apply: "Amendment 3 applied · WO-0311 changed · WO-0312 waits for production — decide on this page · <Customer>
@@ -456,6 +481,7 @@ export function impactWords(item: ImpactItem, check: Pick<CancelCheck, 'leatherC
       return phrase('impact.LEATHER_CUT', { count: (check?.leatherCut ?? []).reduce((sum, row) => sum + row.hides, 0), refs: refs || '—' })
     case 'DEPOSITS_CANCELLED':
     case 'STOCK_RESERVED':
+    case 'CHANGE_REQUESTS_OPEN': // gh-s1-cancel-words (F8)
     case 'PAYMENT_STEPS_CANCELLED':
     case 'PAYMENT_STEPS_PAID':
     case 'INVOICE_DRAFT':
@@ -463,6 +489,11 @@ export function impactWords(item: ImpactItem, check: Pick<CancelCheck, 'leatherC
     case 'DEPOSIT_PAID': {
       const invoices = item.refs.filter((ref) => ref.type === 'Invoice').map((ref) => ref.number ?? '—')
       return invoices.length > 0 ? phrase('impact.DEPOSIT_PAID_invoiced', { refs: invoices.join(', ') }) : phrase('impact.DEPOSIT_PAID')
+    }
+    // gh-s1-cancel-money (glitch hunt P0): paid in part — the rest is no longer asked, what is paid stays (the paid amount beside it).
+    case 'DEPOSIT_PART_PAID': {
+      const invoices = item.refs.filter((ref) => ref.type === 'Invoice').map((ref) => ref.number ?? '—')
+      return invoices.length > 0 ? phrase('impact.DEPOSIT_PART_PAID_invoiced', { refs: invoices.join(', ') }) : phrase('impact.DEPOSIT_PART_PAID')
     }
     default:
       return phrase(`impact.${item.code}`, { refs: refs || '—', count })

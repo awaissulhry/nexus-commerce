@@ -846,7 +846,7 @@ describe('F-OP-129 — the order page at the end in the design screen: Review an
     expect(textOf(draw('lines-review-wo-sales', 'it'))).not.toContain('WO-00022 è rilasciato')
   })
 
-  it('under cut: "Keep for this customer" picked for you (Save changes live); with nothing picked Save changes is held for it', () => {
+  it('under cut: "Leave the cut pieces to production" picked for you (Save changes live); with nothing picked Save changes is held for it', () => {
     const held = draw('lines-review-outcome-none')
     expect(held).toContain('Choose what happens to the 1 extra piece')
     // owr-s2-42 item 4 (pin moved): the cut pieces' choice stays in the window (kept: the command needs it), said by the line, not the work order.

@@ -103,14 +103,38 @@ describe('On the floor now and the extra pieces (B-SA-045)', () => {
   })
 
   it('offers the three outcomes unpicked, each with what it needs: the price grain to charge, the scrap’s own approval', () => {
-    const options = outcomeOptionsOf({ customer: 'Brand Alpha', seesPrices: false })
+    // An amendment that leaves a cut made-to-measure unit: as before — the price grain to charge, the unit's scrap approved on its own.
+    const options = outcomeOptionsOf({ customer: 'Brand Alpha', seesPrices: false, pieces: 2, charges: true, scrap: 'UNIT' })
     expect(options.map((option) => [option.outcome, option.needs, option.mayChoose])).toEqual([
       ['CHARGE', 'PRICE_GRAIN', false],
       ['LEFTOVER', null, true],
       ['SCRAP', 'SCRAP_APPROVAL', true],
     ])
-    expect(options[1]!.words).toEqual({ en: 'Keep as leftover for Brand Alpha', it: 'Tieni come rimanenza di Brand Alpha' })
-    expect(outcomeOptionsOf({ customer: 'Brand Alpha', seesPrices: true })[0]!.mayChoose).toBe(true)
+    expect(options[2]!.words).toEqual({ en: 'Scrap', it: 'Scarta' })
+    expect(outcomeOptionsOf({ customer: 'Brand Alpha', seesPrices: true, pieces: 2, charges: true, scrap: 'UNIT' })[0]!.mayChoose).toBe(true)
+  })
+
+  // owr-s1-s7-2 (no-stops S7; honest until B3): an outcome is offered as acting only where it acts — held with words, never hidden.
+  it('owr-s1-s7-2: LEFTOVER says the pieces are left to production; CHARGE is held where no invoice carries it; SCRAP where it cannot stop', () => {
+    const cancel = outcomeOptionsOf({ customer: 'Brand Alpha', seesPrices: true, pieces: 3, charges: false, scrap: 'STOPS' })
+    expect(cancel.map((option) => [option.outcome, option.needs, option.mayChoose])).toEqual([
+      ['CHARGE', 'NO_INVOICE', false],
+      ['LEFTOVER', null, true],
+      ['SCRAP', null, true],
+    ])
+    expect(cancel[0]!.needsWords).toEqual({ en: 'Nothing of it ships, so no invoice carries this charge', it: 'Non se ne spedisce nulla, quindi nessuna fattura porta questo addebito' })
+    expect(cancel[1]!.words).toEqual({ en: 'Leave the 3 cut pieces to production', it: 'Lascia i 3 pezzi tagliati alla produzione' })
+    expect(cancel[2]!.words).toEqual({ en: 'Scrap them: stop their work orders', it: 'Scartali: ferma i loro ordini di lavoro' })
+    const partial = outcomeOptionsOf({ customer: 'Brand Alpha', seesPrices: true, pieces: 1, charges: true, scrap: 'OTHER' })
+    expect(partial.map((option) => [option.outcome, option.needs, option.mayChoose])).toEqual([
+      ['CHARGE', 'PRICE_GRAIN', true],
+      ['LEFTOVER', null, true],
+      ['SCRAP', 'OTHER_PIECES', false],
+    ])
+    expect(partial[1]!.words.en).toBe('Leave the 1 cut piece to production')
+    expect(partial[2]!.needsWords).toEqual({ en: 'Their work order still makes other pieces: it cannot stop', it: 'Il loro ordine di lavoro fa ancora altri pezzi: non può fermarsi' })
+    // No customer's name in a word that no code keeps for that customer yet.
+    for (const option of [...cancel, ...partial]) expect(JSON.stringify(option.words)).not.toContain('Brand Alpha')
   })
 })
 

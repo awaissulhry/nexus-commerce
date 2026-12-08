@@ -193,11 +193,11 @@ export function photoHeld(discrepancy: Discrepancy, can: ReceiptDailyCan): Say |
   return null
 }
 
-/** The moves a person makes by hand from here (the report moves OPEN → SENT). */
+/** The moves a person makes by hand from here (the report moves OPEN → SENT; owr-s5-gh-mailoff S5-09: so does "Reported by hand…"). */
 export function settleMoves(status: DiscrepancyStatus): SettleStatus[] {
   switch (status) {
     case 'OPEN':
-      return ['CLOSED']
+      return ['SENT', 'CLOSED']
     case 'SENT':
       return ['AGREED', 'CLOSED']
     case 'AGREED':
@@ -214,6 +214,7 @@ export function settleHeld(to: SettleStatus, note: string, can: ReceiptDailyCan,
   if (!can.manage) return say('held.noManage')
   if (busy) return say('held.busy')
   if (to === 'CLOSED' && !note.trim()) return say('held.closeNote')
+  if (to === 'SENT' && !note.trim()) return say('held.sentNote')
   if (note.trim().length > DISCREPANCY_LIMITS.resolution) return say('held.noteLong', { max: DISCREPANCY_LIMITS.resolution })
   return null
 }
@@ -433,6 +434,8 @@ export function requestHeld(draft: RequestDraft, can: ReceiptDailyCan, busy: boo
   if (draft.sentTo) return say('held.sentAlready')
   if (busy) return say('held.busy')
   if (!draft.check.value) return say(draft.check.problem ? 'held.contactsFailed' : 'held.loading')
+  // owr-s5-gh-mailoff (glitch hunt S5-17): no sending address ready (mail off on this server): said before Send, not after.
+  if (draft.check.value.problems.some((problem) => problem.path.toLowerCase().includes('identity'))) return say('report.problem.identity')
   if (draft.check.value.recipients.length === 0) return say('report.problem.noContact')
   if (draft.to.length === 0) return say('held.pickRecipient')
   if (askedOf(draft).length === 0) return say('held.pickDocument')

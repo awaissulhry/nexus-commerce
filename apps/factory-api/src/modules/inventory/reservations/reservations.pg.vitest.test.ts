@@ -43,6 +43,7 @@ const A = {
   brand: idOf('party:P1'),
   style: idOf('production:style:JKT-02'),
   blk: idOf('production:colourway:JKT-02:BLK'),
+  red: idOf('production:colourway:JKT-02:RED'),
   leather: idOf('product:item:leather'),
   lining: idOf('product:item:lining'),
   protector: idOf('product:item:protector'),
@@ -129,7 +130,7 @@ async function addLot(key: string, itemId: string, colourId: string | null, stat
   }
 }
 
-async function salesOrder(suffix: string): Promise<string> {
+async function salesOrder(suffix: string, colourway: 'BLK' | 'RED' = 'BLK'): Promise<string> {
   const orderId = newId()
   const lineId = newId()
   await asOffice(async (tx) => {
@@ -138,7 +139,7 @@ async function salesOrder(suffix: string): Promise<string> {
       select: { id: true },
     })
     await tx.salesOrderLine.create({
-      data: { id: lineId, companyId: A.companyA, orderId, partyId: A.brand, seq: 10, kind: 'SIZE_GRID', styleId: A.style, colourwayId: A.blk, quantity: 1, unitPrice: '100.000000', netAmount: 10_000, vatRatePct: '22.00', vatAmount: 2_200, siteId: A.siteA1 },
+      data: { id: lineId, companyId: A.companyA, orderId, partyId: A.brand, seq: 10, kind: 'SIZE_GRID', styleId: A.style, colourwayId: colourway === 'RED' ? A.red : A.blk, quantity: 1, unitPrice: '100.000000', netAmount: 10_000, vatRatePct: '22.00', vatAmount: 2_200, siteId: A.siteA1 },
       select: { id: true },
     })
     await tx.salesOrderLineSize.create({ data: { id: newId(), lineId, partyId: A.brand, size: '50', quantity: 1 }, select: { id: true } })
@@ -497,5 +498,48 @@ describe('the warehouse every day: reserved hides and held stock (B-W2a-64)', ()
     expect((await ok('warehouse', 'GET', `/inventory/ledger?siteId=${A.siteA1}&writeOffs=true`)).rowCount).toBe(before)
     const [state] = await admin<{ state: string }>(`SELECT state::text FROM "Hide" WHERE id = $1`, [hides.Q1])
     expect(state!.state).toBe('FULL')
+  })
+})
+
+// owr-s5-gh-walk2-hides (glitch hunt S5 walk 2 E24, E26, E27), on made-up RED leather (a key of its own): lot RH, released, whose
+// only hide went on a quality hold after 48 ft² of the lot were reserved by area (the seed's SEED-LOT-LEA-01 on the look copy), and
+// lot RF, released, of two free hides.
+describe('walk 2: a reservation on held stock counts once; a hide says why it is held; a lot counts its hides by place', () => {
+  const red = () => ok('warehouse', 'GET', `/inventory/reservations/availability?siteId=${A.siteA1}&itemId=${A.leather}&itemColourId=${A.leatherRED}`)
+
+  it('E24 + E26: the free hides of another lot are all reserved; the held hide says "on a quality hold"', async () => {
+    await addLot('RH', A.leather, A.leatherRED, 'RELEASED', [{ quantity: '51.8000', uom: 'FT2', hide: 'RH1' }])
+    await addLot('RF', A.leather, A.leatherRED, 'RELEASED', [
+      { quantity: '55.0000', uom: 'FT2', hide: 'RF1' },
+      { quantity: '56.0000', uom: 'FT2', hide: 'RF2' },
+    ])
+    const seedWorkOrder = await releasedWorkOrder(await salesOrder('R1', 'RED'))
+    const ours = await releasedWorkOrder(await salesOrder('R2', 'RED'))
+    const area = await reserve('warehouse', { workOrderId: seedWorkOrder.id, lines: [{ lotId: lots.RH!.id, quantity: '48' }] })
+    expect(area.statusCode, area.body).toBe(201)
+    await ok('quality', 'POST', '/quality/holds', { subjectType: 'Hide', subjectIds: [hides.RH1], reasonCode: 'QUALITY_CHECK' }, 201)
+
+    const before = await red()
+    // Held and the reservation on that same stock count once: the two free hides stay free; the held lot is not over-reserved.
+    expect(before.figures).toMatchObject({ onHand: '162.8000', held: '51.8000', reserved: '48.0000', available: '111.0000', overReserved: false })
+    expect(before.lots.find((lot: Json) => lot.lot.id === lots.RH!.id)).toMatchObject({ onHand: '51.8000', held: '51.8000', reserved: '48.0000', available: '0.0000', overReserved: false })
+    expect(before.hides.find((hide: Json) => hide.hide.id === hides.RH1)).toMatchObject({ held: true, heldBy: 'QUALITY_HOLD' })
+    expect(before.hides.find((hide: Json) => hide.hide.id === hides.RF1)).toMatchObject({ held: false, heldBy: null })
+    // The stock list's totals count it the same way.
+    const stock = await ok('warehouse', 'GET', `/inventory/stock?siteId=${A.siteA1}&itemId=${A.leather}`)
+    expect(stock.items.find((item: Json) => item.colour?.id === A.leatherRED)).toMatchObject({ onHand: '162.8000', reserved: '48.0000', available: '111.0000', overReserved: false })
+
+    const both = await reserve('warehouse', { workOrderId: ours.id, lines: [{ hideId: hides.RF1 }, { hideId: hides.RF2 }] })
+    expect(both.statusCode, both.body).toBe(201)
+    expect((await red()).figures).toMatchObject({ reserved: '159.0000', available: '0.0000', overReserved: false })
+  })
+
+  it('E27: a hide issued to a work order is at the work order, not in stock, on the lot', async () => {
+    const [ours] = await admin<{ id: string }>(`SELECT "workOrderId" AS id FROM "Reservation" WHERE "hideId" = $1`, [hides.RF1])
+    const issued = await issueTo(ours!.id, { hideId: hides.RF1 })
+    expect(issued.statusCode, issued.body).toBe(201)
+    const record = await ok('warehouse', 'GET', `/inventory/lots/${lots.RF!.id}`)
+    expect(record.hides).toEqual({ inStock: 1, atWorkOrder: 1, consumed: 0, scrapped: 0 })
+    expect(record.stock.reduce((sum: number, row: Json) => sum + row.hides, 0)).toBe(1)
   })
 })

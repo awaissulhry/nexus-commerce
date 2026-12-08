@@ -30,7 +30,7 @@ import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { bookedOf, capacityWorld, type CapacityWorld } from '../capacity/service'
 import { latestDoneRun, readPlanInputs, type PlanInputs } from '../inputs'
 import type { Reader, SiteRow } from '../store'
-import { certificatesOn, type SizeCertificate } from './certificates'
+import { certificateMemo, certificatesOn, type CertificateMemo, type SizeCertificate } from './certificates'
 import { readRouting, readSkuFlows, readStyleFacts, revisionFor, skuKey, withPromiseLines, type RevisionFacts, type RoutingStepRow, type SkuFlows, type StyleFacts } from './store'
 // B-W2b-GB29 (G224): the queue counts DRAFT and planned work orders; a buy walks its supplier's closed days.
 import type { Prisma } from '@nexus/factory-db'
@@ -278,11 +278,37 @@ interface Prepared {
   readonly warnings: PromiseWarning[]
 }
 
-/** The asks' answers, in their order. */
-export async function answerPromises(db: Reader, where: PromiseWhere, asks: readonly PromiseAsk[]): Promise<AskAnswer[]> {
+/** The live plan as a promise reads it (step 3): the plan's inputs, its levelled plan, the planning rows and colours of what it needs. */
+interface LivePlan {
+  readonly inputs: PlanInputs
+  readonly plan: ReturnType<typeof planLevelled>
+  readonly planning: readonly ItemPlanningLead[]
+  readonly colourCodes: ReadonlyMap<string, string>
+  readonly arrivalOf: (supplierId: string, leadTimeDays: number) => BusinessDate | null
+}
+
+/**
+ * gh-s4 (glitch hunt SW-2): what the promise questions of ONE request share (the Promises list asks the engine once per
+ * destination country, for order lines already in the plan): the certificate reads and answers (./certificates), the site's
+ * capacity world (it never depends on the asks), and the live plan read when nothing is added to it (order lines only: the
+ * plan is then the same for every question). Make one per request (`promiseMemo()`), never keep it longer.
+ */
+export interface PromiseMemo {
+  readonly certificates: CertificateMemo
+  readonly plans: Map<string, LivePlan>
+  readonly worlds: Map<string, CapacityWorld>
+}
+export const promiseMemo = (): PromiseMemo => ({ certificates: certificateMemo(), plans: new Map(), worlds: new Map() })
+
+/** The asks' answers, in their order (gh-s4 (glitch hunt SW-2): `memo` keeps what one request's questions share). */
+export async function answerPromises(db: Reader, where: PromiseWhere, asks: readonly PromiseAsk[], memo: PromiseMemo = promiseMemo()): Promise<AskAnswer[]> {
   const { site, today, now } = where
   const styleCache = new Map<string, StyleFacts | null>()
   const flowsCache = new Map<string, SkuFlows[]>()
+  // gh-s4 (glitch hunt SW-2): asks of one colourway or revision (a page's order lines) read it once.
+  const colourwayCache = new Map<string, { id: string; code: string; name: string } | null>()
+  const revisionCache = new Map<string, RevisionFacts | null>()
+  const routingCache = new Map<string, RoutingStepRow[]>()
   const takenFromStock = new Map<string, number>()
   const prepared: Prepared[] = []
 
@@ -291,12 +317,17 @@ export async function answerPromises(db: Reader, where: PromiseWhere, asks: read
     if (!styleCache.has(ask.styleId)) styleCache.set(ask.styleId, await readStyleFacts(db, ask.styleId))
     const facts = styleCache.get(ask.styleId)
     if (!facts) throw new ValidationError('The style is not known.', [{ path: `${path}/styleId`, message: 'Name a style.' }])
-    const colourway = (await db.colourway.findFirst({ where: { id: ask.colourwayId, styleId: ask.styleId }, select: { id: true, code: true, name: true } })) ?? null
+    const colourwayKey = `${ask.styleId}|${ask.colourwayId}`
+    if (!colourwayCache.has(colourwayKey)) colourwayCache.set(colourwayKey, (await db.colourway.findFirst({ where: { id: ask.colourwayId, styleId: ask.styleId }, select: { id: true, code: true, name: true } })) ?? null)
+    const colourway = colourwayCache.get(colourwayKey) ?? null
     if (!colourway) throw new ValidationError('The colourway is not one of the style.', [{ path: `${path}/colourwayId`, message: 'Name a colourway of the style.' }])
     const unknown = ask.madeToMeasure ? [] : ask.sizes.filter((entry) => !facts.style.sizes.includes(entry.size))
     if (unknown.length > 0) throw new ValidationError(`Size ${unknown.map((entry) => entry.size).join(', ')} is not in the style's range (${facts.style.sizes.join(', ')}).`, unknown.map((entry) => ({ path: `${path}/sizes/${ask.sizes.indexOf(entry)}/size`, message: 'A size of the style.' })))
-    const revision = await revisionFor(db, ask.styleId, ask.revisionId)
-    const routing = await readRouting(db, revision?.id ?? null)
+    const revisionKey = `${ask.styleId}|${ask.revisionId ?? ''}`
+    if (!revisionCache.has(revisionKey)) revisionCache.set(revisionKey, await revisionFor(db, ask.styleId, ask.revisionId))
+    const revision = revisionCache.get(revisionKey) ?? null
+    if (revision && !routingCache.has(revision.id)) routingCache.set(revision.id, await readRouting(db, revision.id))
+    const routing = revision ? routingCache.get(revision.id)! : []
     const warnings: PromiseWarning[] = []
     if (!revision) warnings.push({ code: 'NO_RELEASED_BOM', words: `${facts.style.code} has no released revision: no material or routing is counted.` })
     else if (routing.length === 0) warnings.push({ code: 'NO_ROUTING', words: `Revision ${revision.revision} of ${facts.style.code} has no routing: the make time is not counted.` })
@@ -304,11 +335,17 @@ export async function answerPromises(db: Reader, where: PromiseWhere, asks: read
     prepared.push({ ask, facts, colourway, revision, routing, sizes: ask.sizes.map((entry) => ({ size: entry.size, quantity: entry.quantity, fromStock: 0, toMake: entry.quantity, stockDate: null, state: null, certificate: null })), warnings })
   }
 
-  // 1. Certificates today: a size none covers now is not promised (nothing is made for it).
-  for (const entry of prepared) {
-    const certificates = await certificatesOn(db, { styleId: entry.facts.style.id, styleCode: entry.facts.style.code, asks: entry.sizes.map((size) => ({ key: size.size, colourwayId: entry.colourway.id, colourwayCode: entry.colourway.code, size: size.size })), market: where.market, destination: where.destination, day: today, now })
+  // 1. Certificates today: a size none covers now is not promised (nothing is made for it). gh-s4 (glitch hunt SW-2): one gate
+  // question per style for every ask of it (each target's answer is its own), not one per ask.
+  const todayOf = new Map<string, Map<string, SizeCertificate>>()
+  for (const styleId of new Set(prepared.map((entry) => entry.facts.style.id))) {
+    const ofStyle = [...prepared.entries()].filter(([, entry]) => entry.facts.style.id === styleId)
+    todayOf.set(styleId, await certificatesOn(db, { styleId, styleCode: ofStyle[0]![1].facts.style.code, asks: ofStyle.flatMap(([index, entry]) => entry.sizes.map((size) => ({ key: `${index}|${size.size}`, colourwayId: entry.colourway.id, colourwayCode: entry.colourway.code, size: size.size }))), market: where.market, destination: where.destination, day: today, now }, memo.certificates))
+  }
+  for (const [index, entry] of prepared.entries()) {
+    const certificates = todayOf.get(entry.facts.style.id)!
     for (const size of entry.sizes) {
-      const answer = certificates.get(size.size) ?? null
+      const answer = certificates.get(`${index}|${size.size}`) ?? null
       size.certificate = answer
       if (answer?.state === 'MISSING') {
         size.state = 'NOT_CERTIFIED'
@@ -365,23 +402,34 @@ export async function answerPromises(db: Reader, where: PromiseWhere, asks: read
   let needs = new Map<string, MaterialNeed[]>()
   let planWarnings = new Map<string, PromiseWarning[]>()
   if (toPlan.length > 0) {
-    const latest = await latestDoneRun(db, site.id)
-    // B-W2b-GB29 (G223): a quote or calculator line is exploded with its chosen options (an order line's are its own rows).
-    const chosen = new Map(added.map((line) => [line.plan.orderLineId, [...(line.entry.ask.optionValueIds ?? [])]] as const))
-    const inputs = await readPlanInputs(db, site, today, latest?.id ?? null, added.length === 0 ? undefined : withPromiseLines(db, added.map((line) => line.plan), chosen))
-    const plan = planLevelled(inputs.input, inputs.garments)
-    const itemIds = [...new Set(plan.requirements.map((line) => line.itemId))]
-    const planning = itemIds.length === 0 ? [] : await db.itemPlanning.findMany({ where: { siteId: site.id, itemId: { in: itemIds } }, select: { itemId: true, itemColourId: true, buyLeadTimeDays: true, makeLeadTimeDays: true, delayDays: true }, orderBy: { id: 'asc' } })
-    const colourIds = [...new Set(plan.requirements.flatMap((line) => (line.itemColourId ? [line.itemColourId] : [])))]
-    const colours = colourIds.length === 0 ? [] : await db.itemColour.findMany({ where: { id: { in: colourIds } }, select: { id: true, code: true } })
-    const arrivalOf = await supplierArrivals(db, inputs, plan, planning, site.companyId, today) // B-W2b-GB29 (G224)
-    const found = needsOf(inputs, plan, toPlan.map((line) => ({ askKey: line.entry.ask.key, orderLineId: line.plan.orderLineId, existing: Boolean(line.entry.ask.orderLineId) })), { planning, colourCodes: new Map(colours.map((colour) => [colour.id, colour.code])), companyId: site.companyId, arrivalOf })
+    // gh-s4 (glitch hunt SW-2): nothing added (order lines already in the plan): the request's earlier question read this plan.
+    const planKey = added.length === 0 ? `${site.id}|${today}` : null
+    let live = planKey === null ? undefined : memo.plans.get(planKey)
+    if (!live) {
+      const latest = await latestDoneRun(db, site.id)
+      // B-W2b-GB29 (G223): a quote or calculator line is exploded with its chosen options (an order line's are its own rows).
+      const chosen = new Map(added.map((line) => [line.plan.orderLineId, [...(line.entry.ask.optionValueIds ?? [])]] as const))
+      const inputs = await readPlanInputs(db, site, today, latest?.id ?? null, added.length === 0 ? undefined : withPromiseLines(db, added.map((line) => line.plan), chosen))
+      const plan = planLevelled(inputs.input, inputs.garments)
+      const itemIds = [...new Set(plan.requirements.map((line) => line.itemId))]
+      const planning = itemIds.length === 0 ? [] : await db.itemPlanning.findMany({ where: { siteId: site.id, itemId: { in: itemIds } }, select: { itemId: true, itemColourId: true, buyLeadTimeDays: true, makeLeadTimeDays: true, delayDays: true }, orderBy: { id: 'asc' } })
+      const colourIds = [...new Set(plan.requirements.flatMap((line) => (line.itemColourId ? [line.itemColourId] : [])))]
+      const colours = colourIds.length === 0 ? [] : await db.itemColour.findMany({ where: { id: { in: colourIds } }, select: { id: true, code: true } })
+      const arrivalOf = await supplierArrivals(db, inputs, plan, planning, site.companyId, today) // B-W2b-GB29 (G224)
+      live = { inputs, plan, planning, colourCodes: new Map(colours.map((colour) => [colour.id, colour.code])), arrivalOf }
+      if (planKey !== null) memo.plans.set(planKey, live)
+    }
+    const { inputs, plan, planning, colourCodes, arrivalOf } = live
+    const found = needsOf(inputs, plan, toPlan.map((line) => ({ askKey: line.entry.ask.key, orderLineId: line.plan.orderLineId, existing: Boolean(line.entry.ask.orderLineId) })), { planning, colourCodes, companyId: site.companyId, arrivalOf })
     needs = found.needs
     planWarnings = found.warnings
   }
 
   // 4. Capacity: the site's lanes, their load and backlog, walked in the asks' order.
-  const world = await promiseWorld(db, site, today) // B-W2b-GB29 (G224): DRAFT and planned work orders queue too
+  // gh-s4 (glitch hunt SW-2): the request's earlier question read this world (it never depends on the asks; only read here).
+  const worldKey = `${site.id}|${today}`
+  const world = memo.worlds.get(worldKey) ?? (await promiseWorld(db, site, today)) // B-W2b-GB29 (G224): DRAFT and planned work orders queue too
+  memo.worlds.set(worldKey, world)
   const lanes = lanesOf(world, today, now) // B-W2b-F44: today from now
   const free: FreeMap = freeAfterLoad(lanes.lanes)
   const empty = freeWhenEmpty(lanes.lanes)
@@ -448,7 +496,7 @@ export async function answerPromises(db: Reader, where: PromiseWhere, asks: read
     const days = [...new Set(sizeDates.flatMap((entry) => (entry.ready && entry.ready > today ? [entry.ready] : [])))].sort()
     for (const day of days) {
       const onDay = sizeDates.filter((candidate) => candidate.ready === day)
-      const certificates = await certificatesOn(db, { styleId: entry.facts.style.id, styleCode: entry.facts.style.code, asks: onDay.map((candidate) => ({ key: candidate.size.size, colourwayId: entry.colourway.id, colourwayCode: entry.colourway.code, size: candidate.size.size })), market: where.market, destination: where.destination, day, now })
+      const certificates = await certificatesOn(db, { styleId: entry.facts.style.id, styleCode: entry.facts.style.code, asks: onDay.map((candidate) => ({ key: candidate.size.size, colourwayId: entry.colourway.id, colourwayCode: entry.colourway.code, size: candidate.size.size })), market: where.market, destination: where.destination, day, now }, memo.certificates)
       for (const candidate of onDay) {
         const answer = certificates.get(candidate.size.size) ?? null
         if (answer) candidate.size.certificate = answer

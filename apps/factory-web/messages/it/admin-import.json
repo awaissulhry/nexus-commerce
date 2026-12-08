@@ -291,6 +291,50 @@
       "purchasing_packingList": {
         "name": "Packing list di un avviso di spedizione",
         "fills": "La packing list della conceria per una consegna che ha annunciato, una riga per pelle (numero, superficie, scelta, spessore, bagno di tintura), confrontata con l’ordine d’acquisto prima che la merce arrivi."
+      },
+      "fields_customers": {
+        "name": "Campi personalizzati dei clienti",
+        "fills": "Una riga per cliente e campo personalizzato: il codice del cliente, il codice del campo e il suo valore."
+      },
+      "fields_quotes": {
+        "name": "Campi personalizzati dei preventivi",
+        "fills": "Una riga per preventivo e campo personalizzato: il numero del preventivo, il codice del campo e il suo valore."
+      },
+      "fields_orders": {
+        "name": "Campi personalizzati degli ordini",
+        "fills": "Una riga per ordine e campo personalizzato: il numero dell’ordine, il codice del campo e il suo valore."
+      },
+      "fields_styles": {
+        "name": "Campi personalizzati dei modelli",
+        "fills": "Una riga per modello e campo personalizzato: il codice del modello, il codice del campo e il suo valore."
+      },
+      "fields_materials": {
+        "name": "Campi personalizzati dei materiali",
+        "fills": "Una riga per materiale e campo personalizzato: il codice del materiale, il codice del campo e il suo valore."
+      },
+      "fields_suppliers": {
+        "name": "Campi personalizzati dei fornitori",
+        "fills": "Una riga per fornitore e campo personalizzato: il codice del fornitore, il codice del campo e il suo valore."
+      },
+      "fields_purchaseOrders": {
+        "name": "Campi personalizzati degli ordini di acquisto",
+        "fills": "Una riga per ordine di acquisto e campo personalizzato: il numero dell’ordine, il codice del campo e il suo valore."
+      },
+      "fields_lots": {
+        "name": "Campi personalizzati dei lotti",
+        "fills": "Una riga per lotto e campo personalizzato: il codice del lotto, il codice del campo e il suo valore."
+      },
+      "fields_workOrders": {
+        "name": "Campi personalizzati degli ordini di lavoro",
+        "fills": "Una riga per ordine di lavoro e campo personalizzato: il numero dell’ordine di lavoro, il codice del campo e il suo valore."
+      },
+      "fields_teams": {
+        "name": "Campi personalizzati di squadre e unità",
+        "fills": "Una riga per squadra o unità e campo personalizzato: il suo codice, il codice del campo e il suo valore."
+      },
+      "fields_employees": {
+        "name": "Campi personalizzati dei dipendenti",
+        "fills": "Una riga per dipendente e campo personalizzato: il codice dipendente, il codice del campo e il suo valore."
       }
     },
     "keys": {

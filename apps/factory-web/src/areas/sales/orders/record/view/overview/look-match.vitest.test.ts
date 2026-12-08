@@ -86,7 +86,8 @@ describe('owb-of-lm2: Where it is now (prototype ui.js lifeLine, rec.js nextBox,
   })
   it('the card is the design\'s with the flow\'s reads: tile in the life\'s tone, "Confirmed: waits for the print." as the answer, Open production in production', () => {
     const where = read('./WhereCard.tsx')
-    expect(where).toContain("cells.life('note.WAITS_FOR_PRINT')")
+    // gh-s1-walk2-order (E19): "Confirmed: waits for the print" only before the first print (FlowParts confirmedPlaceKeysOf).
+    expect(where).toContain('confirmedPlaceKeysOf(printed).map((key) => cells.life(key))')
     expect(where).toContain("f('lm.where.openProduction')")
     expect(where).toContain("{ label: f('lm.facts.open'), value: open === null ? '—' : String(open) }")
     // the stage set by hand stays only for who may set it (or while one stands)

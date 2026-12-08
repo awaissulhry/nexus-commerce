@@ -617,6 +617,7 @@
     "refresh": "Read again",
     "stale": "Offline: this is the last known list, from {time}.",
     "title": "Roll call · {site}",
+    "titleNoSite": "Roll call",
     "who": "Safety and HR only: never for anything else"
   },
   "rule": {

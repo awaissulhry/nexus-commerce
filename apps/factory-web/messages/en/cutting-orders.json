@@ -51,9 +51,15 @@
     "SHRINKAGE_ACROSS_LAYS": "The lays are cut from different shrinkage groups: keep each lay's garments together when bundling."
   },
   "refusal": {
+    "PLIES_IN_PLANNING": "This cut order is in planning: change its plan instead.",
+    "PLIES_COUNTED": "This lay is counted or cut: its plies stay.",
+    "PLIES_BELOW_ROLLS": "The lay's rolls already give more plies: take a roll off first, or plan more.",
     "NOT_PLANNED": "The plan changes only while the cut order is planned (send it back to planning first).",
     "NOT_AT_TABLE": "This cut order is not released to the cutting table.",
     "NOT_OPEN": "This cut order is cut, reconciled or cancelled: it does not change any more.",
+    "LAY_IN_PLANNING": "This cut order is in planning: change its plan instead.",
+    "LAY_NOT_OPEN": "This lay is cut or cancelled already.",
+    "TICKET_LIVE": "A ticket is live: void it first if it is lost.",
     "TICKET_SCANNED": "A ticket of this cut order was scanned at the table already: it cannot go back to planning or be cancelled.",
     "NO_LINE": "This cut order has no work order size yet.",
     "NO_MARKER": "A fabric cut order is released with its marker (name and length).",
@@ -110,6 +116,10 @@
     }
   },
   "held": {
+    "plies": {
+      "status": "A lay's plies change while the cut order is released or being cut (in planning: change its plan).",
+      "counted": "Lay {seq} is counted or cut: its plies stay."
+    },
     "permission": "This needs the right “{right}”.",
     "busy": "Working…",
     "loading": "Still loading",
@@ -137,7 +147,14 @@
     },
     "ticket": {
       "void": "This ticket is void.",
-      "done": "This ticket is done: its cut is finished."
+      "done": "This ticket is done: its cut is finished.",
+      "notReleased": "A new ticket is made while the cut order is released or being cut.",
+      "live": "Ticket {number} is live: void it first if it is lost."
+    },
+    "lay": {
+      "planned": "A planned cut order changes its plan: its lays are planned there.",
+      "closed": "This cut order is closed: its lays do not change.",
+      "done": "Lay {seq} is cut or cancelled already."
     }
   },
   "plan": {
@@ -322,8 +339,11 @@
     "count_one": "{count} lay",
     "count_other": "{count} lays",
     "layOf": "Lay {seq} of {of}",
+    "changePlies": "Change plies…",
     "ticket": "Ticket {number} · {status}",
     "noTicket": "No ticket yet (made at release)",
+    "newTicket": "New ticket",
+    "cancel": "Cancel this lay…",
     "width": "width {width} cm",
     "widthUnknown": "width not given",
     "plies_one": "{count} ply",
@@ -352,6 +372,13 @@
     "cancelled_one": "{count} lay was cancelled when the plan changed.",
     "cancelled_other": "{count} lays were cancelled when the plan changed.",
     "allocateHint": "Open a lay to allocate its rolls: the proposal fills each lay from one shade group, ends and part rolls first."
+  },
+  "plies": {
+    "title": "Change the plies of lay {seq} · {number}",
+    "body": "The lay plans {plies} plies; its rolls give {onRolls} already. The cut order's lines keep their garments: the reconciliation shows the difference.",
+    "field": "Plies planned",
+    "same": "The lay plans these plies already.",
+    "go": "Change plies"
   },
   "lines": {
     "title": "Work orders and sizes",
@@ -492,6 +519,13 @@
     "body": "Its open tickets are voided and its lays cancelled; its work orders' sizes are free for another cut order.",
     "go": "Cancel the cut order"
   },
+  "cancelLay": {
+    "title": "Cancel lay {seq} · {number}",
+    "body": "This lay will not be cut. Its allocated rolls come off and its ticket is voided. Once every other lay is cut, the cut order is cut and can be reconciled.",
+    "go": "Cancel the lay",
+    "goLast": "Cancel the lay and the cut order",
+    "last": "Lay {seq} is the last lay still to cut, and no lay is cut: cut order {number} is cancelled with it."
+  },
   "rolls": {
     "title": "Rolls for lay {seq} · {number}",
     "body": "Lay {seq} takes {plies} plies; its rolls give {allocated}. Tick rolls of one shade and one shrinkage group.",
@@ -562,6 +596,7 @@
     "go": "Reconcile"
   },
   "notice": {
+    "pliesChanged": "Lay {seq} plans {plies} plies now.",
     "released_one": "{number} released: {count} ticket to print.",
     "released_other": "{number} released: {count} tickets to print.",
     "back": "{number} is back in planning.",
@@ -575,6 +610,10 @@
     "notPrinted_other": "{count} tickets were not printed: the last label is shown below.",
     "voided": "{number} is void.",
     "voidedReplaced": "{number} is void; {replacement} was made for the same lay.",
+    "layCancelled": "Lay {seq} is cancelled.",
+    "layCancelledCut": "Lay {seq} is cancelled: {number} is cut, ready to reconcile.",
+    "layCancelledOrder": "Lay {seq} is cancelled, and cut order {number} with it.",
+    "ticketMade": "Ticket {number} made: print it for the table.",
     "reconciled": "{number} reconciled: {ordered} ordered, {cut} cut."
   },
   "sheet": {

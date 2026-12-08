@@ -50,12 +50,12 @@
     "openAtLeast_other": "almeno {count} aperti",
     "more": "Altro",
     "noise": "Rapporto sul rumore",
-    "noiseLater": "Arriva più avanti (W3): quali regole scattano troppo spesso e cosa cambiare.",
+    "noiseLater": "Arriva più avanti: quali regole scattano troppo spesso e cosa cambiare.",
     "keys": "Scorciatoie da tastiera",
     "rules": "Regole"
   },
   "live": {
-    "connecting": "Connessione…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Offline"
   },

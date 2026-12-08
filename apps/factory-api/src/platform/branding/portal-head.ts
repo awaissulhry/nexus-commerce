@@ -4,6 +4,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import type { PortalSignInHead } from '@nexus/factory-domain/branding/contracts'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
+import { identityReady, isNoReplyAddress } from '@nexus/factory-domain/email/rules'
 import { legalLines, legalName } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import { SYSTEM_ACTOR_ID } from '../../core/context'
@@ -19,9 +20,10 @@ import { asContext, publicBrandingOf } from './branding'
  *
  * The answer: the tenant's slug and the company's code (what the e-mail step sends), the company's public branding
  * (publicBrandingOf), the company's default conversation address (whom a partner asks — the address the refusal words of
- * a sign-in name too) and its legal block in each language as its documents print it (c.c. art. 2250). Public facts only:
- * no person, no party, nothing about who has access. Read in the platform scope (the Tenant row) and the tenant's system
- * scope (row-level security stays forced); one 404 for every miss (unknown or inactive tenant or company).
+ * a sign-in name too; none when it is a no-reply address) and its legal block in each language as its documents print it
+ * (c.c. art. 2250). Public facts only: no person, no party, nothing about who has access. Read in the platform scope (the
+ * Tenant row) and the tenant's system scope (row-level security stays forced); one 404 for every miss (unknown or inactive
+ * tenant or company).
  */
 
 export interface PortalHeadQuery {
@@ -56,12 +58,17 @@ const missing = () => new NotFoundError('No portal is known at this address.')
 async function headOf(client: Reader, tenantSlug: string, companyId: string): Promise<PortalSignInHead | null> {
   const branding = await publicBrandingOf(client, companyId)
   if (!branding) return null
-  const [company, identity] = await Promise.all([
+  const [company, identity, senders] = await Promise.all([
     client.company.findUniqueOrThrow({ where: { id: companyId }, select: { code: true, ...LEGAL_COLUMNS } }),
     client.emailIdentity.findFirst({
       where: { companyId, kind: 'CONVERSATION', status: 'ACTIVE', isDefault: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { fromAddress: true },
+    }),
+    // Glitch hunt C1: the portal code mail's own sender rule (auth/portal/mail.ts): any ready default identity of the tenant.
+    client.emailIdentity.findMany({
+      where: { status: 'ACTIVE', isDefault: true, kind: { in: ['NOTIFICATION', 'CONVERSATION'] } },
+      select: { status: true, verificationStatus: true, dkimStatus: true },
     }),
   ])
   const address = officeAddress.safeParse(company.address)
@@ -84,8 +91,10 @@ async function headOf(client: Reader, tenantSlug: string, companyId: string): Pr
     tenant: tenantSlug,
     company: { id: companyId, code: company.code, name: branding.companyName },
     branding,
-    contact: { email: identity?.fromAddress ?? null },
+    // Glitch hunt V13-P40#3: a no-reply address is nobody to ask — none then ("Ask your contact at <company>.").
+    contact: { email: identity && !isNoReplyAddress(identity.fromAddress) ? identity.fromAddress : null },
     legal: { it: block('it'), en: block('en') },
+    mailReady: senders.some((entry) => identityReady(entry)),
   }
 }
 

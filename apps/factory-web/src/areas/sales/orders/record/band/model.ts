@@ -7,6 +7,7 @@ import type { Department } from '../../../../../lib/department/model'
 import type { BasketCard } from '../../../../../lib/production/baskets-board'
 import type { ReadOrderLog } from '../../../../../lib/change-log/api'
 import type { PaymentNotice } from './api'
+import { isApiError, issuePath } from '../../../../../lib/api/errors' // gh-s1-words-2: flowProblemOf
 
 /**
  * owb-of5 step 1 (design plan § 5i "ONE frame for every record page"; prototype rec.js orderBand, office.js officeNext) — the order
@@ -236,10 +237,12 @@ export interface OrderFlowModel {
   readonly solve?: { readonly may: boolean; readonly busy: string | null; readonly problem: string | null }
   /** The ONE order log's read port (Changes › What changed; the base's `GET /sales/orders/:id/log`). */
   readonly log: ReadOrderLog | null
+  /** gh-s1-reread (B4): moves with the order's version and the page's "read it all again": the log reads its first page again (rows kept). */
+  readonly logAgain?: string
   /** The customer's "I paid" notices (of1): the rows (null before read or before of1), the one being answered, a refusal, who may answer. */
   readonly notices: { readonly rows: readonly PaymentNotice[] | null; readonly busy: string | null; readonly problem: string | null; readonly may: boolean }
   /** Download all (of1's zip): running, the files it left out (null: not run yet), a refusal in words. */
-  readonly zip: { readonly busy: boolean; readonly leftOut: number | null; readonly problem: string | null }
+  readonly zip: { readonly busy: boolean; readonly leftOut: number | null; /** gh-s1-money-tab (C7): files the store could not give (x-missing). */ readonly missing?: number | null; readonly problem: string | null }
   // ---- end owb-of6
   /**
    * owb-of7 step 2: the design's approval — its state (the latest ARTWORK / PROOF request on the order: the band's Design tag), the
@@ -256,6 +259,8 @@ export interface OrderFlowModel {
     readonly problem: string | null
     /** owr-s2-f3 (rows 3, 4): this reader reads the order's design requests (readsDesignState) — "no request yet" is known only then. */
     readonly reads?: boolean
+    /** gh-s1-ask-links (glitch hunt E1): the ask's link, once, when no e-mail carried it (no address on file, or no sending address yet). */
+    readonly linkOnce?: string | null
   }
   /** owr-s2-f1 (finish row 3): "Give the graphics to the designer" — a give running, its refusal in words (e.g. no factory designer). */
   readonly give?: { readonly busy: boolean; readonly problem: string | null }
@@ -336,17 +341,29 @@ export function designDueOf(today: string): string {
  * the order, the order's picture as the mockup, due in 7 days, sent at once, in the customer's language. The order page (use-order-flow)
  * and the design desk build it here; `question` gives the words in that language (the order's number in them).
  */
-export function designAskBodyOf(input: { readonly orderId: string; readonly number: string | null; readonly pictureFileId: string; readonly language: 'it' | 'en'; readonly today: string; readonly question: (number: string) => string }): { kind: 'ARTWORK'; recordType: 'SalesOrder'; recordId: string; question: string; dueAt: string; fileIds: string[]; send: true; language: 'it' | 'en' } {
-  return { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: input.orderId, question: input.question(input.number ?? ''), dueAt: designDueOf(input.today), fileIds: [input.pictureFileId], send: true, language: input.language }
+/**
+ * gh-s1-ask-links (glitch hunt 12-07, E1): `send: true` went with NO address, so the API refused every ask ("An address to send the
+ * link to.") — the customer was never asked. Now the revised order's rule (revised-order-ask.ts): an e-mail only to a known recipient
+ * (the confirmation's: the quote's contact, else the first active orders contact with one); none: the portal task only, and the API
+ * answers the link once (also when no e-mail can go: no sending address yet) for the office to pass on.
+ */
+export function designAskBodyOf(input: { readonly orderId: string; readonly number: string | null; readonly pictureFileId: string; readonly language: 'it' | 'en'; readonly today: string; readonly question: (number: string) => string; readonly recipient?: { readonly email: string } | null }): { kind: 'ARTWORK'; recordType: 'SalesOrder'; recordId: string; question: string; dueAt: string; fileIds: string[]; send: boolean; email?: string; language: 'it' | 'en' } {
+  const recipient = input.recipient ?? null
+  return { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: input.orderId, question: input.question(input.number ?? ''), dueAt: designDueOf(input.today), fileIds: [input.pictureFileId], send: recipient !== null, ...(recipient ? { email: recipient.email } : {}), language: input.language }
 }
 
 /** The open notices (the Waiting entry and the Money row count them). */
 export const openNoticesOf = (rows: readonly { readonly state: string }[] | null | undefined): number => (rows ?? []).filter((row) => row.state === 'OPEN').length
 
-/** "Paid too much" when the order's total went below what is paid (price grain only): the amount over, in minor units; else null. */
-export function paidTooMuchOf(input: { readonly total: number | null | undefined; readonly paid: number | null | undefined }): number | null {
+/**
+ * "Paid too much" (price grain only): the amount paid over what the order asks, in minor units; else null. gh-s1-money-tab (glitch hunt
+ * 12-07, C8): what it asks is its total less what is never billed (closed short), credited and written off — the same parts as "Still to
+ * pay" — not the gross alone (a 100 % paid order closed short said nothing, and its sum did not add up).
+ */
+export function paidTooMuchOf(input: { readonly total: number | null | undefined; readonly paid: number | null | undefined; readonly neverBilled?: number | null; readonly credited?: number | null; readonly writtenOff?: number | null }): number | null {
   if (input.total == null || input.paid == null) return null
-  return input.paid > input.total ? input.paid - input.total : null
+  const asked = input.total - (input.neverBilled ?? 0) - (input.credited ?? 0) - (input.writtenOff ?? 0)
+  return input.paid > asked ? input.paid - asked : null
 }
 
 /**
@@ -358,3 +375,22 @@ export type OrderMembers =
   | { readonly state: 'ready'; readonly people: ChatPeople['people'] }
   | { readonly state: 'hidden' }
   | { readonly state: 'failed' }
+
+/**
+ * gh-s1-words-2 (glitch hunt 12-07, A13, E8): a refusal of the band's own acts (Restrict on the floor, Give the graphics to the designer,
+ * Solved, Send the design for approval) in the page's words — a key of order-record-flow, never the API's English — and whether the
+ * page reads itself again (the order moved on, or it no longer exists). `fallback`: the act's own "could not" key.
+ */
+export function flowProblemOf(error: unknown, fallback: string): { readonly key: string; readonly reread: boolean } {
+  if (!isApiError(error)) return { key: fallback, reread: false }
+  const paths = error.issues.map(issuePath)
+  if (paths.includes('designer/NONE')) return { key: 'flowProblem.noDesigner', reread: false }
+  if (paths.some((path) => path.startsWith('body/fileIds'))) return { key: 'flowProblem.fileGone', reread: true }
+  if (error.kind === 'conflict') {
+    const moved = error.code === 'version_conflict' || paths.some((path) => path.split(/[./]/).includes('version'))
+    return { key: moved ? 'flowProblem.changed' : 'flowProblem.state', reread: true }
+  }
+  if (error.kind === 'forbidden') return { key: 'flowProblem.forbidden', reread: false }
+  if (error.kind === 'not_found') return { key: 'flowProblem.gone', reread: true }
+  return { key: fallback, reread: false }
+}

@@ -127,7 +127,9 @@ describe('owr-s4-3 3.3 — each act through its portal route (server A Shape)', 
 describe('owr-s4-3 3.3 — the portal’s words (voi in Italian) and the page', () => {
   it('the card says "Your agreed prices", the portal’s chips, the note and its ghost button "Prices" (A8)', () => {
     expect(en('bar.yours')).toBe('Your agreed prices')
-    expect(en('bar.yesAll', { count: 1 })).toBe('Yes to all 1 new prices')
+    // owr-gh-c-visual-p3 (V13-P11#4): one new price is said in the singular.
+    expect(en('bar.yesAll', { count: 1 })).toBe('Yes to the new price')
+    expect(en('bar.yesAll', { count: 3 })).toBe('Yes to all 3 new prices')
     expect(en('note.body.portal')).toBe('Your order takes the price of its quantity by itself. Ask for a price here: for a new product, for a bigger quantity, or a better price.')
     expect(en('note.prices.portal')).toBe('Prices')
     expect(PRICES_PATH).toBe('/prices')

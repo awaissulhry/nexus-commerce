@@ -92,11 +92,24 @@ export function routeOf(change: Pick<WorkOrderChange, 'kind' | 'workOrder' | 'ce
   return applyRouteOf({ kind: change.kind, workOrderId: change.workOrder?.id ?? null }, read ?? (change.workOrder ? { status: change.workOrder.status, kind: '' } : null), everyCell)
 }
 
+/**
+ * owr-s1-s7-2 (no-stops S7): a change whose cells all go to 0 cancels its work order only when nothing of it is cut, or when SCRAP
+ * was chosen for its cut pieces (production/work-order-changes apply.ts); else Apply lowers it to the cut and the pieces stay on it.
+ */
+const keepsCut = (change: Pick<WorkOrderChange, 'extra' | 'extraOutcome'>, route: ApplyRoute | null): boolean =>
+  route === 'CANCEL_WORK_ORDER' && change.extra.some((piece) => piece.count > 0) && change.extraOutcome !== 'SCRAP'
+
 /** The Apply button's words for a route (a `workOrderChange.apply.` key). */
-export function applyLabelOf(change: Pick<WorkOrderChange, 'kind' | 'workOrder'>, route: ApplyRoute | null): string {
+export function applyLabelOf(change: Pick<WorkOrderChange, 'kind' | 'workOrder' | 'extra' | 'extraOutcome'>, route: ApplyRoute | null): string {
   if (route === 'NEW_DRAFT' || (change.kind === 'MAKE_MORE' && !change.workOrder)) return `${WOC}.apply.NEW_DRAFT`
   if (change.kind === 'MAKE_MORE') return `${WOC}.apply.MAKE_MORE`
-  return route === 'CANCEL_WORK_ORDER' ? `${WOC}.apply.CANCEL_WORK_ORDER` : `${WOC}.apply.LOWER_TO_ORDER`
+  return route === 'CANCEL_WORK_ORDER' && !keepsCut(change, route) ? `${WOC}.apply.CANCEL_WORK_ORDER` : `${WOC}.apply.LOWER_TO_ORDER`
+}
+
+/** What Apply does, in words (a `workOrderChange.does.` key); owr-s1-s7-2: the cut pieces kept, or scrapped with the work order. */
+export function doesKeyOf(change: Pick<WorkOrderChange, 'extra' | 'extraOutcome'>, route: ApplyRoute | null): string {
+  if (route === 'CANCEL_WORK_ORDER' && change.extra.some((piece) => piece.count > 0)) return `${WOC}.does.${keepsCut(change, route) ? 'KEEPS_CUT' : 'SCRAP'}`
+  return `${WOC}.does.${route ?? 'unknown'}`
 }
 
 // ---- the lay it touches ----------------------------------------------------------------------------------------------------
@@ -335,8 +348,9 @@ export function decidedNotice(change: Pick<WorkOrderChange, 'id' | 'workOrder' |
 }
 
 /** The extra pieces' outcome in words (null: none chosen — the office's own close: production decides). */
-export function outcomeWordsOf(change: Pick<WorkOrderChange, 'extraOutcome'>, customer: string | null): Words | null {
-  return change.extraOutcome ? CHANGE_WORDS.extraOutcome(change.extraOutcome, customer ?? '—') : null
+export function outcomeWordsOf(change: Pick<WorkOrderChange, 'extraOutcome' | 'extra'>, customer: string | null): Words | null {
+  // owr-s1-s7-2: with the pieces counted ("Leave the 1 cut piece to production").
+  return change.extraOutcome ? CHANGE_WORDS.extraOutcome(change.extraOutcome, customer ?? '—', change.extra.reduce((sum, piece) => sum + piece.count, 0)) : null
 }
 
 /** The work order's band notice: the changes waiting on it, the first one's words (the oldest), or null when none waits. */

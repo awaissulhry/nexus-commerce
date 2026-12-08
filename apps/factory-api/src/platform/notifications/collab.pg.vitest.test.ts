@@ -12,7 +12,7 @@ import { callerFor } from '../../core/command'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { addTenant, startHarness, type Harness, type TestTenant } from '../auth/sessions/testing/harness'
-import { runDigests } from '../email-out/digest/digest'
+import { digestSender, runDigests } from '../email-out/digest/digest'
 import { systemContext } from '../outbox/system'
 import { fanOut } from './fan-out'
 
@@ -303,5 +303,35 @@ describe('the daily digest: the only e-mail, off until the person turns it on (P
     expect(deliveries.every((row) => row.outcome === 'SENT' && row.emailOutboundId === mail.outboundId && row.status === 'SENT')).toBe(true)
     // Once a day.
     expect(await runDigests({ database: h.database, log, runtime: () => h.email })).toMatchObject({ due: 0, sent: 0 })
+  })
+
+  // gh-b-15 (B10): mail off on this server — the person's read and the run ask ONE sender check (digestSender).
+  it('mail off on this server: the read says so and the run has no sender — the same check; a ready NOTIFICATION or CONVERSATION identity: both ready', async () => {
+    const log = { info() {}, warn() {}, error() {} }
+    const sender = () => h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: PEOPLE.reader }, (client) => digestSender(client))
+    const mailReady = async () => (await ok('reader', 'GET', '/notifications/digest')).digest.mailReady
+    const address = 'noreply@mail.collab-w2a20.example.com'
+    // The harness's verified NOTIFICATION identity: ready, in the read and for the run.
+    expect(await mailReady()).toBe(true)
+    expect((await sender())?.fromAddress).toBe(address)
+
+    // Its DKIM not verified: no sender. The read says false; the run finds none and fails with why, nothing is e-mailed.
+    await admin(`UPDATE "EmailIdentity" SET "dkimStatus" = 'PENDING' WHERE "tenantId" = $1`, [tenant.id])
+    expect(await mailReady()).toBe(false)
+    expect(await sender()).toBeNull()
+    await admin(`UPDATE "ReportSubscription" SET "lastSentAt" = NULL WHERE "userId" = $1`, [PEOPLE.reader])
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const before = h.ses.mails.length
+    expect(await runDigests({ database: h.database, log, runtime: () => h.email, clock: { now: () => tomorrow } })).toEqual({ due: 1, sent: 0, empty: 0, failed: 1 })
+    expect(h.ses.mails.length).toBe(before)
+    const failed = await admin(`SELECT count(*)::int AS n FROM "NotificationDelivery" WHERE "tenantId" = $1 AND outcome = 'FAILED' AND detail = 'the tenant has no verified sending identity'`, [tenant.id])
+    expect(failed[0]!.n).toBeGreaterThan(0)
+
+    // Verified again but as a CONVERSATION identity: the digest may send from it, and both say ready.
+    await admin(`UPDATE "EmailIdentity" SET "dkimStatus" = 'SUCCESS', kind = 'CONVERSATION' WHERE "tenantId" = $1`, [tenant.id])
+    expect(await mailReady()).toBe(true)
+    expect((await sender())?.fromAddress).toBe(address)
+    await admin(`UPDATE "EmailIdentity" SET kind = 'NOTIFICATION' WHERE "tenantId" = $1`, [tenant.id])
+    expect(await mailReady()).toBe(true)
   })
 })

@@ -8,6 +8,7 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
+import { readsCustomers } from '../_shared/customer/model'
 import { getProductionCustomers } from '../_shared/customer/use-customers'
 import { getTeamsBoard } from '../teams/api'
 // owr-s3-5 step 3 (R6 B6): the route builder (S4's, reused in its structure mode) and the ready-made routes.
@@ -28,6 +29,7 @@ import {
   structureBodyOf,
   structureDraftOf,
   structureHeldOf,
+  structuresHeld,
   togglePerson,
   toggleTeam,
   type RouteStepDraft,
@@ -70,8 +72,17 @@ function OrderStructuresContainer() {
   const [moving, setMoving] = useState<string | null>(null)
   const readId = useRef(0)
 
+  // gh-s4 (glitch hunt SW-4): a person who holds neither structures right sees "forbidden" at once and the page asks nothing.
+  const held = structuresHeld(session.permissions)
   const load = useCallback(() => {
     const id = ++readId.current
+    if (held) {
+      setStructures({ value: null, problem: held })
+      setRules({ value: null, problem: held })
+      setChanges({ value: null, problem: held })
+      setCustomerRoutes(null)
+      return
+    }
     getStructures(api)
       .then((value) => id === readId.current && setStructures({ value, problem: null }))
       .catch((error: unknown) => id === readId.current && setStructures({ value: null, problem: problemKeyOf(error, false) }))
@@ -84,13 +95,19 @@ function OrderStructuresContainer() {
     getCustomerRoutes(api)
       .then((value) => id === readId.current && setCustomerRoutes(value))
       .catch(() => id === readId.current && setCustomerRoutes(null))
-  }, [api])
+  }, [api, held])
   useEffect(() => load(), [load])
+  // gh-s4: the customers (Try, a rule) only on a page that reads, and only for a reader of work orders (the read's own right).
+  const readsChoices = !held && readsCustomers(session.permissions, 'work-orders')
   useEffect(() => {
+    if (!readsChoices) {
+      setCustomers([])
+      return
+    }
     getProductionCustomers(api, 'work-orders')
       .then((answer) => setCustomers(answer.customers.map((party) => ({ id: party.id, name: party.name }))))
       .catch(() => setCustomers([]))
-  }, [api])
+  }, [api, readsChoices])
 
   // ---- Try an order (read in the web from the rules shown: model.tryOf; nothing is saved) ----
   const [tryTerms, setTryTerms] = useState<{ partyId: string | null; category: string | null }>({ partyId: null, category: null })
@@ -129,6 +146,7 @@ function OrderStructuresContainer() {
   // ---- owr-s3-5: the factory's departments (a structure's route as chips and by its steps' names; the route builder) ----
   const [deptRows, setDeptRows] = useState<readonly DepartmentAnswer[] | null>(() => keptDepartments() ?? null)
   useEffect(() => {
+    if (held) return
     let live = true
     wantDepartments(api)
       .then((rows) => live && setDeptRows(rows))
@@ -136,7 +154,7 @@ function OrderStructuresContainer() {
     return () => {
       live = false
     }
-  }, [api])
+  }, [api, held])
   const departments = useMemo(() => (deptRows ?? []).map((row) => departmentOfAnswer(row, locale)), [deptRows, locale])
 
   // ---- one rule ----

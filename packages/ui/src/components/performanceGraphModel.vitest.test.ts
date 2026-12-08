@@ -25,4 +25,16 @@ describe('axisScale', () => {
     expect(axisScale({ domain: [0, 5], ticks: [0, 2.5, 5, 8] })).toEqual({ domain: [0, 5], ticks: [0, 2.5, 5] })
     expect(axisScale({ ticks: [] })).toEqual({})
   })
+  it('keeps a fixed axis whole when no value is drawn on it (gh-b-42: "On time (%)" showed no scale)', () => {
+    const onTime = { domain: [0, 100] as const, ticks: [0, 25, 50, 75, 100] }
+    expect(axisScale(onTime, [null, undefined, '', Number.NaN])).toEqual({ domain: [0, 100], ticks: [0, 25, 50, 75, 100], allowDataOverflow: true })
+    expect(axisScale(onTime, [])).toEqual({ domain: [0, 100], ticks: [0, 25, 50, 75, 100], allowDataOverflow: true })
+  })
+  it('lets drawn data widen a fixed axis as before, and leaves an axis fitted to its data alone', () => {
+    expect(axisScale({ domain: [0, 100] }, [null, 40])).toEqual({ domain: [0, 100] })
+    expect(axisScale({ domain: [0, 100] }, ['120'])).toEqual({ domain: [0, 100] })
+    expect(axisScale({ domain: [0, 100] })).toEqual({ domain: [0, 100] })
+    expect(axisScale({}, [null])).toEqual({})
+    expect(axisScale({ domain: [5, 0] }, [null])).toEqual({})
+  })
 })

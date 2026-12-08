@@ -1923,6 +1923,19 @@ body.nds-drawer-resizing * {
   border-radius: var(--nds-radius-full);
   flex-shrink: 0;
 }
+/* The chart's own ink follows the theme (glitch hunt gh-b-20, VS14). Recharts takes these colours as SVG attributes,
+   and the component hands it tokens/colors.ts's LIGHT literals, so on a dark card the axis numbers and hour labels were
+   #48505b on #18263b (1.87:1) and every grid line a bright #e6e9ee stripe. A CSS `fill` / `stroke` outranks an SVG
+   attribute: the same tokens in light (no change there), the dark ones in dark — axis text 7.80:1 on the card. */
+.nds-perfgraph .recharts-cartesian-axis-tick-value {
+  fill: var(--nds-text-3);
+}
+.nds-perfgraph .recharts-cartesian-grid-horizontal line {
+  stroke: var(--nds-border-subtle);
+}
+.nds-perfgraph :is(.recharts-cartesian-axis-line, .recharts-tooltip-cursor) {
+  stroke: var(--nds-border);
+}
 
 /* ── Heatmap ─────────────────────────────────────────────────────── */
 .nds-heat {
@@ -2267,7 +2280,13 @@ body.nds-drawer-resizing * {
 }
 .nds-listbox-btn:hover:not(:is(:disabled, [aria-disabled="true"])) { border-color: var(--nds-border-strong); }
 .nds-listbox-btn:focus-visible { outline: 2px solid var(--nds-text); outline-offset: 1px; border-color: var(--nds-primary); box-shadow: var(--nds-focus-ring); }
-.nds-listbox-btn:is(:disabled, [aria-disabled="true"]) { opacity: 0.55; cursor: default; }
+.nds-listbox-btn:is(:disabled, [aria-disabled="true"]) { cursor: default; }
+/* Switched off or held, the trigger (Listbox, DateField) draws the sunken ground of a switched-off Input, its words and mark
+   faded as before (glitch hunt gh-b-41, V13-P23): the whole box faded to 55 % on a white ground, so in one form the off
+   date and list looked live beside the grey off Inputs. The ground at weight (0,1,0) through `:where`: a page's or a
+   token's own ground wins. */
+.nds-listbox-btn:where(:disabled, [aria-disabled="true"]) { background: var(--nds-surface-sunken); }
+.nds-listbox-btn:is(:disabled, [aria-disabled="true"]) > * { opacity: 0.55; }
 .nds-listbox-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nds-listbox-btn > span.ph { color: var(--nds-text-muted); }
 .nds-listbox-btn .chev { flex-shrink: 0; color: var(--nds-text-3); }

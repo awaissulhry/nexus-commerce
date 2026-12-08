@@ -7,10 +7,12 @@ import { command, type CommandCaller } from '../../../core/command'
 import { defaultPlaceOf, finishedItemFor, postFinishedReceipts, reverseFinishedReceipts, skuKey } from '../../inventory/finished/post'
 import { lockRelease } from '../../quality/final/store'
 import { lockCells } from '../../shipping/cells'
+import { lockReservations } from '../../inventory/reservations/store'
+import { finishedInStockByItem } from '../../shipping/shipments/stock'
 import { officeContextOf } from '../work-orders/access'
-import { readWorkOrder } from '../work-orders/store'
+import { cellLabel, readWorkOrder } from '../work-orders/store'
 import { officeWorkOrder } from '../work-orders/work-orders'
-import { completionView, readCompletionFacts, reportsOf, shareGate, type CompletionView } from './store'
+import { completionView, readCompletionFacts, reportInStock, reportsOf, shareGate, type CompletionView } from './store'
 
 /**
  * Report finished to stock (B-W2a-12; GAP-003 work order completion into finished-goods stock, MES-011 partial
@@ -118,6 +120,9 @@ export async function reportFinished(caller: CommandCaller, workOrderId: string,
   return result
 }
 
+/** gh-s4 (glitch hunt WO-5b): the take back of a CLOSED work order's report, refused in words that name the door (the web holds with the same). */
+export const CLOSED_TAKE_BACK = 'This work order is closed: reopen it first (Reopen… on the band under its tabs), then take the report back.'
+
 export async function reverseReport(caller: CommandCaller, workOrderId: string, reportId: string, body: { readonly reason: string }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const workOrder = await officeWorkOrder(caller, workOrderId, PRODUCTION_FINISH)
@@ -128,12 +133,25 @@ export async function reverseReport(caller: CommandCaller, workOrderId: string, 
   const { result } = await command(caller, { name: 'production.finishReverse', idempotencyKey, input: { workOrderId, reportId, ...body } }, async (tools) => {
     const { tx } = tools
     const current = (await readWorkOrder(tx, workOrder.id))!
+    // gh-s4 (glitch hunt WO-5b; lead 43: a stop names its way forward): a CLOSED work order reports nothing more, so garments taken
+    // back could never go to finished goods from it again. The way forward is a door: Reopen… on its closed band (workorders.reopen).
+    if (current.status === 'CLOSED') throw new DomainError('conflict', CLOSED_TAKE_BACK, [{ path: 'refusal/WORK_ORDER_CLOSED', message: CLOSED_TAKE_BACK }])
     const facts = await readCompletionFacts(tx, current)
     const report = reportsOf(facts.moves).find((entry) => entry.id === reportId)
     if (!report) throw new NotFoundError('Report not found.')
     const plan = reversalPlan(reportId, report.moves.map((entry) => ({ moveId: entry.move.id, reversed: entry.reversal !== null })))
     if (plan.problem) throw new InvalidStateError(plan.problem)
     const originals = report.moves.filter((entry) => entry.reversal === null).map((entry) => entry.move)
+    // gh-s4 (glitch hunt WO-1): taken back only while THIS work order still has the report's garments in finished goods. The place's
+    // balance (postMoves' only check) also holds other work orders' garments of the SKU: a report whose garments a shipment took out
+    // took theirs. Under the items' reservation locks, as a shipment takes garments out (re-taken by reverseFinishedReceipts).
+    await lockReservations(tx, context.tenantId, [...new Map(originals.map((row) => [`${row.siteId}|${row.itemId}`, { siteId: row.siteId, itemId: row.itemId, itemColourId: null }])).values()])
+    const short = reportInStock(originals, await finishedInStockByItem(tx, current.id, originals.map((row) => row.itemId))).filter((item) => item.stillIn < item.wanted)
+    if (short.length > 0) {
+      const labelOf = new Map(facts.cells.map((cell) => [facts.skus.get(skuKey(cell.colourwayId, cell.size))?.itemId ?? '', cellLabel(cell)]))
+      const parts = short.map((item) => `${labelOf.get(item.itemId) ?? 'a size'}: ${item.wanted - item.stillIn} of ${item.wanted} left with a shipment`)
+      throw new InvalidStateError(`This report's garments are not all in finished goods any more (${parts.join('; ')}). A report is taken back whole, so it stays.`)
+    }
     const { moves, overReserved } = await reverseFinishedReceipts(tools, context.tenantId, originals, reason, key)
     const pieces = originals.reduce((sum, move) => sum + Number(move.baseQuantity.toFixed(0)), 0)
     tools.audit({

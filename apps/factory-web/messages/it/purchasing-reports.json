@@ -24,7 +24,7 @@
     "csvHeld": "Attende la lettura del pannello.",
     "keys": "Scorciatoie da tastiera"
   },
-  "live": { "connecting": "Connessione", "live": "In tempo reale", "offline": "Offline: i dati potrebbero essere vecchi" },
+  "live": { "connecting": "Si aggiorna ogni 30 s", "live": "In tempo reale", "offline": "Offline: i dati potrebbero essere vecchi" },
   "scope": { "label": "Cosa copre il report", "placed": "Ordini emessi dal {from} al {to}" },
   "section": { "spend": "Spesa", "late": "Righe in ritardo e cosa bloccano" },
   "keys": {

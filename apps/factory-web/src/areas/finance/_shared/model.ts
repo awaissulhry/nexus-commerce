@@ -21,6 +21,7 @@ import {
   type SdiFix,
   type SdiStateCode,
 } from './api'
+import { parsePrice } from '../../../lib/typed-price'
 
 /**
  * The Finance screens' pure rules (SCR-080 invoices, SCR-081 the invoice record, SCR-082 payments, SCR-083 settings): what
@@ -133,13 +134,8 @@ export function parseAmount(text: string): number | null {
   return minor > 0 ? minor : null
 }
 
-/** A typed unit price ("450,50", "450.5") as the API takes it (a decimal string, up to 6 decimals), or null. */
-export function parsePrice(text: string): string | null {
-  const trimmed = text.trim().replace(/\s/g, '').replace(/^€/, '').replace(/€$/, '')
-  if (trimmed === '') return null
-  const normalised = /,\d{1,6}$/.test(trimmed) ? trimmed.replace(/\./g, '').replace(',', '.') : trimmed.replace(/,/g, '')
-  return /^\d{1,9}(\.\d{1,6})?$/.test(normalised) ? normalised : null
-}
+/** A typed unit price as the API takes it (a decimal string, up to 6 decimals), or null: the ONE reader (gh-s1-price-parse; "1.500" was read as 1.50). */
+export { parsePrice }
 
 /** A typed quantity above 0 with at most 4 decimals, or null. */
 export function parseQuantity(text: string): string | null {
@@ -338,7 +334,10 @@ export function journeyOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAmo
     { key: 'issued', state: issued ? 'done' : 'todo' },
     { key: 'sdi', state: status === 'REJECTED' || status === 'ERROR' ? 'problem' : status === 'SENT' ? 'current' : atSdi ? 'done' : issued ? 'current' : 'todo' },
     { key: 'delivered', state: status === 'NOT_DELIVERABLE' ? 'problem' : reached ? 'done' : 'todo' },
-    { key: 'paid', state: !payable ? 'skipped' : paid ? 'done' : reached ? 'current' : 'todo' },
+    // owr-gh-s2-walk2-deposit (E37, S5's walk 2): a deposit invoice (TD02) is made for a deposit already paid (DPR 633/1972 art. 6 c.4;
+    // the API drafts it from what the request has paid and not yet invoiced): its Paid step is done — it said "not for this document"
+    // beside the band's "Paid by its deposit". A credit note (TD04) asks nothing: that step is not for it.
+    { key: 'paid', state: invoice.docType === 'TD02' ? 'done' : !payable ? 'skipped' : paid ? 'done' : reached ? 'current' : 'todo' },
   ]
 }
 
@@ -714,6 +713,9 @@ export function writeProblem(error: unknown): WriteProblem {
   if (!isApiError(error)) return { key: 'problem.write.internal', reload: false }
   const paths = error.issues.map(issuePath)
   if (error.kind === 'conflict') {
+    // owr-gh-s2-sdi-words (glitch hunt I1): SDI is not connected or paused — say so (never "its state does not allow this").
+    if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
+    if (paths.includes('sdi/PAUSED')) return { key: 'problem.write.sdiPaused', reload: false }
     if (paths.some((path) => path.split(/[./]/).includes('version'))) return { key: 'problem.write.moved', reload: true }
     if (paths.some((path) => path.includes('externalRef'))) return { key: 'problem.write.reference', reload: false }
     if (paths.some((path) => path.includes('ddtIds'))) return { key: 'problem.write.ddts', reload: true }

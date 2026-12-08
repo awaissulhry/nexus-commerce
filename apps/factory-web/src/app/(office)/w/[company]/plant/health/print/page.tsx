@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { VisitListPrint } from '../../../../../../../areas/plant/health/print/VisitListPrint'
 
-export const metadata: Metadata = { title: 'Visit list for the doctor · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.plant.visitListForTheDoctor')
 
 /** Plant › Health & safety › Health surveillance › the visit list for the doctor (a new tab; its reading is recorded). */
 export default function VisitListPrintRoute() {

@@ -16,6 +16,7 @@ import { demandWords, lockReservations, readDemands, readKeyFacts, reserveKeyOf,
 // B-W2b-53 (MES-128): held scrap posts no stock.
 import { OverLimitRefusedError, scrapPostingHeld } from './over-limit'
 import { reachesWorkOrder } from '../work-orders/scope' // B-PR-05
+import { remnantsOnScrap } from '../../inventory/remnants/lifecycle'
 
 /**
  * Scrap posts stock by lot (B-W2a-13; MES-129; design production.scrap "lot and area leaving stock", Movements "SCRAP
@@ -150,6 +151,9 @@ export async function scrapStock(caller: CommandCaller, body: ScrapStockInput, i
       if (left.gt(0)) continue
       await tx.hide.update({ where: { id: hide.id }, data: { state: 'SCRAPPED', version: { increment: 1 } }, select: { id: true } })
       tools.audit({ action: 'inventory.hideState', recordType: 'Hide', recordId: hide.id, companyId: workOrder.companyId, siteId: workOrder.siteId, before: { state: hide.state }, after: { state: 'SCRAPPED' }, reason: note })
+      // owr-s5-gh-counts (glitch hunt S5-07): its tagged remnant in stock is scrapped with it (as the warehouse write-off does), so the
+      // remnants list, the floor's lookup and the grade mix stop offering a piece that is gone.
+      await remnantsOnScrap(tools, hide.id, note)
       scrappedHides.push(hide.id)
     }
 

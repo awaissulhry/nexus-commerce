@@ -439,6 +439,7 @@
     "confirmBodyNoContact": "Va al contatto fatture o ordini del cliente. Una pagina inviata prima a quell’indirizzo smette di funzionare.",
     "confirmTitle": "Inviare la pagina di pagamento online?",
     "failed": "La mail a {to} non è partita: riprova più tardi (la pagina resta aperta fino al {until}).",
+    "noMail": "La pagina è pronta per {to}, aperta fino al {until}. Nessuna e-mail è partita: questa azienda non ha ancora un indirizzo di invio.",
     "held": {
       "notOpen": "L’acconto non è più aperto.",
       "right": "La invia l’amministrazione: serve il permesso di registrare i pagamenti."
@@ -840,6 +841,11 @@
       "INFO": "Da sapere",
       "WARNING": "Da controllare"
     },
-    "title": "Avvisi"
+    "title": "Avvisi",
+    "minimum": {
+      "ORDER": "{quantity} chiesti · almeno {min} pz per ordine",
+      "COLOURWAY": "{quantity} chiesti · almeno {min} pz per colore",
+      "LINE": "{quantity} chiesti · almeno {min} pz per riga"
+    }
   }
 }

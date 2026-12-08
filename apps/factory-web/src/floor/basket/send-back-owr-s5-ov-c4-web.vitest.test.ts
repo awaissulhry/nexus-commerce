@@ -71,9 +71,10 @@ describe('owr-s5-ov-c4-web (C41) — the team leader is told', () => {
     expect(EVENT_CATALOGUE.get('production.basket_sent_back', 1).live?.floor).toBe('floor.work')
   })
 
-  it('the team leader\'s home (LeaderHome) reads its lists again on the same types as the workers\' home (one line each)', () => {
+  it('the team leader\'s home (LeaderHome) reads its lists again on the workers\' home types and more (one line each)', () => {
     const line = 'useLiveChanges({ onChange: (change) => (homeReadsAgainOn(change.type) ? void read() : undefined), onReconnect: () => void read() }, Boolean(person) && online)'
-    expect(read('../leader/LeaderHome.tsx')).toContain(line)
+    // owr-a-gh2 (pin moved; glitch hunt A2): the leader's line reads the leader's list (the home types + the team's calls and gives).
+    expect(read('../leader/LeaderHome.tsx')).toContain(line.replace('homeReadsAgainOn', 'leaderReadsAgainOn'))
     expect(read('./home/BasketHome.tsx')).toContain(line)
     expect(read('./home/BasketStart.tsx')).toContain("me?.permissions.includes('floor.lead') ? <LeaderHome /> : <BasketHome />")
   })

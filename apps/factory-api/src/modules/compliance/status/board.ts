@@ -148,7 +148,8 @@ async function shipmentsHeld(db: Reader, context: OfficeContext, now: Date): Pro
   )
   const subjects = [...new Set(refused.filter((row) => !overridden.has(row.id)).map((row) => row.subjectId))]
   if (subjects.length === 0) return 0
-  return db.shipment.count({ where: { id: { in: subjects }, status: { in: ['DRAFT', 'PACKED'] } } })
+  // gh-c WS-CO-1 (wall sweep 12-07): the tile counts the shipments of the customers the person reaches (as gates/events.ts).
+  return db.shipment.count({ where: { AND: [{ id: { in: subjects }, status: { in: ['DRAFT', 'PACKED'] } }, scopeWhere(actorOf(context), CERTIFICATES_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.ShipmentWhereInput] } })
 }
 
 type Matrix = Awaited<ReturnType<typeof readMatrix>>

@@ -15,6 +15,7 @@ import type { WorkOrderChange } from '../api'
 import {
   applyHeld,
   applyLabelOf,
+  doesKeyOf, // owr-s1-s7-2
   changeRefusalKeyOf,
   DECISION_LIMIT,
   decideCellsOf,
@@ -226,7 +227,7 @@ function Review({ review, prefix, offline, busy = false, nav, actions }: WorkOrd
                 <h3 id="fw-apv-woc-does" className="fw-apv-h">
                   {t(`${WOC}.does.title`)}
                 </h3>
-                <p className="fw-apv-hint">{t(`${WOC}.does.${routeName ?? 'unknown'}`)}</p>
+                <p className="fw-apv-hint">{t(doesKeyOf(change, routeName)) /* owr-s1-s7-2 */}</p>
                 <p className="fw-apv-hint">{t(`${WOC}.does.proposal`)}</p>
               </section>
             )}

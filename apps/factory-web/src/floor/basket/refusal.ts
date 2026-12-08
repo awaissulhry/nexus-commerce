@@ -35,6 +35,8 @@ export const FLOOR_REFUSALS = [
   'ACCESS_ASKED',
   // owr-s5-pr2a (C14 KEEP): the pass of a hold met a customer's pause (the kit's hard stop, never passed on the floor)
   'CUSTOMER_PAUSE',
+  // owr-a-gh-walk2-floor (E32): a step of another kind of work than the station's (said where the "Do it anyway?" window cannot open)
+  'OTHER_KIND',
 ] as const
 export type FloorRefusal = (typeof FLOOR_REFUSALS)[number]
 

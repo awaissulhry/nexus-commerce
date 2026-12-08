@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { isGarmentZone } from '@nexus/factory-domain/quality/defects/rules'
 import { seed as seedCore, type CoreSeed } from '../seed/_core'
 import { seed as seedHolds, type HoldsSeed } from '../seed/holds'
 import { seed as seedPlant, type PlantSeed } from '../seed/plant'
@@ -25,7 +26,7 @@ import { migratedDatabase, type MigratedDatabase } from './testing/database'
  *   - an unsafe machine (Owner answer H1): locked at once, only a signed-safe request frees it, a job hands it back
  *     running only then;
  *   - DDTs for other reasons, the freight charge and rule, the intra-EU transport evidence, the PPE register's NCR source;
- *   - the seeds are idempotent.
+ *   - the seeds are idempotent, and their NCRs name zones of the garment map (gh-b-25).
  * The refusals are check_violation (SQLSTATE 23514); their messages are read through raw SQL.
  */
 
@@ -167,6 +168,12 @@ describe('the seeds and the walls', () => {
     // The DDT for the repair took the series' next number, without a gap.
     expect(await value(`SELECT number FROM "Ddt" WHERE id = $1`, [holds.repairDdtId])).toBe('145/2026')
     expect(await value(`SELECT "recordId"::text FROM "NumberAllocation" WHERE "formatted" = '145/2026' AND "tenantId" = $1`, [a.tenantId])).toBe(holds.repairDdtId)
+  })
+
+  it('a seeded NCR names a zone of the garment map (factory-domain GARMENT_ZONES), as the app takes one: SEED-NCR-0001 the left sleeve', async () => {
+    const zoned = await admin(`SELECT number, zone FROM "Nonconformance" WHERE "tenantId" = $1 AND number LIKE 'SEED-NCR-%' AND zone IS NOT NULL ORDER BY number`, [a.tenantId])
+    expect(zoned).toContainEqual({ number: 'SEED-NCR-0001', zone: 'SLEEVE_L' })
+    for (const row of zoned) expect(isGarmentZone(String(row.zone)), `${String(row.number)}: ${String(row.zone)}`).toBe(true)
   })
 
   it('the floor reads no NCR, no disposition code, no machine cost and no freight figure; a partner no evidence checker', async () => {

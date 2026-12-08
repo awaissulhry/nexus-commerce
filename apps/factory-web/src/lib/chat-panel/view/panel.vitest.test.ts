@@ -142,3 +142,28 @@ describe('owr-s1-17 — cp/focus.ts: when the writing field takes the focus (pro
     expect(FIELD_WAIT_MS).toBe(10_000)
   })
 })
+
+// ---- gh-lead-th8-focus (the browser flow's th8-dock, 2 runs of 3 on main): All of <customer> has no writing field, so the open's focus
+// waited its 40 frames and then took the focus to the head's Back — away from the line the person had walked to with J / K.
+describe('gh-lead-th8-focus — the open never takes the focus back from a part of the panel', () => {
+  const line = { id: 'line' } as unknown as Element
+  const opener = { id: 'opener' } as unknown as Element
+  const panel: Element = { contains: (node: Node | null) => node === line || node === panel } as unknown as Element
+  it('a line of the panel holds the focus: held; nowhere, the opener outside the panel or the panel itself: not held', async () => {
+    const { focusHeldInPanel } = await import('../focus')
+    expect(focusHeldInPanel(panel, line)).toBe(true)
+    expect(focusHeldInPanel(panel, null)).toBe(false)
+    expect(focusHeldInPanel(panel, opener)).toBe(false)
+    expect(focusHeldInPanel(panel, panel)).toBe(false)
+  })
+  it('the open asks it after the field and before the first row or button (the field still comes first)', async () => {
+    const { readFileSync } = await import('node:fs')
+    const source = readFileSync(new URL('./ChatPanel.tsx', import.meta.url), 'utf8')
+    const box = source.indexOf('if (box) return box.focus()')
+    const held = source.indexOf('if (focusHeldInPanel(element, document.activeElement)) return')
+    const fallback = source.indexOf("if ((view.kind === 'list' && row) || tries > 40) return (row ?? element.querySelector<HTMLElement>('button') ?? element).focus()")
+    expect(box).toBeGreaterThan(0)
+    expect(held).toBeGreaterThan(box)
+    expect(fallback).toBeGreaterThan(held)
+  })
+})

@@ -150,6 +150,17 @@ export function numbersOf(results: readonly Pick<SearchResult, 'recordId' | 'num
   return results.filter((result) => chosen.has(result.recordId) && result.number).map((result) => result.number!)
 }
 
+/**
+ * gh-b-11 (glitch hunt 2026-12-07, BASE B27): the list after a "Show more" page arrives — its new rows after the ones shown (a row
+ * already shown is not repeated). Show more asks with the request of the search on screen (the first page's AbortController, which
+ * a new search — other words, another chip, Try again — aborts first): a page that arrives after that is a late page of an older
+ * search and is dropped (null), so the new list and its counts stay the new search's.
+ */
+export function rowsAfterMore<T extends { recordId: string }>(shown: readonly T[], page: readonly T[], asked: Pick<AbortSignal, 'aborted'>): T[] | null {
+  if (asked.aborted) return null
+  return [...shown, ...page.filter((row) => !shown.some((seen) => seen.recordId === row.recordId))]
+}
+
 const WARNING = new Set(['PENDING_APPROVAL', 'CHANGES_PROPOSED', 'ON_HOLD', 'QUARANTINE', 'PARTLY_SHIPPED', 'PARTLY_RECEIVED', /* B-W2b-23 */ 'DISPUTED', 'SUSPENDED', 'UNDER_MAINTENANCE', 'WAITING_PARTS', 'SUBMITTED', 'HELD'])
 const DANGER = new Set(['BLOCKED', 'DECLINED', 'EXPIRED', 'CANCELLED', 'REJECTED', 'NOT_DELIVERABLE', 'ERROR', 'REVERSED', 'RETURNED', /* B-W2b-23 */ 'VOIDED', 'FAILED', 'WITHDRAWN', 'DOWN', 'DO_NOT_USE', /* B-TH-261 follow-up */ 'REFUSED'])
 const DONE = new Set(['ACCEPTED', 'SHIPPED', 'RECEIVED', 'RELEASED', 'COMPLETED', 'DELIVERED', 'POSTED', 'ISSUED', 'ACTIVE', 'CONFIRMED', 'APPROVED', 'INSPECTED', 'REPAIRED', 'ANSWERED', /* B-W2b-23 */ 'PAID', 'PASSED', 'VALID', 'APPLIED', 'SIGNED_OFF', 'RUNNING', 'HANDED_BACK', /* B-W2b-129 */ 'CUT', 'RECONCILED'])

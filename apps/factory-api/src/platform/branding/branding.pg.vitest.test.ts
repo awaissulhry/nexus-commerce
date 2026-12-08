@@ -357,16 +357,19 @@ describe('B-W2b-164: the portal sign-in page reads whose portal it is before any
       tenant: 'brand-a',
       company: { id: companyA, code: 'C1', name: 'Esempio Moto' },
       branding: { companyId: companyA, name: 'Esempio Moto', companyName: 'Esempio Moto', logoPath: null, logoDarkPath: null, accentColour: null },
-      // The company's default conversation address: whom a partner asks (the sign-in refusals name it too).
-      contact: { email: 'noreply@brand-a.example.com' },
+      // The company's default conversation address: whom a partner asks (the sign-in refusals name it too). Glitch hunt
+      // V13-P40#3: C1's is a no-reply address — nobody to ask, so none ("Ask your contact at Esempio Moto.").
+      contact: { email: null },
     })
     // The legal block as the company's documents print it, in each language (c.c. art. 2250).
     expect(answer.legal.it.name).toBe('Test company C1')
     expect(answer.legal.it.lines.join(' | ')).toContain('IT00000000000')
     expect(answer.legal.en.lines.join(' | ')).toContain('IT00000000000')
     expect(answer.legal.it.lines).not.toEqual(answer.legal.en.lines)
-    // Public facts only: nothing but these five parts.
-    expect(Object.keys(answer).sort()).toEqual(['branding', 'company', 'contact', 'legal', 'tenant'])
+    // Public facts only: nothing but these six parts. Glitch hunt C1: + mailReady, whether a sign-in code can go by mail now —
+    // company-wide (the tenant's ready sending identity), nothing about any address or person.
+    expect(Object.keys(answer).sort()).toEqual(['branding', 'company', 'contact', 'legal', 'mailReady', 'tenant'])
+    expect(answer.mailReady).toBe(true)
     const byId = await head(`companyId=${companyA}`)
     expect(byId.statusCode, byId.body).toBe(200)
     expect(byId.json().head).toEqual(answer)
@@ -377,6 +380,18 @@ describe('B-W2b-164: the portal sign-in page reads whose portal it is before any
     const only = await head('tenant=brand-b')
     expect(only.statusCode, only.body).toBe(200)
     expect(only.json().head).toMatchObject({ tenant: 'brand-b', company: { id: tenantB.companies[0]!.id, code: 'C1' } })
+  })
+
+  it('glitch hunt V13-P40#3: a real conversation address is whom to ask; a no-reply one in any spelling is none', async () => {
+    const setAddress = (address: string) => admin(`UPDATE "EmailIdentity" SET "fromAddress" = $1 WHERE "companyId" = $2 AND kind = 'CONVERSATION' AND "isDefault"`, [address, companyA])
+    try {
+      await setAddress('ordini@brand-a.example.com')
+      expect((await head('tenant=brand-a&company=C1')).json().head.contact).toEqual({ email: 'ordini@brand-a.example.com' })
+      await setAddress('Do-Not-Reply@brand-a.example.com')
+      expect((await head(`companyId=${companyA}`)).json().head.contact).toEqual({ email: null })
+    } finally {
+      await setAddress('noreply@brand-a.example.com')
+    }
   })
 
   it('one 404 for every miss, and no address at all is refused', async () => {

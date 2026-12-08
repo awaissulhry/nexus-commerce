@@ -152,8 +152,9 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
           <Pill tone={cell.tone} icon={cell.locked ? <Lock size={12} aria-hidden /> : undefined} truncate>
             {cell.text}
           </Pill>
+          {/* owr-gh-c-visual-p4 (V13-P27): who set it and why on up to two lines ("Set to Regular by us: material not in"), all on hover */}
           {cell.note ? (
-            <span className="fw-pprod-sub fw-pprod-clip" title={cell.note}>
+            <span className="fw-pprod-sub fw-pprod-clip2" title={cell.note}>
               {cell.note}
             </span>
           ) : null}
@@ -196,15 +197,27 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
     const StageCell = ({ data }: ICellRendererParams<ProductionRow>) => {
       if (!data) return null
       const next = data.next ? (data.next.date ? t('cell.nextOn', { what: data.next.words[locale], date: day(data.next.date) }) : t('cell.next', { what: data.next.words[locale] })) : null
+      // owr-gh-c-visual-p5: the stage's count and the next step — two lines on a phone's card, ONE line in the table (production.css).
+      const subs = [data.count?.words[locale] ?? null, next].filter((part): part is string => part !== null)
       return (
         <span className="fw-pprod-stack">
-          <StageStrip face="customer" layout="compact" stage={plainStageOf(data.stage)} label={t('cell.stagesOf', { name: rowName(data, locale, t) })} />
-          {data.count ? <span className="fw-pprod-sub fw-pprod-clip">{data.count.words[locale]}</span> : null}
-          {next ? <span className="fw-pprod-sub fw-pprod-clip">{next}</span> : null}
+          {/* owr-gh-c-visual-p5 (V13-P27 #1): the stage's name on one line in the table (production.css), whole on hover. */}
+          <span className="fw-pprod-strip" title={data.stage?.words[locale]}>
+            <StageStrip face="customer" layout="compact" stage={plainStageOf(data.stage)} label={t('cell.stagesOf', { name: rowName(data, locale, t) })} />
+          </span>
+          {subs.length > 0 ? (
+            <span className="fw-pprod-subs" title={subs.join(' · ')}>
+              {subs.map((part) => (
+                <span key={part} className="fw-pprod-sub fw-pprod-clip">
+                  {part}
+                </span>
+              ))}
+            </span>
+          ) : null}
           {data.marks.words.length > 0 ? (
             <span className="fw-pprod-marks">
               {data.marks.words.map((mark) => (
-                <Tag key={mark.en} tone={data.marks.onHold ? 'warning' : 'neutral'} truncate>
+                <Tag key={mark.en} tone={data.marks.onHold ? 'warning' : 'neutral'} truncate title={mark[locale]}>
                   {mark[locale]}
                 </Tag>
               ))}
@@ -267,10 +280,12 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
       ...(urgencyOn ? [{ ...column('urgency', t('col.urgency'), UrgencyCell, { flex: 0.8, minWidth: 128 }), valueGetter: ({ data }: { data?: ProductionRow }) => (data?.urgency ? urgencyText(urgencyCell(data.urgency, locale)) : '') }] : []),
       // The phone card's title: their PO first, the customer's own number.
       { ...column('order', t('col.order'), OrderCell, { flex: 1.1, minWidth: 156 }), valueGetter: ({ data }) => (data ? rowName(data, locale, t) : '') },
-      { ...column('sent', t('col.sent'), SentCell, { flex: 0.6, minWidth: 96 }), valueGetter: ({ data }) => (data ? day(data.orderedOn) : '') },
-      { ...column('styles', t('col.styles'), StylesCell, { flex: 1, minWidth: 136 }), valueGetter: ({ data }) => (data ? `${stylesText(data, t)} · ${t('cell.pieces', { count: data.pieces })}` : '') },
+      { ...column('sent', t('col.sent'), SentCell, { flex: 0.55, minWidth: 100 }), valueGetter: ({ data }) => (data ? day(data.orderedOn) : '') },
+      { ...column('styles', t('col.styles'), StylesCell, { flex: 0.95, minWidth: 136 }), valueGetter: ({ data }) => (data ? `${stylesText(data, t)} · ${t('cell.pieces', { count: data.pieces })}` : '') },
       { ...column('stage', t('col.stage'), StageCell, { flex: 1.2, minWidth: 168 }), valueGetter: ({ data }) => (data?.stage ? data.stage.words[locale] : '') },
-      { ...column('waiting', t('col.waiting'), WaitingCell, { flex: 0.9, minWidth: 136 }), valueGetter: ({ data }) => (data ? data.waiting.words[locale] : '') },
+      // owr-gh-c-visual-p4 (V13-P27; measured in Inter on the design frame): "Waiting on you · 12 d" whole in its pill (147 px + the cell's
+      // 26; it was cut at "Waiting on us · 2…" in 165 px). Sent ("03/10/2026", 73 + 26) and Styles (its name says all on hover) give 15 px.
+      { ...column('waiting', t('col.waiting'), WaitingCell, { flex: 1, minWidth: 180 }), valueGetter: ({ data }) => (data ? data.waiting.words[locale] : '') },
       { ...column('expected', t('col.expected'), ExpectedCell, { flex: 0.9, minWidth: 140 }), valueGetter: ({ data }) => (data?.promiseDate ? day(data.promiseDate) : '') },
       { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true },
     ]

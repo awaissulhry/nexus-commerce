@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { Printer } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
@@ -34,6 +35,18 @@ export function StaffPrintView({ model }: { model: StaffPrintModel }) {
   )
 }
 
+/** A word of a name that is a code (upper-case letters and digits joined by hyphens: "A1-3", "B1-1"). */
+const CODE_WORD = /^[A-Z0-9]+(?:-[A-Z0-9]+)+$/
+
+/**
+ * A floor name keeps its code part whole: "Seed Agency A1-3" breaks as "Seed Agency" / "A1-3", never "A1-" / "3"
+ * (owr-gh-s2-open-nolane V05-P11). Only the code word is kept on one line; the name still wraps at its spaces, and a
+ * code word is no wider than the column's longest word, so the column keeps its width.
+ */
+export function floorName(name: string): ReactNode {
+  return name.split(/(\s+)/).map((word, index) => (CODE_WORD.test(word) ? <span key={index} className="fw-pp-keep">{word}</span> : word))
+}
+
 function StaffList({ model }: { model: StaffPrintModel }) {
   const t = useWords()
   const locale = useLocale()
@@ -47,11 +60,13 @@ function StaffList({ model }: { model: StaffPrintModel }) {
     ...(model.address.q.trim() ? [t('print.search', { q: model.address.q.trim() })] : []),
   ]
   const columns = ['name', 'floorName', 'code', 'kind', 'site', 'department', 'homeLine', 'team', 'lead', 'role', 'contract', 'start', 'end', 'status'] as const
+  // owr-gh-c-visual-p4 (glitch hunt V05-P11): each cell names its column, for the phone's stacked rows (people.css); paper keeps the table.
+  const label = (column: (typeof columns)[number]) => t(`csv.${column}`)
   return (
     <article className="fw-pp-print">
       <header className="fw-pp-print-head">
         <h1 className="fw-pp-print-title">{t('staff.title', { count: rows?.length ?? 0 })}</h1>
-        <p className="fw-pp-hint">{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>
+        <p className="fw-pp-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>
         <Button className="fw-pp-print-button" variant="secondary" onClick={() => window.print()} heldReason={rows && rows.length > 0 ? null : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}
         </Button>
@@ -71,12 +86,12 @@ function StaffList({ model }: { model: StaffPrintModel }) {
         <>
           {model.rows.cut && <Banner tone="warning" title={t('staff.cut', { count: rows.length })} />}
           <div className="fw-pp-table-wrap">
-            <table className="fw-pp-table">
+            <table className="fw-pp-table fw-pp-table-stack">
               <thead>
                 <tr>
                   {columns.map((column) => (
                     <th key={column} scope="col">
-                      {t(`csv.${column}`)}
+                      {label(column)}
                     </th>
                   ))}
                 </tr>
@@ -86,20 +101,21 @@ function StaffList({ model }: { model: StaffPrintModel }) {
                   const hours = hoursText(row.weeklyMinutes, locale)
                   return (
                     <tr key={row.id}>
-                      <td>{row.name}</td>
-                      <td>{row.displayName}</td>
-                      <td>{row.employeeCode ?? '—'}</td>
-                      <td>{t(`kind.${row.kind}`)}</td>
-                      <td>{row.site.code}</td>
-                      <td>{row.department ?? '—'}</td>
-                      <td>{row.homeLine?.code ?? '—'}</td>
-                      <td>{row.team ? `${row.team.code} · ${row.team.name}` : '—'}</td>
-                      <td>{row.isLead ? t('team.isLead') : (row.lead?.name ?? '—')}</td>
-                      <td>{row.jobRole ?? '—'}</td>
-                      <td>{row.contract ? `${t(`contract.${row.contract}`)}${hours ? ` · ${t('contract.hours', { hours })}` : ''}` : '—'}</td>
-                      <td>{day(row.startDate)}</td>
-                      <td>{day(row.endDate)}</td>
-                      <td>{t(`lifecycle.${row.lifecycle}`)}</td>
+                      <td data-label={label('name')}>{row.name}</td>
+                      <td data-label={label('floorName')}>{floorName(row.displayName)}</td>
+                      {/* owr-gh-s2-nl-people V05-P11: a code is one token — never broken at its hyphen ("PROTO-A1-" / "CHEN") */}
+                      <td className="fw-pp-num" data-label={label('code')}>{row.employeeCode ?? '—'}</td>
+                      <td data-label={label('kind')}>{t(`kind.${row.kind}`)}</td>
+                      <td data-label={label('site')}>{row.site.code}</td>
+                      <td data-label={label('department')}>{row.department ?? '—'}</td>
+                      <td data-label={label('homeLine')}>{row.homeLine?.code ?? '—'}</td>
+                      <td data-label={label('team')}>{row.team ? `${row.team.code} · ${row.team.name}` : '—'}</td>
+                      <td data-label={label('lead')}>{row.isLead ? t('team.isLead') : (row.lead?.name ?? '—')}</td>
+                      <td data-label={label('role')}>{row.jobRole ?? '—'}</td>
+                      <td data-label={label('contract')}>{row.contract ? `${t(`contract.${row.contract}`)}${hours ? ` · ${t('contract.hours', { hours })}` : ''}` : '—'}</td>
+                      <td data-label={label('start')}>{day(row.startDate)}</td>
+                      <td data-label={label('end')}>{day(row.endDate)}</td>
+                      <td data-label={label('status')}>{t(`lifecycle.${row.lifecycle}`)}</td>
                     </tr>
                   )
                 })}

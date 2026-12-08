@@ -20,7 +20,7 @@ import { Builder, ContentFacts } from './Builder'
 import { RecordDialogs } from './dialogs'
 import { PrintsTab, VersionsTab } from './OtherTabs'
 import { PreviewPanel } from './PreviewPanel'
-import { markingDirty, markingPatch, markingProblem } from '../../depth/model'
+import { kindOf, markingDirty, markingPatch, markingProblem } from '../../depth/model'
 import { AddProofDialog, ApproveProofDialog, ArtworkTab, RetireProofDialog } from '../../depth/view/ArtworkTab'
 import { BomCompositionCard } from '../../depth/view/BomComposition'
 import { LanguagesTab } from '../../depth/view/LanguagesTab'
@@ -212,7 +212,10 @@ function Ready({ detail, model, actions }: { detail: LabelDetail; model: LabelRe
         band={{
           back: <Link href={`${model.prefix}/compliance/labels`}>{t('record.back')}</Link>,
           title: t('record.title', { code: detail.code, revision: detail.revision }),
-          ref: t('record.kind'), // owr-b-6b (R2): the title's sub-part in plain words
+          // owr-b-6b (R2): the title's sub-part in plain words. owr-gh-s2-nl-compliance (V04-P10): the label's OWN kind (the list's
+          // Kind words: "Fibre & care", "Glove marking"…), not "PPE garment label" on every label; a W1 row with no kind stays a PPE
+          // garment label (kindOf), whose words are labels' record.kind.
+          ref: kindOf(detail) === 'PPE_GARMENT' ? t('record.kind') : d(`kind.${kindOf(detail)}`),
           // owr-b-6b (R3, R5): ONE pill; the save words are the band's `save`; the Live word left (W12). owr-b-22b (B2/B3; brief
           // owr-b-22): no chip — the style it marks (a link with the right) or "shared", its classes and its name are no state flags: they
           // left the band for Content (the style and its classes head it; the name is its first fact / field).

@@ -2,12 +2,16 @@ import type { FactoryDatabase } from '@nexus/factory-db'
 import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { callerFor, COMMAND_SETTINGS, runCommand, type CommandSettings } from '../../../core/command'
+import { callerFor, COMMAND_SETTINGS, runCommand, type CommandSettings, type CommandTx } from '../../../core/command'
 import { completeContext } from '../../../core/context'
 import { INVITATION_TTL_MS } from '../../auth/invitations/invitations'
 import { syncRolesInCommand } from '../../auth/roles/sync'
+import { createPasswordReset } from '../../auth/office/password-reset'
 import { mintToken, tokenHash } from '../../auth/sessions/secrets'
+import { endSessions } from '../../auth/sessions/session-store'
+import { SIGN_IN_LINK_TTL_MS } from '../../auth/users/sign-in-link'
 import { normalizeEmail } from '../../auth/users/email'
+import { standardReasonsInCommand } from '../../reasons/standard'
 import { ORG_CODE } from '../org/contract'
 
 /**
@@ -17,10 +21,12 @@ import { ORG_CODE } from '../org/contract'
  * app would:
  *   1. the tenant (platform scope: the business people sign in to, by its slug);
  *   2. in ONE command of the tenant, as its first Owner (audited, like every write): the Owner's user (INVITED, two-factor
- *      required), the first company (code, legal name, VAT number, country: the rest is set in Admin), the system roles
- *      from their templates (the worker's sync, roles/sync.ts), the Owner role over every company (written straight in:
- *      nobody exists who could give it), the files account (R2 in FAKE mode: the local file store, which own-server keeps in
- *      FACTORY_LOCAL_FILES_DIR; nothing else can make it) and the Owner's invitation (72 hours);
+ *      required), the first company (code, legal name, VAT number, country, and the language its own notes are written in:
+ *      --locale, gh-b-6; the rest is set in Admin), the system roles from their templates (the worker's sync, roles/sync.ts),
+ *      the standard reasons of every empty reason list (gh-b-6: the nightly job's code, reasons/standard.ts, so the pickers
+ *      are full at once), the Owner role over every company (written straight in: nobody exists who could give it), the
+ *      files account (R2 in FAKE mode: the local file store, which own-server keeps in FACTORY_LOCAL_FILES_DIR; nothing else
+ *      can make it) and the Owner's invitation (72 hours);
  *   3. the invitation link `<web origin>/accept-invitation#token=…`, returned to the caller (the CLI writes it to a file
  *      only the server's user reads). The Owner opens it, sets a password, then sets up two-factor: until then the
  *      session holds no permission (invitations.ts accept, office/account.ts).
@@ -47,7 +53,7 @@ export interface FirstCompanyInput {
   readonly country?: string
   readonly ownerEmail: string
   readonly ownerName: string
-  /** The tenant's default and the Owner's language; default it. */
+  /** The tenant's default, the first company's and the Owner's language; default it. */
   readonly locale?: 'it' | 'en'
   /** FACTORY_WEB_ORIGIN: the link points at the web. */
   readonly webOrigin: string
@@ -58,6 +64,8 @@ export interface FirstCompany {
   readonly companyId: string
   readonly ownerId: string
   readonly rolesCreated: number
+  /** gh-b-6: the standard reasons added to the empty reason lists. */
+  readonly reasonsAdded: number
   readonly invitationExpiresAt: string
   /** The one-time sign-up link of the Owner: a secret, never logged. */
   readonly link: string
@@ -148,12 +156,14 @@ export async function makeFirstCompany(
 
     const companyId = newId()
     await tx.company.create({
-      data: { id: companyId, code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country, createdAt: now, updatedAt: now, createdById: ownerId },
+      data: { id: companyId, code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country, locale: checked.locale, createdAt: now, updatedAt: now, createdById: ownerId },
       select: { id: true },
     })
-    audit({ recordType: 'Company', recordId: companyId, companyId, after: { code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country } })
+    audit({ recordType: 'Company', recordId: companyId, companyId, after: { code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country, locale: checked.locale } })
 
     const roles = await syncRolesInCommand(tools)
+    // gh-b-6 (B12): the reason pickers are full from the first sign-in, not after the next nightly run (03:25).
+    const reasonsAdded = await standardReasonsInCommand(tools)
     const owner = await tx.role.findFirst({ where: { key: OWNER_TEMPLATE, system: true, audience: 'OFFICE' }, select: { id: true } })
     if (!owner) throw new FirstCompanyError('The owner role was not made by the template sync.')
     const assignmentId = newId()
@@ -171,7 +181,7 @@ export async function makeFirstCompany(
     const expiresAt = toUtcIso(new Date(now.getTime() + INVITATION_TTL_MS))
     await tx.invitation.create({ data: { id: invitationId, userId: ownerId, email: checked.ownerEmail, tokenHash: tokenHash(token.value), invitedById: null, createdAt: now, expiresAt }, select: { id: true } })
     audit({ recordType: 'Invitation', recordId: invitationId, after: { userId: ownerId, email: checked.ownerEmail, expiresAt } })
-    return { companyId, rolesCreated: roles.created, expiresAt }
+    return { companyId, rolesCreated: roles.created, reasonsAdded, expiresAt }
   }, settings)
 
   return {
@@ -179,6 +189,7 @@ export async function makeFirstCompany(
     companyId: result.companyId,
     ownerId,
     rolesCreated: result.rolesCreated,
+    reasonsAdded: result.reasonsAdded,
     invitationExpiresAt: result.expiresAt,
     link: `${checked.webOrigin}/accept-invitation#token=${encodeURIComponent(token.value)}`,
   }
@@ -250,6 +261,104 @@ export async function newOwnerLink(
     invitationsRevoked: result.invitationsRevoked,
     link: `${webOrigin}/accept-invitation#token=${encodeURIComponent(token.value)}`,
   }
+}
+
+/**
+ * gh-b-4 (glitch hunt 12-07, BASE B3): the Owner, alone on the own server, forgot the password, or lost the phone and the
+ * recovery codes. Forgot password only mails (no mail there), "New sign-in link…" is never for oneself, and --new-owner-link
+ * is only for an Owner who never signed in: no path back but the database. Whoever runs a command on the server machine is
+ * the root of trust already (the first link came from here), so the machine gives the way back:
+ *   ownerSignInLink     a single-use 72-hour link to choose a new password (the Admin's "New sign-in link…"), earlier
+ *                       links stopped; two-factor stays
+ *   ownerResetTwoFactor the authenticator and the recovery codes cleared, every session ended: at the next sign-in the
+ *                       Owner sets up a new authenticator (the role requires it)
+ * Only for an ACTIVE office person of the business who holds the Owner role; one command each, audited, as the Owner.
+ */
+export interface OwnerRecovery {
+  readonly tenantId: string
+  readonly ownerId: string
+}
+
+async function activeOwner(database: FactoryDatabase, input: { readonly slug: string; readonly email: string }, what: string): Promise<OwnerRecovery> {
+  const slug = (input.slug ?? '').trim()
+  const email = normalizeEmail(input.email ?? '')
+  const problems: string[] = []
+  if (!SLUG.test(slug)) problems.push('slug: 2-40 lower-case letters, digits or hyphens, starting with a letter')
+  if (!EMAIL.test(email)) problems.push('email: the Owner\'s e-mail address')
+  if (problems.length > 0) throw new FirstCompanyError(`No ${what}: ${problems.join('; ')}.`)
+  const tenant = await database.withScope({ audience: 'platform' }, (client) => client.tenant.findUnique({ where: { slug }, select: { id: true } }))
+  if (!tenant) throw new FirstCompanyError(`No business ${slug} on this database. Nothing was changed.`)
+  const person = await database.withScope({ audience: 'office', tenantId: tenant.id, actorId: newId() }, (client) =>
+    client.user.findFirst({ where: { email, audience: 'OFFICE' }, select: { id: true, status: true } }),
+  )
+  if (!person) throw new FirstCompanyError(`Nobody in ${slug} signs in as ${email}. Nothing was changed.`)
+  if (person.status !== 'ACTIVE') throw new FirstCompanyError(`${email} is ${person.status.toLowerCase()} in ${slug}: this command is for an active Owner (an Owner who never signed in: --new-owner-link). Nothing was changed.`)
+  return { tenantId: tenant.id, ownerId: person.id }
+}
+
+/** Inside the command: the person still is an active Owner (the row lock first, as every access change takes it). */
+async function stillAnActiveOwner(tx: CommandTx, ownerId: string, now: Date, slug: string): Promise<void> {
+  await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${ownerId}::uuid FOR UPDATE`
+  const current = await tx.user.findUnique({ where: { id: ownerId }, select: { status: true } })
+  if (current?.status !== 'ACTIVE') throw new FirstCompanyError(`The person changed meanwhile in ${slug}: nothing was changed.`)
+  const owner = await tx.roleAssignment.count({
+    where: { userId: ownerId, endedAt: null, validFrom: { lte: now }, OR: [{ validTo: null }, { validTo: { gt: now } }], role: { key: OWNER_TEMPLATE, system: true } },
+  })
+  if (owner === 0) throw new FirstCompanyError(`This person does not hold the Owner role in ${slug}: an Owner of the business gives them a sign-in link in Admin › Users. Nothing was changed.`)
+}
+
+export interface OwnerSignInLink extends OwnerRecovery {
+  readonly expiresAt: string
+  readonly earlierLinksStopped: number
+  /** The single-use link to choose a new password: a secret, never logged. */
+  readonly link: string
+}
+
+export async function ownerSignInLink(
+  database: FactoryDatabase,
+  input: { readonly slug: string; readonly email: string; readonly webOrigin: string },
+  settings: CommandSettings = COMMAND_SETTINGS,
+): Promise<OwnerSignInLink> {
+  const webOrigin = (input.webOrigin ?? '').trim()
+  if (!isOrigin(webOrigin)) throw new FirstCompanyError('No Owner sign-in link: web origin: an origin such as https://factory.example.com.')
+  const slug = (input.slug ?? '').trim()
+  const { tenantId, ownerId } = await activeOwner(database, input, 'Owner sign-in link')
+  const token = mintToken(tenantId, ownerId)
+  const context = completeContext({ audience: 'office', tenantId, actorId: ownerId, grants: [] }, `first-company-sign-in-${newId()}`)
+  const { result } = await runCommand(callerFor(database, context), { name: 'org.firstCompany.ownerSignInLink', input: { slug } }, async ({ tx, now, audit }) => {
+    await stillAnActiveOwner(tx, ownerId, now, slug)
+    const stopped = await tx.passwordReset.updateMany({ where: { userId: ownerId, usedAt: null }, data: { usedAt: now } })
+    const created = await createPasswordReset(tx, { userId: ownerId, tokenHash: tokenHash(token.value), kind: 'REQUESTED', now, ttlMs: SIGN_IN_LINK_TTL_MS })
+    audit({ recordType: 'PasswordReset', recordId: created.id, after: { userId: ownerId, kind: 'REQUESTED', expiresAt: created.expiresAt, fromTheServer: true, earlierLinksStopped: stopped.count } })
+    return { expiresAt: created.expiresAt, earlierLinksStopped: stopped.count }
+  }, settings)
+  return { tenantId, ownerId, expiresAt: result.expiresAt, earlierLinksStopped: result.earlierLinksStopped, link: `${webOrigin}/reset-password#token=${encodeURIComponent(token.value)}` }
+}
+
+export interface OwnerTwoFactorReset extends OwnerRecovery {
+  readonly sessionsEnded: number
+}
+
+export async function ownerResetTwoFactor(
+  database: FactoryDatabase,
+  input: { readonly slug: string; readonly email: string },
+  settings: CommandSettings = COMMAND_SETTINGS,
+): Promise<OwnerTwoFactorReset> {
+  const slug = (input.slug ?? '').trim()
+  const { tenantId, ownerId } = await activeOwner(database, input, 'two-factor reset')
+  const context = completeContext({ audience: 'office', tenantId, actorId: ownerId, grants: [] }, `first-company-two-factor-${newId()}`)
+  const { result } = await runCommand(callerFor(database, context), { name: 'org.firstCompany.ownerResetTwoFactor', input: { slug } }, async ({ tx, now, audit }) => {
+    await stillAnActiveOwner(tx, ownerId, now, slug)
+    const before = await tx.user.findUniqueOrThrow({ where: { id: ownerId }, select: { totpConfirmedAt: true } })
+    await tx.user.update({
+      where: { id: ownerId },
+      data: { totpSecretEnc: null, totpPendingSecretEnc: null, totpConfirmedAt: null, totpLastStep: null, recoveryCodeHashes: { set: [] } },
+    })
+    const sessionsEnded = await endSessions(tx, { userId: ownerId, now, reason: 'ENDED_BY_ADMIN' })
+    audit({ recordType: 'User', recordId: ownerId, before: { twoFactor: before.totpConfirmedAt !== null }, after: { twoFactor: false, recoveryCodes: 0, sessionsEnded, fromTheServer: true } })
+    return { sessionsEnded }
+  }, settings)
+  return { tenantId, ownerId, sessionsEnded: result.sessionsEnded }
 }
 
 function isOrigin(value: string): boolean {

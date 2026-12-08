@@ -1135,11 +1135,26 @@ export function writeProblem(error: unknown): WriteProblem {
   // F-OP-116: only the approval engine's own codes — another route's refusal (PRODUCTION_DOES_THIS, CUT_PIECES …) keeps its words.
   const refusal = error.issues.map(issuePath).find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length) ?? null
   if (refusal && YES_REFUSALS.has(refusal)) return { key: `approval.refused.${refusal}`, reload: true }
+  // gh-s1-rest (glitch hunt S1-B2): a mail the write sends refused for its address — it bounced or was marked as spam (SUPPRESSED), or
+  // it is another customer's (the recipient rule, OTHER_PARTY): said as such, nothing was written (never "the order moved on meanwhile").
+  if (refusal === 'SUPPRESSED') return { key: 'problem.write.mailBlocked', reload: false }
+  if (refusal === 'OTHER_PARTY') return { key: 'problem.write.mailOtherParty', reload: false }
   // owr-s2-a40a44 (BLOCKS A44): the cancel's HARD stop — a draft work order of the order also makes another order's lines
   // (`check/DRAFT_WORK_ORDER_SHARED`, never passed, no "Do it anyway"): its words, which name the drafts and the other orders.
   const shared = error.issues.find((issue) => issuePath(issue) === 'check/DRAFT_WORK_ORDER_SHARED')
   if (shared) return { key: 'cancel.sharedDraft', params: { words: shared.message ?? '' }, reload: false }
   if (error.kind === 'conflict') {
+    const paths = error.issues.map(issuePath)
+    // owr-gh-s2-sdi-words (glitch hunt I1): SDI is not connected or paused — say so (never "the order moved on meanwhile").
+    // gh-s1-money-tab (glitch hunt 12-07, C2, C5): a day in a SOFT-locked month — said as such (the window then asks why it goes in),
+    // never "the order moved on meanwhile".
+    if (paths.includes('period/SOFT_LOCKED')) return { key: 'problem.write.softLocked', reload: false }
+    if (paths.includes('sdi/NOT_CONNECTED')) return { key: 'problem.write.sdiNotConnected', reload: false }
+    if (paths.includes('sdi/PAUSED')) return { key: 'problem.write.sdiPaused', reload: false }
+    // (I3) an invoice the write issues (the TD02 with a payment) cannot be issued yet: its reason, and nothing was written.
+    if (paths.includes('numbering')) return { key: 'problem.write.issue.numbering', reload: false }
+    if (paths.includes('party/taxIdentity')) return { key: 'problem.write.issue.taxIdentity', reload: false }
+    if (paths.some((path) => path.startsWith('company/'))) return { key: 'problem.write.issue.company', reload: false }
     const moved = error.issues.some((issue) => issuePath(issue).split(/[./]/).includes('version'))
     if (moved) return { key: 'problem.write.moved', reload: true }
     if (error.issues.some((issue) => issuePath(issue).includes('externalRef'))) return { key: 'problem.write.reference', reload: false }

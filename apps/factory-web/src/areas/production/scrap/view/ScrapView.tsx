@@ -41,6 +41,10 @@ import { ReplaceDialog, ScrapItemDialog, say, type ReplaceDraftModel } from './S
 // B-W2b-126: second quality (MES-133) and a rework's repair (MES-132).
 import { downgradeOpenHeld, type DowngradeDraft, type SecondTotals } from '../model'
 import { DowngradeDialog, type DowngradeModel, type RepairModel } from './SecondDialogs'
+// owr-s5-ns-recut-w (no-stops S1b; C56): Make the recut ticket.
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { RecutDraft } from '../model'
+import { RecutTicketDialog } from './RecutTicketDialog'
 import '../scrap.css'
 // F-PR-02: the customer filter and the Customer column.
 import { useProductionWords } from '../../../../lib/production/words'
@@ -72,12 +76,14 @@ export interface ScrapModel {
   readonly busy: boolean
   /** A refused decision or replacement, in words (shown in its dialog). */
   readonly problem: Phrase | null
-  readonly notice: { readonly tone: 'success' | 'danger' | 'info'; readonly words: Phrase } | null
+  readonly notice: { readonly tone: 'success' | 'danger' | 'info' | 'warning'; readonly words: Phrase } | null
   readonly replace: ReplaceDraftModel | null
   /** B-W2b-126: the downgrades' totals (the tile), the downgrade dialog, the open rework's repair. */
   readonly second?: SecondTotals | null
   readonly downgrade?: DowngradeModel | null
   readonly repair?: RepairModel | null
+  /** owr-s5-ns-recut-w (no-stops S1b): Make the recut ticket of a row's open recut request (absent or null: closed). */
+  readonly recut?: RecutDraft | null
   /** F-PR-02: the customer filter (`?party=`, set through onAddress); absent: none drawn. */
   readonly customers?: CustomerFilterState
   /** Design cases. */
@@ -105,6 +111,12 @@ export interface ScrapActions {
   onDowngradeDraft?: (draft: DowngradeDraft) => void
   onDowngradeGo?: () => void
   onWithdraw?: (row: ScrapRow, reason: string) => void
+  /** owr-s5-ns-recut-w (no-stops S1b): open Make the recut ticket for a row's open recut request (null closes); its From; send it. */
+  onRecut?: (target: { readonly rowId: string; readonly replacementId: string } | null) => void
+  onRecutSource?: (source: string) => void
+  /** Make the ticket; from "Do it anyway…", again with its override. */
+  onRecutGo?: (override?: OverrideInput) => void
+  onRecutAnywayCancel?: () => void
 }
 
 /**
@@ -217,6 +229,7 @@ function Page({ model, actions }: { model: ScrapModel; actions?: ScrapActions })
       {open && <ScrapItemDialog model={model} row={open} ids={(filtered ?? []).map((row) => row.id)} actions={actions} />}
       {model.replace && <ReplaceDialog model={model} actions={actions} />}
       {model.downgrade && <DowngradeDialog model={model} actions={actions} />}
+      {model.recut && <RecutTicketDialog model={model} actions={actions} />}
       {help && (
         <Modal open onClose={() => setHelp(false)} title={t('common.shortcuts')} size="sm">
           <ul className="fw-sc-list">
@@ -333,8 +346,8 @@ function ScrapList({
       ) : null
     const BundleCell = ({ data }: ICellRendererParams<ScrapRow>) =>
       data ? (
-        <span className="fw-sc-cell">
-          <span className="fw-sc-ellipsis">{data.bundle?.code ?? '—'}</span>
+        <span className="fw-sc-cell fw-sc-grow">
+          <span className="fw-sc-wrap">{data.bundle?.code ?? '—'}</span>
           <span className="fw-sc-sub">{t('list.sizePart', { size: `${data.cell.colourwayCode} ${data.cell.size}`, part: data.part ?? t('list.whole') })}</span>
         </span>
       ) : null
@@ -361,7 +374,7 @@ function ScrapList({
           {data.kind === 'SECOND' && data.downgrade?.withdrawn && <span className="fw-sc-sub">{t('second.withdrawn')}</span>}
         </span>
       ) : null
-    const ReasonCell = ({ data }: ICellRendererParams<ScrapRow>) => (data ? <span className="fw-sc-ellipsis" title={data.reasonCode}>{reasonWord(data, locale)}</span> : null)
+    const ReasonCell = ({ data }: ICellRendererParams<ScrapRow>) => (data ? <span className="fw-sc-wrap" title={data.reasonCode}>{reasonWord(data, locale)}</span> : null)
     const ReplacementCell = ({ data }: ICellRendererParams<ScrapRow>) =>
       data ? (
         data.replacements.length === 0 ? (
@@ -397,15 +410,19 @@ function ScrapList({
         />
       ) : null
     return [
+      // owr-s5-gh-visual-2 (V11-P21): at 1440 the Pieces header shrank to "P…" and others were cut ("Bundle, siz…", "Lot / hide and…"),
+      // the values too ("SEED-BN-00…", "BLK 52 · whole …", "Visible stitc…"). Pieces takes 90 (its name and its menu), from Kind
+      // (−8: the "Second quality" pill holds) and Operation (−10, wraps); the long headers wrap; bundle, operation, reason and lot
+      // wrap and the row grows to them (AG autoHeight). The table stays over its card (pinned More, scroll hint: BASE gh-b-19).
       { colId: 'at', headerName: t('col.date'), minWidth: 110, flex: 0.6, cellRenderer: WhenCell, valueGetter: (params) => params.data?.at ?? '' },
       { colId: 'workOrder', headerName: t('col.workOrder'), minWidth: 120, flex: 0.8, cellRenderer: WorkOrderCell, valueGetter: (params) => params.data?.workOrder.number ?? '' },
       { colId: 'customer', headerName: words.t('customer.column'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? customerCell(params.data) : '') },
-      { colId: 'bundle', headerName: t('col.bundle'), minWidth: 125, flex: 0.9, cellRenderer: BundleCell, valueGetter: (params) => params.data?.bundle?.code ?? '' },
-      { colId: 'operation', headerName: t('col.operation'), minWidth: 115, flex: 0.9, valueGetter: (params) => (params.data?.operation ? `${params.data.operation.seq} · ${params.data.operation.name}` : '—') },
-      { colId: 'pieces', headerName: t('col.pieces'), minWidth: 72, flex: 0.35, type: 'rightAligned', valueGetter: (params) => params.data?.pieces ?? 0 },
-      { colId: 'kind', headerName: t('col.kind'), minWidth: 128, flex: 0.7, cellRenderer: KindCell },
-      { colId: 'reason', headerName: t('col.reason'), minWidth: 115, flex: 0.9, cellRenderer: ReasonCell },
-      { colId: 'lot', headerName: t('col.lot'), minWidth: 140, flex: 1.2, valueGetter: (params) => (params.data ? materialsText(params.data, locale) : '') },
+      { colId: 'bundle', headerName: t('col.bundle'), minWidth: 125, flex: 0.9, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: BundleCell, valueGetter: (params) => params.data?.bundle?.code ?? '' },
+      { colId: 'operation', headerName: t('col.operation'), minWidth: 105, flex: 0.9, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data?.operation ? `${params.data.operation.seq} · ${params.data.operation.name}` : '—') },
+      { colId: 'pieces', headerName: t('col.pieces'), minWidth: 90, flex: 0.35, type: 'rightAligned', valueGetter: (params) => params.data?.pieces ?? 0 },
+      { colId: 'kind', headerName: t('col.kind'), minWidth: 120, flex: 0.7, cellRenderer: KindCell },
+      { colId: 'reason', headerName: t('col.reason'), minWidth: 115, flex: 0.9, autoHeight: true, cellRenderer: ReasonCell },
+      { colId: 'lot', headerName: t('col.lot'), minWidth: 140, flex: 1.2, wrapHeaderText: true, autoHeaderHeight: true, wrapText: true, autoHeight: true, valueGetter: (params) => (params.data ? materialsText(params.data, locale) : '') },
       { colId: 'replacement', headerName: t('col.replacement'), minWidth: 135, flex: 1.1, cellRenderer: ReplacementCell },
       { colId: 'approval', headerName: t('col.approval'), minWidth: 90, flex: 0.55, cellRenderer: ApprovalCell },
       { colId: 'station', headerName: t('col.station'), minWidth: 75, flex: 0.45, valueGetter: (params) => params.data?.station?.code ?? '—' },

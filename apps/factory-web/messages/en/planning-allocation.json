@@ -32,7 +32,8 @@
   },
   "window": "Next 4 weeks",
   "card": {
-    "detail": "{style} · {pieces} pcs · {due}",
+    "detail_one": "{style} · {pieces} pc · {due}",
+    "detail_other": "{style} · {pieces} pcs · {due}",
     "due": "due {date}",
     "noDue": "no due date",
     "gone": "This card is no longer on the board",
@@ -93,7 +94,7 @@
     "forbidden": "You may not see the allocation of this site.",
     "offline": "The server did not answer. Nothing is drawn, so an empty board is never shown by mistake.",
     "failed": "The allocation could not be read. Nothing is drawn, so an empty board is never shown by mistake.",
-    "noSite": "This company has no site to plan yet.",
+    "noSite": "This company has no site to plan yet. Add a plant in Admin › Companies & sites.",
     "retry": "Try again"
   },
   "refusal": {

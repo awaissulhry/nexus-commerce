@@ -20,12 +20,20 @@ export function PlaceCell({ row }: { row: Pick<TrackedBundle, 'place' | 'quality
   const next = nextWords(row)
   const stuck = stuckWords(row)
   return (
+    // owr-a-gh-prod-board-bundles (S2's visual review V11-P03): the pill and the stuck tag on one wrapping line plus Next were three
+    // lines in a two-line row, spilling into the rows around it. Line 1 the place; line 2 the stuck wait when stuck, else Next (the
+    // bundle's page keeps both).
     <span className="fw-pr-cell">
       <span className="fw-pr-inline">
         <Pill tone={PLACE_TONE[row.place]}>{t(place.key, place.params)}</Pill>
-        {stuck && <Tag tone="danger">{t(stuck.key, stuck.params)}</Tag>}
       </span>
-      {next && <span className="fw-pr-cell-sub">{t(next.key, next.params)}</span>}
+      {stuck ? (
+        <span className="fw-pr-inline">
+          <Tag tone="danger">{t(stuck.key, stuck.params)}</Tag>
+        </span>
+      ) : (
+        next && <span className="fw-pr-cell-sub">{t(next.key, next.params)}</span>
+      )}
     </span>
   )
 }

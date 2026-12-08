@@ -176,9 +176,11 @@ describe('owr-s1-7 — the table’s pure parts', () => {
     expect(roleToneOf(null)).toBe('slate')
     const names: Readonly<Record<string, string>> = { 'customer-buyer': 'Buyer', 'customer-admin': 'Admin' }
     const name = (key: string) => names[key] ?? key
-    expect(roleWordsOf({ roleKey: 'customer-buyer', roleName: null, admin: true }, name, 'Admin')).toBe('Buyer · Admin')
-    expect(roleWordsOf({ roleKey: 'customer-admin', roleName: null, admin: true }, name, 'Admin')).toBe('Admin')
-    expect(roleWordsOf({ roleKey: null, roleName: 'Custom role', admin: false }, name, 'Admin')).toBe('Custom role')
+    expect(roleWordsOf({ roleKey: 'customer-buyer', roleName: null, admin: true }, name, 'Admin', 'No role yet')).toBe('Buyer · Admin')
+    expect(roleWordsOf({ roleKey: 'customer-admin', roleName: null, admin: true }, name, 'Admin', 'No role yet')).toBe('Admin')
+    expect(roleWordsOf({ roleKey: null, roleName: 'Custom role', admin: false }, name, 'Admin', 'No role yet')).toBe('Custom role')
+    // owr-gh-c-visual-p3 (V13-P25): no role at all says so in words, never a chip with "—".
+    expect(roleWordsOf({ roleKey: null, roleName: null, admin: false }, name, 'Admin', 'No role yet')).toBe('No role yet')
     expect(whatOf({ roleKey: 'customer-buyer', admin: true })).toEqual({ key: 'people.what.customer-buyer', admin: true })
     expect(whatOf({ roleKey: 'customer-admin', admin: true })).toEqual({ key: 'people.what.customer-admin', admin: false })
     expect(whatOf({ roleKey: 'supplier-orders', admin: false })).toBeNull()

@@ -93,6 +93,8 @@ export const testAnswerSchema = z.object({
   httpStatus: z.number().nullable(),
   durationMs: z.number(),
   fake: z.boolean(),
+  /** gh-b-6 (B14): the own server's files folder was really written, read back and emptied (not a fake's answer). */
+  serverFolder: z.boolean().optional(),
   reconnected: z.boolean(),
   circuitBefore: z.object({ failures: z.number(), openUntil: z.string().nullable() }).nullable(),
   testedAt: z.string(),

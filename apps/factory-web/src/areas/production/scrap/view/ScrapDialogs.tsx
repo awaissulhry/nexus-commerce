@@ -15,6 +15,8 @@ import type { ScrapActions, ScrapModel } from './ScrapView'
 import { Recycle as SecondIcon } from 'lucide-react'
 import { downgradeOpenHeld } from '../model'
 import { RepairSection, SecondSection } from './SecondDialogs'
+// owr-s5-ns-recut-w (no-stops S1b; C56): Make the recut ticket of an open recut request.
+import { recutOpenHeld } from '../model'
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../../lib/i18n/rights'
 
@@ -30,6 +32,7 @@ const UNIT_WORDS: Readonly<Record<string, string>> = { FT2: 'ft²', M2: 'm²', D
  * the leather leaving stock per lot and hide with its area, its value (cost grain only), what replaces it, and the
  * decision on a lower order quantity — by another person than the one who asked (production.scrap.approve; a refusal
  * says why). The floor's scrap reports carry no photo yet (named gap). Replace… opens Replace scrapped quantity.
+ * owr-s5-ns-recut-w (no-stops S1b): an OPEN recut request offers Make the recut ticket (production.recuts; a row with a bundle).
  */
 export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapModel; row: ScrapRow; ids: readonly string[]; actions?: ScrapActions }) {
   const t = useT(SCRAP_NAMESPACE)
@@ -166,6 +169,25 @@ export function ScrapItemDialog({ model, row, ids, actions }: { model: ScrapMode
               {row.replacements.map((replacement) => (
                 <li key={replacement.id}>
                   <Tag tone={REPLACEMENT_TONE[replacement.status] ?? 'neutral'}>{t('replacement.chip', { kind: t(`replacement.kind.${replacement.kind}`), quantity: replacement.quantity, status: t(`replacement.status.${replacement.status}`) })}</Tag>
+                  {/* owr-s5-ns-recut-w (no-stops S1b; C56): an open recut request becomes its recut ticket here. */}
+                  {replacement.kind === 'RECUT' && replacement.status === 'OPEN' && !replacement.ticket && (
+                    <Button size="sm" heldReason={say(t, recutOpenHeld(row, model.can, model.busy))} onClick={() => actions?.onRecut?.({ rowId: row.id, replacementId: replacement.id })}>
+                      <Scissors size={13} aria-hidden /> {t('recut.open')}
+                    </Button>
+                  )}
+                  {/* owr-s5-ns-recut-link (look finding 1): once it has its ticket, the row names it — the work order's Cutting & bundles tab lists
+                      its recuts (for who may open the work order; else the number alone). */}
+                  {replacement.kind === 'RECUT' && replacement.ticket && (
+                    <span className="fw-sc-hint">
+                      {model.can.workOrders ? (
+                        <Link className="fw-sc-link" href={`${model.prefix}/production/work-orders/${row.workOrder.id}?tab=cutting`}>
+                          {t('recut.ticketOn', { number: replacement.ticket.number })}
+                        </Link>
+                      ) : (
+                        t('recut.ticketOn', { number: replacement.ticket.number })
+                      )}
+                    </span>
+                  )}
                   {replacement.kind === 'REDUCE' && replacement.status === 'OPEN' && reduction?.id === replacement.id && (
                     <span className="fw-sc-hint">{reduction.createdBy ? t('item.askedBy', { name: reduction.createdBy.name, reason: reduction.reason }) : reduction.reason}</span>
                   )}

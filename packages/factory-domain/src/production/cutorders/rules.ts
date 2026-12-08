@@ -67,6 +67,10 @@ export const CUT_ORDER_LIMITS = Object.freeze({
 
 export const CUT_ORDER_REFUSALS = [
   'NOT_PLANNED',
+  // owr-s5-gh-plies (glitch hunt S5-05): the office's "Change plies…" of one lay.
+  'PLIES_IN_PLANNING',
+  'PLIES_COUNTED',
+  'PLIES_BELOW_ROLLS',
   'NOT_AT_TABLE',
   'NOT_OPEN',
   'TICKET_SCANNED',
@@ -79,6 +83,10 @@ export const CUT_ORDER_REFUSALS = [
   'NOT_THE_MATERIAL',
   'NOT_A_CUT_MATERIAL',
   'CELL_FULL',
+  // owr-s5-gh-lay (glitch hunt S5-04): a lay cancelled by the office; a new ticket for a lay or a leather cut order.
+  'LAY_IN_PLANNING',
+  'LAY_NOT_OPEN',
+  'TICKET_LIVE',
 ] as const
 export type CutOrderRefusalCode = (typeof CUT_ORDER_REFUSALS)[number]
 

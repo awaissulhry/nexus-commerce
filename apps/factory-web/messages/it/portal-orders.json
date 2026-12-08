@@ -1088,6 +1088,7 @@
       "promised": "Promesso",
       "notGiven": "Non indicata",
       "setOnConfirm": "Fissata quando l'ordine è confermato",
+      "notSetYet": "La fabbrica non l’ha ancora fissata",
       "gates": "Le fasi del lavoro",
       "steps": "Le fasi dell'ordine",
       "toCome": "da fare"
@@ -1175,6 +1176,8 @@
   "designWindow": {
     "title": "Il designer aspetta il vostro sì",
     "line": "Guardate il disegno. Dite sì, o chiedete una modifica. Il lavoro va avanti in entrambi i casi.",
+    "asked": "Che cosa vi chiediamo di approvare",
+    "linesBelow": "Ogni riga dell’ordine, come viene fatta",
     "change": "Chiedete una modifica",
     "send": "Inviate la richiesta di modifica",
     "yes": "Sì, il disegno va bene",

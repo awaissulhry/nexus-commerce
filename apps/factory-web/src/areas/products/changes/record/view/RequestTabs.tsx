@@ -5,7 +5,7 @@ import { Banner, Card, Field, KeyValue } from '@nexus/ui/components'
 import { Input, Select, Spinner } from '@nexus/ui/primitives'
 import { EditModeBar, FileDropzone, Textarea } from '../../../../../lib/i18n/ds-parts'
 import type { RequestView } from '../../api'
-import { CHANGE_PRIORITIES, personPhrase, recordHref, requestChanges, requestDraftOf, requestEditable, styleHref, workOrderHref, type ChangePriority, type Phrase } from '../../model'
+import { CHANGE_PRIORITIES, personPhrase, recordHref, requestChanges, requestDraftOf, requestEditable, saidByThePage, styleHref, workOrderHref, type ChangePriority, type Phrase } from '../../model'
 import { OrderPill, PriorityTag, RequestPill, useWords } from '../../parts'
 import { RequestImpact } from '../../view/Impact'
 import type { ChangeRecordActions, ChangeRecordModel } from '../view-model'
@@ -73,7 +73,8 @@ export function RequestChangeTab({ model, request, actions }: { model: ChangeRec
   ]
   return (
     <div className="fw-chg-stack">
-      {editable.why && editable.fields !== 'all' && <Banner tone="info" title={t('record.readOnly', { reason: say(editable.why) ?? '' })} />}
+      {/* gh-b-45: offline is the page's banner; no second "Read-only: Offline …" here. */}
+      {editable.why && editable.fields !== 'all' && !saidByThePage(editable.why) && <Banner tone="info" title={t('record.readOnly', { reason: say(editable.why) ?? '' })} />}
       <div className="fw-chg-two">
         <Card padded>
           <h2 className="fw-chg-h2">{t('record.what')}</h2>
@@ -96,7 +97,7 @@ export function RequestChangeTab({ model, request, actions }: { model: ChangeRec
             <div className="fw-chg-form-grid">
               <Field label={t('col.priority')}>
                 {editable.fields === 'none' ? (
-                  <PriorityTag priority={request.priority} />
+                  <PriorityTag priority={request.priority} fit />
                 ) : (
                   <Select size="sm" value={draft.priority} onChange={(event) => actions?.onRequestDraft?.({ priority: event.target.value as ChangePriority })}>
                     {CHANGE_PRIORITIES.map((priority) => (
@@ -155,11 +156,12 @@ export function RequestChangeTab({ model, request, actions }: { model: ChangeRec
             <p className="fw-chg-hint" role="status">
               <Spinner size={14} /> {t('photos.sending')}
             </p>
-          ) : request.status === 'OPEN' || request.status === 'IN_REVIEW' ? (
-            model.can.files && !offline ? (
+          ) : (request.status === 'OPEN' || request.status === 'IN_REVIEW') && !offline ? (
+            // gh-b-45 (V10-P04#2): offline, no drop zone and no third "Offline …" line: the page's banner says it once.
+            model.can.files ? (
               <FileDropzone accept=".jpg,.jpeg,.png,.webp,.heic" multiple maxBytes={15 * 1024 * 1024} hint={t('new.photosAdd')} onFiles={(files) => actions?.onPhotos?.(files)} />
             ) : (
-              <p className="fw-chg-hint">{offline ? t('held.offline') : t('held.needsRight', { right: t('right.files.upload') })}</p>
+              <p className="fw-chg-hint">{t('held.needsRight', { right: t('right.files.upload') })}</p>
             )
           ) : null}
           <p className="fw-chg-hint">{t('photos.inFiles')}</p>

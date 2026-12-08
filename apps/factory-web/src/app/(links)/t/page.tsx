@@ -1,5 +1,8 @@
 import { searchAddress } from '../../../links/tracking/model'
 import { TrackSearch } from '../../../links/tracking/TrackSearch'
+import { pageTitle } from '../../../lib/i18n/page-title'
+
+export const generateMetadata = pageTitle('titles:links.trackAnOrder')
 
 type Search = Promise<Record<string, string | string[] | undefined>>
 const one = (value: string | string[] | undefined): string | null => (typeof value === 'string' ? value : null)

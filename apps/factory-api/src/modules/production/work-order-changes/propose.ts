@@ -9,7 +9,10 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeOrder } from '../../sales/orders/moves'
 import { officeContextOf } from '../work-orders/access'
 import { reachesWorkOrder } from '../work-orders/scope'
-import { cellsOf, changeViews, CHANGE_COLUMNS, WORK_ORDER_COLUMNS, type Reader } from './read'
+import { cellsOf, changeViews, CHANGE_COLUMNS, planWorkOrdersOf, WORK_ORDER_COLUMNS, type Reader } from './read'
+// owr-s1-s7-2 (no-stops S7): an outcome is taken only where it acts.
+import { scrapFactOf } from '@nexus/factory-domain/order-apply/plan'
+import { OUTCOME_NEED_WORDS } from '@nexus/factory-domain/sales/change-requests/apply-plan'
 import { decideInCommand } from './decide'
 // B-OP-012: the work orders follow an office change in its command.
 import { followInCommand, NEVER_APPLY, type AutoApply, type FollowedWorkOrders } from './auto'
@@ -313,6 +316,17 @@ export function raisesOf(before: ReadonlyMap<string, ReadonlyMap<string, number>
   return out
 }
 
+/**
+ * owr-s1-s7-2 (no-stops S7; honest until B3): the extra pieces' outcome, refused in words (400, `body/extraOutcome`) where nothing
+ * would act on it — CHARGE with no amendment (a cancel, lines closed short: nothing of it ships, so no invoice carries the charge;
+ * an amendment makes it a priced change), SCRAP where a work order with extra pieces still makes other pieces (it cannot stop:
+ * factory-domain scrapFactOf). The words are the pick's own (OUTCOME_NEED_WORDS).
+ */
+async function outcomeActsOrRefuse(db: Reader, input: Pick<GapInput, 'amendmentId' | 'extraOutcome'>, changes: readonly PlannedChange[]): Promise<void> {
+  const need = input.extraOutcome === 'CHARGE' && input.amendmentId === null ? 'NO_INVOICE' : input.extraOutcome === 'SCRAP' && scrapFactOf(changes, await planWorkOrdersOf(db, changes)) === 'OTHER' ? 'OTHER_PIECES' : null
+  if (need) throw new ValidationError(OUTCOME_NEED_WORDS[need].en, [{ path: 'body/extraOutcome', message: OUTCOME_NEED_WORDS[need].en }])
+}
+
 export interface GapInput {
   readonly order: ChangeOrder & { readonly status: string }
   readonly requestId: string | null
@@ -364,6 +378,8 @@ export async function proposeGapsInCommand(tools: CommandTools, input: GapInput,
   const cells = await workCellsOf(tx, context.tenantId, [...touched])
   let changes = gapOf(lines, cells, raisesOf(input.before ?? new Map(), lines, replaced.map((row) => ({ kind: row.kind, cells: cellsOf(row) }))))
   const extra = extraOfPlanned(changes)
+  // owr-s1-s7-2 (no-stops S7): an outcome is taken only where it acts (factory-domain outcomeOptionsOf holds it in the pick).
+  if (extra.length > 0 && input.extraOutcome !== null) await outcomeActsOrRefuse(tx, input, changes)
   if (extra.length > 0 && input.extraOutcome === null) {
     if (input.requireOutcome) refuseChange('EXTRA_OUTCOME', CHANGE_WORDS.chooseExtra(extra.reduce((sum, entry) => sum + entry.count, 0)))
     changes = changes.map((change) => ({ ...change, extra: [] }))

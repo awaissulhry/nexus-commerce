@@ -337,7 +337,8 @@ export function rowModelOf(message: FloorMessage, mine: boolean, words: ChatWord
     ariaLabel: words.t('feed.row', { who, time: timeOf(message.at, words.locale) }),
     who,
     face: nameless ? null : worker ? floorFaceWordsOf(who) : who,
-    org: worker ? departmentWordsOf(message.department, words.locale) : null,
+    // owr-a-gh-floor-words-4: the department in the floor's own language (Urdu: its nameI18n.ur), as the floor's other department names
+    org: worker ? departmentWordsOf(message.department, words.floorLocale ?? words.locale) : null,
     tone: nameless ? 'slate' : floorToneOf(message.face, message.name, mine),
     words: message.erased ? 'erased' : message.text.trim() ? { text: message.text, quoted: null } : null,
     files: NO_FILES,

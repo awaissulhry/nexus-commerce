@@ -412,7 +412,9 @@ function ComplaintStatus({ model, record, actions }: { model: CaseRecordViewMode
               <p className="fw-pret-hint">{t(investigation.capa.type === 'EIGHT_D' ? 'status.eightD' : 'status.capa', { number: investigation.capa.number })}</p>
             ) : null}
             {investigation.steps && investigation.steps.length > 0 ? (
-              <MilestoneTracker steps={disciplineSteps(investigation.steps, locale, day)} label={t('status.investigationSteps', { number: record.number })} labels={ds.milestoneTracker} />
+              // owr-gh-c-visual-p3 (V13-P31; design complaint-8d "timeline"): the eight steps D1–D8 go down, one under the other — across,
+              // eight columns of a card cut "Containment" mid-word and stacked the names at different heights.
+              <MilestoneTracker layout="vertical" steps={disciplineSteps(investigation.steps, locale, day)} label={t('status.investigationSteps', { number: record.number })} labels={ds.milestoneTracker} />
             ) : (
               <p className="fw-pret-quiet">{t('status.investigationNone')}</p>
             )}

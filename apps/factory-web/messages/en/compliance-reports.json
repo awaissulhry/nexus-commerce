@@ -24,7 +24,7 @@
     "keys": "Keyboard shortcuts"
   },
   "live": {
-    "connecting": "Connecting",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: figures may be old"
   },
@@ -70,7 +70,7 @@
     "gaps": "Open gaps",
     "refusals": "Gate refusals in the period",
     "registerOpen": "Register entries open",
-    "crViLots": "Lots used with Cr VI evidence",
+    "crViLots": "Lots used with Cr VI evidence",
     "failed": "The coverage KPIs could not be read",
     "hint": "Certificate coverage and the open gaps are as of today, from the status board's checks per style and market; the other figures are of the period.",
     "partial": "Only the first {count} styles were read (the status board's limit).",

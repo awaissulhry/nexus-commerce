@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { CertificateRecord } from '../../../../../../../areas/compliance/certificates/record/CertificateRecord'
 
-export const metadata: Metadata = { title: 'Certificate · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.compliance.certificate')
 
 /** Compliance › Certificates › a certificate (SCR-051; `?tab=coverage|renewals|body`; the old `files` opens Notified body & PDF, `activity` Coverage with the thread — B-TH-267). */
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {

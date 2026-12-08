@@ -177,11 +177,13 @@ function ReturnsList({ model, actions }: { model: ReturnsListModel; actions?: Re
     const column = (colId: string, header: string, cellRenderer: ColDef<AfterSalesRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<AfterSalesRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       column('number', t('col.number'), NumberCell, { flex: 1, minWidth: 150 }),
-      column('customer', t('col.customer'), CustomerCell, { flex: 1.3, minWidth: 170 }),
+      // owr-gh-c-visual-p3 (V02-P26; measured in Inter): the customer's name ("Seed Customer One S.r.l.", 167 px) and the status line with its
+      // date ("Waiting for the goods by 18/12/2026", 205 px) whole; the reason is free text and keeps its "…".
+      column('customer', t('col.customer'), CustomerCell, { flex: 1.3, minWidth: 195 }),
       column('order', t('col.order'), OrderCell, { flex: 1, minWidth: 140 }),
       column('units', t('col.units'), UnitsCell, { flex: 0.5, minWidth: 90 }),
       column('reason', t('col.reason'), ReasonCell, { flex: 1.2, minWidth: 160 }),
-      column('status', t('col.status'), StatusCell, { flex: 1.4, minWidth: 190 }),
+      column('status', t('col.status'), StatusCell, { flex: 1.4, minWidth: 230 }),
       column('disposition', t('col.disposition'), DispositionCell, { flex: 1, minWidth: 130 }),
       column('received', t('col.received'), ReceivedCell, { flex: 0.7, minWidth: 110 }),
       column('deadline', t('col.deadline'), DeadlineCell, { flex: 0.7, minWidth: 110 }),

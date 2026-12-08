@@ -8,6 +8,7 @@ import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui
 import { Button, Checkbox, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
+import { PageRefused } from '../../../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
@@ -177,6 +178,16 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
   const refundWait = refundHeld(refundCan, model.live === 'offline')
   const notPlacedTile = model.notPlaced?.tile ?? null
   const ribaTile = model.ribaUnpaid?.tile ?? null
+
+  // gh-b-34 (glitch hunt V03-P13#1, VS9): without payments.view the list and the tiles are refused (the container asks nothing): the
+  // page says so ONCE — no tiles of "—", no Refund… / Record payment, no "Couldn't load the payments" under the list's tools.
+  if (!model.can.viewPayments) {
+    return (
+      <div className="fw-fin">
+        <PageRefused />
+      </div>
+    )
+  }
 
   return (
     <div className="fw-fin">

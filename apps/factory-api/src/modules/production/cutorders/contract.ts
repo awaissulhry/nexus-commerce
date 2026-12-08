@@ -191,6 +191,8 @@ export const listCutOrdersContract = defineContract({
     q: z.string().trim().min(1).max(60).optional(),
     /** B-PR-04b: the cut orders with a cell of this customer (inside the caller's reach: another customer's gives none). */
     partyId: id().optional(),
+    /** owr-s5-gh-office-p2 (glitch hunt S5-27): the cut orders with a line of this work order (the work order's Cutting & bundles). */
+    workOrderId: id().optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
     cursor: id().optional(),
   }),
@@ -246,6 +248,11 @@ export const replanCutOrderContract = defineContract({ params: cutOrderParams, b
 export const releaseCutOrderContract = defineContract({ params: cutOrderParams, body: input({ version }), response: { 200: cutOrderRecord } })
 export const unreleaseCutOrderContract = defineContract({ params: cutOrderParams, body: input({ version, reason }), response: { 200: cutOrderRecord } })
 export const cancelCutOrderContract = defineContract({ params: cutOrderParams, body: input({ version, reason }), response: { 200: cutOrderRecord } })
+
+// owr-s5-gh-lay (glitch hunt S5-04): one lay that will not be cut, cancelled with the reason; a new ticket for a lay (or a leather cut
+// order) left without a live one. Both answer the cut order's record.
+export const cancelLayContract = defineContract({ params: input({ cutOrderId: id(), layId: id() }), body: input({ version, reason }), response: { 200: cutOrderRecord } })
+export const newTicketContract = defineContract({ params: cutOrderParams, body: input({ version, layId: id().optional() }), response: { 200: cutOrderRecord } })
 
 // ---- rolls --------------------------------------------------------------------------------------------------------------------
 

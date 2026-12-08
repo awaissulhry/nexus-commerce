@@ -218,8 +218,9 @@ function FilesSection({ files, party, actions, zip = null, onZip, onPicture, flo
   return (
     <Section id={filesKitId('files')} {...sectionMarkOf(zip, 'files')} title={o('files.title')} answer={words.length > 0 && !(flow && answer && answer.count > 0) ? words.join(' · ') : null} buttons={buttons} more={flow ? undefined : <LineMenuButton label={t('menu.label')} items={items} />} info={info}>
       {/* owb-of6 step 4: the zip's own line — the files it left out (x-left-out: priced without the grain, locked body data), a refusal. */}
-      {zip?.problem ? <Banner tone="danger" title={zip.problem === 'zip.failed' ? f('zip.failed') : zip.problem} /> : null}
+      {zip?.problem ? <Banner tone="danger" title={f(zip.problem) /* gh-s1-money-tab (C6): always a key of ours */} /> : null}
       {zip && zip.leftOut !== null && zip.leftOut > 0 ? <p className="fw-pt-quiet">{f('zip.leftOut', { count: zip.leftOut })}</p> : null}
+      {zip?.missing ? <p className="fw-pt-quiet">{f('zip.missing', { count: zip.missing })}</p> : null /* gh-s1-money-tab (C7) */}
       {children}
     </Section>
   )

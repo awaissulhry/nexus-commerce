@@ -72,7 +72,8 @@ export function OrderPictureWindowBody({ model, actions }: { model: OrderPicture
   return (
     <div className="fw-opic">
       <section className="fw-opic-now" aria-label={t('window.nowLabel')}>
-        <RecordPicture source={model.record.source} recordId={model.record.recordId} number={model.number} size="lineLarge" read={model.record.read} demo={model.record.demo} />
+        {/* gh-s1-walk2-order (E17): read again once the saved picture changes (the save forgot the record's kept answer). */}
+        <RecordPicture key={view.pictureKey} source={model.record.source} recordId={model.record.recordId} number={model.number} size="lineLarge" read={model.record.read} demo={model.record.demo} />
         <div className="fw-opic-now-words">
           <strong>{say(t, view.now)}</strong>
           <p>{t('window.who')}</p>

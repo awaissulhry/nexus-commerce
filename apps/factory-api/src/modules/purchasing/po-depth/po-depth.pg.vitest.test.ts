@@ -65,6 +65,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   manager: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['inventory.receive', 'inventory.stock.view', 'money.cost', 'files.read', 'files.upload'])] }),
   planner: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view'])] }),
   manageOnly: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'money.cost'])] }),
+  /** gh-c WS-PU-4: kept to the supplier P2 (its orders), never its customers. */
+  supplierOnly: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['purchasing.view', 'purchasing.manage'], companies: 'all', sites: 'all', parties: [P2] }] }),
 }
 const wall = async (session: string, method: Method, url: string, payload?: unknown, status = 200): Promise<Json> => {
   const answer = await walls.inject({ method, url, headers: { 'x-test-session': session, 'idempotency-key': key('wall') }, ...(payload === undefined ? {} : { payload: payload as object }) })
@@ -286,6 +288,27 @@ describe('ship to a third party, straight to a workshop (SCM-066, SCM-147)', () 
     expect(moves).toEqual([{ location: workshopPlace }])
   })
 
+  // gh-c wall sweep (lead 43, 12-07; WS-PU-4, WS-PU-5): an order of P2 shipped to the customer P1 names P1 in its depth (name,
+  // address, contact, phone). A role kept to P2 listed it and read that. Now such an order is neither listed nor opened by a person
+  // who does not reach P1 (not found, as another customer's record: the list and the order answer the same way), and that person
+  // cannot point its own order at P1 (the party reads as not found). The every-party buyer is unchanged.
+  it('an order shipped to a customer: not listed nor opened by a role kept to its supplier, which names no customer as ship-to either', async () => {
+    const P1 = seedId('party:P1')
+    const order = await draft([{ itemId: lining, colourId: liningGRY, quantity: '3', uom: 'M', days: 15 }])
+    expect((await as('PUT', `${orderUrl(order.id)}/ship-to`, { version: order.version, partyId: P1 })).depth.shipTo).toMatchObject({ partyId: P1 })
+    const own = await draft([{ itemId: lining, colourId: liningGRY, quantity: '4', uom: 'M', days: 15 }])
+    for (const url of [orderUrl(order.id), `${orderUrl(order.id)}/depth`]) expect((await wall('supplierOnly', 'GET', url, undefined, 404)).error.message).toBe('Purchase order not found.')
+    const listed = (await wall('supplierOnly', 'GET', '/purchasing/orders')).orders.map((row: Json) => row.id)
+    expect(listed).not.toContain(order.id)
+    expect(listed).toContain(own.id)
+    expect((await wall('supplierOnly', 'GET', `${orderUrl(own.id)}/depth`)).depth.shipTo).toBeNull()
+    expect((await wall('supplierOnly', 'PUT', `${orderUrl(own.id)}/ship-to`, { version: own.version, partyId: P1 }, 404)).error.message).toBe('Party not found.')
+    expect((await admin<{ shipToPartyId: string | null }>(`SELECT "shipToPartyId" FROM "PurchaseOrder" WHERE id = $1`, [own.id]))[0]).toEqual({ shipToPartyId: null })
+    // The every-party buyer reads and lists it as before.
+    expect((await wall('manageOnly', 'GET', `${orderUrl(order.id)}/depth`)).depth.shipTo).toMatchObject({ partyId: P1 })
+    expect((await wall('manageOnly', 'GET', '/purchasing/orders')).orders.map((row: Json) => row.id)).toContain(order.id)
+  })
+
   it('the order goes back to its own site with null', async () => {
     const order = await draft([{ itemId: lining, colourId: liningGRY, quantity: '5', uom: 'M', days: 15 }])
     const set = (await as('PUT', `${orderUrl(order.id)}/ship-to`, { version: order.version, partyId: workshop, locationId: null })).depth
@@ -339,5 +362,24 @@ describe('delivery tolerances read at receipt (SCM-061)', () => {
     // The rule ends here so the other files' receipts stay as W1's.
     await as('POST', `/purchasing/tolerances/${tenantRule.id}/archive`, { version: changed.version })
     expect(await eventsOf(tenantRule.id)).toEqual(['delivery_tolerance.changed', 'delivery_tolerance.changed', 'delivery_tolerance.changed'])
+  })
+})
+
+// gh-c wall sweep (lead 43, 12-07; WS-PU-11): a supplier's own delivery tolerance named that supplier to every purchasing reader of
+// the company, and a person who did not reach the supplier could change it or make one for it. Now such a rule is listed, changed
+// and made only by a person who reaches that supplier (as supplier-items); a rule of every supplier names none and stays as it was.
+SESSIONS.toleranceKept = () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['purchasing.view', 'purchasing.tolerances.manage'], companies: 'all', sites: 'all', parties: [seedId('party:P1')] }] })
+describe('gh-c WS-PU-11: a supplier’s delivery tolerance is that supplier’s', () => {
+  it('a person kept to another party neither lists nor changes the rule of the supplier P2, nor makes one for it', async () => {
+    const rule = (await as('POST', '/purchasing/tolerances', { companyId: companyA, supplierId: P2, itemId: lining, itemKind: null, overPct: '3', underPct: '3', whenBeyond: 'APPROVAL', note: 'Made-up: the lining of P2.' }, 201)).tolerance
+    try {
+      expect((await wall('toleranceKept', 'GET', '/purchasing/tolerances?status=ACTIVE')).tolerances.map((row: Json) => row.id)).not.toContain(rule.id)
+      expect((await wall('toleranceKept', 'PATCH', `/purchasing/tolerances/${rule.id}`, { version: rule.version, overPct: '9' }, 404)).error.message).toBe('Delivery tolerance not found.')
+      expect((await wall('toleranceKept', 'POST', '/purchasing/tolerances', { companyId: companyA, supplierId: P2, itemId: protector, itemKind: null, overPct: '9', underPct: '9', whenBeyond: 'BLOCK' }, 404)).error.message).toBe('Supplier not found.')
+      expect((await wall('manageOnly', 'GET', '/purchasing/tolerances?status=ACTIVE')).tolerances.map((row: Json) => row.id)).toContain(rule.id)
+    } finally {
+      const current = (await as('GET', '/purchasing/tolerances?status=ACTIVE')).tolerances.find((row: Json) => row.id === rule.id)
+      await as('POST', `/purchasing/tolerances/${rule.id}/archive`, { version: current.version })
+    }
   })
 })

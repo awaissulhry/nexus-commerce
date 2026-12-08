@@ -46,6 +46,7 @@ import {
   type RovingDraft,
 } from '../model'
 import '../inline.css'
+import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * SCR-176 — Floor › In-line inspection (design floor.inline; QHS-039 first piece, QHS-040 cutting, QHS-041 roving, QHS-042 end of
@@ -189,14 +190,19 @@ const KIND_ICON: Readonly<Record<InlineKind, ReactNode>> = {
 
 const COLOUR_TONE: Readonly<Record<RovingColour, FloorTone>> = { GREEN: 'success', AMBER: 'warning', RED: 'danger' }
 
-/** A defect of the vocabulary as a reason tile (its icon and colour as the office set them; critical says so in words). */
-function defectTiles(defects: readonly StageDefect[], locale: Locale, critical: string): ReasonTile[] {
+/**
+ * A defect of the vocabulary as a reason tile (its icon and colour as the office set them; critical says so in words).
+ * owr-a-gh-floor-data-3: in the floor's data language — the vocabulary is read in the page's (its English under Urdu, so the send-back
+ * record stays English), a starter defect nobody renamed then says the floor catalogue's words (`floor-data` DEFECT).
+ */
+function defectTiles(defects: readonly StageDefect[], lang: string, critical: string): ReasonTile[] {
   const reasons: PickerReason[] = defects.map((defect) => ({ id: defect.id, list: 'DEFECT', code: defect.code, labelIt: defect.label, labelEn: defect.label, labelI18n: {}, icon: defect.icon, colour: defect.colour, photo: null, needsDetail: false, sortOrder: 0 }))
   const byId = new Map(defects.map((defect) => [defect.id, defect]))
-  return tilesOf(reasons, locale).map((tile) => ({ id: tile.id, label: tile.label, hint: byId.get(tile.id)?.severity === 'CRITICAL' ? critical : undefined, icon: glyphOf(tile.icon), tone: byId.get(tile.id)?.severity === 'CRITICAL' ? 'danger' : tile.tone }))
+  return tilesOf(reasons, lang).map((tile) => ({ id: tile.id, label: tile.label, hint: byId.get(tile.id)?.severity === 'CRITICAL' ? critical : undefined, icon: glyphOf(tile.icon), tone: byId.get(tile.id)?.severity === 'CRITICAL' ? 'danger' : tile.tone }))
 }
 
 export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps) {
+  const lang = useDataLanguage()
   const t = useT('floor-inline')
   const shared = useT('floor-tasks')
   const locale = useLocale()
@@ -242,7 +248,7 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
             {shared('asOf', { time: time(list.asOf) })}
           </TaskLine>
         ) : null}
-        <ReasonGrid label={question} hideLabel={hideLabel} reasons={defectTiles(list.defects, locale, t('defects.critical'))} value={value} onChange={onPick} words={reasonWords} locale={INTL_LOCALE[locale]} />
+        <ReasonGrid label={question} hideLabel={hideLabel} reasons={defectTiles(list.defects, lang, t('defects.critical'))} value={value} onChange={onPick} words={reasonWords} locale={INTL_LOCALE[locale]} />
       </>
     )
 
@@ -361,16 +367,16 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
     case 'fpChecks': {
       const { record } = step
       const held = approveHeld(record, model.mayConcede === true)
-      const heldWords = !online ? t('kindHeld.online') : step.busy ? t('busy') : held ? (held.key === 'critical' ? t('fp.held.critical', { check: checkName(record, held.code, locale) }) : t('fp.held.left', { count: held.count })) : null
+      const heldWords = !online ? t('kindHeld.online') : step.busy ? t('busy') : held ? (held.key === 'critical' ? t('fp.held.critical', { check: checkName(record, held.code, lang) }) : t('fp.held.left', { count: held.count })) : null
       // owr-ov-c54web (C54): who may pass a failed critical point reads it on the screen (honest), and Approve asks why.
       const critical = model.mayConcede === true && !held ? criticalFailed(record) : null
-      const concedeWords = critical ? t('fp.concede', { check: checkName(record, critical, locale) }) : null
+      const concedeWords = critical ? t('fp.concede', { check: checkName(record, critical, lang) }) : null
       // Approve is the main action; Reject sits under the checks (three actions broke words in half at 1024).
       actions = [back, { label: t('fp.approve'), icon: <ShieldCheck />, onPress: () => send({ type: 'sign', outcome: 'APPROVED' }), heldReason: heldWords, id: 'approve' }]
       if (step.measuring) {
         const check = record.checks.find((entry) => entry.code === step.measuring)
         if (check) {
-          body = <MeasureStep check={check} value={step.value} choice={step.choice} busy={step.busy ?? false} t={t} locale={locale} send={send} />
+          body = <MeasureStep check={check} value={step.value} choice={step.choice} busy={step.busy ?? false} t={t} locale={locale} lang={lang} send={send} />
           actions = [{ label: shared('action.back'), icon: <ArrowLeft />, onPress: () => send({ type: 'measure', code: null }), variant: 'secondary' }]
           break
         }
@@ -378,7 +384,7 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
       body = (
         <>
           <RecordHead record={record} t={t} />
-          <FirstPieceChecks record={record} busy={step.busy ?? false} online={online} t={t} locale={locale} send={send} />
+          <FirstPieceChecks record={record} busy={step.busy ?? false} online={online} t={t} locale={locale} lang={lang} send={send} />
           {heldWords && !step.busy ? (
             <TaskLine tone="warning" icon={<CircleAlert />}>
               {heldWords}
@@ -397,7 +403,7 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
           <FloorDoItAnyway
             open={Boolean(step.anyway)}
             onClose={() => send({ type: 'concedeClose' })}
-            warnings={(step.anyway?.warnings ?? []).map((warning) => (warning.code === 'CRITICAL_FAILED' ? { code: warning.code, words: t('anyway.CRITICAL_FAILED', { check: checkName(record, criticalFailed(record) ?? '', locale) }) } : warning))}
+            warnings={(step.anyway?.warnings ?? []).map((warning) => (warning.code === 'CRITICAL_FAILED' ? { code: warning.code, words: t('anyway.CRITICAL_FAILED', { check: checkName(record, criticalFailed(record) ?? '', lang) }) } : warning))}
             act={{ words: t('fp.approve'), icon: <ShieldCheck />, busy: step.anyway?.busy ?? false, run: (override) => send({ type: 'concede', override }) }}
           />
         </>
@@ -658,7 +664,7 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
               <ReasonGrid
                 label={t('eol.whyRework')}
                 hideLabel
-                reasons={tilesOf(step.reworkReasons, locale).map((tile) => ({ id: tile.id, label: tile.label, icon: glyphOf(tile.icon), tone: tile.tone }))}
+                reasons={tilesOf(step.reworkReasons, lang).map((tile) => ({ id: tile.id, label: tile.label, icon: glyphOf(tile.icon), tone: tile.tone }))}
                 value={draft.reasonCode}
                 onChange={(code) => send({ type: 'eolReason', code })}
                 words={reasonWords}
@@ -788,13 +794,14 @@ function RecordHead({ record, t }: { record: CheckRecord; t: Translate }) {
 
 const operationWords = (record: Pick<CheckRecord, 'operation'>, t: Translate): string => (record.operation ? `${t('opCode', { seq: record.operation.seq, code: record.operation.code })} ${record.operation.name}` : t('fp.operation.all'))
 
-const checkName = (record: CheckRecord, code: string, locale: Locale): string => {
+/** owr-a-gh-floor-data-3: a check's words in the floor's data language (`lang`: Urdu where the site offers it). */
+const checkName = (record: CheckRecord, code: string, lang: string): string => {
   const check = record.checks.find((entry) => entry.code === code)
-  return check ? checkWords(check, locale) : code
+  return check ? checkWords(check, lang) : code
 }
 
 /** The plan's checks: the taps (DS FloorChecklist, one group per class), the key measurements, the instructions and office-only checks. */
-function FirstPieceChecks({ record, busy, online, t, locale, send }: { record: CheckRecord; busy: boolean; online: boolean; t: Translate; locale: Locale; send: (action: InlineAction) => void }) {
+function FirstPieceChecks({ record, busy, online, t, locale, lang, send }: { record: CheckRecord; busy: boolean; online: boolean; t: Translate; locale: Locale; lang: string; send: (action: InlineAction) => void }) {
   const ds = useDsWords()
   const reasonWords = useReasonWords()
   if (record.checks.length === 0) {
@@ -812,7 +819,7 @@ function FirstPieceChecks({ record, busy, online, t, locale, send }: { record: C
   const groups: FloorChecklistGroup[] = classes.map((klass) => ({
     id: klass,
     label: t(`class.${['CRITICAL', 'MAJOR', 'MINOR'].includes(klass) ? klass : 'OTHER'}`),
-    items: taps.filter((check) => (check.checkClass ?? 'OTHER') === klass).map((check) => ({ id: check.code, label: checkWords(check, locale), hint: check.mandatory ? undefined : t('fp.optional'), required: check.mandatory })),
+    items: taps.filter((check) => (check.checkClass ?? 'OTHER') === klass).map((check) => ({ id: check.code, label: checkWords(check, lang), hint: check.mandatory ? undefined : t('fp.optional'), required: check.mandatory })),
   }))
   const answers: Record<string, FloorChecklistAnswer> = {}
   for (const check of taps) {
@@ -849,7 +856,7 @@ function FirstPieceChecks({ record, busy, online, t, locale, send }: { record: C
                   key={check.code}
                   icon={<Ruler />}
                   tone={result ? (result.outcome === 'PASS' ? 'success' : result.outcome === 'FAIL' ? 'danger' : 'neutral') : check.mandatory ? 'warning' : 'neutral'}
-                  title={checkWords(check, locale)}
+                  title={checkWords(check, lang)}
                   meta={[
                     check.nominal !== null ? t('fp.nominal', { nominal: check.nominal, tolerance: check.tolerance ?? '0', uom: check.uom ?? '' }) : null,
                     result ? t(`fp.result.${result.outcome}`, { value: result.value ?? '' }) : check.mandatory ? t('fp.toMeasure') : t('fp.optional'),
@@ -865,12 +872,12 @@ function FirstPieceChecks({ record, busy, online, t, locale, send }: { record: C
       ) : null}
       {office.map((check) => (
         <TaskLine key={check.code} tone="info" icon={<CircleHelp />}>
-          {t('fp.office', { check: checkWords(check, locale) })}
+          {t('fp.office', { check: checkWords(check, lang) })}
         </TaskLine>
       ))}
       {reads.map((check) => (
         <TaskLine key={check.code} tone="info" icon={<ClipboardCheck />}>
-          {checkWords(check, locale)}
+          {checkWords(check, lang)}
         </TaskLine>
       ))}
     </>
@@ -878,12 +885,12 @@ function FirstPieceChecks({ record, busy, online, t, locale, send }: { record: C
 }
 
 /** One key measurement: the shared measure step (B-W2b-115 lifted it to the floor tasks' shared parts) with this screen's words. */
-function MeasureStep({ check, value, choice, busy, t, locale, send }: { check: CheckRecord['checks'][number]; value: number | null; choice: string | null; busy: boolean; t: Translate; locale: Locale; send: (action: InlineAction) => void }) {
+function MeasureStep({ check, value, choice, busy, t, locale, lang, send }: { check: CheckRecord['checks'][number]; value: number | null; choice: string | null; busy: boolean; t: Translate; locale: Locale; lang: string; send: (action: InlineAction) => void }) {
   return (
     <SharedMeasureStep
       id="fw-in-measure"
       check={check}
-      title={checkWords(check, locale)}
+      title={checkWords(check, lang)}
       value={value}
       choice={choice}
       busy={busy}

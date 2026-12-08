@@ -203,6 +203,9 @@ export function printHeld(entries: readonly ListRow[]): string | null {
 export const reportAddress = (prefix: string, id: string, options: { share?: boolean } = {}): string =>
   `${prefix}/quality/inspections/report?id=${encodeURIComponent(id)}${options.share ? '&share=1' : ''}`
 
+/** gh-s4 (glitch hunt SW-3): the report window's address names no inspection (`?id=` missing or empty): said in words, never asked (the API answered 400 to `…/inspections//reports`). */
+export const reportIdProblem = (id: string): string | null => (id.trim() === '' ? 'problem.noInspection' : null)
+
 /** The bulk print window: every report of the selection, one after the other. */
 export const reportsAddress = (prefix: string, ids: readonly string[]): string => `${prefix}/quality/inspections/reports?ids=${ids.map(encodeURIComponent).join(',')}`
 
@@ -480,6 +483,8 @@ export function signHoldsOf(sheet: Pick<Sheet, 'checksNow' | 'identity' | 'photo
   if (!sheet.identity.done) holds.push({ key: sheet.identity.mode === 'BATCH' ? 'hold.batch' : 'hold.serials' })
   else if (sheet.identity.ok === false) holds.push({ key: 'hold.identityFails' })
   if (sheet.photos.mandatoryMissing.length > 0) holds.push({ key: 'hold.photos', params: { slots: sheet.photos.mandatoryMissing.join(', '), count: sheet.photos.mandatoryMissing.length } })
-  if (sheet.counter.remaining > 0) holds.push({ key: 'hold.sample', params: { remaining: sheet.counter.remaining, sample: sheet.counter.sampleSize } })
+  // owr-gh-s2-walk2-receipt (E35, S5's walk 2): "1 of 1 units still to inspect" beside "2 of 2 checked" — the units are the bench's counter
+  // (Inspection.inspectedCount, "+ one piece" on Final inspection), never the office's answers: the words say where, one / other.
+  if (sheet.counter.remaining > 0) holds.push({ key: 'hold.sample', params: { remaining: sheet.counter.remaining, sample: sheet.counter.sampleSize, count: sheet.counter.sampleSize } })
   return holds
 }

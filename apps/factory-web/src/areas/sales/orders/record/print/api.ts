@@ -16,7 +16,8 @@ const enc = encodeURIComponent
 export const CHECK_CLASSES = ['STRUCTURE', 'LAW', 'MONEY', 'HOLD', 'WARN'] as const
 export type CheckClass = (typeof CHECK_CLASSES)[number]
 
-export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), words: z.string() })
+// owr-gh-s2-print-words (glitch hunt T8): `params` — the numbers of the words (SIZES_TO_FOLLOW: line, count; BASKETS: count, max).
+export const problemSchema = z.object({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrderNumber: z.string().nullable(), words: z.string(), params: z.record(z.string(), z.number()).optional() })
 export type PrintProblem = z.infer<typeof problemSchema>
 
 export const previewSchema = z.object({

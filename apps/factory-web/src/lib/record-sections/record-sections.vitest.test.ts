@@ -261,6 +261,12 @@ describe('owr-s2-kit: the section kit and the office flag as the prototype (v2.c
     expect(tones.length).toBeGreaterThanOrEqual(13)
     for (const [, tone, body] of tones) expect(body, tone).toContain(`--fw-sec-solid: var(--nds-grid-tone-${tone}-solid);`)
   })
+  // glitch hunt gh-b-26 (VS14): the solid step is the light one in dark too (slate 1.96:1 on its dark tile) → the tone's own dark words.
+  it('dark: the tile’s mark takes the tone’s words (≥ 9:1), every tone names its DS words token; light keeps the solid', () => {
+    expect(rules).toContain('.dark .fw-sec-tile { color: var(--fw-sec-fg); }')
+    for (const [, tone, body] of rules.matchAll(/\.fw-sec-tone-([a-z]+) \{([^}]*)\}/g)) expect(body, tone).toContain(`--fw-sec-fg: var(--nds-grid-tone-${tone}-fg);`)
+    expect(rules.indexOf('.dark .fw-sec-tile {')).toBeGreaterThan(rules.indexOf('.fw-sec-tile {'))
+  })
   it('the count: 11.5 px, 700, a 10 px corner, 19 px line', () => {
     expect(rules).toMatch(/\.fw-sec-n \{[^}]*border-radius: 10px;[^}]*font-size: var\(--nds-font-size-xs-plus\);[^}]*line-height: 19px;/)
   })

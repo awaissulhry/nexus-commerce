@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { ReportsPrint } from '../../../../../../../areas/quality/reports/print/ReportsPrint'
 
-export const metadata: Metadata = { title: 'Quality report · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.quality.qualityReport')
 
 /** Quality › Reports › Quality report (PDF) (a new tab, design tab:qr-pdf): the filters written at the top, groups only. */
 export default function QualityReportsPrintPage() {

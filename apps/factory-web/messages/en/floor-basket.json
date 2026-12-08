@@ -155,7 +155,8 @@
     "take": "Take the photo",
     "photoFailed": "The photo did not go. Try again.",
     "photoOffline": "A photo needs the network.",
-    "ticked": "ticked"
+    "ticked": "ticked",
+    "noPhoto": "No photo possible: {step}…"
   },
   "steps": {
     "title": "Steps · {code}",
@@ -349,7 +350,8 @@
     },
     "forbidden": "This is not open to you. Ask your team leader.",
     "other": "This cannot be done now. Ask your team leader.",
-    "CUSTOMER_PAUSE": "The customer paused this order. Ask your team leader."
+    "CUSTOMER_PAUSE": "The customer paused this order. Ask your team leader.",
+    "OTHER_KIND": "This step is other work than this station does. Take the basket to a station of that work."
   },
   "anyway": {
     "QUALITY_HOLD": "This basket is on quality hold.",
@@ -359,13 +361,21 @@
     "TAKE_OVER_RUNNING": "Someone works on it now: it is paused for them first.",
     "OTHER_RUNNING": "You are working on another basket: it is paused first.",
     "NOT_QUALIFIED": "This person is not set up for this step yet.",
+    "OTHER_KIND": "This step is other work than this station does: it is done here, with a reason.",
+    "NO_PHOTO": "{step}: this step is proved by a photo. No photo possible? Pick why; your PIN signs it.",
     "act": {
       "pass": "Work on it anyway",
       "runOn": "Run on",
       "takeOver": "Take over",
       "takeOverRunning": "Pause for them and take over",
       "readyToShip": "Ready to ship anyway",
-      "give": "Give it to {name}"
+      "give": "Give it to {name}",
+      "noPhoto": "Sign: no photo"
     }
+  },
+  "noPhoto": {
+    "pinTitle": "Your PIN signs it",
+    "pinMeaning": "No photo for “{step}” on basket {code}. Your PIN signs it as the team leader.",
+    "cancel": "Cancel"
   }
 }

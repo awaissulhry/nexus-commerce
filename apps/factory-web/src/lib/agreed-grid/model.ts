@@ -1,4 +1,5 @@
 import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { AGREED_WORDS } from '@nexus/factory-domain/pricing/agreed'
 import { isApiError } from '../api/errors'
 import { decimalOf, decimalSumOf } from '../prices-sheet/decimal-sum'
 import type { AgreedCell, AgreedChoice, AgreedRef, AgreedRow, AgreedSheet, AgreedStep } from './schema'
@@ -75,8 +76,13 @@ export function stepWordsOf(step: Pick<AgreedStep, 'from' | 'upTo'>): Words {
   return step.upTo === null ? { key: 'step.open', params: { from: step.from } } : { key: 'step.range', params: { from: step.from, upTo: step.upTo } }
 }
 
-/** A step may be taken out only while more than two remain, and never the last (open) one (prototype `head`, `plDelTier`). */
-export const mayTakeOut = (steps: readonly AgreedStep[], step: AgreedStep): boolean => steps.length > 2 && step.upTo !== null
+/**
+ * A step may be taken out only while more than two remain, and never the last (open) one (prototype `head`, `plDelTier`).
+ * gh-s4 (glitch hunt AP-4): nor while any row has a price or an ask at it — the server keeps such a step ("change where it ends
+ * instead"), and its × then only said "Somebody changed these prices just now".
+ */
+export const mayTakeOut = (steps: readonly AgreedStep[], step: AgreedStep, rows: readonly Pick<AgreedRow, 'cells'>[] = []): boolean =>
+  steps.length > 2 && step.upTo !== null && !rows.some((row) => row.cells.some((cell) => cell.stepId === step.id && (cell.price !== null || cell.ask !== null)))
 
 // ---- the chips ----------------------------------------------------------------------------------------------------------------
 
@@ -251,7 +257,7 @@ export type AgreedAct =
 export type AgreedActKind = AgreedAct['kind']
 
 /** Why an act was refused, in words the person reads (`refused.*`). */
-export type RefusalWhy = 'price' | 'priceStays' | 'step' | 'wish' | 'percent' | 'percentRange' | 'duplicate' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
+export type RefusalWhy = 'price' | 'priceStays' | 'step' | 'wish' | 'percent' | 'percentRange' | 'duplicate' | 'notOffered' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
 
 /** The door's answer: done (how many it changed, agreed or asked) or refused (why). */
 export type AgreedAnswer = { readonly ok: true; readonly count: number } | { readonly ok: false; readonly why: RefusalWhy }
@@ -272,6 +278,9 @@ export function refusalWhyOf(error: unknown, act: AgreedActKind): RefusalWhy {
     return 'stale'
   }
   if (error.kind === 'not_found') return 'gone'
+  // gh-s4 (glitch hunt AP-5): a row whose product or leather was archived since its prices were typed is no choice any more: said so,
+  // never "Type a number" (the server's words: AGREED_WORDS.notAChoice).
+  if (error.kind === 'invalid' && error.message === AGREED_WORDS.notAChoice.en) return 'notOffered'
   if (error.kind === 'invalid') return INVALID_WHY[act] ?? 'failed'
   if (error.kind === 'unavailable' || error.kind === 'rate_limited') return 'offline'
   return 'failed'
@@ -285,7 +294,7 @@ export interface Toast extends Words {
 
 /** The words of a refusal; "Shown to people who see prices." (office) / "Prices are not part of your access." (portal) for a 403. */
 export function refusalToastOf(why: RefusalWhy, door: AgreedDoor): Toast {
-  const typed = why === 'price' || why === 'priceStays' || why === 'step' || why === 'wish' || why === 'percent' || why === 'percentRange' || why === 'duplicate'
+  const typed = why === 'price' || why === 'priceStays' || why === 'step' || why === 'wish' || why === 'percent' || why === 'percentRange' || why === 'duplicate' || why === 'notOffered'
   return { key: why === 'forbidden' ? `refused.forbidden.${door}` : `refused.${why}`, tone: typed ? 'warning' : 'danger' }
 }
 
@@ -348,6 +357,7 @@ export const TOAST_KEYS: readonly string[] = Object.freeze([
   'refused.percent',
   'refused.percentRange',
   'refused.duplicate',
+  'refused.notOffered', // gh-s4 (AP-5)
   'refused.forbidden.office',
   'refused.forbidden.portal',
   'refused.stale',
@@ -368,12 +378,26 @@ export const AGREED_KEYS: ReadonlyArray<{ readonly keys: readonly string[]; read
   { keys: ['Esc'], id: 'esc' },
 ])
 
-/** The grid's own room under this width (a phone): the product column narrows so the steps keep room to scroll. */
-export const NARROW_BELOW_PX = 640
-export const isNarrowRoom = (width: number): boolean => width > 0 && width < NARROW_BELOW_PX
+/** The widths (px) of the prototype's grid (`priceGrid`: product 230, a step 238 office / 232 portal, "Lines that use it" 110); the
+ * product column's most (`productWide`, owr-gh-s2-s4v-planning, below). */
+export const WIDTHS = Object.freeze({ product: 230, productWide: 300, stepOffice: 238, stepPortal: 232, lines: 110 })
 
-/** The widths (px) of the prototype's grid (`priceGrid`: product 230, a step 238 office / 232 portal, "Lines that use it" 110). */
-export const WIDTHS = Object.freeze({ product: 230, productNarrow: 150, stepOffice: 238, stepPortal: 232, lines: 110 })
+/** What a grid's room takes before its product column: the card's two 1 px borders and the 43 px tick column. */
+const ROOM_EDGES_PX = 2 + 43
+
+/** The grid's own room, in steps of 8 px (a resize re-draws the columns only when that moves). */
+export const roomOf = (width: number): number => Math.max(0, Math.floor(width / 8) * 8)
+
+/**
+ * owr-gh-s2-s4v-planning (visual review V03-P05 / V13-P11): the product column's width in the grid's own room — the design's 230, plus
+ * what the card has to spare beside its steps at their least and "Lines that use it", up to 300. At 1440 with three steps (~1,310 px of
+ * room) it is 300: "Race suit No. 46" with its leather and the add row's "Touring jacket" fit whole, where 230 read "Race suit No.…" twice;
+ * a phone, or a card whose steps already pass its width, keeps 230 (so the column never makes a grid scroll that did not). A fixed column
+ * (AgreedGrid.tsx): NexusGrid hands a resizable column's `width` to AG only once, as `initialWidth`, so a width that follows the room is
+ * a fixed one (the phone's 150 of owr-s4-3 never applied that way and is gone: it would have left a product's name no room at all).
+ */
+export const productWidthOf = (room: number, steps: number, stepWidth: number): number =>
+  Math.max(WIDTHS.product, Math.min(WIDTHS.productWide, room - ROOM_EDGES_PX - steps * stepWidth - WIDTHS.lines))
 
 /** owr-s4-13 (look S4 K4): a product row is the design's 46 px (prototype css/v2.css:658 `.sheet.pl td{height:46px}`), not the DS media
  * row's 52 — the 32 px picture and a cell's two rows of chips (row gap 3) still fit; the last ("add") row is 50 px (v2.css:667

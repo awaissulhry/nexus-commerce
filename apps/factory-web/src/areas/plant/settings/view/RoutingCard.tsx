@@ -82,7 +82,11 @@ export function RoutingCard({ depth, classes, actions }: { depth: DepthModel; cl
       const inactive = data.escalateTo.active === false || data.escalateAgainTo?.active === false
       return (
         <span className="fw-pls-cell">
-          <span className="fw-pls-words">{again ? `${first} · ${again}` : first}</span>
+          {/* owr-gh-s2-nl-plant: each step on its own line, so the second ("30 min → …") is not cut off the end of one line */}
+          <span className="fw-pls-twoline">
+            <span className="fw-pls-words">{first}</span>
+            {again && <span className="fw-pls-words">{again}</span>}
+          </span>
           {inactive && <Pill tone="warning">{t('routing.inactive')}</Pill>}
         </span>
       )

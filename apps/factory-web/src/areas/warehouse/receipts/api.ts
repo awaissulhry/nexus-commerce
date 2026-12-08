@@ -102,6 +102,8 @@ const expectedSchema = z.object({
   underPct: z.string().nullable().default(null),
   estimatedHides: z.number().nullable(),
   oneDyeBatch: z.boolean(),
+  // owr-gh-s2-walk2-receipt (E23): the dye batches earlier receipts brought on a line that asks one; absent from an older answer.
+  receivedDyeBatches: z.array(z.string()).default([]),
   requiresCrViTest: z.boolean(),
   needDate: z.string(),
 })
@@ -170,6 +172,8 @@ const blockerSchema = z.object({ code: z.enum(REVERSAL_BLOCKERS), where: z.strin
 export type ReversalBlocker = z.infer<typeof blockerSchema>
 
 export const receiptSchema = z.object({
+  /** owr-s5-gh-unplanned-read: what the receipt is; an older API leaves it out. */
+  kind: z.enum(['STANDARD', 'UNPLANNED', 'CUSTOMER_SUPPLIED']).optional(),
   id: z.string(),
   number: z.string(),
   status: z.enum(GOODS_RECEIPT_STATUSES),

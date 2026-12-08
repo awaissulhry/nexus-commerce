@@ -44,6 +44,18 @@ export function requireStepUp(auth: OfficeAuth, request: FastifyRequest): void {
   const session = officeSessionOf(request)
   // B-W2b-404 (PLT-063): the company switched this action off (Admin › Security; a fixed action always asks).
   if (stepUpSwitchedOff(request, session)) return
+  freshCodeOrThrow(auth, session)
+}
+
+/**
+ * owr-b-95 (the Owner's answer A of 2026-12-05, sessions/mail.ts): a fresh code WHATEVER the company's switch — before a
+ * sign-in link is answered to an administrator to give by hand (no mail can go).
+ */
+export function requireFreshStepUp(auth: OfficeAuth, request: FastifyRequest): void {
+  freshCodeOrThrow(auth, officeSessionOf(request))
+}
+
+function freshCodeOrThrow(auth: OfficeAuth, session: ReturnType<typeof officeSessionOf>): void {
   const until = stepUpUntil(session)
   if (until === null || until.getTime() <= auth.clock.now().getTime()) throw new StepUpRequiredError()
 }
@@ -190,6 +202,69 @@ export async function disableTotp(auth: OfficeAuth, request: FastifyRequest, pas
     return null
   })
   return { status: 'off' }
+}
+
+/**
+ * gh-b-5 (glitch hunt 12-07, BASE B4; design shell.profile two-factor: "Replace authenticator" · "New recovery codes", each
+ * after a fresh code): a person whose role requires two-factor (the Owner, an Administrator, every role that sees money) could
+ * never move the authenticator to a new phone (switching off is refused for them, set-up is refused while it is on) nor get
+ * new recovery codes. Replace: a fresh code from the current app (requireFreshStepUp), then a new secret waits (pending) until
+ * a code of the NEW app proves it; then it takes the old one's place, with 10 new recovery codes (shown once, the old ones
+ * stop). New recovery codes: a fresh code, 10 new ones shown once. The sessions go on (each already proved two-factor).
+ */
+export async function startTotpReplace(auth: OfficeAuth, request: FastifyRequest): Promise<{ secret: string; otpauthUri: string }> {
+  const context = officeContextOf(request)
+  const session = officeSessionOf(request)
+  const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { totpConfirmedAt: true } }))
+  if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on: set it up first.')
+  requireFreshStepUp(auth, request)
+  const secret = newTotpSecret()
+  await auth.command(context, { name: 'auth.totpReplaceStart', input: null }, async ({ tx, audit }) => {
+    await tx.user.update({ where: { id: context.actorId }, data: { totpPendingSecretEnc: auth.secrets.seal(secret) } })
+    audit({ recordType: 'User', recordId: context.actorId, after: { totp: 'replace pending' } })
+    return null
+  })
+  return { secret, otpauthUri: otpauthUri(session.user.email, secret) }
+}
+
+export async function confirmTotpReplace(auth: OfficeAuth, request: FastifyRequest, code: string): Promise<{ recoveryCodes: string[] }> {
+  const context = officeContextOf(request)
+  const now = auth.clock.now()
+  const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: TOTP_STATE }))
+  if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on: set it up first.')
+  if (user.totpPendingSecretEnc === null) throw new InvalidStateError('Start "Replace authenticator" first.')
+  const pending = user.totpPendingSecretEnc
+  const result = checkSecondFactor(auth.secrets, { totpSecretEnc: pending, totpLastStep: null, recoveryCodeHashes: [] }, code, now, { recovery: false })
+  if (!result.ok || result.proof.kind !== 'totp') {
+    throw new ValidationError('The code does not match. Enter the current code of the NEW app; check the time on that phone.', [{ path: 'code', message: 'Does not match.' }])
+  }
+  const step = result.proof.step
+  const codes = newRecoveryCodes(auth.secrets)
+  await auth.command(context, { name: 'auth.totpReplace', input: null }, async ({ tx, now: at, audit }) => {
+    const { count } = await tx.user.updateMany({
+      where: { id: context.actorId, totpPendingSecretEnc: pending, totpConfirmedAt: { not: null } },
+      data: { totpSecretEnc: pending, totpPendingSecretEnc: null, totpConfirmedAt: at, totpLastStep: step, recoveryCodeHashes: { set: codes.hashes } },
+    })
+    if (count !== 1) throw new ConflictError('Two-factor changed meanwhile. Start "Replace authenticator" again.')
+    audit({ recordType: 'User', recordId: context.actorId, after: { totp: 'replaced', recoveryCodes: codes.hashes.length } })
+    return null
+  })
+  return { recoveryCodes: codes.shown }
+}
+
+export async function renewRecoveryCodes(auth: OfficeAuth, request: FastifyRequest): Promise<{ recoveryCodes: string[] }> {
+  const context = officeContextOf(request)
+  const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { totpConfirmedAt: true } }))
+  if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on: set it up first.')
+  requireFreshStepUp(auth, request)
+  const codes = newRecoveryCodes(auth.secrets)
+  await auth.command(context, { name: 'auth.recoveryCodesRenew', input: null }, async ({ tx, audit }) => {
+    const { count } = await tx.user.updateMany({ where: { id: context.actorId, totpConfirmedAt: { not: null } }, data: { recoveryCodeHashes: { set: codes.hashes } } })
+    if (count !== 1) throw new ConflictError('Two-factor changed meanwhile. Try again.')
+    audit({ recordType: 'User', recordId: context.actorId, after: { recoveryCodes: codes.hashes.length } })
+    return null
+  })
+  return { recoveryCodes: codes.shown }
 }
 
 /**

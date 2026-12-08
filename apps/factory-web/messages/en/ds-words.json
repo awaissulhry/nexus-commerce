@@ -46,7 +46,8 @@
   },
   "asOf": {
     "notChecked": "not checked",
-    "never": "never"
+    "never": "never",
+    "updated": "Updated {time}"
   },
   "timeline": {
     "needsAttention": "Needs attention: ",

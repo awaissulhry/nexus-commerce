@@ -328,7 +328,7 @@ export interface RecordFacts {
   shipment: Shipment
   /** The live DDT, when one is issued (none: not issued, or annulled and not replaced). */
   ddt: Pick<Ddt, 'id' | 'number' | 'status'> | null
-  labels: Pick<Labels, 'toLabel' | 'parcels'> | null
+  labels: (Pick<Labels, 'toLabel' | 'parcels'> & Partial<Pick<Labels, 'byHand'>>) | null
   documents: Pick<Documents, 'blockers'> | null
 }
 
@@ -382,6 +382,8 @@ export function readyChecks(facts: RecordFacts & { documents: Documents | null }
   if (!shipment.ddtRequired) checks.push({ code: 'ddt', state: 'notNeeded', words: phrase('ready.ddt.notNeeded'), tab: 'documents' })
   else checks.push({ code: 'ddt', state: facts.ddt ? 'ok' : 'open', words: facts.ddt ? phrase('ready.ddt.ok', { number: facts.ddt.number }) : phrase('ready.ddt.open'), tab: 'documents' })
   if (shipment.transportBy !== 'CARRIER') checks.push({ code: 'labels', state: 'notNeeded', words: phrase(`ready.labels.${shipment.transportBy}`), tab: 'carrier' })
+  // owr-gh-s2-typed-tracking (glitch hunt C5): a carrier booked by hand (its tracking number typed) needs no label.
+  else if (facts.labels?.byHand) checks.push({ code: 'labels', state: 'notNeeded', words: phrase('ready.labels.BY_HAND'), tab: 'carrier' })
   else if (left || !labelsMissing(facts)) checks.push({ code: 'labels', state: shipment.parcels.length > 0 ? 'ok' : 'open', words: phrase('ready.labels.ok', { count: shipment.parcels.length }), tab: 'carrier' })
   else checks.push({ code: 'labels', state: 'open', words: phrase('ready.labels.open', { count: facts.labels?.toLabel ?? shipment.parcels.filter((parcel) => parcel.trackingNumber === null).length }), tab: 'carrier' })
   return checks

@@ -21,7 +21,7 @@
     "templates": "Templates"
   },
   "live": {
-    "connecting": "connecting",
+    "connecting": "refreshes every 30 s",
     "live": "live",
     "offline": "offline: the page shows its last copy"
   },
@@ -131,7 +131,7 @@
     "add": "Add requirement",
     "writeW1": "Write the W1 certificate rule as a row",
     "builtIn": "built in",
-    "builtInNote": "The certificate rule of W1 is built in until the first refusal writes it as a row (or you write it now); until then it cannot change.",
+    "builtInNote": "The original certificate rule is built in until the first refusal writes it as a row (or you write it now); until then it cannot change.",
     "failed": "The gates could not be read.",
     "count_one": "{count} requirement",
     "count_other": "{count} requirements",
@@ -754,8 +754,8 @@
     "gatesSaved_one": "{count} requirement saved.",
     "gatesSaved_other": "{count} requirements saved.",
     "gatesPartly": "{done} saved, {refused} refused ({codes}).",
-    "w1Written": "The W1 certificate rule is now a row: it can be changed like the others.",
-    "w1There": "The W1 certificate rule was already a row.",
+    "w1Written": "The built-in certificate rule is now a row: it can be changed like the others.",
+    "w1There": "The built-in certificate rule was already a row.",
     "suggestedAdded_one": "{count} requirement added, switched off.",
     "suggestedAdded_other": "{count} requirements added, switched off.",
     "requirementAdded_one": "Requirement added.",

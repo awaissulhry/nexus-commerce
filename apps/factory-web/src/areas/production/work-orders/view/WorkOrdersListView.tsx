@@ -329,7 +329,10 @@ function WorkOrdersList({ model, actions }: { model: WorkOrdersListModel; action
     return [
       // F-SA-283: first, as on every list of the office (the Orders sheet's 76 px); no export column (the file writes the Style).
       { colId: 'picture', headerName: tp('column'), minWidth: 76, maxWidth: 76, sortable: false, suppressHeaderMenuButton: true, cellRenderer: PictureCell },
-      { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 130, flex: 0.9, cellRenderer: NumberCell },
+      // owr-gh-s2-s4v-products (visual review V11-P24#3, #2): the number and its batch tell the orders apart — "PROTO-WO-0103-2" and
+      // "Batch PROTO-BT-0103-2" read whole (130 → 165; every row read "Batch SEED-BT-0…" / "Batch PROTO-BT…"). The table already scrolls
+      // past its card at 1440 (Waiting on, Blocked by, Supervisor), so the 35 px adds to that scroll, no new overflow
+      { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 165, flex: 0.9, cellRenderer: NumberCell },
       { colId: 'customer', headerName: t('col.customer'), minWidth: 180, flex: 1.4, cellRenderer: CustomerCell },
       { colId: 'style', headerName: t('col.style'), field: 'styleCode', minWidth: 170, flex: 1.3, cellRenderer: StyleCell },
       { colId: 'status', headerName: t('col.stage'), field: 'status', minWidth: 150, flex: 1, cellRenderer: StatusCell },

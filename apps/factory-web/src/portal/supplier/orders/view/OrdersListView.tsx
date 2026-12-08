@@ -111,13 +111,16 @@ export function OrdersListView({ model, actions }: { model: OrdersListViewModel;
     const column = (colId: string, header: string, cellRenderer: ColDef<OrderRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<OrderRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       // The phone card's title is the column's text: their reference first, our PO.
+      // owr-gh-c-visual-p4 (V14-P15; measured in Inter): the Lines head whole ("Lines" 30 px / "Righe" 32 px beside its menu button) —
+      // it was cut to "Li…" in 80 px. Status and Delivery give the room (their longest line still whole); Order keeps "Nostro ordine
+      // PO-2026-0101 rev. 2".
       { ...column('order', t('col.order'), OrderCell, { flex: 1.5, minWidth: 240 }), valueGetter: ({ data }) => (data ? [data.supplierRef, data.documentNumber].filter(Boolean).join(' · ') : '') },
       column('sent', t('col.sentOn'), SentCell, { flex: 0.7, minWidth: 110 }),
       column('version', t('col.version'), VersionCell, { flex: 0.6, minWidth: 110 }),
-      column('lines', t('col.lines'), LinesCell, { flex: 0.4, minWidth: 80 }),
+      column('lines', t('col.lines'), LinesCell, { flex: 0.5, minWidth: 110 }),
       column('need', t('col.earliest'), NeedCell, { flex: 0.9, minWidth: 170 }),
-      column('status', t('col.status'), StatusCell, { flex: 1.2, minWidth: 190 }),
-      column('delivery', t('col.delivery'), DeliveryCell, { flex: 1.1, minWidth: 170 }),
+      column('status', t('col.status'), StatusCell, { flex: 1.1, minWidth: 190 }),
+      column('delivery', t('col.delivery'), DeliveryCell, { flex: 1, minWidth: 170 }),
       { ...column('actions', t('col.actions'), MoreCell, { width: 72, minWidth: 72, maxWidth: 72 }), pinned: 'right', suppressHeaderMenuButton: true },
     ]
   }, [t, locale, day, words, ds.refPair])

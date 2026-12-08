@@ -52,12 +52,17 @@
   font-weight: var(--nds-font-weight-normal);
   text-align: start;
 }
-.nds-barlist-label {
-  display: block;
+/* A name takes up to two lines, so "SEED-LEA-110 · no colour" reads whole beside its bar in a phone's name column (glitch
+   hunt V12-P04#3: one line cut it to "SEED-LEA-110 · no c…"); a longer name ends in "…" on the second line and its
+   `title` says it whole. The drill-down button wraps and clamps the same way. */
+.nds-barlist-label,
+.nds-barlist-pick {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .nds-barlist-sub {
   display: block;
@@ -72,9 +77,6 @@
   color: var(--nds-text-link);
   font: inherit;
   text-align: start;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   cursor: pointer;
 }
 .nds-barlist-pick:hover {

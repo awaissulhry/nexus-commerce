@@ -127,6 +127,19 @@ p.fw-sc-hint[role='status'] {
   white-space: nowrap;
 }
 
+/* owr-s5-gh-visual-2 (visual review V11-P21): a cell whose words wrap and grow the row instead of being cut ("BLK 52 · whole …",
+   "Visible stitc…"). The column is `autoHeight`; `fw-sc-wrap` is a line that wraps and every second line of a `fw-sc-grow` cell
+   wraps too. */
+.fw-sc-cell.fw-sc-grow {
+  padding-block: var(--nds-space-4);
+}
+
+.fw-sc-wrap,
+.fw-sc-grow > .fw-sc-sub {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 .fw-sc-link {
   color: var(--nds-text-link);
   font-weight: 600;

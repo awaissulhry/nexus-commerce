@@ -310,7 +310,8 @@ function ReceivablesPageView({ model, actions, credit, depth }: { model: Receiva
             {
               colId: 'creditUsed',
               headerName: t('col.creditUsed'),
-              minWidth: 140,
+              // owr-gh-s2-visual (V03-P16): 140 cut the header to "Credit limit u…" (its words + the menu need ~150 px).
+              minWidth: 160,
               flex: 0.8,
               cellRenderer: CreditUsedCell,
             } satisfies ColDef<AgeingRow>,

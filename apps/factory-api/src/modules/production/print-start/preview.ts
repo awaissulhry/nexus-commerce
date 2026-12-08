@@ -9,7 +9,7 @@ import { command, type CommandCaller, type CommandTx } from '../../../core/comma
 import { serverClock } from '../../../core/time'
 import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand } from './start'
 // owb-ss2b: the saved places of the scan code.
 import { placedCount } from '@nexus/factory-domain/production/print-start/placement'
@@ -78,7 +78,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     }
     // owr-ov-b1 (BLOCKS B27): more baskets than one print makes — the press refuses it; the window says it now, before the press.
     const basketCount = [...basketsByLine.values()].reduce((sum, count) => sum + count, 0)
-    if (!first && basketCount > MAX_BASKETS_AT_PRINT) extras.push({ code: 'BASKETS', workOrderNumber: null, words: tooManyBasketsWords(basketCount) })
+    if (!first && basketCount > MAX_BASKETS_AT_PRINT) extras.push({ code: 'BASKETS', workOrderNumber: null, words: tooManyBasketsWords(basketCount), params: { count: basketCount, max: MAX_BASKETS_AT_PRINT } })
     const answer = printProblems(checks, extras, releaseRightsOf(context, order.companyId))
     const files = await designFilesOf(db, lines)
     // owb-ss-lm2a: the measurement page only for a reader of measurements over the order (as the print sheet).
@@ -136,16 +136,6 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       card: { customerCode: floorCustomer(party ? [party] : []) ?? '', dueDate: due ? due.toISOString().slice(0, 10) : null },
     }
   })
-}
-
-/** The design waits for the customer: its newest PROOF or ARTWORK approval (order or line; withdrawn ones aside) is OPEN. */
-async function designWaitsOf(db: CommandTx, orderId: string, lineIds: readonly string[]): Promise<boolean> {
-  const newest = await db.approvalRequest.findFirst({
-    where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: [{ recordType: 'SalesOrder', recordId: orderId }, ...(lineIds.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: [...lineIds] } }] : [])] },
-    select: { status: true },
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-  })
-  return newest?.status === 'OPEN'
 }
 
 /** owr-s3-27: the rollback of the preview's dry run, carrying what the steps read. */

@@ -2,6 +2,7 @@ import type { BusinessDate } from '../../core/time'
 import { BRAND_STAGES, type BrandStage } from '../../production-brand/stages'
 import { STAGE_WORDS } from '../../production-brand/words'
 import { CHANGE_WORDS, EXTRA_OUTCOMES, type ExtraOutcome, type WorkOrderChangeKind, type WorkOrderChangeStatus } from '../../order-apply/rules'
+import type { ScrapFact } from '../../order-apply/plan'
 import { dayWords, type OrderRequestKind, type RequestStatus, type Words } from './rules'
 
 /**
@@ -35,7 +36,8 @@ export const APPLY_TEAMS = ['SALES', 'PLANNER', 'PRODUCT', 'CUSTOMER', 'FINANCE'
 export type ApplyTeam = (typeof APPLY_TEAMS)[number]
 
 /** What an outcome of the extra pieces needs beside the accept: the price grain (charge), the scrap's own approval (scrap). */
-export const OUTCOME_NEEDS = ['PRICE_GRAIN', 'SCRAP_APPROVAL'] as const
+// owr-s1-s7-2 (no-stops S7): + NO_INVOICE (a charge no invoice carries) and OTHER_PIECES (a scrap that cannot stop its work order).
+export const OUTCOME_NEEDS = ['PRICE_GRAIN', 'SCRAP_APPROVAL', 'NO_INVOICE', 'OTHER_PIECES'] as const
 export type OutcomeNeed = (typeof OUTCOME_NEEDS)[number]
 
 /** A step still open: it waits for someone (the order's "Still to do"). */
@@ -177,13 +179,27 @@ export interface OutcomeOption {
 export const OUTCOME_NEED_WORDS: Readonly<Record<OutcomeNeed, Words>> = Object.freeze({
   PRICE_GRAIN: { en: 'Charging the customer needs the right to see prices', it: 'Per addebitare al cliente serve il permesso di vedere i prezzi' },
   SCRAP_APPROVAL: { en: 'The scrap is approved on its own, by who approves scrap', it: 'Lo scarto si approva a parte, da chi approva gli scarti' },
+  NO_INVOICE: { en: 'Nothing of it ships, so no invoice carries this charge', it: 'Non se ne spedisce nulla, quindi nessuna fattura porta questo addebito' },
+  OTHER_PIECES: { en: 'Their work order still makes other pieces: it cannot stop', it: 'Il loro ordine di lavoro fa ancora altri pezzi: non può fermarsi' },
 })
 
-/** The three outcomes of extra pieces (R1), in the window's order, with what each needs (Round 4: none is picked for the reader). */
-export function outcomeOptionsOf(facts: { readonly customer: string; readonly seesPrices: boolean }): OutcomeOption[] {
+/**
+ * The three outcomes of extra pieces (R1), in the window's order, with what each needs (Round 4: none is picked for the reader).
+ * owr-s1-s7-2 (no-stops S7; honest until B3): an outcome is offered as acting only where it acts — held, never hidden, otherwise:
+ *   CHARGE    only an amendment carries it (a priced change, billed on the shipment invoice): `charges` false (a cancel, lines closed
+ *             short) holds it with NO_INVOICE; else the price grain, as before
+ *   LEFTOVER  "Leave the {n} cut pieces to production": what happens (no code acts on a leftover yet)
+ *   SCRAP     STOPS: their work orders are cancelled (no need); UNIT: a cut made-to-measure unit is scrapped on its own, with its
+ *             approval (as before); OTHER: held with OTHER_PIECES
+ * `pieces`: the extra pieces counted (the LEFTOVER words).
+ */
+export function outcomeOptionsOf(facts: { readonly customer: string; readonly seesPrices: boolean; readonly pieces: number; readonly charges: boolean; readonly scrap: ScrapFact | null }): OutcomeOption[] {
   return EXTRA_OUTCOMES.map((outcome) => {
-    const needs: OutcomeNeed | null = outcome === 'CHARGE' ? 'PRICE_GRAIN' : outcome === 'SCRAP' ? 'SCRAP_APPROVAL' : null
-    return { outcome, words: CHANGE_WORDS.extraOutcome(outcome, facts.customer), needs, needsWords: needs ? OUTCOME_NEED_WORDS[needs] : null, mayChoose: outcome !== 'CHARGE' || facts.seesPrices }
+    const needs: OutcomeNeed | null =
+      outcome === 'CHARGE' ? (facts.charges ? 'PRICE_GRAIN' : 'NO_INVOICE') : outcome === 'SCRAP' ? (facts.scrap === 'UNIT' ? 'SCRAP_APPROVAL' : facts.scrap === 'STOPS' ? null : 'OTHER_PIECES') : null
+    const mayChoose = outcome === 'CHARGE' ? facts.charges && facts.seesPrices : outcome === 'SCRAP' ? facts.scrap === 'STOPS' || facts.scrap === 'UNIT' : true
+    const words = outcome === 'SCRAP' && facts.scrap === 'UNIT' ? { en: 'Scrap', it: 'Scarta' } : CHANGE_WORDS.extraOutcome(outcome, facts.customer, facts.pieces)
+    return { outcome, words, needs, needsWords: needs ? OUTCOME_NEED_WORDS[needs] : null, mayChoose }
   })
 }
 

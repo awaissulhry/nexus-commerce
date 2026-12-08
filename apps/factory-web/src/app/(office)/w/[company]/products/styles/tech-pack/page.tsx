@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { TechPackWindow } from '../../../../../../../areas/products/styles/techpack/window/TechPackWindow'
 
-export const metadata: Metadata = { title: 'Tech pack PDF · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.products.techPackPdf')
 
 /**
  * Products › Styles › Tech pack PDF (SCR-306, a window page: WINDOW_PAGES; design tab:styles.techpack): a stored version of a

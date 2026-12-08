@@ -23,9 +23,11 @@ export interface DoItAnywayWindowProps {
   readonly warnings: readonly OverrideWarning[]
   /** The act's own words, and what it does with the override (sends the act again). */
   readonly act: { readonly words: string; readonly run: (override: OverrideInput) => void; readonly busy?: boolean }
+  /** gh-s1-desk (E9): the act sent anyway was refused — said IN the window (the reason typed stays), not behind it. */
+  readonly problem?: string | null
 }
 
-export function DoItAnywayWindow({ open, onClose, warnings, act }: DoItAnywayWindowProps) {
+export function DoItAnywayWindow({ open, onClose, warnings, act, problem = null }: DoItAnywayWindowProps) {
   const t = useWindowWords()
   const [reason, setReason] = useState('')
   useEffect(() => {
@@ -51,6 +53,7 @@ export function DoItAnywayWindow({ open, onClose, warnings, act }: DoItAnywayWin
       <Field label={t('override.reason')} hint={t('override.reasonHint')}>
         <Textarea rows={3} maxLength={OVERRIDE_REASON.max} value={reason} onChange={(event) => setReason(event.target.value)} />
       </Field>
+      {problem ? <Banner tone="danger" title={problem} /> : null}
     </WindowShell>
   )
 }

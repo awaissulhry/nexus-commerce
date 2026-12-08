@@ -62,13 +62,18 @@
         "failing_other": "{count} scheduled jobs failed their last run: what they do did not happen."
       },
       "backups": {
-        "unknown": "Backups are kept by the database provider; Nexus cannot read them yet. The second copy at another EU provider waits for the Owner's yes."
+        "unknown": "Backups are kept by the database provider; Nexus cannot read them yet. The second copy at another EU provider waits for the Owner's yes.",
+        "own": "No database provider here: the copies are made on this server's own machine, and Nexus cannot see them or whether the last one ran. A restore drill proves a copy comes back."
       },
       "jobs": {
         "ok_one": "1 event waiting to be handled; none failed.",
         "ok_other": "{count} events waiting to be handled; none failed.",
         "late_one": "1 event has waited {minutes} minutes: the worker may be stopped.",
         "late_other": "{count} events waiting, the oldest for {minutes} minutes: the worker may be stopped.",
+        "lateHours_one": "1 event has waited {hours} hours: the worker may be stopped.",
+        "lateHours_other": "{count} events waiting, the oldest for {hours} hours: the worker may be stopped.",
+        "lateDays_one": "1 event has waited {days} days: the worker may be stopped.",
+        "lateDays_other": "{count} events waiting, the oldest for {days} days: the worker may be stopped.",
         "failing_one": "1 event failed for good: what it should have done did not happen.",
         "failing_other": "{count} events failed for good: what they should have done did not happen."
       },
@@ -80,7 +85,10 @@
         "test_one": "Test mode: files stay on this machine; 1 file was held back in the last 30 days.",
         "test_other": "Test mode: files stay on this machine; {count} files were held back in the last 30 days.",
         "liveClean": "The file store works; no file was held back in the last 30 days.",
-        "testClean": "Test mode: files stay on this machine; no file was held back in the last 30 days."
+        "testClean": "Test mode: files stay on this machine; no file was held back in the last 30 days.",
+        "server_one": "Files are kept on this server's own disk; 1 file was held back in the last 30 days.",
+        "server_other": "Files are kept on this server's own disk; {count} files were held back in the last 30 days.",
+        "serverClean": "Files are kept on this server's own disk; no file was held back in the last 30 days."
       }
     },
     "protection": {
@@ -102,11 +110,15 @@
         "headers": "Strict headers on every answer: no framing, no guessing of content, same-origin isolation.",
         "virusScan": "Uploads are not scanned yet: the scanner comes with the Owner's yes."
       },
+      "hintOwn": {
+        "atRest": "On this server's own disk: safe at rest only while the machine's disk encryption is on. Nexus does not check it."
+      },
       "state": {
         "on": "On",
         "off": "Not yet",
         "provider": "By the provider",
-        "partly": "Partly"
+        "partly": "Partly",
+        "machine": "By this machine"
       },
       "quarantined_one": "1 file held back this month",
       "quarantined_other": "{count} files held back this month"
@@ -231,7 +243,16 @@
       "files": "File versions",
       "filesValue": "Each file keeps its earlier versions",
       "filesHint": "A second copy of every file at another provider is not set up yet.",
-      "lastDrill": "Last restore drill"
+      "lastDrill": "Last restore drill",
+      "own": {
+        "copies": "Copies of the data",
+        "copiesValue": "The nightly copy, made on this server's machine",
+        "copiesHint": "No database provider keeps copies here. Nexus cannot see the copy, nor whether last night's ran: a restore drill proves one comes back.",
+        "away": "A copy away from this machine",
+        "awayValue": "Not seen by Nexus",
+        "awayHint": "If this machine or its disk is lost, only a copy kept somewhere else brings the data back. Nexus cannot see whether one is made.",
+        "filesHint": "They are kept in a folder on this server's own disk; their copies are the machine's own, which Nexus cannot see."
+      }
     },
     "drill": {
       "record": "Record a restore drill",

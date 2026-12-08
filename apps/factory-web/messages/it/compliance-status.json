@@ -21,7 +21,7 @@
     "keys": "Scorciatoie da tastiera"
   },
   "live": {
-    "connecting": "Connessione",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In diretta",
     "offline": "Offline: lo stato può essere vecchio"
   },
@@ -63,7 +63,7 @@
     "stylesReady": "Modelli pronti in ogni mercato mostrato",
     "stylesBlocked": "Modelli bloccati",
     "certificatesExpiring90": "Certificati in scadenza entro 90 giorni",
-    "lotsWithoutCrVi": "Lotti a magazzino senza prova Cr VI",
+    "lotsWithoutCrVi": "Lotti a magazzino senza prova Cr VI",
     "missingLanguages": "Lingue mancanti di DoC o nota informativa",
     "shipmentsHeld": "Spedizioni ferme a un controllo",
     "hint": {

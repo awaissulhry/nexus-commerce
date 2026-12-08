@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { OFFICE_PAGES } from '../../shell/nav/office-nav'
 import { companyDraft, companyPatch, companyProblems, newCompanyProblems, newSiteProblems, readiness, siteAddress, suggestCode, treeRows } from './companies/model'
 import { bindingBody, bindingOf, bindingProblem, deviceRows, deviceTileMatch, enrolBody, enrolProblems, printerBody, printerDraft, printerProblems } from './devices/model'
-import { setupSteps, type OverviewFacts } from './overview/model'
+import { ORDER_FLOW_KINDS, setupSteps, type OverviewFacts } from './overview/model'
 import { heldAreas, holdersOf, roleRows, templateGap } from './roles/model'
 import { grainsOf, problemKey, problemNotice, scopeWords, selectedAmong, shownOf, usesOf } from './shared/model'
 import { ApiError } from '../../lib/api/errors'
 import { ASSIGNMENTS, CATALOGUE, CENTRES, COMPANIES, DEVICES, LINES, NOW, PREFIX, PRINTERS, ROLES, SITES, STATIONS, USERS, WORKERS } from './shared/fixtures'
 import { archiveUses, floorBody, floorDraft, floorProblems, partProblems, sameFloor, structureGroups, takenCodes } from './sites/model'
-import { floorRows, inviteProblems, nameFromEmail, officeRows, peopleFromPaste, tileCounts, userGrains, whereWords, workerProblems } from './users/model'
-import { giveRoleProblems, isLastAdmin, lifecycleHeld, ownWorker, raises } from './users/record/model'
+import { floorRows, givableRoles, giveRoleHeld, inviteByHand, inviteProblems, inviteWent, nameFromEmail, officeReach, officeRows, peopleFromPaste, takenEmails, tileCounts, userGrains, whereWords, workerProblems } from './users/model'
+import { dayEnd, dayStart, endReach, giveRoleProblems, isLastAdmin, lifecycleHeld, ownerOnlyFor, ownWorker, raises } from './users/record/model'
 import { DEMO_USER } from '../../shell/design-data'
 
 /** The Admin pages' rules, pure (B-W0-27): rows, readiness, form checks, held reasons, the set-up checklist. */
@@ -192,6 +192,13 @@ describe('SCR-010 / SCR-011 people', () => {
     expect(inviteProblems({ people: [{ name: '', email: '' }], roleIds: [], scope, locale: 'it' }, [])).toEqual({ people: 'users.invite.nobody' })
   })
 
+  it('owr-b-94/95: an invite went when its link reached the mail or the administrator\'s hands; not_sent never counts as sent', () => {
+    const outcomes = ['sent', 'already_sent', 'not_sent', 'link', 'link_given', 'refused'] as const
+    expect(outcomes.map((outcome) => inviteWent({ outcome }))).toEqual([true, true, false, true, true, false])
+    // A link to give by hand keeps the window open, so it can be copied.
+    expect(outcomes.map((outcome) => inviteByHand({ outcome }))).toEqual([false, false, false, true, true, false])
+  })
+
   it('a floor worker needs a name and a site, nothing more (GDPR art. 5(1)(c))', () => {
     expect(workerProblems({ displayName: ' ', locale: 'it', employeeCode: '', siteId: '', roleIds: [] })).toEqual({ displayName: 'form.required', siteId: 'form.required' })
     expect(workerProblems({ displayName: 'Anna', locale: 'it', employeeCode: '', siteId: SITES[0]!.id, roleIds: [] })).toEqual({})
@@ -205,6 +212,76 @@ describe('SCR-010 / SCR-011 people', () => {
     expect(lifecycleHeld({ user: USERS[1]!, me: DEMO_USER.id, lastAdmin: true, can })).toMatchObject({ suspend: 'user.held.lastAdmin', deactivate: 'user.held.lastAdmin', reactivate: 'user.held.notSuspended', password: null, assign: null })
     expect(lifecycleHeld({ user: USERS[0]!, me: DEMO_USER.id, lastAdmin: false, can })).toMatchObject({ suspend: 'user.held.self', assign: 'user.held.selfRoles' })
     expect(lifecycleHeld({ user: USERS[5]!, me: DEMO_USER.id, lastAdmin: false, can: { ...can, reactivate: false } }).reactivate).toBe('right.users_reactivate')
+    // owr-b-95: "New sign-in link…": an active other person, with the reset right.
+    const linkHeld = (user: (typeof USERS)[number], rights = can) => lifecycleHeld({ user, me: DEMO_USER.id, lastAdmin: false, can: rights }).signInLink
+    expect([linkHeld(USERS[1]!), linkHeld(USERS[0]!), linkHeld(USERS[4]!), linkHeld(USERS[5]!), linkHeld(USERS[1]!, { ...can, resetPassword: false })]).toEqual([
+      null,
+      'user.held.self',
+      'user.held.notJoined', // gh-b-3 (B5): an invited person is invited again, not given a link
+      'user.held.notActive',
+      'right.users_resetPassword',
+    ])
+  })
+
+  it('gh-b-1: an Owner\'s access is held for a viewer who is not an Owner (the API\'s ownerOnly)', () => {
+    const [owner, bea, carlo] = [USERS[0]!, USERS[1]!, USERS[2]!]
+    expect([ownerOnlyFor(owner.id, bea.id, USERS, ROLES), ownerOnlyFor(bea.id, owner.id, USERS, ROLES), ownerOnlyFor(carlo.id, bea.id, USERS, ROLES), ownerOnlyFor(owner.id, bea.id, null, ROLES)]).toEqual([true, false, false, false])
+    const can = { suspend: true, reactivate: true, deactivate: true, resetPassword: true, assign: true }
+    expect(lifecycleHeld({ user: owner, me: bea.id, lastAdmin: false, can, ownerOnly: true })).toEqual({
+      suspend: 'user.held.ownerOnly',
+      reactivate: 'user.held.ownerOnly',
+      deactivate: 'user.held.ownerOnly',
+      password: 'user.held.ownerOnly',
+      signInLink: 'user.held.ownerOnly',
+      assign: null,
+    })
+    const ownerRole = { ...ASSIGNMENTS[0]!, roleKey: 'owner', live: true }
+    const otherRole = { ...ASSIGNMENTS[0]!, id: 'other', roleKey: 'sales', live: true }
+    expect(endReach([ownerRole, otherRole], { user: owner, me: bea.id, lastAdmin: false, can, ownerOnly: true }).items.map((row) => row.id)).toEqual(['other'])
+    expect(endReach([ownerRole, otherRole], { user: owner, me: bea.id, lastAdmin: false, can, ownerOnly: false }).items).toHaveLength(2)
+    const abilities = { viewUsers: true, invite: true, assign: true, viewWorkers: true, manageWorkers: true, workerRoles: true, suspend: true, reactivate: true, deactivate: true }
+    const office = { me: bea.id, can: abilities, users: USERS, roles: ROLES }
+    expect(officeReach('suspend', [owner, carlo], office).items.map((user) => user.id)).toEqual([carlo.id])
+  })
+
+  it('gh-b-3: an invited or a deactivated address is invited again; Force a new password never on oneself; an invited person is invited again, not given a link', () => {
+    const [, , , , invited, suspended, deactivated] = USERS
+    expect([invited!.status, suspended!.status, deactivated!.status]).toEqual(['INVITED', 'SUSPENDED', 'DEACTIVATED'])
+    const taken = takenEmails(USERS)
+    expect(taken).toContain(suspended!.email)
+    expect(taken).not.toContain(invited!.email)
+    expect(taken).not.toContain(deactivated!.email)
+    const draft = (email: string) => ({ people: [{ name: 'Someone', email }], roleIds: [], scope: { allCompanies: true, companyIds: [], siteIds: [] }, locale: 'it' })
+    expect(inviteProblems(draft(invited!.email), taken)).toEqual({})
+    expect(inviteProblems(draft(deactivated!.email), taken)).toEqual({})
+    expect(inviteProblems(draft(suspended!.email.toUpperCase()), taken)).toEqual({ 'people.0.email': 'users.invite.exists' })
+    const can = { suspend: true, reactivate: true, deactivate: true, resetPassword: true, assign: true }
+    const me = USERS[1]!
+    expect(lifecycleHeld({ user: me, me: me.id, lastAdmin: false, can }).password).toBe('user.held.self')
+    expect(lifecycleHeld({ user: invited!, me: me.id, lastAdmin: false, can }).signInLink).toBe('user.held.notJoined')
+    expect(lifecycleHeld({ user: suspended!, me: me.id, lastAdmin: false, can }).signInLink).toBe('user.held.notActive')
+  })
+
+  it('gh-b-3: an archived role is given to nobody; a role that sees prices only by an Owner; the Owner refusals and a state refusal in their own words', () => {
+    const archived = { ...ROLES[3]!, id: 'archived-role', archivedAt: '2026-11-01T08:00:00.000Z' }
+    const roles = [...ROLES, archived]
+    expect(givableRoles(roles).map((role) => role.id)).not.toContain('archived-role')
+    expect(givableRoles(roles).every((role) => role.audience === 'office')).toBe(true)
+    expect(givableRoles(null)).toEqual([])
+    const sales = ROLES.find((role) => role.key === 'sales')!
+    const planner = ROLES.find((role) => role.key === 'planner')!
+    expect([giveRoleHeld(sales, false), giveRoleHeld(sales, true), giveRoleHeld(planner, false)]).toEqual(['user.held.ownerGivesPrices', null, null])
+    expect(problemKey(new ApiError('forbidden', 403, 'forbidden', 'x', null, [{ path: 'roleId/onlyOwnerGivesPrices', message: 'x' }]))).toBe('user.held.ownerGivesPrices')
+    expect(problemKey(new ApiError('forbidden', 403, 'forbidden', 'x', null, [{ path: 'userId/ownerOnly', message: 'x' }]))).toBe('user.held.ownerOnly')
+    expect(problemKey(new ApiError('conflict', 409, 'invalid_state', 'This person has not joined yet: invite them again.'))).toBe('problem.state')
+    expect(problemKey(new ApiError('conflict', 409, 'stale_version', 'stale'))).toBe('problem.conflict')
+  })
+
+  it('gh-b-14 (B32): Give role\'s From / Until are days in Rome, as the invite\'s until — not UTC days', () => {
+    expect(dayEnd('2026-12-31')).toBe('2026-12-31T22:59:59.000Z') // winter, UTC+1: never 00:59 on 1 Jan
+    expect(dayStart('2026-07-01')).toBe('2026-06-30T22:00:00.000Z') // summer, UTC+2
+    expect([dayStart('2026-03-29'), dayEnd('2026-03-29')]).toEqual(['2026-03-28T23:00:00.000Z', '2026-03-29T21:59:59.000Z']) // the clock change
+    expect([dayStart(''), dayEnd('')]).toEqual([undefined, undefined])
   })
 
   it('giving a role: the scope is needed, the end after the start; it raises when it gives more than the person holds', () => {
@@ -358,5 +435,24 @@ describe('SCR-165 the set-up checklist reads facts, never ticks', () => {
     expect(state).toMatchObject({ mail: 'waiting', people: 'done', tablets: 'waiting', printers: 'failed', roles: 'done' })
     expect(steps.find((step) => step.id === 'printers')!.detail).toEqual({ key: 'overview.detail.failed', need: 'problem.unavailable' })
     expect(setupSteps({ ...facts, companies: { state: 'checking' } }, PREFIX, OFFICE_PAGES).slice(0, 2).map((step) => step.state)).toEqual(['checking', 'checking'])
+  })
+
+  it('number series: done only when every active company has each kind an order needs; the missing kinds are named (gh-b-6, B11)', () => {
+    const numbering = (rows: ReadonlyArray<{ companyId: string; kind: string; status: string }>) => setupSteps({ ...facts, series: ok(rows) }, PREFIX, OFFICE_PAGES).find((step) => step.id === 'numbering')!
+    const all = (companyId: string) => ORDER_FLOW_KINDS.map((kind) => ({ companyId, kind, status: 'ACTIVE' }))
+    const kindWords = (kinds: readonly string[]) => kinds.map((kind) => `overview.detail.numbering.kind.${kind}`)
+    expect(ORDER_FLOW_KINDS).toEqual(['QUOTE', 'SALES_ORDER', 'WORK_ORDER', 'BATCH', 'SHIPMENT', 'DDT', 'INVOICE'])
+    // A fresh company that added its invoice series only: still open, naming the six other kinds.
+    expect(numbering([{ companyId: COMPANIES[0]!.id, kind: 'INVOICE', status: 'ACTIVE' }])).toMatchObject({
+      state: 'needs',
+      detail: { key: 'overview.detail.numbering.needs', params: { name: COMPANIES[0]!.legalName }, lists: { kinds: kindWords(ORDER_FLOW_KINDS.filter((kind) => kind !== 'INVOICE')) } },
+      href: `${PREFIX}/admin/documents?company=${COMPANIES[0]!.id}&new=series`,
+    })
+    // A closed series is not one; another kind (a purchase order's) does not count.
+    const closedShipment = all(COMPANIES[0]!.id).map((row) => (row.kind === 'SHIPMENT' ? { ...row, status: 'CLOSED' } : row))
+    expect(numbering([...closedShipment, { companyId: COMPANIES[0]!.id, kind: 'PURCHASE_ORDER', status: 'ACTIVE' }]).detail.lists).toEqual({ kinds: kindWords(['SHIPMENT']) })
+    // The first company is complete: the next one is named.
+    expect(numbering(all(COMPANIES[0]!.id)).detail).toMatchObject({ params: { name: COMPANIES[1]!.legalName }, lists: { kinds: kindWords(ORDER_FLOW_KINDS) } })
+    expect(numbering([...all(COMPANIES[0]!.id), ...all(COMPANIES[1]!.id)])).toMatchObject({ state: 'done', detail: { key: 'overview.detail.numbering.done', params: { count: ORDER_FLOW_KINDS.length * 2 } } })
   })
 })

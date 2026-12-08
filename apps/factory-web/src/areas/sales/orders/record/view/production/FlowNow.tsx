@@ -23,6 +23,7 @@ import { useFlowWords } from '../../flow-words'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider' // owr-s2-bgf3: the latest update's time
 import { formatDate, formatDateTime, formatDayTime } from '../../../../../../lib/i18n/format' // owr-a-f8b (W6): "since 28/11", as Dates & plan
 import { asksOf } from '../../production/asks' // owr-s2-bgf3: the asks read the page holds (no new read)
+import { printedOnceOf } from '../../print/model' // owr-gh-s2-flow-words (T6): the ONE "it was printed" fact
 
 /**
  * The production read's why in the page's words (production/now healthWhyOf: the late pieces, a line planned after the promise or with no
@@ -117,7 +118,7 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
   const flags = rushFlagsOf(urgencyOf(headline, read?.work ?? null), model.depth?.depth.value?.priority.level ?? headline?.urgency.officePriority.level)
   const started = order.status !== 'PENDING_APPROVAL'
   const baskets = model.flow.baskets
-  const sentence = nowSentenceOf({ status: order.status, baskets, locale })
+  const sentence = nowSentenceOf({ status: order.status, baskets, locale, printed: printedOnceOf(order.chain) /* owr-gh-s2-flow-words (T6) */ })
   const ready = readyOfBaskets(baskets)
   const hasBaskets = !!baskets && baskets.length > 0
   const passed = passedOf(model.flow.departments, baskets)
@@ -132,6 +133,8 @@ export function FlowNow({ order, model }: { readonly order: Order; readonly mode
         return f('owr.now.before')
       case 'noBasket':
         return f('owr.now.noBasket')
+      case 'atCutting':
+        return f('owr.now.atCutting') // owr-gh-s2-flow-words (T6)
       case 'allReady':
         return <b>{f('owr.now.allReady')}</b>
       case 'lead': {

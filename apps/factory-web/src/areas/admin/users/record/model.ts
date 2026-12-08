@@ -2,6 +2,7 @@ import type { Assignment, Role, User, Worker } from '../../shared/api'
 import { reachOf, type BulkReach } from '../../shared/reach'
 import type { Loaded, Notice, ScopeChoice, ScopeOption, StepUpModel } from '../../shared/model'
 import type { RevealModel } from '../../shared/view/OneTimeReveal'
+import { endOfDay, startOfDay } from '../partners/model'
 
 /**
  * SCR-011 a person's record (design 02 admin.users "Record: User"; PLT-019, PLT-032, PLT-070): an office person —
@@ -40,7 +41,7 @@ export const PERSON_THREAD_GATE = Object.freeze({ User: 'users.view', Worker: 'w
 export const personThreadMounted = (type: keyof typeof PERSON_THREAD_GATE, held: ReadonlySet<string>): boolean => held.has('threads.read') && held.has(PERSON_THREAD_GATE[type])
 // ---- end B-TH-269
 
-export type UserDialog = 'give-role' | 'end-roles' | 'suspend' | 'reactivate' | 'deactivate' | 'password'
+export type UserDialog = 'give-role' | 'end-roles' | 'suspend' | 'reactivate' | 'deactivate' | 'password' | 'sign-in-link'
 
 export interface UserAbilities {
   suspend: boolean
@@ -64,6 +65,10 @@ export interface UserRecordModel {
   can: UserAbilities
   /** This person is the tenant's last administrator (an active person who gives roles over every company). */
   lastAdmin: boolean
+  /** gh-b-1: this person holds the Owner role and the viewer does not: their access changes only by an Owner. */
+  ownerOnly?: boolean
+  /** gh-b-3 (B20): the viewer holds the Owner role (a role that sees prices is given only by an Owner). */
+  giverIsOwner?: boolean
   dialog?: UserDialog | null
   /** Role assignments ticked at first (design fixtures); the view keeps the ticks. "End N" reads them. */
   selected?: readonly string[]
@@ -73,6 +78,11 @@ export interface UserRecordModel {
   stepUp?: StepUpModel
   /** B-TH-269: who reads (the docked thread's width is remembered per person and record type); design cases: none. */
   personId?: string | null
+  /**
+   * owr-b-95 (the Owner's 12-05 A): the one-time sign-in link the API answered because no mail can go — shown in the
+   * open "New sign-in link" window only, forgotten when it closes.
+   */
+  signInLink?: { readonly link: string; readonly expiresAt: string } | null
 }
 
 /** The active people who give roles over every company (the tenant must keep one: users/status.ts, roles). */
@@ -86,22 +96,39 @@ export const isLastAdmin = (userId: string, users: readonly User[], roles: reado
   return admins.length === 1 && admins[0] === userId
 }
 
+/** gh-b-1: the person holds the system Owner role (only an Owner changes an Owner's access: the API's OWNER_ONLY). */
+export const holdsOwner = (userId: string, users: readonly User[], roles: readonly Role[]) => {
+  const owner = new Set(roles.filter((role) => role.system && role.key === 'owner').map((role) => role.id))
+  return (users.find((user) => user.id === userId)?.roles ?? []).some((held) => owner.has(held.roleId))
+}
+
+/** gh-b-1: the viewer may not change this person's access: the person holds the Owner role and the viewer does not. */
+export const ownerOnlyFor = (userId: string, me: string, users: readonly User[] | null, roles: readonly Role[] | null) =>
+  !!users && !!roles && userId !== me && holdsOwner(userId, users, roles) && !holdsOwner(me, users, roles)
+
 /** What a person may do with this record now, each with its reason when not (held, never hidden). */
-export function lifecycleHeld(model: Pick<UserRecordModel, 'user' | 'me' | 'lastAdmin' | 'can'>): Record<'suspend' | 'reactivate' | 'deactivate' | 'password' | 'assign', string | null> {
+export function lifecycleHeld(model: Pick<UserRecordModel, 'user' | 'me' | 'lastAdmin' | 'can' | 'ownerOnly'>): Record<'suspend' | 'reactivate' | 'deactivate' | 'password' | 'signInLink' | 'assign', string | null> {
   const self = model.user?.id === model.me
   const status = model.user?.status
+  // gh-b-1: an Owner's access changes only by an Owner (held with why, as the API refuses it).
+  const owner = model.ownerOnly ? 'user.held.ownerOnly' : null
   return {
-    suspend: !model.can.suspend ? 'right.users_suspend' : self ? 'user.held.self' : status !== 'ACTIVE' ? 'user.held.notActive' : model.lastAdmin ? 'user.held.lastAdmin' : null,
-    reactivate: !model.can.reactivate ? 'right.users_reactivate' : status !== 'SUSPENDED' ? 'user.held.notSuspended' : null,
-    deactivate: !model.can.deactivate ? 'right.users_deactivate' : self ? 'user.held.self' : status === 'DEACTIVATED' ? 'user.held.deactivated' : model.lastAdmin ? 'user.held.lastAdmin' : null,
-    password: !model.can.resetPassword ? 'right.users_resetPassword' : status !== 'ACTIVE' ? 'user.held.notActive' : null,
+    suspend: !model.can.suspend ? 'right.users_suspend' : self ? 'user.held.self' : owner ?? (status !== 'ACTIVE' ? 'user.held.notActive' : model.lastAdmin ? 'user.held.lastAdmin' : null),
+    reactivate: !model.can.reactivate ? 'right.users_reactivate' : owner ?? (status !== 'SUSPENDED' ? 'user.held.notSuspended' : null),
+    deactivate: !model.can.deactivate ? 'right.users_deactivate' : self ? 'user.held.self' : owner ?? (status === 'DEACTIVATED' ? 'user.held.deactivated' : model.lastAdmin ? 'user.held.lastAdmin' : null),
+    // gh-b-3 (B19): never one's own account (the API refuses it; Change password in Me is for that).
+    password: !model.can.resetPassword ? 'right.users_resetPassword' : self ? 'user.held.self' : owner ?? (status !== 'ACTIVE' ? 'user.held.notActive' : null),
+    // owr-b-95: the same right as Force a new password; never one's own account (Change password is for that).
+    // gh-b-3 (B5): an invited person has no account to sign in to yet: they are invited again (Users › Invite people).
+    signInLink: !model.can.resetPassword ? 'right.users_resetPassword' : self ? 'user.held.self' : owner ?? (status === 'INVITED' ? 'user.held.notJoined' : status !== 'ACTIVE' ? 'user.held.notActive' : null),
     assign: !model.can.assign ? 'right.roles_assign' : self ? 'user.held.selfRoles' : status === 'DEACTIVATED' ? 'user.held.deactivated' : null,
   }
 }
 
 /** Which ticked role assignments "End N" reaches: the live ones; held while the person may not end roles here. */
-export function endReach(selected: readonly Assignment[], model: Pick<UserRecordModel, 'user' | 'me' | 'lastAdmin' | 'can'>): BulkReach<Assignment> {
-  return reachOf(selected, (assignment) => assignment.live, { held: lifecycleHeld(model).assign, none: 'user.bulk.held.end' })
+export function endReach(selected: readonly Assignment[], model: Pick<UserRecordModel, 'user' | 'me' | 'lastAdmin' | 'can' | 'ownerOnly'>): BulkReach<Assignment> {
+  // gh-b-1: the Owner role of an Owner ends only by an Owner.
+  return reachOf(selected, (assignment) => assignment.live && !(model.ownerOnly && assignment.roleKey === 'owner'), { held: lifecycleHeld(model).assign, none: 'user.bulk.held.end' })
 }
 
 export interface GiveRoleDraft {
@@ -131,8 +158,10 @@ export function raises(roleId: string, held: readonly Assignment[], roles: reado
 }
 
 /** A date input's value (YYYY-MM-DD) as the start or end instant of that day (UTC). */
-export const dayStart = (date: string) => (date ? new Date(`${date}T00:00:00.000Z`).toISOString() : undefined)
-export const dayEnd = (date: string) => (date ? new Date(`${date}T23:59:59.000Z`).toISOString() : undefined)
+// gh-b-14 (glitch hunt B32): Give role's From / Until are days in the zone, as the invite's "until" (partners/model.ts) — before, UTC
+// days: "until 31 Dec" ended at 00:59 Rome on 1 Jan (and a summer start at 02:00).
+export const dayStart = (date: string) => (date ? startOfDay(date) : undefined)
+export const dayEnd = (date: string) => (date ? endOfDay(date) : undefined)
 
 // ---- a floor worker ----
 

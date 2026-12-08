@@ -147,6 +147,29 @@ function routeNow(change: Pick<PlannedChange, 'kind' | 'workOrderId' | 'cells'>,
 }
 
 /**
+ * owr-s1-s7-2 (no-stops S7): what SCRAP does to the gap's extra pieces, so the pick never offers it as acting where it does not.
+ *   STOPS   every work order with extra pieces is left with only them (its lowering takes every cell to 0) and is no made-to-measure
+ *           unit: the apply cancels it (production/work-order-changes apply.ts), its leather returnable from the floor (s7-1)
+ *   UNIT    a cut made-to-measure unit among them (the apply refuses UNIT_CUT): it is scrapped on its own, with its approval
+ *   OTHER   a work order with extra pieces still makes other pieces: SCRAP cannot stop it (held, never hidden)
+ *   null    no extra pieces
+ * A work order not read (null) counts as OTHER: nothing is promised about what is not known.
+ */
+export type ScrapFact = 'STOPS' | 'UNIT' | 'OTHER'
+
+export function scrapFactOf(gap: readonly Pick<PlannedChange, 'kind' | 'workOrderId' | 'cells' | 'extra'>[], workOrders: ReadonlyMap<string, PlanWorkOrder>): ScrapFact | null {
+  const withExtra = gap.filter((change) => change.extra.some((piece) => piece.count > 0))
+  if (withExtra.length === 0) return null
+  let unit = false
+  for (const change of withExtra) {
+    const workOrder = change.workOrderId ? (workOrders.get(change.workOrderId) ?? null) : null
+    if (!workOrder || routeNow(change, workOrder) !== 'CANCEL_WORK_ORDER') return 'OTHER'
+    if (workOrder.kind === 'MADE_TO_MEASURE') unit = true
+  }
+  return unit ? 'UNIT' : 'STOPS'
+}
+
+/**
  * The plan of the gap's changes for this reader (see the file's head), in the gap's order: each work order's cells from → to with
  * what is cut, whether it follows now (by followDecisionOf, the command's own rule) or waits with words, and whether its traveller
  * is reprinted. `cut`: what is cut of each cell, by cell id (the database's floor: production/work-order-changes workCellsOf).

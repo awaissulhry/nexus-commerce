@@ -43,6 +43,7 @@ const A = {
   siteA1: idOf(ns.a, 'site:A1'),
   siteB1: idOf(ns.a, 'site:B1'),
   supplier: idOf(ns.a, 'party:P2'),
+  customer: idOf(ns.a, 'party:P1'),
   leather: idOf(ns.a, 'product:item:leather'),
   lining: idOf(ns.a, 'product:item:lining'),
   protector: idOf(ns.a, 'product:item:protector'),
@@ -72,6 +73,9 @@ const SESSIONS: Record<string, SessionContext> = {
   companyB: office(A.tenant, [grant([...RECEIVE, 'money.cost'], [A.companyB])]),
   otherTenant: office(B.tenant, [grant([...RECEIVE, 'money.cost'])]),
   floor: { audience: 'floor', tenantId: A.tenant, actorId: A.operatorA1, siteId: A.siteA1, deviceId: A.deviceA1, grants: [grant(['floor.work', 'inventory.receive', 'inventory.locations.view'], [A.companyA], [A.siteA1])] },
+  /** owr-s5-gh-walls (S5-01, the brand wall): a person whose grants reach only the supplier P2, and one who reaches only the customer P1. */
+  limitedOwn: office(A.tenant, [{ permissions: RECEIVE, companies: 'all', sites: 'all', parties: [A.supplier] }]),
+  limitedOther: office(A.tenant, [{ permissions: RECEIVE, companies: 'all', sites: 'all', parties: [A.customer] }]),
 }
 
 type Json = Record<string, any>
@@ -242,6 +246,13 @@ describe('leather received hide by hide against a confirmed order', () => {
     expect(await admin(`SELECT action, before, after->>'status' AS status FROM "AuditLog" WHERE "recordType" = 'PurchaseOrder' AND "recordId" = $1`, [order.id])).toEqual([{ action: 'purchasing.received', before: { status: 'CONFIRMED' }, status: 'PARTLY_RECEIVED' }])
     expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'inventory.hideReceived' AND after->>'lotId' = $1`, [lot.id])).toEqual([{ n: 12 }])
     expect(await admin(`SELECT type FROM "OutboxEvent" WHERE subject = $1`, [first.id])).toEqual([{ type: 'inventory.receipt_posted' }])
+  })
+
+  // owr-gh-s2-walk2-receipt (E23, S5's walk 2): the form warned of a second dye batch only after posting — the receipt's note counts the
+  // batches of earlier receipts (dyeBatchNote over readEarlierLots), the form did not know them. The expected line now says them.
+  it('E23: the line that asks one dye batch names the batches earlier receipts brought (each once), so the form warns before the post', async () => {
+    const [line] = (await ok('manager', 'GET', `/inventory/receipts/expected?purchaseOrderId=${order.id}`)).lines as Json[]
+    expect(line).toMatchObject({ purchaseOrderLineId: order.lines[0], oneDyeBatch: true, receivedDyeBatches: ['DB-T1'] })
   })
 
   it('the stock exists but is not usable: the overview holds it, planning says "Cr VI pending"', async () => {
@@ -565,5 +576,28 @@ describe('the walls: office only, the caller\'s companies and sites, its tenant'
       expect((await ok(session, 'GET', `/inventory/receipts/expected?purchaseOrderId=${order.id}`)).lines).toEqual([])
     }
     expect(await receiptsOf(order.id)).toBe(1)
+  })
+
+  it('owr-s5-gh-walls (S5-01, the brand wall): a person limited to other parties never meets the receipt, nor a customer it does not reach', async () => {
+    // The receipt's party is its supplier (P2): a person who reaches P2 reads it.
+    expect((await ok('limitedOwn', 'GET', `/inventory/receipts/${receipt.id}`)).receipt.id).toBe(receipt.id)
+    expect((await ok('limitedOwn', 'GET', '/inventory/receipts')).receipts.map((row: Json) => row.id)).toContain(receipt.id)
+    // A person limited to the customer P1: not found, not listed, not counted, not reversed.
+    expect((await call('limitedOther', 'GET', `/inventory/receipts/${receipt.id}`)).statusCode).toBe(404)
+    expect((await call('limitedOther', 'GET', `/inventory/receipts/${receipt.id}/lots`)).statusCode).toBe(404)
+    expect((await call('limitedOther', 'GET', `/inventory/receipts/${receipt.id}/discrepancies`)).statusCode).toBe(404)
+    expect((await ok('limitedOther', 'GET', '/inventory/receipts')).receipts.map((row: Json) => row.id)).not.toContain(receipt.id)
+    expect((await ok('limitedOther', 'GET', '/inventory/receipts/counts')).counts.posted).toBe(0)
+    expect((await refused('limitedOther', 'POST', `/inventory/receipts/${receipt.id}/reverse`, { version: receipt.version, reason: 'Not mine' }, 404)).message).toBe('Goods receipt not found.')
+    // A customer's own goods: recorded only for a customer the person reaches; another one is not found, its name never shown.
+    const goods = { siteId: A.siteA1, partyId: A.customer, locationId: A.dock, lines: [{ itemId: A.lining, itemColourId: A.liningGRY, quantity: '2' }] }
+    const walled = await refused('limitedOwn', 'POST', '/inventory/receipts/customer', goods, 404)
+    expect(walled.message).toBe('Customer not found.')
+    expect(JSON.stringify(walled)).not.toMatch(/Seed Customer/)
+    const own = (await ok('limitedOther', 'POST', '/inventory/receipts/customer', goods, 201, freshKey())).receipt
+    expect(own).toMatchObject({ kind: 'CUSTOMER_SUPPLIED', partyId: A.customer })
+    // …and the person limited to the supplier P2 never meets that customer's receipt.
+    expect((await call('limitedOwn', 'GET', `/inventory/receipts/${own.id}`)).statusCode).toBe(404)
+    expect((await ok('limitedOwn', 'GET', '/inventory/receipts')).receipts.map((row: Json) => row.id)).not.toContain(own.id)
   })
 })

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ClipboardCheck, MoreHorizontal, Plus } from 'lucide-react'
 import { Banner, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
-import { AsOf } from '../../../../lib/i18n/ds-parts'
+import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
 import { monthStep, moveMonth } from '../../_shared/calendar/model'
@@ -108,7 +108,7 @@ function Page({ model, actions }: { model: PreventivePageModel; actions?: Preven
   return (
     <div className="fw-pv">
       <div className="fw-pv-band" role="group" aria-label={t('band.label')}>
-        <span className="fw-pv-status">{model.readAt ? <AsOf at={model.readAt} /> : <span className="fw-pv-muted">{t('band.reading')}</span>}</span>
+        <span className="fw-pv-status">{model.readAt ? <UpdatedAsOf at={model.readAt} /> : <span className="fw-pv-muted">{t('band.reading')}</span>}</span>
         <span className="fw-pv-actions">
           <Button size="sm" aria-keyshortcuts="n" heldReason={manageHeld} onClick={() => actions?.onAddress?.({ newPlan: true })}>
             <Plus size={14} aria-hidden /> {t('band.newPlan')}

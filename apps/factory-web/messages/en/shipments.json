@@ -6,7 +6,7 @@
     "retry": "Try again"
   },
   "live": {
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Live updates paused"
   },
@@ -285,6 +285,7 @@
     "previewFirst": "Check the DDT first",
     "buyState": "Labels are bought once packed, before the goods leave",
     "allLabelled": "Every parcel has its label",
+    "byHand": "The carrier is booked by hand (its tracking number typed): no label is needed",
     "noPrint": "Needs the right to print labels",
     "noLabelPrinter": "This site has no label printer: download the PDFs",
     "noLabels": "No label bought yet",
@@ -429,7 +430,8 @@
       "open_one": "{count} parcel without its label",
       "open_other": "{count} parcels without their label",
       "SENDER": "Own van: no carrier label",
-      "RECIPIENT": "The customer collects: no carrier label"
+      "RECIPIENT": "The customer collects: no carrier label",
+      "BY_HAND": "Carrier booked by hand: no label"
     },
     "fix": {
       "lines": "Go to Lines & cartons",
@@ -649,6 +651,8 @@
     "last": "Last event {when}",
     "noEvent": "No event yet",
     "waiting": "Waiting for the carrier",
+    "testWaiting": "TEST label: no carrier tracks it",
+    "testNoEvent": "TEST labels: no carrier tracks them, so no event comes. When the goods arrive, mark them delivered by hand.",
     "events": "The carrier's events",
     "noEventYet": "The carrier has sent no event yet.",
     "notLeft": "The goods have not left yet.",

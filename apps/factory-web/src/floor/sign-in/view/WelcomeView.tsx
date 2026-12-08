@@ -12,6 +12,7 @@ import { FloorState } from '../../frame/view/FloorState'
 import { floorDate } from '../../format'
 import { useFloorFormatLocale } from '../../use-floor-locale'
 import type { WelcomeCard } from '../arrival'
+import { dataWords, useDataLanguage } from '../../../lib/floor-words/data-words'
 
 /**
  * SCR-021's "Welcome and checks" (design floor.signin; MES-033, MES-117): the handover note of the tablet's line with one
@@ -33,6 +34,7 @@ const toneOf = (tone: string) => (TONES.has(tone) ? (tone as 'danger' | 'warning
 export function WelcomeView({ model, onAction, onFrame }: { model: WelcomeViewModel; onAction?: (action: 'seen' | 'continue' | 'later') => void; onFrame?: (action: FrameAction) => void }) {
   const t = useT('floor')
   const locale = useLocale()
+  const lang = useDataLanguage()
   // owr-s5-4 step 1: the shift's day in the floor's language (Urdu: ur-PK, Latin digits).
   const formatLocale = useFloorFormatLocale()
   const ds = useDsWords()
@@ -52,14 +54,14 @@ export function WelcomeView({ model, onAction, onFrame }: { model: WelcomeViewMo
               icon={<MessageSquareText />}
               kind={t('signIn.welcome.note')}
               code={`${note.shiftLabel} · ${floorDate(note.shiftDate, { locale: formatLocale })}`}
-              flags={note.topics.map((topic) => ({ id: topic.topic, label: locale === 'it' ? topic.labelIt : topic.labelEn, tone: toneOf(topic.tone) }))}
+              flags={note.topics.map((topic) => ({ id: topic.topic, label: dataWords({ code: topic.topic, labelIt: topic.labelIt, labelEn: topic.labelEn }, 'HANDOVER', lang), tone: toneOf(topic.tone) }))}
               labels={ds.floorCard}
             >
               {note.text ? <p className="fw-floor-lead">{note.text}</p> : null}
             </FloorCard>
           </div>
         ))}
-        <ReadAloudButton text={() => card.notes.flatMap((note) => [...note.topics.map((topic) => (locale === 'it' ? topic.labelIt : topic.labelEn)), note.text ?? '']).filter(Boolean).join('. ')} lang={speechLang(locale)} labels={ds.readAloud} />
+        <ReadAloudButton text={() => card.notes.flatMap((note) => [...note.topics.map((topic) => dataWords({ code: topic.topic, labelIt: topic.labelIt, labelEn: topic.labelEn }, 'HANDOVER', lang)), note.text ?? '']).filter(Boolean).join('. ')} lang={speechLang(locale)} labels={ds.readAloud} />
       </div>
     )
   } else if (model.refused) {

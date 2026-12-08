@@ -15,12 +15,14 @@ import { adminHref, EVERYWHERE, grainsOf, scopeWords, selectedAmong, STATUS_TONE
 import { BulkConfirm } from '../../../shared/view/BulkConfirm'
 import { AdminMessages, BulkButton, FrameState, GrainChips, heldText, ListKeysHelp, NoticeBanner, RecordProblem, StepUp, useRoleWords } from '../../../shared/view/parts'
 import { ScopePicker } from '../../../shared/view/ScopePicker'
+import { givableRoles, giveRoleHeld } from '../../model'
 // ---- B-TH-269: the person on RecordFrame (the band in the shell's row, the thread docked CLOSED — R-10 —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { chipClassOf } from '../../../../_shared/record-frame/band-chip' // owr-b-6a: the band's chips in the design's flag look (owr-b-16)
 import { endReach, giveRoleProblems, lifecycleHeld, raises, type GiveRoleDraft, type UserDialog, type UserRecordModel, type UserTab } from '../model'
 import { assignmentColumns } from './columns'
+import { CopyLink } from '../../view/CopyLink'
 
 export type { UserRecordModel } from '../model'
 
@@ -31,6 +33,8 @@ export interface UserRecordActions {
   /** "End N": one call per live assignment ticked; resolves true when the run finished (its notice says how). */
   onEndRoles?: (assignments: readonly Assignment[], reason: string) => Promise<boolean>
   onLifecycle?: (action: 'suspend' | 'reactivate' | 'deactivate' | 'password', reason: string) => Promise<boolean>
+  /** owr-b-95: "New sign-in link…" (after a fresh code): by mail, or the one-time link into the open window (mail off). */
+  onSignInLink?: () => Promise<boolean>
   onStepUp?: (code: string) => void
   onStepUpClose?: () => void
   onRetry?: () => void
@@ -155,6 +159,7 @@ function UserRecord({ model, actions, thread, partner, sessions }: { model: User
       <GiveRoleModal model={model} open={dialog === 'give-role'} onClose={() => open(null)} actions={actions} />
       <EndRolesConfirm model={model} open={dialog === 'end-roles'} selected={selected} onClose={() => open(null)} onDone={() => setSelected([])} actions={actions} />
       {(dialog === 'suspend' || dialog === 'reactivate' || dialog === 'deactivate' || dialog === 'password') && <LifecycleModal model={model} action={dialog} onClose={() => open(null)} actions={actions} />}
+      {dialog === 'sign-in-link' && <SignInLinkModal model={model} onClose={() => open(null)} actions={actions} />}
       <StepUp model={model.stepUp} onSubmit={actions?.onStepUp} onClose={actions?.onStepUpClose} />
     </>
   )
@@ -168,13 +173,13 @@ function ProfileTab({ model, open, partnerHref }: { model: UserRecordModel; open
   // B-W2b-GF1 (G011): a partner person signs in to their organisation's portal with an e-mail code: no password, no authenticator,
   // and their access is changed only through the organisation (the office Suspend / Deactivate / Password rows are not theirs).
   const isPartner = user.audience === 'PARTNER'
-  const row = (action: 'suspend' | 'reactivate' | 'deactivate' | 'password', tone: 'danger-outline' | 'secondary') => (
+  const row = (action: 'suspend' | 'reactivate' | 'deactivate' | 'password' | 'signInLink', tone: 'danger-outline' | 'secondary') => (
     <div className="fw-adm-danger-row">
       <div>
         <strong>{t(`user.${action}.title`)}</strong>
         <span className="fw-adm-hint">{t(`user.${action}.body`)}</span>
       </div>
-      <Button size="sm" variant={tone} heldReason={heldText(t, held[action])} onClick={() => open(action)}>
+      <Button size="sm" variant={tone} heldReason={heldText(t, held[action])} onClick={() => open(action === 'signInLink' ? 'sign-in-link' : action)}>
         {t(`user.${action}.action`)}
       </Button>
     </div>
@@ -211,6 +216,7 @@ function ProfileTab({ model, open, partnerHref }: { model: UserRecordModel; open
         <Card header={t('record.dangerZone')} headingLevel={2} padded>
           <div className="fw-adm-danger">
             {row('password', 'secondary')}
+            {row('signInLink', 'secondary')}
             {user.status === 'SUSPENDED' ? row('reactivate', 'secondary') : row('suspend', 'danger-outline')}
             {row('deactivate', 'danger-outline')}
           </div>
@@ -288,7 +294,8 @@ function RoleOption({ role }: { role: Role }) {
 
 function GiveRoleModal({ model, open, onClose, actions }: { model: UserRecordModel; open: boolean; onClose: () => void; actions?: UserRecordActions }) {
   const t = useT('admin')
-  const officeRoles = (model.roles ?? []).filter((role) => role.audience === 'office')
+  // gh-b-3 (B20): an archived role is given to nobody; a role that sees prices only by an Owner (held with why).
+  const officeRoles = givableRoles(model.roles)
   const blank: GiveRoleDraft = { roleId: officeRoles[0]?.id ?? '', scope: EVERYWHERE, validFrom: '', validTo: '' }
   const [draft, setDraft] = useState<GiveRoleDraft>(blank)
   const [tried, setTried] = useState(false)
@@ -304,9 +311,10 @@ function GiveRoleModal({ model, open, onClose, actions }: { model: UserRecordMod
   const role = officeRoles.find((item) => item.id === draft.roleId)
   const words = useRoleWords()
   const raising = model.roles ? raises(draft.roleId, model.assignments.items ?? [], model.roles) : true
+  const held = role ? giveRoleHeld(role, model.giverIsOwner ?? false) : null
   const submit = () => {
     setTried(true)
-    if (ready && !model.busy) void actions?.onGiveRole?.(draft)
+    if (ready && !held && !model.busy) void actions?.onGiveRole?.(draft)
   }
   return (
     <Modal
@@ -318,7 +326,7 @@ function GiveRoleModal({ model, open, onClose, actions }: { model: UserRecordMod
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" onClick={submit} heldReason={tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length }) : model.busy ? t('common.saving') : null}>
+          <Button variant="primary" onClick={submit} heldReason={held ? t(held) : tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length }) : model.busy ? t('common.saving') : null}>
             {t('user.giveRole')}
           </Button>
         </>
@@ -346,6 +354,7 @@ function GiveRoleModal({ model, open, onClose, actions }: { model: UserRecordMod
           <p className="fw-adm-cell">
             <span className="fw-adm-intro">{words.description(role) ?? t('roles.noDescription')}</span>
             <GrainChips grains={role.grains} label={t('grains.labelOf', { name: words.name(role) })} />
+            {held && <span className="fw-adm-hint">{t(held)}</span>}
           </p>
         )}
         <fieldset className="fw-adm-pick">
@@ -400,6 +409,53 @@ function EndRolesConfirm({ model, open, selected, onClose, onDone, actions }: { 
       }
       onClose={onClose}
     />
+  )
+}
+
+/**
+ * owr-b-95 (no-stops S10, the Owner's answer A of 2026-12-05): "New sign-in link for <name>" — after a fresh code the API
+ * mails it, or, when no mail can go, answers it once: then it shows here with Copy until the window closes (never kept).
+ */
+function SignInLinkModal({ model, onClose, actions }: { model: UserRecordModel; onClose: () => void; actions?: UserRecordActions }) {
+  const t = useT('admin')
+  const locale = useLocale()
+  const held = lifecycleHeld(model).signInLink
+  const shown = model.signInLink ?? null
+  const name = model.user?.displayName ?? ''
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t('user.signInLink.confirm', { name })}
+      size="sm"
+      busy={model.busy}
+      footer={
+        shown ? (
+          <Button variant="primary" onClick={onClose}>
+            {t('common.done')}
+          </Button>
+        ) : (
+          <>
+            <Button onClick={onClose}>{t('common.cancel')}</Button>
+            <Button variant="primary" heldReason={heldText(t, held) ?? (model.busy ? t('common.saving') : null)} onClick={() => void actions?.onSignInLink?.()}>
+              {t('user.signInLink.go')}
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="fw-adm-modal-body">
+        {model.dialogProblem && <Banner tone="danger" title={t(model.dialogProblem)} />}
+        {shown ? (
+          <Banner tone="info" title={t('user.signInLink.byHand', { name })}>
+            <CopyLink link={shown.link} label={t('user.signInLink.linkFor', { name })} />
+            <p>{t('user.signInLink.until', { when: formatDateTime(shown.expiresAt, { locale }) })}</p>
+          </Banner>
+        ) : (
+          <p className="fw-adm-intro">{t('user.signInLink.consequence')}</p>
+        )}
+      </div>
+    </Modal>
   )
 }
 

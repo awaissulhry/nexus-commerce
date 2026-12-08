@@ -102,7 +102,8 @@
     "formulaStations_other": "{people} stations × {minutes} working min × {efficiency}% efficiency = {available} min available.",
     "closed": "Closed: {days}.",
     "otherWork": "Also booked here: {minutes} min of work not on the board yet, at its due date ({booked} min in all).",
-    "workshop": "A workshop: its capacity in standard minutes is not planned here."
+    "workshop": "A workshop: its capacity in standard minutes is not planned here.",
+    "withheld": "This lane adds up every customer's work: its load needs access to all customers."
   },
   "lane": {
     "workshop": "Workshop",
@@ -212,7 +213,7 @@
     "forbidden": "You may not see the planning board of this site.",
     "offline": "The server did not answer. Nothing is drawn, so an empty board is never shown by mistake.",
     "failed": "The board could not be read. Nothing is drawn, so an empty board is never shown by mistake.",
-    "noSite": "This company has no site to plan yet.",
+    "noSite": "This company has no site to plan yet. Add a plant in Admin › Companies & sites.",
     "retry": "Try again"
   },
   "problems": {

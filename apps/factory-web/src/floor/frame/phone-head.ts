@@ -134,10 +134,12 @@ export function useDepartmentPickWith(
   const feedback = useConfirmFeedback()
   // owr-s5-39 step 3 (look S5-8): the window names the departments in the floor's own language (Urdu: their nameI18n.ur), as the head
   // owr-s5-44 (look17): `key: person` — a sign-in on the floor page reads the departments again (the read before it answered 401).
-  const { departments } = useDepartments(api, { locale, key: person })
+  // gh-b-12 (glitch hunt B34): and nothing is read before it — no person, no client (the fixed table): the sign-in and enrol pages sent
+  // GET /production/departments with nobody signed in and logged its 401 in the console.
+  const { departments } = useDepartments(person ? api : null, { locale, key: person })
   // owr-s5-n1 (look17b L17b-2 (1); P/floor.js:127): on an Urdu floor each tile's small English line (the same departments in English)
   const floor = floorLocaleOf(locale)
-  const { departments: inBase } = useDepartments(api, { locale: floor ? baseLocaleOf(floor) : locale, key: person })
+  const { departments: inBase } = useDepartments(person ? api : null, { locale: floor ? baseLocaleOf(floor) : locale, key: person })
   const english = useMemo(() => deptEnglishOf(locale, departments, inBase), [locale, departments, inBase])
   const [pick, setPick] = useState<Pick>(CLOSED)
   // The department picked here (a read that names none — the leader's — shows it until the next read names one).

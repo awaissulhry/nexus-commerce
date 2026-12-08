@@ -26,10 +26,12 @@
     "count_one": "{count} cut",
     "count_other": "{count} cuts",
     "countMore_one": "{count} cut shown, more match",
-    "countMore_other": "{count} cuts shown, more match"
+    "countMore_other": "{count} cuts shown, more match",
+    "countCapped_one": "{count} cut shown, more match: search to narrow",
+    "countCapped_other": "{count} cuts shown, more match: search to narrow"
   },
   "live": {
-    "connecting": "Connecting to live updates",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: figures as last read"
   },
@@ -118,7 +120,8 @@
     },
     "recut": {
       "done": "This recut is not open any more.",
-      "noEntry": "No cut log entry has pieces of {part} for {cell} yet: the cutting table cuts it first."
+      "noEntry": "No cut log entry has pieces of {part} for {cell} yet: the cutting table cuts it first.",
+      "noEntryWhole": "No cut log entry has pieces for {cell} yet: the cutting table cuts it first."
     }
   },
   "alloc": {
@@ -179,6 +182,9 @@
     "recut": {
       "notRecut": "This is not a recut.",
       "notOfCell": "That cut log entry has no pieces of this size and part.",
+      "beforeRequest": "That cut log entry was cut before this recut was asked: pick the cut made for the recut.",
+      "used": "That cut log entry already marks another recut as cut: pick the cut made for this one.",
+      "tooFew": "That cut log entry cut fewer pieces than this recut asks: pick the cut made for it.",
       "state": "This recut is not open any more."
     }
   },

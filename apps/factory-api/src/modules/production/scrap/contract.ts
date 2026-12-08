@@ -187,7 +187,8 @@ export const scrapListContract = defineContract({
           station: output({ id: id(), code: z.string() }).nullable(),
           /** The leather it held, per lot and hide (MES-129). */
           materials: z.array(material),
-          replacements: z.array(output({ id: id(), kind, status, quantity: z.number().int() })),
+          /** owr-s5-ns-recut-link: `ticket`, a recut request's live ticket (not VOID; null: none yet), so the row names it. */
+          replacements: z.array(output({ id: id(), kind, status, quantity: z.number().int(), ticket: output({ id: id(), number: z.string() }).nullable() })),
           /** The value of its leather (cost grain; null when a hide's issue has no value yet). */
           value: money.cost(amountMinor().nullable()),
           currency: money.cost(currency().nullable()),

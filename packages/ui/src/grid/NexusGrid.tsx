@@ -50,6 +50,8 @@ import { workspaceGridTheme } from './theme/theme'
 import { useAgThemeMode } from './hooks/useAgThemeMode'
 import { useGridDensity } from './hooks/useGridDensity'
 import { useReadGridKeys } from './hooks/useReadGridKeys'
+import { useScrollEdges } from './hooks/useScrollEdges'
+import { CutCells } from './hooks/useCutCells'
 import { GridEmptyCellsContext, type GridEmptyCells } from './renderers/emptyCells'
 import './theme/grid.css'
 
@@ -290,12 +292,16 @@ export function NexusGrid<T>({
    * heading that stays in view while its group scrolls (`.nds-grid-group-sticky`, grid.css) must stop at the pinned
    * part's edge, not the viewport's — under the pinned columns it was hidden (the Matrix's "Amazon · IT" left a nameless
    * band over Price and Sale, Owner 2026-10-13). Kept current on every event that moves that edge.
+   * gh-b-19 (VS1): `--nds-grid-pinned-right` beside it — the fade that says a table scrolls stops at the pinned "More" /
+   * "Actions" part, not under it (grid.css) — and the scroll-edge marks are looked at again (`useScrollEdges`).
    */
   const syncPinnedLeft = useCallback((api: GridApi<T>) => {
     const wrap = wrapRef.current
     if (!wrap || api.isDestroyed()) return
-    const width = api.getDisplayedLeftColumns().reduce((sum, column) => sum + column.getActualWidth(), 0)
-    wrap.style.setProperty('--nds-grid-pinned-left', `${width}px`)
+    const width = (columns: ReturnType<GridApi<T>['getDisplayedLeftColumns']>) => columns.reduce((sum, column) => sum + column.getActualWidth(), 0)
+    wrap.style.setProperty('--nds-grid-pinned-left', `${width(api.getDisplayedLeftColumns())}px`)
+    wrap.style.setProperty('--nds-grid-pinned-right', `${width(api.getDisplayedRightColumns())}px`)
+    refreshEdges()
   }, [])
   const handleDisplayedColumnsChanged = useCallback((e: DisplayedColumnsChangedEvent<T>) => {
     syncPinnedLeft(e.api)
@@ -578,6 +584,11 @@ export function NexusGrid<T>({
     root.addEventListener('pointerover', onOver)
     return () => root.removeEventListener('pointerover', onOver)
   }, [])
+  // gh-b-19 (glitch hunt VS1 + VS2): a table wider than its card says so — `data-more-start` / `data-more-end` on the
+  // wrapper while columns lie beyond that edge, drawn as a fade and a lift on the pinned part (grid.css) — and a cell whose
+  // words are cut shows them whole: a `title` under the pointer, the DS tooltip's bubble on keyboard focus (`<CutCells />`,
+  // below the wrapper: its state re-renders that layer only).
+  const refreshEdges = useScrollEdges(wrapRef)
   // One object for the life of the grid: AG reads `autoSizeStrategy` once, and a new object on every render made it
   // warn (#22) on every render of every `plain` grid.
   const plainAutoSize = useMemo(() => (plain ? ({ type: 'fitGridWidth' } as const) : undefined), [plain])
@@ -676,6 +687,7 @@ export function NexusGrid<T>({
         </GridEmptyStateContext.Provider>
         </GridEmptyCellsContext.Provider>
       </div>
+      <CutCells wrapRef={wrapRef} apiRef={apiRef} />
     </>
   )
 }

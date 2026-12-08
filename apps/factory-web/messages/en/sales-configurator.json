@@ -32,8 +32,13 @@
     },
     "order": {
       "accepted": "The order keeps the price the customer accepted.",
-      "more": "These options add {amount} a piece more than accepted.",
-      "less": "These options add {amount} a piece less than accepted.",
+      "leatherAgreed": "The customer’s agreed price for this leather: {amount} a piece.",
+      "leatherOffered": "The price offered to the customer for this leather: {amount} a piece.",
+      "leatherMore": "That is {amount} a piece more than the accepted price.",
+      "leatherLess": "That is {amount} a piece less than the accepted price.",
+      "keepHand": "Kept, the line’s price counts as set by hand: it is no longer the agreed price.",
+      "more": "By the options’ list surcharges, these options add {amount} a piece more than accepted.",
+      "less": "By the options’ list surcharges, these options add {amount} a piece less than accepted.",
       "keep": "Keep the accepted price",
       "amend": "To charge the difference, amend the order instead: the customer accepts the new price."
     }
@@ -107,6 +112,7 @@
     "read": "The options could not be read.",
     "check": "The combination could not be checked: try again.",
     "write": "The options could not be saved.",
+    "leatherReserved": "Leather is still reserved for this line: release it first (Planning › Leather & cut plan), then change its leather. Nothing changed.",
     "stale": "Someone changed this line in the meantime: it was read again.",
     "forbidden": "You may not change these options.",
     "refused": "Refused: {reason}"

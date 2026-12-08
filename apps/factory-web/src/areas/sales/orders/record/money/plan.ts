@@ -175,7 +175,11 @@ export function planOf(input: {
 
   const rowOf = (kind: PlanRowKind, step: Milestone | null, request: DepositRequest | null): PlanRow => {
     const plan = request ? planRequest(request.id) : null
-    const status = step?.status ?? request?.status ?? 'OPEN'
+    // owr-gh-s2-walk2-deposit (E36, S5's walk 2): a step follows its deposit request once that is PAID (the API's followDepositInCommand,
+    // run by the worker on the payment's event): until it ran, the paid deposit read "Part paid" and "2 payment steps left" beside the
+    // band's "Deposit paid". The request's PAID is the fact the step follows: the row reads it at once (its paidAt too).
+    const follows = step?.status === 'OPEN' && request?.status === 'PAID'
+    const status = follows ? 'PAID' : (step?.status ?? request?.status ?? 'OPEN')
     const covered = step && ON_GOODS.includes(kind) ? (step.coveredByInvoices ?? 0) : 0
     const amount = price ? (step?.amount ?? request?.amount ?? null) : null
     const coveredFull = !!step && ON_GOODS.includes(kind) && (step.settledBy === 'INVOICES' || (amount !== null && amount > 0 && covered >= amount))

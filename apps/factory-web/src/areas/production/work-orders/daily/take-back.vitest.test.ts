@@ -1,11 +1,15 @@
+import { readFileSync } from 'node:fs'
+import { Trash2 } from 'lucide-react'
 import { createElement, type ComponentType } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from '../../../../lib/api/client'
+import { ApiError } from '../../../../lib/api/errors' // gh-s4 (glitch hunt WO-5b)
 import { leftKeys, renderView, textOf } from '../../../../lib/record-thread/parts/testing'
+import { windowIconOf } from '../../../../lib/window-shell/window-icons'
 import { designScreen as cuttingScreen } from '../cutting/fixtures'
 import { reverseFinished } from './api'
 import { FINISHED_REPORTS } from './demo/fixtures'
-import { overReservedSizes, TAKE_BACK_REASON_MAX, TAKE_BACK_REASON_MIN, takeBackGoHeld, takeBackHeld, takeBackLines, takeBackOffered, takeBackRefused } from './model'
+import { overReservedSizes, TAKE_BACK_REASON_MAX, TAKE_BACK_REASON_MIN, takeBackGoHeld, takeBackHeld, takeBackLines, takeBackOffered, takeBackRefusal, takeBackRefused } from './model'
 
 /**
  * owr-s4-ns-s9 (no-stops S9; lead 43 wave 1): "Take back…" a report to finished goods. The route was ready
@@ -90,7 +94,7 @@ const TAKE_BACK_CASES = cuttingScreen.cases.filter((item) => item.id.startsWith(
 
 describe('owr-s4-ns-s9 — the screens', () => {
   it('draws its 6 cases in both languages with no key left on screen', () => {
-    expect(TAKE_BACK_CASES).toHaveLength(6)
+    expect(TAKE_BACK_CASES).toHaveLength(8)
     for (const id of TAKE_BACK_CASES) for (const locale of ['en', 'it'] as const) expect(leftKeys(draw(id, locale), ['finished', 'finish', 'notice', 'held', 'problem']), `${id} (${locale})`).toEqual([])
   })
 
@@ -123,5 +127,82 @@ describe('owr-s4-ns-s9 — the screens', () => {
 
   it('the warning after it names the size now reserved beyond its stock', () => {
     expect(textOf(draw('w2a-taken-back-reserved'))).toContain(`More is now reserved than in stock for ${open.cells![0]!.label}`)
+  })
+})
+
+// gh-s4 (glitch hunt WO-1, WO-4): a report whose garments a shipment took out of finished goods said "N still in stock" and offered
+// Take back… — the route then took back other garments of the SKU lying in the place. Now it says what left, and is held.
+describe('gh-s4 — a report a shipment took garments of', () => {
+  it('holds Take back… once any of its garments left with a shipment, after the right', () => {
+    expect(takeBackHeld({ finish: true }, false, { left: 1 })).toEqual({ key: 'finished.takeBack.held.left', params: { count: 1 } })
+    expect(takeBackHeld({ finish: false }, false, { left: 1 })).toEqual({ key: 'finished.takeBack.held.noRight' })
+    expect(takeBackHeld({ finish: true }, true, { left: 0 })).toEqual({ key: 'held.busy' })
+    expect(takeBackHeld({ finish: true }, false, {})).toBeNull()
+  })
+
+  it('WO-5, WO-5b: a CLOSED work order holds Take back… with its door; a CANCELLED one is never held (it warns instead)', () => {
+    expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'CLOSED')).toEqual({ key: 'finished.takeBack.held.closed' })
+    expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'CANCELLED')).toBeNull()
+    expect(takeBackHeld({ finish: false }, false, { left: 0 }, 'CLOSED')).toEqual({ key: 'finished.takeBack.held.noRight' })
+    expect(takeBackHeld({ finish: true }, false, { left: 0 }, 'COMPLETED')).toBeNull()
+  })
+
+  it('the row says what is still in stock and what left with a shipment; its Take back… says why it waits', () => {
+    const html = draw('w2a-take-back-shipped')
+    const text = textOf(html)
+    expect(text).toContain('2 still in stock')
+    expect(text).toContain('1 left with a shipment')
+    expect(html).toContain('1 garment of this report left finished goods with a shipment: a report is taken back whole, so it stays.')
+    expect(textOf(draw('w2a-take-back-shipped', 'it'))).toContain('1 uscito con una spedizione')
+  })
+})
+
+// gh-s4 (glitch hunt WO-5b; lead 43: a stop names its way forward, never a dead stop).
+describe('gh-s4 — a closed or cancelled work order’s take back', () => {
+  it('CLOSED: the hold and the API refusal say the same words, and they name the door (Reopen… on the closed band)', () => {
+    const api = readFileSync(new URL('../../../../../../factory-api/src/modules/production/completion/finished.ts', import.meta.url), 'utf8')
+    const words = /export const CLOSED_TAKE_BACK = '([^']+)'/.exec(api)?.[1]
+    expect(words).toBe('This work order is closed: reopen it first (Reopen… on the band under its tabs), then take the report back.')
+    const en = JSON.parse(readFileSync(new URL('../../../../../messages/en/production-work-orders.json', import.meta.url), 'utf8')) as { finished: { takeBack: { held: { closed: string } } } }
+    const it = JSON.parse(readFileSync(new URL('../../../../../messages/it/production-work-orders.json', import.meta.url), 'utf8')) as { finished: { takeBack: { held: { closed: string } } } }
+    expect(en.finished.takeBack.held.closed).toBe(words)
+    expect(it.finished.takeBack.held.closed).toContain('Riapri…')
+    const close = JSON.parse(readFileSync(new URL('../../../../../messages/en/costing-close.json', import.meta.url), 'utf8')) as { reopen: { open: string } }
+    expect(words).toContain(close.reopen.open)
+  })
+
+  it('a work order closed meanwhile: the refusal names the door; another refusal keeps the window’s words', () => {
+    const apiError = (status: number, path: string) => new ApiError('conflict', status, 'conflict', 'Refused.', null, [{ path, message: 'Refused.' }])
+    expect(takeBackRefusal(apiError(409, 'refusal/WORK_ORDER_CLOSED'))).toEqual({ key: 'finished.takeBack.held.closed' })
+    expect(takeBackRefusal(apiError(409, 'body/reason'))).toEqual({ key: 'finished.takeBack.refused' })
+    expect(takeBackRefusal(new Error('network'))).toBeNull()
+  })
+
+  it('CANCELLED: the window warns that nothing can be reported from it again, and its button says "anyway" — in both languages', () => {
+    const en = textOf(draw('w2a-take-back-cancelled'))
+    expect(en).toContain('This work order is cancelled: what you take back can never be reported from it again.')
+    expect(en).toContain('Take back 3 garments anyway')
+    const it = textOf(draw('w2a-take-back-cancelled', 'it'))
+    expect(it).toContain('Questo ordine di lavoro è annullato')
+    expect(it).toContain('Storna comunque 3 capi')
+    expect(textOf(draw('w2a-take-back-dialog'))).not.toContain('anyway')
+  })
+})
+
+describe('owr-s4-ns-s9b — the wave 1 look’s two fixes', () => {
+  it('the window names its own tile (Undo2, slate); its title alone draws no bin either — a take back deletes nothing', () => {
+    // owr-s4-ns-take (pin moved, END RUN 24): the bin row reads "take … out / off / down" since then, so neither language's title
+    // gives the bin any more; the window still names its tile, the button's own Undo2.
+    expect(windowIconOf('Take back the report of 05/12/2026').icon).not.toBe(Trash2)
+    expect(windowIconOf('Storna il carico del 05/12/2026').icon).not.toBe(Trash2)
+    const source = readFileSync(new URL('./view/DailyDialogs.tsx', import.meta.url), 'utf8')
+    const dialog = source.slice(source.indexOf('function TakeBackDialog'), source.indexOf('// ---- Reserve leather'))
+    const modal = dialog.slice(dialog.indexOf('<Modal'), dialog.indexOf('title=', dialog.indexOf('<Modal')))
+    expect(modal).toContain('icon={Undo2}')
+    expect(dialog).not.toMatch(/tone=\{?['"]red/)
+  })
+
+  it('a long reason under "Taken back" keeps its whole words on hover', () => {
+    expect(draw('w2a-take-back')).toContain('title="Counted twice at the table"')
   })
 })

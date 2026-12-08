@@ -3,7 +3,6 @@
 import { ArrowLeft, CloudOff, FileText, House, RefreshCw, ShieldAlert } from 'lucide-react'
 import { FloorActionBar, FloorButton } from '@nexus/ui/floor'
 import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
-import { Select } from '@nexus/ui/primitives'
 import { cabinetCodeOf, type QuantityUnit } from '@nexus/factory-domain/safety/chemicals/rules'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import type { Translate } from '../../../../lib/i18n/messages'
@@ -55,7 +54,7 @@ export type SdsAction = { type: 'open'; sheetId: string; fileId: string; title: 
  */
 export function SdsView({ model, onFrame, onAction }: { model: SdsModel; onFrame?: (action: FrameAction) => void; onAction?: (action: SdsAction) => void }) {
   return (
-    <WithMessages namespaces={['floor', 'floor-sds', 'plant-chemicals', 'shell']}>
+    <WithMessages namespaces={['floor', 'floor-sds', 'floor-hazard', 'plant-chemicals', 'shell']}>
       <Reader model={model} onFrame={onFrame} onAction={onAction} />
     </WithMessages>
   )
@@ -100,16 +99,20 @@ function Reader({ model, onFrame, onAction }: { model: SdsModel; onFrame?: ((act
             {group && <span className="fw-sds-muted">{group.places.join(' · ')}</span>}
           </span>
           {pack && (
-            <Select size="md" value={model.cabinet ?? ''} aria-label={t('pickCabinet')} onChange={(event) => onAction?.({ type: 'cabinet', code: event.target.value || null })}>
-              <option value="">{t('allCabinets')}</option>
+            // owr-a-gh-floor-pages (S2's visual review V15-P32): the cabinet pick was an office-size select (its chevron also sat over
+            // the words in Urdu); on the floor it is a row of floor buttons, the one shown pressed.
+            <div role="group" aria-label={t('pickCabinet')} className="fw-sds-cabinets">
+              <FloorButton size="sm" variant={model.cabinet === null ? 'primary' : 'secondary'} aria-pressed={model.cabinet === null} onClick={() => onAction?.({ type: 'cabinet', code: null })}>
+                {t('allCabinets')}
+              </FloorButton>
               {cabinetsOf(pack)
                 .filter((entry) => entry.code !== null)
                 .map((entry) => (
-                  <option key={entry.code!} value={entry.code!}>
-                    {entry.code}
-                  </option>
+                  <FloorButton key={entry.code!} size="sm" variant={model.cabinet === entry.code ? 'primary' : 'secondary'} aria-pressed={model.cabinet === entry.code} onClick={() => onAction?.({ type: 'cabinet', code: entry.code })}>
+                    <bdi>{entry.code}</bdi>
+                  </FloorButton>
                 ))}
-            </Select>
+            </div>
           )}
         </header>
         {status && <TaskLine tone={status.tone} icon={status.icon}>{status.text}</TaskLine>}
@@ -143,19 +146,21 @@ function Reader({ model, onFrame, onAction }: { model: SdsModel; onFrame?: ((act
 function Item({ chemical, model, chem, t, onAction }: { chemical: FloorChemical; model: SdsModel; chem: Translate; t: Translate; onAction?: ((action: SdsAction) => void) | undefined }) {
   const first = firstSheetOf(chemical, model.readerLanguage, model.pack?.language ?? 'it')
   const sheets = keptSheets(chemical, model.kept)
+  // owr-a-ur11: the signal word and the pictograms' names in the floor's languages (Urdu too): a worker reads them at once.
+  const hazard = useT('floor-hazard')
   const unit = (code: QuantityUnit) => chem(`unit.${code}`)
   const most = chemical.maxQuantity && chemical.maxQuantityUnit ? `${chemical.maxQuantity.replace('.', ',')} ${unit(chemical.maxQuantityUnit)}` : null
   return (
     <article className="fw-sds-item" aria-label={chemical.name}>
       <span className="fw-sds-row">
         <h3 className="fw-sds-title">{chemical.name}</h3>
-        <SignalWord word={chemical.signalWord} say={chem} />
+        <SignalWord word={chemical.signalWord} say={hazard} />
       </span>
-      <GhsMarks codes={chemical.ghsPictograms} say={chem} big />
+      <GhsMarks codes={chemical.ghsPictograms} say={hazard} big />
       <span className="fw-sds-codes">{chemical.hazardStatements.join(' ') || '—'}</span>
       <span className="fw-sds-codes">{chemical.precautionStatements.join(' ') || '—'}</span>
-      <span className="fw-sds-muted">{t('ppe', { ppe: chemical.ppe.join(', ') || t('noPpe') })}</span>
-      {most && <span className="fw-sds-muted">{t('most', { quantity: most })}</span>}
+      <span className="fw-sds-fact">{t('ppe', { ppe: chemical.ppe.join(', ') || t('noPpe') })}</span>
+      {most && <span className="fw-sds-fact">{t('most', { quantity: most })}</span>}
       {sheets.length === 0 ? (
         <TaskLine tone="warning" icon={<ShieldAlert size={18} aria-hidden />}>
           {t('noSheet')}

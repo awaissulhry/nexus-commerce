@@ -38,7 +38,7 @@ describe('owb-of5 step 2: Restrict on the floor', () => {
     const facts = read('./FactsCard.tsx')
     expect(facts).toContain("title={f('floor.by', { name: restrict.now.by, at: formatDate(restrict.now.at, { locale }) })}")
     expect(facts).toContain("<Lock size={12} aria-hidden /> {f('floor.restricted')}")
-    expect(facts).toContain("{restrict.problem ? <Banner tone=\"danger\" title={restrict.problem === 'restrict.failed' ? f('floor.failed') : restrict.problem} /> : null}")
+    expect(facts).toContain("{restrict.problem ? <Banner tone=\"danger\" title={restrict.problem === 'restrict.failed' ? f('floor.failed') : f(restrict.problem) /* gh-s1-words-2 (A13) */} /> : null}")
     expect(read('./FlowParts.tsx')).not.toContain('export function FloorFact(')
   })
   it('Order facts: its head door, held to who may and to an order that is not final; On the floor is the sixth fact (owr-s2-16, pin moved)', () => {
@@ -122,7 +122,8 @@ describe('owr-buildc-f5 row 15 (P rec.js:141 nextBox, :102): the next box per li
     const hero = (life: 'AT_OUR_WAREHOUSE' | 'SHIPPED') => html(createElement(WhereHero, { orderId: 'o-1', number: 'SO-1', read: null, life, departments: null, mockup: createElement('i'), warehouse: { label: false, place: 'North warehouse' } }))
     expect(hero('AT_OUR_WAREHOUSE')).toContain('It waits at North warehouse for the customer’s label.')
     expect(hero('SHIPPED')).not.toContain('North warehouse')
-    expect(read('./WhereCard.tsx')).toContain('const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null }')
+    // gh-s1-walk2-order (E19): + the first print (the next box's "Printed and started …").
+    expect(read('./WhereCard.tsx')).toContain('const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */ }')
   })
   it('every new word in English and Italian', () => {
     const keys = ['next.onHold', 'next.toWarehouse', 'next.waitsLabel', 'warehouse.labelHere', 'warehouse.waitsAt', 'lm.dates.left', 'lm.dates.lateFlag']
@@ -140,7 +141,8 @@ describe('owr-buildc-f5 W15 (P ui.js:49 lateFlag): "Late" after the promised day
     expect(html(createElement(LateFlag, { daysLate: undefined }))).toBe('')
   })
   it('Next dates and Dates & plan draw it inside the promised day; Dates & plan is red only while late (else emerald)', () => {
-    expect(read('./DatesCard.tsx')).toContain('<dd>{promise ? <>{day(promise.date)} <LateFlag daysLate={order.daysLate} /></> : ')
+    // gh-s1-walk (E5, pin moved): the promised day then "Late"; with no promise, the words by the order's state (see gh-s1-walk.vitest).
+    expect(read('./DatesCard.tsx')).toContain('{promise ? (\n                  <>\n                    {day(promise.date)} <LateFlag daysLate={order.daysLate} />\n                  </>')
     const section = read('../production/DatesSection.tsx')
     expect(section).toContain("<dd>{keys.promised ? <>{day(keys.promised.date)} <LateFlag daysLate={order.daysLate} /></> : '—'}</dd>")
     expect(section).toContain("{...(flow ? { tone: late ? ('red' as const) : ('emerald' as const) } : {})}")

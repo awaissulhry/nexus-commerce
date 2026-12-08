@@ -26,7 +26,7 @@
     "countOf": "{count} of {total}"
   },
   "live": {
-    "connecting": "Connecting to live updates",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: figures as last read"
   },
@@ -236,6 +236,34 @@
       "notOpen": "Work order {number} is {status}: only a released or running work order is replaced.",
       "covered": "Every garment of this row is replaced already.",
       "quantity": "Between 1 and {max} garments."
+    }
+  },
+  "recut": {
+    "ticketOn": "Recut ticket {number}",
+    "open": "Make the recut ticket",
+    "from": "From",
+    "own": "The bundle’s own lot",
+    "same": "Same shade",
+    "other": "Another shade",
+    "endBits": "End bits",
+    "go": "Make the ticket",
+    "made": "Recut ticket {number} made: the cutting table lists it.",
+    "madeCheck": "Recut ticket {number} made: the cutting table lists it. {words}",
+    "cell": "Colour and size",
+    "part": "Part",
+    "whole": "whole garments",
+    "sets": "Sets",
+    "dyeBatch": "dye batch {batch}",
+    "shade": "shade {shade}",
+    "readFailed": "The bundle’s lots could not be read.",
+    "held": {
+      "noBundle": "This row names no bundle: a recut ticket needs the bundle its new panels join.",
+      "hasTicket": "This request has its recut ticket already.",
+      "refused": "A recut of this bundle is refused now: the reason is above.",
+      "from": "Pick where the panels are cut from."
+    },
+    "anyway": {
+      "LOT_NOT_SAME_SHADE": "Lot {lot} is another shade than the bundle’s own lot: the new panels may not match."
     }
   },
   "notice": {

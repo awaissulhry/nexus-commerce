@@ -244,7 +244,7 @@ describe('B-SA-053: the floor note on each open work order whose work changes', 
 // order's NEW cells (Lower to the order keeps what is cut: 52 asked 4 → 1, 3 cut, the cell makes 3), never the ask's figure; the line
 // (office only) names the extra pieces kept and their outcome; the floor never reads them.
 describe('B-SA-053b: an applied work-order change names the work order\'s new cells, and its extra pieces in the office line only', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('52 asked 4 → 1 with 3 cut: "cambiato: taglia 52 3." on the floor; "52 4 → 3 · 2 pezzi in più tenuti come rimanenza del cliente" in the line', async () => {
+  it('52 asked 4 → 1 with 3 cut: "cambiato: taglia 52 3." on the floor; "52 4 → 3 · 2 pezzi in più lasciati alla produzione" in the line (owr-s1-s7-2)', async () => {
     const world = await inWork(1)
     const correlation = newId()
     await acceptRequest(caller(SALES, correlation), world.request, { version: 1 }, undefined, h.clock)
@@ -269,12 +269,12 @@ describe('B-SA-053b: an applied work-order change names the work order\'s new ce
     expect(lines).toHaveLength(2)
     const text = lines[1]!.bodyText.split('\n')
     expect(text[0]).toMatch(/^Ordine di lavoro cambiato · Otto Office · \d\d:\d\d$/)
-    expect(text).toContain(`Fatto: ${world.number} cambiato: 52 4 → 3 · 2 pezzi in più tenuti come rimanenza del cliente.`)
+    expect(text).toContain(`Fatto: ${world.number} cambiato: 52 4 → 3 · 2 pezzi in più lasciati alla produzione.`)
     expect(lines[1]!.bodyText).not.toContain('52 4 → 1')
     const notes = await notesOn('WorkOrder', world.workOrder)
     expect(notes).toHaveLength(2)
     expect(notes[1]!.bodyText).toBe(`${world.number} cambiato: taglia 52 3.`)
-    expect(notes[1]!.bodyText).not.toMatch(/in più|rimanenza|addebit|scart/)
+    expect(notes[1]!.bodyText).not.toMatch(/in più|rimanenza|lasciat|addebit|scart/)
   })
 })
 // ---- end B-SA-053b

@@ -126,7 +126,7 @@ export function BarList({ items, label, format, keys = [], max, onPick, active, 
             return (
               <tr key={item.id} className={`nds-barlist-row tone-${item.tone ?? 'neutral'}${picked ? ' is-active' : ''}${bar.known ? '' : ' is-unknown'}`}>
                 <th scope="row" className="nds-barlist-name">
-                  <span className="nds-barlist-label">{name}</span>
+                  <span className="nds-barlist-label" title={item.label}>{name}</span>
                   {item.sub != null && item.sub !== '' && <span className="nds-barlist-sub">{item.sub}</span>}
                 </th>
                 <td className="nds-barlist-valuecell">

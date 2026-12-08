@@ -71,6 +71,17 @@
   min-width: 0;
 }
 
+/* owr-gh-s2-s4v-planning (visual review V09-P06): the "What" cell's sentence wraps, its row grows with it (the column's autoHeight,
+   ExceptionsView.tsx) — "…short for SEED-SO-0001, needed 14/12/2026; nothing is ordered for it yet." whole, never "needed 1…"; the
+   cell keeps the two-line row's air above and below (as the KPI library's autoHeight cells, kpis.css .fw-kpilib-cell) */
+.fw-px-what {
+  padding-block: var(--nds-space-6);
+}
+.fw-px-wrap {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .fw-px-detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -222,5 +222,6 @@ export const designScreen = defineDesignScreen<MailToSortViewModel>({
     ...TILES_CASES, // B-TH-239
     { id: 'loading', label: 'Loading', model: { ...base, mails: { items: null, more: false } } },
     { id: 'error', label: 'Could not be read', model: { ...base, mails: { items: null, more: false, problem: 'mailToSort.problem.unavailable' } } },
+    { id: 'refused', label: 'Without the right to sort mail', model: { ...base, mails: { items: null, more: false, problem: 'mailToSort.problem.forbidden' } }, note: 'gh-b-33 (V02-P11): said once as a refusal; no filter, no Try again.' },
   ],
 })

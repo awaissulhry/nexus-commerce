@@ -26,7 +26,7 @@
     "countMore_other": "{count} rows shown, more to load"
   },
   "live": {
-    "connecting": "Connecting to live updates…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Live updates paused"
   },
@@ -574,7 +574,7 @@
     "tile": {
       "drafts": "Drafts to send",
       "waiting": "Waiting for the supplier",
-      "late": "Not confirmed after 48 h",
+      "late": "Not confirmed after 48 h",
       "proposed": "Changes proposed",
       "declined": "Declined"
     },
@@ -1317,6 +1317,7 @@
       "emptyLot": "Line {seq}: a dye lot has no hide — add one or remove the lot.",
       "thickness": "Line {seq}: a thickness is not a number of mm.",
       "dyeBatches": "Line {seq}: one dye batch was asked, several came (it posts, with a note).",
+      "dyeBatchEarlier": "Line {seq}: one dye batch was asked; an earlier receipt brought {batches} (it posts, with a note).",
       "noLot": "Line {seq}: add the lot that came.",
       "lotQuantity": "Line {seq}: every lot needs its quantity.",
       "lotsOk_one": "Line {seq}: {count} lot with its quantity.",
@@ -1325,6 +1326,8 @@
       "holdReason": "Line {seq}: a held lot needs its reason.",
       "over": "Line {seq}: more than the tolerance — say why it is taken.",
       "overReason": "Line {seq}: more than the tolerance, taken with a reason.",
+      "noDdtNumber": "No supplier DDT number (it posts, with a note).",
+      "noDdtDate": "No date for the supplier DDT (it posts without one).",
       "ddt": "The supplier’s DDT number and date are filled.",
       "noDdt": "No supplier DDT number and date (it posts, with a note)."
     },
@@ -1349,7 +1352,13 @@
     },
     "result": {
       "title": "Posted {number}",
-      "body": "{lines} lines · {lots} lots · {hides} hides · {quantity}",
+      "body": "{lines} · {lots} · {hides} · {quantity}",
+      "linesCount_one": "{count} line",
+      "linesCount_other": "{count} lines",
+      "lotsCount_one": "{count} lot",
+      "lotsCount_other": "{count} lots",
+      "hidesCount_one": "{count} hide",
+      "hidesCount_other": "{count} hides",
       "lots": "The lots",
       "notes": "What differs from the order",
       "noNotes": "Everything came as ordered.",

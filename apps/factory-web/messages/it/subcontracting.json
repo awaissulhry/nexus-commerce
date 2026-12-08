@@ -99,7 +99,7 @@
     "countMore_other": "{count} ordini mostrati, altri da caricare"
   },
   "live": {
-    "connecting": "Connessione agli aggiornamenti in tempo reale…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Aggiornamenti in tempo reale in pausa"
   },
@@ -271,7 +271,7 @@
     "full": "Tutti i capi sono già su ordini aperti",
     "pieces": "Capi",
     "workshop": "Terzista",
-    "workshopHint": "Il terzista del ciclo è quello predefinito. “Solo qualificati” arriva con la qualifica fornitori (W2b): oggi un terzista attivo.",
+    "workshopHint": "Il terzista del ciclo è quello predefinito. “Solo qualificati” arriva con la qualifica fornitori: oggi un terzista attivo.",
     "workshopOfRouting": "{name} (dal ciclo)",
     "otherWorkshop": "Un altro terzista…",
     "workshopSearch": "Cerca terzisti attivi",

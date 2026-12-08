@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Actor, Permission } from '../core/permissions'
-import { FOLLOW_WORDS, followDecisionOf, workOrderPlanOf, type PlanWorkOrder } from './plan'
+import { FOLLOW_WORDS, followDecisionOf, scrapFactOf, workOrderPlanOf, type PlanWorkOrder } from './plan'
 import { CHANGE_WORDS, type PlannedChange } from './rules'
 
 /**
@@ -110,5 +110,19 @@ describe('the route on the work order as it is now, never below cut (D3)', () =>
       ['LOWER_TO_ORDER', 'SET_DRAFT_CELLS', true],
       ['MAKE_MORE', 'NEW_DRAFT', true],
     ])
+  })
+})
+
+// owr-s1-s7-2 (no-stops S7): what SCRAP does — the pick offers it as acting only where the apply cancels the work order.
+describe('owr-s1-s7-2: SCRAP stops a work order only when it is left with nothing but these cut pieces', () => {
+  const extra = (count: number) => [{ workOrderSizeId: 'cell-m', salesOrderLineId: LINE, size: 'M', count }]
+  const toZero = lower([{ size: 'M', from: 4, to: 0, cellId: 'cell-m' }, { size: 'L', from: 2, to: 0, cellId: 'cell-l' }], { extra: extra(3) })
+  const some = lower([{ size: 'M', from: 4, to: 0, cellId: 'cell-m' }], { extra: extra(3) })
+  it('every cell to 0: STOPS; a cut made-to-measure unit: UNIT; a cell left making pieces, or a work order not read: OTHER; no extra: null', () => {
+    expect(scrapFactOf([toZero], new Map([['wo-1', workOrder()]]))).toBe('STOPS')
+    expect(scrapFactOf([toZero], new Map([['wo-1', workOrder({ kind: 'MADE_TO_MEASURE' })]]))).toBe('UNIT')
+    expect(scrapFactOf([some], new Map([['wo-1', workOrder()]]))).toBe('OTHER')
+    expect(scrapFactOf([toZero], new Map())).toBe('OTHER')
+    expect(scrapFactOf([lower([{ size: 'M', from: 4, to: 0, cellId: 'cell-m' }, { size: 'L', from: 2, to: 0, cellId: 'cell-l' }])], new Map([['wo-1', workOrder()]]))).toBeNull()
   })
 })

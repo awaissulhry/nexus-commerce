@@ -1,7 +1,7 @@
 'use client'
 
 import { Printer } from 'lucide-react'
-import { Banner, SummaryTable } from '@nexus/ui/components'
+import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -31,6 +31,15 @@ export function DispatchPrintView({ model }: { model: DispatchPrintModel }) {
 
 function Print({ model }: { model: DispatchPrintModel }) {
   const t = useT(DISPATCH_NAMESPACE)
+  // owr-gh-s2-visual (V11-P11): without the right the print page drew a red "The board could not be read" under a held Print;
+  // it now says what the board says to the same person (DispatchView: noPermission), with nothing to print.
+  if (model.problem === 'error.forbidden') {
+    return (
+      <article className="fw-dp-print">
+        <EmptyState title={t('noPermission.title')} description={t('noPermission.body')} />
+      </article>
+    )
+  }
   return (
     <article className="fw-dp-print">
       <Button className="fw-dp-print-button" variant="secondary" heldReason={model.papers ? undefined : t('print.held')} onClick={() => window.print()}>
@@ -62,7 +71,8 @@ function Paper({ paper }: { paper: DispatchPaper }) {
         <div className="fw-dp-paper-section" key={section.title}>
           <h2 className="fw-dp-h2">{section.title}</h2>
           {section.operators && <p className="fw-dp-text">{section.operators}</p>}
-          <SummaryTable label={section.title} columns={paper.columns} rows={section.rows.map((row, index) => ({ id: String(index), cells: row.cells }))} />
+          {/* gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print); paper keeps the table */}
+          <SummaryTable stackOnPhone label={section.title} columns={paper.columns} rows={section.rows.map((row, index) => ({ id: String(index), cells: row.cells }))} />
           <p className="fw-dp-muted">{section.footer}</p>
         </div>
       ))}

@@ -152,7 +152,7 @@
 
 .fw-pus-locked {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--nds-space-6);
   margin: 0;
   padding: var(--nds-space-6) var(--nds-space-10);
@@ -162,6 +162,13 @@
   font-size: var(--nds-font-size-sm);
   font-weight: var(--nds-font-weight-medium);
   color: var(--nds-text-strong);
+}
+
+/* owr-s5-gh-visual-1 (V09-P25): at 390 the sentence takes three lines and squeezed the lock to a dot; it keeps its size and sits
+   on the first line. */
+.fw-pus-locked > svg {
+  flex: none;
+  margin-block-start: 0.15em;
 }
 
 .fw-pus-question {

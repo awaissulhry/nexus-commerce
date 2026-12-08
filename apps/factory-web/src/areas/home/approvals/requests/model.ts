@@ -522,8 +522,8 @@ export function doorAddress(search: string, id: string | null, param: string = D
  *                      where a site does not count a step, never 0) and "In work now: 3 bundles at Sewing" — workorders.view, else "—"
  *                      and "Needs work-order access"
  *   Extra pieces       pieces already cut beyond the new figure, and ONE required choice: Keep and charge the customer (the priced
- *                      change Accept makes) · Keep as leftover for <customer> (recorded on the work-order change) · Scrap (the scrap's
- *                      own approval) — each held with why when its right or grain is missing; none is picked (Round 4), and Accept
+ *                      change Accept makes) · Leave the n cut pieces to production (owr-s1-s7-2: recorded on the work-order change;
+ *                      no leftover is kept yet) · Scrap them: stop their work orders — each held with why where it would not act; none is picked (Round 4), and Accept
  *                      stays held "Choose what happens to the N extra pieces" until one is (R-6: every outcome is a real command)
  *   What happens next  the plan's numbered steps, who does each, its state in words; per touched work order with bundles in work
  *                      the choice Finish what is started (default) / Stop now (a production hold on it, after Accept)

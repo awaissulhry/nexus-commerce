@@ -21,6 +21,22 @@ export interface Read<T> {
   readonly problem: string | null
 }
 export const reading = <T>(): Read<T> => ({ value: null, problem: null })
+
+/**
+ * gh-s4 (glitch hunt SW-4, 2026-12-07): what the page reads for this person. GET /inventory/rules and GET
+ * /inventory/rules/separation-of-duties ask inventory.stock.view (factory-api inventory/posting and inventory/counts-depth manifests).
+ * Without the page (`can.view`: the page says No access) nothing is read and the live stream is not followed; with the page through
+ * inventory.rules.manage alone, the rules and the switches say "forbidden" at once instead of asking. Before: both reads went out and
+ * came back 403 (console errors behind the same words). `rulesHeld` null: read.
+ */
+export interface SettingsReads {
+  readonly page: boolean
+  readonly rulesHeld: string | null
+}
+export const settingsReadsOf = (permissions: readonly string[], can: { readonly view: boolean }): SettingsReads => ({
+  page: can.view,
+  rulesHeld: permissions.includes('inventory.stock.view') ? null : 'problem.read.forbidden',
+})
 export const ready = <T>(value: T): Read<T> => ({ value, problem: null })
 export const failed = <T>(problem: string): Read<T> => ({ value: null, problem })
 

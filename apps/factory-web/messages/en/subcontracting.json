@@ -99,7 +99,7 @@
     "countMore_other": "{count} orders shown, more to load"
   },
   "live": {
-    "connecting": "Connecting to live updates…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Live updates paused"
   },
@@ -271,7 +271,7 @@
     "full": "Every piece is on live orders already",
     "pieces": "Pieces",
     "workshop": "Workshop",
-    "workshopHint": "The routing’s workshop is the default. “Qualified only” comes with the supplier qualification (W2b): today an active subcontractor.",
+    "workshopHint": "The routing’s workshop is the default. “Qualified only” comes with the supplier qualification: today an active subcontractor.",
     "workshopOfRouting": "{name} (in the routing)",
     "otherWorkshop": "Another workshop…",
     "workshopSearch": "Search active subcontractors",

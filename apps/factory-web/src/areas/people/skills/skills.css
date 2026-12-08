@@ -218,4 +218,10 @@
   .fw-sk-print-frame {
     overflow: visible;
   }
+
+  /* owr-gh-c-visual-p4 (V05-P25): the sideways-scroll hint is the screen's; paper shows the whole matrix */
+  .fw-sk-print-hint .fw-shint-edge,
+  .fw-sk-print-hint .fw-shint-more {
+    display: none;
+  }
 }

@@ -121,14 +121,17 @@ export function NeedSection({ model, actions, words }: { model: LeatherModel; ac
     ) : null
 
   const columns: ColDef<NeedRow>[] = [
-    { colId: 'order', headerName: t('col.order'), minWidth: 170, flex: 1, cellRenderer: OrderCell },
-    { colId: 'style', headerName: t('col.style'), minWidth: 190, flex: 1.2, cellRenderer: StyleCell },
+    // owr-gh-s2-s4v-planning (visual review V09-P07): "SEED-SO-0001 · line 10" whole — two lines of one order read the same as "… · line…";
+    // the head "Area needed (with loss)" whole with its ⋮ (and "cutting loss not known" under the area); the room comes from Style, Grade
+    // mix, Best lot (its words on hover) and One shade, whose values fit: +14 px on a table that scrolls inside its card at 1440 anyway
+    { colId: 'order', headerName: t('col.order'), minWidth: 196, flex: 1, cellRenderer: OrderCell },
+    { colId: 'style', headerName: t('col.style'), minWidth: 176, flex: 1.2, cellRenderer: StyleCell },
     { colId: 'leather', headerName: t('col.leather'), minWidth: 170, flex: 1, cellRenderer: LeatherCell },
-    { colId: 'area', headerName: t('col.area'), minWidth: 150, flex: 0.9, cellRenderer: AreaCell },
+    { colId: 'area', headerName: t('col.area'), minWidth: 192, flex: 0.9, cellRenderer: AreaCell },
     { colId: 'find', headerName: t('col.toFind'), minWidth: 190, flex: 1.1, cellRenderer: FindCell },
-    { colId: 'grades', headerName: t('col.grades'), minWidth: 140, flex: 0.8, cellRenderer: GradeCell },
-    { colId: 'lot', headerName: t('col.bestLot'), minWidth: 200, flex: 1.2, cellRenderer: LotCell },
-    { colId: 'feasibility', headerName: t('col.feasibility'), minWidth: 190, flex: 1, cellRenderer: FeasibilityCell },
+    { colId: 'grades', headerName: t('col.grades'), minWidth: 124, flex: 0.8, cellRenderer: GradeCell },
+    { colId: 'lot', headerName: t('col.bestLot'), minWidth: 190, flex: 1.2, cellRenderer: LotCell },
+    { colId: 'feasibility', headerName: t('col.feasibility'), minWidth: 176, flex: 1, cellRenderer: FeasibilityCell },
     ...(model.seesCost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 120, flex: 0.7, cellRenderer: ValueCell } satisfies ColDef<NeedRow>] : []),
     { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
   ]

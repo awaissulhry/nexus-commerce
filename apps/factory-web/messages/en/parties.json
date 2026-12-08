@@ -22,7 +22,7 @@
     "internal": "Something went wrong on our side. Try again; if it repeats, tell your administrator."
   },
   "live": {
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline — changes wait to be sent"
   },

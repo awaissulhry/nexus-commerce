@@ -1,4 +1,12 @@
 {
+  "flowProblem": {
+    "changed": "The order changed meanwhile: it was read again. Check it and try once more.",
+    "state": "The order's state does not allow this now (cancelled or closed, for example): it was read again.",
+    "forbidden": "Your role does not allow this here.",
+    "gone": "It no longer exists: the page was read again.",
+    "fileGone": "The order's picture is no longer one of its files: choose the picture again, then send.",
+    "noDesigner": "This customer has no factory designer yet. Choose one in the customer’s portal settings, or give the order to a person."
+  },
   "back": {
     "designDesk": "Design desk"
   },
@@ -48,6 +56,7 @@
     "AT_OUR_WAREHOUSE": "Send it on to the customer.",
     "DELIVERED": "Nothing more: it is delivered.",
     "WITHDRAWN": "Nothing more: it is withdrawn.",
+    "printed": "Printed and started: the order turns to In production by itself.",
     "onHold": "The order is on hold. Lift the hold on the Production tab to go on.",
     "toWarehouse": "It travels to our warehouse.",
     "waitsLabel": "It waits for the customer’s shipping label."
@@ -106,6 +115,10 @@
     "pickProductWhy": "Line {seq} has no product yet. Pick it here or in the sheet; then you can confirm.",
     "noProduct": "No product yet",
     "failed": "The order could not be confirmed. Try again.",
+    "changed": "This order changed meanwhile, or it can no longer be confirmed as it is: it was read again. Check it and confirm again.",
+    "forbidden": "Your role does not let you confirm this order.",
+    "gone": "This order request no longer exists.",
+    "invalid": "Something in the window was not accepted. Check each line and the promised day, then confirm again.",
     "readFailed": "This order could not be read. Close and try again."
   },
   "production": {
@@ -116,6 +129,7 @@
   "baskets": {
     "label": "The baskets of this order",
     "ready": "Ready to ship",
+    "closedShort": "Closed short",
     "step": "Step {done} of {total}",
     "byHand": "Set by hand",
     "state": {
@@ -148,15 +162,20 @@
     "noRequest": "This step has no payment request here. Record the payment in Finance.",
     "window": "{says}. Check the bank first.",
     "failed": "The notice could not be answered. Try again.",
+    "changed": "This notice was answered or changed meanwhile: it was read again.",
     "busy": "Saving…"
   },
   "money": {
-    "paidTooMuch": "{amount} is paid too much: the order’s total went below what is paid."
+    "paidTooMuch": "{amount} is paid too much: more is paid than the order asks (its total less what is never billed, credited or written off)."
   },
   "zip": {
     "all": "Download all",
     "busy": "Making the zip…",
     "failed": "The zip could not be made. Try again.",
+    "empty": "There is no file of this order you may open: nothing to download.",
+    "tooBig": "These files are more than 200 or larger than 25 MiB together, the most one download holds: download them one by one, or the largest apart.",
+    "missing_one": "{count} file could not be read from the file store: it is not in the zip.",
+    "missing_other": "{count} files could not be read from the file store: they are not in the zip.",
     "leftOut_one": "{count} file was left out of the zip: you cannot open it.",
     "leftOut_other": "{count} files were left out of the zip: you cannot open them."
   },
@@ -167,6 +186,7 @@
     "waits": "The customer already has the design to approve.",
     "replaces": "The customer already has a design to approve: sending this one withdraws it, and they answer only the new one.",
     "failed": "The design could not be sent. Try again.",
+    "linkOnce": "Asked in the customer’s portal. No e-mail went (no address on file, or no sending address yet): pass this link on if they do not use the portal.",
     "question": "Please approve the design of order {number}. The work goes on meanwhile; your approval makes it sure.",
     "state": {
       "HELP": "Design: the designer helps",
@@ -262,6 +282,7 @@
       "wanted": "Wanted for",
       "notGiven": "Not given",
       "promisedLater": "Set when the order is confirmed",
+      "notPromised": "Not set yet",
       "linked": "Linked records",
       "customer": "Customer",
       "facts": "Order facts",
@@ -377,6 +398,7 @@
     "now": {
       "before": "Not followed yet: production starts when the order is confirmed.",
       "noBasket": "No basket yet. Print and start the work: the pages and the basket cards.",
+      "atCutting": "Printed: on this site the basket cards are made at cutting, so there is no basket yet.",
       "allReady": "Every piece is ready.",
       "lead": "{now} → {next} next{since}.",
       "leadOnly": "{now} now.",
@@ -607,7 +629,7 @@
       "problem": {
         "label": "Type what the charge is for.",
         "long": "The words of a charge have at most 120 characters.",
-        "amount": "Type the amount of the charge: a number above 0. A discount is a lower price on the line."
+        "amount": "Type the amount of the charge: a number above 0, e.g. 1500 or 1,500.00. A discount is a lower price on the line."
       }
     },
     "info": {

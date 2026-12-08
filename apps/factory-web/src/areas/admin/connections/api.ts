@@ -48,6 +48,8 @@ export const integrationAccountSchema = z.object({
   calls24h: z.object({ total: z.number(), failed: z.number() }),
   inboundWaiting: z.number(),
   inboundPath: z.string().nullable(),
+  /** gh-b-6 (B14): the own server's files account — FAKE in the data, its files kept in this server's own folder (the real store). */
+  serverFolder: z.boolean().optional(),
   version: z.number(),
   createdAt: z.string(),
   updatedAt: z.string(),

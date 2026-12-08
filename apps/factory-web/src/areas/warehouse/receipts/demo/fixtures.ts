@@ -32,6 +32,7 @@ export const expected = (over: Partial<ExpectedLine> = {}): ExpectedLine => ({
   underPct: '5',
   estimatedHides: 8,
   oneDyeBatch: true,
+  receivedDyeBatches: [], // owr-gh-s2-walk2-receipt (E23)
   requiresCrViTest: true,
   needDate: '2026-11-20',
   ...over,

@@ -1,9 +1,11 @@
 'use client'
 
-import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { Banner, SummaryTable } from '@nexus/ui/components'
 import { PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -50,6 +52,7 @@ function Print({ model }: { model: IncidentsPrintModel }) {
     ...(model.address.from || model.address.to ? [{ label: t('print.window'), value: `${when.day(model.address.from)} – ${when.day(model.address.to)}` }] : []),
     ...(model.address.q ? [{ label: t('print.number'), value: model.address.q }] : []),
   ]
+  if (!model.canView) return <PrintRefused title={t('access.title')} body={t('access.body')} />
   return (
     <PrintView
       title={t('print.title')}
@@ -60,9 +63,7 @@ function Print({ model }: { model: IncidentsPrintModel }) {
       printHeld={waiting ? t('common.stillLoading') : null}
       labels={ds.printView}
     >
-      {!model.canView ? (
-        <EmptyState title={t('access.title')} description={t('access.body')} />
-      ) : model.list.problem ? (
+      {model.list.problem ? (
         <Banner tone="warning" title={t('list.failed')}>
           {t(model.list.problem)}
         </Banner>
@@ -78,8 +79,13 @@ function Print({ model }: { model: IncidentsPrintModel }) {
             <p>{t('list.emptyTitle')}</p>
           ) : (
             <SummaryTable
+              // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+              stackOnPhone
               label={t('print.tableLabel')}
               columns={[t('col.number'), t('col.kind'), t('col.occurredAt'), ...(model.allSites ? [t('col.site')] : []), t('col.where'), t('col.machine'), t('col.severity'), t('col.inail'), t('col.status'), t('col.actions')]}
+              // owr-gh-s2-nl-plant: the area (a room · its code, a free place) gets the room the one-digit "Actions open" does not need,
+              // so "Cutting room · CUT-01" stays whole instead of breaking at its hyphen.
+              widths={[undefined, undefined, undefined, ...(model.allSites ? [undefined] : []), '17%', undefined, undefined, undefined, undefined, '8%']}
               rows={rows.map((row) => ({
                 id: row.id,
                 cells: [

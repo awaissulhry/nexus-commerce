@@ -243,7 +243,8 @@ function Defects({ model, actions }: { model: DefectsModel; actions?: DefectsAct
           </>
         }
       />
-      <Tabs ariaLabel={t('tab.label')} tabs={tabs} active={address.tab} size="md" />
+      {/* owr-gh-s2-nl-quality (V08-P07): five tabs outgrow a phone — the strip scrolls with its "›" hint (as the complaint's tabs). */}
+      <Tabs ariaLabel={t('tab.label')} tabs={tabs} active={address.tab} size="md" overflow="scroll" />
       <DefectsNotice notice={model.notice} onDismiss={actions?.onDismissNotice} />
       {held && (address.tab === 'defects' ? library : address.tab === 'dispositions' ? dispositions : address.tab === 'causes' ? causes : address.tab === 'grades' ? grades : null) && (
         <Banner tone="info" title={t('readOnly.title')}>

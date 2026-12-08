@@ -182,7 +182,8 @@ function FinishDialog({ workOrder, daily, actions }: { workOrder: WorkOrder; dai
   const t = useT(DAILY_NAMESPACE)
   const finished = daily.finished?.value ?? null
   const [asked, setAsked] = useState<Record<string, number>>(daily.draft?.asked ?? {})
-  const [placeId, setPlaceId] = useState<string>(daily.draft?.placeId ?? finished?.defaultLocationId ?? finished?.places[0]?.id ?? '')
+  // gh-s4 (glitch hunt WO-6): the site's one finished-goods place, or none picked when it has several (the person chooses).
+  const [placeId, setPlaceId] = useState<string>(daily.draft?.placeId ?? finished?.defaultLocationId ?? (finished?.places.length === 1 ? finished.places[0]!.id : ''))
   const [note, setNote] = useState(daily.draft?.note ?? '')
   const rows = useMemo(() => (finished ? finishRows(finished, asked) : []), [finished, asked])
   const total = rows.reduce((sum, row) => sum + (row.over ? 0 : row.asked), 0)
@@ -243,6 +244,7 @@ function FinishDialog({ workOrder, daily, actions }: { workOrder: WorkOrder; dai
             <Field label={t('finish.place')} hint={t('finish.placeHint', { site: finished.siteCode })}>
               <Select size="sm" value={placeId} onChange={(event) => setPlaceId(event.target.value)} aria-label={t('finish.place')}>
                 {finished.places.length === 0 && <option value="">{t('finish.noPlace')}</option>}
+                {finished.places.length > 1 && !finished.defaultLocationId && <option value="">{t('finish.pickPlace')}</option>}
                 {finished.places.map((place) => (
                   <option key={place.id} value={place.id}>
                     {place.code} · {place.name}
@@ -276,16 +278,22 @@ function TakeBackDialog({ reportId, daily, actions }: { reportId: string; daily:
   const lines = report ? takeBackLines(report) : []
   const held = report ? takeBackGoHeld(reason, daily.busy) : { key: 'finished.takeBack.gone' }
   const go = held || !report ? null : () => actions?.onTakeBack?.({ reportId, reason: reason.trim() })
+  // gh-s4 (glitch hunt WO-5b; lead 43: never a dead stop): a CANCELLED work order has no door back, so its take back is the override
+  // kit — a warning, the reason the window asks anyway, the history row the API writes, and a button that says "anyway".
+  const cancelled = daily.finished?.value?.status === 'CANCELLED'
   return (
     <Modal
       open
       onClose={() => actions?.onDialog?.(null)}
+      // owr-s4-ns-s9b (wave 1 look): its own tile — a take back deletes nothing: the report stays, marked "Taken back". The button's
+      // own icon, in slate. (Since owr-s4-ns-take the title alone draws no red bin either: window-icons reads "take … out / off / down".)
+      icon={Undo2}
       title={report ? t('finished.takeBack.title', { date: day(report.at, locale) }) : t('finished.takeBack.open')}
       size="md"
       footer={
         <Footer onCancel={() => actions?.onDialog?.(null)}>
           <Button size="sm" variant="primary" heldReason={say(t, held)} onClick={() => go?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
-            {daily.busy ? <Spinner size={12} /> : <Undo2 size={13} aria-hidden />} {t('finished.takeBack.go', { count: report?.open ?? 0 })}
+            {daily.busy ? <Spinner size={12} /> : <Undo2 size={13} aria-hidden />} {t(cancelled ? 'finished.takeBack.goAnyway' : 'finished.takeBack.go', { count: report?.open ?? 0 })}
           </Button>
         </Footer>
       }
@@ -296,6 +304,7 @@ function TakeBackDialog({ reportId, daily, actions }: { reportId: string; daily:
           <p>{t('finished.takeBack.gone')}</p>
         ) : (
           <>
+            {cancelled && <Banner tone="warning" title={t('finished.takeBack.cancelled')} />}
             <p>{t('finished.takeBack.body', { count: report.open, place: report.locationCode ?? '—' })}</p>
             {lines.length > 0 && (
               <SummaryTable

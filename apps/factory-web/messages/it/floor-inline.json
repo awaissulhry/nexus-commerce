@@ -8,7 +8,7 @@
   },
   "scan": {
     "read": "Letto {code}",
-    "type": "Digita",
+    "type": "Digita un codice",
     "camera": {
       "start": "Fotocamera",
       "stop": "Ferma fotocamera",

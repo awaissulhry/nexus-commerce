@@ -196,6 +196,9 @@
       "auth_totpSetup": "ha iniziato a configurare l'app di autenticazione di",
       "auth_totpConfirm": "ha configurato l'app di autenticazione di",
       "auth_totpDisable": "ha disattivato la verifica in due passaggi per",
+      "auth_totpReplaceStart": "ha iniziato a sostituire l'app di autenticazione di",
+      "auth_totpReplace": "ha sostituito l'app di autenticazione di",
+      "auth_recoveryCodesRenew": "ha creato nuovi codici di recupero per",
       "auth_setLocale": "ha cambiato la lingua di",
       "devices_enrol": "ha registrato",
       "devices_edit": "ha modificato",
@@ -297,7 +300,12 @@
       "Material": "Materiale",
       "Style": "Modello",
       "InboundEmail": "Mail ricevuta",
-      "PrivacyNotice": "Informativa privacy"
+      "PrivacyNotice": "Informativa privacy",
+      "EmailOutbound": "Mail inviata",
+      "FloorSession": "Accesso in reparto",
+      "NumberBlock": "Blocco di numeri",
+      "PortalSignInCode": "Codice di accesso al portale",
+      "Session": "Sessione"
     },
     "field": {
       "status": "stato",

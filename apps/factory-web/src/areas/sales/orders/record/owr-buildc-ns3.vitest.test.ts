@@ -76,3 +76,17 @@ describe('owr-buildc-ns3: a yes the office recorded reads as ours, never as the 
     expect([at(words('en', 'order-record-flow'), 'owr.agree.recordedBy'), at(words('it', 'order-record-flow'), 'owr.agree.recordedBy')]).toEqual(['Recorded for them by {name} · {date}', 'Registrato per loro da {name} · {date}'])
   })
 })
+
+// owr-buildc-ns3b (the wave 1 look, look/BUILD-C.md § "wave 1 look"; lead 43's yes): right after "Decide for <customer>" the design row's
+// words stayed until the page read again. Now the provider's onDone reads the production read (the waiting list, its changes) and the
+// design's state again, so the row goes at once.
+describe('owr-buildc-ns3b: after "Decide for <customer>" the page reads the waiting list and the design again', () => {
+  it('the order page’s onDone: the request door, the requests, the production headline and changes, the design', () => {
+    const page = read('./OrderRecord.tsx')
+    expect(page).toContain("        door.refresh()\n        readRequests()\n        production.again(['headline', 'changes'])\n        flow.rereadDesign()\n")
+    const flow = read('./band/use-order-flow.ts')
+    expect(flow).toContain('if (orderId && seesApprovals) void readDesign(orderId)')
+    expect(flow).toContain("if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs, again, rereadNotices }") // owr-gh-s2-order-reads (F1): + rereadLegs; gh-s1-reread: + again; gh-s1-rest (S1-A14): + rereadNotices
+    expect(flow).toContain('rereadDesign, // owr-buildc-ns3b')
+  })
+})

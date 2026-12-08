@@ -29,6 +29,7 @@ import { releaseGate } from '../../compliance/gates/at-steps'
 import { withGateRecords } from '../../compliance/gates/gate'
 // B-W2b-304 (SAL-241): the customers' credit checked again at the release (a hold stops it until a yes).
 import { creditGateInCommand, withCreditHolds } from '../../sales/credit/check'
+import { dropMaterialMemo } from '../dispatch/material-memo'
 
 /**
  * B-W2b-51: the release refused by its check (409 invalid_state with every blocker, as before), carrying the codes of the
@@ -198,7 +199,9 @@ export async function releaseWorkOrder(caller: CommandCaller, workOrderId: strin
   const { tenantId } = officeContextOf(caller)
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_RELEASE)
   if (!beforeRelease(workOrder)) throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; it was released already.`)
-  return withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, () => onWorkOrder(caller, workOrder, { name: 'workorders.release', idempotencyKey, input: { workOrderId, ...body }, version: body.version }, (tools) => releaseInCommand(tools, { tenantId }, workOrder.id, body))))
+  const answer = await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, () => onWorkOrder(caller, workOrder, { name: 'workorders.release', idempotencyKey, input: { workOrderId, ...body }, version: body.version }, (tools) => releaseInCommand(tools, { tenantId }, workOrder.id, body))))
+  dropMaterialMemo({ tenantId, companyId: workOrder.companyId, siteId: workOrder.siteId }) // gh-s4-speed-material-memo: the floor's flags read the plan again
+  return answer
 }
 
 // ── owb- (order workflow, S3 ss2 step 2.1 (a)): the release's body, MOVED (not changed) into the one in-command seam ──────────────

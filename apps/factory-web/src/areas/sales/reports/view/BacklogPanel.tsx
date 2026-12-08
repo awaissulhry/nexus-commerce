@@ -6,7 +6,7 @@ import { chart } from '@nexus/ui/tokens'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { BACKLOG_GROUPS, BACKLOG_HORIZONS, type BacklogGroup } from '../api'
-import { backlogChartRows, backlogWeekLabel, countText, hasValue, valueText } from '../model'
+import { backlogChartRows, backlogWeekLabel, countAxis, countText, hasValue, valueText } from '../model'
 import { Head, NAMESPACE, Opens, stateOf } from './Parts'
 import type { ReportsActions, ReportsModel } from './types'
 
@@ -90,6 +90,7 @@ export function BacklogPanel({ model, actions }: Props) {
             axis: 'left',
             shape: 'bar',
             format: (value) => countText(value, locale),
+            ...countAxis(answer.weeks.map((week) => week.figures.pieces)), // gh-s1-visual (V03-P30): whole pieces
             stack: [
               { key: 'late', label: t('backlog.series.late'), color: chart.negative },
               { key: 'due', label: t('backlog.series.due'), color: chart.actual },
@@ -98,7 +99,7 @@ export function BacklogPanel({ model, actions }: Props) {
           right={
             withValue
               ? { key: 'value', label: t('backlog.series.value'), axisLabel: t('backlog.axis.value', { currency: answer.all.currency ?? '' }), color: chart.reference, axis: 'right', format: (value) => valueText({ byCurrency: [], value: Math.round(value * 100), currency: answer.all.currency, mixedCurrencies: false }, locale) }
-              : { key: 'orders', label: t('backlog.series.orders'), axisLabel: t('backlog.axis.orders'), color: chart.reference, axis: 'right', format: (value) => countText(value, locale) }
+              : { key: 'orders', label: t('backlog.series.orders'), axisLabel: t('backlog.axis.orders'), color: chart.reference, axis: 'right', format: (value) => countText(value, locale), ...countAxis(answer.weeks.map((week) => week.figures.orders)) }
           }
           height={240}
         />

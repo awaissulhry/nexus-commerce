@@ -229,7 +229,12 @@ export async function updateMaterial(caller: CommandCaller, materialId: string, 
       if (changed.includes('baseUom') && cost !== null) {
         const carried = carriedCost(cost, current.baseUom, next.baseUom)
         if (carried === null) {
-          throw new ConflictError(`The standard cost is per ${current.baseUom}; it cannot follow the base unit to ${next.baseUom}. Remove or change the standard cost first.`)
+          // owr-s5-gh-walls (S5-03, the cost grain): a person who may not see costs is never told one exists, nor its unit.
+          throw new ConflictError(
+            seesCost(context)
+              ? `The standard cost is per ${current.baseUom}; it cannot follow the base unit to ${next.baseUom}. Remove or change the standard cost first.`
+              : `The base unit cannot change to ${next.baseUom} now: ask a person who may see costs to change this material's base unit.`,
+          )
         }
         costChange = { before: cost, after: carried }
       }

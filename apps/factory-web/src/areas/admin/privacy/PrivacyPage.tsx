@@ -73,7 +73,7 @@ import {
 } from './model'
 import { PrivacyView } from './view/PrivacyView'
 import { DataRequests } from './requests/DataRequests'
-import { DepthDuties } from './requests/DepthDuties'
+import { DepthDutiesView, depthDutyStates, useDepthDuties } from './requests/DepthDuties'
 import { isDepthEvent } from './requests/model'
 import { NewRequestButton } from './requests/view/NewRequestButton'
 import { RetentionRules } from './retention/RetentionRules'
@@ -131,6 +131,7 @@ export function PrivacyPage() {
   const companies = overview.value?.map((entry) => entry.company) ?? []
   const companyId = companyOf(companies, asked, session.company?.id ?? null)
   const depthCompanies = useMemo(() => (overview.value ?? []).map((entry) => ({ id: entry.company.id, name: entry.company.name })), [overview.value])
+  const depthDuties = useDepthDuties(companyId)
 
   const go = useCallback(
     (change: { view?: PrivacyViewName; company?: string | null; open?: string | null }) => {
@@ -536,6 +537,7 @@ export function PrivacyPage() {
     origin,
     today,
     timeZone: TIME_ZONE,
+    moreDuties: depthDutyStates(depthDuties),
   }
 
   return (
@@ -544,7 +546,7 @@ export function PrivacyPage() {
       slots={{
         requests: <DataRequests companyId={companyId} companies={depthCompanies} />,
         retention: <RetentionRules companyId={companyId} companies={depthCompanies} />,
-        duties: <DepthDuties companyId={companyId} onView={(next) => go({ view: next })} />,
+        duties: <DepthDutiesView model={depthDuties} onView={(next) => go({ view: next })} />,
         newRequest: can.requests && session.permissions.includes('privacy.requests.manage') ? <NewRequestButton /> : undefined,
       }}
       actions={{

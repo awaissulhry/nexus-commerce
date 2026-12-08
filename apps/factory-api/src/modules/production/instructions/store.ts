@@ -286,10 +286,10 @@ export async function revisionsOf(db: Db, revisionIds: readonly (string | null)[
 }
 
 /** The machine classes' words. */
-export async function classesOf(db: Db, ids: readonly (string | null)[]): Promise<Map<string, { readonly code: string; readonly labelIt: string; readonly labelEn: string }>> {
+export async function classesOf(db: Db, ids: readonly (string | null)[]): Promise<Map<string, { readonly code: string; readonly labelIt: string; readonly labelEn: string; readonly labelI18n: Readonly<Record<string, string>> }>> {
   const wanted = [...new Set(ids.filter((id): id is string => typeof id === 'string'))]
   if (wanted.length === 0) return new Map()
-  return new Map((await db.machineClass.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, labelIt: true, labelEn: true } })).map((row) => [row.id, row]))
+  return new Map((await db.machineClass.findMany({ where: { id: { in: wanted } }, select: { id: true, code: true, labelIt: true, labelEn: true, labelI18n: true } })).map((row) => [row.id, { ...row, labelI18n: (row.labelI18n as Record<string, string> | null | undefined) ?? {} }]))
 }
 
 export const statusOf = (row: Pick<VersionRow, 'status'>): VersionStatus => row.status as VersionStatus

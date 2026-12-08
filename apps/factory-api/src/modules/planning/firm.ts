@@ -13,10 +13,11 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, StaleVersionError, type CommandCaller } from '../../core/command'
 import { serverClock } from '../../core/time'
 import { activeSourcesOf } from '../purchasing/supplier-items/store'
-import { assertMayAt, officeContextOf, seesCost } from './access'
+import { assertEveryPartyAt, assertMayAt, officeContextOf, seesCost } from './access'
 import type { LineView } from './contract'
 import { dayOf, ITEM_COLUMNS, unitsOf } from './store'
 import { lineViewOf, quantityOf, readLineContext, REQUIREMENT_COLUMNS } from './views'
+import { dropMaterialMemo } from '../production/dispatch/material-memo'
 
 /**
  * Firm planned orders (B-W2a-22; PLN-075; design planning.mrp "firm and convert"): a planner fixes what a line of the
@@ -35,6 +36,8 @@ async function lineFor(caller: CommandCaller, requirementId: string) {
   return caller.withClient(async (db) => {
     const row = isUuid(requirementId) ? await db.materialRequirement.findUnique({ where: { id: requirementId }, select: { id: true, runId: true, run: { select: { companyId: true, siteId: true, site: { select: { timezone: true, companyId: true } } } } } }) : null
     assertMayAt(context, PLANNING_FIRM, row ? { companyId: row.run.companyId, siteId: row.run.siteId } : null, 'Requirement')
+    // gh-s4 (PL-2, B-PR-07): a line of the site's material plan serves every customer's orders (and its answer names them), as set aside.
+    assertEveryPartyAt(context, PLANNING_FIRM, { companyId: row!.run.companyId, siteId: row!.run.siteId })
     return { id: row!.id, runId: row!.runId, companyId: row!.run.companyId, siteId: row!.run.siteId, timezone: row!.run.site.timezone }
   })
 }
@@ -113,6 +116,7 @@ export async function firmLine(caller: CommandCaller, requirementId: string, bod
       return { requirementId: line.id }
     },
   )
+  dropMaterialMemo({ tenantId: officeContextOf(caller).tenantId, companyId: target.companyId, siteId: target.siteId }) // gh-s4-speed-material-memo: the floor's flags read the plan again
   return { line: await viewOf(caller, requirementId, target.timezone), replayed }
 }
 
@@ -147,5 +151,6 @@ export async function unfirmLine(caller: CommandCaller, requirementId: string, b
       return { requirementId: line.id }
     },
   )
+  dropMaterialMemo({ tenantId: officeContextOf(caller).tenantId, companyId: target.companyId, siteId: target.siteId }) // gh-s4-speed-material-memo: the floor's flags read the plan again
   return { line: await viewOf(caller, requirementId, target.timezone), replayed }
 }

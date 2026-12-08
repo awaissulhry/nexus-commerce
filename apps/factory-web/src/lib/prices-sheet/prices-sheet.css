@@ -133,6 +133,15 @@
     box-shadow: 0 0 0 0 color-mix(in srgb, var(--nds-success) 0%, transparent);
   }
 }
+/* owr-gh-c-visual-p4 (V13-P26): no connection — the foot says "Offline" in the quiet text colour, its dot grey and still (never the
+   green pulse beside the page's own "No connection"). */
+.fw-prs-live.is-offline {
+  color: var(--nds-text-2);
+}
+.fw-prs-live.is-offline > i {
+  background: var(--nds-text-3);
+  animation: none;
+}
 .fw-prs-lock,
 .fw-prs-strip,
 .fw-prs-locked {

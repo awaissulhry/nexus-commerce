@@ -21,7 +21,7 @@
     "show": "Show"
   },
   "live": {
-    "connecting": "connecting…",
+    "connecting": "refreshes every 30 s",
     "live": "live",
     "offline": "not live: changes show after a reload"
   },
@@ -177,6 +177,7 @@
     "lots_other": "{count} lots · {available}",
     "lotCertificates_one": "{count} with its lot certificate",
     "lotCertificates_other": "{count} with their lot certificate",
+    "everySize": "all sizes × {pieces}",
     "noSubstitutes": "none in stock",
     "substitute_one": "{count} other in stock",
     "substitute_other": "{count} others in stock",

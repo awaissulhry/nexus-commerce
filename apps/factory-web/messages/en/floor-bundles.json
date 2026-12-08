@@ -7,7 +7,7 @@
     "read": "Read {code}",
     "type": "Type a code",
     "camera": {
-      "start": "Use the camera",
+      "start": "Camera",
       "stop": "Stop the camera",
       "error": "The camera does not open: use the scanner or type the code."
     },

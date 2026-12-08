@@ -61,7 +61,7 @@ export function ContainmentTimeDialog({ dialog, offline, actions }: { dialog: Ex
               onChange={(event) => actions?.onContainmentDraft?.({ follow: event.target.checked })}
               label={t(settings.companyId ? 'containmentTime.followTenant' : 'containmentTime.followDefault')}
             />
-            <Field label={t('containmentTime.hours')} hint={hours !== undefined && hours !== null ? (say(containmentSpan(hours)) ?? undefined) : t('containmentTime.hoursHint')}>
+            <Field label={t('containmentTime.hoursLabel')} hint={hours !== undefined && hours !== null ? (say(containmentSpan(hours)) ?? undefined) : t('containmentTime.hoursHint')}>
               <Input
                 size="sm"
                 inputMode="numeric"

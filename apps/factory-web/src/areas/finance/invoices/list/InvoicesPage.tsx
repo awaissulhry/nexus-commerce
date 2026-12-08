@@ -45,6 +45,9 @@ export function InvoicesPage() {
 
 const TILE_LIMIT = 200
 
+/** owr-gh-s2-held-reads: what a refused read says (readProblem of a 403), said at once without the read. */
+const NOT_YOURS = 'problem.read.forbidden'
+
 function InvoicesContainer() {
   const t = useT('finance')
   const locale = useLocale()
@@ -58,10 +61,13 @@ function InvoicesContainer() {
   const { rows, query } = queryFromAddress(params)
   const queryKey = `${query.status ?? ''}|${query.docType ?? ''}`
 
-  const [list, setList] = useState<InvoicesListModel['list']>({ items: null, more: false, problem: null })
+  // owr-gh-s2-held-reads (glitch hunt, BASE sweep P3): without invoices.view every read here is refused (403: the list, the tiles,
+  // the shipped goods, the deferred invoices, a return's credit notes): the page says so at once and asks nothing.
+  const mayRead = can.viewInvoices
+  const [list, setList] = useState<InvoicesListModel['list']>({ items: null, more: false, problem: mayRead ? null : NOT_YOURS })
   const [cursor, setCursor] = useState<string | null>(null)
   const [tiles, setTiles] = useState<InvoicesListModel['tiles']>(null)
-  const [queue, setQueue] = useState<InvoicesListModel['queue']>({ value: null, problem: null })
+  const [queue, setQueue] = useState<InvoicesListModel['queue']>({ value: null, problem: mayRead ? null : NOT_YOURS })
   const [rejected, setRejected] = useState<InvoicesListModel['rejected']>([])
   const [asOf, setAsOf] = useState<string | null>(null)
   const [updates, setUpdates] = useState(0)
@@ -82,6 +88,7 @@ function InvoicesContainer() {
   const readId = useRef(0)
 
   const readTiles = useCallback(async () => {
+    if (!mayRead) return
     try {
       const [drafts, atSdi, rejectedPage, notDelivered] = await Promise.all(
         (['DRAFT', 'SENT', 'REJECTED', 'NOT_DELIVERABLE'] as const).map((status) => listInvoices(api, { status, limit: TILE_LIMIT })),
@@ -103,9 +110,10 @@ function InvoicesContainer() {
     } catch {
       setTiles(null)
     }
-  }, [api])
+  }, [api, mayRead])
 
   const readQueue = useCallback(async () => {
+    if (!mayRead) return
     // The deferred invoices due come from the same DDTs: read beside them ("—" on the tile when it fails).
     deferredDue(api)
       .then(setDeferred)
@@ -115,10 +123,14 @@ function InvoicesContainer() {
     } catch (error) {
       setQueue({ value: null, problem: readProblem(error) })
     }
-  }, [api])
+  }, [api, mayRead])
 
   const readReturn = useCallback(
     async (id: string) => {
+      if (!mayRead) {
+        setReturnCredit({ value: null, problem: NOT_YOURS })
+        return
+      }
       setReturnCredit({ value: null, problem: null })
       try {
         setReturnCredit({ value: await readReturnCredit(api, id), problem: null })
@@ -126,13 +138,14 @@ function InvoicesContainer() {
         setReturnCredit({ value: null, problem: readProblem(error) })
       }
     },
-    [api],
+    [api, mayRead],
   )
   useEffect(() => {
     if (returnId) void readReturn(returnId)
   }, [returnId, readReturn])
 
   const load = useCallback(async () => {
+    if (!mayRead) return
     const id = ++readId.current
     void readTiles()
     void readQueue()
@@ -148,12 +161,13 @@ function InvoicesContainer() {
       if (id !== readId.current) return
       setList({ items: null, more: false, problem: readProblem(error) })
     }
-  }, [api, queryKey, readTiles, readQueue])
+  }, [api, queryKey, readTiles, readQueue, mayRead])
 
   useEffect(() => {
+    if (!mayRead) return
     setList({ items: null, more: false, problem: null })
     void load()
-  }, [load])
+  }, [load, mayRead])
 
   const more = useCallback(async () => {
     if (!cursor) return

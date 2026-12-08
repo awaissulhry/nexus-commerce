@@ -53,6 +53,12 @@ export const accountView = output({
   inboundWaiting: z.number().int(),
   /** Where this account's webhooks are posted (a path on the API), when its provider sends any. */
   inboundPath: z.string().nullable(),
+  /**
+   * gh-b-6 (glitch hunt 12-07, B14): this is the files account of an own server (FACTORY_ENV=own-server): R2 in FAKE mode, so
+   * its files are kept in a folder on this server's own disk (FACTORY_LOCAL_FILES_DIR) — the one real store, not a test. The
+   * mode stays FAKE (the gateway's wall is unchanged); the page says what is true. False everywhere else.
+   */
+  serverFolder: z.boolean(),
   version: z.number().int(),
   createdAt: instant(),
   updatedAt: instant(),

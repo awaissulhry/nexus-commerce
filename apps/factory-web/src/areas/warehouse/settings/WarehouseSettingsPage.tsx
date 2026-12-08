@@ -53,6 +53,7 @@ import {
   separationBody,
   separationDraftOf,
   separationLoosens,
+  settingsReadsOf,
   siteOf,
   sitesOfScope,
   writeProblemOf,
@@ -105,6 +106,8 @@ export function WarehouseSettingsPage() {
       audit: held.has('audit.read'),
     }
   }, [session.permissions])
+  // gh-s4 (glitch hunt SW-4): a page held from this person reads nothing; the rules and the switches ask inventory.stock.view.
+  const reads = useMemo(() => settingsReadsOf(session.permissions, can), [session.permissions, can])
   const address = addressOf(params)
   const companyId = session.company?.id ?? null
   const scopeCompany = bodyCompany(address.scope, companyId)
@@ -143,6 +146,7 @@ export function WarehouseSettingsPage() {
   /** The scope's rules (and, for a company, every company's); `keep`: the drafts stay as typed (a refused save). */
   const loadRules = useCallback(
     async (keep = false) => {
+      if (reads.rulesHeld) return setRules(failed(reads.rulesHeld))
       try {
         const [view, tenant] = await Promise.all([readRules(api, scopeCompany), scopeCompany ? readRules(api, null).catch(() => null) : Promise.resolve(null)])
         setRules(ready(view))
@@ -157,11 +161,12 @@ export function WarehouseSettingsPage() {
         setRules(failed(readProblemOf(error)))
       }
     },
-    [address.scope, api, scopeCompany],
+    [address.scope, api, reads.rulesHeld, scopeCompany],
   )
 
   const loadSeparation = useCallback(
     async (keep = false) => {
+      if (reads.rulesHeld) return setSeparation(failed(reads.rulesHeld))
       try {
         const [view, tenant] = await Promise.all([readSeparation(api, scopeCompany), scopeCompany ? readSeparation(api, null).catch(() => null) : Promise.resolve(null)])
         setSeparation(ready(view))
@@ -171,7 +176,7 @@ export function WarehouseSettingsPage() {
         setSeparation(failed(readProblemOf(error)))
       }
     },
-    [api, scopeCompany],
+    [api, reads.rulesHeld, scopeCompany],
   )
 
   const loadSites = useCallback(async () => {
@@ -222,20 +227,21 @@ export function WarehouseSettingsPage() {
   }, [api, can.crVi, scopeCompany])
 
   const loadAudit = useCallback(async () => {
-    if (!can.audit) return
+    if (!reads.page || !can.audit) return
     const [rulesAudit, defaultsAudit] = await Promise.all([
       rowId ? readChanges(api, { recordType: 'InventorySettings', recordId: rowId, action: 'inventory.rules.save', limit: 50 }).catch(() => null) : Promise.resolve(null),
       siteId ? readChanges(api, { recordType: 'DefaultLocation', siteId, limit: 1 }).catch(() => null) : Promise.resolve(null),
     ])
     setAudit({ rules: rulesAudit, defaults: defaultsAudit })
-  }, [api, can.audit, rowId, siteId])
+  }, [api, can.audit, reads.page, rowId, siteId])
 
   const loadAll = useCallback(async () => {
+    if (!reads.page) return
     setChangedElsewhere(false)
     setReasons(NO_REASONS)
     setReasonAsked([])
     await Promise.all([loadRules(), loadSeparation(), loadSites(), loadApprovals(), loadCrVi()])
-  }, [loadApprovals, loadCrVi, loadRules, loadSeparation, loadSites])
+  }, [loadApprovals, loadCrVi, loadRules, loadSeparation, loadSites, reads.page])
 
   useEffect(() => {
     setRules(reading())
@@ -294,6 +300,7 @@ export function WarehouseSettingsPage() {
         void loadCrVi()
       }
     },
+    reads.page,
   )
 
   // ---- writes ----

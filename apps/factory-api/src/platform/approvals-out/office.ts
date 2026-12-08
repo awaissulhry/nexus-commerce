@@ -1,6 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import { APPROVAL_MAIL_TEMPLATES, requestMail } from '@nexus/factory-domain/approvals-out/mail'
 import { KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
+import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // gh-s1-walk2-order (E16)
 import { PARTNERS_APPROVALS_ASK, PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { answeredLate, approvalLinkExpiresAt, askProblems, decideForRefusal, dueAtFor, reasonProblems, replacesWaitingCheck, reverseRefusal, withdrawProblem } from '@nexus/factory-domain/approvals-out/rules'
 import { parsePreview } from '@nexus/factory-domain/approvals/rules'
@@ -25,14 +26,15 @@ import { opensMeasurementSheets, prepareFileCopy, recordGeneratedFile, systemCal
 import { processFiles } from '../files/service'
 import { assertNoPayByLink, LinkRefusedError } from '../links/pay'
 import { openTaskInCommand, closeTasksInCommand } from '../portal/tasks/store'
+import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label' // gh-s1-walk2-order (E16)
 import { passChecks } from '../overrides/overrides'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
 import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
 import type { RecordAdapter } from './adapter'
-import { deliverMail, queueMail } from './mail'
+import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
 import { adapterFor, adapterOf } from './records'
-import { filesOf, localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
+import { localeOf, lockRequest, OFFICE_COLUMNS, RECORD, readOfficeRow, revokeLinksInCommand, sourceKeyOf, type OfficeRow, type PartnerRow } from './store'
 
 /**
  * The office's side of approval requests (B-W2b-184; COL-064; design links.approve conn "Office: sales.orders › Changes,
@@ -128,20 +130,54 @@ export async function pendingOverrideOf(client: Client, requestId: string): Prom
 
 // B-W2b-F16: codes (kind, status, dueAt) and the record's label in both languages (`words`); the screens say the rest in
 // their own words. No kindName, stateWords or dueWords any more (they were English only).
-async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer | null = null) {
+const LINK_COLUMNS = { id: true, recordId: true, email: true, expiresAt: true, uses: true, maxUses: true, revokedAt: true, lastUsedAt: true } as const
+const peopleOf = (row: OfficeRow): string[] => [row.createdById, row.withdrawnById, row.answeredByUserId, row.decidedForPartyById, row.reversedById].filter((id): id is string => id !== null)
+
+/**
+ * gh-s1-reads (glitch hunt 12-07, E14): what the office views of several requests read, read ONCE for all of them — the record's label
+ * (one adapter read per kind and party), the parties, the links, the people's names, the markups, the waiting overrides and the files.
+ * Before, a record's list (up to 100 rows) ran each view in its own connection with about 7 queries (the order page's design read).
+ */
+async function officeReads(client: Client, rows: readonly OfficeRow[]) {
+  const ids = rows.map((row) => row.id)
+  const labels = new Map<string, Awaited<ReturnType<NonNullable<ReturnType<typeof adapterOf>>['read']>> | null>()
+  for (const row of rows) {
+    const key = `${row.kind}:${row.recordType}:${row.recordId}:${row.partyId}`
+    if (labels.has(key)) continue
+    const adapter = adapterOf(row.kind as ApprovalKind, row.recordType)
+    labels.set(key, adapter ? await adapter.read(client, row.recordId, row.kind as ApprovalKind, { partyId: row.partyId, now: new Date() }) : null)
+  }
+  const parties = new Map((await client.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, legalName: true } })).map((party) => [party.id, party.legalName]))
+  const links = await client.oneOffLink.findMany({ where: { purpose: 'APPROVAL', recordType: RECORD, recordId: { in: ids } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: LINK_COLUMNS })
+  const names = new Map((await client.user.findMany({ where: { id: { in: [...new Set(rows.flatMap(peopleOf))] } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
+  const marked = rows.filter((row) => row.markupFileId !== null)
+  const markups = marked.length > 0 ? await client.fileMarkup.findMany({ where: { OR: marked.map((row) => ({ fileId: row.markupFileId!, partyId: row.partyId })) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { fileId: true, partyId: true, page: true, shapes: true, note: true, createdAt: true } }) : []
+  const tasks = await client.approvalTask.findMany({ where: { kind: OVERRIDE_TASK_KIND, recordType: RECORD, recordId: { in: ids }, status: 'PENDING' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, preview: true } })
+  const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
+  return (row: OfficeRow) => {
+    const task = tasks.find((entry) => entry.recordId === row.id) ?? null
+    const order = task ? overrideOrderOf(parsePreview(task.preview).changes) : null
+    return {
+      record: labels.get(`${row.kind}:${row.recordType}:${row.recordId}:${row.partyId}`) ?? null,
+      party: parties.has(row.partyId) ? { legalName: parties.get(row.partyId)! } : null,
+      links: links.filter((link) => link.recordId === row.id),
+      names,
+      markup: row.markupFileId ? (markups.find((entry) => entry.fileId === row.markupFileId && entry.partyId === row.partyId) ?? null) : null,
+      pending: task ? { taskId: task.id, act: order?.act ?? ('DECIDE_FOR' as const) } : null,
+      files: files.filter((file) => file.recordId === row.id),
+    }
+  }
+}
+
+async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer | null = null, read?: Awaited<ReturnType<typeof officeReads>>) {
   const kind = row.kind as ApprovalKind
-  const adapter = adapterOf(kind, row.recordType)
-  const record = adapter ? await adapter.read(client, row.recordId, kind, { partyId: row.partyId, now: new Date() }) : null
-  const party = await client.party.findUnique({ where: { id: row.partyId }, select: { legalName: true } })
-  const links = await client.oneOffLink.findMany({ where: { purpose: 'APPROVAL', recordType: RECORD, recordId: row.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, email: true, expiresAt: true, uses: true, maxUses: true, revokedAt: true, lastUsedAt: true } })
-  // B-PR-30a/30b: + who decided for the party and who put its answer back.
-  const people = [row.createdById, row.withdrawnById, row.answeredByUserId, row.decidedForPartyById, row.reversedById].filter((id): id is string => id !== null)
-  const names = new Map((await client.user.findMany({ where: { id: { in: people } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
-  const markup = row.markupFileId ? await client.fileMarkup.findFirst({ where: { fileId: row.markupFileId, partyId: row.partyId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { page: true, shapes: true, note: true, createdAt: true } }) : null
+  // gh-s1-reads (E14): one request reads its own; a list hands every view what it read once for all (officeReads).
+  const reads = (read ?? (await officeReads(client, [row])))(row)
+  const { record, party, links, names, markup } = reads
   const status = row.status as ApprovalStatus
   // B-PR-30a/30b: what the reader may do for the party (production.brand.override over its company and customer; never the
   // person who asked; not while an override waits for a second person). The record's own hold is said by the route, in words.
-  const pending = await pendingOverrideOf(client, row.id)
+  const pending = reads.pending
   const overrides = viewer !== null && can(viewer.actor, PRODUCTION_BRAND_OVERRIDE, { companyId: row.companyId, partyId: row.partyId }) && pending === null
   const reversedReason = row.reversedAt ? row.reverseReason : null
   // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF a decided-for answer was recorded from — its name (the office's read only).
@@ -176,7 +212,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
     override: pending,
     askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
     createdAt: toUtcIso(row.createdAt),
-    files: (await filesOf(client, row.id)).map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })),
+    files: reads.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })),
     links: links.map((link) => ({ id: link.id, email: link.email, expiresAt: toUtcIso(link.expiresAt), used: link.uses >= link.maxUses, revoked: link.revokedAt !== null, lastUsedAt: link.lastUsedAt ? toUtcIso(link.lastUsedAt) : null })),
     may: {
       withdraw: status === 'OPEN',
@@ -234,12 +270,17 @@ export async function recordRequests(request: FastifyRequest, recordType: string
   const rows = await request.withClient((client) =>
     client.approvalRequest.findMany({ where: { recordType, recordId, ...(designOnly ? { kind: { in: [...DESIGN_KINDS] } } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100, select: OFFICE_COLUMNS }),
   )
-  const views = []
   const viewer = { actor, actorId: context.actorId }
-  for (const row of rows) {
-    const view = await request.withClient((client) => officeView(client, row, viewer))
-    views.push(designOnly ? withoutWithdraw(view) : view)
-  }
+  // gh-s1-reads (E14): one connection, one batch of reads for the whole list (was one connection and ≈ 7 queries per row).
+  const views = await request.withClient(async (client) => {
+    const read = await officeReads(client, rows)
+    const out = []
+    for (const row of rows) {
+      const view = await officeView(client, row, viewer, read)
+      out.push(designOnly ? withoutWithdraw(view) : view)
+    }
+    return out
+  })
   const kinds = designOnly ? adapter.kinds.filter((kind) => DESIGN_KINDS.includes(kind)) : [...adapter.kinds]
   return { record: { type: recordType, id: recordId, words: record.label }, kinds, held: record.held, requests: views }
 }
@@ -266,8 +307,16 @@ export interface AskBody {
 
 const fail = (issues: Issue[], what: string): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : what, issues)
 
+/**
+ * gh-s1-rest (glitch hunt 12-07, S1-B2): a caller's own write that goes in the ask's ONE command, first — "Ask <customer> to accept"
+ * (modules/sales/orders/ask-acceptance.ts) marks the order waiting there, so an ask refused on the way (the buyer's address bounced,
+ * the recipient rule, the record moved) leaves no order waiting without its request. With it, the record's held words are the command's
+ * own re-read (after this write), never the read before it (which the write is there to lift).
+ */
+export type AskFirst = (tools: CommandTools) => Promise<void>
+
 /** POST /approvals-out. */
-export async function askApproval(request: FastifyRequest, body: AskBody, idempotencyKey?: string) {
+export async function askApproval(request: FastifyRequest, body: AskBody, idempotencyKey?: string, first?: AskFirst) {
   const { context, actor } = officeOf(request)
   const auth = officeAuthOf(request.server)
   const now = auth.clock.now()
@@ -281,7 +330,7 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   const path = DESIGN_KINDS.includes(body.kind) && can(actor, PARTNERS_APPROVALS_ASK, scope) && !can(actor, adapter.ask, scope) ? await request.withClient((client) => designerPath(client, context, body.recordType, body.recordId, record)) : 'none'
   if (path === 'off') throw new NotFoundError('Record not found.')
   if (path === 'none') needs(actor, adapter, scope, 'ask')
-  if (record.held) throw new InvalidStateError(record.held)
+  if (record.held && !first) throw new InvalidStateError(record.held) // gh-s1-rest (S1-B2): with `first`, the command's re-read decides
   const partyId = record.partyId!
   if (body.partyId && body.partyId !== partyId) throw fail([{ path: 'body/partyId', message: 'Not the partner of this record.' }], 'Not the partner of this record.')
   // owr-ov-a7 (BLOCKS A47): one of the same kind waits — the warning comes before anything is prepared (the files' copies, the link).
@@ -309,7 +358,9 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
     const party = await client.party.findUnique({ where: { id: partyId }, select: { language: true } })
     const company = await client.company.findUnique({ where: { id: record.companyId }, select: { legalName: true, tradeName: true } })
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
-    return { allowed, files, contact, party, company, user }
+    // gh-s1-walk2-order (E16; B-TH-303, fix-pr-10's rule): the request mail names the party's OWN references — this party's rows only.
+    const refs = await partnerRefsOf(client, partyId, [{ type: body.recordType, id: body.recordId }], body.recordType === COUNTER_OFFER_RECORD ? [body.recordId] : [])
+    return { allowed, files, contact, party, company, user, refs }
   })
   // B-CP-023 (the money wall D6; review B1): a priced file goes to a partner only from someone who sees prices (else as unknown).
   // owb-b8 (B-TH-083 "every attach path refuses the id it still carries"): nor a measurement sheet from someone who may not open
@@ -338,7 +389,11 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   }
   const token = mintLinkToken({ tenantId: context.tenantId, partyId, linkId })
   const companyName = facts.company?.tradeName ?? facts.company?.legalName ?? ''
-  const mailFacts = { companyName, kind: body.kind, label: record.label[locale], question: body.question.trim(), dueAt: dueAt! }
+  // gh-s1-walk2-order (E16, S5's walk 2): the customer read "#16" on its approval page and receipt but the office's "SO-2026-0001" in
+  // the request mail's subject and question — the mail now says the party's own references too (its page's and receipt's rule: the
+  // record's label and the question's numbers through partnerRecordWords / own); the request keeps the question as the office typed it.
+  const theirs = partnerRecordWords(facts.refs, { type: body.recordType, id: body.recordId }, record.label)
+  const mailFacts = { companyName, kind: body.kind, label: theirs[locale], question: facts.refs.own(body.question.trim()), dueAt: dueAt! }
   const sender = facts.user ? { userId: context.actorId, name: facts.user.displayName, email: facts.user.email } : null
 
   const { result, replayed } = await command(
@@ -349,6 +404,7 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
     askSpec,
     async (tools) => {
       const { tx, now: at } = tools
+      if (first) await first(tools) // gh-s1-rest (S1-B2): the caller's own write, in this same step (one outcome)
       const again = await adapter.read(tx, body.recordId, body.kind, { partyId, now: at })
       if (!again || again.partyId !== partyId) throw new NotFoundError('Record not found.')
       if (again.held) throw new InvalidStateError(again.held)
@@ -382,7 +438,8 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
         dueAt: dueAt!,
         askedBy: sender ? { id: sender.userId, name: sender.name } : null,
       })
-      const outboundId = body.send && to ? await queueMail(tools, { companyId: record.companyId, record: { type: 'OneOffLink', id: linkId }, template: APPROVAL_MAIL_TEMPLATES.request, to, locale, subject: requestMail(locale, mailFacts, '').subject, sender }) : null
+      // gh-s1-ask-links (glitch hunt T1): no sending address (mail off) → the ask is made all the same, no mail; the link is answered once.
+      const outboundId = body.send && to && (await mailReadyFor(tools, record.companyId, sender === null)) ? await queueMail(tools, { companyId: record.companyId, record: { type: 'OneOffLink', id: linkId }, template: APPROVAL_MAIL_TEMPLATES.request, to, locale, subject: requestMail(locale, mailFacts, '').subject, sender }) : null
       tools.audit({
         recordType: RECORD,
         recordId: requestId,
@@ -439,7 +496,19 @@ export async function withdrawApproval(request: FastifyRequest, requestId: strin
  * An OPEN request withdrawn inside the calling command (the office's Withdraw; owr-ov-a7 BLOCKS A47: the request a new one
  * replaces): WITHDRAWN with when, by whom and why, its live links revoked, its partner task cancelled, audit and event.
  */
-async function withdrawInCommand(tools: CommandTools, current: PartnerRow, byId: string, reason: string | null): Promise<void> {
+/**
+ * gh-s1-cancel-requests (glitch hunt 12-07, F8): a cancelled order's counter-offer that still waits for the customer is taken back in
+ * the cancel's own command (locked, the same writes as Withdraw: WITHDRAWN, its links revoked, its task closed, the audit, the event).
+ * An answered one (the customer's yes or no) is left as it is. Returns whether it was withdrawn.
+ */
+export async function withdrawOpenInCancel(tools: CommandTools, approvalId: string, byId: string | null, reason: string | null): Promise<boolean> {
+  const current = await lockRequest(tools.tx, approvalId)
+  if (current.status !== 'OPEN') return false
+  await withdrawInCommand(tools, current, byId, reason)
+  return true
+}
+
+async function withdrawInCommand(tools: CommandTools, current: PartnerRow, byId: string | null, reason: string | null): Promise<void> {
   const problem = withdrawProblem(current.status as ApprovalStatus)
   if (problem) throw new InvalidStateError(problem)
   await tools.tx.approvalRequest.update({ where: { id: current.id }, data: { status: 'WITHDRAWN', withdrawnAt: tools.now, withdrawnById: byId, withdrawReason: reason, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })

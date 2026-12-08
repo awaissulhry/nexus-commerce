@@ -364,6 +364,44 @@ export function cancelHeld(record: CutOrderRecord, can: OrdersCan, busy: boolean
   return null
 }
 
+// ---- owr-s5-gh-lay (glitch hunt S5-04): a lay that will not be cut; a lay (or a leather cut order) left without a ticket ------------
+
+const OPEN_ORDER = (record: CutOrderRecord) => record.cutOrder.status === 'RELEASED' || record.cutOrder.status === 'IN_PROGRESS'
+
+/** Why "Cancel this lay…" is held (else null): the cut order released or started, the lay neither cut nor cancelled (the last one too). */
+export function cancelLayHeld(record: CutOrderRecord, lay: LayView, can: OrdersCan, busy: boolean): Phrase | null {
+  if (!can.manage) return phrase('held.permission', { right: rightRef('production.cutorders.manage') })
+  if (!OPEN_ORDER(record)) return phrase(record.cutOrder.status === 'PLANNED' ? 'held.lay.planned' : 'held.lay.closed')
+  if (lay.status === 'CUT' || lay.status === 'CANCELLED') return phrase('held.lay.done', { seq: lay.seq })
+  if (busy) return phrase('held.busy')
+  return null
+}
+
+/** owr-s5-gh-lastlay (S5-04 rest): the last lay still to cut (every other lay cancelled, none cut) cancels the cut order with it. */
+export function cancelsCutOrder(record: CutOrderRecord, lay: LayView): boolean {
+  return record.lays.every((other) => other.id === lay.id || other.status === 'CANCELLED')
+}
+
+/** Why "New ticket" is held for a lay (else null): it has no live ticket (its ticket was voided), and it is still to cut. */
+export function newLayTicketHeld(record: CutOrderRecord, lay: LayView, can: OrdersCan, busy: boolean): Phrase | null {
+  if (!can.manage) return phrase('held.permission', { right: rightRef('production.cutorders.manage') })
+  if (!OPEN_ORDER(record)) return phrase('held.ticket.notReleased')
+  if (lay.status === 'CUT' || lay.status === 'CANCELLED') return phrase('held.lay.done', { seq: lay.seq })
+  if (lay.ticket) return phrase('held.ticket.live', { number: lay.ticket.number })
+  if (busy) return phrase('held.busy')
+  return null
+}
+
+/** Why "New ticket" is held for a leather cut order (else null): its only ticket was voided, and nothing was cut. */
+export function newLeatherTicketHeld(record: CutOrderRecord, can: OrdersCan, busy: boolean): Phrase | null {
+  if (!can.manage) return phrase('held.permission', { right: rightRef('production.cutorders.manage') })
+  if (!OPEN_ORDER(record)) return phrase('held.ticket.notReleased')
+  const live = record.tickets.find((ticket) => ticket.status !== 'VOID')
+  if (live) return phrase('held.ticket.live', { number: live.number })
+  if (busy) return phrase('held.busy')
+  return null
+}
+
 /** A typed reason long enough (3 to 500 characters). */
 export const reasonOk = (value: string): boolean => value.trim().length >= 3 && value.trim().length <= CUT_ORDER_LIMITS.reason
 
@@ -716,3 +754,17 @@ export function ticketLayout(lines: { readonly heading: string; readonly title: 
     ],
   }
 }
+
+// ---- owr-s5-gh-plies (glitch hunt S5-05): "Change plies…" of one lay -----------------------------------------------------------
+
+/** Why "Change plies…" is held (else null): the cut order released or being cut, the lay planned or being spread. */
+export function pliesHeld(record: CutOrderRecord, lay: LayView, can: OrdersCan, busy: boolean): Phrase | null {
+  if (!can.manage) return phrase('held.permission', { right: rightRef('production.cutorders.manage') })
+  if (record.cutOrder.kind !== 'FABRIC' || (record.cutOrder.status !== 'RELEASED' && record.cutOrder.status !== 'IN_PROGRESS')) return phrase('held.plies.status')
+  if (lay.status !== 'PLANNED' && lay.status !== 'SPREADING') return phrase('held.plies.counted', { seq: lay.seq })
+  if (busy) return phrase('held.busy')
+  return null
+}
+
+/** The plies the lay's rolls give already (spread or allocated): the least it may plan. */
+export const pliesOnRolls = (lay: Pick<LayView, 'rolls'>): number => lay.rolls.reduce((sum, roll) => sum + roll.plies, 0)

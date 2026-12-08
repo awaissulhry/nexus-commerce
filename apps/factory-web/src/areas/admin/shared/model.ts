@@ -78,6 +78,14 @@ export function usesOf(error: ApiError): Record<string, number> {
   return out
 }
 
+/** gh-b-3: whether one of a refusal's issue paths ends with this code (`roles/0/roleId/onlyOwnerGivesPrices`). */
+function issueEnds(error: ApiError, code: string): boolean {
+  return error.issues.some((issue) => {
+    const path = typeof issue.path === 'string' ? issue.path : Array.isArray(issue.path) ? issue.path.join('/') : ''
+    return path === code || path.endsWith(`/${code}`)
+  })
+}
+
 /** A failed read or write as a message key of `admin` (step-up is the dialog's, not a problem). */
 export function problemKey(error: unknown): string {
   if (!isApiError(error)) return 'problem.internal'
@@ -85,12 +93,17 @@ export function problemKey(error: unknown): string {
     case 'signed_out':
       return 'problem.signedOut'
     case 'forbidden':
+      // gh-b-3 (B20, gh-b-1): the Owner's two refusals in their own words, not "ask an administrator for the right".
+      if (issueEnds(error, 'onlyOwnerGivesPrices')) return 'user.held.ownerGivesPrices'
+      if (issueEnds(error, 'ownerOnly')) return 'user.held.ownerOnly'
       return 'problem.forbidden'
     case 'step_up':
       return 'problem.stepUp'
     case 'not_found':
       return 'problem.notFound'
     case 'conflict':
+      // gh-b-3 (B21): a state that does not allow it (an ended role, a person not yet joined) is not "someone else changed it".
+      if (error.code === 'invalid_state') return 'problem.state'
       return Object.keys(usesOf(error)).length > 0 ? 'problem.inUse' : 'problem.conflict'
     case 'invalid':
       return 'problem.invalid'
@@ -104,6 +117,36 @@ export function problemKey(error: unknown): string {
       return 'problem.internal'
   }
 }
+
+/**
+ * gh-b-12 (glitch hunt 2026-12-07, wave 3, the page sweep): the right each Admin page's own read needs, as its API manifest names it.
+ * A person without it who opens the address sees the page's refusal (`problem.forbidden`) at once and the page asks nothing: before,
+ * the read went out and came back 403.
+ */
+export const ADMIN_READ_RIGHTS = {
+  /** GET /org/companies, GET /org/companies/:companyId — Companies & sites, a company, Languages & formats. */
+  companies: 'companies.view',
+  /** GET /integrations/accounts — Connections & API. */
+  connections: 'integrations.view',
+  /** GET /auth/floor/devices — Devices & printers, a device. */
+  devices: 'devices.view',
+  /** GET /numbering/series — Documents & numbering. */
+  numbering: 'numbering.view',
+  /** GET /auth/roles, GET /auth/roles/templates — Roles & permissions. */
+  roles: 'roles.view',
+} as const
+export type AdminRead = keyof typeof ADMIN_READ_RIGHTS
+
+/** What a page does with one of its reads: make it, or (without its right) show its refusal at once and ask nothing. */
+export function adminReads(held: ReadonlySet<string>, read: AdminRead): 'read' | 'held' {
+  return held.has(ADMIN_READ_RIGHTS[read]) ? 'read' : 'held'
+}
+
+/**
+ * gh-b-23 (glitch hunt 2026-12-07, S2 visual review VS9): a list read the person's role refuses (`problem.forbidden`). It is drawn as
+ * ONE "You cannot see this list" (list-frame `ListRefused`), never "Couldn't load this list" with a Try again that cannot help.
+ */
+export const isReadRefused = (problem: string | null | undefined): boolean => problem === 'problem.forbidden'
 
 /** A refusal as a notice: the words for the kind, and for "in use" what still uses the row. */
 export function problemNotice(error: unknown): Notice {

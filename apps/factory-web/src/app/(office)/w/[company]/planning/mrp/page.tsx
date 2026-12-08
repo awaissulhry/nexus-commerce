@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { PlanPage } from '../../../../../../areas/planning/mrp/PlanPage'
 
-export const metadata: Metadata = { title: 'What to buy & make · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.planning.mrp')
 
 /**
  * Planning › What to buy & make (SCR-055; areas/planning/nav.ts, permission planning.view). The company layout above

@@ -103,7 +103,8 @@ export interface LotsListModel {
   q: string
   sites: readonly SiteChoice[]
   siteId: string | null
-  rows: { items: readonly LotRow[] | null; more: boolean; problem: string | null }
+  /** owr-s5-gh-office-p2 (glitch hunt S5-25): `moreFailed` — the next page could not be read: the button stays and says so. */
+  rows: { items: readonly LotRow[] | null; more: boolean; problem: string | null; moreFailed?: boolean }
   counts: LotCounts | null
   asOf: string | null
   live: LiveState
@@ -214,6 +215,8 @@ export interface LotFigures {
 export interface LotHolds {
   lot: readonly HoldRow[]
   hides: readonly HoldRow[]
+  /** owr-s5-gh-lotholds (S5-26): a list stopped at its 200 newest (the API's `truncated`): more holds may exist. */
+  more?: boolean
 }
 
 export interface LotRecordActions {

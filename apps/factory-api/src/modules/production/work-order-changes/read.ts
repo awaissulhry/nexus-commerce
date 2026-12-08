@@ -4,6 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { CHANGE_WORDS, type ChangeCell, type ExtraOutcome, type ExtraPieces, type WorkOrderChangeKind, type WorkOrderChangeStatus } from '@nexus/factory-domain/order-apply/rules'
+import type { PlanWorkOrder } from '@nexus/factory-domain/order-apply/plan'
 import { WORKORDERS_MANAGE, WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -66,6 +67,18 @@ export interface ChangeWorkOrder {
 }
 
 export const WORK_ORDER_COLUMNS = { id: true, number: true, status: true, heldFromStatus: true, kind: true, companyId: true, siteId: true, partyId: true } as const satisfies Prisma.WorkOrderSelect
+
+/**
+ * The work orders the planned changes name, each with every cell it has now (factory-domain order-apply PlanWorkOrder: a lowering
+ * that takes each cell to 0 cancels it). The plan's rows (sales/orders work-order-plan) and owr-s1-s7-2's SCRAP check read them.
+ */
+export async function planWorkOrdersOf(db: Reader, changes: readonly { readonly workOrderId: string | null }[]): Promise<Map<string, PlanWorkOrder>> {
+  const ids = [...new Set(changes.flatMap((change) => (change.workOrderId ? [change.workOrderId] : [])))]
+  if (ids.length === 0) return new Map()
+  const rows = await db.workOrder.findMany({ where: { id: { in: ids } }, select: WORK_ORDER_COLUMNS })
+  const every = await db.workOrderSize.findMany({ where: { workOrderId: { in: ids } }, select: { id: true, workOrderId: true } })
+  return new Map(rows.map((row) => [row.id, { ...row, cellIds: every.filter((cell) => cell.workOrderId === row.id).map((cell) => cell.id) }]))
+}
 
 /** The events the office's screens of changes listen to. */
 export const LIVE_EVENTS = ['work_order_change.proposed', 'work_order_change.applied', 'work_order_change.declined', 'work_order_change.stale', 'workorder.changed', 'workorder.status_changed'] as const

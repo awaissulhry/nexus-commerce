@@ -101,8 +101,8 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
     const KindCell = ({ data }: ICellRendererParams<ClaimRow>) => (data ? <Pill tone={KIND_TONE[data.kind]}>{t(`kind.${data.kind}`)}</Pill> : null)
     const SupplierCell = ({ data }: ICellRendererParams<ClaimRow>) =>
       data ? (
-        <span className="fw-by-cell" title={data.supplier.name}>
-          <span className="fw-by-ellipsis">{data.supplier.name}</span>
+        <span className="fw-by-cell fw-by-grow" title={data.supplier.name}>
+          <span className="fw-by-wrap">{data.supplier.name}</span>
           <span className="fw-by-cell-sub">{data.site.code}</span>
         </span>
       ) : null
@@ -111,11 +111,11 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
         data.lots.length === 0 ? (
           <span className="fw-by-cell-sub">—</span>
         ) : (
-          <span className="fw-by-ellipsis" title={data.lots.map((lot) => lot.code).join(', ')}>
+          <span className="fw-by-wrap" title={data.lots.map((lot) => lot.code).join(', ')}>
             {data.lots.map((lot, index) => (
               <span key={lot.id}>
                 {index > 0 ? ', ' : ''}
-                <Link className="fw-by-link" href={`${model.prefix}/warehouse/lots/${lot.id}`}>
+                <Link className="fw-by-link fw-by-whole" href={`${model.prefix}/warehouse/lots/${lot.id}`}>
                   {lot.code}
                 </Link>
               </span>
@@ -125,8 +125,8 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
       ) : null
     const MaterialCell = ({ data }: ICellRendererParams<ClaimRow>) =>
       data ? (
-        <span className="fw-by-cell" title={data.materials.map((item) => `${item.code} ${item.name}`).join(' · ')}>
-          <span className="fw-by-ellipsis">{data.materials.map((item) => item.name).join(' · ') || '—'}</span>
+        <span className="fw-by-cell fw-by-grow" title={data.materials.map((item) => `${item.code} ${item.name}`).join(' · ')}>
+          <span className="fw-by-wrap">{data.materials.map((item) => item.name).join(' · ') || '—'}</span>
           <span className="fw-by-cell-sub">{data.materials.map((item) => item.code).join(' · ')}</span>
         </span>
       ) : null
@@ -134,8 +134,8 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
       if (!data) return null
       const reason = reasonWords(data.reason, locale)
       return (
-        <span className="fw-by-cell" title={[reason.label, reason.note].filter(Boolean).join(': ')}>
-          <span className="fw-by-ellipsis">{reason.label ?? '—'}</span>
+        <span className="fw-by-cell fw-by-grow" title={[reason.label, reason.note].filter(Boolean).join(': ')}>
+          <span className="fw-by-wrap">{reason.label ?? '—'}</span>
           {reason.note && <span className="fw-by-cell-sub fw-by-ellipsis">{reason.note}</span>}
         </span>
       )
@@ -147,7 +147,12 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
           {data.kind === 'RETURN' && data.lines > 0 && <span className="fw-by-cell-sub">{t('list.returned', { returned: data.returned, count: data.lines })}</span>}
         </span>
       ) : null
-    const RemedyCell = ({ data }: ICellRendererParams<ClaimRow>) => (data ? <span>{data.remedy ? t(`remedy.${data.remedy}`) : t('remedy.none')}</span> : null)
+    const RemedyCell = ({ data }: ICellRendererParams<ClaimRow>) =>
+      data ? (
+        <span className="fw-by-cell fw-by-grow">
+          <span className="fw-by-wrap">{data.remedy ? t(`remedy.${data.remedy}`) : t('remedy.none')}</span>
+        </span>
+      ) : null
     const ValueCell = ({ data }: ICellRendererParams<ClaimRow>) =>
       data ? (
         <span className="fw-by-cell">
@@ -172,17 +177,21 @@ function Page({ model, actions }: { model: ClaimsListModel; actions?: ClaimsList
         />
       ) : null
     return [
-      { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 150, flex: 0.9, cellRenderer: NumberCell },
-      { colId: 'kind', headerName: t('col.kind'), minWidth: 90, flex: 0.6, valueGetter: (params) => (params.data ? t(`kind.${params.data.kind}`) : ''), cellRenderer: KindCell },
-      { colId: 'supplier', headerName: t('col.supplier'), minWidth: 150, flex: 1.3, valueGetter: (params) => params.data?.supplier.name ?? '', cellRenderer: SupplierCell },
-      { colId: 'lot', headerName: t('col.lot'), minWidth: 110, flex: 0.9, cellRenderer: LotCell },
-      { colId: 'material', headerName: t('col.material'), minWidth: 140, flex: 1.2, cellRenderer: MaterialCell },
-      { colId: 'reason', headerName: t('col.reason'), minWidth: 140, flex: 1.2, cellRenderer: ReasonCell },
-      { colId: 'quantity', headerName: t('col.quantity'), minWidth: 110, flex: 0.8, cellRenderer: QuantityCell },
-      { colId: 'remedy', headerName: t('col.remedy'), minWidth: 110, flex: 0.7, cellRenderer: RemedyCell },
-      ...(model.can.cost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 110, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<ClaimRow>] : []),
+      // owr-s5-gh-visual-1 (V09-P18): at 1440 every cell of the one row was cut and the lot number hidden ("SEED-LOT-…"). A lot
+      // code takes 150 (a whole "SEED-LOT-LEA-01"; several lots wrap between the codes, never inside one); Number gives 10 (a
+      // whole "SEED-CLM-0001" needs ~130), Kind 10 (a one-word pill), Supplier 10. Supplier, material, reason and remedy wrap and
+      // the row grows to them (AG autoHeight); the Quantity and Value headers wrap rather than cut; Age 90 holds "24 days".
+      { colId: 'number', headerName: t('col.number'), field: 'number', minWidth: 140, flex: 0.9, cellRenderer: NumberCell },
+      { colId: 'kind', headerName: t('col.kind'), minWidth: 80, flex: 0.6, valueGetter: (params) => (params.data ? t(`kind.${params.data.kind}`) : ''), cellRenderer: KindCell },
+      { colId: 'supplier', headerName: t('col.supplier'), minWidth: 140, flex: 1.3, autoHeight: true, valueGetter: (params) => params.data?.supplier.name ?? '', cellRenderer: SupplierCell },
+      { colId: 'lot', headerName: t('col.lot'), minWidth: 150, flex: 0.9, autoHeight: true, cellRenderer: LotCell },
+      { colId: 'material', headerName: t('col.material'), minWidth: 140, flex: 1.2, autoHeight: true, cellRenderer: MaterialCell },
+      { colId: 'reason', headerName: t('col.reason'), minWidth: 140, flex: 1.2, autoHeight: true, cellRenderer: ReasonCell },
+      { colId: 'quantity', headerName: t('col.quantity'), minWidth: 110, flex: 0.8, wrapHeaderText: true, autoHeaderHeight: true, cellRenderer: QuantityCell },
+      { colId: 'remedy', headerName: t('col.remedy'), minWidth: 110, flex: 0.7, autoHeight: true, cellRenderer: RemedyCell },
+      ...(model.can.cost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 110, flex: 0.7, type: 'rightAligned', wrapHeaderText: true, autoHeaderHeight: true, cellRenderer: ValueCell } satisfies ColDef<ClaimRow>] : []),
       { colId: 'status', headerName: t('col.status'), minWidth: 120, flex: 0.8, cellRenderer: StatusCell },
-      { colId: 'age', headerName: t('col.age'), minWidth: 70, flex: 0.5, type: 'rightAligned', cellRenderer: AgeCell },
+      { colId: 'age', headerName: t('col.age'), minWidth: 90, flex: 0.5, type: 'rightAligned', cellRenderer: AgeCell },
       { colId: 'more', headerName: t('col.more'), minWidth: 64, maxWidth: 64, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]
   }, [t, locale, model.prefix, model.can.cost, model.timeZone])

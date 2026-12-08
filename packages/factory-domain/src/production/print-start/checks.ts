@@ -78,6 +78,11 @@ export interface PrintProblem {
   /** The work order it is about (null: the order's, e.g. the customer's credit). */
   readonly workOrderNumber: string | null
   readonly words: string
+  /**
+   * owr-gh-s2-print-words (glitch hunt T8): the numbers of the words, so a window says them in its own language by the code (the
+   * words stay the API's English). SIZES_TO_FOLLOW: `line`, `count`; BASKETS: `count`, `max`. Absent: the code alone says it.
+   */
+  readonly params?: Readonly<Record<string, number>> | undefined
 }
 
 /** One work order's checklist (today's checklistOf, with no override), by its number. */
@@ -97,6 +102,8 @@ export interface ExtraProblem {
    * under it as a WARN, and named in the press's override. Absent: as CHECK_CLASS says.
    */
   readonly override?: string | undefined
+  /** owr-gh-s2-print-words (T8): the numbers of the words (PrintProblem `params`). */
+  readonly params?: Readonly<Record<string, number>> | undefined
 }
 
 export interface PrintCheckAnswer {
@@ -130,7 +137,7 @@ export function printProblems(checks: readonly WorkOrderChecks[], extras: readon
       }
     }
   }
-  for (const extra of extras) problems.push({ code: extra.override ?? extra.code, class: extra.override ? 'WARN' : CHECK_CLASS[extra.code], workOrderNumber: extra.workOrderNumber, words: extra.words })
+  for (const extra of extras) problems.push({ code: extra.override ?? extra.code, class: extra.override ? 'WARN' : CHECK_CLASS[extra.code], workOrderNumber: extra.workOrderNumber, words: extra.words, ...(extra.params ? { params: extra.params } : {}) })
   const listed = new Set(problems.map((problem) => problem.code))
   // owr-ov-b3 (B9): the product's own codes a person may pass come after the work order's, each once.
   const productCodes = [...new Set(extras.flatMap((extra) => (extra.override ? [extra.override] : [])))]

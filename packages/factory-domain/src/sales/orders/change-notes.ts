@@ -139,7 +139,7 @@ export interface ExtraKept {
   readonly outcome: 'CHARGE' | 'LEFTOVER' | 'SCRAP' | null
 }
 
-/** "2 extra pieces kept as the customer's leftover" — the outcome's own words (order-apply CHANGE_WORDS.extraOutcome's). */
+/** "2 extra pieces left to production" — the outcome's own words (order-apply CHANGE_WORDS.extraOutcome's; owr-s1-s7-2: what really happens). */
 function extraText(extra: ExtraKept, locale: NoteLocale): string {
   const it = locale === 'it'
   const pieces = it ? `${extra.count} ${extra.count === 1 ? 'pezzo in più' : 'pezzi in più'}` : `${extra.count} extra ${extra.count === 1 ? 'piece' : 'pieces'}`
@@ -147,9 +147,11 @@ function extraText(extra: ExtraKept, locale: NoteLocale): string {
     case 'CHARGE':
       return it ? `${pieces} ${extra.count === 1 ? 'tenuto e addebitato' : 'tenuti e addebitati'} al cliente` : `${pieces} kept and charged to the customer`
     case 'LEFTOVER':
-      return it ? `${pieces} ${extra.count === 1 ? 'tenuto' : 'tenuti'} come rimanenza del cliente` : `${pieces} kept as the customer's leftover`
+      // owr-s1-s7-2 (no-stops S7): no code keeps a leftover yet: the pieces stay on their work order, production decides.
+      return it ? `${pieces} ${extra.count === 1 ? 'lasciato' : 'lasciati'} alla produzione` : `${pieces} left to production`
     case 'SCRAP':
-      return it ? `${pieces} da scartare, con la loro approvazione` : `${pieces} to scrap, with their approval`
+      // owr-s1-s7-2: a work order left with only these is cancelled; a cut made-to-measure unit is scrapped on its own.
+      return it ? `${pieces} da scartare` : `${pieces} to scrap`
     default:
       return it ? `${pieces} ${extra.count === 1 ? 'tenuto' : 'tenuti'}` : `${pieces} kept`
   }

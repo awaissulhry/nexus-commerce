@@ -17,7 +17,7 @@
     "exportGrid": "Export the grid (CSV)",
     "strategy": "Production strategy per item",
     "keys": "Keyboard shortcuts",
-    "noSites": "No site plans yet: set up a plant in Planning settings.",
+    "noSites": "No site plans yet: add a plant in Admin › Companies & sites.",
     "sitesFailed": "Couldn’t load the sites",
     "truncated": "Showing the first {count} style-colours by code: search a style to see the others.",
     "unplacedTitle": "Some demand has no making site",
@@ -28,7 +28,7 @@
     "MONTH": "Month"
   },
   "live": {
-    "connecting": "Connecting…",
+    "connecting": "Refreshes every 30 s",
     "live": "Live",
     "offline": "Offline: updates paused"
   },
@@ -272,7 +272,7 @@
     "offline": "No connection to the server. Check the network and try again.",
     "gone": "This site is not there any more.",
     "moved": "The demand moved while you read it: the list starts again.",
-    "noSite": "No site to plan: set up a plant in Planning settings."
+    "noSite": "No site to plan: add a plant in Admin › Companies & sites."
   },
   "mps": {
     "noAccess": {
@@ -286,7 +286,7 @@
       "more": "More actions",
       "demand": "Demand & forecast",
       "keys": "Keyboard shortcuts",
-      "noSites": "No site plans yet: set up a plant in Planning settings.",
+      "noSites": "No site plans yet: add a plant in Admin › Companies & sites.",
       "readOnly": "You can read the strategies; changing them needs the right to manage production strategies (planners and production managers have it)."
     },
     "list": {
@@ -391,7 +391,7 @@
       "forbidden": "You may not see the planning of this site.",
       "offline": "No connection to the server. Check the network and try again.",
       "gone": "This site is not there any more.",
-      "noSite": "No site to plan: set up a plant in Planning settings."
+      "noSite": "No site to plan: add a plant in Admin › Companies & sites."
     },
     "notice": {
       "bulkDone_one": "{count} item has a new strategy.",

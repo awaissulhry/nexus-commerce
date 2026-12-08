@@ -154,7 +154,7 @@ export const designScreen = defineDesignScreen<BundlesViewModel>({
       id: 'made-online',
       label: 'Tickets just made (online)',
       model: model(proposal({ cells: cells([{ bundled: 16, toBundle: 0, quantities: [] }, { bundled: 4, toBundle: 0, pending: 8, quantities: [] }]), tickets: madeOnline })),
-      note: 'Each ticket: its code, the two ticks (Saved on this tablet → Recorded by the office), then its print job: in the queue, sent, printed.',
+      note: 'Each ticket: its code, the two ticks (Saved on this tablet → Sent and saved), then its print job: in the queue, sent, printed.',
     },
     {
       id: 'print-failed',

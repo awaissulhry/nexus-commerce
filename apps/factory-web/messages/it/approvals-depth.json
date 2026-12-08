@@ -12,7 +12,7 @@
   "approveAs": "Approva come '{meaning}'",
   "reject": "Rifiuta",
   "later": {
-    "W3": "Arriva più avanti (W3)."
+    "W3": "Arriva più avanti."
   },
   "meaning": {
     "REVIEWED": "Revisionato",
@@ -446,7 +446,7 @@
       "noDue": "Nessun limite",
       "stepUp": "Chiedi un nuovo codice di autenticazione con la firma",
       "stepUpHeld": "Prima scegli il significato della firma.",
-      "delegationLater": "La delega (fuori ufficio) arriva più avanti (W3)."
+      "delegationLater": "La delega (fuori ufficio) arriva più avanti."
     },
     "test": {
       "title": "Prova",

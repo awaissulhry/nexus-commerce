@@ -15,7 +15,10 @@ import { useOrderChangeGate } from '../../tasks/mywork/use-order-change-gate'
 import { TASK_ROUTES } from '../../tasks/routes'
 import { timingOrKeep } from '../../tasks/scans/api'
 import type { TaskProblem } from '../../tasks/shared/task-api'
-import { fetchBasket, moveBaskets, reportDone, tickQuality, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
+import { fetchBasket, moveBaskets, reportDone, tickNoPhoto, tickQuality, uploadQualityPhoto, type BasketRead, type QualityStep } from '../api'
+// owr-a-ns5 (no-stops S5): "No photo possible" — the reason, then the person's own PIN (../no-photo.ts).
+import { noPhotoNext, noPhotoOpened, noPhotoOverride, noPhotoPinProblem, noPhotoStepsOf, noPhotoWarnings, type NoPhotoHeld } from '../no-photo'
+import { floorStepUp } from '../../tasks/shared/step-up'
 import { HELP_READY } from '../help'
 import { phoneJobsOf } from '../home/home-kit'
 import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
@@ -46,7 +49,12 @@ import { HELD_KINDS, heldActOf, sendHeldAct, type HeldAct } from '../override'
 import type { DoneWay } from '../undo/done'
 // owr-s5-pr2a (C12, C13, C19, C20, C22): BASE's floor "Do it anyway" window over the page — the pass of a hold, a take over, a switch.
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { passAnywayOf, passedOf, passOpenerOf, sendBasketAnyway, timingAnywayOf, type BasketAnyway } from '../anyway'
+// owr-a-gh-walk2-floor (S5's walk 2, E32): and a step of another kind of work than the station's — the window, its reason as kindReason.
+import { otherKindAnywayOf, passAnywayOf, passedOf, passOpenerOf, sendBasketAnyway, timingAnywayOf, type OtherKindAnyway, type PageAnyway } from '../anyway'
+import { kindReasonOf } from '../../tasks/shared/anyway'
+// owr-a-gh-walk2-floor (E33): a department picked in the head reads the basket again.
+import { usePhoneHead, workingPersonOf } from '../../frame/phone-head'
+import type { Translate } from '../../../lib/i18n/messages'
 
 /**
  * owb-fl5 steps 2–4 — the basket page's container (`/floor/basket/<code>`). It reads `GET /production/baskets/:code` (with `via=scan`
@@ -62,6 +70,8 @@ import { passAnywayOf, passedOf, passOpenerOf, sendBasketAnyway, timingAnywayOf,
  *   Take it here             fl2's TAKEN_HERE move (online; logged with the warning)
  *   Not good: send back      fl2's BACK move, reason Work again (online)
  *   a quality tick           today's checklist tick (kept on the phone first); a quality photo: the QC photo route (online)
+ *   No photo possible        owr-a-ns5 (no-stops S5; ../no-photo.ts): the team leader's (can.noPhoto) tick of a photo step with a reason
+ *                            (FloorDoItAnyway), then their own PIN (403 stepUp → POST /floor/step-up → the same tick), online only
  *   Operation                owr-s5-4 (R6 D8): a production station's tablet opens its Operation screen with this basket's code
  *   Ask the team leader      owr-s5-15 (P/floor.js:53): on a locked basket ONE tap sends the ask "Let me work on this basket" (today's
  *                            POST /production/calls/station with the site's ASK_ACCESS type and the basket, online first, kept on the
@@ -78,13 +88,18 @@ import { passAnywayOf, passedOf, passOpenerOf, sendBasketAnyway, timingAnywayOf,
  *                            again. "Work on this basket anyway…" / "Run on, first piece pending…" (the read's `passes.may`) opens it for
  *                            the pass of the hold (`POST …/pass`), then the basket reads again: the worker starts it on their own name.
  *                            Online only; the window closes first, then the page moves on (BASE owr-b-66).
+ *                            owr-a-gh-walk2-floor (S5's walk 2, E32): a Start or Done of a step that is other work than the station's
+ *                            (OTHER_KIND) opens the same window in the floor's words; its reason sends the act again as the API's
+ *                            `kindReason` (kept on the scan and its audit row), and the Done of that step on this page carries it too.
+ *   a department pick        owr-a-gh-walk2-floor (E33): a department picked in the head (on this page or any) reads the basket again —
+ *                            "in another department" and the dock are the server's answer for the department in force.
  * The worker's name never appears; the customer is its CODE.
  */
 
 /** How long the dock's short message stands (P/ui.js toast). */
 const SAID_MS = 2600
 
-type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'refused'; readonly words: string } | { readonly state: 'ready'; readonly read: BasketRead; readonly at: number }
+type Load = { readonly state: 'loading' | 'offline' | 'unavailable' } | { readonly state: 'refused'; readonly say: (t: Translate) => string } | { readonly state: 'ready'; readonly read: BasketRead; readonly at: number }
 
 /** The step a timing action and a report name: the one it is at. */
 const hereOperationOf = (view: BasketView): string | null => view.route.steps.find((step) => step.state === 'HERE')?.operationId ?? view.place.operationId
@@ -117,8 +132,12 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [held, setHeld] = useState<HeldAct | null>(null)
   const [override, setOverride] = useState<OverrideModel | null>(null)
   // owr-s5-pr2a: the act the "Do it anyway" window holds (as it was sent), and its send under way.
-  const [anyway, setAnyway] = useState<BasketAnyway | null>(null)
+  const [anyway, setAnyway] = useState<PageAnyway | null>(null)
   const [anywayBusy, setAnywayBusy] = useState(false)
+  // owr-a-gh-walk2-floor (E32): the reason given here for a step of another kind of work (the window's), for that step's Start and Done.
+  const kindReason = useRef<{ readonly operationId: string; readonly reason: string } | null>(null)
+  // owr-a-ns5: the "No photo possible" the page holds (the step, the tick's body under one client id, the reason, the PIN step).
+  const [noPhoto, setNoPhoto] = useState<NoPhotoHeld | null>(null)
   const [gotIt, setGotIt] = useState<readonly string[]>(() => gotItHere())
   // owb-fl-lm6 row 8: the dock's short message (P's floor toast, 2.6 s).
   const [qcSaid, setQcSaid] = useState<string | null>(null)
@@ -137,18 +156,22 @@ export function BasketPage({ code }: { readonly code: string }) {
       const answer = await fetchBasket(api, code, asScan)
       if (answer.ok) {
         // owr-s5-24 step 9 (b): every refusal in the floor's own words (../refusal.ts), never the office's English or a card code.
-        if (answer.value.refusal) return setLoad({ state: 'refused', words: refusalWordsOf(answer.value.refusal.code, tb) })
+        // owr-a-gh-floor-words-2 (the Urdu walk W6): the words are said when drawn, in the language then — never fixed at the first read,
+        // which can answer before the person's language is known (an Urdu worker read the Italian "Nessun cesto…").
+        const refusal = answer.value.refusal
+        if (refusal) return setLoad({ state: 'refused', say: (t) => refusalWordsOf(refusal.code, t) })
         setSteps(answer.value.quality?.steps ?? [])
         // owr-s5-15: the read says whether the ask waits (`access.asked`) from here on.
         setAccessAsked(false)
         return setLoad({ state: 'ready', read: answer.value, at: Date.now() })
       }
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
-      if (answer.problem.kind === 'notFound') return setLoad({ state: 'refused', words: tb('page.notFound') })
-      if (answer.problem.kind === 'refused') return setLoad({ state: 'refused', words: problemWordsOf(answer.problem, tb) })
+      const problem = answer.problem
+      if (problem.kind === 'notFound') return setLoad({ state: 'refused', say: (t) => t('page.notFound') })
+      if (problem.kind === 'refused') return setLoad({ state: 'refused', say: (t) => problemWordsOf(problem, t) })
       setLoad({ state: answer.problem.kind === 'offline' ? 'offline' : 'unavailable' })
     },
-    [api, code, sessionEnded, tb],
+    [api, code, sessionEnded],
   )
 
   // The code a scan handed over (Home's router) says "the basket is in front of me": read once, as a scan.
@@ -172,6 +195,17 @@ export function BasketPage({ code }: { readonly code: string }) {
     undoneSeen.current = undone
     void read(scanned)
   }, [undone, read, scanned])
+
+  // owr-a-gh-walk2-floor (S5's walk 2, E33: after "Reparto: Controllo qualità" the page still said "This basket is in another department"
+  // until a reload): a department picked in the head — this page's pill or any page's — is where the basket stands for this device now
+  // (the read's `here`, the dock): the basket is read again on each pick, as the basket home reads its lists (frame/phone-head `picks`).
+  const head = usePhoneHead(workingPersonOf(me))
+  const picksSeen = useRef(head.picks)
+  useEffect(() => {
+    if (picksSeen.current === head.picks) return
+    picksSeen.current = head.picks
+    void read(scanned)
+  }, [head.picks, read, scanned])
 
   const view = load.state === 'ready' ? viewOf(load.read) : null
   const gate = useOrderChangeGate({ api, online, workOrderIds: view ? [view.basket.workOrderId] : [], enabled: view !== null })
@@ -219,6 +253,10 @@ export function BasketPage({ code }: { readonly code: string }) {
 
   const goHome = () => router.replace(BASKET_HOME)
 
+  /** owr-a-gh-walk2-floor (E32): the reason kept for this step goes with its Start and its Done (the API's kindReason); none else. */
+  const kindReasonFor = (operationId: string, act: 'start' | 'resume' | 'pause' | 'report'): { readonly kindReason?: string } =>
+    (act === 'start' || act === 'report') && kindReason.current?.operationId === operationId ? { kindReason: kindReason.current.reason } : {}
+
   const timing = (route: 'start' | 'resume' | 'pause') =>
     act(async () => {
       const operationId = view ? hereOperationOf(view) : null
@@ -229,7 +267,7 @@ export function BasketPage({ code }: { readonly code: string }) {
       // owr-s5-41: a Start on another worker's paused basket is the team leader's take over (the dock offers it only then: can.takeOver).
       const takeOver = route === 'start' && view.work.state === 'PAUSED' && !view.work.mine
       // owr-s5-ov-c2a (C35): the body and the client id made here — a Start held by a skill keeps them for the team leader's override.
-      const body = { code: view.basket.code, workOrderOperationId: operationId }
+      const body = { code: view.basket.code, workOrderOperationId: operationId, ...kindReasonFor(operationId, route) }
       const clientScanId = newIdempotencyKey()
       const sent = await timingOrKeep(api, queue, online, route, body, note, clientScanId)
       if (sent.kept) {
@@ -238,6 +276,13 @@ export function BasketPage({ code }: { readonly code: string }) {
         return null
       }
       if (!sent.answer.ok && route === 'start') setHeld(heldActOf('start', { clientScanId, body, note }, sent.answer.problem))
+      // owr-a-gh-walk2-floor (E32): a step of another kind of work than the station's — the window; its reason sends the Start again.
+      const kindAct = !sent.answer.ok && route === 'start' ? otherKindAnywayOf(sent.answer.problem, 'start', tb) : null
+      if (kindAct) {
+        feedback('warning')
+        setAnyway(kindAct)
+        return null
+      }
       // owr-s5-pr2a (C20, C22): the kit's warnings in the floor's words open the window over the page (the same act kept: body, client id).
       const anywayAct = !sent.answer.ok ? timingAnywayOf(sent.answer.problem, { route, body, clientScanId, note }, tb) : null
       if (anywayAct) {
@@ -267,7 +312,7 @@ export function BasketPage({ code }: { readonly code: string }) {
       // owr-s5-26 step 2 (look F6 (3); P/core.js:577): My record keeps where it goes from → to (as the Undo bar: no next = Ready to ship).
       const fromDept = stepBarOf(view, locale).now?.dept ?? null
       // owr-s5-ov-c2a (C35): the body and the client id made here — a Done held by a check keeps them for the team leader's override.
-      const body = { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity }
+      const body = { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity, ...kindReasonFor(operationId, 'report') }
       const note = { fromDept: recordDeptOf(fromDept), toDept: recordDeptOf(nextDept, nextDept === null) }
       const clientScanId = newIdempotencyKey()
       const sent = await reportDone(api, queue, online, body, note, clientScanId)
@@ -281,6 +326,13 @@ export function BasketPage({ code }: { readonly code: string }) {
         scanId = sent.answer.value.scan?.id ?? null
         groupId = sent.answer.value.movedGroupId ?? null
       } else {
+        // owr-a-gh-walk2-floor (E32): a step of another kind of work than the station's — the window; its reason sends the Done again.
+        const kindAct = otherKindAnywayOf(sent.answer.problem, 'done', tb)
+        if (kindAct) {
+          feedback('warning')
+          setAnyway(kindAct)
+          return null
+        }
         setHeld(heldActOf('report', { clientScanId, body, note }, sent.answer.problem))
         return sent.answer.problem
       }
@@ -341,10 +393,62 @@ export function BasketPage({ code }: { readonly code: string }) {
     goHome()
   }
 
+  // ---- owr-a-ns5 (no-stops S5; BLOCKS C33): "No photo possible" — the tick with the reason, then the PIN, online only -----------------
+  const sendNoPhoto = async (held: NoPhotoHeld, override: OverrideInput) => {
+    setNoPhoto({ ...held, override, busy: true, pinProblem: null })
+    const next = noPhotoNext(await tickNoPhoto(api, held.body, override))
+    // The API asks the person's own PIN: the PIN step takes the window's place (asked again after a PIN: it did not hold).
+    if (next.kind === 'stepUp') return setNoPhoto({ ...held, override, stage: 'stepUp', busy: false, pinProblem: held.stage === 'stepUp' ? 'unavailable' : null })
+    setNoPhoto(null)
+    if (next.kind === 'done') {
+      feedback('success')
+      setSteps((now) => stepDone(now, held.step.code))
+      return void read(scanned)
+    }
+    if (next.problem.kind === 'signedOut') return void sessionEnded()
+    feedback('error')
+    setProblem(said(next.problem))
+    void read(scanned)
+  }
+
+  const signNoPhoto = (override: OverrideInput) => {
+    const held = noPhoto
+    if (!held || held.busy) return
+    if (!online) {
+      setNoPhoto(null)
+      feedback('error')
+      return setProblem(tb('dock.needsNetwork'))
+    }
+    void sendNoPhoto(held, noPhotoOverride(override))
+  }
+
+  const pinNoPhoto = async (pin: string) => {
+    const held = noPhoto
+    if (!held || held.busy || !held.override) return
+    setNoPhoto({ ...held, busy: true, pinProblem: null })
+    const problem = noPhotoPinProblem(await floorStepUp(api, pin))
+    if (problem === 'signedOut') return void sessionEnded()
+    if (problem) return setNoPhoto({ ...held, busy: false, pinProblem: problem })
+    await sendNoPhoto(held, held.override)
+  }
+
+  /**
+   * owr-a-gh-walk2-floor (E32): the window's reason is kept for the step, then the act goes again with it as a NEW act (the refused one
+   * wrote nothing): the Start or the Done as the dock sends it, online first, kept on the phone with no network (the queue takes kindReason).
+   */
+  const sendOtherKind = async (held: OtherKindAnyway, override: OverrideInput) => {
+    setAnyway(null)
+    const operationId = view ? hereOperationOf(view) : null
+    if (!operationId) return
+    kindReason.current = { operationId, reason: kindReasonOf(override.reason) }
+    await (held.act === 'start' ? timing('start') : done())
+  }
+
   // ---- owr-s5-pr2a (C12, C13, C19, C20, C22): the "Do it anyway" window's act, sent again with the reason (online only) ---------
   const sendAnyway = async (override: OverrideInput) => {
     const held = anyway
     if (!held || anywayBusy) return
+    if (held.kind === 'otherKind') return void sendOtherKind(held, override)
     if (!online) {
       setAnyway(null)
       feedback('error')
@@ -507,6 +611,14 @@ export function BasketPage({ code }: { readonly code: string }) {
       }
       case 'sendBack':
         return back ? void move('BACK', back.operationId) : undefined
+      // owr-a-ns5 (no-stops S5): the team leader's "No photo possible: ‹step›…" — ONE client id for the tick, its reason and its PIN.
+      case 'noPhoto': {
+        if (!online) return setProblem(tb('dock.needsNetwork'))
+        const step = noPhotoStepsOf(steps, view.can, online).find((one) => one.code === action.code)
+        if (!step || !operationId) return
+        setProblem(null)
+        return setNoPhoto(noPhotoOpened(step, { code: view.basket.code, workOrderOperationId: operationId }, newIdempotencyKey()))
+      }
     }
   }
 
@@ -565,6 +677,13 @@ export function BasketPage({ code }: { readonly code: string }) {
         return void sendAnyway(action.override)
       case 'anywayClose':
         return anywayBusy ? undefined : setAnyway(null)
+      // owr-a-ns5: "No photo possible" — Sign (the reason), the PIN, Cancel (nothing sent; not while a send is under way).
+      case 'noPhotoSign':
+        return signNoPhoto(action.override)
+      case 'noPhotoPin':
+        return void pinNoPhoto(action.pin)
+      case 'noPhotoClose':
+        return noPhoto?.busy ? undefined : setNoPhoto(null)
       // owr-s5-ov-c2a (C35): the override pop-up — Cancel closes it (the refusal and its button stay), the PIN signs, the rest are its steps.
       case 'override':
         if (action.action.type === 'overrideClose') return setOverride(null)
@@ -580,7 +699,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         // owr-s5-17 (look row W-82 (4)): the frame's title names the basket by its name ("B-0001J1"), as its head.
         frame: { ...frame, title: tb('page.title', { code: basketNameOf(view?.basket.code ?? code) }) },
         state: ready && !view && !load.read.restricted ? 'unavailable' : load.state,
-        refusal: load.state === 'refused' ? load.words : null,
+        refusal: load.state === 'refused' ? load.say(tb) : null,
         read: ready ? load.read : null,
         view,
         bar: view ? stepBarOf(view, locale) : null,
@@ -595,7 +714,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         designPending: pendingNote !== null,
         elsewhere: view ? elsewhereOf(view) : false,
         dock: { dock, next: nextDept, here: hereDept, now: view ? (stepBarOf(view, locale).now?.dept ?? null) : null, canAsk: HELP_READY, busy, problem, said: qcSaid, operation, pass: view ? passOpenerOf(view, online) : null, override: held !== null },
-        qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy } : null,
+        qc: view && quality && dock.kind === 'working' && view.quality ? { steps, progress: quality, back: back ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
         stepsOpen,
         askOpen,
         design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code } : null,
@@ -605,6 +724,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         override: override ? { ...override, offline: !online } : null,
         // owr-s5-pr2a: the "Do it anyway" window (its lines and button in the floor's words) and the passes given here.
         anyway: anyway ? { warnings: anyway.warnings, act: anyway.act, busy: anywayBusy } : null,
+        // owr-a-ns5: "No photo possible" — the reason window, then the PIN step in its place.
+        noPhoto: noPhoto ? { stage: noPhoto.stage, step: noPhoto.step.words, code: noPhoto.body.code, warnings: noPhotoWarnings(noPhoto.step, tb), busy: noPhoto.busy, pinProblem: noPhoto.pinProblem } : null,
         passed: view ? passedOf(view, locale) : [],
         online,
         accessAsked,

@@ -49,6 +49,8 @@ export interface FieldDialogModel {
   customerChoice?: boolean
   /** The picker: what was typed, the customers found (null while read), the read's refusal (a `fault.*` key). */
   customers?: { query: string; results: ReadonlyArray<{ id: string; code: string; legalName: string }> | null; problem: string | null } | null
+  /** gh-b-11: why "One customer only" is held (a `customer.*` key: the person may not read the customers), or null/absent. */
+  customerHeld?: string | null
 }
 
 export interface FieldDialogActions {
@@ -320,7 +322,7 @@ export function FieldDialog({ model, actions }: { model: FieldDialogModel; actio
               <legend>{t('customer.legend')}</legend>
               <div className="fw-flds-choice-row">
                 <RadioCard variant="row" name="fw-flds-customer" value="every" checked={draft.forCustomer === 'every'} selected={draft.forCustomer === 'every'} onChange={() => set({ forCustomer: 'every' })} title={t('customer.every')} description={t('customer.everyHint', { record: recordWord })} />
-                <RadioCard variant="row" name="fw-flds-customer" value="one" checked={draft.forCustomer === 'one'} selected={draft.forCustomer === 'one'} onChange={() => set({ forCustomer: 'one' })} title={t('customer.one')} description={t('customer.oneHint', { record: recordWord })} />
+                <RadioCard variant="row" name="fw-flds-customer" value="one" checked={draft.forCustomer === 'one'} selected={draft.forCustomer === 'one'} disabled={!!model.customerHeld} onChange={() => set({ forCustomer: 'one' })} title={t('customer.one')} description={model.customerHeld ? t(model.customerHeld) : t('customer.oneHint', { record: recordWord })} />
               </div>
               {draft.forCustomer === 'one' &&
                 (draft.partyId ? (

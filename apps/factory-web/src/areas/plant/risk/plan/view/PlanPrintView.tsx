@@ -1,12 +1,14 @@
 'use client'
 
-import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { Banner, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import type { Measure, MeasureView } from '../../api'
 import { LAW, sourceWords } from '../../model'
 import { RISK_NAMESPACES, useCost, useDay, useWords } from '../../view/parts'
@@ -54,6 +56,7 @@ function Print({ model }: { model: PlanPrintModel }) {
     groups.set(measure.assessmentId, group)
   }
   const columns = [t('measures.col.title'), t('measures.col.risk'), t('planPrint.roles'), t('measures.col.owner'), t('measures.col.due'), ...(model.seesCost ? [t('measures.col.cost')] : []), t('measures.col.status'), t('measures.col.source')]
+  if (!model.canView) return <PrintRefused title={t('access.title')} body={t('access.body')} />
   return (
     <PrintView
       title={t('planPrint.title')}
@@ -64,9 +67,7 @@ function Print({ model }: { model: PlanPrintModel }) {
       printHeld={waiting ? t('common.stillLoading') : null}
       labels={ds.printView}
     >
-      {!model.canView ? (
-        <EmptyState title={t('access.title')} description={t('access.body')} />
-      ) : model.problem ? (
+      {model.problem ? (
         <Banner tone="warning" title={t('measures.failed')}>
           {t(model.problem)}
         </Banner>
@@ -82,6 +83,8 @@ function Print({ model }: { model: PlanPrintModel }) {
           {[...groups.entries()].map(([id, group]) => (
             <PrintSection key={id} title={group.title}>
               <SummaryTable
+                // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                stackOnPhone
                 label={group.title}
                 columns={columns}
                 rows={group.rows.map((measure) => ({

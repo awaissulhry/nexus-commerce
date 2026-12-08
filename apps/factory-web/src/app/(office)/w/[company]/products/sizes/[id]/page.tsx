@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../shell/office/page-title'
 import { ScaleRecord } from '../../../../../../../areas/products/sizes/record/ScaleRecord'
 
-export const metadata: Metadata = { title: 'Size scale · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.products.sizeScale')
 
 /** Products › Libraries › Sizes & measurements › a size scale (SCR-049; `?tab=sizes|points|whereused`). */
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {

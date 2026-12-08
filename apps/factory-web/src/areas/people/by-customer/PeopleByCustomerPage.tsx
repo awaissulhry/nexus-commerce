@@ -23,15 +23,16 @@ import {
   type ICellRendererParams,
 } from '@nexus/ui/grid'
 import { WithMessages } from '../../../record-panels/i18n'
-import { useOfficeApi } from '../../../lib/session/context'
+import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useT } from '../../../lib/i18n/provider'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../lib/i18n/messages'
 import { isApiError } from '../../../lib/api/errors'
 import { PeoplePicture } from '../../../lib/people-picture/view/PeoplePicture'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
+import { PageRefused } from '../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { readByCustomer, setEveryCustomer, setExtra, setGiven, type ByCustomer, type ExtraRight, type PoolCustomer, type PoolPerson } from './api'
-import { NS, bulkStepOf, customerLetterOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, withEvery, withExtra, withTick, workRightOf } from './model'
+import { NS, bulkStepOf, byCustomerReads, customerLetterOf, givenKey, givenSetOf, hasExtra, nextGiven, rightsLineOf, roleChipOf, withEvery, withExtra, withTick, workRightOf } from './model'
 import './people-by-customer.css'
 
 /**
@@ -49,7 +50,8 @@ export function PeopleByCustomerPage() {
   )
 }
 
-type Read = { readonly status: 'loading' } | { readonly status: 'ready'; readonly value: ByCustomer } | { readonly status: 'failed'; readonly words: string }
+// gh-b-34 (glitch hunt V05-P05#3, VS9): `refused` — the role may not see the page (no roles.assign, or the read answered 403): ONE refusal.
+type Read = { readonly status: 'loading' } | { readonly status: 'ready'; readonly value: ByCustomer } | { readonly status: 'failed'; readonly words: string } | { readonly status: 'refused' }
 
 interface PoolContext {
   readonly read: ByCustomer
@@ -74,6 +76,7 @@ function refusalOf(error: unknown, t: Translate): string {
 
 function Page() {
   const api = useOfficeApi()
+  const session = useOfficeSession()
   const t = useT(NS)
   const lists = useT('lists')
   const [read, setRead] = useState<Read>({ status: 'loading' })
@@ -85,13 +88,19 @@ function Page() {
   const readRef = useRef<ByCustomer | null>(null)
   readRef.current = read.status === 'ready' ? read.value : null
 
+  // gh-b-12: without roles.assign the page says so at once and asks nothing (the read answered 403).
+  const reads = byCustomerReads(session.permissions)
   const load = useCallback(() => {
+    if (reads === 'held') {
+      setRead({ status: 'refused' })
+      return () => undefined
+    }
     const control = new AbortController()
     readByCustomer(api, control.signal)
       .then((value) => !control.signal.aborted && setRead({ status: 'ready', value }))
-      .catch((error: unknown) => !control.signal.aborted && setRead({ status: 'failed', words: refusalOf(error, t) }))
+      .catch((error: unknown) => !control.signal.aborted && setRead(isApiError(error) && error.kind === 'forbidden' ? { status: 'refused' } : { status: 'failed', words: refusalOf(error, t) }))
     return () => control.abort()
-  }, [api, t])
+  }, [api, t, reads])
   useEffect(() => load(), [load])
 
   const mark = (key: string, on: boolean) => setBusy((current) => {
@@ -229,6 +238,16 @@ function Page() {
         </Button>
       </GridSelectionActions>
     ) : null
+
+  // gh-b-34 (glitch hunt V05-P05#3, VS9): the page is only read here, so a role without the right gets "You cannot see this page" ONCE —
+  // not the red "Only the owner and an admin change this." with a Try again that cannot help.
+  if (read.status === 'refused') {
+    return (
+      <div className="fw-pbc">
+        <PageRefused />
+      </div>
+    )
+  }
 
   return (
     <div className="fw-pbc">

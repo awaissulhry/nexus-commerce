@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { CapacityPage } from '../../../../../../areas/planning/capacity/CapacityPage'
 
-export const metadata: Metadata = { title: 'Capacity & load · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.planning.capacity')
 
 /**
  * Planning › Capacity & load (SCR-123; areas/planning/nav.ts, permission planning.view): the load against capacity per

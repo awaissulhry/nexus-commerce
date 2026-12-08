@@ -99,17 +99,25 @@ export const answerPaymentNotice = (api: ApiClient, orderId: string, noticeId: s
 
 // ---- owb-of6 step 4: Download all (owb-of1 step 5; L5: one zip of what the reader may open) ----------------------------------------
 
-/** The zip's bytes and how many files were left out (`x-left-out`: priced without the grain, locked body data). */
-export async function downloadOrderZip(api: ApiClient, orderId: string): Promise<{ bytes: Uint8Array; leftOut: number }> {
+/**
+ * The zip's bytes and how many files were left out (`x-left-out`: priced without the grain, locked body data) or could not be read from
+ * the store (`x-missing`, gh-s1-money-tab C7: before, the zip silently held fewer files).
+ */
+export async function downloadOrderZip(api: ApiClient, orderId: string): Promise<{ bytes: Uint8Array; leftOut: number; missing: number }> {
   let leftOut = 0
+  let missing = 0
+  const countOf = (raw: string | null) => {
+    const value = Number(raw ?? '0')
+    return Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0
+  }
   const bytes = await api.bytes(`/sales/orders/${encodeURIComponent(orderId)}/files/zip`, {
     method: 'POST',
     body: {},
     idempotencyKey: newIdempotencyKey(),
     onHeaders: (headers) => {
-      const value = Number(headers.get('x-left-out') ?? '0')
-      leftOut = Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0
+      leftOut = countOf(headers.get('x-left-out'))
+      missing = countOf(headers.get('x-missing'))
     },
   })
-  return { bytes, leftOut }
+  return { bytes, leftOut, missing }
 }

@@ -36,7 +36,9 @@ import { Lightbox as DsLightbox, ReplyComposer as DsReplyComposer } from '@nexus
 import { TagInput as DsTagInput } from '@nexus/ui/primitives'
 import { ChangeValue as DsChangeValue } from '@nexus/ui/grid'
 import { dsLabels, type DsLabels } from './ds-labels'
-import { catalogueFor, createTranslator, type Reader } from './messages'
+import { DEFAULT_TIME_ZONE } from './format'
+import { useFloorLanguage } from '../floor-words/provider'
+import { catalogueFor, createTranslator, URDU, type Reader } from './messages'
 import type { Locale } from './locales'
 import { useLocale, useReader } from './provider'
 import { classWithWidth, type WindowTone, type WindowWidth } from '../window-shell/model'
@@ -80,9 +82,26 @@ export function dsWordsFor(locale: Locale, reader: Reader = 'office'): DsLabels 
   return words
 }
 
-/** The DS words of the page's language, as its reader reads them (no catalogue provider needed). */
+/**
+ * owr-a-gh-floor-words-2 (the Urdu walk W7 W8 W9): the DS words on the floor in Urdu — the floor's own Urdu for the DS parts the floor
+ * shows (`floor-ds`, the same key paths as `ds-words`) over English, English's plural rules and numbers, and the "ago" ladder in Urdu.
+ */
+export function dsWordsForFloorUrdu(reader: Reader = 'office'): DsLabels {
+  const id = `ur:${reader}`
+  let words = CACHE.get(id)
+  if (!words) {
+    words = dsLabels(createTranslator('en', { ...catalogueFor('en', 'ds-words', reader), ...(URDU['floor-ds'] ?? {}) }), 'en', DEFAULT_TIME_ZONE, 'ur-PK')
+    CACHE.set(id, words)
+  }
+  return words
+}
+
+/** The DS words of the page's language, as its reader reads them (no catalogue provider needed); on the floor in Urdu, Urdu. */
 export function useDsWords(): DsLabels {
-  return dsWordsFor(useLocale(), useReader())
+  const locale = useLocale()
+  const reader = useReader()
+  const floor = useFloorLanguage()
+  return floor === 'ur' ? dsWordsForFloorUrdu(reader) : dsWordsFor(locale, reader)
 }
 
 /** The catalogue's words with the screen's own over them, key by key. */
@@ -157,6 +176,12 @@ export const DateTimeField: typeof DsDateTimeField = (props) => {
 }
 export const DateRangePicker: typeof DsDateRangePicker = (props) => <DsDateRangePicker {...props} labels={own(useDsWords().dateRange, props.labels)} />
 export const AsOf: typeof DsAsOf = (props) => <DsAsOf {...props} labels={own(useDsWords().asOf, props.labels)} />
+/**
+ * gh-b-24 (glitch hunt 2026-12-07, S2's look VS16) — a page band's freshness says what it is: "Updated now", "Updated 5 minutes ago"
+ * (Italian "Aggiornato ora"), never a lone "now" at the top of a page. The same DS AsOf (its hover time, `now`, `via`, a missing
+ * time's words); only the `ago` words carry "Updated". Where the page writes its own word before the time, AsOf stays.
+ */
+export const UpdatedAsOf: typeof DsAsOf = (props) => <DsAsOf {...props} labels={own(useDsWords().asOfUpdated, props.labels)} />
 export const Countdown: typeof DsCountdown = (props) => <DsCountdown {...props} labels={own(useDsWords().countdown, props.labels)} />
 export const Timeline: typeof DsTimeline = (props) => <DsTimeline {...props} labels={own(useDsWords().timeline, props.labels)} />
 export const FileDropzone: typeof DsFileDropzone = (props) => <DsFileDropzone {...props} labels={own(useDsWords().fileDropzone, props.labels)} />

@@ -1,8 +1,8 @@
 import { Suspense } from 'react'
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../../../shell/office/page-title'
 import { TemplateRecord } from '../../../../../../../../areas/products/sizes/templates/record/TemplateRecord'
 
-export const metadata: Metadata = { title: 'Measurement template · Nexus Factory' }
+export const generateMetadata = officeTitle('titles:office.products.measurementTemplate')
 
 /**
  * Products › Libraries › Sizes & measurements › a measurement template (SCR-049-template, B-W2b-362; `?tab=points|mtm|whereused`):

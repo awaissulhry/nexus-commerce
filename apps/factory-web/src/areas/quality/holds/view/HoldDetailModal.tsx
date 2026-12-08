@@ -208,6 +208,7 @@ export function HoldDetailModal({
 function HoldTab({ value, model, actions }: { value: HoldDetail; model: HoldsListModel; actions?: HoldsListActions }) {
   const t = useT('holds')
   const locale = useLocale()
+  const stock = useT('stock') // owr-gh-s2-nl-quality (V08-P08): the units' words ("ft²")
   const hold = value.hold
   const held = value.canChange ? null : changeHeld(hold, model.can) ?? 'held.noPlace'
   const people = model.people[hold.siteId]
@@ -276,7 +277,7 @@ function HoldTab({ value, model, actions }: { value: HoldDetail; model: HoldsLis
           // B-W2b-17: the hold's number (HOLD series); an older hold has none.
           { label: t('detail.number'), value: <span className="fw-q-code">{numberText(hold)}</span>, hint: hold.number ? undefined : t('detail.numberNone') },
           { label: t('detail.records', { count: hold.subjects.length }), value: subjects, hint: t(nounKey(hold.subjectType), { count: hold.subjects.length }) },
-          { label: t('detail.quantity'), value: quantityWords(hold.quantity, t) ?? '—' },
+          { label: t('detail.quantity'), value: quantityWords(hold.quantity, t, { locale, stock }) ?? '—' },
           { label: t('detail.blocks'), value: t(blocksKey(hold.subjectType)) },
           { label: t('detail.reason'), value: reasonText(hold, model.reasons, locale), hint: hold.reasonNote ?? undefined },
           {

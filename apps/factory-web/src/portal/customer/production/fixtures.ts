@@ -97,6 +97,16 @@ const ROWS: ProductionRow[] = [
   row(7, { marks: { ...NO_MARKS, onHold: true, words: [w('On hold: waiting for your artwork', 'In attesa: aspettiamo la vostra grafica')] }, waiting: YOU }),
 ]
 
+// owr-gh-c-visual-p5 (visual review V13-P27 #1, Italian): the Stage cell at its fullest — a long stage name ("In preparazione", "Pronto per
+// la spedizione"), its step, the count, the next step and two marks. Every line keeps to one line in any language: nothing is cut.
+const PARTLY = w('Partly shipped', 'Spedito in parte')
+const CHANGE = w('Change pending', 'Modifica in attesa')
+const FULL_STAGE_ROWS: ProductionRow[] = [
+  row(8, { urgency: URGENT(1), marks: { ...NO_MARKS, partlyShipped: true, changePending: true, words: [PARTLY, CHANGE] } }),
+  row(9, { stage: stage('QUALITY', '2026-11-20'), cutStarted: true, count: { done: 32, of: 40, words: w('32 of 40 inspected', '32 su 40 controllati') }, next: { kind: 'STAGE', stage: 'READY', gate: null, date: '2026-11-28', words: STAGES.READY }, marks: { ...NO_MARKS, partlyShipped: true, words: [PARTLY] } }),
+  row(10, { stage: stage('READY', '2026-11-25'), cutStarted: true, next: null, marks: { ...NO_MARKS, changePending: true, words: [CHANGE] } }),
+]
+
 const USE: UrgentUse = { used: 2, max: 3, agreed: 0, left: 1, over: false, words: w('2 of 3 urgent used', '2 urgenti su 3') }
 
 function read(over: Partial<ProductionList> = {}): ProductionList {
@@ -337,6 +347,7 @@ export const designScreen = defineDesignScreen<ProductionCaseBuilder>({
       model: productionCase(),
       note: 'A row locked by us with our reason, one asked of us, one waiting on you (a PP sample), one on hold. Their PO first, then "Your order 4"; never the office’s series, nothing of another customer.',
     },
+    { id: 'stage-words', label: 'owr-gh-c-visual-p5 · The Stage cell at its fullest: a long stage name, its step, count, next step and two marks — one line each, in any language', model: productionCase(() => ({ list: { read: read({ items: FULL_STAGE_ROWS }) } })), note: 'V13-P27 #1: in Italian "In preparazione · Passo 1 di 5" took a second line and the marks were cut at the row’s edge. The stage name now shortens with "…" (the cell says it whole on hover); its step stays whole.' },
     { id: 'urgency-off', label: 'F-PR-11 · Urgency off for this customer: no urgency column, group, chip or action', model: productionCase(() => ({ list: { read: read({ urgencyOn: false, urgentUse: null }) }, band: { urgentOrder: false } })) },
     { id: 'reader', label: 'F-PR-11 · A role that only reads: no mark, no Urgent order', model: productionCase(() => ({ list: { mayMark: false, report: null, mayAsk: false }, band: { urgentOrder: false } })) },
     { id: 'bulk-bar', label: 'F-PR-23a · Two rows picked: the bulk bar (Mark urgent · Mark regular · Move to top · Approve · Ask ▾ · More ▾)', model: productionCase((locale) => ({ list: picked(locale, 3, 4) })) },

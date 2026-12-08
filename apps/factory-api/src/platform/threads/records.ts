@@ -83,6 +83,12 @@ export const THREAD_RECORDS: Readonly<Record<string, RecordResolver>> = Object.f
     const style = await client.style.findUnique({ where: { id }, select: { companyId: true, brandPartyId: true } })
     return style ? { companyId: style.companyId, siteId: null, partyId: style.brandPartyId } : null
   },
+  // gh-c (glitch hunt C14; BASE's sweep): a library colour opens in its record panels (web lib/records/record-links.ts:40-41) —
+  // its company (none: tenant-wide), no site, no party: internal notes only, nothing is shared from it.
+  Colour: async (client, id) => {
+    const colour = await client.colour.findUnique({ where: { id }, select: { companyId: true } })
+    return colour ? { companyId: colour.companyId, siteId: null, partyId: null } : null
+  },
   // modules/invoicing (SCR-081; B-W1-50 the courtesy copy of an invoice SDI could not deliver): the seller company and
   // the customer (its buyer), so the copy and its replies stay with that customer.
   Invoice: async (client, id) => {

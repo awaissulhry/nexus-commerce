@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '../../../../../lib/api/client'
-import { isApiError } from '../../../../../lib/api/errors'
+import { isApiError, issuePath } from '../../../../../lib/api/errors'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../../lib/window-shell/override'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useLocale } from '../../../../../lib/i18n/provider'
@@ -21,8 +21,10 @@ import { romeToday } from '../../model'
 import { officeDraftPort } from '../../draft/api'
 import type { Order } from '../../api'
 import { answerPaymentNotice, downloadOrderZip, giveToCustomersDesigner, readPaymentNotices, readWarehouseLegs, restrictOrder, type PaymentNotice } from './api'
-import { designApprovedOf, designAskBodyOf, designStateOf, designWithHelpOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { designApprovedOf, designAskBodyOf, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, mayRestrict, readsDesignState, textCardOf, type DesignState, type LegFacts, type OrderFlowActions, type OrderFlowModel } from './model'
+import { peopleChanged } from '../../../../../lib/chat-panel/profile/bus' // gh-s1-reread (A11)
 import { useOrderMembers } from './use-order-members' // owr-s2-41 step 3: the people on the order = the chat's members (S1's ONE read)
+import { askRecipientOf } from '../revised-order-ask' // gh-s1-ask-links: the design ask goes to the confirmation's recipient
 
 /**
  * owr-ov-a7 (BLOCKS A47): "Send the design for approval" while a design request waits. `warnings` (null: none) are the ONE
@@ -57,8 +59,12 @@ export function pictureChoicesOf(read: OrderFilesRead | null | undefined): Pictu
  * the request the order came from (its subject; "The order as it was written"), S5's baskets per department (the strip), and
  * Restrict on the floor (of1 step 4; the order is read again after it).
  */
-export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride } {
+export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void; /* gh-s1-walk2-order (E18) */ onFilesChanged?: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride; /* owr-buildc-ns3b */ rereadDesign: () => void; /* owr-gh-s2-order-reads (F1, T5) */ rereadLegs: () => void; /* gh-s1-reread */ again: () => void; /* gh-s1-rest (S1-A14) */ rereadNotices: () => void } {
   const { api, order, permissions, files, onReload } = input
+  // gh-s1-walk2-order (E18, S5's walk 2): a picture uploaded in "The picture of the order" is a new file of the order — the Files tab
+  // read it only at the next page load ("Files 2" with 3 files). The page's files are read again once the upload is done.
+  const filesChanged = useRef(input.onFilesChanged)
+  filesChanged.current = input.onFilesChanged
   const locale = useLocale()
   const orderId = order?.id ?? null
   const status = order?.status ?? null
@@ -71,22 +77,40 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   // `people`), and a re-read of the baskets after the window moved, gave or solved one.
   const [basketPeople, setBasketPeople] = useState<OrderFlowModel['basketPeople']>(null)
   const [basketsRead, setBasketsRead] = useState(0)
+  // gh-s1-reread (glitch hunt 12-07, T2): the page's word "read them again" — after MY act, on Reload and on the resync (the poll): the
+  // "I paid" notices, the design's state and the log follow the order (the legs and baskets have their own: rereadLegs, onBaskets).
+  const [turn, setTurn] = useState(0)
+  const again = useCallback(() => setTurn((count) => count + 1), [])
   const [notices, setNotices] = useState<PaymentNotice[] | null>(null) // owb-of6
   const [noticeAct, setNoticeAct] = useState<{ busy: string | null; problem: string | null }>({ busy: null, problem: null })
   const [zip, setZip] = useState<OrderFlowModel['zip']>({ busy: false, leftOut: null, problem: null })
   const [restrict, setRestrict] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null })
-  const [design, setDesign] = useState<{ state: DesignState | null; approved: { name: string; at: string } | null; busy: boolean; problem: string | null }>({ state: null, approved: null, busy: false, problem: null }) // owb-of7; owr-s4-f9: + approved
+  const [design, setDesign] = useState<{ state: DesignState | null; approved: { name: string; at: string } | null; busy: boolean; problem: string | null; linkOnce?: string | null }>({ state: null, approved: null, busy: false, problem: null }) // owb-of7; owr-s4-f9: + approved; gh-s1-ask-links: + linkOnce
 
   // S3's legs: only for a reader with shipping.view and an order that left (never asked for a draft or one in production).
   const seesShipping = permissions.includes('shipping.view')
+  // owr-gh-s2-order-reads (glitch hunt F1): "It arrived" changes the leg, not the order's status — the page asks for the legs again
+  // after a leg act, a shipment event and the poll (rereadLegs).
+  // A failed re-read keeps the legs shown for this order (owr-b-40); a failed first read shows none, as before.
+  const [legsRead, setLegsRead] = useState(0)
+  const rereadLegs = useCallback(() => setLegsRead((count) => count + 1), [])
+  const legsFor = useRef<string | null>(null)
   useEffect(() => {
-    if (!orderId || !status || !seesShipping || !LEG_STATUSES.has(status)) return setLegs(null)
+    if (!orderId || !status || !seesShipping || !LEG_STATUSES.has(status)) {
+      legsFor.current = null
+      return setLegs(null)
+    }
     const abort = new AbortController()
     readWarehouseLegs(api, orderId, abort.signal)
-      .then(setLegs)
-      .catch(() => setLegs(null))
+      .then((rows) => {
+        legsFor.current = orderId
+        setLegs(rows)
+      })
+      .catch(() => {
+        if (legsFor.current !== orderId) setLegs(null)
+      })
     return () => abort.abort()
-  }, [api, orderId, status, seesShipping])
+  }, [api, orderId, status, seesShipping, legsRead])
 
   // The request the order came from: its subject and, for an order that came as text, the words it was written with.
   useEffect(() => {
@@ -100,8 +124,14 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   }, [api, requestId])
 
   // S5's baskets per department (the strip): only while the order is on the floor.
+  // owr-gh-s2-order-reads (glitch hunt T4): the board is also read again on a floor event, after the print and on the poll
+  // (onBaskets); a failed re-read keeps the board shown for this order (owr-b-40), a failed first read shows none, as before.
+  const basketsFor = useRef<string | null>(null)
   useEffect(() => {
-    if (!orderId || !status || !FLOOR_STATUSES.has(status)) return setDepartments(null)
+    if (!orderId || !status || !FLOOR_STATUSES.has(status)) {
+      basketsFor.current = null
+      return setDepartments(null)
+    }
     const abort = new AbortController()
     // owr-s2-tiles (BUILD-A's Production walk; P rec.js:438 deptStrip over orderStages): the board names the six and every route in use;
     // the order's line routes keep only ITS departments (no route read: every column, as before).
@@ -113,8 +143,10 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         // `outside` (basketsOf, owr-a-f15b), so the band's chip never calls it ready.
         setBaskets(basketsOf(board, locale))
         setBasketPeople(board.people ?? null) // owr-ord-fin1
+        basketsFor.current = orderId
       })
       .catch(() => {
+        if (basketsFor.current === orderId) return // owr-gh-s2-order-reads: keep what is shown
         setDepartments(null)
         setBaskets(null)
         setBasketPeople(null)
@@ -135,24 +167,45 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
           setSolve({ busy: null, problem: null })
           onBaskets()
         })
-        .catch((error: unknown) => setSolve({ busy: null, problem: isApiError(error) && error.message ? error.message : 'solve.failed' }))
+        .catch((error: unknown) => {
+          // gh-s1-words-2 (A13): our words, never the API's English; a moved basket reads the baskets again.
+          const said = flowProblemOf(error, 'solve.failed')
+          setSolve({ busy: null, problem: said.key })
+          if (said.reread) onBaskets()
+        })
     },
     [api, maySolve, solve.busy, onBaskets],
   )
 
   // ---- owb-of6 step 3: the customer's "I paid" notices (of1; before it lands the read fails and nothing is shown) ----
+  // gh-s1-rest (glitch hunt S1-A14): read again on their own too — a customer's new "I paid" (the live payment_notice.sent) and every
+  // resync (the poll), on any tab (Money's count, Overview's waiting row): they move without the order's version. A failed re-read
+  // keeps the notices shown for this order (owr-b-40); a failed first read shows none, as before.
+  const noticesFor = useRef<string | null>(null)
   const readNotices = useCallback(
     (id: string, signal?: AbortSignal) =>
       readPaymentNotices(api, id, signal)
-        .then(setNotices)
-        .catch(() => setNotices(null)),
+        .then((rows) => {
+          if (signal?.aborted) return
+          noticesFor.current = id
+          setNotices(rows)
+        })
+        .catch(() => {
+          if (!signal?.aborted && noticesFor.current !== id) setNotices(null)
+        }),
     [api],
   )
   useEffect(() => {
-    if (!orderId) return setNotices(null)
+    if (!orderId) {
+      noticesFor.current = null
+      return setNotices(null)
+    }
     const abort = new AbortController()
     void readNotices(orderId, abort.signal)
     return () => abort.abort()
+  }, [orderId, readNotices, turn])
+  const rereadNotices = useCallback(() => {
+    if (orderId) void readNotices(orderId)
   }, [orderId, readNotices])
   const onNotice = useCallback(
     (noticeId: string, state: 'RECORDED' | 'DISMISSED') => {
@@ -164,7 +217,12 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
           setNoticeAct({ busy: null, problem: null })
           void readNotices(orderId)
         })
-        .catch((error: unknown) => setNoticeAct({ busy: null, problem: isApiError(error) && error.message ? error.message : 'notices.failed' }))
+        .catch((error: unknown) => {
+          // gh-s1-money-tab (glitch hunt 12-07, C6): our words, never the API's English; answered or changed meanwhile: read again.
+          const changed = isApiError(error) && error.kind === 'conflict'
+          setNoticeAct({ busy: null, problem: changed ? 'notices.changed' : 'notices.failed' })
+          if (changed) void readNotices(orderId)
+        })
     },
     [api, orderId, notices, noticeAct.busy, readNotices],
   )
@@ -175,7 +233,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     if (!orderId || zip.busy) return
     setZip({ busy: true, leftOut: null, problem: null })
     downloadOrderZip(api, orderId)
-      .then(({ bytes, leftOut }) => {
+      .then(({ bytes, leftOut, missing }) => {
         const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/zip' }))
         const link = document.createElement('a')
         link.href = url
@@ -184,9 +242,9 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         link.click()
         link.remove()
         setTimeout(() => URL.revokeObjectURL(url), 60_000)
-        setZip({ busy: false, leftOut, problem: null })
+        setZip({ busy: false, leftOut, missing, problem: null })
       })
-      .catch((error: unknown) => setZip({ busy: false, leftOut: null, problem: isApiError(error) && error.message ? error.message : 'zip.failed' }))
+      .catch((error: unknown) => setZip({ busy: false, leftOut: null, problem: zipProblemOf(error) }))
   }, [api, orderId, number, zip.busy])
   const log = useMemo(() => (orderId ? orderLogReader(api, orderLogPath('office', 'order', orderId)) : null), [api, orderId])
   // ---- end owb-of6
@@ -211,6 +269,11 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     const abort = new AbortController()
     void readDesign(orderId, abort.signal)
     return () => abort.abort()
+  }, [orderId, seesApprovals, readDesign, turn])
+  // owr-buildc-ns3b (the wave 1 look): the design's state read again on the page's word — after "Decide for <customer>" recorded the
+  // customer's yes, the band and the agreement say "approved" at once (no stale "waits for the customer's approval").
+  const rereadDesign = useCallback(() => {
+    if (orderId && seesApprovals) void readDesign(orderId)
   }, [orderId, seesApprovals, readDesign])
   const mayDesign = maySendDesign(permissions)
   const pictureFileId = order?.pictureFileId ?? null
@@ -222,13 +285,16 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const [designWarnings, setDesignWarnings] = useState<readonly OverrideWarning[] | null>(null)
   const onSendDesign = useCallback((override?: OverrideInput) => {
     if (!orderId || !pictureFileId || design.busy || !mayDesign) return
-    setDesign((now) => ({ ...now, busy: true, problem: null }))
+    setDesign((now) => ({ ...now, busy: true, problem: null, linkOnce: null }))
     const say = flowWordsFor(language as Locale, 'outside')
-    // owr-s1-f12b: the ONE body (band/model designAskBodyOf), shared with the design desk.
-    askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: (n) => say('design.question', { number: n }) }), ...(override ? { override } : {}) })
-      .then(() => {
+    // owr-s1-f12b: the ONE body (band/model designAskBodyOf), shared with the design desk. gh-s1-ask-links (E1): to the confirmation's
+    // recipient when there is one (the revised order's rule), else the portal task only; a link the API answers is shown once.
+    const recipient = order ? askRecipientOf(api, order, { quotes: permissions.includes('quotes.view') }) : Promise.resolve(null)
+    recipient
+      .then((to) => askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: (n) => say('design.question', { number: n }), recipient: to }), ...(override ? { override } : {}) }))
+      .then((answer) => {
         setDesignWarnings(null)
-        setDesign((now) => ({ ...now, busy: false, state: 'WAITS' }))
+        setDesign((now) => ({ ...now, busy: false, state: 'WAITS', linkOnce: answer.url }))
         void readDesign(orderId)
       })
       .catch((error: unknown) => {
@@ -237,9 +303,12 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
           setDesignWarnings(warnings.map((warning) => (warning.code === 'REPLACES_WAITING' ? { ...warning, words: office('design.replaces') } : warning)))
           return setDesign((now) => ({ ...now, busy: false }))
         }
-        setDesign((now) => ({ ...now, busy: false, problem: isApiError(error) && error.message ? error.message : 'design.failed' }))
+        // gh-s1-words-2 (E8): by kind (the picture no longer a file of the order, the order moved on or ended), else design.failed.
+        const said = flowProblemOf(error, 'design.failed')
+        setDesign((now) => ({ ...now, busy: false, problem: said.key }))
+        if (said.reread) onReload()
       })
-  }, [api, orderId, pictureFileId, design.busy, mayDesign, language, number, readDesign, office])
+  }, [api, order, permissions, orderId, pictureFileId, design.busy, mayDesign, language, number, readDesign, office, onReload])
   const designOverride = useMemo<DesignOverride>(
     () => ({ warnings: designWarnings, onSend: (override: OverrideInput) => onSendDesign(override), onClose: () => setDesignWarnings(null) }),
     [designWarnings, onSendDesign],
@@ -259,7 +328,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const partyId = order?.partyId ?? null
   const uploads = permissions.includes('files.upload')
   const shares = permissions.includes('files.manage')
-  const upload = useMemo(() => (orderId && save && uploads ? officeOrderPictureUpload(api, { orderId, companyId, partyId, share: shares }) : null), [api, orderId, save, uploads, companyId, partyId, shares])
+  const upload = useMemo(() => (orderId && save && uploads ? officeOrderPictureUpload(api, { orderId, companyId, partyId, share: shares, onDone: () => filesChanged.current?.() }) : null), [api, orderId, save, uploads, companyId, partyId, shares])
 
   const onRestrict = useCallback(
     (restricted: boolean) => {
@@ -270,7 +339,11 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
           setRestrict({ busy: false, problem: null })
           onReload()
         })
-        .catch((error: unknown) => setRestrict({ busy: false, problem: isApiError(error) && error.message ? error.message : 'restrict.failed' }))
+        .catch((error: unknown) => {
+          const said = flowProblemOf(error, 'restrict.failed') // gh-s1-words-2 (A13)
+          setRestrict({ busy: false, problem: said.key })
+          if (said.reread) onReload()
+        })
     },
     [api, order, restrict.busy, onReload],
   )
@@ -284,11 +357,16 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       .then(() => {
         setGive({ busy: false, problem: null })
         onReload()
+        peopleChanged({ recordType: 'SalesOrder', recordId: orderId }) // gh-s1-reread (A11): the designer shows on People at once
       })
-      .catch((error: unknown) => setGive({ busy: false, problem: isApiError(error) && error.message ? error.message : 'give.failed' }))
+      .catch((error: unknown) => {
+        const said = flowProblemOf(error, 'give.failed') // gh-s1-words-2 (A13): "no factory designer yet" in the reader's words
+        setGive({ busy: false, problem: said.key })
+        if (said.reread) onReload()
+      })
   }, [api, orderId, give.busy, onReload])
 
-  if (!order) return { model: null, actions: {}, designOverride }
+  if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs, again, rereadNotices }
   return {
     model: {
       legs,
@@ -302,14 +380,27 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       basketPeople, // owr-ord-fin1
       solve: { may: maySolve, busy: solve.busy, problem: solve.problem }, // owr-a-f8b (row 30)
       log,
+      logAgain: `${order.version}:${turn}`, // gh-s1-reread (B4)
       notices: { rows: notices, busy: noticeAct.busy, problem: noticeAct.problem, may: permissions.includes('payments.record') },
       zip,
       // owr-s2-f1 (finish row 2): no approval yet and the customer's designer on it = HELP, "The designer helps".
-      design: { state: designWithHelpOf(design.state, order?.withDesigner), approved: design.approved /* owr-s4-f9 (row 31) */, may: mayDesign, held: !pictureFileId ? 'design.noPicture' : null /* owr-ov-a7 (A47): a waiting request is no hold — the API warns (REPLACES_WAITING) */, busy: design.busy, problem: design.problem, reads: seesApprovals && designRead === order.id /* owr-s2-f3 (rows 3, 4) */ },
+      design: { state: designWithHelpOf(design.state, order?.withDesigner), approved: design.approved /* owr-s4-f9 (row 31) */, may: mayDesign, held: !pictureFileId ? 'design.noPicture' : null /* owr-ov-a7 (A47): a waiting request is no hold — the API warns (REPLACES_WAITING) */, busy: design.busy, problem: design.problem, reads: seesApprovals && designRead === order.id /* owr-s2-f3 (rows 3, 4) */, linkOnce: design.linkOnce ?? null /* gh-s1-ask-links */ },
       members, // owr-s2-41 step 3
       give, // owr-s2-f1
     },
     actions: { onPictureSaved: onReload, onRestrict, onNotice, onZip, onSendDesign, onGiveDesigner, onBaskets /* owr-ord-fin1 */, onSolve /* owr-a-f8b */ },
     designOverride, // owr-ov-a7 (A47)
+    rereadDesign, // owr-buildc-ns3b
+    rereadLegs, // owr-gh-s2-order-reads (F1, T5)
+    again, // gh-s1-reread
+    rereadNotices, // gh-s1-rest (S1-A14)
   }
+}
+
+/** gh-s1-money-tab (glitch hunt 12-07, C6): a zip refusal in the reader's words (zip/EMPTY, zip/TOO_BIG), never the API's English. */
+export function zipProblemOf(error: unknown): string {
+  const paths = isApiError(error) ? error.issues.map(issuePath) : []
+  if (paths.includes('zip/EMPTY')) return 'zip.empty'
+  if (paths.includes('zip/TOO_BIG')) return 'zip.tooBig'
+  return 'zip.failed'
 }

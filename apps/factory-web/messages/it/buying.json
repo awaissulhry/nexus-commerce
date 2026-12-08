@@ -26,7 +26,7 @@
     "countMore_other": "{count} righe mostrate, altre da caricare"
   },
   "live": {
-    "connecting": "Collegamento agli aggiornamenti…",
+    "connecting": "Si aggiorna ogni 30 s",
     "live": "In tempo reale",
     "offline": "Aggiornamenti sospesi"
   },
@@ -574,7 +574,7 @@
     "tile": {
       "drafts": "Bozze da inviare",
       "waiting": "In attesa del fornitore",
-      "late": "Non confermati dopo 48 h",
+      "late": "Non confermati dopo 48 h",
       "proposed": "Modifiche proposte",
       "declined": "Rifiutati"
     },
@@ -1317,6 +1317,7 @@
       "emptyLot": "Riga {seq}: un lotto di tintura non ha pelli — aggiungine una o togli il lotto.",
       "thickness": "Riga {seq}: uno spessore non è un numero di mm.",
       "dyeBatches": "Riga {seq}: era richiesto un solo bagno di tintura, ne sono arrivati diversi (si registra, con una nota).",
+      "dyeBatchEarlier": "Riga {seq}: era richiesto un solo bagno di tintura; un ricevimento precedente ha portato {batches} (si registra, con una nota).",
       "noLot": "Riga {seq}: aggiungi il lotto arrivato.",
       "lotQuantity": "Riga {seq}: ogni lotto ha bisogno della quantità.",
       "lotsOk_one": "Riga {seq}: {count} lotto con la quantità.",
@@ -1325,6 +1326,8 @@
       "holdReason": "Riga {seq}: un lotto bloccato ha bisogno del motivo.",
       "over": "Riga {seq}: oltre la tolleranza — scrivi perché si accetta.",
       "overReason": "Riga {seq}: oltre la tolleranza, accettato con un motivo.",
+      "noDdtNumber": "Manca il numero del DDT del fornitore (si registra, con una nota).",
+      "noDdtDate": "Manca la data del DDT del fornitore (si registra senza).",
       "ddt": "Numero e data del DDT del fornitore inseriti.",
       "noDdt": "Manca numero e data del DDT del fornitore (si registra, con una nota)."
     },
@@ -1349,7 +1352,13 @@
     },
     "result": {
       "title": "Registrato {number}",
-      "body": "{lines} righe · {lots} lotti · {hides} pelli · {quantity}",
+      "body": "{lines} · {lots} · {hides} · {quantity}",
+      "linesCount_one": "{count} riga",
+      "linesCount_other": "{count} righe",
+      "lotsCount_one": "{count} lotto",
+      "lotsCount_other": "{count} lotti",
+      "hidesCount_one": "{count} pelle",
+      "hidesCount_other": "{count} pelli",
       "lots": "I lotti",
       "notes": "Cosa differisce dall’ordine",
       "noNotes": "Tutto è arrivato come ordinato.",

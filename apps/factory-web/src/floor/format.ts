@@ -24,23 +24,45 @@ export interface FloorPlace {
 
 const toDate = (value: Date | string | number): Date => (value instanceof Date ? value : new Date(value))
 
+let siteZone: string | null = null
+const knownZone = (zone: string): boolean => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * owr-a-gh7 (glitch hunt 2026-12-07, row A3) — the clock every floor time is shown in: the signed-in device's site (Site.timezone, sent
+ * with GET /floor/me and /floor/device), set by the floor app (FloorApp.tsx) before its screens draw; null or a name `Intl` does not
+ * know: the default (Europe/Rome). Before, every floor time was Rome time — 4 hours early on a floor in Pakistan in winter. A view that
+ * names a zone (a date-only fact in UTC, a model's site zone) keeps it.
+ */
+export function setFloorTimeZone(zone: string | null | undefined): void {
+  siteZone = zone && knownZone(zone) ? zone : null
+}
+/** The clock of the floor's times now (the site's, else the default). */
+export const floorTimeZone = (): string => siteZone ?? DEFAULT_TIME_ZONE
+
 export function floorNumber(value: number, locale: string, options?: Intl.NumberFormatOptions): string {
   return new Intl.NumberFormat(floorIntlOf(locale), options).format(value)
 }
 
 /** `30/11/2026` */
-export function floorDate(value: Date | string | number, { locale, timeZone = DEFAULT_TIME_ZONE }: FloorPlace): string {
+export function floorDate(value: Date | string | number, { locale, timeZone = floorTimeZone() }: FloorPlace): string {
   return new Intl.DateTimeFormat(floorIntlOf(locale), { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' }).format(toDate(value))
 }
 
 /** `14:05` */
-export function floorTime(value: Date | string | number, { locale, timeZone = DEFAULT_TIME_ZONE }: FloorPlace): string {
+export function floorTime(value: Date | string | number, { locale, timeZone = floorTimeZone() }: FloorPlace): string {
   return new Intl.DateTimeFormat(floorIntlOf(locale), { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(toDate(value))
 }
 
 /** `30/11 14:05` — the day and the time of a line (P/core.js fmtT). */
 export function floorDayTime(value: Date | string | number, place: FloorPlace): string {
-  const { locale, timeZone = DEFAULT_TIME_ZONE } = place
+  const { locale, timeZone = floorTimeZone() } = place
   return `${new Intl.DateTimeFormat(floorIntlOf(locale), { timeZone, day: '2-digit', month: '2-digit' }).format(toDate(value))} ${floorTime(value, { locale, timeZone })}`
 }
 

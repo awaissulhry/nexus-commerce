@@ -72,9 +72,10 @@ export async function onlyPlantOf(db: Reader, site: SiteRow): Promise<boolean> {
 export async function readDemandSources(db: Reader, site: SiteRow, actor: Actor, today: BusinessDate): Promise<DemandRead> {
   const onlyPlant = await onlyPlantOf(db, site)
   const seesParty = (partyId: string | null): boolean => partyId === null || can(actor, PLANNING_VIEW, { companyId: site.companyId, siteId: site.id, partyId })
-  const orders = await orderSources(db, site, onlyPlant)
-  const quotes = await quoteSources(db, site, onlyPlant, today)
-  const samples = await sampleSources(db, site, onlyPlant)
+  // gh-s4 (PL-10): the "no making site" counts count only the customers the caller plans for, as the rows do.
+  const orders = await orderSources(db, site, onlyPlant, seesParty)
+  const quotes = await quoteSources(db, site, onlyPlant, today, seesParty)
+  const samples = await sampleSources(db, site, onlyPlant, seesParty)
   const rework = await reworkSources(db, site)
   const recuts = await recutSources(db, site)
   const remakes = await returnRemakeSources(db, site)
@@ -84,9 +85,10 @@ export async function readDemandSources(db: Reader, site: SiteRow, actor: Actor,
 
 // ---- order lines --------------------------------------------------------------------------------------------------------------
 
-async function orderSources(db: Reader, site: SiteRow, onlyPlant: boolean): Promise<{ sources: DemandSource[]; unplaced: number }> {
+async function orderSources(db: Reader, site: SiteRow, onlyPlant: boolean, seesParty: (partyId: string | null) => boolean): Promise<{ sources: DemandSource[]; unplaced: number }> {
   const open: Prisma.SalesOrderLineWhereInput = { companyId: site.companyId, kind: { in: ['SIZE_GRID', 'MADE_TO_MEASURE'] }, closedShortAt: null, order: { status: { in: [...OPEN_ORDER_STATUSES] } } }
-  const unplaced = onlyPlant ? 0 : await db.salesOrderLine.count({ where: { ...open, siteId: null } })
+  const unplacedByParty = onlyPlant ? [] : await db.salesOrderLine.groupBy({ by: ['partyId'], where: { ...open, siteId: null }, _count: { _all: true } })
+  const unplaced = unplacedByParty.reduce((sum, row) => sum + (seesParty(row.partyId) ? row._count._all : 0), 0)
   const lines = await db.salesOrderLine.findMany({
     where: { ...open, OR: [{ siteId: site.id }, ...(onlyPlant ? [{ siteId: null }] : [])] },
     select: {
@@ -153,7 +155,7 @@ async function orderSources(db: Reader, site: SiteRow, onlyPlant: boolean): Prom
 
 // ---- quotes likely to win -----------------------------------------------------------------------------------------------------
 
-async function quoteSources(db: Reader, site: SiteRow, onlyPlant: boolean, today: BusinessDate): Promise<{ sources: DemandSource[]; unplaced: number }> {
+async function quoteSources(db: Reader, site: SiteRow, onlyPlant: boolean, today: BusinessDate, seesParty: (partyId: string | null) => boolean): Promise<{ sources: DemandSource[]; unplaced: number }> {
   const where: Prisma.QuoteVersionWhereInput = { status: 'SENT', validUntil: { gte: new Date(`${today}T00:00:00.000Z`) }, quote: { companyId: site.companyId, status: 'SENT' } }
   const versions = await db.quoteVersion.findMany({
     where,
@@ -183,7 +185,7 @@ async function quoteSources(db: Reader, site: SiteRow, onlyPlant: boolean, today
   })
   // The version the customer has: the quote's current one.
   const current = versions.filter((version) => version.revision === version.quote.currentRevision)
-  if (!onlyPlant) return { sources: [], unplaced: current.reduce((sum, version) => sum + version.lines.length, 0) }
+  if (!onlyPlant) return { sources: [], unplaced: current.reduce((sum, version) => sum + (seesParty(version.quote.partyId) ? version.lines.length : 0), 0) }
   const sources: DemandSource[] = []
   for (const version of current) {
     for (const line of version.lines) {
@@ -221,7 +223,7 @@ async function quoteSources(db: Reader, site: SiteRow, onlyPlant: boolean, today
 
 // ---- sample rounds --------------------------------------------------------------------------------------------------------------
 
-async function sampleSources(db: Reader, site: SiteRow, onlyPlant: boolean): Promise<{ sources: DemandSource[]; unplaced: number }> {
+async function sampleSources(db: Reader, site: SiteRow, onlyPlant: boolean, seesParty: (partyId: string | null) => boolean): Promise<{ sources: DemandSource[]; unplaced: number }> {
   const rounds = await db.sampleRound.findMany({
     where: { companyId: site.companyId, stage: { in: ['REQUESTED', 'IN_MAKING'] } },
     select: {
@@ -243,7 +245,7 @@ async function sampleSources(db: Reader, site: SiteRow, onlyPlant: boolean): Pro
   for (const round of rounds) {
     const here = round.workOrders.filter((workOrder) => workOrder.siteId === site.id)
     if (round.workOrders.length > 0 ? here.length === 0 : !onlyPlant) {
-      if (round.workOrders.length === 0) unplaced += 1
+      if (round.workOrders.length === 0 && seesParty(round.partyId)) unplaced += 1
       continue
     }
     const date = day(round.dueDate)

@@ -35,7 +35,7 @@
     "read": "Read: {code}",
     "type": "Type a code",
     "camera": {
-      "start": "Use the camera",
+      "start": "Camera",
       "stop": "Stop the camera",
       "error": "The camera did not start. Use the scanner or type the code."
     },
@@ -84,7 +84,8 @@
     "fromHide": "From this hide: {lines}",
     "nothingYet": "No set from this hide yet: pick a size and tap + 1 set.",
     "undo": "Undo last set",
-    "draftNote": "The sets stay on this tablet until Hide done.",
+    "draftNote": "Not saved yet: Hide done saves them. Leaving this hide asks first.",
+    "badgeFirst": "Save the sets first (Hide done), then scan your badge.",
     "none": {
       "title": "This work order cuts nothing from this leather",
       "body": "No size of it uses this hide's leather. Scan another hide, or ask your team leader."
@@ -96,12 +97,17 @@
     "summary_other": "{count} sets logged · {left} left.",
     "noRemnant": "No remnant · done",
     "remnant": "There is a remnant",
-    "noRemnantMeans": "No remnant: the {used} left counts as used (pieces and waste)."
+    "noRemnantMeans": "No remnant: the {used} left counts as used (pieces and waste).",
+    "summaryAfter_one": "{count} set logged · about {left} left after it.",
+    "summaryAfter_other": "{count} sets logged · about {left} left after them.",
+    "summaryBefore_one": "{count} set logged · the hide had {left} before it.",
+    "summaryBefore_other": "{count} sets logged · the hide had {left} before them.",
+    "noRemnantWaste": "No remnant: all {used} left counts as used — the pieces, and about {waste} of waste."
   },
   "remnant": {
     "title": "The remnant",
     "area": "Remnant area",
-    "separator": "Comma",
+    "separator": "Decimal point",
     "range": "At most {max}",
     "other": "That is {other}.",
     "tooLarge": "Larger than what is left ({left}).",
@@ -128,7 +134,7 @@
     "less": "Less",
     "more": "More",
     "clear": "Clear",
-    "back": "Back"
+    "back": "Delete"
   },
   "last": {
     "undo": "Undo the cut",
@@ -139,6 +145,11 @@
     "refused": "The office refused the last cut: {why} Open the queue for the fix.",
     "undone": "The last cut was undone.",
     "undoFailed": "The cut was not undone. Try again, or ask the office to correct it.",
+    "undoRefused": {
+      "NOT_LAST_ACTION": "Only your last cut on this tablet is undone, before the next one.",
+      "IN_BUNDLE": "These pieces are in a bundle already: the office corrects it.",
+      "REVERSED_ALREADY": "This cut was undone already."
+    },
     "notSaved": "This tablet could not save the cut. Sign in again and try once more.",
     "undoHeld": {
       "offline": "Undo needs the network.",
@@ -231,8 +242,44 @@
       "fix": "Close the hide with No remnant · done."
     },
     "PHOTO_REQUIRED": {
-      "message": "This site asks a photo of the hide on the table before it is cut.",
+      "message": "This site asks for a photo of the hide on the table before it is cut.",
       "fix": "Take the photo of the hide, then cut."
+    },
+    "HIDE_USED_UP": {
+      "message": "This hide is used up, sent back or scrapped.",
+      "fix": "Scan another hide."
+    },
+    "NO_PIECES": {
+      "message": "Nothing to save: no set and no part.",
+      "fix": "Add a set, or close the hide with Hide done."
+    },
+    "NOT_FOR_CELL": {
+      "message": "This size does not use this hide's leather.",
+      "fix": "Pick another size, or scan another hide."
+    },
+    "CELL_ALL_CUT": {
+      "message": "This size has fewer garments left to cut than these sets.",
+      "fix": "Log fewer sets, or ask your team leader to cut extra."
+    },
+    "AREA_UNKNOWN": {
+      "message": "The office does not know this hide's area.",
+      "fix": "Ask the warehouse to measure the hide."
+    },
+    "AREA_EXCEEDED": {
+      "message": "These pieces need more leather than the hide has left.",
+      "fix": "Log fewer pieces, or close the hide with Hide done."
+    },
+    "REMNANT_TOO_LARGE": {
+      "message": "The remnant is bigger than what is left of the hide.",
+      "fix": "Type the remnant again: it is the piece put back."
+    },
+    "MACHINE_UNSAFE": {
+      "message": "Every machine of this station is marked do not use.",
+      "fix": "Call maintenance. Do not cut here."
+    },
+    "lost": {
+      "title": "Not sure the cut was saved",
+      "body": "The network dropped before the office answered. Try again: the same cut is sent once, never twice."
     }
   },
   "check": {
@@ -304,6 +351,7 @@
     "online": "Cutting this lot under concession needs the network: cut it again once the tablet is online."
   },
   "anyway": {
+    "withReason": "Go on: the lead signs again",
     "title": "Cut anyway?",
     "lead": "A lead looks at the hide and signs with their badge or name, their PIN and a reason. The first set is recorded with the signature; then you cut as usual.",
     "firstSet": "First set",
@@ -376,7 +424,7 @@
     "label": "Photo of the hide on the table",
     "hint": "Lay the hide flat on the table, inside the frame. Keep faces out of the picture.",
     "taken": "Photo of the hide taken: it goes with the next cut of this hide.",
-    "required": "This site asks a photo of the hide before cutting.",
+    "required": "This site asks for a photo of the hide before cutting.",
     "heldFirst": "Take the photo of the hide first.",
     "sending": "Sending the photo…",
     "failed": "The photo did not reach the office. Try again, or cut without it.",

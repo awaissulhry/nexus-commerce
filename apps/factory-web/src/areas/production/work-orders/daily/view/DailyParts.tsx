@@ -270,15 +270,29 @@ function ReportState({ report, daily, actions }: { report: Finished['reports'][n
     return (
       <span className="fw-pr-cell">
         <span>{t('finished.reversed')}</span>
-        {report.reversed.reason && <span className="fw-pr-cell-sub">{report.reversed.reason}</span>}
+        {report.reversed.reason && (
+          // owr-s4-ns-s9b (wave 1 look): a long reason is cut with "…" in its cell — its whole words on hover
+          <span className="fw-pr-cell-sub" title={report.reversed.reason}>
+            {report.reversed.reason}
+          </span>
+        )}
       </span>
     )
-  const open = t('finished.open', { count: report.open })
+  // gh-s4 (glitch hunt WO-4): "still in stock" is what a shipment did not take out; what it took is said under it.
+  const left = (report.left ?? 0) > 0 ? <span className="fw-pr-cell-sub">{t('finished.left', { count: report.left ?? 0 })}</span> : null
+  const open = left ? (
+    <span className="fw-pr-cell">
+      <span>{t('finished.open', { count: report.open })}</span>
+      {left}
+    </span>
+  ) : (
+    t('finished.open', { count: report.open })
+  )
   if (!takeBackOffered(report)) return <>{open}</>
   return (
     <span className="fw-wd-takeback">
       <span>{open}</span>
-      <Button size="sm" variant="quiet" heldReason={say(t, takeBackHeld(daily.can, daily.busy))} onClick={() => actions?.onDialog?.({ kind: 'takeBack', reportId: report.id })}>
+      <Button size="sm" variant="quiet" heldReason={say(t, takeBackHeld(daily.can, daily.busy, report, daily.finished?.value?.status))} onClick={() => actions?.onDialog?.({ kind: 'takeBack', reportId: report.id })}>
         <Undo2 size={13} aria-hidden /> {t('finished.takeBack.open')}
       </Button>
     </span>

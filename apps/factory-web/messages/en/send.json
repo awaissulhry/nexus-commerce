@@ -55,6 +55,10 @@
     "loading": "Making the PDF…",
     "sentNote": "This is the version frozen at {time}."
   },
+  "noMail": {
+    "title": "No e-mail can go yet",
+    "body": "This company has no sending address yet. Send still freezes the document and makes the link; the link is then shown once, for you to pass on in a chat or a message."
+  },
   "result": {
     "sentTitle": "Sent",
     "sentBody": "Sent to {to} at {time}.",
@@ -70,6 +74,7 @@
       "settled": "Done"
     },
     "linkNote": "The link is only in the recipient's mail: nobody here sees its address.",
+      "noMailTitle": "Marked as sent — no e-mail went",
     "newLink": "Send a new link"
   },
   "outside": {

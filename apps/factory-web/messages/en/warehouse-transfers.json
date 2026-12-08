@@ -9,7 +9,7 @@
     "working": "Working…"
   },
   "live": {
-    "connecting": "connecting",
+    "connecting": "refreshes every 30 s",
     "live": "live",
     "offline": "offline"
   },
@@ -252,6 +252,7 @@
     "to": "To site",
     "pickSite": "Pick a site",
     "noSenders": "You may not send from any site.",
+    "noDestinations": "A transfer goes to another site, and this company has no other site yet: add one in Admin › Companies & sites.",
     "interCompany": "Another company: {company}. The DDT reason may be a sale (ask the accountant).",
     "shipOn": "Ship date",
     "expectedOn": "Expected arrival",

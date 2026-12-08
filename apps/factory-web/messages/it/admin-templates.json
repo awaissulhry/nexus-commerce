@@ -502,7 +502,9 @@
         "sharedNoRight": "Una risposta condivisa la modifica solo chi tiene le risposte condivise.",
         "notYours": "La risposta personale di un'altra persona: la modifica solo lei.",
         "share": "Per condividere con l'ufficio serve il diritto di tenere le risposte condivise.",
-        "noneYours": "Nessuna delle risposte selezionate è tua da eliminare."
+        "noneYours": "Nessuna delle risposte selezionate è tua da eliminare.",
+        "noReadTitle": "Le risposte salvate non sono nel tuo ruolo",
+        "noRead": "Le risposte salvate le leggono e le tengono solo quelli che inviano e-mail. Chiedi a un amministratore se ti serve per il tuo lavoro."
       },
       "empty": {
         "title": "Ancora nessuna risposta salvata",

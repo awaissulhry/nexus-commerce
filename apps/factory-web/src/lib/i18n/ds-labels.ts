@@ -90,6 +90,8 @@ export interface DsLabels {
   dateTimeField: DateTimeFieldLabels
   dateRange: DateRangePickerLabels
   asOf: AsOfLabels
+  /** gh-b-24 (VS16): AsOf's words for a page band's freshness: "Updated now", "Updated 5 minutes ago" (ds-parts `UpdatedAsOf`). */
+  asOfUpdated: AsOfLabels
   timeline: TimelineLabels
   countdown: CountdownLabels
   preferences: PreferencesModalLabels
@@ -169,12 +171,12 @@ const DAY = 24 * HOUR
 const WEEK = 7 * DAY
 
 /** "2 minuti fa", "tra 3 ore": the DS `ago` ladder (seconds … weeks under 13 … years) in the page's language. */
-export function relativeTime(iso: string, now: number, locale: Locale): string {
+export function relativeTime(iso: string, now: number, locale: Locale, intl: string = INTL_LOCALE[locale]): string {
   const at = new Date(iso).getTime()
   if (Number.isNaN(at)) return iso
   const delta = at - now
   const abs = Math.abs(delta)
-  const rtf = new Intl.RelativeTimeFormat(INTL_LOCALE[locale], { numeric: 'auto' })
+  const rtf = new Intl.RelativeTimeFormat(intl, { numeric: 'auto' })
   if (abs < MINUTE) return rtf.format(Math.round(delta / 1000), 'second')
   if (abs < HOUR) return rtf.format(Math.round(delta / MINUTE), 'minute')
   if (abs < DAY) return rtf.format(Math.round(delta / HOUR), 'hour')
@@ -209,12 +211,13 @@ const PRESETS: ReadonlyArray<readonly [string, string]> = [
 const MEDIA_TYPES: Readonly<Record<string, string>> = { IMAGE: 'IMAGE', VIDEO: 'VIDEO', EXTERNAL_VIDEO: 'EXTERNAL_VIDEO', MODEL_3D: 'MODEL_3D', MODEL3D: 'MODEL_3D', AUDIO: 'AUDIO', DOC: 'DOC' }
 
 /** Every DS part's labels from the `ds-words` catalogue's translator (`t` = `useT('ds-words')`). */
-export function dsLabels(t: Translate, locale: Locale, timeZone: string = DEFAULT_TIME_ZONE): DsLabels {
+/** `agoIntl` (owr-a-gh-floor-words-2): the Intl tag the "ago" ladder speaks, when it is not the page language's (the floor's Urdu). */
+export function dsLabels(t: Translate, locale: Locale, timeZone: string = DEFAULT_TIME_ZONE, agoIntl: string = INTL_LOCALE[locale]): DsLabels {
   const num = (n: number) => formatNumber(n, locale)
   const asOf: AsOfLabels = {
     notChecked: t('asOf.notChecked'),
     never: t('asOf.never'),
-    ago: (iso, now) => relativeTime(iso, now ?? Date.now(), locale),
+    ago: (iso, now) => relativeTime(iso, now ?? Date.now(), locale, agoIntl),
     when: (iso) => formatDateTime(iso, { locale, timeZone }),
   }
   const dateField: DateFieldLabels = {
@@ -353,6 +356,7 @@ export function dsLabels(t: Translate, locale: Locale, timeZone: string = DEFAUL
       presets: Object.fromEntries(PRESETS.map(([label, key]) => [label, t(`dateRange.preset.${key}`)])),
     },
     asOf,
+    asOfUpdated: { ...asOf, ago: (iso, now) => t('asOf.updated', { time: asOf.ago(iso, now) }) },
     timeline: { needsAttention: t('timeline.needsAttention'), problem: t('timeline.problem'), notYet: t('timeline.notYet'), asOf },
     countdown: {
       in: (left) => t('countdown.in', { left }),

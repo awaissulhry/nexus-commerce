@@ -6,7 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { listCompanies } from '../shared/api'
-import { failed, loaded, loading, problemKey, problemNotice, type Loaded } from '../shared/model'
+import { adminReads, failed, loaded, loading, problemKey, problemNotice, type Loaded } from '../shared/model'
 import { isStepUpCancelled, useStepUp } from '../shared/step-up'
 import { runBulk } from '../shared/bulk'
 import { bulkNotice, type BulkNotice } from '../kit/bulk-model'
@@ -50,6 +50,8 @@ export function DocumentsPage() {
   const prefix = companyPrefix(session.company?.code ?? '')
   const can = { manage: held.has('numbering.manage'), documents: held.has('documents.view') }
   const mayListCompanies = held.has('companies.view')
+  // gh-b-12: the number series need numbering.view; without it the list says so at once and asks nothing (the read answered 403).
+  const mayListSeries = adminReads(held, 'numbering') === 'read'
   const asked = params?.get('view')
   // B-W2b-161: Branding is shown to whoever may see the documents (documents.view), else the page opens on Numbers.
   // B-W2b-432: Documents (the document templates) and E-mails (the e-mail templates) need documents.view too.
@@ -116,7 +118,7 @@ export function DocumentsPage() {
           ),
         (error: unknown) => failed<CompanyOption>(problemKey(error)),
       ),
-      listSeries(api).then(
+      !mayListSeries ? Promise.resolve(failed<Series>('problem.forbidden')) : listSeries(api).then(
         (items) => loaded(items),
         (error: unknown) => failed<Series>(problemKey(error)),
       ),
@@ -125,7 +127,7 @@ export function DocumentsPage() {
     setSeries(seriesRead)
     setAsOf(new Date().toISOString())
     for (const row of fiscalRows(seriesRead.items ?? []).filter(hasIssued)) void readProof(row)
-  }, [api, mayListCompanies, readProof])
+  }, [api, mayListCompanies, mayListSeries, readProof])
 
   useEffect(() => {
     void load()
@@ -143,6 +145,10 @@ export function DocumentsPage() {
       setNumbers(null)
       return
     }
+    if (!mayListSeries) {
+      setNumbers({ seriesId: numbersId, read: failed('problem.forbidden'), proof: null })
+      return
+    }
     let live = true
     setNumbers({ seriesId: numbersId, read: loading(), proof: null })
     seriesAllocations(api, numbersId, 50).then(
@@ -152,7 +158,7 @@ export function DocumentsPage() {
     return () => {
       live = false
     }
-  }, [api, numbersId])
+  }, [api, numbersId, mayListSeries])
 
   const replaceRow = (row: Series) => setSeries((current) => (current.items ? loaded(current.items.map((item) => (item.id === row.id ? row : item))) : current))
 

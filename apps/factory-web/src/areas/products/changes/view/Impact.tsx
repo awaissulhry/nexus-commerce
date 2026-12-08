@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Banner, KeyValue, SummaryTable } from '@nexus/ui/components'
 import { Button, Select, Spinner } from '@nexus/ui/primitives'
 import type { OrderView, RequestView, StyleDriftView } from '../api'
-import { WIP_DISPOSITIONS, workOrderHref, type Phrase, type WipDisposition, type WipLine } from '../model'
+import { saidByThePage, WIP_DISPOSITIONS, workOrderHref, type Phrase, type WipDisposition, type WipLine } from '../model'
 import { useWords } from '../parts'
 
 export interface DriftPart {
@@ -162,7 +162,7 @@ export function OrderImpact({
           })}
         </ul>
       )}
-      {held && lines !== null && <p className="fw-chg-hint">{held}</p>}
+      {held && lines !== null && !saidByThePage(wipHeld) && <p className="fw-chg-hint">{held}</p>}
       <h3 className="fw-chg-h3">{t('impact.drift')}</h3>
       <DriftTable drift={drift} onRetry={onDriftRetry} />
     </div>

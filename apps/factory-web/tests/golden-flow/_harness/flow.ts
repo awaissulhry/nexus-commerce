@@ -267,6 +267,33 @@ export class Flow {
     return true
   }
 
+  /**
+   * gh-lead-th4-stepup (12-08): waits until `closes` (a dialog whose save was just clicked) is hidden, and answers the office
+   * step-up whenever it opens on the way — not only within a few seconds of the click. On a slow runner the save's step-up
+   * opened after stepUp's 4 s wait, nobody answered it, and the dialog stayed open for the full 60 s (th4-sheet failed 2 end
+   * runs of 4 that way). When the dialog does not close, the error names what it says (a refusal, a field's message).
+   */
+  async stepUpUntilHidden(page: Page, person: Person, closes: Locator, timeoutMs = 60_000): Promise<void> {
+    const field = page.getByLabel('Two-factor code')
+    const end = Date.now() + timeoutMs
+    for (;;) {
+      const left = end - Date.now()
+      if (left <= 0) break
+      const next = await Promise.race([
+        closes.waitFor({ state: 'hidden', timeout: left }).then(() => 'closed' as const),
+        field.waitFor({ state: 'visible', timeout: left }).then(() => 'step-up' as const),
+      ]).catch(() => 'timeout' as const)
+      if (next === 'closed') return
+      if (next === 'timeout') break
+      await field.fill(await this.code(person))
+      await field.press('Enter')
+      await field.waitFor({ state: 'hidden', timeout: 30_000 })
+    }
+    if (!(await closes.isVisible())) return
+    const says = (await closes.innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 600)
+    throw new Error(`the dialog did not close within ${timeoutMs} ms; it says: ${says}`)
+  }
+
   // ---- links and tablets ---------------------------------------------------------------------------------------------------
 
   /** A link's visitor (the customer, the supplier): a phone-sized context of its own that opens the mailed link. */

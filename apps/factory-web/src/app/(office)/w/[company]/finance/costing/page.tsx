@@ -1,8 +1,8 @@
-import type { Metadata } from 'next'
+import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { CostingPage } from '../../../../../../areas/finance/costing/CostingPage'
 
-export const metadata: Metadata = { title: 'Standard vs actual · Nexus Factory' }
+export const generateMetadata = officeTitle('shell:nav.finance.costing')
 
 /**
  * Finance › Costing › Standard vs actual (SCR-154; areas/finance/nav.ts, permission costing.view): the work orders
