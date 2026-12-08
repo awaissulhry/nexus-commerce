@@ -83,3 +83,14 @@ describe('GDS — every colour the theme emits is a grid token, never a ramp ste
     expect(HEADER_COLUMN_PARTITION.headerColumnBorderHeight).toContain(String(gridGeometry.partitionRatio))
   })
 })
+
+describe('gh-b-28 — the grid’s tick boxes are the DS’s, light and dark', () => {
+  it.each([
+    ['checkbox-unchecked-background-color', '--nds-check-bg'],
+    ['checkbox-unchecked-border-color', '--nds-check-edge'],
+    ['checkbox-indeterminate-background-color', '--nds-grid-accent'],
+    ['checkbox-indeterminate-border-color', '--nds-grid-accent'],
+  ])('--ag-%s is bound to %s (the empty box every DS Checkbox draws; a partial pick in the accent)', (param, token) => {
+    expect(emitted()).toMatch(new RegExp(`--ag-${param}:[^;]*var\\(${token}\\)`))
+  })
+})

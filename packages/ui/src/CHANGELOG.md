@@ -1,3 +1,34 @@
+## The last kit faults — a bar's name in two lines, a card number kept whole, a wide board that says it scrolls, one focus ring on the code, the grid's tick boxes (glitch hunt gh-b-44) — 2026-12-08
+
+Five faults of the factory's visual review fixed in the shared parts (rows V12-P04#3, V12-P16#1, V12-P16#2, V13-P40#1 and
+plan line gh-b-28). No prop, no export and no token changes; a part that had no fault draws as before.
+- **BarList** (V12-P04#3): a name takes up to two lines (`-webkit-line-clamp: 2`), the drill-down button too, and the name's
+  `title` says it whole. At 390 one line cut "SEED-LEA-110 · no colour" to "SEED-LEA-110 · no c…" beside its bar; a name
+  that fits draws exactly as before (row height and button width measured equal at 1440). Commerce draws no BarList.
+- **BoardView card number** (V12-P16#1): it breaks only at its spaces — each run (`labelRuns` in `boardViewModel.ts`, not
+  exported from the folder) is one inline box (`.nds-bv-card-run`), broken inside only when wider than the whole card, and a
+  lone mark ("·", "–", "/") stays with the word before it. "SEED-ASN-0001 · SEED-PO-0001" read "… SEED-PO-" / "0001"; now
+  "SEED-ASN-0001 ·" / "SEED-PO-0001". The words and the card's name for a screen reader are unchanged.
+- **BoardView wider than its room** (V12-P16#2): the lanes sit in `.nds-bv-frame`; while lanes lie beyond an edge it carries
+  `data-more-start` / `data-more-end` (`stripEdges`, the tab strip's and the grid's rule; read before the first paint, on
+  scroll and on a size change, set only on a change), the lanes fade out at that edge and an arrow there scrolls that way
+  (`stripStep`) — the Tabs and SegmentedControl overflow marker (clear under the 28px arrow, fading over the next 28px). The
+  arrows are for a pointer: no focus, hidden from screen readers, drawn only while marked, so a board that fits and the server
+  render carry the same markup as before (plus the frame). `scroll-padding-inline: 56px` brings a card the keyboard moves
+  to into view clear of the fade. The receipts' 7-day board was cut at Saturday's "S" with no sign of more. Commerce draws
+  a board only on its design-system catalog.
+- **CodeInput** (V13-P40#1): one focus ring. The keyboard ring (the density's `--nds-density-focus-w`, `--nds-text`) sits on
+  the box the next digit goes into, with its blue edge — the way a DS field draws its focus — instead of round all six boxes
+  beside the blue box (two rings at once on the portal sign-in). Commerce draws no CodeInput.
+- **NexusGrid tick boxes** (gh-b-28, left by gh-b-20's VS8): the theme binds AG's row and select-all boxes to the DS's tick-box
+  roles — unchecked `--nds-check-bg` / `--nds-check-edge` (edge 5.91:1 light, 5.94:1 dark on the row; was Quartz's 1.87:1 /
+  3.26:1), a partial pick in `--nds-grid-accent` with its dash, as a checked box and the DS Checkbox's own indeterminate box
+  (was a filled grey square, 2.25:1 on the dark header, which read as switched off). `workspace.css`'s in-cell boxes read the
+  same AG variables and follow. Commerce sees it in every grid with row selection, in light too: the unchecked edge is the
+  darker grey every DS Checkbox already draws, and a partly picked select-all is blue (its light pages pin the two roles).
+- Not changed (checked, not in these rows): a BoardView card's own keyboard focus is the 12 % focus-ring glow
+  (`.nds-bv-card-face:focus-visible`, check-focus-visible, red on main before this change).
+
 ## Small kit faults — a segmented strip that scrolls, the size grid's number padding, a fixed axis with no point (glitch hunt gh-b-42) — 2026-12-08
 
 Three faults of the factory's visual review fixed in the shared parts (rows V01-P13#2, V10-P14#1, V09-P13#2). One new optional

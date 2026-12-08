@@ -144,6 +144,29 @@ export function cardsByLane(cards: readonly BoardCard[], lanes: readonly BoardLa
   return out
 }
 
+/** Spaces a line may break at: every white space but the no-break ones (U+00A0, U+2007, U+202F). */
+const BREAK_SPACE = /([^\S\u00a0\u2007\u202f]+)/
+const ONLY_SPACE = /^[^\S\u00a0\u2007\u202f]+$/
+
+/**
+ * A card's number in the runs a line may break between (glitch hunt V12-P16#1: "SEED-ASN-0001 · SEED-PO-0001" broke as
+ * "… SEED-PO-" / "0001"): it breaks only at its spaces, never inside a code, and a lone mark between words ("·", "–",
+ * "/": no letter or digit) stays at the end of the run before it, so no line starts with one. The spaces between runs are
+ * items of their own; joined, the runs are the label again, letter for letter.
+ */
+export function labelRuns(label: string): string[] {
+  const out: string[] = []
+  for (const part of label.split(BREAK_SPACE)) {
+    if (part === '') continue
+    const space = out.length >= 2 ? out[out.length - 1]! : null
+    if (!ONLY_SPACE.test(part) && !/[\p{L}\p{N}]/u.test(part) && space !== null && ONLY_SPACE.test(space)) {
+      out.pop()
+      out[out.length - 1] += space + part
+    } else out.push(part)
+  }
+  return out
+}
+
 /** The count a lane head shows: the server's total when known, else the cards drawn. */
 export function laneCount(lane: BoardLane, drawn: number): number {
   return typeof lane.total === 'number' && Number.isFinite(lane.total) && lane.total >= drawn ? lane.total : drawn

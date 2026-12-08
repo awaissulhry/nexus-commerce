@@ -43,6 +43,53 @@
   min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  /* A card the keyboard moves to comes into view clear of an edge's arrow and fade (below). */
+  scroll-padding-inline: 56px;
+}
+/* A board wider than its room says so (glitch hunt V12-P16#2: the receipts' seven days were cut at the right with no sign
+   of more). While lanes lie beyond an edge, BoardView marks the frame (`data-more-start` / `data-more-end`, from
+   `stripEdges`) and draws an arrow there that scrolls that way; the lanes are clear under the 28px arrow and fade in over
+   the next 28px — the DS Tabs' and SegmentedControl's overflow marker (`.nds-tabs-scroller`, `TAB_FADE` = 56 in
+   components/tabsScroll.ts). A mask, so it works on any ground, light or dark. A board that fits carries no mark and no
+   arrow: it looks as before. The arrows are for a pointer: no focus, hidden from a screen reader. */
+.nds-bv-frame {
+  position: relative;
+  min-width: 0;
+}
+.nds-bv-frame[data-more-start] > .nds-bv-scroll {
+  mask-image: linear-gradient(to right, transparent 28px, black 56px);
+}
+.nds-bv-frame[data-more-end] > .nds-bv-scroll {
+  mask-image: linear-gradient(to left, transparent 28px, black 56px);
+}
+.nds-bv-frame[data-more-start][data-more-end] > .nds-bv-scroll {
+  mask-image: linear-gradient(to right, transparent 28px, black 56px, black calc(100% - 56px), transparent calc(100% - 28px));
+}
+.nds-bv-more {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 28px;
+  padding: var(--nds-space-10) 0 0;
+  border: none;
+  border-radius: var(--nds-radius-md);
+  background: none;
+  color: var(--nds-text-2);
+  cursor: pointer;
+}
+.nds-bv-more:hover {
+  background: var(--nds-surface-hover);
+  color: var(--nds-text);
+}
+.nds-bv-more.start {
+  left: 0;
+}
+.nds-bv-more.end {
+  right: 0;
 }
 .nds-bv-lanes {
   display: grid;
@@ -217,6 +264,12 @@
   font-weight: var(--nds-font-weight-semibold);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+/* A number breaks only at its spaces (glitch hunt V12-P16#1: "SEED-PO-" / "0001"): each run (`labelRuns`) is one box,
+   on one line when it fits the card, broken inside only when it is wider than the whole card. */
+.nds-bv-card-run {
+  display: inline-block;
+  max-width: 100%;
 }
 .nds-bv-card-aside {
   flex: none;
