@@ -131,3 +131,24 @@ describe('the export to Switzerland (B-W2b-F59)', () => {
     expect(await admin(`SELECT "brokerPackOn" FROM "ShippingSettings" WHERE "tenantId" = $1 AND "brokerPackOn"`, [T.tenant])).toEqual([])
   })
 })
+
+// gh-b-36 (BASE B36): the shipment refusal named a made-up shipment of B1, so Compliance › Status linked it to a 404.
+describe('the seeded gate events', () => {
+  it('each names a work order or shipment that exists, of its own company and site; the shipment one is SEED-SH-0004, not gone', async () => {
+    const events = await admin(
+      `SELECT g."subjectType", g."companyId" = COALESCE(w."companyId", s."companyId") AS "sameCompany", g."siteId" = COALESCE(w."siteId", s."siteId") AS "sameSite"
+         FROM "GateEvent" g LEFT JOIN "WorkOrder" w ON g."subjectType" = 'WorkOrder' AND w.id = g."subjectId" LEFT JOIN "Shipment" s ON g."subjectType" = 'Shipment' AND s.id = g."subjectId"
+        WHERE g."tenantId" = $1 ORDER BY g.id`,
+      [T.tenant],
+    )
+    expect(events.length).toBeGreaterThan(0)
+    expect(events.filter((row) => !row.sameCompany || !row.sameSite)).toEqual([])
+    const shipment = await admin(
+      `SELECT s.number, s.status::text AS status, g."marketCode", st.code AS style, s."shipTo"->>'country' AS country FROM "GateEvent" g JOIN "Shipment" s ON s.id = g."subjectId" JOIN "Style" st ON st.id = g."styleId" WHERE g."tenantId" = $1 AND g.gate = 'SHIPMENT'`,
+      [T.tenant],
+    )
+    expect(shipment).toEqual([{ number: 'SEED-SH-0004', status: 'DRAFT', marketCode: 'IT', style: 'SEED-JKT-02', country: 'IT' }])
+    // What it says stays true: SEED-JKT-02 has no Declaration of Conformity issued in Italian.
+    expect(await admin(`SELECT d.id FROM "ComplianceDocument" d JOIN "Style" st ON st.id = d."styleId" WHERE d."tenantId" = $1 AND st.code = 'SEED-JKT-02' AND d.kind = 'DECLARATION_OF_CONFORMITY' AND d.language = 'it' AND d.status = 'ISSUED'`, [T.tenant])).toEqual([])
+  })
+})
