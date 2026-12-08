@@ -120,7 +120,8 @@
     },
     "recut": {
       "done": "Questo ritaglio non è più aperto.",
-      "noEntry": "Nessuna registrazione di taglio ha ancora pezzi di {part} per {cell}: prima lo taglia il tavolo di taglio."
+      "noEntry": "Nessuna registrazione di taglio ha ancora pezzi di {part} per {cell}: prima lo taglia il tavolo di taglio.",
+      "noEntryWhole": "Nessuna registrazione di taglio ha ancora pezzi per {cell}: prima lo taglia il tavolo di taglio."
     }
   },
   "alloc": {

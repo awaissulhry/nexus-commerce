@@ -8,6 +8,8 @@ import { Button, Spinner } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS12): opened with no pack named — what to do and the way back to Technical files.
+import { PrintNothingChosen } from '../../../../../lib/print-page/PrintPageState'
 import type { FileSummary, Pack } from '../../api'
 import { authorityAddress, NAMESPACES, PACK_TONE, recordAddress, shortHash, valueOf, type Read } from '../../model'
 import { languageName, SectionFailed, StatePill, useWhen, useWords } from '../../view/parts'
@@ -24,6 +26,8 @@ export interface PackWindowModel {
   pdf: Read<Uint8Array> | null
   /** A download being read (PDF or ZIP). */
   downloading: 'PDF' | 'ZIP' | null
+  /** gh-b-23 (VS12): the address names no pack (`?pack=` missing): nothing to print, said as such. */
+  nothing?: boolean
 }
 
 export interface PackWindowActions {
@@ -54,6 +58,14 @@ function Window({ model, actions }: { model: PackWindowModel; actions?: PackWind
     return (
       <div className="fw-tf-window">
         <EmptyState icon={<ShieldOff size={24} aria-hidden />} title={t('access.title')} description={t('access.body')} />
+      </div>
+    )
+  }
+  // gh-b-23 (VS12): not "The pack could not be read · It is not there any more…" with a Try again that cannot help.
+  if (model.nothing) {
+    return (
+      <div className="fw-tf-window">
+        <PrintNothingChosen back={{ href: `${model.prefix}/compliance/techfiles` }} />
       </div>
     )
   }

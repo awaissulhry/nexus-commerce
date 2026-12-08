@@ -15,7 +15,8 @@ import { useTheme } from '../../../lib/theme/use-theme'
 import { bellWords, type BellState } from '../../../areas/home/notifications/model'
 import type { LiveState } from '../../live/bus'
 import { liveNoticeOf, type BrowserNetwork } from '../network'
-import { isWindowPage, officeCrumbs, palettePages, translateNav } from '../../nav/office-nav'
+import { isWindowPage, palettePages, translateNav } from '../../nav/office-nav'
+import { officePageHead } from '../../nav/office-nav' // gh-b-23 (VS10)
 import type { PaletteRecords } from '../../palette/palette-model'
 import { CommandPaletteView } from '../../palette/view/CommandPaletteView'
 import { CompanySwitcherView, switcherMenuItems, type CompanySwitcherViewModel } from '../../switcher/view/CompanySwitcherView'
@@ -135,6 +136,16 @@ export interface OfficeShellViewModel {
    * follow). Absent or null: no bell (a person who does not reach Home). An unknown count shows no badge, never 0.
    */
   bell?: BellState | null
+  /**
+   * gh-b-23 (VS10): the whole office manifest (OFFICE_NAV, before any person's filter; labels are message keys): a page the
+   * person's menu does not show still names itself in the band (office-nav `officePageHead`). Absent: only the person's own.
+   */
+  catalogue?: AreaNav
+  /**
+   * gh-b-23 (VS10): an area's own address opened none of its pages for this person and landed here (`?refused=<area id>`, office-nav
+   * `officeEntryOf`): the page says "You cannot see <area>" once, never a silent landing. Absent or null: nothing.
+   */
+  refusedArea?: string | null
 }
 
 export interface OfficeShellViewProps {
@@ -151,6 +162,8 @@ export interface OfficeShellViewProps {
   onPaletteQuery?: (query: string) => void
   /** owr-b-40: the quiet line's Retry (the live shell: every page reads again). */
   onRefresh?: () => void
+  /** gh-b-23 (VS10): Dismiss on the "You cannot see <area>" note (the live shell drops `?refused=` from the address). */
+  onDismissRefused?: () => void
 }
 
 /** Next's Link for the DS rail and bottom bar (they take the app's link). */
@@ -164,7 +177,7 @@ const ShellLink = forwardRef<HTMLAnchorElement, RailLinkProps & { onClick?: () =
 
 const isPlainClick = (event: MouseEvent<HTMLAnchorElement>) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
-export function OfficeShellView({ model, children, onNavigate, onSiteChange, onSignOut, onPaletteQuery, onRefresh }: OfficeShellViewProps) {
+export function OfficeShellView({ model, children, onNavigate, onSiteChange, onSignOut, onPaletteQuery, onRefresh, onDismissRefused }: OfficeShellViewProps) {
   const t = useT('shell')
   const named = useScopedT('shell')
   // B-W2b-F41: AppRail's and WorkspaceSubheader's words in the person's language, read from the catalogue as
@@ -198,8 +211,15 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   // The page's place (the crumbs): its name as the band's title. A record under a page keeps the page's name; the record page draws
   // its own header below. owr-b-12 (12.5 B-1; prototype ui.js:167 bandHTML: a list head is its `<h1>` title alone — "Today", "Orders"):
   // the area word beside the title ("Today  Today", "Orders  Sales") went — no Owner rule or walk asked for it (#851's crumbs meta).
-  const crumbs = officeCrumbs(places, model.path)
-  const here = crumbs.length > 1 ? crumbs[crumbs.length - 1].name : (area?.label ?? '')
+  // gh-b-23 (glitch hunt 2026-12-07, S2 visual review VS10): a page the person's menu does not show named the AREA ("Admin" on Companies
+  // & sites, "Sales" on Quotes, "Today" on Mail to sort) or drew no head at all (an area not on their rail). Now it names itself from
+  // the whole manifest (office-nav `officePageHead`); the pages button opens the person's own rows of that area, else the band holds the
+  // title alone (`alone`: no button that opens nothing).
+  const catalogue = useMemo(() => (model.catalogue ? translateNav(model.catalogue, named) : null), [model.catalogue, named])
+  const head = officePageHead(places, catalogue, model.path)
+  const here = head?.title ?? ''
+  const headArea = head?.area ?? null
+  const alone = head !== null && headArea === null
   const count = (key: string) => model.counts?.[key]
   const pages = useMemo(() => palettePages(model.nav).map((page) => ({ ...page, href: `${prefix}${page.href}` })), [model.nav, prefix])
   const frame = model.frame ?? 'office'
@@ -284,7 +304,10 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
     ) : undefined
   // ---- B-TH-213: a record page claims the band row (its band replaces the crumbs; the live notice stays beside it) ----
   // owr-b-21: the slot gives only the "updates paused" notice — no Print (the design draws none in any band).
-  const band = useBandSlotHost(frame === 'office' && Boolean(area?.sections?.length), { status: liveStatus })
+  // gh-b-23 (VS10): the band row is also the page's own when it stands alone (a record band claims it there too).
+  const band = useBandSlotHost(frame === 'office' && (Boolean(headArea?.sections?.length) || alone), { status: liveStatus })
+  // gh-b-23 (VS10): the area whose own address opened none of its pages (its name from the whole manifest).
+  const refusedName = model.refusedArea ? ((catalogue ?? nav).areas.find((entry) => entry.id === model.refusedArea)?.label ?? null) : null
 
   if (frame === 'window') {
     return (
@@ -454,13 +477,13 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
           labels={ds.appRail} /* B-W2b-F41 */
         />
         <div className="fw-office-page">
-          {area?.sections?.length ? (
+          {headArea?.sections?.length ? (
             <div className="fw-office-subheader">
               <WorkspaceSubheader
                 chrome={chrome}
-                navigationLabel={t('subnav.label', { area: area.label })}
-                title={area.label}
-                groups={areaSubNavGroups(area, { path: model.path, href: toHref, count })}
+                navigationLabel={t('subnav.label', { area: headArea.label })}
+                title={headArea.label}
+                groups={areaSubNavGroups(headArea, { path: model.path, href: toHref, count })}
                 onNavigate={(event, item) => openRow(event, item.href)}
                 navigationOpen={areaNavOpen}
                 onNavigationOpenChange={setAreaNavOpen}
@@ -471,8 +494,31 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
                 }
               />
             </div>
+          ) : alone ? (
+            // gh-b-23 (VS10): a page outside the person's areas keeps its title band — the same dense DetailHeader, no pages button.
+            <div className="fw-office-subheader fw-office-band">
+              {band.claimed ? <div ref={band.ref} className="fw-band-slot" /> : <DetailHeader dense title={here} status={liveStatus} />}
+            </div>
           ) : null}
           <main id="main-content" tabIndex={-1} className="fw-office-main">
+            {refusedName && (
+              // gh-b-23 (VS10): an area's own address that opened none of its pages says so here, once (not a silent landing).
+              <div className="fw-office-refused">
+                <Banner
+                  tone="info"
+                  title={t('refusedArea.title', { area: refusedName })}
+                  action={
+                    onDismissRefused ? (
+                      <Button size="sm" variant="quiet" onClick={onDismissRefused}>
+                        {t('refusedArea.dismiss')}
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  {t('refusedArea.body')}
+                </Banner>
+              </div>
+            )}
             {/* B-TH-213: the page reads the band slot */}
             <BandSlotContext.Provider value={band.value}>{children}</BandSlotContext.Provider>
           </main>

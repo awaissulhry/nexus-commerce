@@ -124,9 +124,12 @@
     },
     "go": {
       "askApproval": "Ask for approval on {count}",
-      "makeOrders": "Make {count} orders",
-      "newLink": "Send {count} new links",
-      "markLost": "Mark {count} lost",
+      "makeOrders_one": "Make {count} order",
+      "makeOrders_other": "Make {count} orders",
+      "newLink_one": "Send {count} new link",
+      "newLink_other": "Send {count} new links",
+      "markLost_one": "Mark {count} lost",
+      "markLost_other": "Mark {count} lost",
       "askInfo": "Ask on {count}"
     },
     "body": {

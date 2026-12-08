@@ -29,6 +29,7 @@ import { InboxView, type InboxViewModel } from '../warehouse/view/InboxView'
 // F-SA-247: an order change's note — first in For your work, its line on the task's card, Got it on this tablet only.
 import { isOrderChange, newOrderChanges, orderChangeOf, orderChangesFirst, stillToRead } from '../order-change-seen'
 import { OrderChangeLine } from './OrderChangeGate'
+import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 import '../mywork.css'
 
 /**
@@ -239,6 +240,7 @@ function StationWorkView({ model, onAction, onFrame, camera, asked }: MyWorkView
   const floor = useT('floor')
   const ds = useDsWords()
   const locale = useLocale()
+  const dataLanguage = useDataLanguage()
   const send = (action: MyWorkAction) => onAction?.(action)
   const { step, list } = model
   const timeZone = model.timeZone ?? list?.site.timeZone
@@ -315,7 +317,7 @@ function StationWorkView({ model, onAction, onFrame, camera, asked }: MyWorkView
           ...(entry.workOrder.rush ? [{ id: 'rush', label: t('rush'), tone: 'danger' as const }] : []),
           ...(entry.state === 'ON_HOLD' ? [{ id: 'hold', label: entry.workOrder.holdReason ? t('onHoldWhy', { reason: entry.workOrder.holdReason }) : t('state.ON_HOLD'), tone: 'danger' as const }] : []),
           ...(entry.material ? [{ id: 'material', label: materialCardWords(entry.material), tone: MATERIAL_TONE[entry.material.state] }] : []),
-          ...(row.putLast ? [{ id: 'putLast', label: t('putLast.row', { reason: putLastWords(row.putLast, locale) }), tone: 'info' as const }] : []),
+          ...(row.putLast ? [{ id: 'putLast', label: t('putLast.row', { reason: putLastWords(row.putLast, dataLanguage) }), tone: 'info' as const }] : []),
         ]}
         labels={ds.floorCard}
       >
@@ -570,7 +572,7 @@ function StationWorkView({ model, onAction, onFrame, camera, asked }: MyWorkView
               {t('upcoming', { number: list.upcoming.number, time: time(list.upcoming.effectiveFrom) })}
             </TaskLine>
           ) : null}
-          {model.putLastDone ? <PutLastLine row={rowOf(model.putLastDone.slotId)} t={t} locale={locale} /> : null}
+          {model.putLastDone ? <PutLastLine row={rowOf(model.putLastDone.slotId)} t={t} language={dataLanguage} /> : null}
           {model.call ? <CallLine call={model.call} t={t} /> : null}
           {model.problem === 'error' && !list ? (
             <FloorState tone="danger" icon={<CircleAlert />} title={t('error.title')} text={t('error.body')} alert>
@@ -656,11 +658,11 @@ function Status({ list, asOf, t, time }: { list: DispatchList; asOf: string | nu
   )
 }
 
-function PutLastLine({ row, t, locale }: { row: QueueRow | null; t: Translate; locale: Locale }) {
+function PutLastLine({ row, t, language }: { row: QueueRow | null; t: Translate; language: string }) {
   if (!row?.putLast) return null
   return (
     <TaskLine tone="success" icon={<ListEnd />}>
-      {t('putLast.said', { number: row.entry.workOrder.number, seq: row.entry.operation.seq, reason: putLastWords(row.putLast, locale) })}
+      {t('putLast.said', { number: row.entry.workOrder.number, seq: row.entry.operation.seq, reason: putLastWords(row.putLast, language) })}
     </TaskLine>
   )
 }

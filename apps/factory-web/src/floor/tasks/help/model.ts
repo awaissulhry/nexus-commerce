@@ -125,7 +125,7 @@ export function askOf(call: Pick<HelpCall, 'type' | 'reasonCode' | 'requestedQua
 export const reasonPicked = (ask: AskDraft, reason: MaterialReason): AskDraft => ({ ...ask, reason, stage: ask.askQuantity ? 'quantity' : 'words' })
 
 /** The material tiles, as the one picker draws them. */
-export const askReasons = (): PickerReason[] => MATERIAL_REASON_TILES.map((tile, index) => ({ id: tile.code, list: 'HELP_CALL', code: tile.code, labelIt: tile.labelIt, labelEn: tile.labelEn, labelI18n: {}, icon: tile.icon, colour: tile.colour, photo: null, needsDetail: false, sortOrder: index }))
+export const askReasons = (): PickerReason[] => MATERIAL_REASON_TILES.map((tile, index) => ({ id: tile.code, list: 'MATERIAL_ASK', code: tile.code, labelIt: tile.labelIt, labelEn: tile.labelEn, labelI18n: {}, icon: tile.icon, colour: tile.colour, photo: null, needsDetail: false, sortOrder: index }))
 
 const needsWords = (ask: AskDraft | null | undefined): boolean => MATERIAL_REASON_TILES.find((tile) => tile.code === ask?.reason)?.needsDetail ?? false
 

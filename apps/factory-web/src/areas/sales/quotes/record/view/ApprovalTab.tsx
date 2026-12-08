@@ -6,7 +6,7 @@ import { Button, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { QuoteDetail } from '../../api'
-import { APPROVAL_TONE, decideHeld, percent, pendingRequest } from '../../model'
+import { APPROVAL_TONE, decideHeld, percent, pendingRequest, pricedSendHeld } from '../../model'
 import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 
 /**
@@ -29,7 +29,9 @@ export function ApprovalTab({ quote, model, actions }: { quote: QuoteDetail; mod
       <Card padded>
         <h2 className="fw-q-h2">{t('approval.rules.title')}</h2>
         {rules.every((rule) => !rule.broken) ? (
-          <p className="fw-q-hint">{t('approval.rules.none')}</p>
+          // gh-s1-walk (glitch hunt 12-07, end-to-end walk E1): "You can send it" only to a reader who may send it — a priced quote is sent
+          // by someone who sees prices (the Send button's own hold, pricedSendHeld), so the tab says that, as the button does.
+          <p className="fw-q-hint">{t(pricedSendHeld(model.grains) ? 'approval.rules.noneNoPrices' : 'approval.rules.none')}</p>
         ) : null}
         <ul className="fw-q-rules">
           {rules.map((rule) => (

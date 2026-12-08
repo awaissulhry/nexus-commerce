@@ -20,7 +20,7 @@ import { lineNameOf } from './lines-progress'
  *   #  group  P's words                                                   fact                                   door
  *   1  us     The customer asks: {what} / … to cancel the order           BRAND_REQUEST · REQUEST blocker         Answer…  (pOfBlocker)
  *   2  us     The order is on hold[: {why}]                                headline.held (ONE row)                 Open Production
- *   3  us     The customer asks for help with the graphics                 design HELP (read)                      Send the design for approval
+ *   3  us     The designer helps with the graphics (gh-s1-walk E6)         design HELP (read)                      Send the design for approval
  *   4  us     The customer asks a change of the design                     design CHANGE                           Send the design for approval
  *   5  us     The floor asks the {to}: {what} ({basket})                   each open floor ask                     Done — tell the worker… (designer)
  *   6  us     A file arrived: check it · {who} uploads a file · The        files `asks` ARRIVED / OPEN,            Open Files

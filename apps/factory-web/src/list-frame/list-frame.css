@@ -34,6 +34,15 @@
   padding: var(--nds-space-16);
 }
 
+/* gh-b-23 (VS9; ListRefused.tsx): a list the person may not see is ONE plain refusal — no search, count, tools, views, Export
+ * or keys around it (on the card list too): nothing there can be used. */
+.fw-list .nds-grid-card:has(> .fw-list-state .fw-list-refused) > .nds-toolbar,
+.fw-list .nds-grid-card:has(> .fw-list-state .fw-list-refused) > .nds-grid-footstrip,
+.fw-list .nds-cardlist:has(> .nds-cardlist-state .fw-list-refused) > .nds-cardlist-bar,
+.fw-list .nds-cardlist:has(> .nds-cardlist-state .fw-list-refused) > .nds-cardlist-meta {
+  display: none;
+}
+
 .fw-list-loading {
   display: inline-flex;
   align-items: center;

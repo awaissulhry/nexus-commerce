@@ -1088,6 +1088,7 @@
       "promised": "Promised",
       "notGiven": "Not given",
       "setOnConfirm": "Set when the order is confirmed",
+      "notSetYet": "The factory has not set it yet",
       "gates": "The steps of the work",
       "steps": "The steps of the order",
       "toCome": "to come"
