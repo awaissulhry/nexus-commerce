@@ -43,10 +43,11 @@ export const ADMIN_ROLE = 'customer-admin'
 
 /**
  * The role chip's words (prototype "Buyer · Admin"): the role's name, and " · Admin" when the person is an admin on another role. A role
- * the portal has no words for shows the API's name.
+ * the portal has no words for shows the API's name; a person with no role says so in words (owr-gh-c-visual-p3, V13-P25: "No role yet",
+ * never an empty chip with "—").
  */
-export function roleWordsOf(row: { readonly roleKey: string | null; readonly roleName: string | null; readonly admin: boolean }, roleName: (key: string) => string, adminWord: string): string {
-  const name = row.roleKey ? roleName(row.roleKey) : (row.roleName ?? '—')
+export function roleWordsOf(row: { readonly roleKey: string | null; readonly roleName: string | null; readonly admin: boolean }, roleName: (key: string) => string, adminWord: string, noRoleWord: string): string {
+  const name = row.roleKey ? roleName(row.roleKey) : (row.roleName ?? noRoleWord)
   return row.admin && row.roleKey !== ADMIN_ROLE ? `${name} · ${adminWord}` : name
 }
 

@@ -64,7 +64,8 @@
       "office": "{count} asked — your answer?",
       "portal": "{count} asked — the factory answers"
     },
-    "yesAll": "Yes to all {count} new prices",
+    "yesAll_one": "Yes to the new price",
+    "yesAll_other": "Yes to all {count} new prices",
     "step": "Quantity step"
   },
   "cell": {

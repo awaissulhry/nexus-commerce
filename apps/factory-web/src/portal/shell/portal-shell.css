@@ -515,6 +515,12 @@ span.fw-pband-pic {
   border-bottom: 1px solid var(--nds-border-subtle);
 }
 
+/* owr-gh-c-visual-p3 (V14-P13): a tab's "To do" mark and its count keep a gap from its name ("Progress To do", not "ProgressTo do"). */
+.fw-ptabs .nds-tab-badge,
+.fw-ptabs .nds-tab-count {
+  margin-inline-start: var(--nds-space-6);
+}
+
 /* pp-fx6 (re-walk W-15): the band's tab row scrolls with the DS arrows (`overflow="scroll"`: the strip scrolls inside itself, the page
    never sideways); it keeps the band's 16 px gutter at its sides (the DS strip's own 4 px stays above and below, for the focus ring). */
 .fw-pband .fw-ptabs.nds-tabs.scrollable {

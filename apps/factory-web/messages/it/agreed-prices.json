@@ -64,7 +64,8 @@
       "office": "{count} chiesti — la tua risposta?",
       "portal": "{count} chiesti — la fabbrica risponde"
     },
-    "yesAll": "Sì a tutti i {count} nuovi prezzi",
+    "yesAll_one": "Sì al nuovo prezzo",
+    "yesAll_other": "Sì a tutti i {count} nuovi prezzi",
     "step": "Scaglione di quantità"
   },
   "cell": {
