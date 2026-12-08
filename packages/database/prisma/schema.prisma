@@ -8395,6 +8395,11 @@ model ExportJob {
    */
   columns Json  @default("[]")
   /**
+   * The columns the run left out because the person who made the export may not see them (cost and margin columns),
+   * as their labels in the file ("Cost price"). Empty when nothing was left out. The Exports page says so on the row.
+   */
+  withheldColumns String[] @default([])
+  /**
    * Same shape as BulkActionJob.filters.
    */
   filters Json?
