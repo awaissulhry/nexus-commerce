@@ -1,3 +1,20 @@
+## NexusGrid: a table fits its card — it says it scrolls, and a cut cell ends in "…" and shows its words (gh-b-19) — 2026-12-07
+
+A fix in the engine, for every NexusGrid (glitch hunt 2026-12-07, S2's visual review, shared rows VS1 + VS2); no prop, no
+export and no token changes.
+- **VS1 — a table wider than its card says so.** The wrapper carries `data-more-start` / `data-more-end` while columns lie
+  beyond that edge (`grid/hooks/useScrollEdges.ts`, the scrolling tab strip's `stripEdges`); `grid.css` fades the columns out
+  at that edge of the scrolling part (the pinned part's edge, else the viewport's; the grid's own ground, light and dark) and
+  lifts a pinned part with columns under it (`--nds-grid-pinned-shadow`, mirrored on the right). Both go at the end of the
+  scroll. NexusGrid publishes `--nds-grid-pinned-right` beside `--nds-grid-pinned-left`. On a phone (≤ 760 px) the pinned
+  parts scroll with the rest, so the edges are the viewport's.
+- **VS2 — a cell's words end in "…"** instead of a hard cut: a plain value written into the cell is a block again (AG's own
+  ellipsis), a renderer's root may shrink to its cell, a box of plain words (the root, or a line of a two-line root) ends in
+  "…" at zero specificity, and a DS Pill / Tag of plain words ends in "…" inside its capsule (as its own `truncate`).
+- **The whole words** (`grid/hooks/useCutCells.tsx`, rules in `grid/cutCells.ts`): a `title` under the pointer and the DS
+  tooltip's bubble on keyboard focus — never where the column has its own tooltip, the cell has a `title` or a DS tooltip, or
+  on a control. No column width moves: the grid has no rule that gives one column's room to another, and none is added.
+
 ## The order workflow's colours and the × slot — `badgeTone`, `renderTrailing`, tone solids, indigo · brown · lime (owr-b-7) — 2026-11-30
 
 Additive only (D8, the Owner's yes on the factory's plan, 2026-11-29: "ADD only …; change nothing that exists"): every new prop
