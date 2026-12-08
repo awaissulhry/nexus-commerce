@@ -18,11 +18,12 @@ import {
 } from '@dnd-kit/core'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRightLeft, Lock } from 'lucide-react'
+import { ArrowRightLeft, ChevronLeft, ChevronRight, Lock } from 'lucide-react'
 import { Menu } from '../../../components/Menu'
 import { Button } from '../../../primitives/Button'
 import { Skeleton } from '../../../primitives/Skeleton'
 import { Tag } from '../../../primitives/Tag'
+import { stripEdges, stripStep } from '../../../components/tabsScroll'
 import {
   BOARD_VIEW_WORDS,
   boardTabStop,
@@ -31,6 +32,7 @@ import {
   countWords,
   fillWords,
   isBoardArrow,
+  labelRuns,
   laneCount,
   laneStep,
   moveHeldReason,
@@ -110,6 +112,38 @@ function useOwnWidth(ref: RefObject<HTMLElement | null>): number | null {
 }
 
 /**
+ * A board wider than its room says so (glitch hunt V12-P16#2: the receipts' seven days ran past the right edge, Saturday
+ * cut to "S", with nothing to say there was more — macOS hides the scrollbar until you scroll). Which edges have lanes
+ * beyond them (`stripEdges`, the rule of the scrolling tab strip and of the grid's `useScrollEdges`): read before the
+ * first paint, then on scroll and when the box changes size or the lanes change in number, and set only on a change (a
+ * scroll re-renders nothing until an edge flips). The board fades its lanes out at such an edge and shows an arrow there.
+ */
+function useScrollMarks(ref: RefObject<HTMLElement | null>, asList: boolean, lanes: number): { start: boolean; end: boolean } {
+  const [edges, setEdges] = useState({ start: false, end: false })
+  useLayoutEffect(() => {
+    const box = ref.current
+    if (!box) return
+    let frame = 0
+    const mark = () => {
+      frame = 0
+      const next = stripEdges(box)
+      setEdges((last) => (last.start === next.start && last.end === next.end ? last : next))
+    }
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(mark) }
+    mark()
+    box.addEventListener('scroll', schedule, { passive: true })
+    const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
+    sizes?.observe(box)
+    return () => {
+      box.removeEventListener('scroll', schedule)
+      sizes?.disconnect()
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [ref, asList, lanes])
+  return edges
+}
+
+/**
  * BoardView — a list's rows as a board by status (gap D19): one lane per status with its count (and the app's line,
  * "Oldest 12 days"), the rows as cards in the list's sort (number, title, the list's fields, marks, an aside such as a
  * due-date countdown, a footer such as a "decided" bar). A view mode of the list beside the table: the same rows, the
@@ -150,6 +184,15 @@ export function BoardView(props: BoardViewProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const width = useOwnWidth(rootRef)
   const asList = layout === 'list' || (width !== null && width < listBelow)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const edges = useScrollMarks(scrollRef, asList, lanes.length)
+  // An arrow press: most of the visible board (the tab strip's step), smooth unless the person asked for less motion.
+  const scrollLanes = useCallback((dir: -1 | 1) => {
+    const box = scrollRef.current
+    if (!box) return
+    const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    box.scrollBy({ left: dir * stripStep(box.clientWidth), behavior: still ? 'auto' : 'smooth' })
+  }, [])
   const instructionsId = useId()
 
   const byLane = useMemo(() => cardsByLane(cards, lanes), [cards, lanes])
@@ -441,7 +484,7 @@ export function BoardView(props: BoardViewProps) {
           )}
           {target && pendingCard ? (
             <li className={['nds-bv-ghost', pendingHeld ? 'is-held' : ''].filter(Boolean).join(' ')} aria-hidden="true" data-bv-ghost="">
-              <span className="nds-bv-card-label">{pendingCard.label}</span>
+              <CardLabel label={pendingCard.label} />
               <span className="nds-bv-ghost-words">
                 {pendingHeld ? <Lock size={12} aria-hidden="true" /> : null}
                 {pendingHeld ? fillWords(words.dropHeld, { reason: pendingHeld }) : words.dropHere}
@@ -464,11 +507,20 @@ export function BoardView(props: BoardViewProps) {
   }
 
   const overlayCard = drag ? cards.find((card) => card.id === drag.cardId) : undefined
+  // The arrows are for a pointer (the tab strip's): no focus, hidden from a screen reader — the keyboard walks the cards
+  // and the board follows the focus. Drawn only while lanes lie beyond that edge.
   const lanesPart = (
-    <div className="nds-bv-scroll">
-      <div className="nds-bv-lanes" style={asList ? undefined : { gridTemplateColumns: `repeat(${Math.max(1, lanes.length)}, minmax(var(--nds-bv-lane-min), 1fr))` }}>
-        {lanes.map(lanePart)}
+    <div className="nds-bv-frame" data-more-start={edges.start || undefined} data-more-end={edges.end || undefined}>
+      <div ref={scrollRef} className="nds-bv-scroll">
+        <div className="nds-bv-lanes" style={asList ? undefined : { gridTemplateColumns: `repeat(${Math.max(1, lanes.length)}, minmax(var(--nds-bv-lane-min), 1fr))` }}>
+          {lanes.map(lanePart)}
+        </div>
       </div>
+      {([-1, 1] as const).filter((dir) => (dir < 0 ? edges.start : edges.end)).map((dir) => (
+        <button key={dir} type="button" className={`nds-bv-more ${dir < 0 ? 'start' : 'end'}`} tabIndex={-1} aria-hidden="true" onMouseDown={(event) => event.preventDefault()} onClick={() => scrollLanes(dir)}>
+          {dir < 0 ? <ChevronLeft size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+        </button>
+      ))}
     </div>
   )
 
@@ -534,11 +586,20 @@ function LaneZone({ id, label, className, tone, children }: { id: string; label:
   )
 }
 
+/** A card's number, broken only at its spaces (`labelRuns`): each run is one box (board-view.css). */
+function CardLabel({ label }: { label: string }) {
+  return (
+    <span className="nds-bv-card-label">
+      {labelRuns(label).map((run, index) => (run.trim() === '' ? run : <span key={index} className="nds-bv-card-run">{run}</span>))}
+    </span>
+  )
+}
+
 function CardFace({ card, aside }: { card: BoardCard; aside?: ReactNode }) {
   return (
     <>
       <span className="nds-bv-card-top">
-        <span className="nds-bv-card-label">{card.label}</span>
+        <CardLabel label={card.label} />
         {aside ? <span className="nds-bv-card-aside">{aside}</span> : null}
       </span>
       {card.title ? <span className="nds-bv-card-title">{card.title}</span> : null}

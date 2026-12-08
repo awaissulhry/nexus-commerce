@@ -88,7 +88,7 @@
   background: var(--nds-surface-sunken);
   color: var(--nds-text-2);
 }
-/* The real field, over the boxes: transparent text and caret, its own focus ring drawn round all the boxes. */
+/* The real field, over the boxes: transparent text and caret; its focus ring is drawn on the box it types into (below). */
 .nds-code-input {
   position: absolute;
   inset: 0;
@@ -110,9 +110,13 @@
   background: transparent;
   color: transparent;
 }
-.nds-code-input:focus-visible {
+/* ONE focus ring (glitch hunt V13-P40#1: a thick ring round all six boxes AND the blue ring of the box to fill showed at
+   once). The keyboard ring sits on the box the next digit goes into (the last box when the code is full), with its
+   blue edge — the way a DS field draws its focus (`.nds-field:focus-within`, primitives.css): one box marked, in the
+   density's ring width. Without `:has()` the blue edge alone still marks it. */
+.nds-code-boxes:has(.nds-code-input:focus-visible) .nds-code-cell[data-active='true'] {
   outline: var(--nds-density-focus-w) solid var(--nds-text);
-  outline-offset: calc(var(--nds-density-focus-offset) + var(--nds-space-2));
+  outline-offset: var(--nds-density-focus-offset);
 }
 .nds-code-lines {
   display: flex;
