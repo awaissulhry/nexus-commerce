@@ -516,7 +516,8 @@ function Result({ model, actions }: { model: ReceiveModel; actions?: ReceiveActi
   return (
     <div className="fw-by-stack" role="status">
       <Banner tone="success" title={t('rc.result.title', { number: receipt.number })}>
-        {t('rc.result.body', { lines: receipt.summary.lines, lots: receipt.summary.lots, hides: receipt.summary.hides, quantity: receipt.summary.quantities.map((entry) => `${quantity(entry.baseQuantity, locale)} ${t(`uom.${entry.uom}`)}`).join(' · ') })}
+        {/* owr-gh-s2-walk2-receipt (E22, S5's walk 2): "1 lines · 1 lots" — each count in its own words (one / other). */}
+        {t('rc.result.body', { lines: t('rc.result.linesCount', { count: receipt.summary.lines }), lots: t('rc.result.lotsCount', { count: receipt.summary.lots }), hides: t('rc.result.hidesCount', { count: receipt.summary.hides }), quantity: receipt.summary.quantities.map((entry) => `${quantity(entry.baseQuantity, locale)} ${t(`uom.${entry.uom}`)}`).join(' · ') })}
       </Banner>
       <div className="fw-by-cards">
         <Card padded>

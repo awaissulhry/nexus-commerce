@@ -483,6 +483,8 @@ export function signHoldsOf(sheet: Pick<Sheet, 'checksNow' | 'identity' | 'photo
   if (!sheet.identity.done) holds.push({ key: sheet.identity.mode === 'BATCH' ? 'hold.batch' : 'hold.serials' })
   else if (sheet.identity.ok === false) holds.push({ key: 'hold.identityFails' })
   if (sheet.photos.mandatoryMissing.length > 0) holds.push({ key: 'hold.photos', params: { slots: sheet.photos.mandatoryMissing.join(', '), count: sheet.photos.mandatoryMissing.length } })
-  if (sheet.counter.remaining > 0) holds.push({ key: 'hold.sample', params: { remaining: sheet.counter.remaining, sample: sheet.counter.sampleSize } })
+  // owr-gh-s2-walk2-receipt (E35, S5's walk 2): "1 of 1 units still to inspect" beside "2 of 2 checked" — the units are the bench's counter
+  // (Inspection.inspectedCount, "+ one piece" on Final inspection), never the office's answers: the words say where, one / other.
+  if (sheet.counter.remaining > 0) holds.push({ key: 'hold.sample', params: { remaining: sheet.counter.remaining, sample: sheet.counter.sampleSize, count: sheet.counter.sampleSize } })
   return holds
 }
