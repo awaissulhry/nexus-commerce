@@ -120,7 +120,8 @@
     },
     "recut": {
       "done": "This recut is not open any more.",
-      "noEntry": "No cut log entry has pieces of {part} for {cell} yet: the cutting table cuts it first."
+      "noEntry": "No cut log entry has pieces of {part} for {cell} yet: the cutting table cuts it first.",
+      "noEntryWhole": "No cut log entry has pieces for {cell} yet: the cutting table cuts it first."
     }
   },
   "alloc": {

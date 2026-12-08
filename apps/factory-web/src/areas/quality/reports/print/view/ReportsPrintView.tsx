@@ -7,6 +7,8 @@ import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { KPI_KEYS, type Compare, type Incoming, type Kpis, type Trend } from '../../api'
 import { changeWords, countText, daysIn, kpiValueText, oneText, pctText, refLabel, weekLabel, type ReportsAddress } from '../../model'
 import '../../reports.css'
@@ -50,6 +52,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
   const locale = useLocale()
   const ds = useDsWords()
   const day = (date: string) => formatDate(`${date}T12:00:00Z`, { locale })
+  if (!model.can) return <PrintRefused title={t('noAccess.title')} body={t('noAccess.body')} />
   const { kpis, trend, compare, incoming } = model
   const ready = !!kpis && !!trend && !!compare && !!incoming
   const filters = kpis
@@ -72,9 +75,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
       printHeld={ready ? null : t('print.held')}
       labels={ds.printView}
     >
-      {!model.can ? (
-        <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
-      ) : model.noSite ? (
+      {model.noSite ? (
         <EmptyState title={t('noSite.title')} description={t('noSite.body')} />
       ) : model.problem ? (
         <Banner tone="danger" title={t('print.failed')}>

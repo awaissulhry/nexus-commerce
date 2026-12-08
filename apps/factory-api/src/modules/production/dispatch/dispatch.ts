@@ -13,7 +13,7 @@ import { serverClock } from '../../../core/time'
 import { floorVersionsOf, slotsOf, type PlanRow } from '../../planning/schedule/store'
 import { dayOf, SITE_COLUMNS, type Reader, type SiteRow } from '../../planning/store'
 import { systemView } from '../scans/access'
-import { wipFor } from '../scans/progress'
+import { wipForWorkOrders } from '../scans/progress'
 import { floorChecksFor } from '../settings/floor-rules'
 import { materialView } from './board'
 import type { OfficeDispatchQuery } from './contract'
@@ -101,8 +101,8 @@ async function listFor(db: Reader, target: Target, now: Date, flagsOf: FlagsOf, 
   const picked = plannedOperations(slots, workOrders, stations)
     .filter((entry) => lineMatches(entry.lineId, entry.operation.workCentreId) || centreMatches(entry.workCentreId))
     .map((entry) => ({ slot: entry.slot, operationId: entry.operation.id, garments: entry.garments }))
-  const wips = new Map<string, Awaited<ReturnType<typeof wipFor>>>()
-  for (const workOrderId of new Set(picked.map((entry) => entry.slot.workOrderId))) wips.set(workOrderId, await wipFor(db, { id: workOrderId, siteId: site.id }))
+  // gh-s4 (speed sweep S1b): the picked work orders' work in progress read once for all of them, not about 10 reads per work order.
+  const wips = await wipForWorkOrders(db, [...new Set(picked.map((entry) => entry.slot.workOrderId))].map((workOrderId) => ({ id: workOrderId, siteId: site.id })))
   const sequenceRule = built ? built.sequenceRule : (await floorChecksFor(db, site.id)).skippedOperationRule
   const entries = picked.map(({ slot, operationId, garments }) => {
     const workOrder = byId.get(slot.workOrderId)!

@@ -292,6 +292,11 @@ body:has(.fw-office) > .fw-skip {
   z-index: var(--nds-z-sticky);
 }
 
+/* gh-b-23 (VS10): "You cannot see <area>" above the page an area's own address landed on. */
+.fw-office-refused {
+  margin-bottom: var(--nds-space-16);
+}
+
 .fw-office-main {
   flex: 1 0 auto;
   padding: var(--nds-space-24) var(--nds-space-30) var(--nds-space-26);
@@ -488,5 +493,9 @@ body:has(.fw-office) > .fw-skip {
     width: var(--nds-secondary-nav-toggle-w);
     height: var(--nds-space-48);
     border-right: 0;
+  }
+  /* gh-b-23 (VS10): a band that stands alone (a page outside the person's areas) has no toggle: no room kept for one. */
+  .fw-office-subheader.fw-office-band > .fw-band-slot .fw-rcf-dband::before {
+    content: none;
   }
 }

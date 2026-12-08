@@ -2,6 +2,7 @@ import type { DispatchState } from '@nexus/factory-domain/planning/schedule/disp
 import type { MaterialScope, MaterialState } from '@nexus/factory-domain/production/dispatch/material'
 import type { FloorRuleMode } from '@nexus/factory-domain/production/settings/floor-rules'
 import { floorListChanges } from '@nexus/ui/floor/FloorListUpdates/floorListUpdatesModel'
+import { dataWords } from '../../../lib/floor-words/data-words'
 
 /**
  * SCR-089 — My work (design floor.mywork; MES-021, MES-022, MES-026, COL-036; Owner answers P3, F2): the rules of the screen without React or the
@@ -115,6 +116,8 @@ export interface PutLast {
   readonly code: string
   readonly labelIt: string
   readonly labelEn: string
+  /** owr-a-gh-floor-data-labels-2: the office's words in other languages (a mark kept before has none). */
+  readonly labelI18n?: Readonly<Record<string, string>>
   readonly at: string
 }
 
@@ -224,9 +227,10 @@ export function leftOf(entry: Pick<DispatchEntry, 'garments' | 'done'>): number 
   return Math.max(0, entry.garments - entry.done)
 }
 
-/** The put-last reason's words in the screen's language. */
-export function putLastWords(item: Pick<PutLast, 'labelIt' | 'labelEn'>, language: string): string {
-  return language === 'it' ? item.labelIt : item.labelEn
+/** The put-last reason's words in the screen's language (another floor language: the office's own, else a standard pause's, else English). */
+export function putLastWords(item: Pick<PutLast, 'code' | 'labelIt' | 'labelEn' | 'labelI18n'>, language: string): string {
+  if (language === 'it' || language === 'en') return language === 'it' ? item.labelIt : item.labelEn
+  return dataWords(item, 'PAUSE', language)
 }
 
 // ---- the tablet's put-last marks (per-tablet convenience: browser storage, wrapped; the office never sees them) ----
@@ -236,7 +240,9 @@ export const PUT_LAST_KEY = 'nexus.floor.mywork.putLast'
 const isPutLast = (value: unknown): value is PutLast => {
   if (typeof value !== 'object' || value === null) return false
   const item = value as Record<string, unknown>
-  return ['slotId', 'code', 'labelIt', 'labelEn', 'at'].every((key) => typeof item[key] === 'string')
+  const other = item.labelI18n
+  const otherOk = other === undefined || (typeof other === 'object' && other !== null && Object.values(other).every((words) => typeof words === 'string'))
+  return otherOk && ['slotId', 'code', 'labelIt', 'labelEn', 'at'].every((key) => typeof item[key] === 'string')
 }
 
 /** The marks kept on this tablet (anything unreadable is dropped). */

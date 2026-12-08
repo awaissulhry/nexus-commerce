@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { recallStart, SCOPE_COOKIE } from '../../lib/session/scope-memory'
 import { loadOfficeSession, SIGN_IN_PATH } from '../../lib/session/server'
 import { companyPrefix, permissionCheck } from '../../lib/session/session'
-import { firstOfficePage, officeNavFor } from '../nav/office-nav'
+import { officeEntryHref, officeEntryOf, officeNavFor } from '../nav/office-nav'
 import { startPageFor } from '../scope/start/start-page'
 
 /**
@@ -28,5 +28,6 @@ export async function openOfficeEntry(params: Promise<{ company: string }>, area
     const start = startPageFor(recallStart((await cookies()).get(SCOPE_COOKIE)?.value, person), nav)
     if (start) redirect(`${prefix}${start}`)
   }
-  redirect(`${prefix}${firstOfficePage(nav, { areaId })}`)
+  // gh-b-23 (VS10): an area's own address that opens none of its pages lands with `?refused=<area>`: the page says why, not in silence.
+  redirect(`${prefix}${officeEntryHref(officeEntryOf(nav, { areaId }))}`)
 }

@@ -266,7 +266,10 @@ describe('owr-s2-f3: the words, en + it; the page wiring', () => {
     }
     expect(CATALOGUE.en.orders?.['waits.row.paid']).toBe('The customer says it paid: check the bank and record it')
     expect(CATALOGUE.en.orders?.['waits.row.notPrinted']).toBe('The pages and the basket cards are not printed yet')
-    expect(CATALOGUE.it.orders?.['waits.row.designHelp']).toBe('Il cliente chiede aiuto con la grafica') // Q4: "grafica" in the office
+    // gh-s1-walk (end-to-end walk E6, pin moved): the customer's "ask for help" and the office's "Give the graphics to the designer" both
+    // make the designer follow the order — the row says what is true in both, never "the customer asks" when the office gave it.
+    expect(CATALOGUE.en.orders?.['waits.row.designHelp']).toBe('The designer helps with the graphics')
+    expect(CATALOGUE.it.orders?.['waits.row.designHelp']).toBe('Il designer aiuta con la grafica') // Q4: "grafica" in the office
     for (const gone of ['band.asks', 'band.moreRequests_one', 'band.decision_one', 'band.open', 'requests.more_one']) expect(CATALOGUE.en.orders?.[gone], gone).toBeUndefined()
     for (const locale of LOCALES) expect(CATALOGUE[locale]['file-asks']?.['waits.notHere']?.trim()).toBeTruthy()
   })

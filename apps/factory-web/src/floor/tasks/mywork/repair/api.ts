@@ -21,7 +21,7 @@ const row = z.object({
   cell: z.object({ id: z.string(), colourwayCode: z.string(), size: z.string() }),
   bundle: z.object({ id: z.string(), code: z.string(), part: z.string().nullable() }).nullable(),
   quantity: z.number(),
-  reason: z.object({ code: z.string(), it: z.string().nullable(), en: z.string().nullable() }),
+  reason: z.object({ code: z.string(), it: z.string().nullable(), en: z.string().nullable(), labelI18n: z.record(z.string(), z.string()).optional() }),
   description: z.string().nullable(),
   foundAt: operation.nullable(),
   reworkAt: operation,

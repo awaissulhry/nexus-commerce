@@ -1088,6 +1088,7 @@
       "promised": "Promesso",
       "notGiven": "Non indicata",
       "setOnConfirm": "Fissata quando l'ordine è confermato",
+      "notSetYet": "La fabbrica non l’ha ancora fissata",
       "gates": "Le fasi del lavoro",
       "steps": "Le fasi dell'ordine",
       "toCome": "da fare"

@@ -118,8 +118,17 @@ export async function scanProgressOf(
  * counted from its own rows, in the order its own reads give them, as wipFor counts it.
  */
 export async function scanProgressOfMany(db: Reader, workOrders: readonly Pick<ScanHeader, 'id' | 'siteId'>[]): Promise<Map<string, Map<string, { readonly bundled: number; readonly sewn: number | null; readonly finished: number | null }>>> {
+  const wips = await wipForWorkOrders(db, workOrders)
+  return new Map([...wips].map(([id, wip]) => [id, new Map(wip.cells.map((cell) => [cell.workOrderSizeId, { bundled: cell.bundled, sewn: cell.sewn, finished: cell.finished }]))]))
+}
+
+/**
+ * gh-s4 (speed sweep S4, S1b): `wipFor` of several work orders, by work order (in the order asked): each kind of row read once for
+ * all of them, then each work order's WIP counted from its own rows, in the order its own reads give them (wipOfRead).
+ */
+export async function wipForWorkOrders(db: Reader, workOrders: readonly Pick<ScanHeader, 'id' | 'siteId'>[]): Promise<Map<string, Wip>> {
   const ids = [...new Set(workOrders.map((workOrder) => workOrder.id))]
-  const out = new Map<string, Map<string, { readonly bundled: number; readonly sewn: number | null; readonly finished: number | null }>>()
+  const out = new Map<string, Wip>()
   if (ids.length === 0) return out
   const operations = await readOperationsOf(db, ids)
   const cells = await readCellsOfWorkOrders(db, ids)
@@ -132,17 +141,19 @@ export async function scanProgressOfMany(db: Reader, workOrders: readonly Pick<S
   for (const id of ids) {
     const mine = bundles.filter((bundle) => bundle.workOrderId === id).map(({ workOrderId: _workOrderId, ...bundle }) => bundle)
     const own = new Set(mine.map((bundle) => bundle.id))
-    const wip = wipOfRead({
-      operations: operations.get(id) ?? [],
-      cells: cells.get(id) ?? [],
-      bundles: mine,
-      scans: scans.get(id) ?? [],
-      reworks: reworks.filter((rework) => rework.workOrderId === id).map(({ workOrderId: _workOrderId, ...rework }) => rework),
-      stations,
-      movesOf: new Map([...movesOf].filter(([bundleId]) => own.has(bundleId))),
-      editsOf,
-    })
-    out.set(id, new Map(wip.cells.map((cell) => [cell.workOrderSizeId, { bundled: cell.bundled, sewn: cell.sewn, finished: cell.finished }])))
+    out.set(
+      id,
+      wipOfRead({
+        operations: operations.get(id) ?? [],
+        cells: cells.get(id) ?? [],
+        bundles: mine,
+        scans: scans.get(id) ?? [],
+        reworks: reworks.filter((rework) => rework.workOrderId === id).map(({ workOrderId: _workOrderId, ...rework }) => rework),
+        stations,
+        movesOf: new Map([...movesOf].filter(([bundleId]) => own.has(bundleId))),
+        editsOf,
+      }),
+    )
   }
   return out
 }

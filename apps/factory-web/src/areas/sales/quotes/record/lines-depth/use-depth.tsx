@@ -523,7 +523,7 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
   const drawerIndex = drawerLine ? [...quote.lines].sort((a, b) => a.seq - b.seq).findIndex((line) => line.id === drawerLine.id) + 1 : 0
   const model: QuoteDepthModel = {
     notice,
-    linesTop: tab === 'lines' ? { warnings: { state: warnings.status === 'ready' ? warnings : warnings.status === 'error' ? { status: 'error' } : { status: 'loading' }, prefix, lineBase, price: grains.price, mayRelease: permissions.includes('product.bom.release') /* owr-s2-release-too */, lines: quote?.lines ?? [] }, view } : null,
+    linesTop: tab === 'lines' ? { warnings: { state: warnings.status === 'ready' ? warnings : warnings.status === 'error' ? { status: 'error' } : { status: 'loading' }, prefix, lineBase, editable /* gh-s1-walk (E2) */, price: grains.price, mayRelease: permissions.includes('product.bom.release') /* owr-s2-release-too */, lines: quote?.lines ?? [] }, view } : null,
     table: tableModel,
     composer: { inquiry: source ? { number: source.number, href: `${prefix}${recordAddress({ type: 'Inquiry', id: source.id }, OFFICE_PAGES)}` } : null },
     canFill: editable,

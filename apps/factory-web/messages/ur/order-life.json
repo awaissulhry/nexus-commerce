@@ -1,0 +1,25 @@
+{
+  "life": {
+    "DRAFT": "مسودہ",
+    "SENT": "بھیج دی",
+    "CONFIRMED": "کنفرم",
+    "IN_PRODUCTION": "تیاری میں",
+    "READY_TO_SHIP": "بھیجنے کے لیے تیار",
+    "SHIPPED": "بھیج دیا گیا",
+    "AT_OUR_WAREHOUSE": "ہمارے گودام میں",
+    "DELIVERED": "پہنچ گیا",
+    "WITHDRAWN": "واپس لے لیا"
+  },
+  "note": {
+    "PARTLY_SHIPPED": "{total} میں سے {shipped} بھیج دیے",
+    "CANCELLED": "منسوخ",
+    "REFUSED": "رد شدہ",
+    "QUOTE": "قیمت کی پیشکش",
+    "WAITS_FOR_APPROVAL": "منظوری کا انتظار",
+    "WAITS_FOR_PRINT": "کنفرم: پرنٹ کا انتظار",
+    "PRINTED": "پرنٹ ہو گیا"
+  },
+  "tail": {
+    "PARTLY_SHIPPED": "{total} میں سے {shipped}"
+  }
+}

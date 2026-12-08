@@ -383,7 +383,8 @@ export function FabricCutView({ model, onAction, onFrame, camera }: FabricCutVie
         <>
           <LayHead card={card} step="spread" t={t} />
           <SpreadSums lay={lay} t={t} num={num} />
-          {scanField(t('spread.scan'), lay.spread.needed > 0 ? t('spread.scanHint', { count: lay.spread.needed }) : t('spread.full'))}
+          {/* owr-s5-gh-walkfix (end-to-end walk E12): rolls the office allocated are a plan until scanned — never "every ply is spread". */}
+          {scanField(t('spread.scan'), lay.lay.status === 'PLANNED' && lay.spread.plies > 0 ? t('spread.planned', { count: lay.rolls.length }) : lay.spread.needed > 0 ? t('spread.scanHint', { count: lay.spread.needed }) : t('spread.full'))}
           {wrongLine(step.wrong)}
           {lay.refusal && lay.refusal.code !== 'TICKET_NOT_STARTED' ? (
             <TaskLine tone="warning" icon={<CircleAlert />}>

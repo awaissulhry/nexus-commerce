@@ -139,7 +139,7 @@ export function RequestOverview({ frame, look, href, prefix, written, actions }:
       <Flow>
         <div className="fw-plk-col">
           <AsksLook requests={null} items={[]} you={look.waiting.you} factory={look.waiting.factory} actions={actions?.onChanges ? { onChanges: actions.onChanges } : undefined} />
-          <DatesLook model={{ late: false, promised: null, wanted: frame.wanted ? day(frame.wanted) : null, moved: null, plan: null, gates: [], none: null, steps: [] }} />
+          <DatesLook model={{ late: false, promised: null, confirmed: false, wanted: frame.wanted ? day(frame.wanted) : null, moved: null, plan: null, gates: [], none: null, steps: [] }} />
           <PayLook sentence={null} waits={frame.seesPrices} moneyHref={frame.seesPrices ? `${href}?tab=money` : null} />
         </div>
         <div className="fw-plk-col">
