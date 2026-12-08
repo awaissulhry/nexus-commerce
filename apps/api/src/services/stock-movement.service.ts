@@ -13,7 +13,7 @@ import { publishEvent } from '../lib/events/publish.js'
 import { QUANTITY_PUSH_CHANNELS, resolveIntendedQuantity } from './sync-control-core.js'
 import { loadChannelPolicies, policyFor } from './sync-control-policy.service.js'
 import { coalescePendingQuantityRows } from './sync-coalesce.js'
-import { outboundEnqueuePriority } from './sync-priority.js'
+import { withOutboundPriority } from './sync-priority.js'
 import { productReadCacheService } from './product-read-cache.service.js'
 import { announceListingValues } from './listing-values-events.js'
 import { lockProductStock } from './stock-lock.js'
@@ -769,8 +769,6 @@ export async function afterStockMovementCommit(
   // grace for operator "undo" patterns.
   const enqueueDelay = ORDER_DRIVEN_REASONS.has(reason) ? 0 : DEFAULT_HOLD_MS
   if (transactionResult.cascade.queuedSyncIds.length > 0) {
-    const priority =
-      process.env.NEXUS_OUTBOUND_PRIORITY === '0' ? undefined : outboundEnqueuePriority(reason)
     for (const queueId of transactionResult.cascade.queuedSyncIds) {
       // addJobSafely can never hang the movement (bounded + circuit-broken);
       // a timed-out/failed add leaves the DB row PENDING for the drain cron.
@@ -784,11 +782,8 @@ export async function afterStockMovementCommit(
           source: 'STOCK_MOVEMENT',
           reason,
         },
-        {
-          delay: enqueueDelay,
-          jobId: queueId,
-          ...(priority !== undefined ? { priority } : {}),
-        },
+        // A sale's stock push first (1), then every other stock push (2): `sync-priority.ts`.
+        withOutboundPriority({ delay: enqueueDelay, jobId: queueId }, 'QUANTITY_UPDATE', reason),
       )
     }
   }
@@ -1231,10 +1226,6 @@ export async function recascadeProduct(
 
   // Post-commit: same instant-lane + read-cache pattern as applyStockMovement.
   const enqueueDelay = ORDER_DRIVEN_REASONS.has(reason) ? 0 : DEFAULT_HOLD_MS
-  const priority =
-    process.env.NEXUS_OUTBOUND_PRIORITY === '0'
-      ? undefined
-      : outboundEnqueuePriority(reason)
   for (const queueId of result.cascade.queuedSyncIds) {
     await addJobSafely(
       outboundSyncQueue,
@@ -1246,11 +1237,7 @@ export async function recascadeProduct(
         source: 'RECASCADE',
         reason,
       },
-      {
-        delay: enqueueDelay,
-        jobId: queueId,
-        ...(priority !== undefined ? { priority } : {}),
-      },
+      withOutboundPriority({ delay: enqueueDelay, jobId: queueId }, 'QUANTITY_UPDATE', reason),
     )
   }
   // 1.8 (2026-10-13) — the listings this cascade wrote moved their version (the cascade bumps it): open screens are told,
