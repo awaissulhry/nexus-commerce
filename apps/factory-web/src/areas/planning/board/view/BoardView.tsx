@@ -9,6 +9,7 @@ import { DateField } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { PageRefused } from '../../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { BOARD_KIT_NAMESPACE, useBoardWords } from '../../../_shared/planning-board/words'
 import type { Board, BoardBucket } from '../api'
 import {
@@ -190,6 +191,17 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
     { id: 'office', label: t('more.office'), href: `${model.prefix}/home` },
   ]
 
+  // gh-b-34 (glitch hunt V09-P03#3, VS9): a role that may not see the board (no planning.view: the page asks nothing; or the read
+  // answered 403) gets the refusal ONCE in the board's own words — not "Not read", a date "not set", What-if, Place all by due date and
+  // Publish to floor above "Couldn't load the schedule".
+  if (model.read.status === 'error' && model.read.problem === 'forbidden') {
+    return (
+      <div className="fw-pb" ref={rootRef}>
+        <PageRefused body={t('error.forbidden')} />
+      </div>
+    )
+  }
+
   return (
     <div className="fw-pb" ref={rootRef}>
       <div className="fw-pb-band">
@@ -365,7 +377,7 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
             title={t('error.title')}
             description={t(`error.${model.read.problem}`)}
             action={
-              model.read.problem === 'forbidden' || model.read.problem === 'noSite' ? undefined : (
+              model.read.problem === 'noSite' ? undefined : (
                 <Button size="sm" onClick={() => actions?.onRetry?.()}>
                   {t('error.retry')}
                 </Button>

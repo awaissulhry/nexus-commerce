@@ -12,12 +12,14 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { floorCustomer } from '@nexus/factory-domain/production/floor-customer' // B-PR-11
 import type { Prisma } from '@nexus/factory-db'
 import { wipForMany } from '../../planning/capacity/wip'
-import { readinessFor } from '../../planning/readiness/service'
+import { livePlanOf, readinessFor, type LivePlan } from '../../planning/readiness/service'
 import { floorVersionsOf, slotsOf, type PlanRow, type SlotRow } from '../../planning/schedule/store'
 import type { SiteRow } from '../../planning/store'
 import { SCAN_COLUMNS } from '../scans/store'
 import { floorChecksFor } from '../settings/floor-rules'
 import { scanSubjectFor } from '../settings/subject'
+import { serverClock } from '../../../core/time'
+import { materialMemo } from './material-memo'
 import { activeStationsOf, assignmentsOf, dayOf, type AssignmentRow, type Reader, type StationRow } from './store'
 
 /**
@@ -334,10 +336,10 @@ async function operationUses(db: Reader, workOrderIds: readonly string[]): Promi
  * material operationMaterialFlag). Read with the office's client or, for the floor, the system view: the floor reads no
  * planning table.
  */
-export async function materialFlags(db: Reader, site: SiteRow, workOrderIds: readonly string[]): Promise<MaterialFlags> {
+export async function materialFlags(db: Reader, site: SiteRow, workOrderIds: readonly string[], live?: LivePlan): Promise<MaterialFlags> {
   const ids = [...new Set(workOrderIds)]
   if (ids.length === 0) return NO_MATERIAL_FLAGS
-  const answers = new Map((await readinessFor(db, site, ids)).map((answer) => [answer.workOrderId, answer]))
+  const answers = new Map((await readinessFor(db, site, ids, live)).map((answer) => [answer.workOrderId, answer]))
   const uses = await operationUses(db, ids)
   return {
     of: (workOrderId, operationId) => {
@@ -347,6 +349,18 @@ export async function materialFlags(db: Reader, site: SiteRow, workOrderIds: rea
       return operationMaterialFlag(answer, { tied: use?.tied ?? false, keys: use?.keysOf.get(operationId) ?? new Set() })
     },
   }
+}
+
+/**
+ * gh-s4-speed-material-memo (speed sweep S1c): the floor's material flags, read through the tenant's system view. The site's live plan
+ * (the facts, the same for every floor caller of the site) comes from the per-site memo (./material-memo: at most 30 s old, dropped by
+ * a plan event of the site); what the listed work orders use and each one's flag are read per call, for the caller's own list.
+ */
+export async function floorMaterialFlags(system: Reader, tenantId: string, site: SiteRow, workOrderIds: readonly string[]): Promise<MaterialFlags> {
+  if (workOrderIds.length === 0) return NO_MATERIAL_FLAGS
+  const today = businessDate(serverClock.now(), site.timezone)
+  const live = await materialMemo.get({ tenantId, companyId: site.companyId, siteId: site.id }, today, () => livePlanOf(system, site, today))
+  return materialFlags(system, site, workOrderIds, live)
 }
 
 // ── B-PR-11 ──

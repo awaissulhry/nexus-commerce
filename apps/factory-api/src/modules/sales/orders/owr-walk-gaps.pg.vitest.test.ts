@@ -236,6 +236,29 @@ describe('G2 ask the customer to accept a change saved without the tick', () => 
     expect((await one<Json>(`SELECT "reapprovalNeededAt" FROM "SalesOrder" WHERE id = $1`, [S.so2])).reapprovalNeededAt).toBeNull()
   })
 
+  // gh-s1-rest (glitch hunt S1-B2): the order's wait and the request are ONE command — an ask refused on the way (here the buyer's
+  // address is blocked: it bounced) writes nothing: the order does not wait, its version stays, no request, no link, no mail.
+  it('an ask refused on the way (the buyer\'s address bounced) writes nothing: the order does not wait without its request', async () => {
+    const block = newId()
+    await admin(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES ($1, $2, $3, 'BOUNCE', now())`, [block, tenant, S.buyerEmail])
+    try {
+      const before = await one<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [S.so2])
+      h.clock.set(new Date())
+      const mailsBefore = h.ses.mails.length
+      const refused = await post('sales', `/sales/orders/${S.so2}/ask-acceptance`, { version: before.version })
+      expect(refused.statusCode, refused.body.slice(0, 400)).toBe(409)
+      expect((refused.json().error.issues as Json[]).map((issue) => issue.path)).toContain('refusal/SUPPRESSED')
+      expect(await one<Json>(`SELECT version, "reapprovalNeededAt" FROM "SalesOrder" WHERE id = $1`, [S.so2])).toEqual({ version: before.version, reapprovalNeededAt: null })
+      expect(await admin(`SELECT id FROM "ApprovalRequest" WHERE "recordType" = 'SalesOrderAmendment' AND "recordId" = $1`, [S.amendment])).toEqual([])
+      expect(await admin(`SELECT id FROM "AuditLog" WHERE action = 'orders.askAcceptance' AND "recordId" = $1`, [S.so2])).toEqual([])
+      expect(h.ses.mails).toHaveLength(mailsBefore)
+      // The Changes tab still offers the ask (nothing waits).
+      expect((await get('sales', `/sales/orders/${S.so2}/amendments`)).json().askAcceptance).toEqual({ may: true, held: null, heldCode: null })
+    } finally {
+      await planted([{ sql: `DELETE FROM "Suppression" WHERE id = $1`, values: [block] }])
+    }
+  })
+
   it('the Changes tab says it applies; the ask: the order waits, a REVISED_ORDER request on that amendment to the buyer', async () => {
     const before = await get('sales', `/sales/orders/${S.so2}/amendments`)
     // owr-s2-9c (web B's ask 08:58; pin moved: + heldCode): the held words' code beside them, null with them.
