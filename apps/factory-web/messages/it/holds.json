@@ -208,7 +208,7 @@
     "evidenceKind": "Le prove di conformità sono per i capi: un ordine di lavoro con il suo lotto di produzione, o la matricola di un capo.",
     "evidenceNoBatch": "L’ordine di lavoro non ha ancora un numero di lotto di produzione: le prove di conformità partono da lì.",
     "evidenceOpen": "Apri il blocco: lì si legge il lotto di produzione del suo ordine di lavoro.",
-    "later": "Arriva più avanti (W2b)",
+    "later": "Arriva più avanti",
     "noNcr": "Non apri non conformità.",
     "noPlace": "Non metti né modifichi blocchi: lo fa un ispettore qualità, un responsabile di produzione o un capo reparto.",
     "noRelease": "Solo la qualità sblocca un blocco: chiedi a un ispettore qualità.",
@@ -271,7 +271,7 @@
   },
   "move": {
     "asked": "Chiesto il",
-    "later": "Il compito di spostamento per il reparto e la sua conferma arrivano con W2b (QHS-078): fino ad allora il magazzino sposta la merce e lo dice qui.",
+    "later": "Il compito di spostamento per il reparto e la sua conferma arrivano più avanti: fino ad allora il magazzino sposta la merce e lo dice qui.",
     "movedAt": "Spostato il {at}",
     "noPlace": "Nessun posto di quarantena indicato",
     "notConfirmed": "Non ancora confermato",

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { MoreHorizontal, Plus, Workflow } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu } from '@nexus/ui/components'
 import { Button, InfoTip, SegmentedControl, Tag } from '@nexus/ui/primitives'
-import { AsOf, Modal } from '../../../../lib/i18n/ds-parts'
+import { Modal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { AlertRule } from '../../../_shared/rules/api'
@@ -105,7 +105,7 @@ function Automation({ model, actions, ruleRoutes }: { model: AutomationViewModel
     <div className="fw-automation">
       <div className="fw-automation-band" role="group" aria-label={t('band.label')}>
         <div className="fw-automation-status">
-          {asOf ? <AsOf at={asOf} now={model.now} /> : <span className="fw-automation-muted">{t('band.reading')}</span>}
+          {asOf ? <UpdatedAsOf at={asOf} now={model.now} /> : <span className="fw-automation-muted">{t('band.reading')}</span>}
           <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
         </div>
         <div className="fw-automation-actions">

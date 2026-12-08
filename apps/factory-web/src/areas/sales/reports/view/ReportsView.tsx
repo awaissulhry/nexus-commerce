@@ -5,7 +5,7 @@ import { MoreHorizontal, Printer, SlidersHorizontal } from 'lucide-react'
 import { EmptyState, Menu } from '@nexus/ui/components'
 import { SectionLayout } from '@nexus/ui/patterns'
 import { Button, Tag } from '@nexus/ui/primitives'
-import { AsOf, DateRangePicker, Modal } from '../../../../lib/i18n/ds-parts'
+import { DateRangePicker, Modal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -145,7 +145,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
     <div className="fw-slr">
       <div className="fw-slr-band" role="group" aria-label={t('band.label')}>
         <span className="fw-slr-status">
-          {model.asOf ? <AsOf at={model.asOf} /> : <span className="fw-slr-muted">{t('band.reading')}</span>}
+          {model.asOf ? <UpdatedAsOf at={model.asOf} /> : <span className="fw-slr-muted">{t('band.reading')}</span>}
           <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
         </span>
         <span className="fw-slr-actions">

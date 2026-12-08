@@ -155,8 +155,10 @@ export function JobsListView({ model, actions }: { model: JobsListViewModel; act
     const column = (colId: string, header: string, cellRenderer: ColDef<JobRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<JobRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
     return [
       // The phone card's title is the column's text: the job and what it is.
-      { ...column('job', t('col.job'), JobCell, { flex: 1.2, minWidth: 160 }), valueGetter: ({ data }) => (data ? `${data.number} · ${operationsOf(data)}` : '') },
-      { ...column('style', t('col.style'), StyleCell, { flex: 1.1, minWidth: 150 }), valueGetter: ({ data }) => (data ? data.workOrder.style.name || data.workOrder.style.code : '') },
+      // owr-gh-c-visual-p3 (V14-P12; measured in Inter): the style's line "SEED-JKT-02 · SEED-WO-0002" whole (196 px + padding) — the Job
+      // column gives the room it did not use.
+      { ...column('job', t('col.job'), JobCell, { flex: 0.9, minWidth: 160 }), valueGetter: ({ data }) => (data ? `${data.number} · ${operationsOf(data)}` : '') },
+      { ...column('style', t('col.style'), StyleCell, { flex: 1.4, minWidth: 230 }), valueGetter: ({ data }) => (data ? data.workOrder.style.name || data.workOrder.style.code : '') },
       { ...column('progress', t('col.progress'), ProgressCell, { flex: 1, minWidth: 140 }), valueGetter: ({ data }) => (data ? t('card.finishedOf', { done: data.finished, total: data.pieces }) : '') },
       { ...column('kit', t('col.kit'), KitCell, { flex: 0.6, minWidth: 100 }), valueGetter: ({ data }) => (data?.kitDate ? day(data.kitDate) : t('col.kitNone')) },
       { ...column('due', t('col.due'), DueCell, { flex: 0.8, minWidth: 130 }), valueGetter: ({ data }) => (data?.dueBack ? day(data.dueBack) : t('due.none')) },

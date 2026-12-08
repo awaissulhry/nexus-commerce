@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent as Reac
 import { AlarmClock, AlertOctagon, AlertTriangle, ArrowRight, AtSign, CalendarCheck, CalendarClock, CheckCircle2, ChevronRight, Circle, ExternalLink, Eye, ListTodo, MoreHorizontal, Sun, UserRound, X } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu, MetricStrip, PressableRow, type Metric } from '@nexus/ui/components'
 import { Button, FilterChip, InfoTip, SegmentedControl, Skeleton, Tag } from '@nexus/ui/primitives'
-import { AsOf } from '../../../../lib/i18n/ds-parts'
+import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
@@ -265,7 +265,7 @@ function Today({ model, actions }: { model: TodayViewModel; actions?: TodayActio
   const band = (
     <div className="fw-today-band" role="group" aria-label={t('today.band.label')}>
       <div className="fw-today-status">
-        {queue ? <AsOf at={queue.asOf} now={model.now} /> : model.queue.status === 'loading' ? <span className="fw-today-muted">{t('today.band.reading')}</span> : null}
+        {queue ? <UpdatedAsOf at={queue.asOf} now={model.now} /> : model.queue.status === 'loading' ? <span className="fw-today-muted">{t('today.band.reading')}</span> : null}
         <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`today.live.${model.live}`)}</Tag>
         <strong className="fw-today-needyou" aria-live="polite">
           {needYou === null ? '—' : t('today.band.needYou', { count: needYou })}

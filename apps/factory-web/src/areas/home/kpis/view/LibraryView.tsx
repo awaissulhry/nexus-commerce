@@ -86,11 +86,11 @@ function LibraryScreen({ model, actions }: { model: LibraryModel; actions?: Libr
       if (!data) return null
       const words = wordsOf(data, locale)
       return (
-        <span className="fw-kpi-cell">
-          <Link className="fw-kpi-link" href={kpiHref(model.prefix, data.key)}>
+        <span className="fw-kpilib-cell">
+          <Link className="fw-kpilib-link" href={kpiHref(model.prefix, data.key)}>
             {words.name}
           </Link>
-          <span className="fw-kpi-sub">{words.definition}</span>
+          <span className="fw-kpilib-sub">{words.definition}</span>
         </span>
       )
     }
@@ -101,9 +101,9 @@ function LibraryScreen({ model, actions }: { model: LibraryModel; actions?: Libr
       const problem = problemOf(data.value, data.calculation?.grain ?? data.shown?.grain ?? null)
       const text = problem ? null : valueText(unit, data.value.value, data.value.currency, t, locale)
       return (
-        <span className="fw-kpi-value">
-          {text ? <strong>{text}</strong> : <span className="fw-kpi-muted">{problemText(problem ?? { key: 'problem.NO_VALUE' }, t)}</span>}
-          {data.value.period && <span className="fw-kpi-muted">{periodText(data.value.period, t, locale)}{data.value.stale ? ` · ${t('value.stale')}` : ''}</span>}
+        <span className="fw-kpilib-value">
+          {text ? <strong>{text}</strong> : <span className="fw-kpilib-muted">{problemText(problem ?? { key: 'problem.NO_VALUE' }, t)}</span>}
+          {data.value.period && <span className="fw-kpilib-muted">{periodText(data.value.period, t, locale)}{data.value.stale ? ` · ${t('value.stale')}` : ''}</span>}
         </span>
       )
     }
@@ -112,7 +112,7 @@ function LibraryScreen({ model, actions }: { model: LibraryModel; actions?: Libr
       const status = statusOf(data)
       const words = statusWords(status, t)
       return (
-        <span className="fw-kpi-tags">
+        <span className="fw-kpilib-tags">
           <Tag tone={words.tone}>{words.text}</Tag>
           {status.kind === 'IN_FORCE' && status.drafts > 0 && <Tag tone="info">{t('status.drafts', { count: status.drafts })}</Tag>}
           {data.measuresDiffer && <Tag tone="warning">{t('status.differs')}</Tag>}
@@ -136,7 +136,7 @@ function LibraryScreen({ model, actions }: { model: LibraryModel; actions?: Libr
 
   if (!model.can.view) {
     return (
-      <div className="fw-kpi">
+      <div className="fw-kpilib">
         <Card padded>
           <EmptyState icon={<ShieldOff size={24} aria-hidden />} title={t('noAccess.title')} description={t('noAccess.body')} />
         </Card>
@@ -173,20 +173,20 @@ function LibraryScreen({ model, actions }: { model: LibraryModel; actions?: Libr
   const selectedCount = model.selected.length
 
   return (
-    <div className="fw-kpi">
-      <div className="fw-kpi-band fw-kpi-row--between" role="status" aria-label={t('band.label')}>
-        <span className="fw-kpi-band">
+    <div className="fw-kpilib">
+      <div className="fw-kpilib-band fw-kpilib-row--between" role="status" aria-label={t('band.label')}>
+        <span className="fw-kpilib-band">
           {library ? (
-            <span className="fw-kpi-muted">
+            <span className="fw-kpilib-muted">
               {t('library.updated')} <AsOf at={library.asOf} now={model.now} /> · {t('library.count', { count: library.kpis.length })}
             </span>
           ) : model.library.problem ? null : (
-            <span className="fw-kpi-muted">
+            <span className="fw-kpilib-muted">
               <Skeleton width={200} height={14} />
             </span>
           )}
         </span>
-        <span className="fw-kpi-actions">
+        <span className="fw-kpilib-actions">
           {model.can.manage && missing.length > 0 && (
             <Button size="sm" variant="primary" heldReason={install?.busy ? t('held.installing') : undefined} onClick={() => actions?.onInstall?.('ask')}>
               {install?.busy ? <Spinner size={14} /> : <PackagePlus size={14} aria-hidden />} {t('install.button', { count: missing.length })}
@@ -214,17 +214,17 @@ function LibraryScreen({ model, actions }: { model: LibraryModel; actions?: Libr
           {t(install.problem)}
         </Banner>
       )}
-      {!model.can.manage && missing.length > 0 && <p className="fw-kpi-muted">{t('install.readerNote', { count: missing.length })}</p>}
+      {!model.can.manage && missing.length > 0 && <p className="fw-kpilib-muted">{t('install.readerNote', { count: missing.length })}</p>}
 
-      <section className="fw-kpi-section" aria-labelledby="fw-kpi-catalogue">
-        <div className="fw-kpi-head">
-          <h2 id="fw-kpi-catalogue" className="fw-kpi-h">
+      <section className="fw-kpilib-section" aria-labelledby="fw-kpilib-catalogue">
+        <div className="fw-kpilib-head">
+          <h2 id="fw-kpilib-catalogue" className="fw-kpilib-h">
             <Gauge size={16} aria-hidden /> {t('library.title')}
           </h2>
-          <p className="fw-kpi-muted">{t('library.intro')}</p>
+          <p className="fw-kpilib-muted">{t('library.intro')}</p>
         </div>
         {!library && !model.library.problem && (
-          <p className="fw-kpi-muted" role="status">
+          <p className="fw-kpilib-muted" role="status">
             {t('common.loading')}
           </p>
         )}
@@ -238,7 +238,7 @@ function LibraryScreen({ model, actions }: { model: LibraryModel; actions?: Libr
             <Input size="sm" type="search" aria-label={t('library.search')} placeholder={t('library.search')} value={model.address.q} onChange={(event) => set({ q: event.target.value })} />
           }
           tools={
-            <span className="fw-kpi-chips" role="group" aria-label={t('library.areas')}>
+            <span className="fw-kpilib-chips" role="group" aria-label={t('library.areas')}>
               <FilterChip pressed={model.address.area === null} onClick={() => set({ area: null })}>
                 {t('library.allAreas')}
               </FilterChip>
@@ -268,7 +268,7 @@ function LibraryScreen({ model, actions }: { model: LibraryModel; actions?: Libr
             {t(model.library.problem)}
           </Banner>
         )}
-        <p className="fw-kpi-muted fw-kpi-foot">{t('library.foot')}</p>
+        <p className="fw-kpilib-muted fw-kpilib-foot">{t('library.foot')}</p>
       </section>
 
       {install?.asking && library && (

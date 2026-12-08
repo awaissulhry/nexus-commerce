@@ -232,7 +232,7 @@
     "allDone": "Tutti i passi di configurazione sono fatti.",
     "show": "Mostra la configurazione",
     "hide": "Nascondi la configurazione",
-    "later": "La ricerca tra tutte le impostazioni, gli interruttori delle funzioni e la cronologia delle impostazioni arriveranno più avanti (W3).",
+    "later": "La ricerca tra tutte le impostazioni, gli interruttori delle funzioni e la cronologia delle impostazioni arriveranno più avanti.",
     "doIt": "Fallo ora",
     "open": "Apri",
     "stepNumber": "Passo {n}:",
@@ -496,7 +496,7 @@
       "sdi": "Codice destinatario SDI",
       "sdiHint": "Le 7 lettere o cifre fornite dal tuo intermediario.",
       "currency": "Valuta",
-      "currencyHint": "Euro per tutte le società in W0.",
+      "currencyHint": "Euro per tutte le società, per ora.",
       "footer": "Testo del piè di pagina",
       "locale": "Lingua dei documenti",
       "localeHint": "La lingua con cui iniziano i nuovi documenti.",
@@ -849,7 +849,7 @@
       "floor": "Aggiungi gli operatori di reparto",
       "floorBody": "Nessuna e-mail: nome, stabilimento, badge e PIN."
     },
-    "later": "Gli agenti IA arrivano in W3. Dare un ruolo a più persone, stampare i badge e reinviare gli inviti in una volta arrivano più avanti.",
+    "later": "Gli agenti IA, dare un ruolo a più persone, stampare i badge e reinviare gli inviti in una volta arrivano più avanti.",
     "hrData": "I dati del personale (squadra, linea, contratto, uscita) sono in Persone › Dipendenti: questa pagina tiene l'accesso.",
     "hrDataLink": "Apri Persone › Dipendenti",
     "worker": {

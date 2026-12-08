@@ -50,7 +50,7 @@
     "openAtLeast_other": "at least {count} open",
     "more": "More",
     "noise": "Noise report",
-    "noiseLater": "Comes later (W3): which rules fire too often and what to change.",
+    "noiseLater": "Comes later: which rules fire too often and what to change.",
     "keys": "Keyboard shortcuts",
     "rules": "Rules"
   },

@@ -252,7 +252,7 @@ function StylesSection({ model, actions }: { model: SamplesViewModel; actions?: 
     // B-TH-073: the style's own conversation page (only for a person who reads conversations).
     const DiscussCell = ({ data }: ICellRendererParams<StyleRead>) =>
       data ? (
-        <a className="fw-psmp-nowrap" href={discussHref(latest.current.model.prefix, 'Style', data.id)} aria-label={t('discuss.styleOf', { code: data.code })}>
+        <a className="fw-psmp-discuss" href={discussHref(latest.current.model.prefix, 'Style', data.id)} aria-label={t('discuss.styleOf', { code: data.code })}>
           <MessageSquare size={14} aria-hidden /> {t('discuss.label')}
         </a>
       ) : null
@@ -349,7 +349,7 @@ function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: 
     // B-TH-073: the round's own conversation page (only for a person who reads conversations).
     const DiscussCell = ({ data }: ICellRendererParams<RoundRead>) =>
       data ? (
-        <a className="fw-psmp-nowrap" href={discussHref(latest.current.model.prefix, 'SampleRound', data.id)} aria-label={t('discuss.roundOf', { round: t('round.label', { kind: t(`kind.${data.kind}`), n: data.roundNo }) })}>
+        <a className="fw-psmp-discuss" href={discussHref(latest.current.model.prefix, 'SampleRound', data.id)} aria-label={t('discuss.roundOf', { round: t('round.label', { kind: t(`kind.${data.kind}`), n: data.roundNo }) })}>
           <MessageSquare size={14} aria-hidden /> {t('discuss.label')}
         </a>
       ) : null
