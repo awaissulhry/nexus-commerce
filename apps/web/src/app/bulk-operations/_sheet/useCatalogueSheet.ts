@@ -25,9 +25,9 @@ export interface CatalogueSheetOptions extends Omit<CatalogueSheetAddress, 'base
 export interface SentNote { operation: string; sends: CatalogueSends; at: number }
 
 export function useCatalogueSheet(options: CatalogueSheetOptions) {
-  const { market, locale, page, limit, search, status, productTypes, brands, missing, noBase, columns } = options
-  const address = useMemo<CatalogueSheetAddress>(() => ({ base: getBackendUrl(), market, locale, page, limit, search, status, productTypes, brands, missing, noBase, columns }),
-    [market, locale, page, limit, search, status, productTypes, brands, missing, noBase, columns])
+  const { market, locale, page, limit, search, status, productTypes, brands, missing, noBase, listedOn, priceMin, priceMax, stock, columns } = options
+  const address = useMemo<CatalogueSheetAddress>(() => ({ base: getBackendUrl(), market, locale, page, limit, search, status, productTypes, brands, missing, noBase, listedOn, priceMin, priceMax, stock, columns }),
+    [market, locale, page, limit, search, status, productTypes, brands, missing, noBase, listedOn, priceMin, priceMax, stock, columns])
   const read = useMemo(() => ({ url: (rootIds?: readonly string[]) => catalogueSheetUrl(address, rootIds) }), [address])
 
   /* A product's family, from the rows on screen, for cutting an operation at family borders. Read at send time. */

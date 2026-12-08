@@ -26,6 +26,13 @@ export interface CatalogueSheetAddress {
   missing?: boolean
   /** Tile "No base price" (`basePrice=none`). */
   noBase?: boolean
+  /** PAGE-2b: listed on any of these channel × market coordinates (`EBAY:IT`). */
+  listedOn?: readonly string[]
+  /** PAGE-2b: the base price range, inclusive. */
+  priceMin?: number | null
+  priceMax?: number | null
+  /** PAGE-2b: stock levels (the products list's rule). */
+  stock?: readonly string[]
   columns: readonly string[]
 }
 
@@ -50,6 +57,10 @@ export function catalogueSheetUrl(a: CatalogueSheetAddress, rootIds?: readonly s
     if (a.brands?.length) params.set('brands', a.brands.join(','))
     if (a.missing) params.set('readiness', 'missing')
     if (a.noBase) params.set('basePrice', 'none')
+    if (a.listedOn?.length) params.set('listedOn', a.listedOn.join(','))
+    if (a.priceMin != null) params.set('priceMin', String(a.priceMin))
+    if (a.priceMax != null) params.set('priceMax', String(a.priceMax))
+    if (a.stock?.length) params.set('stock', a.stock.join(','))
   }
   params.set('columns', a.columns.join(','))
   return `${a.base}/api/products/studio/sheet?${params}`

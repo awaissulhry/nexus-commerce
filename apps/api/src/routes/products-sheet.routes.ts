@@ -38,6 +38,14 @@ import { permissionCheckerFor } from './studio-matrix.routes.js'
 const columnCache = new TtlCache<Awaited<ReturnType<typeof getSheetColumns>>>({ ttlMs: 5 * 60_000, maxEntries: 64 })
 
 /** `?productTypes=A,B` or repeated `?productTypes=A&productTypes=B`, both normalised. */
+/** `EBAY:IT` (listed) or `EBAY:IT:no` (not listed); anything else is `null` (a 400). */
+function parseListedOn(item: string): { channel: string; market: string; listed: boolean } | null {
+  const [channel, market, listed, ...rest] = item.split(':')
+  if (rest.length || !/^[A-Za-z_]{2,20}$/.test(channel ?? '') || !/^[A-Za-z]{2,8}$/.test(market ?? '')) return null
+  if (listed !== undefined && listed !== 'yes' && listed !== 'no') return null
+  return { channel: channel.toUpperCase(), market: market.toUpperCase(), listed: listed !== 'no' }
+}
+
 function csv(v: unknown): string[] {
   if (v === undefined || v === null) return []
   const parts = Array.isArray(v) ? v : [v]
@@ -135,6 +143,17 @@ const productsSheetRoutes: FastifyPluginAsync = async (fastify) => {
     if (basePrice === null) return reply.code(400).send({ error: 'invalid_filter', message: 'basePrice takes only "none"' })
     if (readiness === null) return reply.code(400).send({ error: 'invalid_filter', message: 'readiness takes only "missing"' })
     if (listed === null) return reply.code(400).send({ error: 'invalid_filter', message: 'listed takes "yes" or "no"' })
+    // PAGE-2b: listedOn=EBAY:IT[:yes|no],… · priceMin / priceMax · stock=in,low,out (wrong values → 400 invalid_filter).
+    const listedOn = csv(q.listedOn).map(parseListedOn)
+    if (listedOn.some((c) => c === null)) return reply.code(400).send({ error: 'invalid_filter', message: 'listedOn takes CHANNEL:MARKET or CHANNEL:MARKET:yes|no, e.g. EBAY:IT' })
+    const price = (name: string): number | undefined | null => {
+      if (q[name] === undefined || q[name] === '') return undefined
+      const n = Number(q[name])
+      return Number.isFinite(n) ? n : null
+    }
+    const priceMin = price('priceMin'), priceMax = price('priceMax')
+    if (priceMin === null || priceMax === null) return reply.code(400).send({ error: 'invalid_filter', message: 'priceMin and priceMax take a number' })
+    const stock = csv(q.stock)
 
     const can = permissionCheckerFor(request)
     try {
@@ -152,6 +171,10 @@ const productsSheetRoutes: FastifyPluginAsync = async (fastify) => {
         brands: csv(q.brands),
         basePrice,
         readiness,
+        listedOn: listedOn.length ? (listedOn as Array<{ channel: string; market: string; listed: boolean }>) : undefined,
+        priceMin,
+        priceMax,
+        stock: stock.length ? (stock as Array<'in' | 'low' | 'out'>) : undefined,
         rootIds: q.rootIds === undefined ? undefined : csv(q.rootIds),
         columns: q.columns === undefined ? undefined : csv(q.columns),
         canEditPrice: can(F.productsPriceEdit),
