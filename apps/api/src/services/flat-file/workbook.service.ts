@@ -26,6 +26,12 @@ export interface BuildCatalogWorkbookOpts {
   exportedAt: string
   /** When true, emit headers + README but skip the DB fetch (zero data rows). */
   blankTemplate?: boolean
+  /**
+   * Source columns (`Product.costPrice`, `ChannelListing.estimatedFbaFee`, …) the file must not hold: every field
+   * reading one of them leaves the workbook (EXP-1: an export follows the rights of the person who made it). Absent or
+   * empty = the workbook exactly as before.
+   */
+  withheld?: ReadonlySet<string>
 }
 
 /**
@@ -40,7 +46,19 @@ export async function buildCatalogWorkbook(
   opts: BuildCatalogWorkbookOpts,
 ): Promise<{ bytes: Uint8Array; marketList: Record<'AMAZON' | 'EBAY' | 'SHOPIFY', string[]> }> {
   // Step 1 — discover markets + assemble sheet/field model
-  const model = await buildWorkbookModel(prisma, { channels: opts.channels })
+  const built = await buildWorkbookModel(prisma, { channels: opts.channels })
+  const withheld = opts.withheld
+  const model =
+    withheld && withheld.size > 0
+      ? {
+          ...built,
+          sheets: built.sheets.map((sheet) => ({
+            ...sheet,
+            sharedFields: sheet.sharedFields.filter((field) => !withheld.has(field.source.column)),
+            marketFields: sheet.marketFields.filter((field) => !withheld.has(field.source.column)),
+          })),
+        }
+      : built
 
   // Step 2 — fetch data (skipped for blank templates)
   const data: WorkbookData = opts.blankTemplate

@@ -32,6 +32,8 @@ import { logger } from '../utils/logger.js'
 import { renderExport, type ColumnSpec, type ExportFormat } from './export/renderers.js'
 import { buildCatalogWorkbook } from './flat-file/workbook.service.js'
 import { getArtifactStore } from './flat-file/artifact-store.js'
+import type { ResolvedPermissions } from '../lib/auth/rbac.js'
+import { creatorRights, missingToDownload, rowsFor, splitColumns, workbookWithheld } from './export/export-rights.js'
 
 export type TargetEntity = 'product' | 'channelListing' | 'inventory' | 'catalog'
 
@@ -58,6 +60,51 @@ export interface DownloadResult {
   bytes: Buffer
   rowCount: number
 }
+
+/** A download the person may not have: the permissions they lack for the money columns the file holds. */
+export class DownloadRefused extends Error {
+  constructor(readonly missing: string[]) {
+    super('This file holds money columns you may not see.')
+  }
+}
+
+/** Who made an export, in words the page shows. */
+export type ExportMadeBy =
+  | { kind: 'person'; name: string }
+  | { kind: 'schedule'; name: string | null }
+  | { kind: 'unknown' }
+
+/**
+ * An export as the Exports page lists it: never the file itself (`artifactBase64` / `artifactUrl` stay on the server,
+ * the download checks the money columns), who made it, what was left out, and what THIS viewer lacks to download it.
+ */
+export interface ExportJobListRow {
+  id: string
+  jobName: string
+  description: string | null
+  format: string
+  targetEntity: string
+  columns: unknown
+  filters: unknown
+  withheldColumns: string[]
+  status: string
+  rowCount: number
+  bytes: number
+  errorMessage: string | null
+  scheduleId: string | null
+  createdAt: Date
+  startedAt: Date | null
+  completedAt: Date | null
+  madeBy: ExportMadeBy
+  /** The permissions the viewer lacks to download this file (empty = they may). */
+  downloadMissing: string[]
+}
+
+const LIST_SELECT = {
+  id: true, jobName: true, description: true, format: true, targetEntity: true, columns: true, filters: true,
+  withheldColumns: true, status: true, rowCount: true, bytes: true, errorMessage: true, scheduleId: true, createdBy: true,
+  createdAt: true, startedAt: true, completedAt: true,
+} as const
 
 export class ExportWizardService {
   constructor(private prisma: PrismaClient = prisma) {}
@@ -105,15 +152,50 @@ export class ExportWizardService {
     return this.prisma.exportJob.findUnique({ where: { id: job.id } }) as Promise<ExportJob>
   }
 
-  async get(id: string): Promise<ExportJob | null> {
-    return this.prisma.exportJob.findUnique({ where: { id } })
+  /** One export as the page lists it (never the file), for this viewer. */
+  async get(id: string, viewer: ResolvedPermissions): Promise<ExportJobListRow | null> {
+    const row = await this.prisma.exportJob.findUnique({ where: { id }, select: LIST_SELECT })
+    if (!row) return null
+    const [listed] = await this.listRows([row], viewer)
+    return listed
   }
 
-  async list(filters: { status?: string; limit?: number } = {}): Promise<ExportJob[]> {
-    return this.prisma.exportJob.findMany({
+  /** Recent exports, newest first, as the page lists them (never the files), for this viewer. */
+  async list(filters: { status?: string; limit?: number } = {}, viewer: ResolvedPermissions): Promise<ExportJobListRow[]> {
+    const rows = await this.prisma.exportJob.findMany({
       where: filters.status ? { status: filters.status } : undefined,
       orderBy: { createdAt: 'desc' },
       take: Math.min(Math.max(filters.limit ?? 100, 1), 500),
+      select: LIST_SELECT,
+    })
+    return this.listRows(rows, viewer)
+  }
+
+  private async listRows(
+    rows: (Omit<ExportJobListRow, 'madeBy' | 'downloadMissing'> & { createdBy: string | null })[],
+    viewer: ResolvedPermissions,
+  ): Promise<ExportJobListRow[]> {
+    const personIds = [...new Set(rows.map((row) => row.createdBy).filter((id): id is string => !!id))]
+    const scheduleIds = [...new Set(rows.map((row) => row.scheduleId).filter((id): id is string => !!id))]
+    const [people, schedules]: [{ id: string; displayName: string; email: string }[], { id: string; name: string }[]] =
+      await Promise.all([
+        personIds.length
+          ? this.prisma.userProfile.findMany({ where: { id: { in: personIds } }, select: { id: true, displayName: true, email: true } })
+          : Promise.resolve([]),
+        scheduleIds.length
+          ? this.prisma.scheduledExport.findMany({ where: { id: { in: scheduleIds } }, select: { id: true, name: true } })
+          : Promise.resolve([]),
+      ])
+    const personName = new Map<string, string>(people.map((person) => [person.id, person.displayName.trim() || person.email]))
+    const scheduleName = new Map<string, string>(schedules.map((schedule) => [schedule.id, schedule.name]))
+    return rows.map(({ createdBy, ...row }) => {
+      const name = createdBy ? personName.get(createdBy) : undefined
+      const madeBy: ExportMadeBy = name
+        ? { kind: 'person', name }
+        : row.scheduleId
+          ? { kind: 'schedule', name: scheduleName.get(row.scheduleId) ?? null }
+          : { kind: 'unknown' }
+      return { ...row, madeBy, downloadMissing: missingToDownload(row, viewer) }
     })
   }
 
@@ -187,6 +269,7 @@ export class ExportWizardService {
           Array.isArray(filters.channels) ? filters.channels : ['AMAZON', 'EBAY', 'SHOPIFY']
         ) as ('AMAZON' | 'EBAY' | 'SHOPIFY')[]
         const exportedAt = new Date(job.createdAt).toISOString().slice(0, 10)
+        const withheld = workbookWithheld(await creatorRights(job.createdBy, job.workspaceId, this.prisma))
         const { bytes, marketList } = await buildCatalogWorkbook(this.prisma, {
           channels,
           filters: {
@@ -198,6 +281,7 @@ export class ExportWizardService {
           snapshotId: job.id,
           exportedAt,
           blankTemplate: filters.blankTemplate === true,
+          withheld: withheld.columns,
         })
         const stored = await this.storeArtifact(
           bytes,
@@ -212,6 +296,7 @@ export class ExportWizardService {
             bytes: bytes.byteLength,
             snapshotId: job.id,
             marketList: marketList as never,
+            withheldColumns: withheld.labels,
             artifactBase64: stored.artifactBase64,
             artifactUrl: stored.artifactUrl,
             completedAt: new Date(),
@@ -220,14 +305,22 @@ export class ExportWizardService {
       }
 
       // ── Generic path (csv / xlsx / json / pdf) ────────────────────────────
-      const rows = await this.fetchRows(
-        job.targetEntity as TargetEntity,
-        (job.filters as Record<string, unknown> | null) ?? null,
+      // The money columns follow the rights of the person who made the export, as they are now (EXP-1).
+      const rights = await creatorRights(job.createdBy, job.workspaceId, this.prisma)
+      const { kept, withheld } = splitColumns((job.columns as unknown as ColumnSpec[] | null) ?? [], rights)
+      if (kept.length === 0) {
+        throw new Error('Every column in this export is one the person who made it may not see. Make a new export with other columns.')
+      }
+      const rows = rowsFor(
+        await this.fetchRows(
+          job.targetEntity as TargetEntity,
+          (job.filters as Record<string, unknown> | null) ?? null,
+        ),
+        rights,
       )
       const rendered = await renderExport({
         format: job.format as ExportFormat,
-        columns:
-          (job.columns as unknown as ColumnSpec[] | null) ?? [],
+        columns: kept,
         rows,
         filename: job.jobName,
       })
@@ -250,6 +343,7 @@ export class ExportWizardService {
           status: 'COMPLETED',
           rowCount: rows.length,
           bytes: bytes.byteLength,
+          withheldColumns: withheld,
           artifactBase64: stored.artifactBase64,
           artifactUrl: stored.artifactUrl,
           completedAt: new Date(),
@@ -269,9 +363,17 @@ export class ExportWizardService {
     }
   }
 
-  async download(jobId: string): Promise<DownloadResult | null> {
+  /**
+   * The file, for a person who may see every money column it holds (`viewer`; null = the system delivering a
+   * scheduled export, which follows its creator's rights when the file is made). Throws `DownloadRefused` otherwise.
+   */
+  async download(jobId: string, viewer: ResolvedPermissions | null): Promise<DownloadResult | null> {
     const job = await this.prisma.exportJob.findUnique({ where: { id: jobId } })
     if (!job || job.status !== 'COMPLETED') return null
+    if (viewer) {
+      const missing = missingToDownload(job, viewer)
+      if (missing.length > 0) throw new DownloadRefused(missing)
+    }
     let bytes: Buffer
     if (job.artifactBase64) {
       bytes = Buffer.from(job.artifactBase64, 'base64')

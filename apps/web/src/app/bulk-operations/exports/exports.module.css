@@ -1,0 +1,201 @@
+/*
+ * Bulk operations › Exports (EXP-1, boards Exports-recent + Exports-new). Layout only, --nds-* tokens only; every part
+ * is the design system's. The frame (band, crumbs, header, page room) is BulkOperationsFrame's.
+ */
+
+/* Tabs → the list card → the note under it (the board: 12 px under the tabs, 10 px above the note). */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+/* The header's actions: the freshness pill, Refresh now, New export. */
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+
+/* The note under the list card (an info icon and one sentence). */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  margin: 0 var(--nds-space-2);
+  font-size: var(--nds-font-size-sm-plus);
+  line-height: 1.5;
+  color: var(--nds-text-2);
+}
+
+.noteIcon {
+  flex: none;
+  margin-top: var(--nds-space-2);
+}
+
+.pad {
+  padding: var(--nds-space-16);
+}
+
+.pagerWords {
+  font-size: var(--nds-font-size-base);
+  color: var(--nds-text-2);
+}
+
+/* ── Cells ─────────────────────────────────────────────────────────── */
+
+.stack,
+.stackEnd {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  line-height: 1.35;
+}
+
+.stackEnd {
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  overflow: hidden;
+  font-weight: var(--nds-font-weight-semibold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.clip,
+.sub,
+.subDanger {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sub,
+.subDanger {
+  font-size: var(--nds-font-size-xs-plus);
+  color: var(--nds-grid-muted-fg);
+}
+
+.subDanger {
+  color: var(--nds-danger-text);
+}
+
+.mono {
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-2);
+  height: 100%;
+}
+
+/* ── New export ────────────────────────────────────────────────────── */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+}
+
+/* Two cards side by side (What, Format), one column on a phone. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-10);
+}
+
+.columnsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-10);
+}
+
+.columnsCount {
+  font-size: var(--nds-font-size-base);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.columnsFor {
+  font-size: var(--nds-font-size-sm-plus);
+  color: var(--nds-text-2);
+}
+
+.grow {
+  flex: 1;
+}
+
+/* The column ticks: three columns in a bordered box. */
+.columnsBox {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-10) var(--nds-space-16);
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+
+.moneyMark {
+  margin-left: var(--nds-space-4);
+  vertical-align: -1px;
+  color: var(--nds-text-2);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-12) var(--nds-space-16);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--nds-font-size-sm-plus);
+  color: var(--nds-text-2);
+}
+
+.summary {
+  padding: var(--nds-space-12) var(--nds-space-14);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-lg);
+}
+
+/* The window's footer: Cancel · the step's note · Back · Next. */
+.foot {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  width: 100%;
+}
+
+.footNote {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+}
+
+@media (max-width: 719px) {
+  .cards,
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .columnsBox {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .footNote {
+    display: none;
+  }
+}
