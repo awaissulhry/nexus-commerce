@@ -10,6 +10,8 @@ import type { FastifyPluginAsync } from 'fastify'
 import { BulkApprovalService } from '../services/automation/bulk-approval.service.js'
 import prisma from '../db.js'
 import { bulkActorOf } from '../services/bulk-action-actor.js'
+import { BulkActionPermissionError } from '../services/bulk-action.service.js'
+import { permissionCheckerFor } from './studio-matrix.routes.js'
 
 const approvalService = new BulkApprovalService(prisma)
 
@@ -43,6 +45,19 @@ const bulkAutomationApprovalsRoutes: FastifyPluginAsync = async (fastify) => {
     },
   )
 
+  /**
+   * GET /api/bulk-automation-approvals/:id/preview — BO-AUTO (AUTO-1): what the queued job would change NOW (count and
+   * up to 25 now → new rows per step), for the Review window. Reads only.
+   */
+  fastify.get<{ Params: { id: string } }>(
+    '/bulk-automation-approvals/:id/preview',
+    async (request, reply) => {
+      const result = await approvalService.preview(request.params.id)
+      if (!result) return reply.code(404).send({ success: false, error: 'Not found' })
+      return reply.send({ success: true, ...result })
+    },
+  )
+
   /** POST /api/bulk-automation-approvals/:id/approve */
   fastify.post<{
     Params: { id: string }
@@ -55,10 +70,15 @@ const bulkAutomationApprovalsRoutes: FastifyPluginAsync = async (fastify) => {
           request.params.id,
           // Who approved is the signed-in person, never a name from the body (bulk-action-actor.ts).
           bulkActorOf(request),
+          // BO-AUTO (P3 P2-11) — approving a price change needs the approver's own price right; the job runs with it.
+          permissionCheckerFor(request),
         )
         return reply.send({ success: true, approval: a })
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e)
+        if (e instanceof BulkActionPermissionError) {
+          return reply.code(403).send({ success: false, error: msg, code: e.code })
+        }
         if (msg.startsWith('Approval not found')) {
           return reply.code(404).send({ success: false, error: msg })
         }

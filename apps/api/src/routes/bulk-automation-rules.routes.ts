@@ -23,7 +23,11 @@ import { logger } from '../utils/logger.js'
 import {
   BULK_OPS_TRIGGERS,
   BULK_OPS_ACTION_TYPES,
+  ruleLiveChanges,
 } from '../services/automation/bulk-ops-actions.js'
+import { permissionCheckerFor } from './studio-matrix.routes.js'
+import { listBulkRuleRuns, RULE_RUN_STATUSES } from '../services/automation/bulk-rule-runs.js'
+import { PRICE_EDIT_PERMISSION, PRICE_EDIT_REFUSAL } from '../services/master-price.service.js'
 import {
   validateConditions,
   type ConditionsPayload,
@@ -83,7 +87,25 @@ function validateActions(actions: unknown): { ok: boolean; error?: string } {
   return { ok: true }
 }
 
+const RUN_STATUSES = new Set<string>(RULE_RUN_STATUSES)
+
 const bulkAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
+  /**
+   * GET /api/bulk-automation-rules/executions — BO-AUTO (AUTO-1): every bulk rule's runs, newest first, paged by a
+   * cursor (the last row's id). Each row carries its rule's name; a deleted rule takes its runs with it (cascade).
+   * Filters: `status` (one engine status), `ruleId`.
+   */
+  fastify.get<{
+    Querystring: { status?: string; ruleId?: string; limit?: string; cursor?: string }
+  }>('/bulk-automation-rules/executions', async (request, reply) => {
+    const q = request.query
+    if (q.status && !RUN_STATUSES.has(q.status)) {
+      return reply.code(400).send({ success: false, error: `status must be one of: ${Array.from(RUN_STATUSES).join(', ')}` })
+    }
+    const { executions, nextCursor } = await listBulkRuleRuns({ status: q.status, ruleId: q.ruleId, limit: q.limit ? Number(q.limit) : undefined, cursor: q.cursor })
+    return reply.send({ success: true, executions, nextCursor })
+  })
+
   /** GET /api/bulk-automation-rules */
   fastify.get<{
     Querystring: { enabled?: string; trigger?: string; limit?: string }
@@ -99,7 +121,9 @@ const bulkAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
         orderBy: [{ enabled: 'desc' }, { updatedAt: 'desc' }],
         take: Math.min(Math.max(q.limit ? Number(q.limit) : 100, 1), 500),
       })
-      return reply.send({ success: true, rules })
+      // BO-AUTO — what each rule changes live, for the list's "Changes live prices / stock" pills and held switches.
+      const withChanges = await Promise.all(rules.map(async (r) => ({ ...r, changes: await ruleLiveChanges(r.actions) })))
+      return reply.send({ success: true, rules: withChanges })
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       return reply.code(500).send({ success: false, error: msg })
@@ -151,6 +175,10 @@ const bulkAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
         return reply
           .code(400)
           .send({ success: false, error: actCheck.error })
+      }
+      // BO-AUTO (P3 P2-11) — a rule that changes prices needs the price right to be saved.
+      if ((await ruleLiveChanges(body.actions ?? [])).prices && !permissionCheckerFor(request)(PRICE_EDIT_PERMISSION)) {
+        return reply.code(403).send({ success: false, error: PRICE_EDIT_REFUSAL, code: 'PRICE_PERMISSION' })
       }
       try {
         const rule = await prisma.automationRule.create({
@@ -209,6 +237,15 @@ const bulkAutomationRulesRoutes: FastifyPluginAsync = async (fastify) => {
       const r = validateActions(body.actions)
       if (!r.ok) {
         return reply.code(400).send({ success: false, error: r.error })
+      }
+    }
+    // BO-AUTO (P3 P2-11) — saving or turning on a rule that changes prices needs the price right. Turning one off
+    // (a body of only `enabled: false`) never does: stopping a rule is always allowed.
+    const onlyTurnsOff = Object.keys(body).length > 0 && Object.entries(body).every(([k, v]) => k === 'enabled' && v === false)
+    if (!onlyTurnsOff) {
+      const changes = await ruleLiveChanges(body.actions !== undefined ? body.actions : existing.actions)
+      if (changes.prices && !permissionCheckerFor(request)(PRICE_EDIT_PERMISSION)) {
+        return reply.code(403).send({ success: false, error: PRICE_EDIT_REFUSAL, code: 'PRICE_PERMISSION' })
       }
     }
     const data: any = {}
