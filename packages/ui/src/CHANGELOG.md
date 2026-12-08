@@ -1,3 +1,15 @@
+## Dark mode controls you can read — the chosen segment, the empty box, the chart's ink (glitch hunt gh-b-20) — 2026-12-07
+
+Fixes in the shared parts, no new prop and no markup change apart from one class (VS3 · VS8 · VS14 of the factory's visual review).
+Light renders as before except the unchecked box's edge (the DS's slate grey-600 for the browser's #767676).
+- **SegmentedControl** in dark: the chosen option had the track's own colour (1.04:1). It now takes `--nds-seg-on-bg` (dark: the
+  tonal ground) and a `--nds-seg-on-ring-width` ring in `--nds-primary` (dark 1px, 8.06:1 on the track; light 0, the white pill).
+- **Unchecked tick boxes and radios** the DS draws (Checkbox, Radio, RadioCard / CheckboxCard, MultiSelect / OptionList, the
+  Preferences modal, TraceTree): an empty box with a `--nds-check-edge` edge on `--nds-check-bg` (light 5.22–5.91, dark
+  5.24–6.21 on every ground) instead of the browser's filled grey square in dark. Checked and indeterminate stay native.
+- **PerformanceGraph** carries `nds-perfgraph`; its axis numbers, grid lines, axis line and cursor follow the theme through CSS
+  (dark axis text 7.80:1 on the card, was 1.87:1). Light keeps the same values.
+
 ## NexusGrid: a table fits its card — it says it scrolls, and a cut cell ends in "…" and shows its words (gh-b-19) — 2026-12-07
 
 A fix in the engine, for every NexusGrid (glitch hunt 2026-12-07, S2's visual review, shared rows VS1 + VS2); no prop, no
