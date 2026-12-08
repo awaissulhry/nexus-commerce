@@ -101,6 +101,11 @@ export interface CalendarGridProps {
   layout?: CalendarLayout
   defaultLayout?: CalendarLayout
   onLayoutChange?: (layout: CalendarLayout) => void
+  /**
+   * Draw the Calendar | List switch (default true). False: the page owns the layout — it has its own view switch beside
+   * the calendar, or fixes `layout` — so no second switch is drawn. The list below `listBelow` still applies.
+   */
+  layoutSwitch?: boolean
   /** Below this width (px, the calendar's own) it is always the list. Default 560. */
   listBelow?: number
   /** Draw the key under the calendar (default true). */
@@ -180,6 +185,7 @@ export function CalendarGrid(props: CalendarGridProps) {
     heldReason,
     loading = false,
     listBelow = 560,
+    layoutSwitch = true,
     legend = true,
     locale = 'en-GB',
     className,
@@ -412,9 +418,22 @@ export function CalendarGrid(props: CalendarGridProps) {
             <span className="nds-cal-num">{Number(iso.slice(8, 10))}</span>
             {size === 'month' && isToday ? <span className="nds-cal-today">{words.todayMark}</span> : null}
             {size === 'month' && skeleton ? <Skeleton height={8} width="70%" /> : null}
-            {size === 'month' && info.exception && info.kind ? <span className="nds-cal-kind">{info.kind.label}</span> : null}
-            {size === 'month' && info.reason ? <span className="nds-cal-reason">{info.reason}</span> : null}
-            {size === 'month' && info.detail ? <span className="nds-cal-detail">{info.detail}</span> : null}
+            {/* Two lines each; words still longer end in "…" and show whole on hover (the day's name says them too). */}
+            {size === 'month' && info.exception && info.kind ? (
+              <span className="nds-cal-kind" title={info.kind.label}>
+                {info.kind.label}
+              </span>
+            ) : null}
+            {size === 'month' && info.reason ? (
+              <span className="nds-cal-reason" title={info.reason}>
+                {info.reason}
+              </span>
+            ) : null}
+            {size === 'month' && info.detail ? (
+              <span className="nds-cal-detail" title={info.detail}>
+                {info.detail}
+              </span>
+            ) : null}
           </span>
         </button>
       </td>
@@ -562,29 +581,31 @@ export function CalendarGrid(props: CalendarGridProps) {
             <ChevronRight size={16} aria-hidden="true" />
           </Button>
         </span>
-        <span className="nds-cal-switches">
-          {views.length > 1 ? (
-            <SegmentedControl
-              size="sm"
-              ariaLabel={words.viewLabel}
-              value={view}
-              onChange={(value) => changeView(value as CalendarView)}
-              options={views.map((value) => ({ value, label: value === 'year' ? words.viewYear : words.viewMonth }))}
-            />
-          ) : null}
-          {narrow ? null : (
-            <SegmentedControl
-              size="sm"
-              ariaLabel={words.layoutLabel}
-              value={layout}
-              onChange={(value) => changeLayout(value as CalendarLayout)}
-              options={[
-                { value: 'grid', label: words.layoutGrid },
-                { value: 'list', label: words.layoutList },
-              ]}
-            />
-          )}
-        </span>
+        {views.length > 1 || (layoutSwitch && !narrow) ? (
+          <span className="nds-cal-switches">
+            {views.length > 1 ? (
+              <SegmentedControl
+                size="sm"
+                ariaLabel={words.viewLabel}
+                value={view}
+                onChange={(value) => changeView(value as CalendarView)}
+                options={views.map((value) => ({ value, label: value === 'year' ? words.viewYear : words.viewMonth }))}
+              />
+            ) : null}
+            {layoutSwitch && !narrow ? (
+              <SegmentedControl
+                size="sm"
+                ariaLabel={words.layoutLabel}
+                value={layout}
+                onChange={(value) => changeLayout(value as CalendarLayout)}
+                options={[
+                  { value: 'grid', label: words.layoutGrid },
+                  { value: 'list', label: words.layoutList },
+                ]}
+              />
+            ) : null}
+          </span>
+        ) : null}
       </div>
       {heldReason ? (
         <p className="nds-cal-held" id={heldId}>
