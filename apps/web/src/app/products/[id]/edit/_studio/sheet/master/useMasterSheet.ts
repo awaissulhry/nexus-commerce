@@ -29,13 +29,11 @@ import { runBulkOperation, type BulkSend } from '@/design-system/grid/sheet/shee
 import { postBulkSave } from '../bulkOperation'
 import { preserveContentVersions } from '../contentVersions'
 import { readAgainOverRefused, rememberReadCells } from '@/design-system/grid/sheet/sheetStamps'
-import { verifyContract, type StudioRow, type StudioSheet } from './types'
+import { verifyContract, type SheetReadAddress, type SheetReadData, type StudioRow, type StudioSheet } from './types'
 import type { SkuRename } from '../identitySkuEdit'
 
-export interface UseMasterSheetOptions {
+interface MasterSheetOptionsBase {
   locales?: string[] | null
-  /** The product whose family this sheet edits. May be a parent or a child. */
-  productId: string
   market: string
   locale: string
   /** Reported to PES.1's header so it can say "autosave ✓" without guessing. */
@@ -61,8 +59,22 @@ export interface UseMasterSheetOptions {
   onSkuRenames?: (renames: SkuRename[]) => void
 }
 
-export interface MasterSheetState {
-  sheet: StudioSheet | null
+/**
+ * The studio reads one product's family (`productId`, which may be a parent or a child). Another host passes its own
+ * `read` instead (contract C3, Bulk operations 2026-12-08): the page it shows, and a read-back of the touched families.
+ */
+export type UseMasterSheetOptions = MasterSheetOptionsBase & (
+  | { /** The product whose family this sheet edits. May be a parent or a child. */ productId: string; read?: undefined }
+  | { productId?: undefined; read: SheetReadAddress }
+)
+
+/** The families a read-back needs: each touched row's root (a variation's parent; a parent is its own). */
+export function touchedRootIds(requests: ReadonlyArray<{ rowId: string; row?: { id: string; parentId?: string | null } | null }>): string[] {
+  return [...new Set(requests.map((request) => request.row ? request.row.parentId ?? request.row.id : request.rowId))]
+}
+
+export interface MasterSheetState<S extends SheetReadData = StudioSheet> {
+  sheet: S | null
   loading: boolean
   /**
    * Only the LANGUAGES changed and the new read is on its way (2026-09-27). The last sheet stays on screen — the
@@ -93,10 +105,12 @@ export interface MasterSheetState {
 const OWED_READ_RETRY_MS = 1500
 const OWED_READ_ATTEMPTS = 40
 
-export function useMasterSheet(opts: UseMasterSheetOptions): MasterSheetState {
+export function useMasterSheet<S extends SheetReadData = StudioSheet>(opts: UseMasterSheetOptions): MasterSheetState<S> {
   const { productId, market, locale } = opts
   const localesQuery = opts.locales ? `&locales=${encodeURIComponent(opts.locales.join(','))}` : ''
-  const [sheet, setSheet] = useState<StudioSheet | null>(null)
+  /* Contract C3 — the read of the page on screen: the host's, or the studio's own (one family; byte for byte as before). */
+  const readUrl = opts.read ? opts.read.url() : masterSheetUrl(opts.productId, market, locale, opts.locales)
+  const [sheet, setSheet] = useState<S | null>(null)
   const [loading, setLoading] = useState(true)
   const [switching, setSwitching] = useState(false)
   const [reloading, setReloading] = useState(false)
@@ -113,12 +127,10 @@ export function useMasterSheet(opts: UseMasterSheetOptions): MasterSheetState {
   const owedRead = useRef<ReturnType<typeof setTimeout> | null>(null)
   const requestRef = useRef(0)
   const apiRef = useRef<GridApi<StudioRow> | null>(null)
-  const sheetRef = useRef<StudioSheet | null>(null)
+  const sheetRef = useRef<S | null>(null)
   sheetRef.current = sheet
   const optsRef = useRef(opts)
   optsRef.current = opts
-  const productIdRef = useRef(productId)
-  productIdRef.current = productId
 
   const unsettledWrites = useRef(new Map<string, string>())
 
@@ -148,8 +160,14 @@ export function useMasterSheet(opts: UseMasterSheetOptions): MasterSheetState {
   )
 
   const writer: SheetWriter<StudioRow> = useMemo(
-    () =>
-      new SheetWriter<StudioRow>({
+    () => {
+      /* Contract C3 — a read-back asks the host's read for the touched families only; the studio's own read is the one
+         family, read at call time (the reason is at `readBack` below), byte for byte as before. */
+      const readBackUrl = (requests: ReadonlyArray<{ rowId: string; row?: StudioRow | null }>): string => {
+        const now = optsRef.current
+        return now.read ? now.read.url(touchedRootIds(requests)) : masterSheetUrl(now.productId, market, locale, now.locales)
+      }
+      return new SheetWriter<StudioRow>({
         mergeRow: preserveContentVersions,
         tracker,
         commit,
@@ -158,7 +176,7 @@ export function useMasterSheet(opts: UseMasterSheetOptions): MasterSheetState {
         commitBatch: (requests) => runBulkOperation(requests, commit, { post: postBulkSave, retrySignal: writer.retrySignal }),
         // ONE read for every row a lost answer left unknown, for the reason `readBack` below reads quietly.
         readBackBatch: async (requests) => {
-          const url = `${getBackendUrl()}/api/products/${productIdRef.current}/studio/sheet?market=${encodeURIComponent(market)}&locale=${encodeURIComponent(locale)}${localesQuery}`
+          const url = readBackUrl(requests)
           const res = await fetch(url, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(30_000) }).catch(() => null)
           if (!res?.ok) return null
           const page = await res.json().catch(() => null)
@@ -173,12 +191,12 @@ export function useMasterSheet(opts: UseMasterSheetOptions): MasterSheetState {
            the writer keeps asking.
            `null` means the read did not answer — still unreachable — never "the row is empty". */
         readBack: async (request) => {
-          // 🔴 `productIdRef`, not `productId`. This memo's deps are `[tracker, commit]` — adding
-          // the id would rebuild the writer and orphan its queue — so a captured `productId` goes
-          // stale the moment the route's param changes without a remount, and the reconcile would
-          // then read a DIFFERENT product's sheet, never find the row, and retry forever behind an
-          // outage banner for a server that is perfectly well. Read at call time, as `commit` does.
-          const url = `${getBackendUrl()}/api/products/${productIdRef.current}/studio/sheet?market=${encodeURIComponent(market)}&locale=${encodeURIComponent(locale)}${localesQuery}`
+          // 🔴 The product at call time (`readBackUrl` reads `optsRef`), not a captured `productId`. This memo's deps are
+          // `[tracker, commit, localesQuery]` — adding the id would rebuild the writer and orphan its queue — so a captured
+          // `productId` goes stale the moment the route's param changes without a remount, and the reconcile would then read
+          // a DIFFERENT product's sheet, never find the row, and retry forever behind an outage banner for a server that is
+          // perfectly well. Read at call time, as `commit` does.
+          const url = readBackUrl([request])
           const res = await fetch(url, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(30_000) }).catch(() => null)
           if (!res?.ok) return null
           return recoverSheetRow(await res.json().catch(() => null), request, { channel: 'MASTER', market, locale })
@@ -209,7 +227,8 @@ export function useMasterSheet(opts: UseMasterSheetOptions): MasterSheetState {
            other change shows on every other cell; the refused cell keeps its value and its "changed elsewhere" mark, and
            the refresh offer stays while it does. */
         onConflict: (rowId) => { setConflicts((prev) => (prev.includes(rowId) ? prev : [...prev, rowId])); oweQuietRead() },
-      }),
+      })
+    },
     [tracker, commit, localesQuery],
   )
   /* 🔴 `arm()` in the BODY, not just `destroy()` in the cleanup. StrictMode runs mount → cleanup →
@@ -252,9 +271,8 @@ export function useMasterSheet(opts: UseMasterSheetOptions): MasterSheetState {
     setConflicts((prev) => quiet ? prev.filter((rowId) => Object.keys(sheetRef.current?.rows.find((row) => row.id === rowId)?.values ?? {})
       .some((key) => tracker.get(rowId, key)?.state === 'refused')) : [])
 
-    const backend = getBackendUrl()
     /**
-     * 🔴 `?market=`, NOT `?marketplace=`.
+     * 🔴 `?market=`, NOT `?marketplace=` (the studio's own read, `masterSheetUrl`, built above as `readUrl`).
      *
      * PES.5 §3.2's doc example writes `&marketplace=`, and the route rejects it — it SELECTS a
      * market with `?market=IT`, while `scope.marketplace` in the RESPONSE is the resolved
@@ -262,25 +280,24 @@ export function useMasterSheet(opts: UseMasterSheetOptions): MasterSheetState {
      * lost debugging time to exactly this, and then so did I. The scope is derived server-side
      * from the presence of `channel`, so master sends neither `scope` nor `channel`.
      */
-    const studioUrl = masterSheetUrl(productId, market, locale, opts.locales)
-    const legacyUrl = `${backend}/api/products/sheet?market=${encodeURIComponent(market)}&parentIds=${encodeURIComponent(productId)}&limit=1`
-
-    const load = async (): Promise<StudioSheet> => {
+    const load = async (): Promise<S> => {
       // P2 — the compact wire form (each column's shared cell once); decoded here to today's shape.
-      const studio = await fetchStudioRead(compactSheetUrl(studioUrl), signal)
+      const studio = await fetchStudioRead(compactSheetUrl(readUrl), signal)
       if (studio && studio.ok) {
-        const body = decodeSheetCells((await studio.json()) as StudioSheet)
+        const body = decodeSheetCells((await studio.json()) as S)
         // Field stamps: these cells are what the server holds; an edit made over one is stamped from it (`../sheetStamps.ts`).
         rememberReadCells(body.rows)
         return { ...body, meta: { ...body.meta, source: 'studio' } }
       }
       const failureBody: unknown = await studio?.json().catch(() => null)
       const failure = sheetReadFailure(studio?.status ?? 0, failureBody)
-      if (!failure.fallback) throw new StudioReadError(studio.status, failureBody)
+      // The catalogue read of the studio's one family is the studio's fallback; a host with its own read has none.
+      if (!failure.fallback || productId === undefined) throw new StudioReadError(studio.status, failureBody)
+      const legacyUrl = `${getBackendUrl()}/api/products/sheet?market=${encodeURIComponent(market)}&parentIds=${encodeURIComponent(productId)}&limit=1`
       const res = await fetch(legacyUrl, { credentials: 'include', cache: 'no-store', signal })
       const body = await res.json().catch(() => null)
       if (!res.ok) throw new Error(body?.message || body?.error || `HTTP ${res.status}`)
-      return adaptLegacySheet(body as LegacySheetPage, productId)
+      return adaptLegacySheet(body as LegacySheetPage, productId) as S
     }
 
     void load()
@@ -324,7 +341,7 @@ export function useMasterSheet(opts: UseMasterSheetOptions): MasterSheetState {
       })
 
     return () => { cancelled = true; abort.abort() }
-  }, [productId, market, locale, localesQuery, nonce, writer])
+  }, [productId, market, locale, localesQuery, readUrl, nonce, writer])
 
   /** Check every OWED_READ_RETRY_MS, without reading, until the sheet is idle; then read quietly once. */
   function oweQuietRead(attempt = 1): void {
