@@ -347,11 +347,12 @@
     "mandatory_one": "{count} mandatory check not answered: {checks}",
     "mandatory_other": "{count} mandatory checks not answered: {checks}",
     "serials": "the serial check is not done",
-    "batch": "the batch label is not checked",
+    "batch": "the batch label is not scanned at the bench yet (Final inspection)",
     "identityFails": "the serial check fails the lot",
     "photos_one": "{count} required photo missing: {slots}",
     "photos_other": "{count} required photos missing: {slots}",
-    "sample": "{remaining} of {sample} units still to inspect"
+    "sample_one": "{remaining} of {sample} unit not counted at the bench yet (Final inspection)",
+    "sample_other": "{remaining} of {sample} units not counted at the bench yet (Final inspection)"
   },
   "result": {
     "plan": {

@@ -219,7 +219,14 @@ export function receiveChecks(draft: ReceiveDraft): ReceiveCheck[] {
       else checks.push({ id: `hides-${seq}`, state: 'ok', words: phrase('rc.check.hidesOk', { seq, count: counts.rows }) })
       if (entry.lots.some((lot) => lot.hides.length === 0)) checks.push({ id: `emptyLot-${seq}`, state: 'blocked', words: phrase('rc.check.emptyLot', { seq }) })
       if (entry.lots.some((lot) => lot.hides.some((hide) => hide.thicknessMm.trim() && typedDecimal(hide.thicknessMm) === null))) checks.push({ id: `thickness-${seq}`, state: 'blocked', words: phrase('rc.check.thickness', { seq }) })
-      if (entry.line.oneDyeBatch && new Set(entry.lots.map((lot) => lot.dyeBatch.trim()).filter(Boolean)).size > 1) checks.push({ id: `dye-${seq}`, state: 'warning', words: phrase('rc.check.dyeBatches', { seq }) })
+      if (entry.line.oneDyeBatch) {
+        // owr-gh-s2-walk2-receipt (E23, S5's walk 2): the receipt's note counts the batches of earlier receipts too (API dyeBatchNote) —
+        // the form said nothing, then "one dye batch was asked, several came" after the post. It warns now, naming the earlier batch.
+        const here = new Set(entry.lots.map((lot) => lot.dyeBatch.trim()).filter(Boolean))
+        const before = entry.line.receivedDyeBatches ?? []
+        if (here.size > 1) checks.push({ id: `dye-${seq}`, state: 'warning', words: phrase('rc.check.dyeBatches', { seq }) })
+        else if (new Set([...before, ...here]).size > 1) checks.push({ id: `dye-${seq}`, state: 'warning', words: phrase('rc.check.dyeBatchEarlier', { seq, batches: before.join(', ') }) })
+      }
     } else if (tracking === 'LOT') {
       if (entry.lots.length === 0) checks.push({ id: `lots-${seq}`, state: 'blocked', words: phrase('rc.check.noLot', { seq }) })
       else if (entry.lots.some((lot) => typedDecimal(lot.quantity) === null)) checks.push({ id: `lots-${seq}`, state: 'blocked', words: phrase('rc.check.lotQuantity', { seq }) })
@@ -233,7 +240,11 @@ export function receiveChecks(draft: ReceiveDraft): ReceiveCheck[] {
       checks.push(entry.differenceReason.trim() ? { id: `over-${seq}`, state: 'warning', words: phrase('rc.check.overReason', { seq }) } : { id: `over-${seq}`, state: 'blocked', words: phrase('rc.check.over', { seq }) })
     }
   }
-  checks.push(draft.ddtNumber.trim() && draft.ddtDate ? { id: 'ddt', state: 'ok', words: phrase('rc.check.ddt') } : { id: 'ddt', state: 'warning', words: phrase('rc.check.noDdt') })
+  // owr-gh-s2-walk2-receipt (E21, S5's walk 2): the number typed and the date left empty said "No supplier DDT number and date (it posts,
+  // with a note)" — the receipt notes only a missing NUMBER (NO_SUPPLIER_DDT); a missing date posts without one. Each part in its words.
+  const ddtNumber = draft.ddtNumber.trim() !== ''
+  const ddtDate = draft.ddtDate !== ''
+  checks.push(ddtNumber && ddtDate ? { id: 'ddt', state: 'ok', words: phrase('rc.check.ddt') } : { id: 'ddt', state: 'warning', words: phrase(ddtNumber ? 'rc.check.noDdtDate' : ddtDate ? 'rc.check.noDdtNumber' : 'rc.check.noDdt') })
   return checks
 }
 

@@ -347,11 +347,12 @@
     "mandatory_one": "{count} controllo obbligatorio senza risposta: {checks}",
     "mandatory_other": "{count} controlli obbligatori senza risposta: {checks}",
     "serials": "il controllo seriali non è fatto",
-    "batch": "l'etichetta del lotto non è controllata",
+    "batch": "l'etichetta del lotto non è ancora scansionata al banco (Ispezione finale)",
     "identityFails": "il controllo seriali boccia il lotto",
     "photos_one": "{count} foto richiesta manca: {slots}",
     "photos_other": "{count} foto richieste mancano: {slots}",
-    "sample": "{remaining} unità su {sample} ancora da controllare"
+    "sample_one": "{remaining} unità su {sample} non ancora contata al banco (Ispezione finale)",
+    "sample_other": "{remaining} unità su {sample} non ancora contate al banco (Ispezione finale)"
   },
   "result": {
     "plan": {

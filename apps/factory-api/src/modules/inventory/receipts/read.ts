@@ -31,6 +31,7 @@ import {
   ids,
   LOT_COLUMNS,
   readColours,
+  readEarlierLots, // owr-gh-s2-walk2-receipt (E23)
   readItems,
   readOrderLines,
   readReceiptMoves,
@@ -528,6 +529,9 @@ export async function expectedLines(caller: CommandCaller, query: { readonly sit
     const read = []
     for (const order of orders) read.push({ order, ...(await readOrderLines(client, order.id)) })
     const tolerances = await lineTolerancesOf(client, read.flatMap(({ order, lines }) => lines.map((line) => ({ ...line, order }))))
+    // owr-gh-s2-walk2-receipt (E23, S5's walk 2): the dye batches earlier posted receipts brought on a line that asks ONE dye batch —
+    // the receipt's note counts them (record.ts dyeBatchNote over readEarlierLots), so the form warns before the post with them too.
+    const earlier = await readEarlierLots(client, read.flatMap(({ lines }) => lines.filter((line) => line.oneDyeBatch).map((line) => line.id)))
     const result = []
     for (const { order, lines, received } of read) {
       const items = await readItems(client, lines.map((line) => line.itemId))
@@ -563,6 +567,8 @@ export async function expectedLines(caller: CommandCaller, query: { readonly sit
           underPct: underShown(tolerances.get(line.id), line.areaTolerancePct),
           estimatedHides: line.estimatedHides,
           oneDyeBatch: line.oneDyeBatch,
+          // owr-gh-s2-walk2-receipt (E23): each batch once, as the note names them (trimmed; a lot without one is no batch).
+          receivedDyeBatches: [...new Set((earlier.get(line.id)?.dyeBatches ?? []).map((batch) => batch?.trim() || null).filter((batch): batch is string => batch !== null))],
           requiresCrViTest: line.requiresCrViTest,
           needDate: businessDate(line.needDate, 'UTC'),
         })
