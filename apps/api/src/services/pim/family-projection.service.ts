@@ -388,15 +388,18 @@ function readinessOfRow(
 }
 
 /** The family root, resolved from a parent id OR any child id — the same rule every studio read uses. */
+/** The family root's columns `resolveFamilyRoot` reads (the Matrix's many-family read selects the same). */
+export const FAMILY_ROOT_SELECT = {
+  id: true, sku: true, name: true, version: true, isParent: true, parentId: true,
+  variationAxes: true, variationTheme: true, productType: true, familyId: true, status: true,
+} as const
+
 export async function resolveFamilyRoot(productId: string) {
   const self = await prisma.product.findFirst({ where: { id: productId, deletedAt: null }, select: { id: true, parentId: true } })
   if (!self) throw new UnknownProductError(productId)
   const root = await prisma.product.findFirst({
     where: { id: self.parentId ?? self.id, deletedAt: null },
-    select: {
-      id: true, sku: true, name: true, version: true, isParent: true, parentId: true,
-      variationAxes: true, variationTheme: true, productType: true, familyId: true, status: true,
-    },
+    select: FAMILY_ROOT_SELECT,
   })
   if (!root || root.parentId) throw new ProductRelationshipError('The family changed. Reload the product.')
   return root

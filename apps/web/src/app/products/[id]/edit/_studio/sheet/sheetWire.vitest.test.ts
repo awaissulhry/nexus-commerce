@@ -67,7 +67,8 @@ describe('both sheet reads use it', () => {
 
   it('the master read fetches the compact form and decodes it before anything reads it', () => {
     const text = source('master/useMasterSheet.ts')
-    expect(text).toMatch(/fetchStudioRead\(compactSheetUrl\(studioUrl\), signal\)/)
-    expect(text).toMatch(/const body = decodeSheetCells\(\(await studio\.json\(\)\) as StudioSheet\)/)
+    // Bulk operations DS-3 (contract C3): the address is the host's read or the studio's own (`readUrl`); the data type is the hook's.
+    expect(text).toMatch(/fetchStudioRead\(compactSheetUrl\(readUrl\), signal\)/)
+    expect(text).toMatch(/const body = decodeSheetCells\(\(await studio\.json\(\)\) as S\)/)
   })
 })

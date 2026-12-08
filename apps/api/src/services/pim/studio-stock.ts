@@ -4,7 +4,7 @@
  * (`listing_asin`) on Amazon, and the eBay Item ID (`listing_item_id`, Item ID control step I1: docs/sheet-ids-sku-rows). Studio-only, like the relationship columns (`studio-relationships.ts`): never in
  * `buildSheetColumns`, so export, import and the bulk row contract never see them.
  *
-*   read  — ONE `getMatrixRead` per family on a channel sheet; each row carries its coordinate's `MatrixCells` unchanged
+*   read  — the Matrix read of each family (many families: their tables read once, `prefetchMatrix`); each row carries its coordinate's `MatrixCells` unchanged
  *           (`row.stock`), so the Matrix's words, tooltips and refusal sentences reach the sheet by construction;
  *   write — the sheet sends the Matrix write cell (`sheetStockWriteCell`) to `PATCH /studio/matrix` →
  *           `writeMatrixCells`: the same route, door, CAS and sentences as the Matrix tab;
@@ -31,7 +31,7 @@ import { SHEET_GROUPS } from '@nexus/shared/sheet-groups'
 import type { SheetColumn, SheetGroup } from './sheet-columns.service.js'
 import type { StudioCellValue, StudioRow, WriteRouting } from './studio-sheet.service.js'
 import type { SheetListing } from './sheet-rows.service.js'
-import { getMatrixRead } from './matrix.service.js'
+import { getMatrixRead, prefetchMatrix, type MatrixPrefetch } from './matrix.service.js'
 import { regionKeyFor } from './matrix-cells.js'
 import { AMAZON_EU_SHARED_MARKETS } from '../amazon-eu-quantity-guard.js'
 import prisma from '../../db.js'
@@ -432,19 +432,21 @@ export async function attachStudioStock(input: {
   if (!STOCK_CHANNELS.has(ch) || allRows.length === 0) return { ms: 0 }
   // Amazon (step I4): the ASIN each row not on Amazon lists on at Publish — one read of those rows' own store.
   const suggested = ch === 'AMAZON' ? await suggestedAsins(allRows) : new Map<string, string>()
-  for (const family of input.families) {
-    if (family.rows.length) await attachFamilyStock({ ...input, ch, rootId: family.rootId, rows: family.rows, suggested })
-  }
+  // Bulk Operations API-3 — many families: the Matrix tables are read ONCE for all of them; each family is then built from
+  // its slice, exactly as its own read (one family keeps its own read, as the studio always did).
+  const families = input.families.filter((f) => f.rows.length)
+  const prefetch = families.length > 1 ? await prefetchMatrix(families.map((f) => f.rootId)) : undefined
+  for (const family of families) await attachFamilyStock({ ...input, ch, rootId: family.rootId, rows: family.rows, suggested, prefetch })
   return { ms: Date.now() - t0 }
 }
 
-/** One family's rows from ONE Matrix read of that family (Bulk Operations API-3 makes it one read for every family). */
-async function attachFamilyStock(input: { rows: StockRow[]; rootId: string; ch: string; marketplace: string; accountId: string | null; canEditPrice?: boolean; suggested: Map<string, string> }) {
+/** One family's rows from its Matrix read (its own, or its slice of the many-family prefetch). */
+async function attachFamilyStock(input: { rows: StockRow[]; rootId: string; ch: string; marketplace: string; accountId: string | null; canEditPrice?: boolean; suggested: Map<string, string>; prefetch?: MatrixPrefetch }) {
   const { ch, suggested } = input
   const keys = new Map(input.rows.map((row) => [row, studioStockKeys(ch, input.marketplace, row.aliasId)]))
   // An EU group row also reads every EU market's cells: the account check below finds the group's listing among them.
   const only = [...new Set([...keys.values()].flatMap((k) => [k.key, k.marketKey, ...(k.key === k.marketKey ? [] : [...AMAZON_EU_SHARED_MARKETS].map((m) => `${ch}:${m}`))]))]
-  const read = await getMatrixRead({ productId: input.rootId, accountId: input.accountId, canEditPrice: input.canEditPrice === true, only })
+  const read = await getMatrixRead({ productId: input.rootId, accountId: input.accountId, canEditPrice: input.canEditPrice === true, only }, input.prefetch)
   const matrixRow = new Map(read.rows.map((r) => [r.id, r]))
   const coordinate = new Map(read.coordinates.map((c) => [c.key, c]))
 

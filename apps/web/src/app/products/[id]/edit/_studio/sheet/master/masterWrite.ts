@@ -59,8 +59,9 @@ import type { UseMasterSheetOptions } from './useMasterSheet'
  * operator is no longer looking at.
  */
 export interface MasterCommitContext {
-  /** The sheet as of THIS call — supplies `columns`, i.e. where each cell writes. */
-  sheet: StudioSheet | null
+  /** The sheet as of THIS call — supplies `columns`, i.e. where each cell writes, and its rows. The studio's one-family read or
+   *  a catalogue page (Bulk operations DS-3): only these two fields are read. */
+  sheet: Pick<StudioSheet, 'columns' | 'rows'> | null
   /**
    * How this row's `PATCH /api/products/bulk` body leaves: on its own (default), or as one unit of the sheet
    * operation's single bulk-save request (`runBulkOperation`, `bulkOperation.ts`). Everything else here is the same.
