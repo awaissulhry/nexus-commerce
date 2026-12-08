@@ -12,17 +12,12 @@ import { useSheetGridBindings } from '../useSheetGridBindings';
 import { useProductSheetInteraction } from '../useProductSheetInteraction';
 import { useSheetGeometry } from '../useSheetGeometry';
 import { formulaCandidates, formulaColumnId } from '../formulaColumns';
-import { columnLanguages } from '../languages';
 import { ShopifySheetReview } from '../../shopify/ShopifySheetReview';
-import { recoverSheetRow } from '../sheetRecovery';
-import { newOperationId, runBulkOperation, type BulkSend } from '@/design-system/grid/sheet/sheetOperation';
-import { createShopifyBulkPost, orderShopifyColumnRequests } from '../../shopify/channelSheetWriter';
-import { preserveContentVersions } from '../contentVersions';
 import { useSheetUndo, type ResetCellBack } from '@/design-system/grid/sheet/useSheetUndo';
-import { inheritedCell, listPositions, stateBefore, takeEditPrior } from '@/design-system/grid/sheet/sheetUndo';
+import { inheritedCell } from '@/design-system/grid/sheet/sheetUndo';
 import { carryShownCell } from '@/design-system/grid/sheet/sheetStamps';
 import { useShopifyDraftCell, type ShopifyHistoryRefused } from '../../shopify/ShopifyDraftCell';
-import { shopifyHistoryChange, shopifyHistoryRefusal, takeShopifyReplayIntent } from '../../shopify/draftHistory';
+import { shopifyHistoryRefusal } from '../../shopify/draftHistory';
 import { shopifyGridTransfer } from '../../shopify/shopifyGridTransfer';
 import { withShopifyColumns } from '../../shopify/unlinkedInformationColumns';
 import { channelScopeUrl } from './useChannelSheet';
@@ -41,8 +36,8 @@ import { mediaListingName, useProductMediaEditor, withProductMediaColumn } from 
 import { withSheetGroups } from '../sheetGroups';
 import { useHeaderPaste } from '@/design-system/grid/sheet/headerPaste';
 import { isSlotListKey } from '@/design-system/grid/editors/slotList';
-import { acknowledgePendingEdits, expandSlotListKeys, queuePendingEdit, revertPendingEdit, slotFanOut, slotListKeyOfSlot, slotListRefusal, withSlotListColumns } from '../slotListColumns';
-import { CellSaveTracker, IdentityBand, ProvenanceMark, SheetWriter, bandColSpan, landOnCell, type ColDef, type ICellRendererParams, type SheetWriteRequest, isFormulaDraft, type FormulaCandidate, type FormulaWiring } from '@/design-system/grid';
+import { acknowledgePendingEdits, expandSlotListKeys, queuePendingEdit, revertPendingEdit, slotListKeyOfSlot, slotListRefusal, withSlotListColumns } from '../slotListColumns';
+import { CellSaveTracker, IdentityBand, ProvenanceMark, SheetWriter, bandColSpan, landOnCell, type ColDef, type ICellRendererParams, type FormulaCandidate, type FormulaWiring } from '@/design-system/grid';
 import { Button } from '@/design-system/primitives';
 import { Banner, Modal, useToast, type MenuItemDef } from '@/design-system/components';
 import { refusalWords } from '@/design-system/grid/editors/refusalWords';
@@ -63,17 +58,18 @@ import { sheetEventColumn } from '../useProductSheetInteraction';
 import { useCellFormulas } from '../../useCellFormulas';
 import { sheetFormulaLine } from '../formulaWriteLine';
 import { formulaWriteOutcome, sendFormulaEdit, type RecordSheetEdit } from '../formulaUndo';
-import { HELD_EDIT_DROPPED, HELD_FOR_FORMULAS } from '../../formulaReadiness';
 import { useActionConfirm } from '@/design-system/grid/actions/ActionConfirm';
 import { wholeListWriteField } from './provenance';
-import { rowProgressUnscorable, channelWriteIdentity, channelWriteGate, dataPathFor, distinctVariantCount, isCellEditable, offersCascade, orderRows, rowIdOf, summariseAlias, withRowIdentity, crossChannelColumnCount, reviewRowsOf } from './rows';
+import { rowProgressUnscorable, channelWriteIdentity, dataPathFor, distinctVariantCount, isCellEditable, offersCascade, orderRows, rowIdOf, summariseAlias, withRowIdentity, crossChannelColumnCount, reviewRowsOf } from './rows';
 import { aliasMark, type CascadeIntent } from './provenance';
 import { studioAccountAccess } from '../../accountScope';
-import { FollowUpRead, keepUnsettledCells, rowSettle } from './saveSettle';
+import { keepUnsettledCells } from './saveSettle';
 import type { AliasGroup as PreflightAlias } from './types';
 import { mappingHref } from '@/app/channels/mapping/_shared/navigation';
 import type { GetContextMenuItemsParams } from '@/design-system/grid';
-import { commitChannelRow, useChannelSheet, type CreatedListing } from './useChannelSheet';
+import { useChannelSheet, type CreatedListing } from './useChannelSheet';
+import { useChannelSheetWriter } from './useChannelSheetWriter';
+import { channelCellValueChanged, type ChannelCellEdit, type PendingContentEdit } from './channelCellValueChanged';
 import { ASIN_PENDING_CHIP_LABEL, asinPendingChipDetail, asinPendingCount, connectAccountSentence, coordinateListingState, DRAFT_CHIP_LABEL, draftChipDetail, draftStartedMessage, draftStartSentence, noAccountTitle, notListedTitle } from '../../draftListing';
 import { useReadinessRefresh, useSaveReporter, useStudioProduct, useStudioRecord, useStudioScope, useViewChips } from '../../contracts';
 import type { CompareTarget } from '../../drawer/types';
@@ -209,7 +205,6 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const reporter = useSaveReporter();
     const reporterRef = useRef(reporter);
     reporterRef.current = reporter;
-    const writeSeq = useRef(0);
     const writeInstanceId = useId();
     const [requirementsOpen, setRequirementsOpen] = useState(false);
     const [formulaHistoryOpen, setFormulaHistoryOpen] = useState(false);
@@ -295,6 +290,8 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         if (family)
             toastRef.current(draftStartedMessage({ rootSku: family.sku, familyId: family.id, channel, market: marketplace, created }), 'success');
     };
+    /* G4 — the formulas' write line reads the writer when a write is made: it is built below (`useChannelSheetWriter`). */
+    const writerRef = useRef<SheetWriter<ChannelSheetRow> | null>(null);
     const formulaRowIds = useMemo(() => rows.map(r => r.rowId), [rows]);
     const formulaRowScopes = useMemo(() => Object.fromEntries(rows.map(r => [r.rowId, { productId: r.id, aliasKey: r.aliasId ?? '' }])), [rows]);
     const formulas = useCellFormulas({
@@ -369,148 +366,16 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         exprFor: (row, key) => formulaWiring.exprFor(row.rowId, key),
         canEditRow: formulaWiring.canEditRow,
     }), [formulaWiring]);
-    const unsettledWrites = useRef(new Map<string, {
-        writeId: string;
-        subject: string;
-    }>());
-    /* P2 (I4-4) — a confirmed save the sheet could not settle in place owes ONE quiet read, taken when the sheet is idle;
-       P2 review 3 — a read that is dropped (an editor open, a newer write, a failed fetch) stays owed and is tried again. */
-    const [followUp] = useState(() => new FollowUpRead({
-        idle: () => writerRef.current?.pending === 0 && !tracker.hasOpenChanges && (getGridApi()?.getEditingCells().length ?? 0) === 0,
-        read: (canApply) => quietRefresh(canApply),
-        sequence: () => writeSeq.current,
-        schedule: (run, ms) => { const timer = setTimeout(run, ms); return () => clearTimeout(timer); },
-    }));
-    useEffect(() => () => followUp.dispose(), [followUp]);
+    /* The channel scope's ONE writer, shared with Bulk operations (`./useChannelSheetWriter.ts`, PAGE-3a): built once, as
+       here before; this scope reads its own family back after a lost answer, and sends an operation the Shopify way. */
+    const { writer, followUp, writeSeq } = useChannelSheetWriter({
+        channel, marketplace, accountId, locale, writeInstanceId, tracker, getGridApi, dataRef, rowsRef, reporterRef, savedAtRef, onListingsCreatedRef,
+        onMasterTouched: () => { readinessForFamily.current = true; },
+        refreshReadinessSoonRef, quietRefresh, onRefused: announceRefusals,
+        readBackUrl: (_requests, recoveryLanguages) => channelScopeUrl({ productId, channel, marketplace, accountId, locale, locales: recoveryLanguages.length ? [...new Set([...(locale ? [locale] : []), ...recoveryLanguages])] : null }),
+    });
+    writerRef.current = writer;
     useLiveStockCells({ familyId: data?.family?.id ?? null, accountId: data?.scope.connectionId ?? accountId, rowsRef, getGridApi, tracker, owe: () => { followUp.owe(); followUp.settle(); } });
-    /** Repaint the cells a save settled in place: the saved columns of the saved row, its progress, the theme token. */
-    const repaintSettled = (patched: Set<ChannelSheetRow>, columns: Set<string>, request: SheetWriteRequest<ChannelSheetRow>) => {
-        const api = getGridApi();
-        if (!api || api.isDestroyed())
-            return;
-        const nodes = [...patched].flatMap((row) => { const node = api.getRowNode(row.rowId); return node ? [node] : []; });
-        /* 2026-10-01 — the request's OWN cells are repainted by the writer's settle a moment later (`SheetWriter.settle`
-           repaints every cell it sent); forcing them here too drew each edited cell twice. Every other patched cell —
-           another row of the family, another column of this row — is still forced here. */
-        const sent = new Set(request.cells.map((cell) => cell.colId));
-        const others = nodes.filter((node) => node.id !== request.rowId);
-        const own = nodes.find((node) => node.id === request.rowId);
-        const ownColumns = [...columns].filter((colId) => !sent.has(colId));
-        if (others.length)
-            api.refreshCells({ rowNodes: others, columns: [...columns], force: true });
-        if (own && ownColumns.length)
-            api.refreshCells({ rowNodes: [own], columns: ownColumns, force: true });
-        /* The progress cell is compared, not forced: its column's `equals` repaints it only when the reading changed. */
-        api.refreshCells({ rowNodes: nodes, columns: [SCOPE_PROGRESS_COLUMN] });
-    };
-    const writerRef = useRef<SheetWriter<ChannelSheetRow> | null>(null);
-    if (writerRef.current === null) {
-        /* ONE row's save, with its reporter bookkeeping. `bulkSend` present = this row is one unit of a sheet operation
-           (`runBulkOperation`, `bulkOperation.ts`), which leaves as ONE bulk-save request with every other row it changed. */
-        const commitOne = async (req: SheetWriteRequest<ChannelSheetRow>, bulkSend?: BulkSend) => {
-            const { writeId, subject } = channelWriteIdentity(req.rowId, ++writeSeq.current, { channel, marketplace, accountId, locale, instanceId: writeInstanceId });
-            reporterRef.current.pending(writeId, subject);
-            /* VT.2 — the COLUMN's kind, so a `variationTheme` cell can leave by its own route.
-               🔴 `dataRef.current`, NOT `data`: this `commit` closure is created once and lives
-               for the writer's lifetime, so a captured `data` is whatever it was at mount —
-               `undefined` on the first render, which made `kindOf` answer undefined for every
-               column and silently disabled the split. Witnessed: a theme pick on Amazon·IT
-               reported `set` in the editor's own footer and issued no projection request at all.
-               The same ref discipline the formula candidates two hooks above already follow. */
-            /* P2 (I4-4) — how this save settled: patched in place from its answer (`savedCellPatch.ts`), or it owes the one
-               quiet read. P2 review 1 — only when EVERY cell it sent was reported patched: a part that reports nothing (a
-               variation theme, a Shopify field) or asks for a read makes the sheet read (`rowSettle`). */
-            const save = rowSettle(req);
-            if (save.touchesMaster()) readinessForFamily.current = true;
-            const result = await commitChannelRow(req, { channel, marketplace, accountId, locale, kindOf: (colId) => dataRef.current?.columns?.find((c) => c.key === colId)?.kind,
-                familyRows: () => rowsRef.current, onListingsCreated: (created) => onListingsCreatedRef.current(created), bulkSend,
-                onProductVersionsChanged: (changed) => writerRef.current?.seed(changed.map(row => ({ id: row.rowId, version: row.version }))),
-                columnOf: (colId) => dataRef.current?.columns?.find((c) => c.key === colId),
-                onStored: (outcome) => save.onStored(outcome),
-                /* P1 review (2) — the family rows a listing-level eBay save moved: repaint them with their new value and token.
-                   P2 — only the saved columns of those rows, never every cell of the family. */
-                onFamilyChanged: (changed, columns) => {
-                    const api = getGridApi();
-                    if (!api || api.isDestroyed())
-                        return;
-                    const nodes = changed.flatMap((moved) => { const node = api.getRowNode(moved.rowId); if (node?.data && node.data !== moved) node.data.values = moved.values; return node ? [node] : []; });
-                    api.refreshCells({ rowNodes: nodes, ...(columns?.length ? { columns } : {}), force: true });
-                } });
-            const inPlace = save.inPlace(result.ok);
-            if (inPlace) repaintSettled(inPlace.rows, inPlace.columns, req);
-            else if (result.ok) followUp.owe();
-            /* Field stamps (2026-10-13) — a conflict now means the field itself moved: the row is read again quietly once the
-               sheet is idle, so the other change shows on every other cell; the refused cell keeps its value and mark. */
-            else if (result.conflict) { followUp.owe(); followUp.settle(); }
-            if (result.unreachable)
-                unsettledWrites.current.set(req.rowId, { writeId, subject });
-            else
-                reporterRef.current.resolved(writeId, result.ok, result.reason, subject);
-            return result;
-        };
-        /* The scope's read, ONCE, for every row a lost answer left unknown (`readBackBatch`) or for one row (`readBack`). */
-        const readScope = async (requests: SheetWriteRequest<ChannelSheetRow>[]) => {
-            const recoveryLanguages = columnLanguages(requests.flatMap(request => request.cells.map(cell => cell.colId)));
-            const response = await fetch(channelScopeUrl({ productId, channel, marketplace, accountId, locale, locales: recoveryLanguages.length ? [...new Set([...(locale ? [locale] : []), ...recoveryLanguages])] : null }), { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(30000) });
-            if (!response.ok)
-                return null;
-            const page = await response.json();
-            return Promise.all(requests.map(request => recoverSheetRow(page, request, { channel, market: marketplace, accountId, locale })));
-        };
-        writerRef.current = new SheetWriter<ChannelSheetRow>({
-            mergeRow: preserveContentVersions,
-            tracker,
-            getApi: getGridApi,
-            commit: (req: SheetWriteRequest<ChannelSheetRow>) => commitOne(req),
-            // A fill, a paste, an undo — every row it changed leaves as ONE request (measured 2026-09-29: one request per
-            // row made 224 of 250 rows fail or go unconfirmed).
-            // Shopify (lane01): ONE stable action id for the whole batch — the root-creation proof and every cells request
-            // carry it, unlike the engine's per-round request keys — and rows in write order (follower detach, sources,
-            // follower attach). A batch without Shopify units leaves exactly as before.
-            commitBatch: (requests) => runBulkOperation(orderShopifyColumnRequests(requests), commitOne, { retrySignal: writerRef.current!.retrySignal,
-                post: createShopifyBulkPost(newOperationId(), { signal: writerRef.current!.retrySignal }) }),
-            readBackBatch: async (requests) => {
-                const reads = await readScope(requests);
-                if (!reads)
-                    return null;
-                return new Map(requests.flatMap((request, i) => reads[i] ? [[request.rowId, reads[i]!] as const] : []));
-            },
-            onConflict: () => { },
-            /* R-VT-15 — the same announcement the master scope makes, from the same shared
-               implementation (`useProductSheetInteraction.announceRefusals`), through the one DS toast
-               provider this route mounts. Captured once with the writer because it is a stable
-               `useCallback`; a changing callback here would rebuild the writer and orphan its queue.
-               Before this the channel scope's refusals — including the axis and content-address ones
-               this programme measured — appeared only as a red cell mark. */
-            onRefused: announceRefusals,
-            readBack: async (request) => (await readScope([request]))?.[0] ?? null,
-            onReconciled: ({ rowId, ok, savedAt }) => {
-                const { writeId, subject } = channelWriteIdentity(rowId, ++writeSeq.current, { channel, marketplace, accountId, locale, instanceId: writeInstanceId });
-                const held = unsettledWrites.current.get(rowId);
-                ok = ok && !Object.keys(rowsRef.current.find(row => row.rowId === rowId)?.values ?? {}).some(key => tracker.get(rowId, key)?.state === 'refused');
-                reporterRef.current.resolved(held?.writeId ?? writeId, ok, ok ? undefined : 'Review the highlighted edits against the stored values.', held?.subject ?? subject);
-                unsettledWrites.current.delete(rowId);
-                if (ok) {
-                    savedAtRef.current(savedAt);
-                    refreshReadinessSoonRef.current();
-                    // A lost answer is always read back, and that read too stays owed until it lands.
-                    followUp.owe();
-                    followUp.settle();
-                }
-            },
-            onSettled: ({ ok, savedAt }) => {
-                if (!ok)
-                    return;
-                savedAtRef.current(savedAt);
-                refreshReadinessSoonRef.current();
-                if (writerRef.current?.pending !== 0)
-                    return;
-                // P2 (I4-4) — a read only when a save since the last read could not be settled in place.
-                followUp.settle();
-            },
-        });
-    }
-    const writer = writerRef.current;
     useSheetPublicationGuard(writer, tracker, getGridApi);
     const { saveStatus, refused, refusedRowIds, refreshCounts } = useSheetSaveStatus(writer, tracker, rows, data?.columns);
     savedAtRef.current = saveStatus.saved;
@@ -665,13 +530,6 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const offerDrafts = useMemo(() => offerDraftControls(rows, { filterOn: showWaitingOnly, toggle: () => setShowWaitingOnly(v => !v), destination: publishDestinationLabel(channel, marketplace), labelOf: colId => dataRef.current?.columns.find(c => c.key === colId)?.label ?? colId,
         discard: (impact, targets) => void Promise.resolve(listResetConfirm.ask(impact)).then(ok => { if (ok) discardOfferDrafts(writer, targets, rowId => rowsRef.current.find(r => r.rowId === rowId)); }) }), [rows, showWaitingOnly, channel, marketplace, listResetConfirm.ask, writer]);
     useEffect(() => { if (!offerDrafts.count.changes) setShowWaitingOnly(false); }, [offerDrafts.count.changes]);
-    type PendingContentEdit = {
-        rowId: string;
-        colId: string;
-        value: unknown;
-        row: ChannelSheetRow;
-        previous: unknown;
-    };
     const [pendingWrites, setPendingWrites] = useState<PendingContentEdit[]>([]);
     const pendingMasterWrite = pendingWrites[0] ?? null;
     /* LX.14 — one queued choice per edited cell (a bullets cell's positions queue one each); the reducer lives in
@@ -683,127 +541,16 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         acknowledgedRef.current = false;
         setPendingWrites([]);
     }, [channel, marketplace, accountId, locale]);
-    const onCellValueChanged = useCallback((e: {
-        data?: ChannelSheetRow;
-        colDef: {
-            colId?: string;
-        };
-        newValue: unknown;
-        source?: string;
-        oldValue?: unknown;
-    }): void => {
-        const colId = e.colDef.colId;
-        if (!e.data || !colId)
-            return;
-        if (identitySku.onValueChanged(e))
-            return;
-        /* Step 4.3 #3 (A-52, R-55) — the one bullets cell is not a field: its change leaves as one dispatch per CHANGED
-           position, each through THIS handler under that slot's own column id (gate, acknowledgement, formula check,
-           `writer.set`) — exactly the path a typed slot takes. The writer coalesces them into the row's one request. */
-        const fanOut = slotFanOut(colId, e.oldValue, e.newValue, dataRef.current?.columns ?? []);
-        if (fanOut) {
-            for (const slot of fanOut)
-                onCellValueChanged({ data: e.data, colDef: { colId: slot.colId }, oldValue: slot.oldValue, newValue: e.data.values?.[slot.colId]?.value ?? slot.newValue, source: e.source });
-            const node = getGridApi()?.getRowNode(rowIdOf(e.data));
-            if (node)
-                getGridApi()?.refreshCells({ force: true, rowNodes: [node], columns: [colId] });
-            return;
-        }
-        const gate = channelWriteGate({
-            colId,
-            source: e.source,
-            selfInflicted: revertingRef.current,
-            cell: e.data.values?.[colId],
-            acknowledged: acknowledgedRef.current,
-        });
-        if (gate === 'ignore' || gate === 'blocked')
-            return;
-        if (gate === 'acknowledge') {
-            setPendingMasterWrite({
-                rowId: e.data.rowId,
-                colId,
-                value: e.newValue,
-                row: e.data,
-                previous: (e as {
-                    oldValue?: unknown;
-                }).oldValue,
-            });
-            return;
-        }
-        const shopifyValue = !!data?.columns.find(column => column.key === colId)?.shopifyField;
-        /* G2/G3 — the cell as the server holds it, with its state (a cell that followed is put back by a reset; a list
-           position only when no other position held its own value before). Read once, while the row holds the edited cell. */
-        const beforeOf = (row: ChannelSheetRow) => stateBefore(e.oldValue, row, colId, takeEditPrior(row.values?.[colId]), (r, key) => channelResetOffer(r, key),
-            listPositions(row, colId, (cell) => wholeListWriteField((cell as StudioCellValue | undefined)?.writeField ?? ''), (key) => undo.history.inOpenStep(row.rowId, key)));
-        /* P0 — a cell whose formula state is not known yet keeps the edit and applies it once it is (the formula path if
-           the cell turns out to hold one). Never refused: the refusal lost every paste made while formulas loaded. */
-        if (!shopifyValue && !formulas.knownFor(e.data.rowId, colId)) {
-            const rowId = e.data.rowId;
-            const row = e.data;
-            tracker.set(rowId, colId, 'saving', HELD_FOR_FORMULAS);
-            formulas.whenKnown(rowId, colId, () => {
-                if (tracker.get(rowId, colId)?.reason === HELD_FOR_FORMULAS)
-                    latestValueChanged.current(e);
-            }, (reason) => {
-                tracker.set(rowId, colId, 'refused', reason ?? HELD_EDIT_DROPPED);
-                // The edit never left: the cell shows a value the server does not hold (finding 4).
-                undo.unsaved({ rowId, colId, before: beforeOf(row), after: e.newValue });
-            });
-            return;
-        }
-        const typed = typeof e.newValue === 'string' ? e.newValue : null;
-        if (!shopifyValue && ((typed !== null && isFormulaDraft(typed)) || formulas.exprFor(e.data.rowId, colId!))) {
-            // Read while the row still holds the edited cell (its noted prior goes with it).
-            const before = beforeOf(e.data);
-            const row = e.data;
-            const prev = row.values?.[colId];
-            if (prev) {
-                row.values = { ...row.values, [colId]: { ...prev, value: e.oldValue } };
-                const node = getGridApi()?.getRowNode(rowIdOf(row));
-                if (node)
-                    getGridApi()?.refreshCells({ force: true, rowNodes: [node], columns: [colId] });
-            }
-            const { writeId, subject } = channelWriteIdentity(row.rowId, ++writeSeq.current, { channel, marketplace, accountId, locale, instanceId: writeInstanceId });
-            reporterRef.current.pending(writeId, subject);
-            /* G4 + G5 — the formula write takes its turn in the row's write line (`../formulaWriteLine.ts`), and the edit is a
-               step of ⌘Z, kept only if it is stored (`../formulaUndo.ts`). */
-            void sendFormulaEdit({ rowId: row.rowId, colId, value: e.newValue, before, source: e.source }, formulas, undo.edit)
-                .then((r) => {
-                // Discarded with the sheet's other edits (Reload): the read that follows paints the cell.
-                if (r.dropped)
-                    return;
-                reporterRef.current.resolved(writeId, r.ok, r.error, subject);
-                tracker.set(row.rowId, colId, r.ok ? 'saved' : 'refused', r.error);
-                if (!r.ok) {
-                    const cell = row.values?.[colId];
-                    if (cell) {
-                        row.values = { ...row.values, [colId]: { ...cell, value: e.newValue } };
-                        const n = getGridApi()?.getRowNode(rowIdOf(row));
-                        if (n)
-                            getGridApi()?.refreshCells({ force: true, rowNodes: [n], columns: [colId] });
-                    }
-                    // The cell shows the refused value; the history heard the refusal and keeps what the server holds.
-                }
-            })
-                .catch((err: unknown) => {
-                const reason = err instanceof Error ? err.message : String(err);
-                tracker.set(row.rowId, colId, 'unknown', `Could not confirm this save. Refresh to check: ${reason}`);
-                reporterRef.current.resolved(writeId, false, reason, subject);
-            });
-            return;
-        }
-        /* Shopify (lane01): the history keeps the cell's own/follow state with its value, and an undo/redo replay writes
-           with the intent that state needs (`reset` restores following, also when the values are equal).
-           G2/G3 — every other cell keeps its state too (a cell that followed is put back by a reset), and the history keeps
-           only what the server stored: the writer reports this edit's outcome. */
-        const history = shopifyValue ? shopifyHistoryChange(e.data.values?.[colId], e.oldValue, e.newValue) : null;
-        const before = history ? history.before : beforeOf(e.data);
-        const onOutcome = undo.edit({ rowId: e.data.rowId, colId, before, after: history ? history.after : e.newValue }, e.source);
-        const replay = shopifyValue ? takeShopifyReplayIntent(e.data.values?.[colId]) : undefined;
-        writer.set(e.data.rowId, colId, replay === 'reset' ? null : e.newValue, { row: e.data, intent: replay ?? 'set', onOutcome });
-    }, [writer, formulas, reload, channel, marketplace, accountId, locale, writeInstanceId, undo.edit, undo.unsaved, undo.history, identitySku.onValueChanged]);
+    /* A cell edit: the channel scope's ONE path, shared with Bulk operations (`./channelCellValueChanged.ts`, PAGE-3a). */
+    const onCellValueChanged: (e: ChannelCellEdit) => void = useMemo(() => channelCellValueChanged({
+        getGridApi, columns: () => dataRef.current?.columns, identitySku, reverting: revertingRef, acknowledged: acknowledgedRef,
+        askPending: setPendingMasterWrite, formulas, tracker, undo, writer, reporterRef, writeSeq,
+        // Read when a held edit is released, after `latestValueChanged` (below) holds the newest handler.
+        latest: { get current(): (e: ChannelCellEdit) => void { return latestValueChanged.current; } },
+        coord: { channel, marketplace, accountId, locale, instanceId: writeInstanceId },
+    }), [writer, formulas, reload, channel, marketplace, accountId, locale, writeInstanceId, undo.edit, undo.unsaved, undo.history, identitySku.onValueChanged]);
     /* A held edit re-enters through the LATEST handler, which sees the formula state that released it. */
-    const latestValueChanged = useRef(onCellValueChanged);
+    const latestValueChanged = useRef<(e: ChannelCellEdit) => void>(onCellValueChanged);
     latestValueChanged.current = onCellValueChanged;
     /* The band stops before the progress column (2026-09-26): the listing row keeps its own progress cell there, as
        master's parent row does. */

@@ -11,6 +11,10 @@ import { FollowUpRead, keepUnsettledCells, rowSettle } from './saveSettle'
 import type { ChannelScopePage, ChannelSheetRow, StudioCellValue } from './types'
 import type { CellSaveState } from '@/design-system/grid'
 
+/** The channel sheet's code: its adapter, its writer and its cell edit (PAGE-3a moved the last two into their own files). */
+const channelSheetSource = () => ['useChannelSheetAdapter.tsx', 'useChannelSheetWriter.ts', 'channelCellValueChanged.ts']
+  .map((file) => readFileSync(join(__dirname, file), 'utf8')).join('\n')
+
 const cell = (over: Partial<StudioCellValue>): StudioCellValue => ({
   value: 'x', source: 'channelExplicit', inheritedFrom: null, inherited: false, layer: 'channel', pinned: true, follows: false, editable: true,
   linkGroupId: null, mapped: null, writeField: 'attr_x', writeTarget: 'channelListing', writeVerb: 'channel', affectsAllChannels: false, writable: true,
@@ -110,15 +114,17 @@ describe('review 4 — a save that touched the shared record reads the family re
     expect(rowSettle({ row: pinned, cells: [{ colId: 'name', value: 'x', intent: 'set' }] }).touchesMaster()).toBe(false)
   })
   it('the channel sheet asks for the family readiness after such a save', () => {
-    const src = readFileSync(join(__dirname, 'useChannelSheetAdapter.tsx'), 'utf8')
-    expect(src).toContain('if (save.touchesMaster()) readinessForFamily.current = true')
+    const src = channelSheetSource()
+    // PAGE-3a — the writer says "this save touched the shared record"; the studio adapter marks the family read.
+    expect(src).toContain('if (save.touchesMaster()) onMasterTouched();')
+    expect(src).toContain('onMasterTouched: () => { readinessForFamily.current = true; },')
     expect(src).toMatch(/refreshReadiness\(family \? undefined : \{ coordinate: true \}\)/)
   })
 })
 
 describe('the channel sheet uses these rules (the adapter cannot run without a grid)', () => {
   it('settles a row in place only by rowSettle, and owes every other save one follow-up read', () => {
-    const src = readFileSync(join(__dirname, 'useChannelSheetAdapter.tsx'), 'utf8')
+    const src = channelSheetSource()
     expect(src).toContain('const save = rowSettle(req);')
     expect(src).toContain('onStored: (outcome) => save.onStored(outcome),')
     expect(src).toContain('const inPlace = save.inPlace(result.ok);')
@@ -156,7 +162,7 @@ describe('G1 — a quiet read lands over a refused cell, and keeps that cell', (
   })
 
   it('the channel and Shared sheets gate their quiet reads on edits still on their way, never on a refused cell', () => {
-    const channel = readFileSync(join(__dirname, 'useChannelSheetAdapter.tsx'), 'utf8')
+    const channel = channelSheetSource()
     expect(channel).not.toMatch(/hasUnconfirmedChanges/)
     expect(channel).toContain('keepUnsettledCells(page, rowsRef.current')
     expect(channel).toContain('idle: () => writerRef.current?.pending === 0 && !tracker.hasOpenChanges')
@@ -173,8 +179,7 @@ describe('G1 — a quiet read lands over a refused cell, and keeps that cell', (
 
 describe('G2/G3 — both sheets record an edit with its state and keep it only when it is stored', () => {
   it('passes the edit\'s outcome to the history, and replays an inherited "before" through the reset', () => {
-    for (const file of [join(__dirname, 'useChannelSheetAdapter.tsx'), join(__dirname, '..', 'master', 'useMasterSheetAdapter.tsx')]) {
-      const src = readFileSync(file, 'utf8')
+    for (const src of [channelSheetSource(), readFileSync(join(__dirname, '..', 'master', 'useMasterSheetAdapter.tsx'), 'utf8')]) {
       expect(src).toMatch(/onOutcome: undo\.edit\(|const onOutcome = undo\.edit\(/)
       expect(src).toMatch(/stateBefore\(e\.oldValue, (e\.data|row), colId!?, takeEditPrior\(/)
       expect(src).toContain('useSheetUndo(writer, getGridApi, { tracker, resetCell: resetCellBack })')
@@ -188,6 +193,6 @@ describe('G2/G3 — both sheets record an edit with its state and keep it only w
       expect(src).toMatch(/sendFormulaEdit\([^\n]*, formulas, undo\.edit\)/)
     }
     // Review of #607, finding 1 — a channel list position reads its list's other positions before recording a list reset.
-    expect(readFileSync(join(__dirname, 'useChannelSheetAdapter.tsx'), 'utf8')).toContain('listPositions(row, colId, ')
+    expect(channelSheetSource()).toContain('listPositions(row, colId, ')
   })
 })

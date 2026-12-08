@@ -105,8 +105,10 @@ describe('a formula edit in the sheet\'s ⌘Z', () => {
 })
 
 /** Both sheets send their formula edits this way, and give the formula hook their write line (G4). */
-describe.each([['master', 'master/useMasterSheetAdapter.tsx'], ['channel', 'channel/useChannelSheetAdapter.tsx']])('the %s sheet', (_scope, file) => {
-  const src = readFileSync(join(__dirname, file), 'utf8')
+/** The channel sheet's code is its adapter, its writer and its cell edit (PAGE-3a moved the last two into their own files). */
+const channelFiles = ['channel/useChannelSheetAdapter.tsx', 'channel/useChannelSheetWriter.ts', 'channel/channelCellValueChanged.ts']
+describe.each([['master', ['master/useMasterSheetAdapter.tsx']], ['channel', channelFiles]])('the %s sheet', (_scope, files) => {
+  const src = files.map((file) => readFileSync(join(__dirname, file), 'utf8')).join('\n')
   it('sends a typed formula and a value over a formula through sendFormulaEdit, with the sheet\'s history', () => {
     expect(src).toMatch(/void sendFormulaEdit\(\{ rowId: [^}]+, value: e\.newValue, before, source: e\.source \}, formulas, undo\.edit\)/)
     expect(src).not.toMatch(/formulas\.save\(|formulas\.replace\(/)
