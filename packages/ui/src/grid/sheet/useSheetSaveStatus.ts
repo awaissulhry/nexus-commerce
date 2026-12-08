@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import type { CellSaveTracker, SheetWriter } from '@/design-system/grid'
-import { createSheetSaveStatusStore } from '@/design-system/grid/sheet/sheetSaveStatusStore'
-import { productSheetRowKey, type ProductSheetRowIdentity } from './productSheetRows'
-export { sameStatus } from '@/design-system/grid/sheet/sheetSaveStatusStore'
+import type { CellSaveTracker } from '../editors/roundTrip'
+import type { SheetWriter } from '../editors/sheetWriter'
+import { createSheetSaveStatusStore } from './sheetSaveStatusStore'
+import { productSheetRowKey, type ProductSheetRowIdentity } from './sheetRows'
+export { sameStatus } from './sheetSaveStatusStore'
 
 export function useSheetSaveStatus<Row extends ProductSheetRowIdentity>(writer: SheetWriter<Row>, tracker: CellSaveTracker, rows: Row[], columns?: Array<{ key: string }>) {
   const live = useRef({ writer, tracker, rows, columns })

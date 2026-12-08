@@ -123,8 +123,8 @@ const STAMP_FILES = [
   'apps/web/src/app/products/[id]/edit/_studio/sheet/useSheetGridBindings.ts',
   'apps/web/src/app/products/[id]/edit/_studio/sheet/useSheetChips.ts',
   'apps/web/src/app/products/[id]/edit/_studio/sheet/sheetChips.ts',
-  'apps/web/src/app/products/[id]/edit/_studio/sheet/useSheetSaveStatus.ts',
-  'apps/web/src/app/products/[id]/edit/_studio/sheet/productSheetRows.ts',
+  'packages/ui/src/grid/sheet/useSheetSaveStatus.ts',
+  'packages/ui/src/grid/sheet/sheetRows.ts',
   // 🔴 ADDED 2026-09-02 (#684). These two decide WHICH COLUMNS EXIST and in WHAT ORDER, so every
   // §9.1 number depends on them — and neither was on the stamp. `views.ts` was innocent when I
   // checked (06:14:05, older than the reading it would have invalidated), but I know that only

@@ -4,7 +4,7 @@
  * be tested without a grid.
  */
 import type { CellSaveState, SheetWriteRequest } from '@/design-system/grid'
-import { readAgainOverRefused } from '../sheetStamps'
+import { readAgainOverRefused } from '@/design-system/grid/sheet/sheetStamps'
 import { changeTarget } from './useChannelSheet'
 import { studioRowId, type ChannelScopePage, type ChannelSheetRow } from './types'
 

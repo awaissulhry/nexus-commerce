@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { CellSaveTracker, SheetWriter } from '@/design-system/grid'
 import { commitVariationTheme } from '../master/masterWrite'
-import { runBulkOperation, type BulkSavePost, type BulkSend } from '../bulkOperation'
+import { runBulkOperation, type BulkSavePost, type BulkSend } from '@/design-system/grid/sheet/sheetOperation'
 import { preserveContentVersions } from '../contentVersions'
 
 import { addListingAlias, channelSheetResponse, commitChannelRow, createdListingsOf, NO_LISTING_VERSION, updateListingAlias, writeLandsOnListing, type CreatedListing } from './useChannelSheet'

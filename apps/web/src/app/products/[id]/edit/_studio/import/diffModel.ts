@@ -23,7 +23,7 @@ import {
   type ImportJobOutcome,
   type ImportJobState,
 } from './contract'
-import { optionLabel } from '../sheet/optionLabel'
+import { optionLabel } from '@/design-system/grid/sheet/optionLabel'
 
 /* ────────────────────────────────────────────────────────────────────────────────────────────────
  * Rendering a value (D15.14)

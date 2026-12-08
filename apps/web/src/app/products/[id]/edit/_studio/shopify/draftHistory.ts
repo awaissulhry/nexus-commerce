@@ -13,7 +13,7 @@
  * cannot be recreated by the current set/reset intents. Undo REFUSES it explicitly, writes nothing, and names the old
  * value for review; it never claims an exact restoration.
  */
-import { HISTORY_ONLY } from '../sheet/sheetUndo'
+import { HISTORY_ONLY } from '@/design-system/grid/sheet/sheetUndo'
 import { sheetValuesMatch } from '@/design-system/grid/editors/sheetWriter'
 import type { StudioCellValue } from '../sheet/channel/types'
 import type { ShopifySheetWrite } from '@nexus/shared/shopify-information'

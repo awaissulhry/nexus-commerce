@@ -31,8 +31,8 @@ vi.mock('react', () => ({
   },
 }))
 
-import { CellSaveTracker } from '@/design-system/grid/editors/roundTrip'
-import { SheetWriter } from '@/design-system/grid/editors/sheetWriter'
+import { CellSaveTracker } from '../editors/roundTrip'
+import { SheetWriter } from '../editors/sheetWriter'
 import { useSheetSaveStatus } from './useSheetSaveStatus'
 
 beforeEach(() => { hooks.invalidations = 0; hooks.effects = []; hooks.cleanups = [] })

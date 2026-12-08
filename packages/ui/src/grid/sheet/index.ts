@@ -14,3 +14,13 @@ export {
   viewChipIsAlarm, viewChipRows, viewChipSummary, type ViewChip, type ViewChipCells, type ViewChipCount,
 } from './viewChips'
 export { languageChips, orderLanguageChips } from './languageChips'
+// Bulk operations DS-2 (2026-12-08): the sheet's undo, header paste, operation batching (the app passes its sender as
+// `post`), save status hook, row keys, field stamps and the closed-list label — moved from the product studio.
+export * from './sheetUndo'
+export * from './useSheetUndo'
+export * from './headerPaste'
+export * from './sheetOperation'
+export { useSheetSaveStatus } from './useSheetSaveStatus'
+export * from './sheetRows'
+export * from './sheetStamps'
+export { optionLabel } from './optionLabel'

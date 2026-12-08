@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { MatrixCells } from '@/design-system/grid'
-import { isHistoryOnly, SheetUndoHistory } from '../sheet/sheetUndo'
+import { isHistoryOnly, SheetUndoHistory } from '@/design-system/grid/sheet/sheetUndo'
 import { MATRIX_COPY, type MatrixWriteOutcome } from './contract'
 import { forgetUnsaved, isMatrixHistoryValue, matrixHistoryAfter, matrixHistoryBefore, matrixHistoryColId, matrixHistoryPlace, matrixReplay, matrixStepReplay, MATRIX_UNDO_COPY } from './matrixUndo'
 

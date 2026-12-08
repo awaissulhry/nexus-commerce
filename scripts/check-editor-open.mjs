@@ -228,8 +228,8 @@ const STAMP_FILES = [
   'apps/web/src/app/products/[id]/edit/_studio/sheet/useSheetGridBindings.ts',
   'apps/web/src/app/products/[id]/edit/_studio/sheet/useSheetChips.ts',
   'apps/web/src/app/products/[id]/edit/_studio/sheet/sheetChips.ts',
-  'apps/web/src/app/products/[id]/edit/_studio/sheet/useSheetSaveStatus.ts',
-  'apps/web/src/app/products/[id]/edit/_studio/sheet/productSheetRows.ts',
+  'packages/ui/src/grid/sheet/useSheetSaveStatus.ts',
+  'packages/ui/src/grid/sheet/sheetRows.ts',
   /* Step 4.3 #3 (A-52) — the bullets editor, its engine column, the channel builder that returns it, the studio placement
      and the landing that hides Bullet 1–10 (R-56). `master/channelColumns.tsx` builds every channel editor and was missing. */
   'packages/ui/src/grid/editors/slotList.ts',

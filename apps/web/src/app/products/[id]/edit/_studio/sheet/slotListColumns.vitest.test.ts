@@ -13,7 +13,7 @@ import {
   acknowledgePendingEdits, defaultViewKeys, expandSlotListKeys, queuePendingEdit, revertPendingEdit, slotFanOut, slotKeysHiddenByDefault,
   slotListKeyOfSlot, slotListRefusal, slotListViewNote, withSlotListColumns, type SlotColumnLike,
 } from './slotListColumns'
-import { noteEditPrior, takeEditPrior } from './sheetUndo'
+import { noteEditPrior, takeEditPrior } from '@/design-system/grid/sheet/sheetUndo'
 import type { SheetColumn } from './master/types'
 
 /*

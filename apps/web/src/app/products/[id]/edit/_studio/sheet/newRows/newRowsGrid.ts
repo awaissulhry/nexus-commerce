@@ -14,7 +14,7 @@
 import type { StudioRow as SharedRow } from '../master/types'
 import type { ChannelSheetRow } from '../channel/types'
 import { IDENTITY_SKU_COLUMN } from '../identitySkuEdit'
-import { productSheetRowPath, type ProductSheetRowIdentity } from '../productSheetRows'
+import { productSheetRowPath, type ProductSheetRowIdentity } from '@/design-system/grid/sheet/sheetRows'
 import { newRowCellEditable, type NewRow } from './newRows'
 
 /**

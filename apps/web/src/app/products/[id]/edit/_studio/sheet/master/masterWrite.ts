@@ -20,12 +20,13 @@
  */
 import { commitLanguageGroups } from '../languageWrites'
 import { getBackendUrl } from '@/lib/backend-url'
-import { directBulkSend, nothingSaved, type BulkSend } from '../bulkOperation'
+import { nothingSaved, type BulkSend } from '@/design-system/grid/sheet/sheetOperation'
+import { directBulkSend } from '../bulkOperation'
 import { wireCellValue } from '../sheetReset'
 import { saveWarningFor } from '../saveWarnings'
 import { adoptContentVersions, contentWriteProof } from '../contentVersions'
 import { sharedWriteField, skuRenamesOf } from '../identitySkuEdit'
-import { forgetMovedRefusal, holdsMovedRefusal, noteMovedFieldRefusal, stampFor } from '../sheetStamps'
+import { forgetMovedRefusal, holdsMovedRefusal, noteMovedFieldRefusal, stampFor } from '@/design-system/grid/sheet/sheetStamps'
 
 import { askForThemeChangePlan } from '../../variants/channel/themePlanAsk'
 /**

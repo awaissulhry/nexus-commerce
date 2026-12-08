@@ -32,7 +32,7 @@ import { scalarColumnDef, booleanLabel, BOOLEAN_OPTIONS, SHEET_NUMBER_EDITOR_PAR
 import { columnRequiredByAny, isProductRelationshipColumn } from '@nexus/shared/master-sheet'
 
 import { cellIsEditable, cellOf, holdsFamilyValue, sharedCellFrom, sharedCellMember, sharedCellNotes, sharedHoverNote, validationApplies, widthFor, type AiDraft, type SharedCellFacts } from './columnRules'
-import { optionLabel } from '../optionLabel'
+import { optionLabel } from '@/design-system/grid/sheet/optionLabel'
 import { isMoneyColumn, moneyText } from '../moneyFields'
 import { languageColumn } from '../languages'
 import { parseReferenceOrScalarValue, referenceColumnDef, referenceTooltip } from '../referenceLabels'
@@ -40,7 +40,7 @@ import { isReferenceField } from '../referenceOptions'
 import { ReferenceSelectEditor } from '../ReferenceSelectEditor'
 import type { SheetColumn, StudioRow } from './types'
 import { loadVariationFamily } from './variationFamilyLoader'
-import { noteEditPrior } from '../sheetUndo'
+import { noteEditPrior } from '@/design-system/grid/sheet/sheetUndo'
 
 /** P2 — the master variation-theme editor's params: one frozen object for the life of the module (see the column below). */
 const MASTER_VARIATION_EDITOR_PARAMS: Record<string, unknown> = Object.freeze({ loadFamily: loadVariationFamily })

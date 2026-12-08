@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FamilyResponse } from '../master/family'
 import type { StudioRow } from '../master/types'
-import type { ProductSheetRowIdentity } from '../productSheetRows'
+import type { ProductSheetRowIdentity } from '@/design-system/grid/sheet/sheetRows'
 import type { ColDef } from '@/design-system/grid'
 import {
   NEW_ROWS_WORDS, NEW_ROW_ID_PREFIX, ROWS_TO_ADD_MAX, clampRowsToAdd, isNewRowId, landedRows, makeNewRows, newRowCellEditable, newRowLine,

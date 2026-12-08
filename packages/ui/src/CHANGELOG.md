@@ -1,3 +1,18 @@
+## The product sheet's undo, header paste, operation batching, save status, row keys and field stamps move into the design system (Bulk operations DS-2) — 2026-12-08
+
+The rest of the sheet's generic machinery moves from `apps/web/…/_studio/sheet/` into `grid/sheet/`, exported from `grid`,
+so Bulk operations composes the same undo, paste and save path as the studio. No change in behaviour.
+- **`sheetUndo`** (`SheetUndoHistory`, `undoShortcut`, `writeHistoryValues`, the edit-prior notes …) and **`useSheetUndo`**.
+- **`headerPaste`** (`useHeaderPaste`, `planHeaderPaste`, `HEADER_PASTE_COPY` …).
+- **`sheetOperation`** (was the batching core of the studio's `bulkOperation.ts`): `runBulkOperation` (one request per
+  round, chunks within the server's bounds, the known-rollback retry), `postWithBusyRetry`, `newOperationId`,
+  `nothingSaved`, `operationFence`, `bulkAnswer`. `runBulkOperation` now takes its sender as a required `post`: the app
+  keeps `postBulkSave` and `directBulkSend` (they know the API's address and the keyed-command door).
+- **`useSheetSaveStatus`**, **`sheetRows`** (was `productSheetRows`: `productSheetRowKey`, `productSheetRowPath`,
+  `filterProductSheetRows`), **`sheetStamps`** (the field stamps a save carries) and **`optionLabel`** (how a closed-list
+  code is shown).
+- The studio imports the narrow files (`@/design-system/grid/sheet/<file>`), so a module that was light stays light.
+
 ## Breadcrumbs in the design system; the rail says the current page on every row; a PageHeader in a subheader band (Bulk operations SHELL-1) — 2026-12-08
 
 The shell parts the Bulk operations area needs before its pages (DS gaps of its design, `DS-GAPS-FOUND.md`).

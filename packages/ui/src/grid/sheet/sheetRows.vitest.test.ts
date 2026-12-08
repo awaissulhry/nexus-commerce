@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterProductSheetRows, productSheetRowKey, productSheetRowPath, type ProductSheetRowIdentity } from './productSheetRows'
+import { filterProductSheetRows, productSheetRowKey, productSheetRowPath, type ProductSheetRowIdentity } from './sheetRows'
 
 const shared = [
   { id: 'parent', parentId: null },

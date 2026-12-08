@@ -13,8 +13,8 @@ import type { StudioRow, StudioSheet } from './master/types'
 import { commitChannelRow } from './channel/useChannelSheet'
 import { keepUnsettledCells } from './channel/saveSettle'
 import type { ChannelScopePage, ChannelSheetRow } from './channel/types'
-import { carrySeenCell, carryShownCell, movedValueOf, readAgainOverRefused, rememberReadCells, seenCell, stampFor } from './sheetStamps'
-import { noteEditPrior, SheetUndoHistory, takeEditPrior } from './sheetUndo'
+import { carrySeenCell, carryShownCell, movedValueOf, readAgainOverRefused, rememberReadCells, seenCell, stampFor } from '@/design-system/grid/sheet/sheetStamps'
+import { noteEditPrior, SheetUndoHistory, takeEditPrior } from '@/design-system/grid/sheet/sheetUndo'
 
 /** A cell as the sheet read sends it. */
 const readCell = (value: unknown, over: Record<string, unknown> = {}) =>

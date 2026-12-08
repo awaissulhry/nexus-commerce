@@ -27,7 +27,7 @@ import {
   identitySkuNotice, identitySkuRefusal, identitySkuShown, identitySkuSnapshot,
   type IdentitySkuIntent, type IdentitySkuRow, type IdentitySkuScope, type IdentitySkuSnapshot,
 } from './identitySkuEdit'
-import type { SheetCellChange } from './sheetUndo'
+import type { SheetCellChange } from '@/design-system/grid/sheet/sheetUndo'
 
 type KeyParams = Parameters<typeof suppressFormulaKeys>[0]
 
