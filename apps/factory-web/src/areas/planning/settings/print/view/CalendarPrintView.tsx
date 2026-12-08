@@ -135,6 +135,8 @@ function Sheet({ model }: { model: CalendarPrintModel }) {
             month={`${model.year}-01`}
             today={null}
             layout="grid"
+            // gh-b-40 (V09-P16): the sheet's year is always the grid; no Calendar | List switch that could not switch
+            layoutSwitch={false}
             listBelow={0}
             words={words}
             locale={intl}
