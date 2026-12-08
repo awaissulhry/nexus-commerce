@@ -159,6 +159,11 @@
   padding: 0;
   vertical-align: top;
 }
+/* A day whose words take more lines makes its whole week taller: the cell's 1px is a floor the row grows past, and it
+   lets each day fill its cell (height: 100% below), so a week's days stay one height. */
+.nds-cal-cell {
+  height: 1px;
+}
 .nds-cal-day,
 .nds-cal-mday {
   position: relative;
@@ -176,6 +181,7 @@
 }
 .nds-cal-day {
   align-items: flex-start;
+  height: 100%;
   min-height: 5.25rem;
   padding: var(--nds-space-4);
 }
@@ -203,13 +209,17 @@
   font-size: var(--nds-font-size-xs);
   font-weight: var(--nds-font-weight-semibold);
 }
+/* Up to two lines each, so a holiday's name ("Immacolata Concezione") reads whole in a day; longer words end in "…" and
+   their `title` (and the day's name) say them whole. */
 .nds-cal-kind,
 .nds-cal-reason,
 .nds-cal-detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: var(--nds-font-size-xs);
 }
 @media (hover: hover) {
@@ -278,8 +288,10 @@
   min-height: 1.75rem;
   padding: var(--nds-space-2);
 }
+/* The small day's chip keeps the month's room round its number (2px above and below, 4px at the sides), so the hatch and
+   cross lines stop clear of the digits. */
 .nds-cal-mday .nds-cal-day-in {
-  padding: 0 var(--nds-space-2);
+  padding: var(--nds-space-2) var(--nds-space-4);
 }
 .nds-cal-mday .nds-cal-num {
   font-size: var(--nds-font-size-xs);
