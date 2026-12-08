@@ -17,7 +17,7 @@ import { seed as seedCosting } from './costing'
 import { seed as seedFiles } from './files'
 import { seed as seedMoney, type MoneySeed } from './money'
 import { seed as seedNumbering } from './numbering'
-import { seedAt, seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedDay, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; gh-base-seed-follow (owr-b-89's rule): what happened stays as written
 import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with their bytes
 
 /**
@@ -60,10 +60,10 @@ const T = {
   draftedOctober: new Date('2026-11-02T08:00:00.000Z'),
   supplierInvoice: new Date('2026-11-13T07:00:00.000Z'),
   matched: new Date('2026-11-13T10:00:00.000Z'),
-  nextStandard: seedAt('2026-11-20T08:00:00.000Z'),
+  nextStandard: seedHappened('2026-11-20T08:00:00.000Z'),
   // seed/production.ts: the hide issued to SEED-WO-0001, and the standing sewing scan.
-  issued: seedAt('2026-11-16T07:30:00.000Z'),
-  rescanned: seedAt('2026-11-17T09:30:00.000Z'),
+  issued: seedHappened('2026-11-16T07:30:00.000Z'),
+  rescanned: seedHappened('2026-11-17T09:30:00.000Z'),
 } as const
 const DAY = {
   standardFrom: new Date('2026-10-01T00:00:00.000Z'),

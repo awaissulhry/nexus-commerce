@@ -14,7 +14,7 @@ import { convertMinor } from '@nexus/factory-domain/money/currency/convert'
 import { addDays } from '@nexus/factory-domain/money/currency/rates'
 import { missedEcbDays } from '@nexus/factory-domain/money/currency/ecb' // B-W2b-GB02 (G058)
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
-import { seedDay } from '@nexus/factory-db/testing' // B-W2b-F53: the seeds' calendar
+import { seedHappenedDay } from '@nexus/factory-db/testing' // B-W2b-F53: the seeds' calendar
 import { fakeDay, FakeEcb, lastWeekday } from '../../adapters/ecb/fake' // B-W2b-F53: + the fake's weekday file
 import { buildApp } from '../../core/app'
 import { callerFor, command } from '../../core/command'
@@ -99,10 +99,10 @@ const quiet = { info() {}, warn() {}, error() {} }
 
 const today = () => businessDate(new Date())
 // SEED-SC-0002 was issued on 2026-11-17: a rate kept on that day or before (never a future day) is its day's rate.
-// ---- B-W2b-F53: that day is the seeds' future (seed-calendar: moved on by whole weeks, 2 to 8 days after today), so the rate is
-// kept today; the order takes the last rate of the 7 days up to its day, so on the one weekday its day is 8 days ahead the
-// order is issued a week earlier (written past the guards) to have one (CY1:03).
-let scIssued = seedDay('2026-11-17')
+// ---- B-W2b-F53: gh-base-seed-follow (owr-b-89's rule): the issue happened, so that day stays as written (seedHappenedDay), in the
+// past. The guard below stays for a database seeded before it (the day moved on by whole weeks): the order takes the last rate of
+// the 7 days up to its day, so on the one weekday its day is 8 days ahead the order is issued a week earlier (CY1:03).
+let scIssued = seedHappenedDay('2026-11-17')
 const scDay = () => (today() < scIssued ? today() : scIssued)
 // ---- end B-W2b-F53
 

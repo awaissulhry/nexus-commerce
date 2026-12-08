@@ -1,6 +1,6 @@
 import { fieldNameFromKey } from '@nexus/shared/sheet-names'
 import type { ViewChip } from '../types'
-import { productSheetRowKey } from './productSheetRows'
+import { productSheetRowKey } from '@/design-system/grid/sheet/sheetRows'
 
 interface DiagnosticCell { mapped?: { status?: string; mappingErrors?: unknown[]; errors?: unknown[] } | null }
 export interface DiagnosticRow {

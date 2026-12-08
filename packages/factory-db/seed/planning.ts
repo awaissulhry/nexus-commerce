@@ -14,7 +14,7 @@ import {
 } from '../src/generated/prisma/enums'
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedProduction } from './production'
-import { seedAt, seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedAt, seedDay, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; gh-base-seed-follow (owr-b-89's rule): what happened stays as written
 
 /**
  * The W2a stock and planning seed (schema wave 4/7), per tenant of seed/_core.ts, written in the tenant's office scope,
@@ -53,8 +53,8 @@ const T = {
   firmed: new Date('2026-10-30T12:00:00.000Z'),
   acknowledged: new Date('2026-10-30T14:00:00.000Z'),
   reserved: new Date('2026-11-15T11:00:00.000Z'),
-  countStarted: seedAt('2026-11-20T07:00:00.000Z'),
-  counted: seedAt('2026-11-20T08:15:00.000Z'),
+  countStarted: seedHappened('2026-11-20T07:00:00.000Z'),
+  counted: seedHappened('2026-11-20T08:15:00.000Z'),
 } as const
 const DAY = { need: seedAt('2026-11-16T00:00:00.000Z'), confirmed: new Date('2026-11-13T00:00:00.000Z'), woNeed: seedAt('2026-11-30T00:00:00.000Z') } as const
 

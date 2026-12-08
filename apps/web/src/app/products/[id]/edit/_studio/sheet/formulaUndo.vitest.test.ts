@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { FormulaWriteResult } from '../formulaWrites'
 import { formulaHistoryValue, formulaWriteOutcome, sendFormulaEdit, type FormulaEditSender, type RecordSheetEdit } from './formulaUndo'
-import { SheetUndoHistory } from './sheetUndo'
+import { SheetUndoHistory } from '@/design-system/grid/sheet/sheetUndo'
 
 /**
  * G5 (2026-10-13) — formula edits are steps of ⌘Z. The formula branch of both sheets returned before the history heard

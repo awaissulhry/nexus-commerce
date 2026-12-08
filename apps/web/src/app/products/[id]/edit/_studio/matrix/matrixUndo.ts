@@ -15,7 +15,7 @@
  * ⌘Z step (`SheetUndoHistory.undoStep`), so there is one way back, never two.
  */
 import { matrixCellStamp, matrixStampHolds } from '@nexus/shared/matrix-stamp'
-import { HISTORY_ONLY } from '../sheet/sheetUndo'
+import { HISTORY_ONLY } from '@/design-system/grid/sheet/sheetUndo'
 import { matrixBusinessSettingOfCell, matrixCellValue, matrixWrite, MATRIX_UNCHANGED, type CoordinateKey, type MatrixCellKind, type MatrixCells, type MatrixDoorKind, type MatrixWriteCell } from '@/design-system/grid'
 import { MATRIX_COPY, type MatrixWriteOutcome } from './contract'
 import { sameSourceCodes } from './preview'

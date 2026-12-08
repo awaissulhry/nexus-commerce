@@ -17,6 +17,10 @@ it('switches sections without carrying another business’s record ID or account
   expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviews/requests/rules/foreign-rule')).toBe('/marketing/reviews')
   expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviews?period=7d')).toBe('/marketing/reviews')
   expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviewsx')).toBe('/dashboard/overview')
+  // Bulk operations (SHELL-2): a page of the area stays the area; a job of the other business is left behind.
+  expect(paths.workspaceSwitchPath('/w/business_a/bulk-operations?scope=master&page=2')).toBe('/bulk-operations')
+  expect(paths.workspaceSwitchPath('/w/business_a/bulk-operations/history?jobId=foreign-job')).toBe('/bulk-operations')
+  expect(paths.workspaceSwitchPath('/w/business_a/bulk-operationsx')).toBe('/dashboard/overview')
 })
 
 // 2026-09-30 — after every sign-in the address read `/profiles?next=%2Fdashboard%2Foverview%3F_rsc%3D…`: the proxy built

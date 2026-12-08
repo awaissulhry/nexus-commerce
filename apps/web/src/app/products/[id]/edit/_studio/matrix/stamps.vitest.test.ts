@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 
 import { matrixApplyValue, matrixCellValue, matrixWrite, type MatrixCells } from '@/design-system/grid'
 import { matrixCellStamp } from '@nexus/shared/matrix-stamp'
-import { SheetUndoHistory } from '../sheet/sheetUndo'
+import { SheetUndoHistory } from '@/design-system/grid/sheet/sheetUndo'
 import { forgetUnsaved, matrixHistoryAfter, matrixHistoryBefore, type MatrixHistoryNote } from './matrixUndo'
 import { patchMatrix } from './source'
 import { matrixStampHolds } from '@nexus/shared/matrix-stamp'

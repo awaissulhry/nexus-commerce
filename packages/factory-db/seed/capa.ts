@@ -21,7 +21,7 @@ import { seed as seedQuality } from './quality'
 import { seed as seedQualityLab } from './quality-lab'
 import { seed as seedReturns } from './returns'
 import { seed as seedRoles } from './roles'
-import { seedAt, seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedDay, seedHappened } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; gh-base-seed-follow (owr-b-89's rule): what happened stays as written
 import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with their bytes
 
 /**
@@ -52,11 +52,11 @@ import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with the
  */
 
 const T = {
-  opened: seedAt('2026-11-23T08:00:00.000Z'),
-  reminded: seedAt('2026-11-24T08:00:00.000Z'),
-  asked: seedAt('2026-11-24T09:00:00.000Z'),
-  answered: seedAt('2026-11-25T09:00:00.000Z'),
-  placed: seedAt('2026-11-23T10:00:00.000Z'),
+  opened: seedHappened('2026-11-23T08:00:00.000Z'),
+  reminded: seedHappened('2026-11-24T08:00:00.000Z'),
+  asked: seedHappened('2026-11-24T09:00:00.000Z'),
+  answered: seedHappened('2026-11-25T09:00:00.000Z'),
+  placed: seedHappened('2026-11-23T10:00:00.000Z'),
 }
 
 const day = (value: string): Date => new Date(`${value}T00:00:00.000Z`)

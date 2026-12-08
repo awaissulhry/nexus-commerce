@@ -1,4 +1,4 @@
-import { optionLabel } from './optionLabel'
+import { optionLabel } from '@/design-system/grid/sheet/optionLabel'
 import { optionCode, parseScalarValue } from '@/design-system/grid/editors/scalarValue'
 import { compareForAgGrid } from '@/design-system/grid/sortValues'
 import { marketLabel } from '../scopes'

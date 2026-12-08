@@ -15,7 +15,7 @@
 import { exprOf, isFormulaDraft, type SheetCellOutcome } from '@/design-system/grid'
 
 import type { FormulaWriteResult } from '../formulaWrites'
-import type { SheetCellChange } from './sheetUndo'
+import type { SheetCellChange } from '@/design-system/grid/sheet/sheetUndo'
 
 /** How the history holds a formula: as it is typed, so its replay takes the formula road. */
 export const formulaHistoryValue = (expr: string): string => `=${expr}`

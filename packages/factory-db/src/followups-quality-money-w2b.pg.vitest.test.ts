@@ -17,7 +17,7 @@ import { FLOOR_ROLE, PARTNER_ROLE, RUNTIME_LOGIN } from './roles'
 import { seedUuid } from './seeding'
 import { migratedDatabase, type MigratedDatabase } from './testing/database'
 import { loadOwnership, loadSchema } from './tools'
-import { seedDay, seedIso } from './seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedDay, seedHappenedDay, seedIso } from './seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; gh-base-seed-follow: what happened stays as written
 
 /**
  * W2b schema wave 2/7 (the W2a follow-ups for quality, planning and money) beyond the generated isolation tests, on a
@@ -475,10 +475,11 @@ describe('payables follow-ups', () => {
   })
 
   it('a file of several invoices: each body once, with the file’s IdentificativoSdI and day; a single invoice never takes a file’s', async () => {
+    // gh-base-seed-follow: the seeded file was received on 20 Nov, as written (it happened): its bodies carry that day.
     const lotto = (row: Record<string, unknown>) =>
-      insert(office(), 'SupplierInvoice', supplierInvoiceRow({ source: 'SDI', docType: 'TD01', sdiIdentifier: 'SEED-SDI-IN-0000002', sdiFileName: 'IT00000002022_00415.xml', receivedOn: seedDay('2026-11-20'), sdiFileId: followups.supplierInvoiceFileId, ...row }))
+      insert(office(), 'SupplierInvoice', supplierInvoiceRow({ source: 'SDI', docType: 'TD01', sdiIdentifier: 'SEED-SDI-IN-0000002', sdiFileName: 'IT00000002022_00415.xml', receivedOn: seedHappenedDay('2026-11-20'), sdiFileId: followups.supplierInvoiceFileId, ...row }))
     await expect(lotto({ sdiBodyIndex: 3 })).rejects.toThrow(/carries the file''s IdentificativoSdI|carries the file's IdentificativoSdI/)
-    await expect(lotto({ sdiBodyIndex: 1, receivedOn: seedDay('2026-11-21') })).rejects.toThrow(/carries the file/)
+    await expect(lotto({ sdiBodyIndex: 1, receivedOn: seedHappenedDay('2026-11-21') })).rejects.toThrow(/carries the file/)
     await expect(lotto({ sdiBodyIndex: 2 })).rejects.toThrow(/duplicate key|sdiBodyIndex/)
     await expect(lotto({ sdiBodyIndex: null })).rejects.toThrow(/both or neither/)
     await expect(lotto({ sdiFileId: null, sdiBodyIndex: null })).rejects.toThrow(/is a file of several invoices/)

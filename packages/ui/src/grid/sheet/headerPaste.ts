@@ -24,7 +24,9 @@
  */
 import { useMemo, useRef } from 'react'
 import { formerNamesOf } from '@nexus/shared/sheet-names'
-import { matchPasteToHeaders, type ColDef, type NexusGridProps } from '@/design-system/grid'
+import type { ColDef } from 'ag-grid-community'
+import { matchPasteToHeaders } from '../editors/sheet'
+import type { NexusGridProps } from '../NexusGrid'
 
 /** A sheet column as the paste sees it: its grid id, its name and the names it had before (W3-3). */
 export type HeaderPasteColumn = Pick<ColDef, 'colId' | 'headerName'> & { formerNames?: readonly string[] }

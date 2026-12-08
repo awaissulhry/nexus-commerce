@@ -12,8 +12,8 @@
  * beyond the ruling.
  */
 import { isSlotListKey, slotListChanges, slotListKey, type SlotGroup } from '@/design-system/grid/editors/slotList'
-import { carryEditPrior } from './sheetUndo'
-import { carrySeenCell } from './sheetStamps'
+import { carryEditPrior } from '@/design-system/grid/sheet/sheetUndo'
+import { carrySeenCell } from '@/design-system/grid/sheet/sheetStamps'
 
 /** The lists that get one cell, with the words the cell uses. */
 export const SLOT_LIST_FIELDS: Readonly<Record<string, { label: string; itemLabel: string }>> = {

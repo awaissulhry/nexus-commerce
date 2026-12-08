@@ -14,7 +14,7 @@
  */
 import type { SheetCellOutcome } from '@/design-system/grid'
 
-import type { SheetCellChange } from '../sheet/sheetUndo'
+import type { SheetCellChange } from '@/design-system/grid/sheet/sheetUndo'
 
 /** The source the bulk Edit writes the grid with (`setDataValue`): its rows are saved, never a ⌘Z step. */
 export const BULK_EDIT_SOURCE = 'bulk-edit'

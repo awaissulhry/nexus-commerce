@@ -129,7 +129,8 @@ describe('reading the lists (PLT-116)', () => {
     expect(scrap).toMatchObject({ source: 'SCRAP_REASON', fields: { icon: true, colour: true, languages: true, needsDetail: true }, active: 7, inactive: 0, standardMissing: [] })
     expect(reasonIn(scrap!, 'OTHER')).toMatchObject({ needsDetail: true, icon: null, colour: null, labelI18n: {} })
     expect(reasonIn(scrap!, 'STAIN').usedCount).toBeGreaterThanOrEqual(1)
-    expect(reasonIn(scrap!, 'TEAR').usedCount).toBe(0)
+    // gh-base-seed-follow: the seed's floor scrap report (seed/scrap.ts, SEED-BN-0003 torn at sewing) uses TEAR once.
+    expect(reasonIn(scrap!, 'TEAR').usedCount).toBe(1)
     expect(reasonIn(rework!, 'ALIGNMENT').usedCount).toBeGreaterThanOrEqual(1)
     expect(reasonIn(hold!, 'QUALITY_CHECK').usedCount).toBeGreaterThanOrEqual(1)
     expect(reasonIn(returns!, 'WRONG_SIZE').usedCount).toBeGreaterThanOrEqual(1)

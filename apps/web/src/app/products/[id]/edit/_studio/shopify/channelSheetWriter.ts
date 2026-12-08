@@ -2,7 +2,8 @@ import { getBackendUrl } from '@/lib/backend-url'
 import type { SheetWriteRequest, SheetWriteResult } from '@/design-system/grid'
 import type { ChannelSheetRow } from '../sheet/channel/types'
 import type { ShopifySheetWrite } from '@nexus/shared/shopify-information'
-import { postBulkSave, postWithBusyRetry, type BulkAnswer, type BulkSavePost, type BulkSaveUnitWire, type BulkSend } from '../sheet/bulkOperation'
+import { postWithBusyRetry, type BulkAnswer, type BulkSavePost, type BulkSaveUnitWire, type BulkSend } from '@/design-system/grid/sheet/sheetOperation'
+import { postBulkSave } from '../sheet/bulkOperation'
 
 /** The server's bound for one `POST …/shopify-linked/cells` (`shopifySheetChangesSchema`). */
 const MAX_CELLS = 1_000
