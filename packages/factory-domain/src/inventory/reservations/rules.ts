@@ -107,12 +107,14 @@ export interface AvailabilityScope {
  * On hand, held, reserved and available of an item and colour at a site (or of one of its lots).
  *
  * owr-s5-gh-walk2-hides (glitch hunt S5 walk 2 E24): held stock and a reservation that stands on that same stock count ONCE.
- * Per lot, a reservation naming it stands first on the lot's held stock (an earmark of a lot that is not released; a lot whose
- * hide went on a quality hold after it was reserved), then on its free stock; a hide's own HIDE reservation stands on that hide.
- * A lot's figure is its on hand less the larger of held and reserved (less its reserved free hides); below 0 only when more of
- * the lot is reserved than it holds. The whole item and colour adds each lot's free stock (never below 0: a lot reserved beyond
- * what it holds takes nothing from another lot — Hall's condition for this shape) and takes the reservations of any lot from it.
- * Before, a reservation on a held hide was taken from the free hides of the OTHER lots too: they could not be reserved.
+ * Per lot, conservatively (a hold may never lift): a HIDE reservation stands on its own hide (a held hide's absorbs it); an AREA or
+ * QUANTITY reservation naming the lot stands on the lot's FREE stock first (what its reserved free hides leave), and only the part
+ * beyond it stands on the lot's held stock (an earmark of a lot that is not released; a lot whose hide went on a quality hold after
+ * it was reserved) — that part is absorbed there, never taken off a second time. A lot's figure is what is left free; below 0 only
+ * when more of the lot is reserved than it holds. The whole item and colour adds each lot's free stock (never below 0: a lot
+ * reserved beyond what it has free takes nothing from another lot — Hall's condition for this shape) and takes the reservations of
+ * any lot from it. Before, a reservation on a held hide was taken from the free hides of the OTHER lots too: they could not be
+ * reserved.
  */
 export function availabilityOf(stock: readonly StockPart[], reservations: readonly HeldReservation[], scope: AvailabilityScope = {}): Availability {
   const lotId = scope.lotId
@@ -167,8 +169,14 @@ export function availabilityOf(stock: readonly StockPart[], reservations: readon
       else group.reserved = group.reserved.plus(open)
     }
   }
-  // A lot's free stock: on hand, less its reserved free hides, less the larger of its held stock and what stands on it.
-  const freeOf = (group: Group, held: Decimal, hideOnHeld: Decimal, hideOnFree: Decimal): Decimal => group.onHand.minus(hideOnFree).minus(Dec.max(held, group.reserved.plus(hideOnHeld)))
+  // A lot's free stock: its free stock (on hand − held − its reserved free hides) less its AREA / QUANTITY reservations, never below
+  // 0 by them — their part beyond the free stock stands on the held stock its held hides' own reservations leave; only what is
+  // beyond that too (more reserved than the lot holds) makes the figure negative.
+  const freeOf = (group: Group, held: Decimal, hideOnHeld: Decimal, hideOnFree: Decimal): Decimal => {
+    const free = group.onHand.minus(held).minus(hideOnFree)
+    const onHeld = Dec.max(ZERO, group.reserved.minus(free))
+    return Dec.max(ZERO, free.minus(group.reserved)).plus(Dec.min(ZERO, held.minus(hideOnHeld).minus(onHeld)))
+  }
   let strict = ZERO
   let mine = ZERO
   for (const group of groups.values()) {

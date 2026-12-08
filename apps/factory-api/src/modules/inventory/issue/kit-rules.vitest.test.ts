@@ -95,6 +95,12 @@ describe('proposePicks: a reservation on held stock takes nothing from the usabl
     expect(proposal.picks.map((pick) => pick.hideCode)).toEqual(['F1', 'F2'])
   })
 
+  it('a mixed lot (a held hide not among the sources, a usable one) reserved by area: the usable hide is not proposed again', () => {
+    const proposal = proposePicks({ tracking: 'HIDE', toIssue: '5.0000', sources: [hide('XB', 'LX', '5.0000')], mine: [], others: [{ id: 'r', lotId: 'LX', hideId: null, open: '5.0000' }] })
+    expect(proposal.picks).toEqual([])
+    expect(proposal.short).toBe('5.0000')
+  })
+
   it('a lot reserved beyond what it has takes nothing from another lot; an any-lot reservation still does', () => {
     const proposal = proposePicks({ tracking: 'LOT', toIssue: '30.0000', sources: [lotAt('OLD', '10.0000', 'A'), lotAt('NEW', '40.0000', 'C')], mine: [], others: [{ id: 'r', lotId: 'OLD', hideId: null, open: '25.0000' }, { id: 'a', lotId: null, hideId: null, open: '15.0000' }] })
     expect(proposal.picks.map((pick) => [pick.lotCode, pick.quantity])).toEqual([['NEW', '25.0000']])

@@ -271,6 +271,28 @@ describe('held stock and a reservation that stands on it count once (walk 2 E24)
     expect(availabilityOf(more, beyond).available.toFixed(4)).toBe('100.0000')
   })
 
+  // Lead review: a hold may never lift — a lot's AREA / QUANTITY reservation stands on its FREE stock first, only the rest on held.
+  it('a mixed lot (one hide held, one free) reserved by area: the free hide is not free again', () => {
+    const mixed: StockPart[] = [
+      { lotId: 'LX', hideId: 'XA', onHand: '5.0000', held: true },
+      { lotId: 'LX', hideId: 'XB', onHand: '5.0000', held: false },
+    ]
+    const area = [reservation({ id: 'RX', workOrderId: 'WO-S', lotId: 'LX', quantity: '5' })]
+    expect(availabilityOf(mixed, area).available.toFixed(4)).toBe('0.0000')
+    expect(availabilityOf(mixed, area, { lotId: 'LX' })).toMatchObject({ overReserved: false })
+    expect(availabilityOf(mixed, area, { lotId: 'LX' }).available.toFixed(4)).toBe('0.0000')
+    const again = reserveRefusals(mixed, area, [request({ index: 0, kind: 'HIDE', lotId: 'LX', hideId: 'XB', hideCode: 'HD-XB', lotCode: 'LOT-X', baseQuantity: '5' })], holder)
+    expect(again.map((refusal) => refusal.code)).toEqual(['NOT_AVAILABLE'])
+    const words = { label: 'TEST-LEATHER BLK', baseUom: 'FT2', lotCode: 'LOT-X', hideCode: 'HD-XB', holderOf: holder }
+    expect(issueConflict(mixed, area, (row) => row.workOrderId === 'WO-A', { lotId: 'LX', hideId: 'XB', baseQuantity: '5' }, words)).toMatch(/only 0\.0000 FT2 is free/)
+    // Its own work order may still take the free hide (its reservation is its own).
+    expect(issueConflict(mixed, area, (row) => row.workOrderId === 'WO-S', { lotId: 'LX', hideId: 'XB', baseQuantity: '5' }, words)).toBeNull()
+    // More reserved than free: the rest stands on the held hide, the lot is not "reserved beyond what it holds" until it is.
+    const more = [reservation({ id: 'RY', workOrderId: 'WO-S', lotId: 'LX', quantity: '8' })]
+    expect(availabilityOf(mixed, more, { lotId: 'LX' })).toMatchObject({ overReserved: false })
+    expect(availabilityOf(mixed, [reservation({ id: 'RZ', workOrderId: 'WO-S', lotId: 'LX', quantity: '12' })], { lotId: 'LX' }).available.toFixed(4)).toBe('-2.0000')
+  })
+
   it('a free hide reserved whole stays reserved beside a held hide of its lot (a HIDE reservation stands on its own hide)', () => {
     const mixed: StockPart[] = [
       { lotId: 'LM', hideId: 'MA', onHand: '50.0000', held: false },

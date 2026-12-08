@@ -96,8 +96,9 @@ export function proposePicks(input: ProposeInput): Proposal {
   const onHandOf = (rows: readonly PickSource[]) => rows.reduce((sum, row) => sum.plus(dec(row.onHand)), ZERO)
   // What is free of each lot and of the whole key (every ACTIVE reservation holds its open part). owr-s5-gh-walk2-hides (walk 2
   // E24), as reservations/rules availabilityOf counts: a reservation of a hide that is not usable here (held, gone) stands on that
-  // hide, one of a lot with no usable stock here stands on its held stock (or on nothing): neither takes another lot's stock; a
-  // lot reserved beyond what it has free takes nothing from the others. Only the any-lot reservations take from every lot.
+  // hide; a lot's reservation stands on the lot's usable stock first and only the rest on its held stock (all of it, for a lot with
+  // no usable stock here; a hold may never lift): a lot reserved beyond what it has free takes nothing from another lot. Only the
+  // any-lot reservations take from every lot.
   const usableHides = new Set(input.sources.flatMap((source) => (source.hideId ? [source.hideId] : [])))
   const lotFree = new Map<string, Decimal>()
   for (const source of input.sources) if (source.lotId) lotFree.set(source.lotId, (lotFree.get(source.lotId) ?? ZERO).plus(dec(source.onHand)))
