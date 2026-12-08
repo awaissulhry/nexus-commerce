@@ -229,6 +229,7 @@
       "heldBare": "The order is on hold",
       "designHelp": "The designer helps with the graphics",
       "designChange": "The customer asks a change of the design",
+      "designWaits": "The design waits for the customer’s approval",
       "floor": "The floor asks the {to}: {what} ({basket})",
       "floorBare": "The floor asks the {to}: {what}",
       "fileArrived": "A file arrived: check it ({what})",

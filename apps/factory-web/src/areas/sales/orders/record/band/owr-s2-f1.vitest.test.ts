@@ -49,7 +49,8 @@ describe('row 1: the Draft / Sent band carries its flags', () => {
   })
   it('the Draft page draws them in its band: the hold from the band read, HELP from withDesigner, Restricted from the office read', () => {
     const view = read('../../draft/view/OfficeDraftView.tsx')
-    expect(view).toContain("const bandTags = bandTagsOf({ life: life.life, customerOnHold: model.band?.customerOnHold === true, design: model.band?.withDesigner ? 'HELP' : null, restricted: !!model.restrict?.now")
+    // owr-s1-r5-3: the design's own state now (its requests), else HELP from withDesigner as before.
+    expect(view).toContain("const bandTags = bandTagsOf({ life: life.life, customerOnHold: model.band?.customerOnHold === true, design: model.design ? model.design.state : model.band?.withDesigner ? 'HELP' : null, restricted: !!model.restrict?.now")
     expect(view).toContain('...(bandTags.length > 0 ? { meta: <BandTags tags={bandTags} /> } : {})')
     expect(requestBandSchema.parse({ id: 'r', version: 1, number: null, subject: null, party: { id: 'p', code: 'C', name: 'N' }, life: 'SENT', picture: null, open: { count: 0, confirmHeld: false, lines: [] }, may: { confirm: true, picture: true }, customerOnHold: true }).customerOnHold).toBe(true)
   })
