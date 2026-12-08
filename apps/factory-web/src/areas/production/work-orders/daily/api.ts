@@ -340,6 +340,8 @@ export const availabilitySchema = z.object({
       lotId: z.string().nullable(),
       onHand: z.string(),
       held: z.boolean(),
+      /** owr-s5-gh-walk2-hides (walk 2 E26): why it is held — a quality hold, else its lot not released (null / absent: not held). */
+      heldBy: z.enum(['QUALITY_HOLD', 'LOT']).nullish(),
       reservedFor: z.object({ type: z.string(), id: z.string() }).passthrough().nullable(),
     }),
   ),

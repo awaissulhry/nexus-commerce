@@ -287,7 +287,7 @@
   "reserve": {
     "button": "Reserve leather…",
     "title": "Reserve leather: {material}",
-    "body": "Tick the hides to set aside for this work order, whole ({needed} still to issue). A hide another order holds, or one not released, cannot be ticked.",
+    "body": "Tick the hides to set aside for this work order, whole ({needed} still to issue). A hide another order holds, one on a quality hold or one whose lot is not released cannot be ticked.",
     "tableLabel": "Hides",
     "count_one": "{count} hide, {free} free",
     "count_other": "{count} hides, {free} free",
@@ -306,9 +306,17 @@
     },
     "why": {
       "held": "Its lot is not released",
+      "qualityHold": "On a quality hold",
       "mine": "Reserved for this work order",
       "other": "Reserved for another order",
       "empty": "Nothing left on it"
+    },
+    "refusal": {
+      "NOT_AVAILABLE": "{hide}: not enough of this leather is free at the site — other reservations hold it. The hides were read again.",
+      "LOT_NOT_AVAILABLE": "{hide}: not enough of its lot is free — other reservations hold it. The hides were read again.",
+      "HIDE_RESERVED": "{hide} was reserved meanwhile for another order. The hides were read again.",
+      "HIDE_NOT_IN_STOCK": "{hide} is not in stock at this site any more. The hides were read again.",
+      "LOT_HELD": "{hide}: its lot is not released — held stock is not reserved."
     },
     "empty": {
       "title": "No hide of this leather at the site",

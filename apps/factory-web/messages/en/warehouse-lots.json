@@ -741,7 +741,7 @@
       "hides": "Hides",
       "held": "On hold",
       "nothing": "Nothing of it is in stock.",
-      "hidesLine": "Hides: {inStock} in stock · {consumed} consumed · {scrapped} scrapped",
+      "hidesLine": "Hides: {inStock} in stock · {atWorkOrder} at a work order · {consumed} consumed · {scrapped} scrapped",
       "issued_one": "Issued to {count} work order: see Trace.",
       "issued_other": "Issued to {count} work orders: see Trace.",
       "reserved": "Reserved",

@@ -224,3 +224,60 @@ describe('owr-ov-ffloor (BLOCKS F31): held stock earmarked with a reason', () =>
     expect(heldLotWarning('LOT-2')).toEqual({ code: 'LOT_HELD', words: 'Lot LOT-2 is not released: it is earmarked now and issued once it is released.', overridable: true })
   })
 })
+
+// owr-s5-gh-walk2-hides (glitch hunt S5 walk 2 E24): a reservation on held stock and that held stock count once.
+describe('held stock and a reservation that stands on it count once (walk 2 E24)', () => {
+  // Made-up: lot LH released, its only hide HH under a quality hold, 48 ft² of LH reserved by area for WO-S before the hold;
+  // lot LF released, two free hides.
+  const WALK: StockPart[] = [
+    { lotId: 'LH', hideId: 'HH', onHand: '51.8000', held: true },
+    { lotId: 'LF', hideId: 'F1', onHand: '55.0000', held: false },
+    { lotId: 'LF', hideId: 'F2', onHand: '56.0000', held: false },
+  ]
+  const onHeld = [reservation({ id: 'RS', workOrderId: 'WO-S', lotId: 'LH', quantity: '48' })]
+
+  it('the free hides of another lot can all be reserved', () => {
+    const both = [request({ index: 0, kind: 'HIDE', lotId: 'LF', hideId: 'F1', hideCode: 'HD-F1', baseQuantity: '55' }), request({ index: 1, kind: 'HIDE', lotId: 'LF', hideId: 'F2', hideCode: 'HD-F2', baseQuantity: '56' })]
+    expect(reserveRefusals(WALK, onHeld, both, holder)).toEqual([])
+  })
+
+  it('the figures: the site has the two free hides; the held lot has nothing free and is not reserved beyond what it holds', () => {
+    const whole = availabilityOf(WALK, onHeld)
+    expect([whole.onHand, whole.held, whole.reserved, whole.available].map((value) => value.toFixed(4))).toEqual(['162.8000', '51.8000', '48.0000', '111.0000'])
+    expect(whole.overReserved).toBe(false)
+    const lot = availabilityOf(WALK, onHeld, { lotId: 'LH' })
+    expect([lot.onHand, lot.held, lot.reserved, lot.available].map((value) => value.toFixed(4))).toEqual(['51.8000', '51.8000', '48.0000', '0.0000'])
+    expect(lot.overReserved).toBe(false)
+  })
+
+  it('an issue of the last free hide of the other lot is not refused (the other free hide is reserved for WO-C)', () => {
+    const words = { label: 'TEST-LEATHER BLK', baseUom: 'FT2', lotCode: 'LOT-F', hideCode: 'HD-F2', holderOf: holder }
+    const held = [...onHeld, reservation({ id: 'RC', workOrderId: 'WO-C', kind: 'HIDE', lotId: 'LF', hideId: 'F1', quantity: '55' })]
+    expect(issueConflict(WALK, held, (row) => row.workOrderId === 'WO-A', { lotId: 'LF', hideId: 'F2', baseQuantity: '56' }, words)).toBeNull()
+  })
+
+  it('an earmark of a held lot (BLOCKS F31) stands on its held stock: the released lot stays free', () => {
+    const earmark = [reservation({ id: 'RE', kind: 'HIDE', lotId: 'L2', hideId: 'H3', quantity: '30' })]
+    expect(availabilityOf(STOCK, earmark).available.toFixed(4)).toBe('90.0000')
+    expect(availabilityOf(STOCK, earmark, { lotId: 'L2' })).toMatchObject({ overReserved: false })
+    expect(reserveRefusals(STOCK, earmark, [request({ index: 0, lotId: 'L1', lotCode: 'LOT-1', baseQuantity: '90' })], holder)).toEqual([])
+  })
+
+  it('a lot reserved beyond what it holds says so, and takes nothing from another lot', () => {
+    const beyond = [reservation({ id: 'RB', lotId: 'L1', quantity: '100' })]
+    expect(availabilityOf(STOCK, beyond, { lotId: 'L1' })).toMatchObject({ overReserved: true })
+    expect(availabilityOf(STOCK, beyond, { lotId: 'L1' }).available.toFixed(4)).toBe('-10.0000')
+    const more = [...STOCK, { lotId: 'L4', hideId: 'H4', onHand: '100.0000', held: false }]
+    expect(availabilityOf(more, beyond).available.toFixed(4)).toBe('100.0000')
+  })
+
+  it('a free hide reserved whole stays reserved beside a held hide of its lot (a HIDE reservation stands on its own hide)', () => {
+    const mixed: StockPart[] = [
+      { lotId: 'LM', hideId: 'MA', onHand: '50.0000', held: false },
+      { lotId: 'LM', hideId: 'MB', onHand: '60.0000', held: true },
+    ]
+    const whole = [reservation({ id: 'RM', kind: 'HIDE', lotId: 'LM', hideId: 'MA', quantity: '50' })]
+    expect(availabilityOf(mixed, whole).available.toFixed(4)).toBe('0.0000')
+    expect(availabilityOf(mixed, whole, { lotId: 'LM' }).available.toFixed(4)).toBe('0.0000')
+  })
+})

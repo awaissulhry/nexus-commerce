@@ -14,15 +14,15 @@ import {
 } from '@nexus/factory-domain/inventory/ledger/moves'
 import { lotUnitCost, stockValue } from '@nexus/factory-domain/inventory/ledger/valuation'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
-import { openOf } from '@nexus/factory-domain/inventory/reservations/rules'
-import { figuresOf, itemTotals, reconcileBalances, type LotQualityStatus } from '@nexus/factory-domain/inventory/stock/overview'
+import { availabilityOf, openOf, type HeldReservation } from '@nexus/factory-domain/inventory/reservations/rules'
+import { figuresOf, isHeld, itemTotals, reconcileBalances, type LotQualityStatus } from '@nexus/factory-domain/inventory/stock/overview'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { officeContextOf, seesCost, siteFor, assertWholeWarehouse } from '../ledger/access'
-import { demandOpen, readDemands, RESERVATION_COLUMNS } from '../reservations/store'
+import { demandOpen, heldOf, readDemands, RESERVATION_COLUMNS } from '../reservations/store'
 // B-W2a-26: stock under an ACTIVE quality hold is held too.
 import { heldByQualityHolds, heldForTotals, NOTHING_HELD } from '../../quality/holds/stock'
 
@@ -188,7 +188,17 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery)
       // What the open reservations hold of it at the sites shown (a reservation holds a site's stock, not a place).
       const sitesShown = new Set(shown.filter((balance) => balance.itemId === total.itemId && balance.itemColourId === total.itemColourId).map((balance) => balance.siteId))
       const reserved = reservedNow ? [...sitesShown].reduce<Decimal>((sum, siteId) => sum.plus(reservedNow.bySite.get(keyOfSite({ siteId, itemId: total.itemId, itemColourId: total.itemColourId })) ?? ZERO), ZERO) : null
-      const available = reserved ? new Dec(total.available).minus(reserved) : null
+      // owr-s5-gh-walk2-hides (walk 2 E24): available as the reservations count it (reservations/rules availabilityOf) — held stock
+      // and a reservation standing on it count once, and a lot reserved beyond what it holds takes nothing from another lot.
+      const available = reservedNow
+        ? [...sitesShown].reduce<Decimal>((sum, siteId) => {
+            const key = keyOfSite({ siteId, itemId: total.itemId, itemColourId: total.itemColourId })
+            const parts = shown
+              .filter((balance) => keyOfSite(balance) === key)
+              .map((balance) => ({ lotId: balance.lotId, hideId: balance.hideId, onHand: balance.onHand, held: quality.holds(balance) || (balance.lotId !== null && isHeld(statusOf(balance.lotId))) }))
+            return sum.plus(availabilityOf(parts, reservedNow.held.get(key) ?? []).available)
+          }, ZERO)
+        : null
       return {
         ...total,
         held: asOf ? null : total.held,
@@ -209,13 +219,16 @@ export async function stockOverview(caller: CommandCaller, query: OverviewQuery)
 async function openReservationsOf(client: FactoryClient, balances: readonly Balance[]) {
   const bySite = new Map<string, Decimal>()
   const byHide = new Map<string, Decimal>()
+  /** Per site, material and colour: the ACTIVE reservations as the checks read them (walk 2 E24: the totals' available). */
+  const held = new Map<string, HeldReservation[]>()
   const groups = new Map<string, { siteId: string; itemId: string; itemColourId: string | null; lotId: string | null; reserved: Decimal; reservations: number; stale: number }>()
   const siteIds = [...new Set(balances.map((balance) => balance.siteId))]
   const itemIds = [...new Set(balances.map((balance) => balance.itemId))]
-  if (siteIds.length === 0) return { bySite, byHide, list: [] }
+  if (siteIds.length === 0) return { bySite, byHide, held, list: [] }
   const rows = await client.reservation.findMany({ where: { status: 'ACTIVE', siteId: { in: siteIds }, itemId: { in: itemIds } }, select: RESERVATION_COLUMNS })
   const demands = await readDemands(client, rows, { withOrders: true })
   for (const row of rows) {
+    held.set(keyOfSite(row), [...(held.get(keyOfSite(row)) ?? []), heldOf(row, demands)])
     const id = `${keyOfSite(row)}|${row.lotId ?? '-'}`
     const group = groups.get(id) ?? { siteId: row.siteId, itemId: row.itemId, itemColourId: row.itemColourId, lotId: row.lotId, reserved: ZERO, reservations: 0, stale: 0 }
     if (!demandOpen(row, demands)) {
@@ -231,7 +244,7 @@ async function openReservationsOf(client: FactoryClient, balances: readonly Bala
     if (row.kind === 'HIDE' && row.hideId) byHide.set(row.hideId, (byHide.get(row.hideId) ?? ZERO).plus(open))
   }
   const list = [...groups.values()].map((group) => ({ ...group, reserved: quantityText(group.reserved) }))
-  return { bySite, byHide, list }
+  return { bySite, byHide, held, list }
 }
 
 // ---- the stock card (SCM-191) ------------------------------------------------------------------------------------------

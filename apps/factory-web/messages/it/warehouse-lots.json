@@ -741,7 +741,7 @@
       "hides": "Pelli",
       "held": "Bloccato",
       "nothing": "Nulla di questo lotto è in giacenza.",
-      "hidesLine": "Pelli: {inStock} in giacenza · {consumed} consumate · {scrapped} scartate",
+      "hidesLine": "Pelli: {inStock} in giacenza · {atWorkOrder} presso un ordine di produzione · {consumed} consumate · {scrapped} scartate",
       "issued_one": "Prelevato per {count} ordine: vedi Tracciabilità.",
       "issued_other": "Prelevato per {count} ordini: vedi Tracciabilità.",
       "reserved": "Riservato",

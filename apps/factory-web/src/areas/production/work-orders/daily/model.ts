@@ -441,9 +441,9 @@ export function scrapTotals(rows: readonly ScrapRow[]): { scrap: number; rework:
 
 export type AvailableHide = Availability['hides'][number]
 
-/** A hide a reserve may not take: why, in this app's words (else null). */
+/** A hide a reserve may not take: why, in this app's words (else null). owr-s5-gh-walk2-hides (walk 2 E26): a quality hold is said as one. */
 export function hideHeld(hide: AvailableHide, workOrderId: string): string | null {
-  if (hide.held) return 'reserve.why.held'
+  if (hide.held) return hide.heldBy === 'QUALITY_HOLD' ? 'reserve.why.qualityHold' : 'reserve.why.held'
   if (hide.reservedFor && hide.reservedFor.id === workOrderId) return 'reserve.why.mine'
   if (hide.reservedFor) return 'reserve.why.other'
   if (Number(hide.onHand) <= 0) return 'reserve.why.empty'
@@ -458,6 +458,22 @@ export function leatherMaterials(workOrder: Pick<WorkOrder, 'spec'>): WorkOrder[
 export function reserveHeld(workOrder: Pick<WorkOrder, 'status'>, can: DailyCan): Phrase | null {
   if (!can.reserve) return phrase('held.noReserve')
   if (!['DRAFT', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'].includes(workOrder.status)) return phrase('held.notOpen', { status: `status.${workOrder.status}` })
+  return null
+}
+
+/** The refusals a reserve says in its own words (POST /inventory/reservations: `body/lines/<i>/refusal/<CODE>`). */
+export const RESERVE_REFUSALS = ['NOT_AVAILABLE', 'LOT_NOT_AVAILABLE', 'HIDE_RESERVED', 'HIDE_NOT_IN_STOCK', 'LOT_HELD'] as const
+
+/**
+ * owr-s5-gh-walk2-hides (walk 2 E25): a refused reserve in the dialog's words — the first refused line's reason with its hide,
+ * never "someone changed it meanwhile" when nobody did. `hideCodes` follow the lines asked (one hide a line). Null: not a refusal.
+ */
+export function reserveRefusal(error: unknown, hideCodes: readonly string[]): Phrase | null {
+  if (!isApiError(error)) return null
+  for (const issue of error.issues) {
+    const match = /^body\/lines\/(\d+)\/refusal\/([A-Z_]+)$/.exec(issuePath(issue))
+    if (match && (RESERVE_REFUSALS as readonly string[]).includes(match[2]!)) return phrase(`reserve.refusal.${match[2]}`, { hide: hideCodes[Number(match[1])] ?? '—' })
+  }
   return null
 }
 

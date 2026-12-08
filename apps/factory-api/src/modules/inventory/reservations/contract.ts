@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, overrideField, quantity } from '@nexus/factory-domain/core/contracts'
 import { ITEM_TRACKINGS } from '@nexus/factory-domain/inventory/ledger/moves'
-import { MAX_RESERVATION_LINES, RESERVATION_KINDS, RESERVATION_STATUSES } from '@nexus/factory-domain/inventory/reservations/rules'
+import { MAX_RESERVATION_LINES, RESERVATION_KINDS, RESERVATION_STATUSES, STOCK_HELD_BY } from '@nexus/factory-domain/inventory/reservations/rules'
 import { SHADE_RULES } from '@nexus/factory-domain/inventory/reservations/shade'
 import { AREA_UOMS } from '@nexus/factory-domain/inventory/hides/area'
 import { LOT_QUALITY_STATUSES } from '@nexus/factory-domain/inventory/stock/overview'
@@ -162,8 +162,10 @@ export const availabilityContract = defineContract({
           hide: output({ id: id(), code: z.string() }),
           lotId: id().nullable(),
           onHand: z.string(),
-          /** Its lot is not released. */
+          /** Its lot is not released, or a quality hold holds it or its lot. */
           held: z.boolean(),
+          /** owr-s5-gh-walk2-hides (walk 2 E26): why — a quality hold (read first), else its lot not released; null: not held. */
+          heldBy: z.enum(STOCK_HELD_BY).nullable(),
           reservedFor: reservationView.shape.demand.nullable(),
         }),
       ),
