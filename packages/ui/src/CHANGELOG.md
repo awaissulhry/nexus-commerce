@@ -1,3 +1,22 @@
+## Small kit faults — a segmented strip that scrolls, the size grid's number padding, a fixed axis with no point (glitch hunt gh-b-42) — 2026-12-08
+
+Three faults of the factory's visual review fixed in the shared parts (rows V01-P13#2, V10-P14#1, V09-P13#2). One new optional
+prop; nothing else in an API changes, and a page that passes nothing new renders as before except where the fault was.
+- **`SegmentedControl overflow="scroll"`** (new, optional): options wider than their room scroll sideways inside it, and each
+  edge with more beyond it fades out and shows an arrow that scrolls that way — the Tabs strip's overflow marker
+  (`useStripEdges`, `revealDelta`, `stripStep` from `components/tabsScroll.ts`; `.nds-seg-scroller` / `.nds-seg-more` in
+  `primitives.css`). The chosen option is brought wholly into view (on load, when it changes, when a size changes); no
+  scrollbar (a toolbar keeps its height); the arrows take no focus and are hidden from screen readers. Asked by
+  /admin/documents, whose five views ran past a phone's edge ("Required d…" cut, no sign of more). Without the prop: the same
+  markup as before. `useStripEdges` takes an optional fifth argument, the items' selector (default `[data-tab-id]`).
+- **SizeGridView** (read view): the numbers' padding (`--nds-space-4` / `--nds-space-8`) is set under the table
+  (`.nds-size-grid-table .nds-size-grid-num`), so it beats the cells' `padding: 0`; the numbers sat on the cell's right border.
+  The edit view keeps its own padding. Commerce shows the size grid only on its design-system page.
+- **PerformanceGraph**: a series' fixed axis (`domain`, `ticks`) keeps its scale when no value is drawn on it — Recharts 3 drops
+  a fixed domain then unless `allowDataOverflow` is on, and the axis showed nothing ("On time (%)" with no week measured).
+  `axisScale(series, values)` turns it on for that case only (no value, nothing to overflow); with values, data outside the
+  domain still widens it, as before. Commerce's rating axes (Reviews) keep their scale on a period with no rating too.
+
 ## Dark mode controls you can read — the chosen segment, the empty box, the chart's ink (glitch hunt gh-b-20) — 2026-12-07
 
 Fixes in the shared parts, no new prop and no markup change apart from one class (VS3 · VS8 · VS14 of the factory's visual review).
