@@ -27,6 +27,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { outboundSyncQueue } from '../../lib/queue.js'
+import { withOutboundPriority } from '../sync-priority.js'
 import { logger } from '../../utils/logger.js'
 import { translateProductCopy } from '../ai/translate.service.js'
 import { PRICE_FIELD_KEYS } from '../field-resolution/propagation-fill.js'
@@ -319,7 +320,7 @@ export async function applyCatalogCascade(
       await outboundSyncQueue.add(
         'sync-job',
         { queueId, productId: input.productId, syncType: 'ATTRIBUTE_UPDATE', source: 'FM_CATALOG_CASCADE' },
-        { delay, jobId: queueId },
+        withOutboundPriority({ delay, jobId: queueId }, 'ATTRIBUTE_UPDATE'),
       )
     } catch (err) {
       logger.warn('applyCatalogCascade: BullMQ enqueue failed (DB row remains PENDING)', {
