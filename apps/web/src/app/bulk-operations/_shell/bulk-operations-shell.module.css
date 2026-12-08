@@ -1,0 +1,74 @@
+/*
+ * The Bulk operations area (layout.tsx → every page in BulkOperationsFrame). AppShell gives this area the edge-to-edge
+ * frame (`subheaderShell`), so the page room is set here, from the boards: the band of the subheader on top, then the
+ * content with 54 px at the sides and the bottom (26 px on top; the sheet 24 px); a phone has 16 px (Grid-phone board).
+ * The area's base size is the DS one, so text a page's own CSS gives no size is not the browser's 16 px.
+ */
+.shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--nds-bg);
+  color: var(--nds-text);
+  font-size: var(--nds-font-size-base);
+}
+
+/* Until a page of the area renders BulkOperationsFrame (History, Exports, Automation and Schedules, each in its own lane),
+   it keeps exactly the room AppShell gave it before this area owned its frame (`p-3 md:p-6`, a block wrapper). Remove this
+   rule when every page renders the frame. */
+.shell:not(:has(> [data-bo-frame])) {
+  display: block;
+  padding: var(--nds-space-12);
+}
+
+@media (min-width: 768px) {
+  .shell:not(:has(> [data-bo-frame])) {
+    padding: var(--nds-space-24);
+  }
+}
+
+.frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* History, Exports, Automation: 26 px top, 54 px sides and bottom. */
+.content {
+  min-width: 0;
+  padding: var(--nds-space-26) calc(var(--nds-space-24) + var(--nds-space-30)) calc(var(--nds-space-24) + var(--nds-space-30));
+}
+
+/* The bulk sheet: 24 px top, and a column that fills the height (the sheet scrolls inside its own box). */
+.sheet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--nds-space-24) calc(var(--nds-space-24) + var(--nds-space-30)) calc(var(--nds-space-24) + var(--nds-space-30));
+}
+
+@media (max-width: 719px) {
+  .content,
+  .sheet {
+    padding: var(--nds-space-16) var(--nds-space-16) calc(var(--nds-space-24) + var(--nds-space-30));
+  }
+}
+
+/* loading.tsx: the shape of the page while it loads (Kit-BulkNav: 10 px between the blocks). */
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+}
+
+/* page.tsx's placeholder: its two links side by side, apart (until PAGE-1 replaces the placeholder). */
+.placeholderActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--nds-space-8);
+}
