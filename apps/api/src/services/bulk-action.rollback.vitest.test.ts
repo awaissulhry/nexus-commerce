@@ -15,27 +15,41 @@
  *   - a run is rolled back once; a roll back that put nothing back does not mark the run rolled back;
  *   - Retry failed's preview shows the retry job's own Now → New; a price retry needs the price permission.
  */
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+vi.setConfig({ testTimeout: 120_000 })
 const state = vi.hoisted(() => ({ db: null as any }))
+// HIST-3b — every queue job and every channel call is seen; each product lock statement is recorded (ids per call).
+const h = vi.hoisted(() => ({ addJob: vi.fn(async () => ({ enqueued: true })), gateway: vi.fn(), locks: [] as string[][] }))
 vi.mock('@nexus/database', async () => {
   const { formulaDatabase } = await import('../test-support/formula-database.js')
   state.db = await formulaDatabase()
   return { default: state.db.client, prisma: state.db.client }
 })
-vi.mock('../lib/queue.js', () => ({ outboundSyncQueue: null, bulkJobQueue: null, redis: null, searchIndexQueue: null, readCacheQueue: null, addJobSafely: vi.fn(async () => undefined) }))
+vi.mock('../lib/queue.js', () => ({ outboundSyncQueue: { name: 'outbound-sync' }, bulkJobQueue: null, redis: null, searchIndexQueue: null, readCacheQueue: null, addJobSafely: (...a: unknown[]) => h.addJob(...(a as [])) }))
+vi.mock('./gateway/gateway.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./gateway/gateway.js')>()
+  return { ...real,
+    gatewayCall: (...a: unknown[]) => { h.gateway('gatewayCall', ...a); throw new Error('No channel call in this test') },
+    gatewayFetch: (...a: unknown[]) => { h.gateway('gatewayFetch', ...a); throw new Error('No channel call in this test') } }
+})
+vi.mock('./stock-lock.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./stock-lock.js')>()
+  return { ...real, lockProductStock: (tx: never, ids: Iterable<string>) => { h.locks.push([...new Set(ids)]); return real.lockProductStock(tx, ids) } }
+})
 vi.mock('./product-event.service.js', () => ({ productEventService: { emit: vi.fn(), emitMany: vi.fn(), emitManyTx: vi.fn() } }))
 vi.mock('./product-read-cache.service.js', () => ({ productReadCacheService: { refresh: vi.fn(), refreshMany: vi.fn(), refreshInTransaction: vi.fn() } }))
 
 import prisma from '../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
-import { BulkActionPermissionError, BulkActionService, BulkRollbackRefusedError } from './bulk-action.service.js'
+import { BulkActionPermissionError, BulkActionService, BulkRollbackRefusedError, ROLLBACK_REHEARSAL_PRODUCTS, rollbackChunks } from './bulk-action.service.js'
 import { PRICE_EDIT_REFUSAL } from './master-price.service.js'
 import { STATUS_ROLLBACK_NOTE, STOCK_ROLLBACK_REFUSAL } from './bulk-action/rollback-check.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 const service = new BulkActionService(prisma as never)
 afterAll(async () => { await state.db?.close() }, 60_000)
+beforeEach(() => { h.addJob.mockClear(); h.gateway.mockClear(); h.locks.length = 0 })
 
 const PERSON = 'u-hist3-person'
 const everything = () => true
@@ -268,4 +282,95 @@ describe('Retry failed', () => {
     const jobId = await run('PRICING_UPDATE', [{ productId: p.id, beforeState: { basePrice: 9 }, afterState: { basePrice: 10 } }])
     expect(await service.retryFailedPreview(jobId, everything)).toMatchObject({ failedItems: 0, canRetry: false, heldReason: 'No item of this run failed.' })
   }))
+})
+
+/** Every table of the database: its row count and a checksum of every row (an insert, update or delete changes it). */
+async function everyTable(): Promise<Record<string, string>> {
+  const { rows } = await state.db.db.query(`SELECT table_name AS t FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1`)
+  const out: Record<string, string> = {}
+  for (const { t } of rows as Array<{ t: string }>) {
+    const r = await state.db.db.query(`SELECT count(*)::int AS n, md5(coalesce(string_agg(x::text, '|' ORDER BY x::text), '')) AS sum FROM "${t}" x`)
+    const row = r.rows[0] as { n: number; sum: string }
+    out[t] = `${row.n}:${row.sum}`
+  }
+  return out
+}
+
+let markets: Promise<string> | null = null
+/** eBay DE + IT and one live eBay account, once; each call returns the account id. */
+function ebayAccount(): Promise<string> {
+  return (markets ??= scoped(async () => {
+    await prisma.marketplace.create({ data: { channel: 'EBAY', code: 'DE', name: 'Germany', currency: 'EUR', region: 'EU', language: 'de', languages: ['de'] } })
+    await prisma.marketplace.create({ data: { channel: 'EBAY', code: 'IT', name: 'Italy', currency: 'EUR', region: 'EU', language: 'it', languages: ['it'] } })
+    return (await prisma.channelConnection.create({ data: { channelType: 'EBAY', accountLabel: 'hist3b', isActive: true, isPrimary: true, externalAccountId: 'FAKE-EBAY' } as never })).id
+  }))
+}
+/** Live eBay listings of a product on the given markets, following the master price. */
+async function liveListings(productId: string, price: number, codes: Array<'DE' | 'IT'>) {
+  const account = await ebayAccount()
+  await prisma.channelListing.createMany({ data: codes.map((code) => ({
+    productId, channel: 'EBAY', marketplace: code, channelMarket: `EBAY_${code}`, region: 'EU', channelConnectionId: account,
+    listingStatus: 'ACTIVE', isPublished: true, externalListingId: `ITEM-${productId}-${code}`, price, masterPrice: price, followMasterPrice: true, pricingRule: 'FIXED',
+  })) as never })
+}
+
+describe('HIST-3b — what a roll back reaches, counted by a rehearsal of the same put backs', () => {
+  it('🔴 the preview counts the live listings and markets, and leaves nothing behind: no row, no job, no channel call', () => scoped(async () => {
+    const p = await product({ basePrice: 19.9 })
+    await liveListings(p.id, 19.9, ['DE', 'IT'])
+    const jobId = await run('PRICING_UPDATE', [{ productId: p.id, beforeState: { basePrice: 18 }, afterState: { basePrice: 19.9 } }])
+
+    const before = await everyTable()
+    const preview = await service.rollbackPreview(jobId, everything, PERSON)
+    expect(preview).toMatchObject({ canRollBack: true, overCap: false, livePushCap: 2000 })
+    expect(preview.sends).toEqual({ queued: 2, held: 0, refused: 0, refusedBy: { currency: 0, productBounds: 0, amazonBounds: 0 }, listings: 2, markets: 2 })
+    expect(await everyTable()).toEqual(before)
+    expect(h.addJob).not.toHaveBeenCalled()
+    expect(h.gateway).not.toHaveBeenCalled()
+
+    // The roll back sends what the rehearsal counted; its price jobs fire after the commit, one per queued row.
+    const result = await service.rollbackBulkActionJob(jobId, PERSON, everything)
+    expect(result).toMatchObject({ succeeded: 1, sends: preview.sends })
+    expect(await priceOf(p.id)).toBe(18)
+    const queued = await prisma.outboundSyncQueue.findMany({ where: { productId: p.id, syncStatus: 'PENDING' }, select: { id: true } })
+    expect(queued).toHaveLength(2)
+    expect(h.addJob.mock.calls.map((call) => ((call as unknown[])[3] as { jobId?: string }).jobId).sort()).toEqual(queued.map((q) => q.id).sort())
+    expect(h.gateway).not.toHaveBeenCalled()
+  }))
+
+  it('🔴 an attribute roll back\'s rehearsal (the instant enqueue) leaves no job; the run fires it after the commit', () => scoped(async () => {
+    const p = await product({ brand: 'New brand' })
+    await liveListings(p.id, 10, ['DE'])
+    const state = (value: string) => ({ attributeName: 'brand', kind: 'scalar', jsonKey: null, value })
+    const jobId = await run('ATTRIBUTE_UPDATE', [{ productId: p.id, beforeState: state('Old brand'), afterState: state('New brand') }])
+
+    const before = await everyTable()
+    const preview = await service.rollbackPreview(jobId, everything, PERSON)
+    expect(preview.sends).toMatchObject({ queued: 1, listings: 1, markets: 1 })
+    expect(await everyTable()).toEqual(before)
+    expect(h.addJob).not.toHaveBeenCalled()
+
+    expect(await service.rollbackBulkActionJob(jobId, PERSON, everything)).toMatchObject({ succeeded: 1, sends: { queued: 1, listings: 1 } })
+    expect(h.addJob).toHaveBeenCalledTimes(1)
+  }))
+
+  it('🔴 the rehearsal holds at most 25 products\' locks per transaction', () => scoped(async () => {
+    const items: Row[] = []
+    for (let i = 0; i < 30; i++) {
+      const p = await product({ basePrice: 19.9 })
+      items.push({ productId: p.id, beforeState: { basePrice: 18 }, afterState: { basePrice: 19.9 } })
+    }
+    const jobId = await run('PRICING_UPDATE', items)
+    expect((await service.rollbackPreview(jobId, everything, PERSON)).counts.putBack).toBe(30)
+    // The chunk locks (one ordered statement per chunk); the per-item locks name one product each.
+    expect(h.locks.filter((ids) => ids.length > 1).map((ids) => ids.length)).toEqual([ROLLBACK_REHEARSAL_PRODUCTS, 5])
+    expect(Math.max(...h.locks.map((ids) => ids.length))).toBeLessThanOrEqual(25)
+  }))
+
+  it('chunks cut a run by products, in its order (an item with no product rides along)', () => {
+    const item = (productId: string | null) => ({ productId })
+    const many = Array.from({ length: 27 }, (_, i) => item(`p${i}`))
+    expect(rollbackChunks(many).map((c) => c.length)).toEqual([25, 2])
+    expect(rollbackChunks([item('a'), item('a'), item(null), item('b')], 1).map((c) => c.map((i) => i.productId))).toEqual([['a', 'a', null], ['b']])
+  })
 })

@@ -35,7 +35,7 @@ import { masterCurrency } from './fx-rate.service.js';
 // The ONE channel price write: a bulk price override goes through it like every other channel price edit.
 import { writeChannelPrices } from './pim/channel-price-write.service.js';
 import { adjustmentPercentProblem, normalisePricingRule, PRICING_RULES, type PricingRuleName } from '@nexus/shared/listing-price';
-import { activeDatabaseTransaction, contextualDatabase, inDatabaseTransaction } from '../lib/database-context.js';
+import { activeDatabaseTransaction, afterDatabaseCommit, contextualDatabase, inDatabaseTransaction, inSavepoint } from '../lib/database-context.js';
 import { bulkActorNames } from './bulk-action-actor.js';
 // The quantity and buffer primitives the Studio matrix and Sync Control use (the single-listing edit's path).
 import { setFollowMasterQuantity, setStockBuffer, type FollowMasterChannel } from './follow-master.service.js';
@@ -60,6 +60,9 @@ import { currentBasePrice, pricingUpdateOutcome } from './bulk-action/pricing-up
 // HIST-3 — a roll back puts back only what still holds the run's value (the decision; the service reads and writes).
 import { rollbackField, rollbackRefusal, rollbackVerdict, STATUS_ROLLBACK_NOTE, stateAttribute, type RollbackVerdict } from './bulk-action/rollback-check.js';
 import { lockProductStock } from './stock-lock.js';
+// HIST-3b — a roll back's reach is the cascade's own count (SAFE-3's tally and cap), taken by a rehearsal of the roll back.
+import { addTally, countSendsInto, emptyTally, sendsOf, type OutboundSends, type OutboundTally } from './outbound-tally.js';
+import { BULK_SAVE_MAX_LIVE_PUSHES } from './products/bulk-save.service.js';
 
 // (Removed: a stubbed Decimal mock class whose `.plus()` returned
 // `this`, breaking every PRICING_UPDATE math op silently. Phase B-3
@@ -415,6 +418,14 @@ export interface RollbackPreview {
   /** The first `ROLLBACK_PREVIEW_ITEMS` items, the ones that go back first; `moreItems` counts the rest. */
   items: RollbackPreviewItem[];
   moreItems: number;
+  /**
+   * HIST-3b — what the roll back would send, counted by a rehearsal of the same put backs (rolled back on purpose):
+   * rows queued · held · refused, on how many live listings and markets. `null` when it cannot be rolled back.
+   */
+  sends: OutboundSends | null;
+  /** The most rows for live listings one change may queue (SAFE-3's cap); above it the roll back is refused whole. */
+  livePushCap: number;
+  overCap: boolean;
 }
 
 /** HIST-3 — what Retry failed would run, read before it runs (`GET /api/bulk-operations/:id/retry-failed/preview`). */
@@ -435,6 +446,56 @@ export const ROLLBACK_PREVIEW_ITEMS = 200;
 
 /** A run whose items all failed or were skipped changed nothing, so a roll back has nothing to put back. */
 const NOTHING_TO_ROLL_BACK = 'Nothing in this run changed, so there is nothing to put back.';
+
+/**
+ * HIST-3b — a rehearsal transaction holds at most this many products' locks (SAFE-4's measure: 200 products held them
+ * 15–18 s and real sales failed their 5 s limit), so the rehearsal runs in chunks of this size.
+ */
+export const ROLLBACK_REHEARSAL_PRODUCTS = 25;
+
+/** HIST-3b — the words of a roll back above the cap (the cap of one bulk change, SAFE-3). */
+export function rollbackCapRefusal(cap = BULK_SAVE_MAX_LIVE_PUSHES): string {
+  const n = cap.toLocaleString('en-GB');
+  return `This roll back sends more than ${n} updates to live listings. One change may send at most ${n}. Nothing was put back.`;
+}
+
+/** HIST-3b — the reason on each item a roll back did not reach because its sends passed the cap while it ran. */
+export function rollbackCapStop(cap = BULK_SAVE_MAX_LIVE_PUSHES): string {
+  return `Not put back: this roll back reached the limit of ${cap.toLocaleString('en-GB')} updates to live listings — left as it is.`;
+}
+
+/** HIST-3b — a roll back whose rehearsal queues more rows for live listings than one change may. Nothing was written; 422. */
+export class BulkRollbackCapError extends Error {
+  readonly statusCode = 422;
+  readonly code = 'LIVE_PUSH_CAP';
+  constructor(readonly sends: OutboundSends, readonly livePushCap = BULK_SAVE_MAX_LIVE_PUSHES) {
+    super(rollbackCapRefusal(livePushCap));
+    this.name = 'BulkRollbackCapError';
+  }
+}
+
+/** HIST-3b — thrown at the end of each rehearsal chunk: it rolls that transaction back on purpose. */
+class RollbackRehearsal extends Error {
+  constructor() { super('A roll back rehearsal is rolled back on purpose.'); }
+}
+
+/** HIST-3b — a run's items in order, cut so that no chunk names more than `size` products. */
+export function rollbackChunks<T extends { productId: string | null }>(items: readonly T[], size = ROLLBACK_REHEARSAL_PRODUCTS): T[][] {
+  const chunks: T[][] = [];
+  let chunk: T[] = [];
+  let products = new Set<string>();
+  for (const item of items) {
+    if (item.productId && !products.has(item.productId) && products.size >= size) {
+      chunks.push(chunk);
+      chunk = [];
+      products = new Set();
+    }
+    if (item.productId) products.add(item.productId);
+    chunk.push(item);
+  }
+  if (chunk.length) chunks.push(chunk);
+  return chunks;
+}
 
 /** The single-listing edit's own sentence (`PATCH /listings/:id`, `POST /listings/bulk-action`). */
 export const PUBLISH_FLAG_REFUSAL =
@@ -1236,10 +1297,15 @@ export class BulkActionService {
    * why it is left as it is. Writes nothing. A run that cannot be rolled back answers `canRollBack: false` with the
    * reason (never an error), so the screen holds its button with that reason.
    *
-   * It does not count the live listings the roll back reaches: that count is the cascade's own (SAFE-3's tally),
-   * added by HIST-3b. Until then the preview names no number of listings.
+   * HIST-3b — `sends` is what the roll back would send, counted by a rehearsal of the same put backs (rolled back on
+   * purpose, in chunks of at most 25 products): rows queued on how many live listings and markets, held, refused.
+   * Above the cap (the SUM of queued rows over the chunks, as SAFE-3's) the roll back is held with the reason.
    */
-  async rollbackPreview(jobId: string, can?: (permission: string) => boolean): Promise<RollbackPreview> {
+  async rollbackPreview(
+    jobId: string,
+    can?: (permission: string) => boolean,
+    actor: string | null = null,
+  ): Promise<RollbackPreview> {
     const job = await this.prisma.bulkActionJob.findUnique({ where: { id: jobId } });
     if (!job) throw new Error(`Job not found: ${jobId}`);
     const base = {
@@ -1247,6 +1313,9 @@ export class BulkActionService {
       jobName: job.jobName,
       actionType: job.actionType,
       note: job.actionType === 'STATUS_UPDATE' ? STATUS_ROLLBACK_NOTE : null,
+      sends: null,
+      livePushCap: BULK_SAVE_MAX_LIVE_PUSHES,
+      overCap: false,
     };
     const none = { items: 0, putBack: 0, leftAsIs: 0 };
     const refusal = rollbackRefusal(job);
@@ -1278,7 +1347,10 @@ export class BulkActionService {
     if (putBack === 0) {
       return { ...base, canRollBack: false, heldReason: 'Nothing to put back: every item changed since this run, or kept no record of its old value.', counts, items, moreItems };
     }
-    return { ...base, canRollBack: true, heldReason: null, counts, items, moreItems };
+    const tally = await this.rehearseRollback(job, decided.map((d) => d.item), actor ?? 'bulk-action-rollback', can);
+    const sends = sendsOf(tally, await this.marketsOf(tally.live));
+    const overCap = tally.queued > BULK_SAVE_MAX_LIVE_PUSHES;
+    return { ...base, canRollBack: !overCap, heldReason: overCap ? rollbackCapRefusal() : null, counts, items, moreItems, sends, overCap };
   }
 
   /** HIST-3 — a client that runs every write of a roll back item inside its transaction (`database-context.ts`). */
@@ -1310,8 +1382,9 @@ export class BulkActionService {
       const reason = `Roll back of bulk run ${original.id}`;
       switch (original.actionType) {
         case 'PRICING_UPDATE': {
+          let written: Awaited<ReturnType<MasterPriceService['update']>>;
           try {
-            await writer.masterPriceService.update(productId, Number(verdict.value), {
+            written = await writer.masterPriceService.update(productId, Number(verdict.value), {
               actor,
               reason,
               idempotencyKey: `rollback:${rollbackJobId}:${productId}`,
@@ -1322,6 +1395,18 @@ export class BulkActionService {
             // The product's floor or ceiling moved since the run: the old price is refused whole, nothing written.
             if (err instanceof MasterPriceRefusedError) return { ...verdict, putBack: false, reason: `${err.message} Left as it is.` };
             throw err;
+          }
+          // HIST-3b — inside the caller's transaction the cascade queues its rows but fires no job: they fire after
+          // the commit (each after its own hold), and a rehearsal's rollback drops them with the rows.
+          if (written.queuedSyncIds.length > 0) {
+            const queued = (await tx.outboundSyncQueue.findMany({
+              where: { id: { in: written.queuedSyncIds } },
+              select: { id: true, productId: true, syncType: true, holdUntil: true },
+            })) as Array<{ id: string; productId: string | null; syncType: string | null; holdUntil: Date | null }>;
+            await afterDatabaseCommit(`rollback-prices:${queued.map((q) => q.id).join(',')}`, async () => {
+              const { fireOutboundJobs } = await import('./outbound-enqueue.js');
+              await fireOutboundJobs(queued, { source: 'MASTER_PRICE_CHANGE' });
+            });
           }
           return verdict;
         }
@@ -1342,6 +1427,59 @@ export class BulkActionService {
   }
 
   /**
+   * HIST-3b — what a roll back would send, counted by doing it: the SAME put backs (`rollbackOneItem`: the lock, the
+   * check, the cascade) run in chunks of at most `ROLLBACK_REHEARSAL_PRODUCTS` products, each chunk its own transaction
+   * rolled back on purpose. The count is the tally the cascade itself takes (`outbound-tally.ts`); an item that fails
+   * or is left counts nothing, as in the run. Nothing is kept: no row, no audit, and every after-commit effect (queue
+   * jobs) is dropped with its transaction. `queued` is the SUM over the chunks (the cap's measure, as SAFE-3's).
+   */
+  private async rehearseRollback(
+    original: Pick<BulkActionJob, 'id' | 'actionType'>,
+    items: readonly BulkActionItem[],
+    actor: string,
+    can: ((permission: string) => boolean) | undefined,
+  ): Promise<OutboundTally> {
+    // Inside a caller's transaction the put backs would join it, and the rehearsal's throw could not undo them alone.
+    if (activeDatabaseTransaction()) throw new Error('A roll back rehearsal runs in its own transactions: it rolls them back.');
+    const writer = this.rollbackWriter;
+    const total = emptyTally();
+    for (const chunk of rollbackChunks(items)) {
+      let chunkTally = emptyTally();
+      try {
+        await inDatabaseTransaction(writer.prisma, async () => {
+          // Built inside the transaction: a restarted attempt starts from nothing.
+          chunkTally = emptyTally();
+          // The chunk's products are locked once, in one ordered statement (as every multi-product writer locks them).
+          await lockProductStock(activeDatabaseTransaction()!, chunk.map((it) => it.productId).filter((p): p is string => !!p));
+          for (const item of chunk) {
+            const itemTally = emptyTally();
+            const tried = await inSavepoint(() => countSendsInto(itemTally, () => this.rollbackOneItem(original, `rehearsal:${original.id}`, item, actor, can)));
+            if (tried.ok && tried.value.putBack) addTally(chunkTally, itemTally);
+          }
+          throw new RollbackRehearsal();
+        });
+        throw new Error('A roll back rehearsal must roll back.');
+      } catch (error) {
+        if (!(error instanceof RollbackRehearsal)) throw error;
+      }
+      addTally(total, chunkTally);
+    }
+    return total;
+  }
+
+  /** HIST-3b — on how many markets (channel · marketplace) these listings are: the words of a reach. */
+  private async marketsOf(listingIds: ReadonlySet<string>): Promise<number> {
+    const ids = [...listingIds];
+    const markets = new Set<string>();
+    for (let at = 0; at < ids.length; at += 1_000) {
+      for (const l of await this.prisma.channelListing.findMany({ where: { id: { in: ids.slice(at, at + 1_000) } }, select: { channel: true, marketplace: true } })) {
+        markets.add(`${l.channel}:${l.marketplace}`);
+      }
+    }
+    return markets.size;
+  }
+
+  /**
    * Roll back a finished bulk run: put back, item by item, the value the run replaced — only where the product still
    * holds the value the run set (HIST-3, `bulk-action/rollback-check.ts`). Every other item is left as it is and
    * recorded SKIPPED with the reason. The roll back is a new BulkActionJob (its items are the audit), acts for the
@@ -1354,6 +1492,11 @@ export class BulkActionService {
    *
    * Refused whole (BulkRollbackRefusedError, 409): not finished, already rolled back, itself a roll back, a stock or
    * other run type, nothing succeeded. Two roll backs of one run never both run: the first claims the run.
+   *
+   * HIST-3b — the cap: before any write, a rehearsal of the same put backs counts the rows they queue for live
+   * listings (the SUM over its chunks, SAFE-3's measure). Above `BULK_SAVE_MAX_LIVE_PUSHES` the roll back is refused
+   * whole (BulkRollbackCapError, 422), nothing written. While it runs it counts its own sends again; if they pass the
+   * cap after all (listings added since the rehearsal), it stops and lists every item it did not reach.
    */
   async rollbackBulkActionJob(
     originalJobId: string,
@@ -1364,6 +1507,8 @@ export class BulkActionService {
     succeeded: number
     failed: number
     skipped: number
+    /** HIST-3b — what the roll back sent: rows queued on how many live listings and markets, held, refused. */
+    sends: OutboundSends
   }> {
     const original = await this.prisma.bulkActionJob.findUnique({
       where: { id: originalJobId },
@@ -1391,6 +1536,12 @@ export class BulkActionService {
     );
     // The person who asked for the rollback (bulk-action-actor.ts); the system name only when none is known.
     const who = actor ?? 'bulk-action-rollback';
+
+    // HIST-3b — the cap, decided before anything is written (no job row either).
+    const rehearsed = await this.rehearseRollback(original, succeededItems, who, can);
+    if (rehearsed.queued > BULK_SAVE_MAX_LIVE_PUSHES) {
+      throw new BulkRollbackCapError(sendsOf(rehearsed, await this.marketsOf(rehearsed.live)));
+    }
 
     const rollbackJob = await this.prisma.bulkActionJob.create({
       data: {
@@ -1431,11 +1582,31 @@ export class BulkActionService {
     let failed = 0;
     let skipped = 0;
     const errors: Array<{ itemId: string; error: string; timestamp: Date }> = [];
+    // HIST-3b — what this roll back sends, counted where each row is born; an item rolled back counts nothing.
+    const sent = emptyTally();
 
     try {
       for (const item of succeededItems) {
         try {
-          const verdict = await this.rollbackOneItem(original, rollbackJob.id, item, who, can);
+          // Past the cap (listings added since the rehearsal): every item not reached yet is left and listed.
+          if (sent.queued > BULK_SAVE_MAX_LIVE_PUSHES) {
+            await this.prisma.bulkActionItem.create({
+              data: {
+                jobId: rollbackJob.id,
+                productId: item.productId,
+                variationId: item.variationId,
+                channelListingId: item.channelListingId,
+                status: 'SKIPPED',
+                errorMessage: rollbackCapStop(),
+                completedAt: new Date(),
+              },
+            });
+            skipped++;
+            continue;
+          }
+          const itemTally = emptyTally();
+          const verdict = await countSendsInto(itemTally, () => this.rollbackOneItem(original, rollbackJob.id, item, who, can));
+          addTally(sent, itemTally);
           if (verdict.putBack) {
             // The roll back's own record: from what the run set to what it replaced.
             await this.prisma.bulkActionItem.create({
@@ -1517,6 +1688,7 @@ export class BulkActionService {
       succeeded,
       failed,
       skipped,
+      sends: sendsOf(sent, await this.marketsOf(sent.live)),
     };
   }
 
