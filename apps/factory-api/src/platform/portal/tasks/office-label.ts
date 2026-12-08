@@ -36,6 +36,7 @@ export async function officeTaskLabelsOf(client: Client, tasks: readonly Labelle
   const lines = await found('SalesOrderLine', (ids) => client.salesOrderLine.findMany({ where: { id: { in: ids } }, select: { id: true, seq: true, order: { select: { number: true } } } }))
   const amendments = await found('SalesOrderAmendment', (ids) => client.salesOrderAmendment.findMany({ where: { id: { in: ids } }, select: { id: true, revision: true, order: { select: { number: true } } } }))
   const concessions = await found('NcrConcession', (ids) => client.ncrConcession.findMany({ where: { id: { in: ids } }, select: { id: true, seq: true, ncr: { select: { number: true } } } }))
+  const orderRequests = await found('PortalOrderRequest', (ids) => client.portalOrderRequest.findMany({ where: { id: { in: ids } }, select: { id: true, number: true } })) // owr-s1-r5-1
   const sampleOf = await sampleLabelsOf(client, null, [...approvals.values()].map((row) => ({ type: row.recordType, id: row.recordId })))
 
   /** The records whose label has a word of a language after the number; null: any other record (or it is no longer found). */
@@ -52,6 +53,12 @@ export async function officeTaskLabelsOf(client: Client, tasks: readonly Labelle
       case 'NcrConcession': {
         const concession = concessions.get(id)
         return concession ? counted(concession.ncr.number, RECORD_WORDS.concession, concession.seq) : null
+      }
+      // owr-s1-r5-1: a Draft or Sent order by its number once Sent, else "Draft order" in the reader's language (the adapter's label,
+      // platform/approvals-out/order-request.ts) — never the language it was asked in.
+      case 'PortalOrderRequest': {
+        const request = orderRequests.get(id)
+        return request ? (request.number ? sameWords(request.number) : { it: RECORD_WORDS.draftOrder.it, en: RECORD_WORDS.draftOrder.en }) : null
       }
       default:
         return null

@@ -33,6 +33,10 @@ describe('approval requests to partners (B-W2b-184)', () => {
     expect(kindsFor('SalesOrderLine')).toEqual(['PROOF'])
     expect(kindsFor('RiskAssessmentVersion')).toEqual(['SIGNATURE'])
     expect(kindsFor('Style')).toEqual(['SAMPLE', 'COLOUR', 'LEATHER', 'ARTWORK', 'FABRIC', 'TRIM'])
+    // owr-s1-r5-1: a Draft or Sent order's design (its PortalOrderRequest) is asked before Confirm — an artwork only.
+    expect(kindsFor('PortalOrderRequest')).toEqual(['ARTWORK'])
+    expect(askProblems({ kind: 'SAMPLE', recordType: 'PortalOrderRequest', question: 'Approve the sample.', dueAt: dueAtFor('SAMPLE', null, NOW), fileCount: 1 }, NOW).map((issue) => issue.path)).toEqual(['body/recordType'])
+    expect(askProblems({ kind: 'ARTWORK', recordType: 'PortalOrderRequest', question: 'Approve the design.', dueAt: dueAtFor('ARTWORK', null, NOW), fileCount: 1 }, NOW)).toEqual([])
     expect(APPROVAL_RECORD_TYPES).not.toContain('PayrollExport')
     expect(KIND_RULES.REVISED_ORDER).toMatchObject({ task: 'RECONFIRM_ORDER', price: true, withChanges: false })
     expect(APPROVAL_KINDS.filter((kind) => KIND_RULES[kind].price)).toEqual(['REVISED_ORDER'])
