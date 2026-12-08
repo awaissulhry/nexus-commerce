@@ -15,8 +15,8 @@ import { ClockScreen, type ClockAct, type ClockStep, type ClockViewModel } from 
 
 /**
  * The live SCR-170 (`/floor/clock`): the worker's time today from GET /people/clock/floor (once GET /people/clock/tablet
- * said the site clocks), Clock in, out and Break through POST /people/clock/floor; a badge scanned here, or a name and PIN, through POST /people/clock/scan (the person of the
- * badge, not always the one signed in). Offline: the signed-in person's taps go through the tablet's queue
+ * said the site clocks), Clock in, out and Break through POST /people/clock/floor; a badge scanned here, or a name and PIN,
+ * through POST /people/clock/scan (the person of the badge, not always the one signed in). Offline: the signed-in person's taps go through the tablet's queue
  * (`people.clock.record`) and a badge scanned is sealed until sent (kept.ts). Only a network failure falls back to them: a
  * refusal is shown, never queued. The fallback keeps the id of the try, so an answer lost on its way back is never a second
  * clock-in (queue/online-first.ts; B-W2b-77). Nobody signed in, the page is a kiosk: it stays on the scan, and a person's answer
