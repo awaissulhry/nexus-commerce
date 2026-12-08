@@ -13,6 +13,8 @@
  *   GET  /products/sheet/columns?market=IT&productTypes=COAT,GLOVES
  *   GET  /products/sheet?market=IT&page=1&limit=25&search=&status=&productTypes=&parentIds=
  *   POST /products/sheet/publish-preview  { ids[], channel, marketplace }
+ *   GET  /products/studio/sheet?market=IT&page=1&limit=25&…  — Bulk Operations: the studio's sheet for many families
+ *        (contract C2, `studio-catalogue-sheet.service.ts`; Shared product scope)
  *
  * The column set is cached in-process for five minutes: it is derived from the 24 h-cached Amazon
  * schema plus the eBay aspect table, and rebuilding it per page load would put the manifest
@@ -25,6 +27,13 @@ import { getSheetRows } from '../services/pim/sheet-rows.service.js'
 import { previewPublish } from '../services/pim/sheet-publish.service.js'
 import { TtlCache } from '../utils/ttl-cache.js'
 import { dictionaryVersion } from '../services/pim/dictionary-version.js'
+import { encodePooledSheetCells, encodeSheetCells } from '@nexus/shared/sheet-cell-wire'
+import { FEATURES as F } from '@nexus/shared/permissions'
+import { outsideDatabaseTransaction } from '../lib/database-context.js'
+import { financialSight, getCatalogueSheet } from '../services/pim/studio-catalogue-sheet.service.js'
+import { withSelectedReferenceNames } from '../services/pim/sheet-reference-names.js'
+import { ScopeNotAvailableError } from '../services/pim/studio-sheet.service.js'
+import { permissionCheckerFor } from './studio-matrix.routes.js'
 
 const columnCache = new TtlCache<Awaited<ReturnType<typeof getSheetColumns>>>({ ttlMs: 5 * 60_000, maxEntries: 64 })
 
@@ -104,6 +113,66 @@ const productsSheetRoutes: FastifyPluginAsync = async (fastify) => {
       if (err instanceof UnknownMarketError) return reply.code(400).send({ error: err.code, message: err.message, knownMarkets: err.known })
       request.log.error({ err, market }, '[sheet] row read failed')
       return reply.code(500).send({ error: 'sheet_rows_failed', message: err instanceof Error ? err.message : String(err) })
+    }
+  })
+
+  /**
+   * Bulk Operations (C2) — the studio's own sheet for a PAGE of families, Shared product scope: the same rows, columns,
+   * cells and compact wire as `GET /products/:id/studio/sheet`, paged by family (never split), with the page's counts.
+   * `rootIds` reads exact families back (≤ 200). One channel × market comes with API-3; until then a channel is refused.
+   */
+  fastify.get('/products/studio/sheet', async (request, reply) => {
+    const q = request.query as Record<string, unknown>
+    const market = String(q.market ?? '').trim().toUpperCase()
+    if (!market) {
+      return reply.code(400).send({ error: 'market is required', hint: q.marketplace !== undefined ? `This route takes ?market=, not ?marketplace= — e.g. ?market=${String(q.marketplace).toUpperCase()}` : 'e.g. ?market=IT' })
+    }
+    if (q.channel !== undefined || q.accountId !== undefined) {
+      return reply.code(400).send({ error: 'channel_scope_unavailable', message: 'This read serves the Shared product scope. A channel × market is not served here yet.' })
+    }
+    const oneOf = <T extends string>(name: string, allowed: T): T | undefined | null =>
+      q[name] === undefined || q[name] === '' ? undefined : q[name] === allowed ? allowed : null
+    const basePrice = oneOf('basePrice', 'none')
+    const readiness = oneOf('readiness', 'missing')
+    if (basePrice === null) return reply.code(400).send({ error: 'invalid_filter', message: 'basePrice takes only "none"' })
+    if (readiness === null) return reply.code(400).send({ error: 'invalid_filter', message: 'readiness takes only "missing"' })
+
+    const can = permissionCheckerFor(request)
+    try {
+      const sheet = await getCatalogueSheet({
+        market,
+        locale: q.locale ? String(q.locale) : undefined,
+        page: q.page === undefined ? undefined : Number(q.page),
+        limit: q.limit === undefined ? undefined : Number(q.limit),
+        search: q.search ? String(q.search) : undefined,
+        status: q.status ? String(q.status) : undefined,
+        productTypes: csv(q.productTypes),
+        brands: csv(q.brands),
+        basePrice,
+        readiness,
+        rootIds: q.rootIds === undefined ? undefined : csv(q.rootIds),
+        columns: q.columns === undefined ? undefined : csv(q.columns),
+        canEditPrice: can(F.productsPriceEdit),
+        canEditCost: can(F.pricingCostsEdit),
+        canSee: financialSight(can),
+      })
+      // Display names (eBay themes and categories) after the read transaction, as the studio route does.
+      const result = await outsideDatabaseTransaction(() => withSelectedReferenceNames(sheet))
+      reply.header('Server-Timing', [`studio;dur=${result.meta.tookMs}`, ...Object.entries(result.meta.phases ?? {})
+        .filter(([name]) => !name.includes('.')).map(([name, ms]) => `${name};dur=${ms}`)].join(', '))
+      reply.header('Cache-Control', 'no-store')
+      // The studio route's wire: `cells=compact` (each column's shared cell once), `patches=pooled` on top.
+      if (q.cells !== 'compact') return result
+      return q.patches === 'pooled' ? encodePooledSheetCells(result) : encodeSheetCells(result)
+    } catch (err) {
+      if (err instanceof UnknownMarketError) return reply.code(400).send({ error: err.code, message: err.message, knownMarkets: err.known })
+      if (err instanceof ScopeNotAvailableError) return reply.code(400).send({ error: err.code, message: err.message, availableChannels: err.available })
+      const e = err as { statusCode?: unknown; code?: unknown; message?: unknown }
+      if (typeof e?.statusCode === 'number' && typeof e?.code === 'string' && e.statusCode >= 400 && e.statusCode < 500) {
+        return reply.code(e.statusCode).send({ error: e.code, message: String(e.message ?? '') })
+      }
+      request.log.error({ err, market }, '[studio-sheet] many-family read failed')
+      return reply.code(500).send({ error: 'studio_sheet_failed', message: err instanceof Error ? err.message : String(err) })
     }
   })
 

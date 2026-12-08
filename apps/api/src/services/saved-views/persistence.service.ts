@@ -3,11 +3,17 @@ import prisma from '../../db.js'
 
 const LEGACY_OWNER = 'default-user'
 const WORKING_NAME = 'Current layout'
-const isSheetSurface = (surface: string) => /^product-edit:(views|layout):/.test(surface)
+/**
+ * The product sheets: the studio's (`product-edit:…`) and the Bulk Operations page's (`bulk-operations:…`, contract C4) —
+ * the same sheet surface, so the same rules: `<sheet>:views:<scope>` holds named views, `<sheet>:layout:<scope>` the working layout.
+ */
+const SHEETS = ['product-edit', 'bulk-operations'] as const
+const sheetOf = (surface: string) => SHEETS.find((sheet) => surface.startsWith(`${sheet}:`)) ?? null
+const isSheetSurface = (surface: string) => SHEETS.some((sheet) => surface.startsWith(`${sheet}:views:`) || surface.startsWith(`${sheet}:layout:`))
 const isProductsGridSurface = (surface: string) => surface === 'products-next' || surface === 'products-next:layout'
-const isWorkingSurface = (surface: string) => surface.startsWith('product-edit:layout:') || surface === 'products-next:layout'
+const isWorkingSurface = (surface: string) => SHEETS.some((sheet) => surface.startsWith(`${sheet}:layout:`)) || surface === 'products-next:layout'
 /** SHEET-VIEWS P2 — only a product sheet's NAMED views can be shared or be a product type's default. */
-const isSheetViewsSurface = (surface: string) => surface.startsWith('product-edit:views:')
+const isSheetViewsSurface = (surface: string) => SHEETS.some((sheet) => surface.startsWith(`${sheet}:views:`))
 
 export class SavedViewError extends Error {
   constructor(message: string, readonly status = 400) { super(message) }
@@ -253,10 +259,11 @@ export async function writeSavedView(userId: string, id: string | null, input: S
       const surface = existing?.surface ?? surfaceOf(input.surface)
       if (input.workingLayout !== undefined) {
         const companion = input.workingLayout
-        const layoutPrefix = surface.replace('product-edit:views:', 'product-edit:layout:')
+        const sheet = sheetOf(surface)
+        const layoutPrefix = sheet ? surface.replace(`${sheet}:views:`, `${sheet}:layout:`) : surface
         const sameScope = record(companion) && typeof companion.surface === 'string' && (surface === 'products-next'
           ? companion.surface === 'products-next:layout'
-          : surface.startsWith('product-edit:views:') && (companion.surface === layoutPrefix || companion.surface.startsWith(`${layoutPrefix}:`)))
+          : isSheetViewsSurface(surface) && (companion.surface === layoutPrefix || companion.surface.startsWith(`${layoutPrefix}:`)))
         if (!sameScope) {
           throw new SavedViewError('The working layout must belong to the same grid scope as the named view')
         }

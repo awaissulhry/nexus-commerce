@@ -18,8 +18,11 @@ import prisma from '../../db.js'
 import { SavedViewError, validateSavedViewPayload } from '../saved-views/persistence.service.js'
 
 const WORKING_NAME = 'Current layout'
-/** `product-edit:layout:master` or `product-edit:layout:<CHANNEL>` — one per sheet; never a per-market legacy surface. */
-const SURFACE = /^product-edit:layout:(master|[A-Z][A-Z0-9_]{1,30})$/
+/**
+ * `product-edit:layout:master` or `product-edit:layout:<CHANNEL>` — one per sheet; never a per-market legacy surface. The
+ * Bulk Operations page's sheet has the same two (`bulk-operations:layout:master|<CHANNEL>`, contract C4).
+ */
+const SURFACE = /^(product-edit|bulk-operations):layout:(master|[A-Z][A-Z0-9_]{1,30})$/
 
 export interface UserSheetLayoutRecord {
   id: string

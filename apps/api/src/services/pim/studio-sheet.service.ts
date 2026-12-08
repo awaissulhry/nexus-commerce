@@ -6,7 +6,7 @@ import { amazonImmutableDraftWarning } from './amazon-draft-policy.js'
 import type { ResolvedContent as importResolvedContent } from '@nexus/shared/content-language'
 import type { ContentWriteFacts } from '@nexus/shared/content-language'
 import type { AmazonOfferCellExtras } from './amazon-offer-cells.js'
-import type { StudioRowBusiness, StudioRowStock } from './studio-stock.js'
+import type { StudioRowBusiness, StudioRowSharedStock, StudioRowStock } from './studio-stock.js'
 import { marketLanguages } from './market-languages.js'
 import { PRIMARY_CONTENT_LOCALE } from './content-locale.js'
 import { isLocalizableContent, contentField, listingFollowsContent, listingShowsSharedContent, translationMissing } from './content-resolver.js'
@@ -349,6 +349,8 @@ export interface StudioRow {
    * and Quantity discounts columns show (`studio-stock.ts` `attachStudioStock`). Set on the Matrix, never written here.
    */
   business?: StudioRowBusiness
+  /** Bulk Operations, Shared scope only: the Stock (own warehouses) and FBA units behind those two read-only cells (`attachSharedStock`). */
+  sharedStock?: StudioRowSharedStock
   /**
    * S11 — channel scope only: the first column's SKU (the SKU Publish sends for this row's listing), whether it differs
    * from the Shared SKU, and whether it can be edited here (`studio-sheet-sku.ts`). The Shared scope's is `sku`.
@@ -1072,6 +1074,11 @@ export async function getStudioSheet(input: GetStudioSheetInput): Promise<Studio
 export interface StudioFamiliesInput extends Omit<GetStudioSheetInput, 'productId'> {
   /** Family ROOT ids, in the order the families come back (resolve a child to its parent first). An unknown or deleted id is not read (`missingRootIds`). */
   rootIds: readonly string[]
+  /**
+   * Bulk Operations (D3) — keep the Nexus catalog status (`Product.status`) column on the Shared scope. The studio drops
+   * it there (each channel scope has its own Status); the bulk page edits it, through the same row writer.
+   */
+  catalogStatus?: boolean
 }
 
 /** One family of a many-family read: its header, its listing groups (channel scope) and its rows (root first, as the studio). */
@@ -1213,7 +1220,7 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
   // list's "Catalog status", not a selling state, so the Shared scope no longer shows it: every channel scope has its own
   // Status column (Active / Inactive / Ended, sent by Publish). The field registry, the master-field gate, the Products
   // list's bulk edit and the workbook import and export keep it.
-  if (!wantChannel) columns = columns.filter((c) => !(c.key === 'status' && c.storage === 'column'))
+  if (!wantChannel && !input.catalogStatus) columns = columns.filter((c) => !(c.key === 'status' && c.storage === 'column'))
   const locale = normalizeLanguage(input.locale ?? marketLocale)
 
   let coordinate: SheetCoordinate | null = null
