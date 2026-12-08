@@ -57,6 +57,12 @@ describe('master price cascade — a different-currency market is refused, never
     expect(h.logConflict.mock.calls[0][0].message).toMatch(/not sent/i)
     expect(h.logConflict.mock.calls[0][0].message).toMatch(/GBP/)
   })
+  it('SAFE-3 — the master price push waits for the stock pushes: its BullMQ job has priority 10', async () => {
+    const f = fakeClient([listing('L-IT', 'EBAY', 'IT')])
+    await new MasterPriceService(f.client).update('p1', 19.9)
+    expect(h.addJob).toHaveBeenCalledTimes(1)
+    expect(h.addJob.mock.calls[0][3]).toMatchObject({ jobId: 'q-L-IT', priority: 10 })
+  })
   it('a market with no configured currency is refused too (unknown is not the master currency)', async () => {
     const f = fakeClient([listing('L-SE', 'AMAZON', 'SE'), listing('L-XX', 'AMAZON', 'XX')])
     const r = await new MasterPriceService(f.client).update('p1', 19.9)
