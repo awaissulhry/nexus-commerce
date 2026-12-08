@@ -14,6 +14,7 @@ import {
   BulkActionInputError,
   BulkActionPermissionError,
   BulkActionService,
+  BulkRollbackCapError,
   BulkRollbackRefusedError,
   type BulkActionType,
 } from '../services/bulk-action.service.js'
@@ -388,7 +389,8 @@ const bulkOperationsRoutes: FastifyPluginAsync = async (fastify) => {
   /**
    * GET /api/bulk-operations/:id/rollback/preview
    * HIST-3 — what a roll back would do, before it runs: each item's value now → the value it gets back, or why it is
-   * left as it is (changed since the run, no record, product gone). Writes nothing. A run that cannot be rolled back
+   * left as it is (changed since the run, no record, product gone), and (HIST-3b) `sends`: what it would send, counted by a
+   * rehearsal of the same put backs rolled back on purpose; above 2,000 queued live rows it is held. Writes nothing. A run that cannot be rolled back
    * answers 200 with `canRollBack: false` and the reason, so the screen holds its button with it. The path carries
    * `/rollback`, so it needs the rollback permission, as the roll back does.
    */
@@ -396,7 +398,7 @@ const bulkOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     '/bulk-operations/:id/rollback/preview',
     async (request, reply) => {
       try {
-        const preview = await bulkActionService.rollbackPreview(request.params.id, permissionCheckerFor(request))
+        const preview = await bulkActionService.rollbackPreview(request.params.id, permissionCheckerFor(request), bulkActorOf(request))
         return reply.send({ success: true, preview })
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
@@ -416,7 +418,8 @@ const bulkOperationsRoutes: FastifyPluginAsync = async (fastify) => {
    *
    * Returns 201 with { rollbackJobId, succeeded, failed, skipped }. 404 when the run is not there; 409 with the plain
    * reason when it cannot be rolled back (not finished, already rolled back, itself a roll back, a stock or other run
-   * type, nothing succeeded); 403 without the price permission.
+   * type, nothing succeeded); 403 without the price permission; 422 `LIVE_PUSH_CAP` when it would queue more than 2,000
+   * rows for live listings (HIST-3b: counted by a rehearsal before any write; nothing saved).
    */
   fastify.post<{ Params: { id: string } }>(
     '/bulk-operations/:id/rollback',
@@ -437,6 +440,10 @@ const bulkOperationsRoutes: FastifyPluginAsync = async (fastify) => {
         }
         // A run that cannot be rolled back → 409 with the plain reason; no price permission → 403.
         if (err instanceof BulkRollbackRefusedError) return reply.code(409).send({ success: false, error: msg })
+        // HIST-3b — above the cap: refused whole before any write (SAFE-3's 422 LIVE_PUSH_CAP shape).
+        if (err instanceof BulkRollbackCapError) {
+          return reply.code(422).send({ success: false, error: msg, code: err.code, livePushCap: err.livePushCap, sends: err.sends, nothingSaved: true })
+        }
         if (err instanceof BulkActionPermissionError) return reply.code(403).send({ success: false, error: msg })
         fastify.log.error(
           { err, jobId: id },
