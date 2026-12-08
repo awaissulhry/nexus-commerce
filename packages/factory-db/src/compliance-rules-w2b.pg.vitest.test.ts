@@ -265,6 +265,8 @@ describe('gate events', () => {
     expect(await refusal(s.requirementIds.labelLanguage, 'LABEL_PRINT', {}, floor())).toMatch(/-/)
     await expect(refusal(s.requirementIds.labelLanguage, 'LABEL_PRINT', { companyId: A.companyB, siteId: A.siteB }, floor())).rejects.toThrow(/row-level security/)
     await expect(override(label, {}, floor())).rejects.toThrow(/the floor never overrides a gate/)
+    // gh-b-36: every seeded event is at A1 now; the office writes one at B1 so the floor's read is a real check.
+    expect(await refusal(s.requirementIds.labelLanguage, 'LABEL_PRINT', { companyId: A.companyB, siteId: A.siteB })).toMatch(/-/)
     const seen = await sql(floor(), `SELECT DISTINCT "siteId"::text AS site FROM "GateEvent"`)
     expect(seen).toEqual([{ site: A.site }])
   })
