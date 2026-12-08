@@ -21,7 +21,7 @@ import {
 import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedFiles } from './files'
 import { seed as seedProduct } from './product'
-import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedHappened } from '../src/seed-calendar' // gh-base-seed-follow (owr-b-89's rule): what happened stays as written, never after the run day
 import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with their bytes
 
 /**
@@ -63,10 +63,10 @@ import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with the
 
 /** Fixed instants, so the seed never depends on the clock. */
 const T = {
-  library: seedAt('2026-11-21T08:00:00.000Z'),
-  spec: seedAt('2026-11-21T09:00:00.000Z'),
-  approved: seedAt('2026-11-21T10:00:00.000Z'),
-  released: seedAt('2026-11-21T11:00:00.000Z'),
+  library: seedHappened('2026-11-21T08:00:00.000Z'),
+  spec: seedHappened('2026-11-21T09:00:00.000Z'),
+  approved: seedHappened('2026-11-21T10:00:00.000Z'),
+  released: seedHappened('2026-11-21T11:00:00.000Z'),
 }
 
 export interface SizesDepthSeed {

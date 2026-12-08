@@ -20,7 +20,8 @@ import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedCompliance } from './compliance'
 import { seed as seedProduction } from './production'
 import { sharedShipmentIdOf } from './order-page' // gh-b-36: the shipment the shipment gate refused
-import { seedAt, seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { plusDays } from '@nexus/factory-domain/calendars/dates'
+import { seedDay, seedHappened, seedToday } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar; gh-base-seed-follow (owr-b-89's rule): what happened stays as written
 
 /**
  * The compliance rule library seed (W2b-4, schema wave 30/33, B-W2b-216), per tenant of seed/_core.ts, written in the tenant's
@@ -66,17 +67,25 @@ import { seedAt, seedDay } from '../src/seed-calendar' // B-W2b-F53: the seeds' 
 
 /** Fixed instants and days, so the seed never depends on the clock. */
 const T = {
-  register: seedAt('2026-11-23T08:00:00.000Z'),
-  refusedLabel: seedAt('2026-11-24T09:15:00.000Z'),
-  refusedRelease: seedAt('2026-11-24T10:00:00.000Z'),
-  stepUp: seedAt('2026-11-24T10:08:00.000Z'),
-  override: seedAt('2026-11-24T10:10:00.000Z'),
-  overrideUntil: seedAt('2026-11-27T10:10:00.000Z'),
+  register: seedHappened('2026-11-23T08:00:00.000Z'),
+  refusedLabel: seedHappened('2026-11-24T09:15:00.000Z'),
+  refusedRelease: seedHappened('2026-11-24T10:00:00.000Z'),
+  // The override on SEED-WO-0002's release is in force on the day the seed runs and was given before it (at most 3 days, its
+  // requirement's cap): it counts from the run day — yesterday 10:10, until the day after tomorrow 10:10, its step-up two minutes
+  // before — and never before the refusal it lifts (24 Nov 10:00, as written). Written as 24-27 Nov it would have ended before any
+  // run; moved on (seedAt) it was given in the future (gh-base-seed-follow).
+  ...overrideTimes(seedHappened('2026-11-24T10:10:00.000Z')),
   // gh-b-36: after SEED-SH-0004 was made (the order page seed, 26 November 08:00).
-  refusedShipment: seedAt('2026-11-26T14:30:00.000Z'),
-  approved: seedAt('2026-11-23T11:00:00.000Z'),
+  refusedShipment: seedHappened('2026-11-26T14:30:00.000Z'),
+  approved: seedHappened('2026-11-23T11:00:00.000Z'),
 }
 const day = (date: string): Date => new Date(`${date}T00:00:00.000Z`)
+/** The override's times: given at the later of `asWritten` and yesterday 10:10 (09:10 UTC), its step-up 2 minutes before, its end 3 days on. */
+function overrideTimes(asWritten: Date): { stepUp: Date; override: Date; overrideUntil: Date } {
+  const yesterday = new Date(`${plusDays(seedToday(), -1)}T09:10:00.000Z`)
+  const override = yesterday.getTime() > asWritten.getTime() ? yesterday : asWritten
+  return { stepUp: new Date(override.getTime() - 2 * 60_000), override, overrideUntil: new Date(override.getTime() + 3 * 86_400_000) }
+}
 
 export interface ComplianceRulesSeed {
   readonly regulationIds: { readonly ppe: string; readonly en17092_3: string; readonly en13594: string; readonly en13595: string }

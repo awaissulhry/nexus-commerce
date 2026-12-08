@@ -3,7 +3,7 @@ import { seedUuid, type SeedContext } from '../src/seeding'
 import { seed as seedHolds } from './holds'
 import { seed as seedInspectionPlans } from './inspection-plans'
 import { seed as seedQuality } from './quality'
-import { seedAt } from '../src/seed-calendar' // B-W2b-F53: the seeds' future follows the calendar
+import { seedHappened } from '../src/seed-calendar' // gh-base-seed-follow (owr-b-89's rule): what happened stays as written, never after the run day
 import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with their bytes
 
 /**
@@ -48,12 +48,12 @@ import { seedFile } from '../src/seed-files' // B-W2b-F59: seeded files with the
 /** Fixed instants, so the seed never depends on the clock. */
 const T = {
   /** The day SEED-LOT-LEA-09's Cr VI was tested: the lot's crViTestedAt and its result's testedOn. */
-  tested: seedAt('2026-11-17T00:00:00.000Z'),
-  written: seedAt('2026-11-18T08:00:00.000Z'),
-  measured: seedAt('2026-11-18T10:30:00.000Z'),
-  remeasured: seedAt('2026-11-19T09:00:00.000Z'),
-  cut: seedAt('2026-11-19T11:00:00.000Z'),
-  withdrawn: seedAt('2026-11-19T12:00:00.000Z'),
+  tested: seedHappened('2026-11-17T00:00:00.000Z'),
+  written: seedHappened('2026-11-18T08:00:00.000Z'),
+  measured: seedHappened('2026-11-18T10:30:00.000Z'),
+  remeasured: seedHappened('2026-11-19T09:00:00.000Z'),
+  cut: seedHappened('2026-11-19T11:00:00.000Z'),
+  withdrawn: seedHappened('2026-11-19T12:00:00.000Z'),
 }
 
 export interface LeatherSeed {
