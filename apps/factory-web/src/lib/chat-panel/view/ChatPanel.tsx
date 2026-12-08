@@ -12,7 +12,7 @@ import { ChatTonesContext, ListTonesSinkContext } from '../../record-thread/part
 import type { SenderTone } from '../../record-thread/parts/tones'
 import { WithMessages } from '../../../record-panels/i18n'
 import { CHAT_PANEL_NS, formOf, isFloor, type ChatDoor } from '../door'
-import { BUSY_FOCUS, FIELD_WAIT_MS, fieldTakesFocus } from '../focus'
+import { BUSY_FOCUS, FIELD_WAIT_MS, fieldTakesFocus, focusHeldInPanel } from '../focus'
 import type { ChatPanelApi } from '../index'
 import { chatKeyOf, keyOf, listRowsOf, sameTarget, subOf, titleOf, type ChatTab, type ChatTarget, type ListRow, type ListState } from '../model'
 import { ChatNavContext, type ChatNav } from '../nav'
@@ -144,6 +144,7 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
       const box = element.querySelector<HTMLElement>('textarea:not([disabled])')
       const row = element.querySelector<HTMLElement>('.fw-cp-row, .fw-cp-tab[aria-selected="true"]')
       if (box) return box.focus()
+      if (focusHeldInPanel(element, document.activeElement)) return // gh-lead-th8-focus: a part of the panel holds it (a line walked with J / K)
       if ((view.kind === 'list' && row) || tries > 40) return (row ?? element.querySelector<HTMLElement>('button') ?? element).focus()
       tries += 1
       frame = requestAnimationFrame(tryFocus)
