@@ -119,6 +119,20 @@ export interface DrillView {
   readonly more: number
 }
 
+/**
+ * gh-b-32 (V02-P10): each column of the records list as wide as its longest words, so "SEED-C1 · Seed Racing" (143 px) and
+ * "ST-0010 · Race suit No. 19" (161 px) stay whole while Priority ("Normal", 45 px) and Garments give their room back (all were
+ * 110 px). Measured in Inter: a cell's words run under 7 px a letter at 13 px (6.2–7.1), a head's under 6.6 at 11.5 px bold;
+ * a cell adds 28 px of padding, a head 50 px (padding and its menu). At most 240 px; the free room goes by the same weights.
+ */
+export function drillColumnWidths(view: { readonly columns: readonly DrillColumn[]; readonly rows: readonly Pick<DrillRow, 'cells'>[] }): { minWidth: number; flex: number }[] {
+  return view.columns.map((column) => {
+    const letters = view.rows.reduce((most, row) => Math.max(most, (row.cells[column.id] ?? '').length), 0)
+    const minWidth = Math.min(240, Math.max(90, Math.ceil(letters * 7) + 28, Math.ceil(column.label.length * 6.6) + 50))
+    return { minWidth, flex: minWidth / 100 }
+  })
+}
+
 const dash = '—'
 
 export function drillView(answer: DrillAnswer, t: Translate, locale: Locale): DrillView {

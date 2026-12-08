@@ -21,6 +21,7 @@ import { planWork } from './planned-orders/pass'
 import { lateWarnings } from '@nexus/factory-domain/planning/actions/late'
 import { raiseActionMessages } from './actions/messages'
 import { runInputsOf } from './run-log/snapshot'
+import { dropMaterialMemo } from '../production/dispatch/material-memo'
 
 /**
  * Run the plan for a site (PLN-062; A2 SCR-055 "Run plan now"): ONE command reads the site's open orders, BOMs, work
@@ -244,7 +245,7 @@ async function work(tools: CommandTools, site: SiteRow, note: string | null, tri
 
 /** planning.run: a new plan of the site (POST /planning/runs). */
 export async function runPlan(caller: CommandCaller, body: { readonly siteId: string; readonly note?: string | undefined }, idempotencyKey?: string): Promise<{ run: RunView; replayed: boolean }> {
-  officeContextOf(caller)
+  const { tenantId } = officeContextOf(caller)
   const site = await everyPartySiteFor(caller, body.siteId, PLANNING_RUN) // B-PR-10: a run plans every customer's work
   const note = body.note?.trim() ? body.note.trim() : null
   try {
@@ -254,6 +255,7 @@ export async function runPlan(caller: CommandCaller, body: { readonly siteId: st
       (tools) => work(tools, site, note, 'MANUAL'),
       { ...COMMAND_SETTINGS, timeoutMs: runTimeoutMs },
     )
+    dropMaterialMemo({ tenantId, companyId: site.companyId, siteId: site.id }) // gh-s4-speed-material-memo: the floor's flags read the new plan
     return { ...result, replayed }
   } catch (error) {
     if (!isDomainError(error)) await recordFailure(caller, site, 'MANUAL').catch(() => undefined)
@@ -266,7 +268,8 @@ export async function runPlan(caller: CommandCaller, body: { readonly siteId: st
  * site and day so a tick that runs twice answers from the first one's receipt. A run that is going is not waited for.
  */
 export async function runScheduledPlan(caller: CommandCaller, site: SiteRow, day: string): Promise<{ run: RunView; replayed: boolean }> {
-  if (caller.factoryContext?.audience !== 'system') throw new UnauthenticatedError()
+  const context = caller.factoryContext
+  if (context?.audience !== 'system') throw new UnauthenticatedError()
   try {
     const { result, replayed } = await runCommand(
       caller,
@@ -274,6 +277,7 @@ export async function runScheduledPlan(caller: CommandCaller, site: SiteRow, day
       (tools) => work(tools, site, null, 'SCHEDULED'),
       { ...COMMAND_SETTINGS, timeoutMs: runTimeoutMs },
     )
+    dropMaterialMemo({ tenantId: context.tenantId, companyId: site.companyId, siteId: site.id }) // gh-s4-speed-material-memo (this process's memo)
     return { ...result, replayed }
   } catch (error) {
     if (!isDomainError(error)) await recordFailure(caller, site, 'SCHEDULED').catch(() => undefined)

@@ -35,6 +35,7 @@
     }
   },
   "failed": "Non è stato possibile leggere le strutture d'ordine.",
+  "refusedBody": "Le strutture d'ordine le tiene il responsabile di produzione e le loro regole le vendite: il tuo ruolo non ha nessuno dei due permessi. Chiedi a un amministratore se ti serve.",
   "rules": {
     "title": "Regole",
     "answer": "Vince la prima regola che va bene. Un nuovo ordine prende la sua struttura da solo. Un ordine in lavorazione non cambia mai.",

@@ -15,7 +15,7 @@ import { floorOf, may } from './access'
 import { materialView, sortCards } from './board'
 import { attendanceOfDay, lineLoads, lineMinutesOf } from './facts'
 import { lineRowOf, siteRowOf, type Reader } from './store'
-import { cardAt, customerCodesOf, dispatchWorld, materialFlags, planView, type CustomerCodes, type DayCard, type DispatchWorld, type MaterialFlags } from './world'
+import { cardAt, customerCodesOf, dispatchWorld, floorMaterialFlags, planView, type CustomerCodes, type DayCard, type DispatchWorld, type MaterialFlags } from './world'
 
 /**
  * The floor's side of dispatch (B-W2b-49):
@@ -92,7 +92,7 @@ export async function myWork(caller: CommandCaller, prebuilt: { readonly world?:
   const person = cardsOfPerson(world, context.actorId)
   const { stationFor } = person
   const cards = sortCards(person.cards)
-  const flags = await systemView(caller).withClient((db: Reader) => materialFlags(db, site, cards.map((card) => card.workOrder.id)))
+  const flags = await systemView(caller).withClient((db: Reader) => floorMaterialFlags(db, context.tenantId, site, cards.map((card) => card.workOrder.id)))
   // B-PR-11: the customers' codes through the tenant's system view (the floor role reads no party).
   const codes = await systemView(caller).withClient((db: Reader) => customerCodesOf(db, cards.map((card) => card.workOrder.id)))
   // Their running or paused work comes first ("current one on top").
@@ -129,7 +129,7 @@ export async function floorLine(caller: CommandCaller, query: { readonly lineId?
     const mayManage = may(context, PRODUCTION_DISPATCH_MANAGE, scope)
     const stations = world.stations.filter((station) => station.lineId === line.id)
     const onLine = world.cards.filter((card) => stations.some((station) => station.id === card.stationId))
-    const flags = await materialFlags(db, site, onLine.map((card) => card.workOrder.id))
+    const flags = await floorMaterialFlags(db, context.tenantId, site, onLine.map((card) => card.workOrder.id))
     const opOf = new Map(world.cards.map((card) => [card.operation.id, card]))
     const rowsOf = (stationId: string) => world.rows.filter((row) => row.stationId === stationId && row.workerId !== null)
     const signedIn = await stationsWithSomeone(db, stations.map((station) => station.id), now)

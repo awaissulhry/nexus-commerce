@@ -289,6 +289,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   tabRef.current = tab
   const runPartsRef = useRef<(parts: readonly OrderPagePart[]) => void>(() => undefined)
   const toldSoonRef = useRef<() => void>(() => undefined) // F-SA-244
+  const noticesRef = useRef<() => void>(() => undefined) // gh-s1-rest (S1-A14)
   const reconnectRef = useRef<() => void>(() => void load())
   // F-PT-402: the customer's tech pack hangs on the order's inquiry — its file events are the page's too (read again on Production).
   const packRef = useRef<{ readonly inquiryId: string | null; readonly again: () => void }>({ inquiryId: null, again: () => undefined })
@@ -298,6 +299,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
       if (!value) return
       // F-SA-244: a new message on the order's conversation may be a change's line: its told lines are read again (a moment later).
       if (change.type === 'thread.message_posted' && change.fields.recordType === 'SalesOrder' && change.fields.recordId === value.id) toldSoonRef.current()
+      // gh-s1-rest (glitch hunt S1-A14): the customer said it paid for this order — its "I paid" notices are read again now, on any tab
+      // (Money's count, Overview's waiting row; a notice moves nothing owed, so no part of the order's watch list re-reads them).
+      if (change.type === 'payment_notice.sent' && change.fields.salesOrderId === value.id) noticesRef.current()
       const ids = watchedIds(value, value.live)
       if (packRef.current.inquiryId) ids.add(packRef.current.inquiryId) // F-PT-402
       const parts = partsOf(change, value.live, ids)
@@ -684,6 +688,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- owb-of5: what the design band and the Overview's new parts read beside the order (S3's legs, the picture's ports, the request it
   // came from, S5's baskets per department) and Restrict on the floor; the order is read again after a picture save or a restrict.
   const flow = useOrderFlow({ api, order: order.status === 'ready' ? order.value : null, permissions: session.permissions, files: orderRead, onReload: () => void load() })
+  noticesRef.current = flow.rereadNotices // gh-s1-rest (S1-A14)
   claimSubject.current = flow.model?.subject ?? null // owr-s2-33 (W-14f)
   const flowWords = useFlowWords() // owr-s2-mounts (A47): the design window's act, "Send the design for approval"
   // gh-s1-desk (E9): a design sent anyway and refused says why in its window (the flow's problem: a key of ours, else the server's words).
@@ -880,6 +885,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
         flow.actions.onBaskets?.()
         floorAsks.again()
         void asks.again()
+        // gh-s1-rest (glitch hunt S1-A14): the customer's "I paid" notices move without the order's version (one small read): on every
+        // tab, so Money's count and Overview's waiting row follow a server that only polls (Changes reads them in flow.again below).
+        if (tab !== 'changes') flow.rereadNotices()
         // The tab on screen's own parts (the others are read when they open, or when the order moves).
         if (tab === 'money') loadParts(value)
         if (tab === 'files') orderFiles.reload()

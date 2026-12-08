@@ -9,6 +9,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState' // gh-b-34 (VS9)
 import { useCalendarWords } from '../../../../_shared/calendar-grid/words'
 import type { Calendar, Pattern, PlanningSite, WorkingTime } from '../../api'
 import { calendarKinds, gridDaysOf, hoursOf, scopeNamer, weekBaseOf, type DayKindId } from '../../calendars/kinds'
@@ -76,6 +77,11 @@ function Sheet({ model }: { model: CalendarPrintModel }) {
       )
     : []
   const laneBase = (lane: LaneDays) => weekBaseOf(chainOf(lane.time.owner.calendars, (ready?.calendars ?? []) as Calendar[]), ready?.patterns ?? [])
+
+  // gh-b-34 (glitch hunt V09-P16#4, VS9): a role that may not read the plant calendar (no planning.view: the page asks nothing; or the
+  // read answered 403) gets the print page's one refusal — not "Plant calendar 2026 —" with its site missing, the years and a held
+  // Print above "Couldn't load the plant calendar".
+  if (model.load.status === 'error' && model.load.problem === 'ps.problem.forbidden') return <PrintRefused body={t('ps.problem.forbidden')} />
 
   return (
     <article className="fw-psp" aria-label={t('print.title', { year: model.year, site: model.site?.name ?? '' })}>

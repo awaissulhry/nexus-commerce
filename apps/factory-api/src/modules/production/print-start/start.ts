@@ -22,6 +22,7 @@ import { readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
 import { basketsAtPrintBySite, designFilesOf, designWaitsOf, draftGroupsOf, goodsLinesOf, orderNow, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
+import { dropMaterialMemo } from '../dispatch/material-memo'
 
 /**
  * POST /production/orders/:orderId/print-and-start (production.print.start; owb- order workflow, S3 ss2 step 2.2; settles L1, L6,
@@ -76,6 +77,7 @@ const DESIGN_WAITS_WORDS = 'The customer had not approved the design yet: printe
 export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string) {
   const { order, context } = await printOrder(caller, orderId)
   const reason = body.materialReason?.trim() ? body.materialReason.trim() : null
+  let released: readonly { readonly companyId: string; readonly siteId: string }[] = [] // gh-s4-speed-material-memo
   const { result } = await withCreditHolds(caller, idempotencyKey, () =>
     withGateRecords(caller, idempotencyKey, () =>
       command(caller, { name: 'production.printAndStart', idempotencyKey, input: { orderId, ...body }, record: { type: 'SalesOrder', id: order.id, expectedVersion: body.version } }, async (tools) => {
@@ -116,6 +118,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // 5. Each DRAFT released, today's release (a shortage passes with its reason; the passable stops with the kit's).
         const overrides = { ...(reason ? { materialOverride: { reason } } : {}), ...(answer.overrideCodes.length > 0 && body.override ? { override: body.override } : {}) }
         for (const draft of drafts) await releaseInCommand(tools, context, draft.id, overrides, { bumpVersion: true })
+        released = drafts
 
         // 6. The order picture for the floor of each site it released on.
         const sites = [...new Set(drafts.map((draft) => draft.siteId))]
@@ -159,6 +162,8 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
       }),
     ),
   )
+  // gh-s4-speed-material-memo: each site it released on — its floor's flags read the plan again.
+  for (const draft of released) dropMaterialMemo({ tenantId: context.tenantId, companyId: draft.companyId, siteId: draft.siteId })
   return result
 }
 
