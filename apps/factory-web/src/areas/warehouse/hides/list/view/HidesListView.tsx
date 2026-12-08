@@ -325,9 +325,11 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
       <div className="fw-st-head">
         <span className="fw-wl-status" role="status">
           <b>{stateWords(model.matching, t, locale)}</b>
-          {' · '}
+          {/* owr-s5-gh-visual-2 (V12-P04): at 390 the line broke before a dot ("· Updated 04:42"); the dot now stays at the end of
+              the line before (a no-break space before it). */}
+          {'\u00a0· '}
           {model.asOf ? t('stock:live.updated', { time: formatTime(model.asOf, place) }) : t('rec.notYet')}
-          {' · '}
+          {'\u00a0· '}
           {t(`stock:live.${model.live}`)}
         </span>
         <span className="fw-st-actions">
@@ -359,11 +361,13 @@ function HidesList({ model, actions }: { model: HidesListModel; actions?: HidesL
               active: tileView === tile.view,
             }
           }
+          // owr-s5-gh-visual-2 (V12-P04): no area (0 hides) said "— · their lot waits for quality"; it says the words alone.
+          const area = tile.count(model.counts) ? unitTotals(tile.count(model.counts)!.area, (uom) => t(`stock:uom.${uom}`), locale) : null
           return {
             label: t(`hd.tile.${tile.id}`),
             // Two numbers (design hd-metrics): the hides big, their area per unit under them (never adding units).
             value: tile.count(model.counts) ? t('stock:hides', { count: tile.count(model.counts)!.hides }) : '—',
-            hint: tile.count(model.counts) ? t(`hd.tileHint.${tile.id}`, { area: unitTotals(tile.count(model.counts)!.area, (uom) => t(`stock:uom.${uom}`), locale) }) : t('hd.tileHint.unknown'),
+            hint: area === null ? t('hd.tileHint.unknown') : area === '—' ? t(`hd.tileHintNone.${tile.id}`) : t(`hd.tileHint.${tile.id}`, { area }),
             onClick: () => actions?.onView?.(model.view === tile.view ? 'inStock' : tile.view),
             active: tileView === tile.view,
           }
