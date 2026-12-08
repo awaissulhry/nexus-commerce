@@ -98,6 +98,8 @@ beforeAll(async () => {
   h.clock.set(new Date())
   freshGuard(h)
   world = await partnerWorld(h, NS)
+  // The FAKE file store's gateway account: room for this file's photos (as approvals-out.pg sets it).
+  await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1`, [world.tenantId])
   await inTenant(h, world, async (client) => {
     // Customer B: the seed's second customer, its portal on, one buyer who may answer.
     await client.portalSettings.upsert({ where: { id: P3 }, create: { id: P3, partyId: P3, portalOn: true }, update: { portalOn: true }, select: { id: true } })
