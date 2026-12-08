@@ -237,6 +237,12 @@ export interface BuildVariationCellsInput {
   parentListings: Map<string, VariationListingFacts | null>
   /** A mapping-page rule for this coordinate, when one exists. VT.3 supplies the writer; VT.1 reads it. */
   rule?: ResolveVariationInput['rule']
+  /**
+   * The coordinate's mapping (`getMappingForMarketplaceWithWarnings`), for a caller that builds many families on ONE
+   * coordinate (the sheet of many families, Bulk Operations API-1): read once and shared, never once per family. Absent =
+   * read here, as before.
+   */
+  readMarketplaceMapping?: () => ReturnType<typeof getMappingForMarketplaceWithWarnings>
   categoriesByAlias?: Map<string, string | null>
   variantsByAlias?: Map<string, NonNullable<BuildVariationCellsInput['family']['variants']>>
 }
@@ -279,7 +285,7 @@ export async function loadVariationProjectionInput(input: BuildVariationCellsInp
   let rule = input.rule ?? null
   if (channel && input.rule === undefined) {
     try {
-      const { mapping } = await getMappingForMarketplaceWithWarnings(channel, input.coordinate!.marketplace)
+      const { mapping } = await (input.readMarketplaceMapping?.() ?? getMappingForMarketplaceWithWarnings(channel, input.coordinate!.marketplace))
       const stored = getVariationRule(mapping, category)
       if (stored) rule = { label: stored.rule.label ?? (category ? `${category} variations` : 'Channel variations'), category: stored.scope === 'category' ? category : null, theme: stored.rule.theme, mapping: stored.rule.axes }
     } catch (error) {

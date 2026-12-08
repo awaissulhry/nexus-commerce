@@ -34,7 +34,8 @@ vi.mock('./studio-columns.js', () => ({ getStudioColumns: (...a: unknown[]) => g
 vi.mock('./product-category-context.js', () => ({ productCategoryContext: async () => ({ connectionId: 'account', categories: ['CAT-1'], defaults: {} }) }))
 vi.mock('./mapping/index.js', () => ({ resolveChannelValues: async () => ({ byProduct: { p_solo: { imageUrls: { value: ['https://cdn.test/rule.jpg'], status: 'mapped', provenance: 'rule', rule: { source: 'images' }, warnings: [], errors: [], mappingErrors: [] } } }, categoryByProduct: {}, missingProductIds: [], meta: {} }) }))
 vi.mock('../images/media-plan.service.js', async (importOriginal) => ({ ...await importOriginal<object>(),
-  sheetMediaPlan: async () => plan.row ? { row: plan.row } : null }))
+  sheetMediaPlan: async () => plan.row ? { row: plan.row } : null,
+  sheetMediaPlans: async (ids: readonly string[]) => new Map(ids.map((id) => [id, plan.row ? { row: plan.row } : null])) }))
 
 import { getStudioSheet } from './studio-sheet.service.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'

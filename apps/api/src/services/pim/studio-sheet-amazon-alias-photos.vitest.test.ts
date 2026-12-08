@@ -39,7 +39,8 @@ vi.mock('./studio-columns.js', () => ({ getStudioColumns: (...a: unknown[]) => g
 vi.mock('./product-category-context.js', () => ({ productCategoryContext: async () => ({ connectionId: 'account', categories: ['COAT'], defaults: {} }) }))
 vi.mock('./mapping/index.js', () => ({ resolveChannelValues: async () => ({ byProduct: {}, categoryByProduct: {}, missingProductIds: [], meta: {} }) }))
 vi.mock('../images/media-plan.service.js', async (importOriginal) => ({ ...await importOriginal<object>(),
-  sheetMediaPlan: async () => plan.row ? { row: plan.row } : null }))
+  sheetMediaPlan: async () => plan.row ? { row: plan.row } : null,
+  sheetMediaPlans: async (ids: readonly string[]) => new Map(ids.map((id) => [id, plan.row ? { row: plan.row } : null])) }))
 
 import { getStudioSheet } from './studio-sheet.service.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
@@ -60,7 +61,7 @@ function setUp(input: { channel?: string; main: Record<string, unknown>; alias: 
   productFindMany.mockResolvedValue([{ id: 'p_solo', sku: 'SOLO', isParent: false, parentId: null, productType: null, name: 'Giacca', description: null,
     variationAxes: [], variantAttributes: {}, categoryAttributes: {}, translations: [], localizedContent: { und: collection('img-shared') },
     images: [file('img-main', 0), file('img-alias', 1), file('img-shared', 2)] }])
-  aliasFindMany.mockResolvedValue([{ id: 'alias-1', label: 'ALT1', position: 1, status: 'ACTIVE' }])
+  aliasFindMany.mockResolvedValue([{ id: 'alias-1', productId: 'p_solo', label: 'ALT1', position: 1, status: 'ACTIVE' }])
   channelListingFindMany.mockResolvedValue([
     { id: 'l-main', productId: 'p_solo', channel, marketplace: 'IT', channelConnectionId: 'account', platformAttributes: input.main, translations: [], aliasKey: '', aliasId: null, externalListingId: input.mainAsin ?? null },
     { id: 'l-alias', productId: 'p_solo', channel, marketplace: 'IT', channelConnectionId: 'account', platformAttributes: input.alias, translations: [], aliasKey: 'alias-1', aliasId: 'alias-1', externalListingId: input.aliasAsin ?? null },
