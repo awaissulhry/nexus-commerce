@@ -57,7 +57,7 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
     await assertSeesPage(client, context, row, { requestId }, 'Order request') // owr-s2-1 O16 (orders.view, or on it)
     const request = row!
     const scope = { companyId: request.companyId, partyId: request.partyId }
-    const own = await client.portalOrderRequest.findUnique({ where: { id: request.id }, select: { pictureFileId: true, party: { select: { code: true, legalName: true } } } })
+    const own = await client.portalOrderRequest.findUnique({ where: { id: request.id }, select: { pictureFileId: true, party: { select: { code: true, legalName: true, language: true /* owr-s1-r5-3 */ } } } })
     const lines = await readLines(client, [request.id]) // the live lines (a line taken out is left out by S1's readLines)
     const people = await readPeople(client, [request.id])
     const files = await readDraftFiles(client, [request.id], lines.map((line) => line.id))
@@ -113,6 +113,10 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
       // owr-s2-f1 (finish audit OFFICE-ORDERS row 1; prototype rec.js:81 the band's flags): "Customer on hold" — a hold in force on the
       // customer for the request's company (the orders sheet's rule, sheet.ts holdsInForce). (Restricted: the office read's own flag.)
       customerOnHold: (await holdsInForce(client, request.partyId, request.companyId)).length > 0,
+      // owr-s1-r5-3 (no-stops row 5; P core.js:749 designAsk): what "Send the design for approval" sends from this page — the request's own
+      // chosen picture (a file of the request: the mockup the customer approves; never the first line's design picture, which is the
+      // style's) and its customer's language, as the design desk's card; null: no picture chosen yet (the door says so).
+      send: own?.pictureFileId ? { pictureFileId: own.pictureFileId, language: own.party.language === 'en' ? ('en' as const) : ('it' as const) } : null,
     }
   })
 }

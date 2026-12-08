@@ -29,9 +29,13 @@ import './design-desk.css'
 /** The page's own words (messages/<locale>/design-desk.json). */
 export const DESK_NS = 'design-desk'
 
-/** owr-s1-f12b: what an order's card sends at once — the order, its number, its picture and language (the desk read's `send`). */
+/**
+ * owr-s1-f12b: what an order's card sends at once — the order, its number, its picture and language (the desk read's `send`). owr-s1-r5-3:
+ * `record` REQUEST — a Draft / Sent order's card (`orderId` is the request's id); absent: a confirmed order.
+ */
 export interface DeskSendCard {
   readonly orderId: string
+  readonly record?: 'ORDER' | 'REQUEST'
   readonly number: string
   readonly send: { readonly pictureFileId: string; readonly language: 'it' | 'en' }
 }
@@ -204,15 +208,16 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
   const orderHref = (orderId: string) => `${model.prefix}/sales/orders/${encodeURIComponent(orderId)}`
   // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749 designAsk): the design goes for approval AT ONCE (the order page's ONE send); held with the
   // order page's words while the order has no picture, or while a send runs; an older answer (no send facts) keeps the link to the order.
-  const sendDoor = (card: { readonly orderId: string; readonly number: string; readonly send?: DeskSendCard['send'] | null | undefined }) =>
+  // owr-s1-r5-3 (P office.js:84 `send` on every help / change card): a Draft / Sent order's card too (`record` REQUEST: its own page).
+  const sendDoor = (card: { readonly orderId: string; readonly record?: 'ORDER' | 'REQUEST'; readonly number: string; readonly send?: DeskSendCard['send'] | null | undefined }) =>
     !model.maySend ? null : card.send === undefined ? (
-      <Link className="nds-btn sm" href={orderHref(card.orderId)}>
+      <Link className="nds-btn sm" href={deskHrefOf(model.prefix, { kind: card.record ?? 'ORDER', id: card.orderId })}>
         <Send size={14} aria-hidden />
         <span>{t('design.send')}</span>
         <ChevronRight size={14} aria-hidden />
       </Link>
     ) : (
-      <Button size="sm" variant="secondary" heldReason={card.send === null ? f('design.noPicture') : model.sending ? f('design.busy') : null} onClick={() => card.send && actions?.onSendDesign?.({ orderId: card.orderId, number: card.number, send: card.send })}>
+      <Button size="sm" variant="secondary" heldReason={card.send === null ? f('design.noPicture') : model.sending ? f('design.busy') : null} onClick={() => card.send && actions?.onSendDesign?.({ orderId: card.orderId, ...(card.record === 'REQUEST' ? { record: 'REQUEST' as const } : {}), number: card.number, send: card.send })}>
         <Send size={14} aria-hidden /> {t('design.send')}
       </Button>
     )
@@ -315,16 +320,16 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                 }
               >
                 {talk(row, row.number ?? t('asked.newOrder'))}
-                {row.kind === 'ORDER' ? sendDoor({ orderId: row.id, number: row.number ?? '', send: row.send }) : null}
+                {sendDoor({ orderId: row.id, record: row.kind, number: row.number ?? row.subject ?? '', send: row.send }) /* owr-s1-r5-3: a Draft / Sent order's card too (a draft: its subject in the words) */}
               </RowCard>
             ))}
             {changes.map((row) => (
               <RowCard
                 key={row.approvalId}
                 tone="orange"
-                picture={picture(row.orderId, row.number)}
-                href={orderHref(row.orderId)}
-                title={`${row.number} · ${subjectOf(row.subject)}`}
+                picture={picture(row.orderId, row.number || t('asked.newOrder'), row.record === 'REQUEST' ? 'portalOrder' : 'order')}
+                href={deskHrefOf(model.prefix, { kind: row.record ?? 'ORDER', id: row.orderId }) /* owr-s1-r5-3: a Draft / Sent order opens its page */}
+                title={`${row.number || t('asked.newOrder')} · ${subjectOf(row.subject)}`}
                 sub={deskJobSubOf(row, jobWords) ?? `${t(`kind.${row.kind}`)} · ${t('sent', { date: when(row.sentAt) })}`}
                 chip={
                   <OfficeFlag tone="orange" icon={ArrowLeftRight}>
@@ -332,8 +337,8 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                   </OfficeFlag>
                 }
               >
-                {talk({ kind: 'ORDER', id: row.orderId }, row.number)}
-                {sendDoor({ orderId: row.orderId, number: row.number, send: row.send })}
+                {talk({ kind: row.record ?? 'ORDER', id: row.orderId }, row.number || t('asked.newOrder'))}
+                {sendDoor({ orderId: row.orderId, record: row.record, number: row.number || (row.subject ?? ''), send: row.send })}
               </RowCard>
             ))}
           </RowCards>
@@ -349,9 +354,9 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
               <RowCard
                 key={row.approvalId}
                 tone="blue"
-                picture={picture(row.orderId, row.number)}
-                href={`${orderHref(row.orderId)}?tab=changes#confirmation`}
-                title={`${row.number} · ${subjectOf(row.subject)}`}
+                picture={picture(row.orderId, row.number || t('asked.newOrder'), row.record === 'REQUEST' ? 'portalOrder' : 'order')}
+                href={row.record === 'REQUEST' ? deskHrefOf(model.prefix, { kind: 'REQUEST', id: row.orderId }) : `${orderHref(row.orderId)}?tab=changes#confirmation` /* owr-s1-r5-3 */}
+                title={`${row.number || t('asked.newOrder')} · ${subjectOf(row.subject)}`}
                 sub={deskJobSubOf(row, jobWords) ?? `${t(`kind.${row.kind}`)} · ${t('sent', { date: when(row.sentAt) })}`}
                 chip={
                   <OfficeFlag tone="blue" icon={Hourglass}>
@@ -359,7 +364,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                   </OfficeFlag>
                 }
               >
-                {talk({ kind: 'ORDER', id: row.orderId }, row.number)}
+                {talk({ kind: row.record ?? 'ORDER', id: row.orderId }, row.number || t('asked.newOrder'))}
               </RowCard>
             ))}
           </RowCards>

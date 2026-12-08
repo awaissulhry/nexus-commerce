@@ -24,7 +24,8 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     // owr-s1-f12b (pin moved): the body is the ONE builder (model designAskBodyOf), shared with the design desk; what it holds is pinned there.
     expect(flow).toContain('askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(),')
     const model = read('./model.ts')
-    expect(model).toContain("return { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: input.orderId,")
+    // owr-s1-r5-3: the record type is the caller's (a Draft / Sent order's request), SalesOrder when none is given.
+    expect(model).toContain("return { kind: 'ARTWORK', recordType: input.recordType ?? 'SalesOrder', recordId: input.orderId,")
     expect(model).toContain('fileIds: [input.pictureFileId], send: recipient !== null') // gh-s1-ask-links: an e-mail only to a known recipient
     expect(flow).toContain('if (!orderId || !pictureFileId || design.busy || !mayDesign) return')
     expect(flow.match(/askApproval\(/g)?.length).toBe(1)

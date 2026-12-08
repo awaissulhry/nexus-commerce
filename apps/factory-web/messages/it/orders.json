@@ -229,6 +229,7 @@
       "heldBare": "L’ordine è in pausa",
       "designHelp": "Il designer aiuta con la grafica",
       "designChange": "Il cliente chiede una modifica della grafica",
+      "designWaits": "La grafica attende l’approvazione del cliente",
       "floor": "Il reparto chiede al {to}: {what} ({basket})",
       "floorBare": "Il reparto chiede al {to}: {what}",
       "fileArrived": "È arrivato un file: controllalo ({what})",

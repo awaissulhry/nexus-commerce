@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, CalendarDays, Check, Clock, FileText, Hourglass, Link2, Lock, Mail, Pause, Route, Shirt, Tag as PriceTag, Users, type LucideIcon } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, Check, Clock, FileText, Hourglass, Image as ImageIcon, Link2, Lock, Mail, Pause, Route, Send, Shirt, Tag as PriceTag, Users, type LucideIcon } from 'lucide-react'
 import { materialWords } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s2-16b: the ONE sheet's material words (colour + picked choices)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Button, Tag } from '@nexus/ui/primitives'
@@ -30,6 +30,7 @@ import type { ChatKey } from '../../../../../lib/chat-panel/model'
 import type { RequestBand } from '../../record/band/api' // owr-s2-16b: the request's followers (O14)
 import { RequestPeople } from './RequestPeople' // owr-s2-16b: the People card lists them
 import { BandDoorsRow, BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20; owr-s2-27b: + the band's More actions in Order facts
+import { CustomerOverrideSlot } from '../../../../_shared/customer-override/slot' // owr-s1-r5-3: "Decide for <customer>…" on the design's row (as the confirmed order's)
 import './draft-overview.css'
 
 /**
@@ -92,6 +93,11 @@ export interface DraftOverviewProps {
    */
   readonly waits?: { readonly rows: readonly RequestWaitRow[]; readonly hrefs: { readonly hold: string | null; readonly sheet: string | null; readonly files: string | null } }
   /**
+   * owr-s1-r5-3 (no-stops row 5; P rec.js:505-506, :510): the design rows' doors — "Send the design for approval" (held in words: no
+   * picture, a send running; null: not this reader's) and the open request a design waits on ("Decide for <customer>…"); absent: none.
+   */
+  readonly designDoors?: { readonly send: { readonly held: string | null; readonly onSend: () => void } | null; readonly waitingId: string | null }
+  /**
    * owr-buildc-f6 (row 20; prototype rec.js:112 `money ? … 'Agreed prices ' + S.priceYear`): this reader reads prices (money.price AND
    * pricelists.view — the confirmed page's rule, LinkedCard): Linked records' "Agreed prices <year> ›" (Finance's Agreed prices page).
    */
@@ -149,7 +155,7 @@ export function draftMaterialsOf(rows: readonly (Pick<ProductRow, 'colour' | 'ch
   return out
 }
 
-export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, waits, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, life, number, customer, prefix, picture, confirm, linesHref, changesHref, waits, designDoors, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
   // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
   const frame = useRecordFrame()
   const panel = useChatPanel() // owr-s2-42 item 3
@@ -251,7 +257,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
                     </Button>
                   </div>
                 ) : (
-                  <WaitLine key={row.kind} row={row} hrefs={{ ...(waits?.hrefs ?? { hold: null, sheet: null, files: null }), lines: linesHref }} />
+                  <WaitLine key={row.kind} row={row} hrefs={{ ...(waits?.hrefs ?? { hold: null, sheet: null, files: null }), lines: linesHref }} design={designDoors} customer={customer?.name ?? ''} />
                 ),
               )}
             </div>
@@ -261,7 +267,7 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
             <div className="fw-dov-group">
               <span className="fw-dov-gh">{f('owr.waiting.onCustomer', { customer: customer?.name ?? '' })} <SectionCount count={onCustomer.length} /></span>
               {onCustomer.map((row) => (
-                <WaitLine key={row.kind} row={row} hrefs={{ ...(waits?.hrefs ?? { hold: null, sheet: null, files: null }), lines: linesHref }} />
+                <WaitLine key={row.kind} row={row} hrefs={{ ...(waits?.hrefs ?? { hold: null, sheet: null, files: null }), lines: linesHref }} design={designDoors} customer={customer?.name ?? ''} />
               ))}
             </div>
           ) : null}
@@ -412,21 +418,31 @@ export function DraftOverview({ record, life, number, customer, prefix, picture,
 }
 
 /** owr-s1-f4d (P rec.js:499-525 waitingOf, its icons): the row's mark — on hold · the text order · the price · the lines that wait. */
-const WAIT_ICON: Readonly<Record<RequestWaitRow['kind'], LucideIcon>> = { CONFIRM: Check, CUSTOMER_HOLD: Pause, NO_PRODUCT: Mail, NO_PRICE: PriceTag, LINES_WAIT: Hourglass }
+// owr-s1-r5-3 (P rec.js:505-510: 'image' on every design row).
+const WAIT_ICON: Readonly<Record<RequestWaitRow['kind'], LucideIcon>> = { CONFIRM: Check, CUSTOMER_HOLD: Pause, NO_PRODUCT: Mail, NO_PRICE: PriceTag, LINES_WAIT: Hourglass, DESIGN_HELP: ImageIcon, DESIGN_CHANGE: ImageIcon, DESIGN_WAITS: ImageIcon }
 
 /** One of P's rows: its mark, its words, "your turn" for this reader, its ONE door (only when the page has it). */
-function WaitLine({ row, hrefs }: { row: RequestWaitRow; hrefs: { readonly hold: string | null; readonly sheet: string | null; readonly files: string | null; readonly lines: string } }) {
+function WaitLine({ row, hrefs, design, customer }: { row: RequestWaitRow; hrefs: { readonly hold: string | null; readonly sheet: string | null; readonly files: string | null; readonly lines: string }; design?: DraftOverviewProps['designDoors']; customer: string }) {
   const f = useFlowWords()
   const o = useT('orders')
   const Icon = WAIT_ICON[row.kind]
   const said = row.words.ns === 'flow' ? f(row.words.key, row.words.params) : o(row.words.key, row.words.params)
   const door = row.door === 'hold' ? { href: hrefs.hold, words: o('waits.door.hold') } : row.door === 'sheet' ? { href: hrefs.sheet, words: f('owr.sentLines.openSheet') } : row.door === 'lines' ? { href: hrefs.lines, words: f('lm.draft.openLines') } : row.door === 'files' ? { href: hrefs.files, words: o('waits.door.files') } : null
-  const yours = row.mine && door?.href
+  // owr-s1-r5-3: the design rows' doors — Send the design for approval (an act, held in words), Decide for <customer>… (the shared part).
+  const send = row.door === 'sendDesign' ? (design?.send ?? null) : null
+  const decide = row.door === 'decide' && design?.waitingId ? design.waitingId : null
+  const yours = row.mine && (door?.href || send)
   return (
     <div className={`fw-dov-row${yours ? ' is-yours' : ''}`}>
       <Icon size={14} aria-hidden />
       <span className="fw-dov-grow">{said}</span>
       {yours ? <Tag tone="info">{f('lm.draft.yourTurn')}</Tag> : null}
+      {send ? (
+        <Button size="sm" variant="secondary" heldReason={send.held} onClick={send.onSend}>
+          <Send size={14} aria-hidden /> {f('design.send')}
+        </Button>
+      ) : null}
+      {decide ? <CustomerOverrideSlot source={{ requestId: decide }} customer={customer} layout="row" /> : null}
       {door?.href ? (
         <Button size="sm" variant="secondary" asChild>
           <Link href={door.href}>{door.words}</Link>
