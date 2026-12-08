@@ -39,7 +39,8 @@ describe('W6: the now sentence and the Baskets answer of an order with no basket
     expect(read('areas/sales/orders/record/band/use-order-flow.ts')).toContain("const FLOOR_STATUSES = new Set<string>(['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'])")
     // Overview's Where card: its tiles and its stage word stay an order-in-production thing (no strip on a confirmed order).
     expect(read('areas/sales/orders/record/view/overview/FlowParts.tsx')).toContain("{life === 'IN_PRODUCTION' && departments && departments.length > 0 ? <DeptStrip tiles={departments} kind=\"baskets\" /> : null}")
-    expect(read('areas/sales/orders/record/view/overview/WhereCard.tsx')).toContain("const place = life.life === 'CONFIRMED' ? cells.life('note.WAITS_FOR_PRINT')")
+    // gh-s1-walk2-order (E19): a confirmed order printed already says "Confirmed · Printed" (confirmedPlaceKeysOf), else waits for the print.
+    expect(read('areas/sales/orders/record/view/overview/WhereCard.tsx')).toContain("const place = life.life === 'CONFIRMED' ? confirmedPlaceKeysOf(printed).map((key) => cells.life(key)).join(' · ')")
     expect(read('areas/sales/orders/record/band/view/BandStateChip.tsx')).toContain("const lead = life.life === 'IN_PRODUCTION' ? leadOf(baskets) : null")
   })
 })

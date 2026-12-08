@@ -517,12 +517,23 @@ describe('F-PR-16 — the customer reads its own order and quote numbers, never 
     expect(quote.customerSeq).toBeGreaterThan(0)
     for (const [recordType, recordId, office, mine] of [['SalesOrder', orderId, order.number, `#${order.customerSeq}`], ['Quote', quoteId, quote.number, `#${quote.customerSeq}`]] as const) {
       const photo = await photoOf(recordType, recordId, `Made-up artwork ${recordType}.png`)
-      const made = await as(owner, 'POST', '/approvals-out', { kind: 'ARTWORK', recordType, recordId, email: BRAND_QA, question: 'Approve the artwork.', fileIds: [photo], send: true, language: 'en' }, 201)
+      // gh-s1-walk2-order (E16, S5's walk 2): the question names the office's number, as the order page's "Send the design for approval"
+      // writes it (order-record-flow design.question) — the customer reads it with its own number on every door and in the mail.
+      const made = await as(owner, 'POST', '/approvals-out', { kind: 'ARTWORK', recordType, recordId, email: BRAND_QA, question: `Please approve the design of ${office}.`, fileIds: [photo], send: true, language: 'en' }, 201)
       const id = made.request.id as string
+      const asked = `Please approve the design of ${mine}.`
       // The office reads the office's number.
       expect(made.request.record.words).toEqual({ it: office, en: office })
       const officeRead = (await as(owner, 'GET', `/approvals-out/${id}`)).request
       expect(officeRead.record.words).toEqual({ it: office, en: office })
+      expect(officeRead.question).toBe(`Please approve the design of ${office}.`)
+      // gh-s1-walk2-order (E16): the request mail — its subject and its text — names the customer's own number, never the office's.
+      const mailed = lastMail('approvals.request', BRAND_QA)!
+      const subject = await one<{ subject: string }>(`SELECT subject FROM "EmailOutbound" WHERE "templateKey" = 'approvals.request' AND "recordId" = (SELECT id FROM "OneOffLink" WHERE "recordId" = $1 AND purpose = 'APPROVAL')`, [id])
+      expect(subject.subject, recordType).toContain(` — ${mine} — `)
+      expect(subject.subject, recordType).not.toContain(office)
+      expect(textOf(mailed.raw), recordType).toContain(asked)
+      expect(textOf(mailed.raw), recordType).not.toContain(office)
       // The portal: the list and the page.
       const listed = (await as(quality, 'GET', '/portal/approvals?state=OPEN')).items.find((item: Json) => item.id === id)
       expect(listed?.words, recordType).toEqual({ it: mine, en: mine })
@@ -530,9 +541,11 @@ describe('F-PR-16 — the customer reads its own order and quote numbers, never 
       expect(page.request.words, recordType).toEqual({ it: mine, en: mine })
       expect(page.request.label, recordType).toBe(mine)
       // The APPROVAL link (one use; opening uses nothing).
-      const link = await viaLink(tokenOf(textOf(lastMail('approvals.request', BRAND_QA)!.raw)), 'GET', '/link/approval?language=en')
+      const link = await viaLink(tokenOf(textOf(mailed.raw)), 'GET', '/link/approval?language=en')
       expect(link.request.id).toBe(id)
       expect(link.request.words, recordType).toEqual({ it: mine, en: mine })
+      // gh-s1-walk2-order (E16): what we ask, on the list, the portal page and the link page.
+      for (const [where, question] of [['list', listed?.question], ['portal', page.request.question], ['link', link.request.question]] as const) expect(question, `${recordType} ${where}`).toBe(asked)
       for (const [where, body] of [['list', listed], ['portal', page], ['link', link]] as const) {
         expect(JSON.stringify(body), `${recordType} ${where}`).not.toContain(office)
         expect(JSON.stringify({ words: body.words ?? body.request.words, label: body.request?.label ?? null }), `${recordType} ${where}`).not.toMatch(OFFICE_SERIES)

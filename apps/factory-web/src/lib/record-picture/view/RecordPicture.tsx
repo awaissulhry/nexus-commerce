@@ -70,21 +70,24 @@ function Picture({ source, recordId, number, picture: own, styleCount: count, si
   if (face === 'picture' && picture) {
     const style = styleWords(picture) ?? number
     const more = moreOf(styleCount)
-    const name = `${t('open', { number })} · ${style}`
+    // gh-s1-walk2-order (E17, S5's walk 2): a picture just chosen whose small preview is not made yet said "no picture" (the bare shirt):
+    // it says it is being made (the waiting mark), never that there is none.
+    const preparing = !src && !broken && picture.preparing === true
+    const name = preparing ? t('preparing', { number }) : `${t('open', { number })} · ${style}`
     const body = (
       <>
-        {src && !broken ? <img src={src} alt={t('alt', { style })} loading="lazy" onError={() => setBroken(true)} /> : <Shirt size={mark} aria-hidden className={src === undefined ? 'fw-rpic-wait' : undefined} />}
+        {src && !broken ? <img src={src} alt={t('alt', { style })} loading="lazy" onError={() => setBroken(true)} /> : <Shirt size={mark} aria-hidden className={src === undefined || preparing ? 'fw-rpic-wait' : undefined} />}
         {more > 0 && <span className="fw-rpic-more">{t('more', { count: more })}</span>}
       </>
     )
     // F-OO-121 (order overview §2.2): a file that does not answer says so in its title ("The picture file is missing"), on every page.
-    const missing = broken ? t('broken') : undefined
+    const missing = broken ? t('broken') : preparing ? name : undefined
     return onOpen ? (
       <button type="button" className={className} onClick={onOpen} aria-label={label ?? name} title={missing ?? title ?? name} aria-busy={src === undefined || undefined} data-picture="">
         {body}
       </button>
     ) : (
-      <span className={className} role="img" aria-label={style} title={missing} aria-busy={src === undefined || undefined}>
+      <span className={className} role="img" aria-label={preparing ? name : style} title={missing} aria-busy={src === undefined || undefined}>
         {body}
       </span>
     )
