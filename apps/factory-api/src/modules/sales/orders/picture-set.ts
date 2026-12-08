@@ -96,11 +96,17 @@ const BODY_DATA: readonly string[] = ['MEASUREMENTS', 'BODY_PHOTO', 'MTM_PHOTO',
 const FILE_FACTS = { id: true, companyId: true, partyId: true, recordType: true, recordId: true, kind: true, category: true, contentType: true, status: true, priced: true, visibility: true } as const
 type FileFacts = Prisma.StoredFileGetPayload<{ select: typeof FILE_FACTS }>
 
+/**
+ * The TYPE a picture may be (ONE rule): an image a browser shows (product/images isPictureType) or a PDF. Pure. owr-s1-r5-6: the office's
+ * picture upload onto a SENT request (../portal-ordering/draft-files.ts) takes these types only.
+ */
+export const isOrderPictureType = (contentType: string): boolean => isPictureType(contentType) || contentType.split(';')[0]!.trim().toLowerCase() === 'application/pdf'
+
 /** Why this file cannot be the picture of a record of `companyId` whose own records are `recordIds` (null: it can). Pure. */
 export function pictureFileProblem(file: FileFacts | null, target: { readonly companyId: string; readonly recordIds: ReadonlySet<string> }): 'FILE' | null {
   if (!file) return 'FILE'
   if (file.status !== 'AVAILABLE') return 'FILE'
-  if (!(isPictureType(file.contentType) || file.contentType.split(';')[0]!.trim().toLowerCase() === 'application/pdf')) return 'FILE'
+  if (!isOrderPictureType(file.contentType)) return 'FILE'
   if (file.kind === 'FISCAL_ARCHIVE' || file.kind === 'AUDIO') return 'FILE'
   if (file.category !== null && BODY_DATA.includes(file.category)) return 'FILE'
   if (file.priced) return 'FILE'
