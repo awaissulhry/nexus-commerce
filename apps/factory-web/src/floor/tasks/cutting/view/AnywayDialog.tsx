@@ -13,6 +13,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { TaskLine } from '../../shared/view/TaskParts'
 import { ANYWAY_REASONS, anywayReady, type AnywayProblem, type CheckWarning } from '../model'
 import { mmWords, warningWords } from './check-words'
+import { dataWords, useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * SCR-094's pop-up "Cut anyway?" (design pop:hidecut.override, B-W2b-110 on B-W2b-103): what differs (each standing warning
@@ -62,7 +63,8 @@ export function AnywayDialog({ model, send }: { model: AnywayModel | null; send:
   const locale = useLocale()
   const reasonWords = useReasonWords()
   const names = useDsWords().floorNamePicker
-  const label = (reason: (typeof ANYWAY_REASONS)[number]) => (locale === 'it' ? reason.label.it : reason.label.en)
+  const lang = useDataLanguage()
+  const label = (reason: (typeof ANYWAY_REASONS)[number]) => dataWords({ code: reason.code, labelIt: reason.label.it, labelEn: reason.label.en }, 'CUT_ANYWAY', lang)
   const tiles: ReasonTile[] = ANYWAY_REASONS.map((reason) => ({ id: reason.code, label: label(reason), icon: TILE_ICON[reason.code] ?? <MessageSquareText />, tone: 'primary' }))
   const picked = model ? (ANYWAY_REASONS.find((reason) => reason.code === model.reasonCode) ?? null) : null
   const ready = model ? anywayReady(model.reasonCode, model.words) : false

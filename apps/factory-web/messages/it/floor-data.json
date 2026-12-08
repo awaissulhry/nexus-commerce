@@ -89,5 +89,79 @@
     "SKIPPED_STITCHES": "Salta i punti",
     "TWO_HAND_CONTROL": "Comando a due mani guasto",
     "ELECTRICAL_FAULT": "Guasto elettrico"
+  },
+  "MATERIAL_ASK": {
+    "MATERIAL_SHORT": "Materiale finito",
+    "MATERIAL_DAMAGED": "Materiale danneggiato",
+    "MATERIAL_WRONG": "Materiale sbagliato",
+    "MATERIAL_RECUT": "Serve un nuovo taglio",
+    "OTHER": "Altro"
+  },
+  "SCRAP_REFUSAL": {
+    "REWORK_INSTEAD": "Si può riparare: rilavorazione",
+    "WRONG_COUNT": "Conteggio sbagliato",
+    "WRONG_REASON": "Motivo sbagliato",
+    "OTHER": "Altro"
+  },
+  "CORRECTION_REFUSAL": {
+    "RECORDED_RIGHT": "Il conteggio registrato è giusto",
+    "COUNTS_WRONG": "I nuovi conteggi sono sbagliati",
+    "WRONG_REPORT": "Non è la segnalazione da correggere",
+    "OTHER": "Altro"
+  },
+  "HAND_BACK": {
+    "ADJUSTED": "Regolata",
+    "REPLACED_PART": "Sostituito un pezzo",
+    "CLEANED": "Pulita",
+    "OTHER": "Altro"
+  },
+  "FAILURE": {
+    "LOOSE_PART": "Pezzo allentato",
+    "WORN_PART": "Pezzo usurato",
+    "BROKEN_PART": "Pezzo rotto",
+    "ELECTRICAL": "Guasto elettrico",
+    "LUBRICATION": "Lubrificazione",
+    "SETTINGS": "Regolazioni",
+    "WRONG_USE": "Uso non corretto",
+    "OTHER": "Altro"
+  },
+  "EXTRA_REASON": {
+    "QUALITY_FIX": "Per correggere un difetto",
+    "MATERIAL_ISSUE": "Per un problema di materiale",
+    "CUSTOMER_CHANGE": "Richiesta del cliente",
+    "MISSING_FROM_ROUTING": "Manca nel ciclo",
+    "OTHER": "Altro (scrivi perché)"
+  },
+  "FLOOR_NOTE": {
+    "MATERIAL_DIFFERS": "Materiale diverso",
+    "MEASURE_DIFFERS": "Misura diversa",
+    "COLOUR_DIFFERS": "Colore diverso",
+    "STITCHING_DIFFERS": "Cucitura diversa",
+    "DAMAGED": "Danneggiato",
+    "PART_MISSING": "Manca un pezzo",
+    "OTHER": "Altro",
+    "ASKED_FILE": "Foto per una richiesta"
+  },
+  "ON_BEHALF": {
+    "BADGE_MISSING": "Senza badge",
+    "TABLET_DOWN": "Tablet fuori uso",
+    "CALLED_AWAY": "Chiamato altrove",
+    "FORGOT_TO_SCAN": "Dimenticato di scansionare",
+    "OTHER": "Altro (scrivi perché)"
+  },
+  "CUT_ANYWAY": {
+    "CHECKED_BY_EYE": "Controllata a vista: va bene",
+    "HIDDEN_PARTS": "Per parti interne o nascoste",
+    "NO_OTHER_HIDE": "Nessun'altra pelle disponibile",
+    "OFFICE_AGREED": "D'accordo con l'ufficio",
+    "OTHER": "Altro (scrivi perché)"
+  },
+  "HANDOVER": {
+    "PROBLEMS": "Problemi",
+    "HALF_DONE_BUNDLES": "Cesti a metà",
+    "MACHINES": "Macchine",
+    "MATERIAL": "Materiale",
+    "QUALITY": "Qualità",
+    "OTHER": "Altro"
   }
 }

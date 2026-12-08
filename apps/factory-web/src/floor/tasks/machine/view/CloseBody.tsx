@@ -15,6 +15,7 @@ import type { JobRecord, StoredMedia } from '../api'
 import { actionTiles, failureTiles, mediaHeld, type CloseDraft } from '../depth'
 import { afterHeld, WORDS_MAX } from '../model'
 import { StoredList, type Place } from './MediaParts'
+import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
 /**
  * Close on one screen (B-W2b-102; design floor.machine "close", QHS-190): "Action tiles (adjusted, replaced part, cleaned,
@@ -64,8 +65,9 @@ export interface CloseBodyProps {
 export function CloseBody({ record, draft, files, online, busy, uploading, failed, problem, t, locale, place, age, refusalWords, send }: CloseBodyProps) {
   const words = useReasonWords()
   const machine = record.job.machine
-  const actions: ReasonTile[] = actionTiles(locale).map((tile) => ({ id: tile.code, label: tile.label, icon: ACTION_ICON[tile.code] ?? <CircleHelp />, hint: tile.code === 'OTHER' ? t('symptom.saysWords') : undefined }))
-  const failures: ReasonTile[] = failureTiles(locale).map((tile) => ({ id: tile.code, label: tile.label, icon: FAILURE_ICON[tile.code] ?? <CircleHelp /> }))
+  const lang = useDataLanguage()
+  const actions: ReasonTile[] = actionTiles(lang).map((tile) => ({ id: tile.code, label: tile.label, icon: ACTION_ICON[tile.code] ?? <CircleHelp />, hint: tile.code === 'OTHER' ? t('symptom.saysWords') : undefined }))
+  const failures: ReasonTile[] = failureTiles(lang).map((tile) => ({ id: tile.code, label: tile.label, icon: FAILURE_ICON[tile.code] ?? <CircleHelp /> }))
   const mediaKey = mediaHeld({ online, count: 0, busy: uploading || busy })
   const minutes = record.close.minutesSoFar
   return (
