@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FactoryClient } from '@nexus/factory-db' // owr-s1-r5-2
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -31,6 +32,7 @@ import { asksOfLines, type OpenChange, type SheetAskColumn } from '@nexus/factor
 import { designerHelpsOf, type DesignerRecord } from '../orders/designer-helps'
 import { linePairsFor, type LinePair } from './line-pictures'
 import { remakesOf, type RemakeOf } from './remakes'
+import { orderDesignRecords } from '../orders/design-records' // owr-s1-r5-2
 
 /**
  * The portal orders sheet's rows as ONE order (owb- order workflow, S1 po1.1; design § 5b, § 5zi C, § 5zj A; the S1 build's FIXED
@@ -150,6 +152,19 @@ export async function draftRows(app: FastifyInstance, request: FastifyRequest, r
   return { rows, facts: new Map(found.map((row) => [row.id, { openCount: row.draft?.openCount ?? 0, startedByReader: row.draft?.startedBy.who === 'YOU' }])) }
 }
 
+/**
+ * owr-s1-r5-2: the OPEN design approvals of these orders, one row per approval with its order — on the order itself, or the artwork asked
+ * on the Draft / Sent order it was confirmed from (../orders/design-records.ts, read through). The party's own rows (row-level security).
+ */
+async function designsOfOrders(client: FactoryClient, orderIds: readonly string[]): Promise<{ readonly orderId: string }[]> {
+  const records = await orderDesignRecords(client, orderIds, { onLines: false })
+  const rows = await client.approvalRequest.findMany({ where: { status: 'OPEN', kind: { in: [...DESIGN_APPROVAL_KINDS] }, OR: records.where }, select: { recordType: true, recordId: true } })
+  return rows.flatMap((row) => {
+    const orderId = records.orderOf(row)
+    return orderId ? [{ orderId }] : []
+  })
+}
+
 /** The facts of every row of the page and the columns they use (see the file's head). */
 export async function sheetFacts(request: FastifyRequest, reader: PortalReader, items: readonly SheetItem[], drafts: ReadonlyMap<string, DraftFacts>, today: BusinessDate): Promise<{ readonly facts: Map<string, SheetFacts>; readonly ownColumns: OwnColumnView[] }> {
   const partyId = reader.session.partyId
@@ -168,7 +183,9 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
     requestLines: await readDraftLines(client, requestIds),
     people: await readDraftPeople(client, requestIds),
     columns: await ownColumnsOf(client, { requestIds, orderIds }),
-    designs: seesDesigns && orderIds.length > 0 ? await client.approvalRequest.findMany({ where: { recordType: 'SalesOrder', recordId: { in: orderIds }, status: 'OPEN', kind: { in: [...DESIGN_APPROVAL_KINDS] } }, select: { recordId: true } }) : [],
+    // owr-s1-r5-2: + an artwork asked on the Draft / Sent order an order was confirmed from (../orders/design-records.ts, read through;
+    // the order's own lines stay out, as before), counted on the order.
+    designs: seesDesigns && orderIds.length > 0 ? await designsOfOrders(client, orderIds) : [],
     asks: orderIds.length > 0 ? await client.orderChangeRequest.findMany({ where: { orderId: { in: orderIds }, status: { in: ['OPEN', 'COUNTERED'] } }, select: { orderId: true } }) : [],
     // owr-s2-1 P14: the open CHANGE and CANCEL asks with their cells (the partner's own rows: who asked is its own person id).
     lineAsks: orderIds.length > 0
@@ -228,7 +245,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
   )
   const statusOf = new Map(own.orders.map((order) => [order.id, order.status as SalesOrderStatus]))
   const count = (ids: readonly string[]) => ids.reduce((map, id) => map.set(id, (map.get(id) ?? 0) + 1), new Map<string, number>())
-  const designs = count(own.designs.map((row) => row.recordId))
+  const designs = count(own.designs.map((row) => row.orderId))
   const asks = count(own.asks.map((row) => row.orderId))
   const styleWords = (styleId: string | null) => {
     const style = styleId ? tenant.styles.get(styleId) : undefined

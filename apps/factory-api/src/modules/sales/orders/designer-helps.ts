@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { CommandTx } from '../../../core/command'
 import { ORDER_RECORD, REQUEST_RECORD } from './on-the-order'
+import { orderDesignRecords } from './design-records' // owr-s1-r5-2
 
 /**
  * owr-s2-1 (owr- "orders, both doors"; R5 P15 "Designer helps", P4 the portal order's `design: 'HELP'`; the office sheet's "With the
@@ -57,21 +58,23 @@ export async function designerFollowed(client: Client, records: readonly Designe
   return out
 }
 
-/** The orders whose newest design approval (PROOF or ARTWORK on the order or a line of it, not withdrawn) is approved. */
+/**
+ * The orders whose newest design approval (PROOF or ARTWORK on the order or a line of it, not withdrawn) is approved — owr-s1-r5-2: or
+ * on the Draft / Sent order it was confirmed from (./design-records.ts, read through).
+ */
 export async function designApprovedOf(client: Client, orderIds: readonly string[]): Promise<Set<string>> {
   const ids = unique(orderIds)
   const out = new Set<string>()
   if (ids.length === 0) return out
-  const lines = await client.salesOrderLine.findMany({ where: { orderId: { in: ids } }, select: { id: true, orderId: true } })
-  const orderOfLine = new Map(lines.map((line) => [line.id, line.orderId]))
+  const designRecords = await orderDesignRecords(client, ids)
   const approvals = await client.approvalRequest.findMany({
-    where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: [{ recordType: 'SalesOrder', recordId: { in: ids } }, ...(lines.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }] : [])] },
+    where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: designRecords.where },
     select: { recordType: true, recordId: true, status: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
   const seen = new Set<string>()
   for (const approval of approvals) {
-    const orderId = approval.recordType === 'SalesOrder' ? approval.recordId : orderOfLine.get(approval.recordId)
+    const orderId = designRecords.orderOf(approval)
     if (!orderId || seen.has(orderId)) continue
     seen.add(orderId)
     if (approval.status === 'APPROVED' || approval.status === 'APPROVED_WITH_CHANGES') out.add(orderId)

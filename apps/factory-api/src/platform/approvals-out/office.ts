@@ -17,7 +17,7 @@ import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // B-CP-023
 import { isMeasurementSheet } from '@nexus/factory-domain/files/measurements' // owb-b8
 import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions' // owb-b8
-import type { FactoryClient } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { command, requestHash, type CommandSpec, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../core/context'
 import { officeAuthOf } from '../auth/sessions/office-auth'
@@ -31,6 +31,8 @@ import { partnerRecordWords, partnerRefsOf } from '../portal/tasks/partner-label
 import { passChecks } from '../overrides/overrides'
 // owb-b8: the ONE "on the order" rule (it imports no platform file: no import loop).
 import { maySeeOrder } from '../../modules/sales/orders/on-the-order'
+// owr-s1-r5-2: an order's design approvals include the artwork asked on the Draft / Sent order it was confirmed from (read through).
+import { carriedRequestsOf, carriedWhere } from '../../modules/sales/orders/design-records'
 import type { RecordAdapter } from './adapter'
 import { deliverMail, mailReadyFor, queueMail } from './mail'
 import { sameWords } from './adapter'
@@ -111,6 +113,18 @@ async function designerPath(client: Client, context: OfficeContext, recordType: 
   const order = await orderOfDesignRecord(client, recordType, recordId)
   if (!order) return 'off'
   return (await maySeeOrder(client, context, { scope, ...order })) ? 'on' : 'off'
+}
+
+/**
+ * owr-s1-r5-2 (no-stops row 5 r5-2): the requests that are this record's own — itself and, for an order, the artwork asked on the Draft /
+ * Sent order it was confirmed from (modules/sales/orders/design-records.ts: read through, never rewritten). `kind`: one kind only (an
+ * ask's "one of the same kind waits": the order's ARTWORK replaces the request's waiting one, so the customer is never asked twice).
+ */
+async function ownRequestsWhere(client: Client, recordType: string, recordId: string, kind?: ApprovalKind): Promise<Prisma.ApprovalRequestWhereInput[]> {
+  const own: Prisma.ApprovalRequestWhereInput = { recordType, recordId }
+  if (recordType !== 'SalesOrder' || (kind !== undefined && kind !== 'ARTWORK')) return [own]
+  const carried = carriedWhere(await carriedRequestsOf(client, [recordId]))
+  return carried ? [own, carried] : [own]
 }
 
 /** A view read on the designer's path: it never withdraws (that stays the record's write right). */
@@ -279,7 +293,8 @@ export async function recordRequests(request: FastifyRequest, recordType: string
     else needs(actor, adapter, scope, 'view')
   }
   const rows = await request.withClient((client) =>
-    client.approvalRequest.findMany({ where: { recordType, recordId, ...(designOnly ? { kind: { in: [...DESIGN_KINDS] } } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100, select: OFFICE_COLUMNS }),
+    // owr-s1-r5-2: an order's list carries the artwork asked on its Draft / Sent order (its band and agreement read "approved" from it).
+    ownRequestsWhere(client, recordType, recordId).then((own) => client.approvalRequest.findMany({ where: { OR: own, ...(designOnly ? { kind: { in: [...DESIGN_KINDS] } } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100, select: OFFICE_COLUMNS })),
   )
   const viewer = { actor, actorId: context.actorId }
   // gh-s1-reads (E14): one connection, one batch of reads for the whole list (was one connection and ≈ 7 queries per row).
@@ -352,7 +367,8 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
   const askSpec: CommandSpec = { name: 'partners.approvals.ask', idempotencyKey, input: { ...body } }
   const receipt = idempotencyKey === undefined ? null : await request.withClient((client) => client.idempotencyReceipt.findFirst({ where: { scope: askSpec.name, key: idempotencyKey }, select: { requestHash: true } }))
   const repeat = receipt !== null && receipt.requestHash === requestHash(askSpec, context)
-  const waitingNow = repeat ? 0 : await request.withClient((client) => client.approvalRequest.count({ where: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, status: 'OPEN' } }))
+  // owr-s1-r5-2: an ARTWORK on an order also meets the one still waiting on the Draft / Sent order it came from (ownRequestsWhere).
+  const waitingNow = repeat ? 0 : await request.withClient(async (client) => client.approvalRequest.count({ where: { kind: body.kind, partyId, status: 'OPEN', OR: await ownRequestsWhere(client, body.recordType, body.recordId, body.kind) } }))
   const warned = overrideOutcome(waitingNow > 0 ? [replacesWaitingCheck(body.kind, waitingNow)] : [], body.override)
   if (warned.refused.length > 0) throw new OverrideNeededError(warned.refused)
 
@@ -421,7 +437,7 @@ export async function askApproval(request: FastifyRequest, body: AskBody, idempo
       if (again.held) throw new InvalidStateError(again.held)
       // owr-ov-a7 (BLOCKS A47, the override kit): one of the same kind waits — passed with the reason (ONE passChecks), it is
       // withdrawn in this same step (its link revoked, its task cancelled, approval_request.withdrawn), then the new one is asked.
-      const waiting = await tx.approvalRequest.findMany({ where: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, partyId, status: 'OPEN' }, select: { id: true } })
+      const waiting = await tx.approvalRequest.findMany({ where: { kind: body.kind, partyId, status: 'OPEN', OR: await ownRequestsWhere(tx, body.recordType, body.recordId, body.kind) }, select: { id: true } }) // owr-s1-r5-2
       await passChecks(tools, waiting.length > 0 ? [replacesWaitingCheck(body.kind, waiting.length)] : [], body.override)
       for (const { id } of waiting) await withdrawInCommand(tools, await lockRequest(tx, id), context.actorId, body.override!.reason.trim())
       await assertNoPayByLink(tx, { recordType: body.recordType, recordId: body.recordId })

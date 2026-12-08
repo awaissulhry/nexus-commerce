@@ -14,6 +14,7 @@ import { promiseLinesOf, LINES_LIMIT } from '../../planning/promise-keep/lines'
 import { dayOf, SITE_COLUMNS, type SiteRow } from '../../planning/store'
 import { readStages, stageOfLine } from '../../sales/order-changes/stages'
 import { readOrderFacts, type OrderFacts, type Reader } from '../../sales/orders/store'
+import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records' // owr-s1-r5-2
 
 /**
  * B-PR-17 (production plan §4 "5 plain stages", "Health", "Waiting on"; 08-backend §3 "Keeper"; review fixes R-21, R-31, R-35;
@@ -264,8 +265,10 @@ export async function readOrderProductionFacts(db: Reader, context: OfficeContex
   const roundApprovals = await roundApprovalIds(db, gates.flatMap((gate) => (gate.sampleRoundId ? [gate.sampleRoundId] : [])))
   // B-OP-021 (13-backend §3 B4): each blocker names the one record it is about (`ref`, office only) and, for a customer request
   // waiting on us, what it is (`sub`): the order page's ONE waiting list opens each in place.
+  // owr-s1-r5-2: + an artwork the customer was asked on the Draft / Sent order it was confirmed from (sales/orders/design-records.ts).
+  const fromRequest = carriedWhere(await carriedRequestsOf(db, [order.id]))
   const approvals = await db.approvalRequest.findMany({
-    where: { partyId: order.partyId, status: 'OPEN', OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...(roundApprovals.length > 0 ? [{ id: { in: roundApprovals } }] : [])] },
+    where: { partyId: order.partyId, status: 'OPEN', OR: [{ recordType: 'SalesOrder', recordId: order.id }, ...(roundApprovals.length > 0 ? [{ id: { in: roundApprovals } }] : []), ...(fromRequest ? [fromRequest] : [])] },
     select: { id: true, createdAt: true },
   })
   for (const row of approvals) blockers.push({ kind: 'APPROVAL', since: row.createdAt, ref: { type: 'ApprovalRequest', id: row.id } })

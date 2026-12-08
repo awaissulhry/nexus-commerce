@@ -17,6 +17,7 @@ import type { CustomerWaitKind } from './customer-waits-contract'
 import { ownOrdersOf } from './on-the-order'
 import { whereOf } from './orders'
 import type { Reader } from './store'
+import { orderDesignRecords } from './design-records' // owr-s1-r5-2
 
 /**
  * owr-s2-9c (S2 web's ask 2026-11-30 07:27; O9 the customer's Portal settings › "Asks that wait for the customer"; prototype rec.js:245 +
@@ -112,14 +113,14 @@ export async function waitsOf(db: Reader, partyId: string, orders: readonly { re
   const add = (orderId: string | null | undefined, kind: CustomerWaitKind, words: Words) => {
     if (orderId && out.has(orderId)) out.get(orderId)!.push({ kind, words })
   }
-  // DESIGN: on the order or one of its lines (ONE thing per order).
-  const lines = await db.salesOrderLine.findMany({ where: { orderId: { in: orderIds } }, select: { id: true, orderId: true } })
-  const orderOfLine = new Map(lines.map((line) => [line.id, line.orderId]))
+  // DESIGN: on the order or one of its lines (ONE thing per order) — owr-s1-r5-2: or on the Draft / Sent order it was confirmed from
+  // (./design-records.ts, read through: an artwork asked before Confirm still waits on the customer).
+  const designRecords = await orderDesignRecords(db, orderIds)
   const designs = await db.approvalRequest.findMany({
-    where: { partyId, status: 'OPEN', kind: { in: [...DESIGN_APPROVAL_KINDS] }, OR: [{ recordType: 'SalesOrder', recordId: { in: orderIds } }, ...(lines.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }] : [])] },
+    where: { partyId, status: 'OPEN', kind: { in: [...DESIGN_APPROVAL_KINDS] }, OR: designRecords.where },
     select: { recordType: true, recordId: true },
   })
-  const designed = new Set(designs.map((row) => (row.recordType === 'SalesOrder' ? row.recordId : orderOfLine.get(row.recordId))))
+  const designed = new Set(designs.map((row) => designRecords.orderOf(row)))
   for (const order of orders) {
     if (designed.has(order.id)) add(order.id, 'DESIGN', CUSTOMER_WAIT_WORDS.DESIGN)
     // ACCEPT: the order's own re-acceptance mark.
