@@ -72,6 +72,8 @@ function Print({ model }: { model: EfficiencyPrintModel }) {
           <p className="fw-ef-print-note">{t('print.privacy')}</p>
           <PrintSection title={t('section.tiles')}>
             <SummaryTable
+              // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+              stackOnPhone
               label={t('section.tiles')}
               columns={[t('tile.efficiency'), t('tile.onStandard'), t('tile.earned'), t('tile.attended'), t('tile.offStandard')]}
               align={['right', 'right', 'right', 'right', 'right']}
@@ -83,6 +85,7 @@ function Print({ model }: { model: EfficiencyPrintModel }) {
               <p>{t('lines.empty')}</p>
             ) : (
               <SummaryTable
+                stackOnPhone
                 label={t('lines.tableLabel')}
                 columns={[t('lines.line'), t('lines.people'), t('tile.efficiency'), t('tile.onStandard'), t('tile.earned'), t('tile.attended'), t('tile.offStandard')]}
                 align={[undefined, undefined, 'right', 'right', 'right', 'right', 'right']}

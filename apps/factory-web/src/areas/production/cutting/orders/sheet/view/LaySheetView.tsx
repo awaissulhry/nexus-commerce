@@ -125,6 +125,8 @@ function Sheet({ model }: { model: LaySheetModel }) {
               <section aria-label={t('sheet.rolls')}>
                 <h3 className="fw-ct-h3">{t('sheet.rolls')}</h3>
                 <SummaryTable
+                  // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                  stackOnPhone
                   label={t('sheet.rolls')}
                   density="roomy"
                   columns={[t('rolls.col.roll'), t('sheet.col.lot'), t('rolls.col.shade'), t('rolls.col.shrinkage'), t('sheet.col.planned'), t('sheet.col.spread'), t('sheet.col.splices'), t('sheet.col.endLoss'), t('sheet.col.endBack')]}
@@ -179,6 +181,7 @@ function Lines({ record, lay }: { record: CutOrderRecord; lay: LayView | null })
     <section aria-label={t('lines.title')}>
       <h3 className="fw-ct-h3">{t('lines.title')}</h3>
       <SummaryTable
+        stackOnPhone
         label={t('lines.title')}
         columns={[t('lines.col.workOrder'), t('lines.col.style'), t('lines.col.cell'), t('lines.col.ratio'), t('sheet.col.garments')]}
         align={['left', 'left', 'left', 'right', 'right']}

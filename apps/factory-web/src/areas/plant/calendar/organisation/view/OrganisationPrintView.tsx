@@ -74,6 +74,8 @@ function Print({ model }: { model: OrganisationPrintModel }) {
           {groups.map((group) => (
             <PrintSection key={group.key} title={`${group.company} · ${group.site ?? t('site.whole')}`} className="fw-hs-print-group">
               <SummaryTable
+                // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                stackOnPhone
                 label={t('orgPrint.tableLabel', { place: group.site ?? group.company })}
                 columns={[t('org.col.role'), t('org.col.person'), t('orgPrint.contact'), t('org.col.from'), t('orgPrint.law')]}
                 widths={['22%', '22%', '26%', '12%', undefined]}

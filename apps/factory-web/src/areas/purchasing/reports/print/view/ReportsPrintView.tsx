@@ -105,6 +105,8 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                  stackOnPhone
                   label={t('spend.tableLabel')}
                   widths={['26%']}
                   columns={[t(`by.${by}`), ...months.map((month) => monthText(month, locale)), ...(cost ? [t('col.production'), t('col.samples')] : []), t('col.orders'), t('col.lines'), t('col.sampleOrders'), ...(cost ? [t('col.share')] : [])]}
@@ -123,6 +125,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
             ) : (
               <>
                 <SummaryTable
+                  stackOnPhone
                   label={t('section.late')}
                   widths={['14%', '16%']}
                   columns={[t('late.col.line'), t('late.col.supplier'), t('late.col.material'), t('late.col.expected'), t('late.col.why'), t('late.col.workOrders'), t('late.col.salesOrders')]}

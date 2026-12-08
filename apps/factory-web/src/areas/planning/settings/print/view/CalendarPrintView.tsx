@@ -153,6 +153,8 @@ function Sheet({ model }: { model: CalendarPrintModel }) {
               <p className="fw-ps-hint">{t('print.lanesNone')}</p>
             ) : (
               <SummaryTable
+                // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                stackOnPhone
                 label={t('print.lanes')}
                 columns={[t('print.col.lane'), t('print.col.date'), t('print.col.kind'), t('print.col.name'), t('print.col.hours')]}
                 widths={['18%', '24%', '18%', '24%', '16%']}

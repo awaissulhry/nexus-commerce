@@ -91,6 +91,8 @@ function Print({ model }: { model: ReportsPrintModel }) {
                 <p>{t('attendance.empty', { month: monthText(model.month, locale) })}</p>
               ) : (
                 <SummaryTable
+                  // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                  stackOnPhone
                   label={t('attendance.tableLabel')}
                   columns={[t('attendance.group'), t('attendance.people'), t('attendance.ordinary'), t('attendance.overtimeDay'), t('attendance.overtimeNight'), t('attendance.overtimeHoliday'), t('attendance.night'), t('attendance.holiday'), ...codes]}
                   align={[undefined, undefined, 'right', 'right', 'right', 'right', 'right', 'right', ...codes.map(() => 'right' as const)]}
@@ -126,6 +128,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
             <p>{t('earnings.empty')}</p>
           ) : (
             <SummaryTable
+              stackOnPhone
               label={t('earnings.tableLabel')}
               columns={[model.address.earnings === 'month' ? t('earnings.month') : t('earnings.line'), t('earnings.people'), t('earnings.pieces'), t('earnings.earnings'), t('earnings.makeUp'), t('earnings.share')]}
               align={[undefined, undefined, 'right', 'right', 'right', 'right']}
