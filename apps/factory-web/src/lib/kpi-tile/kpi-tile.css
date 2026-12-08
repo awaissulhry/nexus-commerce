@@ -120,8 +120,8 @@ button.fw-kpi {
    is drawn smaller in a narrow tile so all of it stays inside. The body fills the tile beside the icon and is its own size container;
    the size follows its width and the number's length (`--fw-kpi-chars`, KpiTile: a figure of bold Inter is about 0.55 em, 0.58 keeps a
    margin), never above the design's 26 px. Without container units the 26 px above stays. The body also stretches across the tile
-   (`align-self`): a size container takes no width from its words, so wherever a tile is laid out as a column (Home › KPI library's
-   page class `.fw-kpi`, areas/home/kpis/kpis.css, shares this name) the body still has the tile's width and never folds to nothing. */
+   (`align-self`): a size container takes no width from its words, so wherever a tile is laid out as a column the body still has the
+   tile's width and never folds to nothing (gh-b-31: Home › KPI library's page classes are `.fw-kpilib…` now, no longer this name). */
 .fw-kpi-body {
   flex: 1 1 0;
   align-self: stretch;

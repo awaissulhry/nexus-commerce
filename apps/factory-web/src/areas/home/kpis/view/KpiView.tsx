@@ -107,7 +107,7 @@ function KpiScreen({ model, actions }: { model: KpiModel; actions?: KpiActions }
 
   if (!model.can.view) {
     return (
-      <div className="fw-kpi">
+      <div className="fw-kpilib">
         <Card padded>
           <EmptyState icon={<ShieldOff size={24} aria-hidden />} title={t('noAccess.title')} description={t('noAccess.body')} />
         </Card>
@@ -117,8 +117,8 @@ function KpiScreen({ model, actions }: { model: KpiModel; actions?: KpiActions }
   if (!record) {
     const notFound = model.record.problem === 'error.notFound'
     return (
-      <div className="fw-kpi">
-        <div className="fw-kpi-recband">
+      <div className="fw-kpilib">
+        <div className="fw-kpilib-recband">
           <DetailHeader backAsChild backLabel={back} title={model.record.problem ? t('kpi.noun') : <Skeleton width={260} height={22} />} />
         </div>
         <Card padded>
@@ -140,7 +140,7 @@ function KpiScreen({ model, actions }: { model: KpiModel; actions?: KpiActions }
               }
             />
           ) : (
-            <p className="fw-kpi-muted" role="status">
+            <p className="fw-kpilib-muted" role="status">
               <Spinner size={14} /> {t('common.loading')}
             </p>
           )}
@@ -164,7 +164,7 @@ function KpiScreen({ model, actions }: { model: KpiModel; actions?: KpiActions }
   const retireHeld = ownerOnly ?? (hand.inForce === null ? t('held.nothingInForce') : model.busy ? t('held.busy') : null)
 
   const band = (
-    <span className="fw-kpi-actions">
+    <span className="fw-kpilib-actions">
       <Button size="sm" variant={model.can.manage ? 'primary' : 'secondary'} heldReason={newHeld ?? undefined} onClick={() => actions?.onNewVersion?.()}>
         <PencilLine size={14} aria-hidden /> {t('kpi.newVersion')}
       </Button>
@@ -189,17 +189,17 @@ function KpiScreen({ model, actions }: { model: KpiModel; actions?: KpiActions }
   )
 
   return (
-    <div className="fw-kpi">
-      <div className="fw-kpi-recband">
+    <div className="fw-kpilib">
+      <div className="fw-kpilib-recband">
         <DetailHeader backAsChild backLabel={back} title={words.name} actions={band} />
-        <div className="fw-kpi-meta">
+        <div className="fw-kpilib-meta">
           <Tag tone="neutral">{t(`area.${areaOf(record.key)}`)}</Tag>
           <Tag tone={statusSaid.tone}>{statusSaid.text}</Tag>
           {hand.draft && status.kind === 'IN_FORCE' && <Tag tone="info">{t('status.draftWaiting', { version: hand.draft.kpiVersion })}</Tag>}
           {record.measuresDiffer && <Tag tone="warning">{t('status.differs')}</Tag>}
-          <span className="fw-kpi-muted">{t('kpi.ownedBy', { owner: ownerText(ownerOf(record), t) })}</span>
+          <span className="fw-kpilib-muted">{t('kpi.ownedBy', { owner: ownerText(ownerOf(record), t) })}</span>
           {model.record.reading && (
-            <span className="fw-kpi-muted" role="status">
+            <span className="fw-kpilib-muted" role="status">
               <Spinner size={12} /> {t('common.reading')}
             </span>
           )}
