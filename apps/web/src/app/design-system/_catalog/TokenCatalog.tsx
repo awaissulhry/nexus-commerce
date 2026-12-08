@@ -134,6 +134,7 @@ import { DrawerFooterExample } from './DrawerFooterExample'
 import { StepUpModalExample } from './StepUpModalExample'
 import { WorkspaceSubheaderExample } from './WorkspaceSubheaderExample'
 import { AppRailExample } from './AppRailExample'
+import { BreadcrumbsExample } from './BreadcrumbsExample'
 import { ChangeValueExample } from './ChangeValueExample'
 import { CountdownExample } from './CountdownExample'
 import { DensityTiersExample } from './DensityTiersExample'
@@ -1156,6 +1157,7 @@ export function TokenCatalog() {
         <AppRailExample />
         <h3>WorkspaceSubheader · collapsible secondary navigation</h3>
         <WorkspaceSubheaderExample />
+        <BreadcrumbsExample />
         <RecordListExample />
         <ChangeReviewExample />
         <FileRowExample />

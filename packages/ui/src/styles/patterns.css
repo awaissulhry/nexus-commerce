@@ -250,6 +250,13 @@
     margin-top: calc((var(--nds-font-size-2xl) * 1.5 - var(--nds-control-h-sm)) / 2);
   }
 }
+/* Breadcrumbs (patterns/shell/Breadcrumbs.tsx) in the eyebrow: its links take the eyebrow's colour and no underline, as
+   the two hand copies it replaced drew them (Bulk operations SHELL-1, 2026-12-08). The page shown is marked for a screen
+   reader (`aria-current`), not by a colour. */
+.nds-breadcrumbs a {
+  color: inherit;
+  text-decoration: none;
+}
 
 /* ── DetailHeader ────────────────────────────────────────────────── */
 .nds-detailhdr {
@@ -1913,6 +1920,10 @@
 .nds-workspace-subheader-toggle { flex: 0 0 var(--nds-secondary-nav-toggle-w); display: flex; align-items: center; justify-content: center; border-right: 1px solid var(--nds-border-subtle); }
 .nds-workspace-subheader-main { flex: 1; min-width: 0; }
 .nds-workspace-subheader-main > .nds-detailhdr { border-bottom: 0; }
+/* A page's own PageHeader in the band of a NOT pinned subheader (Settings and the studio put a dense DetailHeader there;
+   Bulk operations puts its PageHeader, the toggle right before the title — D14, board Kit-BulkNav): the band is its edge,
+   so no outer margin, and its own inner room (S1 gap, Bulk operations SHELL-1, 2026-12-08). */
+.nds-workspace-subheader-main > .nds-pagehdr { margin: 0; padding: var(--nds-space-14) var(--nds-space-16); }
 .nds-workspace-subheader-tabs { min-width: 0; }
 .nds-workspace-subheader-tabs .nds-tabs { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
 .nds-workspace-subheader .nds-detailhdr-title { min-width: 0; }
