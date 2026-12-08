@@ -127,6 +127,39 @@ export async function workOrderYieldOf(db: Reader, workOrder: { readonly id: str
   }
 }
 
+/**
+ * gh-s4 (speed sweep S7): `workOrderYieldOf` of several work orders, by id: their live entries, the entries' yield figures, the
+ * hides' facts and the revisions' planned yields read once for all of them (the cutting list read them per row); each work
+ * order's hides and totals made from its own entries, in their order, as workOrderYieldOf makes them.
+ */
+export async function workOrderYieldsOf(db: Reader, workOrders: readonly { readonly id: string; readonly styleRevisionId: string | null }[]) {
+  if (workOrders.length === 0) return new Map<string, Awaited<ReturnType<typeof workOrderYieldOf>>>()
+  const entries = await liveEntries(db, { workOrderId: { in: unique(workOrders.map((workOrder) => workOrder.id)) } })
+  // No live entry: no hide to read (hideRows reads none), the same empty hides and totals.
+  const figures = entries.length === 0 ? new Map<string, YieldEntry>() : await yieldEntries(db, entries)
+  const facts = entries.length === 0 ? { hides: new Map(), lots: new Map(), parties: new Map(), items: new Map() } : await hideFacts(db, entries)
+  const revisionIds = unique(workOrders.map((workOrder) => workOrder.styleRevisionId))
+  const plannedOf = new Map((revisionIds.length === 0 ? [] : await db.styleRevision.findMany({ where: { id: { in: revisionIds } }, select: { id: true, plannedHideYieldPct: true } })).map((row) => [row.id, row.plannedHideYieldPct]))
+  return new Map(
+    workOrders.map((workOrder) => {
+      const rows = hideRows(
+        entries.filter((entry) => entry.workOrderId === workOrder.id),
+        figures,
+        facts,
+      )
+      const planned = workOrder.styleRevisionId ? plannedOf.get(workOrder.styleRevisionId) : null
+      return [
+        workOrder.id,
+        {
+          plannedSource: planned ? ('STYLE' as const) : ('BOM' as const),
+          overall: yieldFigures(addTotals(rows.map((row) => row.totals)), planned ? planned.toString() : null),
+          hides: rows.map((row) => row.view),
+        },
+      ]
+    }),
+  )
+}
+
 /** GET /production/yield/work-orders/:workOrderId: the work order's hides, its totals against its style's plan. */
 export async function workOrderYield(caller: CommandCaller, workOrderId: string) {
   const context = officeOf(caller)
