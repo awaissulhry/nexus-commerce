@@ -60,6 +60,8 @@ export interface RequestLook {
   readonly remake: { readonly href: string; readonly name: string } | null
   /** owr-s1-p2 (FINISH PORTAL H9): the customer's Factory designer helps (the read's `designerHelps`). */
   readonly designerHelps?: boolean
+  /** owr-s1-r5-4 (no-stops row 5): the design waits for you — its open artwork (the read's `designApproval`), the design window opens it. */
+  readonly designWaits?: boolean
   /** owr-s1-p4 (FINISH PORTAL H6): the lines that wait for a mockup or the sizes (requestWaitingLinesOf). */
   readonly waitingLines?: readonly WaitingLine[]
   /** owr-s1-p4: the customer's share level (the read's); absent: an older answer (nothing hidden). */
@@ -97,6 +99,8 @@ export interface RequestTabActions extends Partial<FilesActs> {
   onAsk?: () => void
   /** owr-s1-p2 (FINISH PORTAL H9): Need help with the graphics? › Ask the factory designer — one press. */
   onDesignerHelp?: () => void
+  /** owr-s1-r5-4: "Look at the design" — the design window (the confirmed order's ONE window) on the request's waiting artwork. */
+  onDesign?: () => void
   /** For your customer: link this order to a customer of the brand's book. */
   onBookPick?: (customerId: string) => void
   /** The files body's doors (open a file in the viewer, download it, walk the viewer). */
@@ -134,11 +138,26 @@ export function RequestOverview({ frame, look, href, prefix, written, actions }:
   const card: TextCard | null = written ?? (look.remake ? { subject: null, text: null, lines: [], files: [] } : null)
   return (
     <div className="fw-pord-tab is-lm fw-plk-overview">
+      {/* owr-s1-r5-4 (no-stops row 5; P/rec.js:90): the confirmed order's ONE notice — "The designer waits for your approval of the design." with
+          "The work goes on. Your approval makes it sure." and "Look at the design" (the design window). */}
+      {look.designWaits && actions?.onDesign ? (
+        <AnswerLine
+          icon={<ImageIcon size={16} aria-hidden />}
+          tone="yellow"
+          doors={
+            <Button size="sm" variant="secondary" onClick={() => actions.onDesign?.()}>
+              <ImageIcon size={14} aria-hidden /> {t('look.notice.lookDesign')}
+            </Button>
+          }
+        >
+          <strong>{t('look.notice.design')}</strong> {t('look.notice.designLine')}
+        </AnswerLine>
+      ) : null}
       <WhereLook model={where} {...(actions?.onPicture ? { onPicture: actions.onPicture } : {})} {...(actions?.onMockupBig ? { onOpenBig: actions.onMockupBig } : {})} />
       {/* P/rec.js:120 `secFlow(reqs, dates, pay, photos, facts, linked)`: LEFT Asks & changes → Next dates → What you pay; RIGHT Order facts → Linked records. */}
       <Flow>
         <div className="fw-plk-col">
-          <AsksLook requests={null} items={[]} you={look.waiting.you} factory={look.waiting.factory} actions={actions?.onChanges ? { onChanges: actions.onChanges } : undefined} />
+          <AsksLook requests={null} items={[]} you={look.waiting.you} factory={look.waiting.factory} actions={actions?.onChanges || actions?.onDesign ? { ...(actions.onChanges ? { onChanges: actions.onChanges } : {}), ...(actions.onDesign ? { onDesign: actions.onDesign } : {}) /* owr-s1-r5-4: the design row's door */ } : undefined} />
           <DatesLook model={{ late: false, promised: null, confirmed: false, wanted: frame.wanted ? day(frame.wanted) : null, moved: null, plan: null, gates: [], none: null, steps: [] }} />
           <PayLook sentence={null} waits={frame.seesPrices} moneyHref={frame.seesPrices ? `${href}?tab=money` : null} />
         </div>

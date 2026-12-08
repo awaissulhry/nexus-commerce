@@ -281,6 +281,8 @@ export const requestSchema = z.object({
   remakeOf: z.object({ id: z.string(), yourNumber: z.object({ seq: z.number(), words: pair }), number: z.string().optional() }).nullable().optional().catch(undefined),
   /** owr-s1-p2 (FINISH PORTAL H9; S2's yes 12-04): the customer's Factory designer helps with the graphics (follows it); absent: older. */
   designerHelps: z.boolean().optional().catch(undefined),
+  /** owr-s1-r5-4 (no-stops row 5): the design that waits for the customer (its open artwork: the design window's); null / absent: none. */
+  designApproval: z.object({ requestId: z.string() }).nullable().optional().catch(undefined),
   /** owr-s1-p4 (S2's yes 12-04): the customer's production share level, as on its order; absent: older (then nothing is hidden). */
   productionLevel: z.enum(PRODUCTION_SHARE_LEVELS).optional().catch(undefined),
   // ---- end F-CP-154

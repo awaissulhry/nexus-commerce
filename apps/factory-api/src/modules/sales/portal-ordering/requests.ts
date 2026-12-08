@@ -65,6 +65,7 @@ import { customerNumberOf, type CustomerNumber } from '@nexus/factory-domain/sal
 import { requestYourNumber } from './your-number' // owr-s2-22: a sent request's "Your order n" (the ONE rule)
 // B-CP-070 (D11): who sends and who discards a draft.
 import { can } from '@nexus/factory-domain/core/permissions'
+import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions' // owr-s1-r5-4: the design waits for you (approvals readers)
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions' // owr-buildc-f5f6s (row 13): the office names a seen order only
 import { PORTAL_ORDER_REQUESTS_MANAGE } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 // B-CP-072: the draft's files by part, and whether files may go up here now (the outside-upload gate, D14).
@@ -425,6 +426,11 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
   const remakeOf = remade && pastNumber && can(writer.actor, ORDERS_VIEW, { companyId: pastNumber.companyId, partyId: pastNumber.partyId }) ? { ...remade, number: pastNumber.number } : remade
   // owr-s1-p2 (FINISH PORTAL H9; P rec.js:121 + waitingOf 'help'): the customer's Factory designer follows it (the sheet's ONE rule).
   const designerHelps = (await writer.inTenant((db) => designerHelpsOf(db, [{ id: row.id, partyId: row.partyId, orderId: null, requestIds: [row.id] }]))).has(row.id)
+  // owr-s1-r5-4 (no-stops row 5; P rec.js:90 + :510 `pact` "Look at the design"): the design of this Draft / Sent order that waits for the
+  // customer — its oldest OPEN artwork (r5-1), this party's own, for the design window (the confirmed order's `designApproval`, portal-orders
+  // orders.ts). The portal's read only, and only for a person who reads approvals (portal.approvals.view); the office reads its own list.
+  const readsApprovals = writer.door === 'portal' && can(writer.actor, PORTAL_APPROVALS_VIEW, { companyId: row.companyId, partyId: row.partyId })
+  const waitingDesign = readsApprovals ? await writer.inTenant((db) => db.approvalRequest.findFirst({ where: { partyId: row.partyId, status: 'OPEN', kind: 'ARTWORK', recordType: 'PortalOrderRequest', recordId: row.id }, select: { id: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) : null
   // owr-s1-p4 (S2's handover; owr-portal-fb): the customer's production share level (Status · Progress · Gates · Quality), as on its order.
   const productionLevel = await writer.inTenant((db) => shareLevelOf(db, row.partyId))
   // owb- po1.4: the customer's own columns on it and their values on its live lines (the writer's scope: its party's rows).
@@ -486,6 +492,7 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       materials, // owr-s2-9
       remakeOf, // owr-s2-2 P4
       designerHelps, // owr-s1-p2 (FINISH PORTAL H9)
+      designApproval: waitingDesign ? { requestId: waitingDesign.id } : null, // owr-s1-r5-4
       productionLevel, // owr-s1-p4
       ownColumns, // owb- po1.4
       picture, // owb- po1.5

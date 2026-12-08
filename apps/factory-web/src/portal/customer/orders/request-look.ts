@@ -107,12 +107,15 @@ export function requestStepsOf(status: DraftRecord['request']['status'], pieces:
 /**
  * The rows of Asks & changes the server returns for a request, in the words and order of the confirmed order's (OverviewTab waitRowsOf;
  * P/rec.js waitingOf `ptext`): ON YOU — the factory sent your file: check it (your ask that arrived) · ON THE FACTORY — the factory reads
- * your order and confirms it (sent) · you asked the factory for a file (your open ask). Each file row opens Files. No other kind here.
+ * your order and confirms it (sent) · you asked the factory for a file (your open ask). Each file row opens Files. owr-s1-r5-4: + ON YOU
+ * — the design waits for your approval (its door opens the design window, as on the confirmed order).
  */
-export function requestWaitRowsOf(input: { readonly status: DraftRecord['request']['status']; readonly asks: readonly PortalFileAsk[]; readonly filesHref: string; /** owr-s1-p2 (H9): the customer's designer helps. */ readonly designerHelps?: boolean; /** owr-s1-p4 (H5): the lines that wait for a mockup or the sizes. */ readonly waitingLines?: number; /** owr-s1-p4 (H5): a line has no price yet (a Sent order, a price holder). */ readonly priceToSet?: boolean }, words: { readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string; readonly locale: Locale }): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
+export function requestWaitRowsOf(input: { readonly status: DraftRecord['request']['status']; readonly asks: readonly PortalFileAsk[]; readonly filesHref: string; /** owr-s1-p2 (H9): the customer's designer helps. */ readonly designerHelps?: boolean; /** owr-s1-p4 (H5): the lines that wait for a mockup or the sizes. */ readonly waitingLines?: number; /** owr-s1-p4 (H5): a line has no price yet (a Sent order, a price holder). */ readonly priceToSet?: boolean; /** owr-s1-r5-4: the design waits for you (its open artwork: the design window opens it). */ readonly designWaits?: boolean }, words: { readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string; readonly locale: Locale }): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
   const { t, locale } = words
   const door = { kind: 'link' as const, words: t('look.asks.openFiles'), href: input.filesHref }
-  const you: WaitRow[] = input.asks.filter((ask) => ask.from === 'YOU' && ask.state === 'ARRIVED').map((ask): WaitRow => ({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileSent', { what: ask.words[locale] }), door }))
+  // owr-s1-r5-4 (no-stops row 5; P/rec.js:510 `pact` "Look at the design"): the confirmed order's row (OverviewTab), first on you.
+  const designRow: WaitRow[] = input.designWaits ? [{ id: 'design', mark: 'approval', text: t('look.asks.design'), door: { kind: 'design' } }] : []
+  const you: WaitRow[] = [...designRow, ...input.asks.filter((ask) => ask.from === 'YOU' && ask.state === 'ARRIVED').map((ask): WaitRow => ({ id: `file-${ask.id}`, mark: 'file', text: t('look.asks.fileSent', { what: ask.words[locale] }), door }))]
   // owr-s1-p4 (FINISH PORTAL H5; P/rec.js:521 `ptext`): "N lines still wait for a mockup or the sizes · Open Files" (draft and sent).
   if ((input.waitingLines ?? 0) > 0) you.push({ id: 'lines', mark: 'file', text: t('look.asks.linesWait', { count: input.waitingLines ?? 0 }), door })
   const factory: WaitRow[] = []
