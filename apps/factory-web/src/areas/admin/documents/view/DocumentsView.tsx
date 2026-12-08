@@ -174,9 +174,11 @@ function ListTools({ model, actions }: { model: DocumentsViewModel; actions?: Do
   const companies = (model.companies.items ?? []).filter((company) => company.status === 'ACTIVE')
   return (
     <>
+      {/* gh-b-42 (V01-P13#2): five views pass a phone's width; the track scrolls with the DS's fade + arrow at a cut edge. */}
       <SegmentedControl
         ariaLabel={t('docs.views.label')}
         size="sm"
+        overflow="scroll"
         value={model.view}
         onChange={(value) => actions?.onView?.(value as ViewName)}
         options={[

@@ -17,9 +17,12 @@
  * import, so this costs nothing and cannot regress.
  */
 import '../styles/primitives.css'
-import { useRef, type ReactNode, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, type ReactNode, type KeyboardEvent } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Size } from './size'
 import { rovingTabIndex } from '../lib/roving-tabindex'
+import { revealDelta, stripStep } from '../components/tabsScroll'
+import { useStripEdges } from '../components/useStripEdges'
 
 export interface SegmentedOption {
   value: string
@@ -59,11 +62,58 @@ export interface SegmentedControlProps {
   disabled?: boolean
   /** Wrap long choices on narrow surfaces without changing keyboard order. */
   wrap?: boolean
+  /**
+   * Options wider than their room (glitch hunt gh-b-42: /admin/documents' five views in a phone's toolbar ran past the
+   * screen's edge, "Required d…" cut, with no sign of more): the track scrolls sideways inside its room, and each edge
+   * with more options beyond it fades out and shows an arrow that scrolls that way — the DS Tabs' overflow marker
+   * (`Tabs overflow="scroll"`, rules in `components/tabsScroll.ts`). The chosen option is brought wholly into view,
+   * clear of the fade, when it changes and when the options or their sizes change. The arrows are for a pointer: no
+   * focus, hidden from screen readers, which hear every option; ← → move the choice and the track follows. No scrollbar
+   * (in a toolbar the track keeps its height); a trackpad, Shift + wheel and a finger still scroll it. A track that
+   * fits looks as without it; the track sits in `.nds-seg-scroller` (it holds the arrows), `className` stays on the
+   * track. Default: the track keeps its full width, as before.
+   */
+  overflow?: 'scroll'
   className?: string
 }
 
-export function SegmentedControl({ options, value, onChange, size = 'md', disabled = false, wrap = false, ariaLabel, className }: SegmentedControlProps) {
+export function SegmentedControl({ options, value, onChange, size = 'md', disabled = false, wrap = false, overflow, ariaLabel, className }: SegmentedControlProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
+  const scrolls = overflow === 'scroll'
+  const selectedIndex = options.findIndex((o) => o.value === value)
+  // The option values in order, as one value: an option added or taken away moves the chosen one.
+  const optionKey = options.map((o) => o.value).join('\u0000')
+  // Each edge with more options beyond it is marked on the frame, which the CSS turns into a fade and an arrow.
+  useStripEdges(ref, frameRef, scrolls, optionKey, '.nds-seg-opt')
+  // The chosen option comes wholly into view, clear of the fade — now, and whenever an option's size changes (a label
+  // that arrives late, a font that loads) — as a Tabs strip does with its tab. Only the track scrolls. The option counts
+  // with the track's padding beside it, so the first and the last one take the track to its very end: 2px of padding
+  // left beyond them would still be "more", and the fade and the arrow would sit on the option just shown.
+  useEffect(() => {
+    const track = ref.current
+    if (!scrolls || !track || selectedIndex < 0) return
+    const reveal = () => {
+      const on = track.querySelectorAll<HTMLElement>('.nds-seg-opt')[selectedIndex]
+      if (!on) return
+      const style = getComputedStyle(track)
+      const box = on.getBoundingClientRect()
+      const room = { left: box.left - (parseFloat(style.paddingLeft) || 0), right: box.right + (parseFloat(style.paddingRight) || 0) }
+      const delta = revealDelta(track.getBoundingClientRect(), room, track)
+      if (delta) track.scrollLeft += delta
+    }
+    reveal()
+    if (typeof ResizeObserver === 'undefined') return
+    const sizes = new ResizeObserver(reveal)
+    track.querySelectorAll<HTMLElement>('.nds-seg-opt').forEach((opt) => sizes.observe(opt))
+    return () => sizes.disconnect()
+  }, [scrolls, selectedIndex, optionKey])
+  const scrollTrack = useCallback((dir: -1 | 1) => {
+    const track = ref.current
+    if (!track) return
+    const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    track.scrollBy({ left: dir * stripStep(track.clientWidth), behavior: still ? 'auto' : 'smooth' })
+  }, [])
 
   const move = (dir: 1 | -1) => {
     const idx = options.findIndex((o) => o.value === value)
@@ -90,10 +140,9 @@ export function SegmentedControl({ options, value, onChange, size = 'md', disabl
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
   }
 
-  const selectedIndex = options.findIndex((o) => o.value === value)
-  const cls = ['nds-seg', size, wrap ? 'wrap' : '', disabled ? 'disabled' : '', className ?? ''].filter(Boolean).join(' ')
+  const cls = ['nds-seg', size, wrap ? 'wrap' : '', scrolls ? 'scrollable' : '', disabled ? 'disabled' : '', className ?? ''].filter(Boolean).join(' ')
 
-  return (
+  const track = (
     <div ref={ref} className={cls} role="radiogroup" aria-label={ariaLabel} onKeyDown={onKeyDown}>
       {options.map((opt, i) => {
         const active = opt.value === value
@@ -114,6 +163,18 @@ export function SegmentedControl({ options, value, onChange, size = 'md', disabl
           </button>
         )
       })}
+    </div>
+  )
+  if (!scrolls) return track
+  return (
+    <div className="nds-seg-scroller" ref={frameRef}>
+      {track}
+      {([-1, 1] as const).map((dir) => (
+        <button key={dir} type="button" className={`nds-seg-more ${dir < 0 ? 'start' : 'end'}`} tabIndex={-1} aria-hidden="true"
+          onMouseDown={(e) => e.preventDefault()} onClick={() => scrollTrack(dir)}>
+          {dir < 0 ? <ChevronLeft size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
+        </button>
+      ))}
     </div>
   )
 }

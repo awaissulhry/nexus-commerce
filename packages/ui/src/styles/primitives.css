@@ -1574,6 +1574,63 @@ button.nds-token > .t,
 .nds-seg.wrap { flex-wrap: wrap; }
 .nds-seg.wrap .nds-seg-opt { flex: 1 1 auto; min-width: 0; white-space: normal; color: var(--nds-text); }
 
+/* A track wider than its room (`overflow="scroll"`, glitch hunt gh-b-42: /admin/documents' five views ran past a
+   phone's edge with no sign of the last one). The track scrolls inside its frame, with no scrollbar (in a toolbar it
+   keeps its height); each edge with more options beyond it (`data-more-start` / `-end`, set by SegmentedControl) fades
+   the options out and shows an arrow that scrolls that way — the DS Tabs' marker (`.nds-tabs-scroller`, components.css):
+   the options are clear under the 28px arrow and fade in over the next 28px (`TAB_FADE` = 56, components/tabsScroll.ts).
+   The arrows are for a pointer: no focus, hidden from screen readers. A track that fits carries no mark: the same look. */
+.nds-seg-scroller {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.nds-seg.scrollable {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nds-seg.scrollable::-webkit-scrollbar { display: none; }
+.nds-seg.scrollable > .nds-seg-opt { flex-shrink: 0; }
+.nds-seg-more {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--nds-radius-md);
+  background: none;
+  color: var(--nds-text-2);
+  cursor: pointer;
+}
+.nds-seg-more:hover {
+  background: var(--nds-surface-hover);
+  color: var(--nds-text);
+}
+.nds-seg-more.start { left: 0; }
+.nds-seg-more.end { right: 0; }
+.nds-seg-scroller[data-more-start] > .nds-seg-more.start,
+.nds-seg-scroller[data-more-end] > .nds-seg-more.end {
+  display: inline-flex;
+}
+.nds-seg-scroller[data-more-start] > .nds-seg {
+  mask-image: linear-gradient(to right, transparent 28px, black 56px);
+}
+.nds-seg-scroller[data-more-end] > .nds-seg {
+  mask-image: linear-gradient(to left, transparent 28px, black 56px);
+}
+.nds-seg-scroller[data-more-start][data-more-end] > .nds-seg {
+  mask-image: linear-gradient(to right, transparent 28px, black 56px, black calc(100% - 56px), transparent calc(100% - 28px));
+}
+
 /* ── AxisChip · MappingChip (VP.5, Variants page §3.1 / §4.1) ───────────────────────────────
    Two 28px chips for the two 40px page bands. Every number below was read off the approved
    canvas (artboards 1 and 2) and resolves to a token the canvas was drawn on: #d8dde4 is
