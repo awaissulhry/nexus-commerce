@@ -2320,3 +2320,113 @@ button.nds-grid-sheet-note:focus-visible { outline: 2px solid var(--nds-text); o
 .nds-ag-flat-tree .ag-row.nds-row-unsaved:not(.ag-row-level-0):not(.ag-full-width-row)::before { left: 3px; }
 .nds-ag-wrap .ag-row.nds-row-unsaved .ag-cell { color: var(--nds-grid-muted-fg); }
 .nds-ag-wrap .ag-row.nds-row-unsaved .ag-cell.nds-cell-full-strength { color: var(--nds-grid-cell-fg); }
+
+/* ── A table fits its card (glitch hunt 2026-12-07, gh-b-19: VS1 + VS2) ──────────────────────────────────────────────────
+   VS1 — a table wider than its card said nothing: macOS hides the scrollbar until you scroll, so the column under a pinned
+   "More" / "Actions", or past the card's edge, was simply cut ("Activ", "Open the d", a ⋯ halved). NexusGrid marks its
+   wrapper `data-more-start` / `data-more-end` while columns lie beyond that edge (`hooks/useScrollEdges.ts`, the scrolling
+   tab strip's rule): the columns fade out at that edge of the SCROLLING part — the pinned part's edge (`--nds-grid-pinned-*`,
+   kept by NexusGrid), else the viewport's, clear of a classic vertical scrollbar (AG's own sticky offset, set on `.ag-root`)
+   — and a pinned part with columns under it lifts off them (the pinned shadow, mirrored on the right). At the end of the
+   scroll both go; AG's 1 px pinned line stays. The pinned part is opaque in every row state already: AG 36 paints the data
+   ground under it, the row's own colour over that, and the hover and selection washes over both. The keyboard reaches
+   every column: a header cell and a reading grid's cell take focus, and AG scrolls the focused column into view (the
+   marks follow the scroll). On a phone the pinned parts scroll with the rest (below), so the edges are the viewport's.
+   The marks reach the rules as custom properties that every DS grid sets afresh, so a grid inside another grid's row
+   never takes its host's marks. */
+.nds-ag-nexus {
+  --nds-grid-more-start: 0;
+  --nds-grid-more-end: 0;
+  --nds-grid-lift-start: none;
+  --nds-grid-lift-end: none;
+}
+.nds-ag-nexus[data-more-start] {
+  --nds-grid-more-start: 1;
+  --nds-grid-lift-start: var(--nds-grid-pinned-shadow);
+}
+.nds-ag-nexus[data-more-end] {
+  --nds-grid-more-end: 1;
+  --nds-grid-lift-end: -4px 0 6px -3px rgb(var(--nds-shadow-rgb) / 0.08);
+}
+.nds-ag-nexus .ag-root::before,
+.nds-ag-nexus .ag-root::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: var(--nds-space-24);
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.nds-ag-nexus .ag-root::before {
+  left: var(--nds-grid-edge-start, var(--nds-grid-pinned-left, 0px));
+  background: linear-gradient(to right, var(--nds-grid-bg), transparent);
+  opacity: var(--nds-grid-more-start);
+}
+.nds-ag-nexus .ag-root::after {
+  right: calc(var(--ag-internal-pinned-right-sticky-offset, 0px) + var(--nds-grid-edge-end, var(--nds-grid-pinned-right, 0px)));
+  background: linear-gradient(to left, var(--nds-grid-bg), transparent);
+  opacity: var(--nds-grid-more-end);
+}
+.nds-ag-nexus .ag-grid-pinned-left-cells {
+  box-shadow: var(--nds-grid-lift-start);
+}
+.nds-ag-nexus .ag-grid-pinned-right-cells {
+  box-shadow: var(--nds-grid-lift-end);
+}
+@media (max-width: 760px) {
+  .nds-ag-nexus {
+    --nds-grid-edge-start: 0px;
+    --nds-grid-edge-end: 0px;
+  }
+  .nds-ag-nexus .ag-grid-pinned-left-cells,
+  .nds-ag-nexus .ag-grid-pinned-right-cells {
+    box-shadow: none;
+  }
+}
+
+/* VS2 — a cell's words never end cut mid-letter ("16/11/202(", "SEED-SO-000", "Order requests fron"): they end in "…", and
+   the whole words show under the pointer and on keyboard focus (`hooks/useCutCells.ts`).
+   1. A plain value written straight into the cell (a grid without text selection: a sheet, a list that edits): PN.1 made
+      the cell a flex box, and a run of text in a flex box is an anonymous item that cannot ellipsise — so AG's own "…" on
+      the cell did nothing. Such a cell is a block again, its line centred by `align-content`; its alignment is its
+      `text-align` (every DS alignment class states one). */
+.nds-ag-nexus .ag-cell.ag-cell-value:not(:has(*)) {
+  display: block;
+  align-content: center;
+}
+/* 2. A renderer's root is never wider than its cell (a row of chips shrinks its chips instead of running out of the cell;
+      the actions cell fits its own column, `renderers/actionsFit.ts`), and a box of plain words — the root itself, or a
+      line of a two-line root ("SEED-WO-0001" over its style) — ends in "…": it inherits the cell's `nowrap`, so a box that
+      wraps or clamps keeps doing so. A control keeps its own box. `:where()`: a page's own rule for its cell always wins.
+      Never in a cell that opens up for a DS tooltip (PN.1). */
+:where(.nds-ag-nexus .ag-cell-value:not(:has(.nds-tooltip))) > :where(:not(.nds-cell-actions)) {
+  min-width: 0;
+  max-width: 100%;
+}
+:where(.nds-ag-nexus .ag-cell-value:not(:has(.nds-tooltip))) > :not(:has(*), button, input, select, textarea, [role='button']),
+:where(.nds-ag-nexus .ag-cell-value:not(:has(.nds-tooltip))) > * > :not(:has(*), button, input, select, textarea, [role='button']) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 3. A status chip of plain words (DS Pill / Tag) keeps its words inside its capsule and ends in "…", as the chip's own
+      `truncate` draws it (`.nds-pill.is-truncated`, `.nds-tag.is-truncated`, primitives.css). A chip with a dot or an icon
+      is left as it is. */
+.nds-ag-nexus .ag-cell :is(.nds-pill, .nds-tag):not(:has(*)) {
+  display: inline-block;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+}
+/* The keyboard's bubble is the DS tooltip's (`.nds-tooltip--portal`); it shows the cut words line by line and never takes
+   the pointer from the rows under it. */
+.nds-tooltip.nds-tooltip--portal.nds-ag-cut-tip,
+.nds-ag-cut-tip > .tip {
+  pointer-events: none;
+}
+.nds-ag-cut-tip > .tip {
+  white-space: pre-line;
+}
