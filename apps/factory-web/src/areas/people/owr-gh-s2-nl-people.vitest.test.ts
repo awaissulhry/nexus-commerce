@@ -115,7 +115,8 @@ describe('V05-P08 / P11 Employees — codes and company whole, a site never blan
     expect(view).toContain("if (site) list.splice(4, 0, { ...site, valueGetter: (params) => (params.data ? (siteNameOf(scope, params.data.site.id) ?? params.data.site.name) : '') })")
   })
   it('the staff list prints a code on one line', () => {
-    expect(source('./employees/print/view/StaffPrintView.tsx')).toContain("<td className=\"fw-pp-num\">{row.employeeCode ?? '—'}</td>")
+    // owr-gh-c-visual-p4 (V05-P11): the cell also names its column for the phone's stacked rows
+    expect(source('./employees/print/view/StaffPrintView.tsx')).toContain("<td className=\"fw-pp-num\" data-label={label('code')}>{row.employeeCode ?? '—'}</td>")
   })
 })
 

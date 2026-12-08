@@ -193,6 +193,16 @@
   margin-bottom: var(--nds-space-12);
 }
 
+/* owr-gh-c-visual-p4 (V13-P27): a grouped phone list's head — the search, the tools and the whole list's count above every group; its
+   card list has no cards of its own and is not drawn. */
+.fw-list-cards-head {
+  margin-bottom: var(--nds-space-8);
+}
+
+.fw-list-cards-head > .nds-cardlist-cards {
+  display: none;
+}
+
 .fw-list-group-section > .fw-list-group-line.header {
   min-height: 40px;
   flex-wrap: wrap;

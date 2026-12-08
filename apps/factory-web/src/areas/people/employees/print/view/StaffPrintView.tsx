@@ -60,6 +60,8 @@ function StaffList({ model }: { model: StaffPrintModel }) {
     ...(model.address.q.trim() ? [t('print.search', { q: model.address.q.trim() })] : []),
   ]
   const columns = ['name', 'floorName', 'code', 'kind', 'site', 'department', 'homeLine', 'team', 'lead', 'role', 'contract', 'start', 'end', 'status'] as const
+  // owr-gh-c-visual-p4 (glitch hunt V05-P11): each cell names its column, for the phone's stacked rows (people.css); paper keeps the table.
+  const label = (column: (typeof columns)[number]) => t(`csv.${column}`)
   return (
     <article className="fw-pp-print">
       <header className="fw-pp-print-head">
@@ -84,12 +86,12 @@ function StaffList({ model }: { model: StaffPrintModel }) {
         <>
           {model.rows.cut && <Banner tone="warning" title={t('staff.cut', { count: rows.length })} />}
           <div className="fw-pp-table-wrap">
-            <table className="fw-pp-table">
+            <table className="fw-pp-table fw-pp-table-stack">
               <thead>
                 <tr>
                   {columns.map((column) => (
                     <th key={column} scope="col">
-                      {t(`csv.${column}`)}
+                      {label(column)}
                     </th>
                   ))}
                 </tr>
@@ -99,21 +101,21 @@ function StaffList({ model }: { model: StaffPrintModel }) {
                   const hours = hoursText(row.weeklyMinutes, locale)
                   return (
                     <tr key={row.id}>
-                      <td>{row.name}</td>
-                      <td>{floorName(row.displayName)}</td>
+                      <td data-label={label('name')}>{row.name}</td>
+                      <td data-label={label('floorName')}>{floorName(row.displayName)}</td>
                       {/* owr-gh-s2-nl-people V05-P11: a code is one token — never broken at its hyphen ("PROTO-A1-" / "CHEN") */}
-                      <td className="fw-pp-num">{row.employeeCode ?? '—'}</td>
-                      <td>{t(`kind.${row.kind}`)}</td>
-                      <td>{row.site.code}</td>
-                      <td>{row.department ?? '—'}</td>
-                      <td>{row.homeLine?.code ?? '—'}</td>
-                      <td>{row.team ? `${row.team.code} · ${row.team.name}` : '—'}</td>
-                      <td>{row.isLead ? t('team.isLead') : (row.lead?.name ?? '—')}</td>
-                      <td>{row.jobRole ?? '—'}</td>
-                      <td>{row.contract ? `${t(`contract.${row.contract}`)}${hours ? ` · ${t('contract.hours', { hours })}` : ''}` : '—'}</td>
-                      <td>{day(row.startDate)}</td>
-                      <td>{day(row.endDate)}</td>
-                      <td>{t(`lifecycle.${row.lifecycle}`)}</td>
+                      <td className="fw-pp-num" data-label={label('code')}>{row.employeeCode ?? '—'}</td>
+                      <td data-label={label('kind')}>{t(`kind.${row.kind}`)}</td>
+                      <td data-label={label('site')}>{row.site.code}</td>
+                      <td data-label={label('department')}>{row.department ?? '—'}</td>
+                      <td data-label={label('homeLine')}>{row.homeLine?.code ?? '—'}</td>
+                      <td data-label={label('team')}>{row.team ? `${row.team.code} · ${row.team.name}` : '—'}</td>
+                      <td data-label={label('lead')}>{row.isLead ? t('team.isLead') : (row.lead?.name ?? '—')}</td>
+                      <td data-label={label('role')}>{row.jobRole ?? '—'}</td>
+                      <td data-label={label('contract')}>{row.contract ? `${t(`contract.${row.contract}`)}${hours ? ` · ${t('contract.hours', { hours })}` : ''}` : '—'}</td>
+                      <td data-label={label('start')}>{day(row.startDate)}</td>
+                      <td data-label={label('end')}>{day(row.endDate)}</td>
+                      <td data-label={label('status')}>{t(`lifecycle.${row.lifecycle}`)}</td>
                     </tr>
                   )
                 })}
