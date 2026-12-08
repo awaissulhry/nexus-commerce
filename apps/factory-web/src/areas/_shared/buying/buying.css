@@ -89,6 +89,24 @@ p.fw-by-hint[role='status'] {
   white-space: nowrap;
 }
 
+/* owr-s5-gh-visual-1 (visual review): a cell whose words wrap and grow the row instead of being cut where the meaning is.
+   The column is `autoHeight` (the grid's row height stays the least); `fw-by-wrap` is a first line that wraps (in place of
+   `fw-by-ellipsis`) and every second line of a `fw-by-grow` cell wraps too. A code alone on its line keeps `fw-by-ellipsis`. */
+.fw-by-cell.fw-by-grow {
+  padding-block: var(--nds-space-4);
+}
+
+.fw-by-wrap,
+.fw-by-grow > .fw-by-cell-sub {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* A code inside wrapping words never breaks at its hyphens ("SEED-LOT-" / "LEA-01"): it moves to the next line whole. */
+.fw-by-whole {
+  white-space: nowrap;
+}
+
 .fw-by-link {
   color: var(--nds-text-link);
   font-weight: var(--nds-font-weight-medium);

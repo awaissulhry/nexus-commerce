@@ -81,6 +81,19 @@ p.fw-ct-hint[role='status'] {
   white-space: nowrap;
 }
 
+/* owr-s5-gh-visual-2 (visual review V11-P07, V11-P08): a cell whose words wrap and grow the row instead of being cut where the
+   meaning is. The column is `autoHeight` (the grid's row height stays the least); `fw-ct-wrap` is a line that wraps (in place of
+   `fw-ct-ellipsis`) and every second line of a `fw-ct-grow` cell wraps too. */
+.fw-ct-cell.fw-ct-grow {
+  padding-block: var(--nds-space-4);
+}
+
+.fw-ct-wrap,
+.fw-ct-grow > .fw-ct-sub {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
 .fw-ct-link {
   color: var(--nds-text-link);
   font-weight: 600;

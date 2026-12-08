@@ -70,12 +70,22 @@ export function overallOf(status: readonly StatusLine[]): { key: string; params:
  */
 export const isOwnServer = (facts: Pick<SecurityFacts, 'server'>): boolean => facts.server === 'own'
 
+/**
+ * gh-b-24 (S2's look V01-P20): the oldest waiting event's age readable — minutes under 2 hours, hours under 2 days, then days
+ * ("the oldest for 39 days", never "for 57324 minutes"); whole units, rounded down.
+ */
+export function lateJobsWords(count: number, minutes: number): { key: string; params: Record<string, number> } {
+  if (minutes < 120) return { key: 'sec.status.jobs.late', params: { count, minutes } }
+  if (minutes < 2 * 24 * 60) return { key: 'sec.status.jobs.lateHours', params: { count, hours: Math.floor(minutes / 60) } }
+  return { key: 'sec.status.jobs.lateDays', params: { count, days: Math.floor(minutes / (24 * 60)) } }
+}
+
 /** Each part's line in words: a message key with its values (the drill's from the drill's own state); `own`: an own server's. */
 export function statusWords(line: StatusLine, drill: DrillStatus, own = false): { key: string; params: Record<string, string | number> } {
   switch (line.part) {
     case 'jobs':
       if (line.state === 'failing') return { key: 'sec.status.jobs.failing', params: { count: line.count ?? 0 } }
-      if (line.state === 'warning') return { key: 'sec.status.jobs.late', params: { count: line.count ?? 0, minutes: line.minutes ?? 0 } }
+      if (line.state === 'warning') return lateJobsWords(line.count ?? 0, line.minutes ?? 0)
       return { key: 'sec.status.jobs.ok', params: { count: line.count ?? 0 } }
     case 'files': {
       if (line.state === 'needs') return { key: 'sec.status.files.none', params: {} }

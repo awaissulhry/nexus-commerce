@@ -39,7 +39,7 @@ export function PeopleTable({ model, actions = {} }: { readonly model: PeopleTab
   const roles = useT('portal')
   const { colleagues } = model
   const manage = colleagues.canManage && !colleagues.readOnly
-  const roleOf = (row: ColleagueLine) => roleWordsOf(row, (key) => roles(`role.${key}`), t('users.admin'))
+  const roleOf = (row: ColleagueLine) => roleWordsOf(row, (key) => roles(`role.${key}`), t('users.admin'), roles('access.noRole'))
   const whatWords = (row: ColleagueLine) => {
     const what = whatOf(row)
     if (!what) return '—'

@@ -134,13 +134,16 @@ export function ToPaySection({ model, actions }: { model: ToPayModel; actions?: 
       )
     }
     const column = (colId: string, header: string, cellRenderer: ColDef<PayRow>['cellRenderer'], size: { flex?: number; minWidth?: number; width?: number; maxWidth?: number }): ColDef<PayRow> => ({ colId, headerName: header, cellRenderer, sortable: false, ...size })
+    // owr-gh-c-visual-p3 (V13-P18; measured in Inter): the invoice cell holds its type and payment state ("Invoice · payment under way",
+    // 177 px) beside "Ask a question" (108 px) — 330 px with the gaps and padding; SDI's longest chip ("Not deliverable") and the two file
+    // buttons need less than they had. 1 060 px of minimums: the six columns fit beside the pinned Pay at 1440.
     return [
-      { ...column('number', t('pay.col.number'), NumberCell, { flex: 1.4, minWidth: 220 }), valueGetter: ({ data }) => (data ? (data.target.kind === 'invoice' ? data.number : t('pay.depositFor', { number: data.number })) : '') },
+      { ...column('number', t('pay.col.number'), NumberCell, { flex: 1.6, minWidth: 330 }), valueGetter: ({ data }) => (data ? (data.target.kind === 'invoice' ? data.number : t('pay.depositFor', { number: data.number })) : '') },
       { ...column('date', t('pay.col.date'), undefined, { flex: 0.6, minWidth: 110 }), valueGetter: ({ data }) => (data?.issueDate ? day(data.issueDate) : '—') },
       { ...column('due', t('pay.col.due'), DueCell, { flex: 0.9, minWidth: 160 }), valueGetter: ({ data }) => (data ? day(data.dueDate) : '') },
       { ...column('amount', t('pay.col.amount'), AmountCell, { flex: 0.8, minWidth: 140 }), valueGetter: ({ data }) => (data && data.open !== null ? money(data.open, data.currency) : '—'), cellClass: 'fw-pdoc-numcell', headerClass: 'fw-pdoc-numcell' },
-      { ...column('sdi', t('pay.col.sdi'), SdiCell, { flex: 0.9, minWidth: 180 }), valueGetter: ({ data }) => (data?.sdiStatus ? t(`sdi.${sdiKey(data.sdiStatus)}`) : '—') },
-      { ...column('files', t('pay.col.files'), FilesCell, { flex: 0.7, minWidth: 200 }), valueGetter: () => '' },
+      { ...column('sdi', t('pay.col.sdi'), SdiCell, { flex: 0.7, minWidth: 140 }), valueGetter: ({ data }) => (data?.sdiStatus ? t(`sdi.${sdiKey(data.sdiStatus)}`) : '—') },
+      { ...column('files', t('pay.col.files'), FilesCell, { flex: 0.7, minWidth: 180 }), valueGetter: () => '' },
       { ...column('pay', t('pay.col.pay'), PayCell, { width: 128, minWidth: 128, maxWidth: 128 }), pinned: 'right', suppressHeaderMenuButton: true },
     ]
   }, [t, day, money])

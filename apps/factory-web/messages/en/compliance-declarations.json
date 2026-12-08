@@ -485,7 +485,7 @@
     "staleProtectors": "The protector placements changed.",
     "staleSpares": "The spare protectors changed (a certificate expired or changed).",
     "signedTitle": "Signed document",
-    "signedSub": "Uploaded on the style (W1): its words are the signed PDF beside.",
+    "signedSub": "Uploaded on the style: its words are the signed PDF beside.",
     "number": "Number",
     "issued": "Issued",
     "maker": "Manufacturer",

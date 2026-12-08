@@ -6,7 +6,7 @@ import { Check, ExternalLink, Inbox, MoreHorizontal, Settings2 } from 'lucide-re
 import { Banner, DetailPopover, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
-import { AsOf, Modal } from '../../../../lib/i18n/ds-parts'
+import { Modal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -323,7 +323,7 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
     <div className="fw-apv">
       <div className="fw-apv-head">
         <div className="fw-apv-status">
-          {model.asOf ? <AsOf at={model.asOf} /> : <span className="fw-apv-hint">{t('notYet')}</span>}
+          {model.asOf ? <UpdatedAsOf at={model.asOf} /> : <span className="fw-apv-hint">{t('notYet')}</span>}
           {waiting !== null && waiting > 0 && <Tag tone="info">{t('waitingForYou', { count: waiting })}</Tag>}
           {model.offline && <Tag tone="warning">{t('offline')}</Tag>}
         </div>

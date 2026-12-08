@@ -3,7 +3,7 @@
 import { Pin, PinOff } from 'lucide-react'
 import { Banner, EmptyState, SavedChip } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
-import { AsOf } from '../../../../../lib/i18n/ds-parts'
+import { UpdatedAsOf } from '../../../../../lib/i18n/ds-parts'
 import { formatNumber } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -43,7 +43,7 @@ function MyViews({ model, actions }: { model: MyViewsModel; actions?: MyViewsAct
         <h2 id="fw-mywork-views" className="fw-today-h">
           {t('views.title')}
         </h2>
-        {newest && <AsOf at={newest} now={model.now} />}
+        {newest && <UpdatedAsOf at={newest} now={model.now} />}
       </div>
       {model.notice && <Banner tone={model.notice.tone} title={t(model.notice.key, model.notice.params)} />}
       {state.status === 'loading' ? (

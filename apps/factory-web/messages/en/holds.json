@@ -208,7 +208,7 @@
     "evidenceKind": "The evidence trail is for garments: a work order with its batch, or a garment serial.",
     "evidenceNoBatch": "The work order has no batch number yet: the evidence trail opens from its batch.",
     "evidenceOpen": "Open the hold: its work order's batch is read there.",
-    "later": "Comes later (W2b)",
+    "later": "Comes later",
     "noNcr": "You do not raise NCRs.",
     "noPlace": "You do not place or change holds: a quality inspector, a production manager or a floor supervisor does.",
     "noRelease": "Only quality releases a hold: ask a quality inspector.",
@@ -271,7 +271,7 @@
   },
   "move": {
     "asked": "Asked at",
-    "later": "The floor's move task and its confirmation come with W2b (QHS-078): until then the warehouse moves the stock and says so here.",
+    "later": "The floor's move task and its confirmation come later: until then the warehouse moves the stock and says so here.",
     "movedAt": "Moved on {at}",
     "noPlace": "No quarantine place named",
     "notConfirmed": "Not confirmed yet",

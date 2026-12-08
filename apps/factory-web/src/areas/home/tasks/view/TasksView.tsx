@@ -6,7 +6,7 @@ import { AlarmClock, CalendarClock, CalendarDays, Check, ExternalLink, ListCheck
 import { Banner, EmptyState, Field, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Checkbox, InfoTip, Input, SegmentedControl, Select, Skeleton, Tag } from '@nexus/ui/primitives'
-import { AsOf, DateField, DetailModal, Modal } from '../../../../lib/i18n/ds-parts'
+import { DateField, DetailModal, Modal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { isListKey, listKeys } from '../../../../list-frame/model'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
@@ -222,7 +222,7 @@ function Tasks({ model, actions }: { model: TasksViewModel; actions?: TasksActio
   const band = (
     <div className="fw-tasks-band" role="group" aria-label={t('band.label')}>
       <div className="fw-tasks-status">
-        {list ? <AsOf at={list.asOf} now={model.now} /> : <span className="fw-tasks-muted">{t('band.reading')}</span>}
+        {list ? <UpdatedAsOf at={list.asOf} now={model.now} /> : <span className="fw-tasks-muted">{t('band.reading')}</span>}
         <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
       </div>
       <div className="fw-tasks-actions">

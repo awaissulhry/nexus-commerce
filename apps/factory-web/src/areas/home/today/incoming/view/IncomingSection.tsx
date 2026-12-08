@@ -3,7 +3,7 @@
 import { ArrowRight, Inbox, ShoppingBag, Timer } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
-import { AsOf } from '../../../../../lib/i18n/ds-parts'
+import { UpdatedAsOf } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import type { LiveState, Loaded } from '../../model'
 import { countText, type IncomingLineId, type IncomingToday } from '../model'
@@ -29,7 +29,7 @@ export function IncomingSection({ state, now, live, onRetry }: { state: Loaded<I
         {state.status === 'ready' && (
           <>
             <span className="fw-today-muted">{t(live === 'offline' ? 'today.incoming.offline' : 'today.incoming.sameAsIncoming')}</span>
-            <AsOf at={state.data.asOf} now={now} />
+            <UpdatedAsOf at={state.data.asOf} now={now} />
           </>
         )}
       </div>

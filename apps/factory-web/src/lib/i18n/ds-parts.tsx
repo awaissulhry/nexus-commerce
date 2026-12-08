@@ -176,6 +176,12 @@ export const DateTimeField: typeof DsDateTimeField = (props) => {
 }
 export const DateRangePicker: typeof DsDateRangePicker = (props) => <DsDateRangePicker {...props} labels={own(useDsWords().dateRange, props.labels)} />
 export const AsOf: typeof DsAsOf = (props) => <DsAsOf {...props} labels={own(useDsWords().asOf, props.labels)} />
+/**
+ * gh-b-24 (glitch hunt 2026-12-07, S2's look VS16) — a page band's freshness says what it is: "Updated now", "Updated 5 minutes ago"
+ * (Italian "Aggiornato ora"), never a lone "now" at the top of a page. The same DS AsOf (its hover time, `now`, `via`, a missing
+ * time's words); only the `ago` words carry "Updated". Where the page writes its own word before the time, AsOf stays.
+ */
+export const UpdatedAsOf: typeof DsAsOf = (props) => <DsAsOf {...props} labels={own(useDsWords().asOfUpdated, props.labels)} />
 export const Countdown: typeof DsCountdown = (props) => <DsCountdown {...props} labels={own(useDsWords().countdown, props.labels)} />
 export const Timeline: typeof DsTimeline = (props) => <DsTimeline {...props} labels={own(useDsWords().timeline, props.labels)} />
 export const FileDropzone: typeof DsFileDropzone = (props) => <DsFileDropzone {...props} labels={own(useDsWords().fileDropzone, props.labels)} />

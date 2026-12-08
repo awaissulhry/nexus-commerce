@@ -167,6 +167,11 @@
   list-style: none;
 }
 
+/* owr-gh-c-visual-p3 (V14-P10): the choice boxes keep a gap under the line that says what they are. */
+.fw-psn-hint + .fw-psn-picks {
+  margin-top: var(--nds-space-12);
+}
+
 .fw-psn-pick {
   display: flex;
   flex-direction: column;

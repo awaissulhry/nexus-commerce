@@ -8,7 +8,7 @@ import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Skeleton } from '@nexus/ui/primitives'
 import { ANNEX_III_LAW, TECHNICAL_FILE_STATUSES, type TechnicalFileStatus } from '@nexus/factory-domain/compliance/techfiles/rules'
-import { AsOf, Combobox, Modal, Textarea, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { Combobox, Modal, Textarea, useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { isListKey } from '../../../../list-frame/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { LiveState } from '../../../quality/_shared/model'
@@ -160,7 +160,7 @@ function Page({ model, actions }: { model: TechFilesModel; actions?: TechFilesAc
     <div className="fw-tf">
       <div className="fw-tf-band" role="group" aria-label={t('band.label')}>
         <span className="fw-tf-status">
-          {model.readAt ? <AsOf at={model.readAt} /> : <span className="fw-tf-muted">{t('band.reading')}</span>}
+          {model.readAt ? <UpdatedAsOf at={model.readAt} /> : <span className="fw-tf-muted">{t('band.reading')}</span>}
           <span className="fw-tf-muted">{t(`live.${model.live}`)}</span>
           <LawRef law={ANNEX_III_LAW} plain={t('law.annex')} labels={ds.lawRef} />
         </span>

@@ -5,7 +5,7 @@ import { FileSearch, MoreHorizontal, SlidersHorizontal, X } from 'lucide-react'
 import { Banner, EmptyState, Menu } from '@nexus/ui/components'
 import { SectionLayout } from '@nexus/ui/patterns'
 import { Button, Select, Tag } from '@nexus/ui/primitives'
-import { AsOf } from '../../../../lib/i18n/ds-parts'
+import { UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { ArrangeDialog } from '../../../quality/reports/view/ArrangeDialog'
@@ -92,7 +92,7 @@ function Status({ model, actions }: { model: StatusModel; actions?: StatusAction
     <div className="fw-cs">
       <div className="fw-cs-band" role="group" aria-label={t('band.label')}>
         <span className="fw-cs-status">
-          {model.asOf ? <AsOf at={model.asOf} /> : <span className="fw-cs-muted">{t('band.reading')}</span>}
+          {model.asOf ? <UpdatedAsOf at={model.asOf} /> : <span className="fw-cs-muted">{t('band.reading')}</span>}
           <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
         </span>
         <span className="fw-cs-actions">

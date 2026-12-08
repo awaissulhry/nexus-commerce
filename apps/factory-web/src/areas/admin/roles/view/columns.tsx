@@ -68,7 +68,7 @@ export function roleColumns(ctx: RolesColumnsContext): ColDef<Role>[] {
         )
       }),
     },
-    { colId: 'people', headerName: t('roles.col.people'), valueGetter: ({ data }) => data?.holders ?? null, minWidth: 90, flex: 0.35 },
+    { colId: 'people', headerName: t('roles.col.people'), valueGetter: ({ data }) => data?.holders ?? null, minWidth: 120, flex: 0.35 }, // gh-b-24 (V01-P18): the head "People" whole beside its menu
     {
       colId: 'money',
       headerName: t('roles.col.money'),

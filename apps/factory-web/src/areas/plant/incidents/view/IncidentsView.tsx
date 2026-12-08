@@ -7,7 +7,7 @@ import { Banner, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/co
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
-import { AsOf, Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { Modal, useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
@@ -86,7 +86,7 @@ function Page({ model, actions }: { model: IncidentsPageModel; actions?: Inciden
           ) : counts ? (
             <span className="fw-inc-muted">{t('band.noDeadline')}</span>
           ) : null}
-          {model.readAt ? <AsOf at={model.readAt} /> : <span className="fw-inc-muted">{t('band.reading')}</span>}
+          {model.readAt ? <UpdatedAsOf at={model.readAt} /> : <span className="fw-inc-muted">{t('band.reading')}</span>}
         </span>
         <span className="fw-inc-actions">
           <Button size="sm" variant="primary" aria-keyshortcuts="c" heldReason={reportHeld ? t(reportHeld) : null} onClick={() => actions?.onAddress?.({ report: true })}>

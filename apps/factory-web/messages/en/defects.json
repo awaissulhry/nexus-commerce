@@ -158,7 +158,7 @@
     "addDisposition": "Add disposition",
     "export": "Export this tab (CSV)",
     "import": "Import library",
-    "importHeld": "Comes later (W2b): there is no import of the library yet.",
+    "importHeld": "Comes later: there is no import of the library yet.",
     "introDefects": "The defect codes inspectors pick on the floor and in the office: two levels with pictures, a default class, where on the garment and when they apply.",
     "introDispositions": "What a decision on a nonconformance does: each code says which stock move it posts and which record it opens.",
     "more": "More actions"

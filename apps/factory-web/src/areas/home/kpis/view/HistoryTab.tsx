@@ -44,14 +44,14 @@ export function HistoryTab({ record, address, now, onAddress }: { record: KpiRec
   }
 
   return (
-    <div className="fw-kpi-split">
+    <div className="fw-kpilib-split">
       <Card padded>
-        <section className="fw-kpi-card" aria-labelledby="fw-kpi-versions">
-          <div className="fw-kpi-head">
-            <h2 id="fw-kpi-versions" className="fw-kpi-h">
+        <section className="fw-kpilib-card" aria-labelledby="fw-kpilib-versions">
+          <div className="fw-kpilib-head">
+            <h2 id="fw-kpilib-versions" className="fw-kpilib-h">
               <History size={16} aria-hidden /> {t('history.title')}
             </h2>
-            <p className="fw-kpi-muted">{t('history.intro')}</p>
+            <p className="fw-kpilib-muted">{t('history.intro')}</p>
           </div>
           <Timeline
             label={t('history.title')}
@@ -68,20 +68,20 @@ export function HistoryTab({ record, address, now, onAddress }: { record: KpiRec
       </Card>
 
       <Card padded>
-        <section className="fw-kpi-card" aria-labelledby="fw-kpi-compare">
-          <div className="fw-kpi-head">
-            <h2 id="fw-kpi-compare" className="fw-kpi-h">
+        <section className="fw-kpilib-card" aria-labelledby="fw-kpilib-compare">
+          <div className="fw-kpilib-head">
+            <h2 id="fw-kpilib-compare" className="fw-kpilib-h">
               <GitCompare size={16} aria-hidden /> {t('history.compare')}
             </h2>
-            <p className="fw-kpi-muted">{t('history.compareIntro')}</p>
+            <p className="fw-kpilib-muted">{t('history.compareIntro')}</p>
           </div>
           {!pair || !before || !after ? (
             <EmptyState icon={<GitCompare size={22} aria-hidden />} title={t('history.oneVersion')} description={t('history.oneVersionBody')} />
           ) : (
             <>
-              <div className="fw-kpi-row">
-                <label className="fw-kpi-row">
-                  <span className="fw-kpi-muted">{t('history.from')}</span>
+              <div className="fw-kpilib-row">
+                <label className="fw-kpilib-row">
+                  <span className="fw-kpilib-muted">{t('history.from')}</span>
                   <Select size="sm" value={String(pair[0])} onChange={(event) => pick(0, event.target.value)}>
                     {numbers.filter((n) => n !== pair[1]).map((n) => (
                       <option key={n} value={n}>
@@ -90,8 +90,8 @@ export function HistoryTab({ record, address, now, onAddress }: { record: KpiRec
                     ))}
                   </Select>
                 </label>
-                <label className="fw-kpi-row">
-                  <span className="fw-kpi-muted">{t('history.to')}</span>
+                <label className="fw-kpilib-row">
+                  <span className="fw-kpilib-muted">{t('history.to')}</span>
                   <Select size="sm" value={String(pair[1])} onChange={(event) => pick(1, event.target.value)}>
                     {numbers.filter((n) => n !== pair[0]).map((n) => (
                       <option key={n} value={n}>
@@ -101,9 +101,9 @@ export function HistoryTab({ record, address, now, onAddress }: { record: KpiRec
                   </Select>
                 </label>
               </div>
-              {after.changeNote && <p className="fw-kpi-muted">{t('history.changeNote', { version: after.kpiVersion, note: after.changeNote })}</p>}
+              {after.changeNote && <p className="fw-kpilib-muted">{t('history.changeNote', { version: after.kpiVersion, note: after.changeNote })}</p>}
               {changes.length === 0 ? (
-                <p className="fw-kpi-muted" role="status">
+                <p className="fw-kpilib-muted" role="status">
                   {t('history.same')}
                 </p>
               ) : (
@@ -119,8 +119,8 @@ export function HistoryTab({ record, address, now, onAddress }: { record: KpiRec
                     note: t('history.changedNote', { from: before.kpiVersion, to: after.kpiVersion }),
                     selectable: false,
                     values: [
-                      { label: t('history.versionN', { version: before.kpiVersion }), value: <span className="fw-kpi-text">{change.before}</span> },
-                      { label: t('history.versionN', { version: after.kpiVersion }), value: <span className="fw-kpi-text">{change.after}</span> },
+                      { label: t('history.versionN', { version: before.kpiVersion }), value: <span className="fw-kpilib-text">{change.before}</span> },
+                      { label: t('history.versionN', { version: after.kpiVersion }), value: <span className="fw-kpilib-text">{change.after}</span> },
                       { label: t('history.written'), value: after.createdBy ? t('history.writtenBy', { name: after.createdBy, day: formatDate(after.createdAt, { locale }) }) : formatDate(after.createdAt, { locale }) },
                     ],
                   }))}
