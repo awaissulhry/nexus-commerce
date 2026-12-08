@@ -90,6 +90,9 @@ describe('the page rules', () => {
     const drill = { state: 'due_soon' as const, lastOn: '2026-08-09', lastResult: 'PASSED' as const, daysAgo: 82, dueOn: '2026-11-07', daysLeft: 8 }
     expect(statusWords(line('drill', 'warning'), drill)).toEqual({ key: 'sec.drill.state.dueSoon', params: { ago: 82, left: 8 } })
     expect(statusWords(line('jobs', 'warning', { count: 3, minutes: 12 }), drill)).toEqual({ key: 'sec.status.jobs.late', params: { count: 3, minutes: 12 } })
+    // gh-b-24 (V01-P20): an old wait in hours, then days — never "for 57324 minutes".
+    expect(statusWords(line('jobs', 'warning', { count: 35, minutes: 150 }), drill)).toEqual({ key: 'sec.status.jobs.lateHours', params: { count: 35, hours: 2 } })
+    expect(statusWords(line('jobs', 'warning', { count: 35, minutes: 57324 }), drill)).toEqual({ key: 'sec.status.jobs.lateDays', params: { count: 35, days: 39 } })
     expect(statusWords(line('files', 'ok', { mode: 'FAKE', count: 0 }), drill).key).toBe('sec.status.files.testClean')
     expect(statusWords(line('files', 'warning', { mode: 'LIVE', count: 2 }), drill)).toEqual({ key: 'sec.status.files.live', params: { count: 2 } })
   })

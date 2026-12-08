@@ -459,7 +459,7 @@
       "RETURN": "Return",
       "RETURNHint": "Garments a customer sent back: grade each one.",
       "held": {
-        "inline": "In-line inspections come with a later wave (W2b).",
+        "inline": "In-line inspections come later.",
         "return": "Inspecting returns needs the rights to see customer returns and to grade them.",
         "lot": "Lots need the right to see a lot's quality record."
       },
@@ -885,7 +885,7 @@
     "title": "Sign the result of {label}",
     "decision": "Your decision",
     "overrideReason": "Why you decide against the computed result",
-    "overrideHint": "At least 3 characters; it stays with the signature (QHS-013).",
+    "overrideHint": "At least 3 characters; it stays with the signature.",
     "statement": "I made none of these garments.",
     "note": "Note",
     "ofAccept": "{count} (accept {accept})",

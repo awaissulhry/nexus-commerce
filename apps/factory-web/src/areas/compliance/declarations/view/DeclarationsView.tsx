@@ -8,7 +8,7 @@ import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Skeleton } from '@nexus/ui/primitives'
 import { formatPublicDocCode, publicDocCodeOf } from '@nexus/factory-domain/compliance/public-doc/code'
-import { AsOf, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { isListKey } from '../../../../list-frame/model'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { Freshness } from '../../../quality/_shared/parts'
@@ -555,7 +555,7 @@ function GridSection({ model, actions, onHelp }: { model: DeclarationsPageModel;
       />
       {model.readAt && (
         <p className="fw-dc-muted">
-          <AsOf at={model.readAt} />
+          <UpdatedAsOf at={model.readAt} />
         </p>
       )}
     </>

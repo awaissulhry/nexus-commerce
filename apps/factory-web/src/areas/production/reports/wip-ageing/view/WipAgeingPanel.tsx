@@ -5,7 +5,7 @@ import { Hourglass } from 'lucide-react'
 import { BarList } from '@nexus/ui/charts/bar-list/index'
 import { Banner, Card, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
-import { AsOf, useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { useDsWords, UpdatedAsOf } from '../../../../../lib/i18n/ds-parts'
 import { formatNumber } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -56,7 +56,7 @@ function Panel({ model, actions }: { model: WipAgeingModel; actions?: WipAgeingA
           <h2 id="fw-wip-h" className="fw-wip-h">
             <Hourglass size={16} aria-hidden /> {t('wip.title')}
           </h2>
-          {read.status === 'ready' && <AsOf at={read.data.asOf} now={model.now} />}
+          {read.status === 'ready' && <UpdatedAsOf at={read.data.asOf} now={model.now} />}
         </div>
         <p className="fw-wip-muted">{t('wip.intro', { site: model.site })}</p>
         {read.status === 'loading' ? (

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { MoreHorizontal, Plus, ShieldPlus } from 'lucide-react'
 import { Banner, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
-import { AsOf, DetailModal } from '../../../../lib/i18n/ds-parts'
+import { DetailModal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
@@ -112,7 +112,7 @@ function Page({ model, actions }: { model: RiskPageModel; actions?: RiskPageActi
     <div className="fw-rk">
       <div className="fw-rk-band" role="group" aria-label={t('band.label')}>
         <span className="fw-rk-status">
-          {model.readAt ? <AsOf at={model.readAt} /> : <span className="fw-rk-muted">{t('band.reading')}</span>}
+          {model.readAt ? <UpdatedAsOf at={model.readAt} /> : <span className="fw-rk-muted">{t('band.reading')}</span>}
           {model.scope.site && assessments ? siteAssessment ? <InForcePill version={siteAssessment.inForce} /> : <span className="fw-rk-muted">{t('band.noAssessment')}</span> : null}
         </span>
         <span className="fw-rk-actions">

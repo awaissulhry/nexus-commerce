@@ -5,7 +5,7 @@ import { MoreHorizontal, SlidersHorizontal } from 'lucide-react'
 import { EmptyState, Menu } from '@nexus/ui/components'
 import { SectionLayout } from '@nexus/ui/patterns'
 import { Button, Tag, Toggle } from '@nexus/ui/primitives'
-import { AsOf, DateRangePicker, Modal } from '../../../../lib/i18n/ds-parts'
+import { DateRangePicker, Modal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { ScopeSiteChip } from '../../../../shell/scope/view/ScopeSiteChip'
@@ -94,7 +94,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
     <div className="fw-qr">
       <div className="fw-qr-band" role="group" aria-label={t('band.label')}>
         <span className="fw-qr-status">
-          {model.asOf ? <AsOf at={model.asOf} /> : <span className="fw-qr-muted">{noSite ? t('band.noSite') : t('band.reading')}</span>}
+          {model.asOf ? <UpdatedAsOf at={model.asOf} /> : <span className="fw-qr-muted">{noSite ? t('band.noSite') : t('band.reading')}</span>}
           <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
         </span>
         <span className="fw-qr-actions">

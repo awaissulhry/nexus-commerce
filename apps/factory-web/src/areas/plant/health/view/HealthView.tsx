@@ -5,7 +5,7 @@ import { CalendarPlus, MoreHorizontal, Stethoscope } from 'lucide-react'
 import { Banner, Card, MetricStrip, Menu, type Metric } from '@nexus/ui/components'
 import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import { Button, Skeleton } from '@nexus/ui/primitives'
-import { AsOf, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isListKey } from '../../../../list-frame/model'
@@ -84,7 +84,7 @@ function Page({ model, actions }: { model: HealthPageModel; actions?: HealthPage
       <div className="fw-hv-band" role="group" aria-label={t('band.label')}>
         <span className="fw-hv-status">
           <PrivacyNote level="protected" text={t('privacy.pill')} recorded labels={ds.privacyNote} />
-          {model.readAt ? <AsOf at={model.readAt} /> : null}
+          {model.readAt ? <UpdatedAsOf at={model.readAt} /> : null}
         </span>
         {mode === 'full' && (
           <span className="fw-hv-actions">
