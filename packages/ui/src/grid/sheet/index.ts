@@ -24,3 +24,8 @@ export { useSheetSaveStatus } from './useSheetSaveStatus'
 export * from './sheetRows'
 export * from './sheetStamps'
 export { optionLabel } from './optionLabel'
+// Bulk operations DS-4 (2026-12-08): pages of whole families, a server search kind on the toolbar, open/close all families.
+export { SheetFamilyPager, type SheetFamilyPagerProps } from './SheetFamilyPager'
+export { DEFAULT_FAMILY_PAGE_SIZE, FAMILY_PAGE_SIZES, FAMILY_PAGER_HOLD, familyRangeLabel } from './sheetPagerModel'
+export { familyExpansionItems, familyRootCount, type FamilyExpansion } from './familyExpansion'
+export { SERVER_SEARCH_WAIT_MS } from './SheetToolbar'
