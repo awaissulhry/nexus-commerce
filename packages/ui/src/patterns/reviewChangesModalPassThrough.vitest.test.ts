@@ -102,3 +102,11 @@ describe('ReviewChangesModal — a form above the table (lead)', () => {
     expect(free.tip).toBeUndefined()
   })
 })
+
+describe('ReviewChangesModal — warnings reach the panel (Bulk operations DS-5)', () => {
+  it('passes the host\'s warnings through; without them the panel gets none', () => {
+    const warnings = ['3 new titles are over eBay’s 80 characters, so they are kept out unless you include them.']
+    expect(panelOf({ ...base, warnings }).props.warnings).toBe(warnings)
+    expect(panelOf(base).props.warnings).toBeUndefined()
+  })
+})

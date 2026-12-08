@@ -7,7 +7,9 @@ import type { SavedGridView } from '../hooks/useGridViews'
 import type { GridSheetStatusProps } from '../hosts/GridSheet'
 import type { NexusGridProps } from '../NexusGrid'
 import type { GridViewPreset } from '../views/presets'
+import type { FindReplaceCap, FindReplaceTarget } from './findReplaceModel'
 import type { SheetFamilyPagerProps } from './SheetFamilyPager'
+import type { SheetCellChange } from './sheetUndo'
 import type { SheetToolbarProps } from './SheetToolbar'
 import type { SheetSaveStatusStore } from './sheetSaveStatusStore'
 import type { ViewChip } from './viewChips'
@@ -60,11 +62,29 @@ export interface SheetSurfaceChips {
   onToggle: (id: string | null) => void
 }
 
+/**
+ * Find and replace in the sheet's titles (Bulk operations DS-5, contract C1). The surface opens the panel from ⋯, reads the
+ * cells from the grid and shows the review; the host says which title columns, how a row and a column are named, and
+ * writes the changes as ONE operation (one save, one ⌘Z — the studio's `useSheetUndo().operation`).
+ */
+export interface SheetFindReplace<Row> {
+  apply(changes: SheetCellChange[]): void
+  /** "Title · IT", then "All languages on screen" when several are. */
+  targets: readonly FindReplaceTarget[]
+  /** The row as the person knows it: its SKU. */
+  rowLabel(row: Row): string
+  /** A column's name in the review ("Title · EN") and its channel limit, if any. */
+  column(colId: string): { label: string; cap?: FindReplaceCap | null }
+  /** Controlled open state, for a host that opens it from its own button too (the bulk page's "Find and replace…"). */
+  open?: boolean
+  onOpenChange?(open: boolean): void
+}
+
 type CommonToolbarProps = 'views' | 'presets' | 'activePresetId' | 'languagesView' | 'onApplyPreset'
   | 'viewsEmptyLabel' | 'onSaveCurrentView' | 'onUpdateCurrentView' | 'describeView'
   | 'chips' | 'activeChipId' | 'onChipToggle' | 'density' | 'onDensity'
   | 'activeCount' | 'myLayout' | 'myLayoutActive' | 'onApplyMyLayout' | 'narrowToMatches' | 'onNarrowToMatches'
-  | 'saveStatus' | 'families'
+  | 'saveStatus' | 'families' | 'onFindReplace' | 'findReplaceOpen'
 
 /**
  * Contract C1 (Bulk operations, 2026-12-08). A host (the product studio's Shared product and channel adapters, the
@@ -108,6 +128,8 @@ export interface SheetSurfaceModel<Row, Page> {
    * them all. The studio's one-family sheet has none.
    */
   pager?: SheetFamilyPagerProps
+  /** Find and replace in the titles (DS-5): the ⋯ item, the panel under the bar and its review. */
+  findReplace?: SheetFindReplace<Row>
   notice?: ReactNode
   grid: Omit<NexusGridProps<Row>, 'fill' | 'rows' | 'treeData' | 'groupHeaderHeight'>
   gridOverlay?: ReactNode

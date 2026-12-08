@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useMemo, useRef } from 'react'
-import type { GridApi, GridReadyEvent } from 'ag-grid-community'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import type { GridApi, GridReadyEvent, IRowNode } from 'ag-grid-community'
 import { PreferencesModal } from '../../patterns/PreferencesModal'
 import { TooltipPortalProvider } from '../../primitives/Tooltip'
 import { gridGeometry } from '../../tokens/grid'
@@ -9,6 +9,8 @@ import { withGroupHeaderClass } from '../columns/groupTone'
 import { GridSheet, GridSheetStatus, SHEET_GRID_OPTIONS } from '../hosts/GridSheet'
 import { NexusGrid } from '../NexusGrid'
 import { familyRootCount } from './familyExpansion'
+import { FindReplacePanel, type FindReplaceRows } from './FindReplacePanel'
+import type { FindReplaceCell } from './findReplaceModel'
 import { SheetFamilyPager } from './SheetFamilyPager'
 import { SheetToolbar } from './SheetToolbar'
 import { SheetLoadError } from './SheetLoadError'
@@ -57,6 +59,38 @@ export function SheetSurface<Row, Page>(model: SheetSurfaceModel<Row, Page>) {
     onOpenAll: () => { const api = apiRef.current; if (api && !api.isDestroyed()) api.expandAll() },
     onCloseAll: () => { const api = apiRef.current; if (api && !api.isDestroyed()) api.collapseAll() },
   } : undefined
+  /* Bulk operations DS-5 — find and replace in the titles: the panel opens under the bar (from ⋯, or the host's own
+     button when it controls `open`), reads the cells from the grid and hands the host ONE set of changes. */
+  const findReplace = model.findReplace
+  const [ownFindOpen, setOwnFindOpen] = useState(false)
+  const findOpen = findReplace ? findReplace.open ?? ownFindOpen : false
+  const setFindOpen = (open: boolean) => { if (findReplace?.onOpenChange) findReplace.onOpenChange(open); else setOwnFindOpen(open) }
+  const readCells = (colIds: readonly string[], rows: FindReplaceRows['id']): FindReplaceCell[] => {
+    const api = apiRef.current
+    if (!findReplace || !api || api.isDestroyed()) return []
+    const nodes: IRowNode<Row>[] = []
+    if (rows === 'ticked') nodes.push(...api.getSelectedNodes())
+    else api.forEachNode((node) => { nodes.push(node) })
+    const cells: FindReplaceCell[] = []
+    for (const node of nodes) {
+      if (!node.data || node.id == null) continue
+      for (const colId of colIds) {
+        const column = api.getColumn(colId)
+        const value = column ? api.getCellValue({ rowNode: node, colKey: colId }) : null
+        if (!column || typeof value !== 'string' || !value) continue
+        const facts = findReplace.column(colId)
+        cells.push({ rowId: node.id, colId, where: findReplace.rowLabel(node.data), what: facts.label, value, editable: column.isCellEditable(node), cap: facts.cap ?? null })
+      }
+    }
+    return cells
+  }
+  const ticked = model.toolbar.selected
+  const findRows: FindReplaceRows[] = [
+    ...(ticked > 0 ? [{ id: 'ticked' as const, label: `Ticked rows · ${ticked.toLocaleString('en')}`, words: `${ticked.toLocaleString('en')} ticked ${ticked === 1 ? 'row' : 'rows'}` }] : []),
+    model.pager
+      ? { id: 'all', label: `This page · ${familyCount.toLocaleString('en')} ${familyCount === 1 ? 'product' : 'products'}`, words: 'this page' }
+      : { id: 'all', label: `All rows · ${(sourceRows?.length ?? 0).toLocaleString('en')}`, words: 'every row of this sheet' },
+  ]
   const ownSortChanged = model.grid.onSortChanged
   const keepSort = columns.onSortChanged
   const onSortChanged = useCallback((event: Parameters<NonNullable<typeof ownSortChanged>>[0]) => {
@@ -134,7 +168,16 @@ export function SheetSurface<Row, Page>(model: SheetSurfaceModel<Row, Page>) {
         activeChipId={model.chips.activeId}
         onChipToggle={model.chips.onToggle}
         families={families}
-      />{model.toolbarExtra}</>}
+        onFindReplace={findReplace ? () => setFindOpen(!findOpen) : undefined}
+        findReplaceOpen={findOpen}
+      />{model.toolbarExtra}{findReplace && findOpen && <FindReplacePanel
+        targets={findReplace.targets}
+        rows={findRows}
+        readCells={readCells}
+        scope={model.scope}
+        onApply={(changes) => findReplace.apply(changes)}
+        onClose={() => setFindOpen(false)}
+      />}</>}
       footer={(!model.loading || model.reloading) && !model.unavailable && <>
         {model.footerBefore}
         {model.pager && <SheetFamilyPager {...model.pager} saveStatus={model.saveStatus} />}
