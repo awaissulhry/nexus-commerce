@@ -215,8 +215,12 @@ export const WORK_TICK = 43
 export const WORK_MORE = 48
 /** Every column keeps its width but the two that share the room left: Subject and Where it is (and Status, when a person adds it). */
 export const WORK_MAX: Readonly<Record<string, number>> = Object.freeze(Object.fromEntries(Object.entries(WORK_MIN).filter(([id]) => id !== 'whereItIs' && id !== 'subject' && id !== 'status')))
-/** cw fx5: the side padding of the narrow columns (the grid's own is 14 px): the chips, the date and the flags closer to their edges. */
-export const WORK_PAD: Readonly<Record<string, 'tight' | 'snug'>> = Object.freeze({ picture: 'tight', whereItIs: 'snug', promised: 'snug', urgency: 'snug', newMessages: 'snug', deposit: 'snug', orderDate: 'snug' /* cw fx6 (R-5) */ })
+/**
+ * cw fx5: the side padding of the narrow columns (the grid's own is 14 px): the chips, the date and the flags closer to their edges.
+ * gh-c V02-P23 (visual review 12-07): Picture · order too — at 14 px a side "SEED-SO-W39-01" (116 px in Inter 600 13 px) had 106 px
+ * beside its picture and read "SEED-SO-W39…" twice; snug (6 px) gives it 122 px in the same 172 px column.
+ */
+export const WORK_PAD: Readonly<Record<string, 'tight' | 'snug'>> = Object.freeze({ number: 'snug', picture: 'tight', whereItIs: 'snug', promised: 'snug', urgency: 'snug', newMessages: 'snug', deposit: 'snug', orderDate: 'snug' /* cw fx6 (R-5) */ })
 /**
  * owr-s2-34 (prototype rec.js:184 ordersGrid `tr.heads`: plain words, no menu): the six heads draw no menu button — the menu stays on the
  * header's right click and in Customise. A column a person adds from Customise keeps its button.

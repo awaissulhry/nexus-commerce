@@ -204,7 +204,7 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
           {data.marks.words.length > 0 ? (
             <span className="fw-pprod-marks">
               {data.marks.words.map((mark) => (
-                <Tag key={mark.en} tone={data.marks.onHold ? 'warning' : 'neutral'} truncate>
+                <Tag key={mark.en} tone={data.marks.onHold ? 'warning' : 'neutral'} truncate title={mark[locale]}>
                   {mark[locale]}
                 </Tag>
               ))}

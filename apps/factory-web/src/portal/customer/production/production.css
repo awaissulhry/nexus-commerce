@@ -100,6 +100,18 @@
 }
 
 /* The marks under the stage ("Change pending", "Partly shipped"): one wrapping row. */
+/* gh-c V13-P27 (visual review 12-07): in the Stage cell the marks keep ONE line — two of them ("Partly shipped", "Change pending")
+   wrapped to a fifth line the stacked row cannot hold (cut at the row's edge). Each chip shortens with "…" and says it all on hover. */
+.fw-pprod-stack > .fw-pprod-marks {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.fw-pprod-stack > .fw-pprod-marks > .nds-tag {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .fw-pprod-marks,
 .fw-pprod-actions {
   display: flex;

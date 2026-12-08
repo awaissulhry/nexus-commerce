@@ -148,6 +148,16 @@
   white-space: nowrap;
 }
 
+/* gh-c V13-P29: the next step may take two lines of its row (then "…"), never one cut line. */
+.fw-pret-lines2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  line-height: 1.3;
+}
+
 .fw-pret-next.is-yours {
   font-weight: var(--nds-font-weight-semibold);
 }

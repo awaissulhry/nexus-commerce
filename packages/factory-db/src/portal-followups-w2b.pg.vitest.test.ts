@@ -428,6 +428,9 @@ describe('a DVR signature by link', () => {
 
 describe('the small follow-ups', () => {
   it('hands an open task to an active colleague of its party, never to another party\'s person, never a closed task', async () => {
+    // gh-c V14-P01: this world confirms SEED-PO-0001 (the supply seed), so the seed closes its request to confirm; it opens again as
+    // the buyer's refusal of a proposal opens it (purchasing confirm/decide.ts), to be a P2 task that is open.
+    expect(await update(office(), 'PartnerTask', frame.tasks.confirmPo, `status = 'OPEN', "closedAt" = NULL, "doneById" = NULL, version = version + 1`)).toBe(1)
     expect(await update(office(), 'PartnerTask', frame.tasks.confirmPo, `"assigneeId" = $2::uuid, version = version + 1`, seeded.supplierUserId)).toBe(1)
     await expect(update(office(), 'PartnerTask', frame.tasks.confirmPo, `"assigneeId" = $2::uuid, version = version + 1`, seeded.buyerUserId)).rejects.toThrow(/handed to an active person of its own partner/)
     await expect(update(office(), 'PartnerTask', frame.tasks.uploadCertificate, `"assigneeId" = $2::uuid, version = version + 1`, seeded.supplierUserId)).rejects.toThrow(/is CANCELLED; it changes only by being reopened|only while OPEN/)
