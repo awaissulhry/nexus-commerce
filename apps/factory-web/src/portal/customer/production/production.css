@@ -107,6 +107,74 @@
   text-decoration: underline;
 }
 
+/* owr-gh-c-visual-p5 (V13-P27 #1, Italian): in the table's Stage cell the stage's words never take more lines in one language than in
+   another. Before, the tracker's row form wrapped "In preparazione" and "Passo 1 di 5" onto lines of their own (dots · name · step):
+   the stack outgrew its row and the marks under it were cut at the row's edge. Now the step stays on the dots' line and the name has
+   the next line to itself (the full width: "Pronto per la spedizione" whole), shortening with "…" only past that; the cell says it
+   whole on hover. Table only: a phone's card grows with its words. */
+.fw-pprod-strip {
+  min-width: 0;
+}
+
+.fw-list-grid .fw-pprod-strip > .fw-prp-strip > .nds-milestones {
+  flex-wrap: wrap;
+  row-gap: var(--nds-space-2);
+  min-width: 0;
+  width: 100%;
+}
+
+.fw-list-grid .fw-pprod-strip > .fw-prp-strip .nds-milestones-now {
+  display: contents;
+}
+
+.fw-list-grid .fw-pprod-strip > .fw-prp-strip .nds-milestones-now-of {
+  order: 1;
+  flex: none;
+  white-space: nowrap;
+}
+
+.fw-list-grid .fw-pprod-strip > .fw-prp-strip .nds-milestones-now-label {
+  order: 2;
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* owr-gh-c-visual-p5: the stage's count and its next step ("32 of 40 inspected", "Next: Ready to ship on 28 Nov"): their own lines on a
+   phone's card; in the table ONE line, "·" between them, shortening with "…" (the line says both on hover) — with the stage's two lines
+   and the marks the cell then holds four lines at most, whatever the words: the marks are never cut at the row's edge. */
+.fw-pprod-subs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+
+.fw-list-grid .fw-pprod-subs {
+  flex-direction: row;
+  gap: 0;
+  overflow: hidden;
+}
+
+/* The count stays whole (it is short); the next step shortens first. */
+.fw-list-grid .fw-pprod-subs > .fw-pprod-sub {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.fw-list-grid .fw-pprod-subs > .fw-pprod-sub + .fw-pprod-sub {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.fw-list-grid .fw-pprod-subs > .fw-pprod-sub + .fw-pprod-sub::before {
+  content: '·';
+  content: '·' / '';
+  padding: 0 var(--nds-space-4);
+}
+
 /* The marks under the stage ("Change pending", "Partly shipped"): one wrapping row. */
 /* gh-c V13-P27 (visual review 12-07): in the Stage cell the marks keep ONE line — two of them ("Partly shipped", "Change pending")
    wrapped to a fifth line the stacked row cannot hold (cut at the row's edge). Each chip shortens with "…" and says it all on hover. */

@@ -197,11 +197,23 @@ export function ProductionListView({ model, actions }: { model: ProductionListMo
     const StageCell = ({ data }: ICellRendererParams<ProductionRow>) => {
       if (!data) return null
       const next = data.next ? (data.next.date ? t('cell.nextOn', { what: data.next.words[locale], date: day(data.next.date) }) : t('cell.next', { what: data.next.words[locale] })) : null
+      // owr-gh-c-visual-p5: the stage's count and the next step — two lines on a phone's card, ONE line in the table (production.css).
+      const subs = [data.count?.words[locale] ?? null, next].filter((part): part is string => part !== null)
       return (
         <span className="fw-pprod-stack">
-          <StageStrip face="customer" layout="compact" stage={plainStageOf(data.stage)} label={t('cell.stagesOf', { name: rowName(data, locale, t) })} />
-          {data.count ? <span className="fw-pprod-sub fw-pprod-clip">{data.count.words[locale]}</span> : null}
-          {next ? <span className="fw-pprod-sub fw-pprod-clip">{next}</span> : null}
+          {/* owr-gh-c-visual-p5 (V13-P27 #1): the stage's name on one line in the table (production.css), whole on hover. */}
+          <span className="fw-pprod-strip" title={data.stage?.words[locale]}>
+            <StageStrip face="customer" layout="compact" stage={plainStageOf(data.stage)} label={t('cell.stagesOf', { name: rowName(data, locale, t) })} />
+          </span>
+          {subs.length > 0 ? (
+            <span className="fw-pprod-subs" title={subs.join(' · ')}>
+              {subs.map((part) => (
+                <span key={part} className="fw-pprod-sub fw-pprod-clip">
+                  {part}
+                </span>
+              ))}
+            </span>
+          ) : null}
           {data.marks.words.length > 0 ? (
             <span className="fw-pprod-marks">
               {data.marks.words.map((mark) => (
