@@ -459,7 +459,7 @@
       "RETURN": "Reso",
       "RETURNHint": "Capi resi da un cliente: classifica ciascuno.",
       "held": {
-        "inline": "Le ispezioni in linea arrivano con un'ondata successiva (W2b).",
+        "inline": "Le ispezioni in linea arrivano più avanti.",
         "return": "Ispezionare i resi richiede i permessi di vedere i resi dei clienti e di valutarli.",
         "lot": "I lotti richiedono il permesso di vedere la scheda qualità di un lotto."
       },
@@ -885,7 +885,7 @@
     "title": "Firma l'esito di {label}",
     "decision": "La tua decisione",
     "overrideReason": "Perché decidi contro l'esito calcolato",
-    "overrideHint": "Almeno 3 caratteri; resta con la firma (QHS-013).",
+    "overrideHint": "Almeno 3 caratteri; resta con la firma.",
     "statement": "Non ho prodotto nessuno di questi capi.",
     "note": "Nota",
     "ofAccept": "{count} (accetta {accept})",

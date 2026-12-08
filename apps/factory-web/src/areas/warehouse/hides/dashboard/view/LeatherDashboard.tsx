@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Card, Disclosure, EmptyState } from '@nexus/ui/components'
 import { BarList } from '@nexus/ui/charts/bar-list/index'
 import { Button, SegmentedControl, Skeleton } from '@nexus/ui/primitives'
-import { AsOf, useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { useDsWords, UpdatedAsOf } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { Uom } from '../../../../_shared/stock/api'
 import { money } from '../../../../_shared/stock/model'
@@ -211,7 +211,7 @@ function Panel<T>({ id, title, read, retry, actions, wide, children }: { id: str
             <h3 className="fw-hd-dash-h3" id={`fw-hd-dash-${id}`}>
               {title}
             </h3>
-            {!read.held && <AsOf at={read.asOf} />}
+            {!read.held && <UpdatedAsOf at={read.asOf} />}
           </div>
           {body}
         </div>

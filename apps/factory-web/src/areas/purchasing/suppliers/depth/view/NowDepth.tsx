@@ -28,6 +28,7 @@ export function NowDepth({ model }: { model: NowDepthModel }) {
   const locale = useLocale()
   const profile = model.profile.status === 'ready' ? model.profile.value : null
   const vault = model.vault?.status === 'ready' ? model.vault.value : null
+  const next = vault ? nextStepWords(vault) : null
   const unknown = <span className="fw-spd-hint">{t('now.unknown')}</span>
   const reading = <Skeleton width={90} height={16} />
   const noOrder = profile ? newOrderWords(profile) : null
@@ -57,7 +58,8 @@ export function NowDepth({ model }: { model: NowDepthModel }) {
               ? [
                   {
                     label: t('now.nextStep'),
-                    value: vault ? <Link href={model.documentsHref}>{say(nextStepWords(vault))}</Link> : model.vault.status === 'loading' ? reading : unknown,
+                    // owr-s5-gh-visual-1 (V09-P31): "Nothing waiting." is words, not a link to nothing.
+                    value: next ? next.key === 'next.nothing' ? say(next) : <Link href={model.documentsHref}>{say(next)}</Link> : model.vault.status === 'loading' ? reading : unknown,
                   },
                   {
                     label: t('now.nextExpiry'),

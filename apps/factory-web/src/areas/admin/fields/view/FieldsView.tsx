@@ -6,7 +6,7 @@ import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { Banner, Card, EmptyState, Field as DsField, Menu } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, InfoTip, Input, Pill, SegmentedControl, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
-import { AsOf, CellSaveMark, Listbox } from '../../../../lib/i18n/ds-parts'
+import { CellSaveMark, Listbox, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -392,7 +392,7 @@ function Fields({ model, actions }: { model: FieldsViewModel; actions?: FieldsAc
     <div className="fw-flds">
       <div className="fw-flds-band" role="group" aria-label={t('band.label')}>
         <div className="fw-flds-actions">
-          {model.readAt ? <AsOf at={model.readAt} now={model.now} /> : <span className="fw-flds-muted">{t('band.reading')}</span>}
+          {model.readAt ? <UpdatedAsOf at={model.readAt} now={model.now} /> : <span className="fw-flds-muted">{t('band.reading')}</span>}
           <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
         </div>
         <div className="fw-flds-actions">

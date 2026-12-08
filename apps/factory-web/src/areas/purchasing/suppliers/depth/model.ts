@@ -532,12 +532,27 @@ export const phoneMatches = (typed: string, onFile: string | null) => typed.repl
 
 // ---- the list: documents and Request documents ---------------------------------------------------------------------------
 
-/** The Documents column's words (valid / expiring / expired / missing), or null when the supplier has none asked or held. */
-export function documentsCell(row: SupplierDocuments | undefined): { tone: Tone; words: Words } | null {
+/**
+ * The Documents column (valid / expiring / expired / missing), or null when the supplier has none asked or held: the worst
+ * state's tone and one part per state the supplier has, each in its own tone. owr-s5-gh-visual-1 (V09-P17): one red pill
+ * "2 valid · 0 expiring · 0 expired · 1 missing" wrapped to two lines and coloured the valid ones red too; now "2 valid" green
+ * and "1 missing" red, a state at 0 left out.
+ */
+export function documentsCell(row: SupplierDocuments | undefined): { tone: Tone; parts: { tone: Tone; words: Words }[] } | null {
   if (!row) return null
   if (row.valid + row.expiring + row.expired + row.missing === 0) return null
   const tone: Tone = row.expired > 0 || row.missing > 0 ? 'danger' : row.expiring > 0 ? 'warning' : 'success'
-  return { tone, words: w('list.documents.cell', { valid: row.valid, expiring: row.expiring, expired: row.expired, missing: row.missing }) }
+  const parts = (
+    [
+      ['valid', row.valid, 'success'],
+      ['expiring', row.expiring, 'warning'],
+      ['expired', row.expired, 'danger'],
+      ['missing', row.missing, 'danger'],
+    ] as const
+  )
+    .filter(([, count]) => count > 0)
+    .map(([state, count, partTone]) => ({ tone: partTone as Tone, words: w(`list.documents.${state}`, { count }) }))
+  return { tone, parts }
 }
 
 export const ASK_MAX = 50

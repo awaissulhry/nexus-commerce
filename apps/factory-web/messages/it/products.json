@@ -234,7 +234,7 @@
     "brandHint": "Un prodotto private label indica il marchio per cui è prodotto.",
     "ownCollection": "Nostra collezione",
     "mtm": "Su misura consentito",
-    "mtmHint": "Il modello di misure si sceglie con gli ordini su misura (W2a).",
+    "mtmHint": "Il modello di misure si sceglie con gli ordini su misura.",
     "ppe": "DPI",
     "tracking": "Tracciabilità del capo",
     "description": "Descrizione",
@@ -1081,7 +1081,7 @@
     "minutes": "{minutes} min",
     "strip": {
       "total": "Minuti standard per capo",
-      "totalHint": "Uguali in ogni taglia (W1)",
+      "totalHint": "Uguali in ogni taglia",
       "steps_one": "{count} operazione",
       "steps_other": "{count} operazioni",
       "scans": "Punti di scansione",
@@ -1227,7 +1227,7 @@
     "missingTitle_other": "mancano {count} dati: il costo non è completo",
     "prices": {
       "title": "Prezzi dei materiali",
-      "intro": "Il prezzo a cui si calcola ogni materiale (W1: il costo standard).",
+      "intro": "Il prezzo a cui si calcola ogni materiale (il costo standard).",
       "source": "Fonte",
       "perBase": "Per unità base",
       "perPurchase": "Per unità d’acquisto",

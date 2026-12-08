@@ -25,11 +25,15 @@ export function useDocumentsColumn(byParty: ReadonlyMap<string, SupplierDocument
       if (!cell) return <span className="fw-spd-hint">{t('list.documents.none')}</span>
       return (
         <span className="fw-spd-docs-cell">
-          <Pill tone={cell.tone}>{t(cell.words.key, cell.words.params)}</Pill>
+          {cell.parts.map((part) => (
+            <Pill key={part.words.key} tone={part.tone}>
+              {t(part.words.key, part.words.params)}
+            </Pill>
+          ))}
         </span>
       )
     }
-    // F-CL-204 (T29, P0-B10): the words wrap inside their pill (its colour stays) and the row grows to hold them — never cut at 1440 / 1920.
+    // F-CL-204 (T29, P0-B10): never cut at 1440 / 1920 — the parts wrap to a second line and the row grows to hold them.
     return [{ colId: 'documents', headerName: t('list.documents.col'), sortable: false, flex: 1.6, minWidth: 220, autoHeight: true, cellRenderer: DocumentsCell }]
   }, [byParty, problem, t])
 }

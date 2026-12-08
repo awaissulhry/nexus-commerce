@@ -9,7 +9,7 @@ import { PrivacyNote } from '@nexus/ui/components/PrivacyNote/index'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { SectionLayout, type SectionLayoutValue, type SectionSpec } from '@nexus/ui/patterns'
 import { Button, Input, SegmentedControl, Select, Spinner, Tag } from '@nexus/ui/primitives'
-import { AsOf, DetailModal, Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
+import { DetailModal, Modal, useDsWords, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -138,7 +138,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
     <div className="fw-pp fw-prp">
       <div className="fw-pp-head">
         <span className="fw-pp-status">
-          {model.asOf ? <AsOf at={model.asOf} /> : null}
+          {model.asOf ? <UpdatedAsOf at={model.asOf} /> : null}
         </span>
         <span className="fw-pp-actions">
           <Button size="sm" onClick={() => actions?.onArrange?.(true)}>
