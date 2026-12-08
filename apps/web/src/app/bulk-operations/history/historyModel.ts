@@ -272,35 +272,26 @@ export const DEFAULT_STARTED = '30'
 
 /** The newest runs the list reads (the API's most). */
 export const RUNS_READ = 100
-/** The plain line by the search: it searches what is loaded (lead ruling HIST-1; HIST-2 moves it to the server). */
-export const SEARCH_SCOPE_WORDS = `Searches the ${RUNS_READ} newest runs by name. SKU search comes in the next step.`
 
-export interface RunQuery { chip: RunChip; types: readonly string[]; started: string }
+/** HIST-2 — every filter and the search run on the server: a run name, or a SKU in the run's items. */
+export interface RunQuery { chip: RunChip; types: readonly string[]; started: string; who: readonly string[]; q: string }
 
-/** The list's address: status (the chip), type when exactly one is picked, since (Started). */
+/** The list's address: status (the chip), types, since (Started), who (`createdBy`), q. */
 export function runsUrl(base: string, q: RunQuery, now = Date.now()): string {
   const url = new URLSearchParams({ limit: String(RUNS_READ) })
   const status = RUN_CHIPS.find((c) => c.key === q.chip)?.status
   if (status) url.set('status', status)
-  if (q.types.length === 1) url.set('actionType', q.types[0])
+  if (q.types.length) url.set('actionType', q.types.join(','))
   const days = STARTED_CHOICES.find((c) => c.value === q.started)?.days
   if (days) url.set('since', new Date(now - days * 86_400_000).toISOString())
+  if (q.who.length) url.set('createdBy', q.who.join(','))
+  if (q.q.trim()) url.set('q', q.q.trim())
   return `${base}/api/bulk-operations/history?${url.toString()}`
 }
 
-/** The loaded rows a person sees: the types picked (more than one is filtered here), who ran it, the name searched. */
-export function visibleRuns(rows: readonly RunRow[], f: { types: readonly string[]; who: readonly string[]; search: string }): RunRow[] {
-  const q = f.search.trim().toLowerCase()
-  return rows.filter((r) => (f.types.length === 0 || f.types.includes(r.actionType))
-    && (f.who.length === 0 || f.who.includes(r.createdByName ?? ''))
-    && (!q || r.jobName.toLowerCase().includes(q)))
-}
-
-/** Who ran the loaded runs, for the Who filter. */
-export function whoOptions(rows: readonly RunRow[]): Array<{ value: string; label: string }> {
-  const names = [...new Set(rows.map((r) => r.createdByName).filter((n): n is string => !!n))].sort((a, b) => a.localeCompare(b))
-  return names.map((n) => ({ value: n, label: n }))
-}
+/** People who started runs or saved the sheet (`/history/actors`, `/sheet-saves/actors`), for a Who filter. */
+export interface Actor { id: string; name: string }
+export const actorOptions = (actors: readonly Actor[]) => actors.map((a) => ({ value: a.id, label: a.name }))
 
 export const runCountWords = (n: number) => (n === 1 ? 'run' : 'runs')
 
@@ -571,4 +562,101 @@ export function scheduleResultWords(verb: 'Paused' | 'Resumed' | 'Deleted', done
 }
 
 export const SCHEDULES_NOTE = 'Automation rules make schedules. Each time a schedule fires it starts a real bulk run, which shows under Runs. Times are in each schedule’s own time zone.'
-export const EDITS_NEXT_STEP = 'Sheet edits show here in the next step.'
+
+// ── Edits (HIST-2): every save of the product sheet, one line per operation ──────────────────────────────────────────
+
+export interface SheetSaveLine {
+  key: string
+  savedAt: string
+  lastAt: string
+  userId: string | null
+  who: string | null
+  where: string | null
+  products: number
+  cells: number
+  fields: string[]
+  saved: number
+  refused: number
+  firstRefusal: string | null
+  requests: number
+}
+
+export interface SheetSaveCell {
+  sku: string | null
+  field: string
+  from: unknown
+  to: unknown
+  beforeKnown: boolean
+  withheld: boolean
+  where: string | null
+  refused: string | null
+}
+
+export interface SheetSaveDetail {
+  line: SheetSaveLine
+  groups: Array<{ productId: string; name: string | null; sku: string | null; cells: SheetSaveCell[] }>
+  channelBeforeMissing: boolean
+}
+
+export const EDITS_WHEN: ReadonlyArray<{ value: string; label: string; days: number | null }> = [
+  { value: '1', label: 'Last 24 hours', days: 1 },
+  { value: '7', label: 'Last 7 days', days: 7 },
+  { value: '30', label: 'Last 30 days', days: 30 },
+  { value: 'all', label: 'Any time', days: null },
+]
+export const DEFAULT_EDITS_WHEN = '7'
+/** Lines per page of Edits. */
+export const EDITS_PAGE = 50
+
+export function sheetSavesUrl(base: string, f: { who: readonly string[]; when: string }, cursor: string | null, now = Date.now()): string {
+  const url = new URLSearchParams({ limit: String(EDITS_PAGE) })
+  if (f.who.length) url.set('userId', f.who.join(','))
+  const days = EDITS_WHEN.find((c) => c.value === f.when)?.days
+  if (days) url.set('since', new Date(now - days * 86_400_000).toISOString())
+  if (cursor) url.set('cursor', cursor)
+  return `${base}/api/bulk-operations/sheet-saves?${url.toString()}`
+}
+
+const SHEET_FIELD_WORDS: Record<string, string> = {
+  basePrice: 'Price', minPrice: 'Min price', maxPrice: 'Max price', costPrice: 'Cost', status: 'Status', brand: 'Brand', name: 'Title',
+  totalStock: 'Stock', salePrice: 'Sale price', minMargin: 'Min margin', lowStockThreshold: 'Low-stock alert',
+}
+const CHANNEL_PREFIX = /^(amazon|ebay|shopify|etsy)_(.+)$/
+/** A sheet field key in words: "basePrice" → "Price", "amazon_title" → "Title", "title_it" → "Title IT". */
+export function sheetFieldWords(field: string): string {
+  if (SHEET_FIELD_WORDS[field]) return SHEET_FIELD_WORDS[field]
+  const ch = CHANNEL_PREFIX.exec(field)
+  const rest = ch ? ch[2] : field
+  const lang = /^(.*)_([a-z]{2})$/.exec(rest)
+  const base = (lang ? lang[1] : rest).replace(/_/g, ' ')
+  const words = base.charAt(0).toUpperCase() + base.slice(1)
+  return lang ? `${words} ${lang[2].toUpperCase()}` : words
+}
+
+export function fieldsWords(fields: readonly string[]): string {
+  return [...new Set(fields.map(sheetFieldWords))].join(' · ')
+}
+
+/** The Result cell: "Saved" · "152 saved · 8 refused" · "Refused", with the first reason as its note. */
+export function saveResult(line: Pick<SheetSaveLine, 'saved' | 'refused' | 'firstRefusal'>): StatusWords & { note: string | null } {
+  if (line.refused === 0) return { words: 'Saved', tone: 'success', note: null }
+  if (line.saved === 0) return { words: 'Refused', tone: 'danger', note: line.firstRefusal }
+  return { words: `${line.saved.toLocaleString('en-GB')} saved · ${line.refused.toLocaleString('en-GB')} refused`, tone: 'warning', note: line.firstRefusal }
+}
+
+/** "6 min ago" · "3 h ago" · "2 days ago". */
+export function agoWords(iso: string, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000))
+  if (s < 60) return 'just now'
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m} min ago`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h} h ago`
+  const d = Math.floor(h / 24)
+  return d === 1 ? '1 day ago' : `${d} days ago`
+}
+
+export const saveCountWords = (n: number) => (n === 1 ? 'save' : 'saves')
+
+export const EDITS_NOTE = 'Every save from Edit in bulk and the studio sheet. One save is one ⌘Z. Open a save to see each cell before → after, grouped by product. Saves made before this page went live show no person.'
+export const CHANNEL_BEFORE_NOTE = 'A listing’s own value is saved without a copy of what it held before, so those cells show only the new value.'

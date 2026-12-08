@@ -1848,7 +1848,13 @@ export class BulkActionService {
     limit?: number;
     status?: string;
     actionType?: string;
+    /** HIST-2 — several kinds of run at once (OR); `actionType` keeps working alone. */
+    actionTypes?: readonly string[];
     since?: Date;
+    /** HIST-2 — a run whose name holds this text, or whose items name a product whose SKU holds it (case ignored). */
+    q?: string;
+    /** HIST-2 — runs started by these actors (`createdBy`: a person's id, or a system actor such as `schedule:…`). */
+    createdBy?: readonly string[];
   } = {}): Promise<BulkActionJob[]> {
     const limit = Math.min(Math.max(filters.limit ?? 50, 1), 100);
     const where: Prisma.BulkActionJobWhereInput = {};
@@ -1879,8 +1885,27 @@ export class BulkActionService {
     if (filters.actionType) {
       where.actionType = filters.actionType;
     }
+    if (filters.actionTypes?.length) {
+      where.actionType = { in: [...filters.actionTypes] };
+    }
     if (filters.since) {
       where.createdAt = { gte: filters.since };
+    }
+    if (filters.createdBy?.length) {
+      where.createdBy = { in: [...filters.createdBy] };
+    }
+    const q = filters.q?.trim();
+    if (q) {
+      // A SKU: the products whose SKU holds the text (at most 200), then the runs whose items name one of them.
+      const products = await this.prisma.product.findMany({
+        where: { sku: { contains: q, mode: 'insensitive' } },
+        select: { id: true },
+        take: 200,
+      });
+      where.OR = [
+        { jobName: { contains: q, mode: 'insensitive' } },
+        ...(products.length ? [{ items: { some: { productId: { in: products.map((p) => p.id) } } } }] : []),
+      ];
     }
     return await this.prisma.bulkActionJob.findMany({
       where,
