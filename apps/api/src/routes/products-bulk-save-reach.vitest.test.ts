@@ -63,6 +63,14 @@ describe('SAFE-3 — the reach count and the cap, at the route', () => {
     expect(mocks.reach).not.toHaveBeenCalled()
   })
 
+  it('SAFE-4 — a part too big to hold is refused by the count as by the save: 422 CASCADE_PART_TOO_BIG', async () => {
+    const details = { code: 'CASCADE_PART_TOO_BIG', error: 'split it', limit: 25, products: 26, families: 2, nothingSaved: true }
+    mocks.reach.mockRejectedValue(new BulkSaveError(422, details))
+    const response = await app.inject({ method: 'POST', url: '/products/bulk-save/reach', payload: BODY })
+    expect(response.statusCode).toBe(422)
+    expect(response.json()).toEqual(details)
+  })
+
   it('the cap\'s refusal of a save answers 422 LIVE_PUSH_CAP with nothingSaved', async () => {
     const details = { code: 'LIVE_PUSH_CAP', error: 'This change sends more than 2,000 updates to live listings. One change may send at most 2,000. Nothing was saved. Split it into smaller changes.', livePushCap: 2000, nothingSaved: true }
     mocks.save.mockRejectedValue(new BulkSaveError(422, details))
