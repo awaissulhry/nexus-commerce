@@ -87,13 +87,18 @@ function loneDots(data: PerformanceGraphProps['data'], series: Pick<ChartMark, '
 /**
  * Dual-axis combo chart (H10 AdManagerGraph): two series on independent left/right axes — each a line (default), bars
  * or stacked bars (`shape`, `stack`; Reviews 2026-10-26) — tokenized axes + grid, custom tooltip + legend. Recharts.
- * A series may fix its axis (`domain`, `ticks`); a lone value between gaps shows as a dot.
+ * A series may fix its axis (`domain`, `ticks`) — kept with no value on it too; a lone value between gaps shows as a dot.
  */
 export function PerformanceGraph({ data, xKey, left, right, height = 240, className }: PerformanceGraphProps) {
   const leftAxis = left.axis === 'left' ? left : right.axis === 'left' ? right : null
   const rightAxis = right.axis === 'right' ? right : left.axis === 'right' ? left : null
   const marks = chartMarks(left, right)
   const legend = legendMarks(left, right)
+  // Every value drawn on an axis: a fixed axis with none keeps its scale (`axisScale`).
+  const valuesOn = (axis: 'left' | 'right') => {
+    const keys = marks.filter((m) => m.axis === axis).map((m) => m.key)
+    return data.flatMap((row) => keys.map((key) => row[key]))
+  }
   return (
     <div className={['nds-perfgraph', className].filter(Boolean).join(' ')}>
       {(leftAxis?.axisLabel || rightAxis?.axisLabel) && (
@@ -109,8 +114,8 @@ export function PerformanceGraph({ data, xKey, left, right, height = 240, classN
         <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 4, left: 0 }}>
           <CartesianGrid stroke={color.borderSubtle} vertical={false} />
           <XAxis dataKey={xKey} tick={{ fontSize: 11, fill: color.text3 }} tickLine={false} axisLine={{ stroke: color.border }} />
-          <YAxis yAxisId="left" tick={{ fontSize: 11, fill: color.text3 }} tickLine={false} axisLine={false} width={46} {...axisScale(leftAxis)} />
-          <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: color.text3 }} tickLine={false} axisLine={false} width={46} {...axisScale(rightAxis)} />
+          <YAxis yAxisId="left" tick={{ fontSize: 11, fill: color.text3 }} tickLine={false} axisLine={false} width={46} {...axisScale(leftAxis, valuesOn('left'))} />
+          <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: color.text3 }} tickLine={false} axisLine={false} width={46} {...axisScale(rightAxis, valuesOn('right'))} />
           <Tooltip
             cursor={{ stroke: color.border }}
             content={(props) => <ChartTooltip active={props.active} payload={props.payload as never} label={props.label as string} marks={marks} />}
