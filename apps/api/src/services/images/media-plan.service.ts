@@ -238,9 +238,29 @@ export async function readMediaWorkspace(productId: string) {
  * is not on the plan (the sheet keeps its older column).
  */
 export async function sheetMediaPlan(rootId: string) {
-  // One read decides it: a family with no Shared layer is not on the plan, and the sheet pays nothing more.
-  const rows = await prisma.productMediaPlan.findMany({ where: { productId: rootId }, select: { layer: true, channel: true, marketplace: true, channelConnectionId: true, aliasKey: true, plan: true } })
-  if (!rows.some(r => r.layer === 'SHARED')) return null
+  return (await sheetMediaPlans([rootId])).get(rootId) ?? null
+}
+
+/** One family's sheet photo plan reader, as `sheetMediaPlan` returns it (null = the family is not on the plan). */
+export type SheetMediaPlan = NonNullable<Awaited<ReturnType<typeof sheetMediaPlanOf>>>
+
+/**
+ * Bulk Operations API-1 — the sheet's photo plan for MANY families: ONE read of the plans decides which families are on
+ * the plan (a family with no Shared layer is not, and pays nothing more); only those load their family and library.
+ * Every asked root is in the answer (null = not on the plan).
+ */
+export async function sheetMediaPlans(rootIds: readonly string[]): Promise<Map<string, SheetMediaPlan | null>> {
+  const ids = [...new Set(rootIds)]
+  const rows = ids.length ? await prisma.productMediaPlan.findMany({ where: { productId: { in: ids } }, select: { productId: true, layer: true, channel: true, marketplace: true, channelConnectionId: true, aliasKey: true, plan: true } }) : []
+  const plans = new Map<string, SheetMediaPlan | null>()
+  for (const id of ids) {
+    const own = rows.filter(r => r.productId === id)
+    plans.set(id, own.some(r => r.layer === 'SHARED') ? await sheetMediaPlanOf(id, own) : null)
+  }
+  return plans
+}
+
+async function sheetMediaPlanOf(rootId: string, rows: Array<{ layer: string; channel: string; marketplace: string; channelConnectionId: string; aliasKey: string; plan: unknown }>) {
   const { root, family } = await loadFamily(rootId)
   const library = await loadLibrary([root.id, ...root.children.map(c => c.id)])
   const plans = new Map(rows.map(r => [mediaLayerKey({ layer: r.layer as MediaLayer, channel: r.channel, marketplace: r.marketplace, accountId: r.channelConnectionId, aliasKey: r.aliasKey }), readPlan(r.plan)]))

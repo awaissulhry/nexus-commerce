@@ -32,7 +32,7 @@ beforeEach(() => {
   mocks.primary.mockImplementation(async (_channel, account) => account === 'a')
   mocks.context.mockImplementation(async (_ids, _channel, _market, accountId) => ({ categories: ['OUTERWEAR'], defaults: {}, connectionId: accountId ?? null }))
   mocks.resolve.mockResolvedValue({ byProduct: {}, categoryByProduct: {}, missingProductIds: [] })
-  mocks.aliases.mockImplementation(async ({ where }) => ['a', 'b', null].map((account, index) => ({ id: `alias-${account}`, channelConnectionId: account, label: String(account), position: index + 1, status: 'ACTIVE' }))
+  mocks.aliases.mockImplementation(async ({ where }) => ['a', 'b', null].map((account, index) => ({ id: `alias-${account}`, productId: 'p', channelConnectionId: account, label: String(account), position: index + 1, status: 'ACTIVE' }))
     .filter(alias => !Object.hasOwn(where, 'channelConnectionId') || alias.channelConnectionId === where.channelConnectionId))
   mocks.listings.mockImplementation(async ({ where }) => ['a', 'b', null].map(account => ({ id: `listing-${account}`, productId: 'p', aliasId: null, channel: 'AMAZON', marketplace: 'IT', channelConnectionId: account, overrideData: { material: `Material ${account}` }, platformAttributes: {}, translations: [] }))
     .filter(listing => !Object.hasOwn(where, 'channelConnectionId') || listing.channelConnectionId === where.channelConnectionId))

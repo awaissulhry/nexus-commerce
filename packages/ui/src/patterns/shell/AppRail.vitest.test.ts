@@ -70,6 +70,33 @@ describe('AppRail — the app passes its link and its pathname', () => {
     expect(onRows(render('/products/drafts/123'))).toEqual(['h10-subitem on'])
   })
 
+  it('says the current page to a screen reader on whichever row it is, and nowhere else (SHELL-1)', () => {
+    /** Every link that carries `aria-current`, with its value. */
+    const current = (html: string) => [...html.matchAll(/<a [^>]*aria-current="(page|true)"[^>]*>/g)].map((m) => m[0])
+    const pages = (html: string) => current(html).filter((a) => a.includes('aria-current="page"'))
+
+    // A sub-row: the row is the page; its parent is the current section.
+    const onSub = render('/products/drafts')
+    expect(pages(onSub)).toEqual(['<a class="h10-subitem on" aria-current="page" href="/w/acme/products/drafts" data-app-link="">'])
+    expect(onSub).toContain('<a class="h10-parent-link" aria-current="true" aria-label="Products, 4 pending" href="/w/acme/products"')
+    expect(current(onSub)).toHaveLength(2)
+
+    // A market row: the row is the page; the channel row is a plain link; the parent is the current section.
+    const onMarket = render('/listings/amazon/it')
+    expect(pages(onMarket)).toEqual(['<a class="h10-subsubitem on" aria-current="page" href="/w/acme/listings/amazon/it" data-app-link="">'])
+    expect(onMarket).toContain('<a class="subname" href="/w/acme/listings/amazon" data-app-link="">')
+    expect(onMarket).toContain('<a class="h10-parent-link" aria-current="true" aria-label="Listings"')
+    expect(onMarket).not.toContain('aria-label="Products, 4 pending" aria-current')
+
+    // A channel row: its name link is the page.
+    expect(pages(render('/listings/amazon'))).toEqual(['<a class="subname" aria-current="page" href="/w/acme/listings/amazon" data-app-link="">'])
+
+    // The parent's own page: the page, never also "true"; its rows are not current.
+    const onParent = render('/products')
+    expect(current(onParent)).toHaveLength(1)
+    expect(pages(onParent)[0]).toContain('href="/w/acme/products"')
+  })
+
   it('opens the groups that hold the current page, and only those', () => {
     const onMarket = render('/listings/amazon/it', { onSeeAllMarkets: () => {} })
     expect(onMarket).toContain('Italy')
