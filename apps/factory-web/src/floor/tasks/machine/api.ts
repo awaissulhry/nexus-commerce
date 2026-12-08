@@ -333,7 +333,8 @@ export async function lookupMachine(api: ApiClient, code: string): Promise<ScanM
       kind: 'machine',
       id: found.id,
       code: found.assetNumber,
-      type: { labelIt: found.class.labelIt, labelEn: found.class.labelEn, icon: found.class.icon },
+      // owr-a-gh-floor-data-4: + the class's code and other languages (the scan screen says it in the floor's language).
+      type: { code: found.class.code, labelIt: found.class.labelIt, labelEn: found.class.labelEn, labelI18n: found.class.labelI18n, icon: found.class.icon },
       makeModel: [found.make, found.modelName].filter(Boolean).join(' ') || null,
       station: found.station ? `${found.station.code} · ${found.station.name}` : null,
       line: found.line?.code ?? null,

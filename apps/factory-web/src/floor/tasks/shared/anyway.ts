@@ -32,3 +32,30 @@ export const knownWords =
   (known: readonly string[], say: (key: string) => string) =>
   (code: string): string | null =>
     known.includes(code) ? say(`anyway.${code}`) : null
+
+// ---- a step of another kind of work than the station's: OTHER_KIND, passed with a reason (kindReason) ---------------------------
+
+/**
+ * owr-a-gh-walk2-floor (S5's walk 2 row E32: the basket page) and owr-a-gh-floor-data-4 (the Operation screen, the line view's scan on
+ * behalf) — a Start, a Done or an entry of a step that is other work than the station's (a sewing step at a cutting station): the API's
+ * OTHER_KIND, whose own way on is "give the reason it is done here" — `kindReason` on POST /production/terminal/start, /production/scans
+ * and /production/scans/on-behalf, kept on the scan row and its audit row (the Owner's rule: a business stop is a warning passed with a
+ * reason). The floor's window asks the reason; the act goes again with it (a NEW act: the refused one wrote nothing). Only OTHER_KIND
+ * alone: with another rule it stays the refusal. No new right: who may do the act may say why.
+ */
+export const OTHER_KIND = 'OTHER_KIND'
+
+/** The API refused OTHER_KIND, and nothing else. */
+export const otherKindAlone = (problem: TaskProblem): boolean => problem.kind === 'refused' && problem.code === OTHER_KIND && (problem.others?.length ?? 0) === 0
+
+/** The window's one line in a screen's own words (its catalogue's `anyway.OTHER_KIND`). */
+export const otherKindWarnings = (say: (key: string) => string): OverrideWarning[] => [{ code: OTHER_KIND, words: say(`anyway.${OTHER_KIND}`) }]
+
+/** The API's kindReason holds 3 to 200 characters (production/terminal and scans contracts). */
+export const KIND_REASON_MAX = 200
+
+/** The window's reason as the API's kindReason: as it is when it fits, else cut to 200 characters with "…" (a tile's words always fit). */
+export function kindReasonOf(reason: string): string {
+  const text = reason.trim()
+  return text.length <= KIND_REASON_MAX ? text : `${text.slice(0, KIND_REASON_MAX - 1)}…`
+}

@@ -195,9 +195,9 @@ export interface OperationViewModel {
   override?: OverrideModel | null
   /**
    * owr-s5-pr2a (C22): "pause it and start this?" — the window's lines (this screen's words), its button's words (Start, Resume, the
-   * tile's own words), busy while sent. Null or absent: closed.
+   * tile's own words), busy while sent. Null or absent: closed. owr-a-gh-floor-data-4: `done` — the button is the step's Finish (its tick).
    */
-  anyway?: { readonly warnings: readonly OverrideWarning[]; readonly words: string; readonly busy: boolean } | null
+  anyway?: { readonly warnings: readonly OverrideWarning[]; readonly words: string; readonly busy: boolean; readonly done?: boolean } | null
   /** "Hand back?" (no undo: said once). */
   handBack?: { readonly bundleCode: string; readonly operationSeq: number } | null
   /** "Leave this stack?" (several scans would go). */
@@ -969,7 +969,7 @@ export function OperationView({ model, onAction, onFrame, camera }: OperationVie
       </Modal>
       <OverrideDialog model={model.override ?? null} send={send} words={guardWords} />
       {/* owr-s5-pr2a (C22): BASE's floor window; Cancel sends nothing */}
-      <FloorDoItAnyway open={model.anyway != null} onClose={() => send({ type: 'anywayClose' })} warnings={model.anyway?.warnings ?? []} act={{ words: model.anyway?.words ?? '', icon: <Play />, busy: model.anyway?.busy ?? false, run: (override) => send({ type: 'anyway', override }) }} />
+      <FloorDoItAnyway open={model.anyway != null} onClose={() => send({ type: 'anywayClose' })} warnings={model.anyway?.warnings ?? []} act={{ words: model.anyway?.words ?? '', icon: model.anyway?.done ? <Check /> : <Play />, busy: model.anyway?.busy ?? false, run: (override) => send({ type: 'anyway', override }) }} />
       {/* F-SA-247: the order change before a Start, once per tablet. */}
       <OrderChangeGate open={model.orderGate ?? null} timeZone={model.timeZone} onGotIt={() => send({ type: 'orderChangeGotIt' })} onBack={() => send({ type: 'orderChangeBack' })} />
     </FloorFrameView>

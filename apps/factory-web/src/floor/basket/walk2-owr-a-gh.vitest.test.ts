@@ -8,7 +8,8 @@ import { CATALOGUE, createTranslator, messagesFor, URDU } from '../../lib/i18n/m
 import { I18nProvider } from '../../lib/i18n/provider'
 import { taskProblemOf } from '../tasks/shared/task-api'
 import { Ticks } from '../tasks/shared/view/TaskParts'
-import { anywayActWords, KIND_REASON_MAX, kindReasonOf, otherKindAnywayOf } from './anyway'
+import { anywayActWords, otherKindAnywayOf } from './anyway'
+import { KIND_REASON_MAX, kindReasonOf } from '../tasks/shared/anyway'
 import { FLOOR_REFUSALS, refusalWordsOf } from './refusal'
 
 /**

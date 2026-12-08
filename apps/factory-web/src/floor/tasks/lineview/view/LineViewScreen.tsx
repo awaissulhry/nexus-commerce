@@ -26,8 +26,9 @@ import { FloorState } from '../../../frame/view/FloorState'
 import { DANGER_AFTER_MS, WARN_AFTER_MS } from '../../help/model'
 import type { TaskProblem } from '../../shared/task-api'
 import { FloorDoItAnyway } from '../../shared/view/FloorDoItAnyway'
+import { otherKindWarnings } from '../../shared/anyway'
 import { ListFooter, PinSign, ProblemState, TaskLine, Ticks, UndoStrip, type PinProblem, type TickState } from '../../shared/view/TaskParts'
-import type { BehalfOptions, Conflict, ConflictDecisions, CorrectionRecord, FloorLine, Handover, LineCall, Operator, Operators, RefusalTile, ReassignRow } from '../api'
+import type { BehalfOptions, BlockRow, Conflict, ConflictDecisions, CorrectionRecord, FloorLine, Handover, LineCall, Operator, Operators, RefusalTile, ReassignRow } from '../api'
 import {
   behalfHeld,
   CORRECTION_NOTE_MAX,
@@ -64,6 +65,7 @@ import { overrideReasonLabel } from '@nexus/factory-domain/production/guards/rul
 import '../lineview.css'
 import type { HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
 import { dataWords, useDataLanguage } from '../../../../lib/floor-words/data-words'
+import { fromScanReason, wordOf } from '../../reasons/model'
 
 /**
  * SCR-168 — Floor › Line view (B-W2b-70; design floor.supervisor, MES-033, -099, -128, -145, -196; Owner answer F2): tablet
@@ -141,6 +143,11 @@ export type LineStep =
       readonly queued?: string | null
       readonly busy?: boolean
       readonly problem?: TaskProblem | null
+      /**
+       * owr-a-gh-floor-data-4: the entry was refused OTHER_KIND alone (the station picked does another kind of work than the operation):
+       * the floor's "Do it anyway?" window asks why it is entered at this station; its reason sends the entry again as `kindReason`.
+       */
+      readonly kindAnyway?: boolean
     }
 
 export interface LineViewModel {
@@ -195,6 +202,9 @@ export type LineAction =
   | { type: 'sendReassign' }
   // owr-s5-ov-c4-web (C45): the sheet's own Reassign (with the reason); its Cancel is `anywayClose`.
   | { type: 'reassignAnyway'; override: OverrideInput }
+  // owr-a-gh-floor-data-4: the scan on behalf's window — its own Enter it (the entry again, with the reason it is done at this station), its Cancel.
+  | { type: 'behalfKindAnyway'; override: OverrideInput }
+  | { type: 'behalfKindClose' }
   | { type: 'handover' }
   | { type: 'topic'; topic: HandoverTopic }
   | { type: 'sendHandover' }
@@ -428,7 +438,7 @@ function Now({ model, step, send, t, locale, time }: PartProps & { step: Extract
               <FloorList label={t('waiting.title')} updates={model.waitingPending > 0 ? <FloorListUpdates pending={model.waitingPending} onShow={() => send({ type: 'showWaiting' })} labels={ds.floorListUpdates} /> : undefined}>
                 {model.waiting.map((item) => {
                   const why = decisionHeld(item)
-                  return <FloorListRow key={waitingKey(item)} icon={waitingIcon(item)} title={waitingTitle(item, t, locale)} meta={waitingMeta(item, t)} tone={why ? 'neutral' : 'warning'} status={why ? t(`waiting.state.${why}`) : time(item.at)} onPress={() => send({ type: 'open', item })} />
+                  return <FloorListRow key={waitingKey(item)} icon={waitingIcon(item)} title={waitingTitle(item, t, lang)} meta={waitingMeta(item, t)} tone={why ? 'neutral' : 'warning'} status={why ? t(`waiting.state.${why}`) : time(item.at)} onPress={() => send({ type: 'open', item })} />
                 })}
               </FloorList>
               <ListFooter count={t('waiting.count', { count: model.waiting.length })} keys={[{ key: 'Tab', does: t('keys.move') }, { key: 'Enter', does: t('keys.open') }, { key: 'Esc', does: t('keys.back') }]} />
@@ -501,9 +511,12 @@ function callIcon(call: Pick<LineCall, 'type'>): ReactNode {
 
 const waitingIcon = (item: WaitingItem): ReactNode => (item.kind === 'scrap' ? <Trash2 /> : item.kind === 'block' ? <Timer /> : item.kind === 'correction' ? <PenLine /> : <Layers />)
 
-function waitingTitle(item: WaitingItem, t: Translate, locale: Locale): string {
+/** owr-a-gh-floor-data-4: an off-standard block's code in the floor's language (the office's own words; no standard list). */
+const blockCodeWords = (row: { readonly code: BlockRow['code'] }, lang: string): string => dataWords(row.code, '', lang)
+
+function waitingTitle(item: WaitingItem, t: Translate, lang: string): string {
   if (item.kind === 'scrap') return t('waiting.scrap', { count: item.row.scrapQuantity, bundle: item.row.bundle.code })
-  if (item.kind === 'block') return t('waiting.block', { code: locale === 'it' ? item.row.code.labelIt : item.row.code.labelEn, count: item.row.minutes })
+  if (item.kind === 'block') return t('waiting.block', { code: blockCodeWords(item.row, lang), count: item.row.minutes })
   if (item.kind === 'correction') return t('waiting.correction', { bundle: item.row.bundle.code })
   return t('waiting.conflict', { bundle: item.row.bundle.code })
 }
@@ -524,14 +537,14 @@ function Decide({ model, step, send, t, locale, time }: PartProps & { step: Extr
   const tasks = useT('floor-tasks')
   const words = useReasonWords()
   const { item } = step
-  const summary = <Summary item={item} record={step.record ?? null} t={t} locale={locale} time={time} />
+  const summary = <Summary item={item} record={step.record ?? null} t={t} time={time} />
   const problemWords = item.kind === 'correction' ? correctionWords(t) : refusalWords(t)
   if (step.stage === 'pin') {
     const problem = step.pinProblem
     return (
       <PinSignBlock
         title={t('pin.title')}
-        summary={<p className="fw-floor-subtitle">{waitingTitle(item, t, locale)}</p>}
+        summary={<p className="fw-floor-subtitle">{waitingTitle(item, t, lang)}</p>}
         meaning={t(item.kind === 'correction' && step.act?.type === 'reject' ? 'pin.meaning.correctionRefused' : `pin.meaning.${item.kind}`)}
         signer={{ name: model.signer }}
         onSign={(pin) => send({ type: 'pin', pin })}
@@ -553,7 +566,7 @@ function Decide({ model, step, send, t, locale, time }: PartProps & { step: Extr
     const asked = item.kind === 'block' || tile?.needsDetail
     return (
       <div className="fw-floor-stack">
-        <p className="fw-floor-subtitle">{waitingTitle(item, t, locale)}</p>
+        <p className="fw-floor-subtitle">{waitingTitle(item, t, lang)}</p>
         {reasons.length > 0 ? <ReasonGrid label={t('reject.title')} reasons={reasons} value={step.tile ?? null} onChange={(code) => send({ type: 'tile', code })} words={words} locale={INTL_LOCALE[locale]} /> : null}
         {asked ? (
           <Field label={t('reject.words')} required htmlFor="fw-lv-words">
@@ -595,7 +608,7 @@ function Decide({ model, step, send, t, locale, time }: PartProps & { step: Extr
   )
 }
 
-function Summary({ item, record, t, locale, time }: { item: WaitingItem; record: CorrectionRecord | null; t: Translate; locale: Locale; time: (value: string) => string }) {
+function Summary({ item, record, t, time }: { item: WaitingItem; record: CorrectionRecord | null; t: Translate; time: (value: string) => string }) {
   const lang = useDataLanguage()
   const ds = useDsWords()
   if (item.kind === 'correction') {
@@ -671,7 +684,7 @@ function Summary({ item, record, t, locale, time }: { item: WaitingItem; record:
       <FloorCard
         icon={<Timer />}
         kind={t('block.kind')}
-        code={locale === 'it' ? row.code.labelIt : row.code.labelEn}
+        code={blockCodeWords(row, lang)}
         status={{ label: t('block.waits'), tone: 'warning' }}
         facts={[
           { id: 'station', label: t('fact.station'), value: row.station ? `${row.station.code} · ${row.station.name}` : t('fact.noStation') },
@@ -869,7 +882,9 @@ function Behalf({ model, step, send, t, locale, camera }: PartProps & { step: Ex
       )
     case 'counts': {
       const expected = expectedOf(draft)
-      const tiles = (kind: 'SCRAP' | 'REWORK'): ReasonTile[] => (draft.card?.reasons ?? []).filter((reason) => reason.kind === kind).map((reason) => ({ id: reason.code, label: reason.label[locale === 'it' ? 'it' : 'en'], icon: kind === 'SCRAP' ? <Trash2 /> : <Wrench /> }))
+      // owr-a-gh-floor-data-4: the card's scrap and rework tiles in the floor's language (the office's own words, else the SCRAP / REWORK
+      // standard words of a row nobody renamed) — before, the page's locale, so English on an Urdu floor.
+      const tiles = (kind: 'SCRAP' | 'REWORK'): ReasonTile[] => (draft.card?.reasons ?? []).filter((reason) => reason.kind === kind).map((reason) => ({ id: reason.code, label: wordOf(fromScanReason(reason), lang), icon: kind === 'SCRAP' ? <Trash2 /> : <Wrench /> }))
       const held = countsHeld(draft)
       return (
         <div className="fw-floor-stack">
@@ -912,6 +927,13 @@ function Behalf({ model, step, send, t, locale, camera }: PartProps & { step: Ex
           ) : null}
           <p className="fw-floor-muted">{t('behalf.mark')}</p>
           {offlineLine}
+          {/* owr-a-gh-floor-data-4: the station does another kind of work — reason first, then the same entry again (kindReason). */}
+          <FloorDoItAnyway
+            open={Boolean(step.kindAnyway)}
+            onClose={() => send({ type: 'behalfKindClose' })}
+            warnings={otherKindWarnings(t)}
+            act={{ words: t('action.enter'), icon: <Check />, run: (override) => send({ type: 'behalfKindAnyway', override }), busy: Boolean(step.busy) }}
+          />
         </div>
       )
     }
