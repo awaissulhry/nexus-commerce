@@ -316,3 +316,14 @@ body {
     border-bottom: 0;
   }
 }
+
+/* gh-b-21 (glitch hunt 2026-12-07, S2's look V07-P14 /plant/risk/[id] at 390): THE DS DocumentSeal's FINGERPRINT breaks only BETWEEN
+   its groups of eight. The DS sets `word-break: break-all` on the code (packages/ui DocumentSeal/documentSeal.css `.nds-seal-code`), so
+   a narrow card split a group ("…afc0f718 6" / "8efc4e1 …") and the SHA-256 could no longer be compared group by group by eye. The
+   groups are already apart (documentSealModel.ts `sealGroups`: eight characters, a space), and a group is far narrower than any card.
+   WHERE: every DocumentSeal (the risk assessment's versions, the check report); the copy, the title and the hash itself unchanged.
+   packages/ui untouched (two classes: wins over the DS's one, whatever the order the two files load in). */
+.nds-seal .nds-seal-code {
+  word-break: normal;
+  overflow-wrap: normal;
+}

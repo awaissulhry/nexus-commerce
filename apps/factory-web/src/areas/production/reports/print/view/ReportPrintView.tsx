@@ -90,6 +90,8 @@ function ReportPrint({ model }: { model: ReportPrintModel }) {
                     <p className="fw-prr-muted">{t('lane.nothing')}</p>
                   ) : (
                     <SummaryTable
+                      // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                      stackOnPhone
                       label={t('lane.tableLabel', { lane: title })}
                       columns={[t('col.style'), t('col.size'), t('col.good'), t('col.scrap'), t('col.rework')]}
                       align={[undefined, undefined, 'right', 'right', 'right']}

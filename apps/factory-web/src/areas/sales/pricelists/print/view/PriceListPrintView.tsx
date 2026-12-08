@@ -146,6 +146,8 @@ function Print({ model }: { model: PriceListPrintModel }) {
               <p>{t('surcharges.empty')}</p>
             ) : (
               <SummaryTable
+                // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                stackOnPhone
                 label={t('surcharges.title')}
                 widths={['30%']}
                 columns={[t('surcharges.col.who'), ...surchargeSizes]}

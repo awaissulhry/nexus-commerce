@@ -105,6 +105,8 @@ function Print({ model }: { model: ReportsPrintModel }) {
           </PrintSection>
           <PrintSection title={t('section.trend')}>
             <SummaryTable
+              // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+              stackOnPhone
               label={t('trend.chartLabel')}
               columns={[t('csv.week'), t('kpi.fpy'), t('kpi.dhu'), t('trend.pieces'), t('kpi.aqlPass'), t('trend.capaClosed')]}
               align={[undefined, 'right', 'right', 'right', 'right', undefined]}
@@ -126,6 +128,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
               <p>{t('table.empty')}</p>
             ) : (
               <SummaryTable
+                stackOnPhone
                 label={t('table.tableLabel', { by: t(`dimension.${compare!.by}`) })}
                 columns={[t(`dimension.${compare!.by}`), t('table.inspected'), t('table.defects'), t('table.dhu'), t('table.aql'), t('table.ncrs')]}
                 align={[undefined, 'right', 'right', 'right', 'right', 'right']}
@@ -144,6 +147,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
               <p>{t('incoming.empty')}</p>
             ) : (
               <SummaryTable
+                stackOnPhone
                 label={t('incoming.tableLabel')}
                 columns={[t('incoming.supplier'), t('incoming.lots'), t('incoming.rejected'), t('incoming.crVi'), t('incoming.days'), t('incoming.inspections'), t('incoming.failedInspections')]}
                 align={[undefined, 'right', 'right', 'right', 'right', 'right', 'right']}

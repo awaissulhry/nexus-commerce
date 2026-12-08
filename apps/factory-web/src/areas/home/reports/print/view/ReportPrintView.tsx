@@ -85,6 +85,8 @@ function ReportPrint({ model }: { model: ReportPrintModel }) {
       ) : (
         <>
           <SummaryTable
+            // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+            stackOnPhone
             label={t(reportWordKey(about.key, 'title'))}
             columns={results.columns.map((column) => columnLabel(about.key, column, t))}
             align={results.columns.map((column) => (numeric(column.kind) ? 'right' : 'left'))}

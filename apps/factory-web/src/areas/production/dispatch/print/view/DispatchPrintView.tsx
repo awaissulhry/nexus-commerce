@@ -71,7 +71,8 @@ function Paper({ paper }: { paper: DispatchPaper }) {
         <div className="fw-dp-paper-section" key={section.title}>
           <h2 className="fw-dp-h2">{section.title}</h2>
           {section.operators && <p className="fw-dp-text">{section.operators}</p>}
-          <SummaryTable label={section.title} columns={paper.columns} rows={section.rows.map((row, index) => ({ id: String(index), cells: row.cells }))} />
+          {/* gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print); paper keeps the table */}
+          <SummaryTable stackOnPhone label={section.title} columns={paper.columns} rows={section.rows.map((row, index) => ({ id: String(index), cells: row.cells }))} />
           <p className="fw-dp-muted">{section.footer}</p>
         </div>
       ))}

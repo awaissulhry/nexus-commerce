@@ -106,6 +106,8 @@ function Print({ model }: { model: StatusPrintModel }) {
               <p>{t('actions.empty')}</p>
             ) : (
               <SummaryTable
+                // gh-b-21 (VS4): on a phone each row a block, each cell under its column's name (as the health print and the check register); paper keeps the table
+                stackOnPhone
                 label={t('section.actions')}
                 columns={[t('all.col.severity'), t('all.col.line'), t('all.col.who')]}
                 // owr-gh-s2-nl-compliance (V04-P22): the state and who clears it are one or two words; "What blocks" is the sentence —
@@ -124,6 +126,7 @@ function Print({ model }: { model: StatusPrintModel }) {
               <p>{t('matrix.empty.title')}</p>
             ) : (
               <SummaryTable
+                stackOnPhone
                 label={t('section.matrix')}
                 columns={[t('matrix.col.style'), ...markets.map((market) => `${market.code} · ${marketName(market.code, markets, locale)}`)]}
                 rows={rows.map((row) => ({
@@ -145,6 +148,7 @@ function Print({ model }: { model: StatusPrintModel }) {
               <p>{t('feed.empty', { count: feed!.days })}</p>
             ) : (
               <SummaryTable
+                stackOnPhone
                 label={t('section.gates')}
                 columns={[t('feed.col.when'), t('feed.col.where'), t('feed.col.what'), t('feed.col.reason'), t('feed.col.state')]}
                 rows={feed!.events.map((event) => ({
