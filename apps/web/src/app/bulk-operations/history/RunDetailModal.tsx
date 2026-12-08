@@ -237,7 +237,7 @@ function PreviewCard({ mode, run, preview, error, busy, showAll, me, onShowAll, 
         <div className={s.previewActions}>
           <Button onClick={onNotNow}>Not now</Button>
           <Button variant="warning" onClick={onGo} heldReason={busy ? 'Putting values back… this takes a few seconds.' : p.canRollBack ? undefined : (p.heldReason ?? 'Nothing to put back')}>
-            {words.go}
+            {p.canRollBack ? words.go : 'Roll back'}
           </Button>
         </div>
       </Card>
@@ -264,7 +264,7 @@ function PreviewCard({ mode, run, preview, error, busy, showAll, me, onShowAll, 
       <div className={s.previewActions}>
         <Button onClick={onNotNow}>Not now</Button>
         <Button variant="warning" onClick={onGo} heldReason={busy ? 'Starting the retry…' : p.canRetry ? undefined : (p.heldReason ?? 'Nothing to retry')}>
-          {words.go}
+          {p.canRetry ? words.go : 'Retry'}
         </Button>
       </div>
     </Card>
@@ -278,7 +278,8 @@ function ItemsTable({ run, chip, items }: { run: RunRow; chip: ItemChip; items: 
   if (!items.rows) return <Skeleton height={200} />
   const total = itemChips(run).find((c) => c.key === chip)?.count ?? items.rows.length
   if (items.rows.length === 0) {
-    return <p className={s.reason}>{chip === 'all' ? 'No item has run yet.' : 'No item has this status.'}</p>
+    const words = chip !== 'all' ? 'No item has this status.' : isRunning(run) ? 'No item has run yet.' : 'This run kept no record of its items.'
+    return <p className={s.reason}>{words}</p>
   }
   return (
     <div>

@@ -17,6 +17,7 @@ import { Banner, useActionConfirm, useToast } from '@/design-system/components'
 import { FilterBar } from '@/design-system/patterns'
 import {
   GridCard, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, GridToolbar, NexusGrid, SelectionLabel, gridGeometry, type GridApi,
+  type NexusGridProps,
 } from '@/design-system/grid'
 import { Button, FilterChip, Input, Skeleton } from '@/design-system/primitives'
 import { RUN_COLUMNS, type RunCellContext, type RunCellHandlers } from './runColumns'
@@ -55,7 +56,7 @@ export default function RunsPanel({ runs, filters, onFilters, openId, onOpen }: 
   const all = runs.rows
   const rowData = useMemo(() => (all ? visibleRuns(all, { types: filters.types, who: filters.who, search }) : []), [all, filters.types, filters.who, search])
   const people = useMemo(() => whoOptions(all ?? []), [all])
-  const set = (patch: Partial<RunsFilters>) => onFilters({ ...filters, ...patch })
+  const set = useCallback((patch: Partial<RunsFilters>) => onFilters({ ...filters, ...patch }), [filters, onFilters])
   const active = (filters.chip !== 'all' ? 1 : 0) + (filters.types.length ? 1 : 0) + (filters.who.length ? 1 : 0) + (filters.started !== DEFAULT_STARTED ? 1 : 0)
   const clearFilters = useCallback(() => onFilters({ chip: 'all', types: [], who: [], started: DEFAULT_STARTED }), [onFilters])
 
@@ -82,8 +83,8 @@ export default function RunsPanel({ runs, filters, onFilters, openId, onOpen }: 
   }, [confirm, toast, clear, runs])
 
   // The cells call the page through a ref that never changes identity (AG keeps its context object).
-  const handlers = useRef<RunCellHandlers>({ open: () => {}, now: new Date() })
-  handlers.current = { open: (row) => onOpen(row.id), now: new Date() }
+  const handlers = useRef<RunCellHandlers>({ now: new Date() })
+  handlers.current = { now: new Date() }
   const context = useMemo<RunCellContext>(() => ({ get current() { return handlers.current } }), [])
 
   const rowSelection = useMemo<NonNullable<ComponentProps<typeof NexusGrid<RunRow>>['rowSelection']>>(() => ({
@@ -93,9 +94,26 @@ export default function RunsPanel({ runs, filters, onFilters, openId, onOpen }: 
   const getRowId = useCallback((p: { data: RunRow }) => p.data.id, [])
   const onGridReady = useCallback((e: { api: GridApi<RunRow> }) => setApi(e.api), [])
   const onSelectionChanged = useCallback((e: { api: GridApi<RunRow> }) => setTicked(e.api.getSelectedRows()), [])
+  // A row opens its run: a click (not on the tick box), or Enter on a cell (the DS grid's record pattern, WordsView).
+  const onRowClicked = useCallback<NonNullable<NexusGridProps<RunRow>['onRowClicked']>>((e) => {
+    const target = (e.event?.target ?? null) as HTMLElement | null
+    if (target?.closest?.('a, button, [role="dialog"], .ag-selection-checkbox')) return
+    if (e.data) onOpen(e.data.id)
+  }, [onOpen])
+  const onCellKeyDown = useCallback<NonNullable<NexusGridProps<RunRow>['onCellKeyDown']>>((e) => {
+    const key = e.event as KeyboardEvent | null | undefined
+    if (key?.key !== 'Enter' || !e.data) return
+    const target = key.target as HTMLElement | null
+    if (target?.closest?.('a, button, input, [role="dialog"]')) return
+    const col = 'column' in e ? e.column.getColId() : null
+    if (col && col.startsWith('ag-Grid')) return
+    onOpen(e.data.id)
+  }, [onOpen])
   const noRowsParams = useMemo(() => (search.trim() || active > 0
     ? { title: 'No runs match this filter', message: 'Pick another status, or wait for a run to land in this one.', action: { label: 'Show all runs', onClick: () => { setSearch(''); clearFilters() } } }
-    : { title: 'No bulk runs yet', message: 'A run appears here when a schedule, an automation rule or a bulk change starts one.' }), [search, active, clearFilters])
+    : filters.started !== 'all'
+      ? { title: `No runs started in the ${STARTED_CHOICES.find((c) => c.value === filters.started)?.label.toLowerCase() ?? 'chosen time'}`, message: 'Older runs show with a longer start window.', action: { label: 'Show runs of any time', onClick: () => set({ started: 'all' }) } }
+      : { title: 'No bulk runs yet', message: 'A run appears here when a schedule, an automation rule or a bulk change starts one.' }), [search, active, clearFilters, filters.started, set])
 
   const shown = rowData.length
   const ids = useMemo(() => rowData.map((r) => r.id), [rowData])
@@ -198,6 +216,8 @@ export default function RunsPanel({ runs, filters, onFilters, openId, onOpen }: 
               selectionColumnDef={selectionColumnDef}
               onGridReady={onGridReady}
               onSelectionChanged={onSelectionChanged}
+              onRowClicked={onRowClicked}
+              onCellKeyDown={onCellKeyDown}
               noRowsOverlayComponent={GridNoRowsOverlay}
               noRowsOverlayComponentParams={noRowsParams}
             />

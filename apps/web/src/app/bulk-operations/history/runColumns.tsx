@@ -2,13 +2,13 @@
 
 /**
  * Bulk operations › History › Runs (HIST-1, board History-runs) — the grid's columns and cells:
- *   ☐ · Name (opens the run; where it acted, or which run it rolls back) · Type · Who · Started (newest first) ·
+ *   ☐ · Name (where it acted, or which run it rolls back; the row opens the run) · Type · Who · Started (newest first) ·
  *   Progress (a running run's compact JobProgress, else how long it took) · Done · failed · skipped · Status (+ a tag)
  */
 import { memo } from 'react'
 import type { ColDef, ICellRendererParams } from '@/design-system/grid'
 import { JobProgress } from '@/design-system/components'
-import { Button, Pill, Tag } from '@/design-system/primitives'
+import { Pill, Tag } from '@/design-system/primitives'
 import {
   dayAndTime, isRunning, reached, runFlag, runStatus, runSub, runTook, runType, type RunRow,
 } from './historyModel'
@@ -16,20 +16,18 @@ import s from './history.module.css'
 
 /** What a cell asks the page (AG's `context`: a ref that never changes identity). */
 export interface RunCellHandlers {
-  open(row: RunRow): void
   /** "Now", for Today / Yesterday. */
   now: Date
 }
 export interface RunCellContext { readonly current: RunCellHandlers }
 type Cell = ICellRendererParams<RunRow> & { context?: RunCellContext }
 
-const NameCell = memo(function NameCell({ data, context }: Cell) {
-  if (!data || !context) return null
+/** The row opens the run (a click, or Enter on a cell: RunsPanel), so the name is the row's text, as on the board. */
+const NameCell = memo(function NameCell({ data }: Cell) {
+  if (!data) return null
   return (
     <span className={s.stack}>
-      <Button variant="link" size="sm" inline className={s.name} title={data.jobName} onClick={() => context.current.open(data)}>
-        {data.jobName}
-      </Button>
+      <span className={s.name} title={data.jobName}>{data.jobName}</span>
       <span className={s.sub} title={runSub(data)}>{runSub(data)}</span>
     </span>
   )
@@ -93,7 +91,7 @@ export const RUN_COLUMNS: ColDef<RunRow>[] = [
   { colId: 'name', headerName: 'Name', field: 'jobName', flex: 1, minWidth: 170, cellRenderer: NameCell, sortable: true },
   { colId: 'type', headerName: 'Type', width: 110, valueGetter: (p) => (p.data ? runType(p.data.actionType) : ''), sortable: true },
   { colId: 'who', headerName: 'Who', width: 140, cellRenderer: WhoCell, valueGetter: (p) => p.data?.createdByName ?? '', sortable: true },
-  { colId: 'started', headerName: 'Started', width: 110, valueGetter: (p) => p.data?.startedAt ?? p.data?.createdAt ?? '', cellRenderer: StartedCell, sort: 'desc', sortable: true },
+  { colId: 'started', headerName: 'Started', width: 128, valueGetter: (p) => p.data?.startedAt ?? p.data?.createdAt ?? '', cellRenderer: StartedCell, sort: 'desc', sortable: true },
   { colId: 'progress', headerName: 'Progress', width: 210, cellRenderer: ProgressCell, sortable: false },
   { colId: 'counts', headerName: 'Done · failed · skipped', width: 160, cellRenderer: CountsCell, sortable: false, wrapHeaderText: true, autoHeaderHeight: true },
   { colId: 'status', headerName: 'Status', width: 120, cellRenderer: StatusCell, valueGetter: (p) => (p.data ? runStatus(p.data.status).words : ''), sortable: true },
