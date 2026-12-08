@@ -506,6 +506,77 @@ export function sheetStockWriteCell(row: { id: string; stock?: StudioRowStock },
   return { rowId: row.id, coordinateKey: row.stock.key, cell: STOCK_CELL[column], value, expectedVersion: cells.version, expectedListingId: cells.listingId }
 }
 
+/* ── Bulk Operations: Stock and FBA on the Shared product scope (read only) ─────────────────────── */
+
+/**
+ * The Shared scope's Stock column (Bulk Operations, P3 P1-6): the units in the business's OWN warehouses (`StockLocation`
+ * type `WAREHOUSE`), summed from `StockLevel.available` — never the stale `Product.totalStock`. Read only: stock changes
+ * with a stock count or a stock movement, never from a sheet.
+ */
+export const STOCK_OWN_KEY = 'stock_own'
+export const STOCK_OWN_HELP = 'Units in your own warehouses that can be sold, added up. Read only here: change stock with a stock count or a stock movement.'
+export const STOCK_ON_VARIANTS = 'Stock is kept on each variation, not on the family row.'
+
+/** Units by location, and when Nexus last wrote one of them (the Matrix's FBA shape, `MatrixFbaStock`). */
+export type StockUnits = MatrixFbaStock
+
+/** The Shared row's stock facts: own warehouses and Amazon's FBA units. `null` = no stock row at all. */
+export interface StudioRowSharedStock { own: StockUnits | null; fba: StockUnits | null }
+
+const readOnlyRouting = (key: string, reason: string): WriteRouting =>
+  ({ writeField: key, writeVerb: 'master', writeTarget: 'master', affectsAllChannels: false, writable: false, writeBlockedReason: reason })
+
+/** The Shared scope's Stock and FBA columns, in the Offer group (where the old Stock column sits), never written. */
+export function sharedStockColumns(place: Pick<SheetColumn, 'group' | 'groupKey'>): Array<SheetColumn & WriteRouting & { localizable: boolean; axis: boolean }> {
+  const own: SheetColumn = { key: STOCK_OWN_KEY, writeField: STOCK_OWN_KEY, label: 'Stock', width: 96, group: place.group, groupKey: place.groupKey, kind: 'number',
+    storage: 'column', scope: 'per_variant', requiredBy: [], editable: false, defaultVisible: true, formulaWritable: false, helpText: STOCK_OWN_HELP }
+  const fba: SheetColumn = { ...fbaColumn(), label: 'FBA', storage: 'column', group: place.group, groupKey: place.groupKey }
+  return [own, fba].map((col) => ({ ...col, localizable: false, axis: false, ...readOnlyRouting(col.key, col.helpText ?? MATRIX_COPY.fbaLocked) }))
+}
+
+function sharedStockCell(key: string, units: StockUnits | null, reason: string): StudioCellValue {
+  return { value: units?.units ?? null, source: units ? 'stock' : null, inheritedFrom: null, inherited: false, layer: 'master', pinned: false, follows: null,
+    editable: false, linkGroupId: null, mapped: null, resettable: false, ...readOnlyRouting(key, reason) } as StudioCellValue
+}
+
+/**
+ * Fill the Shared rows' Stock and FBA cells from ONE stock read for every row on the page (own warehouses and Amazon's FBA
+ * locations, grouped by product in memory). A family row with variations keeps no stock of its own: its cell says so.
+ */
+export async function attachSharedStock(rows: Array<StudioRow & { sharedStock?: StudioRowSharedStock }>): Promise<{ ms: number }> {
+  const t0 = Date.now()
+  const ids = [...new Set(rows.map((row) => row.id))]
+  const levels = ids.length ? await prisma.stockLevel.findMany({
+    where: { productId: { in: ids }, location: { type: { in: ['WAREHOUSE', 'AMAZON_FBA'] } } },
+    select: { productId: true, available: true, quantity: true, lastUpdatedAt: true, location: { select: { code: true, type: true } } },
+  }) : []
+  const add = (into: Map<string, { units: number; locations: Map<string, number>; at: Date | null }>, productId: string, code: string, units: number, at: Date | null) => {
+    const sum = into.get(productId) ?? { units: 0, locations: new Map<string, number>(), at: null }
+    sum.units += units
+    sum.locations.set(code, (sum.locations.get(code) ?? 0) + units)
+    if (at && (!sum.at || at > sum.at)) sum.at = at
+    into.set(productId, sum)
+  }
+  const own = new Map<string, { units: number; locations: Map<string, number>; at: Date | null }>()
+  const fba = new Map<string, { units: number; locations: Map<string, number>; at: Date | null }>()
+  for (const level of levels) {
+    // Own warehouses: what can be sold (`available`). FBA: Amazon's fulfillable units, as the Matrix's FBA column (`quantity`).
+    if (level.location?.type === 'WAREHOUSE') add(own, level.productId, level.location.code, level.available, level.lastUpdatedAt)
+    else add(fba, level.productId, level.location?.code ?? 'AMAZON_FBA', level.quantity, level.lastUpdatedAt)
+  }
+  const units = (sum: { units: number; locations: Map<string, number>; at: Date | null } | undefined): StockUnits | null => sum
+    ? { units: sum.units, locations: [...sum.locations].map(([code, n]) => ({ code, units: n })).sort((a, b) => a.code.localeCompare(b.code)), updatedAt: sum.at?.toISOString() ?? null }
+    : null
+  for (const row of rows) {
+    const shared: StudioRowSharedStock = { own: units(own.get(row.id)), fba: units(fba.get(row.id)) }
+    row.sharedStock = shared
+    const family = row.isParent && row.childCount > 0
+    row.values[STOCK_OWN_KEY] = sharedStockCell(STOCK_OWN_KEY, shared.own, family && !shared.own ? STOCK_ON_VARIANTS : STOCK_OWN_HELP)
+    row.values[STOCK_FBA_KEY] = sharedStockCell(STOCK_FBA_KEY, shared.fba, MATRIX_COPY.fbaLocked)
+  }
+  return { ms: Date.now() - t0 }
+}
+
 /* ── Shopify (D2 = A) ──────────────────────────────────────────────────────────────────────── */
 
 /** Shopify's native "Inventory quantity" field (its available / on-hand columns). */

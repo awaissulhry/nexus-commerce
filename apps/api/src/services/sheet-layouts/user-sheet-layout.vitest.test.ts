@@ -62,4 +62,15 @@ describe('a person\'s own sheet layout (the same in every business profile)', ()
     await expect(writeUserSheetLayout('owner', { surface: SURFACE, filters: layout(['name'], { density: 'huge' }) })).rejects.toMatchObject({ status: 400 })
     expect(await writeUserSheetLayout('owner', { surface: 'product-edit:layout:master', filters: layout(['name']) })).toMatchObject({ surface: 'product-edit:layout:master' })
   })
+
+  it('Bulk Operations (C4): its sheet keeps the same two layouts — Shared and one per channel — and nothing else', async () => {
+    expect(await writeUserSheetLayout('owner', { surface: 'bulk-operations:layout:master', filters: layout(['name']) })).toMatchObject({ surface: 'bulk-operations:layout:master' })
+    expect(await writeUserSheetLayout('owner', { surface: 'bulk-operations:layout:AMAZON', filters: layout(['name']) })).toMatchObject({ surface: 'bulk-operations:layout:AMAZON' })
+    expect(await readUserSheetLayout('owner', 'bulk-operations:layout:master')).toHaveLength(1)
+    // Its own record: the studio's Shared layout is a different one.
+    expect(await readUserSheetLayout('owner', 'product-edit:layout:master')).toEqual([])
+    for (const surface of ['bulk-operations:layout:EBAY:IT', 'bulk-operations:views:master', 'bulk-operations:layout:ebay', 'bulk-ops:layout:master', 'bulk-operations:master']) {
+      await expect(writeUserSheetLayout('owner', { surface, filters: layout(['name']) }), surface).rejects.toMatchObject({ status: 400 })
+    }
+  })
 })

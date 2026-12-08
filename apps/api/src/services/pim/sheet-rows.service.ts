@@ -274,6 +274,57 @@ export interface GetSheetRowsInput {
 
 export const coordKey = (c: { channel: string; marketplace: string }) => `${c.channel}:${c.marketplace}`
 
+/**
+ * Which FAMILIES a page shows — the one filter both family-paged sheets use: this master sheet (`getSheetRows`) and the
+ * studio-shaped sheet of many families (Bulk Operations, `studio-catalogue-sheet.service.ts`). A family is its root
+ * (`parentId: null`); every filter is a root field, except where named.
+ */
+export interface FamilyRootFilter {
+  search?: string
+  /**
+   * `members`: the search also finds a family by a CHILD's SKU or name, and by a GTIN / EAN (Bulk Operations: "finds a
+   * family by a child SKU"). `root` (the default): the root's SKU or name only, as this master sheet always searched.
+   */
+  searchIn?: 'root' | 'members'
+  status?: string
+  productTypes?: string[]
+  brands?: string[]
+  /** Restrict to these families (the sheet's "selection only" view). */
+  parentIds?: string[]
+}
+
+type FamilyWhere = Record<string, unknown>
+
+export function familyRootWhere(filter: FamilyRootFilter): FamilyWhere {
+  const where: FamilyWhere = { deletedAt: null, parentId: null }
+  if (filter.status) where.status = filter.status
+  if (filter.productTypes?.length) where.productType = { in: filter.productTypes }
+  if (filter.brands?.length) where.brand = { in: filter.brands }
+  if (filter.parentIds?.length) where.id = { in: filter.parentIds }
+  const q = filter.search?.trim()
+  if (q) {
+    const contains = { contains: q, mode: 'insensitive' }
+    const own = filter.searchIn === 'members'
+      ? [{ sku: contains }, { name: contains }, { gtin: contains }, { ean: contains }]
+      : [{ sku: contains }, { name: contains }]
+    where.OR = filter.searchIn === 'members' ? [...own, { children: { some: { deletedAt: null, OR: own } } }] : own
+  }
+  return where
+}
+
+/** One page of families in SKU order — `skip`/`take` over the roots, so a family is never split. */
+export const familyPage = (page: number, limit: number) => ({ orderBy: { sku: 'asc' as const }, skip: (page - 1) * limit, take: limit })
+
+/** The roots on one page and how many families match in all (the families on every page). */
+export async function pageFamilyRoots(input: { where: FamilyWhere; page: number; limit: number }): Promise<{ total: number; rootIds: string[] }> {
+  const { default: prisma } = await import('../../db.js')
+  const [total, roots] = await Promise.all([
+    prisma.product.count({ where: input.where }),
+    prisma.product.findMany({ where: input.where, select: { id: true }, ...familyPage(input.page, input.limit) }),
+  ])
+  return { total, rootIds: roots.map((r) => r.id) }
+}
+
 // ────────────────────────────────────────────────────────────────────
 // Value helpers
 // ────────────────────────────────────────────────────────────────────
@@ -454,14 +505,7 @@ export async function getSheetRows(input: GetSheetRowsInput): Promise<SheetPage>
   const { default: prisma } = await import('../../db.js')
 
   // ── 1. the families on this page ──────────────────────────────────
-  const familyWhere: Record<string, unknown> = { deletedAt: null, parentId: null }
-  if (input.status) familyWhere.status = input.status
-  if (input.productTypes?.length) familyWhere.productType = { in: input.productTypes }
-  if (input.parentIds?.length) familyWhere.id = { in: input.parentIds }
-  if (input.search) {
-    const q = input.search.trim()
-    if (q) familyWhere.OR = [{ sku: { contains: q, mode: 'insensitive' } }, { name: { contains: q, mode: 'insensitive' } }]
-  }
+  const familyWhere = familyRootWhere({ search: input.search, status: input.status, productTypes: input.productTypes, parentIds: input.parentIds })
 
   const flat: Array<Record<string, unknown>> = []
   const parentById = new Map<string, ProductLike>()
@@ -487,9 +531,7 @@ export async function getSheetRows(input: GetSheetRowsInput): Promise<SheetPage>
       prisma.product.findMany({
         where: familyWhere,
         select: { ...PRODUCT_SELECT, children: { where: { deletedAt: null }, select: PRODUCT_SELECT, orderBy: { sku: 'asc' } } },
-        orderBy: { sku: 'asc' },
-        skip: (page - 1) * limit,
-        take: limit,
+        ...familyPage(page, limit),
       }),
     ])
     total = count
