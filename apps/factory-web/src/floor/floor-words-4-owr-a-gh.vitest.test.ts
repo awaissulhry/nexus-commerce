@@ -22,7 +22,7 @@ import { FLOOR_NAMESPACES } from './tasks/routes'
  */
 
 const src = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
-const URDU_LETTERS = /[؀-ۿ]/
+const URDU_LETTERS = /[\u0600-\u06FF]/
 
 describe('owr-a-gh-floor-words-4 — the floor chat names a worker\'s department in the floor\'s language', () => {
   const words = (locale: 'en' | 'it', floorLocale?: FloorLocale): ChatWords => ({ t: createTranslator(locale, catalogueFor(locale, 'floor-chat', 'office')), locale, today: dayOf(NOW), ...(floorLocale ? { floorLocale } : {}) })
