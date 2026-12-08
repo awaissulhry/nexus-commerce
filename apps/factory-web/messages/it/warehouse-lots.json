@@ -97,6 +97,13 @@
       "unknown": "Area non ancora nota",
       "reserved": "{area} · tenute intere per ordini di lavoro"
     },
+    "tileHintNone": {
+      "full": "Mai tagliate",
+      "partlyCut": "Niente da tagliare",
+      "remnant": "Nessun ritaglio in giacenza",
+      "quarantine": "Il lotto attende la qualità",
+      "reserved": "Tenute intere per ordini di lavoro"
+    },
     "filter": {
       "lotId": "Lotto",
       "grade": "Scelta",

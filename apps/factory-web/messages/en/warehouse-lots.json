@@ -97,6 +97,13 @@
       "unknown": "Area not known yet",
       "reserved": "{area} · held whole for work orders"
     },
+    "tileHintNone": {
+      "full": "Never cut",
+      "partlyCut": "Nothing left to cut",
+      "remnant": "No offcuts in stock",
+      "quarantine": "Their lot waits for quality",
+      "reserved": "Held whole for work orders"
+    },
     "filter": {
       "lotId": "Lot",
       "grade": "Grade",
