@@ -238,9 +238,10 @@ describe('owr-s1-r5-1 the design of a Draft / Sent order, asked before Confirm',
 
 describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwork as its own', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   let orderId = ''
+  let orderNumber = ''
   let carried: Json = {}
   let own = 0
-  const sheetRow = async () => ((await as(owner.browser, 'GET', `/sales/orders/sheet?partyId=${world.p1}&limit=200`)).rows as Json[]).find((row) => row.id === orderId)
+  const sheetRow = async () => ((await as(owner.browser, 'GET', `/sales/orders/sheet?partyId=${world.p1}&limit=100&q=${encodeURIComponent(orderNumber)}`)).rows as Json[]).find((row) => row.id === orderId)
   const waitsOfOrder = async () => ((await as(owner.browser, 'GET', `/sales/customers/${world.p1}/customer-waits`)).orders as Json[]).find((entry) => entry.orderId === orderId)?.things.map((thing: Json) => thing.kind) ?? []
   const orderList = async () => (await as(owner.browser, 'GET', `/approvals-out?recordType=SalesOrder&recordId=${orderId}`)).requests as Json[]
 
@@ -250,6 +251,7 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
     const version = (await one<{ version: number }>('SELECT version FROM "PortalOrderRequest" WHERE id = $1', [sent])).version
     const accepted = await as(owner.browser, 'POST', `/sales/order-requests/${sent}/accept`, { version, as: 'ORDER' })
     orderId = accepted.made.salesOrderId
+    orderNumber = accepted.made.number
     expect(orderId).toBeTruthy()
     own = (await one<{ seq: number }>('SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [orderId])).seq
     // Nothing rewritten: both approvals stay the request's own (append-only).
