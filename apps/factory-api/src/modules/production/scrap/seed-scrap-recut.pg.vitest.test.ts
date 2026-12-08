@@ -20,10 +20,11 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 /**
  * The seed's floor scrap report with its open recut (BASE follow-up, gh-base-seed-follow; packages/factory-db seed/scrap.ts), through
  * the app's real routes on a throwaway PostgreSQL 17 database from the migrations (the runtime login: row-level security and the
- * guards are real), seeded up to privacy (the signed DPIA: the floor is ready), production, numbering (the CUT_TICKET series), the schedule (its own open recut, with no scan) and
- * the scrap seed, twice (it is idempotent). The Owner's walk, step by step: Production › Scrap & rework lists the scrap row of
- * SEED-BN-0003 with "Recut 1 · open" and no ticket; "Make the recut ticket" from the bundle's own lot makes it; the cutting table
- * starts and finishes it, and the recut is DONE. Every name and number is made up. Run with
+ * guards are real), seeded up to privacy (the signed DPIA: the floor is ready), production, numbering (the CUT_TICKET series), the
+ * schedule (its own open recut, with no scan) and the scrap seed, twice (it is idempotent). The Owner's walk, step by step:
+ * Production › Scrap & rework lists the scrap row of SEED-BN-0003 with "Recut 1 · open" and no ticket; "Make the recut ticket" from
+ * the bundle's own lot makes it; the cutting table starts and finishes it, and the recut is DONE. Every name and number is made up.
+ * Run with
  * `node scripts/factory/run-pg-tests.mjs modules/production/scrap/seed-scrap-recut`.
  */
 
