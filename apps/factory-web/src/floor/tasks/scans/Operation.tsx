@@ -46,7 +46,9 @@ import { startedBlock, tileReason, type OffStandardBlock, type OffStandardTile }
 // owr-s5-pr2a (C22): "pause it and start this?" — BASE's floor "Do it anyway" window over the screen (./anyway.ts).
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { wordOf } from '../reasons/model'
-import { sendTileAnyway, sendTimingAnyway, tileAnywayOf, timingAnywayOf, type OperationAnyway } from './anyway'
+import { otherKindHere, otherKindStartOf, sendTileAnyway, sendTimingAnyway, tileAnywayOf, timingAnywayOf, type OperationAnyway } from './anyway'
+// owr-a-gh-floor-data-4: a step of other work than this station's — the window's reason as the API's kindReason (the basket page's way).
+import { kindReasonOf, otherKindWarnings } from '../shared/anyway'
 import {
   addReason,
   afterReport,
@@ -103,6 +105,10 @@ import type { OverrideModel } from './view/OverrideDialog'
  * queue. A check that holds is a red screen; the team leader's override only exists online (the server checks the PIN).
  * owr-s5-pr2a (BLOCKS.md C22): a Start or Resume refused OTHER_RUNNING and a tile refused BUNDLE_RUNNING ("B-1 runs: pause it and start
  * this?") open BASE's floor "Do it anyway" window; its reason sends the same act again (body, client id) with `override`, online only.
+ * owr-a-gh-floor-data-4 (the basket page's E32 way, owr-a-gh-walk2-floor): a step that is other work than this station's (OTHER_KIND)
+ * opens the same window — a Start on the API's refusal, a Done before it is queued (the card's own facts: the queue could not ask) —
+ * and its reason goes with the act as the API's `kindReason` (kept on the scan and its audit row); the screen keeps it for that bundle
+ * and operation, so its Start and its Done ask once. Offline too: the queued act carries the reason.
  */
 
 const CARDS = new AsOfMemory<BundleCard>()
@@ -156,6 +162,12 @@ export function FloorOperation() {
   // owr-s5-pr2a (C22): the act the "Do it anyway" window holds (as it was sent), and its send under way.
   const [anyway, setAnyway] = useState<OperationAnyway | null>(null)
   const [anywayBusy, setAnywayBusy] = useState(false)
+  // owr-a-gh-floor-data-4: the reason given here for a step of other work than this station's (the window's), for its Start and its Done.
+  const kindReason = useRef<{ readonly bundleId: string; readonly operationId: string; readonly reason: string } | null>(null)
+  const kindReasonFor = (at: Pick<CountsStep, 'card' | 'operation'>): { readonly kindReason?: string } => {
+    const kept = kindReason.current
+    return kept && kept.bundleId === at.card.bundle.id && kept.operationId === at.operation.id ? { kindReason: kept.reason } : {}
+  }
   const [handingBack, setHandingBack] = useState(false)
   const [leavingStack, setLeavingStack] = useState(false)
   const [done, setDone] = useState<(Omit<DoneLine, 'ticks'> & { readonly queued: string | null }) | null>(null)
@@ -496,7 +508,7 @@ export function FloorOperation() {
     const work = step.work ?? NO_WORK
     const expected = operation.expected ?? card.bundle.quantity
     const asked = work.check?.components.asked ?? []
-    return { expected, body: reportPayload(card, operation.id, counts, expected, componentLines(asked, work.lots, garmentsOn(counts, expected))) }
+    return { expected, body: { ...reportPayload(card, operation.id, counts, expected, componentLines(asked, work.lots, garmentsOn(counts, expected))), ...kindReasonFor(step) } }
   }
 
   /** The report stands: the receipt, the next scan. */
@@ -540,6 +552,11 @@ export function FloorOperation() {
       feedback('warning')
       return
     }
+    // owr-a-gh-floor-data-4: other work than this station's — the reason first (the Done is queued: the queue could not ask it).
+    if (otherKindHere(card, operation) && !kindReasonFor(step).kindReason) {
+      feedback('warning')
+      return setAnyway({ kind: 'otherKind', act: 'done', from: step, warnings: otherKindWarnings(t) })
+    }
     acting.current = true
     setStep({ ...step, busy: true })
     try {
@@ -567,6 +584,12 @@ export function FloorOperation() {
   /** A refusal of a timing action: a clear screen; a skill the team leader may lift goes to the red screen with the override. */
   const timingRefused = (from: CountsStep, found: TaskProblem, target: 'start' | null, sent?: { readonly route: TimingRoute; readonly body: Readonly<Record<string, unknown>>; readonly clientScanId: string }) => {
     if (found.kind === 'signedOut') return void sessionEnded()
+    // owr-a-gh-floor-data-4: a Start of other work than this station's — the window; its reason sends the Start again (kindReason).
+    const kind = sent?.route === 'start' ? otherKindStartOf(found, from, t) : null
+    if (kind) {
+      feedback('warning')
+      return setAnyway(kind)
+    }
     // owr-s5-pr2a (C22): the kit's warnings in this screen's words open the window (the same act kept); anything else as before.
     const held = sent ? timingAnywayOf(found, { ...sent, from }, t) : null
     if (held) {
@@ -582,7 +605,8 @@ export function FloorOperation() {
   const timed = async (from: CountsStep, route: TimingRoute, extra: Readonly<Record<string, unknown>>): Promise<{ answer: TimingAnswer | null; queuedId: string | null; at: Date } | null> => {
     if (acting.current) return null
     acting.current = true
-    const body = { code: from.card.bundle.code, workOrderOperationId: from.operation.id, ...extra }
+    // owr-a-gh-floor-data-4: a Start carries the reason kept for this step of other work (the API's kindReason).
+    const body = { code: from.card.bundle.code, workOrderOperationId: from.operation.id, ...extra, ...(route === 'start' ? kindReasonFor(from) : {}) }
     // owr-s5-pr2a (C22): the act's client id made here — a Start or Resume the kit stops is sent again under it with the reason.
     const clientScanId = newIdempotencyKey()
     try {
@@ -790,10 +814,21 @@ export function FloorOperation() {
     setStep({ kind: 'scan' })
   }
 
+  /**
+   * owr-a-gh-floor-data-4: the window's reason is kept for the step, then the act goes (again) with it as a NEW act — the Start as the
+   * bar sends it (online first, kept on the tablet with no network), the Done queued as always. The window closes first.
+   */
+  const sendOtherKind = (held: Extract<OperationAnyway, { kind: 'otherKind' }>, override: OverrideInput) => {
+    setAnyway(null)
+    kindReason.current = { bundleId: held.from.card.bundle.id, operationId: held.from.operation.id, reason: kindReasonOf(override.reason) }
+    return held.act === 'start' ? startWork(held.from) : finish()
+  }
+
   // ---- owr-s5-pr2a (C22): the "Do it anyway" window's act, sent again with the reason (online only) -----------------------------
   const sendAnyway = async (override: OverrideInput) => {
     const held = anyway
     if (!held || anywayBusy) return
+    if (held.kind === 'otherKind') return sendOtherKind(held, override)
     const code = held.kind === 'timing' ? held.from.card.bundle.code : null
     if (!online) {
       setAnyway(null)
@@ -1296,6 +1331,12 @@ export function FloorOperation() {
   const doneLine: DoneLine | null = done ? { kind: done.kind, bundleCode: done.bundleCode, count: done.count, extra: done.extra, ticks: done.queued ? (queuedView(queueSnapshot, done.queued)?.ticks ?? 'recorded') : 'recorded' } : null
   const shown: OperationStep = step.kind === 'asked' && askedId ? { ...step, ticks: queuedView(queueSnapshot, askedId)?.ticks ?? 'recorded' } : step
   const pending = step.kind === 'counts' ? step : null
+  /** The window's button: Start, Resume, the tile's own words, or (owr-a-gh-floor-data-4) the bar's own Finish of the step. */
+  const anywayWords = (held: OperationAnyway): string => {
+    if (held.kind === 'tile') return wordOf(tileReason(held.tile, 0), store.floorLocale)
+    if (held.kind === 'otherKind') return held.act === 'start' ? t('timing.start') : t('finish.label', { count: goodOf(held.from.counts, held.from.operation.expected ?? held.from.card.bundle.quantity) })
+    return t(held.route === 'start' ? 'timing.start' : 'timing.resume')
+  }
 
   return (
     <OperationView
@@ -1310,7 +1351,7 @@ export function FloorOperation() {
         running,
         override,
         // owr-s5-pr2a (C22): the window's lines (this screen's words) and its button (Start, Resume, or the tile's own words).
-        anyway: anyway ? { warnings: anyway.warnings, words: anyway.kind === 'tile' ? wordOf(tileReason(anyway.tile, 0), store.floorLocale) : t(anyway.route === 'start' ? 'timing.start' : 'timing.resume'), busy: anywayBusy } : null,
+        anyway: anyway ? { warnings: anyway.warnings, words: anywayWords(anyway), busy: anywayBusy, done: anyway.kind === 'otherKind' && anyway.act === 'done' } : null,
         handBack: handingBack && step.kind === 'counts' ? { bundleCode: step.card.bundle.code, operationSeq: step.operation.seq } : null,
         stackLeave: leavingStack && step.kind === 'stack' ? stackTotals(step.rows) : null,
         done: doneLine,

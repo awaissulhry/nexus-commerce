@@ -13,6 +13,7 @@ import { opensAtBench } from '../../tasks/scan/result/carton/model'
 import { CartonResult } from '../../tasks/scan/result/carton/view/CartonResult'
 import { floorDate, floorDateTime, floorNumber, floorTime } from '../../format'
 import { useFloorFormatLocale } from '../../use-floor-locale'
+import { dataWords, useDataLanguage } from '../../../lib/floor-words/data-words'
 
 /**
  * SCR-024 — scan anything (design floor.scan; PLT-126, PLT-155, PLT-243, SCM-273, MES-016, MES-074): one big field for
@@ -161,7 +162,7 @@ function ResultCard({ result, t, locale, timeZone }: { result: ScanResult; t: Tr
     case 'location':
       return <LocationFacts card={result} t={t} />
     case 'machine':
-      return <MachineFacts card={result} t={t} locale={locale} timeZone={timeZone} />
+      return <MachineFacts card={result} t={t} timeZone={timeZone} />
     case 'carton':
       return <CartonResult card={result} locale={locale} />
     case 'notOnFloor':
@@ -310,8 +311,10 @@ function LocationFacts({ card, t }: { card: LocationCard; t: Translate }) {
 }
 
 /** A machine (B-W2a-73; design floor.scan "Machine (W2a): status and open job"): its state, where it is, its open job. */
-function MachineFacts({ card, t, locale, timeZone }: { card: MachineCard; t: Translate; locale: 'it' | 'en'; timeZone?: string }) {
+function MachineFacts({ card, t, timeZone }: { card: MachineCard; t: Translate; timeZone?: string }) {
   const formatLocale = useFloorFormatLocale()
+  // owr-a-gh-floor-data-4: the machine's class in the floor's language (before: the page's, English on an Urdu floor).
+  const lang = useDataLanguage()
   const tone: FloorTone = card.status === 'RUNNING' ? 'success' : card.status === 'DOWN' ? 'warning' : card.status === 'DO_NOT_USE' ? 'danger' : card.status === 'UNDER_MAINTENANCE' ? 'info' : 'neutral'
   const flag = card.status === 'DO_NOT_USE' ? (card.locked ? 'locked' : 'doNotUse') : card.status === 'RETIRED' ? 'retired' : null
   return (
@@ -332,7 +335,7 @@ function MachineFacts({ card, t, locale, timeZone }: { card: MachineCard; t: Tra
         ) : null
       }
       facts={[
-        { label: t('scan.fact.machineType'), value: locale === 'it' ? card.type.labelIt : card.type.labelEn },
+        { label: t('scan.fact.machineType'), value: dataWords(card.type, 'CLASS', lang) },
         { label: t('scan.fact.makeModel'), value: card.makeModel ?? '—' },
         { label: t('scan.fact.station'), value: card.station ?? '—' },
         { label: t('scan.fact.line'), value: card.line ?? '—' },

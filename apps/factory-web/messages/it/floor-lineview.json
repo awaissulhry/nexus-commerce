@@ -363,5 +363,8 @@
       "message": "Questo fascio o il suo ordine di lavoro è sospeso.",
       "fix": "Si potrà decidere quando la qualità toglie la sospensione."
     }
+  },
+  "anyway": {
+    "OTHER_KIND": "Questa postazione fa un altro tipo di lavoro rispetto all'operazione: si registra qui, con un motivo."
   }
 }

@@ -71,7 +71,7 @@ const machine: MachineCard = {
   kind: 'machine',
   id: 'machine-demo-sew-21',
   code: 'DEMO-SEW-21',
-  type: { labelIt: 'Lineare', labelEn: 'Lockstitch', icon: 'needle' },
+  type: { code: 'LOCKSTITCH', labelIt: 'Lineare', labelEn: 'Lockstitch', labelI18n: {}, icon: 'needle' },
   makeModel: 'Demotex DT-8700',
   station: 'SEW-02 · Cucitura 2',
   line: 'L1',

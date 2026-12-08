@@ -5,7 +5,7 @@ import type { Translate } from '../../lib/i18n/messages'
 import type { OverrideWarning } from '../../lib/window-shell/override'
 import type { SentNote } from '../me/sent-log'
 import { timingAnyway } from '../tasks/scans/api'
-import { anywayWarningsOf, knownWords } from '../tasks/shared/anyway'
+import { anywayWarningsOf, knownWords, otherKindAlone, otherKindWarnings } from '../tasks/shared/anyway'
 import type { TaskProblem } from '../tasks/shared/task-api'
 import { passBasket } from './api'
 import type { BasketView } from './model'
@@ -60,21 +60,12 @@ export interface OtherKindAnyway {
 /** What the page's window holds: an act the kit's warnings stopped, a pass, or a step of another kind of work (the page sends it). */
 export type PageAnyway = BasketAnyway | OtherKindAnyway
 
-export const OTHER_KIND = 'OTHER_KIND'
-
-/** The window for a Start or Done refused OTHER_KIND alone, in the floor's words; null: no window (today's refusal). */
+/**
+ * The window for a Start or Done refused OTHER_KIND alone, in the floor's words; null: no window (today's refusal). owr-a-gh-floor-data-4:
+ * the rule, the line and the reason's cut are the floor's one copy in tasks/shared/anyway (the Operation screen and the line view too).
+ */
 export function otherKindAnywayOf(problem: TaskProblem, act: 'start' | 'done', tb: Translate): OtherKindAnyway | null {
-  if (problem.kind !== 'refused' || problem.code !== OTHER_KIND || (problem.others?.length ?? 0) > 0) return null
-  return { kind: 'otherKind', act, warnings: [{ code: OTHER_KIND, words: tb(`anyway.${OTHER_KIND}`) }] }
-}
-
-/** The API's kindReason holds 3 to 200 characters (production/terminal and scans contracts). */
-export const KIND_REASON_MAX = 200
-
-/** The window's reason as the API's kindReason: as it is when it fits, else cut to 200 characters with "…" (a tile's words always fit). */
-export function kindReasonOf(reason: string): string {
-  const text = reason.trim()
-  return text.length <= KIND_REASON_MAX ? text : `${text.slice(0, KIND_REASON_MAX - 1)}…`
+  return otherKindAlone(problem) ? { kind: 'otherKind', act, warnings: otherKindWarnings(tb) } : null
 }
 
 /** A refused Start or Resume's warnings in the floor's words; null: no window (today's refusal). */
