@@ -9,6 +9,7 @@ import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
+import { seed as seedPrivacy } from '../../../../../../packages/factory-db/seed/privacy'
 import { seed as seedProduction, type ProductionSeed } from '../../../../../../packages/factory-db/seed/production'
 import { seed as seedSchedule, type ScheduleSeed } from '../../../../../../packages/factory-db/seed/schedule'
 import { seed as seedScrap, type ScrapSeed } from '../../../../../../packages/factory-db/seed/scrap'
@@ -19,7 +20,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 /**
  * The seed's floor scrap report with its open recut (BASE follow-up, gh-base-seed-follow; packages/factory-db seed/scrap.ts), through
  * the app's real routes on a throwaway PostgreSQL 17 database from the migrations (the runtime login: row-level security and the
- * guards are real), seeded up to production, numbering (the CUT_TICKET series), the schedule (its own open recut, with no scan) and
+ * guards are real), seeded up to privacy (the signed DPIA: the floor is ready), production, numbering (the CUT_TICKET series), the schedule (its own open recut, with no scan) and
  * the scrap seed, twice (it is idempotent). The Owner's walk, step by step: Production › Scrap & rework lists the scrap row of
  * SEED-BN-0003 with "Recut 1 · open" and no ticket; "Make the recut ticket" from the bundle's own lot makes it; the cutting table
  * starts and finishes it, and the recut is DONE. Every name and number is made up. Run with
@@ -71,6 +72,8 @@ beforeAll(async () => {
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 8 } })
   const core = await seedCore({ db: database, namespace: ns })
   tenantId = core.tenantId
+  // The privacy seed's signed DPIA: the floor is ready, so the cutting table may scan (assertFloorReady).
+  await seedPrivacy({ db: database, namespace: ns })
   production = await seedProduction({ db: database, namespace: ns })
   await seedNumbering({ db: database, namespace: ns })
   schedule = await seedSchedule({ db: database, namespace: ns })
