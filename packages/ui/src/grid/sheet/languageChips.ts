@@ -1,4 +1,4 @@
-import type { ViewChip } from '../types'
+import type { ViewChip } from './viewChips'
 
 interface LanguageCell { requested?: string; language?: string; translation?: { source: string; reviewedAt: string | null; outdated: boolean } }
 const rules = [

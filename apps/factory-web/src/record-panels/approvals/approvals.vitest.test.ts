@@ -7,6 +7,8 @@ import { ApprovalsPanel } from './view/ApprovalsPanel' // B-PR-30a
 import { recordRequestsSchema } from './api'
 import { designScreen } from './fixtures'
 import { askDraftProblems, askedNotice, askFilesOf, askHeld, askRefusal, defaultDueAt, newDraft, statusTone, takesApprovals, withdrawHeld, withdrawRefusal } from './model'
+import { takesShares } from '../share/model' // owr-s1-r5-1
+import { doorHolds } from '../../lib/record-thread/head/model' // owr-s1-r5-1
 
 const NOW = Date.parse('2026-11-10T09:00:00.000Z')
 const DAY = 86_400_000
@@ -18,6 +20,17 @@ describe('record panels › Approvals (ask a partner to approve)', () => {
   it('only a record an approval names has the tab', () => {
     for (const type of ['Style', 'Quote', 'SalesOrder', 'PurchaseOrder', 'SubcontractOrder', 'NcrConcession', 'SalesOrderAmendment', 'SalesOrderLine', 'RiskAssessmentVersion']) expect(takesApprovals(type), type).toBe(true)
     expect(takesApprovals('WorkOrder')).toBe(false)
+  })
+
+  // owr-s1-r5-1: a Draft or Sent order (its PortalOrderRequest) takes its design approval (an ARTWORK); it takes no share, so the docked
+  // thread keeps its Share door held as before (DockedOfficeThread) while Ask opens.
+  it('owr-s1-r5-1: a Draft or Sent order takes approvals, never a share; its Share door stays held', () => {
+    expect(takesApprovals('PortalOrderRequest')).toBe(true)
+    expect(takesShares('PortalOrderRequest')).toBe(false)
+    const docked = readFileSync(new URL('../../areas/_shared/record-thread/DockedOfficeThread.tsx', import.meta.url), 'utf8')
+    expect(docked).toContain("const holds = key.type === ORDER_REQUEST_RECORD && !takesShares(key.type) ? { ...opened, share: doorHolds({ ...doorInput, shareable: false }).share } : opened")
+    const shareHeld = doorHolds({ can: { task: true, approve: true, share: true, follow: true, remind: true, manage: true, audit: true }, hasParty: true, offline: false, shareable: false }).share
+    expect(shareHeld).toEqual({ key: 'held.notShareable' })
   })
 
   it('a fresh draft takes the first kind, its default due time and the partner’s first address', () => {

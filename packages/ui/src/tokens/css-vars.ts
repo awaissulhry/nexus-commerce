@@ -114,6 +114,10 @@ export const cssVars: ReadonlyArray<CssVar> = [
   { name: '--nds-rail-chip-bg', value: '#e8ebf0' },
   { name: '--nds-rail-chip-active-bg', value: '#dce8fb' },
   { name: '--nds-rail-chip-active-fg', value: '#1f6fde' },
+  // The rail's current sub-row ("Bulk Operations" under Products; Bulk operations SHELL-1, 2026-12-08). It was
+  // `--nds-primary`, which a host may set for a light PAGE while its rail is dark chrome: blue-600 on the chrome rail
+  // measured 3.18:1. A rail role of its own: 7.21:1 on this light rail; the dark rail and the chrome rail take theirs.
+  { name: '--nds-rail-current-fg', value: '#134da3' },
   { name: '--nds-rail-ft', value: '#aeb6c2' },
   // The rail's nav count badge (Suggestions 7): white figures on red-700, 5.44:1. On --nds-danger (red-500) they were
   // 3.9:1, under AA for 10px text (Negative Targeting redesign, 2026-10-26). Same fill on the dark rail, so no dark entry.
@@ -813,6 +817,8 @@ export const cssVarsDark: ReadonlyArray<CssVar> = [
   { name: '--nds-rail-chip-bg', value: '#243345' },
   { name: '--nds-rail-chip-active-bg', value: '#1d3a5f' },
   { name: '--nds-rail-chip-active-fg', value: '#cfe1fb' },
+  // The current sub-row on the dark rail: 7.76:1 on #18263b (the dark primary's hue).
+  { name: '--nds-rail-current-fg', value: '#98bbf0' },
   { name: '--nds-rail-ft', value: '#6f7b8b' },
 
   // ── grid aliases, re-declared so they resolve against the dark tier (tokens/grid.ts) ──

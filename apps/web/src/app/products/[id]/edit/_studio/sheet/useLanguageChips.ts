@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useRegisterViewChip } from '../contracts'
-import { languageChips } from './languageChips'
+import { languageChips } from '@/design-system/grid/sheet/languageChips'
 
 export function useLanguageChips(rows: Parameters<typeof languageChips>[0], columns: Parameters<typeof languageChips>[1], registerAi = true) {
   const chips = useMemo(() => languageChips(rows, columns), [rows, columns])

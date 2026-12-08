@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Copy } from 'lucide-react'
-import { KIND_RULES } from '@nexus/factory-domain/approvals-out/kinds'
+import { KIND_RULES, ORDER_REQUEST_RECORD } from '@nexus/factory-domain/approvals-out/kinds'
 import { isReplyRecordType } from '@nexus/factory-domain/templates/replies'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
@@ -735,13 +735,16 @@ function Docked({ host, model, actions, base, reminder }: { host: DockedHost; mo
     manage: can.manage,
     audit: held.has('audit.read'),
   }
-  const holds = doorHolds({
+  const doorInput = {
     can: abilities,
     hasParty: partyId !== null,
     offline,
-    shareable: takesApprovals(key.type) || takesShares(key.type),
     rights: { task: rightRef(held.has('tasks.manage') ? 'threads.post' : 'tasks.manage'), approve: rightRef('partners.approvals.ask'), share: rightRef('partners.shares.manage'), follow: rightRef('threads.read'), remind: rightRef('home.view') },
-  })
+  }
+  const opened = doorHolds({ ...doorInput, shareable: takesApprovals(key.type) || takesShares(key.type) })
+  // owr-s1-r5-1: a Draft / Sent order takes its design approval now (an ARTWORK), never a share (no invitation opens it): its Share door
+  // stays held as before; only Ask opens.
+  const holds = key.type === ORDER_REQUEST_RECORD && !takesShares(key.type) ? { ...opened, share: doorHolds({ ...doorInput, shareable: false }).share } : opened
   const counts: HeadModel['counts'] = {}
   if (tasks) counts.tasks = { kind: 'tasks', count: tasks.length, lines: tasks.map((task) => ({ id: task.id, label: task.title, meta: [task.assignee?.name, task.dueDate ? formatDate(task.dueDate, { locale }) : null].filter(Boolean).join(' · ') || null })) }
   const requests = approvals.model?.read.status === 'ready' ? approvals.model.read.requests.filter((request) => request.status === 'OPEN') : null

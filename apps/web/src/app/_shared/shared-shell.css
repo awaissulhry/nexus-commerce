@@ -455,6 +455,8 @@ body:has(.h10-shell),
   --nds-rail-chip-bg: var(--nds-chrome-chip-bg);
   --nds-rail-chip-active-bg: var(--nds-chrome-chip-active-bg);
   --nds-rail-chip-active-fg: var(--nds-chrome-chip-active-fg);
+  /* The current sub-row: the page's --nds-primary (blue-600 here) measured 3.18:1 on this ground (SHELL-1, 2026-12-08). */
+  --nds-rail-current-fg: var(--nds-chrome-current-fg);
   --nds-rail-ft: var(--nds-chrome-ft);
   /* The hover-expand shadow has to read against a dark ground, not a light one. */
   --nds-shadow-rail: var(--nds-chrome-shadow-rail);

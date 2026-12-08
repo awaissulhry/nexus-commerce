@@ -138,6 +138,7 @@ const CHROME_PIN = new Map([
   ['--nds-rail-chip-bg', '--nds-chrome-chip-bg'],
   ['--nds-rail-chip-active-bg', '--nds-chrome-chip-active-bg'],
   ['--nds-rail-chip-active-fg', '--nds-chrome-chip-active-fg'],
+  ['--nds-rail-current-fg', '--nds-chrome-current-fg'],
   ['--nds-rail-ft', '--nds-chrome-ft'],
   ['--nds-shadow-rail', '--nds-chrome-shadow-rail'],
 ])

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { columnLanguages, languageSelection, toggleLanguage, languageProjectionReady } from './languages'
-import { languageChips, orderLanguageChips } from './languageChips'
+import { languageChips, orderLanguageChips } from '@/design-system/grid/sheet/languageChips'
 
 describe('saved language selection', () => {
   it('restores languages from qualified saved column keys with one normaliser', () => {

@@ -11,6 +11,8 @@ import { SAMPLE_ADAPTERS } from './samples'
 import { withRepromise } from '../../modules/planning/promise-keep/brand-answer'
 // B-PR-26: our counter-offer to a customer's request (COUNTER_OFFER), the change request's own adapter.
 import { COUNTER_OFFER_ADAPTER } from '../../modules/sales/change-requests/counter'
+// owr-s1-r5-1: a Draft or Sent order's design (ARTWORK) asked of its customer before Confirm.
+import { ORDER_REQUEST_ADAPTER } from './order-request'
 
 /**
  * What each record type shares when the office asks a partner to approve it (B-W2b-184): one adapter per record type, its
@@ -29,7 +31,7 @@ let registry: ReadonlyMap<string, RecordAdapter> | undefined
 
 function byType(): ReadonlyMap<string, RecordAdapter> {
   if (registry) return registry
-  const adapters: readonly RecordAdapter[] = [CONCESSION_ADAPTER, REACCEPTANCE_ADAPTER, SIGNATURE_ADAPTER, PROOF_ADAPTER, ...SAMPLE_ADAPTERS.map(withRepromise), ...SAMPLE_DECISION_ADAPTERS, COUNTER_OFFER_ADAPTER]
+  const adapters: readonly RecordAdapter[] = [CONCESSION_ADAPTER, REACCEPTANCE_ADAPTER, SIGNATURE_ADAPTER, PROOF_ADAPTER, ...SAMPLE_ADAPTERS.map(withRepromise), ...SAMPLE_DECISION_ADAPTERS, COUNTER_OFFER_ADAPTER, ORDER_REQUEST_ADAPTER]
   const built = new Map<string, RecordAdapter>()
   for (const adapter of adapters) {
     if (built.has(adapter.recordType)) throw new Error(`Approval record ${adapter.recordType} is registered twice.`)

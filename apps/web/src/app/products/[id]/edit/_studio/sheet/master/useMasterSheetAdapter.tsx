@@ -15,13 +15,11 @@ import { carryShownCell } from '../sheetStamps';
 import { useSheetGridBindings } from '../useSheetGridBindings';
 import { useProductSheetInteraction } from '../useProductSheetInteraction';
 import { useSheetGeometry } from '../useSheetGeometry';
-import type { ProductSheetModel } from '../productSheetModel';
 import { formulaCandidates, formulaColumnId } from '../formulaColumns';
-import { sheetEmptyState } from '../sheetGridStates';
 import { useHeaderPaste } from '../headerPaste';
 import { chooseCategoryLink, FAMILY_UNSET, setupSentence } from '../channel/rulesStatus';
 import Link from '@/lib/workspaces/Link';
-import { formulaTransfer, type CellEditorContext } from '@/design-system/grid';
+import { formulaTransfer, sheetEmptyState, type CellEditorContext, type SheetSurfaceModel } from '@/design-system/grid';
 import { aiDraftContextOf, historyLoaderFor, inheritedContextOf } from '../cellEditorContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/lib/auth/AuthProvider';
@@ -35,7 +33,8 @@ import { getBackendUrl } from '@/lib/backend-url';
 import { ClassificationDialog } from './ClassificationDialog';
 import { SCOPE_PROGRESS_COLUMN, SHARED_PROGRESS_TIP, coordinateProgressValue, coordinateReadinessColumns, listingsHref, progressColumn, progressSheetColumn, refreshProgressItem, rowProgressValue, sheetFieldAction, studioFieldHref, withoutProgressColumns, type ColumnPresence } from '../progressColumns';
 import { useStudioScope, useSaveReporter, useStudioRecord, useScopeReadiness, useReadinessRefresh, useViewChips, viewChipHasCell } from '../../contracts';
-import { type RecordWriteRequest, type RecordWriteResult, type SheetRow as DrawerSheetRow } from '../../drawer';
+import { StudioDock, type RecordWriteRequest, type RecordWriteResult, type SheetRow as DrawerSheetRow } from '../../drawer';
+import { SheetFooterNote } from '../SheetFooterNote';
 import { AiDraftReview, useAiDraftLayer } from '../../ai';
 import { buildSheetColumns } from '../buildSheetColumns';
 import { ProductRoleChip } from '../ProductRoleChip';
@@ -147,7 +146,7 @@ const NO_CELLS: readonly PublishActionCell[] = [];
 const SHARED_SKU_SCOPE: IdentitySkuScope = { kind: 'shared' };
 /** Add rows — the Shared scope adds variations. */
 const SHARED_ROW_KINDS: readonly NewRowKind[] = ['variation'];
-export function useMasterSheetAdapter({ productId, market, locale, variationAxes = NO_VARIATION_AXES as string[] }: MasterSheetProps): ProductSheetModel<StudioRow, SheetPageState, DrawerSheetRow> {
+export function useMasterSheetAdapter({ productId, market, locale, variationAxes = NO_VARIATION_AXES as string[] }: MasterSheetProps): SheetSurfaceModel<StudioRow, SheetPageState> {
     const { apiRef, gridReady, getGridApi, bindGridApi, releaseGrid, search, setSearch, showRefusedOnly, setShowRefusedOnly, lastDataCell, refusalReason, onCellFocused, onCellDoubleClicked, onCellKeyDown, onSelectionChanged, clearSelection, rowSelection, selectedRows, setSelectedRows, announceRefusals } = useProductSheetInteraction<StudioRow>('master');
     const savedAtRef = useRef<(at: string) => void>(() => undefined);
     const languageScope = useStudioScope();
@@ -1058,12 +1057,11 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         status: {
             rows: visibleRows.length,
             /* The selection is counted ONCE, on the toolbar ("Selected N rows"), not again here. */
-        }, footerNote: {
-            layoutRecovery: sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null,
-            showRefusedOnly: showRefusedOnly,
-            onToggleRefused: () => setShowRefusedOnly((v) => !v),
-            onRetry: () => { writer.retryFailed(); },
-        }, footerBefore: <>
+        },
+        chips: { list: chipBar.chips, activeId: chipBar.activeId, onToggle: chipBar.setActive },
+        languagesView: (languageScope.locales?.length ?? 0) > 1,
+        footerNote: <SheetFooterNote layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed(); }} source={saveStatus}/>,
+        footerBefore: <>
         {rowPress.problem && <div className="nds-grid-footstrip" role="alert"><span className="nds-cell-stock-out">{rowPress.problem}</span></div>}
         {rowPress.confirmElement}
         {familyVerbs.dialogs}
@@ -1111,18 +1109,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
             onCellFocused: onCellFocused,
         },
         gridOverlay: null,
-        drawer: {
-            resolveRow: resolveRow,
-            columns: sheet?.columns ?? [],
-            scope: drawerScope,
-            compareTargets: compareTargets,
-            loading: loading,
-            error: error,
-            onWrite: onDrawerWrite,
-            onRevealCell: revealCell,
-            formulas: formulas,
-            selling: drawerSelling,
-        },
+        drawer: <StudioDock resolveRow={resolveRow} columns={sheet?.columns ?? []} scope={drawerScope} compareTargets={compareTargets} loading={loading} error={error} onWrite={onDrawerWrite} onRevealCell={revealCell} formulas={formulas} selling={drawerSelling}/>,
         preferences: preferences,
         before: <>{mediaEditor.element}
     {formulaHistoryOpen && <FormulaHistoryDialog familyProductId={productId} coordinate={{ scope: 'master', market, locale }} onClose={() => setFormulaHistoryOpen(false)} onApplied={() => { formulas.reload(); refresh(); }}/>}
@@ -1131,7 +1118,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
     {sheet && (<SheetTransfer open={importOpen} intent={transferIntent} onClose={() => setImportOpen(false)} productId={productId} market={market} locale={locale} selectedIds={selectedRows.map(row => row.id)} visibleFields={sheetColumns.visibleAttributeKeys().flatMap(key => { const c = sheet.columns.find(c => c.key === key); return c ? [c.slot?.of ?? c.key] : []; })} onReference={() => onExport('view')} onApplied={() => { formulas.reload(); reload(); familyQuery.reload(); familyOrder.reload(); }}/>)}
         {familyProductPicker.element}
         {/* The control's dialogs (Cell details, Clear or reset, Set every row) sit where the channel scope puts them: the
-            footer unmounts while the sheet reloads (`ProductSheetSurface`), and an open window must not vanish and
+            footer unmounts while the sheet reloads (`SheetSurface`), and an open window must not vanish and
             come back. */}
         {control.element}</>,
     };

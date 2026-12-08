@@ -18,4 +18,12 @@ describe('approval records (fix-pr-10)', () => {
     expect(adapterOf('SAMPLE', 'SalesOrderAmendment')).toBeUndefined()
     expect(adapterFor('NoSuchRecord')).toBeUndefined()
   })
+
+  it('owr-s1-r5-1: a Draft or Sent order (PortalOrderRequest) is asked for its design only, with orders.view and orders.manage', () => {
+    const adapter = adapterOf('ARTWORK', 'PortalOrderRequest')
+    expect(adapter).toBeDefined()
+    expect(adapter).toMatchObject({ recordType: 'PortalOrderRequest', kinds: ['ARTWORK'], view: 'orders.view', ask: 'orders.manage' })
+    expect(adapterOf('SAMPLE', 'PortalOrderRequest')).toBeUndefined()
+    expect(adapterOf('PROOF', 'PortalOrderRequest')).toBeUndefined()
+  })
 })

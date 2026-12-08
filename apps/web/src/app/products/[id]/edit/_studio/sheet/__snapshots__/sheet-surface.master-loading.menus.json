@@ -1,0 +1,96 @@
+[
+  [
+    {
+      "id": "filter:all",
+      "label": "All rows",
+      "description": "No filter — every row of this sheet",
+      "title": null,
+      "disabled": true,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "sep-filters",
+      "label": null,
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": true
+    },
+    {
+      "id": "filter:needs-translation",
+      "label": "Needs translation · 0 cells",
+      "description": null,
+      "title": "0 affected cells across 0 columns and 0 rows",
+      "disabled": true,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "filter:ai-drafts",
+      "label": "AI drafts",
+      "description": "Not counted yet",
+      "title": "Not counted yet",
+      "disabled": true,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "filter:missing-required",
+      "label": "Missing required · 3 cells ✓",
+      "description": "3 affected cells across 2 columns and 2 rows",
+      "title": "3 affected cells across 2 columns and 2 rows",
+      "disabled": true,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "sep-narrow",
+      "label": null,
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": true
+    },
+    {
+      "id": "filter:narrow",
+      "label": "Only columns with matches",
+      "description": "The columns without a match are hidden while this filter is on",
+      "title": null,
+      "disabled": true,
+      "checked": true,
+      "separator": false
+    }
+  ],
+  [
+    {
+      "id": "formula-history",
+      "label": "Formula history…",
+      "description": "The sheet is still loading",
+      "title": "The sheet is still loading",
+      "disabled": true,
+      "checked": null,
+      "separator": false
+    },
+    {
+      "id": "sep-overflow",
+      "label": null,
+      "description": null,
+      "title": null,
+      "disabled": false,
+      "checked": null,
+      "separator": true
+    },
+    {
+      "id": "reload",
+      "label": "Loading…",
+      "description": "Re-read this sheet from the server",
+      "title": null,
+      "disabled": true,
+      "checked": null,
+      "separator": false
+    }
+  ]
+]

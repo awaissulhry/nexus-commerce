@@ -1,4 +1,4 @@
-import { GridLoadingOverlay, GridNoRowsOverlay } from '@/design-system/grid/renderers/overlays'
+import { GridLoadingOverlay, GridNoRowsOverlay } from '../renderers/overlays'
 
 /** Both information grids use the same Nexus overlays and product-row geometry. */
 export const SHEET_STATE_OVERLAYS = {

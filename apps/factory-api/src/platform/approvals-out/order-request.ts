@@ -1,0 +1,57 @@
+import type { FactoryClient } from '@nexus/factory-db'
+import { ORDER_REQUEST_RECORD, type ApprovalLocale, type Words } from '@nexus/factory-domain/approvals-out/kinds'
+import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
+import type { CommandTx } from '../../core/command'
+import { requestOwnFileRecords } from '../../modules/sales/orders/picture-set'
+import { RECORD_WORDS } from '../portal/tasks/partner-label'
+import { sameWords, words, type ApprovalRecord, type RecordAdapter } from './adapter'
+
+/**
+ * owr-s1-r5-1 (no-stops wave 3, S1 row 5; plan-S1 § "Row 5" r5-1; prototype rec.js:505-506 "Send the design for approval" on a Draft /
+ * Sent order whose design is help or a change, rec.js:90 "The work goes on. Your approval makes it sure."): a Draft or Sent order is
+ * its PortalOrderRequest, and its design (ARTWORK) is asked of its own customer before Confirm, as on the order it becomes:
+ *
+ *   read        the request's company, no site, its customer (the party asked: the request's own, never another) and its label —
+ *               its number once Sent, "Draft order" before (the office's words, as its page's title); held once it was decided
+ *               (confirmed into an order or a quote, refused, withdrawn): the design is then asked on the confirmed order
+ *   files       the request's OWN records (the request and its lines: sales/orders/picture-set requestOwnFileRecords, the picture's ONE
+ *               rule); the request's walls hold per file (office.ts: priced, measurement sheets)
+ *   thread      the request's own (its customer's, the office's; platform/threads records.ts): the answer is kept there
+ *   rights      seeing it orders.view, asking orders.manage (as on the order); the office designer asks on a request it is on
+ *               (office.ts DESIGN_RECORDS, the ONE "on the order" rule)
+ *
+ * No money. The customer reads its own number ("#7", platform/portal/tasks/partner-label.ts), never the office's series.
+ */
+
+type Client = FactoryClient | CommandTx
+
+/** The states a design is asked in: a Draft or Sent order. */
+const OPEN_STATES: readonly string[] = ['DRAFT', 'SENT']
+
+/** The office's label of a request: its number once Sent, else the words of a draft (the page's title, both languages). */
+const labelOf = (number: string | null): Words => (number ? sameWords(number) : RECORD_WORDS.draftOrder)
+
+async function requestOf(client: Client, id: string) {
+  return client.portalOrderRequest.findUnique({ where: { id }, select: { companyId: true, partyId: true, number: true, status: true } })
+}
+
+export const ORDER_REQUEST_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>({
+  recordType: ORDER_REQUEST_RECORD,
+  kinds: ['ARTWORK'],
+  view: ORDERS_VIEW,
+  ask: ORDERS_MANAGE,
+  async read(client, recordId): Promise<ApprovalRecord | null> {
+    const row = await requestOf(client, recordId)
+    if (!row) return null
+    const label = labelOf(row.number)
+    const held = OPEN_STATES.includes(row.status) ? null : `${label.en} was confirmed, refused or withdrawn: ask for the design approval on the confirmed order.`
+    return { companyId: row.companyId, siteId: null, partyId: row.partyId, label, held, thread: { type: ORDER_REQUEST_RECORD, id: recordId } }
+  },
+  fileRecords: (client, recordId) => requestOwnFileRecords(client, recordId),
+  async content(client, request, locale: ApprovalLocale) {
+    const row = await requestOf(client, request.recordId)
+    // A draft (one taken back keeps its number) reads as a draft; a Sent or decided order by its number (the page reads the customer's own).
+    const value = row ? (row.status === 'DRAFT' || !row.number ? RECORD_WORDS.draftOrder[locale] : row.number) : null
+    return { facts: value ? [{ label: words(locale, 'Ordine', 'Order'), value }] : [], revisedOrder: null }
+  },
+})

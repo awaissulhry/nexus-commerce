@@ -74,7 +74,7 @@ describe('an old listing text is the listing’s own value (report 2 I-3)', () =
   })
 
   it('names the alias layer on a named listing alias', async () => {
-    aliasFindMany.mockResolvedValue([{ id: 'outlet', label: 'Outlet', position: 1, status: 'ACTIVE' }])
+    aliasFindMany.mockResolvedValue([{ id: 'outlet', productId: PARENT, label: 'Outlet', position: 1, status: 'ACTIVE' }])
     channelListingFindMany.mockResolvedValue([listing('child', { title: 'Old outlet title', aliasKey: 'outlet', aliasId: 'outlet' })])
     const sheet = await getStudioSheet({ productId: PARENT, scope: 'channel', channel: 'EBAY', market: 'IT', locale: 'it' })
     expect(sheet.rows.find(row => row.id === 'child' && row.aliasId === 'outlet')!.values.name).toMatchObject({ source: 'channelSnapshot', layer: 'alias' })

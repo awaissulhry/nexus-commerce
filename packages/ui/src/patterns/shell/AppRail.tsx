@@ -15,8 +15,10 @@
  * same classes.
  *
  *  - Accepts an arbitrary RailNavItem[] with ABSOLUTE hrefs.
- *  - Exactly one row is the current page: the longest matching href wins (`app-rail-active.ts`). Group expansion and
- *    the `.section` tint stay prefix-based.
+ *  - Exactly one row is the current page: the longest matching href wins (`app-rail-active.ts`); its link carries
+ *    `aria-current="page"`, a sub-row's and a market row's too. Group expansion and the `.section` tint stay
+ *    prefix-based. A parent tinted `.section` carries `aria-current="true"`: the collapsed rail hides its rows, so the
+ *    parent's icon is the only place a screen reader learns the current page is in that section (SHELL-1, 2026-12-08).
  *  - Optional per-item badge count (surfaced in .h10-nav-badge style).
  *  - Brand mark and wordmark are driven by the `brand` prop.
  */
@@ -28,11 +30,14 @@ import { mergeLabels } from '../../lib/labels'
 import { APP_RAIL_LABELS, type AppRailLabels } from './AppRailLabels'
 import type { LucideIcon } from 'lucide-react'
 
-/** What the rail passes to the app's link: the row's address, class, current-page state, name and content. */
+/**
+ * What the rail passes to the app's link: the row's address, class, current state, name and content. `aria-current`
+ * is `page` on the current row; `true` on a parent while one of its rows is the current page (SHELL-1, 2026-12-08).
+ */
 export interface RailLinkProps {
   href: string
   className?: string
-  'aria-current'?: 'page'
+  'aria-current'?: 'page' | 'true'
   'aria-label'?: string
   children?: ReactNode
 }
@@ -246,7 +251,7 @@ export function AppRail({ navItems, pathname, LinkComponent, brand, header, foot
                   <LinkComponent
                     href={it.href}
                     className="h10-parent-link"
-                    aria-current={active ? 'page' : undefined}
+                    aria-current={active ? 'page' : sectionActive ? 'true' : undefined}
                     aria-label={itemName}
                   >
                     {bodyInner}
@@ -294,6 +299,7 @@ export function AppRail({ navItems, pathname, LinkComponent, brand, header, foot
                           key={c.href}
                           href={c.href}
                           className={`h10-subitem ${childActive ? 'on' : ''}`}
+                          aria-current={childActive ? 'page' : undefined}
                         >
                           <span className="sublbl">{c.label}</span>
                           <RailIndicator indicator={c.indicator} connect={words.connect} />
@@ -309,7 +315,7 @@ export function AppRail({ navItems, pathname, LinkComponent, brand, header, foot
                     return (
                       <div key={c.href} className="h10-subgroup">
                         <div className={`h10-subitem h10-subparent ${childActive ? 'on' : ''}`}>
-                          <LinkComponent href={c.href} className="subname">
+                          <LinkComponent href={c.href} className="subname" aria-current={childActive ? 'page' : undefined}>
                             {c.label}
                           </LinkComponent>
                           <RailIndicator indicator={c.indicator} connect={words.connect} />
@@ -334,6 +340,7 @@ export function AppRail({ navItems, pathname, LinkComponent, brand, header, foot
                                 key={m.href}
                                 href={m.href}
                                 className={`h10-subsubitem ${isOn(m.href, 3) ? 'on' : ''}`}
+                                aria-current={isOn(m.href, 3) ? 'page' : undefined}
                               >
                                 {m.code && <span className="mcode">{m.code}</span>}
                                 <span className="mname">{m.label}</span>

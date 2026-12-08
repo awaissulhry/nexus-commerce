@@ -73,7 +73,8 @@ export { replyHeldReason, replyOverWords, replyLengthWords, REPLY_SENT_HELD, REP
 export { Lightbox, type LightboxProps, type LightboxItem } from './Lightbox'
 export { lightboxCounter, lightboxStep, lightboxHeld, lightboxKey, photoAlt, lightboxThumbLabel, type LightboxDirection } from './lightboxModel'
 // The app shell (2026-10-28): the main-sidebar rail, moved from the web (the app passes its `LinkComponent` and
-// `pathname`; it loads `shell/app-rail.css`), and the area-navigation manifest type with its helpers.
+// `pathname`; it loads `shell/app-rail.css`), the area-navigation manifest type with its helpers, and the crumbs above a
+// page's title (`Breadcrumbs`, Bulk operations SHELL-1, 2026-12-08).
 export * from './shell'
 // Planning board + load bar (gap D18, 2026-10-30) — NOT re-exported here: the web pulls this barrel into its pages, so a
 // part in it reaches pages that never draw a board (with `@dnd-kit/core` and its stylesheet). Its own entry point:

@@ -218,7 +218,7 @@ const STAMP_FILES = [
   'apps/web/src/app/products/[id]/edit/_studio/sheet/channel/CascadeCell.tsx',
   'apps/web/src/app/products/[id]/edit/_studio/sheet/channel/ChannelSheet.tsx',
   'apps/web/src/app/products/[id]/edit/_studio/sheet/ProductSheet.tsx',
-  'apps/web/src/app/products/[id]/edit/_studio/sheet/ProductSheetSurface.tsx',
+  'packages/ui/src/grid/sheet/SheetSurface.tsx',
   'apps/web/src/app/products/[id]/edit/_studio/sheet/ProductSheetTab.tsx',
   'apps/web/src/app/products/[id]/edit/_studio/sheet/master/useMasterSheetAdapter.tsx',
   'apps/web/src/app/products/[id]/edit/_studio/sheet/channel/useChannelSheetAdapter.tsx',

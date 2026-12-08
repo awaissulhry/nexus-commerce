@@ -1,4 +1,5 @@
 import { variationBag } from '../pim/shared-variation-values.js'
+import { BULK_FULFILMENT_REFUSAL } from '../../lib/amazon-fulfillment.js'
 /**
  * W1.8 — ATTRIBUTE_UPDATE helpers extracted from
  * bulk-action.service.ts. These are pure functions: no `this.`, no
@@ -21,7 +22,6 @@ export const ATTRIBUTE_SCALAR_ALLOWLIST: ReadonlySet<string> = new Set([
   'productType',
   'hsCode',
   'countryOfOrigin',
-  'fulfillmentMethod',
   'weightValue',
   'weightUnit',
   'dimLength',
@@ -29,6 +29,15 @@ export const ATTRIBUTE_SCALAR_ALLOWLIST: ReadonlySet<string> = new Set([
   'dimHeight',
   'dimUnit',
 ])
+
+/**
+ * SAFE-1 (Bulk Operations, 2026-12-08) — Product columns a bulk job never writes, with the sentence the job's item
+ * shows. Fulfilment was in the allow-list above; a job could clear `fulfillmentMethod` and flip the FBA verdict.
+ */
+export const ATTRIBUTE_REFUSED: Readonly<Record<string, string>> = {
+  fulfillmentMethod: BULK_FULFILMENT_REFUSAL,
+  fulfillmentChannel: BULK_FULFILMENT_REFUSAL,
+}
 
 export const CATEGORY_ATTRIBUTES_PREFIX = 'categoryAttributes.'
 // P1 #52 — variantAttributes path lets bulk ATTRIBUTE_UPDATE write
@@ -57,7 +66,11 @@ export function readProductAttribute(
   kind: 'scalar' | 'categoryAttribute' | 'variantAttribute' | 'unsupported'
   /** When kind is a JSON-path variant, the inner key (after the prefix). */
   jsonKey?: string
+  /** SAFE-1 — set for a column a bulk job never writes (`ATTRIBUTE_REFUSED`): the sentence to show. */
+  refusal?: string
 } {
+  const refusal = ATTRIBUTE_REFUSED[attributeName]
+  if (refusal) return { currentValue: null, kind: 'unsupported', refusal }
   if (ATTRIBUTE_SCALAR_ALLOWLIST.has(attributeName)) {
     return {
       currentValue: product[attributeName] ?? null,

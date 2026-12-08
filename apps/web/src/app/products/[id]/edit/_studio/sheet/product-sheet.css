@@ -1,18 +1,4 @@
-/* 2026-09-27 — the sheet held while only its languages change (`ProductSheetSurface`, `switching`). The wrapper is
-   `display: contents`, so it adds no box and the grid keeps its layout; the grid under it is dimmed and `inert`. */
-.nds-sheet-hold {
-  display: contents;
-}
-.nds-sheet-hold.is-held > * {
-  opacity: 0.55;
-  transition: opacity 120ms ease-out;
-  cursor: progress;
-}
-@media (prefers-reduced-motion: reduce) {
-  .nds-sheet-hold.is-held > * {
-    transition: none;
-  }
-}
+/* The sheet's own windows (the held-languages rule moved to the design system with the surface, `grid/sheet/sheet-surface.css`). */
 
 /* P1 — the body of the sheet's own questions (Delete: clear or reset; Set every row…). */
 .ps-dialog-body {
