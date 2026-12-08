@@ -158,6 +158,12 @@
   --nds-fchip-on-border: var(--nds-tonal-border);
   --nds-fchip-on-fg: var(--nds-tonal-fg);
 
+  /* ── Selected segment + the empty box (gh-b-20) ── */
+  --nds-seg-on-bg: var(--nds-surface);
+  --nds-seg-on-ring-width: 0px;
+  --nds-check-bg: var(--nds-surface);
+  --nds-check-edge: var(--nds-grey-600);
+
   /* ── status pills (tone-named: success/warning/neutral/danger) ── */
   --nds-pill-success-fg: #094397;
   --nds-pill-success-bg: #d2e6fc;
@@ -509,6 +515,10 @@
   --nds-fchip-on-bg: var(--nds-tonal-bg);
   --nds-fchip-on-border: var(--nds-tonal-border);
   --nds-fchip-on-fg: var(--nds-tonal-fg);
+  --nds-seg-on-bg: var(--nds-tonal-bg);
+  --nds-seg-on-ring-width: 1px;
+  --nds-check-bg: transparent;
+  --nds-check-edge: #97a3b1;
   --nds-info-soft: var(--nds-primary-soft);
   --nds-info-text: var(--nds-text);
   --nds-text: #e7ebf1;
