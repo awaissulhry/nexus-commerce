@@ -108,6 +108,13 @@ export interface SheetToolbarProps<TPage> {
    * on screen.
    */
   families?: FamilyExpansion
+  /**
+   * Opens (or closes) the find and replace panel under the bar (Bulk operations DS-5): an item of ⋯, beside the scope's
+   * own verbs. No key: a single key on a cell starts typing in it, and ⌘F / ⌘H belong to the browser and the system.
+   */
+  onFindReplace?: () => void
+  /** The panel is open: the item reads ✓. */
+  findReplaceOpen?: boolean
   views?: GridStateApi<TPage>
   presets?: readonly GridViewPreset[]
   activePresetId?: string | null
@@ -249,6 +256,11 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
     ?? p.presets?.find((x) => x.id === p.activePresetId)?.label
     ?? p.viewsEmptyLabel ?? 'All attributes'
   const familyItems = familyExpansionItems(p.families, blocked ? blockedReason : null)
+  const findReplaceItems: MenuItemDef[] = p.onFindReplace ? [{
+    id: 'find-replace', label: <>Find and replace…{p.findReplaceOpen ? ' ✓' : ''}</>,
+    description: blocked ? blockedReason : 'Replace words in the titles of the ticked rows, or of every row on screen',
+    disabled: blocked, onSelect: () => p.onFindReplace?.(),
+  }] : []
   const foldedActions: MenuItemDef[] = [
     /* The row height folds FIRST and as three items, so it stays one click away (✓ marks the one in force). */
     ...(densityShown && densityFolded ? GRID_DENSITY_OPTIONS.map((o) => ({
@@ -402,7 +414,7 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
             {!gone('import') && p.onImport && !tight && (
               <Button size="sm" onClick={p.onImport} disabled={blocked || p.importDisabled}>Import</Button>
             )}
-            {((!gone('reload') && p.onReload) || (p.overflow?.length ?? 0) > 0 || p.absent?.length || foldedActions.length || familyItems.length) ? (
+            {((!gone('reload') && p.onReload) || (p.overflow?.length ?? 0) > 0 || p.absent?.length || foldedActions.length || familyItems.length || findReplaceItems.length) ? (
               /* The ONE overflow: the scope's own verbs first, then Reload. Reload is a recovery verb,
                  not a daily one, so it does not spend a bar slot; with no live cells in this build
                  (CH.1 row 19), Reload plus the 409 version check on write is the whole "what changed
@@ -420,12 +432,13 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
                   ...foldedActions,
                   /* Bulk operations DS-4 — how the sheet LOOKS, beside the folded view verbs: open or close every family. */
                   ...familyItems,
-                  ...((foldedActions.length || familyItems.length) && ((p.absent?.length ?? 0) || (p.overflow?.length ?? 0) || (!gone('reload') && p.onReload))
+                  ...((foldedActions.length || familyItems.length) && ((p.absent?.length ?? 0) || findReplaceItems.length || (p.overflow?.length ?? 0) || (!gone('reload') && p.onReload))
                     ? [{ id: 'sep-folded', separator: true } as MenuItemDef]
                     : []),
                   ...(p.absent ?? []).map(a => ({ id: `absent-${a.control}`, label: a.control === 'views' ? 'Saved views — fixed column set on this page' : `${a.control} — unavailable`, description: a.reason, disabled: true })),
+                  ...findReplaceItems,
                   ...(p.overflow ?? []),
-                  ...((p.overflow?.length ?? 0) > 0 && !gone('reload') && p.onReload
+                  ...((p.overflow?.length ?? 0) + findReplaceItems.length > 0 && !gone('reload') && p.onReload
                     ? [{ id: 'sep-overflow', separator: true } as MenuItemDef]
                     : []),
                   ...(!gone('reload') && p.onReload

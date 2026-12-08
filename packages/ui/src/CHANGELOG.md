@@ -1,3 +1,20 @@
+## Find and replace in the product sheet's titles; the review marks changed words and keeps over-limit titles out (Bulk operations DS-5) — 2026-12-08
+
+- **`FindReplacePanel`** (+ `SheetSurfaceModel.findReplace`): ⋯ → "Find and replace…" opens a panel under the sheet's bar
+  (board "Find and replace in titles"): Find · Replace with · Match case · Whole word (both on) · In ("Title · IT", "All
+  languages on screen") · Rows (the ticked rows, or every row on screen) · "41 titles match" · Review (held until there is
+  something to find). Esc closes it. The surface reads the cells from the grid; a match in a cell that cannot be written
+  is held, never changed. A host that opens it from its own button controls `open` / `onOpenChange`.
+- The review is `ReviewChangesModal`: Now → New with the changed words marked, a note per line ("62 characters"), and a new
+  title over a channel's limit kept out unless the person ticks "Include them — eBay cuts each title at 80 characters";
+  Save reads "Replace in 38 titles". Replace hands the host ONE set of changes (`SheetCellChange[]`): the studio writes
+  them through the grid inside its undo `operation` — one save, one ⌘Z. Rules and words: `findReplaceModel.ts`.
+- **`ChangedWords`** + `.nds-changed-out` / `.nds-changed-in`: the words a change takes out and puts in, marked inside a value.
+- **`ReviewChangesModal`**: `warnings` (passed to the panel, which always had them) — a keep-out choice is a `Checkbox`
+  inside a warning.
+- No key for it: a single key on a cell starts typing (`useGridShortcuts` takes single keys only), and ⌘F / ⌘H belong to
+  the browser and the system.
+
 ## The product sheet pages by family, searches the server and opens or closes every family (Bulk operations DS-4) — 2026-12-08
 
 New powers of the product sheet, opt-in, so the studio's one-family sheet is unchanged (its markup test passes as it was).

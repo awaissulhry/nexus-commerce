@@ -73,6 +73,12 @@ export interface ReviewChangesModalProps {
   lead?: ReactNode
   /** Why Save waits on that form, in the host's words ("Type a bid"): the held Save says it like any other reason. */
   leadHeld?: string | null
+  /**
+   * Lines that inform and never hold Save, in one warning above the table (Bulk operations DS-5, 2026-12-08: passed to
+   * the panel, which always had them). A choice that keeps flagged lines out — "Include them" — is a `Checkbox` inside a
+   * warning; the host recomputes `changes` and `saveLabel` from it.
+   */
+  warnings?: readonly ReactNode[]
   /** Its words in the person's language (B-W2b-04), the body's too: title, buttons, held reasons, columns, the Done
    *  line, Close. Default English; `title`, `saveLabel`, `ackLabel`, `doneVerb` and `doneLine` win where they apply. */
   labels?: Partial<ReviewChangesLabels>
@@ -81,7 +87,7 @@ export interface ReviewChangesModalProps {
 export function ReviewChangesModal({
   open, onClose, changes, state = { phase: 'ready' }, title, summary, metrics, problems = [], ackLabel, saveLabel,
   onSave, onRetry, onUndo, undoing = false, doneActions, onDone, size = 'lg', doneVerb = 'saved', returnFocusTo, groups, doneLine,
-  lead, leadHeld, labels,
+  lead, leadHeld, warnings, labels,
 }: ReviewChangesModalProps) {
   const words = mergeLabels(REVIEW_CHANGES_LABELS, labels)
   const [ack, setAck] = useState(false)
@@ -139,7 +145,7 @@ export function ReviewChangesModal({
       <ReviewChangesPanel
         changes={changes} state={state} label={title ?? reviewTitle(count, words)} metrics={metrics} problems={problems}
         ackLabel={ackLabel} ack={ack} onAckChange={setAck} onRetry={onRetry} doneVerb={doneVerb} groups={groups} doneLine={doneLine}
-        lead={lead} labels={labels}
+        lead={lead} warnings={warnings} labels={labels}
       />
     </Modal>
   )

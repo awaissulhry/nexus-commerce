@@ -29,3 +29,11 @@ export { SheetFamilyPager, type SheetFamilyPagerProps } from './SheetFamilyPager
 export { DEFAULT_FAMILY_PAGE_SIZE, FAMILY_PAGE_SIZES, FAMILY_PAGER_HOLD, familyRangeLabel } from './sheetPagerModel'
 export { familyExpansionItems, familyRootCount, type FamilyExpansion } from './familyExpansion'
 export { SERVER_SEARCH_WAIT_MS } from './SheetToolbar'
+// Bulk operations DS-5 (2026-12-08): find and replace in the sheet's titles — the panel, its review and the marked words.
+export { ChangedWords, FindReplacePanel, type FindReplacePanelProps, type FindReplaceRows } from './FindReplacePanel'
+export {
+  DEFAULT_FIND_REPLACE_QUERY, findPattern, findReplaceChanges, includeOverLabel, lineNote, matchCountLabel, overLimitSentence, planFindReplace,
+  replaceButtonLabel, replaceIn, reviewButtonLabel, reviewHeldReason, reviewLine, reviewSummary, reviewTitleWords,
+  type FindReplaceCap, type FindReplaceCell, type FindReplaceLine, type FindReplacePlan, type FindReplaceQuery, type FindReplaceTarget, type MarkedPart,
+} from './findReplaceModel'
+export type { SheetFindReplace } from './sheetSurfaceModel'

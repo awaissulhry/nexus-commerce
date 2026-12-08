@@ -35,6 +35,7 @@ import { SCOPE_PROGRESS_COLUMN, SHARED_PROGRESS_TIP, coordinateProgressValue, co
 import { useStudioScope, useSaveReporter, useStudioRecord, useScopeReadiness, useReadinessRefresh, useViewChips, viewChipHasCell } from '../../contracts';
 import { StudioDock, type RecordWriteRequest, type RecordWriteResult, type SheetRow as DrawerSheetRow } from '../../drawer';
 import { SheetFooterNote } from '../SheetFooterNote';
+import { titleFindReplace, writeChangesAsOneOperation } from '../findReplaceTitles';
 import { AiDraftReview, useAiDraftLayer } from '../../ai';
 import { buildSheetColumns } from '../buildSheetColumns';
 import { ProductRoleChip } from '../ProductRoleChip';
@@ -1003,6 +1004,8 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         setShowRefusedOnly(false);
         getGridApi()?.setFilterModel(null);
     }, onReload);
+    /* Bulk operations DS-5 — find and replace in the titles: written as ONE operation (one save, one ⌘Z). */
+    const titles = titleFindReplace(sheet?.columns, sheetColumns.gridKeysOf, locale);
     return {
         scope: 'master',
         loading: loading, switching, reloading, unavailable: !!error,
@@ -1060,6 +1063,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
         },
         chips: { list: chipBar.chips, activeId: chipBar.activeId, onToggle: chipBar.setActive },
         languagesView: (languageScope.locales?.length ?? 0) > 1,
+        findReplace: titles ? { ...titles, rowLabel: (row: StudioRow) => row.sku, apply: (changes) => writeChangesAsOneOperation(undo.operation, getGridApi, changes) } : undefined,
         footerNote: <SheetFooterNote layoutRecovery={sheetColumns.loadError ? { retry: sheetColumns.reloadSavedPreferences } : null} showRefusedOnly={showRefusedOnly} onToggleRefused={() => setShowRefusedOnly((v) => !v)} onRetry={() => { writer.retryFailed(); }} source={saveStatus}/>,
         footerBefore: <>
         {rowPress.problem && <div className="nds-grid-footstrip" role="alert"><span className="nds-cell-stock-out">{rowPress.problem}</span></div>}
