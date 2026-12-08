@@ -214,7 +214,9 @@ describe('an edit to a cell whose formula state is unknown is held, never refuse
 })
 
 describe('the wiring: both sheets hold an unknown cell’s edit and ask per cell', () => {
-  const channel = readFileSync(new URL('./sheet/channel/useChannelSheetAdapter.tsx', import.meta.url), 'utf8')
+  // PAGE-3a — the channel sheet's cell edit lives in its own file, shared with Bulk operations: read both.
+  const channel = ['./sheet/channel/useChannelSheetAdapter.tsx', './sheet/channel/channelCellValueChanged.ts']
+    .map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('\n')
   const master = readFileSync(new URL('./sheet/master/useMasterSheetAdapter.tsx', import.meta.url), 'utf8')
   const hook = readFileSync(new URL('./useCellFormulas.ts', import.meta.url), 'utf8')
 

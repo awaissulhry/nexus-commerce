@@ -138,17 +138,20 @@ describe('the one cell\'s edit → one slot dispatch per CHANGED position', () =
 
 describe('the channel adapter wires the one cell (source read — the hook cannot run node-only)', () => {
   const src = readFileSync(join(__dirname, 'channel', 'useChannelSheetAdapter.tsx'), 'utf8')
+  // PAGE-3a — the cell edit lives in its own file, shared with Bulk operations; the adapter calls it.
+  const edit = readFileSync(join(__dirname, 'channel', 'channelCellValueChanged.ts'), 'utf8')
   it('positive control: the reader found the adapter and its change handler', () => {
     expect(src.length).toBeGreaterThan(10000)
-    expect(src.indexOf('const onCellValueChanged = useCallback(')).toBeGreaterThan(0)
+    expect(src.indexOf('useMemo(() => channelCellValueChanged({')).toBeGreaterThan(0)
+    expect(edit.indexOf('const handle = (e: ChannelCellEdit): void => {')).toBeGreaterThan(0)
   })
   it('the fan-out runs BEFORE the gate (a one cell has no cell of its own, so the gate would block it)', () => {
-    const handler = src.indexOf('const onCellValueChanged = useCallback(')
-    const fan = src.indexOf('const fanOut = slotFanOut(colId, e.oldValue, e.newValue,', handler)
-    const gate = src.indexOf('const gate = channelWriteGate({', handler)
+    const handler = edit.indexOf('const handle = (e: ChannelCellEdit): void => {')
+    const fan = edit.indexOf('const fanOut = slotFanOut(colId, e.oldValue, e.newValue,', handler)
+    const gate = edit.indexOf('const gate = channelWriteGate({', handler)
     expect(fan).toBeGreaterThan(handler)
     expect(gate).toBeGreaterThan(fan)
-    expect(src).toContain('onCellValueChanged({ data: e.data, colDef: { colId: slot.colId }')
+    expect(edit).toContain('handle({ data: e.data, colDef: { colId: slot.colId }')
   })
   it('the one cell is in the grid columns, says why when locked, and keeps bullets in the displayed-fields export', () => {
     // P2 — the grid columns come from the read's columns, kept by content (`stableColumns`).
