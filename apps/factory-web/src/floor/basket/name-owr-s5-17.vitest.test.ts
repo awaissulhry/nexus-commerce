@@ -104,7 +104,7 @@ describe('owr-s5-17 C: the floor shows the name, never the card code', () => {
   it('the card code stays what is sent and what opens the page', () => {
     const page = source('./page/BasketPage.tsx')
     // owr-s5-ov-c2a (pin moved; C35): the Done's body is made first (a refused Done is sent again with it, under the same client id).
-    expect(page).toContain('const body = { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity }')
+    expect(page).toContain("const body = { code: view.basket.code, workOrderOperationId: operationId, good: view.basket.quantity, ...kindReasonFor(operationId, 'report') }")
     expect(page).toContain('reportDone(api, queue, online, body,')
     expect(page).toContain("tb('page.title', { code: basketNameOf(view?.basket.code ?? code) })")
     expect(source('./home/view/BasketCard.tsx')).toContain('<BasketPic id={row.bundleId} code={row.code}')

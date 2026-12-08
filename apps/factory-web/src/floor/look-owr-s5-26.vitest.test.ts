@@ -483,7 +483,7 @@ describe('step 12 — My record: a Start worded by its department, a Change all 
     const page = src('./basket/page/BasketPage.tsx')
     expect(page).toContain("const note = route === 'pause' ? undefined : { atDept: recordDeptOf(stepBarOf(view, locale).now?.dept ?? null) }")
     // owr-s5-ov-c2a (pin moved; C35): the body is made first, the call names the client id (a refused Start is sent again under it).
-    expect(page).toContain('const body = { code: view.basket.code, workOrderOperationId: operationId }')
+    expect(page).toContain('const body = { code: view.basket.code, workOrderOperationId: operationId, ...kindReasonFor(operationId, route) }')
     expect(page).toContain('timingOrKeep(api, queue, online, route, body, note, clientScanId)')
     const steps = src('./basket/steps/StepsWindow.tsx')
     expect(steps).toContain('const note = { baskets: sentBasketsOfGroup(chosen, group.bundleIds, locale), toDept }')

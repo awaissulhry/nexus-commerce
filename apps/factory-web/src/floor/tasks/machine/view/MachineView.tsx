@@ -61,7 +61,7 @@ import { useDataLanguage } from '../../../../lib/floor-words/data-words'
  *                    for "Other", "It is unsafe: lock it" (anyone may: H1), an optional photo or voice note (B-W2b-102,
  *                    QHS-189; held offline: a picture needs the network); "Guard missing" also offers Report an incident
  *                    (B-W2b-137, SCR-230); Report · it still runs, or Report · machine down (main)
- *   Sent             saved on this tablet first (the floor queue), then "Recorded by the office" (two ticks); the photos
+ *   Sent             saved on this tablet first (the floor queue), then "Sent and saved" (two ticks); the photos
  *                    and voice notes go up once the office named the report; Follow it opens its progress
  *   The report       (B-W2b-102, QHS-180) the timeline reported → acknowledged → on the way → fixed → works again; "It
  *                    works" (queued offline), the line lead's confirmation, the technician's Seen / On my way; photos and
