@@ -103,6 +103,7 @@ export async function decideForPartyInCommand(
       answer,
       typedName,
       markupFileId: null,
+      evidenceFileId: order.evidenceFileId ?? null, // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF, when one was picked
       answeredAt: now,
       answeredByUserId: null,
       answeredViaLinkId: null,
@@ -127,7 +128,7 @@ export async function decideForPartyInCommand(
     companyId: current.companyId,
     reason,
     before: { status: 'OPEN' },
-    after: { status: order.decision, decidedForPartyById: input.deciderId, grantedById: input.grantedById, typedName, answered: answer !== null, linksRevoked: revoked.length },
+    after: { status: order.decision, decidedForPartyById: input.deciderId, grantedById: input.grantedById, typedName, answered: answer !== null, /* owr-buildc-ns9f */ evidenceFileId: order.evidenceFileId ?? null, linksRevoked: revoked.length },
   })
   tools.emit({ type: 'approval_request.decided_for_party', subject: current.id, companyId: current.companyId, payload: { requestId: current.id, kind, recordType: current.recordType, recordId: current.recordId, partyId: current.partyId, decision: order.decision } })
   const settled = await settleInCommand(tools, current.id)

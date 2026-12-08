@@ -34,7 +34,9 @@
       "DECIDE_FOR": "Una decisione per {customer} aspetta una seconda persona.",
       "REVERSE": "La revoca della risposta di {customer} aspetta una seconda persona."
     },
-    "openTask": "Apri in Approvazioni"
+    "openTask": "Apri in Approvazioni",
+    "evidence": "La loro mail: {name}",
+    "evidenceLocked": "La loro mail: documento con prezzi — non puoi aprirlo"
   },
   "row": {
     "decidedFor": "Deciso da noi",
@@ -82,7 +84,11 @@
       "answerLong": "Al massimo {max} caratteri.",
       "typedName": "Scrivi il tuo nome e cognome per firmare.",
       "typedNameLong": "Al massimo {max} caratteri."
-    }
+    },
+    "evidence": "La loro mail o il PDF (facoltativo)",
+    "evidenceHint": "La risposta che {customer} ti ha dato. La vede solo l’ufficio; resta con questa risposta.",
+    "evidencePick": "Scegli la loro mail o il PDF",
+    "evidencePriced": "Questo file ha i prezzi"
   },
   "anyway": {
     "ownWord": "{kind}: è parola del cliente. Registra solo la risposta che {customer} ti ha dato (per e-mail, su un PDF) e scrivi perché."
@@ -162,5 +168,10 @@
   },
   "common": {
     "cancel": "Annulla"
+  },
+  "evidence": {
+    "refused": "«{name}» non si può tenere: usa un PDF, un’immagine o un documento d’ufficio, entro il limite di dimensione.",
+    "held": "«{name}» è aggiunto ed è in controllo antivirus. Invia di nuovo tra poco.",
+    "failed": "«{name}» non si è potuto aggiungere. Riprova, o invia senza."
   }
 }
