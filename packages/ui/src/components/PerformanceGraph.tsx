@@ -100,7 +100,7 @@ export function PerformanceGraph({ data, xKey, left, right, height = 240, classN
     return data.flatMap((row) => keys.map((key) => row[key]))
   }
   return (
-    <div className={className || undefined}>
+    <div className={['nds-perfgraph', className].filter(Boolean).join(' ')}>
       {(leftAxis?.axisLabel || rightAxis?.axisLabel) && (
         <div className="nds-chart-axes">
           {[leftAxis, rightAxis].map((s, i) => (

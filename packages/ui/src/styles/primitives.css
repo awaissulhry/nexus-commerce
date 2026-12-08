@@ -645,6 +645,40 @@
   color: var(--nds-text-muted);
 }
 
+/* ── The DS's native tick boxes and radios, UNCHECKED (glitch hunt gh-b-20, VS8) ──────────────────
+   On a dark page the browser draws an unchecked box or radio as a FILLED grey square / disc (#3b3b3b), which reads as
+   ticked or switched off. Unchecked, the DS draws it itself: an empty box with an edge that clears 3:1 on every ground
+   (light 5.22–5.91, dark 5.24–6.21; tokens/css-vars.ts). Checked and indeterminate stay the browser's own, tinted with
+   accent-color, so the tick, the dash and their contrast are unchanged. Every native box the DS renders is listed here:
+   Checkbox, Radio, RadioCard / CheckboxCard, MultiSelect / OptionList, the Preferences modal, TraceTree. The grid's own
+   boxes are the grid's (grid/). Each part keeps its own size; TraceTree's had none, so it gets the browser's 13px.
+   Radios carry no `:not(:indeterminate)`: a radio whose group has nothing chosen yet matches `:indeterminate`. */
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='checkbox']:not(:checked):not(:indeterminate),
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='radio']:not(:checked),
+input.nds-tracetree-box:not(:checked):not(:indeterminate) {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--nds-check-edge);
+  border-radius: var(--nds-radius-xs);
+  background: var(--nds-check-bg);
+}
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='radio']:not(:checked) {
+  border-radius: var(--nds-radius-full);
+}
+input.nds-tracetree-box:not(:checked):not(:indeterminate) {
+  width: 13px;
+  height: 13px;
+}
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='checkbox']:not(:checked):not(:indeterminate):hover:not(:disabled),
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='radio']:not(:checked):hover:not(:disabled) {
+  border-color: var(--nds-text-2);
+}
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='checkbox']:not(:checked):not(:indeterminate):disabled,
+:is(.nds-check, .nds-radio, .nds-radiocard, .nds-ms-opt, .nds-prefs-radios, .nds-prefs-check) input[type='radio']:not(:checked):disabled,
+input.nds-tracetree-box:not(:checked):not(:indeterminate):disabled {
+  border-color: var(--nds-text-disabled);
+}
+
 /* ── Tooltip (CSS hover/focus) ───────────────────────────────────── */
 .nds-tooltip {
   position: relative;
@@ -843,10 +877,13 @@
 .nds-seg-opt:hover:not(.on):not(:disabled) {
   color: var(--nds-text);
 }
+/* The chosen option (glitch hunt gh-b-20, VS3): its ground and ring are tokens, so dark can mark it — there the raised
+   pill was the track's own colour (1.04:1). Light: the white pill, no ring (width 0). Dark: the tonal ground and a 1px
+   --nds-primary ring (8.06:1 on the track). */
 .nds-seg-opt.on {
   color: var(--nds-text);
-  background: var(--nds-surface);
-  box-shadow: 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.14);
+  background: var(--nds-seg-on-bg);
+  box-shadow: inset 0 0 0 var(--nds-seg-on-ring-width) var(--nds-primary), 0 1px 2px rgb(var(--nds-shadow-rgb) / 0.14);
 }
 .nds-seg-opt:focus-visible {
   /* DS1-18: was `box-shadow: var(--nds-focus-ring)` alone — that token is 12% alpha and

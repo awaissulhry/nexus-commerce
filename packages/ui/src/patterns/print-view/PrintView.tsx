@@ -98,7 +98,7 @@ export function PrintView({
         {meta?.map((line, index) => (
           <p key={index} className="nds-printview-meta">{line}</p>
         ))}
-        {printed && <p className="nds-printview-meta">{printed}</p>}
+        {printed && <p className="nds-printview-meta" suppressHydrationWarning>{printed}</p>}
         {filters != null && <p className="nds-printview-filters">{printFiltersLine(filters, words)}</p>}
       </header>
       <div className="nds-printview-body">{children}</div>
