@@ -364,3 +364,22 @@ describe('delivery tolerances read at receipt (SCM-061)', () => {
     expect(await eventsOf(tenantRule.id)).toEqual(['delivery_tolerance.changed', 'delivery_tolerance.changed', 'delivery_tolerance.changed'])
   })
 })
+
+// gh-c wall sweep (lead 43, 12-07; WS-PU-11): a supplier's own delivery tolerance named that supplier to every purchasing reader of
+// the company, and a person who did not reach the supplier could change it or make one for it. Now such a rule is listed, changed
+// and made only by a person who reaches that supplier (as supplier-items); a rule of every supplier names none and stays as it was.
+SESSIONS.toleranceKept = () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['purchasing.view', 'purchasing.tolerances.manage'], companies: 'all', sites: 'all', parties: [seedId('party:P1')] }] })
+describe('gh-c WS-PU-11: a supplier’s delivery tolerance is that supplier’s', () => {
+  it('a person kept to another party neither lists nor changes the rule of the supplier P2, nor makes one for it', async () => {
+    const rule = (await as('POST', '/purchasing/tolerances', { companyId: companyA, supplierId: P2, itemId: lining, itemKind: null, overPct: '3', underPct: '3', whenBeyond: 'APPROVAL', note: 'Made-up: the lining of P2.' }, 201)).tolerance
+    try {
+      expect((await wall('toleranceKept', 'GET', '/purchasing/tolerances?status=ACTIVE')).tolerances.map((row: Json) => row.id)).not.toContain(rule.id)
+      expect((await wall('toleranceKept', 'PATCH', `/purchasing/tolerances/${rule.id}`, { version: rule.version, overPct: '9' }, 404)).error.message).toBe('Delivery tolerance not found.')
+      expect((await wall('toleranceKept', 'POST', '/purchasing/tolerances', { companyId: companyA, supplierId: P2, itemId: protector, itemKind: null, overPct: '9', underPct: '9', whenBeyond: 'BLOCK' }, 404)).error.message).toBe('Supplier not found.')
+      expect((await wall('manageOnly', 'GET', '/purchasing/tolerances?status=ACTIVE')).tolerances.map((row: Json) => row.id)).toContain(rule.id)
+    } finally {
+      const current = (await as('GET', '/purchasing/tolerances?status=ACTIVE')).tolerances.find((row: Json) => row.id === rule.id)
+      await as('POST', `/purchasing/tolerances/${rule.id}/archive`, { version: current.version })
+    }
+  })
+})
