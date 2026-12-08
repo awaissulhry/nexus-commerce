@@ -8,6 +8,7 @@ import { Button, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { DEFAULT_TIME_ZONE, formatTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { PageRefused } from '../../../../list-frame/ListRefused' // gh-b-34 (VS9)
 // owr-s3-fin3 (finish audit row 21; prototype rules.js:130 `.note.info`): the design's note, as this area's windows draw it.
 import { Note } from '../../../../lib/note/Note'
 import { sourceOfPicture } from '../../../../lib/people-picture/schema'
@@ -174,6 +175,16 @@ function partsLineOf(t: T, parts: readonly RulePart[], ruleNo: (id: string) => n
 export function OrderStructuresView({ model, actions }: { model: OrderStructuresViewModel; actions?: OrderStructuresViewActions }): ReactElement {
   const t = useT(ORDER_STRUCTURES_NS)
   const ready = model.state === 'ready' && model.structures && model.rules
+  // gh-b-34 (glitch hunt V11-P17#1, VS9): a role with neither structures right (the page asks nothing; or a read answered 403) gets the
+  // refusal ONCE, naming who keeps them — not the red "could not be read · You may not do this." of a failed read.
+  if (model.state === 'failed' && model.problem === 'error.forbidden') {
+    return (
+      <div className="fw-os fw-os-page">
+        <PageBand title={t('head.pageTitle')} meta={t('head.subtitle')} />
+        <PageRefused body={t('refusedBody')} />
+      </div>
+    )
+  }
   return (
     <div className="fw-os fw-os-page">
       <PageBand title={t('head.pageTitle')} meta={t('head.subtitle')} />
@@ -200,12 +211,10 @@ export function OrderStructuresView({ model, actions }: { model: OrderStructures
           tone="danger"
           title={t('failed')}
           action={
-            // gh-s4 (glitch hunt SW-4): "forbidden" is no read to try again (the page asks nothing of a person without the rights).
-            model.problem === 'error.forbidden' ? undefined : (
-              <Button size="sm" onClick={() => actions?.onRetry()}>
-                {t('common.retry')}
-              </Button>
-            )
+            // gh-b-34: "forbidden" never comes here (the refusal above; gh-s4: no read to try again) — a failed read may be tried again.
+            <Button size="sm" onClick={() => actions?.onRetry()}>
+              {t('common.retry')}
+            </Button>
           }
         >
           {t(model.problem ?? 'error.read')}

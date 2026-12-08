@@ -232,7 +232,9 @@ function Results({ model, actions }: { model: SearchResultsViewModel; actions?: 
         subtitle={t('page.subtitle')}
         actions={
           <span className="fw-search-status" role="status">
-            {model.state === 'slow' ? t('state.slow') : model.asOf ? t('page.asOf', { time: formatTime(model.asOf, place) }) : t('page.asOfEmpty')}
+            {/* gh-b-33 (V01-P26): the index's time comes with an answer (null there: the index is empty); before a search the page
+                holds no answer, so it says nothing of the index (it said "The index has no records yet" on a full index). */}
+            {model.state === 'slow' ? t('state.slow') : model.asOf ? t('page.asOf', { time: formatTime(model.asOf, place) }) : model.state === 'ready' ? t('page.asOfEmpty') : null}
           </span>
         }
       />
@@ -255,17 +257,23 @@ function Results({ model, actions }: { model: SearchResultsViewModel; actions?: 
         rows={loading ? null : state ? [] : model.rows}
         rowId={(row) => row.recordId}
         columns={columns}
-        count={model.state === 'ready' ? (model.more ? t('page.countOf', { shown: model.rows.length, total: model.total }) : t('page.count', { count: model.total })) : '—'}
+        // gh-b-33 (V01-P26): before a search (and when it cannot run) no count line and no Select: the empty state says what to
+        // do; a lone "—" and a greyed "Select" stood under the search box on a phone.
+        count={model.state === 'ready' ? (model.more ? t('page.countOf', { shown: model.rows.length, total: model.total }) : t('page.count', { count: model.total })) : loading ? '—' : null}
         search={search}
-        selection={{
-          selected,
-          onChange: setSelected,
-          actions: (
-            <Button size="sm" aria-label={t('page.copy', { count: numbers.length })} heldReason={numbers.length === 0 ? t('page.noNumber') : null} onClick={() => actions?.onCopy?.(numbers)}>
-              <Copy size={13} aria-hidden /> <SelectionLabel>{t('page.copy', { count: numbers.length })}</SelectionLabel>
-            </Button>
-          ),
-        }}
+        {...(model.state === 'ready' && model.rows.length > 0
+          ? {
+              selection: {
+                selected,
+                onChange: setSelected,
+                actions: (
+                  <Button size="sm" aria-label={t('page.copy', { count: numbers.length })} heldReason={numbers.length === 0 ? t('page.noNumber') : null} onClick={() => actions?.onCopy?.(numbers)}>
+                    <Copy size={13} aria-hidden /> <SelectionLabel>{t('page.copy', { count: numbers.length })}</SelectionLabel>
+                  </Button>
+                ),
+              },
+            }
+          : {})}
         isRowSelectable={(row) => (row.number ? null : t('page.noNumber'))}
         more={model.more && model.rows.length > 0 ? { label: t('page.showMore'), onMore: () => actions?.onMore?.(), held: model.loadingMore ? t('state.loading') : null } : null}
         onOpen={(row) => actions?.onOpen?.(row)}

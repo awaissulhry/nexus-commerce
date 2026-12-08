@@ -6,6 +6,8 @@ import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, SegmentedControl, Spinner } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+// gh-b-34 (VS12): opened with no CAPA named — what to do and the way back to CAPA.
+import { PrintNothingChosen, useOfficeHref } from '../../../../../lib/print-page/PrintPageState'
 import type { ReportLanguage } from '../../api'
 import { CapaMessages, NoticeLine, useCapaWords, type CapaNotice } from '../../parts'
 
@@ -21,6 +23,8 @@ export interface CapaReportModel {
   readonly problem: string | null
   readonly keeping: boolean
   readonly notice: CapaNotice | null
+  /** gh-b-34 (glitch hunt V08-P04#1, VS12): the address names no CAPA (`?capa=` missing): nothing to print, said as such. */
+  readonly nothing?: boolean
 }
 
 export interface CapaReportActions {
@@ -45,7 +49,10 @@ export function CapaReportView({ model, actions }: { model: CapaReportModel; act
 function Report({ model, actions }: { model: CapaReportModel; actions?: CapaReportActions }) {
   const { t } = useCapaWords()
   const shell = useT('shell')
+  const officeHref = useOfficeHref()
   if (!model.allowed) return <EmptyState title={t('list.noAccessTitle')} description={t('list.noAccessBody')} />
+  // gh-b-34 (VS12): not a red "Not found: it may have been removed." with Try again, Print and Keep a version over an empty page.
+  if (model.nothing) return <PrintNothingChosen back={{ href: officeHref('/quality/capa') }} />
   const title = model.capa ? t('report.windowTitle', { number: model.capa.number, title: model.capa.title }) : t('report.windowTitlePlain')
   const keepHeld = !model.canKeep ? t('held.noManage') : model.keeping ? t('common.working') : !model.pdf ? t('report.heldReading') : null
   return (

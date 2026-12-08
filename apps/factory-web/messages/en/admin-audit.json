@@ -300,7 +300,12 @@
       "Material": "Material",
       "Style": "Style",
       "InboundEmail": "Received mail",
-      "PrivacyNotice": "Privacy notice"
+      "PrivacyNotice": "Privacy notice",
+      "EmailOutbound": "Sent mail",
+      "FloorSession": "Floor sign-in",
+      "NumberBlock": "Block of numbers",
+      "PortalSignInCode": "Portal sign-in code",
+      "Session": "Session"
     },
     "field": {
       "status": "status",

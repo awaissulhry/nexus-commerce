@@ -18,7 +18,7 @@ export interface DepthDutiesModel {
   retention: { rules: number; applying: number } | null
 }
 
-type DutyState = 'done' | 'needs' | 'review'
+export type DutyState = 'done' | 'needs' | 'review'
 const ICON = { done: CheckCircle2, needs: CircleAlert, review: Clock } as const
 const TONE = { done: 'success', needs: 'warning', review: 'info' } as const
 
@@ -39,9 +39,10 @@ export function depthDutyLines(model: DepthDutiesModel): { key: 'requests' | 're
 /**
  * The duties card's two W2b lines (B-W2b-414, in place of "Data requests and retention rules come in a later step"): data requests
  * answered within 30 days (open and late, privacy.requests.view only) and retention rules set (all reporting until a person
- * switches one on). Each opens its list. Drawn by `DepthDutiesView`.
+ * switches one on). Each opens its list. Read here, drawn by `DepthDutiesView`; the page counts them in its head line too
+ * (gh-b-32, V01-P17: "5 of 5 privacy duties done" sat over 7 duties, one of them to do).
  */
-export function DepthDuties({ companyId, onView }: { companyId: string | null; onView: (view: 'requests' | 'retention') => void }) {
+export function useDepthDuties(companyId: string | null): DepthDutiesModel {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const requests = useMemo(() => requestsCan(session.permissions), [session.permissions])
@@ -60,8 +61,11 @@ export function DepthDuties({ companyId, onView }: { companyId: string | null; o
   // A request or a rule changed (here or elsewhere): the two lines read their counts again.
   const refresh = useCoalesced(() => void load(), 1500)
   useLive((change) => isDepthEvent(change.type) && refresh(), () => void load(), requests.view || retention.view)
-  return <DepthDutiesView model={model} onView={onView} />
+  return model
 }
+
+/** The duty lines' states, for the head line's "n of m duties done". */
+export const depthDutyStates = (model: DepthDutiesModel): DutyState[] => depthDutyLines(model).map((line) => line.state)
 
 export function DepthDutiesView({ model, onView }: { model: DepthDutiesModel; onView?: (view: 'requests' | 'retention') => void }) {
   return (

@@ -110,8 +110,10 @@ function PriceLists({ model, actions }: { model: PriceListsViewModel; actions?: 
       ) : null
     return [
       { colId: 'name', headerName: t('list.col.name'), field: 'name', minWidth: 220, flex: 2, cellRenderer: NameCell },
-      { colId: 'kind', headerName: t('list.col.kind'), field: 'kind', minWidth: 120, flex: 1, cellRenderer: KindCell },
-      { colId: 'customers', headerName: t('list.col.customers'), field: 'customers', minWidth: 110, flex: 1, type: 'rightAligned' },
+      // gh-s1-rest (glitch hunt V03-P25#1): "Customers" with its ⋮ was cut ("Custom…") at 110: 130, the room from Kind (its tags fit
+      // 110, en + it) and Version (140: "Version 1" over its "Draft waiting" tag) — the sum of the floors stays the same.
+      { colId: 'kind', headerName: t('list.col.kind'), field: 'kind', minWidth: 110, flex: 1, cellRenderer: KindCell },
+      { colId: 'customers', headerName: t('list.col.customers'), field: 'customers', minWidth: 130, flex: 1, type: 'rightAligned' },
       { colId: 'currency', headerName: t('list.col.currency'), field: 'currency', minWidth: 110, flex: 0.6 },
       {
         colId: 'validity',
@@ -121,7 +123,7 @@ function PriceLists({ model, actions }: { model: PriceListsViewModel; actions?: 
         valueGetter: (params) => (params.data?.shownVersion ? validity(params.data.shownVersion.validFrom, params.data.shownVersion.validTo) : '—'),
       },
       { colId: 'styles', headerName: t('list.col.styles'), field: 'stylesPriced', minWidth: 150, flex: 1, type: 'rightAligned' },
-      { colId: 'version', headerName: t('list.col.version'), minWidth: 150, flex: 1, cellRenderer: VersionCell },
+      { colId: 'version', headerName: t('list.col.version'), minWidth: 140, flex: 1, cellRenderer: VersionCell },
       { colId: 'state', headerName: t('list.col.state'), field: 'state', minWidth: 130, flex: 1, cellRenderer: StateCell },
       { colId: 'more', headerName: t('list.col.more'), minWidth: 72, maxWidth: 72, pinned: 'right', sortable: false, suppressHeaderMenuButton: true, suppressMovable: true, cellRenderer: MoreCell },
     ]

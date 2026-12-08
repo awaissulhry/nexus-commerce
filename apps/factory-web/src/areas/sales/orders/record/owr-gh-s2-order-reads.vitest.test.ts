@@ -19,7 +19,7 @@ describe('owr-gh-s2-order-reads: the order page reads itself again with no live 
     expect(flow).toContain('const rereadLegs = useCallback(() => setLegsRead((count) => count + 1), [])')
     expect(flow).toContain('}, [api, orderId, status, seesShipping, legsRead])')
     expect(flow).toContain('if (legsFor.current !== orderId) setLegs(null)')
-    expect(flow).toContain('if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs, again }') // gh-s1-reread: + again
+    expect(flow).toContain('if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs, again, rereadNotices }') // gh-s1-reread: + again; gh-s1-rest (S1-A14): + rereadNotices
     expect(flow).toContain('rereadLegs, // owr-gh-s2-order-reads (F1, T5)')
   })
 

@@ -109,14 +109,16 @@
   margin: 0;
 }
 
+/* gh-b-33 (V01-P03): the count line keeps the story's 16 px from the card's edge (it sat on the border). */
 .fw-adm-audit-countline {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--nds-space-4) var(--nds-space-12);
-  padding-right: var(--nds-space-12);
+  padding: var(--nds-space-12) var(--nds-space-16) 0;
 }
 
 .fw-adm-audit-countline .fw-adm-count {
+  margin: 0;
   padding-bottom: 0;
 }

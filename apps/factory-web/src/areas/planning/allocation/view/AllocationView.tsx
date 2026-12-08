@@ -9,6 +9,7 @@ import { Modal } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { PageRefused } from '../../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { BOARD_KIT_NAMESPACE, useBoardWords } from '../../../_shared/planning-board/words'
 import type { Allocation } from '../api'
 import { createOrdersHeld, decorateCards, decorateLanes, DEPTH_NAMESPACE, dropHeldFor, fullestLine, orderableParts, pieceLoadWords, workshopCapacityWords, workshopOf } from '../depth/model'
@@ -64,6 +65,17 @@ function AllocationBody({ model, actions }: { model: AllocationViewModel; action
       return true
     }
   }, [data, mayChange, actions?.onMove])
+
+  // gh-b-34 (glitch hunt V09-P02#2, VS9): a role that may not see the allocation (no planning.view: the page asks nothing; or the read
+  // answered 403) gets the refusal ONCE in the board's own words — not half a page ("Not read", an empty "Lanes", Create subcontract
+  // orders and Planning board) above "Couldn't load the allocation board".
+  if (model.read.status === 'error' && model.read.problem === 'forbidden') {
+    return (
+      <div className="fw-al">
+        <PageRefused body={t('error.forbidden')} />
+      </div>
+    )
+  }
 
   return (
     <div className="fw-al">
@@ -165,7 +177,7 @@ function AllocationBody({ model, actions }: { model: AllocationViewModel; action
             title={t('error.title')}
             description={t(`error.${model.read.problem}`)}
             action={
-              model.read.problem === 'forbidden' || model.read.problem === 'noSite' ? undefined : (
+              model.read.problem === 'noSite' ? undefined : (
                 <Button size="sm" onClick={() => actions?.onRetry?.()}>
                   {t('error.retry')}
                 </Button>

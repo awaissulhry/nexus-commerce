@@ -8,6 +8,7 @@ import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui
 import { Button, Checkbox, Pill, RadioCard, Select, Tag } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
+import { PageRefused } from '../../../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -405,6 +406,16 @@ function InvoicesList({ model, actions, depth }: { model: InvoicesListModel; act
     return model.tiles ? countText(model.tiles[key]) : '—'
   }
   const pressed = TILES.find((tile) => tile.rows !== null && tile.rows === model.rows)?.key ?? null
+
+  // gh-b-34 (glitch hunt V03-P09#4, VS9): without invoices.view every read here is refused (the container asks nothing): the page says
+  // so ONCE — no tiles of "—", no New ▾ / Invoice shipped goods, no two "Couldn't load …" with their Columns and Export.
+  if (!model.can.viewInvoices) {
+    return (
+      <div className="fw-fin">
+        <PageRefused />
+      </div>
+    )
+  }
 
   return (
     <div className="fw-fin">
