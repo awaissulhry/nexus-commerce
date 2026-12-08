@@ -5,6 +5,7 @@ import { Printer } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
+import { ScrollHint } from '../../../../../lib/scroll-hint/ScrollHint'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState' // gh-b-34 (VS9)
@@ -80,54 +81,58 @@ function Sheet({ model }: { model: MatrixPrintModel }) {
       ) : value.rows.length === 0 ? (
         <p>{t('print.empty')}</p>
       ) : (
-        <div className="fw-sk-print-frame">
-          <table className="fw-sk-print-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('list.person')}</th>
-                {columns.map((column) => (
-                  <th key={column.id} scope="col" data-kind={column.kind}>
-                    {column.kind === 'skill' ? skillName(column.skill, locale) : column.kind === 'course' ? courseName(column.course, locale) : className(column.entry, locale)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {value.rows.map((row) => {
-                const here = groupOf(row)
-                const opens = model.address.sort === 'TEAM' && here !== group
-                group = here
-                return (
-                  <Fragment key={row.employeeId}>
-                    {opens && (
-                      <tr className="fw-sk-print-group">
-                        <th scope="rowgroup" colSpan={columns.length + 1}>
-                          {here || t('list.noGroup')}
-                        </th>
+        // owr-gh-c-visual-p4 (glitch hunt V05-P25): the matrix keeps its columns and scrolls sideways — on a phone only 3 of 15 skills showed,
+        // cut at the edge with nothing to say so: the design's sideways-scroll hint (a soft edge and "›") says there is more. Paper: none.
+        <ScrollHint scroller=".fw-sk-print-frame" className="fw-sk-print-hint">
+          <div className="fw-sk-print-frame">
+            <table className="fw-sk-print-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('list.person')}</th>
+                  {columns.map((column) => (
+                    <th key={column.id} scope="col" data-kind={column.kind}>
+                      {column.kind === 'skill' ? skillName(column.skill, locale) : column.kind === 'course' ? courseName(column.course, locale) : className(column.entry, locale)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {value.rows.map((row) => {
+                  const here = groupOf(row)
+                  const opens = model.address.sort === 'TEAM' && here !== group
+                  group = here
+                  return (
+                    <Fragment key={row.employeeId}>
+                      {opens && (
+                        <tr className="fw-sk-print-group">
+                          <th scope="rowgroup" colSpan={columns.length + 1}>
+                            {here || t('list.noGroup')}
+                          </th>
+                        </tr>
+                      )}
+                      <tr>
+                        <th scope="row">{row.name}</th>
+                        {columns.map((column) => {
+                          if (column.kind === 'skill') {
+                            const cell = levelOf(row, column.id)
+                            return <td key={column.id}>{cell ? `${t(`level.${cell.level}`)}${cell.trainee === 'TRAINEE' || cell.trainee === 'OVERDUE' ? ` (${t('cell.traineeShort')})` : ''}` : '—'}</td>
+                          }
+                          if (column.kind === 'course') {
+                            // B-W2b-146: a safety course in words (the print has no health data and no colour alone).
+                            const due = trainingOf(row, column.id)
+                            return <td key={column.id}>{due ? `${training(`due.${due.state}`)}${due.record?.validUntil ? ` · ${day(due.record.validUntil)}` : ''}${due.required ? ' *' : ''}` : '—'}</td>
+                          }
+                          const cell = authorisationOf(row, column.id)
+                          return <td key={column.id}>{cell ? t(`machine.${cell.state}`) : '—'}</td>
+                        })}
                       </tr>
-                    )}
-                    <tr>
-                      <th scope="row">{row.name}</th>
-                      {columns.map((column) => {
-                        if (column.kind === 'skill') {
-                          const cell = levelOf(row, column.id)
-                          return <td key={column.id}>{cell ? `${t(`level.${cell.level}`)}${cell.trainee === 'TRAINEE' || cell.trainee === 'OVERDUE' ? ` (${t('cell.traineeShort')})` : ''}` : '—'}</td>
-                        }
-                        if (column.kind === 'course') {
-                          // B-W2b-146: a safety course in words (the print has no health data and no colour alone).
-                          const due = trainingOf(row, column.id)
-                          return <td key={column.id}>{due ? `${training(`due.${due.state}`)}${due.record?.validUntil ? ` · ${day(due.record.validUntil)}` : ''}${due.required ? ' *' : ''}` : '—'}</td>
-                        }
-                        const cell = authorisationOf(row, column.id)
-                        return <td key={column.id}>{cell ? t(`machine.${cell.state}`) : '—'}</td>
-                      })}
-                    </tr>
-                  </Fragment>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                    </Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </ScrollHint>
       )}
       <p className="fw-sk-print-foot">{t('print.foot')}</p>
     </div>
