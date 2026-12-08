@@ -28,9 +28,12 @@ describe('E10: the design window shows the request’s own files and question', 
     expect(textOf(render(createElement(DesignWindowBody, { model: model({ asked: { question: 'x', files: [] } }) })))).not.toContain('What you are asked to approve')
   })
   it('the page reads the request’s pictures and PDFs with the lines’ pages', () => {
+    // owr-s1-r5-4b (pins moved): the window's files come from the ONE hook (use-design-window), read with the lines' pages.
     const page = read('./OrderPage.tsx')
-    expect(page).toContain("...(dialog?.kind === 'design' && dialog.page ? dialog.page.files.filter((file) => drawableAsked(file.contentType)).map((file) => file.id) : []),")
-    expect(page).toContain("const drawableAsked = (contentType: string): boolean => contentType.startsWith('image/') || contentType === 'application/pdf'")
+    expect(page).toContain('    ...design.askedFiles,')
+    const hook = read('./use-design-window.ts')
+    expect(hook).toContain('askedFiles: dialog?.page ? dialog.page.files.filter((file) => drawableAsked(file.contentType)).map((file) => file.id) : [],')
+    expect(hook).toContain("export const drawableAsked = (contentType: string): boolean => contentType.startsWith('image/') || contentType === 'application/pdf'")
   })
 })
 
