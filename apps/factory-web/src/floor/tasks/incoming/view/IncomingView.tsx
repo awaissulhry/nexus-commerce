@@ -38,6 +38,7 @@ import { formatNumber, formatTime } from '../../../../lib/i18n/format'
 import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { dataWords, useDataLanguage } from '../../../../lib/floor-words/data-words'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
 import { checkWords, wayOf } from '../../shared/plan-checks'
@@ -234,17 +235,22 @@ const DECISION_TONE: Readonly<Record<UnitDecision, FloorTone>> = { ACCEPTED: 'su
 const CLASS_TONE = { CRITICAL: 'danger', MAJOR: 'warning', MINOR: 'info' } as const
 const AREA_TONE = { WITHIN: 'success', SHORT: 'danger', OVER: 'warning' } as const
 
+/** owr-a-gh-floor-data-3: a grade's or a hide defect's words in the floor's data language (`floor-data` GRADE / DEFECT for a starter row). */
+type DataLabel = (entry: { readonly code: string; readonly labelIt: string; readonly labelEn: string }, family: 'GRADE' | 'DEFECT') => string
+
 export function IncomingView({ model, onAction, onFrame, camera }: IncomingViewProps) {
   const t = useT('floor-incoming')
   const shared = useT('floor-tasks')
   const locale = useLocale()
+  // owr-a-gh-floor-data-3: the company's words (grades, hide defects, plan checks) in the floor's data language (Urdu where offered)
+  const lang = useDataLanguage()
   const ds = useDsWords()
   const send = (action: IncomingAction) => onAction?.(action)
   const { step, online } = model
   const time = (value: string) => formatTime(value, { locale, timeZone: model.timeZone })
   const number: Num = (value, decimals = 4, fixed = false) => formatNumber(value, locale, fixed ? { minimumFractionDigits: decimals, maximumFractionDigits: decimals } : { maximumFractionDigits: decimals })
   const refusal = (code: string) => (isKnownRefusal(code) ? { message: t(`refusal.${code}.message`), fix: t(`refusal.${code}.fix`) } : { message: t('refusal.other.message'), fix: t('refusal.other.fix') })
-  const label = (entry: { readonly labelIt: string; readonly labelEn: string }) => (locale === 'it' ? entry.labelIt || entry.labelEn : entry.labelEn || entry.labelIt)
+  const label: DataLabel = (entry, family) => dataWords({ code: entry.code, labelIt: entry.labelIt || entry.labelEn, labelEn: entry.labelEn || entry.labelIt }, family, lang)
   const unitWord = (uom: string, count: number) => (uom === 'HIDE' ? t('unit.hide', { count }) : uom === 'PCS' || uom === 'PC' || uom === 'PZ' ? t('unit.piece', { count }) : uom.toLowerCase())
 
   const home: FloorAction = { label: shared('action.home'), icon: <House />, onPress: () => send({ type: 'home' }) }
@@ -426,7 +432,7 @@ export function IncomingView({ model, onAction, onFrame, camera }: IncomingViewP
           {step.section === 'rolls' ? <RollsSection record={record} wrong={wrongLine(step.wrong)} scan={scanField(t('rolls.scan'), t('rolls.scanHint'))} online={online} t={t} number={number} send={send} /> : null}
           {step.section === 'components' ? <ComponentsSection record={record} online={online} t={t} send={send} /> : null}
           {step.section === 'counter' ? <CounterSection record={record} online={online} busy={step.busy ?? false} t={t} send={send} /> : null}
-          {step.section === 'checks' ? <ChecksSection record={record} busy={step.busy ?? false} t={t} locale={locale} send={send} /> : null}
+          {step.section === 'checks' ? <ChecksSection record={record} busy={step.busy ?? false} t={t} locale={locale} lang={lang} send={send} /> : null}
           {step.section === 'decision' ? <DecisionSection record={record} draft={step.decision} pad={step.pad ?? null} reasons={decisionReasons} t={t} number={number} unitWord={unitWord} locale={locale} padWords={padWords} send={send} /> : null}
         </>
       )
@@ -485,7 +491,7 @@ export function IncomingView({ model, onAction, onFrame, camera }: IncomingViewP
             onPick={(id) => send({ type: 'shade', id })}
           />
           {record.choices.grades.length > 0 ? (
-            <ChoiceRow label={t('hide.grade')} choices={record.choices.grades.map((grade) => ({ id: grade.id, label: grade.code, hint: label(grade) }))} value={draft.gradeId} onPick={(id) => send({ type: 'grade', id })} />
+            <ChoiceRow label={t('hide.grade')} choices={record.choices.grades.map((grade) => ({ id: grade.id, label: grade.code, hint: label(grade, 'GRADE') }))} value={draft.gradeId} onPick={(id) => send({ type: 'grade', id })} />
           ) : null}
           <FloorList label={t('hide.more')}>
             <FloorListRow
@@ -686,7 +692,7 @@ export function IncomingView({ model, onAction, onFrame, camera }: IncomingViewP
         <MeasureStep
           id="fw-ii-measure"
           check={check}
-          title={checkWords(check, locale)}
+          title={checkWords(check, lang)}
           value={step.value}
           choice={step.choice}
           busy={step.busy ?? false}
@@ -1042,7 +1048,7 @@ function CounterSection({ record, online, busy, t, send }: { record: IncomingRec
   )
 }
 
-function ChecksSection({ record, busy, t, locale, send }: { record: IncomingRecord; busy: boolean; t: Translate; locale: Locale; send: (action: IncomingAction) => void }) {
+function ChecksSection({ record, busy, t, locale, lang, send }: { record: IncomingRecord; busy: boolean; t: Translate; locale: Locale; lang: string; send: (action: IncomingAction) => void }) {
   const ds = useDsWords()
   const reasonWords = useReasonWords()
   const open = record.inspection.status === 'OPEN'
@@ -1054,7 +1060,7 @@ function ChecksSection({ record, busy, t, locale, send }: { record: IncomingReco
   const groups: FloorChecklistGroup[] = classes.map((klass) => ({
     id: klass,
     label: t(`checkClass.${klass}`),
-    items: taps.filter((check) => (check.checkClass ?? 'OTHER') === klass).map((check) => ({ id: check.id, label: checkWords(check, locale), hint: check.mandatory ? undefined : t('checks.optional'), required: check.mandatory })),
+    items: taps.filter((check) => (check.checkClass ?? 'OTHER') === klass).map((check) => ({ id: check.id, label: checkWords(check, lang), hint: check.mandatory ? undefined : t('checks.optional'), required: check.mandatory })),
   }))
   const answers: Record<string, FloorChecklistAnswer> = {}
   for (const check of taps) {
@@ -1096,7 +1102,7 @@ function ChecksSection({ record, busy, t, locale, send }: { record: IncomingReco
                 key={check.id}
                 icon={<Ruler />}
                 tone={answer ? (answer.outcome === 'PASS' ? 'success' : answer.outcome === 'FAIL' ? 'danger' : 'neutral') : check.mandatory ? 'warning' : 'neutral'}
-                title={checkWords(check, locale)}
+                title={checkWords(check, lang)}
                 meta={[
                   check.nominal !== null ? t('checks.nominal', { nominal: check.nominal, tolerance: check.tolerance ?? '0', uom: check.uom ?? '' }) : check.type === 'CHOICE' ? t('checks.choice', { count: check.choices.length }) : null,
                   answer ? t(`checks.result.${answer.outcome}`, { value: answer.value ?? '' }) : check.mandatory ? t('checks.toDo') : t('checks.optional'),
@@ -1111,12 +1117,12 @@ function ChecksSection({ record, busy, t, locale, send }: { record: IncomingReco
       ) : null}
       {office.map((check) => (
         <TaskLine key={check.id} tone="info" icon={<CircleHelp />}>
-          {t('checks.office', { check: checkWords(check, locale) })}
+          {t('checks.office', { check: checkWords(check, lang) })}
         </TaskLine>
       ))}
       {reads.map((check) => (
         <TaskLine key={check.id} tone="info" icon={<ClipboardCheck />}>
-          {checkWords(check, locale)}
+          {checkWords(check, lang)}
         </TaskLine>
       ))}
     </section>
@@ -1277,7 +1283,7 @@ function MapStep({
   zoom: number
   cross: { readonly x: number; readonly y: number }
   t: Translate
-  label: (entry: { readonly labelIt: string; readonly labelEn: string }) => string
+  label: DataLabel
   locale: Locale
   send: (action: IncomingAction) => void
 }) {
@@ -1292,13 +1298,13 @@ function MapStep({
     if (mark.kind === 'DEFECT') {
       defectNo += 1
       const defect = mark.code ? defects.get(mark.code) : undefined
-      return { kind: 'DEFECT', x: mark.x, y: mark.y, outline: [], label: defect ? label(defect) : (mark.code ?? ''), short: String(defectNo), tone: defect ? CLASS_TONE[defect.defectClass] : 'warning', detail: defect ? t(`klass.${defect.defectClass}`) : null }
+      return { kind: 'DEFECT', x: mark.x, y: mark.y, outline: [], label: defect ? label(defect, 'DEFECT') : (mark.code ?? ''), short: String(defectNo), tone: defect ? CLASS_TONE[defect.defectClass] : 'warning', detail: defect ? t(`klass.${defect.defectClass}`) : null }
     }
     const grade = grades.find((entry) => entry.code === mark.zone)
     return { kind: 'ZONE', x: mark.x, y: mark.y, outline: mark.outline ?? [], label: t('map.zoneName', { zone: mark.zone ?? '' }), short: mark.zone ?? '', tone: gradeTone(mark.zone), detail: grade ? t('map.usable', { share: formatNumber(numberOf(grade.usableShare), locale, { maximumFractionDigits: 2 }) }) : null }
   })
   const held = tapHeld(tool, draft.marks)
-  const status = tool.kind === 'defect' ? (tool.code ? t('map.tapDefect', { defect: defects.get(tool.code) ? label(defects.get(tool.code)!) : tool.code }) : '') : tool.zone ? t('map.tapZone', { zone: tool.zone, count: tool.points.length }) : ''
+  const status = tool.kind === 'defect' ? (tool.code ? t('map.tapDefect', { defect: defects.get(tool.code) ? label(defects.get(tool.code)!, 'DEFECT') : tool.code }) : '') : tool.zone ? t('map.tapZone', { zone: tool.zone, count: tool.points.length }) : ''
   return (
     <section className="fw-floor-stack" aria-labelledby="fw-ii-map-title">
       <h2 id="fw-ii-map-title" className="fw-floor-section-title">
@@ -1321,11 +1327,11 @@ function MapStep({
                 {t('map.noDefects')}
               </TaskLine>
             ) : (
-              <ChoiceRow label={t('map.whichDefect')} choices={record.choices.hideDefects.map((defect) => ({ id: defect.code, label: label(defect), hint: t(`klass.${defect.defectClass}`), tone: defect.defectClass === 'CRITICAL' ? ('danger' as const) : undefined }))} value={tool.code} onPick={(code) => send({ type: 'mapDefect', code })} />
+              <ChoiceRow label={t('map.whichDefect')} choices={record.choices.hideDefects.map((defect) => ({ id: defect.code, label: label(defect, 'DEFECT'), hint: t(`klass.${defect.defectClass}`), tone: defect.defectClass === 'CRITICAL' ? ('danger' as const) : undefined }))} value={tool.code} onPick={(code) => send({ type: 'mapDefect', code })} />
             )
           ) : (
             <>
-              <ChoiceRow label={t('map.whichZone')} choices={grades.map((grade) => ({ id: grade.code, label: t('map.zoneName', { zone: grade.code }), hint: label(grade) }))} value={tool.zone} onPick={(zone) => send({ type: 'mapZone', zone })} />
+              <ChoiceRow label={t('map.whichZone')} choices={grades.map((grade) => ({ id: grade.code, label: t('map.zoneName', { zone: grade.code }), hint: label(grade, 'GRADE') }))} value={tool.zone} onPick={(zone) => send({ type: 'mapZone', zone })} />
               <FloorButton size="lg" block variant="success" icon={<Check />} heldReason={tool.points.length < 3 ? t('map.closeHeld', { count: tool.points.length }) : null} onClick={() => send({ type: 'mapClose' })}>
                 {t('map.close')}
               </FloorButton>

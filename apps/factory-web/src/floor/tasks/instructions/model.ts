@@ -183,7 +183,10 @@ export function measureText(measure: Pick<FloorSpec['size']['measures'][number],
   return one === null ? '—' : `${one}${unit}`
 }
 
-/** A material's name in the person's language (its own name when none is written). */
+/**
+ * A material's name in the person's language (its own name when none is written). owr-a-gh-floor-words-4: the floor passes its data
+ * language (`useDataLanguage`: Urdu where the site offers it, so the office's `nameI18n.ur`), never the page's `en` under Urdu.
+ */
 export function materialName(item: FloorSpec['materials'][number]['item'], locale: string): string {
   return item.nameI18n[locale]?.trim() || item.name
 }

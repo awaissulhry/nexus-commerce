@@ -13,6 +13,7 @@ import { formatDate, formatNumber, formatTime } from '../../../../lib/i18n/forma
 import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { dataWords, useDataLanguage } from '../../../../lib/floor-words/data-words'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
@@ -384,6 +385,7 @@ function Records({ data, step, model, send, t }: PartProps & { step: Extract<MyD
 }
 
 function RecordRow({ row, when, locale, send, t }: { row: MyRow; when: string; locale: Locale; send: (action: MyDayAction) => void; t: Translate }) {
+  const lang = useDataLanguage()
   const held = rowHeld(row)
   const status = row.dispute ? t(`dispute.status.${row.dispute.status}`) : row.report?.state === 'CORRECTED' ? t('records.corrected') : row.report?.state === 'UNDONE' ? t('records.undone') : undefined
   if (row.report) {
@@ -392,7 +394,8 @@ function RecordRow({ row, when, locale, send, t }: { row: MyRow; when: string; l
     return <FloorListRow icon={<Layers />} tone={rowTone(row)} title={`${report.bundle.code} · ${t('records.operation', { seq: report.operation?.seq ?? '', name: report.operation?.name ?? '' })}`} meta={facts} status={status} count={report.counts.good} countLabel={t('records.pieces')} onPress={held ? undefined : () => send({ type: 'row', row })} heldReason={held ? t(`held.row.${held}`) : null} />
   }
   const block = row.block!
-  const label = block.code.labelI18n[locale] ?? (locale === 'it' ? block.code.labelIt : block.code.labelEn)
+  // owr-a-gh-floor-data-3: an off-standard block's code in the floor's data language (the office's Urdu; no standard list)
+  const label = dataWords(block.code, '', lang)
   return <FloorListRow icon={<Clock />} tone={rowTone(row)} title={label} meta={when} status={status ?? t(`records.block.${block.status}`)} count={block.minutes} countLabel={t('records.min')} onPress={held ? undefined : () => send({ type: 'row', row })} heldReason={held ? t(`held.row.${held}`) : null} />
 }
 
@@ -409,10 +412,11 @@ const REASON_ICON: Readonly<Record<string, ReactNode>> = {
 
 function Dispute({ data, step, send, t }: PartProps & { step: Extract<MyDayStep, { kind: 'dispute' }> }) {
   const locale = useLocale()
+  const lang = useDataLanguage()
   const words = useReasonWords()
   const tiles: ReasonTile[] = reasonsOf(data.mine, step.row).map((code) => ({ id: code, label: t(`dispute.reason.${code}`), icon: REASON_ICON[code] ?? <MessageSquareWarning /> }))
   const { row } = step
-  const title = row.report ? `${row.report.bundle.code} · ${t('records.operation', { seq: row.report.operation?.seq ?? '', name: row.report.operation?.name ?? '' })}` : (row.block?.code.labelI18n[locale] ?? (locale === 'it' ? row.block?.code.labelIt : row.block?.code.labelEn) ?? '')
+  const title = row.report ? `${row.report.bundle.code} · ${t('records.operation', { seq: row.report.operation?.seq ?? '', name: row.report.operation?.name ?? '' })}` : (row.block ? dataWords(row.block.code, '', lang) : '')
   return (
     <div className="fw-floor-stack">
       <p className="fw-floor-subtitle">{title}</p>

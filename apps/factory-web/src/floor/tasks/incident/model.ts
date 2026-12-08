@@ -283,7 +283,9 @@ export function helpCallName(type: Pick<CallType, 'code' | 'labelIt' | 'labelEn'
   const own = urdu ? type.labelI18n.ur?.trim() : undefined
   if (own) return own
   if (urdu && (HELP_CALL_NAMED as readonly string[]).includes(type.code)) return urdu(`emergency.callName.${type.code}`)
-  return callWords(type, locale)
+  // owr-a-gh-floor-data-3: any other call on an Urdu floor — a standard call type nobody renamed says the floor catalogue's Urdu
+  // (`floor-data` HELP_CALL), as the help page's own tiles; else the site's English
+  return callWords(type, urdu ? 'ur' : locale)
 }
 
 /** What the one tap does: shows the station's open call of that type, the one still on this tablet, or sends (help/model). */

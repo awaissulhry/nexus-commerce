@@ -1,3 +1,5 @@
+import { dataWords } from '../../../lib/floor-words/data-words'
+
 /**
  * An inspection plan's checks as every floor bench answers them (lifted from B-W2b-105's In-line inspection for B-W2b-115's
  * Incoming inspection; B-W2b-109's final bench reads them through In-line's model): the check's words in the worker's
@@ -10,17 +12,27 @@
  */
 
 export interface CheckLabels {
+  /** The check's code in its plan: with the English, it finds a starter check's standard words (`CHECK_FAMILIES`). */
+  readonly code?: string | null
   readonly labelIt: string
   readonly labelEn: string
   /** Other floor languages, when the plan has them. */
   readonly labelI18n?: Readonly<Record<string, string>>
 }
 
-/** The check's words in the worker's language (another floor language, else English; Italian for Italian). */
+/**
+ * owr-a-gh-floor-data-3 (glitch hunt, the floor's Urdu phase 2): the starter plans whose checks a floor bench shows (factory-domain
+ * quality/plans/starter.ts — incoming leather, the in-line first piece, the final jacket check), as `floor-data` families. A code repeats
+ * across plans with other English (DEFECT_PHOTO, ZIPS): every family is tried, the English picks the right one.
+ */
+export const CHECK_FAMILIES: readonly string[] = ['CHECK.INC-LEATHER', 'CHECK.INL-FIRST', 'CHECK.FIN-JACKET']
+
+/**
+ * The check's words in the worker's language: Italian for Italian, English for English; another floor language (Urdu) the plan's own
+ * words for it, else — a starter check nobody renamed — the floor catalogue's (`dataWords`), else English.
+ */
 export function checkWords(check: CheckLabels, language: string): string {
-  if (language === 'it') return check.labelIt || check.labelEn
-  if (language === 'en') return check.labelEn || check.labelIt
-  return check.labelI18n?.[language] || check.labelEn || check.labelIt
+  return dataWords({ code: check.code ?? null, labelIt: check.labelIt || check.labelEn, labelEn: check.labelEn || check.labelIt, labelI18n: check.labelI18n ?? null }, CHECK_FAMILIES, language)
 }
 
 /** How the floor answers a check: a tap (pass / fail), a value (measure, count, choice), read only (instruction), or in the office (words). */
