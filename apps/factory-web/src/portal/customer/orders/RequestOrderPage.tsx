@@ -39,6 +39,7 @@ import { useOrderBook } from './book-doors'
 import { useFilesTabActs, type FilesTabPort, type PortalFilesSide } from './files-tab'
 import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b: moved to lib
 import { useMockupSheets } from './mockup-sheets'
+import { useDesignWindow } from './use-design-window' // owr-s1-r5-4: the confirmed order's ONE design window, on the request's waiting artwork
 import { askOnRequest, downloadRequestFilesZip, fetchRequestAsks, mayAddRequestFile, requestDeliveryOf, requestFilesReadOf, requestFilesSideOf, requestLinesOf, requestMaterialsOf, requestStepsOf, requestWaitRowsOf } from './request-look'
 import { requestPriceToSet, requestWaitingLinesOf } from './request-look' // owr-s1-p4 (FINISH PORTAL H5 + H6)
 import { AsksChangesWindow } from './view/AsksChangesWindow'
@@ -244,7 +245,24 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   const orderLines = useMemo(() => (record ? requestLinesOf(record, locale) : []), [record, locale])
   const filesRead = useMemo(() => (record && shown ? requestFilesReadOf(record, shown.name, (key) => t(`filesTab.files.group.${key}`)) : null), [record, shown, t])
   // The lines' design pages drawn on the Overview's stage (read on the Overview only, once each), and "Open big" in the ONE file viewer.
-  const sheets = useMockupSheets(api, tab === 'overview' ? orderLines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : [])
+  // ---- owr-s1-r5-4 (no-stops row 5; P/rec.js:90, :510, sheet.js:280-284): the design that waits for you — the confirmed order's window and
+  // rules (use-design-window), its receipt the confirmed order's words; the page reads again (the row and the notice go).
+  const mayApprove = can('portal.approve') || (frame.access ? frame.access.capabilities.includes('portal.approve') : false)
+  const designApproval = record?.request.designApproval ?? null
+  const design = useDesignWindow({
+    api,
+    requestId: designApproval?.requestId ?? null,
+    facts: { preview, mayApprove, offline },
+    onDone: (decision) => {
+      setNotice({ tone: 'success', text: words.t(decision === 'APPROVED' ? 'designWindow.done.APPROVED' : 'designWindow.done.REFUSED') })
+      frame.refreshTasks()
+      void onRead()
+    },
+  })
+  const designFrame = { head: shown?.title ?? '', lines: orderLines }
+  const designOpen = design.model({ ...designFrame, sheets: null }) !== null
+  // ---- end owr-s1-r5-4
+  const sheets = useMockupSheets(api, [...(tab === 'overview' || designOpen /* owr-s1-r5-4: the design window draws them too */ ? orderLines.flatMap((line) => (line.mockup?.fileId ? [line.mockup.fileId] : [])) : []), ...design.askedFiles])
   const mockupBig = useMockupBig(api, (key) => setNotice({ tone: 'danger', text: words.t(key) }))
   // "For your customer": the brand's own book reads a Draft / Sent order too (never in the office's preview).
   const book = useOrderBook({ api, order: record ? { recordType: 'PortalOrderRequest', recordId: id } : null, enabled: !preview && can('portal.brandCustomers.view') })
@@ -300,7 +318,8 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
   // owr-s1-p4 (FINISH PORTAL H5 + H6): the lines that wait for a mockup or the sizes; a Sent order's line with no price (a price holder).
   const waitingLines = useMemo(() => (record ? requestWaitingLinesOf(record, orderLines) : []), [record, orderLines])
   const priceToSet = (shown?.seesPrices ?? false) && record !== null && requestPriceToSet(record)
-  const waiting = useMemo(() => (shown ? requestWaitRowsOf({ status: shown.status, asks: side.asks, filesHref: `${href}?tab=files`, designerHelps, waitingLines: waitingLines.length, priceToSet }, words) : { you: [], factory: [] }), [shown, side, href, words, designerHelps, waitingLines, priceToSet])
+  const designWaits = designApproval !== null // owr-s1-r5-4
+  const waiting = useMemo(() => (shown ? requestWaitRowsOf({ status: shown.status, asks: side.asks, filesHref: `${href}?tab=files`, designerHelps, waitingLines: waitingLines.length, priceToSet, designWaits }, words) : { you: [], factory: [] }), [shown, side, href, words, designerHelps, waitingLines, priceToSet, designWaits])
   const moneyPages = (shown?.seesPrices ?? false) && can('portal.salesOrders.view') // the confirmed order's rule: Agreed prices, Prices
   const remake = record?.request.remakeOf ? { href: recordHref(frame.prefix, record.request.remakeOf.id, 'overview'), name: record.request.remakeOf.yourNumber.words[locale] } : null
   // ---- end owr-portal-fb
@@ -361,6 +380,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             currency: record.request.currency,
             remake,
             designerHelps, // owr-s1-p2
+            designWaits, // owr-s1-r5-4
             waitingLines, // owr-s1-p4
             ...(record.request.productionLevel ? { productionLevel: record.request.productionLevel } : {}), // owr-s1-p4
             agreedHref: moneyPages ? `${frame.prefix}/agreed-prices` : null,
@@ -371,6 +391,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             files: { read: filesRead, asks: side.asks, acts: filesActs.model, viewer: viewer.model, picture: shown.may.picture },
           }
         : null,
+    design: design.model({ ...designFrame, sheets }), // owr-s1-r5-4
   }
 
   return (
@@ -389,6 +410,9 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
           // owr-s1-p2 (FINISH PORTAL H9): "Ask the factory designer" — one press on a Draft / Sent order (who may write in the chat).
           ...(shown && (shown.status === 'DRAFT' || shown.status === 'SENT') && can('portal.comment') && !preview ? { onDesignerHelp: () => void helpDesigner() } : {}),
           onBookPick: book.onPick,
+          // owr-s1-r5-4: "Look at the design" from the notice or the Asks row (the changes window closes first: one window at a time).
+          ...(design.open ? { onDesign: () => { setChangesOpen(false); design.open?.() } } : {}),
+          design: design.actions,
           ...filesActs.actions,
           files: {
             onOrderOpen: (fileId, mode, opener) => (mode === 'preview' ? viewer.openAt(fileId, opener ?? null) : downloadFile(fileId)),
@@ -419,6 +443,7 @@ function RequestOrderContainer({ id, record, reading, failed, onRead, onRecord }
             ask: false,
           }}
           onClose={() => setChangesOpen(false)}
+          {...(design.open ? { actions: { onDesign: () => { setChangesOpen(false); design.open?.() } } } : {}) /* owr-s1-r5-4: the design row's door */}
         />
       ) : null}
       {/* owr-portal-fb (H7; P/ui.js mockViewer "Open it big"): a line's design file in the ONE file viewer, as on the confirmed order. */}
