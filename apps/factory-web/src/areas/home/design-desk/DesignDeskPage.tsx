@@ -8,7 +8,7 @@ import { useT } from '../../../lib/i18n/provider'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { WithMessages } from '../../../record-panels/i18n'
 import { answerAsk, readDesk, takeAsk } from './api'
-import { floorAskOfDeskRow, mayAnswerFloor, mayPlaceCode, mayPrintStart, movesDesk, type DeskMockup } from './model'
+import { floorAskOfDeskRow, mayAnswerFloor, mayPlaceCode, mayPrintStart, movesDesk, seesPrices, type DeskMockup } from './model'
 import { useLiveChanges } from '../../../record-panels/live' // gh-s1-desk (E6)
 // owr-s5-f1 (FLOOR finish audit row 1; P fplus.js:176-180, :235-238): the order page's own two acts on a floor ask, on the desk.
 import { askFloorCustomer, giveFloorAnswer } from '../../sales/orders/record/production/use-floor-asks'
@@ -126,7 +126,7 @@ function DeskContainer() {
   return (
     <>
     <DesignDeskView
-      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), answer, taking, problem, linkOnce, place, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions) /* owr-s1-f12b */, sending }}
+      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), seesPrices: seesPrices(session.permissions) /* gh-b-45 */, answer, taking, problem, linkOnce, place, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions) /* owr-s1-f12b */, sending }}
       actions={{
         onRetry: () => {
           setRead({ status: 'loading' })

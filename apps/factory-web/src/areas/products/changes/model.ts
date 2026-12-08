@@ -50,6 +50,13 @@ export interface Notice extends Phrase {
   readonly tone: 'success' | 'info' | 'warning' | 'danger'
 }
 
+/**
+ * gh-b-45 (V10-P03#2, V10-P04#2): a record page says offline ONCE, in its own banner (ChangeRecordView, record.offline), as every
+ * record page does; a reason that is only "offline" draws no second notice in a tab (no "Read-only: Offline …" banner, no hint
+ * line). What it holds stays held, and a held button still says why on hover and focus.
+ */
+export const saidByThePage = (phrase: Phrase | null | undefined): boolean => phrase?.key === 'held.offline'
+
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
 // ---- who may do what --------------------------------------------------------------------------------------------------------
