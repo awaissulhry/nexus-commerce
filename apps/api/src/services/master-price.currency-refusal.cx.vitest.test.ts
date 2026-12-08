@@ -29,7 +29,8 @@ function fakeClient(listings: Listing[], productExtra: Record<string, unknown> =
     product: { findUnique: vi.fn(async () => ({ id: 'p1', basePrice: 10, sku: 'SKU-P1', ...productExtra })), update: vi.fn(async () => ({})) },
     channelListing: { findMany: vi.fn(async () => listings), update: vi.fn(async ({ where, data }: any) => { listingUpdates.push({ id: where.id, data }); return {} }) },
     marketplace: { findMany: vi.fn(async () => MARKETS) },
-    outboundSyncQueue: { findMany: vi.fn(async ({ where }: any) => (where.channelListingId.in as string[]).map((id) => ({ id: `q-${id}` }))) },
+    // `updateMany` = the cascade cancels the older price rows its new row replaces (SAFE-2); a stand-in holds none.
+    outboundSyncQueue: { findMany: vi.fn(async ({ where }: any) => (where.channelListingId.in as string[]).map((id) => ({ id: `q-${id}` }))), updateMany: vi.fn(async () => ({ count: 0 })) },
     auditLog: { create: vi.fn(async ({ data }: any) => { audits.push(data); return { id: 'audit-1' } }) },
   }
   const client = { ...tx, $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)) }
