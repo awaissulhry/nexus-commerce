@@ -12,6 +12,7 @@ import {
   failureText,
   identityReady,
   isAddress,
+  isNoReplyAddress,
   localeOf,
   normalizeRecipients,
   OUTBOUND_STATUSES,
@@ -46,6 +47,13 @@ describe('addresses and recipients', () => {
     }
     expect(domainOf(' Mail.Example.COM. ')).toBe('mail.example.com')
     expect(domainOf('not a domain')).toBeNull()
+  })
+
+  it('knows an address nobody reads by its part before the @, in any case (glitch hunt V13-P40#3)', () => {
+    for (const nobody of ['noreply@example.com', 'NoReply@example.com', 'no-reply@example.com', 'NO_REPLY@example.com', 'donotreply@example.com', 'Do-Not-Reply@example.com']) {
+      expect(isNoReplyAddress(nobody), nobody).toBe(true)
+    }
+    for (const person of ['ordini@example.com', 'noreply.desk@example.com', 'ada@noreply.example.com', 'noreply', '@example.com', '']) expect(isNoReplyAddress(person), person).toBe(false)
   })
 
   it('normalizes recipients, each address once, to before cc before bcc', () => {
