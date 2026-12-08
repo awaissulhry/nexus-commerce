@@ -49,12 +49,20 @@ export async function firstMakeDayOf(db: Reader, site: SiteRow, today: BusinessD
 }
 // B-W2b-F44 (end)
 
+/** What a caller already read for this site, moment and country (gh-s4-speed-order-read: never read twice in one request). */
+export interface KnownWhere {
+  /** firstMakeDayOf(site, the site's day of `now`). */
+  readonly firstMakeDay?: BusinessDate
+  /** marketFor(country). */
+  readonly market?: Awaited<ReturnType<typeof marketFor>>
+}
+
 /** Where the question is asked: the site's day, the market of the destination, the working plan read. */
-export async function whereOf(db: Reader, site: SiteRow, now: Date, country: string | null): Promise<{ where: PromiseWhere; view: WhereView }> {
+export async function whereOf(db: Reader, site: SiteRow, now: Date, country: string | null, known: KnownWhere = {}): Promise<{ where: PromiseWhere; view: WhereView }> {
   const today = businessDate(now, site.timezone)
-  const { market, destination } = await marketFor(db, country)
+  const { market, destination } = known.market ?? (await marketFor(db, country))
   const plan = await db.planVersion.findFirst({ where: { siteId: site.id, kind: 'WORKING' }, select: { id: true, version: true } })
-  const firstMakeDay = await firstMakeDayOf(db, site, today) // B-W2b-F44
+  const firstMakeDay = known.firstMakeDay ?? (await firstMakeDayOf(db, site, today)) // B-W2b-F44
   return {
     where: { site, today, now, market, destination, firstMakeDay /* B-W2b-F44 */ },
     view: { site: { id: site.id, companyId: site.companyId, code: site.code, name: site.name }, today, asOf: toUtcIso(now), market: market ? { code: market.code, name: market.name } : null, destination, planVersion: plan },
