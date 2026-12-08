@@ -1,10 +1,12 @@
 'use client'
 
-import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { Banner, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { ROLE_LAW } from '@nexus/factory-domain/safety/organisation/rules'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -46,6 +48,7 @@ function Print({ model }: { model: OrganisationPrintModel }) {
   const waiting = model.canView && !answer && !model.organisation.problem
   const groups = answer ? chartGroups(answer.appointments, model.today) : []
   const missing = answer ? missingPlaces(answer.missing, answer.companies) : []
+  if (!model.canView) return <PrintRefused title={t('access.title')} body={t('access.body')} />
   return (
     <PrintView
       title={t('orgPrint.title')}
@@ -56,9 +59,7 @@ function Print({ model }: { model: OrganisationPrintModel }) {
       printHeld={waiting ? t('common.stillLoading') : null}
       labels={ds.printView}
     >
-      {!model.canView ? (
-        <EmptyState title={t('access.title')} description={t('access.body')} />
-      ) : model.organisation.problem ? (
+      {model.organisation.problem ? (
         <Banner tone="warning" title={t('org.failed')}>
           {t(model.organisation.problem)}
         </Banner>

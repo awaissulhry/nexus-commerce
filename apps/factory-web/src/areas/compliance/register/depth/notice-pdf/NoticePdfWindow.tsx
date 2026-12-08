@@ -64,5 +64,5 @@ export function NoticePdfWindow() {
     [params, pathname, router],
   )
 
-  return <NoticePdfView model={{ allowed, notice, language, pdf }} actions={{ onLanguage, onRetry: () => setAttempt((n) => n + 1) }} />
+  return <NoticePdfView model={{ allowed, notice, language, pdf, nothing: noticeId === '' /* gh-b-23 (VS12) */ }} actions={{ onLanguage, onRetry: () => setAttempt((n) => n + 1) }} />
 }

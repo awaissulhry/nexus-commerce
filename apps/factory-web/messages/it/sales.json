@@ -548,6 +548,7 @@
     "rules": {
       "title": "Verifica delle regole",
       "none": "Nessuna regola richiede un'approvazione. Puoi inviarlo.",
+      "noneNoPrices": "Nessuna regola richiede un'approvazione. Mostra i prezzi: lo invia chi vede i prezzi.",
       "broken": "serve approvazione",
       "passes": "rispettata",
       "unknown": "non ancora noto (manca un costo)",

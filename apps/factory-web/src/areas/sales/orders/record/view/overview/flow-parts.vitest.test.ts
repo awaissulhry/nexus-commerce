@@ -140,7 +140,8 @@ describe('owr-buildc-f5 W15 (P ui.js:49 lateFlag): "Late" after the promised day
     expect(html(createElement(LateFlag, { daysLate: undefined }))).toBe('')
   })
   it('Next dates and Dates & plan draw it inside the promised day; Dates & plan is red only while late (else emerald)', () => {
-    expect(read('./DatesCard.tsx')).toContain('<dd>{promise ? <>{day(promise.date)} <LateFlag daysLate={order.daysLate} /></> : ')
+    // gh-s1-walk (E5, pin moved): the promised day then "Late"; with no promise, the words by the order's state (see gh-s1-walk.vitest).
+    expect(read('./DatesCard.tsx')).toContain('{promise ? (\n                  <>\n                    {day(promise.date)} <LateFlag daysLate={order.daysLate} />\n                  </>')
     const section = read('../production/DatesSection.tsx')
     expect(section).toContain("<dd>{keys.promised ? <>{day(keys.promised.date)} <LateFlag daysLate={order.daysLate} /></> : '—'}</dd>")
     expect(section).toContain("{...(flow ? { tone: late ? ('red' as const) : ('emerald' as const) } : {})}")

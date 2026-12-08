@@ -193,7 +193,7 @@ export function settingViews(rows: readonly SettingRow[], classes: Awaited<Retur
     const machineClass = row.machineClassId ? classes.get(row.machineClassId) : undefined
     return {
       seq: row.seq,
-      machineClass: machineClass ? { code: machineClass.code, labelIt: machineClass.labelIt, labelEn: machineClass.labelEn } : null,
+      machineClass: machineClass ? { code: machineClass.code, labelIt: machineClass.labelIt, labelEn: machineClass.labelEn, labelI18n: machineClass.labelI18n } : null,
       stitchType: row.stitchType,
       needle: row.needle,
       thread: row.thread,

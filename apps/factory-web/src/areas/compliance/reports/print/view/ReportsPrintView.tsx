@@ -1,12 +1,14 @@
 'use client'
 
-import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
+import { Banner, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Select, Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
+import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import type { Cr6, Expiries, Gaps, Kpis, Register } from '../../api'
 import { countText, KPI_SIGHT, kpiValueText, mgText, monthLabel, oneText, pctText, refLabel, reviewYearsAll } from '../../model'
 import '../../reports.css'
@@ -57,6 +59,7 @@ function Print({ model, actions }: { model: ReportsPrintModel; actions?: Reports
   const locale = useLocale()
   const ds = useDsWords()
   const day = (date: string) => formatDate(`${date}T12:00:00Z`, { locale })
+  if (!model.can) return <PrintRefused title={t('noAccess.title')} body={t('noAccess.body')} back={{ href: model.back, label: t('print.back') }} />
   const { kpis, gaps, expiries, cr6, register } = model
   const ready = !!kpis && !!gaps && !!expiries && !!cr6 && !!register
   const filters = [
@@ -84,9 +87,7 @@ function Print({ model, actions }: { model: ReportsPrintModel; actions?: Reports
       }
       labels={ds.printView}
     >
-      {!model.can ? (
-        <EmptyState title={t('noAccess.title')} description={t('noAccess.body')} />
-      ) : model.problem ? (
+      {model.problem ? (
         <Banner tone="danger" title={t('print.failed')}>
           {quality(model.problem)}
         </Banner>

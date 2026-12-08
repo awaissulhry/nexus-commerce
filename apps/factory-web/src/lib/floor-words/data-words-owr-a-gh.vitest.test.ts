@@ -31,8 +31,11 @@ describe('owr-a-gh-floor-data-labels — the floor-data catalogue is the domain\
     for (const row of W1_SCAN_REASONS) Object.assign(want.it, { [`${row.kind}.${row.code}`]: row.label.it }) && Object.assign(want.en, { [`${row.kind}.${row.code}`]: row.label.en })
     for (const row of STARTER_CLASSES) Object.assign(want.it, { [`CLASS.${row.code}`]: row.labelIt }) && Object.assign(want.en, { [`CLASS.${row.code}`]: row.labelEn })
     for (const row of STARTER_SYMPTOMS) Object.assign(want.it, { [`SYMPTOM.${row.code}`]: row.labelIt }) && Object.assign(want.en, { [`SYMPTOM.${row.code}`]: row.labelEn })
-    expect(CATALOGUE.it[FLOOR_DATA_NS]).toEqual(want.it)
-    expect(CATALOGUE.en[FLOOR_DATA_NS]).toEqual(want.en)
+    // owr-a-gh-floor-fixed-words: the families this test knows (later families are pinned by their own tests, e.g. fixed-words-owr-a-gh).
+    const PART_ONE = new Set<string>([...REASON_LISTS, 'SCRAP', 'REWORK', 'CLASS', 'SYMPTOM'])
+    const ours = (words: Readonly<Record<string, string>> | undefined) => Object.fromEntries(Object.entries(words ?? {}).filter(([key]) => PART_ONE.has(key.split('.')[0]!)))
+    expect(ours(CATALOGUE.it[FLOOR_DATA_NS])).toEqual(want.it)
+    expect(ours(CATALOGUE.en[FLOOR_DATA_NS])).toEqual(want.en)
     for (const key of Object.keys(want.en)) expect(URDU[FLOOR_DATA_NS]?.[key], key).toMatch(/[\u0600-\u06FF]/)
   })
 })

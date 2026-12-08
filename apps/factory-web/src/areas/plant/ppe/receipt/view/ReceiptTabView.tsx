@@ -9,6 +9,8 @@ import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
 import { WithMessages } from '../../../../../record-panels/i18n'
+// gh-b-23 (VS12): opened with nothing chosen — what to do and the way back to PPE for workers, not a failure or an empty card.
+import { PrintNothingChosen, useOfficeHref } from '../../../../../lib/print-page/PrintPageState'
 import type { KeptDocument, ReceiptAnswer } from '../../api'
 import { issuedByText, itemName, RECEIPT_TONE, type Problem } from '../../model'
 import '../../ppe.css'
@@ -65,7 +67,10 @@ function Receipt({ model, actions }: { model: ReceiptTabModel; actions?: Receipt
   const ds = useDsWords()
   const day = useDay()
   const when = useWhen()
+  const officeHref = useOfficeHref()
   if (!model.canView) return <NoPpeAccess />
+  // gh-b-23 (VS12): no receipt named in the address ("Couldn't read the receipt. Not found…" with Try again, Print on).
+  if (model.ids.length === 0) return <PrintNothingChosen back={{ href: officeHref('/plant/ppe') }} />
   const answer = model.record.value
   const receipt = answer?.receipt ?? null
   const title = receipt ? t('receipt.title', { name: receipt.employee.name, date: day(receipt.issuedAt) }) : t('receipt.titlePlain')

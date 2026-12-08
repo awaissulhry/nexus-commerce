@@ -17,6 +17,11 @@ export interface WarningsModel {
   prefix: string
   /** The quote's record address with `?tab=lines&line=` (Fix on a line opens it in the drawer). */
   lineBase: string
+  /**
+   * gh-s1-walk (glitch hunt 12-07, end-to-end walk E2): this revision can still change (a draft the reader manages). Else a line's link
+   * says Open (the line, to read), never Fix: a sent revision "was sent and cannot change" — its fix is the next revision.
+   */
+  editable?: boolean
   /** The person sees prices (the overdue amount is the price grain). */
   price: boolean
   /** owr-s2-release-too: the person may release a style (product.bom.release): "Release for these too…" on a row not released yet. */
@@ -93,7 +98,7 @@ export function WarningsSection({ model, onRetry }: { model: WarningsModel; onRe
               )}
               {target && (
                 <Link className="fw-qd-warn-go" href={target.href}>
-                  {t(target.kind === 'open' ? 'warn.open' : 'warn.fix')}
+                  {t(target.kind === 'open' || model.editable === false ? 'warn.open' : 'warn.fix')}
                 </Link>
               )}
             </li>
