@@ -8,6 +8,7 @@
  * answers byte for byte). Rollback, retry and cancel are writes and stay in the route.
  */
 
+import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { BulkActionService } from '../bulk-action.service.js'
 import { bulkActorNames } from '../bulk-action-actor.js'
@@ -87,7 +88,7 @@ export const SHEET_SAVES_MAX = 100
 const SAVE_ROWS_ROUND = 300
 
 /** The rows that are sheet saves: the bulk writer's (no kind, a final status), never an import, upload or preview. */
-const SHEET_SAVE_WHERE = { kind: null, status: { in: ['SUCCESS', 'PARTIAL', 'FAILED'] }, expiresAt: null, uploadFilename: null } as const
+const SHEET_SAVE_WHERE = { kind: null, status: { in: ['SUCCESS', 'PARTIAL', 'FAILED'] }, expiresAt: null, uploadFilename: null } satisfies Prisma.BulkOperationWhereInput
 
 /** The line a save row belongs to: its operationId before the first ':', or the row itself when it has none. */
 export function saveLineKey(row: { id: string; operationId: string | null }): string {
