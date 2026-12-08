@@ -87,9 +87,11 @@ export function BulkOpsClient() {
   const locale = query.locale ?? (markets.status === 'ready' ? markets.language : null)
 
   // The lists by their contents, so a re-parse of the same address does not make a new read.
-  const typesKey = query.types.join(','), brandsKey = query.brands.join(',')
+  const typesKey = query.types.join(','), brandsKey = query.brands.join(','), listedKey = query.listedOn.join(','), stockKey = query.stock.join(',')
   const types = useMemo(() => (typesKey ? typesKey.split(',') : []), [typesKey])
   const brands = useMemo(() => (brandsKey ? brandsKey.split(',') : []), [brandsKey])
+  const listedOn = useMemo(() => (listedKey ? listedKey.split(',') : []), [listedKey])
+  const stock = useMemo(() => (stockKey ? stockKey.split(',') : []), [stockKey])
   const onSearch = useCallback((q: string) => setQuery(withFilters(query, { q })), [query, setQuery])
   const onClearFilters = useCallback(() => setQuery(withoutFilters(query, true)), [query, setQuery])
   const onPage = useCallback((page: number) => setQuery({ ...query, page }), [query, setQuery])
@@ -127,6 +129,10 @@ export function BulkOpsClient() {
                 brands={brands}
                 missing={query.missing}
                 noBase={query.noBase}
+                listedOn={listedOn}
+                priceMin={query.priceMin}
+                priceMax={query.priceMax}
+                stock={stock}
                 onSearch={onSearch}
                 filtersOn={filtersOn(query)}
                 onClearFilters={onClearFilters}
