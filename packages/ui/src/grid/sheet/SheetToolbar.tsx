@@ -349,7 +349,8 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
                 }}
               />
               {activeFilter && (
-                <Button size="sm" className="nds-toolbar-rows-clear" disabled={blocked} aria-label={`Clear the filter ${activeFilter.label}`} title="Show all rows" onClick={() => p.onChipToggle?.(null)}>
+                /* Held, never disabled, while the sheet loads or could not be read: it keeps its focus and says why. */
+                <Button size="sm" className="nds-toolbar-rows-clear" heldReason={blocked ? blockedReason : null} aria-label={`Clear the filter ${activeFilter.label}`} title={blocked ? undefined : 'Show all rows'} onClick={() => p.onChipToggle?.(null)}>
                   <X size={12} aria-hidden />
                 </Button>
               )}
@@ -366,13 +367,14 @@ export function SheetToolbar<TPage>(p: SheetToolbarProps<TPage>) {
                  moves into the `⋯` menu below instead of being CLIPPED off the right edge (measured:
                  `Import` and `More` were unreachable at 1280 on amazon·DE). `tight` comes from the
                  ENGINE (`useToolbarOverflow`); this file only names which verbs give up their slot. */
+              /* Held, never disabled, until there is something to export: it keeps its focus and says why. */
               <Button
                 size="sm"
                 onClick={() => p.onExport?.('all')}
-                disabled={blocked || p.exportDisabled}
+                heldReason={blocked || p.exportDisabled ? 'Nothing to export until the sheet has loaded' : null}
                 title={
                   blocked || p.exportDisabled
-                    ? 'Nothing to export until the sheet has loaded'
+                    ? undefined
                     : p.exportPurpose === 'workbook' ? 'Choose products and destinations for an editing workbook'
                       : `Every attribute this scope declares${p.exportCounts ? ` (${p.exportCounts.all})` : ''} — ${p.exportPurpose === 'review' ? 'table data for review; use Catalog import & export for editing' : 'importable as-is'}`
                 }
