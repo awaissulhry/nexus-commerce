@@ -10,6 +10,7 @@ import { usePageWords } from '../page-words'
 import type { RequestFrame, RequestTab } from '../request-record'
 import type { TextCard } from '../../../../lib/order-draft/written' // owr-s2-6 (P3)
 import { RequestFiles, RequestMoney, RequestOverview, RequestShipments, type RequestLook, type RequestTabActions } from './RequestTabs'
+import { DesignWindow, type DesignWindowActions, type DesignWindowModel } from './DesignWindow' // owr-s1-r5-4: the confirmed order's ONE window
 import '../orders.css'
 
 /**
@@ -44,11 +45,15 @@ export interface RequestOrderViewModel {
   written?: TextCard | null
   /** owr-portal-fb (H7 · H8 · L31): the order body's facts of the request (request-look.ts); null: not read yet. */
   look: RequestLook | null
+  /** owr-s1-r5-4 (no-stops row 5): the design window, open on the request's waiting artwork; null / absent: closed. */
+  design?: DesignWindowModel | null
 }
 
 export interface RequestOrderActions extends RequestTabActions {
   onRetry?: () => void
   onDismissNotice?: () => void
+  /** owr-s1-r5-4: the design window's answers (the confirmed order's). */
+  design?: DesignWindowActions
 }
 
 function RequestTabs({ label, tabs, active }: { label: string; tabs: TabItem[]; active: string }) {
@@ -113,6 +118,7 @@ export function RequestOrderView({ model, actions }: { model: RequestOrderViewMo
       {model.tab === 'money' && frame.seesPrices ? <RequestMoney pricesHref={look?.pricesHref ?? null} /> : null}
       {model.tab === 'shipments' && look ? <RequestShipments lines={look.lines} moneyHref={frame.seesPrices ? tabHref('money') : null} /> : null}
       {model.tab === 'files' && look ? <RequestFiles title={frame.title} lines={look.lines} files={look.files} waiting={look.waitingLines ?? []} actions={actions} /> : null}
+      {model.design ? <DesignWindow model={model.design} actions={actions?.design} /> : null}
     </div>
   )
 }
