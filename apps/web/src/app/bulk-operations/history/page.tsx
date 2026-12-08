@@ -1,20 +1,16 @@
-import PageHeader from '@/components/layout/PageHeader'
-import HistoryClient from './HistoryClient'
+import type { Metadata } from 'next'
+import { Suspense } from 'react'
+import HistoryTabs from './HistoryTabs'
+import HistoryLoading from './loading'
 
+export const metadata: Metadata = { title: 'Products · Bulk operations · History' }
 export const dynamic = 'force-dynamic'
 
+/** Bulk operations › History (HIST-1): Runs · Edits · Scheduled, in the area's frame (HistoryTabs). */
 export default function BulkOperationsHistoryPage() {
   return (
-    <div className="space-y-3">
-      <PageHeader
-        title="Job History"
-        description="Past bulk operations · click any job to drill into per-item results"
-        breadcrumbs={[
-          { label: 'Bulk Operations', href: '/bulk-operations' },
-          { label: 'History' },
-        ]}
-      />
-      <HistoryClient />
-    </div>
+    <Suspense fallback={<HistoryLoading />}>
+      <HistoryTabs />
+    </Suspense>
   )
 }

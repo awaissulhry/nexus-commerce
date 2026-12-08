@@ -1,3 +1,9 @@
+## JobProgress has a compact size for a grid cell (Bulk operations HIST-1) — 2026-12-08
+
+- **`JobProgress`** `size="compact"`: a running job in a grid cell (board History-runs): the label (which then carries the
+  count, "215 of 480") and the elapsed time on one line over a thin 5 px bar, 4 px apart; no count line and no note. The
+  default (`md`, for a dialog) is unchanged. Catalog: JobProgress example.
+
 ## Find and replace in the product sheet's titles; the review marks changed words and keeps over-limit titles out (Bulk operations DS-5) — 2026-12-08
 
 - **`FindReplacePanel`** (+ `SheetSurfaceModel.findReplace`): ⋯ → "Find and replace…" opens a panel under the sheet's bar
