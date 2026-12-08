@@ -327,3 +327,62 @@ body {
   word-break: normal;
   overflow-wrap: normal;
 }
+
+/* gh-b-24 (glitch hunt 2026-12-07, S2's look VS13: V01-P15/P16/P17/P21, V03-P23/P25/P26, the portal): A LINK WITHOUT A LOOK OF ITS OWN
+   IS THE APP'S LINK, never the browser's blue / visited purple ("Template (Excel)", an organisation's name, "Open People › Employees",
+   a price list's name). Many links carry a page class that only names them (no rule sets their colour). Zero specificity (`:where`):
+   every rule that gives a link its own colour (DS parts, page classes) still wins; the underline of a link in a sentence stays. */
+:where(a:any-link) {
+  color: var(--nds-text-link);
+}
+
+/* gh-b-24 (S2's look VS17: People's legal strip V05, the labour site banners V11-P16, the accident report's health box V04-P15, Plant ›
+   Health V06-P08 / P09): THE DS PrivacyNote WRAPS AS ONE SENTENCE. The DS lays its parts out as a wrapping flex row (packages/ui
+   PrivacyNote/privacyNote.css), so a narrow page put the level icon alone on line 1, a "·" alone on a line, and "·" at line starts.
+   Here the parts run as text: the icon stays with the first word, a "·" stays with the words before it (a line may break only AFTER a
+   "·", never before one), and each part breaks at its own spaces. Pill and panel keep their box, tone, words and order.
+   packages/ui untouched (two classes and an attribute: wins over the DS's rules, whatever the order the files load in). */
+.nds-privacy[role='note'][data-variant] {
+  display: block;
+  white-space: nowrap;
+}
+.nds-privacy[role='note'][data-variant='pill'] {
+  display: inline-block;
+}
+.nds-privacy[role='note'] > :not(.nds-privacy-sep) {
+  white-space: normal;
+}
+.nds-privacy[role='note'] > .nds-privacy-icon {
+  margin-inline-end: var(--nds-space-6);
+  vertical-align: -0.2em;
+}
+.nds-privacy[role='note'] > .nds-privacy-sep {
+  margin-inline-start: var(--nds-space-6);
+}
+.nds-privacy[role='note'] > .nds-privacy-sep::after {
+  content: ' ';
+  white-space: normal;
+  word-spacing: calc(var(--nds-space-6) - 0.25em);
+}
+.nds-privacy[role='note'] > .nds-privacy-recorded {
+  display: inline;
+}
+.nds-privacy[role='note'] .nds-privacy-recorded-icon {
+  margin-inline-end: var(--nds-space-4);
+  vertical-align: -0.2em;
+}
+.nds-privacy[role='note'] > .nds-privacy-law :is(button, .nds-lawref) {
+  vertical-align: middle;
+}
+.nds-privacy[role='note'] > .nds-privacy-action {
+  margin-inline-start: var(--nds-space-6);
+}
+
+/* gh-b-24 (S2's look VS18: V13-P06, P07, P35): THE DS EndState's HEADLINE TAKES THE FOCUS FOR A SCREEN READER, NOT A RING. EndState
+   moves the focus to its headline when it appears (packages/ui EndState.tsx `focusOnMount`), so a screen reader hears what happened;
+   the browser counts that as a keyboard focus on a fresh page and the DS drew its thick ring tight round the words ("This address is
+   not a complete link", "There is no approval in this address", "Which portal?"): a heading that looked like a boxed button. The
+   headline is not in the Tab order and does nothing when pressed: it needs no ring; every button and link of the page keeps its own. */
+.nds-endstate .nds-endstate-title:focus-visible {
+  outline: none;
+}

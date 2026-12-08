@@ -46,7 +46,8 @@
   },
   "asOf": {
     "notChecked": "non controllato",
-    "never": "mai"
+    "never": "mai",
+    "updated": "Aggiornato {time}"
   },
   "timeline": {
     "needsAttention": "Da guardare: ",

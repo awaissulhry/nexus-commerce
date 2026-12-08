@@ -6,7 +6,7 @@ import { AlertOctagon, AlertTriangle, BellRing, CheckCheck, ExternalLink, Info, 
 import { Banner, EmptyState, Menu, MetricStrip, type Metric } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, InfoTip, Input, Select, Tag } from '@nexus/ui/primitives'
-import { AsOf, Modal } from '../../../../lib/i18n/ds-parts'
+import { Modal, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { isListKey, listKeys } from '../../../../list-frame/model'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -173,7 +173,7 @@ function Alerts({ model, actions, ruleRoutes }: { model: AlertsViewModel; action
   const band = (
     <div className="fw-alerts-band" role="group" aria-label={t('band.label')}>
       <div className="fw-alerts-status">
-        {list ? <AsOf at={list.asOf} now={model.now} /> : <span className="fw-alerts-muted">{t('band.reading')}</span>}
+        {list ? <UpdatedAsOf at={list.asOf} now={model.now} /> : <span className="fw-alerts-muted">{t('band.reading')}</span>}
         {list && !model.controls.tile && !filtered(model.controls) && <Tag tone="neutral">{t(list.complete ? 'band.open' : 'band.openAtLeast', { count: list.total })}</Tag>}
         <Tag tone={model.live === 'live' ? 'success' : model.live === 'offline' ? 'warning' : 'neutral'}>{t(`live.${model.live}`)}</Tag>
       </div>

@@ -70,6 +70,10 @@
         "ok_other": "{count} events waiting to be handled; none failed.",
         "late_one": "1 event has waited {minutes} minutes: the worker may be stopped.",
         "late_other": "{count} events waiting, the oldest for {minutes} minutes: the worker may be stopped.",
+        "lateHours_one": "1 event has waited {hours} hours: the worker may be stopped.",
+        "lateHours_other": "{count} events waiting, the oldest for {hours} hours: the worker may be stopped.",
+        "lateDays_one": "1 event has waited {days} days: the worker may be stopped.",
+        "lateDays_other": "{count} events waiting, the oldest for {days} days: the worker may be stopped.",
         "failing_one": "1 event failed for good: what it should have done did not happen.",
         "failing_other": "{count} events failed for good: what they should have done did not happen."
       },

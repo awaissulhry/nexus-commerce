@@ -5,7 +5,7 @@ import { MoreHorizontal, SlidersHorizontal } from 'lucide-react'
 import { Banner, Menu } from '@nexus/ui/components'
 import { SectionLayout, type SectionLayoutValue, type SectionSpec } from '@nexus/ui/patterns'
 import { Button, Select, Toggle } from '@nexus/ui/primitives'
-import { AsOf, DateRangePicker } from '../../../../lib/i18n/ds-parts'
+import { DateRangePicker, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -150,7 +150,7 @@ function Efficiency({ model, actions }: { model: EfficiencyModel; actions?: Effi
       <div className="fw-pp-head">
         <span className="fw-pp-status">
           <PeoplePrivacyNote sight={model.sight} text={t('privacy.pill')} />
-          {overview ? <AsOf at={overview.asOf} /> : null}
+          {overview ? <UpdatedAsOf at={overview.asOf} /> : null}
         </span>
         <span className="fw-pp-actions">
           <Button size="sm" onClick={() => actions?.onArrange?.(true)}>
