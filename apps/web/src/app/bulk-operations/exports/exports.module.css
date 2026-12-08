@@ -104,6 +104,78 @@
   height: 100%;
 }
 
+/* ── Scheduled (EXP-2) ─────────────────────────────────────────────── */
+
+.dim {
+  opacity: 0.7;
+}
+
+.muted {
+  color: var(--nds-grid-muted-fg);
+}
+
+.subWarning {
+  overflow: hidden;
+  font-size: var(--nds-font-size-xs-plus);
+  color: var(--nds-warning-text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A line and its one action ("Save this schedule again…" + Save again). */
+.lineWithAction {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.deliveryLine {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-6);
+  min-width: 0;
+}
+
+.deliveryIcon {
+  flex: none;
+  color: var(--nds-text-2);
+}
+
+.deliveryKind {
+  flex: none;
+}
+
+.deliveryTarget {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.monoText {
+  font-family: var(--nds-font-mono);
+}
+
+.cellLink {
+  color: var(--nds-text-link);
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.cellLink:hover {
+  text-decoration: underline;
+}
+
+/* The banners above the list (e-mail is off; a run that was not sent). */
+.banners {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+
 /* ── New export ────────────────────────────────────────────────────── */
 
 .body {
@@ -179,6 +251,13 @@
   padding: var(--nds-space-12) var(--nds-space-14);
   border: 1px solid var(--nds-border);
   border-radius: var(--nds-radius-lg);
+}
+
+/* Hour and minute side by side (New scheduled export › When). */
+.timePair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-8);
 }
 
 /* The window's footer: Cancel · the step's note · Back · Next. */

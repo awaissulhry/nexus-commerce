@@ -8480,6 +8480,12 @@ model ScheduledExport {
   runCount   Int       @default(0)
 
   createdBy String?
+  /**
+   * The signed-in person whose rights every run follows (money columns), set from the session only — at save, or by
+   * "Save again" (an audit row records the change). Null on schedules saved before 2026-12-08: their runs leave money
+   * columns out until someone saves them again. `createdBy` above came from the request body and is never trusted.
+   */
+  createdById String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

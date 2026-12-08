@@ -52,6 +52,7 @@ export async function runScheduledExportTickOnce(): Promise<TickSummary> {
         status: result.status,
         bytes: result.bytes,
         rowCount: result.rowCount,
+        error: result.error, // EXP-2: why the file was not made or not delivered (a failed webhook is no longer COMPLETED)
       })
       fired++
     } catch (err) {
