@@ -59,6 +59,12 @@ export interface RowPicture {
   readonly styleName: string
   readonly fileId: string | null
   readonly small: boolean
+  /**
+   * gh-s1-walk2-order (E17, S5's walk 2): a picture whose small preview is not made yet — the file is a JPEG, PNG or WebP, and the job
+   * that strips it makes the preview with the copy (API platform/files/thumbs/strip-copy.ts, after `file.available`). Only the batch
+   * read says it; absent: not known (a list row's own field).
+   */
+  readonly preparing?: boolean
 }
 
 /** One record of the batch answer (B-SA-011's one shape). */
@@ -88,8 +94,14 @@ export const untilOf = (expiresAt: string): number => Date.parse(expiresAt) - EX
 /** The cache key of a record. */
 export const recordKey = (source: PictureSource, recordId: string): string => `${source}:${recordId}`
 
+/** The pictures the strip job makes a small preview of (factory-domain files/thumbs/strip.ts STRIPPABLE_TYPES). */
+const PREVIEWED = ['image/jpeg', 'image/png', 'image/webp']
+
+/** gh-s1-walk2-order (E17): a file whose small preview the strip job still has to make (a picture it reads, no address yet). */
+export const previewPending = (answer: Pick<PictureAnswer, 'fileId' | 'contentType' | 'small'>): boolean => answer.fileId !== null && answer.small === null && PREVIEWED.includes((answer.contentType ?? '').split(';')[0]!.trim().toLowerCase())
+
 /** A row's picture from the batch answer (the week board's cards name none of their own). */
-export const rowPictureOf = (answer: PictureAnswer): RowPicture => ({ styleId: answer.styleId, styleCode: answer.styleCode, styleName: answer.styleName, fileId: answer.fileId, small: answer.small !== null })
+export const rowPictureOf = (answer: PictureAnswer): RowPicture => ({ styleId: answer.styleId, styleCode: answer.styleCode, styleName: answer.styleName, fileId: answer.fileId, small: answer.small !== null, ...(previewPending(answer) ? { preparing: true } : {}) })
 
 /** The ids of one batch read: each once, in the order asked, at most BATCH_MAX per call. */
 export function batchesOf(ids: readonly string[], max = BATCH_MAX): string[][] {

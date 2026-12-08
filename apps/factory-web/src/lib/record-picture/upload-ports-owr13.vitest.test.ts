@@ -81,7 +81,8 @@ describe('owr-s2-13 step 3 — every host passes its port ("Choose an image or a
     expect(source('../../areas/sales/orders/record/band/view/BandParts.tsx')).toContain('choices={choices} save={save} upload={upload}')
     expect(source('../../areas/sales/orders/record/view/OrderRecordView.tsx')).toContain('upload={model.flow.picture.upload ?? null')
     const flow = source('../../areas/sales/orders/record/band/use-order-flow.ts')
-    expect(flow).toContain('officeOrderPictureUpload(api, { orderId, companyId, partyId, share: shares })')
+    // gh-s1-walk2-order (E18): + the page's files read again once the upload is done.
+    expect(flow).toContain('officeOrderPictureUpload(api, { orderId, companyId, partyId, share: shares, onDone: () => filesChanged.current?.() })')
     // Only for who may change the picture (the save: orders.manage) AND upload files (files.upload).
     expect(flow).toContain("orderId && save && uploads ? officeOrderPictureUpload(")
     expect(source('../../areas/sales/orders/draft/view/OfficeDraftView.tsx')).toContain('upload={model.picture.upload ?? null')

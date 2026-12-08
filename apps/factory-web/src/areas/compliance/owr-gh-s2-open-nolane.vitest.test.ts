@@ -79,9 +79,10 @@ describe('owr-gh-s2-open-nolane — a code stays whole', () => {
     expect(render(floorName('Gina General-manager'))).toBe('Gina General-manager')
     expect(render(floorName('Chen Checker'))).toBe('Chen Checker')
     const print = source('../people/employees/print/view/StaffPrintView.tsx')
-    expect(print).toContain('<td>{floorName(row.displayName)}</td>')
+    // owr-gh-c-visual-p4 (V05-P11): each cell also names its column for the phone's stacked rows
+    expect(print).toContain("<td data-label={label('floorName')}>{floorName(row.displayName)}</td>")
     // the code column keeps its own rule (owr-gh-s2-nl-people)
-    expect(print).toContain("<td className=\"fw-pp-num\">{row.employeeCode ?? '—'}</td>")
+    expect(print).toContain("<td className=\"fw-pp-num\" data-label={label('code')}>{row.employeeCode ?? '—'}</td>")
     expect(source('../people/_shared/people.css')).toMatch(/\.fw-pp-keep \{\n {2}white-space: nowrap;\n\}/)
   })
 })

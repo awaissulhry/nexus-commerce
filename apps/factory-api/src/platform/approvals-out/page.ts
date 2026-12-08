@@ -43,6 +43,8 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
       company,
       files,
       recordHeld: recordHeld === null ? null : refs.own(recordHeld),
+      // gh-s1-walk2-order (E16, S5's walk 2): the question too — "…the design of order SO-2026-0001" read "#16" everywhere else.
+      question: refs.own(row.question),
     }
     // ---- end F-PR-16
   })
@@ -59,7 +61,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
       // B-W2b-F16: the record's label in both languages; `label` (English) stays while B-W2b-187's pop-up reads it.
       words: facts.label,
       label: facts.label.en,
-      question: row.question,
+      question: facts.question, // gh-s1-walk2-order (E16)
       from: { companyName },
       dueAt: toUtcIso(row.dueAt),
       status,

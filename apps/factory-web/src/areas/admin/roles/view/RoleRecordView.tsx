@@ -188,28 +188,31 @@ function PermissionsTab({ model, actions }: { model: RoleRecordModel; actions?: 
   return (
     <div className="fw-adm-stack">
       <Card header={t('role.plain')} headingLevel={2} padded>
-        <p className="fw-adm-intro">{words.description(role) ?? t('roles.noDescription')}</p>
-        <RoleFacts model={model} />
-        {areas.length > 0 && (
-          <ul className="fw-adm-guards">
-            {areas.map((row) => (
-              <li key={row.area}>{t('role.areaLine', { area: t(`area.${row.area}`) === `area.${row.area}` ? row.area : t(`area.${row.area}`), count: row.count, total: row.total })}</li>
-            ))}
-          </ul>
-        )}
-        <p className="fw-adm-cell-row">
-          <span className="fw-adm-hint">{t('user.seesMoney')}</span> <GrainChips grains={role.grains} />
-        </p>
-        {missing.length > 0 && (
-          <ul className="fw-adm-guards">
-            {missing.map((grain) => (
-              <li key={grain} className="fw-adm-hint">
-                {t(`grains.without.${grain}`)}
-              </li>
-            ))}
-          </ul>
-        )}
-        {role.requireMfa && <Tag tone="info">{t('role.mfaRequired')}</Tag>}
+        {/* gh-b-33 (V01-P19): the parts keep the stack's gap (the intro sat on "Audience"); the areas fill the card's width in columns. */}
+        <div className="fw-adm-stack fw-adm-role-plain">
+          <p className="fw-adm-intro">{words.description(role) ?? t('roles.noDescription')}</p>
+          <RoleFacts model={model} />
+          {areas.length > 0 && (
+            <ul className="fw-adm-guards fw-adm-areas">
+              {areas.map((row) => (
+                <li key={row.area}>{t('role.areaLine', { area: t(`area.${row.area}`) === `area.${row.area}` ? row.area : t(`area.${row.area}`), count: row.count, total: row.total })}</li>
+              ))}
+            </ul>
+          )}
+          <p className="fw-adm-cell-row">
+            <span className="fw-adm-hint">{t('user.seesMoney')}</span> <GrainChips grains={role.grains} />
+          </p>
+          {missing.length > 0 && (
+            <ul className="fw-adm-guards">
+              {missing.map((grain) => (
+                <li key={grain} className="fw-adm-hint">
+                  {t(`grains.without.${grain}`)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {role.requireMfa && <Tag tone="info">{t('role.mfaRequired')}</Tag>}
+        </div>
       </Card>
       {model.editor ? (
         <RoleEditor model={model.editor} actions={actions?.editor} />

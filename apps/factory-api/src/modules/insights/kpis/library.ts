@@ -88,7 +88,8 @@ function valueView(file: KpiFile | null, periods: readonly Period[], reading: Kp
     asOf: reading.asOf ? toUtcIso(reading.asOf) : null,
     stale: reading.stale,
     live: reading.live,
-    missingDays: reading.missingDays,
+    // Glitch hunt V02-P08: the current period's own days ("341 days of the period" summed the twelve periods read).
+    missingDays: reading.missingByBucket.at(-1) ?? 0,
     problem: reading.problem,
     periods: periods.map((period, index) => ({ kind: period.kind, key: period.key, from: period.from, to: period.to, value: markedValue(file, reading.values[index] ?? null) })),
   }

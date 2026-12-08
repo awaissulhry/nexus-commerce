@@ -236,6 +236,8 @@
     "rows_other": "{count} righe",
     "live": "In diretta",
     "liveAt": "In diretta · ultima modifica {time}",
+    "offline": "Non in linea",
+    "offlineAt": "Non in linea · ultima modifica {time}",
     "lock": {
       "office": "Una bozza si può eliminare. Dopo la conferma le modifiche del cliente attendono il tuo sì.",
       "portal": "Una bozza si può eliminare. Un ordine inviato no: dopo la conferma una modifica è una richiesta alla fabbrica."

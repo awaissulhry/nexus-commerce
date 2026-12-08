@@ -893,12 +893,32 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   const endlessMore = endless && !endless.done && rows ? { label: t('morePage'), onMore: endless.onNearEnd, held: endless.loading ? t('loading') : null } : null
 
   // ── B-TH-241: a grouped list on a phone — each group a section (its header as the section's title, its cards), the total last ──
+  // owr-gh-c-visual-p4 (glitch hunt V13-P27): the search, the count of the whole list and the tools come FIRST, above every group (the
+  // card list's own bar and count, with no cards of its own) — they sat under the first group's header ("Urgent 2 of 3 urgent used"
+  // above "8 orders"), and folding that group took the search away.
   if (asCards && groups && groupedOn && rows && groups.groups.length > 0) {
     const byGroup = (key: string) => rows.filter((row) => groups.keyOf(row) === key)
     return (
       <div className="fw-list" ref={frameRef}>
         {chips}
-        {groups.groups.map((group, index) => {
+        <GridCardList<T>
+          label={label}
+          rows={[]}
+          rowId={rowId}
+          columns={listTools.columns}
+          className="fw-list-cards fw-list-cards-head"
+          count={picked > 0 ? t('selected', { count: picked }) : count}
+          search={search}
+          tools={
+            <>
+              {tools}
+              {frameTools}
+              {saveStatus}
+            </>
+          }
+          labels={ds.cardList}
+        />
+        {groups.groups.map((group) => {
           const folded = groups.collapsed.includes(group.key)
           return (
             <section key={group.key} className="fw-list-group-section" aria-label={group.name}>
@@ -912,7 +932,6 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
                   fields={cardFields}
                   className="fw-list-cards"
                   {...(cards?.hrefOf ? { hrefOf: cards.hrefOf } : {})}
-                  {...(index === 0 ? { count: picked > 0 ? t('selected', { count: picked }) : count, search, tools: <>{tools}{frameTools}{saveStatus}</> } : {})}
                   {...(selection ? { selection: { selected, onChange: selection.onChange, actions: frameActions } } : {})}
                   {...(isRowSelectable ? { isRowSelectable } : {})}
                   labels={ds.cardList}

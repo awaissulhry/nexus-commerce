@@ -185,7 +185,8 @@ describe('F-OO-121: a line’s pills — at most two in the cell, in their order
     }
     // RecordPicture (every list): its title says a file that does not answer FIRST, before the label's own title (owr-b-21) and the name.
     const picture = read('../../../../../lib/record-picture/view/RecordPicture.tsx')
-    expect(picture).toContain("const missing = broken ? t('broken') : undefined")
+    // gh-s1-walk2-order (E17): + a picture whose small preview is being made says so in its title (after a missing file).
+    expect(picture).toContain("const missing = broken ? t('broken') : preparing ? name : undefined")
     expect(picture).toContain('title={missing ?? title ?? name}')
   })
 })

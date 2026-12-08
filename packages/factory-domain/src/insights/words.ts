@@ -164,8 +164,12 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'SUPPLIER_DOCUMENT.WAITING': '{supplier} sent {name} for our check.',
   'SUPPLIER_DOCUMENT.blocks': 'It is not shared back and does not count for the required documents until someone accepts it.',
 
-  // B-W2b-190: an order request a customer sent from the portal.
-  'PORTAL_ORDER_REQUEST.SENT': 'Order request {number} from {customer} waits for your decision: {pieces} pieces on {lines} lines.',
+  // B-W2b-190: an order request a customer sent from the portal. Glitch hunt V02-P19: the pieces (`count`) and the lines each in
+  // their own number ("8 pieces on 1 line", not "on 1 lines").
+  'PORTAL_ORDER_REQUEST.SENT_one': 'Order request {number} from {customer} waits for your decision: {count} piece on {lines} lines.',
+  'PORTAL_ORDER_REQUEST.SENT_other': 'Order request {number} from {customer} waits for your decision: {count} pieces on {lines} lines.',
+  'PORTAL_ORDER_REQUEST.SENT_ONE_LINE_one': 'Order request {number} from {customer} waits for your decision: {count} piece on 1 line.',
+  'PORTAL_ORDER_REQUEST.SENT_ONE_LINE_other': 'Order request {number} from {customer} waits for your decision: {count} pieces on 1 line.',
   'PORTAL_ORDER_REQUEST.blocks': 'It is not an order until you make the order or a quote from it; the customer waits for the answer.',
   // B-W2b-183: a customer's change or cancel request from the portal.
   'ORDER_CHANGE_REQUEST.CHANGE_one': '{customer} asks to change {count} size of order {number}.',
@@ -460,9 +464,11 @@ export function ncrDecisionWords(facts: { readonly number: string; readonly code
   return { sentence: phrase('NCR_DECISION.WAITING_APPROVAL', { number: facts.number, code: facts.code, quantity: facts.quantity }), blocks: phrase('NCR_DECISION.blocks') }
 }
 
-/** B-W2b-190: a portal order request waiting for the office. */
+/** B-W2b-190: a portal order request waiting for the office (the plural of the pieces from `count`, one line said apart). */
 export function portalOrderRequestWords(facts: { readonly number: string; readonly customer: string; readonly lines: number; readonly pieces: number }): RowWords {
-  return { sentence: phrase('PORTAL_ORDER_REQUEST.SENT', { number: facts.number, customer: facts.customer, lines: String(facts.lines), pieces: String(facts.pieces) }), blocks: phrase('PORTAL_ORDER_REQUEST.blocks') }
+  const base = { number: facts.number, customer: facts.customer, count: facts.pieces }
+  const sentence = facts.lines === 1 ? phrase('PORTAL_ORDER_REQUEST.SENT_ONE_LINE', base) : phrase('PORTAL_ORDER_REQUEST.SENT', { ...base, lines: facts.lines })
+  return { sentence, blocks: phrase('PORTAL_ORDER_REQUEST.blocks') }
 }
 
 /**
