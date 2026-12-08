@@ -75,12 +75,15 @@ describe('owr-a-gh-floor-data-labels — on the floor in Urdu', () => {
     expect(en).not.toContain(URDU[FLOOR_DATA_NS]!['HELP_CALL.MATERIAL'])
   })
 
+  // owr-a-gh-floor-words-4 (pin moved, named): the fixed nine's catalogue names now have Urdu too — the floor draws the fixed table until
+  // the departments read answers (or when it fails); a read row still never takes them (`fixedShortOf` reads only it / en).
   it('departments: the hidden "Department {no}:" in Urdu on the floor; their names stay the data\'s (nameI18n.ur), as S5 set', () => {
     const cutting = { id: 'd2', number: 2, name: 'Cutting', shortName: 'Cutting', nameI18n: { ur: 'کٹنگ' }, tone: 'orange', icon: 'scissors', status: 'OPEN' } as never
     expect(departmentOfAnswer(cutting, 'ur').name).toBe('کٹنگ')
     expect(departmentOfAnswer({ ...(cutting as object), nameI18n: {} } as never, 'ur').name).toBe('Cutting')
     expect(departmentOfAnswer(cutting, 'en').name).toBe('Cutting')
     expect(URDU.department!['chip.number']).toBe('شعبہ {no}:')
-    expect(URDU.department!['fixed.2.name']).toBeUndefined()
+    expect(departmentOfAnswer({ ...(cutting as object), nameI18n: {} } as never, 'ur').shortName).toBe('Cutting')
+    expect(URDU.department!['fixed.2.name']).toBe('کٹنگ')
   })
 })
