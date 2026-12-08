@@ -42,7 +42,6 @@ export type BasketAnyway =
       readonly act: AnywayAct
     }
   | { readonly kind: 'pass'; readonly bundleId: string; readonly clientEventId: string; readonly warnings: readonly OverrideWarning[]; readonly act: AnywayAct }
-  | OtherKindAnyway
 
 /**
  * owr-a-gh-walk2-floor (glitch hunt 2026-12-07, S5's walk 2 row E32; the Owner's rule: a business stop is a warning passed with a reason) —
@@ -57,6 +56,9 @@ export interface OtherKindAnyway {
   readonly act: 'start' | 'done'
   readonly warnings: readonly OverrideWarning[]
 }
+
+/** What the page's window holds: an act the kit's warnings stopped, a pass, or a step of another kind of work (the page sends it). */
+export type PageAnyway = BasketAnyway | OtherKindAnyway
 
 export const OTHER_KIND = 'OTHER_KIND'
 
@@ -114,7 +116,7 @@ export function passAnywayOf(view: Pick<BasketView, 'passes' | 'restricted' | 'b
  * What the window's button sends (online only): the pass of the hold (its ONE client id), or the timing act as it was sent — the same
  * body, the same clientScanId — with the override. The page calls this and nothing else.
  */
-export function sendBasketAnyway(api: ApiClient, held: Exclude<BasketAnyway, OtherKindAnyway>, override: OverrideInput) {
+export function sendBasketAnyway(api: ApiClient, held: BasketAnyway, override: OverrideInput) {
   return held.kind === 'pass' ? passBasket(api, held.bundleId, { clientEventId: held.clientEventId, override }) : timingAnyway(api, held.route, held.clientScanId, held.body, override)
 }
 

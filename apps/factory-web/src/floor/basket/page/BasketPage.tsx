@@ -50,7 +50,7 @@ import type { DoneWay } from '../undo/done'
 // owr-s5-pr2a (C12, C13, C19, C20, C22): BASE's floor "Do it anyway" window over the page — the pass of a hold, a take over, a switch.
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 // owr-a-gh-walk2-floor (S5's walk 2, E32): and a step of another kind of work than the station's — the window, its reason as kindReason.
-import { kindReasonOf, otherKindAnywayOf, passAnywayOf, passedOf, passOpenerOf, sendBasketAnyway, timingAnywayOf, type BasketAnyway, type OtherKindAnyway } from '../anyway'
+import { kindReasonOf, otherKindAnywayOf, passAnywayOf, passedOf, passOpenerOf, sendBasketAnyway, timingAnywayOf, type OtherKindAnyway, type PageAnyway } from '../anyway'
 // owr-a-gh-walk2-floor (E33): a department picked in the head reads the basket again.
 import { usePhoneHead, workingPersonOf } from '../../frame/phone-head'
 import type { Translate } from '../../../lib/i18n/messages'
@@ -131,7 +131,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [held, setHeld] = useState<HeldAct | null>(null)
   const [override, setOverride] = useState<OverrideModel | null>(null)
   // owr-s5-pr2a: the act the "Do it anyway" window holds (as it was sent), and its send under way.
-  const [anyway, setAnyway] = useState<BasketAnyway | null>(null)
+  const [anyway, setAnyway] = useState<PageAnyway | null>(null)
   const [anywayBusy, setAnywayBusy] = useState(false)
   // owr-a-gh-walk2-floor (E32): the reason given here for a step of another kind of work (the window's), for that step's Start and Done.
   const kindReason = useRef<{ readonly operationId: string; readonly reason: string } | null>(null)
