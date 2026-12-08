@@ -52,6 +52,8 @@ export interface MeasureReading {
   readonly live: boolean
   /** Days of the buckets up to today that have no fact (not rebuilt yet). */
   readonly missingDays: number
+  /** Glitch hunt V02-P08: the same, per bucket (the period a reader shows says its own days, not the twelve read with it). */
+  readonly missingByBucket: number[]
   readonly problem: MeasureProblem | null
 }
 
@@ -66,7 +68,7 @@ interface Row {
   readonly rebuiltAt: Date | null
 }
 
-const empty = (buckets: readonly Bucket[], problem: MeasureProblem): MeasureReading => ({ values: buckets.map(() => null), currency: null, converted: [], asOf: null, live: false, missingDays: 0, problem })
+const empty = (buckets: readonly Bucket[], problem: MeasureProblem): MeasureReading => ({ values: buckets.map(() => null), currency: null, converted: [], asOf: null, live: false, missingDays: 0, missingByBucket: buckets.map(() => 0), problem })
 
 const amountOf = (number: FactNumber | { value?: unknown; priceAmount?: number | null; costAmount?: number | null; marginAmount?: number | null }): Decimal => {
   const row = number as { value?: unknown; priceAmount?: number | null; costAmount?: number | null; marginAmount?: number | null }
@@ -123,7 +125,7 @@ async function liveRows(caller: CommandCaller, actor: Actor, measure: Measure, f
 export async function readMeasures(caller: CommandCaller, actor: Actor, measureKeys: readonly string[], buckets: readonly Bucket[], place: Place = {}): Promise<Map<string, MeasureReading>> {
   const out = new Map<string, MeasureReading>()
   if (buckets.length === 0) {
-    for (const key of measureKeys) out.set(key, { values: [], currency: null, converted: [], asOf: null, live: false, missingDays: 0, problem: null })
+    for (const key of measureKeys) out.set(key, { values: [], currency: null, converted: [], asOf: null, live: false, missingDays: 0, missingByBucket: [], problem: null })
     return out
   }
   const from = buckets.map((bucket) => bucket.from).sort()[0]!
@@ -159,10 +161,12 @@ export async function readMeasures(caller: CommandCaller, actor: Actor, measureK
 }
 
 async function sumRows(caller: CommandCaller, measure: Measure, rows: readonly Row[], unconverted: readonly Row[], buckets: readonly Bucket[], today: BusinessDate, live: boolean, lines: boolean): Promise<MeasureReading> {
-  const asked = new Set(buckets.flatMap((bucket) => eachDay(bucket.from, bucket.to < today ? bucket.to : today)))
+  const daysOf = (bucket: Bucket) => eachDay(bucket.from, bucket.to < today ? bucket.to : today)
+  const asked = new Set(buckets.flatMap(daysOf))
   const seen = new Set(rows.map((row) => row.day))
   const missingDays = [...asked].filter((day) => !seen.has(day)).length
-  if (rows.length === 0 && !live) return { values: buckets.map(() => null), currency: null, converted: [], asOf: null, live, missingDays, problem: 'NOT_BUILT' }
+  const missingByBucket = buckets.map((bucket) => daysOf(bucket).filter((day) => !seen.has(day)).length)
+  if (rows.length === 0 && !live) return { values: buckets.map(() => null), currency: null, converted: [], asOf: null, live, missingDays, missingByBucket, problem: 'NOT_BUILT' }
   const currencies = [...new Set(rows.flatMap((row) => (row.currency ? [row.currency] : [])))].sort()
   let currency: string | null = currencies[0] ?? null
   let counted = rows as Row[]
@@ -217,6 +221,7 @@ async function sumRows(caller: CommandCaller, measure: Measure, rows: readonly R
     asOf: live ? serverClock.now() : stamps.length > 0 ? new Date(Math.min(...stamps)) : null,
     live,
     missingDays,
+    missingByBucket,
     problem: mixed ? 'MIXED_CURRENCIES' : null,
   }
 }

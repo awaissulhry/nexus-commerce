@@ -49,7 +49,8 @@ const freshnessOf = (reading: KpiReading) => ({
   asOf: reading.asOf ? toUtcIso(reading.asOf) : null,
   stale: reading.stale,
   live: reading.live,
-  missingDays: reading.missingDays,
+  // Glitch hunt V02-P08: the days not built of the period shown (the last one read), as the KPI library's.
+  missingDays: reading.missingByBucket.at(-1) ?? 0,
   problem: reading.problem,
 })
 

@@ -59,9 +59,12 @@ function rowIssues(values: Readonly<Record<string, CellValue>>): RowIssue[] {
   return issues
 }
 
-/** The importer of one record type's custom values (`fields.orders` …). */
-export function customValuesImporter(key: string, label: string): Importer<typeof COLUMNS> {
-  return defineImporter({ key, label, description: `One row per ${label.toLowerCase()} and custom field.`, columns: COLUMNS, keyColumns: ['record', 'field'], validateRow: rowIssues })
+/**
+ * The importer of one record type's custom values (`fields.orders` …), named after the record type (`Order`: "Order custom
+ * fields", "One row per order and custom field.").
+ */
+export function customValuesImporter(key: string, recordLabel: string): Importer<typeof COLUMNS> {
+  return defineImporter({ key, label: `${recordLabel} custom fields`, description: `One row per ${recordLabel.toLowerCase()} and custom field.`, columns: COLUMNS, keyColumns: ['record', 'field'], validateRow: rowIssues })
 }
 
 /** Made-up rows for a template: a text value, a day, a number and a price amount. */

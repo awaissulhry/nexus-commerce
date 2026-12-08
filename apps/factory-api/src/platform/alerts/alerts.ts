@@ -68,7 +68,8 @@ const scopeOf = (row: Pick<AlertRow, 'companyId' | 'siteId' | 'partyId'>) => ({ 
 
 export function alertView(row: AlertRow, context: ViewContext) {
   const person = (id: string | null) => (id ? { id, name: context.names.get(id) ?? '', me: id === context.me } : null)
-  const phrase = alertPhrase(row.ruleKind, row.recordLabel, row.facts)
+  // Glitch hunt V02-P19: an open alert's days counted from today; a resolved one keeps its words as raised.
+  const phrase = alertPhrase(row.ruleKind, row.recordLabel, row.facts, row.state === 'RESOLVED' ? undefined : businessDate(context.now))
   const recipient = isRecipient(context.held, row.rule.recipientRoleId, scopeOf(row))
   const mayHandle = maySee(context.actor, row, ALERTS_HANDLE)
   return {
