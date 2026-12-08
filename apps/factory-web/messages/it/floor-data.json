@@ -163,5 +163,71 @@
     "MATERIAL": "Materiale",
     "QUALITY": "Qualità",
     "OTHER": "Altro"
+  },
+  "DEFECT": {
+    "SEAM-OPEN": "Cucitura aperta",
+    "STITCH-SKIP": "Punto saltato",
+    "PUCKERING": "Arricciatura",
+    "NEEDLE-HOLES": "Fori di ago",
+    "SHADE-DIFF": "Differenza di tono",
+    "HIDE-SCAR": "Cicatrice o marchio",
+    "GRAIN-CRACK": "Crepa del fiore",
+    "LOOSE-GRAIN": "Fiore staccato",
+    "COLOUR-RUB": "Scolorimento",
+    "ZIP-MISALIGNED": "Cerniera storta",
+    "ARMOUR-POCKET-MISSING": "Tasca protezione mancante",
+    "LABEL-WRONG": "Etichetta errata o mancante",
+    "STAIN": "Macchia",
+    "THREAD-END": "Filo non tagliato",
+    "OTHER": "Altro"
+  },
+  "GRADE": {
+    "A": "Prima scelta",
+    "B": "Seconda scelta",
+    "C": "Terza scelta",
+    "D": "Quarta scelta"
+  },
+  "CHECK": {
+    "INC-LEATHER": {
+      "SHADE": "Gruppo di tono contro il campione",
+      "THICKNESS": "Spessore",
+      "GRAIN": "Fiore senza difetti nelle zone utili",
+      "CRVI_REPORT": "Rapporto cromo VI del lotto presente",
+      "DEFECT_PHOTO": "Foto dei difetti trovati"
+    },
+    "INL-FIRST": {
+      "READ_SHEET": "Leggere la scheda tecnica del modello",
+      "SAFETY_SEAMS": "Cuciture di sicurezza (doppie o triple) nelle zone di impatto",
+      "STITCHES_3CM": "Punti contati su 3 cm",
+      "PROTECTOR_POCKETS": "Tasche delle protezioni nella posizione giusta",
+      "THREAD": "Filo e colore come da scheda"
+    },
+    "FIN-JACKET": {
+      "EN17092_CLASS_LABEL": "Etichetta classe EN 17092 uguale alla classe del certificato",
+      "SIZE_LABEL": "Etichetta taglia",
+      "CE_MARK": "Marcatura CE",
+      "CARE_LABEL": "Etichetta di manutenzione",
+      "FIBRE_COMPOSITION": "Composizione fibrosa (Reg. 1007/2011 art. 12)",
+      "ANIMAL_ORIGIN_PHRASE": "'Contiene parti non tessili di origine animale'",
+      "ZIPS": "Cerniere",
+      "REFLECTIVES": "Rifrangenti",
+      "ARMOUR_FITTED": "Protezioni montate, taglia giusta, marcate EN 1621",
+      "HANGTAGS": "Cartellini",
+      "USER_INFORMATION": "Nota informativa nelle lingue del mercato",
+      "PACKAGING": "Imballo",
+      "CHEST": "Mezzo torace"
+    }
+  },
+  "COURSE": {
+    "GENERAL": "Formazione generale dei lavoratori",
+    "SPECIFIC-LOW": "Formazione specifica, rischio basso",
+    "SPECIFIC-MEDIUM": "Formazione specifica, rischio medio",
+    "SPECIFIC-HIGH": "Formazione specifica, rischio alto",
+    "SUPERVISOR": "Formazione preposti",
+    "MANAGER": "Formazione dirigenti",
+    "RLS": "Rappresentante dei lavoratori per la sicurezza (RLS)",
+    "FIRST-AID": "Addetti al primo soccorso",
+    "FIRE": "Addetti antincendio e gestione delle emergenze",
+    "FORKLIFT": "Addetti alla conduzione di carrelli elevatori"
   }
 }

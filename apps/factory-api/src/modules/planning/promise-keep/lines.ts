@@ -207,13 +207,20 @@ export async function promiseLinesOf(db: Reader, context: OfficeContext, site: S
   const positions = await backlogPositions(db, site.companyId)
   const position = (line: KeepLine) => positions.get(line.orderId) ?? Number.MAX_SAFE_INTEGER
   const engineOf = new Map<string, { state: SizeState; date: BusinessDate | null }>()
+  // gh-s4-speed-order-read: each destination's market read once for the engine's question and the certificate check below.
+  const markets = new Map<string | null, { market: GateMarket | null; destination: string | null }>()
+  const marketOf = async (country: string | null) => {
+    if (!markets.has(country)) markets.set(country, await marketFor(db, country))
+    return markets.get(country)!
+  }
   const byCountry = new Map<string | null, typeof facts>()
   for (const entry of [...facts].sort((a, b) => position(a.line) - position(b.line) || (a.line.order.number < b.line.order.number ? -1 : a.line.order.number > b.line.order.number ? 1 : a.line.seq - b.line.seq))) {
     if (!entry.sizes.some((size) => size.uncovered > 0)) continue
     byCountry.set(entry.country, [...(byCountry.get(entry.country) ?? []), entry])
   }
   for (const [country, group] of byCountry) {
-    const { where: asked } = await whereOf(db, site, now, country)
+    // gh-s4-speed-order-read: the first make day above (the same site and day) and the destination's market, not read again.
+    const { where: asked } = await whereOf(db, site, now, country, { firstMakeDay, market: await marketOf(country) })
     const asks: PromiseAsk[] = group.map(({ line, sizes }) => ({
       key: line.id,
       orderLineId: line.id,
@@ -229,12 +236,7 @@ export async function promiseLinesOf(db: Reader, context: OfficeContext, site: S
     }
   }
 
-  // The certificate on each size's promised day (PLN-179), per destination.
-  const markets = new Map<string | null, { market: GateMarket | null; destination: string | null }>()
-  const marketOf = async (country: string | null) => {
-    if (!markets.has(country)) markets.set(country, await marketFor(db, country))
-    return markets.get(country)!
-  }
+  // The certificate on each size's promised day (PLN-179), per destination (each market read once, above).
   const certificateOf = new Map<string, SizeCertificate>()
   // gh-s4 (glitch hunt SW-2): one gate question per style, destination and day for every line that asks it, not one per line.
   const questions = new Map<string, { styleId: string; styleCode: string; market: { market: GateMarket | null; destination: string | null }; day: BusinessDate; asks: CertificateAsk[] }>()

@@ -173,7 +173,8 @@ export function FloorBoardView({ model, onAction }: { model: FloorBoardModel; on
           </div>
           <div className="fw-fb-pc">
             <div className="fw-fb-board" style={{ '--fw-fb-cols': chips.length } as CSSProperties}>
-              {columnsOf(model.board, locale).map((column) => (
+              {/* owr-a-gh-floor-data-3: the PC's columns name the departments in the floor's language too (as the phone's chips) */}
+              {columnsOf(model.board, lang).map((column) => (
                 <section key={column.key} className={`fw-fb-col ${departmentToneClass(column.dept ? column.dept.tone : 'emerald')}`} aria-label={column.dept ? column.dept.name : t('chips.ready')}>
                   <h2 className="fw-fb-col-head">
                     <DeptDisc dept={column.dept} />

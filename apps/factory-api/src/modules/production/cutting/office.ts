@@ -10,9 +10,9 @@ import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { workOrderYieldOf } from '../yield/views'
+import { workOrderYieldsOf } from '../yield/views'
 import type { CUT_STATES, CUT_VIEWS } from './contract'
-import { liveOf, readCells, readEntries, readPieces, readPlannedParts, readStations, type CellRow, type EntryRow, type Reader } from './store'
+import { liveOf, readCellsOf, readEntriesOf, readPieces, readPlannedPartsOf, readStations, type CellRow, type EntryRow, type Reader } from './store'
 import { workOrderWhere } from '../work-orders/scope' // B-PR-04b
 import { customerOfRow, workOrderCustomers } from '../work-orders/customers' // F-PR-02
 
@@ -124,14 +124,22 @@ export async function cutsList(caller: CommandCaller, query: CutsQuery) {
       take: CANDIDATES,
       select: HEADER,
     })
+    // gh-s4 (speed sweep S7): the candidates' planned parts, cells, entries and pieces read once for all of them (one read of
+    // each kind), not one work order after another; each weighed from its own rows as before.
+    const plannedOf = await readPlannedPartsOf(db, orders.map((workOrder) => workOrder.id))
+    const cut = orders.filter((workOrder) => (plannedOf.get(workOrder.id) ?? []).length > 0)
+    const cellsOf = await readCellsOf(db, cut)
+    const entriesOf = await readEntriesOf(db, cut.map((workOrder) => workOrder.id))
+    const liveOfOrder = new Map(cut.map((workOrder) => [workOrder.id, liveOf(entriesOf.get(workOrder.id)!)]))
+    const everyPiece = await readPieces(db, [...liveOfOrder.values()].flatMap((live) => live.map((entry) => entry.id)))
     const weighed: Weighed[] = []
-    for (const workOrder of orders) {
-      const planned = await readPlannedParts(db, workOrder.id)
-      if (planned.length === 0) continue
-      const cells = await readCells(db, workOrder.id, workOrder.styleId)
-      const entries = await readEntries(db, workOrder.id)
-      const live = liveOf(entries)
-      const pieces = await readPieces(db, live.map((entry) => entry.id))
+    for (const workOrder of cut) {
+      const planned = plannedOf.get(workOrder.id)!
+      const cells = cellsOf.get(workOrder.id) ?? []
+      const entries = entriesOf.get(workOrder.id)!
+      const live = liveOfOrder.get(workOrder.id)!
+      const mine = new Set(live.map((entry) => entry.id))
+      const pieces = everyPiece.filter((piece) => mine.has(piece.cutLogId))
       const progress = cellProgress(cells, planned, pieces)
       weighed.push({ workOrder, planned, cells, live, all: entries.entries, progress, pieces, state: cutStateOf(workOrder.status, progress, live.length) })
     }
@@ -165,6 +173,7 @@ async function rowsOf(db: Reader, page: readonly Weighed[]) {
   const recuts = await db.replacementRequest.groupBy({ by: ['workOrderId'], where: { workOrderId: { in: workOrderIds }, kind: 'RECUT', status: 'OPEN' }, _count: { _all: true } })
   const recutsOf = new Map(recuts.map((row) => [row.workOrderId, row._count._all]))
   const customers = await workOrderCustomers(db, workOrderIds) // F-PR-02: the Customer column
+  const yields = await workOrderYieldsOf(db, page.map((row) => row.workOrder)) // gh-s4 (speed sweep S7): every row's yield at once
   const rows = []
   for (const row of page) {
     const { workOrder } = row
@@ -178,7 +187,7 @@ async function rowsOf(db: Reader, page: readonly Weighed[]) {
       const uom = items.get(hides.get(entry.hideId)?.itemId ?? '')?.baseUom ?? 'FT2'
       used.set(uom, (used.get(uom) ?? ZERO).plus(entry.baseAreaUsed.toString()))
     }
-    const figures = await workOrderYieldOf(db, workOrder)
+    const figures = yields.get(workOrder.id)!
     const materials = new Map<string, { itemId: string; itemColourId: string | null; code: string; name: string; baseUom: string; colourCode: string | null }>()
     for (const part of row.planned) {
       const item = items.get(part.itemId)
