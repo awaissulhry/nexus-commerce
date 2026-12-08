@@ -18,6 +18,19 @@ prop; nothing else in an API changes, and a page that passes nothing new renders
   `axisScale(series, values)` turns it on for that case only (no value, nothing to overflow); with values, data outside the
   domain still widens it, as before. Commerce's rating axes (Reviews) keep their scale on a period with no rating too.
 
+## Fields: a long choice ends in "…", a switched-off Select or date looks switched off (glitch hunt gh-b-41) — 2026-12-08
+
+Two CSS fixes in the shared fields (V02-P31 · V13-P23 of the factory's visual review); no prop, no markup, no token changes.
+- **Select**: a choice wider than the box ends in "…" before the chevron (`text-overflow: ellipsis`, one line), as the Listbox
+  trigger already did. It was cut mid-letter ("Seed Buyer One · buyer.p1@exa") with no sign that it goes on.
+- **Switched off**, a Select and the Listbox / DateField trigger draw the sunken ground of a switched-off Input or Textarea
+  (`--nds-surface-sunken`). They drew a white ground (the Select under the browser's 70 % fade, the trigger faded whole to
+  55 %), so in one form the off Inputs were grey and the off Selects and dates beside them looked live. The words keep their
+  fade (the trigger's 55 % now on its words and mark, not its ground). The ground sits at low weight (`:where`): a page's or a
+  token's own ground still wins. In dark the sunken ground is close to the card, so dark looks as before.
+- Not changed (checked, not a fault): the calendar mark of a native date-time Input in dark draws light (#fff on the dark field,
+  measured on the factory's jobs page, 12-07 and 12-08) — the apps set `color-scheme: dark` on `html.dark`.
+
 ## CalendarGrid: one view switch, a day's words read whole, the year's numbers clear of the patterns (glitch hunt gh-b-40) — 2026-12-08
 
 Fixes in the calendar part (V06-P02 · V07-P08 · V09-P15 · V09-P16 of the factory's visual review). One new optional prop; a

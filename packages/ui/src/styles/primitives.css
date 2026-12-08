@@ -500,9 +500,20 @@
   background: var(--nds-surface);
   cursor: pointer;
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  /* A choice wider than the box ends in "…" before the chevron, as the Listbox trigger does (glitch hunt gh-b-41, V02-P31):
+     without it a long choice ("Seed Buyer One · buyer.p1@exa") was cut mid-letter with no sign that it goes on. */
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .nds-select select:hover {
   border-color: var(--nds-border-strong);
+}
+/* Switched off, a Select draws the sunken ground of a switched-off Input or Textarea under the browser's fade (gh-b-41,
+   V13-P23): on a white ground, the off Selects in a form looked live beside the grey off Inputs. Weight (0,1,1) through
+   `:where`: a page's or a token's own ground still wins. */
+.nds-select select:where(:disabled) {
+  background: var(--nds-surface-sunken);
+  cursor: default;
 }
 .nds-select select:focus-visible {
   outline: 2px solid var(--nds-text);
