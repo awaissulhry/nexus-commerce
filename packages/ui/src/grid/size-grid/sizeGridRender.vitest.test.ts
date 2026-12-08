@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -128,5 +129,20 @@ describe('SizeGridView', () => {
     expect(html).toContain('>Colore</th>')
     expect(html).toContain('>Totale</th>')
     expect(html).toContain('>1209</td>')
+  })
+})
+
+describe('size grid stylesheet', () => {
+  // gh-b-42 (V10-P14#1): `.nds-size-grid-num` alone (0,1,0) lost to the cells' `padding: 0` (0,1,1), and the read view's
+  // numbers sat on the cell's right border. Their padding is set under the table; the edit view's own rule stays after it.
+  const css = readFileSync(new URL('./size-grid.css', import.meta.url), 'utf8')
+  it('gives the read view numbers their padding at a weight above the cells reset, the edit view rule after it', () => {
+    const reset = css.indexOf('.nds-size-grid-table td {')
+    const read = css.indexOf('.nds-size-grid-table .nds-size-grid-num {')
+    const edit = css.indexOf(".nds-size-grid[data-mode='edit'] .nds-size-grid-num {")
+    expect(reset).toBeGreaterThan(-1)
+    expect(read).toBeGreaterThan(reset)
+    expect(edit).toBeGreaterThan(read)
+    expect(css.slice(read, css.indexOf('}', read))).toMatch(/padding:\s*var\(--nds-space-4\) var\(--nds-space-8\)/)
   })
 })

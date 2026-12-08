@@ -17,12 +17,11 @@
  * import, so this costs nothing and cannot regress.
  */
 import '../styles/primitives.css'
-import { useCallback, useEffect, useRef, type ReactNode, type KeyboardEvent } from 'react'
+import { useCallback, useLayoutEffect, useRef, type ReactNode, type KeyboardEvent } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Size } from './size'
 import { rovingTabIndex } from '../lib/roving-tabindex'
-import { revealDelta, stripStep } from '../components/tabsScroll'
-import { useStripEdges } from '../components/useStripEdges'
+import { revealDelta, stripEdges, stripStep } from '../components/tabsScroll'
 
 export interface SegmentedOption {
   value: string
@@ -84,17 +83,26 @@ export function SegmentedControl({ options, value, onChange, size = 'md', disabl
   const selectedIndex = options.findIndex((o) => o.value === value)
   // The option values in order, as one value: an option added or taken away moves the chosen one.
   const optionKey = options.map((o) => o.value).join('\u0000')
-  // Each edge with more options beyond it is marked on the frame, which the CSS turns into a fade and an arrow.
-  useStripEdges(ref, frameRef, scrolls, optionKey, '.nds-seg-opt')
-  // The chosen option comes wholly into view, clear of the fade — now, and whenever an option's size changes (a label
-  // that arrives late, a font that loads) — as a Tabs strip does with its tab. Only the track scrolls. The option counts
-  // with the track's padding beside it, so the first and the last one take the track to its very end: 2px of padding
-  // left beyond them would still be "more", and the fade and the arrow would sit on the option just shown.
-  useEffect(() => {
-    const track = ref.current
-    if (!scrolls || !track || selectedIndex < 0) return
+  // The overflow marker, before the first paint (a layout effect): the frame carries `data-more-start` / `data-more-end`
+  // while options lie beyond that edge (`stripEdges`, the Tabs strip's rule), which the CSS turns into a fade, an arrow
+  // and the track's scroll (only then: a scroll box clips the chosen pill's shadow). The chosen option comes wholly into
+  // view, clear of the fade — now, when the options or any size change (a label that arrives late, a font that loads,
+  // a narrower window), as a Tabs strip does with its tab; only the track scrolls. It counts with the track's padding
+  // beside it, so the first and the last option take the track to its very end (2px left beyond them would still be
+  // "more", and the fade and the arrow would sit on the option just shown). Direct DOM writes, only on a change.
+  useLayoutEffect(() => {
+    const track = ref.current, frame = frameRef.current
+    if (!scrolls || !track || !frame) return
+    let pending = 0
+    const mark = () => {
+      pending = 0
+      const edges = stripEdges(track)
+      for (const [attr, on] of [['data-more-start', edges.start], ['data-more-end', edges.end]] as const) {
+        if (on !== frame.hasAttribute(attr)) frame.toggleAttribute(attr, on)
+      }
+    }
     const reveal = () => {
-      const on = track.querySelectorAll<HTMLElement>('.nds-seg-opt')[selectedIndex]
+      const on = selectedIndex < 0 ? undefined : track.querySelectorAll<HTMLElement>('.nds-seg-opt')[selectedIndex]
       if (!on) return
       const style = getComputedStyle(track)
       const box = on.getBoundingClientRect()
@@ -102,11 +110,23 @@ export function SegmentedControl({ options, value, onChange, size = 'md', disabl
       const delta = revealDelta(track.getBoundingClientRect(), room, track)
       if (delta) track.scrollLeft += delta
     }
-    reveal()
-    if (typeof ResizeObserver === 'undefined') return
-    const sizes = new ResizeObserver(reveal)
-    track.querySelectorAll<HTMLElement>('.nds-seg-opt').forEach((opt) => sizes.observe(opt))
-    return () => sizes.disconnect()
+    const settle = () => {
+      if (pending) cancelAnimationFrame(pending)
+      mark()
+      reveal()
+      mark()
+    }
+    const schedule = () => { if (!pending) pending = requestAnimationFrame(mark) }
+    settle()
+    track.addEventListener('scroll', schedule, { passive: true })
+    const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(settle)
+    sizes?.observe(track)
+    track.querySelectorAll<HTMLElement>('.nds-seg-opt').forEach((opt) => sizes?.observe(opt))
+    return () => {
+      track.removeEventListener('scroll', schedule)
+      sizes?.disconnect()
+      if (pending) cancelAnimationFrame(pending)
+    }
   }, [scrolls, selectedIndex, optionKey])
   const scrollTrack = useCallback((dir: -1 | 1) => {
     const track = ref.current

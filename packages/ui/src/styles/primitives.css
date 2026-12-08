@@ -1627,8 +1627,16 @@ button.nds-token > .t,
 .nds-seg.scrollable {
   min-width: 0;
   max-width: 100%;
-  overflow-x: auto;
   scrollbar-width: none;
+}
+/* A scroll box only while options lie beyond an edge: a scroll box clips, and the chosen pill's shadow would lose its
+   last pixel on a track that fits. */
+.nds-seg-scroller:is([data-more-start], [data-more-end]) > .nds-seg.scrollable {
+  overflow-x: auto;
+}
+/* …and while it scrolls, the keyboard ring sits inside the track's 2px padding, which the scroll box clips beyond. */
+.nds-seg-scroller:is([data-more-start], [data-more-end]) > .nds-seg.scrollable > .nds-seg-opt:focus-visible {
+  outline-offset: -1px;
 }
 .nds-seg.scrollable::-webkit-scrollbar { display: none; }
 .nds-seg.scrollable > .nds-seg-opt { flex-shrink: 0; }

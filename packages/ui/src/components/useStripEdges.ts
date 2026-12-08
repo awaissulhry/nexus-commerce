@@ -6,10 +6,9 @@ import { stripEdges } from './tabsScroll'
  * the strip `list` has tabs beyond that edge, which the CSS turns into a fade and an arrow (`components.css`,
  * `.nds-tabs-scroller`). Follows the strip's scroll and the size of the strip and every tab; `key` re-attaches when the
  * tabs change. Direct DOM writes, only on a change and at most once a frame: no React state, no re-render while
- * scrolling. Rules: `tabsScroll.ts` (tested). `items` names the strip's items (default the tabs; SegmentedControl's
- * options for its `overflow="scroll"`, `.nds-seg-scroller` in primitives.css).
+ * scrolling. Rules: `tabsScroll.ts` (tested).
  */
-export function useStripEdges(list: RefObject<HTMLElement | null>, frame: RefObject<HTMLElement | null>, enabled: boolean, key: string, items = '[data-tab-id]'): void {
+export function useStripEdges(list: RefObject<HTMLElement | null>, frame: RefObject<HTMLElement | null>, enabled: boolean, key: string): void {
   useEffect(() => {
     const strip = list.current, host = frame.current
     if (!enabled || !strip || !host) return
@@ -26,11 +25,11 @@ export function useStripEdges(list: RefObject<HTMLElement | null>, frame: RefObj
     strip.addEventListener('scroll', schedule, { passive: true })
     const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
     sizes?.observe(strip)
-    strip.querySelectorAll<HTMLElement>(items).forEach((item) => sizes?.observe(item))
+    strip.querySelectorAll<HTMLElement>('[data-tab-id]').forEach((tab) => sizes?.observe(tab))
     return () => {
       strip.removeEventListener('scroll', schedule)
       sizes?.disconnect()
       if (pending) cancelAnimationFrame(pending)
     }
-  }, [list, frame, enabled, key, items])
+  }, [list, frame, enabled, key])
 }
