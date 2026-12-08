@@ -38,6 +38,7 @@ import { orderProductionColumns, type ProductionColumns } from './production-col
 import type { OrderSheetQuery, SheetLineView, SheetRowView } from './sheet-contract'
 import { rowPairOf, sheetPairFiles, sheetPairs, type PairFiles, type PairLine } from './sheet-pairs' // owr-s2-40 (D3 a): the front + back pair
 import { dayOrNull, LEFT } from './store'
+import { orderDesignRecords } from './design-records' // owr-s1-r5-2
 
 /**
  * owb-of1 step 1 (order workflow, plan.md § 5b "the orders sheet", § 5c "no loophole"; research R-office O1): GET /sales/orders/sheet —
@@ -435,7 +436,6 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
   const styleCode = new Map(askedStyles.length > 0 ? (await client.style.findMany({ where: { id: { in: askedStyles } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]) : [])
   const colourName = new Map(askedColours.length > 0 ? (await client.colourway.findMany({ where: { id: { in: askedColours } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]) : [])
   const ownColumns = await ownColumnsOf(client, { orderIds: ids })
-  const lineIds = lineRows.map((line) => line.id)
   // owr-b-83 (F16, S3; prototype sheet.js:98 C row `it.leather`): each line's LEATHER by name — the ONE reader the price and the order page
   // read (pricing/agreed-or-list orderLineLeatherNames); none: null (the sheet's words say "Not decided yet"). Was the colourway's name.
   const leathers = await orderLineLeatherNames(client, lineRows.filter((line) => sheetLineKindOf(line.kind)).map((line) => line.id))
@@ -497,15 +497,16 @@ async function orderFactsOf(client: Reader, context: OfficeContext, actor: Actor
       }),
     )
   }
-  // The design's state: the newest PROOF or ARTWORK approval asked on the order or one of its lines (withdrawn ones aside).
+  // The design's state: the newest PROOF or ARTWORK approval asked on the order or one of its lines (withdrawn ones aside) — owr-s1-r5-2:
+  // or on the Draft / Sent order it was confirmed from (./design-records.ts, read through).
+  const designRecords = await orderDesignRecords(client, ids, { lines: lineRows })
   const approvals = await client.approvalRequest.findMany({
-    where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: [{ recordType: 'SalesOrder', recordId: { in: ids } }, ...(lineIds.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: lineIds } }] : [])] },
+    where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: designRecords.where },
     select: { recordType: true, recordId: true, status: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
-  const orderOfLine = new Map(lineRows.map((line) => [line.id, line.orderId]))
   for (const approval of approvals) {
-    const orderId = approval.recordType === 'SalesOrder' ? approval.recordId : orderOfLine.get(approval.recordId)
+    const orderId = designRecords.orderOf(approval)
     if (!orderId || design.has(orderId)) continue
     const state = approval.status === 'OPEN' ? 'WAITS' : approval.status === 'APPROVED' || approval.status === 'APPROVED_WITH_CHANGES' ? 'APPROVED' : approval.status === 'REFUSED' ? 'CHANGE' : null
     if (state) design.set(orderId, state)

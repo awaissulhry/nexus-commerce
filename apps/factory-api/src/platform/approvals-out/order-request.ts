@@ -16,7 +16,9 @@ import { sameWords, words, type ApprovalRecord, type RecordAdapter } from './ada
  *               (confirmed into an order or a quote, refused, withdrawn): the design is then asked on the confirmed order
  *   files       the request's OWN records (the request and its lines: sales/orders/picture-set requestOwnFileRecords, the picture's ONE
  *               rule); the request's walls hold per file (office.ts: priced, measurement sheets)
- *   thread      the request's own (its customer's, the office's; platform/threads records.ts): the answer is kept there
+ *   thread      the request's own (its customer's, the office's; platform/threads records.ts): the answer is kept there — owr-s1-r5-2:
+ *               once confirmed into an order, the order's (carried at Confirm: the order reads the request's artwork as its own,
+ *               modules/sales/orders/design-records.ts; the approval itself never moves)
  *   rights      seeing it orders.view, asking orders.manage (as on the order); the office designer asks on a request it is on
  *               (office.ts DESIGN_RECORDS, the ONE "on the order" rule)
  *
@@ -32,7 +34,7 @@ const OPEN_STATES: readonly string[] = ['DRAFT', 'SENT']
 const labelOf = (number: string | null): Words => (number ? sameWords(number) : RECORD_WORDS.draftOrder)
 
 async function requestOf(client: Client, id: string) {
-  return client.portalOrderRequest.findUnique({ where: { id }, select: { companyId: true, partyId: true, number: true, status: true } })
+  return client.portalOrderRequest.findUnique({ where: { id }, select: { companyId: true, partyId: true, number: true, status: true, salesOrderId: true /* owr-s1-r5-2 */ } })
 }
 
 export const ORDER_REQUEST_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>({
@@ -45,7 +47,9 @@ export const ORDER_REQUEST_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>
     if (!row) return null
     const label = labelOf(row.number)
     const held = OPEN_STATES.includes(row.status) ? null : `${label.en} was confirmed, refused or withdrawn: ask for the design approval on the confirmed order.`
-    return { companyId: row.companyId, siteId: null, partyId: row.partyId, label, held, thread: { type: ORDER_REQUEST_RECORD, id: recordId } }
+    // owr-s1-r5-2: confirmed into an order, the answer lands on the order's thread (where its design is talked about from then on).
+    const thread = row.salesOrderId ? { type: 'SalesOrder', id: row.salesOrderId } : { type: ORDER_REQUEST_RECORD, id: recordId }
+    return { companyId: row.companyId, siteId: null, partyId: row.partyId, label, held, thread }
   },
   fileRecords: (client, recordId) => requestOwnFileRecords(client, recordId),
   async content(client, request, locale: ApprovalLocale) {

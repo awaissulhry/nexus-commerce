@@ -19,6 +19,7 @@ import type { DesignDeskView } from './contract'
 import { basketNameOfCode } from '../../production/baskets/name'
 import { readLines, readPeople } from '../portal-ordering/store' // owr-s1-f12a: a Draft / Sent order's pieces, as its own read counts them
 import { piecesOfLine } from '../portal-ordering/people'
+import { orderDesignRecords } from '../orders/design-records' // owr-s1-r5-2
 
 /**
  * owb-of2 step 4 (order workflow, plan.md § 5f "Design desk", R20; LF shared-asks: S5 00:36 openDesignerAsks, S3 07:43 placedOf):
@@ -135,17 +136,19 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     // gh-s1-desk (glitch hunt 12-07, E4): the NEWEST design request of each record decides its card — OPEN waits for approval; REFUSED or
     // APPROVED_WITH_CHANGES (no newer ask) is "A change is asked". Before, only OPEN rows were read: the change cards and their tile were
     // always empty, and the customer's change ask dropped off the desk. An older answer under a newer ask is history, not a card.
-    const lineIds = lines.map((line) => line.id)
-    const orderOfLine = new Map(lines.map((line) => [line.id, line.orderId]))
+    // owr-s1-r5-2: + the artwork asked on the Draft / Sent order an order was confirmed from (../orders/design-records.ts, read through):
+    // it is the ORDER's design — one card with the order's own asks (the newest of both decides), never a second one.
+    const designRecords = await orderDesignRecords(client, orderIds, { lines })
     const designRows = orderIds.length > 0
       ? await client.approvalRequest.findMany({
-          where: { kind: { in: ['PROOF', 'ARTWORK'] }, OR: [{ recordType: 'SalesOrder', recordId: { in: orderIds } }, ...(lineIds.length > 0 ? [{ recordType: 'SalesOrderLine', recordId: { in: lineIds } }] : [])] },
+          where: { kind: { in: ['PROOF', 'ARTWORK'] }, OR: designRecords.where },
           select: { id: true, recordType: true, recordId: true, kind: true, status: true, createdAt: true },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         })
       : []
+    const keyOf = (row: (typeof designRows)[number]): string => (row.recordType === 'PortalOrderRequest' ? `SalesOrder:${designRecords.orderOf(row)}` : `${row.recordType}:${row.recordId}`)
     const newestOf = new Map<string, (typeof designRows)[number]>()
-    for (const row of designRows) if (!newestOf.has(`${row.recordType}:${row.recordId}`)) newestOf.set(`${row.recordType}:${row.recordId}`, row)
+    for (const row of designRows) if (!newestOf.has(keyOf(row))) newestOf.set(keyOf(row), row)
     const approvals = [...newestOf.values()]
       .filter((row) => DESK_STATES.has(row.status))
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
@@ -213,7 +216,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         }]
       }),
       approvals: approvals.flatMap((approval) => {
-        const orderId = approval.recordType === 'SalesOrder' ? approval.recordId : orderOfLine.get(approval.recordId)
+        const orderId = designRecords.orderOf(approval) // owr-s1-r5-2
         const order = orderId ? orderOf.get(orderId) : undefined
         if (!order) return []
         return [{ approvalId: approval.id, orderId: order.id, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,

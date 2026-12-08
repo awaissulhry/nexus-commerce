@@ -26,6 +26,12 @@ import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '
  *          the design approvals only
  *   R5-1d  customer A reads its own number (never the office's series), customer B never reads it; A's yes lands on the order's thread
  *   R5-1e  four eyes: the person who asked never records the yes by mail for the customer (OWN_ASK); a second person does
+ * owr-s1-r5-2 (row 5 r5-2): carried at Confirm — the order reads the artwork asked on the Draft / Sent order it came from as its own, read
+ * through (modules/sales/orders/design-records.ts), nothing rewritten:
+ *   R5-2a  asked on the Sent order, then confirmed: the approval stays the request's; the order's list, sheet, customer waits, print,
+ *          desk (one card) and the customer's order page read it as the order's waiting design; asking again on the order meets it
+ *          (REPLACES_WAITING), so the customer is never asked twice
+ *   R5-2b  the customer's yes after Confirm lands on the ORDER's thread; the order reads "approved" everywhere
  */
 
 let h: Harness
@@ -225,5 +231,63 @@ describe('owr-s1-r5-1 the design of a Draft / Sent order, asked before Confirm',
     const message = await one<{ direction: string; bodyText: string }>(`SELECT m.direction::text AS direction, m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'PortalOrderRequest' AND t."recordId" = $1 ORDER BY m."createdAt" DESC LIMIT 1`, [draft])
     expect(message.direction).toBe('OUTBOUND')
     expect(message.bodyText).toMatch(/Decided by us for you|Deciso da noi per voi/)
+  })
+})
+
+describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwork as its own', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  let orderId = ''
+  let carried: Json = {}
+  let own = 0
+  const sheetRow = async () => ((await as(owner.browser, 'GET', `/sales/orders/sheet?partyId=${world.p1}&limit=200`)).rows as Json[]).find((row) => row.id === orderId)
+  const waitsOfOrder = async () => ((await as(owner.browser, 'GET', `/sales/customers/${world.p1}/customer-waits`)).orders as Json[]).find((entry) => entry.orderId === orderId)?.things.map((thing: Json) => thing.kind) ?? []
+  const orderList = async () => (await as(owner.browser, 'GET', `/approvals-out?recordType=SalesOrder&recordId=${orderId}`)).requests as Json[]
+
+  it('R5-2a asked on the Sent order, then confirmed: the order reads it as its waiting design everywhere; asking again meets it', async () => {
+    const photo = await photoOf('PortalOrderRequest', sent, 'Made-up second design.png')
+    carried = (await as(owner.browser, 'POST', '/approvals-out', ask(sent, [photo], { question: 'Made-up: is the second design right?' }), 201)).request
+    const version = (await one<{ version: number }>('SELECT version FROM "PortalOrderRequest" WHERE id = $1', [sent])).version
+    const accepted = await as(owner.browser, 'POST', `/sales/order-requests/${sent}/accept`, { version, as: 'ORDER' })
+    orderId = accepted.made.salesOrderId
+    expect(orderId).toBeTruthy()
+    own = (await one<{ seq: number }>('SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1', [orderId])).seq
+    // Nothing rewritten: both approvals stay the request's own (append-only).
+    expect(await admin('SELECT "recordType", status::text AS status FROM "ApprovalRequest" WHERE id = ANY($1::uuid[]) ORDER BY "createdAt"', [[sentAsk.id, carried.id]])).toEqual([
+      { recordType: 'PortalOrderRequest', status: 'APPROVED' },
+      { recordType: 'PortalOrderRequest', status: 'OPEN' },
+    ])
+    // The order page's list (its band and agreement): both, the newest first — the order's design waits.
+    const list = await orderList()
+    expect(list.map((request) => [request.id, request.status, request.record.type])).toEqual([
+      [carried.id, 'OPEN', 'PortalOrderRequest'],
+      [sentAsk.id, 'APPROVED', 'PortalOrderRequest'],
+    ])
+    expect((await sheetRow())?.news.design).toBe('WAITS')
+    expect(await waitsOfOrder()).toContain('DESIGN')
+    expect((await as(owner.browser, 'GET', `/production/orders/${orderId}/print-start`)).designWaits).toBe(true)
+    // The design desk: ONE card for the order, the request's approval.
+    const desk = (await as(owner.browser, 'GET', '/design-desk')).approvals as Json[]
+    expect(desk.filter((card) => card.orderId === orderId).map((card) => [card.approvalId, card.kind, card.state])).toEqual([[carried.id, 'ARTWORK', 'OPEN']])
+    // The customer's order page: the design waits for it, the window opens the request's approval.
+    const portal = await as(buyerA, 'GET', `/portal/sales-orders/${orderId}`)
+    expect(portal.order).toMatchObject({ design: 'WAITING_YOU', designApproval: { requestId: carried.id } })
+    // Asking the design again on the order meets the one that waits (never a second ask by surprise); nothing new is asked.
+    const again = await as(owner.browser, 'POST', '/approvals-out', { kind: 'ARTWORK', recordType: 'SalesOrder', recordId: orderId, question: 'Made-up: again?', fileIds: [await photoOf('SalesOrder', orderId, 'Made-up order design.png')], send: false }, 409)
+    expect(JSON.stringify(again)).toContain('REPLACES_WAITING')
+    expect((await orderList()).length).toBe(2)
+  })
+
+  it('R5-2b the customer’s yes after Confirm lands on the order’s thread; the order reads "approved" everywhere', async () => {
+    const page = await as(buyerA, 'GET', `/portal/approvals/${carried.id}`)
+    expect(page.may.answer).toBe(true)
+    await as(buyerA, 'POST', `/portal/approvals/${carried.id}/answer`, { decision: 'APPROVED', typedName: 'Seed Portal Buyer', version: page.request.version })
+    const message = await one<{ direction: string; bodyText: string }>(`SELECT m.direction::text AS direction, m."bodyText" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordType" = 'SalesOrder' AND t."recordId" = $1 ORDER BY m."createdAt" DESC LIMIT 1`, [orderId])
+    expect(message.direction).toBe('INBOUND')
+    expect(message.bodyText.split('\n')[0]).toMatch(new RegExp(`^(Grafica|Artwork) · #${own}$`))
+    expect((await orderList())[0]).toMatchObject({ id: carried.id, status: 'APPROVED', answer: { typedName: 'Seed Portal Buyer' } })
+    expect((await sheetRow())?.news.design).toBe('APPROVED')
+    expect(await waitsOfOrder()).not.toContain('DESIGN')
+    expect((await as(owner.browser, 'GET', `/production/orders/${orderId}/print-start`)).designWaits).toBe(false)
+    expect(((await as(owner.browser, 'GET', '/design-desk')).approvals as Json[]).filter((card) => card.orderId === orderId)).toEqual([])
+    expect((await as(buyerA, 'GET', `/portal/sales-orders/${orderId}`)).order.designApproval).toBeNull()
   })
 })
