@@ -1,3 +1,9 @@
+## The sheet's lowest height is a variable (Bulk operations PAGE-2c) — 2026-12-08
+
+- **`--nds-grid-sheet-min`** on `.nds-grid-sheet` (`GridSheet`, `SheetSurface`): the box's floor, 360 px by default, so every
+  page is unchanged. A page whose head is tall on a phone (the bulk sheet's tiles and filters) sets more, so its rows keep
+  room and the page scrolls (board Grid-phone: the sheet card 620 px under the tiles).
+
 ## JobProgress has a compact size for a grid cell (Bulk operations HIST-1) — 2026-12-08
 
 - **`JobProgress`** `size="compact"`: a running job in a grid cell (board History-runs): the label (which then carries the

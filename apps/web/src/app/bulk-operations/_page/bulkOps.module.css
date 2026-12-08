@@ -13,6 +13,14 @@
   min-height: 0;
 }
 
+/* A phone: the tiles, the filters and the chips take most of the screen, so the sheet keeps the board's 620 px (less on a
+   short screen) and the page scrolls (board Grid-phone; the DS sheet's floor, `--nds-grid-sheet-min`, is 360 px). */
+@media (max-width: 719px) {
+  .page {
+    --nds-grid-sheet-min: min(620px, calc(100dvh - 56px));
+  }
+}
+
 /* A page note above the sheet (a channel view not here yet, the markets read failed): the band's 16 px inner edge. */
 .notes {
   display: flex;
