@@ -13,6 +13,31 @@ so Bulk operations composes the same undo, paste and save path as the studio. No
   code is shown).
 - The studio imports the narrow files (`@/design-system/grid/sheet/<file>`), so a module that was light stays light.
 
+## Breadcrumbs in the design system; the rail says the current page on every row; a PageHeader in a subheader band (Bulk operations SHELL-1) — 2026-12-08
+
+The shell parts the Bulk operations area needs before its pages (DS gaps of its design, `DS-GAPS-FOUND.md`).
+- **`Breadcrumbs`** (new, `patterns/shell/Breadcrumbs.tsx` + `breadcrumbsModel.ts`, exported from `patterns/shell` and
+  `patterns`): the trail above a page's title, for the `PageHeader` eyebrow. `items` (`{ label, href, current? }`,
+  outermost first), the app's `LinkComponent` (default a plain `<a>`), `labels.navigation` (default "Breadcrumb"). It
+  draws the markup of the two hand copies it replaces — `<nav aria-label="Breadcrumb">`, a `<span>` per crumb, a hidden
+  " › " before all but the first — and marks at most ONE crumb `aria-current="page"` (the deepest the host marks). New
+  class `.nds-breadcrumbs`: its links take the eyebrow's colour, no underline (what the web's reset already drew). Reviews
+  uses it (`reviews-crumbs.tsx`): the same DOM plus the class, the same pixels. Listings' `ScopeCrumbs` stays a hand copy.
+- **AppRail**: every current row's link carries `aria-current="page"` — a sub-row ("Bulk Operations" under Products), a
+  channel row and a market row too (before: only a top-level row). A parent tinted `.section` (one of its rows is the
+  page) carries `aria-current="true"`: the collapsed rail hides its rows, so the parent's icon was the only row a screen
+  reader could reach and it said nothing. `RailLinkProps['aria-current']` widens to `'page' | 'true'`. No new words.
+- **Rail current sub-row colour**: new role `--nds-rail-current-fg` (light rail #134da3 7.21:1, dark rail #98bbf0
+  7.76:1) and chrome token `--nds-chrome-current-fg` (#98bbf0: 7.76:1 light chrome, 6.71:1 dark chrome, 6.63:1 on the
+  row hover). `.h10-subitem.on`, `.h10-subparent.on .subname` and `.h10-subsubitem.on` read it instead of the page's
+  `--nds-primary` (blue-600 on the chrome rail: 3.18:1). The web's chrome pin maps it (`shared-shell.css`,
+  `check-shell-pin-fresh.mjs` CHROME_PIN). In dark the web draws the same colour as before; the factory's rails have no
+  sub-rows.
+- **PageHeader in a subheader band**: `.nds-workspace-subheader-main > .nds-pagehdr` has no outer margin and its own
+  room (`--nds-space-14` / `--nds-space-16`), for a page that puts its PageHeader in the band of a subheader that is NOT
+  pinned (the toggle right before the title, board Kit-BulkNav). No page did before, so none changes.
+- Catalog: "Breadcrumbs · the trail above a page title" (`BreadcrumbsExample`).
+
 ## The product sheet moves into the design system: `SheetSurface`, its toolbar, its states and its filter chips (Bulk operations DS-1) — 2026-12-08
 
 The product studio's Information sheet renderer and its parts move from `apps/web/…/_studio/sheet/` into `grid/sheet/`, so

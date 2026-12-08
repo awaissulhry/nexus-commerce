@@ -104,7 +104,7 @@ beforeAll(() => scoped(async () => {
 /** The read the sheet takes (its stock pass asks no price permission: the price cells are not the sheet's). */
 const read = () => scoped(() => getMatrixRead({ productId: 'ss-p', accountId: acc.AMAZON, canEditPrice: false }))
 const attach = (rows: Row[], channel: string, marketplace: string, accountId = acc[channel]) =>
-  scoped(() => attachStudioStock({ rows, rootId: 'ss-p', channel, marketplace, accountId }))
+  scoped(() => attachStudioStock({ families: [{ rootId: 'ss-p', rows }], channel, marketplace, accountId }))
 /** The sheet values say what the cells say. */
 function expectValuesMatchCells(r: Row, cells: MatrixCells) {
   expect(r.values.stock_mode).toMatchObject({ value: cells.sync?.mode ?? null, writable: cells.writable.syncMode === true })
@@ -247,7 +247,7 @@ describe('every refusal is the Matrix sentence', () => {
       L.ss2De = await listing('ss2-c', 'AMAZON', 'DE', { account: acc.AMAZON_B })
     })
     const r = row('ss2-c', L.ss2De!)
-    await scoped(() => attachStudioStock({ rows: [r], rootId: 'ss2-p', channel: 'AMAZON', marketplace: 'DE', accountId: acc.AMAZON_B }))
+    await scoped(() => attachStudioStock({ families: [{ rootId: 'ss2-p', rows: [r] }], channel: 'AMAZON', marketplace: 'DE', accountId: acc.AMAZON_B }))
     expect(r.stock!.cells).toBeNull()
     for (const k of STUDIO_STOCK_KEYS) expect(r.values[k]).toMatchObject({ writable: false, writeBlockedReason: MATRIX_COPY.accountMismatch })
   })
@@ -258,7 +258,7 @@ describe('a standalone product is its own buyable listing', () => {
     let l: Listing | null = null
     await scoped(async () => { await product('ss-solo', { stock: 7 }); l = await listing('ss-solo', 'EBAY', 'IT') })
     const r = row('ss-solo', l, { isParent: true })
-    await scoped(() => attachStudioStock({ rows: [r], rootId: 'ss-solo', channel: 'EBAY', marketplace: 'IT', accountId: acc.EBAY }))
+    await scoped(() => attachStudioStock({ families: [{ rootId: 'ss-solo', rows: [r] }], channel: 'EBAY', marketplace: 'IT', accountId: acc.EBAY }))
     const m = await scoped(() => getMatrixRead({ productId: 'ss-solo', canEditPrice: false }))
     expect(m.rows[0]).toMatchObject({ id: 'ss-solo', role: 'variant' })
     expect(r.values.stock_qty).toMatchObject({ value: 7, writable: true })

@@ -4,7 +4,7 @@
  * (`listing_asin`) on Amazon, and the eBay Item ID (`listing_item_id`, Item ID control step I1: docs/sheet-ids-sku-rows). Studio-only, like the relationship columns (`studio-relationships.ts`): never in
  * `buildSheetColumns`, so export, import and the bulk row contract never see them.
  *
- *   read  — ONE `getMatrixRead` per channel sheet; each row carries its coordinate's `MatrixCells` unchanged
+*   read  — ONE `getMatrixRead` per family on a channel sheet; each row carries its coordinate's `MatrixCells` unchanged
  *           (`row.stock`), so the Matrix's words, tooltips and refusal sentences reach the sheet by construction;
  *   write — the sheet sends the Matrix write cell (`sheetStockWriteCell`) to `PATCH /studio/matrix` →
  *           `writeMatrixCells`: the same route, door, CAS and sentences as the Matrix tab;
@@ -404,15 +404,18 @@ export function confirmShopifyItemIds<R extends StudioRow>(rows: R[]): R[] {
 }
 
 /**
- * Fill every row's stock cells (and, on Amazon, its B2B pair and ASIN) from ONE Matrix read of the family. Each row gets
+ * Fill every row's stock cells (and, on Amazon, its B2B pair and ASIN) from its family's Matrix read. Each row gets
  * `row.stock` (the cells the web draws and writes) and `values.stock_*` (value = mode / `sync.intended` / `sync.buffer`
  * for counts and export; writable and the reason are the Matrix's `writable` / `writeBlockedReason`). A row without a
  * listing, or whose market the Matrix shows with another listing (another account's), is held with the Matrix's words.
  * On Amazon each row also gets `row.business`: its MARKET's cells (the business offer is per market), shown read only.
  */
 export async function attachStudioStock(input: {
-  rows: StockRow[]
-  rootId: string
+  /**
+   * The sheet's families and their rows (Bulk Operations API-1: a sheet of many families; the studio: one). Each family's
+   * cells come from that family's own Matrix read, exactly as on its own sheet; the suggested ASINs are one read for all.
+   */
+  families: ReadonlyArray<{ rootId: string; rows: StockRow[] }>
   channel: string
   marketplace: string
   /** The sheet's account (`context.connectionId`): the Matrix reads with it, as the Matrix tab does. */
@@ -425,15 +428,25 @@ export async function attachStudioStock(input: {
 }): Promise<{ ms: number }> {
   const t0 = Date.now()
   const ch = upper(input.channel)
-  if (!STOCK_CHANNELS.has(ch) || input.rows.length === 0) return { ms: 0 }
+  const allRows = input.families.flatMap((f) => f.rows)
+  if (!STOCK_CHANNELS.has(ch) || allRows.length === 0) return { ms: 0 }
+  // Amazon (step I4): the ASIN each row not on Amazon lists on at Publish — one read of those rows' own store.
+  const suggested = ch === 'AMAZON' ? await suggestedAsins(allRows) : new Map<string, string>()
+  for (const family of input.families) {
+    if (family.rows.length) await attachFamilyStock({ ...input, ch, rootId: family.rootId, rows: family.rows, suggested })
+  }
+  return { ms: Date.now() - t0 }
+}
+
+/** One family's rows from ONE Matrix read of that family (Bulk Operations API-3 makes it one read for every family). */
+async function attachFamilyStock(input: { rows: StockRow[]; rootId: string; ch: string; marketplace: string; accountId: string | null; canEditPrice?: boolean; suggested: Map<string, string> }) {
+  const { ch, suggested } = input
   const keys = new Map(input.rows.map((row) => [row, studioStockKeys(ch, input.marketplace, row.aliasId)]))
   // An EU group row also reads every EU market's cells: the account check below finds the group's listing among them.
   const only = [...new Set([...keys.values()].flatMap((k) => [k.key, k.marketKey, ...(k.key === k.marketKey ? [] : [...AMAZON_EU_SHARED_MARKETS].map((m) => `${ch}:${m}`))]))]
   const read = await getMatrixRead({ productId: input.rootId, accountId: input.accountId, canEditPrice: input.canEditPrice === true, only })
   const matrixRow = new Map(read.rows.map((r) => [r.id, r]))
   const coordinate = new Map(read.coordinates.map((c) => [c.key, c]))
-  // Amazon (step I4): the ASIN each row not on Amazon lists on at Publish — one read of those rows' own store.
-  const suggested = ch === 'AMAZON' ? await suggestedAsins(input.rows) : new Map<string, string>()
 
   for (const row of input.rows) {
     const { key, marketKey } = keys.get(row)!
@@ -476,7 +489,6 @@ export async function attachStudioStock(input: {
       row.values[LISTING_ITEM_ID_KEY] = listingItemIdValue(row, main, ch)
     }
   }
-  return { ms: Date.now() - t0 }
 }
 
 /** listing id → the ASIN it lists on at Publish, for the Amazon rows not on Amazon (no ASIN; DRAFT or unpublished). */

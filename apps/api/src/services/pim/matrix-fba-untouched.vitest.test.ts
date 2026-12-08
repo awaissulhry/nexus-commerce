@@ -102,7 +102,7 @@ describe('a product sheet write never writes an FBA row either', () => {
   async function sheetRow(id: string, listingId: string) {
     const l = await prisma.channelListing.findUniqueOrThrow({ where: { id: listingId }, select: { id: true, version: true, externalListingId: true } })
     const r = { id, aliasId: null, isParent: false, values: {}, listing: { ...l, syncPaused: false, follows: {} } } as unknown as StudioRow & { stock?: StudioRowStock }
-    await attachStudioStock({ rows: [r], rootId: `${id}-parent`, channel: 'AMAZON', marketplace: 'DE', accountId: account })
+    await attachStudioStock({ families: [{ rootId: `${id}-parent`, rows: [r] }], channel: 'AMAZON', marketplace: 'DE', accountId: account })
     return r
   }
 

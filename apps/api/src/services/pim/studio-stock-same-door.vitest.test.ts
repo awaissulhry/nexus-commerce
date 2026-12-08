@@ -70,7 +70,7 @@ const ctx = (family: string) => ({ productId: `${family}-p`, actor: 'tester@exam
 async function sheetRow(channel: string, marketplace: string): Promise<Row> {
   const l = await prisma.channelListing.findFirstOrThrow({ where: { productId: 'sheet-c', channel, marketplace, aliasKey: '' }, select: { id: true, version: true, externalListingId: true } })
   const r = { id: 'sheet-c', aliasId: null, isParent: false, values: {}, listing: { ...l, syncPaused: false, follows: {} } } as unknown as Row
-  await attachStudioStock({ rows: [r], rootId: 'sheet-p', channel, marketplace, accountId: acc[channel]! })
+  await attachStudioStock({ families: [{ rootId: 'sheet-p', rows: [r] }], channel, marketplace, accountId: acc[channel]! })
   return r
 }
 /** The cell the Matrix page sends: its read's version, and the listing it read (`useMatrix` `withListing`). */

@@ -136,7 +136,7 @@ describe('shared product relationships', () => {
   )
 
   it('projects the same parent and child relationship under every listing alias', async () => {
-    aliasFindMany.mockResolvedValue([{ id: 'outlet', label: 'Outlet', position: 1, status: 'ACTIVE' }])
+    aliasFindMany.mockResolvedValue([{ id: 'outlet', productId: PARENT, label: 'Outlet', position: 1, status: 'ACTIVE' }])
     getStudioColumns.mockResolvedValue({ columns: [col('brand', 'global')], coordinates: [{ channel: 'AMAZON', marketplace: 'IT', label: 'Amazon · IT', inMarket: true, languages: ['it'] }] })
     const sheet = await getStudioSheet({ productId: PARENT, scope: 'channel', channel: 'AMAZON', market: 'IT', locale: 'it' })
     expect(sheet.rows).toHaveLength(4)

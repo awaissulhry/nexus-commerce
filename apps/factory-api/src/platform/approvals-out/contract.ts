@@ -56,7 +56,13 @@ const officeRequestView = output({
   withdrawn: output({ at: instant(), byName: z.string().nullable(), reason: z.string().nullable() }).nullable(),
   // B-PR-30a/30b: decided by us for the party (who, why the party reads), its answer put back (when, who, why), an override
   // waiting for a second person (its task in Home › Approvals).
-  decidedForParty: output({ byName: z.string().nullable(), reason: z.string() }).nullable(),
+  decidedForParty: output({
+    byName: z.string().nullable(),
+    reason: z.string(),
+    /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer was recorded from (office only); null: none kept. `locked`: it
+     *  shows prices and the reader sees none (B-CP-014): no name, it does not open. */
+    evidence: output({ fileId: id(), name: z.string(), locked: z.boolean() }).nullable(),
+  }).nullable(),
   reversed: output({ at: instant(), byName: z.string().nullable(), reason: z.string() }).nullable(),
   override: output({ taskId: id(), act: z.enum(['DECIDE_FOR', 'REVERSE']) }).nullable(),
   askedBy: z.string().nullable(),
@@ -123,6 +129,8 @@ export const decideForPartyContract = defineContract({
     reason: z.string().max(OVERRIDE_LIMITS.reason + 50),
     /** owr-ov-a39a48 (BLOCKS A48): OWN_WORD passed with the reason — a revised order or a design proof the customer answered by mail or on a PDF. */
     override: overrideField().optional(),
+    /** owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF the answer is recorded from — a file added to this request, office only. Optional. */
+    evidenceFileId: id().nullish(),
   }),
   response: { 200: output({ request: officeRequestView, override: overrideOutcome }) },
 })
