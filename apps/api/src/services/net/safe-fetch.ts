@@ -109,3 +109,49 @@ export async function safeFetch(sourceUrl: string, options: SafeFetchOptions): P
     url = new URL(result.location, url)
   }
 }
+
+/**
+ * Check, without fetching, that an address a person typed may be used: the same rules as `safeFetch` (http(s), no
+ * credentials, default ports, every DNS answer a public internet address). Throws `SafeFetchError` ('refused').
+ */
+export async function assertPublicUrl(address: string): Promise<void> {
+  let url: URL
+  try {
+    url = new URL(address)
+  } catch {
+    throw new SafeFetchError('Use a full http(s) address', 'refused')
+  }
+  await checkedAddress(url)
+}
+
+export interface SafePostOptions {
+  timeoutMs: number
+  headers: Record<string, string>
+  /** Only https (a scheduled export's webhook). */
+  httpsOnly?: boolean
+}
+
+/**
+ * POST bytes to an address a person typed (a scheduled export's webhook, EXP-2). The same checks as `safeFetch`; the
+ * connection is pinned to the checked DNS answer; redirects are never followed (a 3xx is the answer); the response
+ * body is drained and dropped. Resolves with the HTTP status; throws `SafeFetchError` when the address is refused.
+ */
+export async function safePost(address: string, body: Uint8Array, options: SafePostOptions): Promise<{ status: number }> {
+  const url = new URL(address)
+  if (options.httpsOnly && url.protocol !== 'https:') throw new SafeFetchError('Only https:// addresses are used', 'refused')
+  const answer = await checkedAddress(url)
+  return new Promise<{ status: number }>((resolve, reject) => {
+    const request = (url.protocol === 'https:' ? https : http).request(url, {
+      method: 'POST',
+      lookup: ((_hostname, lookupOptions, callback) => lookupOptions.all ? callback(null, [answer]) : callback(null, answer.address, answer.family)) as never,
+      signal: AbortSignal.timeout(options.timeoutMs),
+      headers: { ...options.headers, 'Content-Length': String(body.byteLength) },
+    }, response => {
+      response.on('error', reject)
+      response.on('end', () => resolve({ status: response.statusCode ?? 0 }))
+      response.resume()
+    })
+    request.on('error', reject)
+    request.end(body)
+  })
+}

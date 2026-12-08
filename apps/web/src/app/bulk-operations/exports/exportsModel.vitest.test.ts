@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  COSTS_VIEW, LISTING_COLUMNS, PRODUCT_COLUMNS, STOCK_COLUMNS, defaultColumns, statusChoices, defaultName, deleteLabel, deleteQuestion, deleteResultWords, downloadHeld, downloadName, exportBody,
+  COSTS_VIEW, LISTING_COLUMNS, PRODUCT_COLUMNS, STOCK_COLUMNS, defaultColumns, nextWord, statusChoices, stepNote, stepsFor, defaultName, deleteLabel, deleteQuestion, deleteResultWords, downloadHeld, downloadName, exportBody,
   formatHeld, freshnessOf, listWords, madeByOf, newDraft, offeredColumns, pickedColumns, rowSub, rowsOf, searchRows, sizeOf,
   startResultWords, stepHeld, tabOf, whatOf, whenOf, whichRowsWords, withWhat, withheldLine, type ExportJobRow,
 } from './exportsModel'
@@ -55,11 +55,24 @@ describe('New export', () => {
 
   it('every What can be picked; holds a step with nothing picked, and an empty name', () => {
     const d = newDraft(TODAY)
-    for (const what of ['products', 'listings', 'stock', 'workbook'] as const) expect(stepHeld(0, { ...d, what }, [])).toBeUndefined()
-    expect(stepHeld(1, { ...d, columns: [] }, offeredColumns('products', all))).toBe('Pick at least one column')
-    expect(stepHeld(1, { ...d, columns: ['costPrice'] }, offeredColumns('products', none))).toBe('Pick at least one column')
-    expect(stepHeld(1, { ...d, what: 'workbook', channels: [] }, [])).toBe('Pick at least one channel sheet')
-    expect(stepHeld(4, { ...d, name: '  ' }, offeredColumns('products', all))).toBe('Give the export a name')
+    for (const what of ['products', 'listings', 'stock', 'workbook'] as const) expect(stepHeld('what', { ...d, what }, [])).toBeUndefined()
+    expect(stepHeld('columns', { ...d, columns: [] }, offeredColumns('products', all))).toBe('Pick at least one column')
+    expect(stepHeld('columns', { ...d, columns: ['costPrice'] }, offeredColumns('products', none))).toBe('Pick at least one column')
+    expect(stepHeld('columns', { ...d, what: 'workbook', channels: [] }, [])).toBe('Pick at least one channel sheet')
+    expect(stepHeld('name', { ...d, name: '  ' }, offeredColumns('products', all))).toBe('Give it a name')
+  })
+
+  it('a New scheduled export adds When and Delivery; the button and the notes follow the kind', () => {
+    expect(stepsFor('export').map((st) => st.label)).toEqual(['What', 'Columns', 'Which rows', 'Format', 'Name'])
+    expect(stepsFor('schedule').map((st) => st.label)).toEqual(['What', 'Columns', 'Which rows', 'Format', 'When', 'Delivery', 'Name'])
+    expect(nextWord('export', 0)).toBe('Next: columns')
+    expect(nextWord('export', 4)).toBe('Start export')
+    expect(nextWord('schedule', 3)).toBe('Next: when')
+    expect(nextWord('schedule', 6)).toBe('Save schedule')
+    expect(stepNote('schedule', 0)).toBe('Nothing runs until you save it.')
+    expect(stepNote('export', 2)).toBe('')
+    expect(newDraft(TODAY, 'schedule').name).toBe('Products schedule')
+    expect(withWhat(newDraft(TODAY, 'schedule'), 'stock', TODAY, 'schedule').name).toBe('Stock schedule')
   })
 
   it('a workbook is always XLSX; the name follows the What until someone types one', () => {

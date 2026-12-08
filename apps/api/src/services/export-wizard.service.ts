@@ -191,10 +191,11 @@ export class ExportWizardService {
     const scheduleName = new Map<string, string>(schedules.map((schedule) => [schedule.id, schedule.name]))
     return rows.map(({ createdBy, ...row }) => {
       const name = createdBy ? personName.get(createdBy) : undefined
-      const madeBy: ExportMadeBy = name
-        ? { kind: 'person', name }
-        : row.scheduleId
-          ? { kind: 'schedule', name: scheduleName.get(row.scheduleId) ?? null }
+      // A schedule's run names the schedule (its runs carry the schedule's person since EXP-2, for the money rule).
+      const madeBy: ExportMadeBy = row.scheduleId
+        ? { kind: 'schedule', name: scheduleName.get(row.scheduleId) ?? null }
+        : name
+          ? { kind: 'person', name }
           : { kind: 'unknown' }
       return { ...row, madeBy, downloadMissing: missingToDownload(row, viewer) }
     })

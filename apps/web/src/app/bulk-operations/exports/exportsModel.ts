@@ -39,17 +39,34 @@ export interface ExportJobRow {
 
 // ── New export: the steps ────────────────────────────────────────────────────
 
-export const STEP_LABELS = ['What', 'Columns', 'Which rows', 'Format', 'Name'] as const
-export const STEP_COUNT = STEP_LABELS.length
+/** The window's steps. A New scheduled export adds When and Delivery before Name (EXP-2); the rest are the same. */
+export type StepKey = 'what' | 'columns' | 'rows' | 'format' | 'when' | 'delivery' | 'name'
 
-export const NEXT_WORDS = ['Next: columns', 'Next: which rows', 'Next: format', 'Next: name', 'Start export'] as const
-export const STEP_NOTES = [
-  'Nothing is made until the last step.',
-  '',
-  '',
-  '',
-  'The file downloads when it is ready. It also stays under Recent.',
-] as const
+const STEP_LABEL: Record<StepKey, string> = {
+  what: 'What', columns: 'Columns', rows: 'Which rows', format: 'Format', when: 'When', delivery: 'Delivery', name: 'Name',
+}
+
+export function stepsFor(kind: 'export' | 'schedule'): { key: StepKey; label: string }[] {
+  const keys: StepKey[] = kind === 'schedule'
+    ? ['what', 'columns', 'rows', 'format', 'when', 'delivery', 'name']
+    : ['what', 'columns', 'rows', 'format', 'name']
+  return keys.map((key) => ({ key, label: STEP_LABEL[key] }))
+}
+
+/** The main button: "Next: <the next step>", and on the last step "Start export" / "Save schedule". */
+export function nextWord(kind: 'export' | 'schedule', index: number): string {
+  const steps = stepsFor(kind)
+  if (index >= steps.length - 1) return kind === 'schedule' ? 'Save schedule' : 'Start export'
+  return `Next: ${steps[index + 1].label.toLowerCase()}`
+}
+
+/** The footer's note on the first and the last step. */
+export function stepNote(kind: 'export' | 'schedule', index: number): string {
+  const last = stepsFor(kind).length - 1
+  if (index === 0) return kind === 'schedule' ? 'Nothing runs until you save it.' : 'Nothing is made until the last step.'
+  if (index === last) return kind === 'schedule' ? 'It runs when it is next due. Each file shows under Recent.' : 'The file downloads when it is ready. It also stays under Recent.'
+  return ''
+}
 
 export interface WhatChoice {
   key: ExportWhat
@@ -201,11 +218,14 @@ export interface ExportDraft {
   name: string
 }
 
-export function defaultName(what: ExportWhat, today: Date): string {
-  return `${WHAT_WORD[what]} ${today.toISOString().slice(0, 10)}`
+/** A one-off file: "Products 2026-12-08". A schedule: "Products schedule" (it makes a file every time). */
+export type ExportKind = 'export' | 'schedule'
+
+export function defaultName(what: ExportWhat, today: Date, kind: ExportKind = 'export'): string {
+  return kind === 'schedule' ? `${WHAT_WORD[what]} schedule` : `${WHAT_WORD[what]} ${today.toISOString().slice(0, 10)}`
 }
 
-export function newDraft(today: Date): ExportDraft {
+export function newDraft(today: Date, kind: ExportKind = 'export'): ExportDraft {
   return {
     what: 'products',
     columns: defaultColumns('products'),
@@ -213,13 +233,13 @@ export function newDraft(today: Date): ExportDraft {
     status: 'ACTIVE',
     brand: '',
     format: 'csv',
-    name: defaultName('products', today),
+    name: defaultName('products', today, kind),
   }
 }
 
 /** The draft with another What: the workbook is always XLSX; the name follows the What while nobody typed one. */
-export function withWhat(draft: ExportDraft, what: ExportWhat, today: Date): ExportDraft {
-  const named = draft.name.trim() === '' || draft.name === defaultName(draft.what, today)
+export function withWhat(draft: ExportDraft, what: ExportWhat, today: Date, kind: ExportKind = 'export'): ExportDraft {
+  const named = draft.name.trim() === '' || draft.name === defaultName(draft.what, today, kind)
   const statusKept = statusChoices(what).some((c) => c.value === draft.status)
   return {
     ...draft,
@@ -227,17 +247,17 @@ export function withWhat(draft: ExportDraft, what: ExportWhat, today: Date): Exp
     columns: what === draft.what ? draft.columns : defaultColumns(what),
     status: statusKept ? draft.status : 'ACTIVE',
     format: what === 'workbook' ? 'xlsx' : draft.format,
-    name: named ? defaultName(what, today) : draft.name,
+    name: named ? defaultName(what, today, kind) : draft.name,
   }
 }
 
-/** Why the step's main button cannot go on, or nothing. */
-export function stepHeld(step: number, draft: ExportDraft, offered: readonly ExportColumn[]): string | undefined {
-  if (step === 1) {
+/** Why the step's main button cannot go on, or nothing (When and Delivery: `scheduleStepHeld`). */
+export function stepHeld(step: StepKey, draft: ExportDraft, offered: readonly ExportColumn[]): string | undefined {
+  if (step === 'columns') {
     if (draft.what === 'workbook') return draft.channels.length === 0 ? 'Pick at least one channel sheet' : undefined
     return pickedColumns(draft, offered).length === 0 ? 'Pick at least one column' : undefined
   }
-  if (step === 4) return draft.name.trim() === '' ? 'Give the export a name' : undefined
+  if (step === 'name') return draft.name.trim() === '' ? 'Give it a name' : undefined
   return undefined
 }
 

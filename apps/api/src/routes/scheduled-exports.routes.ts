@@ -3,6 +3,10 @@
  *
  * /api/scheduled-exports — CRUD + pause/resume + manual fire.
  * Mirror of the scheduled-imports REST surface.
+ *
+ * EXP-2 (2026-12-08): the schedule's person is the signed-in person (never the body); "Save again"
+ * (PATCH /:id/person) makes the signed-in person the one the runs follow, with an audit row; the list says who that is,
+ * whether a schedule needs saving again, and why its webhook cannot receive files.
  */
 
 import type { FastifyPluginAsync } from 'fastify'
@@ -15,6 +19,7 @@ import type {
 import type { TargetEntity } from '../services/export-wizard.service.js'
 import type { DeliveryMode } from '../services/scheduled-export.service.js'
 import prisma from '../db.js'
+import { requestUserId } from '../lib/auth/request-permission.js'
 
 const scheduleService = new ScheduledExportService(prisma)
 
@@ -30,7 +35,6 @@ interface CreateBody {
   cronExpression?: string | null
   scheduledFor?: string | null
   timezone?: string
-  createdBy?: string | null
 }
 
 const scheduledExportsRoutes: FastifyPluginAsync = async (fastify) => {
@@ -38,7 +42,7 @@ const scheduledExportsRoutes: FastifyPluginAsync = async (fastify) => {
     '/scheduled-exports',
     async (request, reply) => {
       const q = request.query
-      const schedules = await scheduleService.list({
+      const schedules = await scheduleService.listRows({
         enabled:
           q.enabled === 'true'
             ? true
@@ -80,7 +84,8 @@ const scheduledExportsRoutes: FastifyPluginAsync = async (fastify) => {
           cronExpression: body.cronExpression ?? null,
           scheduledFor: body.scheduledFor ?? null,
           timezone: body.timezone,
-          createdBy: body.createdBy ?? null,
+          // The signed-in person: every run follows THEIR rights. An API key has no person: no money columns.
+          createdById: request.authUser?.id ?? null,
         })
         return reply.code(201).send({ success: true, schedule: s })
       } catch (e) {
@@ -93,7 +98,7 @@ const scheduledExportsRoutes: FastifyPluginAsync = async (fastify) => {
           msg.startsWith('Unknown delivery') ||
           msg.startsWith('columns is required') ||
           msg.startsWith('FTP delivery not yet supported') ||
-          msg.startsWith('webhook delivery requires deliveryTarget') ||
+          msg.startsWith('webhook delivery refused') ||
           msg.startsWith('email delivery target must be')
             ? 400
             : 500
@@ -120,6 +125,24 @@ const scheduledExportsRoutes: FastifyPluginAsync = async (fastify) => {
       if (msg.startsWith('ScheduledExport not found')) {
         return reply.code(404).send({ success: false, error: msg })
       }
+      return reply.code(500).send({ success: false, error: msg })
+    }
+  })
+
+  /** "Save again": the signed-in person becomes the one whose rights the runs follow (an audit row records it). */
+  fastify.patch<{ Params: { id: string } }>('/scheduled-exports/:id/person', async (request, reply) => {
+    let userId: string
+    try {
+      userId = requestUserId(request)
+    } catch {
+      return reply.code(403).send({ success: false, error: 'Sign in to save a schedule again.' })
+    }
+    try {
+      const s = await scheduleService.setPerson(request.params.id, userId)
+      return reply.send({ success: true, schedule: s })
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (msg.startsWith('ScheduledExport not found')) return reply.code(404).send({ success: false, error: msg })
       return reply.code(500).send({ success: false, error: msg })
     }
   })

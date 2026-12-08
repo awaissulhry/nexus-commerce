@@ -13,6 +13,15 @@
  * POSTs the bytes to deliveryTarget. delivery='ftp' is in the
  * schema enum but rejected at create time so operators don't
  * queue a path that doesn't exist yet.
+ *
+ * EXP-2 (Bulk Operations, 2026-12-08) — safely:
+ *  - Every run follows the rights of ONE signed-in person (`createdById`, set from the session at save or by "Save
+ *    again", with an audit row). A schedule without one (saved before) leaves money columns out.
+ *  - A webhook goes only to an https host on the allowed list (env `EXPORT_WEBHOOK_HOSTS`, comma separated; empty =
+ *    none) that resolves to public internet addresses only — checked at save AND on every send (`safePost`: pinned
+ *    DNS, no redirects, bounded time). Private, loopback, link-local and metadata addresses are always refused.
+ *  - Each run records what happened to the file: SENT · NOTIFICATION_SAVED · NOT_SENT (+ the reason) · FAILED.
+ *  - An export set to e-mail is never e-mailed: it is saved as a notification for the schedule's person.
  */
 
 import type { PrismaClient, ScheduledExport } from '@prisma/client'
@@ -22,6 +31,8 @@ import {
   ExportWizardService,
   type TargetEntity,
 } from './export-wizard.service.js'
+import { filePermissions } from './export/export-rights.js'
+import { SafeFetchError, assertPublicUrl, safePost } from './net/safe-fetch.js'
 import type {
   ColumnSpec,
   ExportFormat,
@@ -53,7 +64,53 @@ export interface CreateScheduledExportInput {
   scheduledFor?: string | Date | null
   cronExpression?: string | null
   timezone?: string
-  createdBy?: string | null
+  /** The signed-in person (the route reads it from the session, never from the body). */
+  createdById?: string | null
+}
+
+/** What happened to a run's file. */
+export type DeliveryStatus = 'SENT' | 'NOTIFICATION_SAVED' | 'NOT_SENT'
+export interface DeliveryOutcome { status: DeliveryStatus; error: string | null }
+
+/** The webhook hosts files may be sent to (env `EXPORT_WEBHOOK_HOSTS`, comma separated). Empty = none. */
+export function allowedWebhookHosts(): string[] {
+  return (process.env.EXPORT_WEBHOOK_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)
+}
+
+/**
+ * Why a webhook address may not receive files, in plain words, or null when it may (the list and the address form; the
+ * public-address check needs DNS and runs separately, at save and on every send).
+ */
+export function webhookRefusal(address: string | null | undefined): string | null {
+  if (!address) return 'The webhook has no address.'
+  let url: URL
+  try {
+    url = new URL(address)
+  } catch {
+    return 'The webhook address is not a full https:// address.'
+  }
+  if (url.protocol !== 'https:') return 'The webhook address must start with https://.'
+  const allowed = allowedWebhookHosts()
+  if (allowed.length === 0) return 'No webhook host is allowed yet. Ask an owner to add the host to the allowed list.'
+  if (!allowed.includes(url.hostname.toLowerCase())) return `${url.hostname} is not on the allowed list of webhook hosts.`
+  return null
+}
+
+const PRIVATE_ADDRESS = 'It points to a private network address. Nexus sends files only to public internet addresses.'
+
+/** The person-facing reason for a refused address (`safeFetch`'s words are about a source link). */
+function refusedWords(error: SafeFetchError): string {
+  return /public internet address/.test(error.message) ? PRIVATE_ADDRESS : `The webhook address was refused: ${error.message}.`
+}
+
+/** A schedule as the Exports page lists it: who its runs follow, and whether they need someone to save it again. */
+export interface ScheduledExportRow extends ScheduledExport {
+  /** The name of the person the runs follow, or null when nobody saved it since 2026-12-08. */
+  personName: string | null
+  /** Its runs would hold money columns but follow nobody: "Save this schedule again to include cost columns." */
+  needsPerson: boolean
+  /** Why its webhook cannot receive files now (allowed list, address form), or null. Not for e-mail. */
+  webhookRefusal: string | null
 }
 
 export async function computeNextRun(
@@ -81,6 +138,8 @@ export async function computeNextRun(
   return cronNext
 }
 
+const WEBHOOK_TIMEOUT_MS = 30_000
+
 export class ScheduledExportService {
   private exportService: ExportWizardService
   constructor(private prisma: PrismaClient = prisma) {
@@ -91,13 +150,17 @@ export class ScheduledExportService {
     if (!input.name || !input.name.trim()) {
       throw new Error('name is required')
     }
-    if (!['csv', 'xlsx', 'json', 'pdf'].includes(input.format)) {
+    if (!['csv', 'xlsx', 'json', 'pdf', 'workbook'].includes(input.format)) {
       throw new Error(`Unknown format: ${input.format}`)
     }
-    if (!['product', 'channelListing', 'inventory'].includes(input.targetEntity)) {
+    if (!['product', 'channelListing', 'inventory', 'catalog'].includes(input.targetEntity)) {
       throw new Error(`Unknown targetEntity: ${input.targetEntity}`)
     }
-    if (!Array.isArray(input.columns) || input.columns.length === 0) {
+    // A Catalogue workbook is always format 'workbook' with entity 'catalog' (the export wizard's own rule).
+    if ((input.format === 'workbook') !== (input.targetEntity === 'catalog')) {
+      throw new Error('Unknown format: a Catalogue workbook is always a workbook')
+    }
+    if (input.format !== 'workbook' && (!Array.isArray(input.columns) || input.columns.length === 0)) {
       throw new Error('columns is required (non-empty)')
     }
     if (!['email', 'webhook', 'ftp'].includes(input.delivery)) {
@@ -107,8 +170,13 @@ export class ScheduledExportService {
       throw new Error('FTP delivery not yet supported — use email or webhook')
     }
     if (input.delivery === 'webhook') {
-      if (!input.deliveryTarget || !/^https?:\/\//i.test(input.deliveryTarget)) {
-        throw new Error('webhook delivery requires deliveryTarget as a http(s) URL')
+      const refusal = webhookRefusal(input.deliveryTarget)
+      if (refusal) throw new Error(`webhook delivery refused: ${refusal}`)
+      try {
+        await assertPublicUrl(input.deliveryTarget!)
+      } catch (err) {
+        if (err instanceof SafeFetchError) throw new Error(`webhook delivery refused: ${refusedWords(err)}`)
+        throw new Error(`webhook delivery refused: the address could not be checked (${err instanceof Error ? err.message : String(err)}).`)
       }
     }
     if (input.delivery === 'email') {
@@ -157,9 +225,50 @@ export class ScheduledExportService {
         timezone: tz,
         nextRunAt,
         enabled: true,
-        createdBy: input.createdBy ?? null,
+        createdBy: input.createdById ?? null,
+        createdById: input.createdById ?? null,
       },
     })
+  }
+
+  /**
+   * "Save again": the signed-in person becomes the one whose rights the runs follow. One transaction with an audit row
+   * (who, which schedule, the person before and after), because it changes what the files hold.
+   */
+  async setPerson(id: string, userId: string): Promise<ScheduledExport> {
+    const existing = await this.prisma.scheduledExport.findUnique({ where: { id } })
+    if (!existing) throw new Error(`ScheduledExport not found: ${id}`)
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.scheduledExport.update({ where: { id }, data: { createdById: userId } }),
+      this.prisma.auditLog.create({
+        data: {
+          userId,
+          entityType: 'ScheduledExport',
+          entityId: id,
+          action: 'scheduled-export.person',
+          before: { createdById: existing.createdById } as never,
+          after: { createdById: userId } as never,
+          metadata: { name: existing.name } as never,
+        },
+      }),
+    ])
+    return updated
+  }
+
+  /** The schedules as the page lists them (newest run first due), with who they follow and what stops them. */
+  async listRows(filters: { enabled?: boolean; limit?: number } = {}): Promise<ScheduledExportRow[]> {
+    const rows = await this.list(filters)
+    const ids = [...new Set(rows.map((r) => r.createdById).filter((id): id is string => !!id))]
+    const people: { id: string; displayName: string; email: string }[] = ids.length
+      ? await this.prisma.userProfile.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true, email: true } })
+      : []
+    const name = new Map<string, string>(people.map((p) => [p.id, p.displayName.trim() || p.email]))
+    return rows.map((row) => ({
+      ...row,
+      personName: row.createdById ? name.get(row.createdById) ?? null : null,
+      needsPerson: !row.createdById && filePermissions({ format: row.format, targetEntity: row.targetEntity, columns: row.columns, withheldColumns: [] }).length > 0,
+      webhookRefusal: row.delivery === 'webhook' ? webhookRefusal(row.deliveryTarget) : null,
+    }))
   }
 
   async list(filters: { enabled?: boolean; limit?: number } = {}): Promise<ScheduledExport[]> {
@@ -214,6 +323,8 @@ export class ScheduledExportService {
     status: string
     bytes: number
     rowCount: number
+    /** Why the file was not made or not delivered, in plain words; null when all went well. */
+    error: string | null
   }> {
     const job = await this.exportService.create({
       jobName: `[scheduled] ${row.name}`,
@@ -223,7 +334,8 @@ export class ScheduledExportService {
       columns: (row.columns as unknown as ColumnSpec[] | null) ?? [],
       filters: (row.filters as Record<string, unknown> | null) ?? null,
       scheduleId: row.id,
-      createdBy: 'scheduled-export',
+      // The schedule's person (from a session); nobody = no money columns (export-rights.ts fails closed).
+      createdBy: row.createdById ?? null,
       runImmediately: true,
     })
     if (job.status !== 'COMPLETED') {
@@ -232,14 +344,16 @@ export class ScheduledExportService {
         status: job.status,
         bytes: job.bytes,
         rowCount: job.rowCount,
+        error: job.errorMessage ?? null,
       }
     }
-    await this.deliver(row, job.id)
+    const outcome = await this.deliver(row, job.id)
     return {
       jobId: job.id,
-      status: job.status,
+      status: outcome.status,
       bytes: job.bytes,
       rowCount: job.rowCount,
+      error: outcome.error,
     }
   }
 
@@ -250,22 +364,18 @@ export class ScheduledExportService {
    * 'webhook' POSTs the bytes to deliveryTarget. Failures are recorded
    * but don't bubble — the export itself is still COMPLETED.
    */
-  private async deliver(row: ScheduledExport, jobId: string): Promise<void> {
-    if (row.delivery === 'email') {
-      await this.deliverEmail(row, jobId)
-      return
-    }
-    if (row.delivery === 'webhook') {
-      await this.deliverWebhook(row, jobId)
-      return
-    }
-    // 'ftp' rejected at create time so this branch should never hit.
+  private async deliver(row: ScheduledExport, jobId: string): Promise<DeliveryOutcome> {
+    if (row.delivery === 'email') return this.deliverEmail(row, jobId)
+    if (row.delivery === 'webhook') return this.deliverWebhook(row, jobId)
+    // 'ftp' is refused at create time.
+    return { status: 'NOT_SENT', error: `Nexus cannot deliver by ${row.delivery}.` }
   }
 
-  private async deliverEmail(row: ScheduledExport, jobId: string): Promise<void> {
+  private async deliverEmail(row: ScheduledExport, jobId: string): Promise<DeliveryOutcome> {
     const job = await this.prisma.exportJob.findUnique({ where: { id: jobId } })
-    if (!job) return
-    const userId = row.createdBy ?? '__system__'
+    if (!job) return { status: 'NOT_SENT', error: 'The file was not found after it was made.' }
+    // Never e-mailed: a notification for the schedule's person.
+    const userId = row.createdById ?? row.createdBy ?? '__system__'
     try {
       await this.prisma.notification.create({
         data: {
@@ -286,35 +396,37 @@ export class ScheduledExportService {
           href: `/bulk-operations/exports`,
         },
       })
+      return { status: 'NOTIFICATION_SAVED', error: null }
     } catch (err) {
-      logger.warn(
-        `[scheduled-export] notification log failed for ${row.id}: ${err instanceof Error ? err.message : String(err)}`,
-      )
+      const message = err instanceof Error ? err.message : String(err)
+      logger.warn(`[scheduled-export] notification log failed for ${row.id}: ${message}`)
+      return { status: 'NOT_SENT', error: `The notification could not be saved: ${message}` }
     }
   }
 
-  private async deliverWebhook(row: ScheduledExport, jobId: string): Promise<void> {
-    if (!row.deliveryTarget) return
-    const dl = await this.exportService.download(jobId, null) // the system delivers; the file already follows its creator's rights
-    if (!dl) return
+  private async deliverWebhook(row: ScheduledExport, jobId: string): Promise<DeliveryOutcome> {
+    // The allowed list and the address form, checked again on every send (the list may have changed since the save).
+    const refusal = webhookRefusal(row.deliveryTarget)
+    if (refusal) return { status: 'NOT_SENT', error: refusal }
+    const dl = await this.exportService.download(jobId, null) // the system delivers; the file already follows its person's rights
+    if (!dl) return { status: 'NOT_SENT', error: 'The file was not found after it was made.' }
     try {
-      const res = await fetch(row.deliveryTarget, {
-        method: 'POST',
+      const res = await safePost(row.deliveryTarget!, dl.bytes, {
+        timeoutMs: WEBHOOK_TIMEOUT_MS,
+        httpsOnly: true,
         headers: {
           'Content-Type': dl.contentType,
           'Content-Disposition': `attachment; filename="${dl.filename}"`,
           'X-Nexus-Schedule-Id': row.id,
           'X-Nexus-Job-Id': jobId,
         },
-        body: dl.bytes,
       })
-      if (!res.ok) {
-        throw new Error(`Webhook ${row.deliveryTarget} returned HTTP ${res.status}`)
-      }
+      if (res.status < 200 || res.status >= 300) return { status: 'NOT_SENT', error: `The webhook answered HTTP ${res.status}.` }
+      return { status: 'SENT', error: null }
     } catch (err) {
-      logger.warn(
-        `[scheduled-export] webhook delivery failed for ${row.id}: ${err instanceof Error ? err.message : String(err)}`,
-      )
+      const words = err instanceof SafeFetchError ? refusedWords(err) : `The webhook could not be reached: ${err instanceof Error ? err.message : String(err)}`
+      logger.warn(`[scheduled-export] webhook delivery failed for ${row.id}: ${words}`)
+      return { status: 'NOT_SENT', error: words }
     }
   }
 
