@@ -16,6 +16,7 @@
 import { transferCanonical, type TransferCell, type TransferIssue, type TransferMode, type TransferRow } from '@nexus/shared/catalog-transfer'
 import { FEATURES as F } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
+import { ROLLBACK_TYPES, STOCK_ROLLBACK_REFUSAL } from '../../bulk-action/rollback-check.js'
 import { buildTransferPlan, fingerprint, targetWriteFingerprint, transferContracts, type TransferTarget } from '../../pim/catalog-transfer-plan.js'
 import { loadTransferContext } from '../../pim/catalog-transfer.service.js'
 import { createReferenceResolver } from '../../pim/reference-values.service.js'
@@ -385,7 +386,7 @@ export async function importChangedSince(jobId: string): Promise<string[]> {
 
 // ── Undoing a bulk job: Nexus's bulk rollback ───────────────────────────────────────────────────────
 
-const BULK_SUPPORTED = new Set(['PRICING_UPDATE', 'INVENTORY_UPDATE', 'STATUS_UPDATE', 'ATTRIBUTE_UPDATE'])
+const BULK_SUPPORTED = ROLLBACK_TYPES
 type Item = { productId: string | null; beforeState: unknown; afterState: unknown }
 type Job = { id: string; jobName: string; actionType: string; status: string; isRollbackable: boolean; rollbackJobId: string | null; completedAt: Date | null; actionPayload: unknown }
 
@@ -411,7 +412,9 @@ async function planBulkRollback(job: Job): Promise<{ preview: Record<string, unk
   if (!['COMPLETED', 'PARTIALLY_COMPLETED'].includes(job.status)) return { refusal: `Not undone: the bulk job "${name}" is ${job.status.toLowerCase()}; only a finished job can be undone.` }
   if (job.rollbackJobId) return { refusal: `Not undone: the bulk job "${name}" was already undone (job ${job.rollbackJobId}).` }
   if (!job.isRollbackable) return { refusal: `Not undone: the bulk job "${name}" cannot be undone (it is itself an undo, or was marked so).` }
-  if (!BULK_SUPPORTED.has(job.actionType)) return { refusal: `Not undone: a ${job.actionType} bulk job cannot be undone; price, stock, status and attribute changes can.` }
+  // HIST-3 — a stock run is never rolled back (bulk-action/rollback-check.ts): stock moved since — count it instead.
+  if (job.actionType === 'INVENTORY_UPDATE') return { refusal: `Not undone: the bulk job "${name}" changed stock. ${STOCK_ROLLBACK_REFUSAL}` }
+  if (!BULK_SUPPORTED.has(job.actionType)) return { refusal: `Not undone: a ${job.actionType} bulk job cannot be undone; price, status and attribute changes can.` }
   const items: Item[] = await prisma.bulkActionItem.findMany({ where: { jobId: job.id, status: 'SUCCEEDED' }, select: { productId: true, beforeState: true, afterState: true }, orderBy: { id: 'asc' } })
   if (!items.length) return { refusal: `Not undone: the bulk job "${name}" changed nothing that can be put back (no item succeeded).` }
   if (items.length > MAX_ROLLBACK_ITEMS) return { refusal: `Not undone: the bulk job "${name}" changed ${items.length} products; undo a job this large in Nexus (Bulk operations).` }
@@ -445,8 +448,8 @@ async function planBulkRollback(job: Job): Promise<{ preview: Record<string, unk
       changes: lines.slice(0, SHOWN),
       ...(lines.length > SHOWN ? { moreChanges: lines.length - SHOWN } : {}),
       basis: { jobId: job.id, items: fingerprint(withRecord.map(i => [i.productId, i.beforeState, i.afterState])) },
-      note: 'Puts back the values the job replaced, through Nexus\'s bulk rollback (Bulk operations); prices, stock and status '
-        + 'then reach the channels like any edit. The undo is recorded as its own job and cannot itself be undone here.',
+      note: 'Puts back the values the job replaced, through Nexus\'s bulk rollback (Bulk operations); prices and attributes '
+        + 'then reach the channels like any edit, a status changes in Nexus only. The undo is recorded as its own job and cannot itself be undone here.',
     },
   }
 }
